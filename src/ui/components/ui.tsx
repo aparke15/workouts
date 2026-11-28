@@ -217,7 +217,7 @@ export function TabBar() {
   const tabs: { label: string; route: Route; active: boolean }[] = [
     { label: 'today', route: { name: 'today' }, active: r.name === 'today' || r.name === 'log' },
     { label: 'program', route: { name: 'edit' }, active: r.name === 'edit' || r.name === 'editDay' || r.name === 'editExercise' },
-    { label: 'programs', route: { name: 'programs' }, active: r.name === 'programs' || r.name === 'next' },
+    { label: 'programs', route: { name: 'programs' }, active: r.name === 'programs' || r.name === 'next' || r.name === 'sync' },
   ];
   return (
     <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-black">

@@ -1,5 +1,6 @@
-import { db, newId, now } from './db';
+import { db, newId, now, withoutSyncMark } from './db';
 import { tx } from './repo';
+import { planIdFor } from '../domain/ids';
 import type { Day, Exercise, ID, Program, SetLog, SetPlan } from '../domain/types';
 
 export const EXPORT_FORMAT = 'liftlog';
@@ -24,11 +25,11 @@ export async function exportProgram(programId: ID): Promise<ProgramExport> {
     format: EXPORT_FORMAT,
     version: EXPORT_VERSION,
     exportedAt: new Date().toISOString(),
-    program,
-    days: await db.days.where('programId').equals(programId).toArray(),
-    exercises: await db.exercises.where('programId').equals(programId).toArray(),
-    setPlans: await db.setPlans.where('programId').equals(programId).toArray(),
-    setLogs: await db.setLogs.where('programId').equals(programId).toArray(),
+    program: withoutSyncMark(program),
+    days: (await db.days.where('programId').equals(programId).toArray()).map(withoutSyncMark),
+    exercises: (await db.exercises.where('programId').equals(programId).toArray()).map(withoutSyncMark),
+    setPlans: (await db.setPlans.where('programId').equals(programId).toArray()).map(withoutSyncMark),
+    setLogs: (await db.setLogs.where('programId').equals(programId).toArray()).map(withoutSyncMark),
   };
 }
 
@@ -128,6 +129,13 @@ export async function importProgram(data: ProgramExport): Promise<ID> {
     await db.exercises.bulkAdd(
       data.exercises.map((e) => ({ ...e, id: map(e.id), programId, dayId: map(e.dayId), replacedById: e.replacedById ? map(e.replacedById) : undefined, updatedAt: t })),
     );
+    // Slot-derived plan ids, except where older data has two plans for one slot (e.g. a removed one).
+    const taken = new Set<ID>();
+    for (const s of [...data.setPlans].sort((x, y) => Number(x.deletedAt !== undefined) - Number(y.deletedAt !== undefined))) {
+      const slot = planIdFor(map(s.exerciseId), s.week, s.setNumber);
+      ids.set(s.id, taken.has(slot) ? newId() : slot);
+      taken.add(slot);
+    }
     await db.setPlans.bulkAdd(data.setPlans.map((s) => ({ ...s, id: map(s.id), programId, exerciseId: map(s.exerciseId), updatedAt: t })));
     await db.setLogs.bulkAdd(
       data.setLogs.map((l) => ({ ...l, id: map(l.id), programId, exerciseId: map(l.exerciseId), setPlanId: map(l.setPlanId), updatedAt: t })),

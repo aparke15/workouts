@@ -1,10 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useRef, useState } from 'react';
 import type { Program } from '../../domain/types';
-import { db } from '../../db/db';
+import { db, newId } from '../../db/db';
 import { copyProgram, createProgram, deleteProgram, setActiveProgram } from '../../db/repo';
 import { downloadJson, exportProgram, importProgram, parseExport, type ProgramExport } from '../../db/io';
 import { undoable } from '../../db/undo';
+import { SyncBadge } from '../components/SyncBadge';
 import { BottomSheet, Button, Empty, Field, Header, NumberInput, inputCls } from '../components/ui';
 import { cx } from '../format';
 import { run, useActiveProgramId } from '../hooks';
@@ -33,7 +34,7 @@ export function Programs() {
     let data: ProgramExport;
     if (/\.xlsx$/i.test(file.name)) {
       // Loaded on demand so the spreadsheet reader never weighs down normal app start.
-      const [{ readXlsx }, { sheetsToProgram }, { newId }] = await Promise.all([import('../../import/xlsx'), import('../../import/sheetProgram'), import('../../db/db')]);
+      const [{ readXlsx }, { sheetsToProgram }] = await Promise.all([import('../../import/xlsx'), import('../../import/sheetProgram')]);
       data = sheetsToProgram(readXlsx(new Uint8Array(await file.arrayBuffer())), { name: file.name.replace(/\.xlsx$/i, ''), now: Date.now(), newId });
     } else {
       data = parseExport(JSON.parse(await file.text()) as unknown);
@@ -63,7 +64,7 @@ export function Programs() {
 
   return (
     <>
-      <Header title="programs" />
+      <Header title="programs" right={<SyncBadge />} />
       <main className="flex flex-col gap-5 p-4">
         <section>
           <div className="mb-2 text-sm font-semibold uppercase tracking-wide text-dim">programs</div>

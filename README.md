@@ -1,6 +1,6 @@
 # lift log
 
-A mobile-first workout tracker, installable as a PWA from Safari. Local-first: all data lives in IndexedDB on the device and works offline. (Sync with Supabase is phase 2; see `workouts-plan.md`.)
+A mobile-first workout tracker, installable as a PWA from Safari. Local-first: all data lives in IndexedDB on the device and works offline. With a Supabase project configured, programs and logs sync between phones in a shared space (see [Sync](#sync)).
 
 ## Develop
 
@@ -8,7 +8,7 @@ A mobile-first workout tracker, installable as a PWA from Safari. Local-first: a
 npm install
 npm run dev          # http://localhost:5173
 npm test             # vitest: goal generation, progression, data layer
-npm run e2e          # playwright: log-a-workout flow at 390×844 (builds + previews first)
+npm run e2e          # playwright at 390×844: log a workout, and two phones syncing (builds + previews first)
 npm run typecheck
 ```
 
@@ -18,7 +18,7 @@ To try it on a phone on the same network: `npm run dev -- --host`, then open the
 
 ## Deploy
 
-It's a static site: `npm run build` writes `dist/`. No env vars needed for phase 1.
+It's a static site: `npm run build` writes `dist/`. Without the Supabase env vars below it builds a local-only app (no sync code is shipped).
 
 **Cloudflare Pages**
 1. Push the repo to GitHub.
@@ -35,7 +35,49 @@ Routing is hash-based (`#/today`), so no SPA rewrite rules are needed.
 ### Install on iPhone
 Open the deployed URL in Safari → Share → **Add to Home Screen**. It opens full-screen and works offline after the first load. A new deploy is picked up automatically on the next launch.
 
-Back up regularly with **programs → ⋯ → export json**: Safari can clear site data for home-screen apps that go unused for a long time, and until phase 2 sync there's no other copy.
+Back up with **programs → ⋯ → export json**, or turn on sync: Safari can clear site data for home-screen apps that go unused for a long time.
+
+## Sync
+
+### One-time Supabase setup
+1. Create a project at supabase.com (a separate one from the budget app keeps the two sets of users and data apart).
+2. **SQL editor**: paste and run [`supabase/schema.sql`](supabase/schema.sql). It's safe to run again after changes.
+3. **Authentication → Emails → Magic Link**: the template must show the code, e.g.
+   ```html
+   <h2>lift log sign-in</h2>
+   <p>Your code: <strong>{{ .Token }}</strong></p>
+   ```
+   A home-screen app on iPhone has its own storage, separate from Safari, so a link would sign in the wrong place. She types the code into the app instead.
+4. **Authentication → URL Configuration**: set the Site URL to the deployed URL.
+5. **Project Settings → API**: copy the project URL and the anon (publishable) key into the deploy's environment variables, then redeploy:
+   ```
+   VITE_SUPABASE_URL=https://<project>.supabase.co
+   VITE_SUPABASE_ANON_KEY=<anon key>
+   ```
+   The anon key is meant to be public: row-level security keeps each space's data to its members. For local development put the same two lines in `.env.local` (gitignored).
+
+Supabase's built-in email sender only allows a few emails an hour. That's fine for two people; add custom SMTP under Authentication → Emails if you hit it.
+
+### Connecting the phones
+1. On your phone or desktop: **programs → sync** (top right) → enter your email → type the code → **create space**. Everything on that device is shared into it.
+2. The sync screen shows the space's **invite code**. Send it to her.
+3. On her phone: sign in the same way → enter the code → choose what happens to the programs already on her phone:
+   - **share them too**: they're added to the space next to yours.
+   - **replace with shared**: her phone's copies are dropped and it takes the space's programs.
+4. Which program is active is picked per phone.
+
+After that it's automatic: sync runs when the app opens, when it comes back to the foreground or back online, every 5 minutes while open, and 2 seconds after any edit. Offline edits wait on the phone (the sync screen shows how many) and go up when there's signal. The dot next to **sync** shows the state: green synced, amber saving/offline, red error.
+
+### How sync works
+- Each program, day, exercise, planned set and logged set is one row in `records`, scoped to a space. Every local write marks the record dirty (`src/db/db.ts`); sync pushes dirty records, then pulls everything new (`src/sync/engine.ts`).
+- **Last write wins per record**, by the record's `updatedAt`. The server keeps the newer version and tells a device when its push lost, so the device takes the winner. Ties are broken the same way everywhere.
+- Pulls go by a server revision number, not by device clocks, so nothing is missed. The `updatedAt` comparison does use device clocks; phones keep accurate time, but a clock set far wrong would make that device's edits win or lose wrongly.
+- Planned sets have ids made from (exercise, week, set number). Two phones that regenerate goals produce the same records instead of duplicates. After pulling a change to structure or logs, a phone regenerates goals, and since generation is deterministic, both phones get the same result.
+- If the same set gets logged on both phones while offline, the most recent log is the one shown.
+- Undo works across phones: it reverts by writing new versions (and soft deletes) rather than putting old rows back.
+- Signing out keeps everything on the phone and stops syncing.
+
+`src/sync/schema.test.ts` runs the real SQL in PGlite (RLS, invite codes, last-write-wins). The e2e sync test runs two browser contexts against `e2e/fake-supabase.ts`, a stand-in server that runs the same schema behind the few auth and REST endpoints the app uses (every code is `123456`). To click through sync locally without a Supabase project, start `node e2e/fake-supabase.ts` and run the dev server with `VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_ANON_KEY=fake`.
 
 ## How it works
 

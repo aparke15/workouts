@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { RestTimerBar } from './ui/restTimer';
 import { TabBar, Toaster } from './ui/components/ui';
 import { useRoute } from './ui/router';
@@ -8,6 +9,9 @@ import { ProgramEditor } from './ui/screens/ProgramEditor';
 import { NextProgram } from './ui/screens/NextProgram';
 import { Programs } from './ui/screens/Programs';
 import { Today } from './ui/screens/Today';
+
+// Loaded on demand: it brings in the Supabase client.
+const SyncScreen = lazy(() => import('./ui/screens/Sync'));
 
 export function App() {
   const r = useRoute();
@@ -33,6 +37,13 @@ export function App() {
       break;
     case 'next':
       screen = <NextProgram finishedId={r.programId} />;
+      break;
+    case 'sync':
+      screen = (
+        <Suspense fallback={null}>
+          <SyncScreen />
+        </Suspense>
+      );
       break;
   }
   return (

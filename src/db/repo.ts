@@ -1,5 +1,6 @@
 import { db, newId, now, getSetting, setSetting, ACTIVE_PROGRAM } from './db';
 import { generatePlans, setCountForWeek, isExerciseInWeek } from '../domain/goals';
+import { planIdFor } from '../domain/ids';
 import { currentWeek, frozenWeeksFor, type ProgramSnapshot } from '../domain/progress';
 import { normalizeName, recommendStartWeight, type LoggedSet, type Recommendation } from '../domain/recommend';
 import { parseRepRange } from '../domain/repRange';
@@ -24,6 +25,16 @@ export function tx<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 const live = <T extends { deletedAt?: number }>(rows: T[]) => rows.filter((r) => r.deletedAt === undefined);
+
+/** One log per planned set. Two devices can log the same set while offline; the latest edit wins. */
+export function latestPerPlan(logs: SetLog[]): SetLog[] {
+  const best = new Map<ID, SetLog>();
+  for (const l of logs) {
+    const b = best.get(l.setPlanId);
+    if (!b || l.updatedAt > b.updatedAt || (l.updatedAt === b.updatedAt && l.id > b.id)) best.set(l.setPlanId, l);
+  }
+  return logs.filter((l) => best.get(l.setPlanId) === l);
+}
 
 export interface FullProgram extends ProgramSnapshot {
   program: Program;
@@ -50,7 +61,7 @@ export async function loadProgram(programId: ID): Promise<FullProgram | undefine
     const ex = exById.get(p.exerciseId);
     return ex !== undefined && isExerciseInWeek(ex, p.week, program.weeks);
   });
-  const logs = live(await db.setLogs.where('programId').equals(programId).toArray()).filter((l) => exIds.has(l.exerciseId));
+  const logs = latestPerPlan(live(await db.setLogs.where('programId').equals(programId).toArray()).filter((l) => exIds.has(l.exerciseId)));
   const snap: ProgramSnapshot = { weeks: program.weeks, days, exercises, plans, logs };
   return { ...snap, program, archived, currentWeek: currentWeek(snap) };
 }
@@ -80,15 +91,19 @@ export async function regenerate(programId: ID): Promise<void> {
         frozenWeeks: frozenWeeksFor(ex.id, logs, full.currentWeek),
         currentWeek: full.currentWeek,
       });
-      if (r.create.length) {
-        await db.setPlans.bulkAdd(
-          r.create.map((d) => ({ ...d, id: newId(), programId, exerciseId: ex.id, createdAt: t, updatedAt: t })),
-        );
+      // Removes first: a slot can be removed and re-created in one pass, and both share its id.
+      for (const id of r.remove) await db.setPlans.update(id, { deletedAt: t, updatedAt: t });
+      for (const d of r.create) {
+        // A removed set keeps its soft-deleted record. Reuse the slot's id (put revives it) unless
+        // that record still holds logs: then it stays archived and the new set gets its own id.
+        const slot = planIdFor(ex.id, d.week, d.setNumber);
+        const old = await db.setPlans.get(slot);
+        const archived = old !== undefined && (await db.setLogs.where('setPlanId').equals(slot).filter((l) => l.deletedAt === undefined).count()) > 0;
+        await db.setPlans.put({ ...d, id: archived ? newId() : slot, programId, exerciseId: ex.id, createdAt: t, updatedAt: t });
       }
       for (const u of r.update) {
         await db.setPlans.update(u.id, { goalWeight: u.goals.goalWeight, goalReps: u.goals.goalReps, goalTime: u.goals.goalTime, updatedAt: t });
       }
-      for (const id of r.remove) await db.setPlans.update(id, { deletedAt: t, updatedAt: t });
     }
   });
 }
@@ -181,7 +196,7 @@ export async function copyProgram(sourceId: ID, opts: CopyOptions): Promise<ID> 
       if (opts.startWeights) continue;
       const overrides = src.plans.filter((pl) => pl.exerciseId === ex.id && pl.override);
       for (const pl of overrides) {
-        await db.setPlans.add({ ...pl, id: newId(), programId: id, exerciseId: nid, createdAt: t, updatedAt: t });
+        await db.setPlans.add({ ...pl, id: planIdFor(nid, pl.week, pl.setNumber), programId: id, exerciseId: nid, createdAt: t, updatedAt: t });
       }
     }
     await regenerate(id);
@@ -426,7 +441,7 @@ export async function logSet(planId: ID, actual: Actuals, done = true): Promise<
     const plan = await db.setPlans.get(planId);
     if (!plan) return;
     const t = now();
-    const existing = live(await db.setLogs.where('setPlanId').equals(planId).toArray())[0];
+    const existing = latestPerPlan(live(await db.setLogs.where('setPlanId').equals(planId).toArray()))[0];
     const fields = { actualWeight: actual.weight, actualReps: actual.reps, actualTime: actual.time, done, updatedAt: t };
     if (existing) {
       await db.setLogs.update(existing.id, fields);

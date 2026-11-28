@@ -1,5 +1,20 @@
-import Dexie, { type EntityTable } from 'dexie';
-import type { Day, Exercise, Program, SetLog, SetPlan, Setting } from '../domain/types';
+import Dexie, { type EntityTable, type Table, type Transaction } from 'dexie';
+import type { BaseRecord, Day, Exercise, Program, SetLog, SetPlan, Setting } from '../domain/types';
+
+/** Synced tables, by the name used for them in the cloud (`records.kind`). */
+export const RECORD_KINDS = ['programs', 'days', 'exercises', 'setPlans', 'setLogs'] as const;
+export type RecordKind = (typeof RECORD_KINDS)[number];
+
+/**
+ * Local-only bookkeeping on synced records: `dirty: 1` means "changed here, not yet pushed".
+ * Set automatically on every local write; cleared only by sync.
+ */
+export interface SyncMark {
+  dirty?: 1;
+}
+
+// Transactions opened by sync to apply remote rows or clear dirty marks; writes in them stay clean.
+const syncTransactions = new WeakSet<Transaction>();
 
 export class LiftDB extends Dexie {
   programs!: EntityTable<Program, 'id'>;
@@ -19,23 +34,59 @@ export class LiftDB extends Dexie {
       setLogs: 'id, programId, exerciseId, setPlanId, updatedAt',
       settings: 'key',
     });
+    // v2: sync. Everything written before sync existed still needs pushing.
+    this.version(2)
+      .stores({
+        programs: 'id, updatedAt, dirty',
+        days: 'id, programId, updatedAt, dirty',
+        exercises: 'id, programId, dayId, updatedAt, dirty',
+        setPlans: 'id, programId, exerciseId, [exerciseId+week], updatedAt, dirty',
+        setLogs: 'id, programId, exerciseId, setPlanId, updatedAt, dirty',
+      })
+      .upgrade(async (t) => {
+        for (const k of RECORD_KINDS) await t.table<BaseRecord & SyncMark>(k).toCollection().modify({ dirty: 1 });
+      });
+
+    for (const k of RECORD_KINDS) {
+      const table = this.table<BaseRecord & SyncMark, string>(k);
+      table.hook('creating', (_key, obj, trans) => {
+        if (!syncTransactions.has(trans)) obj.dirty = 1;
+      });
+      table.hook('updating', (_mods, _key, _obj, trans) => (syncTransactions.has(trans) ? undefined : { dirty: 1 }));
+    }
+  }
+
+  recordTable(kind: RecordKind): Table<BaseRecord & SyncMark, string> {
+    return this.table<BaseRecord & SyncMark, string>(kind);
+  }
+
+  /** Runs `fn` in a transaction whose writes are not marked dirty (sync applying remote data). */
+  syncWrite<T>(fn: () => Promise<T>): Promise<T> {
+    return this.transaction('rw', [...RECORD_KINDS, 'settings'], async () => {
+      const t = Dexie.currentTransaction;
+      if (t) syncTransactions.add(t);
+      return fn();
+    });
   }
 }
 
 export const db = new LiftDB();
 
-/** Tables holding synced records (everything but local settings). */
-export const recordTables = () => [db.programs, db.days, db.exercises, db.setPlans, db.setLogs] as const;
+/** A record without local sync bookkeeping (for export and upload). */
+export function withoutSyncMark<T extends object>(row: T & SyncMark): T {
+  const { dirty: _dirty, ...rest } = row;
+  return rest as T;
+}
 
 export const newId = (): string => crypto.randomUUID();
 export const now = (): number => Date.now();
 
-export async function getSetting(key: string): Promise<string | undefined> {
-  return (await db.settings.get(key))?.value;
+export async function getSetting(key: string, d: LiftDB = db): Promise<string | undefined> {
+  return (await d.settings.get(key))?.value;
 }
 
-export async function setSetting(key: string, value: string): Promise<void> {
-  await db.settings.put({ key, value });
+export async function setSetting(key: string, value: string, d: LiftDB = db): Promise<void> {
+  await d.settings.put({ key, value });
 }
 
 export const ACTIVE_PROGRAM = 'activeProgramId';

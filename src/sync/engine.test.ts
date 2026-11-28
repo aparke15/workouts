@@ -1,0 +1,184 @@
+import 'fake-indexeddb/auto';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { LiftDB, db as appDb } from '../db/db';
+import { getActiveProgramId, loadProgram, logSet, regenerate, updateExercise } from '../db/repo';
+import { seedIfNeeded } from '../db/seed';
+import type { Day, Program } from '../domain/types';
+import { clearLocalRecords, pendingCount, syncOnce } from './engine';
+import { FakeRemote } from './fakeRemote';
+
+const SPACE = 'space-1';
+let n = 0;
+const fresh = () => new LiftDB(`device-${++n}`);
+
+const program = (id: string, name: string, updatedAt: number): Program => ({ id, name, weeks: 6, notes: '', isTemplate: false, createdAt: 1, updatedAt });
+const day = (id: string, programId: string, name: string, updatedAt: number): Day => ({ id, programId, name, order: 0, type: 'strength', createdAt: 1, updatedAt });
+
+let remote: FakeRemote;
+beforeEach(() => {
+  remote = new FakeRemote();
+});
+
+describe('sync engine', () => {
+  it('marks local writes dirty and leaves synced rows clean', async () => {
+    const a = fresh();
+    await a.programs.add(program('p1', 'block 1', 10));
+    await a.days.add(day('d1', 'p1', 'strength a', 10));
+    expect(await pendingCount(a)).toBe(2);
+    const r = await syncOnce(a, remote, SPACE);
+    expect(r.pushed).toBe(2);
+    expect(await pendingCount(a)).toBe(0);
+
+    const b = fresh();
+    await syncOnce(b, remote, SPACE);
+    expect(await b.programs.get('p1')).toEqual(program('p1', 'block 1', 10));
+    expect(await pendingCount(b)).toBe(0);
+    // A later local edit is dirty again.
+    await b.programs.update('p1', { name: 'renamed', updatedAt: 20 });
+    expect(await pendingCount(b)).toBe(1);
+  });
+
+  it('last write wins per record, on both devices', async () => {
+    const a = fresh();
+    const b = fresh();
+    await a.programs.add(program('p1', 'block 1', 10));
+    await a.days.add(day('d1', 'p1', 'strength a', 10));
+    await syncOnce(a, remote, SPACE);
+    await syncOnce(b, remote, SPACE);
+
+    // Offline on both: a renames the program, b renames it later and also edits the day.
+    await a.programs.update('p1', { name: 'from a', updatedAt: 30 });
+    await b.programs.update('p1', { name: 'from b', updatedAt: 40 });
+    await a.days.update('d1', { name: 'day from a', updatedAt: 50 });
+    await b.days.update('d1', { name: 'day from b', updatedAt: 45 });
+
+    await syncOnce(a, remote, SPACE);
+    await syncOnce(b, remote, SPACE);
+    await syncOnce(a, remote, SPACE);
+
+    for (const d of [a, b]) {
+      expect((await d.programs.get('p1'))?.name).toBe('from b');
+      expect((await d.days.get('d1'))?.name).toBe('day from a');
+      expect(await pendingCount(d)).toBe(0);
+    }
+  });
+
+  it('adopts the winner when its push loses (e.g. a slow clock)', async () => {
+    const a = fresh();
+    const b = fresh();
+    await a.programs.add(program('p1', 'block 1', 10));
+    await syncOnce(a, remote, SPACE);
+    await syncOnce(b, remote, SPACE);
+    await a.programs.update('p1', { name: 'newer', updatedAt: 100 });
+    await syncOnce(a, remote, SPACE);
+    // b hasn't pulled yet and its clock is behind.
+    await b.programs.update('p1', { name: 'older', updatedAt: 50 });
+    await syncOnce(b, remote, SPACE);
+    expect((await b.programs.get('p1'))?.name).toBe('newer');
+    expect(await pendingCount(b)).toBe(0);
+  });
+
+  it('keeps an edit made while a push is in flight', async () => {
+    const a = fresh();
+    await a.programs.add(program('p1', 'v1', 10));
+    remote.onPush = async () => {
+      remote.onPush = undefined;
+      await a.programs.update('p1', { name: 'v2', updatedAt: 20 });
+    };
+    await syncOnce(a, remote, SPACE);
+    expect((await a.programs.get('p1'))?.name).toBe('v2');
+    expect(await pendingCount(a)).toBe(1);
+    await syncOnce(a, remote, SPACE);
+    expect(await pendingCount(a)).toBe(0);
+    const b = fresh();
+    await syncOnce(b, remote, SPACE);
+    expect((await b.programs.get('p1'))?.name).toBe('v2');
+  });
+
+  it('does not let a pull overwrite a newer unpushed edit', async () => {
+    const a = fresh();
+    const b = fresh();
+    await a.programs.add(program('p1', 'v1', 10));
+    await syncOnce(a, remote, SPACE);
+    await syncOnce(b, remote, SPACE);
+    await a.programs.update('p1', { name: 'a', updatedAt: 20 });
+    await syncOnce(a, remote, SPACE);
+    await b.programs.update('p1', { name: 'b', updatedAt: 30 });
+    await syncOnce(b, remote, SPACE);
+    expect((await b.programs.get('p1'))?.name).toBe('b');
+    await syncOnce(a, remote, SPACE);
+    expect((await a.programs.get('p1'))?.name).toBe('b');
+  });
+
+  it('pages through large pulls and spreads soft deletes', async () => {
+    const a = fresh();
+    for (let i = 0; i < 7; i++) await a.days.add(day(`d${i}`, 'p1', `day ${i}`, 10));
+    await syncOnce(a, remote, SPACE);
+    remote.pageSize = 3;
+    const b = fresh();
+    await syncOnce(b, remote, SPACE);
+    expect(await b.days.count()).toBe(7);
+    await a.days.update('d3', { deletedAt: 60, updatedAt: 60 });
+    await syncOnce(a, remote, SPACE);
+    const r = await syncOnce(b, remote, SPACE);
+    expect(r.pulled).toBe(1);
+    expect((await b.days.get('d3'))?.deletedAt).toBe(60);
+  });
+
+  it('can rebuild a device from the space', async () => {
+    const a = fresh();
+    const b = fresh();
+    await a.programs.add(program('shared', 'shared', 10));
+    await syncOnce(a, remote, SPACE);
+    await b.programs.add(program('local-only', 'seed', 5));
+    await clearLocalRecords(b, SPACE);
+    await syncOnce(b, remote, SPACE);
+    expect((await b.programs.toArray()).map((p) => p.id)).toEqual(['shared']);
+  });
+
+  it('two devices generate the same planned sets, and a set logged on one moves the other', async () => {
+    // Device A is the app's own database, using the real repo functions.
+    await appDb.delete();
+    await appDb.open();
+    await seedIfNeeded();
+    const pid = (await getActiveProgramId())!;
+    await syncOnce(appDb, remote, SPACE);
+
+    const b = fresh();
+    await syncOnce(b, remote, SPACE);
+    const full = (await loadProgram(pid))!;
+    expect(await b.setPlans.count()).toBe(await appDb.setPlans.count());
+
+    // Both devices edit the squat's sets, then regenerate: same plan ids, so no duplicates.
+    const squat = full.exercises.find((e) => e.name === 'dumbbell back squat')!;
+    await updateExercise(squat.id, { ...squat, defaultSets: 4 });
+    const bSquat = (await b.exercises.get(squat.id))!;
+    await b.exercises.put({ ...bSquat, defaultSets: 4, updatedAt: bSquat.updatedAt + 1 });
+    // b mimics A's regenerate output for its new sets
+    for (let w = 1; w <= 6; w++) {
+      const src = (await appDb.setPlans.get(`${squat.id}:w${w}:s4`))!;
+      await b.setPlans.put({ ...src, updatedAt: src.updatedAt + 5 });
+    }
+    await syncOnce(appDb, remote, SPACE);
+    await syncOnce(b, remote, SPACE);
+    await syncOnce(appDb, remote, SPACE);
+    const plansA = (await appDb.setPlans.where('exerciseId').equals(squat.id).toArray()).filter((p) => !p.deletedAt);
+    expect(plansA).toHaveLength(24);
+
+    // She logs all of week 1 at the top of the range on her phone (device B).
+    const week1 = plansA.filter((p) => p.week === 1);
+    for (const p of week1) {
+      await b.setLogs.put({ id: `log-${p.id}`, programId: pid, exerciseId: squat.id, setPlanId: p.id, week: 1, date: 1, createdAt: 1, updatedAt: Date.now(), actualWeight: 65, actualReps: 12, done: true });
+    }
+    await syncOnce(b, remote, SPACE);
+    const r = await syncOnce(appDb, remote, SPACE);
+    expect([...r.changedPrograms]).toEqual([pid]);
+    for (const p of r.changedPrograms) await regenerate(p);
+    const after = (await loadProgram(pid))!;
+    expect(after.plans.find((p) => p.exerciseId === squat.id && p.week === 2)?.goalWeight).toBe(70);
+
+    // Logging on A as well: the same set logged twice shows once.
+    await logSet(week1[0]!.id, { weight: 65, reps: 11 });
+    expect((await loadProgram(pid))!.logs.filter((l) => l.setPlanId === week1[0]!.id)).toHaveLength(1);
+  });
+});

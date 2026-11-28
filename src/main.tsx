@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import { App } from './App';
 import { seedIfNeeded } from './db/seed';
+import { syncConfigured } from './sync/config';
 import './index.css';
 
 registerSW({ immediate: true });
@@ -19,4 +20,8 @@ seedIfNeeded()
         <App />
       </StrictMode>,
     ),
-  );
+  )
+  .then(() => {
+    // Sync (and the Supabase client) load after first render, only in builds that have it.
+    if (syncConfigured()) void import('./sync/runner').then((m) => m.startSync());
+  });

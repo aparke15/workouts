@@ -1,0 +1,126 @@
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { RECORD_KINDS, type RecordKind } from '../db/db';
+import type { BaseRecord, ID } from '../domain/types';
+import type { PushRow, Remote, RemoteRow } from './engine';
+import type { SpaceInfo } from './status';
+
+let client: SupabaseClient | null | undefined;
+
+export function supabase(): SupabaseClient | null {
+  if (client === undefined) {
+    const url = import.meta.env.VITE_SUPABASE_URL?.trim();
+    const key = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim();
+    client = url && key ? createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } }) : null;
+  }
+  return client;
+}
+
+function must(): SupabaseClient {
+  const c = supabase();
+  if (!c) throw new Error('sync is not set up in this build');
+  return c;
+}
+
+class SyncError extends Error {}
+
+function fail(e: { message: string } | null): asserts e is null {
+  if (e) throw new SyncError(e.message);
+}
+
+// ---------- auth: a typed code, not a link ----------
+// A home-screen app on iPhone has its own storage, separate from Safari. A magic link opens in
+// Safari and would sign in there, so she types the 6-digit code from the email instead.
+
+export async function sendCode(email: string): Promise<void> {
+  const { error } = await must().auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
+  fail(error);
+}
+
+export async function verifyCode(email: string, token: string): Promise<void> {
+  const { error } = await must().auth.verifyOtp({ email, token, type: 'email' });
+  fail(error);
+}
+
+export async function signOut(): Promise<void> {
+  const { error } = await must().auth.signOut();
+  fail(error);
+}
+
+/** Reads the stored session (works offline). */
+export async function currentUser(): Promise<{ id: ID; email?: string } | null> {
+  const { data, error } = await must().auth.getSession();
+  fail(error);
+  const u = data.session?.user;
+  return u ? { id: u.id, email: u.email } : null;
+}
+
+export function onAuthChange(fn: () => void): () => void {
+  const { data } = must().auth.onAuthStateChange(() => fn());
+  return () => data.subscription.unsubscribe();
+}
+
+// ---------- spaces ----------
+
+interface SpaceRow {
+  id: string;
+  name: string;
+  invite_code: string;
+}
+
+const toSpace = (r: SpaceRow): SpaceInfo => ({ id: r.id, name: r.name, inviteCode: r.invite_code });
+
+export async function createSpace(name: string): Promise<SpaceInfo> {
+  const { data, error } = await must().rpc('create_space', { p_name: name }).single<SpaceRow>();
+  fail(error);
+  return toSpace(data);
+}
+
+export async function joinSpace(code: string): Promise<SpaceInfo> {
+  const { data, error } = await must().rpc('join_space', { p_code: code }).single<SpaceRow>();
+  fail(error);
+  return toSpace(data);
+}
+
+/** Spaces this account belongs to (to reconnect after signing in on a new device). */
+export async function mySpaces(): Promise<SpaceInfo[]> {
+  const { data, error } = await must().from('spaces').select('id, name, invite_code').order('created_at').returns<SpaceRow[]>();
+  fail(error);
+  return data.map(toSpace);
+}
+
+// ---------- records ----------
+
+interface RecordRow {
+  kind: string;
+  id: string;
+  data: BaseRecord;
+  updated_at: number | string;
+  rev: number | string;
+}
+
+function toRemote(r: RecordRow): RemoteRow | null {
+  if (!(RECORD_KINDS as readonly string[]).includes(r.kind)) return null;
+  return { kind: r.kind as RecordKind, id: r.id, data: r.data, updated_at: Number(r.updated_at), rev: Number(r.rev) };
+}
+
+export const supabaseRemote: Remote = {
+  async push(space: ID, rows: PushRow[]) {
+    const { data, error } = await must().rpc('push_records', { p_space: space, p_rows: rows });
+    fail(error);
+    return ((data ?? []) as RecordRow[]).map(toRemote).filter((r): r is RemoteRow => r !== null);
+  },
+  async pull(space: ID, after: number, limit: number) {
+    const { data, error } = await must()
+      .from('records')
+      .select('kind, id, data, updated_at, rev')
+      .eq('space_id', space)
+      .gt('rev', after)
+      .order('rev')
+      .limit(limit)
+      .returns<RecordRow[]>();
+    fail(error);
+    return data.map(toRemote).filter((r): r is RemoteRow => r !== null);
+  },
+};
+
+export { SyncError };

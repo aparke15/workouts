@@ -7,7 +7,8 @@ export type Route =
   | { name: 'editDay'; programId: string; dayId: string }
   | { name: 'editExercise'; programId: string; exerciseId: string }
   | { name: 'programs' }
-  | { name: 'next'; programId: string };
+  | { name: 'next'; programId: string }
+  | { name: 'sync' };
 
 export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
@@ -27,6 +28,8 @@ export function parseRoute(hash: string): Route {
     case 'next':
       if (a) return { name: 'next', programId: a };
       break;
+    case 'sync':
+      return { name: 'sync' };
   }
   return { name: 'today' };
 }
@@ -47,6 +50,8 @@ export function href(r: Route): string {
       return '#/programs';
     case 'next':
       return `#/next/${r.programId}`;
+    case 'sync':
+      return '#/sync';
   }
 }
 
