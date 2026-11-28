@@ -1,0 +1,120 @@
+import { useState } from 'react';
+import type { DayType } from '../../domain/types';
+import { addExercise, deleteDay, reorder, restoreExercise, updateDay } from '../../db/repo';
+import { undoable } from '../../db/undo';
+import { BottomSheet, Button, Empty, Field, Header, ReorderList, Segmented, inputCls } from '../components/ui';
+import { fmtProgression } from '../format';
+import { run, useProgram } from '../hooks';
+import { go } from '../router';
+import { ExerciseForm, blankExercise } from './ExerciseForm';
+
+export function DayEditor({ programId, dayId }: { programId: string; dayId: string }) {
+  const full = useProgram(programId);
+  const [adding, setAdding] = useState(false);
+  if (full === undefined) return null;
+  const day = full?.days.find((d) => d.id === dayId);
+  if (!full || !day) {
+    return (
+      <>
+        <Header title="day" back={{ name: 'edit', programId }} />
+        <div className="p-4">
+          <Empty>this day was removed.</Empty>
+        </div>
+      </>
+    );
+  }
+  const exercises = full.exercises.filter((e) => e.dayId === dayId && !e.replacedById).sort((a, b) => a.order - b.order);
+  const archived = full.archived.filter((e) => e.dayId === dayId);
+  const names = new Map(full.exercises.map((e) => [e.id, e.name]));
+
+  return (
+    <>
+      <Header title={day.name} sub={full.program.name} back={{ name: 'edit', programId }} />
+      <main className="flex flex-col gap-5 p-4">
+        <div className="flex flex-col gap-3">
+          <Field label="name">
+            <input key={day.id} className={inputCls} defaultValue={day.name} onBlur={(e) => e.target.value.trim() && e.target.value !== day.name && run(updateDay(day.id, { name: e.target.value.trim() }))} />
+          </Field>
+          <Field label="type">
+            <Segmented<DayType>
+              label="type"
+              value={day.type}
+              onChange={(type) => run(updateDay(day.id, { type }))}
+              options={[
+                { value: 'strength', label: 'strength' },
+                { value: 'cardio', label: 'cardio' },
+              ]}
+            />
+          </Field>
+        </div>
+
+        <section>
+          <div className="mb-2 text-sm font-semibold uppercase tracking-wide text-dim">exercises</div>
+          {exercises.length === 0 && <Empty>{day.notes || 'no exercises yet.'}</Empty>}
+          <ReorderList
+            items={exercises}
+            onReorder={(ids) => run(reorder('exercises', ids))}
+            render={(e) => (
+              <button type="button" className="flex w-full items-center gap-2 py-4 pr-4 text-left" onClick={() => go({ name: 'editExercise', programId, exerciseId: e.id })}>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-lg font-bold">{e.name}</span>
+                  <span className="block truncate text-sm text-dim">
+                    {e.defaultSets} × {e.repRange}
+                    {e.metric === 'weight_reps' && ` · ${e.startWeight !== undefined ? `@${e.startWeight} ${e.progression.unit}` : 'no weight'} · ${fmtProgression(e.progression)}`}
+                    {e.activeFromWeek > 1 && ` · from wk ${e.activeFromWeek}`}
+                  </span>
+                </span>
+                <span className="text-2xl text-dim">›</span>
+              </button>
+            )}
+          />
+          <Button className="mt-3 w-full" onClick={() => setAdding(true)}>
+            + add exercise
+          </Button>
+        </section>
+
+        {archived.length > 0 && (
+          <section>
+            <div className="mb-2 text-sm font-semibold uppercase tracking-wide text-dim">archived</div>
+            <ul className="flex flex-col gap-2">
+              {archived.map((e) => (
+                <li key={e.id} className="flex items-center gap-2 rounded-2xl border border-line p-3">
+                  <span className="flex-1">
+                    <span className="block font-semibold">{e.name}</span>
+                    <span className="text-sm text-dim">
+                      {e.replacedById ? `swapped for ${names.get(e.replacedById) ?? 'another exercise'} after week ${e.activeUntilWeek ?? '?'}` : 'removed · history kept'}
+                    </span>
+                  </span>
+                  {e.deletedAt !== undefined && (
+                    <Button size="sm" onClick={() => run(restoreExercise(e.id))}>
+                      restore
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        <Button
+          variant="danger"
+          onClick={() =>
+            run(
+              undoable(`${day.name} removed`, () => deleteDay(day.id)).then(() => go({ name: 'edit', programId }, true)),
+            )
+          }
+        >
+          remove day
+        </Button>
+      </main>
+
+      <BottomSheet open={adding} onClose={() => setAdding(false)} title="add exercise">
+        <ExerciseForm
+          initial={blankExercise()}
+          submitLabel="add exercise"
+          onSubmit={(v) => run(addExercise(day.id, v).then(() => setAdding(false)))}
+        />
+      </BottomSheet>
+    </>
+  );
+}

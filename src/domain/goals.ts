@@ -1,0 +1,220 @@
+import type { Exercise, GoalValues, ID, Metric, SetLog, SetPlan } from './types';
+import { parseRepRange, type RepRange } from './repRange';
+
+export const round = (n: number): number => Math.round(n * 100) / 100;
+
+export function effectiveGoal(plan: SetPlan): GoalValues {
+  return {
+    weight: plan.override?.weight ?? plan.goalWeight,
+    reps: plan.override?.reps ?? plan.goalReps,
+    time: plan.override?.time ?? plan.goalTime,
+  };
+}
+
+export function isOverridden(plan: SetPlan): boolean {
+  const o = plan.override;
+  return o !== undefined && (o.weight !== undefined || o.reps !== undefined || o.time !== undefined);
+}
+
+/** Did a log meet its goal? Used for green (hit) / amber (missed). */
+export function hitGoal(metric: Metric, goal: GoalValues, log: SetLog): boolean {
+  if (!log.done) return false;
+  switch (metric) {
+    case 'weight_reps':
+      return (goal.weight === undefined || (log.actualWeight ?? 0) >= goal.weight) && (log.actualReps ?? 0) >= (goal.reps ?? 0);
+    case 'reps_only':
+      return (log.actualReps ?? 0) >= (goal.reps ?? 0);
+    case 'time':
+      return (log.actualTime ?? 0) >= (goal.time ?? 0);
+  }
+}
+
+export function setCountForWeek(ex: Exercise, week: number): number {
+  return ex.weekSetCounts[week] ?? ex.defaultSets;
+}
+
+export function lastActiveWeek(ex: Exercise, programWeeks: number): number {
+  return Math.min(ex.activeUntilWeek ?? programWeeks, programWeeks);
+}
+
+export function isExerciseInWeek(ex: Exercise, week: number, programWeeks: number): boolean {
+  return week >= ex.activeFromWeek && week <= lastActiveWeek(ex, programWeeks);
+}
+
+export interface GenerateInput {
+  exercise: Exercise;
+  programWeeks: number;
+  /** Active (not deleted) plans of this exercise. */
+  plans: SetPlan[];
+  /** Active logs of this exercise. */
+  logs: SetLog[];
+  /** Weeks whose goals must not change (past weeks, or weeks with logs). */
+  frozenWeeks: ReadonlySet<number>;
+  /**
+   * Weeks before this are fully frozen. Frozen weeks at or after it (logged this/future week)
+   * keep their goals but still follow set-count changes, so a set can be added mid-workout.
+   */
+  currentWeek: number;
+}
+
+export interface PlanDraft {
+  week: number;
+  setNumber: number;
+  goalWeight?: number;
+  goalReps?: number;
+  goalTime?: number;
+}
+
+export interface GeneratedGoals {
+  goalWeight?: number;
+  goalReps?: number;
+  goalTime?: number;
+}
+
+export interface GenerateResult {
+  create: PlanDraft[];
+  update: { id: ID; goals: GeneratedGoals }[];
+  remove: ID[];
+}
+
+/** What a set number carries into the next week. reps/time undefined = top of the rep range. */
+interface Chain {
+  weight?: number;
+  reps?: number;
+  time?: number;
+}
+
+function chainFor(prev: Map<number, Chain>, setNumber: number, initial: Chain): Chain {
+  const exact = prev.get(setNumber);
+  if (exact) return exact;
+  // A set that didn't exist last week inherits from the nearest lower set, else the first one.
+  const keys = [...prev.keys()].sort((a, b) => a - b);
+  const lower = keys.filter((k) => k < setNumber).pop();
+  const k = lower ?? keys[0];
+  return (k !== undefined ? prev.get(k) : undefined) ?? initial;
+}
+
+function nextChain(plan: SetPlan, carried: Chain): Chain {
+  const o = plan.override?.propagate ? plan.override : undefined;
+  return {
+    weight: o?.weight ?? plan.goalWeight,
+    reps: o?.reps ?? carried.reps,
+    time: o?.time ?? carried.time,
+  };
+}
+
+/**
+ * Double progression: every set of the week was logged as done and hit the top of the rep range.
+ */
+export function weekEarnedBump(plans: SetPlan[], logs: SetLog[], range: RepRange): boolean {
+  if (plans.length === 0) return false;
+  const byPlan = new Map(logs.map((l) => [l.setPlanId, l]));
+  return plans.every((p) => {
+    const log = byPlan.get(p.id);
+    return log !== undefined && log.done && (log.actualReps ?? 0) >= range.max;
+  });
+}
+
+function goalsFor(metric: Metric, chain: Chain, range: RepRange | null): GeneratedGoals {
+  const top = range?.max;
+  switch (metric) {
+    case 'weight_reps':
+      return { goalWeight: chain.weight, goalReps: chain.reps ?? top };
+    case 'reps_only':
+      return { goalReps: chain.reps ?? top };
+    case 'time':
+      return { goalTime: chain.time ?? top };
+  }
+}
+
+const sameGoals = (p: SetPlan, g: GeneratedGoals) =>
+  p.goalWeight === g.goalWeight && p.goalReps === g.goalReps && p.goalTime === g.goalTime;
+
+/**
+ * Computes the set plans an exercise should have across the program, and diffs against what exists.
+ * Frozen weeks are never touched; overrides are never touched (only the generated values under them).
+ */
+export function generatePlans(input: GenerateInput): GenerateResult {
+  const { exercise: ex, programWeeks, plans, logs, frozenWeeks, currentWeek } = input;
+  const loggedPlans = new Set(logs.map((l) => l.setPlanId));
+  const range = parseRepRange(ex.repRange);
+  const from = ex.activeFromWeek;
+  const until = lastActiveWeek(ex, programWeeks);
+  const result: GenerateResult = { create: [], update: [], remove: [] };
+
+  const byWeek = new Map<number, Map<number, SetPlan>>();
+  for (const p of plans) {
+    let m = byWeek.get(p.week);
+    if (!m) byWeek.set(p.week, (m = new Map()));
+    const dupe = m.get(p.setNumber);
+    if (dupe && !frozenWeeks.has(p.week)) result.remove.push(p.id);
+    else m.set(p.setNumber, p);
+  }
+
+  // Plans outside the active window are removed unless their week is frozen.
+  for (const [week, m] of byWeek) {
+    if ((week < from || week > until) && !frozenWeeks.has(week)) {
+      for (const p of m.values()) result.remove.push(p.id);
+    }
+  }
+
+  const initial: Chain = { weight: ex.startWeight };
+  let prev = new Map<number, Chain>();
+  const logsByWeek = new Map<number, SetLog[]>();
+  for (const l of logs) {
+    const arr = logsByWeek.get(l.week) ?? [];
+    arr.push(l);
+    logsByWeek.set(l.week, arr);
+  }
+
+  for (let week = from; week <= until; week++) {
+    const existing = byWeek.get(week) ?? new Map<number, SetPlan>();
+    const next = new Map<number, Chain>();
+
+    if (frozenWeeks.has(week)) {
+      for (const [n, p] of existing) next.set(n, nextChain(p, chainFor(prev, n, initial)));
+      if (week >= currentWeek) {
+        const count = Math.max(0, Math.floor(setCountForWeek(ex, week)));
+        const kept: number[] = [];
+        for (const [n, p] of existing) {
+          if (n > count && !loggedPlans.has(p.id)) result.remove.push(p.id);
+          else kept.push(n);
+        }
+        let n = Math.max(0, ...kept);
+        for (let have = kept.length; have < count; have++) {
+          n++;
+          // New set in a logged week: copy the goal of the last set this week.
+          const chain = chainFor(next.size ? next : prev, n, initial);
+          result.create.push({ week, setNumber: n, ...goalsFor(ex.metric, chain, range) });
+        }
+      }
+    } else {
+      const prevPlans = [...(byWeek.get(week - 1)?.values() ?? [])];
+      let bump = 0;
+      if (week > from && ex.metric === 'weight_reps') {
+        if (ex.progression.type === 'fixed_increment') bump = ex.progression.increment;
+        if (ex.progression.type === 'double_progression' && range && weekEarnedBump(prevPlans, logsByWeek.get(week - 1) ?? [], range)) {
+          bump = ex.progression.increment;
+        }
+      }
+      const count = Math.max(0, Math.floor(setCountForWeek(ex, week)));
+      for (let n = 1; n <= count; n++) {
+        const base = week === from ? initial : chainFor(prev, n, initial);
+        const chain: Chain = { ...base, weight: base.weight === undefined ? undefined : round(base.weight + bump) };
+        const goals = goalsFor(ex.metric, chain, range);
+        const p = existing.get(n);
+        if (p) {
+          if (!sameGoals(p, goals)) result.update.push({ id: p.id, goals });
+          next.set(n, nextChain({ ...p, ...goals }, chain));
+        } else {
+          result.create.push({ week, setNumber: n, ...goals });
+          next.set(n, chain);
+        }
+      }
+      for (const [n, p] of existing) if (n > count) result.remove.push(p.id);
+    }
+    // A week with zero sets passes the previous chain through.
+    prev = next.size > 0 ? next : prev;
+  }
+  return result;
+}

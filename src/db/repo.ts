@@ -1,0 +1,473 @@
+import { db, newId, now, getSetting, setSetting, ACTIVE_PROGRAM } from './db';
+import { generatePlans, setCountForWeek, isExerciseInWeek } from '../domain/goals';
+import { currentWeek, frozenWeeksFor, type ProgramSnapshot } from '../domain/progress';
+import { normalizeName, recommendStartWeight, type LoggedSet, type Recommendation } from '../domain/recommend';
+import { parseRepRange } from '../domain/repRange';
+import type {
+  Day,
+  DayType,
+  Exercise,
+  GoalValues,
+  ID,
+  Metric,
+  Program,
+  Progression,
+  SetLog,
+  SetPlan,
+} from '../domain/types';
+
+const ALL = () => [db.programs, db.days, db.exercises, db.setPlans, db.setLogs, db.settings];
+
+/** Runs `fn` in one read-write transaction over every table (nested calls join it). */
+export function tx<T>(fn: () => Promise<T>): Promise<T> {
+  return db.transaction('rw', ALL(), fn);
+}
+
+const live = <T extends { deletedAt?: number }>(rows: T[]) => rows.filter((r) => r.deletedAt === undefined);
+
+export interface FullProgram extends ProgramSnapshot {
+  program: Program;
+  /** Exercises that are archived (deleted) or swapped out; kept for restore and history. */
+  archived: Exercise[];
+  currentWeek: number;
+}
+
+/**
+ * Loads a program and its live records. Plans/logs are limited to live exercises on live days,
+ * so archived things don't count toward progress.
+ */
+export async function loadProgram(programId: ID): Promise<FullProgram | undefined> {
+  const program = await db.programs.get(programId);
+  if (!program || program.deletedAt !== undefined) return undefined;
+  const days = live(await db.days.where('programId').equals(programId).toArray());
+  const dayIds = new Set(days.map((d) => d.id));
+  const allEx = await db.exercises.where('programId').equals(programId).toArray();
+  const exercises = live(allEx).filter((e) => dayIds.has(e.dayId));
+  const exIds = new Set(exercises.map((e) => e.id));
+  const archived = allEx.filter((e) => dayIds.has(e.dayId) && (e.deletedAt !== undefined || e.replacedById !== undefined));
+  const exById = new Map(exercises.map((e) => [e.id, e]));
+  const plans = live(await db.setPlans.where('programId').equals(programId).toArray()).filter((p) => {
+    const ex = exById.get(p.exerciseId);
+    return ex !== undefined && isExerciseInWeek(ex, p.week, program.weeks);
+  });
+  const logs = live(await db.setLogs.where('programId').equals(programId).toArray()).filter((l) => exIds.has(l.exerciseId));
+  const snap: ProgramSnapshot = { weeks: program.weeks, days, exercises, plans, logs };
+  return { ...snap, program, archived, currentWeek: currentWeek(snap) };
+}
+
+async function mustLoad(programId: ID): Promise<FullProgram> {
+  const p = await loadProgram(programId);
+  if (!p) throw new Error('program not found');
+  return p;
+}
+
+/** Brings every exercise's set plans in line with its defaults. Frozen weeks and overrides are untouched. */
+export async function regenerate(programId: ID): Promise<void> {
+  await tx(async () => {
+    const program = await db.programs.get(programId);
+    if (!program || program.endedAt !== undefined) return;
+    const full = await mustLoad(programId);
+    // Use all live plans of each exercise (not just in-window) so out-of-window ones get cleaned up.
+    const allPlans = live(await db.setPlans.where('programId').equals(programId).toArray());
+    const t = now();
+    for (const ex of full.exercises) {
+      const logs = full.logs.filter((l) => l.exerciseId === ex.id);
+      const r = generatePlans({
+        exercise: ex,
+        programWeeks: program.weeks,
+        plans: allPlans.filter((p) => p.exerciseId === ex.id),
+        logs,
+        frozenWeeks: frozenWeeksFor(ex.id, logs, full.currentWeek),
+        currentWeek: full.currentWeek,
+      });
+      if (r.create.length) {
+        await db.setPlans.bulkAdd(
+          r.create.map((d) => ({ ...d, id: newId(), programId, exerciseId: ex.id, createdAt: t, updatedAt: t })),
+        );
+      }
+      for (const u of r.update) {
+        await db.setPlans.update(u.id, { goalWeight: u.goals.goalWeight, goalReps: u.goals.goalReps, goalTime: u.goals.goalTime, updatedAt: t });
+      }
+      for (const id of r.remove) await db.setPlans.update(id, { deletedAt: t, updatedAt: t });
+    }
+  });
+}
+
+// ---------- programs ----------
+
+export async function getActiveProgramId(): Promise<ID | undefined> {
+  return getSetting(ACTIVE_PROGRAM);
+}
+
+export async function setActiveProgram(id: ID): Promise<void> {
+  await setSetting(ACTIVE_PROGRAM, id);
+}
+
+export async function createProgram(input: { name: string; weeks: number; isTemplate: boolean; notes?: string }): Promise<ID> {
+  const t = now();
+  const id = newId();
+  await db.programs.add({ id, createdAt: t, updatedAt: t, name: input.name, weeks: input.weeks, isTemplate: input.isTemplate, notes: input.notes ?? '' });
+  return id;
+}
+
+export async function updateProgram(id: ID, patch: Partial<Pick<Program, 'name' | 'notes'>>): Promise<void> {
+  await db.programs.update(id, { ...patch, updatedAt: now() });
+}
+
+export async function deleteProgram(id: ID): Promise<void> {
+  await tx(async () => {
+    await db.programs.update(id, { deletedAt: now(), updatedAt: now() });
+    if ((await getActiveProgramId()) === id) await db.settings.delete(ACTIVE_PROGRAM);
+  });
+}
+
+export async function addWeek(programId: ID): Promise<void> {
+  await tx(async () => {
+    const p = await mustLoad(programId);
+    const last = p.program.weeks;
+    const t = now();
+    // Carry a non-default set count from the last week into the new one.
+    for (const ex of p.exercises) {
+      if (ex.weekSetCounts[last] !== undefined) {
+        await db.exercises.update(ex.id, { weekSetCounts: { ...ex.weekSetCounts, [last + 1]: ex.weekSetCounts[last] }, updatedAt: t });
+      }
+    }
+    await db.programs.update(programId, { weeks: last + 1, updatedAt: t });
+    await regenerate(programId);
+  });
+}
+
+/** Removes the last week. Logged sets in it are kept (archived), never deleted. */
+export async function removeLastWeek(programId: ID): Promise<void> {
+  await tx(async () => {
+    const p = await mustLoad(programId);
+    if (p.program.weeks <= 1) return;
+    await db.programs.update(programId, { weeks: p.program.weeks - 1, updatedAt: now() });
+    await regenerate(programId);
+  });
+}
+
+export interface CopyOptions {
+  name: string;
+  isTemplate: boolean;
+  weeks?: number;
+  /** Start weight per source exercise id (e.g. recommendations from the last program). */
+  startWeights?: Record<ID, number | undefined>;
+}
+
+/**
+ * Copies days, exercises and goal overrides (not logs) into a new program.
+ * Exercises that were swapped out are left behind; their replacements are copied.
+ */
+export async function copyProgram(sourceId: ID, opts: CopyOptions): Promise<ID> {
+  return tx(async () => {
+    const src = await mustLoad(sourceId);
+    const t = now();
+    const id = await createProgram({ name: opts.name, weeks: opts.weeks ?? src.program.weeks, isTemplate: opts.isTemplate, notes: src.program.notes });
+    const dayMap = new Map<ID, ID>();
+    for (const d of src.days) {
+      const nid = newId();
+      dayMap.set(d.id, nid);
+      await db.days.add({ ...d, id: nid, programId: id, createdAt: t, updatedAt: t });
+    }
+    for (const ex of src.exercises) {
+      const dayId = dayMap.get(ex.dayId);
+      if (!dayId || ex.replacedById) continue;
+      const nid = newId();
+      const startWeight = opts.startWeights && ex.id in opts.startWeights ? opts.startWeights[ex.id] : ex.startWeight;
+      // A swapped-in exercise becomes a normal one in the copy.
+      await db.exercises.add({ ...ex, id: nid, programId: id, dayId, startWeight, activeFromWeek: 1, activeUntilWeek: undefined, replacedById: undefined, createdAt: t, updatedAt: t });
+      // New start weights mean old per-set goals no longer apply.
+      if (opts.startWeights) continue;
+      const overrides = src.plans.filter((pl) => pl.exerciseId === ex.id && pl.override);
+      for (const pl of overrides) {
+        await db.setPlans.add({ ...pl, id: newId(), programId: id, exerciseId: nid, createdAt: t, updatedAt: t });
+      }
+    }
+    await regenerate(id);
+    return id;
+  });
+}
+
+/** Finishes a program: it stops changing and Today offers to start the next one. */
+export async function endProgram(id: ID): Promise<void> {
+  await db.programs.update(id, { endedAt: now(), updatedAt: now() });
+}
+
+export async function reopenProgram(id: ID): Promise<void> {
+  await tx(async () => {
+    await db.programs.update(id, { endedAt: undefined, updatedAt: now() });
+    await regenerate(id);
+  });
+}
+
+export interface ExerciseRecommendation {
+  exercise: Exercise;
+  /** The matching exercise in the finished program, if any. */
+  matched?: Exercise;
+  rec: Recommendation;
+}
+
+/**
+ * Start-weight recommendations for every weighted exercise in `sourceId` (the structure the
+ * next program will copy), based on what was logged in `finishedId`. Matched by exercise name.
+ */
+export async function recommendationsFor(sourceId: ID, finishedId: ID): Promise<ExerciseRecommendation[]> {
+  const source = await mustLoad(sourceId);
+  const finished = await mustLoad(finishedId);
+  const byName = new Map<string, Exercise[]>();
+  for (const e of [...finished.exercises, ...finished.archived]) {
+    const k = normalizeName(e.name);
+    byName.set(k, [...(byName.get(k) ?? []), e]);
+  }
+  const dayOrder = new Map(source.days.map((d) => [d.id, d.order]));
+  return source.exercises
+    .filter((e) => e.metric === 'weight_reps' && !e.replacedById)
+    .sort((a, b) => (dayOrder.get(a.dayId) ?? 0) - (dayOrder.get(b.dayId) ?? 0) || a.order - b.order)
+    .map((exercise) => {
+      const matches = byName.get(normalizeName(exercise.name)) ?? [];
+      const ids = new Set(matches.map((m) => m.id));
+      const sets: LoggedSet[] = finished.logs
+        .filter((l) => ids.has(l.exerciseId))
+        .map((l) => ({ week: l.week, weight: l.actualWeight, reps: l.actualReps, done: l.done }));
+      const rec = recommendStartWeight(sets, parseRepRange(exercise.repRange), exercise.progression.increment);
+      return { exercise, matched: matches[0], rec };
+    });
+}
+
+// ---------- days ----------
+
+export async function addDay(programId: ID, name: string, type: DayType): Promise<ID> {
+  const days = live(await db.days.where('programId').equals(programId).toArray());
+  const t = now();
+  const id = newId();
+  await db.days.add({ id, programId, name, type, order: Math.max(-1, ...days.map((d) => d.order)) + 1, createdAt: t, updatedAt: t });
+  return id;
+}
+
+export async function updateDay(id: ID, patch: Partial<Pick<Day, 'name' | 'type' | 'notes'>>): Promise<void> {
+  await db.days.update(id, { ...patch, updatedAt: now() });
+}
+
+export async function deleteDay(id: ID): Promise<void> {
+  await db.days.update(id, { deletedAt: now(), updatedAt: now() });
+}
+
+export async function reorder(table: 'days' | 'exercises', ids: ID[]): Promise<void> {
+  const t = now();
+  await tx(async () => {
+    for (const [order, id] of ids.entries()) await db[table].update(id, { order, updatedAt: t });
+  });
+}
+
+// ---------- exercises ----------
+
+export interface ExerciseInput {
+  name: string;
+  metric: Metric;
+  repRange: string;
+  defaultSets: number;
+  startWeight?: number;
+  progression: Progression;
+  restSeconds: number;
+}
+
+export async function addExercise(dayId: ID, input: ExerciseInput): Promise<ID> {
+  return tx(async () => {
+    const day = await db.days.get(dayId);
+    if (!day) throw new Error('day not found');
+    const siblings = live(await db.exercises.where('dayId').equals(dayId).toArray());
+    const full = await mustLoad(day.programId);
+    const t = now();
+    const id = newId();
+    await db.exercises.add({
+      ...input,
+      id,
+      programId: day.programId,
+      dayId,
+      order: Math.max(-1, ...siblings.map((e) => e.order)) + 1,
+      weekSetCounts: {},
+      // Added mid-program: start at the current week so past weeks stay as they were.
+      activeFromWeek: full.program.isTemplate ? 1 : full.currentWeek,
+      createdAt: t,
+      updatedAt: t,
+    });
+    await regenerate(day.programId);
+    return id;
+  });
+}
+
+/** Changing defaults regenerates current and future weeks. Changing set count clears per-week counts from now on. */
+export async function updateExercise(id: ID, input: ExerciseInput): Promise<void> {
+  await tx(async () => {
+    const ex = await db.exercises.get(id);
+    if (!ex) return;
+    const full = await mustLoad(ex.programId);
+    let weekSetCounts = ex.weekSetCounts;
+    if (input.defaultSets !== ex.defaultSets) {
+      weekSetCounts = Object.fromEntries(Object.entries(ex.weekSetCounts).filter(([w]) => Number(w) < full.currentWeek));
+    }
+    await db.exercises.update(id, { ...input, startWeight: input.startWeight, weekSetCounts, updatedAt: now() });
+    await regenerate(ex.programId);
+  });
+}
+
+/** Hides the exercise. Its plans and logs stay; restore brings it back. */
+export async function archiveExercise(id: ID): Promise<void> {
+  await db.exercises.update(id, { deletedAt: now(), updatedAt: now() });
+}
+
+export async function restoreExercise(id: ID): Promise<void> {
+  await tx(async () => {
+    const ex = await db.exercises.get(id);
+    if (!ex) return;
+    await db.exercises.update(id, { deletedAt: undefined, updatedAt: now() });
+    await regenerate(ex.programId);
+  });
+}
+
+/**
+ * Replaces an exercise from the first unlogged week on. The old exercise keeps its history
+ * (and name) for the weeks it was done; the new one takes its slot.
+ */
+export async function swapExercise(id: ID, newName: string, startWeight?: number): Promise<ID> {
+  return tx(async () => {
+    const ex = await db.exercises.get(id);
+    if (!ex) throw new Error('exercise not found');
+    const full = await mustLoad(ex.programId);
+    const loggedThisWeek = full.logs.some((l) => l.exerciseId === id && l.week === full.currentWeek);
+    const swapWeek = Math.max(ex.activeFromWeek, full.currentWeek + (loggedThisWeek ? 1 : 0));
+    const hasHistory = full.logs.some((l) => l.exerciseId === id);
+    if (!hasHistory) {
+      await db.exercises.update(id, { name: newName, startWeight, updatedAt: now() });
+      await regenerate(ex.programId);
+      return id;
+    }
+    if (swapWeek > full.program.weeks) throw new Error('no weeks left to swap into');
+    const t = now();
+    const nid = newId();
+    await db.exercises.add({ ...ex, id: nid, name: newName, startWeight, activeFromWeek: swapWeek, activeUntilWeek: ex.activeUntilWeek, replacedById: undefined, createdAt: t, updatedAt: t });
+    await db.exercises.update(id, { activeUntilWeek: swapWeek - 1, replacedById: nid, updatedAt: t });
+    await regenerate(ex.programId);
+    return nid;
+  });
+}
+
+export type Scope = 'week' | 'future';
+
+export async function changeSetCount(exerciseId: ID, week: number, delta: number, scope: Scope): Promise<void> {
+  await tx(async () => {
+    const ex = await db.exercises.get(exerciseId);
+    if (!ex) return;
+    const program = await db.programs.get(ex.programId);
+    if (!program) return;
+    const counts: Record<number, number> = { ...ex.weekSetCounts };
+    const last = scope === 'week' ? week : program.weeks;
+    for (let w = week; w <= last; w++) counts[w] = Math.max(0, setCountForWeek(ex, w) + delta);
+    for (const [w, c] of Object.entries(counts)) if (c === ex.defaultSets) delete counts[Number(w)];
+    await db.exercises.update(exerciseId, { weekSetCounts: counts, updatedAt: now() });
+    await regenerate(ex.programId);
+  });
+}
+
+/**
+ * Removes one specific set. Its logs (if any) are kept: the plan is soft-deleted (archived),
+ * so undo or a restore brings both back.
+ */
+export async function removeSet(planId: ID, scope: Scope): Promise<void> {
+  await tx(async () => {
+    const plan = await db.setPlans.get(planId);
+    if (!plan) return;
+    const hasLog = live(await db.setLogs.where('setPlanId').equals(planId).toArray()).length > 0;
+    if (hasLog) await db.setPlans.update(planId, { deletedAt: now(), updatedAt: now() });
+    await changeSetCount(plan.exerciseId, plan.week, -1, scope);
+  });
+}
+
+// ---------- goals ----------
+
+export async function setGoalOverride(planId: ID, values: GoalValues, scope: Scope): Promise<void> {
+  await tx(async () => {
+    const plan = await db.setPlans.get(planId);
+    if (!plan) return;
+    const t = now();
+    await db.setPlans.update(planId, { override: { ...values, propagate: scope === 'future' }, updatedAt: t });
+    if (scope === 'future') {
+      // Later overrides on this set would block the new value from flowing forward.
+      const logged = new Set((await db.setLogs.where('exerciseId').equals(plan.exerciseId).toArray()).filter((l) => !l.deletedAt).map((l) => l.setPlanId));
+      const later = live(await db.setPlans.where('exerciseId').equals(plan.exerciseId).toArray()).filter(
+        (p) => p.setNumber === plan.setNumber && p.week > plan.week && p.override && !logged.has(p.id),
+      );
+      for (const p of later) await db.setPlans.update(p.id, { override: undefined, updatedAt: t });
+    }
+    await regenerate(plan.programId);
+  });
+}
+
+export async function clearGoalOverride(planId: ID): Promise<void> {
+  await tx(async () => {
+    const plan = await db.setPlans.get(planId);
+    if (!plan) return;
+    await db.setPlans.update(planId, { override: undefined, updatedAt: now() });
+    await regenerate(plan.programId);
+  });
+}
+
+// ---------- logging ----------
+
+export interface Actuals {
+  weight?: number;
+  reps?: number;
+  time?: number;
+}
+
+export async function logSet(planId: ID, actual: Actuals, done = true): Promise<void> {
+  await tx(async () => {
+    const plan = await db.setPlans.get(planId);
+    if (!plan) return;
+    const t = now();
+    const existing = live(await db.setLogs.where('setPlanId').equals(planId).toArray())[0];
+    const fields = { actualWeight: actual.weight, actualReps: actual.reps, actualTime: actual.time, done, updatedAt: t };
+    if (existing) {
+      await db.setLogs.update(existing.id, fields);
+    } else {
+      const log: SetLog = { id: newId(), programId: plan.programId, exerciseId: plan.exerciseId, setPlanId: planId, week: plan.week, date: t, createdAt: t, ...fields };
+      await db.setLogs.add(log);
+    }
+    await regenerate(plan.programId);
+  });
+}
+
+export async function clearLog(planId: ID): Promise<void> {
+  await tx(async () => {
+    const plan = await db.setPlans.get(planId);
+    if (!plan) return;
+    const t = now();
+    for (const l of live(await db.setLogs.where('setPlanId').equals(planId).toArray())) {
+      await db.setLogs.update(l.id, { deletedAt: t, updatedAt: t });
+    }
+    await regenerate(plan.programId);
+  });
+}
+
+/** Marks every unlogged set of a day/week as skipped, so the day counts as finished. */
+export async function finishDay(programId: ID, dayId: ID, week: number): Promise<void> {
+  await tx(async () => {
+    const full = await mustLoad(programId);
+    const exIds = new Set(full.exercises.filter((e) => e.dayId === dayId).map((e) => e.id));
+    const logged = new Set(full.logs.map((l) => l.setPlanId));
+    const t = now();
+    const rows: SetPlan[] = full.plans.filter((p) => p.week === week && exIds.has(p.exerciseId) && !logged.has(p.id));
+    for (const p of rows) {
+      await db.setLogs.add({ id: newId(), programId, exerciseId: p.exerciseId, setPlanId: p.id, week, date: t, createdAt: t, updatedAt: t, done: false });
+    }
+    await regenerate(programId);
+  });
+}
+
+/** Most recent logged weight for an exercise name in a program (for prefilling sets with no goal weight). */
+export function lastWeightFor(full: FullProgram, exerciseId: ID): number | undefined {
+  const logs = full.logs.filter((l) => l.exerciseId === exerciseId && l.done && l.actualWeight !== undefined);
+  logs.sort((a, b) => b.date - a.date);
+  return logs[0]?.actualWeight;
+}

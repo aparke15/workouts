@@ -1,0 +1,8 @@
+node_modules
+dist
+local-assets
+dev-dist
+test-results
+playwright-report
+*.tsbuildinfo
+.claude/settings.local.json

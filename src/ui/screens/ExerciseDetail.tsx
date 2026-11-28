@@ -1,0 +1,250 @@
+import { useState } from 'react';
+import { effectiveGoal, isExerciseInWeek, isOverridden, lastActiveWeek } from '../../domain/goals';
+import { frozenWeeksFor } from '../../domain/progress';
+import type { Exercise, GoalValues, SetPlan } from '../../domain/types';
+import {
+  archiveExercise,
+  changeSetCount,
+  clearGoalOverride,
+  removeSet,
+  setGoalOverride,
+  swapExercise,
+  updateExercise,
+  type FullProgram,
+  type Scope,
+} from '../../db/repo';
+import { undoable } from '../../db/undo';
+import { BottomSheet, Button, Empty, Field, Header, NumberInput, inputCls } from '../components/ui';
+import { cx, fmtGoal, fmtProgression } from '../format';
+import { run, useProgram } from '../hooks';
+import { go } from '../router';
+import { ExerciseForm } from './ExerciseForm';
+
+type Sheet = { kind: 'defaults' } | { kind: 'swap' } | { kind: 'goal'; planId: string } | { kind: 'sets'; delta: 1 | -1 } | null;
+
+export function ExerciseDetail({ programId, exerciseId }: { programId: string; exerciseId: string }) {
+  const full = useProgram(programId);
+  if (full === undefined) return null;
+  const ex = full?.exercises.find((e) => e.id === exerciseId);
+  if (!full || !ex) {
+    return (
+      <>
+        <Header title="exercise" back={{ name: 'edit', programId }} />
+        <div className="p-4">
+          <Empty>this exercise was removed. restore it from the day’s archived list.</Empty>
+        </div>
+      </>
+    );
+  }
+  return <Detail key={ex.id} full={full} ex={ex} />;
+}
+
+function Detail({ full, ex }: { full: FullProgram; ex: Exercise }) {
+  const weeks = full.program.weeks;
+  const firstWeek = ex.activeFromWeek;
+  const lastWeek = lastActiveWeek(ex, weeks);
+  const [week, setWeek] = useState(Math.min(Math.max(full.currentWeek, firstWeek), Math.max(firstWeek, lastWeek)));
+  const [sheet, setSheet] = useState<Sheet>(null);
+  const close = () => setSheet(null);
+
+  const logs = full.logs.filter((l) => l.exerciseId === ex.id);
+  const logged = new Set(logs.map((l) => l.setPlanId));
+  const pastWeek = week < full.currentWeek && !full.program.isTemplate;
+  const frozen = frozenWeeksFor(ex.id, logs, full.program.isTemplate ? 1 : full.currentWeek).has(week);
+  const plans = full.plans.filter((p) => p.exerciseId === ex.id && p.week === week).sort((a, b) => a.setNumber - b.setNumber);
+  const goalPlan = sheet?.kind === 'goal' ? plans.find((p) => p.id === sheet.planId) : undefined;
+  const day = full.days.find((d) => d.id === ex.dayId);
+  const weekNums = Array.from({ length: weeks }, (_, i) => i + 1).filter((w) => isExerciseInWeek(ex, w, weeks));
+
+  return (
+    <>
+      <Header title={ex.name} sub={day?.name} back={{ name: 'editDay', programId: full.program.id, dayId: ex.dayId }} />
+      <main className="flex flex-col gap-5 p-4">
+        <section className="rounded-2xl border border-line bg-panel p-4">
+          <div className="text-lg font-bold">
+            {ex.defaultSets} × {ex.repRange}
+            {ex.metric === 'weight_reps' && (ex.startWeight !== undefined ? ` @ ${ex.startWeight} ${ex.progression.unit}` : ' · no start weight')}
+          </div>
+          <div className="text-sm text-dim">
+            {ex.metric === 'weight_reps' ? fmtProgression(ex.progression) : ex.metric === 'time' ? 'timed' : 'reps only'} · rest {ex.restSeconds}s
+          </div>
+          <div className="mt-3 grid grid-cols-3 gap-2">
+            <Button size="sm" onClick={() => setSheet({ kind: 'defaults' })}>
+              edit
+            </Button>
+            <Button size="sm" onClick={() => setSheet({ kind: 'swap' })}>
+              swap
+            </Button>
+            <Button
+              size="sm"
+              variant="danger"
+              onClick={() =>
+                run(
+                  undoable(`${ex.name} removed`, () => archiveExercise(ex.id)).then(() => go({ name: 'editDay', programId: full.program.id, dayId: ex.dayId }, true)),
+                )
+              }
+            >
+              remove
+            </Button>
+          </div>
+        </section>
+
+        <section>
+          <div className="mb-2 text-sm font-semibold uppercase tracking-wide text-dim">week</div>
+          <div className="no-scrollbar flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="weeks">
+            {weekNums.map((w) => (
+              <button
+                key={w}
+                type="button"
+                role="tab"
+                aria-selected={w === week}
+                onClick={() => setWeek(w)}
+                className={cx('h-11 min-w-11 shrink-0 rounded-full border px-3 font-bold', w === week ? 'border-ink bg-ink text-black' : 'border-line text-dim', w === full.currentWeek && w !== week && !full.program.isTemplate && 'border-dim')}
+              >
+                {w}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="flex flex-col gap-2">
+          {pastWeek && <div className="text-sm text-dim">🔒 past week: goals are frozen.</div>}
+          {!pastWeek && frozen && <div className="text-sm text-dim">logged sets are frozen; open sets can still be edited.</div>}
+          {plans.length === 0 && <Empty>no sets in week {week}.</Empty>}
+          {plans.map((p) => {
+            const isLogged = logged.has(p.id);
+            const editable = !pastWeek && !isLogged;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                disabled={!editable}
+                onClick={() => setSheet({ kind: 'goal', planId: p.id })}
+                className="flex items-center gap-3 rounded-2xl border border-line bg-panel p-4 text-left disabled:opacity-60"
+              >
+                <span className="w-14 text-sm font-bold uppercase text-dim">set {p.setNumber}</span>
+                <span className="flex-1 text-xl font-bold">{fmtGoal(ex, effectiveGoal(p))}</span>
+                {isOverridden(p) && <span className="rounded-full bg-miss/20 px-2 py-0.5 text-xs font-bold text-miss">{p.override?.propagate ? 'edited →' : 'edited'}</span>}
+                {isLogged && <span className="text-sm text-dim">logged</span>}
+              </button>
+            );
+          })}
+          {!pastWeek && (
+            <div className="grid grid-cols-2 gap-2">
+              <Button disabled={plans.filter((p) => !logged.has(p.id)).length === 0} onClick={() => setSheet({ kind: 'sets', delta: -1 })}>
+                − remove set
+              </Button>
+              <Button onClick={() => setSheet({ kind: 'sets', delta: 1 })}>+ add set</Button>
+            </div>
+          )}
+        </section>
+      </main>
+
+      <BottomSheet open={sheet?.kind === 'defaults'} onClose={close} title={`edit ${ex.name}`}>
+        <div className="text-sm text-dim">changes apply to week {full.program.isTemplate ? 1 : full.currentWeek} onward. past and logged weeks stay as they were.</div>
+        <ExerciseForm
+          initial={{ name: ex.name, metric: ex.metric, repRange: ex.repRange, defaultSets: ex.defaultSets, startWeight: ex.startWeight, progression: ex.progression, restSeconds: ex.restSeconds }}
+          submitLabel="save"
+          onSubmit={(v) => run(updateExercise(ex.id, v).then(close))}
+        />
+      </BottomSheet>
+
+      <SwapSheet open={sheet?.kind === 'swap'} onClose={close} ex={ex} />
+
+      <BottomSheet open={sheet?.kind === 'sets'} onClose={close} title={sheet?.kind === 'sets' && sheet.delta > 0 ? 'add a set' : 'remove a set'}>
+        {(['week', 'future'] as Scope[]).map((scope) => (
+          <Button
+            key={scope}
+            size="lg"
+            variant={scope === 'week' ? 'primary' : 'secondary'}
+            onClick={() => {
+              if (sheet?.kind !== 'sets') return;
+              const label = scope === 'week' ? `week ${week} only` : `week ${week} + all future weeks`;
+              if (sheet.delta > 0) run(changeSetCount(ex.id, week, 1, scope).then(close));
+              else {
+                const last = [...plans].reverse().find((p) => !logged.has(p.id));
+                if (last) run(undoable(`set removed (${label})`, () => removeSet(last.id, scope)).then(close));
+              }
+            }}
+          >
+            {scope === 'week' ? `week ${week} only` : `week ${week} + all future weeks`}
+          </Button>
+        ))}
+      </BottomSheet>
+
+      {goalPlan && <GoalSheet ex={ex} plan={goalPlan} week={week} onClose={close} />}
+    </>
+  );
+}
+
+function GoalSheet({ ex, plan, week, onClose }: { ex: Exercise; plan: SetPlan; week: number; onClose: () => void }) {
+  const [g, setG] = useState<GoalValues>(effectiveGoal(plan));
+  const values = (): GoalValues =>
+    ex.metric === 'weight_reps' ? { weight: g.weight, reps: g.reps } : ex.metric === 'reps_only' ? { reps: g.reps } : { time: g.time };
+  return (
+    <BottomSheet open onClose={onClose} title={`set ${plan.setNumber} goal · week ${week}`}>
+      <div className="text-sm text-dim">generated: {fmtGoal(ex, { weight: plan.goalWeight, reps: plan.goalReps, time: plan.goalTime })}</div>
+      <div className="grid grid-cols-2 gap-3">
+        {ex.metric === 'weight_reps' && (
+          <Field label={`weight (${ex.progression.unit})`}>
+            <NumberInput label="goal weight" className="h-14 text-2xl" value={g.weight} onChange={(weight) => setG({ ...g, weight })} />
+          </Field>
+        )}
+        {ex.metric !== 'time' && (
+          <Field label="reps">
+            <NumberInput label="goal reps" className="h-14 text-2xl" value={g.reps} onChange={(reps) => setG({ ...g, reps })} />
+          </Field>
+        )}
+        {ex.metric === 'time' && (
+          <Field label="seconds">
+            <NumberInput label="goal seconds" className="h-14 text-2xl" value={g.time} onChange={(time) => setG({ ...g, time })} />
+          </Field>
+        )}
+      </div>
+      <Button variant="primary" size="lg" onClick={() => run(setGoalOverride(plan.id, values(), 'week').then(onClose))}>
+        this week only
+      </Button>
+      <Button size="lg" onClick={() => run(setGoalOverride(plan.id, values(), 'future').then(onClose))}>
+        this week + all future weeks
+      </Button>
+      {isOverridden(plan) && (
+        <Button variant="ghost" onClick={() => run(undoable('goal reset', () => clearGoalOverride(plan.id)).then(onClose))}>
+          reset to generated
+        </Button>
+      )}
+    </BottomSheet>
+  );
+}
+
+function SwapSheet({ open, onClose, ex }: { open: boolean; onClose: () => void; ex: Exercise }) {
+  const [name, setName] = useState('');
+  const [weight, setWeight] = useState<number | undefined>();
+  return (
+    <BottomSheet open={open} onClose={onClose} title={`swap ${ex.name}`}>
+      <div className="text-sm text-dim">the new exercise takes this slot from the next unlogged week. history stays under “{ex.name}”.</div>
+      <Field label="new exercise">
+        <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. leg press" />
+      </Field>
+      {ex.metric === 'weight_reps' && (
+        <Field label={`start weight (${ex.progression.unit})`}>
+          <NumberInput label="swap start weight" className="h-12 text-lg" placeholder="none" value={weight} onChange={setWeight} />
+        </Field>
+      )}
+      <Button
+        variant="primary"
+        size="lg"
+        disabled={!name.trim()}
+        onClick={() =>
+          run(
+            undoable(`swapped to ${name.trim()}`, async () => {
+              const nid = await swapExercise(ex.id, name.trim(), weight);
+              go({ name: 'editExercise', programId: ex.programId, exerciseId: nid }, true);
+            }).then(onClose),
+          )
+        }
+      >
+        swap
+      </Button>
+    </BottomSheet>
+  );
+}

@@ -1,0 +1,204 @@
+import 'fake-indexeddb/auto';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { db } from './db';
+import { seedIfNeeded } from './seed';
+import {
+  archiveExercise,
+  copyProgram,
+  endProgram,
+  recommendationsFor,
+  reopenProgram,
+  updateExercise,
+  changeSetCount,
+  getActiveProgramId,
+  loadProgram,
+  logSet,
+  removeLastWeek,
+  removeSet,
+  restoreExercise,
+  setGoalOverride,
+  swapExercise,
+  type FullProgram,
+} from './repo';
+import { exportProgram, importProgram, parseExport } from './io';
+import { effectiveGoal } from '../domain/goals';
+import { nextDay } from '../domain/progress';
+
+async function active(): Promise<FullProgram> {
+  const id = await getActiveProgramId();
+  const p = id ? await loadProgram(id) : undefined;
+  if (!p) throw new Error('no active program');
+  return p;
+}
+
+const byName = (p: FullProgram, name: string) => {
+  const e = p.exercises.find((x) => x.name === name);
+  if (!e) throw new Error(`no ${name}`);
+  return e;
+};
+const plansOf = (p: FullProgram, exId: string, week: number) =>
+  p.plans.filter((x) => x.exerciseId === exId && x.week === week).sort((a, b) => a.setNumber - b.setNumber);
+
+async function logWholeWeek(exId: string, week: number, reps: number) {
+  for (const pl of plansOf(await active(), exId, week)) await logSet(pl.id, { weight: effectiveGoal(pl).weight, reps });
+}
+
+beforeEach(async () => {
+  await db.delete();
+  await db.open();
+  await seedIfNeeded();
+});
+
+describe('seed', () => {
+  it('creates a template and an active program from it', async () => {
+    const programs = await db.programs.toArray();
+    expect(programs.map((p) => p.isTemplate).sort()).toEqual([false, true]);
+    const p = await active();
+    expect(p.program.weeks).toBe(6);
+    expect([...p.days].sort((a, b) => a.order - b.order).map((d) => d.name)).toEqual(['strength a', 'cardio a', 'strength b', 'cardio b', 'strength c']);
+    const squat = byName(p, 'dumbbell back squat');
+    expect(plansOf(p, squat.id, 1).map((x) => [x.goalWeight, x.goalReps])).toEqual([[65, 12], [65, 12], [65, 12]]);
+    expect(plansOf(p, byName(p, 'plank').id, 1).map((x) => x.goalTime)).toEqual([45, 45, 45, 45]);
+    expect(nextDay(p, 1)?.name).toBe('strength a');
+    // seeding twice is a no-op
+    await seedIfNeeded();
+    expect(await db.programs.count()).toBe(2);
+  });
+});
+
+describe('logging and progression', () => {
+  it('hitting the top of the range bumps next week; logged weeks stay frozen', async () => {
+    const squat = byName(await active(), 'dumbbell back squat');
+    await logWholeWeek(squat.id, 1, 12);
+    let p = await active();
+    expect(plansOf(p, squat.id, 2).map((x) => x.goalWeight)).toEqual([70, 70, 70]);
+    expect(plansOf(p, squat.id, 1).map((x) => x.goalWeight)).toEqual([65, 65, 65]);
+
+    // changing defaults afterwards leaves week 1 alone
+    await setGoalOverride(plansOf(p, squat.id, 2)[0]!.id, { weight: 80, reps: 10 }, 'future');
+    p = await active();
+    expect(plansOf(p, squat.id, 3).map((x) => effectiveGoal(x).weight)).toEqual([80, 70, 70]);
+    expect(plansOf(p, squat.id, 3)[0]!.goalReps).toBe(10);
+    expect(plansOf(p, squat.id, 1).map((x) => x.goalWeight)).toEqual([65, 65, 65]);
+  });
+});
+
+describe('editing never deletes logged data', () => {
+  it('archiving an exercise keeps its logs and restore brings it back', async () => {
+    const squat = byName(await active(), 'dumbbell back squat');
+    await logWholeWeek(squat.id, 1, 10);
+    await archiveExercise(squat.id);
+    expect((await active()).exercises.some((e) => e.id === squat.id)).toBe(false);
+    expect(await db.setLogs.where('exerciseId').equals(squat.id).count()).toBe(3);
+    await restoreExercise(squat.id);
+    expect(plansOf(await active(), squat.id, 1)).toHaveLength(3);
+  });
+
+  it('removing a logged set archives it with its log', async () => {
+    const squat = byName(await active(), 'dumbbell back squat');
+    const [first] = plansOf(await active(), squat.id, 1);
+    await logSet(first!.id, { weight: 65, reps: 12 });
+    await removeSet(first!.id, 'week');
+    const plan = await db.setPlans.get(first!.id);
+    expect(plan?.deletedAt).toBeDefined();
+    expect(await db.setLogs.where('setPlanId').equals(first!.id).count()).toBe(1);
+    expect(plansOf(await active(), squat.id, 1)).toHaveLength(2);
+    expect(plansOf(await active(), squat.id, 2)).toHaveLength(3);
+  });
+
+  it('removing a week with logs keeps the logs', async () => {
+    const squat = byName(await active(), 'dumbbell back squat');
+    const p = await active();
+    const w6 = plansOf(p, squat.id, 6)[0]!;
+    await logSet(w6.id, { weight: 65, reps: 12 });
+    await removeLastWeek(p.program.id);
+    expect((await active()).program.weeks).toBe(5);
+    expect(await db.setLogs.where('setPlanId').equals(w6.id).count()).toBe(1);
+  });
+
+  it('swap keeps history under the old name and the new exercise takes over', async () => {
+    const press = byName(await active(), 'overhead press');
+    await logSet(plansOf(await active(), press.id, 1)[0]!.id, { weight: 145, reps: 12 });
+    const nid = await swapExercise(press.id, 'dumbbell shoulder press', 40);
+    const p = await active();
+    const old = p.exercises.find((e) => e.id === press.id)!;
+    expect(old.name).toBe('overhead press');
+    expect(old.activeUntilWeek).toBe(1);
+    expect(plansOf(p, press.id, 2)).toHaveLength(0);
+    expect(plansOf(p, nid, 1)).toHaveLength(0);
+    expect(plansOf(p, nid, 2).map((x) => x.goalWeight)).toEqual([40, 40, 40]);
+  });
+
+  it('adding a set this week only vs all future weeks', async () => {
+    const squat = byName(await active(), 'dumbbell back squat');
+    await changeSetCount(squat.id, 2, 1, 'week');
+    let p = await active();
+    expect([2, 3].map((w) => plansOf(p, squat.id, w).length)).toEqual([4, 3]);
+    await changeSetCount(squat.id, 3, 1, 'future');
+    p = await active();
+    expect([2, 3, 4, 6].map((w) => plansOf(p, squat.id, w).length)).toEqual([4, 4, 4, 4]);
+  });
+});
+
+describe('ending a program and starting the next', () => {
+  it('an ended program stops regenerating until reopened', async () => {
+    const p = await active();
+    const squat = byName(p, 'dumbbell back squat');
+    await endProgram(p.program.id);
+    await updateExercise(squat.id, { ...squat, startWeight: 100 });
+    expect(plansOf(await active(), squat.id, 2).map((x) => x.goalWeight)).toEqual([65, 65, 65]);
+    await reopenProgram(p.program.id);
+    expect(plansOf(await active(), squat.id, 2).map((x) => x.goalWeight)).toEqual([100, 100, 100]);
+  });
+
+  it('recommends start weights from the finished program and applies them to the copy', async () => {
+    const p = await active();
+    const squat = byName(p, 'dumbbell back squat');
+    const press = byName(p, 'overhead press');
+    await logWholeWeek(squat.id, 1, 12); // 65 × 12 on every set → bump
+    for (const pl of plansOf(await active(), press.id, 1)) await logSet(pl.id, { weight: 45, reps: 6 }); // under range → back off
+    await endProgram(p.program.id);
+
+    const recs = await recommendationsFor(p.program.id, p.program.id);
+    const rec = (name: string) => recs.find((r) => r.exercise.name === name)?.rec;
+    expect(rec('dumbbell back squat')).toMatchObject({ kind: 'bump', weight: 70 });
+    expect(rec('overhead press')).toMatchObject({ kind: 'back_off', weight: 40 });
+    expect(rec('romanian deadlift')).toMatchObject({ kind: 'none' });
+  });
+
+  it('copy applies chosen start weights and drops swapped-out exercises', async () => {
+    const p = await active();
+    const press = byName(p, 'overhead press');
+    await logSet(plansOf(p, press.id, 1)[0]!.id, { weight: 45, reps: 12 });
+    await swapExercise(press.id, 'arnold press', 30);
+    const squat = byName(p, 'dumbbell back squat');
+    const id = await copyProgram(p.program.id, { name: 'next', isTemplate: false, startWeights: { [squat.id]: 50 } });
+    const next = (await loadProgram(id))!;
+    const names = next.exercises.map((e) => e.name);
+    expect(names).toContain('arnold press');
+    expect(names).not.toContain('overhead press');
+    const nsquat = byName(next, 'dumbbell back squat');
+    expect(nsquat.startWeight).toBe(50);
+    expect(plansOf(next, nsquat.id, 1).map((x) => x.goalWeight)).toEqual([50, 50, 50]);
+    expect(next.logs).toHaveLength(0);
+  });
+});
+
+describe('json export/import', () => {
+  it('round-trips a program with logs under new ids', async () => {
+    const p = await active();
+    const squat = byName(p, 'dumbbell back squat');
+    await logSet(plansOf(p, squat.id, 1)[0]!.id, { weight: 65, reps: 12 });
+    const json = JSON.parse(JSON.stringify(await exportProgram(p.program.id))) as unknown;
+    const id = await importProgram(parseExport(json));
+    expect(id).not.toBe(p.program.id);
+    const copy = await loadProgram(id);
+    expect(copy?.exercises.map((e) => e.name).sort()).toEqual(p.exercises.map((e) => e.name).sort());
+    expect(copy?.logs).toHaveLength(1);
+    expect(copy?.plans).toHaveLength((await active()).plans.length);
+  });
+
+  it('rejects files that are not exports', () => {
+    expect(() => parseExport({ hello: 'world' })).toThrow(/not a lift log export/);
+  });
+});
