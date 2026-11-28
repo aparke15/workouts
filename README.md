@@ -73,6 +73,8 @@ Back up regularly with **programs → ⋯ → export json**: Safari can clear si
 - **Circuit tabs**: move/rest times per week plus a `repeat xN` row. These become timed exercises with N rounds.
 - **Any other tab** becomes a day whose notes hold the tab's text.
 
+A set with no actual value (an empty cell, or a circuit that was never filled in) is imported as **skipped**, so the program comes in finished and Today offers to end it.
+
 The file is parsed in the browser. The parser is only loaded when you import one, and the file never leaves the device. The sheet has no dates, so logs get approximate dates from their week numbers. Keep real spreadsheets in `local-assets/`, which is gitignored.
 
 ### Seed data

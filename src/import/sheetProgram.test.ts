@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { currentWeek, nextDay } from '../domain/progress';
 import { dayFromSheetName, num, sheetsToProgram } from './sheetProgram';
 import { parseRef, type Cell, type Sheet } from './xlsx';
 
@@ -66,17 +67,17 @@ describe('sheet import', () => {
     expect(metric).toEqual({ 'goblet squat': 'weight_reps', 'side plank': 'time', 'back extension': 'reps_only', curl: 'weight_reps', 'jumping jacks': 'time', burpees: 'time' });
   });
 
-  it('turns actual numbers into logs and leaves blanks unlogged', () => {
+  it('turns actual numbers into done logs', () => {
     const p = convert();
     const squat = p.exercises.find((e) => e.name === 'goblet squat')!;
     expect(squat.startWeight).toBe(30);
     expect(squat.defaultSets).toBe(2);
-    const logs = p.setLogs.filter((l) => l.exerciseId === squat.id).map((l) => [l.week, l.actualWeight, l.actualReps]);
+    const logs = p.setLogs.filter((l) => l.exerciseId === squat.id && l.done).map((l) => [l.week, l.actualWeight, l.actualReps]);
     expect(logs).toEqual([[1, 35, 12], [1, 35, 11], [2, 40, 10]]);
     expect(p.setPlans.filter((s) => s.exerciseId === squat.id)).toHaveLength(4);
 
     const plank = p.exercises.find((e) => e.name === 'side plank')!;
-    expect(p.setLogs.filter((l) => l.exerciseId === plank.id).map((l) => l.actualTime)).toEqual([25, 30]);
+    expect(p.setLogs.filter((l) => l.exerciseId === plank.id && l.done).map((l) => l.actualTime)).toEqual([25, 30]);
     const curl = p.exercises.find((e) => e.name === 'curl')!;
     expect(p.setLogs.find((l) => l.exerciseId === curl.id)?.actualWeight).toBe(10);
   });
@@ -88,6 +89,19 @@ describe('sheet import', () => {
     expect(jj).toMatchObject({ repRange: '40s', defaultSets: 4, restSeconds: 15, activeFromWeek: 1 });
     expect(burpees.activeFromWeek).toBe(2);
     expect(p.setPlans.filter((s) => s.exerciseId === jj.id).map((s) => [s.week, s.goalTime])).toEqual([[1, 30], [1, 30], [1, 30], [2, 40], [2, 40], [2, 40], [2, 40]]);
-    expect(p.setLogs.filter((l) => l.exerciseId === jj.id)).toHaveLength(0);
+    expect(p.setLogs.filter((l) => l.exerciseId === jj.id && l.done)).toHaveLength(0);
+  });
+
+  it('marks blank cells and unlogged circuits as skipped, so every week is finished', () => {
+    const p = convert();
+    const squat = p.exercises.find((e) => e.name === 'goblet squat')!;
+    const skipped = p.setLogs.filter((l) => l.exerciseId === squat.id && !l.done);
+    expect(skipped.map((l) => [l.week, l.actualWeight, l.actualReps])).toEqual([[2, undefined, undefined]]);
+    const logged = new Set(p.setLogs.map((l) => l.setPlanId));
+    expect(p.setPlans.every((s) => logged.has(s.id))).toBe(true);
+    expect(p.setLogs.filter((l) => !l.done)).toHaveLength(p.setPlans.length - p.setLogs.filter((l) => l.done).length);
+    const snap = { weeks: p.program.weeks, days: p.days, exercises: p.exercises, plans: p.setPlans, logs: p.setLogs };
+    expect(currentWeek(snap)).toBe(2);
+    expect(nextDay(snap, 2)).toBeNull();
   });
 });

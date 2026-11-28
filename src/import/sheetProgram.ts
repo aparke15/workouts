@@ -233,23 +233,22 @@ export function sheetsToProgram(sheets: Sheet[], opts: ConvertOptions): ProgramE
           goalTime: pl.goalTime,
         };
         setPlans.push(plan);
-        if (pl.actual) {
-          // The sheet has no dates: approximate one per week/day so "most recent" ordering works.
-          const date = now - (weeks - pl.week) * 7 * DAY_MS - (parsed.length - order) * DAY_MS;
-          setLogs.push({
-            ...base,
-            id: newId(),
-            programId: program.id,
-            exerciseId: exercise.id,
-            setPlanId: plan.id,
-            week: pl.week,
-            date,
-            actualWeight: pl.actual.weight,
-            actualReps: pl.actual.reps,
-            actualTime: pl.actual.time,
-            done: true,
-          });
-        }
+        // The sheet has no dates: approximate one per week/day so "most recent" ordering works.
+        const date = now - (weeks - pl.week) * 7 * DAY_MS - (parsed.length - order) * DAY_MS;
+        // A set with no actual value (empty cell, or a circuit never logged) was skipped.
+        setLogs.push({
+          ...base,
+          id: newId(),
+          programId: program.id,
+          exerciseId: exercise.id,
+          setPlanId: plan.id,
+          week: pl.week,
+          date,
+          actualWeight: pl.actual?.weight,
+          actualReps: pl.actual?.reps,
+          actualTime: pl.actual?.time,
+          done: pl.actual !== undefined,
+        });
       }
     }
   });
