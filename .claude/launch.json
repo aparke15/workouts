@@ -1,12 +1,12 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "dev", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev", "--", "--port", "5173", "--strictPort"], "port": 5173 },
+    { "name": "dev", "runtimeExecutable": "pnpm", "runtimeArgs": ["run", "dev", "--port", "5173", "--strictPort"], "port": 5173 },
     { "name": "fake-supabase", "runtimeExecutable": "node", "runtimeArgs": ["e2e/fake-supabase.ts"], "port": 54321 },
     {
       "name": "dev-sync",
       "runtimeExecutable": "sh",
-      "runtimeArgs": ["-c", "VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_ANON_KEY=fake-anon-key npx vite --port 5174 --strictPort"],
+      "runtimeArgs": ["-c", "VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_ANON_KEY=fake-anon-key pnpm exec vite --port 5174 --strictPort"],
       "port": 5174
     }
   ]

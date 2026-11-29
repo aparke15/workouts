@@ -5,30 +5,31 @@ A mobile-first workout tracker, installable as a PWA from Safari. Local-first: a
 ## Develop
 
 ```bash
-npm install
-npm run dev          # http://localhost:5173
-npm test             # vitest: goal generation, progression, data layer
-npm run e2e          # playwright at 390×844: log a workout, and two phones syncing (builds + previews first)
-npm run typecheck
+nvm use              # Node version from .nvmrc
+pnpm install
+pnpm dev             # http://localhost:5173
+pnpm test            # vitest: goal generation, progression, data layer
+pnpm e2e             # playwright at 390×844: log a workout, and two phones syncing (builds + previews first)
+pnpm typecheck
 ```
 
-The first time you run the e2e test, install the browser: `npx playwright install chromium`.
+The first time you run the e2e test, install the browser: `pnpm exec playwright install chromium`.
 
-To try it on a phone on the same network: `npm run dev -- --host`, then open the printed LAN URL. (The service worker and "add to home screen" only fully work over HTTPS, so use a deploy for real installs.)
+To try it on a phone on the same network: `pnpm dev --host`, then open the printed LAN URL. (The service worker and "add to home screen" only fully work over HTTPS, so use a deploy for real installs.)
 
 ## Deploy
 
-It's a static site: `npm run build` writes `dist/`. Without the Supabase env vars below it builds a local-only app (no sync code is shipped).
+It's a static site: `pnpm run build` writes `dist/`. Without the Supabase env vars below it builds a local-only app (no sync code is shipped).
 
 **Cloudflare Pages**
 1. Push the repo to GitHub.
 2. Cloudflare dashboard → Workers & Pages → Create → Pages → connect the repo.
-3. Build command `npm run build`, output directory `dist`.
-4. Or from the CLI: `npx wrangler pages deploy dist --project-name lift-log`.
+3. Build command `pnpm run build`, output directory `dist`. Pages uses pnpm because of `pnpm-lock.yaml` and takes the Node version from `.nvmrc`.
+4. Or from the CLI: `pnpm dlx wrangler pages deploy dist --project-name lift-log`.
 
 **Vercel**
-1. Import the repo at vercel.com/new. It detects Vite: build `npm run build`, output `dist`.
-2. Or from the CLI: `npx vercel --prod`.
+1. Import the repo at vercel.com/new. It detects Vite: build `pnpm run build`, output `dist`.
+2. Or from the CLI: `pnpm dlx vercel --prod`.
 
 Routing is hash-based (`#/today`), so no SPA rewrite rules are needed.
 
