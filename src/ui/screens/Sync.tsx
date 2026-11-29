@@ -1,6 +1,7 @@
 import * as sync from '../../sync/runner';
 import { useSyncStatus, type AccountType } from '../../sync/status';
-import { Button, Header } from '../components/ui';
+import { useState } from 'react';
+import { BottomSheet, Button, Field, Header, inputCls } from '../components/ui';
 import { SpaceCard } from '../components/Spaces';
 import { SyncDot } from '../components/SyncBadge';
 import { showToast } from '../toast';
@@ -30,6 +31,7 @@ export default function AccountScreen() {
                   ? `you build ${s.space.name}'s programs; their logged sets come back here.`
                   : 'your trainer builds the program; you log your sets.'}
             </p>
+            {s.space && !s.space.personal && <SpaceActions />}
           </section>
         )}
         <section className="flex flex-col gap-2">
@@ -37,11 +39,101 @@ export default function AccountScreen() {
           <Status />
         </section>
         {s.email && (
-          <Button variant="danger" onClick={() => void signOut()}>
-            sign out
-          </Button>
+          <section className="flex flex-col gap-2">
+            <Button variant="danger" onClick={() => void signOut()}>
+              sign out
+            </Button>
+            <DeleteAccount />
+          </section>
         )}
       </main>
+    </>
+  );
+}
+
+async function attempt(p: () => Promise<unknown>, ok: string): Promise<void> {
+  try {
+    await p();
+    showToast(ok);
+  } catch (e) {
+    showToast(e instanceof Error ? e.message : String(e));
+  }
+}
+
+/** Leave your trainer; or, for a client's space, remove the client or delete the space. */
+function SpaceActions() {
+  const s = useSyncStatus();
+  const sp = s.space;
+  if (!sp) return null;
+  if (sp.role === 'client') {
+    return (
+      <Button
+        variant="ghost"
+        onClick={() =>
+          confirm(`leave ${sp.trainerEmail ?? 'your trainer'}? you'll stop seeing their program here. they keep the program and the sets you've logged.`) &&
+          void attempt(sync.leaveTrainer, 'you left your trainer')
+        }
+      >
+        leave this trainer
+      </Button>
+    );
+  }
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      <Button
+        size="sm"
+        disabled={sp.members < 2}
+        onClick={() => confirm(`remove ${sp.name}? they lose access to this program. it stays here, with a new invite code.`) && void attempt(sync.removeClient, `${sp.name} removed`)}
+      >
+        remove client
+      </Button>
+      <Button
+        size="sm"
+        variant="danger"
+        onClick={() =>
+          confirm(`delete ${sp.name}'s space? its programs and every logged set are deleted for both of you. this can't be undone.`) &&
+          void attempt(sync.deleteClientSpace, `${sp.name}'s space deleted`)
+        }
+      >
+        delete space
+      </Button>
+    </div>
+  );
+}
+
+/** Deletes the account and its data, after typing "delete". */
+function DeleteAccount() {
+  const s = useSyncStatus();
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const trainer = s.accountType === 'trainer';
+  return (
+    <>
+      <Button variant="ghost" onClick={() => setOpen(true)}>
+        delete account
+      </Button>
+      <BottomSheet open={open} onClose={() => (setOpen(false), setTyped(''))} title="delete your account?">
+        <p className="text-dim">
+          this deletes your login, your own programs and every set you've logged in them.
+          {trainer ? " every client space you've made is deleted too, so your clients lose those programs." : ''} sets you logged for a trainer are erased from their copy.
+          this can't be undone.
+        </p>
+        <Field label='type "delete" to confirm'>
+          <input className={inputCls} autoCapitalize="off" autoCorrect="off" value={typed} onChange={(e) => setTyped(e.target.value)} />
+        </Field>
+        <Button
+          variant="danger"
+          size="lg"
+          disabled={busy || typed.trim().toLowerCase() !== 'delete'}
+          onClick={() => {
+            setBusy(true);
+            void attempt(sync.deleteAccount, 'your account was deleted').finally(() => setBusy(false));
+          }}
+        >
+          delete my account
+        </Button>
+      </BottomSheet>
     </>
   );
 }

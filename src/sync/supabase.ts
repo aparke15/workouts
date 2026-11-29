@@ -31,13 +31,20 @@ function fail(e: { message: string } | null): asserts e is null {
 // A home-screen app on iPhone has its own storage, separate from Safari. A magic link opens in
 // Safari and would sign in there, so she types the 6-digit code from the email instead.
 
-export async function sendCode(email: string): Promise<void> {
-  const { error } = await must().auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
+// With CAPTCHA turned on in Supabase, sending a code needs a fresh Turnstile token (see Welcome).
+export async function sendCode(email: string, captchaToken?: string): Promise<void> {
+  const { error } = await must().auth.signInWithOtp({ email, options: { shouldCreateUser: true, captchaToken } });
   fail(error);
 }
 
-export async function verifyCode(email: string, token: string): Promise<void> {
-  const { error } = await must().auth.verifyOtp({ email, token, type: 'email' });
+export async function verifyCode(email: string, token: string, captchaToken?: string): Promise<void> {
+  const { error } = await must().auth.verifyOtp({ email, token, type: 'email', options: { captchaToken } });
+  fail(error);
+}
+
+/** Forgets this device's session without contacting the server (after the account is deleted). */
+export async function forgetSession(): Promise<void> {
+  const { error } = await must().auth.signOut({ scope: 'local' });
   fail(error);
 }
 
@@ -82,6 +89,7 @@ interface SpaceRow {
   id: string;
   name: string;
   invite_code: string | null;
+  invite_expires_at: string | null;
   personal: boolean;
   trainer_email: string | null;
   role: SpaceRole;
@@ -92,6 +100,7 @@ const toSpace = (r: SpaceRow): SpaceInfo => ({
   id: r.id,
   name: r.name,
   inviteCode: r.invite_code ?? undefined,
+  inviteExpiresAt: r.invite_expires_at ? Date.parse(r.invite_expires_at) : undefined,
   role: r.role,
   personal: r.personal,
   trainerEmail: r.trainer_email ?? undefined,
@@ -104,11 +113,39 @@ export async function createSpace(name: string, personal = false): Promise<Space
   return toSpace(data);
 }
 
+/** A wrong code comes back empty (the server counts it; 10 an hour, then it refuses). */
 export async function joinSpace(code: string): Promise<SpaceInfo> {
-  const { data, error } = await must().rpc('join_space', { p_code: code }).single<SpaceRow>();
+  const { data, error } = await must().rpc('join_space', { p_code: code });
   fail(error);
-  return toSpace(data);
+  const row = ((data ?? []) as SpaceRow[])[0];
+  if (!row) throw new SyncError('no trainer with that code');
+  return toSpace(row);
 }
+
+async function spaceCall(fn: 'new_invite_code' | 'remove_client', space: ID): Promise<SpaceInfo> {
+  const { data, error } = await must().rpc(fn, { p_space: space });
+  fail(error);
+  const row = ((data ?? []) as SpaceRow[])[0];
+  if (!row) throw new SyncError('that space is gone');
+  return toSpace(row);
+}
+
+/** Trainer: replaces the invite code (the old one stops working). */
+export const newInviteCode = (space: ID) => spaceCall('new_invite_code', space);
+/** Trainer: removes the client; the program stays, with a new invite code. */
+export const removeClient = (space: ID) => spaceCall('remove_client', space);
+
+async function voidCall(fn: 'leave_space' | 'delete_space' | 'delete_account', args: Record<string, unknown> = {}): Promise<void> {
+  const { error } = await must().rpc(fn, args);
+  fail(error);
+}
+
+/** Client: leaves the trainer. */
+export const leaveSpace = (space: ID) => voidCall('leave_space', { p_space: space });
+/** Trainer: deletes a client space and everything in it. */
+export const deleteSpace = (space: ID) => voidCall('delete_space', { p_space: space });
+/** Deletes this account and its data (see delete_account in schema.sql). */
+export const deleteAccount = () => voidCall('delete_account');
 
 /** Spaces this account belongs to, with its role in each. */
 export async function mySpaces(): Promise<SpaceInfo[]> {

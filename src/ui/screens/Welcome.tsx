@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import * as sync from '../../sync/runner';
+import { Turnstile, captchaSiteKey } from '../components/Turnstile';
 import { Button, Field, inputCls } from '../components/ui';
 import { showToast } from '../toast';
 
@@ -9,6 +10,16 @@ export default function Welcome() {
   const [code, setCode] = useState('');
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
+  const siteKey = captchaSiteKey();
+  const [token, setToken] = useState<string | undefined>();
+  const [used, setUsed] = useState(0);
+  const needsCaptcha = siteKey !== undefined && !token;
+  // Each token works once: take it and ask the widget for a new one.
+  const takeToken = () => {
+    const t = token;
+    if (siteKey) setUsed((n) => n + 1);
+    return t;
+  };
   const go = async (p: Promise<unknown>) => {
     setBusy(true);
     try {
@@ -29,7 +40,7 @@ export default function Welcome() {
         <input className={inputCls} type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} disabled={sent} />
       </Field>
       {!sent ? (
-        <Button variant="primary" size="lg" disabled={busy || !/\S+@\S+\.\S+/.test(email)} onClick={() => void go(sync.sendCode(email)).then((ok) => setSent(ok))}>
+        <Button variant="primary" size="lg" disabled={busy || needsCaptcha || !/\S+@\S+\.\S+/.test(email)} onClick={() => void go(sync.sendCode(email, takeToken())).then((ok) => setSent(ok))}>
           email me a code
         </Button>
       ) : (
@@ -45,7 +56,7 @@ export default function Welcome() {
               onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 10))}
             />
           </Field>
-          <Button variant="primary" size="lg" disabled={busy || code.length < 6} onClick={() => void go(sync.verifyCode(email, code))}>
+          <Button variant="primary" size="lg" disabled={busy || needsCaptcha || code.length < 6} onClick={() => void go(sync.verifyCode(email, code, takeToken()))}>
             sign in
           </Button>
           <Button variant="ghost" onClick={() => (setSent(false), setCode(''))}>
@@ -53,6 +64,7 @@ export default function Welcome() {
           </Button>
         </>
       )}
+      {siteKey && <Turnstile siteKey={siteKey} resetKey={used} onToken={setToken} />}
     </main>
   );
 }

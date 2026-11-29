@@ -73,16 +73,16 @@ export function SpacesSheet({ open, initial = 'list', onClose }: { open: boolean
         <>
           <p className="text-sm text-dim">your trainer sends you a code. their programs for you show up here, and your logged sets go back to them.</p>
           <input
-            className={`${inputCls} text-center text-xl tracking-widest`}
+            className={`${inputCls} text-center text-lg tracking-wider`}
             aria-label="invite code"
             autoCapitalize="off"
             autoCorrect="off"
             autoFocus
             value={code}
             onChange={(e) => setCode(e.target.value.trim())}
-            placeholder="a1b2c3d4"
+            placeholder="a1b2-c3d4-e5f6-a7b8"
           />
-          <Button variant="primary" size="lg" disabled={busy || code.length < 6} onClick={() => void act(async () => (await runner()).joinTrainer(code), 'joined your trainer')}>
+          <Button variant="primary" size="lg" disabled={busy || code.replace(/[^0-9a-z]/gi, '').length !== 16} onClick={() => void act(async () => (await runner()).joinTrainer(code), 'joined your trainer')}>
             join
           </Button>
         </>
@@ -119,19 +119,33 @@ export function SpaceCard() {
           switch
         </Button>
       </div>
-      {waiting && <InviteCode name={sp.name} code={sp.inviteCode ?? ''} />}
+      {waiting && <InviteCode name={sp.name} code={sp.inviteCode ?? ''} expiresAt={sp.inviteExpiresAt} />}
       <SpacesSheet open={open} onClose={() => setOpen(false)} />
     </section>
   );
 }
 
-export function InviteCode({ name, code }: { name: string; code: string }) {
+/** Shown 4-4-4-4 so it's easy to read out; dashes are ignored when it's typed in. */
+const grouped = (code: string) => code.replace(/(.{4})(?!$)/g, '$1-');
+
+export function InviteCode({ name, code, expiresAt }: { name: string; code: string; expiresAt?: number }) {
+  const [busy, setBusy] = useState(false);
+  const days = expiresAt === undefined ? undefined : Math.ceil((expiresAt - Date.now()) / 86400_000);
+  const expired = days !== undefined && days <= 0;
+  const renew = async () => {
+    setBusy(true);
+    await attempt((await runner()).newInviteCode(), 'new code made. the old one no longer works.');
+    setBusy(false);
+  };
   return (
-    <div className="mt-3 border-t border-line pt-3">
-      <div className="text-sm text-dim">send {name} this invite code. it works once.</div>
+    <div className="mt-3 flex flex-col gap-2 border-t border-line pt-3">
+      <div className="text-sm text-dim">
+        send {name} this invite code. it works once{expired ? '' : days !== undefined ? ` and expires in ${days} day${days === 1 ? '' : 's'}` : ''}.
+      </div>
+      {expired && <div className="text-sm font-semibold text-miss">this code has expired. make a new one.</div>}
       <button
         type="button"
-        className="font-mono text-2xl tracking-widest"
+        className="text-left font-mono text-xl tracking-wider"
         aria-label={`invite code ${code}`}
         onClick={() =>
           void navigator.clipboard?.writeText(code).then(
@@ -140,8 +154,11 @@ export function InviteCode({ name, code }: { name: string; code: string }) {
           )
         }
       >
-        {code}
+        {grouped(code)}
       </button>
+      <Button size="sm" variant="ghost" disabled={busy} onClick={() => void renew()}>
+        make a new code
+      </Button>
     </div>
   );
 }

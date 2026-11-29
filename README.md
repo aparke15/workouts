@@ -36,7 +36,7 @@ Routing is hash-based (`#/today`), so no SPA rewrite rules are needed.
 ### Install on iPhone
 Open the deployed URL in Safari → Share → **Add to Home Screen**. It opens full-screen and works offline after the first load. A new deploy is picked up automatically on the next launch.
 
-Back up with **programs → ⋯ → export json**, or turn on sync: Safari can clear site data for home-screen apps that go unused for a long time.
+Back up with a program's **options → export json**, or turn on sync: Safari can clear site data for home-screen apps that go unused for a long time.
 
 ## Sync
 
@@ -58,6 +58,26 @@ Back up with **programs → ⋯ → export json**, or turn on sync: Safari can c
    The anon key is meant to be public: row-level security keeps each space's data to its members. For local development put the same two lines in `.env.local` (gitignored).
 
 With custom SMTP the email limit starts at 30 an hour (**Authentication → Rate Limits**).
+
+6. **CAPTCHA** (stops scripts from using the sign-in form to send email through your Gmail): create a Turnstile widget in the Cloudflare dashboard (**Turnstile → Add widget**, domain `workout-guy.pages.dev`). In Supabase, **Authentication → Attack Protection → Enable CAPTCHA protection**, provider Turnstile, paste the **secret** key. Add the **site** key to the deploy's environment variables and redeploy:
+   ```
+   VITE_TURNSTILE_SITE_KEY=<site key>
+   ```
+   Turn on Supabase's setting and deploy the site key together: with only one of them, nobody can sign in.
+
+### Security
+- **Database**: the app reads only the `records` table, and only rows from spaces it belongs to. Nothing can be written directly; every write goes through a function that checks membership and role. `push_records` also refuses malformed records, anything over 100 KB, more than 500 records per push or 100,000 per space, and timestamps more than an hour ahead. A far-future timestamp would otherwise win every later conflict and lock the record.
+- **Clients** can log sets, add exercises (and fully edit the ones they added), change goals, and add or remove sets. On the trainer's exercises the server keeps everything except the set counts.
+- **Invite codes** are 16 hex characters, work for one client, expire after 14 days (the trainer can make a new one), and each account gets 10 wrong guesses an hour. Trainers can have up to 50 clients.
+- **Leaving**: a client can leave a trainer; a trainer can remove a client (new code) or delete a client's space. **delete account** (account tab) deletes the login, the account's own spaces, and blanks the sets it logged in a trainer's space.
+- **On the phone**, records from another device are checked against sane limits (at most 104 weeks, 50 sets…) before they're stored, and so are imported files. Signing out empties the phone.
+- **Headers**: the build writes `dist/_headers` for Cloudflare Pages. Its content security policy lets the page talk only to this site, the build's own Supabase project (from `VITE_SUPABASE_URL`) and Cloudflare's CAPTCHA, and it blocks framing. `vite preview` (so the e2e tests) serves the same headers.
+- **Dashboard settings to check** (they aren't in code):
+  - **Authentication → URL Configuration**: Site URL and redirect URLs list only `https://workout-guy.pages.dev`.
+  - **Authentication → Providers**: email only; anonymous sign-ins and phone off.
+  - **Authentication → Email**: email OTP expiry about 600 seconds.
+  - Send from a Gmail account used only for this app.
+  - Two-factor authentication on Supabase, Cloudflare, GitHub and that Google account.
 
 ### Accounts, trainers and clients
 - The app opens on a sign-in page. Signing in and creating an account are the same step: enter an email, type the code.

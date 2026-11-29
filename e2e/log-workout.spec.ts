@@ -99,4 +99,12 @@ test('a workout on a phone: pick it, start it, log and add sets, add an exercise
   // The calendar tab shows it too.
   await page.getByRole('button', { name: 'calendar', exact: true }).click();
   await expect(page.getByText('1 workout this month')).toBeVisible();
+
+  // Deleting the account takes you back to the sign-in page.
+  await page.getByRole('button', { name: 'account', exact: true }).click();
+  await page.getByRole('button', { name: 'delete account' }).click();
+  const confirmBox = page.getByLabel('type "delete" to confirm');
+  await confirmBox.fill('delete');
+  await page.getByRole('button', { name: 'delete my account' }).click();
+  await expect(page.getByRole('heading', { name: 'workout guy' })).toBeVisible();
 });

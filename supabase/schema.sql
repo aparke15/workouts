@@ -9,7 +9,8 @@
 -- JSON. Conflicts are last-write-wins per record on the client's `updatedAt`.
 --
 -- Clients only read `records` directly. All writes go through `push_records`, which:
---   * checks membership,
+--   * checks membership and what the member's role may write,
+--   * checks each record's shape, size and timestamp (nothing dated in the future),
 --   * keeps a row only if it is newer than what's stored (ties broken by content, so every
 --     device settles on the same winner),
 --   * stamps each accepted row with a server revision `rev`. Pushes to one space are
@@ -72,7 +73,26 @@ create table if not exists public.profiles (
   created_at timestamptz not null default now()
 );
 
+-- Added for hardening (alter, so re-running upgrades an existing project).
+-- Who first wrote each record: a client may only fully edit exercises it added itself.
+alter table public.records add column if not exists created_by uuid;
+-- Invite codes: 16 hex characters (64 random bits), and they expire.
+alter table public.spaces add column if not exists invite_expires_at timestamptz;
+alter table public.spaces alter column invite_code set default substr(md5(gen_random_uuid()::text || clock_timestamp()::text), 1, 16);
+alter table public.spaces alter column invite_expires_at set default now() + interval '14 days';
+update public.spaces set invite_code = substr(md5(gen_random_uuid()::text || clock_timestamp()::text), 1, 16), invite_expires_at = now() + interval '14 days'
+  where length(invite_code) < 16 or invite_expires_at is null;
+
+-- Wrong invite codes, for limiting guesses. Kept for a day.
+create table if not exists public.join_attempts (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  at timestamptz not null default now()
+);
+create index if not exists join_attempts_user_at on public.join_attempts (user_id, at);
+
 -- ---------- access ----------
+-- The app reads one table directly (records, its members' rows only). Everything else goes
+-- through the functions below; no table can be written directly.
 
 create or replace function public.is_space_member(p_space uuid)
 returns boolean
@@ -100,27 +120,41 @@ alter table public.profiles enable row level security;
 alter table public.spaces enable row level security;
 alter table public.space_members enable row level security;
 alter table public.records enable row level security;
+alter table public.join_attempts enable row level security;
 
 drop policy if exists "read own profile" on public.profiles;
-create policy "read own profile" on public.profiles
-  for select to authenticated using (user_id = auth.uid());
-
 drop policy if exists "members read their spaces" on public.spaces;
-create policy "members read their spaces" on public.spaces
-  for select to authenticated using (public.is_space_member(id));
-
 drop policy if exists "members read members" on public.space_members;
-create policy "members read members" on public.space_members
-  for select to authenticated using (public.is_space_member(space_id));
 
 drop policy if exists "members read records" on public.records;
 create policy "members read records" on public.records
   for select to authenticated using (public.is_space_member(space_id));
 
--- No insert/update/delete policies: writes only happen through the functions below.
-revoke insert, update, delete, truncate on public.profiles, public.spaces, public.space_members, public.records from anon, authenticated;
+-- Supabase grants new tables to anon and authenticated by default; take all of it back.
+revoke all on public.profiles, public.spaces, public.space_members, public.records, public.join_attempts from anon, authenticated;
+revoke all on sequence public.records_rev from anon, authenticated;
+grant select on public.records to authenticated;
 
 -- ---------- functions ----------
+
+-- Epoch ms now (records carry client timestamps in ms).
+create or replace function public.now_ms()
+returns bigint
+language sql
+stable
+set search_path = ''
+as $$
+  select (extract(epoch from clock_timestamp()) * 1000)::bigint;
+$$;
+
+create or replace function public.fresh_invite_code()
+returns text
+language sql
+volatile
+set search_path = ''
+as $$
+  select substr(md5(gen_random_uuid()::text || clock_timestamp()::text), 1, 16);
+$$;
 
 -- This account's type, or null until it's chosen.
 create or replace function public.my_account_type()
@@ -152,16 +186,19 @@ begin
 end;
 $$;
 
--- Every space this account belongs to, with its role there. Clients don't get the invite code.
+-- Every space this account belongs to, with its role there. Only the trainer gets the invite code.
 drop function if exists public.my_spaces();
 create function public.my_spaces()
-returns table (id uuid, name text, invite_code text, personal boolean, trainer_email text, role text, members int)
+returns table (id uuid, name text, invite_code text, invite_expires_at timestamptz, personal boolean, trainer_email text, role text, members int)
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select s.id, s.name, case when m.role = 'trainer' then s.invite_code end, s.personal, s.trainer_email, m.role,
+  select s.id, s.name,
+    case when m.role = 'trainer' and not s.personal then s.invite_code end,
+    case when m.role = 'trainer' and not s.personal then s.invite_expires_at end,
+    s.personal, s.trainer_email, m.role,
     (select count(*)::int from public.space_members x where x.space_id = s.id)
   from public.space_members m
   join public.spaces s on s.id = m.space_id
@@ -170,11 +207,11 @@ as $$
 $$;
 
 -- Creates a space with the caller as trainer. A personal space is made at most once per account;
--- other spaces (one per client) need a trainer account.
+-- other spaces (one per client, at most 50) need a trainer account.
 drop function if exists public.create_space(text);
 drop function if exists public.create_space(text, boolean);
 create function public.create_space(p_name text default 'workout guy', p_personal boolean default false)
-returns table (id uuid, name text, invite_code text, personal boolean, trainer_email text, role text, members int)
+returns table (id uuid, name text, invite_code text, invite_expires_at timestamptz, personal boolean, trainer_email text, role text, members int)
 language plpgsql
 security definer
 set search_path = ''
@@ -189,6 +226,12 @@ begin
   if not p_personal and public.my_account_type() is distinct from 'trainer' then
     raise exception 'only trainer accounts can add clients' using errcode = '42501';
   end if;
+  if not p_personal and (select count(*) from public.spaces s where s.created_by = auth.uid() and not s.personal) >= 50 then
+    raise exception 'you have 50 clients, the most an account can have' using errcode = '54000';
+  end if;
+  if length(coalesce(p_name, '')) > 80 then
+    raise exception 'that name is too long' using errcode = '22023';
+  end if;
   if p_personal then
     select s.id into v_id from public.spaces s where s.created_by = auth.uid() and s.personal limit 1;
   end if;
@@ -202,10 +245,12 @@ begin
 end;
 $$;
 
--- Joins a trainer's space as its client. Each invite code is for one client.
+-- Joins a trainer's space as its client. Each invite code is for one client and expires after
+-- two weeks. A wrong code returns nothing; after 10 wrong codes in an hour, joining is refused
+-- for the rest of that hour.
 drop function if exists public.join_space(text);
 create function public.join_space(p_code text)
-returns table (id uuid, name text, invite_code text, personal boolean, trainer_email text, role text, members int)
+returns table (id uuid, name text, invite_code text, invite_expires_at timestamptz, personal boolean, trainer_email text, role text, members int)
 language plpgsql
 security definer
 set search_path = ''
@@ -213,15 +258,25 @@ as $$
 #variable_conflict use_column
 declare
   s public.spaces;
+  v_code text := lower(regexp_replace(coalesce(p_code, ''), '[^0-9a-zA-Z]', '', 'g'));
 begin
   if auth.uid() is null then
     raise exception 'sign in first' using errcode = '28000';
   end if;
-  select * into s from public.spaces sp where sp.invite_code = lower(trim(p_code)) and not sp.personal;
+  delete from public.join_attempts a where a.at < now() - interval '1 day';
+  if (select count(*) from public.join_attempts a where a.user_id = auth.uid() and a.at > now() - interval '1 hour') >= 10 then
+    raise exception 'too many wrong codes. try again in an hour.' using errcode = '54000';
+  end if;
+  select * into s from public.spaces sp where sp.invite_code = v_code and not sp.personal and length(v_code) = 16;
   if not found then
-    raise exception 'no trainer with that code' using errcode = 'P0002';
+    -- Not an exception: that would roll back the attempt we're counting.
+    insert into public.join_attempts (user_id) values (auth.uid());
+    return;
   end if;
   if not public.is_space_member(s.id) then
+    if s.invite_expires_at < now() then
+      raise exception 'that invite code has expired. ask your trainer for a new one.' using errcode = '42501';
+    end if;
     if exists (select 1 from public.space_members m where m.space_id = s.id and m.role = 'client') then
       raise exception 'that invite code has already been used' using errcode = '42501';
     end if;
@@ -231,9 +286,116 @@ begin
 end;
 $$;
 
+-- The trainer replaces a client space's invite code (the old one stops working).
+drop function if exists public.new_invite_code(uuid);
+create function public.new_invite_code(p_space uuid)
+returns table (id uuid, name text, invite_code text, invite_expires_at timestamptz, personal boolean, trainer_email text, role text, members int)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  if public.member_role(p_space) is distinct from 'trainer' or (select s.personal from public.spaces s where s.id = p_space) then
+    raise exception 'only the trainer can do that' using errcode = '42501';
+  end if;
+  update public.spaces s set invite_code = public.fresh_invite_code(), invite_expires_at = now() + interval '14 days' where s.id = p_space;
+  return query select * from public.my_spaces() ms where ms.id = p_space;
+end;
+$$;
+
+-- The trainer removes the client from a space. The program stays; a new invite code replaces the old one.
+drop function if exists public.remove_client(uuid);
+create function public.remove_client(p_space uuid)
+returns table (id uuid, name text, invite_code text, invite_expires_at timestamptz, personal boolean, trainer_email text, role text, members int)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  if public.member_role(p_space) is distinct from 'trainer' or (select s.personal from public.spaces s where s.id = p_space) then
+    raise exception 'only the trainer can do that' using errcode = '42501';
+  end if;
+  delete from public.space_members m where m.space_id = p_space and m.role = 'client';
+  update public.spaces s set invite_code = public.fresh_invite_code(), invite_expires_at = now() + interval '14 days' where s.id = p_space;
+  return query select * from public.my_spaces() ms where ms.id = p_space;
+end;
+$$;
+
+-- A client leaves their trainer. The trainer keeps the program and its logs; the invite code is replaced.
+drop function if exists public.leave_space(uuid);
+create function public.leave_space(p_space uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if public.member_role(p_space) is distinct from 'client' then
+    raise exception 'only a client can leave a trainer' using errcode = '42501';
+  end if;
+  delete from public.space_members m where m.space_id = p_space and m.user_id = auth.uid();
+  update public.spaces s set invite_code = public.fresh_invite_code(), invite_expires_at = now() + interval '14 days' where s.id = p_space;
+end;
+$$;
+
+-- The trainer deletes a client space and everything in it.
+drop function if exists public.delete_space(uuid);
+create function public.delete_space(p_space uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if public.member_role(p_space) is distinct from 'trainer' or (select s.personal from public.spaces s where s.id = p_space) then
+    raise exception 'only the trainer can do that' using errcode = '42501';
+  end if;
+  delete from public.spaces s where s.id = p_space;
+end;
+$$;
+
+-- Deletes this account: its own spaces (personal and client spaces it trains) with everything in
+-- them, and in a trainer's space it was a client of, the records it wrote are blanked to
+-- deletion markers (so every device drops them). Then the login itself.
+drop function if exists public.delete_account();
+create function public.delete_account()
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_space uuid;
+  v_now bigint := public.now_ms();
+begin
+  if auth.uid() is null then
+    raise exception 'sign in first' using errcode = '28000';
+  end if;
+  delete from public.spaces s where s.created_by = auth.uid();
+  for v_space in select distinct r.space_id from public.records r where r.created_by = auth.uid() loop
+    perform pg_advisory_xact_lock(hashtextextended(v_space::text, 0));
+    update public.records r set
+      data = jsonb_strip_nulls(jsonb_build_object(
+        'id', r.data->'id', 'programId', r.data->'programId', 'dayId', r.data->'dayId', 'exerciseId', r.data->'exerciseId',
+        'setPlanId', r.data->'setPlanId', 'week', r.data->'week', 'setNumber', r.data->'setNumber', 'createdAt', r.data->'createdAt',
+        'updatedAt', greatest(v_now, r.updated_at + 1), 'deletedAt', greatest(v_now, r.updated_at + 1))),
+      updated_at = greatest(v_now, r.updated_at + 1),
+      rev = nextval('public.records_rev'),
+      pushed_by = null,
+      created_by = null
+    where r.space_id = v_space and r.created_by = auth.uid();
+  end loop;
+  delete from auth.users u where u.id = auth.uid();
+end;
+$$;
+
 -- p_rows: [{ "kind": "...", "id": "...", "data": {...}, "updated_at": 123 }, ...]
--- Returns the stored version of every pushed record that lost (an older or tied write),
--- so the pushing device can take the winner instead of keeping its own copy.
+-- Returns the stored version of every pushed record that lost (an older or tied write, or a
+-- client's edit narrowed to what it may change), so the device takes the stored version.
+-- Limits: 500 rows a push, 100 KB a record, 100,000 records a space, and no timestamps more
+-- than an hour ahead (a far-future one would win every later conflict).
 drop function if exists public.push_records(uuid, jsonb);
 create function public.push_records(p_space uuid, p_rows jsonb)
 returns table (kind text, id text, data jsonb, updated_at bigint, rev bigint)
@@ -242,28 +404,65 @@ security definer
 set search_path = ''
 as $$
 #variable_conflict use_column
+declare
+  v_role text := public.member_role(p_space);
 begin
-  if not public.is_space_member(p_space) then
+  if v_role is null then
     raise exception 'not a member of this space' using errcode = '42501';
+  end if;
+  if jsonb_typeof(p_rows) is distinct from 'array' then
+    raise exception 'rows must be a list' using errcode = '22023';
+  end if;
+  if jsonb_array_length(p_rows) > 500 then
+    raise exception 'too many records in one push' using errcode = '54000';
   end if;
   -- Clients log sets and workouts; goals move with their logs (set plans), and they can add a set
   -- or an exercise mid-workout. Programs and their days are the trainer's.
-  if public.member_role(p_space) = 'client'
+  if v_role = 'client'
      and exists (select 1 from jsonb_array_elements(p_rows) e where e->>'kind' not in ('setLogs', 'setPlans', 'workouts', 'exercises')) then
     raise exception 'only the trainer can change programs' using errcode = '42501';
   end if;
   -- One push per space at a time, so revisions commit in order.
   perform pg_advisory_xact_lock(hashtextextended(p_space::text, 0));
 
-  create temp table if not exists pg_temp.incoming (kind text, id text, data jsonb, updated_at bigint) on commit drop;
+  create temp table if not exists pg_temp.incoming (kind text, id text, data jsonb, sent jsonb, updated_at bigint) on commit drop;
   truncate pg_temp.incoming;
   insert into pg_temp.incoming
-    select distinct on (r.kind, r.id) r.kind, r.id, r.data, r.updated_at
+    select distinct on (r.kind, r.id) r.kind, r.id, r.data, r.data, r.updated_at
     from jsonb_to_recordset(p_rows) as r (kind text, id text, data jsonb, updated_at bigint)
     order by r.kind, r.id, r.updated_at desc;
 
-  insert into public.records as cur (space_id, kind, id, data, updated_at, rev, pushed_by)
-    select p_space, i.kind, i.id, i.data, i.updated_at, nextval('public.records_rev'), auth.uid()
+  if exists (
+    select 1 from pg_temp.incoming i
+    where i.kind is null or i.id is null or i.data is null or i.updated_at is null
+       or length(i.id) > 100
+       or jsonb_typeof(i.data) <> 'object'
+       or (i.data->>'id') is distinct from i.id
+       or case when jsonb_typeof(i.data->'updatedAt') = 'number' then (i.data->>'updatedAt')::numeric <> i.updated_at else true end
+       or octet_length(i.data::text) > 100000
+  ) then
+    raise exception 'invalid record' using errcode = '22023';
+  end if;
+  if exists (select 1 from pg_temp.incoming i where i.updated_at > public.now_ms() + 3600000) then
+    raise exception 'a change is dated in the future. check this device''s date and time.' using errcode = '22023';
+  end if;
+  if (select count(*) from public.records r where r.space_id = p_space)
+     + (select count(*) from pg_temp.incoming i where not exists (select 1 from public.records r where r.space_id = p_space and r.kind = i.kind and r.id = i.id)) > 100000 then
+    raise exception 'this space is full' using errcode = '54000';
+  end if;
+
+  -- A client may add a set to the trainer's exercises (per-week set counts) but not change
+  -- anything else about them: keep the stored exercise and take only its set counts.
+  if v_role = 'client' then
+    update pg_temp.incoming i
+      set data = r.data || jsonb_build_object('weekSetCounts', coalesce(i.data->'weekSetCounts', '{}'::jsonb), 'updatedAt', i.data->'updatedAt')
+      from public.records r
+      where i.kind = 'exercises' and r.space_id = p_space and r.kind = 'exercises' and r.id = i.id
+        and r.created_by is distinct from auth.uid();
+  end if;
+
+  insert into public.records as cur (space_id, kind, id, data, updated_at, rev, pushed_by, created_by)
+    select p_space, i.kind, i.id, i.data, i.updated_at, nextval('public.records_rev'), auth.uid(), auth.uid()
     from pg_temp.incoming i
   on conflict (space_id, kind, id) do update
     set data = excluded.data, updated_at = excluded.updated_at, rev = excluded.rev, pushed_by = excluded.pushed_by
@@ -273,24 +472,24 @@ begin
     select r.kind, r.id, r.data, r.updated_at, r.rev
     from pg_temp.incoming i
     join public.records r on r.space_id = p_space and r.kind = i.kind and r.id = i.id
-    where r.updated_at <> i.updated_at or r.data <> i.data;
+    where r.updated_at <> i.updated_at or r.data <> i.sent;
 end;
 $$;
 
-revoke execute on function public.is_space_member(uuid) from public, anon;
-revoke execute on function public.member_role(uuid) from public, anon;
-revoke execute on function public.my_account_type() from public, anon;
-revoke execute on function public.set_account_type(text) from public, anon;
-revoke execute on function public.my_spaces() from public, anon;
-revoke execute on function public.create_space(text, boolean) from public, anon;
-revoke execute on function public.join_space(text) from public, anon;
-revoke execute on function public.push_records(uuid, jsonb) from public, anon;
-grant execute on function public.is_space_member(uuid) to authenticated;
-grant execute on function public.member_role(uuid) to authenticated;
-grant execute on function public.my_account_type() to authenticated;
-grant execute on function public.set_account_type(text) to authenticated;
-grant execute on function public.my_spaces() to authenticated;
-grant execute on function public.create_space(text, boolean) to authenticated;
-grant execute on function public.join_space(text) to authenticated;
-grant execute on function public.push_records(uuid, jsonb) to authenticated;
-grant select on public.profiles, public.spaces, public.space_members, public.records to authenticated;
+do $$
+declare
+  f text;
+begin
+  foreach f in array array[
+    'public.is_space_member(uuid)', 'public.member_role(uuid)', 'public.my_account_type()', 'public.set_account_type(text)',
+    'public.my_spaces()', 'public.create_space(text, boolean)', 'public.join_space(text)', 'public.new_invite_code(uuid)',
+    'public.remove_client(uuid)', 'public.leave_space(uuid)', 'public.delete_space(uuid)', 'public.delete_account()',
+    'public.push_records(uuid, jsonb)'
+  ] loop
+    execute format('revoke execute on function %s from public, anon', f);
+    execute format('grant execute on function %s to authenticated', f);
+  end loop;
+  -- Helpers, not called by the app.
+  revoke execute on function public.now_ms() from public, anon, authenticated;
+  revoke execute on function public.fresh_invite_code() from public, anon, authenticated;
+end $$;

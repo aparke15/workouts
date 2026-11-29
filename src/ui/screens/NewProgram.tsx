@@ -86,7 +86,7 @@ export function NewProgram() {
             <NumberInput label="weeks" className="h-12 text-lg" value={weeks} onChange={setWeeks} />
           </Field>
         )}
-        <Button variant="primary" size="lg" disabled={!name.trim() || (mode === 'template' ? !pick : !(weeks && weeks >= 1))} onClick={() => run(create())}>
+        <Button variant="primary" size="lg" disabled={!name.trim() || (mode === 'template' ? !pick : !(weeks && weeks >= 1 && weeks <= 104))} onClick={() => run(create())}>
           create program
         </Button>
       </main>

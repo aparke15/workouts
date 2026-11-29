@@ -14,6 +14,8 @@ export interface SpaceInfo {
   name: string;
   /** Only the trainer sees it. */
   inviteCode?: string;
+  /** Epoch ms; the code stops working after this. */
+  inviteExpiresAt?: number;
   role: SpaceRole;
   /** The account's own space: nobody else can join it. */
   personal: boolean;

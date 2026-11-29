@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { parseRepRange } from '../../domain/repRange';
 import type { Metric, ProgressionType, Unit } from '../../domain/types';
 import type { ExerciseInput } from '../../db/repo';
+import { LIMITS } from '../../domain/validate';
 import { Button, Field, NumberInput, Segmented, inputCls } from '../components/ui';
 
 export const blankExercise = (): ExerciseInput => ({
@@ -18,7 +19,7 @@ export function ExerciseForm({ initial, submitLabel, onSubmit }: { initial: Exer
   const [v, setV] = useState<ExerciseInput>(initial);
   const range = parseRepRange(v.repRange);
   const rangeOk = range !== null && (v.metric === 'time' ? range.kind === 'seconds' : range.kind === 'reps');
-  const valid = v.name.trim() !== '' && rangeOk && v.defaultSets >= 0;
+  const valid = v.name.trim() !== '' && v.name.length <= LIMITS.name && rangeOk && v.defaultSets >= 0;
   const weighted = v.metric === 'weight_reps';
 
   return (
@@ -40,7 +41,7 @@ export function ExerciseForm({ initial, submitLabel, onSubmit }: { initial: Exer
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="sets">
-          <NumberInput label="sets" className="h-12 text-lg" value={v.defaultSets} onChange={(n) => setV({ ...v, defaultSets: Math.max(0, Math.round(n ?? 0)) })} />
+          <NumberInput label="sets" className="h-12 text-lg" value={v.defaultSets} onChange={(n) => setV({ ...v, defaultSets: Math.min(LIMITS.sets, Math.max(0, Math.round(n ?? 0))) })} />
         </Field>
         <Field label={v.metric === 'time' ? 'time range' : 'rep range'}>
           <input
@@ -94,7 +95,7 @@ export function ExerciseForm({ initial, submitLabel, onSubmit }: { initial: Exer
         </Field>
       )}
       <Field label="rest (seconds)">
-        <NumberInput label="rest seconds" className="h-12 text-lg" value={v.restSeconds} onChange={(n) => setV({ ...v, restSeconds: Math.max(0, Math.round(n ?? 0)) })} />
+        <NumberInput label="rest seconds" className="h-12 text-lg" value={v.restSeconds} onChange={(n) => setV({ ...v, restSeconds: Math.min(3600, Math.max(0, Math.round(n ?? 0))) })} />
       </Field>
       <Button variant="primary" size="lg" disabled={!valid} onClick={() => onSubmit({ ...v, name: v.name.trim(), startWeight: weighted ? v.startWeight : undefined })}>
         {submitLabel}

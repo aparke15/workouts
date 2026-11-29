@@ -4,6 +4,7 @@ import { planIdFor } from '../domain/ids';
 import { currentWeek, frozenWeeksFor, type ProgramSnapshot } from '../domain/progress';
 import { normalizeName, recommendStartWeight, type LoggedSet, type Recommendation } from '../domain/recommend';
 import { parseRepRange } from '../domain/repRange';
+import { LIMITS } from '../domain/validate';
 import type {
   Day,
   DayType,
@@ -55,7 +56,8 @@ export async function loadProgram(programId: ID): Promise<FullProgram | undefine
   const allEx = await db.exercises.where('programId').equals(programId).toArray();
   const exercises = live(allEx).filter((e) => dayIds.has(e.dayId));
   const exIds = new Set(exercises.map((e) => e.id));
-  const archived = allEx.filter((e) => dayIds.has(e.dayId) && (e.deletedAt !== undefined || e.replacedById !== undefined));
+  // (Deletion markers from a deleted account carry no name: they aren't restorable.)
+  const archived = allEx.filter((e) => dayIds.has(e.dayId) && typeof e.name === 'string' && (e.deletedAt !== undefined || e.replacedById !== undefined));
   const exById = new Map(exercises.map((e) => [e.id, e]));
   const plans = live(await db.setPlans.where('programId').equals(programId).toArray()).filter((p) => {
     const ex = exById.get(p.exerciseId);
@@ -121,7 +123,8 @@ export async function setActiveProgram(id: ID): Promise<void> {
 export async function createProgram(input: { name: string; weeks: number; isTemplate: boolean; notes?: string }): Promise<ID> {
   const t = now();
   const id = newId();
-  await db.programs.add({ id, createdAt: t, updatedAt: t, name: input.name, weeks: input.weeks, isTemplate: input.isTemplate, notes: input.notes ?? '' });
+  const weeks = Math.min(LIMITS.weeks, Math.max(1, Math.round(input.weeks)));
+  await db.programs.add({ id, createdAt: t, updatedAt: t, name: input.name.slice(0, LIMITS.name), weeks, isTemplate: input.isTemplate, notes: input.notes ?? '' });
   return id;
 }
 
@@ -140,6 +143,7 @@ export async function addWeek(programId: ID): Promise<void> {
   await tx(async () => {
     const p = await mustLoad(programId);
     const last = p.program.weeks;
+    if (last >= LIMITS.weeks) throw new Error(`a program can have at most ${LIMITS.weeks} weeks`);
     const t = now();
     // Carry a non-default set count from the last week into the new one.
     for (const ex of p.exercises) {
@@ -383,7 +387,7 @@ export async function changeSetCount(exerciseId: ID, week: number, delta: number
     if (!program) return;
     const counts: Record<number, number> = { ...ex.weekSetCounts };
     const last = scope === 'week' ? week : program.weeks;
-    for (let w = week; w <= last; w++) counts[w] = Math.max(0, setCountForWeek(ex, w) + delta);
+    for (let w = week; w <= last; w++) counts[w] = Math.min(LIMITS.sets, Math.max(0, setCountForWeek(ex, w) + delta));
     for (const [w, c] of Object.entries(counts)) if (c === ex.defaultSets) delete counts[Number(w)];
     await db.exercises.update(exerciseId, { weekSetCounts: counts, updatedAt: now() });
     await regenerate(ex.programId);

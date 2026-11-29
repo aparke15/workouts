@@ -208,6 +208,11 @@ export function Toaster() {
             undo
           </button>
         )}
+        {toast.action && (
+          <button type="button" className="h-10 rounded-lg px-3 font-bold text-hit" onClick={toast.action.run}>
+            {toast.action.label}
+          </button>
+        )}
       </div>
     </div>
   );

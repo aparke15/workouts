@@ -35,16 +35,27 @@ async function as<T>(user: string, fn: () => Promise<T>): Promise<T> {
   }
 }
 
+type Row = { kind: string; id: string; data: object; updated_at: number };
+
+/** A well-formed row: the record's own id and updatedAt match the row's. */
+const rec = (kind: string, id: string, v: number, updated_at: number, extra: object = {}): Row => ({ kind, id, data: { id, updatedAt: updated_at, v, ...extra }, updated_at });
+
 /** Returns the ids that lost, with the stored winner's value. */
-const push = (space: string, rows: { kind: string; id: string; data: object; updated_at: number }[]) =>
+const push = (space: string, rows: Row[]) =>
   pg
     .query<{ id: string; data: { v: number } }>('select * from public.push_records($1, $2::jsonb)', [space, JSON.stringify(rows)])
     .then((r) => Object.fromEntries(r.rows.map((x) => [x.id, x.data.v ?? null])));
 
 const pull = (space: string, after: number) =>
   pg
-    .query<{ id: string; data: { v: number }; rev: string }>('select id, data, rev from public.records where space_id = $1 and rev > $2 order by rev', [space, after])
+    .query<{ id: string; data: { v: number; name?: string; weekSetCounts?: object; deletedAt?: number }; rev: string }>(
+      'select id, data, rev from public.records where space_id = $1 and rev > $2 order by rev',
+      [space, after],
+    )
     .then((r) => r.rows);
+
+const join = (user: string, code: string) => as(user, () => pg.query<{ id: string; role: string; invite_code: string | null; members: number }>('select * from public.join_space($1)', [code]));
+const nowMs = () => Date.now();
 
 let space = '';
 
@@ -71,27 +82,34 @@ describe('supabase schema', () => {
     await as(ME, () => pg.query(`select public.set_account_type('trainer')`));
   });
 
-  it('makes the creator the trainer and lets one client join with the invite code', async () => {
-    const s = await as(ME, () => pg.query<{ id: string; invite_code: string; role: string; trainer_email: string; personal: boolean }>(`select * from public.create_space('anna')`));
+  it('makes the creator the trainer and lets one client join with a long invite code', async () => {
+    const s = await as(ME, () =>
+      pg.query<{ id: string; invite_code: string; invite_expires_at: Date; role: string; trainer_email: string; personal: boolean }>(`select * from public.create_space('anna')`),
+    );
     const row = s.rows[0]!;
     space = row.id;
     expect(row).toMatchObject({ role: 'trainer', trainer_email: 'me@example.test', personal: false });
-    expect(row.invite_code).toMatch(/^[0-9a-f]{8}$/);
-    const joined = await as(HER, () => pg.query<{ role: string; invite_code: string | null; members: number }>('select * from public.join_space($1)', [row.invite_code.toUpperCase()]));
+    expect(row.invite_code).toMatch(/^[0-9a-f]{16}$/);
+    expect(new Date(row.invite_expires_at).getTime()).toBeGreaterThan(Date.now() + 13 * 86400_000);
+    // Typed with dashes and capitals is fine.
+    const typed = row.invite_code.toUpperCase().replace(/(.{4})(?!$)/g, '$1-');
+    const joined = await join(HER, typed);
     expect(joined.rows[0]).toMatchObject({ role: 'client', invite_code: null, members: 2 });
     // Joining again (a second phone) is fine; a second client is not.
-    await as(HER, () => pg.query('select * from public.join_space($1)', [row.invite_code]));
-    await expect(as(STRANGER, () => pg.query('select * from public.join_space($1)', [row.invite_code]))).rejects.toThrow(/already been used/);
-    await expect(as(STRANGER, () => pg.query(`select * from public.join_space('nope')`))).rejects.toThrow(/no trainer/);
+    await join(HER, row.invite_code);
+    await expect(join(STRANGER, row.invite_code)).rejects.toThrow(/already been used/);
+    expect((await join(STRANGER, 'nope')).rows).toEqual([]);
     const mine = await as(HER, () => pg.query<{ id: string; role: string }>('select * from public.my_spaces()'));
     expect(mine.rows).toEqual([expect.objectContaining({ id: space, role: 'client' })]);
   });
 
   it('makes one personal space per account that nobody can join', async () => {
-    const a = await as(ME, () => pg.query<{ id: string; invite_code: string }>(`select * from public.create_space('my programs', true)`));
+    const a = await as(ME, () => pg.query<{ id: string; invite_code: string | null }>(`select * from public.create_space('my programs', true)`));
     const b = await as(ME, () => pg.query<{ id: string }>(`select * from public.create_space('again', true)`));
     expect(b.rows[0]!.id).toBe(a.rows[0]!.id);
-    await expect(as(OTHER, () => pg.query('select * from public.join_space($1)', [a.rows[0]!.invite_code]))).rejects.toThrow(/no trainer/);
+    expect(a.rows[0]!.invite_code).toBeNull();
+    const code = (await pg.query<{ invite_code: string }>('select invite_code from public.spaces where id = $1', [a.rows[0]!.id])).rows[0]!.invite_code;
+    expect((await join(OTHER, code)).rows).toEqual([]);
     const mine = await as(ME, () => pg.query<{ name: string; personal: boolean }>('select * from public.my_spaces()'));
     expect(mine.rows.map((r) => [r.name, r.personal])).toEqual([
       ['my programs', true],
@@ -100,61 +118,137 @@ describe('supabase schema', () => {
   });
 
   it('lets clients log sets and add exercises but not change programs', async () => {
-    await expect(as(HER, () => push(space, [{ kind: 'programs', id: 'px', data: { v: 1 }, updated_at: 1 }]))).rejects.toThrow(/only the trainer/);
-    await expect(as(HER, () => push(space, [{ kind: 'setLogs', id: 'l', data: { v: 1 }, updated_at: 1 }, { kind: 'days', id: 'd', data: {}, updated_at: 1 }]))).rejects.toThrow(/only the trainer/);
-    expect(
-      await as(HER, () =>
-        push(space, [
-          { kind: 'setLogs', id: 'l', data: { v: 1 }, updated_at: 1 },
-          { kind: 'setPlans', id: 'sp', data: { v: 1 }, updated_at: 1 },
-          { kind: 'workouts', id: 'w', data: { v: 1 }, updated_at: 1 },
-          { kind: 'exercises', id: 'e', data: { v: 1 }, updated_at: 1 },
-        ]),
-      ),
-    ).toEqual({});
+    await expect(as(HER, () => push(space, [rec('programs', 'px', 1, 1)]))).rejects.toThrow(/only the trainer/);
+    await expect(as(HER, () => push(space, [rec('setLogs', 'l', 1, 1), rec('days', 'd', 1, 1)]))).rejects.toThrow(/only the trainer/);
+    expect(await as(HER, () => push(space, [rec('setLogs', 'l', 1, 1), rec('setPlans', 'sp', 1, 1), rec('workouts', 'w', 1, 1), rec('exercises', 'e', 1, 1)]))).toEqual({});
+  });
+
+  it("lets a client change only the set counts of the trainer's exercises, and fully edit its own", async () => {
+    await as(ME, () => push(space, [rec('exercises', 'squat', 1, 10, { name: 'squat', defaultSets: 3, weekSetCounts: {} })]));
+    // A rename (and a bogus set count change) from the client: only the set counts land.
+    const lost = await as(HER, () => push(space, [rec('exercises', 'squat', 2, 20, { name: 'HACKED', defaultSets: 99, weekSetCounts: { 2: 4 } })]));
+    expect(lost).toEqual({ squat: 1 });
+    const stored = (await as(ME, () => pull(space, 0))).find((r) => r.id === 'squat')!.data;
+    expect(stored).toMatchObject({ name: 'squat', v: 1, weekSetCounts: { 2: 4 }, updatedAt: 20 });
+    // Its own exercise (added mid-workout) it can change freely.
+    await as(HER, () => push(space, [rec('exercises', 'curl', 1, 30, { name: 'curl' })]));
+    expect(await as(HER, () => push(space, [rec('exercises', 'curl', 2, 40, { name: 'hammer curl' })]))).toEqual({});
+    // The trainer can still edit everything.
+    expect(await as(ME, () => push(space, [rec('exercises', 'squat', 3, 50, { name: 'front squat' })]))).toEqual({});
+  });
+
+  it('refuses timestamps from the future, malformed records, and oversized pushes', async () => {
+    // A far-future timestamp would win every later conflict, locking the record.
+    await expect(as(HER, () => push(space, [rec('setLogs', 'f', 1, nowMs() + 86400_000)]))).rejects.toThrow(/dated in the future/);
+    expect(await as(HER, () => push(space, [rec('setLogs', 'f', 1, nowMs() + 60_000)]))).toEqual({});
+    await expect(as(ME, () => push(space, [{ kind: 'days', id: 'd1', data: { id: 'other', updatedAt: 1 }, updated_at: 1 }]))).rejects.toThrow(/invalid record/);
+    await expect(as(ME, () => push(space, [{ kind: 'days', id: 'd1', data: { id: 'd1', updatedAt: 2 }, updated_at: 1 }]))).rejects.toThrow(/invalid record/);
+    await expect(as(ME, () => push(space, [{ kind: 'days', id: 'd1', data: { id: 'd1' }, updated_at: 1 }]))).rejects.toThrow(/invalid record/);
+    await expect(as(ME, () => push(space, [rec('days', 'x'.repeat(101), 1, 1)]))).rejects.toThrow(/invalid record/);
+    await expect(as(ME, () => push(space, [rec('days', 'big', 1, 1, { notes: 'x'.repeat(100_001) })]))).rejects.toThrow(/invalid record/);
+    await expect(as(ME, () => push(space, Array.from({ length: 501 }, (_, i) => rec('days', `n${i}`, 1, 1))))).rejects.toThrow(/too many records/);
+    await expect(as(ME, () => pg.query(`select * from public.push_records($1, '{}'::jsonb)`, [space]))).rejects.toThrow(/must be a list/);
   });
 
   it('keeps the newest write per record and pulls by revision', async () => {
-    expect(await as(ME, () => push(space, [{ kind: 'programs', id: 'p1', data: { v: 1 }, updated_at: 100 }]))).toEqual({});
+    expect(await as(ME, () => push(space, [rec('programs', 'p1', 1, 100)]))).toEqual({});
     // Older write loses; newer wins; duplicates in one push keep the newest.
-    expect(await as(ME, () => push(space, [{ kind: 'programs', id: 'p1', data: { v: 0 }, updated_at: 50 }]))).toEqual({ p1: 1 });
-    expect(
-      await as(ME, () =>
-        push(space, [
-          { kind: 'programs', id: 'p1', data: { v: 2 }, updated_at: 200 },
-          { kind: 'programs', id: 'p1', data: { v: 3 }, updated_at: 300 },
-          { kind: 'days', id: 'd1', data: { v: 1 }, updated_at: 300 },
-        ]),
-      ),
-    ).toEqual({});
+    expect(await as(ME, () => push(space, [rec('programs', 'p1', 0, 50)]))).toEqual({ p1: 1 });
+    expect(await as(ME, () => push(space, [rec('programs', 'p1', 2, 200), rec('programs', 'p1', 3, 300), rec('days', 'd1', 1, 300)]))).toEqual({});
     const rows = await as(ME, () => pull(space, 0));
     expect(Object.fromEntries(rows.filter((r) => ['p1', 'd1'].includes(r.id)).map((r) => [r.id, r.data.v]))).toEqual({ p1: 3, d1: 1 });
     const cursor = Math.max(...rows.map((r) => Number(r.rev)));
     expect(await as(ME, () => pull(space, cursor))).toEqual([]);
     // Re-pushing the same thing is a no-op and doesn't bump the revision.
-    expect(await as(ME, () => push(space, [{ kind: 'days', id: 'd1', data: { v: 1 }, updated_at: 300 }]))).toEqual({});
+    expect(await as(ME, () => push(space, [rec('days', 'd1', 1, 300)]))).toEqual({});
     expect(await as(ME, () => pull(space, cursor))).toEqual([]);
   });
 
   it('breaks updatedAt ties the same way whichever order they arrive in', async () => {
-    await as(ME, () => push(space, [{ kind: 'setLogs', id: 't', data: { v: 1 }, updated_at: 500 }]));
-    const lost = await as(HER, () => push(space, [{ kind: 'setLogs', id: 't', data: { v: 2 }, updated_at: 500 }]));
+    await as(ME, () => push(space, [rec('setLogs', 't', 1, 500)]));
+    const lost = await as(HER, () => push(space, [rec('setLogs', 't', 2, 500)]));
     const a = (await as(ME, () => pull(space, 0))).find((r) => r.id === 't')!.data.v;
     // Whoever lost the tie is told the winner.
     if (a === 1) expect(lost).toEqual({ t: 1 });
     else expect(lost).toEqual({});
-    const lost2 = await as(ME, () => push(space, [{ kind: 'setLogs', id: 't', data: { v: 1 }, updated_at: 500 }]));
+    const lost2 = await as(ME, () => push(space, [rec('setLogs', 't', 1, 500)]));
     const b = (await as(ME, () => pull(space, 0))).find((r) => r.id === 't')!.data.v;
     expect(a).toBe(b);
     expect(lost2).toEqual(a === 1 ? {} : { t: 2 });
   });
 
-  it('keeps strangers out', async () => {
+  it('keeps strangers out, and only the records table is readable at all', async () => {
     expect((await as(STRANGER, () => pull(space, 0))).length).toBe(0);
-    expect((await as(STRANGER, () => pg.query('select * from public.spaces'))).rows).toEqual([]);
-    await expect(as(STRANGER, () => push(space, [{ kind: 'days', id: 'x', data: {}, updated_at: 1 }]))).rejects.toThrow(/not a member/);
+    await expect(as(STRANGER, () => push(space, [rec('days', 'x', 1, 1)]))).rejects.toThrow(/not a member/);
+    // Members can't read the tables behind the functions either (invite codes, member lists).
+    for (const t of ['spaces', 'space_members', 'profiles', 'join_attempts']) {
+      await expect(as(HER, () => pg.query(`select * from public.${t}`))).rejects.toThrow(/permission denied/);
+    }
     // Direct writes are refused even for members.
-    await expect(as(ME, () => pg.query(`insert into public.records values ($1, 'days', 'y', '{}', 1, 1, null)`, [space]))).rejects.toThrow(/permission denied/);
-    await expect(as(ME, () => push(space, [{ kind: 'bogus', id: 'z', data: {}, updated_at: 1 }]))).rejects.toThrow(/check constraint/);
+    await expect(as(ME, () => pg.query(`insert into public.records (space_id, kind, id, data, updated_at, rev) values ($1, 'days', 'y', '{}', 1, 1)`, [space]))).rejects.toThrow(/permission denied/);
+    await expect(as(ME, () => push(space, [rec('bogus', 'z', 1, 1)]))).rejects.toThrow(/check constraint/);
+    // Helpers aren't callable.
+    await expect(as(ME, () => pg.query('select public.fresh_invite_code()'))).rejects.toThrow(/permission denied/);
+  });
+
+  it('limits wrong invite codes to 10 an hour', async () => {
+    await pg.query('delete from public.join_attempts');
+    for (let i = 0; i < 10; i++) expect((await join(OTHER, `${'0'.repeat(15)}${i}`)).rows).toEqual([]);
+    await expect(join(OTHER, '0000000000000000')).rejects.toThrow(/too many wrong codes/);
+    await pg.query('delete from public.join_attempts');
+  });
+
+  it('expires invite codes, and the trainer can make a new one', async () => {
+    await pg.query('delete from public.join_attempts');
+    await as(ME, () => pg.query(`select * from public.create_space('bo')`));
+    const bo = (await as(ME, () => pg.query<{ id: string; invite_code: string }>(`select * from public.my_spaces() where name = 'bo'`))).rows[0]!;
+    await pg.query(`update public.spaces set invite_expires_at = now() - interval '1 minute' where id = $1`, [bo.id]);
+    await expect(join(OTHER, bo.invite_code)).rejects.toThrow(/expired/);
+    await expect(as(OTHER, () => pg.query('select * from public.new_invite_code($1)', [bo.id]))).rejects.toThrow(/only the trainer/);
+    const fresh = (await as(ME, () => pg.query<{ invite_code: string }>('select * from public.new_invite_code($1)', [bo.id]))).rows[0]!.invite_code;
+    expect(fresh).not.toBe(bo.invite_code);
+    expect((await join(OTHER, bo.invite_code)).rows).toEqual([]);
+    expect((await join(OTHER, fresh)).rows[0]).toMatchObject({ role: 'client' });
+    await pg.query('delete from public.join_attempts');
+  });
+
+  it('lets a client leave and a trainer remove a client; either way the old code dies', async () => {
+    const bo = (await as(ME, () => pg.query<{ id: string; invite_code: string }>(`select * from public.my_spaces() where name = 'bo'`))).rows[0]!;
+    await expect(as(ME, () => pg.query('select public.leave_space($1)', [bo.id]))).rejects.toThrow(/only a client/);
+    await as(OTHER, () => pg.query('select public.leave_space($1)', [bo.id]));
+    expect((await as(OTHER, () => pg.query(`select * from public.my_spaces() where id = $1`, [bo.id]))).rows).toEqual([]);
+    const code = (await as(ME, () => pg.query<{ invite_code: string; members: number }>(`select * from public.my_spaces() where id = $1`, [bo.id]))).rows[0]!;
+    expect(code.members).toBe(1);
+    expect(code.invite_code).not.toBe(bo.invite_code);
+    await join(OTHER, code.invite_code);
+    await expect(as(OTHER, () => pg.query('select * from public.remove_client($1)', [bo.id]))).rejects.toThrow(/only the trainer/);
+    const after = (await as(ME, () => pg.query<{ members: number }>('select * from public.remove_client($1)', [bo.id]))).rows[0]!;
+    expect(after.members).toBe(1);
+    expect((await as(OTHER, () => pull(bo.id, 0))).length).toBe(0);
+    await as(ME, () => pg.query('select public.delete_space($1)', [bo.id]));
+    expect((await pg.query('select 1 from public.spaces where id = $1', [bo.id])).rows).toEqual([]);
+  });
+
+  it('caps a trainer at 50 client spaces', async () => {
+    const n = Number((await pg.query<{ n: string }>(`select count(*) n from public.spaces where created_by = $1 and not personal`, [ME])).rows[0]!.n);
+    for (let i = n; i < 50; i++) await as(ME, () => pg.query(`select * from public.create_space('c${i}')`));
+    await expect(as(ME, () => pg.query(`select * from public.create_space('one more')`))).rejects.toThrow(/50 clients/);
+    await pg.query(`delete from public.spaces where name like 'c%' and created_by = $1`, [ME]);
+  });
+
+  it("deletes an account: its spaces go, and its records in a trainer's space become deletion markers", async () => {
+    const before = Math.max(0, ...(await as(ME, () => pull(space, 0))).map((r) => Number(r.rev)));
+    await as(HER, () => push(space, [rec('setLogs', 'herlog', 1, 600, { programId: 'p1', exerciseId: 'squat', setPlanId: 'sp', week: 1, actualWeight: 135 })]));
+    await as(HER, () => pg.query(`select * from public.create_space('hers', true)`));
+    await as(HER, () => pg.query('select public.delete_account()'));
+    expect((await pg.query('select 1 from auth.users where id = $1', [HER])).rows).toEqual([]);
+    expect((await pg.query('select 1 from public.spaces where created_by = $1', [HER])).rows).toEqual([]);
+    const changed = await as(ME, () => pull(space, before));
+    const log = changed.find((r) => r.id === 'herlog')!;
+    expect(log.data).toMatchObject({ id: 'herlog', programId: 'p1', setPlanId: 'sp' });
+    expect(log.data.deletedAt).toBeGreaterThan(0);
+    expect(log.data).not.toHaveProperty('actualWeight');
+    // The trainer's records stay.
+    expect((await as(ME, () => pull(space, 0))).some((r) => r.id === 'p1')).toBe(true);
   });
 });

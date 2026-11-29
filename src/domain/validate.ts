@@ -1,0 +1,94 @@
+import type { RecordKind } from '../db/db';
+
+/*
+ * Checks a record that came from somewhere else (another device in the space, or an imported
+ * file) before it's stored. Beyond the right shape, numbers must be in sane ranges: a program
+ * of a billion weeks or an exercise with a billion sets would hang the app that tries to plan
+ * it. Anything outside these limits is dropped.
+ */
+
+export const LIMITS = {
+  weeks: 104,
+  sets: 50,
+  name: 200,
+  notes: 100_000,
+  id: 100,
+  value: 100_000,
+} as const;
+
+type Obj = Record<string, unknown>;
+
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+const num = (v: unknown, min = -Infinity, max = Infinity): boolean => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
+const int = (v: unknown, min: number, max: number): boolean => num(v, min, max) && Number.isInteger(v);
+const opt = (v: unknown, check: (v: unknown) => boolean): boolean => v === undefined || v === null || check(v);
+const str = (v: unknown, max: number): boolean => typeof v === 'string' && v.length <= max;
+const id = (v: unknown): boolean => typeof v === 'string' && v.length > 0 && v.length <= LIMITS.id;
+const oneOf = (v: unknown, options: readonly string[]): boolean => typeof v === 'string' && options.includes(v);
+const week = (v: unknown) => int(v, 1, LIMITS.weeks);
+const value = (v: unknown) => num(v, 0, LIMITS.value);
+
+function weekSetCounts(v: unknown): boolean {
+  if (!isObj(v)) return false;
+  const entries = Object.entries(v);
+  return entries.length <= LIMITS.weeks && entries.every(([w, n]) => week(Number(w)) && int(n, 0, LIMITS.sets));
+}
+
+const CHECKS: Record<RecordKind, (d: Obj) => boolean> = {
+  programs: (d) => str(d['name'], LIMITS.name) && week(d['weeks']) && opt(d['notes'], (v) => str(v, LIMITS.notes)) && typeof d['isTemplate'] === 'boolean' && opt(d['endedAt'], num),
+  days: (d) => id(d['programId']) && str(d['name'], LIMITS.name) && num(d['order']) && oneOf(d['type'], ['strength', 'cardio']) && opt(d['notes'], (v) => str(v, LIMITS.notes)),
+  exercises: (d) => {
+    const p = d['progression'];
+    return (
+      id(d['programId']) &&
+      id(d['dayId']) &&
+      str(d['name'], LIMITS.name) &&
+      num(d['order']) &&
+      oneOf(d['metric'], ['weight_reps', 'time', 'reps_only']) &&
+      str(d['repRange'], 40) &&
+      int(d['defaultSets'], 0, LIMITS.sets) &&
+      opt(d['startWeight'], value) &&
+      isObj(p) &&
+      oneOf(p['type'], ['none', 'fixed_increment', 'double_progression']) &&
+      num(p['increment'], 0, 1000) &&
+      oneOf(p['unit'], ['lb', 'kg']) &&
+      int(d['restSeconds'], 0, 3600) &&
+      weekSetCounts(d['weekSetCounts']) &&
+      week(d['activeFromWeek']) &&
+      opt(d['activeUntilWeek'], (v) => int(v, 0, LIMITS.weeks)) &&
+      opt(d['replacedById'], id)
+    );
+  },
+  setPlans: (d) => {
+    const o = d['override'];
+    return (
+      id(d['programId']) &&
+      id(d['exerciseId']) &&
+      week(d['week']) &&
+      int(d['setNumber'], 1, LIMITS.sets) &&
+      opt(d['goalWeight'], value) &&
+      opt(d['goalReps'], value) &&
+      opt(d['goalTime'], value) &&
+      opt(o, (v) => isObj(v) && typeof v['propagate'] === 'boolean' && opt(v['weight'], value) && opt(v['reps'], value) && opt(v['time'], value))
+    );
+  },
+  setLogs: (d) =>
+    id(d['programId']) &&
+    id(d['exerciseId']) &&
+    id(d['setPlanId']) &&
+    week(d['week']) &&
+    num(d['date'], 0) &&
+    typeof d['done'] === 'boolean' &&
+    opt(d['actualWeight'], value) &&
+    opt(d['actualReps'], value) &&
+    opt(d['actualTime'], value) &&
+    opt(d['note'], (v) => str(v, 1000)),
+  workouts: (d) => id(d['programId']) && id(d['dayId']) && week(d['week']) && num(d['startedAt'], 0) && num(d['endedAt'], 0) && num(d['activeMs'], 0, 7 * 86400_000),
+};
+
+/** True if `data` is a sane record of `kind`. Deletion markers only need their ids. */
+export function isValidRecord(kind: RecordKind, data: unknown): boolean {
+  if (!isObj(data) || !id(data['id']) || !num(data['updatedAt'], 0) || !opt(data['createdAt'], (v) => num(v, 0))) return false;
+  if (data['deletedAt'] !== undefined && data['deletedAt'] !== null) return num(data['deletedAt'], 0);
+  return CHECKS[kind](data);
+}

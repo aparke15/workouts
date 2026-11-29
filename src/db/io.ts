@@ -1,3 +1,5 @@
+import type { RecordKind } from './db';
+import { isValidRecord } from '../domain/validate';
 import { db, newId, now, withoutSyncMark } from './db';
 import { tx } from './repo';
 import { planIdFor } from '../domain/ids';
@@ -109,7 +111,9 @@ export function parseExport(raw: unknown): ProgramExport {
     check(isStr(l['setPlanId']) && isStr(l['exerciseId']) && isNum(l['week']) && isNum(l['date']) && typeof l['done'] === 'boolean', 'set log fields');
     check(optNum(l['actualWeight']) && optNum(l['actualReps']) && optNum(l['actualTime']), 'set log values');
   }
-  // Shapes are checked field by field above.
+  // Then every record against the same limits as synced ones (no billion-week programs).
+  const groups: [RecordKind, Obj[]][] = [['programs', [p]], ['days', days], ['exercises', exercises], ['setPlans', setPlans], ['setLogs', setLogs]];
+  for (const [kind, rows] of groups) for (const r of rows) check(isValidRecord(kind, r), `a ${kind.replace(/s$/, '')} has values out of range`);
   return raw as unknown as ProgramExport;
 }
 

@@ -16,7 +16,9 @@ test('a trainer builds a client a program; the client logs a set and the trainer
   await expect(trainer.getByRole('button', { name: /showing anna \(client\)/ })).toBeVisible();
   await trainer.getByRole('button', { name: 'account', exact: true }).click();
   const code = (await trainer.getByRole('button', { name: /^invite code / }).textContent())!.trim();
-  expect(code).toMatch(/^[0-9a-f]{8}$/);
+  // Shown in groups of four; typed in as shown.
+  expect(code).toMatch(/^[0-9a-f]{4}(-[0-9a-f]{4}){3}$/);
+  await expect(trainer.getByText(/expires in 14 days/)).toBeVisible();
 
   // ...and builds her program from the template, then renames it.
   await trainer.getByRole('button', { name: 'workout', exact: true }).click();
@@ -62,4 +64,15 @@ test('a trainer builds a client a program; the client logs a set and the trainer
   await trainer.getByRole('button', { name: /^strength a/ }).click();
   const squat = trainer.locator('li', { hasText: 'dumbbell back squat' });
   await expect(squat.locator('span.bg-hit')).toHaveCount(1);
+
+  // The trainer removes her: her phone loses the program on its next sync.
+  await trainer.getByRole('button', { name: 'account', exact: true }).click();
+  trainer.once('dialog', (d) => void d.accept());
+  await trainer.getByRole('button', { name: 'remove client' }).click();
+  await expect(trainer.getByText('anna removed')).toBeVisible();
+  await expect(trainer.getByRole('button', { name: /^invite code / })).not.toHaveText(code);
+  await client.getByRole('button', { name: 'sync now' }).click();
+  await client.getByRole('button', { name: 'workout', exact: true }).click();
+  await expect(client.getByText('summer block')).toHaveCount(0);
+  await expect(client.getByText('no programs yet')).toBeVisible();
 });

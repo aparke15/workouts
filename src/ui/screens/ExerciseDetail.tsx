@@ -117,14 +117,15 @@ function Detail({ full, ex }: { full: FullProgram; ex: Exercise }) {
           {plans.length === 0 && <Empty>no sets in week {week}.</Empty>}
           {plans.map((p) => {
             const isLogged = logged.has(p.id);
-            const editable = canEdit && !pastWeek && !isLogged;
+            // Goals and set counts are for everyone (a client can adjust their own); the rest is the trainer's.
+            const editable = !pastWeek && !isLogged;
             return (
               <button
                 key={p.id}
                 type="button"
                 disabled={!editable}
                 onClick={() => setSheet({ kind: 'goal', planId: p.id })}
-                className={cx('flex items-center gap-3 rounded-2xl border border-line bg-panel p-4 text-left', canEdit && 'disabled:opacity-60')}
+                className="flex items-center gap-3 rounded-2xl border border-line bg-panel p-4 text-left disabled:opacity-60"
               >
                 <span className="w-14 text-sm font-bold uppercase text-dim">set {p.setNumber}</span>
                 <span className="flex-1 text-xl font-bold">{fmtGoal(ex, effectiveGoal(p))}</span>
@@ -133,7 +134,7 @@ function Detail({ full, ex }: { full: FullProgram; ex: Exercise }) {
               </button>
             );
           })}
-          {!pastWeek && canEdit && (
+          {!pastWeek && (
             <div className="grid grid-cols-2 gap-2">
               <Button disabled={plans.filter((p) => !logged.has(p.id)).length === 0} onClick={() => setSheet({ kind: 'sets', delta: -1 })}>
                 − remove set

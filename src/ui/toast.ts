@@ -4,9 +4,13 @@ export interface Toast {
   id: number;
   message: string;
   undo?: () => Promise<void>;
+  /** A button other than undo (e.g. "reload"). */
+  action?: { label: string; run: () => void };
 }
 
 let current: Toast | null = null;
+// A toast that stays until it's acted on. Passing toasts show over it, then it comes back.
+let pinned: Toast | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let seq = 0;
 const listeners = new Set<() => void>();
@@ -27,12 +31,23 @@ export function dismissToast(): void {
   emit();
 }
 
+/** Shows a toast that doesn't time out, with one button. */
+export function pinToast(message: string, action: { label: string; run: () => void }): void {
+  pinned = { id: ++seq, message, action };
+  emit();
+}
+
+export function unpinToast(): void {
+  pinned = null;
+  emit();
+}
+
 export function useToast(): Toast | null {
   return useSyncExternalStore(
     (l) => {
       listeners.add(l);
       return () => listeners.delete(l);
     },
-    () => current,
+    () => current ?? pinned,
   );
 }

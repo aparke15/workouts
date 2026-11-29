@@ -1,5 +1,6 @@
 import { RECORD_KINDS, getSetting, withoutSyncMark, type LiftDB, type RecordKind, type SyncMark } from '../db/db';
 import type { BaseRecord, ID } from '../domain/types';
+import { isValidRecord } from '../domain/validate';
 
 /*
  * Sync core: per-record last-write-wins between this device's IndexedDB and a shared space.
@@ -48,9 +49,10 @@ function programOf(kind: RecordKind, data: Row): ID | undefined {
   return kind === 'programs' ? data.id : data.programId;
 }
 
+/** A remote row we'll store: a known kind, its own id, and sane values (see validate.ts). */
 function isRecord(row: RemoteRow): boolean {
   const d = row.data as Partial<BaseRecord> | null;
-  return !!d && typeof d === 'object' && d.id === row.id && typeof d.updatedAt === 'number' && (RECORD_KINDS as readonly string[]).includes(row.kind);
+  return (RECORD_KINDS as readonly string[]).includes(row.kind) && !!d && d.id === row.id && isValidRecord(row.kind, d);
 }
 
 /** Note a remote change. Plan-only changes don't need a regenerate: the sender already did it. */
@@ -84,7 +86,7 @@ async function push(d: LiftDB, remote: Remote, space: ID, out: SyncResult): Prom
           if (!cur || !same(cur, sent)) continue;
           const w = winners.get(sent.id);
           if (w) {
-            await table.put(w.data);
+            await table.put(withoutSyncMark(w.data as Row));
             noteChange(out, kind, w.data);
           } else {
             await table.update(sent.id, { dirty: undefined });
@@ -109,7 +111,7 @@ async function pull(d: LiftDB, remote: Remote, space: ID, out: SyncResult): Prom
         const local = await table.get(row.id);
         if (local?.dirty === 1 && local.updatedAt >= row.updated_at) continue; // ours goes up next push
         if (local && local.dirty !== 1 && same(withoutSyncMark(local), row.data)) continue; // our own echo
-        await table.put(row.data);
+        await table.put(withoutSyncMark(row.data as Row));
         out.pulled++;
         noteChange(out, row.kind, row.data);
       }

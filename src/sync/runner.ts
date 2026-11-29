@@ -31,7 +31,7 @@ async function storedSpace(): Promise<SpaceInfo | undefined> {
     if (typeof s.id !== 'string' || typeof s.name !== 'string') return undefined;
     // Saved before roles existed: it was ours, so we're its trainer. Refreshed from the server on the next sync.
     const role: SpaceRole = s.role === 'client' ? 'client' : 'trainer';
-    return { id: s.id, name: s.name, inviteCode: s.inviteCode, role, personal: s.personal === true, trainerEmail: s.trainerEmail, members: s.members ?? 1 };
+    return { id: s.id, name: s.name, inviteCode: s.inviteCode, inviteExpiresAt: s.inviteExpiresAt, role, personal: s.personal === true, trainerEmail: s.trainerEmail, members: s.members ?? 1 };
   } catch {
     return undefined;
   }
@@ -195,11 +195,18 @@ export function startSync(): () => void {
 
 // ---------- account and space actions ----------
 
-export const sendCode = (email: string) => sb.sendCode(email.trim());
+export const sendCode = (email: string, captchaToken?: string) => sb.sendCode(email.trim(), captchaToken);
 
-export async function verifyCode(email: string, code: string): Promise<void> {
-  await sb.verifyCode(email.trim(), code.replace(/\s+/g, ''));
+export async function verifyCode(email: string, code: string, captchaToken?: string): Promise<void> {
+  await sb.verifyCode(email.trim(), code.replace(/\s+/g, ''), captchaToken);
   await syncNow();
+}
+
+/** Empties this phone: every record and every setting (space, cursors, workout in progress, account type). */
+async function forgetEverything(): Promise<void> {
+  await clearLocalRecords(db);
+  await db.settings.clear();
+  setSyncStatus({ space: undefined, spaces: undefined, accountType: undefined });
 }
 
 /** Changes on this phone that haven't reached the server. */
@@ -209,10 +216,58 @@ export const unsyncedCount = () => pendingCount(db);
 export async function signOut(): Promise<void> {
   await syncNow();
   await sb.signOut();
+  await forgetEverything();
+  await syncNow();
+}
+
+/** Deletes the account on the server, then empties this phone. */
+export async function deleteAccount(): Promise<void> {
+  await sb.deleteAccount();
+  await sb.forgetSession();
+  await forgetEverything();
+  await syncNow();
+}
+
+/** The space on this phone, as a trainer's client space or as a client, or an error. */
+async function currentSpace(role: SpaceRole): Promise<SpaceInfo> {
+  const s = await storedSpace();
+  if (!s || s.personal || s.role !== role) throw new Error(role === 'client' ? "you're not training with anyone here" : "this isn't a client's space");
+  if (offline()) throw new Error('you need to be online for that');
+  return s;
+}
+
+/** Client: leaves the trainer (after pushing this phone's logs). The phone goes back to your own programs. */
+export async function leaveTrainer(): Promise<void> {
+  const s = await currentSpace('client');
+  await syncNow();
+  await sb.leaveSpace(s.id);
   await clearLocalRecords(db);
-  await db.settings.bulkDelete([ACTIVE_PROGRAM, ACCOUNT_KEY]);
+  await db.settings.delete(ACTIVE_PROGRAM);
   await storeSpace(undefined);
-  setSyncStatus({ accountType: undefined });
+  await syncNow();
+}
+
+/** Trainer: removes the client from the space on this phone. The program stays here. */
+export async function removeClient(): Promise<void> {
+  const s = await currentSpace('trainer');
+  await storeSpace(await sb.removeClient(s.id));
+  await syncNow();
+}
+
+/** Trainer: a new invite code for the space on this phone. */
+export async function newInviteCode(): Promise<void> {
+  const s = await currentSpace('trainer');
+  await storeSpace(await sb.newInviteCode(s.id));
+  await syncNow();
+}
+
+/** Trainer: deletes the client space on this phone and everything in it. The phone goes back to your own programs. */
+export async function deleteClientSpace(): Promise<void> {
+  const s = await currentSpace('trainer');
+  await sb.deleteSpace(s.id);
+  await clearLocalRecords(db);
+  await db.settings.delete(ACTIVE_PROGRAM);
+  await storeSpace(undefined);
   await syncNow();
 }
 
