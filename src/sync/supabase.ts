@@ -10,7 +10,7 @@ export function supabase(): SupabaseClient | null {
   if (client === undefined) {
     const url = import.meta.env.VITE_SUPABASE_URL?.trim();
     const key = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim();
-    client = url && key ? createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } }) : null;
+    client = url && key ? createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' } }) : null;
   }
   return client;
 }
@@ -39,6 +39,15 @@ export async function sendCode(email: string, captchaToken?: string): Promise<vo
 
 export async function verifyCode(email: string, token: string, captchaToken?: string): Promise<void> {
   const { error } = await must().auth.verifyOtp({ email, token, type: 'email', options: { captchaToken } });
+  fail(error);
+}
+
+/**
+ * Google: leaves for Google's sign-in and comes back to this page with a one-time code (PKCE),
+ * which the client swaps for a session on load. Needs the Google provider on in Supabase.
+ */
+export async function signInWithGoogle(): Promise<void> {
+  const { error } = await must().auth.signInWithOAuth({ provider: 'google', options: { redirectTo: `${location.origin}/` } });
   fail(error);
 }
 

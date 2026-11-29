@@ -3,6 +3,8 @@ interface ImportMetaEnv {
   readonly VITE_SUPABASE_URL?: string;
   /** Supabase anon (publishable) key. Safe to ship: access is enforced by row-level security. */
   readonly VITE_SUPABASE_ANON_KEY?: string;
+  /** "true" shows "continue with Google". Turn the Google provider on in Supabase first. */
+  readonly VITE_GOOGLE_SIGN_IN?: string;
   /** Cloudflare Turnstile site key. Set it once CAPTCHA is on in Supabase (Authentication → Attack Protection). */
   readonly VITE_TURNSTILE_SITE_KEY?: string;
 }

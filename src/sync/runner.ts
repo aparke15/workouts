@@ -195,6 +195,8 @@ export function startSync(): () => void {
 
 // ---------- account and space actions ----------
 
+export const signInWithGoogle = () => sb.signInWithGoogle();
+
 export const sendCode = (email: string, captchaToken?: string) => sb.sendCode(email.trim(), captchaToken);
 
 export async function verifyCode(email: string, code: string, captchaToken?: string): Promise<void> {

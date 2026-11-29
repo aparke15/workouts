@@ -65,6 +65,17 @@ With custom SMTP the email limit starts at 30 an hour (**Authentication → Rate
    ```
    Turn on Supabase's setting and deploy the site key together: with only one of them, nobody can sign in.
 
+7. **Google sign-in** (optional; email codes keep working for everyone):
+   1. [Google Cloud Console](https://console.cloud.google.com/) → new project → **APIs & Services → OAuth consent screen**: External, app name "workout guy", your support email, scopes `email` and `profile` only (no Google verification is needed for those). Then **Publish app**, or only listed test users can sign in.
+   2. **Credentials → Create credentials → OAuth client ID** → Web application. Authorized JavaScript origin `https://workout-guy.pages.dev`; authorized redirect URI is the callback Supabase shows on its Google provider page (`https://<project>.supabase.co/auth/v1/callback`).
+   3. Supabase **Authentication → Sign In / Providers → Google**: turn it on and paste the client ID and secret.
+   4. Supabase **Authentication → URL Configuration → Redirect URLs**: add `https://workout-guy.pages.dev/` (and `http://localhost:5173/` for local development).
+   5. Add to the deploy's environment variables and redeploy:
+      ```
+      VITE_GOOGLE_SIGN_IN=true
+      ```
+   Signing in with Google using the same email as an existing account signs in to that account. Google sign-in leaves the app and comes back with a one-time code (PKCE), so the session never appears in the address bar. On iPhone, test it from the home-screen app: the round trip has to land back in the app rather than in Safari.
+
 ### Security
 - **Database**: the app reads only the `records` table, and only rows from spaces it belongs to. Nothing can be written directly; every write goes through a function that checks membership and role. `push_records` also refuses malformed records, anything over 100 KB, more than 500 records per push or 100,000 per space, and timestamps more than an hour ahead. A far-future timestamp would otherwise win every later conflict and lock the record.
 - **Clients** can log sets, add exercises (and fully edit the ones they added), change goals, and add or remove sets. On the trainer's exercises the server keeps everything except the set counts.
@@ -74,7 +85,7 @@ With custom SMTP the email limit starts at 30 an hour (**Authentication → Rate
 - **Headers**: the build writes `dist/_headers` for Cloudflare Pages. Its content security policy lets the page talk only to this site, the build's own Supabase project (from `VITE_SUPABASE_URL`) and Cloudflare's CAPTCHA, and it blocks framing. `vite preview` (so the e2e tests) serves the same headers.
 - **Dashboard settings to check** (they aren't in code):
   - **Authentication → URL Configuration**: Site URL and redirect URLs list only `https://workout-guy.pages.dev`.
-  - **Authentication → Providers**: email only; anonymous sign-ins and phone off.
+  - **Authentication → Providers**: email (and Google, if used) only; anonymous sign-ins and phone off.
   - **Authentication → Email**: email OTP expiry about 600 seconds.
   - Send from a Gmail account used only for this app.
   - Two-factor authentication on Supabase, Cloudflare, GitHub and that Google account.

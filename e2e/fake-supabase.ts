@@ -111,8 +111,27 @@ async function rest(req: IncomingMessage, res: ServerResponse, url: URL) {
   send(res, 200, rows);
 }
 
+// Google sign-in: /authorize stands in for Google's consent screen and comes straight back with
+// a one-time code for a new user (google-<n>@example.test); /token?grant_type=pkce swaps it.
+const oauthCodes = new Map<string, { id: string; email: string }>();
+let googleUsers = 0;
+
 async function auth(req: IncomingMessage, res: ServerResponse, url: URL) {
   const path = url.pathname.replace('/auth/v1/', '');
+  if (path === 'authorize') {
+    const back = new URL(url.searchParams.get('redirect_to') ?? 'http://localhost/');
+    if (url.searchParams.get('provider') !== 'google' || !url.searchParams.get('code_challenge')) {
+      back.searchParams.set('error', 'invalid_request');
+    } else {
+      const user = { id: randomUUID(), email: `google-${++googleUsers}-${Date.now()}@example.test` };
+      await pg.query('insert into auth.users (id, email) values ($1, $2)', [user.id, user.email]);
+      const code = randomUUID();
+      oauthCodes.set(code, user);
+      back.searchParams.set('code', code);
+    }
+    res.writeHead(302, { location: back.toString() });
+    return res.end();
+  }
   if (path === 'otp') {
     const { email } = (await body(req)) as { email: string };
     await pg.query('insert into auth.users (id, email) values ($1, $2) on conflict (email) do nothing', [randomUUID(), email.toLowerCase()]);
@@ -123,6 +142,13 @@ async function auth(req: IncomingMessage, res: ServerResponse, url: URL) {
     if (token !== CODE) return send(res, 403, { code: 'otp_expired', error_code: 'otp_expired', msg: 'Token has expired or is invalid' });
     const u = (await pg.query<{ id: string; email: string }>('select id, email from auth.users where email = $1', [email.toLowerCase()])).rows[0];
     if (!u) return send(res, 400, { msg: 'no such user' });
+    return send(res, 200, session(u));
+  }
+  if (path === 'token' && url.searchParams.get('grant_type') === 'pkce') {
+    const { auth_code, code_verifier } = (await body(req)) as { auth_code: string; code_verifier?: string };
+    const u = oauthCodes.get(auth_code);
+    oauthCodes.delete(auth_code);
+    if (!u || !code_verifier) return send(res, 400, { error_code: 'flow_state_not_found', msg: 'invalid flow state' });
     return send(res, 200, session(u));
   }
   if (path === 'token') {
