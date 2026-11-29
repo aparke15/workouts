@@ -6,6 +6,9 @@ export type SyncPhase = 'unconfigured' | 'starting' | 'signed-out' | 'no-space' 
 
 export type SpaceRole = 'trainer' | 'client';
 
+/** Chosen once per account. Trainers can add clients; everyone has their own programs and can join a trainer. */
+export type AccountType = 'trainer' | 'individual';
+
 export interface SpaceInfo {
   id: string;
   name: string;
@@ -29,6 +32,8 @@ export interface SyncStatus {
   phase: SyncPhase;
   message: string;
   email?: string;
+  /** undefined: not known yet (offline before it was ever fetched). null: not chosen yet. */
+  accountType?: AccountType | null;
   space?: SpaceInfo;
   /** Every space this account belongs to (as of the last time we were online). */
   spaces?: SpaceInfo[];

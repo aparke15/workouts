@@ -2,7 +2,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { RECORD_KINDS, type RecordKind } from '../db/db';
 import type { BaseRecord, ID } from '../domain/types';
 import type { PushRow, Remote, RemoteRow } from './engine';
-import type { SpaceInfo, SpaceRole } from './status';
+import type { AccountType, SpaceInfo, SpaceRole } from './status';
 
 let client: SupabaseClient | null | undefined;
 
@@ -57,6 +57,23 @@ export async function currentUser(): Promise<{ id: ID; email?: string } | null> 
 export function onAuthChange(fn: () => void): () => void {
   const { data } = must().auth.onAuthStateChange(() => fn());
   return () => data.subscription.unsubscribe();
+}
+
+// ---------- account type ----------
+
+const asType = (v: unknown): AccountType | null => (v === 'trainer' || v === 'individual' ? v : null);
+
+export async function myAccountType(): Promise<AccountType | null> {
+  const { data, error } = await must().rpc('my_account_type');
+  fail(error);
+  return asType(data);
+}
+
+/** Chosen once; returns what's stored (the first choice wins). */
+export async function setAccountType(type: AccountType): Promise<AccountType | null> {
+  const { data, error } = await must().rpc('set_account_type', { p_type: type });
+  fail(error);
+  return asType(data);
 }
 
 // ---------- spaces ----------

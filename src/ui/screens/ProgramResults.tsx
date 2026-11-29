@@ -1,33 +1,77 @@
+import { effectiveGoal, goalResult, type GoalResult } from '../../domain/goals';
 import type { Exercise } from '../../domain/types';
 import type { FullProgram } from '../../db/repo';
-import { fmtNum } from '../format';
+import { useActiveProgramId, useProgram } from '../hooks';
+import { Empty, Header } from '../components/ui';
+import { cx, fmtNum } from '../format';
+
+type Counts = Record<GoalResult, number>;
+const zero = (): Counts => ({ above: 0, at: 0, below: 0, skipped: 0 });
 
 interface Row {
   ex: Exercise;
   first?: { week: number; weight: number };
   last?: { week: number; weight: number };
-  logged: number;
+  counts: Counts;
+}
+
+function countsFor(full: FullProgram, exerciseId?: string): Counts {
+  const c = zero();
+  const plans = new Map(full.plans.map((p) => [p.id, p]));
+  const exercises = new Map([...full.exercises, ...full.archived].map((e) => [e.id, e]));
+  for (const l of full.logs) {
+    if (exerciseId && l.exerciseId !== exerciseId) continue;
+    const plan = plans.get(l.setPlanId);
+    const ex = exercises.get(l.exerciseId);
+    if (!plan || !ex) continue;
+    c[goalResult(ex.metric, effectiveGoal(plan), l)]++;
+  }
+  return c;
 }
 
 function rowFor(full: FullProgram, ex: Exercise): Row {
-  const logs = full.logs.filter((l) => l.exerciseId === ex.id && l.done);
-  const weighted = logs.filter((l) => l.actualWeight !== undefined && l.actualWeight > 0);
+  const weighted = full.logs.filter((l) => l.exerciseId === ex.id && l.done && l.actualWeight !== undefined && l.actualWeight > 0);
   const weeks = [...new Set(weighted.map((l) => l.week))].sort((a, b) => a - b);
   // Top set (heaviest weight) of the first and last logged weeks.
-  const at = (week: number | undefined) =>
-    week === undefined ? undefined : { week, weight: Math.max(...weighted.filter((l) => l.week === week).map((l) => l.actualWeight!)) };
-  return { ex, first: at(weeks[0]), last: at(weeks[weeks.length - 1]), logged: logs.length };
+  const at = (week: number | undefined) => (week === undefined ? undefined : { week, weight: Math.max(...weighted.filter((l) => l.week === week).map((l) => l.actualWeight!)) });
+  return { ex, first: at(weeks[0]), last: at(weeks[weeks.length - 1]), counts: countsFor(full, ex.id) };
 }
 
-/** What changed over a program: top-set weight in the first vs last logged week, per lift. */
+function Breakdown({ c, big }: { c: Counts; big?: boolean }) {
+  const parts: [string, number, string][] = [
+    ['above', c.above, 'text-hit'],
+    ['at goal', c.at, 'text-ink'],
+    ['below', c.below, 'text-miss'],
+    ['skipped', c.skipped, 'text-dim'],
+  ];
+  return (
+    <span className={cx('flex flex-wrap gap-x-3', big ? 'text-base' : 'text-sm')}>
+      {parts
+        .filter(([, n]) => n > 0 || big)
+        .map(([label, n, cls]) => (
+          <span key={label} className={cls}>
+            <b className="tabular-nums">{n}</b> {label}
+          </span>
+        ))}
+    </span>
+  );
+}
+
+/** How a program went (so far): every logged set against its goal, and each lift's top-set change. */
 export function ProgramResults({ full }: { full: FullProgram }) {
   const days = [...full.days].sort((a, b) => a.order - b.order);
-  const totalPlanned = full.plans.length;
-  const totalLogged = full.logs.filter((l) => l.done).length;
+  const total = countsFor(full);
+  const logged = total.above + total.at + total.below;
   return (
     <section className="flex flex-col gap-4">
-      <div className="text-sm font-semibold uppercase tracking-wide text-dim">
-        results · {totalLogged} of {totalPlanned} sets logged
+      <div className="rounded-2xl border border-line bg-panel p-4">
+        <div className="text-sm font-semibold uppercase tracking-wide text-dim">
+          {logged} of {full.plans.length} sets done
+          {logged > 0 && ` · ${Math.round(((total.above + total.at) / logged) * 100)}% at or above goal`}
+        </div>
+        <div className="mt-2">
+          <Breakdown c={total} big />
+        </div>
       </div>
       {days.map((d) => {
         const rows = [...full.exercises, ...full.archived.filter((e) => e.deletedAt === undefined)]
@@ -39,19 +83,21 @@ export function ProgramResults({ full }: { full: FullProgram }) {
           <div key={d.id} className="flex flex-col gap-1">
             <div className="text-sm font-bold text-dim">{d.name}</div>
             <ul className="divide-y divide-line rounded-2xl border border-line bg-panel">
-              {rows.map(({ ex, first, last, logged }) => {
+              {rows.map(({ ex, first, last, counts }) => {
                 const delta = first && last ? last.weight - first.weight : 0;
+                const any = counts.above + counts.at + counts.below + counts.skipped > 0;
                 return (
-                  <li key={ex.id} className="flex items-baseline gap-2 px-3 py-2.5">
-                    <span className="min-w-0 flex-1 truncate">{ex.name}</span>
-                    {first && last ? (
-                      <span className="tabular-nums">
-                        {fmtNum(first.weight)} → <b>{fmtNum(last.weight)}</b> {ex.progression.unit}
-                        {delta !== 0 && <span className={delta > 0 ? 'ml-1 text-hit' : 'ml-1 text-miss'}>{delta > 0 ? `+${fmtNum(delta)}` : fmtNum(delta)}</span>}
-                      </span>
-                    ) : (
-                      <span className="text-sm text-dim">{logged ? `${logged} sets` : 'not logged'}</span>
-                    )}
+                  <li key={ex.id} className="flex flex-col gap-0.5 px-3 py-2.5">
+                    <div className="flex items-baseline gap-2">
+                      <span className="min-w-0 flex-1 truncate">{ex.name}</span>
+                      {first && last && (
+                        <span className="tabular-nums">
+                          {fmtNum(first.weight)} → <b>{fmtNum(last.weight)}</b> {ex.progression.unit}
+                          {delta !== 0 && <span className={delta > 0 ? 'ml-1 text-hit' : 'ml-1 text-miss'}>{delta > 0 ? `+${fmtNum(delta)}` : fmtNum(delta)}</span>}
+                        </span>
+                      )}
+                    </div>
+                    {any ? <Breakdown c={counts} /> : <span className="text-sm text-dim">not logged yet</span>}
                   </li>
                 );
               })}
@@ -60,5 +106,37 @@ export function ProgramResults({ full }: { full: FullProgram }) {
         );
       })}
     </section>
+  );
+}
+
+/** The report screen: works mid-program, after it ends, or for one that's been set aside. */
+export function ProgramReport({ programId }: { programId: string }) {
+  const activeId = useActiveProgramId();
+  const full = useProgram(programId);
+  if (full === undefined || activeId === undefined) return null;
+  if (!full) {
+    return (
+      <>
+        <Header title="report" back={{ name: 'programs' }} />
+        <div className="p-4">
+          <Empty>this program was removed.</Empty>
+        </div>
+      </>
+    );
+  }
+  const p = full.program;
+  const sub =
+    p.endedAt !== undefined
+      ? `${p.name} · ended ${new Date(p.endedAt).toLocaleDateString()}`
+      : p.id === activeId
+        ? `${p.name} · in progress, week ${full.currentWeek} of ${p.weeks}`
+        : `${p.name} · not active`;
+  return (
+    <>
+      <Header title="report" sub={sub} back={{ name: 'programs' }} />
+      <main className="p-4">
+        <ProgramResults full={full} />
+      </main>
+    </>
   );
 }

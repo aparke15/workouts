@@ -2,8 +2,8 @@ import { db, now } from './db';
 import { tx } from './repo';
 import { showToast } from '../ui/toast';
 
-type TableName = 'programs' | 'days' | 'exercises' | 'setPlans' | 'setLogs' | 'settings';
-const TABLES: TableName[] = ['programs', 'days', 'exercises', 'setPlans', 'setLogs', 'settings'];
+type TableName = 'programs' | 'days' | 'exercises' | 'setPlans' | 'setLogs' | 'workouts' | 'settings';
+const TABLES: TableName[] = ['programs', 'days', 'exercises', 'setPlans', 'setLogs', 'workouts', 'settings'];
 
 type Row = { [k: string]: unknown };
 type Dump = Record<TableName, Map<string, Row>>;

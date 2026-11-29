@@ -115,6 +115,7 @@ export function ProgramEditor({ programId }: { programId?: string }) {
           <textarea key={p.id} rows={3} className={`${inputCls} h-auto py-2`} defaultValue={p.notes} onBlur={(e) => e.target.value !== p.notes && run(updateProgram(p.id, { notes: e.target.value }))} />
         </Field>}
 
+        {!p.isTemplate && <Button onClick={() => go({ name: 'report', programId: p.id })}>report</Button>}
         {canEdit && !p.isTemplate && (
           <Button variant="danger" onClick={() => run(undoable(`${p.name} ended`, () => endProgram(p.id)))}>
             end program

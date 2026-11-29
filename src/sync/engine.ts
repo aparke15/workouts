@@ -56,7 +56,7 @@ function isRecord(row: RemoteRow): boolean {
 /** Note a remote change. Plan-only changes don't need a regenerate: the sender already did it. */
 function noteChange(out: SyncResult, kind: RecordKind, data: Row) {
   const p = programOf(kind, data);
-  if (p && kind !== 'setPlans') out.changedPrograms.add(p);
+  if (p && kind !== 'setPlans' && kind !== 'workouts') out.changedPrograms.add(p);
 }
 
 export async function pendingCount(d: LiftDB): Promise<number> {
@@ -121,7 +121,7 @@ async function pull(d: LiftDB, remote: Remote, space: ID, out: SyncResult): Prom
 
 /** One full round: push local edits, then pull everything new. */
 /** What a client may write to a trainer's space (the server refuses anything else). */
-export const CLIENT_WRITABLE: readonly RecordKind[] = ['setLogs', 'setPlans'];
+export const CLIENT_WRITABLE: readonly RecordKind[] = ['setLogs', 'setPlans', 'workouts'];
 
 /**
  * Local edits this device isn't allowed to push would block sync forever. Drop them and pull

@@ -29,7 +29,11 @@ const sessions = new Map<string, { id: string; email: string }>();
 
 function session(user: { id: string; email: string }) {
   const exp = Math.floor(Date.now() / 1000) + 3600;
-  const token = [b64url('{"alg":"HS256","typ":"JWT"}'), b64url(JSON.stringify({ sub: user.id, email: user.email, role: 'authenticated', aud: 'authenticated', exp })), b64url('sig')].join('.');
+  const token = [
+    b64url('{"alg":"HS256","typ":"JWT"}'),
+    b64url(JSON.stringify({ sub: user.id, email: user.email, role: 'authenticated', aud: 'authenticated', exp })),
+    b64url('sig'),
+  ].join('.');
   const refresh = randomUUID();
   sessions.set(token, user);
   sessions.set(`refresh:${refresh}`, user);
@@ -75,7 +79,14 @@ async function rest(req: IncomingMessage, res: ServerResponse, url: URL) {
     const args = await body(req);
     const names = Object.keys(args).map(ident);
     const call = `select * from public.${fn}(${names.map((n, i) => `${n} => $${i + 1}`).join(', ')})`;
-    rows = await asUser(user, call, names.map((n) => (typeof args[n] === 'object' ? JSON.stringify(args[n]) : args[n])));
+    rows = await asUser(
+      user,
+      call,
+      names.map((n) => (typeof args[n] === 'object' ? JSON.stringify(args[n]) : args[n])),
+    );
+    // Like PostgREST: a function returning a scalar answers with the bare value.
+    const only = rows.length === 1 ? Object.keys(rows[0]!) : [];
+    if (only.length === 1 && only[0] === fn) return send(res, 200, rows[0]![fn]);
   } else {
     const table = ident(path);
     const cols = (url.searchParams.get('select') ?? '*').split(',').map((c) => (c.trim() === '*' ? '*' : ident(c.trim())));

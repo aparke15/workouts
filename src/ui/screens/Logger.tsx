@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { effectiveGoal, hitGoal } from '../../domain/goals';
+import { effectiveGoal, goalResult, hitGoal } from '../../domain/goals';
 import { formatSeconds } from '../../domain/repRange';
 import type { Exercise, GoalValues, SetLog, SetPlan } from '../../domain/types';
 import { clearLog, lastWeightFor, logSet, type Actuals, type FullProgram } from '../../db/repo';
 import { undoable } from '../../db/undo';
+import { completeIfDone } from '../../db/workout';
+import { WorkoutBar, fmtDuration, useWorkoutSession } from '../components/WorkoutBar';
 import { useCanEdit } from '../../sync/status';
 import { Button, Empty, Header, Stepper } from '../components/ui';
 import { cx, fmtGoal } from '../format';
 import { run, useActiveProgramId, useProgram } from '../hooks';
 import { beep, clock, startRest, stopRest, unlockAudio } from '../restTimer';
 import { go } from '../router';
+import { showToast } from '../toast';
 import { sortedExercisesFor } from './Today';
 
 export function Logger({ exerciseId, week }: { exerciseId: string; week: number }) {
@@ -46,6 +49,8 @@ function actualsFor(ex: Exercise, v: Required<Actuals>): Actuals {
 }
 
 function ExerciseLogger({ full, ex, week }: { full: FullProgram; ex: Exercise; week: number }) {
+  const session = useWorkoutSession();
+  const paused = session?.pausedAt !== undefined;
   const plans = full.plans.filter((p) => p.exerciseId === ex.id && p.week === week).sort((a, b) => a.setNumber - b.setNumber);
   const logs = new Map(full.logs.filter((l) => l.exerciseId === ex.id).map((l) => [l.setPlanId, l]));
   const firstOpen = plans.find((p) => !logs.has(p.id));
@@ -58,7 +63,12 @@ function ExerciseLogger({ full, ex, week }: { full: FullProgram; ex: Exercise; w
 
   return (
     <>
-      <Header title={ex.name} sub={`week ${week} · ${ex.repRange}${ex.restSeconds ? ` · rest ${formatSeconds(ex.restSeconds)}` : ''}`} back={{ name: 'today' }} />
+      <Header
+        title={ex.name}
+        sub={`week ${week} · ${ex.repRange}${ex.restSeconds ? ` · rest ${formatSeconds(ex.restSeconds)}` : ''}`}
+        back={{ name: 'today' }}
+        below={session ? <WorkoutBar session={session} /> : undefined}
+      />
       <main className="flex flex-col gap-3 p-4">
         {plans.map((p) =>
           p.id === active?.id ? (
@@ -70,6 +80,7 @@ function ExerciseLogger({ full, ex, week }: { full: FullProgram; ex: Exercise; w
               log={logs.get(p.id)}
               isLast={plans.filter((x) => !logs.has(x.id) && x.id !== p.id).length === 0}
               hasNext={nextEx !== undefined}
+              paused={paused}
               onDone={() => setSelected(undefined)}
             />
           ) : (
@@ -143,6 +154,7 @@ function ActiveSet({
   log,
   isLast,
   hasNext,
+  paused,
   onDone,
 }: {
   full: FullProgram;
@@ -151,6 +163,7 @@ function ActiveSet({
   log?: SetLog;
   isLast: boolean;
   hasNext: boolean;
+  paused: boolean;
   onDone: () => void;
 }) {
   const goal = effectiveGoal(plan);
@@ -162,11 +175,19 @@ function ActiveSet({
 
   const submit = (done: boolean) => {
     unlockAudio();
+    const actual = done ? actualsFor(ex, v) : {};
     run(
-      logSet(plan.id, done ? actualsFor(ex, v) : {}, done).then(() => {
+      logSet(plan.id, actual, done).then(() => {
         if (!log && (!isLast || hasNext)) startRest(ex.restSeconds, ex.name);
         else if (!log) stopRest();
+        if (done && !log) celebrate(ex, goal, actual);
         onDone();
+        return completeIfDone().then((w) => {
+          if (!w) return;
+          stopRest();
+          showToast(`workout done · ${fmtDuration(w.activeMs)}`);
+          go({ name: 'today' }, true);
+        });
       }),
     );
   };
@@ -192,8 +213,9 @@ function ActiveSet({
         </>
       )}
 
-      <Button variant="hit" size="lg" onClick={() => submit(true)}>
-        {log ? '✓ save' : matchesGoal ? '✓ same as goal' : '✓ done'}
+      {paused && <div className="text-center font-semibold text-miss">workout paused</div>}
+      <Button variant="hit" size="lg" disabled={paused} onClick={() => submit(true)}>
+        {log ? '✓ save' : '✓ set complete'}
       </Button>
       <div className="flex gap-2">
         {!matchesGoal && (
@@ -211,13 +233,26 @@ function ActiveSet({
             </Button>
           </>
         ) : (
-          <Button className="flex-1" onClick={() => submit(false)}>
+          <Button className="flex-1" disabled={paused} onClick={() => submit(false)}>
             skip set
           </Button>
         )}
       </div>
     </section>
   );
+}
+
+const CHEERS = {
+  at: ['goal hit 💪', 'right on target 🎯', 'nailed it ✅'],
+  above: ['beat the goal 🔥', 'above and beyond 🚀', 'more than planned 💥'],
+};
+
+/** A little cheer when a set meets or beats its goal. Misses go quietly into the report. */
+function celebrate(ex: Exercise, goal: GoalValues, actual: Actuals) {
+  const r = goalResult(ex.metric, goal, { actualWeight: actual.weight, actualReps: actual.reps, actualTime: actual.time, done: true });
+  if (r !== 'at' && r !== 'above') return;
+  const options = CHEERS[r];
+  showToast(options[Math.floor(Math.random() * options.length)] ?? options[0]!);
 }
 
 /** Optional count-up timer for timed sets. Beeps when the goal is reached. */

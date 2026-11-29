@@ -1,9 +1,9 @@
 -- lift log: cloud sync schema. Run once in the Supabase SQL editor (safe to re-run).
 --
--- A "space" is a set of programs shared by its members. Whoever creates a space is its trainer;
--- whoever joins with the invite code is its client. A trainer makes one space per client (one
--- client per invite code), plus everyone gets a personal space that nobody can join. Clients can
--- log sets but not change programs. Every synced record
+-- Every account picks a type once: 'trainer' or 'individual'. A "space" is a set of programs
+-- shared by its members. Everyone gets a personal space that nobody can join. Trainer accounts
+-- can also make a space per client (one client per invite code); any account can join a
+-- trainer's space as its client. Clients log sets and workouts but can't change programs. Every synced record
 -- (program, day, exercise, set plan, set log) is one row in `records`, holding the record as
 -- JSON. Conflicts are last-write-wins per record on the client's `updatedAt`.
 --
@@ -46,7 +46,7 @@ create sequence if not exists public.records_rev;
 
 create table if not exists public.records (
   space_id uuid not null references public.spaces (id) on delete cascade,
-  kind text not null check (kind in ('programs', 'days', 'exercises', 'setPlans', 'setLogs')),
+  kind text not null,
   id text not null,
   data jsonb not null,
   -- The record's updatedAt (epoch ms, client clock): the last-write-wins key.
@@ -58,6 +58,18 @@ create table if not exists public.records (
 );
 
 create index if not exists records_space_rev on public.records (space_id, rev);
+
+-- Record kinds (re-created so new kinds reach existing projects).
+alter table public.records drop constraint if exists records_kind_check;
+alter table public.records add constraint records_kind_check
+  check (kind in ('programs', 'days', 'exercises', 'setPlans', 'setLogs', 'workouts'));
+
+-- Account type, chosen once after the first sign-in.
+create table if not exists public.profiles (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  account_type text not null check (account_type in ('trainer', 'individual')),
+  created_at timestamptz not null default now()
+);
 
 -- ---------- access ----------
 
@@ -83,9 +95,14 @@ as $$
   select m.role from public.space_members m where m.space_id = p_space and m.user_id = auth.uid();
 $$;
 
+alter table public.profiles enable row level security;
 alter table public.spaces enable row level security;
 alter table public.space_members enable row level security;
 alter table public.records enable row level security;
+
+drop policy if exists "read own profile" on public.profiles;
+create policy "read own profile" on public.profiles
+  for select to authenticated using (user_id = auth.uid());
 
 drop policy if exists "members read their spaces" on public.spaces;
 create policy "members read their spaces" on public.spaces
@@ -100,9 +117,39 @@ create policy "members read records" on public.records
   for select to authenticated using (public.is_space_member(space_id));
 
 -- No insert/update/delete policies: writes only happen through the functions below.
-revoke insert, update, delete, truncate on public.spaces, public.space_members, public.records from anon, authenticated;
+revoke insert, update, delete, truncate on public.profiles, public.spaces, public.space_members, public.records from anon, authenticated;
 
 -- ---------- functions ----------
+
+-- This account's type, or null until it's chosen.
+create or replace function public.my_account_type()
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select p.account_type from public.profiles p where p.user_id = auth.uid();
+$$;
+
+-- Sets this account's type. It can only be chosen once; returns whatever is stored.
+create or replace function public.set_account_type(p_type text)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null then
+    raise exception 'sign in first' using errcode = '28000';
+  end if;
+  if p_type not in ('trainer', 'individual') then
+    raise exception 'unknown account type' using errcode = '22023';
+  end if;
+  insert into public.profiles (user_id, account_type) values (auth.uid(), p_type) on conflict (user_id) do nothing;
+  return public.my_account_type();
+end;
+$$;
 
 -- Every space this account belongs to, with its role there. Clients don't get the invite code.
 drop function if exists public.my_spaces();
@@ -121,7 +168,8 @@ as $$
   order by s.personal desc, s.created_at;
 $$;
 
--- Creates a space with the caller as trainer. A personal space is made at most once per account.
+-- Creates a space with the caller as trainer. A personal space is made at most once per account;
+-- other spaces (one per client) need a trainer account.
 drop function if exists public.create_space(text);
 drop function if exists public.create_space(text, boolean);
 create function public.create_space(p_name text default 'lift log', p_personal boolean default false)
@@ -136,6 +184,9 @@ declare
 begin
   if auth.uid() is null then
     raise exception 'sign in first' using errcode = '28000';
+  end if;
+  if not p_personal and public.my_account_type() is distinct from 'trainer' then
+    raise exception 'only trainer accounts can add clients' using errcode = '42501';
   end if;
   if p_personal then
     select s.id into v_id from public.spaces s where s.created_by = auth.uid() and s.personal limit 1;
@@ -194,9 +245,9 @@ begin
   if not public.is_space_member(p_space) then
     raise exception 'not a member of this space' using errcode = '42501';
   end if;
-  -- Clients log sets; goals move with their logs (set plans). Programs are the trainer's.
+  -- Clients log sets and workouts; goals move with their logs (set plans). Programs are the trainer's.
   if public.member_role(p_space) = 'client'
-     and exists (select 1 from jsonb_array_elements(p_rows) e where e->>'kind' not in ('setLogs', 'setPlans')) then
+     and exists (select 1 from jsonb_array_elements(p_rows) e where e->>'kind' not in ('setLogs', 'setPlans', 'workouts')) then
     raise exception 'only the trainer can change programs' using errcode = '42501';
   end if;
   -- One push per space at a time, so revisions commit in order.
@@ -226,14 +277,18 @@ $$;
 
 revoke execute on function public.is_space_member(uuid) from public, anon;
 revoke execute on function public.member_role(uuid) from public, anon;
+revoke execute on function public.my_account_type() from public, anon;
+revoke execute on function public.set_account_type(text) from public, anon;
 revoke execute on function public.my_spaces() from public, anon;
 revoke execute on function public.create_space(text, boolean) from public, anon;
 revoke execute on function public.join_space(text) from public, anon;
 revoke execute on function public.push_records(uuid, jsonb) from public, anon;
 grant execute on function public.is_space_member(uuid) to authenticated;
 grant execute on function public.member_role(uuid) to authenticated;
+grant execute on function public.my_account_type() to authenticated;
+grant execute on function public.set_account_type(text) to authenticated;
 grant execute on function public.my_spaces() to authenticated;
 grant execute on function public.create_space(text, boolean) to authenticated;
 grant execute on function public.join_space(text) to authenticated;
 grant execute on function public.push_records(uuid, jsonb) to authenticated;
-grant select on public.spaces, public.space_members, public.records to authenticated;
+grant select on public.profiles, public.spaces, public.space_members, public.records to authenticated;

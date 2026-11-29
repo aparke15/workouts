@@ -17,7 +17,10 @@ export function isOverridden(plan: SetPlan): boolean {
 }
 
 /** Did a log meet its goal? Used for green (hit) / amber (missed). */
-export function hitGoal(metric: Metric, goal: GoalValues, log: SetLog): boolean {
+/** The parts of a log that say how a set went. */
+export type LoggedValues = Pick<SetLog, 'done' | 'actualWeight' | 'actualReps' | 'actualTime'>;
+
+export function hitGoal(metric: Metric, goal: GoalValues, log: LoggedValues): boolean {
   if (!log.done) return false;
   switch (metric) {
     case 'weight_reps':
@@ -27,6 +30,21 @@ export function hitGoal(metric: Metric, goal: GoalValues, log: SetLog): boolean 
     case 'time':
       return (log.actualTime ?? 0) >= (goal.time ?? 0);
   }
+}
+
+export type GoalResult = 'above' | 'at' | 'below' | 'skipped';
+
+/** How a logged set compared with its goal: met it exactly, beat it, fell short, or skipped. */
+export function goalResult(metric: Metric, goal: GoalValues, log: LoggedValues): GoalResult {
+  if (!log.done) return 'skipped';
+  if (!hitGoal(metric, goal, log)) return 'below';
+  const over =
+    metric === 'weight_reps'
+      ? (goal.weight !== undefined && (log.actualWeight ?? 0) > goal.weight) || (log.actualReps ?? 0) > (goal.reps ?? 0)
+      : metric === 'reps_only'
+        ? (log.actualReps ?? 0) > (goal.reps ?? 0)
+        : (log.actualTime ?? 0) > (goal.time ?? 0);
+  return over ? 'above' : 'at';
 }
 
 export function setCountForWeek(ex: Exercise, week: number): number {

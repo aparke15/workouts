@@ -4,7 +4,7 @@ import { regenerate } from '../db/repo';
 import { syncConfigured } from './config';
 import { CLIENT_WRITABLE, clearLocalRecords, markAllDirty, pendingCount, syncOnce } from './engine';
 import * as sb from './supabase';
-import { getSyncStatus, setSyncStatus, type SpaceInfo, type SpaceRole } from './status';
+import { getSyncStatus, setSyncStatus, type AccountType, type SpaceInfo, type SpaceRole } from './status';
 
 /*
  * When sync runs: on start, when the app comes back to the foreground or back online, every
@@ -13,6 +13,7 @@ import { getSyncStatus, setSyncStatus, type SpaceInfo, type SpaceRole } from './
  */
 
 const SPACE_KEY = 'sync.space';
+const ACCOUNT_KEY = 'account.type';
 const EDIT_DEBOUNCE_MS = 2000;
 const PERIODIC_MS = 5 * 60 * 1000;
 const MAX_ROUNDS = 3;
@@ -84,11 +85,13 @@ async function run(): Promise<void> {
   }
   const user = await sb.currentUser();
   if (!user) {
-    setSyncStatus({ phase: 'signed-out', message: 'not signed in', email: undefined, space: undefined, spaces: undefined });
+    setSyncStatus({ phase: 'signed-out', message: 'not signed in', email: undefined, accountType: undefined, space: undefined, spaces: undefined });
     return;
   }
   let space = await storedSpace();
-  setSyncStatus({ email: user.email, space });
+  const cached = await getSetting(ACCOUNT_KEY);
+  const accountType = cached === 'trainer' || cached === 'individual' ? cached : undefined;
+  setSyncStatus({ email: user.email, space, accountType });
   if (offline()) {
     setSyncStatus(
       space
@@ -99,6 +102,12 @@ async function run(): Promise<void> {
   }
   setSyncStatus({ phase: 'syncing', message: 'syncing' });
   try {
+    if (!accountType) {
+      // It never changes once chosen, so it's fetched until it's known, then kept.
+      const t = await sb.myAccountType();
+      if (t) await setSetting(ACCOUNT_KEY, t);
+      setSyncStatus({ accountType: t });
+    }
     const spaces = await sb.mySpaces();
     setSyncStatus({ spaces });
     if (space) {
@@ -199,8 +208,17 @@ export async function signOut(): Promise<void> {
   await syncNow();
   await sb.signOut();
   await clearLocalRecords(db);
-  await db.settings.delete(ACTIVE_PROGRAM);
+  await db.settings.bulkDelete([ACTIVE_PROGRAM, ACCOUNT_KEY]);
   await storeSpace(undefined);
+  setSyncStatus({ accountType: undefined });
+  await syncNow();
+}
+
+/** Picks this account's type, once, right after the first sign-in. */
+export async function chooseAccountType(type: AccountType): Promise<void> {
+  const stored = await sb.setAccountType(type);
+  if (stored) await setSetting(ACCOUNT_KEY, stored);
+  setSyncStatus({ accountType: stored });
   await syncNow();
 }
 

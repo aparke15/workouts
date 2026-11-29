@@ -58,6 +58,19 @@ beforeAll(async () => {
 });
 
 describe('supabase schema', () => {
+  it('lets each account pick its type once, and only trainers add clients', async () => {
+    expect((await as(OTHER, () => pg.query<{ t: string | null }>('select public.my_account_type() as t'))).rows[0]!.t).toBeNull();
+    await expect(as(OTHER, () => pg.query(`select * from public.create_space('nope')`))).rejects.toThrow(/only trainer accounts/);
+    await as(OTHER, () => pg.query(`select public.set_account_type('individual')`));
+    // It can't be changed afterwards.
+    const again = await as(OTHER, () => pg.query<{ t: string }>(`select public.set_account_type('trainer') as t`));
+    expect(again.rows[0]!.t).toBe('individual');
+    await expect(as(OTHER, () => pg.query(`select * from public.create_space('nope')`))).rejects.toThrow(/only trainer accounts/);
+    // Personal spaces are for everyone.
+    await as(OTHER, () => pg.query(`select * from public.create_space('mine', true)`));
+    await as(ME, () => pg.query(`select public.set_account_type('trainer')`));
+  });
+
   it('makes the creator the trainer and lets one client join with the invite code', async () => {
     const s = await as(ME, () => pg.query<{ id: string; invite_code: string; role: string; trainer_email: string; personal: boolean }>(`select * from public.create_space('anna')`));
     const row = s.rows[0]!;
@@ -68,7 +81,7 @@ describe('supabase schema', () => {
     expect(joined.rows[0]).toMatchObject({ role: 'client', invite_code: null, members: 2 });
     // Joining again (a second phone) is fine; a second client is not.
     await as(HER, () => pg.query('select * from public.join_space($1)', [row.invite_code]));
-    await expect(as(OTHER, () => pg.query('select * from public.join_space($1)', [row.invite_code]))).rejects.toThrow(/already been used/);
+    await expect(as(STRANGER, () => pg.query('select * from public.join_space($1)', [row.invite_code]))).rejects.toThrow(/already been used/);
     await expect(as(STRANGER, () => pg.query(`select * from public.join_space('nope')`))).rejects.toThrow(/no trainer/);
     const mine = await as(HER, () => pg.query<{ id: string; role: string }>('select * from public.my_spaces()'));
     expect(mine.rows).toEqual([expect.objectContaining({ id: space, role: 'client' })]);
@@ -89,7 +102,15 @@ describe('supabase schema', () => {
   it('lets clients log sets but not change programs', async () => {
     await expect(as(HER, () => push(space, [{ kind: 'programs', id: 'px', data: { v: 1 }, updated_at: 1 }]))).rejects.toThrow(/only the trainer/);
     await expect(as(HER, () => push(space, [{ kind: 'setLogs', id: 'l', data: { v: 1 }, updated_at: 1 }, { kind: 'exercises', id: 'e', data: {}, updated_at: 1 }]))).rejects.toThrow(/only the trainer/);
-    expect(await as(HER, () => push(space, [{ kind: 'setLogs', id: 'l', data: { v: 1 }, updated_at: 1 }, { kind: 'setPlans', id: 'sp', data: { v: 1 }, updated_at: 1 }]))).toEqual({});
+    expect(
+      await as(HER, () =>
+        push(space, [
+          { kind: 'setLogs', id: 'l', data: { v: 1 }, updated_at: 1 },
+          { kind: 'setPlans', id: 'sp', data: { v: 1 }, updated_at: 1 },
+          { kind: 'workouts', id: 'w', data: { v: 1 }, updated_at: 1 },
+        ]),
+      ),
+    ).toEqual({});
   });
 
   it('keeps the newest write per record and pulls by revision', async () => {

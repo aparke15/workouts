@@ -60,10 +60,14 @@ export function SpacesSheet({ open, initial = 'list', onClose }: { open: boolean
             </Button>
           ))}
           {!s.spaces && <p className="text-sm text-dim">go online to see your other spaces.</p>}
-          <div className="grid grid-cols-2 gap-2">
-            <Button onClick={() => setMode('add')}>+ add a client</Button>
+          {s.accountType === 'trainer' ? (
+            <div className="grid grid-cols-2 gap-2">
+              <Button onClick={() => setMode('add')}>+ add a client</Button>
+              <Button onClick={() => setMode('join')}>join a trainer</Button>
+            </div>
+          ) : (
             <Button onClick={() => setMode('join')}>join a trainer</Button>
-          </div>
+          )}
         </>
       )}
       {mode === 'join' && (

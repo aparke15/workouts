@@ -101,6 +101,17 @@ export interface SetLog extends BaseRecord {
   note?: string;
 }
 
+/** A finished workout: one day of a program, started and finished on a phone. Marks the calendar. */
+export interface Workout extends BaseRecord {
+  programId: ID;
+  dayId: ID;
+  week: number;
+  startedAt: number;
+  endedAt: number;
+  /** Time spent working out: endedAt − startedAt minus pauses. */
+  activeMs: number;
+}
+
 export interface Setting {
   key: string;
   value: string;

@@ -1,8 +1,8 @@
 import Dexie, { type EntityTable, type Table, type Transaction } from 'dexie';
-import type { BaseRecord, Day, Exercise, Program, SetLog, SetPlan, Setting } from '../domain/types';
+import type { BaseRecord, Day, Exercise, Program, SetLog, SetPlan, Setting, Workout } from '../domain/types';
 
 /** Synced tables, by the name used for them in the cloud (`records.kind`). */
-export const RECORD_KINDS = ['programs', 'days', 'exercises', 'setPlans', 'setLogs'] as const;
+export const RECORD_KINDS = ['programs', 'days', 'exercises', 'setPlans', 'setLogs', 'workouts'] as const;
 export type RecordKind = (typeof RECORD_KINDS)[number];
 
 /**
@@ -22,6 +22,7 @@ export class LiftDB extends Dexie {
   exercises!: EntityTable<Exercise, 'id'>;
   setPlans!: EntityTable<SetPlan, 'id'>;
   setLogs!: EntityTable<SetLog, 'id'>;
+  workouts!: EntityTable<Workout, 'id'>;
   settings!: EntityTable<Setting, 'key'>;
 
   constructor(name = 'liftlog') {
@@ -44,8 +45,10 @@ export class LiftDB extends Dexie {
         setLogs: 'id, programId, exerciseId, setPlanId, updatedAt, dirty',
       })
       .upgrade(async (t) => {
-        for (const k of RECORD_KINDS) await t.table<BaseRecord & SyncMark>(k).toCollection().modify({ dirty: 1 });
+        for (const k of ['programs', 'days', 'exercises', 'setPlans', 'setLogs']) await t.table<BaseRecord & SyncMark>(k).toCollection().modify({ dirty: 1 });
       });
+    // v3: finished workouts (for the workout timer and the calendar).
+    this.version(3).stores({ workouts: 'id, programId, endedAt, updatedAt, dirty' });
 
     for (const k of RECORD_KINDS) {
       const table = this.table<BaseRecord & SyncMark, string>(k);

@@ -43,7 +43,7 @@ export function Button({
   );
 }
 
-export function Header({ title, sub, back, right }: { title: string; sub?: ReactNode; back?: Route; right?: ReactNode }) {
+export function Header({ title, sub, back, right, below }: { title: string; sub?: ReactNode; back?: Route; right?: ReactNode; below?: ReactNode }) {
   return (
     <header className="pt-safe sticky top-0 z-20 border-b border-line bg-black/95 px-4 pb-3 backdrop-blur">
       <div className="flex min-h-12 items-center gap-2">
@@ -58,6 +58,7 @@ export function Header({ title, sub, back, right }: { title: string; sub?: React
         </div>
         {right}
       </div>
+      {below && <div className="-mx-4 -mb-3 mt-2">{below}</div>}
     </header>
   );
 }
@@ -215,9 +216,9 @@ export function Toaster() {
 export function TabBar() {
   const r = useRoute();
   const tabs: { label: string; route: Route; active: boolean }[] = [
-    { label: 'today', route: { name: 'today' }, active: r.name === 'today' || r.name === 'log' },
+    { label: 'today', route: { name: 'today' }, active: r.name === 'today' || r.name === 'log' || r.name === 'calendar' },
     { label: 'program', route: { name: 'edit' }, active: r.name === 'edit' || r.name === 'editDay' || r.name === 'editExercise' },
-    { label: 'programs', route: { name: 'programs' }, active: r.name === 'programs' || r.name === 'next' || r.name === 'new' || r.name === 'sync' },
+    { label: 'programs', route: { name: 'programs' }, active: r.name === 'programs' || r.name === 'next' || r.name === 'new' || r.name === 'report' || r.name === 'sync' },
   ];
   return (
     <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-black">

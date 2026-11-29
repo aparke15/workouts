@@ -17,7 +17,7 @@ import type {
   SetPlan,
 } from '../domain/types';
 
-const ALL = () => [db.programs, db.days, db.exercises, db.setPlans, db.setLogs, db.settings];
+const ALL = () => [db.programs, db.days, db.exercises, db.setPlans, db.setLogs, db.workouts, db.settings];
 
 /** Runs `fn` in one read-write transaction over every table (nested calls join it). */
 export function tx<T>(fn: () => Promise<T>): Promise<T> {

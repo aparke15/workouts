@@ -137,7 +137,8 @@ export function Programs() {
         )}
         {s && (
           <>
-            <Button onClick={() => go({ name: 'edit', programId: s.id })}>{s.endedAt !== undefined ? 'results' : canEdit ? 'edit' : 'view'}</Button>
+            <Button onClick={() => go({ name: 'report', programId: s.id })}>report</Button>
+            <Button onClick={() => go({ name: 'edit', programId: s.id })}>{s.endedAt !== undefined ? 'details' : canEdit ? 'edit' : 'view'}</Button>
             {canEdit && <Button onClick={() => setSheet({ kind: 'name', title: 'duplicate', initial: `${s.name} copy`, submit: async (name) => void (await copyProgram(s.id, { name, isTemplate: s.isTemplate })) })}>
               duplicate
             </Button>}

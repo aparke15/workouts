@@ -35,7 +35,10 @@ export default function SyncScreen() {
         )}
         {s.email && (
           <section className="flex flex-col gap-2">
-            <div className="text-sm text-dim">signed in as {s.email}</div>
+            <div className="text-sm text-dim">
+              signed in as {s.email}
+              {s.accountType && ` · ${s.accountType === 'trainer' ? 'trainer' : 'individual'} account`}
+            </div>
             <Button variant="ghost" onClick={() => void signOut()}>
               sign out
             </Button>

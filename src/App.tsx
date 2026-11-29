@@ -8,6 +8,8 @@ import { Logger } from './ui/screens/Logger';
 import { ProgramEditor } from './ui/screens/ProgramEditor';
 import { NextProgram } from './ui/screens/NextProgram';
 import { NewProgram } from './ui/screens/NewProgram';
+import { ProgramReport } from './ui/screens/ProgramResults';
+import { CalendarScreen } from './ui/screens/Calendar';
 import { useSyncStatus } from './sync/status';
 import { Programs } from './ui/screens/Programs';
 import { Today } from './ui/screens/Today';
@@ -15,6 +17,7 @@ import { Today } from './ui/screens/Today';
 // Loaded on demand: they bring in the Supabase client.
 const SyncScreen = lazy(() => import('./ui/screens/Sync'));
 const Welcome = lazy(() => import('./ui/screens/Welcome'));
+const ChooseAccount = lazy(() => import('./ui/screens/ChooseAccount'));
 
 export function App() {
   const status = useSyncStatus();
@@ -25,6 +28,14 @@ export function App() {
     return (
       <Suspense fallback={null}>
         <Welcome />
+        <Toaster />
+      </Suspense>
+    );
+  }
+  if (status.email && status.accountType === null) {
+    return (
+      <Suspense fallback={null}>
+        <ChooseAccount />
         <Toaster />
       </Suspense>
     );
@@ -59,6 +70,12 @@ function Main() {
       break;
     case 'new':
       screen = <NewProgram />;
+      break;
+    case 'report':
+      screen = <ProgramReport programId={r.programId} />;
+      break;
+    case 'calendar':
+      screen = <CalendarScreen />;
       break;
     case 'sync':
       screen = (

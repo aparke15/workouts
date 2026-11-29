@@ -6,6 +6,8 @@ interface RestState {
   label: string;
   /** Set once the alarm fired, so it only fires once. */
   fired: boolean;
+  /** While the workout is paused: ms that were left. */
+  pausedLeft?: number;
 }
 
 let state: RestState | null = null;
@@ -56,6 +58,19 @@ export function adjustRest(delta: number): void {
   emit();
 }
 
+/** Pausing the workout pauses its rest too. */
+export function pauseRest(): void {
+  if (!state || state.pausedLeft !== undefined) return;
+  state = { ...state, pausedLeft: Math.max(0, state.endAt - Date.now()) };
+  emit();
+}
+
+export function resumeRest(): void {
+  if (state?.pausedLeft === undefined) return;
+  state = { ...state, endAt: Date.now() + state.pausedLeft, pausedLeft: undefined };
+  emit();
+}
+
 export function stopRest(): void {
   state = null;
   emit();
@@ -75,19 +90,20 @@ export function RestTimerBar() {
   const rest = useRest();
   const [, tick] = useState(0);
   useEffect(() => {
-    if (!rest) return;
+    if (!rest || rest.pausedLeft !== undefined) return;
     const id = setInterval(() => tick((n) => n + 1), 250);
     return () => clearInterval(id);
   }, [rest]);
-  const left = rest ? Math.ceil((rest.endAt - Date.now()) / 1000) : 0;
+  const paused = rest?.pausedLeft !== undefined;
+  const left = rest ? Math.ceil((rest.pausedLeft ?? rest.endAt - Date.now()) / 1000) : 0;
   useEffect(() => {
-    if (!rest || left > 0 || rest.fired) return;
+    if (!rest || paused || left > 0 || rest.fired) return;
     state = { ...rest, fired: true };
     beep();
     emit();
     const id = setTimeout(stopRest, 4000);
     return () => clearTimeout(id);
-  }, [rest, left]);
+  }, [rest, left, paused]);
   if (!rest) return null;
   const done = left <= 0;
   const pct = Math.min(100, Math.max(0, (1 - left / rest.total) * 100));
@@ -99,10 +115,10 @@ export function RestTimerBar() {
         </div>
         <div className="flex items-center gap-2 px-3 py-2">
           <div className="flex-1">
-            <div className="text-xs font-semibold uppercase tracking-wide opacity-70">{done ? 'rest over' : `rest · ${rest.label}`}</div>
+            <div className="text-xs font-semibold uppercase tracking-wide opacity-70">{done ? 'rest over' : paused ? `rest paused · ${rest.label}` : `rest · ${rest.label}`}</div>
             <div className="text-3xl font-bold tabular-nums">{done ? 'go' : clock(left)}</div>
           </div>
-          {!done && (
+          {!done && !paused && (
             <>
               <button type="button" onClick={() => adjustRest(-15)} className="h-12 rounded-xl px-3 font-bold active:bg-neutral-700">
                 −15

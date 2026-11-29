@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { generatePlans, effectiveGoal, hitGoal, type PlanDraft } from './goals';
+import { generatePlans, effectiveGoal, goalResult, hitGoal, type PlanDraft } from './goals';
 import { parseRepRange } from './repRange';
 import type { Exercise, SetLog, SetPlan } from './types';
 
@@ -219,5 +219,13 @@ describe('hitGoal', () => {
     expect(hitGoal('weight_reps', effectiveGoal(plan), log(plan, 11))).toBe(false);
     expect(hitGoal('weight_reps', effectiveGoal(plan), log(plan, 12, 60))).toBe(false);
     expect(hitGoal('weight_reps', effectiveGoal(plan), log(plan, 12, 65, false))).toBe(false);
+  });
+  it('says whether a set beat, met or missed the goal', () => {
+    const g = effectiveGoal(plan);
+    expect(goalResult('weight_reps', g, log(plan, 12))).toBe('at');
+    expect(goalResult('weight_reps', g, log(plan, 13))).toBe('above');
+    expect(goalResult('weight_reps', g, log(plan, 12, 70))).toBe('above');
+    expect(goalResult('weight_reps', g, log(plan, 11, 70))).toBe('below');
+    expect(goalResult('weight_reps', g, log(plan, 12, 65, false))).toBe('skipped');
   });
 });
