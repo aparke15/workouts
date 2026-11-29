@@ -36,6 +36,9 @@ declare global {
 }
 
 const SCRIPT = 'https://accounts.google.com/gsi/client';
+// Hugs "Continue with Google" so the side padding roughly matches the top and bottom. Google grows
+// the button for longer translations (its min-width is the content), so nothing gets cut off.
+const BUTTON_WIDTH = 220;
 let loading: Promise<GoogleId> | undefined;
 
 function load(): Promise<GoogleId> {
@@ -101,7 +104,7 @@ export function GoogleButton({
           text: 'continue_with',
           shape: 'pill',
           logo_alignment: 'center',
-          width: Math.min(400, el.current.clientWidth || 320),
+          width: BUTTON_WIDTH,
         });
         setReady(true);
       } catch {
