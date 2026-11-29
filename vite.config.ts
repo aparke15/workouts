@@ -19,7 +19,10 @@ function securityHeaders(supabaseUrl: string | undefined, googleButton: boolean)
   const csp = [
     "default-src 'self'",
     `script-src 'self' ${turnstile}${gsi ? ` ${gsi}client` : ''}`,
-    `style-src 'self'${gsi ? ` ${gsi}style` : ''}`,
+    // Google's button styles itself with inline <style> and style attributes. Allowing inline styles
+    // is a small loosening: scripts stay locked down, and img-src/font-src/connect-src still keep
+    // styles from loading or sending anything to other sites. (Hashes would break on Google's updates.)
+    `style-src 'self'${gsi ? ` ${gsi}style 'unsafe-inline'` : ''}`,
     "img-src 'self' data: blob:",
     "font-src 'self'",
     `connect-src 'self'${supabase ? ` ${supabase} ${supabase.replace(/^http/, 'ws')}` : ''}${gsi ? ` ${gsi}` : ''}`,
@@ -52,8 +55,10 @@ function securityHeaders(supabaseUrl: string | undefined, googleButton: boolean)
     },
     // `vite preview` (and so the e2e tests) serves the build under the headers it was built with.
     configurePreviewServer(server) {
-      const rules = parseHeaders(readFileSync(resolve(server.config.root, server.config.build.outDir, '_headers'), 'utf8'));
+      const file = resolve(server.config.root, server.config.build.outDir, '_headers');
       server.middlewares.use((req, res, next) => {
+        // Read on every request, so a rebuild while the server runs takes effect.
+        const rules = parseHeaders(readFileSync(file, 'utf8'));
         const path = (req.url ?? '/').split('?')[0];
         for (const r of rules) if (r.path === '/*' || r.path === path) for (const [k, v] of r.headers) res.setHeader(k, v);
         next();

@@ -51,4 +51,7 @@ test('the privacy policy is reachable signed out, under the same security header
   const res = await page.request.get('/privacy.html');
   expect(res.headers()['content-security-policy']).toContain("frame-ancestors 'none'");
   expect(res.headers()['cross-origin-opener-policy']).toBe('same-origin-allow-popups');
+  // Google's button styles itself inline; scripts stay strict.
+  expect(res.headers()['content-security-policy']).toMatch(/style-src [^;]*'unsafe-inline'/);
+  expect(res.headers()['content-security-policy']).not.toMatch(/script-src [^;]*'unsafe-inline'/);
 });
