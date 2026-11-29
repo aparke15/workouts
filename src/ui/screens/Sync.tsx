@@ -46,6 +46,9 @@ export default function AccountScreen() {
             <DeleteAccount />
           </section>
         )}
+        <a className="text-center text-sm text-dim underline underline-offset-2" href="/privacy.html">
+          privacy policy
+        </a>
       </main>
     </>
   );

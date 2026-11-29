@@ -197,6 +197,11 @@ export function startSync(): () => void {
 
 export const signInWithGoogle = () => sb.signInWithGoogle();
 
+export async function signInWithGoogleToken(idToken: string, rawNonce: string): Promise<void> {
+  await sb.signInWithGoogleToken(idToken, rawNonce);
+  await syncNow();
+}
+
 export const sendCode = (email: string, captchaToken?: string) => sb.sendCode(email.trim(), captchaToken);
 
 export async function verifyCode(email: string, code: string, captchaToken?: string): Promise<void> {

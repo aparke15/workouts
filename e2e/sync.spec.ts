@@ -1,9 +1,12 @@
-import { expect, test } from '@playwright/test';
+import { expect, stubGoogle, test } from './fixtures';
 import { createFromTemplate, signIn, startWorkout, uniqueEmail } from './helpers';
 
 test('a trainer builds a client a program; the client logs a set and the trainer sees it', async ({ browser }) => {
-  const trainer = await (await browser.newContext()).newPage();
-  const client = await (await browser.newContext()).newPage();
+  const [trainerContext, clientContext] = [await browser.newContext(), await browser.newContext()];
+  await stubGoogle(trainerContext);
+  await stubGoogle(clientContext);
+  const trainer = await trainerContext.newPage();
+  const client = await clientContext.newPage();
 
   // The trainer signs in and adds a client, which opens an empty space for them.
   await signIn(trainer, uniqueEmail('trainer'), 'trainer');

@@ -51,6 +51,12 @@ export async function signInWithGoogle(): Promise<void> {
   fail(error);
 }
 
+/** Google's button: Supabase checks the ID token (audience = our client ID, nonce = SHA-256 of `rawNonce`). */
+export async function signInWithGoogleToken(idToken: string, rawNonce: string): Promise<void> {
+  const { error } = await must().auth.signInWithIdToken({ provider: 'google', token: idToken, nonce: rawNonce });
+  fail(error);
+}
+
 /** Forgets this device's session without contacting the server (after the account is deleted). */
 export async function forgetSession(): Promise<void> {
   const { error } = await must().auth.signOut({ scope: 'local' });

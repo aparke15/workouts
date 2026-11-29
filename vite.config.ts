@@ -11,17 +11,19 @@ import { VitePWA } from 'vite-plugin-pwa';
  * only lets the page talk to this site, the build's own Supabase project and Cloudflare's
  * CAPTCHA, so injected markup can't load scripts or send the session anywhere else.
  */
-function securityHeaders(supabaseUrl: string | undefined): Plugin {
+function securityHeaders(supabaseUrl: string | undefined, googleButton: boolean): Plugin {
   const supabase = supabaseUrl ? new URL(supabaseUrl).origin : '';
   const turnstile = 'https://challenges.cloudflare.com';
+  // Google's sign-in button (only in builds with VITE_GOOGLE_CLIENT_ID), per Google's CSP guidance.
+  const gsi = googleButton ? 'https://accounts.google.com/gsi/' : '';
   const csp = [
     "default-src 'self'",
-    `script-src 'self' ${turnstile}`,
-    "style-src 'self'",
+    `script-src 'self' ${turnstile}${gsi ? ` ${gsi}client` : ''}`,
+    `style-src 'self'${gsi ? ` ${gsi}style` : ''}`,
     "img-src 'self' data: blob:",
     "font-src 'self'",
-    `connect-src 'self'${supabase ? ` ${supabase} ${supabase.replace(/^http/, 'ws')}` : ''}`,
-    `frame-src ${turnstile}`,
+    `connect-src 'self'${supabase ? ` ${supabase} ${supabase.replace(/^http/, 'ws')}` : ''}${gsi ? ` ${gsi}` : ''}`,
+    `frame-src ${turnstile}${gsi ? ` ${gsi}` : ''}`,
     "worker-src 'self'",
     "manifest-src 'self'",
     "object-src 'none'",
@@ -36,7 +38,8 @@ function securityHeaders(supabaseUrl: string | undefined): Plugin {
     '  X-Content-Type-Options: nosniff',
     '  Referrer-Policy: no-referrer',
     '  Permissions-Policy: camera=(self), microphone=(), geolocation=(), payment=(), usb=()',
-    '  Cross-Origin-Opener-Policy: same-origin',
+    // Google's sign-in pop-up has to report back to this page.
+    `  Cross-Origin-Opener-Policy: ${googleButton ? 'same-origin-allow-popups' : 'same-origin'}`,
     '  Strict-Transport-Security: max-age=63072000; includeSubDomains',
     '/sw.js',
     '  Cache-Control: no-cache',
@@ -59,6 +62,42 @@ function securityHeaders(supabaseUrl: string | undefined): Plugin {
   };
 }
 
+/*
+ * The privacy policy: plain HTML at /privacy.html (works signed out, and for Google's brand
+ * review). The contact address comes from VITE_CONTACT_EMAIL at build time, so it isn't committed.
+ */
+const PRIVACY_UPDATED = '29 November 2026';
+
+function privacyPage(contact: string | undefined): Plugin {
+  const escape = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const render = () => {
+    const html = readFileSync(resolve(import.meta.dirname, 'src/legal/privacy.html'), 'utf8').replaceAll('%UPDATED%', PRIVACY_UPDATED);
+    const email = contact?.trim();
+    return email
+      ? html.replaceAll('%CONTACT_EMAIL%', escape(email))
+      : html.replace(/<a href="mailto:%CONTACT_EMAIL%">%CONTACT_EMAIL%<\/a>/, 'the developer (no contact address was set for this build)');
+  };
+  const css = () => readFileSync(resolve(import.meta.dirname, 'src/legal/privacy.css'), 'utf8');
+  return {
+    name: 'privacy-page',
+    buildStart() {
+      if (!contact?.trim()) this.warn('VITE_CONTACT_EMAIL is not set: the privacy policy will have no contact address.');
+    },
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'privacy.html', source: render() });
+      this.emitFile({ type: 'asset', fileName: 'privacy.css', source: css() });
+    },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const path = (req.url ?? '').split('?')[0];
+        if (path !== '/privacy.html' && path !== '/privacy.css') return next();
+        res.setHeader('content-type', path.endsWith('.css') ? 'text/css' : 'text/html');
+        res.end(path.endsWith('.css') ? css() : render());
+      });
+    },
+  };
+}
+
 /** Reads a Cloudflare Pages `_headers` file: a path line, then indented `Name: value` lines. */
 function parseHeaders(text: string): { path: string; headers: [string, string][] }[] {
   const rules: { path: string; headers: [string, string][] }[] = [];
@@ -73,9 +112,12 @@ function parseHeaders(text: string): { path: string; headers: [string, string][]
   return rules;
 }
 
+const env = (mode: string) => loadEnv(mode, process.cwd(), 'VITE_');
+
 export default defineConfig(({ mode }) => ({
   plugins: [
-    securityHeaders(loadEnv(mode, process.cwd(), 'VITE_').VITE_SUPABASE_URL),
+    securityHeaders(env(mode).VITE_SUPABASE_URL, Boolean(env(mode).VITE_GOOGLE_CLIENT_ID?.trim())),
+    privacyPage(env(mode).VITE_CONTACT_EMAIL),
     react(),
     tailwindcss(),
     VitePWA({

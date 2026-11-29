@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { googleSignIn } from '../../sync/config';
 import * as sync from '../../sync/runner';
+import { GoogleButton, googleClientId } from '../components/GoogleButton';
 import { Turnstile, captchaSiteKey } from '../components/Turnstile';
 import { Button, Field, inputCls } from '../components/ui';
 import { showToast } from '../toast';
@@ -12,6 +13,11 @@ export default function Welcome() {
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const siteKey = captchaSiteKey();
+  const clientId = googleClientId();
+  const redirect = googleSignIn();
+  // Google's button when it's set up and its script loads; the redirect otherwise.
+  const [buttonFailed, setButtonFailed] = useState(false);
+  const useButton = clientId !== undefined && !buttonFailed;
   const [token, setToken] = useState<string | undefined>();
   const [used, setUsed] = useState(0);
   const needsCaptcha = siteKey !== undefined && !token;
@@ -45,17 +51,27 @@ export default function Welcome() {
     <main className="pt-safe mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 p-6">
       <h1 className="text-4xl font-bold">workout guy</h1>
       <p className="text-dim">sign in or create an account. there's no password.</p>
-      {googleSignIn() && !sent && (
+      {(useButton || redirect) && !sent && (
         <>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void go(sync.signInWithGoogle())}
-            className="flex h-14 items-center justify-center gap-3 rounded-xl bg-white px-4 text-lg font-semibold text-[#1f1f1f] active:bg-neutral-200 disabled:opacity-40"
-          >
-            <GoogleLogo />
-            continue with Google
-          </button>
+          {useButton && clientId && (
+            <GoogleButton clientId={clientId} onCredential={(t, nonce) => void go(sync.signInWithGoogleToken(t, nonce))} onUnavailable={() => setButtonFailed(true)} />
+          )}
+          {useButton && redirect && (
+            <button type="button" disabled={busy} onClick={() => void go(sync.signInWithGoogle())} className="-mt-2 text-sm text-dim underline underline-offset-2">
+              google button not working? use google's sign-in page
+            </button>
+          )}
+          {!useButton && redirect && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void go(sync.signInWithGoogle())}
+              className="flex h-14 items-center justify-center gap-3 rounded-xl bg-white px-4 text-lg font-semibold text-[#1f1f1f] active:bg-neutral-200 disabled:opacity-40"
+            >
+              <GoogleLogo />
+              continue with Google
+            </button>
+          )}
           <div className="flex items-center gap-3 text-sm text-dim">
             <span className="h-px flex-1 bg-line" />
             or get a code by email
@@ -67,7 +83,12 @@ export default function Welcome() {
         <input className={inputCls} type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} disabled={sent} />
       </Field>
       {!sent ? (
-        <Button variant="primary" size="lg" disabled={busy || needsCaptcha || !/\S+@\S+\.\S+/.test(email)} onClick={() => void go(sync.sendCode(email, takeToken())).then((ok) => setSent(ok))}>
+        <Button
+          variant="primary"
+          size="lg"
+          disabled={busy || needsCaptcha || !/\S+@\S+\.\S+/.test(email)}
+          onClick={() => void go(sync.sendCode(email, takeToken())).then((ok) => setSent(ok))}
+        >
           email me a code
         </Button>
       ) : (
@@ -91,6 +112,11 @@ export default function Welcome() {
           </Button>
         </>
       )}
+      <p className="text-center text-sm text-dim">
+        <a className="underline underline-offset-2" href="/privacy.html">
+          privacy policy
+        </a>
+      </p>
       {siteKey && <Turnstile siteKey={siteKey} resetKey={used} onToken={setToken} />}
     </main>
   );

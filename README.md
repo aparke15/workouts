@@ -66,15 +66,21 @@ With custom SMTP the email limit starts at 30 an hour (**Authentication → Rate
    Turn on Supabase's setting and deploy the site key together: with only one of them, nobody can sign in.
 
 7. **Google sign-in** (optional; email codes keep working for everyone):
-   1. [Google Cloud Console](https://console.cloud.google.com/) → new project → **APIs & Services → OAuth consent screen**: External, app name "workout guy", your support email, scopes `email` and `profile` only (no Google verification is needed for those). Then **Publish app**, or only listed test users can sign in.
-   2. **Credentials → Create credentials → OAuth client ID** → Web application. Authorized JavaScript origin `https://workout-guy.pages.dev`; authorized redirect URI is the callback Supabase shows on its Google provider page (`https://<project>.supabase.co/auth/v1/callback`).
-   3. Supabase **Authentication → Sign In / Providers → Google**: turn it on and paste the client ID and secret.
-   4. Supabase **Authentication → URL Configuration → Redirect URLs**: add `https://workout-guy.pages.dev/` (and `http://localhost:5173/` for local development).
-   5. Add to the deploy's environment variables and redeploy:
+   1. [Google Cloud Console](https://console.cloud.google.com/) → **Google Auth Platform → Branding**: app name "workout guy", support email, logo, home page `https://workout-guy.pages.dev/`, privacy policy `https://workout-guy.pages.dev/privacy.html`, authorized domain `workout-guy.pages.dev`. **Data Access**: scopes `email`, `profile` and `openid` only. **Audience**: External, then **Publish app** (no Google review is needed for those scopes).
+   2. **Clients → Create client** → Web application. Authorized JavaScript origins: `https://workout-guy.pages.dev` (plus any preview address you test on, and `http://localhost:5173` for local development). Authorized redirect URI: the callback Supabase shows on its Google provider page (`https://<project>.supabase.co/auth/v1/callback`).
+   3. Supabase **Authentication → Sign In / Providers → Google**: turn it on; **Client IDs** is the client ID itself (ends in `.apps.googleusercontent.com`), plus the client secret. Leave **Skip nonce checks** off.
+   4. Supabase **Authentication → URL Configuration → Redirect URLs**: add `https://workout-guy.pages.dev/` (and any preview address, `http://localhost:5173/`).
+   5. Deploy environment variables, then redeploy:
       ```
+      VITE_GOOGLE_CLIENT_ID=<client id>.apps.googleusercontent.com
       VITE_GOOGLE_SIGN_IN=true
+      VITE_CONTACT_EMAIL=<address for privacy questions>
       ```
-   Signing in with Google using the same email as an existing account signs in to that account. Google sign-in leaves the app and comes back with a one-time code (PKCE), so the session never appears in the address bar. On iPhone, test it from the home-screen app: the round trip has to land back in the app rather than in Safari.
+   With `VITE_GOOGLE_CLIENT_ID`, the sign-in page shows **Google's own button**. Google signs the person in to this site, so its screen names `workout-guy.pages.dev` (or "workout guy" once the branding is verified, below) instead of the Supabase address. The button hands back an ID token that Supabase checks against the client ID and a one-time nonce. `VITE_GOOGLE_SIGN_IN=true` keeps the older redirect as a fallback: a link under the button, and the main button if Google's script can't load. With only `VITE_GOOGLE_SIGN_IN`, you get the redirect alone. Signing in with Google using the same email as an existing account signs in to that account.
+
+   **Showing "workout guy" on Google's screen** needs Google's brand verification (free). In **Google Auth Platform → Verification Center**, verify ownership of `workout-guy.pages.dev` in Google Search Console (the HTML-file method: put Google's file in `public/`), then submit the branding for review. It takes a few days.
+
+   **Testing on a branch**: Cloudflare Pages builds each branch at `https://<branch>.workout-guy.pages.dev`. Preview builds use the **Preview** environment variables, which are set separately from Production. Add that address to the Google client's JavaScript origins and to Supabase's redirect URLs.
 
 ### Security
 - **Database**: the app reads only the `records` table, and only rows from spaces it belongs to. Nothing can be written directly; every write goes through a function that checks membership and role. `push_records` also refuses malformed records, anything over 100 KB, more than 500 records per push or 100,000 per space, and timestamps more than an hour ahead. A far-future timestamp would otherwise win every later conflict and lock the record.
@@ -82,7 +88,8 @@ With custom SMTP the email limit starts at 30 an hour (**Authentication → Rate
 - **Invite codes** are 16 hex characters, work for one client, expire after 14 days (the trainer can make a new one), and each account gets 10 wrong guesses an hour. Trainers can have up to 50 clients.
 - **Leaving**: a client can leave a trainer; a trainer can remove a client (new code) or delete a client's space. **delete account** (account tab) deletes the login, the account's own spaces, and blanks the sets it logged in a trainer's space.
 - **On the phone**, records from another device are checked against sane limits (at most 104 weeks, 50 sets…) before they're stored, and so are imported files. Signing out empties the phone.
-- **Headers**: the build writes `dist/_headers` for Cloudflare Pages. Its content security policy lets the page talk only to this site, the build's own Supabase project (from `VITE_SUPABASE_URL`) and Cloudflare's CAPTCHA, and it blocks framing. `vite preview` (so the e2e tests) serves the same headers.
+- **Headers**: the build writes `dist/_headers` for Cloudflare Pages. Its content security policy lets the page talk only to this site, the build's own Supabase project (from `VITE_SUPABASE_URL`), Cloudflare's CAPTCHA and, in builds with `VITE_GOOGLE_CLIENT_ID`, Google's sign-in button. It also blocks framing. Those builds also relax the cross-origin opener policy to `same-origin-allow-popups`, which Google's sign-in pop-up needs.
+- **Privacy policy**: `/privacy.html`, built from `src/legal/privacy.html` with `VITE_CONTACT_EMAIL` filled in. Keep it in step with what the app stores. `vite preview` (so the e2e tests) serves the same headers.
 - **Dashboard settings to check** (they aren't in code):
   - **Authentication → URL Configuration**: Site URL and redirect URLs list only `https://workout-guy.pages.dev`.
   - **Authentication → Providers**: email (and Google, if used) only; anonymous sign-ins and phone off.

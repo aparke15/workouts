@@ -6,10 +6,12 @@
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 const PORT = Number(process.env['FAKE_SUPABASE_PORT'] ?? 54321);
 const CODE = '123456';
+// The Google client ID the e2e build uses (playwright.config.ts).
+const GOOGLE_CLIENT_ID = 'fake-client-id.apps.googleusercontent.com';
 
 const pg = new PGlite();
 await pg.exec(`
@@ -142,6 +144,23 @@ async function auth(req: IncomingMessage, res: ServerResponse, url: URL) {
     if (token !== CODE) return send(res, 403, { code: 'otp_expired', error_code: 'otp_expired', msg: 'Token has expired or is invalid' });
     const u = (await pg.query<{ id: string; email: string }>('select id, email from auth.users where email = $1', [email.toLowerCase()])).rows[0];
     if (!u) return send(res, 400, { msg: 'no such user' });
+    return send(res, 200, session(u));
+  }
+  if (path === 'token' && url.searchParams.get('grant_type') === 'id_token') {
+    // Google's button: like Supabase, check the token is for our client and that its nonce is
+    // the SHA-256 of the raw nonce sent alongside. (The stand-in token isn't signed.)
+    const { provider, id_token, nonce } = (await body(req)) as { provider: string; id_token: string; nonce?: string };
+    let claims: { aud?: string; email?: string; nonce?: string };
+    try {
+      claims = JSON.parse(Buffer.from(id_token.split('.')[1] ?? '', 'base64url').toString('utf8')) as typeof claims;
+    } catch {
+      return send(res, 400, { error_code: 'bad_jwt', msg: 'Bad ID token' });
+    }
+    if (provider !== 'google' || claims.aud !== GOOGLE_CLIENT_ID) return send(res, 400, { error_code: 'bad_jwt', msg: 'Unacceptable audience in id_token' });
+    if (!nonce || createHash('sha256').update(nonce).digest('hex') !== claims.nonce) return send(res, 400, { error_code: 'bad_jwt', msg: 'Nonces mismatch' });
+    if (!claims.email) return send(res, 400, { error_code: 'bad_jwt', msg: 'no email' });
+    await pg.query('insert into auth.users (id, email) values ($1, $2) on conflict (email) do nothing', [randomUUID(), claims.email.toLowerCase()]);
+    const u = (await pg.query<{ id: string; email: string }>('select id, email from auth.users where email = $1', [claims.email.toLowerCase()])).rows[0]!;
     return send(res, 200, session(u));
   }
   if (path === 'token' && url.searchParams.get('grant_type') === 'pkce') {

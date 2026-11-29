@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { createFromTemplate, signIn, startWorkout, uniqueEmail } from './helpers';
 
 test('a workout on a phone: pick it, start it, log and add sets, add an exercise, end it, and it marks the calendar', async ({ page }) => {
