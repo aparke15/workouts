@@ -1,6 +1,6 @@
 # lift log
 
-A mobile-first workout tracker, installable as a PWA from Safari. Local-first: all data lives in IndexedDB on the device and works offline. With a Supabase project configured, programs and logs sync between phones in a shared space (see [Sync](#sync)).
+A mobile-first workout tracker, installable as a PWA from Safari. Local-first: data lives in IndexedDB on the device and works offline. With a Supabase project configured, you sign in with an emailed code, your programs back up to your account, and a trainer can build programs for clients who log their sets (see [Sync](#sync)). Builds without Supabase skip sign-in and keep everything on the device.
 
 ## Develop
 
@@ -42,8 +42,8 @@ Back up with **programs → ⋯ → export json**, or turn on sync: Safari can c
 
 ### One-time Supabase setup
 1. Create a project at supabase.com (a separate one from the budget app keeps the two sets of users and data apart).
-2. **SQL editor**: paste and run [`supabase/schema.sql`](supabase/schema.sql). It's safe to run again after changes.
-3. **Authentication → Emails → Magic Link**: the template must show the code, e.g.
+2. **SQL editor**: paste and run [`supabase/schema.sql`](supabase/schema.sql). It's safe to run again, and re-running it upgrades an older version in place.
+3. **Authentication → Emails**: new projects can only edit templates with custom SMTP, so set that up first (Gmail with an app password works). Then both **Magic Link** and **Confirm signup** must show the code, e.g.
    ```html
    <h2>lift log sign-in</h2>
    <p>Your code: <strong>{{ .Token }}</strong></p>
@@ -57,15 +57,18 @@ Back up with **programs → ⋯ → export json**, or turn on sync: Safari can c
    ```
    The anon key is meant to be public: row-level security keeps each space's data to its members. For local development put the same two lines in `.env.local` (gitignored).
 
-Supabase's built-in email sender only allows a few emails an hour. That's fine for two people; add custom SMTP under Authentication → Emails if you hit it.
+With custom SMTP the email limit starts at 30 an hour (**Authentication → Rate Limits**).
 
-### Connecting the phones
-1. On your phone or desktop: **programs → sync** (top right) → enter your email → type the code → **create space**. Everything on that device is shared into it.
-2. The sync screen shows the space's **invite code**. Send it to her.
-3. On her phone: sign in the same way → enter the code → choose what happens to the programs already on her phone:
-   - **share them too**: they're added to the space next to yours.
-   - **replace with shared**: her phone's copies are dropped and it takes the space's programs.
-4. Which program is active is picked per phone.
+### Accounts, trainers and clients
+- The app opens on a sign-in page. Signing in and creating an account are the same step: enter an email, type the code.
+- A new account starts empty: **create a program** (from scratch or from a template) or **join a trainer**.
+- Programs you make go into your **personal space**, which only you can see. It's created automatically, so your programs follow you to another phone.
+- **Training someone**: programs → **switch** → **+ add a client** → their name. That opens an empty space for them; build their program there. The invite code shows on the programs screen until they join; each code works for one client.
+- **Being trained**: **join a trainer** → their code. Your phone switches to the program they built for you.
+- **switch** moves between your own programs and each client or trainer. A phone shows one space at a time; switching first syncs this phone's changes, then loads the other space.
+- **Roles**: the trainer edits programs; the client sees them read-only and logs sets. Goals still move with the client's logs. The server enforces this (`push_records` refuses program changes from a client).
+- Which program is active is picked per phone. Older programs are under **history**.
+- Signing out uploads anything waiting, then clears the phone.
 
 After that it's automatic: sync runs when the app opens, when it comes back to the foreground or back online, every 5 minutes while open, and 2 seconds after any edit. Offline edits wait on the phone (the sync screen shows how many) and go up when there's signal. The dot next to **sync** shows the state: green synced, amber saving/offline, red error.
 
@@ -76,9 +79,9 @@ After that it's automatic: sync runs when the app opens, when it comes back to t
 - Planned sets have ids made from (exercise, week, set number). Two phones that regenerate goals produce the same records instead of duplicates. After pulling a change to structure or logs, a phone regenerates goals, and since generation is deterministic, both phones get the same result.
 - If the same set gets logged on both phones while offline, the most recent log is the one shown.
 - Undo works across phones: it reverts by writing new versions (and soft deletes) rather than putting old rows back.
-- Signing out keeps everything on the phone and stops syncing.
+- A client whose phone somehow has program edits (an old build, a bug) drops them and reloads the space, so it can't get stuck.
 
-`src/sync/schema.test.ts` runs the real SQL in PGlite (RLS, invite codes, last-write-wins). The e2e sync test runs two browser contexts against `e2e/fake-supabase.ts`, a stand-in server that runs the same schema behind the few auth and REST endpoints the app uses (every code is `123456`). To click through sync locally without a Supabase project, start `node e2e/fake-supabase.ts` and run the dev server with `VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_ANON_KEY=fake`.
+`src/sync/schema.test.ts` runs the real SQL in PGlite (RLS, roles, invite codes, last-write-wins). The e2e sync test runs a trainer and a client in two browser contexts against `e2e/fake-supabase.ts`, a stand-in server that runs the same schema behind the few auth and REST endpoints the app uses (every code is `123456`). To click through sync locally without a Supabase project, start `node e2e/fake-supabase.ts` and run the dev server with `VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_ANON_KEY=fake`.
 
 ## How it works
 
@@ -120,10 +123,10 @@ A set with no actual value (an empty cell, or a circuit that was never filled in
 
 The file is parsed in the browser. The parser is only loaded when you import one, and the file never leaves the device. The sheet has no dates, so logs get approximate dates from their week numbers. Keep real spreadsheets in `local-assets/`, which is gitignored.
 
-### Seed data
-On first launch it creates **current program (template)** from the plan, plus an active **current program** copied from it. Assumptions I made where the plan didn't say:
+### Templates
+Nothing is created on first launch. **new program → from a template** offers the built-in template (`src/db/templates.ts`, kept in code so phones never seed duplicates into a shared space) and any program saved with **save as template**. Assumptions in the built-in one, where the plan didn't say:
 - Weighted lifts use double progression, +5 lb, 90s rest.
 - Romanian deadlift and lat pulldown have no start weight. Set one in the program editor, or just log what you lift: the logger prefills your last weight.
 - Glute hyperextension is reps-only, and plank is timed (4 × 30–45s).
 - The cardio days each have one placeholder timed exercise. Strength b and c are empty placeholders.
-- Overhead press is seeded at 145 as written in the plan. The training sheet shows 45 for OHP and 145 for hip thrust, so the plan probably mixed them up. For a real start, use **start next program** after importing the sheet.
+- Overhead press starts at 145 as written in the plan. The training sheet shows 45 for OHP and 145 for hip thrust, so the plan probably mixed them up. For a real start, use **start next program** after importing the sheet.

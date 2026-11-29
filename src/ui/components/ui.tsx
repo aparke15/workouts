@@ -217,7 +217,7 @@ export function TabBar() {
   const tabs: { label: string; route: Route; active: boolean }[] = [
     { label: 'today', route: { name: 'today' }, active: r.name === 'today' || r.name === 'log' },
     { label: 'program', route: { name: 'edit' }, active: r.name === 'edit' || r.name === 'editDay' || r.name === 'editExercise' },
-    { label: 'programs', route: { name: 'programs' }, active: r.name === 'programs' || r.name === 'next' || r.name === 'sync' },
+    { label: 'programs', route: { name: 'programs' }, active: r.name === 'programs' || r.name === 'next' || r.name === 'new' || r.name === 'sync' },
   ];
   return (
     <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-black">
@@ -243,10 +243,13 @@ export function ReorderList<T extends { id: string }>({
   items: propItems,
   onReorder,
   render,
+  locked,
 }: {
   items: T[];
   onReorder: (ids: string[]) => void;
   render: (item: T) => ReactNode;
+  /** Read-only: no drag handles. */
+  locked?: boolean;
 }) {
   const refs = useRef(new Map<string, HTMLElement>());
   // Show the dropped order right away, until the saved order arrives from the db.
@@ -309,6 +312,9 @@ export function ReorderList<T extends { id: string }>({
             style={{ transform: `translateY(${y}px)`, transition: dragging ? 'none' : 'transform 150ms' }}
             className={cx('flex items-stretch rounded-2xl border border-line bg-panel', dragging && 'relative z-10 shadow-2xl ring-2 ring-ink')}
           >
+            {locked ? (
+              <span className="w-4 shrink-0" />
+            ) : (
             <button
               type="button"
               aria-label="drag to reorder"
@@ -320,6 +326,7 @@ export function ReorderList<T extends { id: string }>({
             >
               ⠿
             </button>
+            )}
             <div className="min-w-0 flex-1">{render(item)}</div>
           </li>
         );

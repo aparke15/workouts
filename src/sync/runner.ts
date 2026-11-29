@@ -2,9 +2,9 @@ import { liveQuery } from 'dexie';
 import { ACTIVE_PROGRAM, db, getSetting, setSetting } from '../db/db';
 import { regenerate } from '../db/repo';
 import { syncConfigured } from './config';
-import { clearLocalRecords, markAllDirty, pendingCount, syncOnce } from './engine';
+import { CLIENT_WRITABLE, clearLocalRecords, markAllDirty, pendingCount, syncOnce } from './engine';
 import * as sb from './supabase';
-import { getSyncStatus, setSyncStatus, type SpaceInfo } from './status';
+import { getSyncStatus, setSyncStatus, type SpaceInfo, type SpaceRole } from './status';
 
 /*
  * When sync runs: on start, when the app comes back to the foreground or back online, every
@@ -26,10 +26,38 @@ async function storedSpace(): Promise<SpaceInfo | undefined> {
   if (!raw) return undefined;
   try {
     const s = JSON.parse(raw) as Partial<SpaceInfo>;
-    return typeof s.id === 'string' && typeof s.name === 'string' && typeof s.inviteCode === 'string' ? { id: s.id, name: s.name, inviteCode: s.inviteCode } : undefined;
+    if (typeof s.id !== 'string' || typeof s.name !== 'string') return undefined;
+    // Saved before roles existed: it was ours, so we're its trainer. Refreshed from the server on the next sync.
+    const role: SpaceRole = s.role === 'client' ? 'client' : 'trainer';
+    return { id: s.id, name: s.name, inviteCode: s.inviteCode, role, personal: s.personal === true, trainerEmail: s.trainerEmail, members: s.members ?? 1 };
   } catch {
     return undefined;
   }
+}
+
+async function storeSpace(space: SpaceInfo | undefined): Promise<void> {
+  if (space) await setSetting(SPACE_KEY, JSON.stringify(space));
+  else await db.settings.delete(SPACE_KEY);
+  setSyncStatus({ space });
+}
+
+const hasLocalRecords = async () => (await db.programs.count()) > 0;
+
+/**
+ * Signed in but this phone isn't in a space yet. Programs made here go to the account's
+ * personal space. With nothing here, open the space the account already uses: a trainer's
+ * if it has one (it's being trained), else its own.
+ */
+async function pickSpace(spaces: SpaceInfo[]): Promise<SpaceInfo | undefined> {
+  if (await hasLocalRecords()) {
+    const personal = spaces.find((s) => s.personal) ?? (await sb.createSpace('my programs', true));
+    await markAllDirty(db);
+    await storeSpace(personal);
+    return personal;
+  }
+  const pick = spaces.find((s) => s.role === 'client') ?? spaces.find((s) => s.personal) ?? spaces[0];
+  if (pick) await storeSpace(pick);
+  return pick;
 }
 
 /** After a pull the active program may be gone (or this device may have none yet). */
@@ -56,23 +84,44 @@ async function run(): Promise<void> {
   }
   const user = await sb.currentUser();
   if (!user) {
-    setSyncStatus({ phase: 'signed-out', message: 'not signed in', email: undefined });
+    setSyncStatus({ phase: 'signed-out', message: 'not signed in', email: undefined, space: undefined, spaces: undefined });
     return;
   }
-  const space = await storedSpace();
+  let space = await storedSpace();
   setSyncStatus({ email: user.email, space });
-  if (!space) {
-    setSyncStatus({ phase: 'no-space', message: 'signed in, not sharing yet' });
-    return;
-  }
   if (offline()) {
-    setSyncStatus({ phase: 'offline', message: "offline. changes are saved here and will sync when you're back online." });
+    setSyncStatus(
+      space
+        ? { phase: 'offline', message: "offline. changes are saved here and will sync when you're back online." }
+        : { phase: 'no-space', message: "offline. your programs are saved here and will back up when you're online." },
+    );
     return;
   }
   setSyncStatus({ phase: 'syncing', message: 'syncing' });
   try {
+    const spaces = await sb.mySpaces();
+    setSyncStatus({ spaces });
+    if (space) {
+      const fresh = spaces.find((s) => s.id === space?.id);
+      if (!fresh) {
+        // Removed from the space (or it was deleted): this phone's copy goes too.
+        await clearLocalRecords(db);
+        await db.settings.delete(ACTIVE_PROGRAM);
+        await storeSpace(undefined);
+        space = undefined;
+      } else {
+        space = fresh;
+        await storeSpace(fresh);
+      }
+    }
+    space ??= await pickSpace(spaces);
+    if (!space) {
+      setSyncStatus({ phase: 'no-space', message: 'signed in' });
+      return;
+    }
+    const writable = space.role === 'client' ? CLIENT_WRITABLE : undefined;
     for (let round = 0; round < MAX_ROUNDS; round++) {
-      const r = await syncOnce(db, sb.supabaseRemote, space.id);
+      const r = await syncOnce(db, sb.supabaseRemote, space.id, { writable });
       // Remote edits to structure or logs move goals; regenerating is deterministic, so every
       // device lands on the same plans.
       for (const p of r.changedPrograms) await regenerate(p);
@@ -90,7 +139,8 @@ async function run(): Promise<void> {
 export function syncNow(): Promise<void> {
   if (inFlight) {
     again = true;
-    return inFlight;
+    // Resolve after the queued run too, so callers see the result of their request.
+    return inFlight.then(() => inFlight ?? undefined);
   }
   inFlight = run().finally(() => {
     inFlight = null;
@@ -132,7 +182,7 @@ export function startSync(): () => void {
   };
 }
 
-// ---------- account and space actions (used by the sync screen) ----------
+// ---------- account and space actions ----------
 
 export const sendCode = (email: string) => sb.sendCode(email.trim());
 
@@ -141,51 +191,44 @@ export async function verifyCode(email: string, code: string): Promise<void> {
   await syncNow();
 }
 
-/** Signs out. Data stays on this device; it just stops syncing. */
+/** Changes on this phone that haven't reached the server. */
+export const unsyncedCount = () => pendingCount(db);
+
+/** Signs out and empties this phone; everything else is on the server. Push first. */
 export async function signOut(): Promise<void> {
+  await syncNow();
   await sb.signOut();
-  await db.settings.delete(SPACE_KEY);
-  setSyncStatus({ space: undefined });
+  await clearLocalRecords(db);
+  await db.settings.delete(ACTIVE_PROGRAM);
+  await storeSpace(undefined);
   await syncNow();
 }
 
-export const mySpaces = () => sb.mySpaces();
-
-/**
- * 'share': this device's programs join the space (alongside what's there).
- * 'replace': this device's programs are dropped and it takes the space's.
- */
-export type JoinMode = 'share' | 'replace';
-
-async function connect(space: SpaceInfo, mode: JoinMode): Promise<void> {
-  const prev = await storedSpace();
-  if (mode === 'replace') {
-    await clearLocalRecords(db, space.id);
-    await db.settings.delete(ACTIVE_PROGRAM);
-  } else if (prev?.id !== space.id) {
-    await markAllDirty(db);
+/** Loads another space onto this phone, after this phone's changes are safely up. */
+export async function switchSpace(space: SpaceInfo): Promise<void> {
+  if ((await storedSpace())?.id === space.id) return;
+  await syncNow();
+  // Programs made here before this phone had a space go to the personal space on that sync.
+  if ((await pendingCount(db)) > 0 || (!(await storedSpace()) && (await hasLocalRecords()))) {
+    throw new Error("this phone has changes that haven't synced yet. try again when you're online.");
   }
-  await setSetting(SPACE_KEY, JSON.stringify(space));
-  setSyncStatus({ space });
+  await clearLocalRecords(db);
+  await db.settings.delete(ACTIVE_PROGRAM);
+  await storeSpace(space);
   await syncNow();
-  if (mode === 'replace') await ensureActiveProgram();
+  await ensureActiveProgram();
 }
 
-export async function createSpace(name: string): Promise<void> {
-  await connect(await sb.createSpace(name.trim()), 'share');
+/** A trainer adds a client: a new space to build their program in, with an invite code to send them. */
+export async function addClient(name: string): Promise<SpaceInfo> {
+  const space = await sb.createSpace(name.trim());
+  await switchSpace(space);
+  return space;
 }
 
-export async function joinSpace(code: string, mode: JoinMode): Promise<void> {
-  await connect(await sb.joinSpace(code), mode);
-}
-
-export async function connectSpace(space: SpaceInfo, mode: JoinMode): Promise<void> {
-  await connect(space, mode);
-}
-
-/** Whether joining should ask what to do with this device's programs. */
-export async function hasLocalPrograms(): Promise<boolean> {
-  return (await db.programs.filter((p) => p.deletedAt === undefined).count()) > 0;
+/** Joins a trainer with the code they sent. */
+export async function joinTrainer(code: string): Promise<void> {
+  await switchSpace(await sb.joinSpace(code));
 }
 
 export { getSyncStatus };

@@ -14,6 +14,7 @@ import {
   type Scope,
 } from '../../db/repo';
 import { undoable } from '../../db/undo';
+import { useCanEdit } from '../../sync/status';
 import { BottomSheet, Button, Empty, Field, Header, NumberInput, inputCls } from '../components/ui';
 import { cx, fmtGoal, fmtProgression } from '../format';
 import { run, useProgram } from '../hooks';
@@ -45,6 +46,7 @@ function Detail({ full, ex }: { full: FullProgram; ex: Exercise }) {
   const lastWeek = lastActiveWeek(ex, weeks);
   const [week, setWeek] = useState(Math.min(Math.max(full.currentWeek, firstWeek), Math.max(firstWeek, lastWeek)));
   const [sheet, setSheet] = useState<Sheet>(null);
+  const canEdit = useCanEdit();
   const close = () => setSheet(null);
 
   const logs = full.logs.filter((l) => l.exerciseId === ex.id);
@@ -68,6 +70,7 @@ function Detail({ full, ex }: { full: FullProgram; ex: Exercise }) {
           <div className="text-sm text-dim">
             {ex.metric === 'weight_reps' ? fmtProgression(ex.progression) : ex.metric === 'time' ? 'timed' : 'reps only'} · rest {ex.restSeconds}s
           </div>
+          {canEdit && (
           <div className="mt-3 grid grid-cols-3 gap-2">
             <Button size="sm" onClick={() => setSheet({ kind: 'defaults' })}>
               edit
@@ -87,6 +90,7 @@ function Detail({ full, ex }: { full: FullProgram; ex: Exercise }) {
               remove
             </Button>
           </div>
+          )}
         </section>
 
         <section>
@@ -113,14 +117,14 @@ function Detail({ full, ex }: { full: FullProgram; ex: Exercise }) {
           {plans.length === 0 && <Empty>no sets in week {week}.</Empty>}
           {plans.map((p) => {
             const isLogged = logged.has(p.id);
-            const editable = !pastWeek && !isLogged;
+            const editable = canEdit && !pastWeek && !isLogged;
             return (
               <button
                 key={p.id}
                 type="button"
                 disabled={!editable}
                 onClick={() => setSheet({ kind: 'goal', planId: p.id })}
-                className="flex items-center gap-3 rounded-2xl border border-line bg-panel p-4 text-left disabled:opacity-60"
+                className={cx('flex items-center gap-3 rounded-2xl border border-line bg-panel p-4 text-left', canEdit && 'disabled:opacity-60')}
               >
                 <span className="w-14 text-sm font-bold uppercase text-dim">set {p.setNumber}</span>
                 <span className="flex-1 text-xl font-bold">{fmtGoal(ex, effectiveGoal(p))}</span>
@@ -129,7 +133,7 @@ function Detail({ full, ex }: { full: FullProgram; ex: Exercise }) {
               </button>
             );
           })}
-          {!pastWeek && (
+          {!pastWeek && canEdit && (
             <div className="grid grid-cols-2 gap-2">
               <Button disabled={plans.filter((p) => !logged.has(p.id)).length === 0} onClick={() => setSheet({ kind: 'sets', delta: -1 })}>
                 − remove set

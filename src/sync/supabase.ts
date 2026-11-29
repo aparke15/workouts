@@ -2,7 +2,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { RECORD_KINDS, type RecordKind } from '../db/db';
 import type { BaseRecord, ID } from '../domain/types';
 import type { PushRow, Remote, RemoteRow } from './engine';
-import type { SpaceInfo } from './status';
+import type { SpaceInfo, SpaceRole } from './status';
 
 let client: SupabaseClient | null | undefined;
 
@@ -64,13 +64,25 @@ export function onAuthChange(fn: () => void): () => void {
 interface SpaceRow {
   id: string;
   name: string;
-  invite_code: string;
+  invite_code: string | null;
+  personal: boolean;
+  trainer_email: string | null;
+  role: SpaceRole;
+  members: number;
 }
 
-const toSpace = (r: SpaceRow): SpaceInfo => ({ id: r.id, name: r.name, inviteCode: r.invite_code });
+const toSpace = (r: SpaceRow): SpaceInfo => ({
+  id: r.id,
+  name: r.name,
+  inviteCode: r.invite_code ?? undefined,
+  role: r.role,
+  personal: r.personal,
+  trainerEmail: r.trainer_email ?? undefined,
+  members: Number(r.members),
+});
 
-export async function createSpace(name: string): Promise<SpaceInfo> {
-  const { data, error } = await must().rpc('create_space', { p_name: name }).single<SpaceRow>();
+export async function createSpace(name: string, personal = false): Promise<SpaceInfo> {
+  const { data, error } = await must().rpc('create_space', { p_name: name, p_personal: personal }).single<SpaceRow>();
   fail(error);
   return toSpace(data);
 }
@@ -81,11 +93,11 @@ export async function joinSpace(code: string): Promise<SpaceInfo> {
   return toSpace(data);
 }
 
-/** Spaces this account belongs to (to reconnect after signing in on a new device). */
+/** Spaces this account belongs to, with its role in each. */
 export async function mySpaces(): Promise<SpaceInfo[]> {
-  const { data, error } = await must().from('spaces').select('id, name, invite_code').order('created_at').returns<SpaceRow[]>();
+  const { data, error } = await must().rpc('my_spaces');
   fail(error);
-  return data.map(toSpace);
+  return ((data ?? []) as SpaceRow[]).map(toSpace);
 }
 
 // ---------- records ----------

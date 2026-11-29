@@ -120,8 +120,26 @@ async function pull(d: LiftDB, remote: Remote, space: ID, out: SyncResult): Prom
 }
 
 /** One full round: push local edits, then pull everything new. */
-export async function syncOnce(d: LiftDB, remote: Remote, space: ID): Promise<SyncResult> {
+/** What a client may write to a trainer's space (the server refuses anything else). */
+export const CLIENT_WRITABLE: readonly RecordKind[] = ['setLogs', 'setPlans'];
+
+/**
+ * Local edits this device isn't allowed to push would block sync forever. Drop them and pull
+ * the whole space again, so this device goes back to the trainer's version.
+ */
+async function dropUnwritable(d: LiftDB, space: ID, writable: readonly RecordKind[]): Promise<void> {
+  const kinds = RECORD_KINDS.filter((k) => !writable.includes(k));
+  const counts = await Promise.all(kinds.map((k) => d.recordTable(k).where('dirty').equals(1).count()));
+  if (counts.every((n) => n === 0)) return;
+  await d.syncWrite(async () => {
+    for (const k of kinds) await d.recordTable(k).where('dirty').equals(1).delete();
+    await d.settings.delete(cursorKey(space));
+  });
+}
+
+export async function syncOnce(d: LiftDB, remote: Remote, space: ID, opts: { writable?: readonly RecordKind[] } = {}): Promise<SyncResult> {
   const out: SyncResult = { pushed: 0, pulled: 0, changedPrograms: new Set() };
+  if (opts.writable) await dropUnwritable(d, space, opts.writable);
   await push(d, remote, space, out);
   await pull(d, remote, space, out);
   return out;
@@ -135,9 +153,10 @@ export async function markAllDirty(d: LiftDB): Promise<void> {
 }
 
 /** Drops every local record so the next pull rebuilds this device from the space. */
-export async function clearLocalRecords(d: LiftDB, space: ID): Promise<void> {
+/** Empties this device's programs and logs (to load another space, or on sign-out). */
+export async function clearLocalRecords(d: LiftDB): Promise<void> {
   await d.syncWrite(async () => {
     for (const k of RECORD_KINDS) await d.recordTable(k).clear();
-    await d.settings.delete(cursorKey(space));
+    await d.settings.where('key').startsWith('sync.cursor:').delete();
   });
 }

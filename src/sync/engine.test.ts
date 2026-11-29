@@ -1,10 +1,10 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LiftDB, db as appDb } from '../db/db';
-import { getActiveProgramId, loadProgram, logSet, regenerate, updateExercise } from '../db/repo';
-import { seedIfNeeded } from '../db/seed';
+import { loadProgram, logSet, regenerate, updateExercise } from '../db/repo';
+import { BUILTIN_TEMPLATES, createFromTemplate } from '../db/templates';
 import type { Day, Program } from '../domain/types';
-import { clearLocalRecords, pendingCount, syncOnce } from './engine';
+import { CLIENT_WRITABLE, clearLocalRecords, pendingCount, syncOnce } from './engine';
 import { FakeRemote } from './fakeRemote';
 
 const SPACE = 'space-1';
@@ -125,13 +125,30 @@ describe('sync engine', () => {
     expect((await b.days.get('d3'))?.deletedAt).toBe(60);
   });
 
+  it("a client's program edits are dropped and replaced by the trainer's version, while its logs go up", async () => {
+    const trainer = fresh();
+    const client = fresh();
+    await trainer.programs.add(program('p1', "trainer's name", 10));
+    await syncOnce(trainer, remote, SPACE);
+    await syncOnce(client, remote, SPACE);
+    // Somehow (an old build, a bug) the client edited the program and logged a set.
+    await client.programs.update('p1', { name: 'client rename', updatedAt: 20 });
+    await client.setLogs.add({ id: 'l1', programId: 'p1', exerciseId: 'e1', setPlanId: 's1', week: 1, date: 1, createdAt: 1, updatedAt: 30, done: true });
+    const pushed: string[] = [];
+    remote.onPush = (rows) => void pushed.push(...rows.map((r) => r.kind));
+    await syncOnce(client, remote, SPACE, { writable: CLIENT_WRITABLE });
+    expect(pushed).toEqual(['setLogs']);
+    expect((await client.programs.get('p1'))?.name).toBe("trainer's name");
+    expect(await pendingCount(client)).toBe(0);
+  });
+
   it('can rebuild a device from the space', async () => {
     const a = fresh();
     const b = fresh();
     await a.programs.add(program('shared', 'shared', 10));
     await syncOnce(a, remote, SPACE);
     await b.programs.add(program('local-only', 'seed', 5));
-    await clearLocalRecords(b, SPACE);
+    await clearLocalRecords(b);
     await syncOnce(b, remote, SPACE);
     expect((await b.programs.toArray()).map((p) => p.id)).toEqual(['shared']);
   });
@@ -140,8 +157,7 @@ describe('sync engine', () => {
     // Device A is the app's own database, using the real repo functions.
     await appDb.delete();
     await appDb.open();
-    await seedIfNeeded();
-    const pid = (await getActiveProgramId())!;
+    const pid = await createFromTemplate(BUILTIN_TEMPLATES[0]!, 'current program');
     await syncOnce(appDb, remote, SPACE);
 
     const b = fresh();

@@ -1,7 +1,11 @@
 import { expect, test } from '@playwright/test';
+import { createFromTemplate, signIn, uniqueEmail } from './helpers';
 
 test('log a workout on a phone: goal sets in one tap, a missed set, rest timer, progress on today', async ({ page }) => {
-  await page.goto('/');
+  // A new account starts empty: no default program.
+  await signIn(page, uniqueEmail('lifter'));
+  await expect(page.getByText('no programs yet')).toBeVisible();
+  await createFromTemplate(page);
 
   // Today auto-picks the first unfinished day of week 1.
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('strength a');

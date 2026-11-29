@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { DayType } from '../../domain/types';
 import { addExercise, deleteDay, reorder, restoreExercise, updateDay } from '../../db/repo';
 import { undoable } from '../../db/undo';
+import { useCanEdit } from '../../sync/status';
 import { BottomSheet, Button, Empty, Field, Header, ReorderList, Segmented, inputCls } from '../components/ui';
 import { fmtProgression } from '../format';
 import { run, useProgram } from '../hooks';
@@ -11,6 +12,7 @@ import { ExerciseForm, blankExercise } from './ExerciseForm';
 export function DayEditor({ programId, dayId }: { programId: string; dayId: string }) {
   const full = useProgram(programId);
   const [adding, setAdding] = useState(false);
+  const canEdit = useCanEdit();
   if (full === undefined) return null;
   const day = full?.days.find((d) => d.id === dayId);
   if (!full || !day) {
@@ -31,6 +33,7 @@ export function DayEditor({ programId, dayId }: { programId: string; dayId: stri
     <>
       <Header title={day.name} sub={full.program.name} back={{ name: 'edit', programId }} />
       <main className="flex flex-col gap-5 p-4">
+        {canEdit && (
         <div className="flex flex-col gap-3">
           <Field label="name">
             <input key={day.id} className={inputCls} defaultValue={day.name} onBlur={(e) => e.target.value.trim() && e.target.value !== day.name && run(updateDay(day.id, { name: e.target.value.trim() }))} />
@@ -47,12 +50,14 @@ export function DayEditor({ programId, dayId }: { programId: string; dayId: stri
             />
           </Field>
         </div>
+        )}
 
         <section>
           <div className="mb-2 text-sm font-semibold uppercase tracking-wide text-dim">exercises</div>
           {exercises.length === 0 && <Empty>{day.notes || 'no exercises yet.'}</Empty>}
           <ReorderList
             items={exercises}
+            locked={!canEdit}
             onReorder={(ids) => run(reorder('exercises', ids))}
             render={(e) => (
               <button type="button" className="flex w-full items-center gap-2 py-4 pr-4 text-left" onClick={() => go({ name: 'editExercise', programId, exerciseId: e.id })}>
@@ -68,9 +73,11 @@ export function DayEditor({ programId, dayId }: { programId: string; dayId: stri
               </button>
             )}
           />
-          <Button className="mt-3 w-full" onClick={() => setAdding(true)}>
-            + add exercise
-          </Button>
+          {canEdit && (
+            <Button className="mt-3 w-full" onClick={() => setAdding(true)}>
+              + add exercise
+            </Button>
+          )}
         </section>
 
         {archived.length > 0 && (
@@ -85,7 +92,7 @@ export function DayEditor({ programId, dayId }: { programId: string; dayId: stri
                       {e.replacedById ? `swapped for ${names.get(e.replacedById) ?? 'another exercise'} after week ${e.activeUntilWeek ?? '?'}` : 'removed · history kept'}
                     </span>
                   </span>
-                  {e.deletedAt !== undefined && (
+                  {canEdit && e.deletedAt !== undefined && (
                     <Button size="sm" onClick={() => run(restoreExercise(e.id))}>
                       restore
                     </Button>
@@ -96,7 +103,7 @@ export function DayEditor({ programId, dayId }: { programId: string; dayId: stri
           </section>
         )}
 
-        <Button
+        {canEdit && <Button
           variant="danger"
           onClick={() =>
             run(
@@ -105,7 +112,7 @@ export function DayEditor({ programId, dayId }: { programId: string; dayId: stri
           }
         >
           remove day
-        </Button>
+        </Button>}
       </main>
 
       <BottomSheet open={adding} onClose={() => setAdding(false)} title="add exercise">

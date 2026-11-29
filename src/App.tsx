@@ -7,13 +7,32 @@ import { ExerciseDetail } from './ui/screens/ExerciseDetail';
 import { Logger } from './ui/screens/Logger';
 import { ProgramEditor } from './ui/screens/ProgramEditor';
 import { NextProgram } from './ui/screens/NextProgram';
+import { NewProgram } from './ui/screens/NewProgram';
+import { useSyncStatus } from './sync/status';
 import { Programs } from './ui/screens/Programs';
 import { Today } from './ui/screens/Today';
 
-// Loaded on demand: it brings in the Supabase client.
+// Loaded on demand: they bring in the Supabase client.
 const SyncScreen = lazy(() => import('./ui/screens/Sync'));
+const Welcome = lazy(() => import('./ui/screens/Welcome'));
 
 export function App() {
+  const status = useSyncStatus();
+  // Builds with sync need an account. Until the stored session has been read, show nothing
+  // rather than flash the sign-in page.
+  if (status.phase === 'starting') return null;
+  if (status.phase === 'signed-out') {
+    return (
+      <Suspense fallback={null}>
+        <Welcome />
+        <Toaster />
+      </Suspense>
+    );
+  }
+  return <Main />;
+}
+
+function Main() {
   const r = useRoute();
   let screen;
   switch (r.name) {
@@ -37,6 +56,9 @@ export function App() {
       break;
     case 'next':
       screen = <NextProgram finishedId={r.programId} />;
+      break;
+    case 'new':
+      screen = <NewProgram />;
       break;
     case 'sync':
       screen = (

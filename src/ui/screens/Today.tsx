@@ -1,8 +1,12 @@
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../../db/db';
 import { effectiveGoal, hitGoal } from '../../domain/goals';
 import { dayHasWork, isDayComplete, nextDay, plansFor } from '../../domain/progress';
 import type { Exercise, SetLog, SetPlan } from '../../domain/types';
 import { endProgram, finishDay, type FullProgram } from '../../db/repo';
 import { undoable } from '../../db/undo';
+import { useCanEdit } from '../../sync/status';
+import { GetStarted } from '../components/Spaces';
 import { Button, Empty, Header } from '../components/ui';
 import { cx, fmtGoal } from '../format';
 import { run, useActiveProgramId, useProgram } from '../hooks';
@@ -28,20 +32,14 @@ export function sortedExercisesFor(full: FullProgram, dayId: string, week: numbe
 export function Today({ week: weekParam, dayId: dayParam }: { week?: number; dayId?: string }) {
   const activeId = useActiveProgramId();
   const full = useProgram(activeId);
+  const canEdit = useCanEdit();
   if (activeId === undefined || full === undefined) return null;
   if (!full) {
     return (
       <>
         <Header title="today" />
         <div className="p-4">
-          <Empty>
-            no active program.
-            <div className="mt-4">
-              <Button variant="primary" onClick={() => go({ name: 'programs' })}>
-                pick a program
-              </Button>
-            </div>
-          </Empty>
+          <NoActive />
         </div>
       </>
     );
@@ -53,9 +51,11 @@ export function Today({ week: weekParam, dayId: dayParam }: { week?: number; day
         <Header title="program finished" sub={full.program.name} />
         <div className="flex flex-col gap-3 p-4">
           <div className="rounded-2xl border border-hit p-4 font-semibold text-hit">{full.program.name} is done. nice work.</div>
-          <Button variant="primary" size="lg" onClick={() => go({ name: 'next', programId: full.program.id })}>
-            start next program
-          </Button>
+          {canEdit && (
+            <Button variant="primary" size="lg" onClick={() => go({ name: 'next', programId: full.program.id })}>
+              start next program
+            </Button>
+          )}
           <Button onClick={() => go({ name: 'edit', programId: full.program.id })}>see results</Button>
         </div>
       </>
@@ -106,7 +106,7 @@ export function Today({ week: weekParam, dayId: dayParam }: { week?: number; day
 
       <main className="flex flex-col gap-3 px-4 pb-4">
         {allDone && weekParam === undefined && <div className="rounded-2xl border border-hit p-4 font-semibold text-hit">week {week} done. nice.</div>}
-        {allDone && weekParam === undefined && week === full.program.weeks && (
+        {canEdit && allDone && weekParam === undefined && week === full.program.weeks && (
           <Button variant="primary" size="lg" onClick={() => run(endProgram(full.program.id))}>
             end program &amp; see results
           </Button>
@@ -117,16 +117,36 @@ export function Today({ week: weekParam, dayId: dayParam }: { week?: number; day
   );
 }
 
+/** No active program: start one, or pick one from the programs screen if there are any. */
+function NoActive() {
+  const any = useLiveQuery(async () => (await db.programs.filter((p) => p.deletedAt === undefined && !p.isTemplate).count()) > 0, []);
+  if (any === undefined) return null;
+  if (!any) return <GetStarted />;
+  return (
+    <Empty>
+      no active program.
+      <div className="mt-4">
+        <Button variant="primary" onClick={() => go({ name: 'programs' })}>
+          pick a program
+        </Button>
+      </div>
+    </Empty>
+  );
+}
+
 function DayView({ full, dayId, week, logs }: { full: FullProgram; dayId: string; week: number; logs: Map<string, SetLog> }) {
+  const canEdit = useCanEdit();
   const exercises = sortedExercisesFor(full, dayId, week);
   const day = full.days.find((d) => d.id === dayId);
   if (exercises.length === 0) {
     return (
       <Empty>
         {day?.notes || 'nothing planned for this day.'}
-        <div className="mt-4">
-          <Button onClick={() => go({ name: 'editDay', programId: full.program.id, dayId })}>edit day</Button>
-        </div>
+        {canEdit && (
+          <div className="mt-4">
+            <Button onClick={() => go({ name: 'editDay', programId: full.program.id, dayId })}>edit day</Button>
+          </div>
+        )}
       </Empty>
     );
   }

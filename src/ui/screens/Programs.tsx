@@ -2,11 +2,13 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useRef, useState } from 'react';
 import type { Program } from '../../domain/types';
 import { db, newId } from '../../db/db';
-import { copyProgram, createProgram, deleteProgram, setActiveProgram } from '../../db/repo';
+import { copyProgram, deleteProgram, setActiveProgram } from '../../db/repo';
 import { downloadJson, exportProgram, importProgram, parseExport, type ProgramExport } from '../../db/io';
 import { undoable } from '../../db/undo';
 import { SyncBadge } from '../components/SyncBadge';
-import { BottomSheet, Button, Empty, Field, Header, NumberInput, inputCls } from '../components/ui';
+import { GetStarted, SpaceCard } from '../components/Spaces';
+import { useCanEdit } from '../../sync/status';
+import { BottomSheet, Button, Field, Header, NumberInput, inputCls } from '../components/ui';
 import { cx } from '../format';
 import { run, useActiveProgramId } from '../hooks';
 import { go } from '../router';
@@ -21,14 +23,16 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
 
 export function Programs() {
   const activeId = useActiveProgramId();
+  const canEdit = useCanEdit();
   const programs = useLiveQuery(async () => (await db.programs.toArray()).filter((p) => p.deletedAt === undefined).sort((a, b) => b.updatedAt - a.updatedAt), []);
   const [sheet, setSheet] = useState<Sheet>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   if (!programs) return null;
   const close = () => setSheet(null);
-  const list = programs.filter((p) => !p.isTemplate && p.endedAt === undefined);
-  const finished = programs.filter((p) => !p.isTemplate && p.endedAt !== undefined);
-  const templates = programs.filter((p) => p.isTemplate);
+  const all = programs.filter((p) => !p.isTemplate);
+  const current = all.filter((p) => p.id === activeId);
+  // Everything not active: finished blocks and ones set aside.
+  const history = all.filter((p) => p.id !== activeId);
 
   const onImport = async (file: File) => {
     let data: ProgramExport;
@@ -66,40 +70,26 @@ export function Programs() {
     <>
       <Header title="programs" right={<SyncBadge />} />
       <main className="flex flex-col gap-5 p-4">
-        <section>
-          <div className="mb-2 text-sm font-semibold uppercase tracking-wide text-dim">programs</div>
-          {list.length === 0 ? <Empty>no programs yet. start one from a template.</Empty> : <ul className="flex flex-col gap-2">{list.map(row)}</ul>}
-        </section>
-        {finished.length > 0 && (
+        <SpaceCard />
+        {all.length === 0 && <GetStarted />}
+        {current.length > 0 && (
           <section>
-            <div className="mb-2 text-sm font-semibold uppercase tracking-wide text-dim">finished</div>
-            <ul className="flex flex-col gap-2">{finished.map(row)}</ul>
+            <div className="mb-2 text-sm font-semibold uppercase tracking-wide text-dim">current</div>
+            <ul className="flex flex-col gap-2">{current.map(row)}</ul>
           </section>
         )}
-        <section>
-          <div className="mb-2 text-sm font-semibold uppercase tracking-wide text-dim">templates</div>
-          {templates.length === 0 ? <Empty>no templates.</Empty> : <ul className="flex flex-col gap-2">{templates.map(row)}</ul>}
-        </section>
-        <div className="grid grid-cols-2 gap-2">
-          <Button
-            onClick={() =>
-              setSheet({
-                kind: 'name',
-                title: 'new blank program',
-                initial: '',
-                weeks: true,
-                submit: async (name, weeks) => {
-                  const id = await createProgram({ name, weeks, isTemplate: false });
-                  if (!activeId) await setActiveProgram(id);
-                  go({ name: 'edit', programId: id });
-                },
-              })
-            }
-          >
-            + new program
-          </Button>
-          <Button onClick={() => fileRef.current?.click()}>import file</Button>
-        </div>
+        {history.length > 0 && (
+          <section>
+            <div className="mb-2 text-sm font-semibold uppercase tracking-wide text-dim">history</div>
+            <ul className="flex flex-col gap-2">{history.map(row)}</ul>
+          </section>
+        )}
+        {canEdit && all.length > 0 && (
+          <div className="grid grid-cols-2 gap-2">
+            <Button onClick={() => go({ name: 'new' })}>+ new program</Button>
+            <Button onClick={() => fileRef.current?.click()}>import file</Button>
+          </div>
+        )}
         <input
           ref={fileRef}
           type="file"
@@ -115,7 +105,7 @@ export function Programs() {
       </main>
 
       <BottomSheet open={s !== undefined} onClose={close} title={s?.name ?? ''}>
-        {s?.endedAt !== undefined && s && (
+        {canEdit && s?.endedAt !== undefined && s && (
           <Button variant="primary" size="lg" onClick={() => go({ name: 'next', programId: s.id })}>
             start next program
           </Button>
@@ -147,19 +137,21 @@ export function Programs() {
         )}
         {s && (
           <>
-            <Button onClick={() => go({ name: 'edit', programId: s.id })}>{s.endedAt !== undefined ? 'results' : 'edit'}</Button>
-            <Button onClick={() => setSheet({ kind: 'name', title: 'duplicate', initial: `${s.name} copy`, submit: async (name) => void (await copyProgram(s.id, { name, isTemplate: s.isTemplate })) })}>
+            <Button onClick={() => go({ name: 'edit', programId: s.id })}>{s.endedAt !== undefined ? 'results' : canEdit ? 'edit' : 'view'}</Button>
+            {canEdit && <Button onClick={() => setSheet({ kind: 'name', title: 'duplicate', initial: `${s.name} copy`, submit: async (name) => void (await copyProgram(s.id, { name, isTemplate: s.isTemplate })) })}>
               duplicate
-            </Button>
-            {!s.isTemplate && (
+            </Button>}
+            {canEdit && !s.isTemplate && (
               <Button onClick={() => setSheet({ kind: 'name', title: 'save as template', initial: s.name, submit: async (name) => void (await copyProgram(s.id, { name, isTemplate: true })) })}>
                 save as template
               </Button>
             )}
             <Button onClick={() => run(exportProgram(s.id).then((d) => downloadJson(`${slug(s.name)}.liftlog.json`, d)))}>export json</Button>
-            <Button variant="danger" onClick={() => run(undoable(`“${s.name}” deleted`, () => deleteProgram(s.id)).then(close))}>
-              delete
-            </Button>
+            {canEdit && (
+              <Button variant="danger" onClick={() => run(undoable(`“${s.name}” deleted`, () => deleteProgram(s.id)).then(close))}>
+                delete
+              </Button>
+            )}
           </>
         )}
       </BottomSheet>

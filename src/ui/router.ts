@@ -8,6 +8,7 @@ export type Route =
   | { name: 'editExercise'; programId: string; exerciseId: string }
   | { name: 'programs' }
   | { name: 'next'; programId: string }
+  | { name: 'new' }
   | { name: 'sync' };
 
 export function parseRoute(hash: string): Route {
@@ -28,6 +29,8 @@ export function parseRoute(hash: string): Route {
     case 'next':
       if (a) return { name: 'next', programId: a };
       break;
+    case 'new':
+      return { name: 'new' };
     case 'sync':
       return { name: 'sync' };
   }
@@ -50,6 +53,8 @@ export function href(r: Route): string {
       return '#/programs';
     case 'next':
       return `#/next/${r.programId}`;
+    case 'new':
+      return '#/new';
     case 'sync':
       return '#/sync';
   }

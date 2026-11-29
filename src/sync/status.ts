@@ -2,12 +2,27 @@ import { useSyncExternalStore } from 'react';
 import { syncConfigured } from './config';
 
 /** Sync status for the UI. Kept apart from the Supabase code so showing it doesn't load that. */
-export type SyncPhase = 'unconfigured' | 'signed-out' | 'no-space' | 'syncing' | 'idle' | 'offline' | 'error';
+export type SyncPhase = 'unconfigured' | 'starting' | 'signed-out' | 'no-space' | 'syncing' | 'idle' | 'offline' | 'error';
+
+export type SpaceRole = 'trainer' | 'client';
 
 export interface SpaceInfo {
   id: string;
   name: string;
-  inviteCode: string;
+  /** Only the trainer sees it. */
+  inviteCode?: string;
+  role: SpaceRole;
+  /** The account's own space: nobody else can join it. */
+  personal: boolean;
+  trainerEmail?: string;
+  members: number;
+}
+
+/** What a space is called from this account's side. */
+export function spaceLabel(s: SpaceInfo): string {
+  if (s.personal) return 'my programs';
+  if (s.role === 'client') return `training with ${s.trainerEmail ?? 'your trainer'}`;
+  return `${s.name} (client)`;
 }
 
 export interface SyncStatus {
@@ -15,13 +30,15 @@ export interface SyncStatus {
   message: string;
   email?: string;
   space?: SpaceInfo;
+  /** Every space this account belongs to (as of the last time we were online). */
+  spaces?: SpaceInfo[];
   /** Records changed on this device and not yet pushed. */
   pending: number;
   lastSyncedAt?: number;
 }
 
 let status: SyncStatus = syncConfigured()
-  ? { phase: 'syncing', message: 'checking…', pending: 0 }
+  ? { phase: 'starting', message: 'checking…', pending: 0 }
   : { phase: 'unconfigured', message: 'sync is not set up in this build', pending: 0 };
 const listeners = new Set<() => void>();
 
@@ -40,4 +57,9 @@ export function useSyncStatus(): SyncStatus {
     },
     () => status,
   );
+}
+
+/** Clients can log sets but not change programs. Local-only builds can do everything. */
+export function useCanEdit(): boolean {
+  return useSyncStatus().space?.role !== 'client';
 }

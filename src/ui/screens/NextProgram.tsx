@@ -7,6 +7,7 @@ import { Button, Empty, Field, Header, NumberInput, inputCls } from '../componen
 import { cx, fmtNum } from '../format';
 import { run, useProgram } from '../hooks';
 import { go } from '../router';
+import { useCanEdit } from '../../sync/status';
 
 /** Start a new program after `finishedId`, with start weights recommended from what was logged in it. */
 export function NextProgram({ finishedId }: { finishedId: string }) {
@@ -16,6 +17,17 @@ export function NextProgram({ finishedId }: { finishedId: string }) {
     [finishedId],
   );
   const [sourceId, setSourceId] = useState<ID>(finishedId);
+  const canEdit = useCanEdit();
+  if (!canEdit) {
+    return (
+      <>
+        <Header title="next program" back={{ name: 'programs' }} />
+        <div className="p-4">
+          <Empty>your trainer sets up your next program.</Empty>
+        </div>
+      </>
+    );
+  }
   if (finished === undefined || !sources) return null;
   if (!finished) {
     return (

@@ -4,6 +4,7 @@ import { formatSeconds } from '../../domain/repRange';
 import type { Exercise, GoalValues, SetLog, SetPlan } from '../../domain/types';
 import { clearLog, lastWeightFor, logSet, type Actuals, type FullProgram } from '../../db/repo';
 import { undoable } from '../../db/undo';
+import { useCanEdit } from '../../sync/status';
 import { Button, Empty, Header, Stepper } from '../components/ui';
 import { cx, fmtGoal } from '../format';
 import { run, useActiveProgramId, useProgram } from '../hooks';
@@ -91,7 +92,7 @@ function ExerciseLogger({ full, ex, week }: { full: FullProgram; ex: Exercise; w
           </div>
         )}
         <Button variant="ghost" size="sm" onClick={() => go({ name: 'editExercise', programId: full.program.id, exerciseId: ex.id })}>
-          edit exercise / goals
+          <ExerciseLinkLabel />
         </Button>
       </main>
     </>
@@ -263,4 +264,8 @@ function SetTimer({ goal, onStop }: { goal?: number; onStop: (seconds: number) =
       {clock(elapsed)} <span className="text-base font-semibold">tap to stop</span>
     </button>
   );
+}
+
+function ExerciseLinkLabel() {
+  return <>{useCanEdit() ? 'edit exercise / goals' : 'exercise details'}</>;
 }

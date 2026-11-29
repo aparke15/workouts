@@ -12,12 +12,12 @@ export class FakeRemote implements Remote {
   /** Caps a pull page, to exercise paging. */
   pageSize = Infinity;
   /** Called at the start of each push, e.g. to simulate an edit while the request is in flight. */
-  onPush?: () => Promise<void>;
+  onPush?: (rows: PushRow[]) => Promise<void> | void;
 
   private key = (space: ID, r: { kind: string; id: ID }) => `${space}/${r.kind}/${r.id}`;
 
   async push(space: ID, rows: PushRow[]): Promise<RemoteRow[]> {
-    await this.onPush?.();
+    await this.onPush?.(rows);
     const lost: RemoteRow[] = [];
     for (const r of rows) {
       const k = this.key(space, r);

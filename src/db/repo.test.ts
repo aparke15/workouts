@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from './db';
-import { seedIfNeeded } from './seed';
+import { BUILTIN_TEMPLATES, createFromTemplate } from './templates';
 import {
   archiveExercise,
   copyProgram,
@@ -16,6 +16,7 @@ import {
   removeLastWeek,
   removeSet,
   restoreExercise,
+  setActiveProgram,
   setGoalOverride,
   swapExercise,
   type FullProgram,
@@ -46,13 +47,13 @@ async function logWholeWeek(exId: string, week: number, reps: number) {
 beforeEach(async () => {
   await db.delete();
   await db.open();
-  await seedIfNeeded();
+  await setActiveProgram(await createFromTemplate(BUILTIN_TEMPLATES[0]!, 'current program'));
 });
 
-describe('seed', () => {
-  it('creates a template and an active program from it', async () => {
+describe('built-in template', () => {
+  it('builds a program from it, and nothing else exists until someone picks one', async () => {
     const programs = await db.programs.toArray();
-    expect(programs.map((p) => p.isTemplate).sort()).toEqual([false, true]);
+    expect(programs.map((p) => [p.name, p.isTemplate])).toEqual([['current program', false]]);
     const p = await active();
     expect(p.program.weeks).toBe(6);
     expect([...p.days].sort((a, b) => a.order - b.order).map((d) => d.name)).toEqual(['strength a', 'cardio a', 'strength b', 'cardio b', 'strength c']);
@@ -60,9 +61,6 @@ describe('seed', () => {
     expect(plansOf(p, squat.id, 1).map((x) => [x.goalWeight, x.goalReps])).toEqual([[65, 12], [65, 12], [65, 12]]);
     expect(plansOf(p, byName(p, 'plank').id, 1).map((x) => x.goalTime)).toEqual([45, 45, 45, 45]);
     expect(nextDay(p, 1)?.name).toBe('strength a');
-    // seeding twice is a no-op
-    await seedIfNeeded();
-    expect(await db.programs.count()).toBe(2);
   });
 });
 
