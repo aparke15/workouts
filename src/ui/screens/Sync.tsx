@@ -1,51 +1,68 @@
 import * as sync from '../../sync/runner';
-import { spaceLabel, useSyncStatus } from '../../sync/status';
+import { useSyncStatus, type AccountType } from '../../sync/status';
 import { Button, Header } from '../components/ui';
-import { InviteCode } from '../components/Spaces';
+import { SpaceCard } from '../components/Spaces';
 import { SyncDot } from '../components/SyncBadge';
 import { showToast } from '../toast';
 
-/** Sync status and the account. Loaded on demand along with the Supabase client. */
-export default function SyncScreen() {
+/** The account tab: who's signed in, which space is showing, sync, sign out. Loaded on demand along with the Supabase client. */
+export default function AccountScreen() {
   const s = useSyncStatus();
   return (
     <>
-      <Header title="sync" back={{ name: 'programs' }} />
+      <Header title="account" />
       <main className="flex flex-col gap-5 p-4">
-        <Status />
+        {s.email && <Profile email={s.email} type={s.accountType} />}
         {s.phase === 'unconfigured' && (
           <p className="text-dim">
             this build has no Supabase project, so everything stays on this device. to turn sync on, set <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> and
             rebuild (see the README).
           </p>
         )}
-        {s.space && (
-          <section className="rounded-2xl border border-line bg-panel p-4">
-            <div className="text-sm text-dim">showing</div>
-            <div className="text-lg font-bold">{spaceLabel(s.space)}</div>
-            <div className="mt-1 text-sm text-dim">
-              {s.space.personal
+        {s.email && (
+          <section className="flex flex-col gap-2">
+            <div className="text-sm font-semibold uppercase tracking-wide text-dim">showing</div>
+            <SpaceCard />
+            <p className="text-sm text-dim">
+              {!s.space || s.space.personal
                 ? 'your own programs. only you can see them.'
                 : s.space.role === 'trainer'
                   ? `you build ${s.space.name}'s programs; their logged sets come back here.`
                   : 'your trainer builds the program; you log your sets.'}
-            </div>
-            {s.space.role === 'trainer' && !s.space.personal && s.space.members < 2 && s.space.inviteCode && <InviteCode name={s.space.name} code={s.space.inviteCode} />}
+            </p>
           </section>
         )}
+        <section className="flex flex-col gap-2">
+          <div className="text-sm font-semibold uppercase tracking-wide text-dim">sync</div>
+          <Status />
+        </section>
         {s.email && (
-          <section className="flex flex-col gap-2">
-            <div className="text-sm text-dim">
-              signed in as {s.email}
-              {s.accountType && ` · ${s.accountType === 'trainer' ? 'trainer' : 'individual'} account`}
-            </div>
-            <Button variant="ghost" onClick={() => void signOut()}>
-              sign out
-            </Button>
-          </section>
+          <Button variant="danger" onClick={() => void signOut()}>
+            sign out
+          </Button>
         )}
       </main>
     </>
+  );
+}
+
+function initials(email: string): string {
+  const parts = (email.split('@')[0] ?? '').split(/[._+-]+/).filter(Boolean);
+  const letters = parts.length > 1 ? (parts[0]?.[0] ?? '') + (parts[1]?.[0] ?? '') : (parts[0] ?? '?').slice(0, 2);
+  return letters.toUpperCase();
+}
+
+function Profile({ email, type }: { email: string; type: AccountType | null | undefined }) {
+  return (
+    <section className="flex items-center gap-4" aria-label="signed in as">
+      <span aria-hidden className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-ink text-xl font-bold text-black">
+        {initials(email)}
+      </span>
+      <span className="min-w-0">
+        <span className="block truncate text-lg font-bold">{email}</span>
+        <span className="text-dim">{type === 'trainer' ? 'trainer account' : type === 'individual' ? 'individual account' : 'signed in'}</span>
+      </span>
+    </section>
   );
 }
 

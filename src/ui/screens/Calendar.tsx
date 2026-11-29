@@ -103,7 +103,7 @@ export function CalendarScreen() {
 
   return (
     <>
-      <Header title="calendar" sub={`${count} workout${count === 1 ? '' : 's'} this month`} back={{ name: 'today' }} />
+      <Header title="calendar" sub={`${count} workout${count === 1 ? '' : 's'} this month`} />
       <main className="flex flex-col gap-4 p-4">
         <div className="flex items-center gap-2">
           <Button size="sm" variant="ghost" label="previous month" onClick={() => shift(-1)}>

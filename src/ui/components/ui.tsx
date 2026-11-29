@@ -216,9 +216,9 @@ export function Toaster() {
 export function TabBar() {
   const r = useRoute();
   const tabs: { label: string; route: Route; active: boolean }[] = [
-    { label: 'today', route: { name: 'today' }, active: r.name === 'today' || r.name === 'log' || r.name === 'calendar' },
-    { label: 'program', route: { name: 'edit' }, active: r.name === 'edit' || r.name === 'editDay' || r.name === 'editExercise' },
-    { label: 'programs', route: { name: 'programs' }, active: r.name === 'programs' || r.name === 'next' || r.name === 'new' || r.name === 'report' || r.name === 'sync' },
+    { label: 'workout', route: { name: 'today' }, active: !['calendar', 'account'].includes(r.name) },
+    { label: 'calendar', route: { name: 'calendar' }, active: r.name === 'calendar' },
+    { label: 'account', route: { name: 'account' }, active: r.name === 'account' },
   ];
   return (
     <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-black">
@@ -338,4 +338,21 @@ export function ReorderList<T extends { id: string }>({
 
 export function Empty({ children }: { children: ReactNode }) {
   return <div className="rounded-2xl border border-dashed border-line p-6 text-center text-dim">{children}</div>;
+}
+
+/** A section that folds open. `title` names the toggle; `meta` sits beside it. */
+export function Accordion({ title, meta, defaultOpen = false, children }: { title: string; meta?: ReactNode; defaultOpen?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <section className="flex flex-col gap-2">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-11 items-center gap-2 text-left">
+        <span className="flex-1 text-lg font-bold">{title}</span>
+        {meta && <span className="text-sm text-dim">{meta}</span>}
+        <span aria-hidden className={cx('text-xl text-dim transition-transform', open && 'rotate-180')}>
+          ⌄
+        </span>
+      </button>
+      {open && children}
+    </section>
+  );
 }

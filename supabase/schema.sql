@@ -1,9 +1,10 @@
--- lift log: cloud sync schema. Run once in the Supabase SQL editor (safe to re-run).
+-- workout guy: cloud sync schema. Run once in the Supabase SQL editor (safe to re-run).
 --
 -- Every account picks a type once: 'trainer' or 'individual'. A "space" is a set of programs
 -- shared by its members. Everyone gets a personal space that nobody can join. Trainer accounts
 -- can also make a space per client (one client per invite code); any account can join a
--- trainer's space as its client. Clients log sets and workouts but can't change programs. Every synced record
+-- trainer's space as its client. Clients log sets and workouts (adding sets or exercises as they go)
+-- but can't change the program itself. Every synced record
 -- (program, day, exercise, set plan, set log) is one row in `records`, holding the record as
 -- JSON. Conflicts are last-write-wins per record on the client's `updatedAt`.
 --
@@ -17,7 +18,7 @@
 
 create table if not exists public.spaces (
   id uuid primary key default gen_random_uuid(),
-  name text not null default 'lift log',
+  name text not null default 'workout guy',
   invite_code text not null unique default substr(replace(gen_random_uuid()::text, '-', ''), 1, 8),
   created_by uuid references auth.users (id) on delete set null,
   created_at timestamptz not null default now()
@@ -172,7 +173,7 @@ $$;
 -- other spaces (one per client) need a trainer account.
 drop function if exists public.create_space(text);
 drop function if exists public.create_space(text, boolean);
-create function public.create_space(p_name text default 'lift log', p_personal boolean default false)
+create function public.create_space(p_name text default 'workout guy', p_personal boolean default false)
 returns table (id uuid, name text, invite_code text, personal boolean, trainer_email text, role text, members int)
 language plpgsql
 security definer
@@ -193,7 +194,7 @@ begin
   end if;
   if v_id is null then
     insert into public.spaces (name, created_by, personal, trainer_email)
-    values (coalesce(nullif(trim(p_name), ''), 'lift log'), auth.uid(), p_personal, (select u.email from auth.users u where u.id = auth.uid()))
+    values (coalesce(nullif(trim(p_name), ''), 'workout guy'), auth.uid(), p_personal, (select u.email from auth.users u where u.id = auth.uid()))
     returning spaces.id into v_id;
     insert into public.space_members (space_id, user_id, role) values (v_id, auth.uid(), 'trainer');
   end if;
@@ -245,9 +246,10 @@ begin
   if not public.is_space_member(p_space) then
     raise exception 'not a member of this space' using errcode = '42501';
   end if;
-  -- Clients log sets and workouts; goals move with their logs (set plans). Programs are the trainer's.
+  -- Clients log sets and workouts; goals move with their logs (set plans), and they can add a set
+  -- or an exercise mid-workout. Programs and their days are the trainer's.
   if public.member_role(p_space) = 'client'
-     and exists (select 1 from jsonb_array_elements(p_rows) e where e->>'kind' not in ('setLogs', 'setPlans', 'workouts')) then
+     and exists (select 1 from jsonb_array_elements(p_rows) e where e->>'kind' not in ('setLogs', 'setPlans', 'workouts', 'exercises')) then
     raise exception 'only the trainer can change programs' using errcode = '42501';
   end if;
   -- One push per space at a time, so revisions commit in order.

@@ -1,22 +1,29 @@
 import { expect, test } from '@playwright/test';
 import { createFromTemplate, signIn, startWorkout, uniqueEmail } from './helpers';
 
-test('a workout on a phone: pick it, start it, log sets, finish, and it marks the calendar', async ({ page }) => {
+test('a workout on a phone: pick it, start it, log and add sets, add an exercise, end it, and it marks the calendar', async ({ page }) => {
   // A new account starts empty: no default program.
   await signIn(page, uniqueEmail('lifter'));
   await expect(page.getByText('no programs yet')).toBeVisible();
-  // Individuals can join a trainer but not add clients.
-  await page.getByRole('button', { name: 'programs' }).click();
+  await expect(page.getByRole('button', { name: 'current program' })).toHaveCount(0);
+  // The account tab says who's signed in. Individuals can join a trainer but not add clients.
+  await page.getByRole('button', { name: 'account', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'signed in as' })).toContainText('individual account');
+  await expect(page.getByRole('region', { name: 'signed in as' })).toContainText('@example.test');
   await page.getByRole('button', { name: 'switch' }).click();
   const sheet = page.getByRole('dialog', { name: 'switch' });
   await expect(sheet.getByRole('button', { name: 'join a trainer' })).toBeVisible();
   await expect(sheet.getByRole('button', { name: '+ add a client' })).toHaveCount(0);
   await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'workout', exact: true }).click();
 
   await createFromTemplate(page);
 
-  // Today suggests the first unfinished day; it starts when you say so.
-  await expect(page.getByText('week 1 of 6')).toBeVisible();
+  // The current program is open: its weeks, and this week's workouts. The first unfinished one is suggested.
+  await expect(page.getByText('on week 1 of 6')).toBeVisible();
+  await page.getByRole('button', { name: 'week 2' }).click();
+  await expect(page.getByRole('list', { name: 'week 2 workouts' })).toBeVisible();
+  await page.getByRole('button', { name: /^week 1/ }).click();
   await expect(page.getByRole('button', { name: /^strength a.*up next/ })).toBeVisible();
   await startWorkout(page, 'strength a');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('strength a');
@@ -53,26 +60,43 @@ test('a workout on a phone: pick it, start it, log sets, finish, and it marks th
   await expect(set2).toContainText('65 lb × 10');
   await expect(set2).toHaveClass(/border-miss/);
 
+  // The workout doesn't end on its own: add a fourth set.
+  await page.getByRole('button', { name: '+ add set' }).click();
+  await expect(page.getByRole('region', { name: 'set 4 logger' })).toBeVisible();
+  await page.getByRole('button', { name: '✓ set complete' }).click();
+  await expect(page.getByRole('button', { name: 'set 4' })).toContainText('65 lb × 12');
+
   // The workout survives a reload.
   await page.reload();
-  await page.getByRole('button', { name: 'today' }).click();
+  await page.getByRole('button', { name: 'workout', exact: true }).click();
   const squatCard = page.getByRole('button', { name: /dumbbell back squat/ });
-  await expect(squatCard.locator('span.bg-hit')).toHaveCount(2);
+  await expect(squatCard.locator('span.bg-hit')).toHaveCount(3);
   await expect(squatCard.locator('span.bg-miss')).toHaveCount(1);
 
-  // Finish early: the rest is skipped, and today's date gets a mark.
-  await page.getByRole('button', { name: 'finish workout (skip remaining sets)' }).click();
+  // An exercise that isn't in the plan, just this once.
+  await page.getByRole('button', { name: '+ add exercise' }).click();
+  await page.getByRole('dialog', { name: 'add exercise' }).getByLabel('name').fill('curl');
+  await page.getByRole('button', { name: 'add to workout' }).click();
+  await expect(page.getByRole('heading', { name: 'curl' })).toBeVisible();
+  await page.getByRole('button', { name: 'increase weight' }).click();
+  await page.getByRole('button', { name: 'increase reps' }).click();
+  await page.getByRole('button', { name: '✓ set complete' }).click();
+  await expect(page.getByRole('button', { name: 'set 1' })).toContainText('5 lb × 1');
+  await page.getByRole('button', { name: 'back', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^curl/ })).toBeVisible();
+
+  // End early: the rest is skipped, and today's date gets a mark.
+  await page.getByRole('button', { name: 'end workout' }).click();
   await expect(page.getByRole('status')).toContainText('workout done');
   await expect(page.getByRole('button', { name: /^strength a.*done/ })).toBeVisible();
-  await expect(page.getByLabel('1 workout')).toBeVisible();
+  await expect(page.getByLabel('1 workout', { exact: true })).toBeVisible();
 
   // The report counts every set so far.
-  await page.getByRole('button', { name: 'program', exact: true }).click();
   await page.getByRole('button', { name: 'report' }).click();
-  await expect(page.getByText(/3 of \d+ sets done/)).toBeVisible();
+  await expect(page.getByText(/5 of \d+ sets done/)).toBeVisible();
   await expect(page.getByText('in progress, week 1 of 6')).toBeVisible();
 
-  // The calendar shows it too.
-  await page.goto('/#/calendar');
+  // The calendar tab shows it too.
+  await page.getByRole('button', { name: 'calendar', exact: true }).click();
   await expect(page.getByText('1 workout this month')).toBeVisible();
 });

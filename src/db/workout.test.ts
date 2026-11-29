@@ -1,9 +1,9 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from './db';
-import { loadProgram, logSet, type FullProgram } from './repo';
+import { addExercise, changeSetCount, loadProgram, logSet, type FullProgram } from './repo';
 import { BUILTIN_TEMPLATES, createFromTemplate } from './templates';
-import { activeMs, completeIfDone, currentSession, discardWorkout, finishWorkout, pauseWorkout, resumeWorkout, startWorkout } from './workout';
+import { activeMs, currentSession, discardWorkout, finishWorkout, pauseWorkout, resumeWorkout, startWorkout } from './workout';
 import { effectiveGoal } from '../domain/goals';
 import { plansFor } from '../domain/progress';
 
@@ -23,25 +23,25 @@ async function logAll(dayId: string) {
 }
 
 describe('workout session', () => {
-  it('times the workout without its pauses and saves it when the last set is logged', async () => {
+  it('times the workout without its pauses and keeps it open after the last set until it is ended', async () => {
     const day = dayNamed('cardio a');
     await startWorkout(pid, day.id, 1, 1_000);
     await pauseWorkout(61_000);
     expect(activeMs((await currentSession())!, 500_000)).toBe(60_000);
     await resumeWorkout(121_000);
     await logAll(day.id);
-    const w = await completeIfDone(181_000);
+    expect(await currentSession()).toBeDefined();
+    const w = await finishWorkout(181_000);
     expect(w).toMatchObject({ programId: pid, dayId: day.id, week: 1, startedAt: 1_000, endedAt: 181_000, activeMs: 120_000 });
     expect(await currentSession()).toBeUndefined();
     expect(await db.workouts.count()).toBe(1);
   });
 
-  it("doesn't end while sets are still open; finishing skips them", async () => {
+  it('ending early skips the open sets', async () => {
     const day = dayNamed('strength a');
     await startWorkout(pid, day.id, 1);
     const first = plansFor(full, day.id, 1)[0]!;
     await logSet(first.id, { weight: 65, reps: 12 });
-    expect(await completeIfDone()).toBeUndefined();
     expect(await finishWorkout()).toBeDefined();
     const after = (await loadProgram(pid))!;
     const logs = after.logs.filter((l) => l.week === 1);
@@ -61,5 +61,21 @@ describe('workout session', () => {
     expect(after.logs.map((l) => l.setPlanId)).toEqual([a!.id]);
     expect(await currentSession()).toBeUndefined();
     expect(await db.workouts.count()).toBe(0);
+  });
+
+  it('adds a set or a one-off exercise mid-workout; discarding drops the one-off', async () => {
+    const day = dayNamed('strength a');
+    await startWorkout(pid, day.id, 2);
+    const squat = full.exercises.find((e) => e.dayId === day.id)!;
+    const before = plansFor(full, day.id, 2).filter((p) => p.exerciseId === squat.id).length;
+    await changeSetCount(squat.id, 2, 1, 'week');
+    const exId = await addExercise(day.id, { name: 'curl', metric: 'weight_reps', repRange: '10', defaultSets: 2, progression: { type: 'none', increment: 0, unit: 'lb' }, restSeconds: 60 }, { from: 2, until: 2 });
+    let after = (await loadProgram(pid))!;
+    expect(plansFor(after, day.id, 2).filter((p) => p.exerciseId === squat.id)).toHaveLength(before + 1);
+    expect(plansFor(after, day.id, 3).filter((p) => p.exerciseId === squat.id)).toHaveLength(before);
+    expect(after.plans.filter((p) => p.exerciseId === exId).map((p) => p.week)).toEqual([2, 2]);
+    await discardWorkout();
+    after = (await loadProgram(pid))!;
+    expect(after.exercises.some((e) => e.id === exId)).toBe(false);
   });
 });

@@ -6,12 +6,11 @@ export type Route =
   | { name: 'edit'; programId?: string }
   | { name: 'editDay'; programId: string; dayId: string }
   | { name: 'editExercise'; programId: string; exerciseId: string }
-  | { name: 'programs' }
   | { name: 'next'; programId: string }
   | { name: 'new' }
   | { name: 'report'; programId: string }
   | { name: 'calendar' }
-  | { name: 'sync' };
+  | { name: 'account' };
 
 export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
@@ -26,8 +25,6 @@ export function parseRoute(hash: string): Route {
       if (a && b === 'day' && c) return { name: 'editDay', programId: a, dayId: c };
       if (a && b === 'ex' && c) return { name: 'editExercise', programId: a, exerciseId: c };
       return { name: 'edit', programId: a };
-    case 'programs':
-      return { name: 'programs' };
     case 'next':
       if (a) return { name: 'next', programId: a };
       break;
@@ -38,8 +35,9 @@ export function parseRoute(hash: string): Route {
       break;
     case 'calendar':
       return { name: 'calendar' };
+    case 'account':
     case 'sync':
-      return { name: 'sync' };
+      return { name: 'account' };
   }
   return { name: 'today' };
 }
@@ -47,7 +45,7 @@ export function parseRoute(hash: string): Route {
 export function href(r: Route): string {
   switch (r.name) {
     case 'today':
-      return r.week && r.dayId ? `#/today/${r.week}/${r.dayId}` : '#/today';
+      return r.week ? (r.dayId ? `#/today/${r.week}/${r.dayId}` : `#/today/${r.week}`) : '#/today';
     case 'log':
       return `#/log/${r.exerciseId}/${r.week}`;
     case 'edit':
@@ -56,8 +54,6 @@ export function href(r: Route): string {
       return `#/edit/${r.programId}/day/${r.dayId}`;
     case 'editExercise':
       return `#/edit/${r.programId}/ex/${r.exerciseId}`;
-    case 'programs':
-      return '#/programs';
     case 'next':
       return `#/next/${r.programId}`;
     case 'new':
@@ -66,8 +62,8 @@ export function href(r: Route): string {
       return `#/report/${r.programId}`;
     case 'calendar':
       return '#/calendar';
-    case 'sync':
-      return '#/sync';
+    case 'account':
+      return '#/account';
   }
 }
 

@@ -23,7 +23,7 @@ export default function Welcome() {
   };
   return (
     <main className="pt-safe mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 p-6">
-      <h1 className="text-4xl font-bold">lift log</h1>
+      <h1 className="text-4xl font-bold">workout guy</h1>
       <p className="text-dim">sign in or create an account. we email you a code; there's no password.</p>
       <Field label="email">
         <input className={inputCls} type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} disabled={sent} />

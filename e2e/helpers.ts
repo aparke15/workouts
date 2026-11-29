@@ -3,14 +3,14 @@ import { expect, type Page } from '@playwright/test';
 /** Signs in from the sign-in page with the stand-in server's fixed code, then picks the account type. */
 export async function signIn(page: Page, email: string, type: 'individual' | 'trainer' = 'individual') {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'lift log' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'workout guy' })).toBeVisible();
   await page.getByLabel('email').fill(email);
   await page.getByRole('button', { name: 'email me a code' }).click();
   await page.getByLabel('code from the email').fill('123456');
   await page.getByRole('button', { name: 'sign in' }).click();
-  await expect(page.getByRole('heading', { name: 'how will you use lift log?' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'how will you use workout guy?' })).toBeVisible();
   await page.getByRole('button', { name: type === 'trainer' ? /i'm a trainer/ : /for myself/ }).click();
-  await expect(page.getByRole('heading', { name: 'how will you use lift log?' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'how will you use workout guy?' })).toHaveCount(0);
 }
 
 /** From today's picker: open a workout and start it. */

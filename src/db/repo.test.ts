@@ -197,6 +197,6 @@ describe('json export/import', () => {
   });
 
   it('rejects files that are not exports', () => {
-    expect(() => parseExport({ hello: 'world' })).toThrow(/not a lift log export/);
+    expect(() => parseExport({ hello: 'world' })).toThrow(/not a workout guy export/);
   });
 });

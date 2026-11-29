@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import { spaceLabel, useCanEdit, useSyncStatus, type SpaceInfo } from '../../sync/status';
-import { syncConfigured } from '../../sync/config';
+import { spaceLabel, useSyncStatus, type SpaceInfo } from '../../sync/status';
 import { showToast } from '../toast';
 import { go } from '../router';
-import { BottomSheet, Button, Empty, Field, inputCls } from './ui';
+import { BottomSheet, Button, Field, inputCls } from './ui';
 
 // The sync runner (and Supabase) load on demand; these only exist in builds with sync.
 const runner = () => import('../../sync/runner');
@@ -40,7 +39,7 @@ export function SpacesSheet({ open, initial = 'list', onClose }: { open: boolean
     setBusy(false);
     if (worked) {
       close();
-      go({ name: 'programs' });
+      go({ name: 'today' });
     }
   };
   const title = mode === 'join' ? 'join a trainer' : mode === 'add' ? 'add a client' : 'switch';
@@ -114,7 +113,6 @@ export function SpaceCard() {
     <section className="rounded-2xl border border-line bg-panel p-4">
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
-          <div className="text-sm text-dim">showing</div>
           <div className="truncate text-lg font-bold">{sp ? spaceLabel(sp) : 'my programs'}</div>
         </div>
         <Button size="sm" onClick={() => setOpen(true)}>
@@ -145,28 +143,5 @@ export function InviteCode({ name, code }: { name: string; code: string }) {
         {code}
       </button>
     </div>
-  );
-}
-
-/** Nothing here yet: make a program, or (with sync) join a trainer. */
-export function GetStarted() {
-  const canEdit = useCanEdit();
-  const [joining, setJoining] = useState(false);
-  if (!canEdit) return <Empty>your trainer hasn't added a program yet. it shows up here when they do.</Empty>;
-  return (
-    <section className="flex flex-col gap-3 rounded-2xl border border-dashed border-line p-6 text-center">
-      <div className="text-lg font-bold">no programs yet</div>
-      <Button variant="primary" size="lg" onClick={() => go({ name: 'new' })}>
-        create a program
-      </Button>
-      {syncConfigured() && (
-        <>
-          <Button size="lg" onClick={() => setJoining(true)}>
-            join a trainer
-          </Button>
-          <SpacesSheet open={joining} initial="join" onClose={() => setJoining(false)} />
-        </>
-      )}
-    </section>
   );
 }

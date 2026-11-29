@@ -119,9 +119,9 @@ async function pull(d: LiftDB, remote: Remote, space: ID, out: SyncResult): Prom
   }
 }
 
-/** One full round: push local edits, then pull everything new. */
 /** What a client may write to a trainer's space (the server refuses anything else). */
-export const CLIENT_WRITABLE: readonly RecordKind[] = ['setLogs', 'setPlans', 'workouts'];
+// Exercises: a client can add a set (per-week set counts live on the exercise) or an exercise mid-workout.
+export const CLIENT_WRITABLE: readonly RecordKind[] = ['setLogs', 'setPlans', 'workouts', 'exercises'];
 
 /**
  * Local edits this device isn't allowed to push would block sync forever. Drop them and pull

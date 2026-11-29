@@ -11,11 +11,10 @@ import { NewProgram } from './ui/screens/NewProgram';
 import { ProgramReport } from './ui/screens/ProgramResults';
 import { CalendarScreen } from './ui/screens/Calendar';
 import { useSyncStatus } from './sync/status';
-import { Programs } from './ui/screens/Programs';
 import { Today } from './ui/screens/Today';
 
 // Loaded on demand: they bring in the Supabase client.
-const SyncScreen = lazy(() => import('./ui/screens/Sync'));
+const AccountScreen = lazy(() => import('./ui/screens/Sync'));
 const Welcome = lazy(() => import('./ui/screens/Welcome'));
 const ChooseAccount = lazy(() => import('./ui/screens/ChooseAccount'));
 
@@ -62,9 +61,6 @@ function Main() {
     case 'editExercise':
       screen = <ExerciseDetail programId={r.programId} exerciseId={r.exerciseId} />;
       break;
-    case 'programs':
-      screen = <Programs />;
-      break;
     case 'next':
       screen = <NextProgram finishedId={r.programId} />;
       break;
@@ -77,10 +73,10 @@ function Main() {
     case 'calendar':
       screen = <CalendarScreen />;
       break;
-    case 'sync':
+    case 'account':
       screen = (
         <Suspense fallback={null}>
-          <SyncScreen />
+          <AccountScreen />
         </Suspense>
       );
       break;

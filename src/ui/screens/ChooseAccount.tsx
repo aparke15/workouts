@@ -23,7 +23,7 @@ export default function ChooseAccount() {
   };
   return (
     <main className="pt-safe mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 p-6">
-      <h1 className="text-3xl font-bold">how will you use lift log?</h1>
+      <h1 className="text-3xl font-bold">how will you use workout guy?</h1>
       <p className="text-dim">you pick this once.</p>
       {OPTIONS.map((o) => (
         <button

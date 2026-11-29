@@ -12,8 +12,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg', 'apple-touch-icon.png'],
       manifest: {
-        name: 'lift log',
-        short_name: 'lift log',
+        name: 'workout guy',
+        short_name: 'workout guy',
         description: 'log sets fast, offline.',
         display: 'standalone',
         orientation: 'portrait',

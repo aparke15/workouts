@@ -1,7 +1,6 @@
-import { isDayComplete } from '../domain/progress';
 import type { ID, Workout } from '../domain/types';
 import { db, getSetting, newId, now } from './db';
-import { finishDay, loadProgram, regenerate, tx } from './repo';
+import { finishDay, regenerate, tx } from './repo';
 
 /*
  * The workout in progress on this phone: which day, when it started, and time spent paused.
@@ -76,7 +75,10 @@ async function complete(s: WorkoutSession, t: number): Promise<Workout> {
   return w;
 }
 
-/** "finish workout": sets not logged yet are skipped, and the workout is saved. */
+/**
+ * "end workout": sets not logged yet are skipped, and the workout is saved. Logging the last set
+ * doesn't end it: there may be another set or exercise to add.
+ */
 export async function finishWorkout(t = now()): Promise<Workout | undefined> {
   return tx(async () => {
     const s = await currentSession();
@@ -86,23 +88,20 @@ export async function finishWorkout(t = now()): Promise<Workout | undefined> {
   });
 }
 
-/** After a set is logged: if that was the day's last open set, the workout is over. */
-export async function completeIfDone(t = now()): Promise<Workout | undefined> {
-  return tx(async () => {
-    const s = await currentSession();
-    if (!s) return undefined;
-    const full = await loadProgram(s.programId);
-    if (!full || !isDayComplete(full, s.dayId, s.week)) return undefined;
-    return complete(s, t);
-  });
-}
-
-/** Drops the workout: sets logged since it started are cleared, and no workout is saved. */
+/**
+ * Drops the workout: sets logged since it started are cleared, exercises added just for it go,
+ * and no workout is saved.
+ */
 export async function discardWorkout(t = now()): Promise<void> {
   await tx(async () => {
     const s = await currentSession();
     if (!s) return;
-    const exIds = new Set((await db.exercises.where('dayId').equals(s.dayId).toArray()).map((e) => e.id));
+    const exercises = await db.exercises.where('dayId').equals(s.dayId).toArray();
+    const exIds = new Set(exercises.map((e) => e.id));
+    for (const e of exercises) {
+      const oneOff = e.activeFromWeek === s.week && e.activeUntilWeek === s.week && e.createdAt >= s.startedAt;
+      if (oneOff && e.deletedAt === undefined) await db.exercises.update(e.id, { deletedAt: t, updatedAt: t });
+    }
     const logs = await db.setLogs.where('programId').equals(s.programId).toArray();
     for (const l of logs) {
       if (l.deletedAt === undefined && l.week === s.week && exIds.has(l.exerciseId) && l.createdAt >= s.startedAt) {

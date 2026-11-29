@@ -1,20 +1,22 @@
-import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from '../../db/db';
+import { useState } from 'react';
 import { effectiveGoal, hitGoal } from '../../domain/goals';
 import { dayHasWork, isDayComplete, nextDay, plansFor } from '../../domain/progress';
 import type { Exercise, SetLog, SetPlan } from '../../domain/types';
-import { endProgram, type FullProgram } from '../../db/repo';
+import { addExercise, endProgram, type FullProgram } from '../../db/repo';
 import { undoable } from '../../db/undo';
 import { activeMs, discardWorkout, finishWorkout, startWorkout, type WorkoutSession } from '../../db/workout';
-import { useCanEdit } from '../../sync/status';
-import { GetStarted } from '../components/Spaces';
-import { Button, Empty, Header } from '../components/ui';
+import { spaceLabel, useCanEdit, useSyncStatus } from '../../sync/status';
+import { SpacesSheet } from '../components/Spaces';
+import { SyncBadge } from '../components/SyncBadge';
+import { Accordion, BottomSheet, Button, Empty, Header } from '../components/ui';
 import { WorkoutBar, fmtDuration, useWorkoutSession } from '../components/WorkoutBar';
 import { cx, fmtGoal } from '../format';
 import { run, useActiveProgramId, useProgram } from '../hooks';
 import { stopRest, unlockAudio } from '../restTimer';
 import { go } from '../router';
 import { WeekStrip } from './Calendar';
+import { ExerciseForm, blankExercise } from './ExerciseForm';
+import { AddProgram, PastPrograms, ProgramSheet, usePastPrograms } from './Programs';
 
 export function SetDots({ ex, plans, logs }: { ex: Exercise; plans: SetPlan[]; logs: Map<string, SetLog> }) {
   return (
@@ -40,129 +42,168 @@ export function sortedExercisesFor(full: FullProgram, dayId: string, week: numbe
 }
 
 /**
- * Today: pick a workout, look it over, start it. While one is running it takes over this tab
- * (timer, the day's exercises, finish or discard) until it ends.
+ * The workout tab. The current program folds open to its weeks and workouts; past programs
+ * fold open to theirs. Pick a workout, look it over, start it. While one is running it takes
+ * over this tab (timer, the day's exercises, add more, end or discard) until it's ended.
  */
 export function Today({ week: weekParam, dayId: dayParam }: { week?: number; dayId?: string }) {
   const activeId = useActiveProgramId();
   const full = useProgram(activeId);
   const session = useWorkoutSession();
-  const canEdit = useCanEdit();
-  if (activeId === undefined || full === undefined || session === undefined) return null;
-  if (!full) {
-    return (
-      <>
-        <Header title="today" />
-        <div className="flex flex-col gap-4 p-4">
-          <WeekStrip />
-          <NoActive />
-        </div>
-      </>
-    );
-  }
+  const past = usePastPrograms(activeId);
+  if (activeId === undefined || full === undefined || session === undefined || past === undefined) return null;
 
-  if (session && session.programId === full.program.id) return <WorkoutView full={full} session={session} />;
+  if (full && session && session.programId === full.program.id) return <WorkoutView full={full} session={session} />;
 
-  if (full.program.endedAt !== undefined) {
-    return (
-      <>
-        <Header title="program finished" sub={full.program.name} />
-        <div className="flex flex-col gap-3 p-4">
-          <div className="rounded-2xl border border-hit p-4 font-semibold text-hit">{full.program.name} is done. nice work.</div>
-          {canEdit && (
-            <Button variant="primary" size="lg" onClick={() => go({ name: 'next', programId: full.program.id })}>
-              start next program
-            </Button>
-          )}
-          <Button onClick={() => go({ name: 'report', programId: full.program.id })}>see the report</Button>
-        </div>
-      </>
-    );
-  }
+  const week = full ? (weekParam && weekParam >= 1 && weekParam <= full.program.weeks ? weekParam : full.currentWeek) : 1;
+  const day = full && dayParam ? full.days.find((d) => d.id === dayParam) : undefined;
+  if (full && day && full.program.endedAt === undefined) return <Preview full={full} dayId={day.id} week={week} />;
 
-  const week = weekParam && weekParam >= 1 && weekParam <= full.program.weeks ? weekParam : full.currentWeek;
-  const day = dayParam ? full.days.find((d) => d.id === dayParam) : undefined;
-  if (day) return <Preview full={full} dayId={day.id} week={week} />;
-  return <Picker full={full} week={week} pinned={weekParam !== undefined} />;
-}
-
-/** No active program: start one, or pick one from the programs screen if there are any. */
-function NoActive() {
-  const any = useLiveQuery(async () => (await db.programs.filter((p) => p.deletedAt === undefined && !p.isTemplate).count()) > 0, []);
-  if (any === undefined) return null;
-  if (!any) return <GetStarted />;
   return (
-    <Empty>
-      no active program.
-      <div className="mt-4">
-        <Button variant="primary" onClick={() => go({ name: 'programs' })}>
-          pick a program
-        </Button>
-      </div>
-    </Empty>
+    <>
+      <Header title="workout" sub={<SpaceChip />} right={<SyncBadge />} />
+      <main className="flex flex-col gap-5 p-4">
+        <WeekStrip />
+        {full ? <CurrentProgram full={full} week={week} pinned={weekParam !== undefined} /> : <NoCurrent hasPast={past.length > 0} />}
+        <PastPrograms programs={past} />
+        {(full || past.length > 0) && <AddProgram />}
+      </main>
+    </>
   );
 }
 
-/** Choose today's workout. The next unfinished day is suggested. */
-function Picker({ full, week, pinned }: { full: FullProgram; week: number; pinned: boolean }) {
+/** Which space this is (yours, a client's, your trainer's), with a way to switch. */
+function SpaceChip() {
+  const s = useSyncStatus();
+  const [open, setOpen] = useState(false);
+  if (!s.email || !s.space) return null;
+  return (
+    <>
+      <button type="button" className="text-sm text-dim" aria-label={`showing ${spaceLabel(s.space)}. switch`} onClick={() => setOpen(true)}>
+        {spaceLabel(s.space)} ⌄
+      </button>
+      <SpacesSheet open={open} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+
+/** No current program: start one, or pick one from past programs. */
+function NoCurrent({ hasPast }: { hasPast: boolean }) {
   const canEdit = useCanEdit();
+  if (hasPast) return <Empty>no current program. open one under past programs and make it current, or start a new one.</Empty>;
+  if (!canEdit) return <Empty>your trainer hasn't added a program yet. it shows up here when they do.</Empty>;
+  return (
+    <section className="flex flex-col gap-3 rounded-2xl border border-dashed border-line p-6 text-center">
+      <div className="text-lg font-bold">no programs yet</div>
+      <div className="text-dim">create one (from scratch or a template), import a file, or join a trainer.</div>
+      <Button variant="primary" size="lg" onClick={() => go({ name: 'new' })}>
+        create a program
+      </Button>
+      <AddProgram compact />
+    </section>
+  );
+}
+
+/** "current program": its weeks, and that week's workouts to choose from. The next unfinished one is suggested. */
+function CurrentProgram({ full, week, pinned }: { full: FullProgram; week: number; pinned: boolean }) {
+  const canEdit = useCanEdit();
+  const [options, setOptions] = useState(false);
+  const p = full.program;
   const days = [...full.days].sort((a, b) => a.order - b.order).filter((d) => dayHasWork(full, d.id, week) || d.notes);
   const suggested = nextDay(full, week);
   const allDone = suggested === null;
+  const ended = p.endedAt !== undefined;
   return (
-    <>
-      <Header
-        title="today"
-        sub={`${full.program.name} · week ${week} of ${full.program.weeks}`}
-        right={
-          <div className="flex gap-1">
-            <Button size="sm" variant="ghost" label="previous week" disabled={week <= 1} onClick={() => go({ name: 'today', week: week - 1 })}>
-              ‹ wk
-            </Button>
-            <Button size="sm" variant="ghost" label="next week" disabled={week >= full.program.weeks} onClick={() => go({ name: 'today', week: week + 1 })}>
-              wk ›
-            </Button>
+    <Accordion title="current program" defaultOpen>
+      <div className="flex flex-col gap-3 rounded-2xl border border-line bg-panel p-4">
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-xl font-bold">{p.name}</div>
+            <div className="text-sm text-dim">{ended ? `finished ${new Date(p.endedAt ?? 0).toLocaleDateString()}` : `on week ${full.currentWeek} of ${p.weeks}`}</div>
           </div>
-        }
-      />
-      <main className="flex flex-col gap-4 p-4">
-        <WeekStrip />
-        {allDone && !pinned && <div className="rounded-2xl border border-hit p-4 font-semibold text-hit">week {week} done. nice.</div>}
-        {canEdit && allDone && !pinned && week === full.program.weeks && (
-          <Button variant="primary" size="lg" onClick={() => run(endProgram(full.program.id).then(() => go({ name: 'report', programId: full.program.id })))}>
-            end program &amp; see the report
+          <Button size="sm" variant="ghost" label="program options" onClick={() => setOptions(true)}>
+            ⋯
           </Button>
+        </div>
+
+        {ended ? (
+          <>
+            <div className="font-semibold text-hit">{p.name} is done. nice work.</div>
+            {canEdit && (
+              <Button variant="primary" size="lg" onClick={() => go({ name: 'next', programId: p.id })}>
+                start next program
+              </Button>
+            )}
+          </>
+        ) : (
+          <>
+            <WeekPills full={full} week={week} />
+            {allDone && !pinned && <div className="font-semibold text-hit">week {week} done. nice.</div>}
+            {canEdit && allDone && !pinned && week === p.weeks && (
+              <Button variant="primary" size="lg" onClick={() => run(endProgram(p.id).then(() => go({ name: 'report', programId: p.id })))}>
+                end program &amp; see the report
+              </Button>
+            )}
+            <ul className="flex flex-col gap-2" aria-label={`week ${week} workouts`}>
+              {days.map((d) => {
+                const done = dayHasWork(full, d.id, week) && isDayComplete(full, d.id, week);
+                const count = sortedExercisesFor(full, d.id, week).length;
+                return (
+                  <li key={d.id}>
+                    <button
+                      type="button"
+                      onClick={() => go({ name: 'today', week, dayId: d.id })}
+                      className={cx('flex w-full items-center gap-3 rounded-xl border bg-black/30 p-3 text-left active:bg-raised', d.id === suggested?.id ? 'border-ink' : 'border-line', done && 'opacity-60')}
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-lg font-bold">{d.name}</span>
+                        <span className="text-sm text-dim">
+                          {d.type} · {count} exercise{count === 1 ? '' : 's'}
+                        </span>
+                      </span>
+                      {done ? <span className="font-semibold text-hit">✓ done</span> : d.id === suggested?.id && <span className="text-sm font-semibold">up next</span>}
+                      <span className="text-2xl text-dim">›</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
         )}
-        <section className="flex flex-col gap-2">
-          <div className="text-sm font-semibold uppercase tracking-wide text-dim">choose a workout</div>
-          {days.map((d) => {
-            const done = dayHasWork(full, d.id, week) && isDayComplete(full, d.id, week);
-            const count = sortedExercisesFor(full, d.id, week).length;
-            return (
-              <button
-                key={d.id}
-                type="button"
-                onClick={() => go({ name: 'today', week, dayId: d.id })}
-                className={cx(
-                  'flex items-center gap-3 rounded-2xl border bg-panel p-4 text-left active:bg-raised',
-                  d.id === suggested?.id ? 'border-ink' : 'border-line',
-                  done && 'opacity-60',
-                )}
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-xl font-bold">{d.name}</span>
-                  <span className="text-sm text-dim">
-                    {d.type} · {count} exercise{count === 1 ? '' : 's'}
-                  </span>
-                </span>
-                {done ? <span className="font-semibold text-hit">✓ done</span> : d.id === suggested?.id && <span className="text-sm font-semibold">up next</span>}
-                <span className="text-2xl text-dim">›</span>
-              </button>
-            );
-          })}
-        </section>
-      </main>
-    </>
+        <Button size="sm" onClick={() => go({ name: 'report', programId: p.id })}>
+          report
+        </Button>
+      </div>
+      <ProgramSheet program={options ? p : undefined} onClose={() => setOptions(false)} />
+    </Accordion>
+  );
+}
+
+/** Every week of the program; tap one to see its workouts. They wrap rather than scroll. */
+function WeekPills({ full, week }: { full: FullProgram; week: number }) {
+  const weeks = Array.from({ length: full.program.weeks }, (_, i) => i + 1);
+  return (
+    <div role="group" aria-label="weeks" className="flex flex-wrap gap-1.5">
+      {weeks.map((w) => {
+        const done = full.days.some((d) => dayHasWork(full, d.id, w)) && full.days.every((d) => isDayComplete(full, d.id, w));
+        return (
+          <button
+            key={w}
+            type="button"
+            aria-pressed={w === week}
+            aria-label={`week ${w}${w === full.currentWeek ? ' (this week)' : ''}${done ? ', done' : ''}`}
+            onClick={() => go(w === full.currentWeek ? { name: 'today' } : { name: 'today', week: w }, true)}
+            className={cx(
+              'flex h-10 min-w-10 items-center justify-center rounded-full border px-3 text-sm font-semibold',
+              w === week ? 'border-ink bg-ink text-black' : done ? 'border-hit text-hit' : 'border-line text-ink',
+              w === full.currentWeek && w !== week && 'border-ink',
+            )}
+          >
+            {w === full.currentWeek ? `wk ${w}` : w}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -197,13 +238,14 @@ function Preview({ full, dayId, week }: { full: FullProgram; dayId: string; week
   );
 }
 
-/** A workout in progress. */
+/** A workout in progress. It stays open until it's ended, so sets and exercises can be added after the plan is done. */
 function WorkoutView({ full, session }: { full: FullProgram; session: WorkoutSession }) {
+  const [adding, setAdding] = useState(false);
   const day = full.days.find((d) => d.id === session.dayId);
   const logs = new Map(full.logs.map((l) => [l.setPlanId, l]));
   const paused = session.pausedAt !== undefined;
   const complete = isDayComplete(full, session.dayId, session.week);
-  const finish = () =>
+  const end = () =>
     run(
       undoable(`workout done · ${fmtDuration(activeMs(session))}`, async () => {
         await finishWorkout();
@@ -215,6 +257,7 @@ function WorkoutView({ full, session }: { full: FullProgram; session: WorkoutSes
       <Header title={day?.name ?? 'workout'} sub={`${full.program.name} · week ${session.week}`} below={<WorkoutBar session={session} />} />
       <main className="flex flex-col gap-3 p-4">
         {paused && <div className="rounded-2xl border border-miss p-3 text-center font-semibold text-miss">paused. resume to keep logging.</div>}
+        {complete && !paused && <div className="rounded-2xl border border-hit p-3 text-center font-semibold text-hit">every set logged. add more, or end the workout.</div>}
         <ExerciseList
           full={full}
           dayId={session.dayId}
@@ -222,9 +265,13 @@ function WorkoutView({ full, session }: { full: FullProgram; session: WorkoutSes
           logs={logs}
           onOpen={paused ? undefined : (ex) => go({ name: 'log', exerciseId: ex.id, week: session.week })}
         />
-        <Button variant="primary" size="lg" onClick={finish}>
-          {complete ? 'finish workout' : 'finish workout (skip remaining sets)'}
+        <Button disabled={paused} onClick={() => setAdding(true)}>
+          + add exercise
         </Button>
+        <Button variant={complete ? 'hit' : 'primary'} size="lg" onClick={end}>
+          end workout
+        </Button>
+        {!complete && <div className="-mt-2 text-center text-sm text-dim">sets you haven't logged are marked skipped.</div>}
         <Button
           variant="ghost"
           onClick={() =>
@@ -239,7 +286,36 @@ function WorkoutView({ full, session }: { full: FullProgram; session: WorkoutSes
           discard workout
         </Button>
       </main>
+      {adding && <AddExerciseSheet dayId={session.dayId} week={session.week} onClose={() => setAdding(false)} />}
     </>
+  );
+}
+
+/** Adds an exercise to the workout in progress: just this once, or to this workout every week from now on. */
+function AddExerciseSheet({ dayId, week, onClose }: { dayId: string; week: number; onClose: () => void }) {
+  const [keep, setKeep] = useState(false);
+  return (
+    <BottomSheet open onClose={onClose} title="add exercise">
+      <label className="flex items-center gap-3 rounded-xl border border-line p-3">
+        <input type="checkbox" className="h-5 w-5" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
+        <span>
+          <span className="block font-semibold">keep it in this workout</span>
+          <span className="text-sm text-dim">{keep ? 'added to this workout from this week on.' : 'just this time.'}</span>
+        </span>
+      </label>
+      <ExerciseForm
+        initial={{ ...blankExercise(), defaultSets: 3 }}
+        submitLabel="add to workout"
+        onSubmit={(v) =>
+          run(
+            addExercise(dayId, v, keep ? { from: week } : { from: week, until: week }).then((id) => {
+              onClose();
+              go({ name: 'log', exerciseId: id, week });
+            }),
+          )
+        }
+      />
+    </BottomSheet>
   );
 }
 

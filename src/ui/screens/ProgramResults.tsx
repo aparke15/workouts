@@ -117,7 +117,7 @@ export function ProgramReport({ programId }: { programId: string }) {
   if (!full) {
     return (
       <>
-        <Header title="report" back={{ name: 'programs' }} />
+        <Header title="report" back={{ name: 'today' }} />
         <div className="p-4">
           <Empty>this program was removed.</Empty>
         </div>
@@ -133,7 +133,7 @@ export function ProgramReport({ programId }: { programId: string }) {
         : `${p.name} · not active`;
   return (
     <>
-      <Header title="report" sub={sub} back={{ name: 'programs' }} />
+      <Header title="report" sub={sub} back={{ name: 'today' }} />
       <main className="p-4">
         <ProgramResults full={full} />
       </main>

@@ -287,7 +287,11 @@ export interface ExerciseInput {
   restSeconds: number;
 }
 
-export async function addExercise(dayId: ID, input: ExerciseInput): Promise<ID> {
+/**
+ * Adds an exercise to a day. By default it runs from the current week to the end of the program;
+ * `weeks` narrows it (a one-off added during a workout is `{ from: w, until: w }`).
+ */
+export async function addExercise(dayId: ID, input: ExerciseInput, weeks: { from?: number; until?: number } = {}): Promise<ID> {
   return tx(async () => {
     const day = await db.days.get(dayId);
     if (!day) throw new Error('day not found');
@@ -303,7 +307,8 @@ export async function addExercise(dayId: ID, input: ExerciseInput): Promise<ID> 
       order: Math.max(-1, ...siblings.map((e) => e.order)) + 1,
       weekSetCounts: {},
       // Added mid-program: start at the current week so past weeks stay as they were.
-      activeFromWeek: full.program.isTemplate ? 1 : full.currentWeek,
+      activeFromWeek: weeks.from ?? (full.program.isTemplate ? 1 : full.currentWeek),
+      activeUntilWeek: weeks.until,
       createdAt: t,
       updatedAt: t,
     });

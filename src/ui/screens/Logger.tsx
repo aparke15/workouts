@@ -2,10 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { effectiveGoal, goalResult, hitGoal } from '../../domain/goals';
 import { formatSeconds } from '../../domain/repRange';
 import type { Exercise, GoalValues, SetLog, SetPlan } from '../../domain/types';
-import { clearLog, lastWeightFor, logSet, type Actuals, type FullProgram } from '../../db/repo';
+import { changeSetCount, clearLog, lastWeightFor, logSet, type Actuals, type FullProgram } from '../../db/repo';
 import { undoable } from '../../db/undo';
-import { completeIfDone } from '../../db/workout';
-import { WorkoutBar, fmtDuration, useWorkoutSession } from '../components/WorkoutBar';
+import { WorkoutBar, useWorkoutSession } from '../components/WorkoutBar';
 import { useCanEdit } from '../../sync/status';
 import { Button, Empty, Header, Stepper } from '../components/ui';
 import { cx, fmtGoal } from '../format';
@@ -88,16 +87,19 @@ function ExerciseLogger({ full, ex, week }: { full: FullProgram; ex: Exercise; w
           ),
         )}
         {plans.length === 0 && <Empty>no sets this week.</Empty>}
+        <Button disabled={paused} onClick={() => run(changeSetCount(ex.id, week, 1, 'week'))}>
+          + add set
+        </Button>
+        {!firstOpen && plans.length > 0 && <div className="text-center font-semibold text-hit">all sets logged</div>}
         {!firstOpen && plans.length > 0 && (
-          <div className="mt-2 flex flex-col gap-3">
-            <div className="text-center font-semibold text-hit">all sets logged</div>
+          <div className="flex flex-col gap-3">
             {nextEx ? (
               <Button variant="primary" size="lg" onClick={() => go({ name: 'log', exerciseId: nextEx.id, week }, true)}>
                 next: {nextEx.name} ›
               </Button>
             ) : (
               <Button variant="primary" size="lg" onClick={() => go({ name: 'today' })}>
-                back to today
+                {session ? 'back to the workout' : 'back'}
               </Button>
             )}
           </div>
@@ -182,12 +184,6 @@ function ActiveSet({
         else if (!log) stopRest();
         if (done && !log) celebrate(ex, goal, actual);
         onDone();
-        return completeIfDone().then((w) => {
-          if (!w) return;
-          stopRest();
-          showToast(`workout done · ${fmtDuration(w.activeMs)}`);
-          go({ name: 'today' }, true);
-        });
       }),
     );
   };

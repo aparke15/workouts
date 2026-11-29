@@ -1,4 +1,4 @@
-# lift log: spec
+# workout guy: spec
 
 ## goal
 a mobile-first workout tracker for one main user (my gf) on an iphone.

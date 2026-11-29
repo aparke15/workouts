@@ -23,7 +23,7 @@ export function ProgramEditor({ programId }: { programId?: string }) {
           <Empty>
             no program selected.
             <div className="mt-4">
-              <Button variant="primary" onClick={() => go({ name: 'programs' })}>
+              <Button variant="primary" onClick={() => go({ name: 'today' })}>
                 programs
               </Button>
             </div>
@@ -38,7 +38,7 @@ export function ProgramEditor({ programId }: { programId?: string }) {
   if (p.endedAt !== undefined) {
     return (
       <>
-        <Header title={p.name} sub={`ended ${new Date(p.endedAt).toLocaleDateString()}`} back={programId ? { name: 'programs' } : undefined} />
+        <Header title={p.name} sub={`ended ${new Date(p.endedAt).toLocaleDateString()}`} back={programId ? { name: 'today' } : undefined} />
         <main className="flex flex-col gap-5 p-4">
           {canEdit && (
             <Button variant="primary" size="lg" onClick={() => go({ name: 'next', programId: p.id })}>
@@ -58,7 +58,7 @@ export function ProgramEditor({ programId }: { programId?: string }) {
 
   return (
     <>
-      <Header title={p.name} sub={p.isTemplate ? 'template' : p.id === activeId ? 'active program' : 'program'} back={programId ? { name: 'programs' } : undefined} />
+      <Header title={p.name} sub={p.isTemplate ? 'template' : p.id === activeId ? 'active program' : 'program'} back={programId ? { name: 'today' } : undefined} />
       <main className="flex flex-col gap-5 p-4">
         {canEdit && <Field label="name">
           <input key={p.id} className={inputCls} defaultValue={p.name} onBlur={(e) => e.target.value.trim() && e.target.value !== p.name && run(updateProgram(p.id, { name: e.target.value.trim() }))} />

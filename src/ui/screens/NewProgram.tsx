@@ -22,7 +22,7 @@ export function NewProgram() {
   if (!canEdit) {
     return (
       <>
-        <Header title="new program" back={{ name: 'programs' }} />
+        <Header title="new program" back={{ name: 'today' }} />
         <div className="p-4">
           <Empty>your trainer builds your programs.</Empty>
         </div>
@@ -61,7 +61,7 @@ export function NewProgram() {
   );
   return (
     <>
-      <Header title="new program" back={{ name: 'programs' }} />
+      <Header title="new program" back={{ name: 'today' }} />
       <main className="flex flex-col gap-4 p-4">
         <Segmented<'scratch' | 'template'>
           label="start from"

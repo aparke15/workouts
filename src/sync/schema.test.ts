@@ -99,15 +99,16 @@ describe('supabase schema', () => {
     ]);
   });
 
-  it('lets clients log sets but not change programs', async () => {
+  it('lets clients log sets and add exercises but not change programs', async () => {
     await expect(as(HER, () => push(space, [{ kind: 'programs', id: 'px', data: { v: 1 }, updated_at: 1 }]))).rejects.toThrow(/only the trainer/);
-    await expect(as(HER, () => push(space, [{ kind: 'setLogs', id: 'l', data: { v: 1 }, updated_at: 1 }, { kind: 'exercises', id: 'e', data: {}, updated_at: 1 }]))).rejects.toThrow(/only the trainer/);
+    await expect(as(HER, () => push(space, [{ kind: 'setLogs', id: 'l', data: { v: 1 }, updated_at: 1 }, { kind: 'days', id: 'd', data: {}, updated_at: 1 }]))).rejects.toThrow(/only the trainer/);
     expect(
       await as(HER, () =>
         push(space, [
           { kind: 'setLogs', id: 'l', data: { v: 1 }, updated_at: 1 },
           { kind: 'setPlans', id: 'sp', data: { v: 1 }, updated_at: 1 },
           { kind: 'workouts', id: 'w', data: { v: 1 }, updated_at: 1 },
+          { kind: 'exercises', id: 'e', data: { v: 1 }, updated_at: 1 },
         ]),
       ),
     ).toEqual({});

@@ -21,7 +21,7 @@ export function NextProgram({ finishedId }: { finishedId: string }) {
   if (!canEdit) {
     return (
       <>
-        <Header title="next program" back={{ name: 'programs' }} />
+        <Header title="next program" back={{ name: 'today' }} />
         <div className="p-4">
           <Empty>your trainer sets up your next program.</Empty>
         </div>
@@ -32,7 +32,7 @@ export function NextProgram({ finishedId }: { finishedId: string }) {
   if (!finished) {
     return (
       <>
-        <Header title="next program" back={{ name: 'programs' }} />
+        <Header title="next program" back={{ name: 'today' }} />
         <div className="p-4">
           <Empty>that program is gone.</Empty>
         </div>
@@ -42,7 +42,7 @@ export function NextProgram({ finishedId }: { finishedId: string }) {
   const ordered = [...sources].sort((a, b) => (a.id === finishedId ? -1 : b.id === finishedId ? 1 : a.name.localeCompare(b.name)));
   return (
     <>
-      <Header title="next program" sub={`after ${finished.program.name}`} back={{ name: 'programs' }} />
+      <Header title="next program" sub={`after ${finished.program.name}`} back={{ name: 'today' }} />
       <main className="flex flex-col gap-5 p-4">
         <Field label="start from">
           <div className="flex flex-col gap-2" role="radiogroup" aria-label="start from">

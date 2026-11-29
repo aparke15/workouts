@@ -1,5 +1,6 @@
 import { liveQuery } from 'dexie';
 import { ACTIVE_PROGRAM, db, getSetting, setSetting } from '../db/db';
+import { dropLegacySample } from '../db/legacy';
 import { regenerate } from '../db/repo';
 import { syncConfigured } from './config';
 import { CLIENT_WRITABLE, clearLocalRecords, markAllDirty, pendingCount, syncOnce } from './engine';
@@ -50,6 +51,7 @@ const hasLocalRecords = async () => (await db.programs.count()) > 0;
  * if it has one (it's being trained), else its own.
  */
 async function pickSpace(spaces: SpaceInfo[]): Promise<SpaceInfo | undefined> {
+  await dropLegacySample(db);
   if (await hasLocalRecords()) {
     const personal = spaces.find((s) => s.personal) ?? (await sb.createSpace('my programs', true));
     await markAllDirty(db);

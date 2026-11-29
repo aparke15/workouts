@@ -72,7 +72,7 @@ function arr(o: Obj, key: string): Obj[] {
 
 export function parseExport(raw: unknown): ProgramExport {
   check(isObj(raw), 'not an object');
-  check(raw['format'] === EXPORT_FORMAT, 'not a lift log export');
+  check(raw['format'] === EXPORT_FORMAT, 'not a workout guy export');
   check(raw['version'] === EXPORT_VERSION, `unsupported version ${String(raw['version'])}`);
   const p = raw['program'];
   check(isObj(p), 'program');
