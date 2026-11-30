@@ -1,7 +1,8 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from './db';
-import { BUILTIN_TEMPLATES, createFromTemplate } from './templates';
+import { TEST_TEMPLATE } from './testFixtures';
+import { createFromTemplate } from './templates';
 import {
   archiveExercise,
   copyProgram,
@@ -47,7 +48,7 @@ async function logWholeWeek(exId: string, week: number, reps: number) {
 beforeEach(async () => {
   await db.delete();
   await db.open();
-  await setActiveProgram(await createFromTemplate(BUILTIN_TEMPLATES[0]!, 'current program'));
+  await setActiveProgram(await createFromTemplate(TEST_TEMPLATE, 'current program'));
 });
 
 describe('built-in template', () => {

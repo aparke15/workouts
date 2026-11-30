@@ -2,7 +2,8 @@ import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from './db';
 import { addExercise, changeSetCount, loadProgram, logSet, type FullProgram } from './repo';
-import { BUILTIN_TEMPLATES, createFromTemplate } from './templates';
+import { TEST_TEMPLATE } from './testFixtures';
+import { createFromTemplate } from './templates';
 import { activeMs, currentSession, discardWorkout, finishWorkout, pauseWorkout, resumeWorkout, startWorkout } from './workout';
 import { effectiveGoal } from '../domain/goals';
 import { plansFor } from '../domain/progress';
@@ -14,7 +15,7 @@ const dayNamed = (name: string) => full.days.find((d) => d.name === name)!;
 beforeEach(async () => {
   await db.delete();
   await db.open();
-  pid = await createFromTemplate(BUILTIN_TEMPLATES[0]!, 'p');
+  pid = await createFromTemplate(TEST_TEMPLATE, 'p');
   full = (await loadProgram(pid))!;
 });
 

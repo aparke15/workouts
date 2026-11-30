@@ -10,17 +10,22 @@ import type { DayType, ID, Progression } from '../domain/types';
 const dp: Progression = { type: 'double_progression', increment: 5, unit: 'lb' };
 const none: Progression = { type: 'none', increment: 0, unit: 'lb' };
 
-const lift = (name: string, repRange: string, startWeight?: number): ExerciseInput => ({
+// Start weights are left blank: they're personal. Double progression picks up from the first logged sets.
+const lift = (name: string, repRange: string): ExerciseInput => ({
   name,
   metric: 'weight_reps',
   repRange,
   defaultSets: 3,
-  startWeight,
   progression: dp,
   restSeconds: 90,
 });
 
-const CARDIO: ExerciseInput = { name: 'cardio (edit me)', metric: 'time', repRange: '20m-30m', defaultSets: 1, progression: none, restSeconds: 0 };
+const timed = (name: string, range: string, sets: number, restSeconds: number): ExerciseInput => ({ name, metric: 'time', repRange: range, defaultSets: sets, progression: none, restSeconds });
+
+const reps = (name: string, range: string): ExerciseInput => ({ name, metric: 'reps_only', repRange: range, defaultSets: 3, progression: none, restSeconds: 60 });
+
+/** 45 seconds on, 15 off, four rounds. */
+const circuit = (name: string) => timed(name, '45s', 4, 15);
 
 export interface BuiltinTemplate {
   id: string;
@@ -34,25 +39,68 @@ export const BUILTIN_TEMPLATES: BuiltinTemplate[] = [
   {
     id: 'strength-cardio-5',
     name: 'strength + cardio, 5 days',
-    description: '3 strength days and 2 cardio days for 6 weeks. strength a is filled in; b and c are yours to build.',
+    description: '3 full-body strength days, an open cardio day and a 4-round circuit, for 6 weeks. every day is filled in; add your own start weights.',
     weeks: 6,
     days: [
       {
         name: 'strength a',
         type: 'strength',
         exercises: [
-          lift('dumbbell back squat', '8-12', 65),
-          lift('overhead press', '8-12', 145),
+          lift('dumbbell back squat', '8-12'),
+          lift('overhead press', '8-12'),
           lift('romanian deadlift', '8-12'),
           lift('lat pulldown', '10-15'),
-          { name: 'plank', metric: 'time', repRange: '30s-45s', defaultSets: 4, progression: none, restSeconds: 60 },
-          { name: 'glute hyperextension', metric: 'reps_only', repRange: '12-20', defaultSets: 3, progression: none, restSeconds: 60 },
+          timed('plank', '30s-45s', 4, 60),
+          reps('glute hyperextension', '12-20'),
         ],
       },
-      { name: 'cardio a', type: 'cardio', exercises: [CARDIO] },
-      { name: 'strength b', type: 'strength', notes: 'placeholder: add exercises in the program editor' },
-      { name: 'cardio b', type: 'cardio', exercises: [CARDIO] },
-      { name: 'strength c', type: 'strength', notes: 'placeholder: add exercises in the program editor' },
+      {
+        name: 'cardio a',
+        type: 'cardio',
+        notes: 'any steady cardio: a walk, hike, run, ride or class.',
+        exercises: [timed('cardio of your choice', '20m-45m', 1, 0)],
+      },
+      {
+        name: 'strength b',
+        type: 'strength',
+        exercises: [
+          lift('bench press', '8-12'),
+          lift('hip thrust', '8-12'),
+          lift('pull-up negatives', '8-12'),
+          lift('abduction machine', '10-15'),
+          lift('seated cable row', '8-12'),
+          timed('hollow body hold', '20s-30s', 4, 60),
+        ],
+      },
+      {
+        name: 'cardio b',
+        type: 'cardio',
+        notes: 'circuit: 45 seconds on, 15 off, through all ten moves. 4 rounds.',
+        exercises: [
+          circuit('jumping jacks'),
+          circuit('crunches'),
+          circuit('bodyweight squats'),
+          circuit('high-plank shoulder taps'),
+          circuit('mountain climbers'),
+          circuit('russian twists'),
+          circuit('jump squats'),
+          circuit('dumbbell thrusters'),
+          circuit('jump rope'),
+          circuit('high knees'),
+        ],
+      },
+      {
+        name: 'strength c',
+        type: 'strength',
+        exercises: [
+          lift('deadlift', '8-12'),
+          lift('dumbbell row', '10-15'),
+          lift('goblet squat', '8-12'),
+          lift('face pull', '10-15'),
+          lift('hammer curl', '8-12'),
+          lift('adduction machine', '8-12'),
+        ],
+      },
     ],
   },
 ];

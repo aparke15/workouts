@@ -171,9 +171,13 @@ A set with no actual value (an empty cell, or a circuit that was never filled in
 The file is parsed in the browser. The parser is only loaded when you import one, and the file never leaves the device. The sheet has no dates, so logs get approximate dates from their week numbers. Keep real spreadsheets in `local-assets/`, which is gitignored.
 
 ### Templates
-Nothing is created on first launch. **new program → from a template** offers the built-in template (`src/db/templates.ts`, kept in code so phones never seed duplicates into a shared space) and any program saved with **save as template**. Assumptions in the built-in one, where the plan didn't say:
-- Weighted lifts use double progression, +5 lb, 90s rest.
-- Romanian deadlift and lat pulldown have no start weight. Set one in the program editor, or just log what you lift: the logger prefills your last weight.
-- Glute hyperextension is reps-only, and plank is timed (4 × 30–45s).
-- The cardio days each have one placeholder timed exercise. Strength b and c are empty placeholders.
-- Overhead press starts at 145 as written in the plan. The training sheet shows 45 for OHP and 145 for hip thrust, so the plan probably mixed them up. For a real start, use **start next program** after importing the sheet.
+Nothing is created on first launch. **new program → from a template** offers the built-in templates (`src/db/templates.ts`, kept in code so phones never seed duplicates into a shared space) and any program saved with **save as template**.
+
+**strength + cardio, 5 days** (6 weeks) follows the structure of the original training sheet: three full-body strength days, an open cardio day, and a circuit day.
+- Weighted lifts use double progression, +5 lb, 3 sets, 90s rest.
+- No start weights: they're personal. Type the weight on the first set; later sets and weeks build from what you log. Or set them in the program editor.
+- Planks and hollow-body holds are timed (4 sets, 60s rest). Glute hyperextension is reps-only.
+- Cardio a is one timed block, 20–45 minutes.
+- Cardio b is ten moves at 4 × 45s with 15s rest; the day's note explains the circuit and shows at the top of the workout.
+
+Tests use their own fixed program (`src/db/testFixtures.ts`), so templates can change without breaking them. `src/db/templates.test.ts` checks every built-in template: every day has exercises, there are no start weights, and everything it creates passes the same checks as synced data.

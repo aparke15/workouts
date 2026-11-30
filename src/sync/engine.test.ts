@@ -2,7 +2,8 @@ import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LiftDB, db as appDb } from '../db/db';
 import { loadProgram, logSet, regenerate, updateExercise } from '../db/repo';
-import { BUILTIN_TEMPLATES, createFromTemplate } from '../db/templates';
+import { TEST_TEMPLATE } from '../db/testFixtures';
+import { createFromTemplate } from '../db/templates';
 import type { Day, Program } from '../domain/types';
 import { CLIENT_WRITABLE, clearLocalRecords, pendingCount, syncOnce } from './engine';
 import { FakeRemote } from './fakeRemote';
@@ -157,7 +158,7 @@ describe('sync engine', () => {
     // Device A is the app's own database, using the real repo functions.
     await appDb.delete();
     await appDb.open();
-    const pid = await createFromTemplate(BUILTIN_TEMPLATES[0]!, 'current program');
+    const pid = await createFromTemplate(TEST_TEMPLATE, 'current program');
     await syncOnce(appDb, remote, SPACE);
 
     const b = fresh();

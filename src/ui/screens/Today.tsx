@@ -217,6 +217,7 @@ function Preview({ full, dayId, week }: { full: FullProgram; dayId: string; week
       <Header title={day?.name ?? 'workout'} sub={`${full.program.name} · week ${week} of ${full.program.weeks}`} back={{ name: 'today', week }} />
       <main className="flex flex-col gap-3 p-4">
         {done && <div className="rounded-2xl border border-hit p-3 font-semibold text-hit">already done this week.</div>}
+        <DayNotes full={full} dayId={dayId} week={week} />
         {dayHasWork(full, dayId, week) && (
           <Button
             variant="primary"
@@ -257,6 +258,7 @@ function WorkoutView({ full, session }: { full: FullProgram; session: WorkoutSes
       <Header title={day?.name ?? 'workout'} sub={`${full.program.name} · week ${session.week}`} below={<WorkoutBar session={session} />} />
       <main className="flex flex-col gap-3 p-4">
         {paused && <div className="rounded-2xl border border-miss p-3 text-center font-semibold text-miss">paused. resume to keep logging.</div>}
+        <DayNotes full={full} dayId={session.dayId} week={session.week} />
         {complete && !paused && <div className="rounded-2xl border border-hit p-3 text-center font-semibold text-hit">every set logged. add more, or end the workout.</div>}
         <ExerciseList
           full={full}
@@ -317,6 +319,13 @@ function AddExerciseSheet({ dayId, week, onClose }: { dayId: string; week: numbe
       />
     </BottomSheet>
   );
+}
+
+/** A day's notes (e.g. how a circuit runs). Days without exercises show them in the list instead. */
+function DayNotes({ full, dayId, week }: { full: FullProgram; dayId: string; week: number }) {
+  const notes = full.days.find((d) => d.id === dayId)?.notes?.trim();
+  if (!notes || sortedExercisesFor(full, dayId, week).length === 0) return null;
+  return <p className="whitespace-pre-wrap rounded-2xl border border-line p-3 text-dim">{notes}</p>;
 }
 
 function ExerciseList({ full, dayId, week, logs, onOpen }: { full: FullProgram; dayId: string; week: number; logs: Map<string, SetLog>; onOpen?: (ex: Exercise) => void }) {

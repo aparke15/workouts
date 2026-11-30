@@ -33,9 +33,11 @@ test('a workout on a phone: pick it, start it, log and add sets, add an exercise
   await expect(page.getByText('paused. resume to keep logging.')).toBeVisible();
   await page.getByRole('button', { name: '▶ resume' }).click();
 
-  // Open the exercise; one tap logs the set at goal, with a cheer.
+  // Open the exercise. Templates leave start weights blank, so the goal is reps until a weight is
+  // logged: type it on the first set. One tap logs the set, with a cheer for hitting the reps.
   await page.getByRole('button', { name: /dumbbell back squat/ }).click();
-  await expect(page.getByText('goal 65 lb × 12').first()).toBeVisible();
+  await expect(page.getByText('goal 12 reps').first()).toBeVisible();
+  await page.getByLabel('weight', { exact: true }).fill('65');
   await page.getByRole('button', { name: '✓ set complete' }).click();
   await expect(page.getByRole('status')).toContainText(/goal hit|on target|nailed it/);
 
@@ -43,7 +45,7 @@ test('a workout on a phone: pick it, start it, log and add sets, add an exercise
   await expect(page.getByRole('timer', { name: 'rest timer' })).toBeVisible();
   await page.getByRole('button', { name: 'skip rest' }).click();
 
-  // Set 2: two reps short. Same button; it just goes into the report.
+  // Set 2 starts from the weight just logged. Two reps short. Same button; it just goes into the report.
   await page.getByRole('button', { name: 'decrease reps' }).click();
   await page.getByRole('button', { name: 'decrease reps' }).click();
   await page.getByRole('button', { name: '✓ set complete' }).click();
