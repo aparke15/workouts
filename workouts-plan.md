@@ -63,21 +63,84 @@ usually on desktop.
 - dark mode by default. high contrast (gym lighting is bad).
 - logging a set should take ≤2 taps if she hits the goal.
 
-## seed data
-seed a template matching my current program: 6 weeks, days =
-strength a, cardio a, strength b, cardio b, strength c.
-strength a: dumbbell back squat 3x8-12 @65, overhead press 3x8-12 @145,
-romanian deadlift 3x8-12, lat pulldown 3x10-15, plank 4x30-45s (time),
-glute hyperextension 3x12-20. leave the other days as editable placeholders.
+## templates
+built-in templates live in code (`src/db/templates.ts`), not the database. no start weights
+or personal notes in them. "strength + cardio, 5 days" follows the original training sheet.
+more get added as program structures are collected.
 
 ## phases
-1. local-only PWA: model, logger, editor, templates, JSON export/import
-2. supabase sync + auth, conflict rule = last-write-wins per record
-3. history charts, rest timer polish, CSV export (for spreadsheet nostalgia)
+### shipped
+1. local-only PWA: model, logger, editor, templates, JSON export/import, xlsx import.
+2. supabase sync + email-code auth; last-write-wins per record.
+3. accounts: trainer/individual types, client spaces with invite codes, personal spaces.
+4. workouts: start/pause/end with a timer, add sets and exercises mid-workout, calendar,
+   per-program report, workout/calendar/account tabs, update toast.
+5. hardening: server-side limits and role rules, CSP, CAPTCHA, leave/remove/delete account,
+   Google sign-in (Google's button, redirect fallback), privacy policy.
+
+### next
+each phase ships with: schema changes that re-run cleanly, unit + e2e tests, a security
+review of what changed, and a privacy policy update when it stores something new.
+
+**6. progress** (no new data: built from what's already logged) — built, not yet released
+- a progress tab: workout · progress · calendar · account.
+- per-exercise history: top set and estimated 1RM over time, across programs (matched by
+  name), plus a table of every session.
+- personal records: heaviest weight, best estimated 1RM, most reps, longest hold, most volume.
+  a PR toast while logging, against earlier days only (a first workout isn't a string of PRs).
+- weekly overview: workouts, sets and time trained per week; current streak.
+- CSV export of every logged set.
+- charts are small hand-drawn SVG: no chart library, keeps the app light and CSP-clean.
+- a trainer sees the same for each client.
+- size: medium. lowest risk; the chart pieces get reused for body weight.
+
+**7. body weight and personal tracking** (new data, owned by the person)
+- today every record belongs to a space, and a phone shows one space. body weight belongs to
+  the person, so it needs its own home: a per-account table (only you can read your rows),
+  synced whichever space is showing.
+- sharing with a trainer is opt-in per trainer, off by default.
+- log weight (with a 7-day average trend), optional body fat %, optional measurements
+  (waist, hips, ...). quick "log weight" from the workout tab.
+- account settings: lb/kg default, and custom calendar marks (the earlier wish).
+- delete account and leave/remove cover the new data; validation limits as for records.
+- size: medium-large (sync gains a second, per-account channel).
+
+**8. progress photos** (the most sensitive data in the app)
+- private storage: supabase storage bucket, one folder per account, readable only by its
+  owner. a trainer sees photos only if the client shares them; links expire quickly.
+- on the phone, before upload: resize (~1600px) and re-encode, which strips EXIF metadata
+  including GPS location. thumbnails cached for offline.
+- take or pick a photo, tag a pose (front, side, back), compare two dates side by side.
+- delete a photo; deleting the account deletes the files too (storage files can't be removed
+  from SQL alone: needs a small edge function, or the app deletes them first).
+- budget: the free plan has 1 GB of storage, about 4,000 photos at ~250 KB across all
+  users, so cap photos per account (e.g. 200).
+- size: large.
+
+**9. exercise library** (long term)
+- a catalog in code, like templates: name, aliases, primary and secondary muscles,
+  equipment, default metric, a short how-to. start with the exercises the templates use;
+  consider a public-domain dataset later (check its license first). no videos.
+- searchable picker when adding or swapping an exercise; free text still allowed.
+- existing exercises link by name and aliases.
+- unlocks: weekly sets per muscle group (the "muscles / sets / exercises" rings), swap
+  suggestions with the same muscles or equipment, better history matching across names.
+- size: medium for the code; filling in the catalog is most of the work.
+
+### later, maybe
+- trainer overview: every client at a glance (last workout, adherence). needs reading
+  several spaces at once.
+- reminders via web push (iPhone needs the home-screen app, iOS 16.4+).
+- sign in with Apple, if there's ever a developer account.
+
+### open decisions
+1. phase 7: can trainers see a client's body weight? (proposed: opt-in per trainer, off by default)
+2. phase 8: can trainers ever see photos? (proposed: only photos the client explicitly shares)
+3. ~~phase 6: a fourth "progress" tab, or fold the calendar into progress?~~ a fourth tab.
+4. units: one lb/kg setting per account, or per exercise as now?
 
 ## non-goals
-- social features, exercise library with videos, calorie tracking,
-  native apps, wearables.
+- social features, exercise videos, calorie tracking, native apps, wearables.
 
 ## quality
 - unit tests for progression + goal generation (vitest)

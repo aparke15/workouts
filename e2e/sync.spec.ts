@@ -67,6 +67,9 @@ test('a trainer builds a client a program; the client logs a set and the trainer
   await trainer.getByRole('button', { name: /^strength a/ }).click();
   const squat = trainer.locator('li', { hasText: 'dumbbell back squat' });
   await expect(squat.locator('span.bg-hit')).toHaveCount(1);
+  // ...and in her progress.
+  await trainer.getByRole('button', { name: 'progress', exact: true }).click();
+  await expect(trainer.getByRole('button', { name: /dumbbell back squat.*1 session/ })).toBeVisible();
 
   // The trainer removes her: her phone loses the program on its next sync.
   await trainer.getByRole('button', { name: 'account', exact: true }).click();

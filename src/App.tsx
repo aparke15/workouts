@@ -10,6 +10,7 @@ import { NextProgram } from './ui/screens/NextProgram';
 import { NewProgram } from './ui/screens/NewProgram';
 import { ProgramReport } from './ui/screens/ProgramResults';
 import { CalendarScreen } from './ui/screens/Calendar';
+import { ExerciseProgress, ProgressScreen } from './ui/screens/Progress';
 import { useSyncStatus } from './sync/status';
 import { Today } from './ui/screens/Today';
 
@@ -69,6 +70,12 @@ function Main() {
       break;
     case 'report':
       screen = <ProgramReport programId={r.programId} />;
+      break;
+    case 'progress':
+      screen = <ProgressScreen />;
+      break;
+    case 'exercise':
+      screen = <ExerciseProgress exerciseKey={r.key} />;
       break;
     case 'calendar':
       screen = <CalendarScreen />;

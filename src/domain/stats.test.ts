@@ -1,0 +1,185 @@
+import { describe, expect, it } from 'vitest';
+import type { Day, Exercise, Program, SetLog, Workout } from './types';
+import { buildHistories, csvCell, e1rm, exerciseKey, newRecords, recordsOf, setsCsv, weekStart, weekStreak, weeklySummary, type StatsInput } from './stats';
+
+const T0 = new Date(2026, 0, 6, 9).getTime(); // a Tuesday morning
+const DAY = 86400_000;
+
+const program = (id: string, extra: Partial<Program> = {}): Program => ({
+  id,
+  name: `program ${id}`,
+  weeks: 4,
+  notes: '',
+  isTemplate: false,
+  createdAt: 0,
+  updatedAt: 0,
+  ...extra,
+});
+const day = (id: string, programId: string): Day => ({ id, programId, name: `day ${id}`, order: 0, type: 'strength', createdAt: 0, updatedAt: 0 });
+const exercise = (id: string, programId: string, name: string, extra: Partial<Exercise> = {}): Exercise => ({
+  id,
+  programId,
+  dayId: `d-${programId}`,
+  name,
+  order: 0,
+  metric: 'weight_reps',
+  repRange: '8-12',
+  defaultSets: 3,
+  progression: { type: 'none', increment: 5, unit: 'lb' },
+  restSeconds: 90,
+  weekSetCounts: {},
+  activeFromWeek: 1,
+  createdAt: 0,
+  updatedAt: 0,
+  ...extra,
+});
+let seq = 0;
+const log = (exerciseId: string, programId: string, week: number, date: number, v: { w?: number; r?: number; t?: number; done?: boolean }): SetLog => ({
+  id: `l${++seq}`,
+  programId,
+  exerciseId,
+  setPlanId: `p${seq}`,
+  week,
+  date,
+  actualWeight: v.w,
+  actualReps: v.r,
+  actualTime: v.t,
+  done: v.done ?? true,
+  createdAt: date,
+  updatedAt: date,
+});
+const workout = (endedAt: number, extra: Partial<Workout> = {}): Workout => ({
+  id: `w${++seq}`,
+  programId: 'a',
+  dayId: 'd-a',
+  week: 1,
+  startedAt: endedAt - 3600_000,
+  endedAt,
+  activeMs: 3000_000,
+  createdAt: endedAt,
+  updatedAt: endedAt,
+  ...extra,
+});
+
+function input(extra: Partial<StatsInput> = {}): StatsInput {
+  return {
+    programs: [program('a', { endedAt: 1 }), program('b')],
+    days: [day('d-a', 'a'), day('d-b', 'b')],
+    exercises: [exercise('sq-a', 'a', 'Back Squat'), exercise('sq-b', 'b', ' back  squat ', { updatedAt: 5 })],
+    logs: [
+      log('sq-a', 'a', 1, T0, { w: 100, r: 10 }),
+      log('sq-a', 'a', 1, T0 + 60_000, { w: 105, r: 8 }),
+      log('sq-a', 'a', 1, T0 + 120_000, { done: false }),
+      log('sq-a', 'a', 2, T0 + 7 * DAY, { w: 110, r: 8 }),
+      log('sq-b', 'b', 1, T0 + 30 * DAY, { w: 120, r: 5 }),
+    ],
+    workouts: [],
+    ...extra,
+  };
+}
+
+describe('e1rm', () => {
+  it('uses Epley, a single is its own max, and high reps give none', () => {
+    expect(e1rm(100, 1)).toBe(100);
+    expect(e1rm(100, 10)).toBeCloseTo(133.33, 1);
+    expect(e1rm(100, 13)).toBeUndefined();
+    expect(e1rm(0, 5)).toBeUndefined();
+  });
+});
+
+describe('buildHistories', () => {
+  it('joins the same exercise across programs by name, one session per week', () => {
+    const h = buildHistories(input()).get(exerciseKey('back squat'))!;
+    expect(h.name).toBe('back  squat');
+    expect(h.sessions.map((s) => [s.programId, s.week, s.sets.length])).toEqual([
+      ['a', 1, 2],
+      ['a', 2, 1],
+      ['b', 1, 1],
+    ]);
+    expect(h.sessions[0]!.top).toEqual({ weight: 105, reps: 8 });
+    expect(h.sessions[0]!.best1rm).toBeCloseTo(133.3, 1);
+    expect(h.sessions[0]!.volume).toBe(1840);
+  });
+
+  it('converts weights into the unit of the latest use', () => {
+    const i = input();
+    i.exercises[1] = exercise('sq-b', 'b', 'back squat', { updatedAt: 5, progression: { type: 'none', increment: 2.5, unit: 'kg' } });
+    const h = buildHistories(i).get('back squat')!;
+    expect(h.unit).toBe('kg');
+    expect(h.sessions[0]!.top!.weight).toBeCloseTo(47.6, 1);
+    expect(h.sessions[2]!.top!.weight).toBe(120);
+  });
+
+  it('leaves out templates, deleted programs and deleted logs', () => {
+    const i = input({ programs: [program('a', { isTemplate: true }), program('b', { deletedAt: 3 })] });
+    expect(buildHistories(i).size).toBe(0);
+    const j = input();
+    j.logs = j.logs.map((l) => ({ ...l, deletedAt: 9 }));
+    expect(buildHistories(j).size).toBe(0);
+  });
+});
+
+describe('records', () => {
+  it('finds the bests across sessions', () => {
+    const r = recordsOf(buildHistories(input()).get('back squat')!);
+    expect(r.heaviest).toMatchObject({ weight: 120, reps: 5 });
+    expect(r.best1rm!.value).toBeCloseTo(140, 0);
+    expect(r.mostReps!.reps).toBe(10);
+  });
+
+  it('flags a set that beats them, but never the very first', () => {
+    const r = recordsOf(buildHistories(input()).get('back squat')!);
+    expect(newRecords('weight_reps', r, { weight: 125, reps: 1 })).toEqual(['heaviest']);
+    expect(newRecords('weight_reps', r, { weight: 115, reps: 12 })).toEqual(['best1rm']);
+    expect(newRecords('weight_reps', r, { weight: 100, reps: 5 })).toEqual([]);
+    expect(newRecords('weight_reps', {}, { weight: 500, reps: 5 })).toEqual([]);
+    expect(newRecords('time', { longest: { seconds: 30, date: 0 } }, { time: 45 })).toEqual(['longest']);
+    expect(newRecords('reps_only', { mostReps: { reps: 12, date: 0 } }, { reps: 15 })).toEqual(['mostReps']);
+  });
+});
+
+describe('weeks', () => {
+  it('starts weeks on Sunday at local midnight', () => {
+    const s = new Date(weekStart(T0));
+    expect([s.getDay(), s.getHours(), s.getDate()]).toEqual([0, 0, 4]);
+  });
+
+  it('sums workouts, sets and time per week, oldest first', () => {
+    const i = input({ workouts: [workout(T0), workout(T0 + DAY), workout(T0 + 7 * DAY, { deletedAt: 1 })] });
+    const weeks = weeklySummary(i, 3, T0 + 7 * DAY);
+    expect(weeks.map((w) => [w.workouts, w.sets])).toEqual([
+      [0, 0],
+      [2, 2],
+      [0, 1],
+    ]);
+    expect(weeks[1]!.activeMs).toBe(6000_000);
+  });
+
+  it('counts a streak of weeks, not broken by an empty week in progress', () => {
+    const ws = [workout(T0 - 14 * DAY), workout(T0 - 7 * DAY), workout(T0)];
+    expect(weekStreak(ws, T0)).toBe(3);
+    expect(weekStreak(ws, T0 + 7 * DAY)).toBe(3);
+    expect(weekStreak(ws, T0 + 14 * DAY)).toBe(0);
+    expect(weekStreak([], T0)).toBe(0);
+  });
+});
+
+describe('csv', () => {
+  it('quotes what needs quoting and defuses spreadsheet formulas', () => {
+    expect(csvCell('plain')).toBe('plain');
+    expect(csvCell('a, b')).toBe('"a, b"');
+    expect(csvCell('say "hi"')).toBe('"say ""hi"""');
+    expect(csvCell('=HYPERLINK("x")')).toBe(`"'=HYPERLINK(""x"")"`);
+    expect(csvCell('-cmd')).toBe("'-cmd");
+    expect(csvCell(-5)).toBe('-5');
+    expect(csvCell(undefined)).toBe('');
+  });
+
+  it('writes one row per logged set, skips included', () => {
+    const lines = setsCsv(input()).trim().split('\r\n');
+    expect(lines[0]).toBe('date,time,program,week,day,exercise,weight,unit,reps,seconds,skipped,note');
+    expect(lines).toHaveLength(6);
+    expect(lines[1]).toBe('2026-01-06,09:00,program a,1,day d-a,Back Squat,100,lb,10,,,');
+    expect(lines[3]).toMatch(/,Back Squat,,,,,yes,$/);
+  });
+});

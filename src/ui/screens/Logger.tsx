@@ -4,6 +4,8 @@ import { formatSeconds } from '../../domain/repRange';
 import type { Exercise, GoalValues, SetLog, SetPlan } from '../../domain/types';
 import { changeSetCount, clearLog, lastWeightFor, logSet, type Actuals, type FullProgram } from '../../db/repo';
 import { undoable } from '../../db/undo';
+import { recordChecker } from '../../db/stats';
+import type { NewRecord } from '../../domain/stats';
 import { WorkoutBar, useWorkoutSession } from '../components/WorkoutBar';
 import { useCanEdit } from '../../sync/status';
 import { Button, Empty, Header, Stepper } from '../components/ui';
@@ -179,12 +181,15 @@ function ActiveSet({
     unlockAudio();
     const actual = done ? actualsFor(ex, v) : {};
     run(
-      logSet(plan.id, actual, done).then(() => {
+      (async () => {
+        // Records are read before saving, so the new set isn't compared with itself.
+        const check = done && !log ? await recordChecker(ex).catch(() => undefined) : undefined;
+        await logSet(plan.id, actual, done);
         if (!log && (!isLast || hasNext)) startRest(ex.restSeconds, ex.name);
         else if (!log) stopRest();
-        if (done && !log) celebrate(ex, goal, actual);
+        if (done && !log) celebrate(ex, goal, actual, check?.(actual) ?? []);
         onDone();
-      }),
+      })(),
     );
   };
 
@@ -243,8 +248,14 @@ const CHEERS = {
   above: ['beat the goal 🔥', 'above and beyond 🚀', 'more than planned 💥'],
 };
 
-/** A little cheer when a set meets or beats its goal. Misses go quietly into the report. */
-function celebrate(ex: Exercise, goal: GoalValues, actual: Actuals) {
+const RECORD_LABELS: Record<NewRecord, string> = { heaviest: 'heaviest weight', best1rm: 'best estimated 1RM', mostReps: 'most reps', longest: 'longest time' };
+
+/** A personal record gets its own toast; otherwise a little cheer when a set meets or beats its goal. Misses go quietly into the report. */
+function celebrate(ex: Exercise, goal: GoalValues, actual: Actuals, records: NewRecord[]) {
+  if (records.length > 0) {
+    showToast(`new PR: ${RECORD_LABELS[records[0]!]} 🏆`);
+    return;
+  }
   const r = goalResult(ex.metric, goal, { actualWeight: actual.weight, actualReps: actual.reps, actualTime: actual.time, done: true });
   if (r !== 'at' && r !== 'above') return;
   const options = CHEERS[r];

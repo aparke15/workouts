@@ -221,7 +221,8 @@ export function Toaster() {
 export function TabBar() {
   const r = useRoute();
   const tabs: { label: string; route: Route; active: boolean }[] = [
-    { label: 'workout', route: { name: 'today' }, active: !['calendar', 'account'].includes(r.name) },
+    { label: 'workout', route: { name: 'today' }, active: !['progress', 'exercise', 'calendar', 'account'].includes(r.name) },
+    { label: 'progress', route: { name: 'progress' }, active: r.name === 'progress' || r.name === 'exercise' },
     { label: 'calendar', route: { name: 'calendar' }, active: r.name === 'calendar' },
     { label: 'account', route: { name: 'account' }, active: r.name === 'account' },
   ];

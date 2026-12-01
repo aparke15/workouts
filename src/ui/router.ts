@@ -9,6 +9,8 @@ export type Route =
   | { name: 'next'; programId: string }
   | { name: 'new' }
   | { name: 'report'; programId: string }
+  | { name: 'progress' }
+  | { name: 'exercise'; key: string }
   | { name: 'calendar' }
   | { name: 'account' };
 
@@ -33,6 +35,8 @@ export function parseRoute(hash: string): Route {
     case 'report':
       if (a) return { name: 'report', programId: a };
       break;
+    case 'progress':
+      return a ? { name: 'exercise', key: a } : { name: 'progress' };
     case 'calendar':
       return { name: 'calendar' };
     case 'account':
@@ -60,6 +64,10 @@ export function href(r: Route): string {
       return '#/new';
     case 'report':
       return `#/report/${r.programId}`;
+    case 'progress':
+      return '#/progress';
+    case 'exercise':
+      return `#/progress/${encodeURIComponent(r.key)}`;
     case 'calendar':
       return '#/calendar';
     case 'account':

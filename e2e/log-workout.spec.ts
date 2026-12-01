@@ -102,6 +102,19 @@ test('a workout on a phone: pick it, start it, log and add sets, add an exercise
   await page.getByRole('button', { name: 'calendar', exact: true }).click();
   await expect(page.getByText('1 workout this month')).toBeVisible();
 
+  // The progress tab: this week's totals, and each exercise's history and records.
+  await page.getByRole('button', { name: 'progress', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'this week' })).toContainText('workouts1');
+  await expect(page.getByRole('img', { name: 'workouts per week, last 12 weeks' })).toBeVisible();
+  await page.getByRole('button', { name: /dumbbell back squat.*top 65 lb × 12/ }).click();
+  await expect(page.getByRole('img', { name: /dumbbell back squat: est\. 1RM per session/ })).toBeVisible();
+  await expect(page.getByText('personal records')).toBeVisible();
+  await expect(page.getByText('65 lb × 12, 65 lb × 10, 65 lb × 12, 65 lb × 12')).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'back', exact: true }).click();
+  await page.getByRole('button', { name: 'export every set (csv)' }).click();
+  expect((await download).suggestedFilename()).toMatch(/^workout-sets-\d{4}-\d{2}-\d{2}\.csv$/);
+
   // Deleting the account takes you back to the sign-in page.
   await page.getByRole('button', { name: 'account', exact: true }).click();
   await page.getByRole('button', { name: 'delete account' }).click();
