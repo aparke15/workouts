@@ -1,0 +1,133 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import * as script from '../../scripts/import-exercises';
+import { SOURCES, importedEntries, looseKey, type ExerciseFile } from './catalog';
+import { EQUIPMENT, MUSCLES, isValidLibraryName, type LibraryEntry } from './library';
+
+const dir = new URL('../data/exercises/', import.meta.url);
+const files = readdirSync(dir).filter((f) => f.endsWith('.json'));
+
+describe('converted exercise lists', () => {
+  it.each(files)('%s is valid, sorted, and as the converter writes it', (f) => {
+    const text = readFileSync(new URL(f, dir), 'utf8');
+    const file = JSON.parse(text) as ExerciseFile;
+    expect(file.format).toBe('workout-guy/exercises@1');
+    expect(text).toBe(script.serialize(file));
+    const names = file.exercises.map((x) => x.name);
+    expect(names).toEqual([...new Set(names)].sort((a, b) => a.localeCompare(b)));
+    for (const x of file.exercises) {
+      expect(Object.keys(x).sort(), x.name).toEqual(['equipment', 'metric', 'muscles', 'name']);
+      expect(isValidLibraryName(x.name) && x.name === x.name.toLowerCase(), x.name).toBe(true);
+      expect(['weight_reps', 'reps_only', 'time'], x.name).toContain(x.metric);
+      expect(x.muscles.length, x.name).toBeGreaterThan(0);
+      expect(x.muscles.length, x.name).toBeLessThanOrEqual(6);
+      expect(x.equipment.length, x.name).toBeLessThanOrEqual(4);
+      expect(
+        x.muscles.every((m) => (MUSCLES as readonly string[]).includes(m)),
+        x.name,
+      ).toBe(true);
+      expect(
+        x.equipment.every((q) => (EQUIPMENT as readonly string[]).includes(q)),
+        x.name,
+      ).toBe(true);
+    }
+  });
+
+  it('the converter uses the same muscle and equipment lists as the app', () => {
+    expect(script.MUSCLES).toEqual([...MUSCLES]);
+    expect(script.EQUIPMENT).toEqual([...EQUIPMENT]);
+  });
+
+  it('every source the app uses is a converted file', () => {
+    const sources = files.map((f) => (JSON.parse(readFileSync(new URL(f, dir), 'utf8')) as ExerciseFile).source);
+    for (const s of SOURCES) expect(sources).toContain(s.source);
+  });
+});
+
+describe('import-exercises', () => {
+  it('parses quoted fields, doubled quotes, newlines in quotes, CRLF and a byte-order mark', () => {
+    expect(script.parseCsv('﻿a,b\r\n"x, y","say ""hi""\nthere"\r\n\r\nlast,\n')).toEqual([
+      ['a', 'b'],
+      ['x, y', 'say "hi"\nthere'],
+      ['last', ''],
+    ]);
+  });
+
+  it('maps a detailed list: main then secondary muscles, equipment, and how each is logged', () => {
+    const csv = [
+      'id,name_en,category,force_type,equipment,body_part,primary_muscles,secondary_muscles,is_bodyweight,description_en',
+      'a,Cable Fly,strength,push,cable,chest,pectoralis_major,anterior_deltoid,False,"long text, never kept"',
+      'b,Wall Sit,strength,static,,upper_legs,quadriceps,gluteus_maximus,True,x',
+      'c,Pike Push Ups,strength,push,,shoulders,anterior_deltoid,triceps_brachii|pancreas,True,x',
+      'd,Weighted Dips,strength,push,dip_station,chest,pectoralis_major,triceps_brachii,False,x',
+      'e,Pigeon Stretch,stretching,static,,upper_legs,gluteus_maximus,hip_flexors,True,x',
+      'f,Rowing,cardio,pull,rower,full_body,latissimus_dorsi,,False,x',
+      'g,Incline Bench Sit-Up,strength,pull,mystery_gadget,core,rectus_abdominis,,False,x',
+      'h,<b>bad</b>,strength,push,,chest,pectoralis_major,,True,x',
+      'i,Cable Fly,strength,push,cable,chest,pectoralis_major,,False,x',
+    ].join('\n');
+    const { file, report } = script.convert(csv, 'detailed.csv');
+    const by = Object.fromEntries(file.exercises.map((x) => [x.name, x]));
+    expect(by['cable fly']).toEqual({ name: 'cable fly', metric: 'weight_reps', muscles: ['chest', 'shoulders'], equipment: ['cable'] });
+    expect(by['wall sit']).toMatchObject({ metric: 'time', muscles: ['quads', 'glutes'], equipment: ['bodyweight'] });
+    expect(by['pike push ups']).toMatchObject({ metric: 'reps_only', muscles: ['shoulders', 'triceps'] });
+    expect(by['weighted dips']!.metric).toBe('weight_reps');
+    expect(by['pigeon stretch']).toMatchObject({ metric: 'time', muscles: ['glutes'] });
+    expect(by['rowing']).toMatchObject({ metric: 'time', muscles: ['cardio', 'lats'], equipment: ['cardio machine'] });
+    expect(by['incline bench sit-up']!.equipment).toEqual(['other', 'bench']);
+    expect(report.skipped).toEqual([
+      { name: '<b>bad</b>', why: 'name the app would refuse' },
+      { name: 'cable fly', why: 'listed twice' },
+    ]);
+    expect([...report.unknownMuscles.keys()]).toEqual(['pancreas']);
+    expect([...report.unknownEquipment.keys()]).toEqual(['mystery gadget']);
+    expect(JSON.stringify(file)).not.toContain('never kept');
+  });
+
+  it('maps a simple list with coarse muscle groups and its own column names', () => {
+    const csv = [
+      'Exercise,Equipment,Exercise Type,Major Muscle,Minor Muscle',
+      'Goblet Squat,"Kettlebells,Dumbbells",Weight,Legs,Adductors',
+      'Box Jump (male),Platform,Plyo,Full Body,',
+    ].join('\n');
+    const { file } = script.convert(csv, 'simple.csv');
+    expect(file.exercises).toEqual([
+      { name: 'box jump', metric: 'reps_only', muscles: ['cardio'], equipment: ['other'] },
+      { name: 'goblet squat', metric: 'weight_reps', muscles: ['quads', 'glutes', 'adductors'], equipment: ['kettlebell', 'dumbbell'] },
+    ]);
+  });
+
+  it('says which column it needs when there is no name', () => {
+    expect(() => script.convert('foo,bar\n1,2', 'odd.csv')).toThrow(/no exercise name column. Headers: foo, bar/);
+  });
+
+  it('names the output after the file', () => {
+    expect(script.outputName('local-assets/Grid view.csv')).toBe('grid-view');
+  });
+});
+
+describe('importedEntries', () => {
+  const e = (name: string, equipment: LibraryEntry['equipment'] = ['barbell'], aliases?: string[]): LibraryEntry => ({
+    name,
+    metric: 'weight_reps',
+    muscles: ['quads'],
+    equipment,
+    aliases,
+  });
+  const file = (...names: string[]): ExerciseFile => ({ format: 'workout-guy/exercises@1', source: 'x', exercises: names.map((n) => e(n)) });
+
+  it('drops names a hand-written entry, its alias, its equipment + name, or an earlier file already has', () => {
+    const curated = [e('deadlift', ['barbell'], ['conventional deadlift']), e('push-up', ['bodyweight'])];
+    const got = importedEntries(curated, [
+      file('Deadlift', 'barbell deadlift', 'conventional deadlifts', 'push ups', 'trap bar deadlift', 'zercher squat'),
+      file('zercher squats', 'pistol squat'),
+    ]).map((x) => x.name);
+    expect(got).toEqual(['trap bar deadlift', 'zercher squat', 'pistol squat']);
+  });
+
+  it('keys loosely', () => {
+    expect(looseKey('Push-Ups')).toBe(looseKey('push up'));
+    expect(looseKey("Farmer's Walk")).toBe(looseKey('farmers walk'));
+    expect(looseKey('press')).not.toBe(looseKey('pres'));
+  });
+});

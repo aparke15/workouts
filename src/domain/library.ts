@@ -1,4 +1,4 @@
-import { CATALOG } from './catalog';
+import { importedEntries } from './catalog';
 import type { Metric } from './types';
 
 /*
@@ -141,7 +141,7 @@ const CURATED: LibraryEntry[] = [
   e('high-plank shoulder taps', T, ['abs', 'shoulders'], ['bodyweight'], ['shoulder taps']),
   // conditioning
   e('bodyweight squats', T, ['quads', 'glutes'], ['bodyweight'], ['air squat', 'air squats', 'bodyweight squat']),
-  e('jump squats', T, ['quads', 'glutes', 'cardio'], ['bodyweight'], ['jump squat']),
+  e('jump squats', T, ['quads', 'glutes', 'cardio'], ['bodyweight'], ['jump squat', 'squat jump', 'squat jumps']),
   e('dumbbell thrusters', T, ['quads', 'shoulders', 'cardio'], ['dumbbell'], ['thruster', 'thrusters']),
   e('burpees', T, ['cardio', 'chest', 'quads'], ['bodyweight'], ['burpee']),
   e('jumping jacks', T, ['cardio'], ['bodyweight']),
@@ -154,8 +154,8 @@ const CURATED: LibraryEntry[] = [
   e('elliptical', T, ['cardio'], ['cardio machine']),
 ];
 
-/** Built into the app: the hand-written entries, then the imported catalog. Names and aliases are unique by libraryKey. */
-export const BUILT_IN: LibraryEntry[] = [...CURATED, ...CATALOG];
+/** Built into the app: the hand-written entries, then the imported lists (see catalog.ts). Names and aliases are unique by libraryKey. */
+export const BUILT_IN: LibraryEntry[] = [...CURATED, ...importedEntries(CURATED)];
 
 // The hand-written entries are the common ones: they win ties in search and swaps.
 const COMMON = new Set<LibraryEntry>(CURATED);

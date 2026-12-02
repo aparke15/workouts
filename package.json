@@ -10,7 +10,8 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "test:watch": "vitest",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "import-exercises": "node scripts/import-exercises.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",

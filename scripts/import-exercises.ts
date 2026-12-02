@@ -1,0 +1,463 @@
+/*
+ * Converts exercise lists (CSV) into the app's exercise format, one JSON file per CSV:
+ *
+ *   pnpm import-exercises local-assets/some-list.csv [more.csv ...]
+ *
+ * writes src/data/exercises/some-list.json. Add the new file to SOURCES in
+ * src/domain/catalog.ts to put it in the app; duplicates across files and of the hand-written
+ * entries in library.ts are dropped there, so each file can be converted on its own.
+ *
+ * Columns are recognized by name (see COLUMNS): an exercise name, muscles (main ones first,
+ * then secondary), body part, equipment, category. Only names, muscles, equipment and how the
+ * exercise is logged are kept: never descriptions, instructions, images or anything else.
+ * Muscle and equipment words are mapped onto the app's fixed lists (see MUSCLE_WORDS and
+ * EQUIPMENT_WORDS); words it doesn't know are listed at the end so you can add them.
+ *
+ * Runs on Node's built-in TypeScript support: no dependencies, so it keeps its own copy of the
+ * muscle and equipment lists (a test checks they match library.ts).
+ */
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+
+export const FORMAT = 'workout-guy/exercises@1';
+
+export const MUSCLES = [
+  'chest',
+  'shoulders',
+  'biceps',
+  'triceps',
+  'forearms',
+  'upper back',
+  'lats',
+  'lower back',
+  'abs',
+  'obliques',
+  'glutes',
+  'quads',
+  'hamstrings',
+  'adductors',
+  'abductors',
+  'calves',
+  'cardio',
+];
+export const EQUIPMENT = ['barbell', 'dumbbell', 'kettlebell', 'cable', 'machine', 'bodyweight', 'band', 'bench', 'pull-up bar', 'cardio machine', 'other'];
+
+type Metric = 'weight_reps' | 'reps_only' | 'time';
+
+export interface ExerciseRow {
+  name: string;
+  metric: Metric;
+  muscles: string[];
+  equipment: string[];
+}
+
+export interface ExerciseFile {
+  format: typeof FORMAT;
+  source: string;
+  exercises: ExerciseRow[];
+}
+
+// ---------- vocabulary ----------
+
+/** Words for muscles (lowercase, underscores as spaces) → the app's muscles. An empty list means "known, but no muscle of ours". */
+const MUSCLE_WORDS: Record<string, string[]> = {
+  chest: ['chest'],
+  pectorals: ['chest'],
+  pecs: ['chest'],
+  'pectoralis major': ['chest'],
+  'serratus anterior': ['chest'],
+  shoulders: ['shoulders'],
+  shoulder: ['shoulders'],
+  delts: ['shoulders'],
+  deltoids: ['shoulders'],
+  'anterior deltoid': ['shoulders'],
+  'lateral deltoid': ['shoulders'],
+  'posterior deltoid': ['shoulders'],
+  supraspinatus: ['shoulders'],
+  biceps: ['biceps'],
+  bicep: ['biceps'],
+  'biceps brachii': ['biceps'],
+  brachialis: ['biceps'],
+  triceps: ['triceps'],
+  tricep: ['triceps'],
+  'triceps brachii': ['triceps'],
+  forearms: ['forearms'],
+  forearm: ['forearms'],
+  'forearm flexors': ['forearms'],
+  'forearm extensors': ['forearms'],
+  brachioradialis: ['forearms'],
+  'lower arms': ['forearms'],
+  'upper back': ['upper back'],
+  back: ['upper back'],
+  traps: ['upper back'],
+  trapezius: ['upper back'],
+  rhomboids: ['upper back'],
+  'infraspinatus teres minor': ['upper back'],
+  'levator scapulae': ['upper back'],
+  lats: ['lats'],
+  'latissimus dorsi': ['lats'],
+  'lower back': ['lower back'],
+  spine: ['lower back'],
+  'erector spinae': ['lower back'],
+  'quadratus lumborum': ['lower back'],
+  abs: ['abs'],
+  core: ['abs'],
+  waist: ['abs'],
+  'rectus abdominis': ['abs'],
+  'transverse abdominis': ['abs'],
+  obliques: ['obliques'],
+  oblique: ['obliques'],
+  glutes: ['glutes'],
+  glute: ['glutes'],
+  'gluteus maximus': ['glutes'],
+  'gluteus medius': ['glutes'],
+  quads: ['quads'],
+  quadriceps: ['quads'],
+  'upper legs': ['quads'],
+  legs: ['quads', 'glutes'],
+  hamstrings: ['hamstrings'],
+  hamstring: ['hamstrings'],
+  adductors: ['adductors'],
+  'inner thigh': ['adductors'],
+  abductors: ['abductors'],
+  'outer thigh': ['abductors'],
+  calves: ['calves'],
+  calf: ['calves'],
+  gastrocnemius: ['calves'],
+  soleus: ['calves'],
+  'tibialis anterior': ['calves'],
+  'lower legs': ['calves'],
+  cardio: ['cardio'],
+  'cardiovascular system': ['cardio'],
+  'full body': [],
+  arms: [],
+  'hip flexors': [],
+  neck: [],
+};
+
+const CARDIO_MACHINES = ['treadmill', 'air bike', 'bicycle', 'elliptical', 'elliptical machine', 'rower', 'ski erg', 'stair climber', 'stationary bike', 'stepmill machine'];
+
+/** Words for equipment → the app's equipment. Anything else ending in "machine" is a machine; other unknown words are listed. */
+const EQUIPMENT_WORDS: Record<string, string[]> = {
+  barbell: ['barbell'],
+  bar: ['barbell'],
+  'ez bar': ['barbell'],
+  'trap bar': ['barbell'],
+  'hex bar': ['barbell'],
+  landmine: ['barbell'],
+  'squat rack': ['barbell'],
+  dumbbell: ['dumbbell'],
+  dumbbells: ['dumbbell'],
+  kettlebell: ['kettlebell'],
+  kettlebells: ['kettlebell'],
+  cable: ['cable'],
+  machine: ['machine'],
+  'leverage machine': ['machine'],
+  'smith machine': ['machine'],
+  assisted: ['machine'],
+  'leg press': ['machine'],
+  'leg curl': ['machine'],
+  'leg extension': ['machine'],
+  'hack squat': ['machine'],
+  'pec deck': ['machine'],
+  'glute ham developer': ['machine'],
+  'body weight': ['bodyweight'],
+  bodyweight: ['bodyweight'],
+  none: ['bodyweight'],
+  'dip station': ['bodyweight'],
+  band: ['band'],
+  bands: ['band'],
+  'resistance band': ['band'],
+  'loop band': ['band'],
+  bench: ['bench'],
+  'flat bench': ['bench'],
+  'pull up bar': ['pull-up bar'],
+  'pull-up bar': ['pull-up bar'],
+  ...Object.fromEntries(CARDIO_MACHINES.map((m) => [m, ['cardio machine']])),
+  // known, and "other" on purpose
+  ...Object.fromEntries(
+    [
+      'plates',
+      'sled',
+      'rings',
+      'suspension trainer',
+      'stability ball',
+      'medicine ball',
+      'bosu ball',
+      'platform',
+      'weighted',
+      'ab wheel',
+      'battle rope',
+      'jump rope',
+      'plyo box',
+      'slam ball',
+      'wall ball',
+      'sandbag',
+      'climbing rope',
+      'wrist roller',
+      'assisted (towel)',
+    ].map((w) => [w, ['other']]),
+  ),
+};
+
+/** Column headers (lowercase, punctuation as spaces) for each field, best first. */
+const COLUMNS = {
+  name: ['name en', 'name', 'exercise', 'exercise name', 'title'],
+  muscles: ['primary muscles', 'primary muscle', 'target', 'major muscle', 'main muscle', 'muscles', 'muscle', 'muscle group'],
+  secondary: ['secondary muscles', 'secondary muscle', 'minor muscle', 'synergists'],
+  bodyPart: ['body part', 'bodypart'],
+  equipment: ['equipment'],
+  category: ['category', 'exercise type', 'type'],
+  force: ['force type', 'force'],
+  bodyweight: ['is bodyweight'],
+};
+
+// ---------- per-file fixes ----------
+
+/** Fixes for particular files (by output name): rows to leave out, and muscles/equipment to use instead. */
+const FIXES: Record<string, { skip?: string[]; fix?: Record<string, { muscles?: string[]; equipment?: string[]; metric?: Metric }> }> = {
+  'grid-view': {
+    skip: [
+      // vague, or not one exercise
+      'heart pump',
+      'literally just jumping',
+      'close to wide grip burnout',
+      'side arm / lateral raise',
+      'frogger',
+      'touchdown',
+      'monkey jump',
+      'row',
+      'box toe touch',
+      'jumping jack push press',
+      'weighted punches',
+      // the same as an entry under another name
+      'standing glute kickbaks', // glute kickback
+      'single leg hip bridge', // single leg glute bridge
+      'lateral band walk', // banded lateral walk
+      'tricep overhead press', // overhead tricep extension
+    ],
+    fix: {
+      'chest press': { muscles: ['chest', 'triceps', 'shoulders'], equipment: ['dumbbell', 'machine'] },
+      'pushup walk': { muscles: ['chest', 'triceps', 'shoulders', 'abs'], equipment: ['bodyweight'] },
+      'plank jack': { muscles: ['cardio', 'abs'], equipment: ['bodyweight'] },
+      'plank row': { muscles: ['upper back', 'lats', 'abs'], equipment: ['dumbbell'] },
+      'military plank': { muscles: ['abs', 'shoulders', 'triceps', 'cardio'], equipment: ['bodyweight'] },
+      'burpee broad jump': { muscles: ['cardio', 'quads', 'glutes', 'chest'], equipment: ['bodyweight'] },
+      'leg pull apart': { muscles: ['abductors', 'glutes'], equipment: ['band'] },
+      halo: { muscles: ['shoulders', 'upper back', 'abs'], equipment: ['kettlebell', 'dumbbell'] },
+      'deficit squat': { muscles: ['quads', 'glutes', 'adductors'], equipment: ['barbell', 'dumbbell'] },
+      'donkey kick': { muscles: ['glutes', 'hamstrings'], equipment: ['bodyweight', 'band'] },
+      'single arm clean and press': { muscles: ['shoulders', 'glutes', 'hamstrings', 'triceps'], equipment: ['kettlebell', 'dumbbell'] },
+      'situp and throw': { muscles: ['abs'], equipment: ['other'] },
+      'squat jumps 180': { muscles: ['cardio', 'quads', 'glutes'] },
+      'compass jump': { muscles: ['cardio', 'quads', 'glutes'] },
+      'star jump': { muscles: ['cardio', 'quads', 'glutes', 'shoulders'] },
+      'tuck jump': { muscles: ['cardio', 'quads', 'glutes'] },
+      'seal jacks': { muscles: ['cardio', 'chest', 'shoulders'] },
+      'knee drive': { muscles: ['cardio', 'abs'] },
+      'crab crawl': { muscles: ['cardio', 'triceps', 'shoulders', 'glutes'] },
+    },
+  },
+};
+
+// ---------- CSV ----------
+
+/** RFC 4180: quoted fields, doubled quotes, newlines inside quotes. Drops a leading byte-order mark. */
+export function parseCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let quoted = false;
+  const s = text.replace(/^﻿/, '');
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i]!;
+    if (quoted) {
+      if (c === '"' && s[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else if (c === '"') quoted = false;
+      else field += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ',') {
+      row.push(field);
+      field = '';
+    } else if (c === '\n' || c === '\r') {
+      if (c === '\r' && s[i + 1] === '\n') i++;
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
+    } else field += c;
+  }
+  if (field !== '' || row.length) {
+    row.push(field);
+    rows.push(row);
+  }
+  return rows.filter((r) => r.some((f) => f.trim() !== ''));
+}
+
+// ---------- conversion ----------
+
+const NAME_OK = /^[\p{L}\p{N} '()/&.,+-]+$/u;
+const words = (cell: string | undefined): string[] =>
+  (cell ?? '')
+    .split(/[|,;]/)
+    .map((w) => w.trim().toLowerCase().replace(/_/g, ' ').replace(/\s+/g, ' '))
+    .filter(Boolean);
+const uniq = <T>(xs: T[]): T[] => [...new Set(xs)];
+const header = (h: string) =>
+  h
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
+/** Lowercase, single spaces, straight apostrophes; drops list-specific tags like "(male)" and "v. 2". */
+export function cleanName(raw: string): string {
+  return raw
+    .replace(/[’‘]/g, "'")
+    .replace(/\((male|female)\)/gi, '')
+    .replace(/\bv\.\s*\d+\b/gi, '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+}
+
+export interface Report {
+  rows: number;
+  kept: number;
+  skipped: { name: string; why: string }[];
+  unknownMuscles: Map<string, number>;
+  unknownEquipment: Map<string, number>;
+}
+
+export function convert(text: string, source: string, fixesFor = ''): { file: ExerciseFile; report: Report } {
+  const [head, ...rows] = parseCsv(text);
+  if (!head) throw new Error(`${source}: empty file`);
+  const heads = head.map(header);
+  const col = (k: keyof typeof COLUMNS): number => {
+    for (const h of COLUMNS[k]) {
+      const i = heads.indexOf(h);
+      if (i >= 0) return i;
+    }
+    return -1;
+  };
+  const at = Object.fromEntries((Object.keys(COLUMNS) as (keyof typeof COLUMNS)[]).map((k) => [k, col(k)])) as Record<keyof typeof COLUMNS, number>;
+  if (at.name < 0) throw new Error(`${source}: no exercise name column. Headers: ${head.join(', ')}. Add the header to COLUMNS.name.`);
+
+  const fixes = FIXES[fixesFor] ?? {};
+  const report: Report = { rows: rows.length, kept: 0, skipped: [], unknownMuscles: new Map(), unknownEquipment: new Map() };
+  const bump = (m: Map<string, number>, w: string) => m.set(w, (m.get(w) ?? 0) + 1);
+  const cell = (r: string[], i: number) => (i >= 0 ? r[i] : undefined);
+  const muscleOf = (w: string): string[] => {
+    const m = MUSCLE_WORDS[w];
+    if (m === undefined) bump(report.unknownMuscles, w);
+    return m ?? [];
+  };
+  const equipmentOf = (w: string): string[] => {
+    const q = EQUIPMENT_WORDS[w] ?? (w.endsWith(' machine') ? ['machine'] : undefined);
+    if (q === undefined) bump(report.unknownEquipment, w);
+    return q ?? ['other'];
+  };
+
+  const out: ExerciseRow[] = [];
+  const seen = new Set<string>();
+  for (const r of rows) {
+    const name = cleanName(cell(r, at.name) ?? '');
+    if (fixes.skip?.includes(name)) {
+      report.skipped.push({ name, why: 'left out (FIXES)' });
+      continue;
+    }
+    if (name.length < 2 || name.length > 60 || !NAME_OK.test(name)) {
+      report.skipped.push({ name, why: 'name the app would refuse' });
+      continue;
+    }
+    if (seen.has(name)) {
+      report.skipped.push({ name, why: 'listed twice' });
+      continue;
+    }
+
+    const category = words(cell(r, at.category));
+    const force = words(cell(r, at.force));
+    const isCardio = category.includes('cardio');
+    let muscles = uniq([...(isCardio ? ['cardio'] : []), ...words(cell(r, at.muscles)).flatMap(muscleOf), ...words(cell(r, at.secondary)).flatMap(muscleOf)]);
+    if (muscles.length === 0) muscles = uniq(words(cell(r, at.bodyPart)).flatMap(muscleOf));
+    // "full body" jumps and the like: conditioning, at least.
+    if (muscles.length === 0 && category.some((c) => c.startsWith('plyo'))) muscles = ['cardio'];
+
+    const rawEquipment = words(cell(r, at.equipment));
+    const flagged = cell(r, at.bodyweight)?.trim().toLowerCase() === 'true';
+    let equipment = uniq(rawEquipment.flatMap(equipmentOf));
+    if (equipment.length === 0) equipment = ['bodyweight'];
+    if (/\bbench\b/.test(name) && !equipment.includes('bench')) equipment.push('bench');
+
+    // How it's logged: holds, stretches and cardio by time; jumps and unloaded moves by reps.
+    const noLoad = equipment.every((q) => ['bodyweight', 'pull-up bar', 'bench', 'band'].includes(q)) || (flagged && rawEquipment.length === 0);
+    const loadedOther = /medicine|wall ball|sled|plate|slam|wrist roller|sandbag|svend|rope/.test(name);
+    let metric: Metric;
+    if (isCardio || category.some((c) => c === 'stretching' || c === 'mobility' || c === 'yoga') || force.includes('static')) metric = 'time';
+    else if (at.force < 0 && /\b(hold|stretch|pose|hang|carry)$/.test(name)) metric = 'time';
+    else if (category.some((c) => c.startsWith('plyo'))) metric = 'reps_only';
+    else if (/\bweighted\b/.test(name)) metric = 'weight_reps';
+    else if (noLoad || (equipment.every((q) => q === 'other' || q === 'bodyweight' || q === 'band') && !loadedOther)) metric = 'reps_only';
+    else metric = 'weight_reps';
+
+    const fix = fixes.fix?.[name];
+    if (fix) {
+      muscles = fix.muscles ?? muscles;
+      equipment = fix.equipment ?? equipment;
+      metric = fix.metric ?? metric;
+    }
+    muscles = muscles.slice(0, 6);
+    equipment = uniq(equipment).slice(0, 4);
+    if (muscles.length === 0) {
+      report.skipped.push({ name, why: 'no muscles we know' });
+      continue;
+    }
+    seen.add(name);
+    out.push({ name, metric, muscles, equipment });
+  }
+  out.sort((a, b) => a.name.localeCompare(b.name));
+  report.kept = out.length;
+  return { file: { format: FORMAT, source, exercises: out }, report };
+}
+
+/** One exercise per line: readable diffs, and the file stays small. */
+export function serialize(file: ExerciseFile): string {
+  const lines = file.exercises.map((x) => `    ${JSON.stringify(x)}`);
+  return `{\n  "format": ${JSON.stringify(file.format)},\n  "source": ${JSON.stringify(file.source)},\n  "exercises": [\n${lines.join(',\n')}\n  ]\n}\n`;
+}
+
+export const outputName = (csvPath: string): string =>
+  basename(csvPath)
+    .replace(/\.csv$/i, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+
+// ---------- command line ----------
+
+function main(args: string[]) {
+  const outDir = join(import.meta.dirname, '..', 'src', 'data', 'exercises');
+  if (args.length === 0) {
+    console.error('usage: pnpm import-exercises <file.csv> [more.csv ...]');
+    process.exit(1);
+  }
+  mkdirSync(outDir, { recursive: true });
+  for (const path of args) {
+    const name = outputName(path);
+    const { file, report } = convert(readFileSync(path, 'utf8'), basename(path), name);
+    const dest = join(outDir, `${name}.json`);
+    writeFileSync(dest, serialize(file));
+    console.log(`${basename(path)} → src/data/exercises/${name}.json: ${report.kept} of ${report.rows} rows`);
+    const why = new Map<string, string[]>();
+    for (const s of report.skipped) why.set(s.why, [...(why.get(s.why) ?? []), s.name]);
+    for (const [w, names] of why) console.log(`  ${names.length} skipped, ${w}: ${names.slice(0, 8).join(', ')}${names.length > 8 ? ', ...' : ''}`);
+    const list = (m: Map<string, number>) => [...m].map(([w, n]) => `${w} (${n})`).join(', ');
+    if (report.unknownMuscles.size) console.log(`  muscle words not known (add to MUSCLE_WORDS): ${list(report.unknownMuscles)}`);
+    if (report.unknownEquipment.size) console.log(`  equipment words not known, used "other" (add to EQUIPMENT_WORDS): ${list(report.unknownEquipment)}`);
+  }
+  console.log('To use a new file in the app, add it to SOURCES in src/domain/catalog.ts.');
+}
+
+if (import.meta.main) main(process.argv.slice(2));
