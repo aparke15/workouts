@@ -3,6 +3,8 @@ import { parseRepRange } from '../../domain/repRange';
 import type { Metric, ProgressionType, Unit } from '../../domain/types';
 import type { ExerciseInput } from '../../db/repo';
 import { LIMITS } from '../../domain/validate';
+import { defaultRange } from '../../domain/library';
+import { NameField, ShareToLibrary, contribute, defaultShare, useCanShare, type ShareChoice } from '../components/LibraryPicker';
 import { Button, Field, NumberInput, Segmented, inputCls } from '../components/ui';
 
 export const blankExercise = (): ExerciseInput => ({
@@ -15,8 +17,21 @@ export const blankExercise = (): ExerciseInput => ({
   restSeconds: 90,
 });
 
-export function ExerciseForm({ initial, submitLabel, onSubmit }: { initial: ExerciseInput; submitLabel: string; onSubmit: (v: ExerciseInput) => void }) {
+/** `offerShare`: a new exercise whose name isn't in the library can be added to the shared library. */
+export function ExerciseForm({
+  initial,
+  submitLabel,
+  onSubmit,
+  offerShare = false,
+}: {
+  initial: ExerciseInput;
+  submitLabel: string;
+  onSubmit: (v: ExerciseInput) => void;
+  offerShare?: boolean;
+}) {
   const [v, setV] = useState<ExerciseInput>(initial);
+  const [share, setShare] = useState<ShareChoice>(defaultShare);
+  const canShare = useCanShare(v.name) && offerShare;
   const range = parseRepRange(v.repRange);
   const rangeOk = range !== null && (v.metric === 'time' ? range.kind === 'seconds' : range.kind === 'reps');
   const valid = v.name.trim() !== '' && v.name.length <= LIMITS.name && rangeOk && v.defaultSets >= 0;
@@ -24,9 +39,16 @@ export function ExerciseForm({ initial, submitLabel, onSubmit }: { initial: Exer
 
   return (
     <>
-      <Field label="name">
-        <input className={inputCls} value={v.name} autoFocus={!initial.name} onChange={(e) => setV({ ...v, name: e.target.value })} placeholder="e.g. hip thrust" />
-      </Field>
+      {/* Not a <label>: the suggestions are buttons of their own. */}
+      <div className="flex flex-col gap-1">
+        <span className="text-sm font-semibold uppercase tracking-wide text-dim">name</span>
+        <NameField
+          value={v.name}
+          autoFocus={!initial.name}
+          onChange={(name) => setV((cur) => ({ ...cur, name }))}
+          onPick={(e) => setV((cur) => (cur.metric === e.metric ? cur : { ...cur, metric: e.metric, repRange: defaultRange(e.metric) }))}
+        />
+      </div>
       <Field label="metric">
         <Segmented<Metric>
           label="metric"
@@ -97,7 +119,16 @@ export function ExerciseForm({ initial, submitLabel, onSubmit }: { initial: Exer
       <Field label="rest (seconds)">
         <NumberInput label="rest seconds" className="h-12 text-lg" value={v.restSeconds} onChange={(n) => setV({ ...v, restSeconds: Math.min(3600, Math.max(0, Math.round(n ?? 0))) })} />
       </Field>
-      <Button variant="primary" size="lg" disabled={!valid} onClick={() => onSubmit({ ...v, name: v.name.trim(), startWeight: weighted ? v.startWeight : undefined })}>
+      {canShare && <ShareToLibrary value={share} onChange={setShare} />}
+      <Button
+        variant="primary"
+        size="lg"
+        disabled={!valid}
+        onClick={() => {
+          onSubmit({ ...v, name: v.name.trim(), startWeight: weighted ? v.startWeight : undefined });
+          if (canShare) contribute(v.name, v.metric, share);
+        }}
+      >
         {submitLabel}
       </Button>
     </>

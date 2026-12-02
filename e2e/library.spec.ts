@@ -1,0 +1,75 @@
+import { expect, test } from './fixtures';
+import { createFromTemplate, signIn, startWorkout, uniqueEmail } from './helpers';
+
+test('the exercise library: suggestions as you type, a new exercise shared for review, approved for everyone', async ({ browser }) => {
+  test.setTimeout(60_000); // three accounts, two syncs
+  const name = `fancy zottman curl ${Math.floor(Math.random() * 1e6)}`;
+  const phone = async () => (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+
+  // Someone adds an exercise mid-workout. Typing suggests ones from the library.
+  const lifter = await phone();
+  await signIn(lifter, uniqueEmail('lifter'));
+  await createFromTemplate(lifter);
+  await startWorkout(lifter, 'strength a');
+  await lifter.getByRole('button', { name: '+ add exercise' }).click();
+  const sheet = lifter.getByRole('dialog', { name: 'add exercise' });
+  await sheet.getByLabel('name').fill('rdl');
+  await sheet
+    .getByRole('list', { name: 'suggestions' })
+    .getByRole('button', { name: /romanian deadlift/ })
+    .click();
+  await expect(sheet.getByLabel('name')).toHaveValue('romanian deadlift');
+  await expect(sheet.getByText('hamstrings, glutes, lower back · barbell, dumbbell')).toBeVisible();
+  // Already in the library: nothing to share.
+  await expect(sheet.getByRole('region', { name: 'shared exercise library' })).toHaveCount(0);
+
+  // A new one: offered to the shared library, on by default.
+  await sheet.getByLabel('name').fill(name);
+  const share = sheet.getByRole('region', { name: 'shared exercise library' });
+  await expect(share.getByRole('checkbox')).toBeChecked();
+  await share.getByRole('button', { name: 'biceps' }).click();
+  await share.getByRole('button', { name: 'forearms' }).click();
+  await share.getByRole('button', { name: 'dumbbell' }).click();
+  await sheet.getByRole('button', { name: 'add to workout' }).click();
+  await expect(lifter.getByRole('heading', { name })).toBeVisible();
+
+  // They see it right away, waiting for review.
+  await lifter.getByRole('button', { name: 'back', exact: true }).click();
+  await lifter.getByRole('button', { name: '+ add exercise' }).click();
+  await sheet.getByLabel('name').fill(name.slice(0, 10));
+  await expect(sheet.getByRole('list', { name: 'suggestions' }).getByRole('button', { name: new RegExp(`${name}.*waiting for review`) })).toBeVisible();
+
+  // The library admin approves it, fixing the name's capitals.
+  const admin = await phone();
+  await signIn(admin, uniqueEmail('library-admin'));
+  await admin.getByRole('button', { name: 'account', exact: true }).click();
+  await admin.getByRole('button', { name: /review suggestions \(\d+ waiting\)/ }).click();
+  const item = admin.getByRole('article', { name: `suggestion ${name}` });
+  await expect(item).toContainText('suggested by 1 account');
+  await expect(item.getByRole('button', { name: 'biceps' })).toHaveAttribute('aria-pressed', 'true');
+  await item.getByLabel('exercise name').fill(name.replace('zottman', 'Zottman'));
+  await item.getByRole('button', { name: 'approve' }).click();
+  await expect(admin.getByRole('status')).toContainText('added to the library');
+  await expect(item).toHaveCount(0);
+
+  // Anyone else now finds it, with its muscles, and never learns who added it.
+  const other = await phone();
+  await signIn(other, uniqueEmail('other'));
+  await createFromTemplate(other);
+  await expect(other.getByText('on week 1 of 6')).toBeVisible();
+  await other.getByRole('button', { name: 'account', exact: true }).click();
+  await other.getByRole('button', { name: 'sync now' }).click();
+  // A first sync of a whole new program takes a few seconds against the local server.
+  await expect(other.getByText('up to date')).toBeVisible({ timeout: 15_000 });
+  await expect(other.getByRole('button', { name: /review suggestions/ })).toHaveCount(0);
+  await other.getByRole('button', { name: 'workout', exact: true }).click();
+  await startWorkout(other, 'strength a');
+  await other.getByRole('button', { name: '+ add exercise' }).click();
+  const theirs = other.getByRole('dialog', { name: 'add exercise' });
+  await theirs.getByLabel('name').fill('zottman');
+  await theirs
+    .getByRole('list', { name: 'suggestions' })
+    .getByRole('button', { name: new RegExp(name.replace('zottman', 'Zottman')) })
+    .click();
+  await expect(theirs.getByText('biceps, forearms · dumbbell')).toBeVisible();
+});

@@ -308,6 +308,7 @@ function AddExerciseSheet({ dayId, week, onClose }: { dayId: string; week: numbe
       <ExerciseForm
         initial={{ ...blankExercise(), defaultSets: 3 }}
         submitLabel="add to workout"
+          offerShare
         onSubmit={(v) =>
           run(
             addExercise(dayId, v, keep ? { from: week } : { from: week, until: week }).then((id) => {

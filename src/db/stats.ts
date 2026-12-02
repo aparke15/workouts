@@ -1,4 +1,5 @@
-import { buildHistories, convert, exerciseKey, newRecords, recordsOf, type NewRecord, type StatsInput } from '../domain/stats';
+import { historyKey } from '../domain/library';
+import { buildHistories, convert, newRecords, recordsOf, type NewRecord, type StatsInput } from '../domain/stats';
 import type { Exercise } from '../domain/types';
 import type { Actuals } from './repo';
 import { latestPerPlan } from './repo';
@@ -26,7 +27,7 @@ export async function recordChecker(ex: Exercise, at = Date.now()): Promise<(a: 
   const d = new Date(at);
   const today = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const input = await loadStatsInput();
-  const h = buildHistories({ ...input, logs: input.logs.filter((l) => l.date < today) }).get(exerciseKey(ex.name));
+  const h = buildHistories({ ...input, logs: input.logs.filter((l) => l.date < today) }).get(historyKey(ex.name, ex.metric));
   const before = h ? recordsOf(h) : {};
   const unit = h?.unit ?? ex.progression.unit;
   return (a) =>

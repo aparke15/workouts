@@ -1,0 +1,170 @@
+import { useLiveQuery } from 'dexie-react-hooks';
+import { queueContribution, readShared } from '../../db/library';
+import {
+  EQUIPMENT,
+  MUSCLES,
+  findInLibrary,
+  libraryKey,
+  isValidLibraryName,
+  mergeLibrary,
+  searchLibrary,
+  type Equipment,
+  type LibraryEntry,
+  type Muscle,
+  type SharedEntry,
+} from '../../domain/library';
+import type { Metric } from '../../domain/types';
+import { syncConfigured } from '../../sync/config';
+import { useSyncStatus } from '../../sync/status';
+import { cx } from '../format';
+import { inputCls } from './ui';
+
+/** Built-in and shared exercises, one per name. */
+export function useLibrary(): (LibraryEntry | SharedEntry)[] {
+  const shared = useLiveQuery(readShared, []);
+  return mergeLibrary(shared ?? []);
+}
+
+const METRIC_LABEL: Record<Metric, string> = { weight_reps: 'weight × reps', reps_only: 'reps', time: 'time' };
+
+export const describeEntry = (e: LibraryEntry): string => [e.muscles.slice(0, 3).join(', '), e.equipment.slice(0, 2).join(', ')].filter(Boolean).join(' · ');
+
+/**
+ * A name box that suggests exercises from the library as you type. Picking one fills the name
+ * (and lets the form take its metric). Anything can still be typed.
+ */
+export function NameField({
+  value,
+  onChange,
+  onPick,
+  autoFocus,
+  label = 'name',
+  metric,
+}: {
+  value: string;
+  onChange: (name: string) => void;
+  onPick?: (e: LibraryEntry) => void;
+  autoFocus?: boolean;
+  label?: string;
+  /** Only suggest exercises logged this way. */
+  metric?: Metric;
+}) {
+  const all = useLibrary();
+  const library = metric ? all.filter((e) => e.metric === metric) : all;
+  const match = findInLibrary(value, all);
+  // Typing an alias ("rdl") still offers the proper name until it's picked.
+  const exact = match && libraryKey(match.name) === libraryKey(value);
+  const suggestions = exact ? [] : searchLibrary(value, library, 5);
+  return (
+    <div className="flex flex-col gap-1">
+      <input
+        className={inputCls}
+        aria-label={label}
+        value={value}
+        autoFocus={autoFocus}
+        autoComplete="off"
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="search or type a name"
+      />
+      {exact && (
+        <span className="text-sm text-dim">
+          {describeEntry(match) || 'in the exercise library'}
+          {'status' in match && match.status === 'pending' && ' · waiting for review'}
+        </span>
+      )}
+      <Suggestions entries={suggestions} label="suggestions" onPick={(s) => (onChange(s.name), onPick?.(s))} />
+    </div>
+  );
+}
+
+/** A list of library exercises to pick from. */
+export function Suggestions({ entries, label, onPick }: { entries: LibraryEntry[]; label: string; onPick: (e: LibraryEntry) => void }) {
+  if (entries.length === 0) return null;
+  return (
+    <ul aria-label={label} className="divide-y divide-line overflow-hidden rounded-xl border border-line">
+      {entries.map((s) => (
+        <li key={s.name}>
+          <button type="button" className="flex w-full items-baseline gap-2 px-3 py-2.5 text-left active:bg-raised" onClick={() => onPick(s)}>
+            <span className="font-semibold">{s.name}</span>
+            <span className="min-w-0 flex-1 truncate text-right text-sm text-dim">{'status' in s && s.status === 'pending' ? 'waiting for review' : METRIC_LABEL[s.metric]}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Chips<T extends string>({ label, options, value, onChange, max }: { label: string; options: readonly T[]; value: T[]; onChange: (v: T[]) => void; max: number }) {
+  return (
+    <div role="group" aria-label={label} className="flex flex-wrap gap-1.5">
+      {options.map((o) => {
+        const on = value.includes(o);
+        return (
+          <button
+            key={o}
+            type="button"
+            aria-pressed={on}
+            disabled={!on && value.length >= max}
+            onClick={() => onChange(on ? value.filter((x) => x !== o) : [...value, o])}
+            className={cx('h-9 rounded-full border px-3 text-sm font-semibold disabled:opacity-40', on ? 'border-ink bg-ink text-black' : 'border-line text-dim')}
+          >
+            {o}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export interface ShareChoice {
+  share: boolean;
+  muscles: Muscle[];
+  equipment: Equipment[];
+}
+
+export const defaultShare = (): ShareChoice => ({ share: true, muscles: [], equipment: [] });
+
+/** Whether a new name can be offered to the shared library: signed in, a sane name, not already in it. */
+export function useCanShare(name: string): boolean {
+  const status = useSyncStatus();
+  const library = useLibrary();
+  return syncConfigured() && Boolean(status.email) && isValidLibraryName(name) && !findInLibrary(name, library);
+}
+
+/** "Add to the shared exercise library" (on by default), with optional muscles and equipment. */
+export function ShareToLibrary({ value, onChange }: { value: ShareChoice; onChange: (v: ShareChoice) => void }) {
+  return (
+    <section aria-label="shared exercise library" className="flex flex-col gap-3 rounded-xl border border-line p-3">
+      <label className="flex items-center gap-3">
+        <input type="checkbox" className="h-5 w-5" checked={value.share} onChange={(e) => onChange({ ...value, share: e.target.checked })} />
+        <span>
+          <span className="block font-semibold">add to the shared exercise library</span>
+          <span className="text-sm text-dim">others see it after review. only the name, how it's logged and what you pick below are shared, never your sets or who added it.</span>
+        </span>
+      </label>
+      {value.share && (
+        <>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-sm font-semibold text-dim">muscles worked (optional)</span>
+            <Chips label="muscles" options={MUSCLES} value={value.muscles} max={6} onChange={(muscles) => onChange({ ...value, muscles })} />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-sm font-semibold text-dim">equipment (optional)</span>
+            <Chips label="equipment" options={EQUIPMENT} value={value.equipment} max={4} onChange={(equipment) => onChange({ ...value, equipment })} />
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+export { Chips };
+
+/** Queues the suggestion and nudges sync to send it. Never blocks or fails the add itself. */
+export function contribute(name: string, metric: Metric, choice: ShareChoice): void {
+  if (!choice.share) return;
+  void queueContribution({ name, metric, muscles: choice.muscles, equipment: choice.equipment })
+    .then(() => import('../../sync/runner'))
+    .then((m) => m.refreshLibrary())
+    .catch((e: unknown) => console.warn('library suggestion not sent yet', e));
+}

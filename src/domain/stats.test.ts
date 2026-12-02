@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Day, Exercise, Program, SetLog, Workout } from './types';
-import { buildHistories, csvCell, e1rm, exerciseKey, newRecords, recordsOf, setsCsv, weekStart, weekStreak, weeklySummary, type StatsInput } from './stats';
+import { BUILT_IN, findInLibrary } from './library';
+import { buildHistories, csvCell, e1rm, muscleWeek, newRecords, recordsOf, setsCsv, weekStart, weekStreak, weeklySummary, type StatsInput } from './stats';
 
 const T0 = new Date(2026, 0, 6, 9).getTime(); // a Tuesday morning
 const DAY = 86400_000;
@@ -89,7 +90,7 @@ describe('e1rm', () => {
 
 describe('buildHistories', () => {
   it('joins the same exercise across programs by name, one session per week', () => {
-    const h = buildHistories(input()).get(exerciseKey('back squat'))!;
+    const h = buildHistories(input()).get('back squat')!;
     expect(h.name).toBe('back  squat');
     expect(h.sessions.map((s) => [s.programId, s.week, s.sets.length])).toEqual([
       ['a', 1, 2],
@@ -99,6 +100,24 @@ describe('buildHistories', () => {
     expect(h.sessions[0]!.top).toEqual({ weight: 105, reps: 8 });
     expect(h.sessions[0]!.best1rm).toBeCloseTo(133.3, 1);
     expect(h.sessions[0]!.volume).toBe(1840);
+  });
+
+  it('files aliases under the library name, but not variations or a different metric', () => {
+    const i = input();
+    i.exercises[1] = exercise('sq-b', 'b', 'Barbell Squat', { updatedAt: 5 });
+    i.exercises.push(
+      exercise('calf', 'b', 'calf raise'),
+      exercise('seated', 'b', 'seated calf raise'),
+      exercise('sit', 'b', 'Crunch', { metric: 'reps_only' }), // "crunches" is timed
+    );
+    i.logs.push(log('calf', 'b', 1, T0, { w: 50, r: 10 }), log('seated', 'b', 1, T0, { w: 40, r: 10 }), log('sit', 'b', 1, T0, { r: 20 }));
+    const all = buildHistories(i);
+    expect(all.get('back squat')!.name).toBe('Barbell Squat');
+    expect(all.get('back squat')!.sessions).toHaveLength(3);
+    expect(all.get('calf raise')!.sessions).toHaveLength(1);
+    expect(all.get('seated calf raise')!.sessions).toHaveLength(1);
+    expect(all.get('crunch')!.metric).toBe('reps_only');
+    expect(all.has('crunches')).toBe(false);
   });
 
   it('converts weights into the unit of the latest use', () => {
@@ -181,5 +200,34 @@ describe('csv', () => {
     expect(lines).toHaveLength(6);
     expect(lines[1]).toBe('2026-01-06,09:00,program a,1,day d-a,Back Squat,100,lb,10,,,');
     expect(lines[3]).toMatch(/,Back Squat,,,,,yes,$/);
+  });
+});
+
+describe('muscleWeek', () => {
+  it('counts sets for the main muscle in full and the others as half, this week only', () => {
+    const i = input();
+    i.exercises.push(exercise('curl', 'b', 'Bicep  Curl'), exercise('odd', 'b', 'my odd lift'), exercise('jj', 'b', 'jumping jacks', { metric: 'time' }));
+    const wk = weekStart(T0);
+    i.logs.push(
+      log('curl', 'b', 1, T0, { w: 20, r: 10 }),
+      log('curl', 'b', 1, T0 + DAY, { w: 20, r: 10 }),
+      log('odd', 'b', 1, T0, { w: 5, r: 5 }),
+      log('jj', 'b', 1, T0, { t: 60 }),
+      log('curl', 'b', 1, T0 - 7 * DAY, { w: 20, r: 10 }), // last week
+    );
+    const m = muscleWeek(i, (n) => findInLibrary(n, BUILT_IN), wk);
+    const noMuscles = muscleWeek(i, (n) => (n === 'my odd lift' ? { name: n, metric: 'weight_reps', muscles: [], equipment: [] } : findInLibrary(n, BUILT_IN)), wk);
+    expect(noMuscles.unknown).toEqual(m.unknown);
+    // back squat: two done sets (the third isn't done); curl: two; odd lift: one; jumping jacks: one
+    expect(m.sets).toBe(6);
+    expect(m.exercises).toBe(4);
+    const of = (muscle: string) => m.muscles.find((x) => x.muscle === muscle);
+    expect(of('quads')).toMatchObject({ sets: 2, exercises: ['Back Squat'] });
+    expect(of('glutes')!.sets).toBe(1);
+    expect(of('biceps')).toMatchObject({ sets: 2, exercises: ['Bicep Curl'] });
+    expect(of('forearms')!.sets).toBe(1);
+    expect(of('cardio')).toBeUndefined();
+    expect(m.muscles[0]!.muscle).toBe('biceps'); // ties: alphabetical
+    expect(m.unknown).toEqual({ sets: 1, names: ['my odd lift'] });
   });
 });

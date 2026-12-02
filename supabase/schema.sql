@@ -374,6 +374,8 @@ begin
     raise exception 'sign in first' using errcode = '28000';
   end if;
   delete from public.spaces s where s.created_by = auth.uid();
+  -- Library suggestions not yet approved go; approved ones stay, with no link to the account.
+  delete from public.library_exercises l where l.created_by = auth.uid() and l.status <> 'approved';
   for v_space in select distinct r.space_id from public.records r where r.created_by = auth.uid() loop
     perform pg_advisory_xact_lock(hashtextextended(v_space::text, 0));
     update public.records r set
@@ -388,6 +390,210 @@ begin
     where r.space_id = v_space and r.created_by = auth.uid();
   end loop;
   delete from auth.users u where u.id = auth.uid();
+end;
+$$;
+
+-- ---------- shared exercise library ----------
+-- Anyone signed in can suggest an exercise (a name, how it's logged, and optional muscles and
+-- equipment from fixed lists). Suggestions wait for review; only accounts in `library_admins`
+-- approve them. Everyone sees approved entries and their own pending ones. Who suggested an
+-- entry is never shown to anyone, admins included. Make yourself an admin in the SQL editor:
+--   insert into public.library_admins (user_id) select id from auth.users where email = 'you@example.com';
+
+create table if not exists public.library_exercises (
+  id uuid primary key default gen_random_uuid(),
+  key text not null,
+  name text not null,
+  metric text not null check (metric in ('weight_reps', 'reps_only', 'time')),
+  muscles text[] not null default '{}',
+  equipment text[] not null default '{}',
+  status text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
+  created_by uuid references auth.users (id) on delete set null,
+  created_at timestamptz not null default now(),
+  reviewed_at timestamptz
+);
+create unique index if not exists library_exercises_approved_key on public.library_exercises (key) where status = 'approved';
+create index if not exists library_exercises_by_user on public.library_exercises (created_by, created_at);
+create index if not exists library_exercises_pending on public.library_exercises (created_at) where status = 'pending';
+
+create table if not exists public.library_admins (
+  user_id uuid primary key references auth.users (id) on delete cascade
+);
+
+alter table public.library_exercises enable row level security;
+alter table public.library_admins enable row level security;
+revoke all on public.library_exercises, public.library_admins from anon, authenticated;
+
+-- Same exercise whatever the capitalization or spacing (the app's libraryKey).
+create or replace function public.library_key(p_name text)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select lower(regexp_replace(btrim(p_name), '\s+', ' ', 'g'));
+$$;
+
+create or replace function public.library_is_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (select 1 from public.library_admins a where a.user_id = auth.uid());
+$$;
+
+-- Checks and tidies a suggestion; raises on anything outside the fixed lists or limits.
+create or replace function public.library_clean(p_name text, p_metric text, p_muscles text[], p_equipment text[])
+returns table (name text, metric text, muscles text[], equipment text[])
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_name text := regexp_replace(btrim(coalesce(p_name, '')), '\s+', ' ', 'g');
+  v_muscles text[] := array(select distinct unnest(coalesce(p_muscles, '{}')) order by 1);
+  v_equipment text[] := array(select distinct unnest(coalesce(p_equipment, '{}')) order by 1);
+begin
+  if length(v_name) < 2 or length(v_name) > 60 or v_name !~ '^[[:alnum:] ''()/&.,+-]+$' then
+    raise exception 'exercise names are 2-60 letters, numbers, spaces and simple punctuation' using errcode = '22023';
+  end if;
+  if p_metric is null or p_metric not in ('weight_reps', 'reps_only', 'time') then
+    raise exception 'unknown metric' using errcode = '22023';
+  end if;
+  if cardinality(v_muscles) > 6 or not v_muscles <@ array['chest', 'shoulders', 'biceps', 'triceps', 'forearms', 'upper back', 'lats', 'lower back',
+      'abs', 'obliques', 'glutes', 'quads', 'hamstrings', 'adductors', 'abductors', 'calves', 'cardio'] then
+    raise exception 'unknown muscle' using errcode = '22023';
+  end if;
+  if cardinality(v_equipment) > 4 or not v_equipment <@ array['barbell', 'dumbbell', 'kettlebell', 'cable', 'machine', 'bodyweight', 'band', 'bench',
+      'pull-up bar', 'cardio machine', 'other'] then
+    raise exception 'unknown equipment' using errcode = '22023';
+  end if;
+  return query select v_name, p_metric, v_muscles, v_equipment;
+end;
+$$;
+
+-- Approved entries and this account's own pending ones.
+drop function if exists public.library_list();
+create function public.library_list()
+returns table (id uuid, name text, metric text, muscles text[], equipment text[], status text, mine boolean)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select l.id, l.name, l.metric, l.muscles, l.equipment, l.status, l.created_by is not distinct from auth.uid() and auth.uid() is not null
+  from public.library_exercises l
+  where l.status = 'approved' or (l.status = 'pending' and l.created_by = auth.uid())
+  order by l.name;
+$$;
+
+-- Suggests an exercise. If it's already approved, or this account already suggested it, that
+-- entry comes back instead of a new one. Limits: 20 suggestions a day, 100 waiting at once.
+drop function if exists public.library_submit(text, text, text[], text[]);
+create function public.library_submit(p_name text, p_metric text, p_muscles text[] default '{}', p_equipment text[] default '{}')
+returns table (id uuid, name text, metric text, muscles text[], equipment text[], status text, mine boolean)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  c record;
+  v_key text;
+begin
+  if auth.uid() is null then
+    raise exception 'sign in first' using errcode = '28000';
+  end if;
+  select * into c from public.library_clean(p_name, p_metric, p_muscles, p_equipment);
+  v_key := public.library_key(c.name);
+  -- One at a time per account, so the limits can't be raced.
+  perform pg_advisory_xact_lock(hashtextextended('library:' || auth.uid()::text, 0));
+  return query
+    select l.id, l.name, l.metric, l.muscles, l.equipment, l.status, l.created_by is not distinct from auth.uid()
+    from public.library_exercises l
+    where l.key = v_key and (l.status = 'approved' or (l.status = 'pending' and l.created_by = auth.uid()))
+    order by l.status = 'approved' desc
+    limit 1;
+  if found then
+    return;
+  end if;
+  if (select count(*) from public.library_exercises l where l.created_by = auth.uid() and l.created_at > now() - interval '1 day') >= 20 then
+    raise exception 'that''s a lot of new exercises today. try again tomorrow' using errcode = '54000';
+  end if;
+  if (select count(*) from public.library_exercises l where l.created_by = auth.uid() and l.status = 'pending') >= 100 then
+    raise exception 'too many exercises waiting for review' using errcode = '54000';
+  end if;
+  return query
+    insert into public.library_exercises as l (key, name, metric, muscles, equipment, created_by)
+    values (v_key, c.name, c.metric, c.muscles, c.equipment, auth.uid())
+    returning l.id, l.name, l.metric, l.muscles, l.equipment, l.status, true;
+end;
+$$;
+
+-- For admins: suggestions waiting for review, oldest first, with how many accounts suggested
+-- the same name. Nothing says who suggested them.
+drop function if exists public.library_pending();
+create function public.library_pending()
+returns table (id uuid, name text, metric text, muscles text[], equipment text[], suggested_by bigint, created_at timestamptz)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not public.library_is_admin() then
+    raise exception 'only library admins can review' using errcode = '42501';
+  end if;
+  return query
+    select distinct on (l.key) l.id, l.name, l.metric, l.muscles, l.equipment,
+      count(*) over (partition by l.key), min(l.created_at) over (partition by l.key)
+    from public.library_exercises l
+    where l.status = 'pending'
+    order by l.key, l.created_at
+    limit 200;
+end;
+$$;
+
+-- For admins: approve a suggestion (optionally fixing its name, metric, muscles or equipment) or
+-- reject it. Works on approved entries too, to correct or withdraw them. Approving settles every
+-- pending suggestion of the same name; they're folded into the approved one.
+drop function if exists public.library_review(uuid, boolean, text, text, text[], text[]);
+create function public.library_review(p_id uuid, p_approve boolean, p_name text default null, p_metric text default null, p_muscles text[] default null, p_equipment text[] default null)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  l public.library_exercises;
+  c record;
+  v_key text;
+begin
+  if not public.library_is_admin() then
+    raise exception 'only library admins can review' using errcode = '42501';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('library:review', 0));
+  select * into l from public.library_exercises x where x.id = p_id;
+  if not found then
+    raise exception 'no such exercise' using errcode = 'P0002';
+  end if;
+  if not p_approve then
+    update public.library_exercises x set status = 'rejected', reviewed_at = now()
+    where x.id = p_id or (l.status = 'pending' and x.status = 'pending' and x.key = l.key);
+    return;
+  end if;
+  select * into c from public.library_clean(coalesce(p_name, l.name), coalesce(p_metric, l.metric), coalesce(p_muscles, l.muscles), coalesce(p_equipment, l.equipment));
+  v_key := public.library_key(c.name);
+  if exists (select 1 from public.library_exercises x where x.key = v_key and x.status = 'approved' and x.id <> p_id) then
+    raise exception 'an approved exercise already has that name' using errcode = '23505';
+  end if;
+  update public.library_exercises x set status = 'rejected', reviewed_at = now()
+  where x.status = 'pending' and x.id <> p_id and (x.key = l.key or x.key = v_key);
+  update public.library_exercises x set key = v_key, name = c.name, metric = c.metric, muscles = c.muscles, equipment = c.equipment,
+    status = 'approved', reviewed_at = now()
+  where x.id = p_id;
 end;
 $$;
 
@@ -484,7 +690,9 @@ begin
     'public.is_space_member(uuid)', 'public.member_role(uuid)', 'public.my_account_type()', 'public.set_account_type(text)',
     'public.my_spaces()', 'public.create_space(text, boolean)', 'public.join_space(text)', 'public.new_invite_code(uuid)',
     'public.remove_client(uuid)', 'public.leave_space(uuid)', 'public.delete_space(uuid)', 'public.delete_account()',
-    'public.push_records(uuid, jsonb)'
+    'public.push_records(uuid, jsonb)', 'public.library_is_admin()', 'public.library_list()',
+    'public.library_submit(text, text, text[], text[])', 'public.library_pending()',
+    'public.library_review(uuid, boolean, text, text, text[], text[])'
   ] loop
     execute format('revoke execute on function %s from public, anon', f);
     execute format('grant execute on function %s to authenticated', f);
@@ -492,4 +700,6 @@ begin
   -- Helpers, not called by the app.
   revoke execute on function public.now_ms() from public, anon, authenticated;
   revoke execute on function public.fresh_invite_code() from public, anon, authenticated;
+  revoke execute on function public.library_key(text) from public, anon, authenticated;
+  revoke execute on function public.library_clean(text, text, text[], text[]) from public, anon, authenticated;
 end $$;

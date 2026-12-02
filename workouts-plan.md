@@ -117,7 +117,9 @@ review of what changed, and a privacy policy update when it stores something new
   users, so cap photos per account (e.g. 200).
 - size: large.
 
-**9. exercise library** (long term)
+**9. exercise library** — built, not yet released: built-in catalog (~740 exercises, 64 hand-written with aliases),
+searchable picker, shared library with admin review, swap suggestions, history matching by alias, weekly sets per muscle.
+not done: a short how-to per exercise.
 - a catalog in code, like templates: name, aliases, primary and secondary muscles,
   equipment, default metric, a short how-to. start with the exercises the templates use;
   consider a public-domain dataset later (check its license first). no videos.

@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { similarTo } from '../../domain/library';
+import { NameField, Suggestions, useLibrary } from '../components/LibraryPicker';
 import { effectiveGoal, isExerciseInWeek, isOverridden, lastActiveWeek } from '../../domain/goals';
 import { frozenWeeksFor } from '../../domain/progress';
 import type { Exercise, GoalValues, SetPlan } from '../../domain/types';
@@ -15,7 +17,7 @@ import {
 } from '../../db/repo';
 import { undoable } from '../../db/undo';
 import { useCanEdit } from '../../sync/status';
-import { BottomSheet, Button, Empty, Field, Header, NumberInput, inputCls } from '../components/ui';
+import { BottomSheet, Button, Empty, Field, Header, NumberInput } from '../components/ui';
 import { cx, fmtGoal, fmtProgression } from '../format';
 import { run, useProgram } from '../hooks';
 import { go } from '../router';
@@ -221,15 +223,29 @@ function GoalSheet({ ex, plan, week, onClose }: { ex: Exercise; plan: SetPlan; w
   );
 }
 
+/** Library exercises that work the same main muscle, as swap ideas. */
+function SimilarExercises({ name, onPick }: { name: string; onPick: (name: string) => void }) {
+  const similar = similarTo(name, useLibrary());
+  if (similar.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-sm font-semibold uppercase tracking-wide text-dim">similar exercises</span>
+      <Suggestions label="similar exercises" entries={similar} onPick={(e) => onPick(e.name)} />
+    </div>
+  );
+}
+
 function SwapSheet({ open, onClose, ex }: { open: boolean; onClose: () => void; ex: Exercise }) {
   const [name, setName] = useState('');
   const [weight, setWeight] = useState<number | undefined>();
   return (
     <BottomSheet open={open} onClose={onClose} title={`swap ${ex.name}`}>
       <div className="text-sm text-dim">the new exercise takes this slot from the next unlogged week. history stays under “{ex.name}”.</div>
-      <Field label="new exercise">
-        <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. leg press" />
-      </Field>
+      <div className="flex flex-col gap-1">
+        <span className="text-sm font-semibold uppercase tracking-wide text-dim">new exercise</span>
+        <NameField label="new exercise" value={name} onChange={setName} metric={ex.metric} />
+      </div>
+      {!name.trim() && <SimilarExercises name={ex.name} onPick={setName} />}
       {ex.metric === 'weight_reps' && (
         <Field label={`start weight (${ex.progression.unit})`}>
           <NumberInput label="swap start weight" className="h-12 text-lg" placeholder="none" value={weight} onChange={setWeight} />

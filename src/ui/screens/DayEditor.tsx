@@ -119,6 +119,7 @@ export function DayEditor({ programId, dayId }: { programId: string; dayId: stri
         <ExerciseForm
           initial={blankExercise()}
           submitLabel="add exercise"
+          offerShare
           onSubmit={(v) => run(addExercise(day.id, v).then(() => setAdding(false)))}
         />
       </BottomSheet>

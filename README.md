@@ -82,10 +82,17 @@ With custom SMTP the email limit starts at 30 an hour (**Authentication → Rate
 
    **Testing on a branch**: Cloudflare Pages builds each branch at `https://<branch>.workout-guy.pages.dev`. Preview builds use the **Preview** environment variables, which are set separately from Production. Add that address to the Google client's JavaScript origins and to Supabase's redirect URLs.
 
+8. **Exercise library admin** (you): in the SQL editor, make your account the one that reviews suggested exercises:
+   ```sql
+   insert into public.library_admins (user_id) select id from auth.users where email = 'you@example.com';
+   ```
+   The account tab then shows **review suggestions**. Add more admins the same way; remove one with `delete from public.library_admins where user_id = ...`.
+
 ### Security
 - **Database**: the app reads only the `records` table, and only rows from spaces it belongs to. Nothing can be written directly; every write goes through a function that checks membership and role. `push_records` also refuses malformed records, anything over 100 KB, more than 500 records per push or 100,000 per space, and timestamps more than an hour ahead. A far-future timestamp would otherwise win every later conflict and lock the record.
 - **Clients** can log sets, add exercises (and fully edit the ones they added), change goals, and add or remove sets. On the trainer's exercises the server keeps everything except the set counts.
 - **Invite codes** are 16 hex characters, work for one client, expire after 14 days (the trainer can make a new one), and each account gets 10 wrong guesses an hour. Trainers can have up to 50 clients.
+- **Exercise library**: anyone signed in can suggest an exercise: a name (2–60 letters, numbers, spaces and simple punctuation), how it's logged, and muscles and equipment from fixed lists. Nothing else is accepted. Suggestions are seen only by their author until a library admin approves them, and nobody, admins included, can see who suggested what. Limits: 20 suggestions a day and 100 waiting per account. Deleting an account removes its unapproved suggestions; approved ones stay, unlinked from it.
 - **Leaving**: a client can leave a trainer; a trainer can remove a client (new code) or delete a client's space. **delete account** (account tab) deletes the login, the account's own spaces, and blanks the sets it logged in a trainer's space.
 - **On the phone**, records from another device are checked against sane limits (at most 104 weeks, 50 sets…) before they're stored, and so are imported files. Signing out empties the phone.
 - **Headers**: the build writes `dist/_headers` for Cloudflare Pages. Its content security policy lets the page talk only to this site, the build's own Supabase project (from `VITE_SUPABASE_URL`), Cloudflare's CAPTCHA and, in builds with `VITE_GOOGLE_CLIENT_ID`, Google's sign-in button. It also blocks framing. Those builds also relax two things for Google's button: inline styles are allowed, since it styles itself that way (scripts stay strict, and styles still can't load anything from other sites), and the cross-origin opener policy becomes `same-origin-allow-popups`, which its sign-in pop-up needs.
@@ -169,6 +176,18 @@ After that it's automatic: sync runs when the app opens, when it comes back to t
 A set with no actual value (an empty cell, or a circuit that was never filled in) is imported as **skipped**, so the program comes in finished.
 
 The file is parsed in the browser. The parser is only loaded when you import one, and the file never leaves the device. The sheet has no dates, so logs get approximate dates from their week numbers. Keep real spreadsheets in `local-assets/`, which is gitignored.
+
+### Exercise library
+The built-in catalog has about 740 exercises: names, how they're logged, the muscles they work (main one first) and equipment.
+- `src/domain/library.ts` holds the hand-written entries: the template exercises and the most common lifts, with **aliases** (other names for the same exercise: "rdl", "ohp") and **related** names (variations that are only search hints: "seated calf raise" finds calf raise). These win over everything else.
+- `src/domain/catalog.ts` holds the rest, imported once from exercise lists and mapped onto the app's muscle and equipment lists (names, muscles and equipment only). Edit or remove entries freely.
+- Tests check that names and aliases are unique, that every template exercise is in the catalog, and that the muscle and equipment lists match `library_clean` in `schema.sql`.
+
+- Typing an exercise name suggests matches from the catalog and the shared library. Picking one fills in the name and how it's logged. Any name can still be typed.
+- A new name can go to the **shared exercise library** (on by default when signed in). It's queued on the phone, sent with the next sync, and shows as "waiting for review" for its author until an admin approves it (account tab → **review suggestions**, where the admin can fix the name, metric, muscles and equipment first).
+- Swapping an exercise suggests **similar exercises**: logged the same way and working the same main muscle.
+- **Progress history** files an exercise under its catalog name when it's typed as an alias and logged the same way, so "squat" and "back squat" are one chart. Related names stay apart: a seated calf raise isn't a calf raise for records.
+- **Sets per muscle** (progress tab → muscles): each set counts in full for the exercise's main muscle and as half for the others it works, one week at a time going back 12 weeks. Sets of exercises the library doesn't know the muscles of are listed as not counted.
 
 ### Templates
 Nothing is created on first launch. **new program → from a template** offers the built-in templates (`src/db/templates.ts`, kept in code so phones never seed duplicates into a shared space) and any program saved with **save as template**.

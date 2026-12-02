@@ -252,3 +252,79 @@ describe('supabase schema', () => {
     expect((await as(ME, () => pull(space, 0))).some((r) => r.id === 'p1')).toBe(true);
   });
 });
+
+describe('shared exercise library', () => {
+  const A = '00000000-0000-0000-0000-0000000000a1';
+  const B = '00000000-0000-0000-0000-0000000000b2';
+  const ADMIN = '00000000-0000-0000-0000-0000000000ad';
+  type Entry = { id: string; name: string; metric: string; muscles: string[]; equipment: string[]; status: string; mine: boolean };
+  const submit = (user: string, name: string, metric = 'weight_reps', muscles: string[] = [], equipment: string[] = []) =>
+    as(user, () => pg.query<Entry>('select * from public.library_submit($1, $2, $3, $4)', [name, metric, muscles, equipment])).then((r) => r.rows[0]!);
+  const list = (user: string) => as(user, () => pg.query<Entry>('select * from public.library_list()')).then((r) => r.rows);
+  const review = (user: string, id: string, approve: boolean, name: string | null = null) =>
+    as(user, () => pg.query('select public.library_review($1, $2, $3)', [id, approve, name]));
+
+  beforeAll(async () => {
+    await pg.exec(`insert into auth.users values ('${A}', null), ('${B}', null), ('${ADMIN}', null)`);
+    await pg.exec(`insert into public.library_admins values ('${ADMIN}')`);
+  });
+
+  it('keeps a suggestion to its author until an admin approves it', async () => {
+    const mine = await submit(A, '  Cossack   Squat ', 'weight_reps', ['quads', 'adductors', 'quads'], ['dumbbell']);
+    expect(mine).toMatchObject({ name: 'Cossack Squat', status: 'pending', mine: true, muscles: ['adductors', 'quads'] });
+    // The same name again (any case) is the same suggestion.
+    expect((await submit(A, 'cossack squat')).id).toBe(mine.id);
+    expect((await list(A)).map((e) => e.name)).toContain('Cossack Squat');
+    expect((await list(B)).map((e) => e.name)).not.toContain('Cossack Squat');
+    const theirs = await submit(B, 'COSSACK SQUAT');
+    expect(theirs.id).not.toBe(mine.id);
+
+    // Only admins see the queue or review, and the queue says how many asked, not who.
+    await expect(as(A, () => pg.query('select * from public.library_pending()'))).rejects.toThrow(/only library admins/);
+    await expect(review(A, mine.id, true)).rejects.toThrow(/only library admins/);
+    const queue = (await as(ADMIN, () => pg.query<{ id: string; name: string; suggested_by: string }>('select * from public.library_pending()'))).rows;
+    const row = queue.find((q) => q.name.toLowerCase() === 'cossack squat')!;
+    expect(Number(row.suggested_by)).toBe(2);
+    expect(Object.keys(row)).not.toContain('created_by');
+
+    await review(ADMIN, row.id, true, 'cossack squat');
+    const seen = (await list(B)).filter((e) => e.name === 'cossack squat');
+    expect(seen).toEqual([expect.objectContaining({ status: 'approved', muscles: ['adductors', 'quads'] })]);
+    // Suggesting an approved name hands back the approved entry.
+    expect((await submit(B, 'Cossack squat')).status).toBe('approved');
+  });
+
+  it('accepts only the fixed muscle and equipment lists and sane names', async () => {
+    await expect(submit(A, 'x')).rejects.toThrow(/2-60/);
+    await expect(submit(A, '<script>alert(1)</script>')).rejects.toThrow(/2-60/);
+    await expect(submit(A, 'a'.repeat(61))).rejects.toThrow(/2-60/);
+    await expect(submit(A, 'fine name', 'sideways')).rejects.toThrow(/unknown metric/);
+    await expect(submit(A, 'fine name', 'time', ['spleen'])).rejects.toThrow(/unknown muscle/);
+    await expect(submit(A, 'fine name', 'time', [], ['trampoline'])).rejects.toThrow(/unknown equipment/);
+  });
+
+  it('limits suggestions to 20 a day', async () => {
+    const n = Number((await pg.query<{ n: string }>(`select count(*) n from public.library_exercises where created_by = $1`, [A])).rows[0]!.n);
+    for (let i = n; i < 20; i++) await submit(A, `move ${i}`);
+    await expect(submit(A, 'one too many')).rejects.toThrow(/try again tomorrow/);
+  });
+
+  it('nobody reads or writes the tables directly', async () => {
+    await expect(as(A, () => pg.query('select * from public.library_exercises'))).rejects.toThrow(/permission denied/);
+    await expect(as(A, () => pg.query(`insert into public.library_admins values ('${A}')`))).rejects.toThrow(/permission denied/);
+    expect((await as(A, () => pg.query<{ v: boolean }>('select public.library_is_admin() v'))).rows[0]!.v).toBe(false);
+    expect((await as(ADMIN, () => pg.query<{ v: boolean }>('select public.library_is_admin() v'))).rows[0]!.v).toBe(true);
+  });
+
+  it('rejecting hides a suggestion, and deleting an account removes its unapproved ones but keeps approved ones', async () => {
+    const odd = await submit(B, 'odd thing');
+    await review(ADMIN, odd.id, false);
+    expect((await list(B)).map((e) => e.name)).not.toContain('odd thing');
+    const waiting = await submit(B, 'still waiting');
+    await as(B, () => pg.query('select public.delete_account()'));
+    expect((await pg.query('select 1 from public.library_exercises where id = $1', [waiting.id])).rows).toEqual([]);
+    const approved = (await list(A)).find((e) => e.name === 'cossack squat');
+    expect(approved).toBeDefined();
+    expect((await pg.query<{ created_by: string | null }>('select created_by from public.library_exercises where created_by = $1', [B])).rows).toEqual([]);
+  });
+});

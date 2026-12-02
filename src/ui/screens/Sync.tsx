@@ -5,6 +5,7 @@ import { BottomSheet, Button, Field, Header, inputCls } from '../components/ui';
 import { SpaceCard } from '../components/Spaces';
 import { SyncDot } from '../components/SyncBadge';
 import { showToast } from '../toast';
+import { LibraryAdmin } from './LibraryReview';
 
 /** The account tab: who's signed in, which space is showing, sync, sign out. Loaded on demand along with the Supabase client. */
 export default function AccountScreen() {
@@ -34,6 +35,7 @@ export default function AccountScreen() {
             {s.space && !s.space.personal && <SpaceActions />}
           </section>
         )}
+        {s.email && <LibraryAdmin />}
         <section className="flex flex-col gap-2">
           <div className="text-sm font-semibold uppercase tracking-wide text-dim">sync</div>
           <Status />

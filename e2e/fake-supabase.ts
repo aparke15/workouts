@@ -84,7 +84,13 @@ async function rest(req: IncomingMessage, res: ServerResponse, url: URL) {
     rows = await asUser(
       user,
       call,
-      names.map((n) => (typeof args[n] === 'object' ? JSON.stringify(args[n]) : args[n])),
+      // Like PostgREST: a list of strings is a Postgres array (text[]); other objects are JSON.
+      names.map((n) => {
+        const v = args[n];
+        if (Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === 'string')) return v;
+        if (Array.isArray(v) && v.length === 0 && !n.endsWith('_rows')) return v;
+        return typeof v === 'object' && v !== null ? JSON.stringify(v) : v;
+      }),
     );
     // Like PostgREST: a function returning a scalar answers with the bare value.
     const only = rows.length === 1 ? Object.keys(rows[0]!) : [];
@@ -137,6 +143,10 @@ async function auth(req: IncomingMessage, res: ServerResponse, url: URL) {
   if (path === 'otp') {
     const { email } = (await body(req)) as { email: string };
     await pg.query('insert into auth.users (id, email) values ($1, $2) on conflict (email) do nothing', [randomUUID(), email.toLowerCase()]);
+    // Test stand-in only: these accounts review the shared exercise library.
+    if (email.toLowerCase().startsWith('library-admin-')) {
+      await pg.query('insert into public.library_admins (user_id) select id from auth.users where email = $1 on conflict do nothing', [email.toLowerCase()]);
+    }
     return send(res, 200, {});
   }
   if (path === 'verify') {

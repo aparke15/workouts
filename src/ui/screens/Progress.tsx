@@ -2,9 +2,11 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { downloadText } from '../../db/io';
 import { loadStatsInput } from '../../db/stats';
+import { findInLibrary } from '../../domain/library';
 import { formatSeconds } from '../../domain/repRange';
-import { buildHistories, recordsOf, setsCsv, weekStreak, weeklySummary, type ExerciseHistory, type Session, type StatsInput } from '../../domain/stats';
+import { buildHistories, muscleWeek, recordsOf, setsCsv, weekStart, weekStreak, weeklySummary, type ExerciseHistory, type Session, type StatsInput } from '../../domain/stats';
 import { BarChart, LineChart, Sparkline, type Point } from '../components/Chart';
+import { useLibrary } from '../components/LibraryPicker';
 import { Button, Empty, Header, Segmented } from '../components/ui';
 import { fmtNum } from '../format';
 import { run } from '../hooks';
@@ -83,6 +85,8 @@ export function ProgressScreen() {
           />
         </section>
 
+        <Muscles stats={stats} now={now} />
+
         <section className="flex flex-col gap-2">
           <h2 className="text-lg font-bold">exercises</h2>
           {histories.length === 0 ? (
@@ -117,13 +121,72 @@ export function ProgressScreen() {
   );
 }
 
-function Tile({ label, value }: { label: string; value: string }) {
+function Tile({ label, value, sub = 'this week' }: { label: string; value: string; sub?: string }) {
   return (
     <div className="rounded-2xl border border-line bg-panel p-3">
       <div className="text-xs font-semibold uppercase tracking-wide text-dim">{label}</div>
       <div className="mt-1 text-2xl font-bold">{value}</div>
-      <div className="text-xs text-dim">this week</div>
+      <div className="text-xs text-dim">{sub}</div>
     </div>
+  );
+}
+
+// ---------- sets per muscle group ----------
+
+/** Sets per muscle group in one week (this week first, step back up to WEEKS), from the exercise library's muscles. */
+function Muscles({ stats, now }: { stats: StatsInput; now: number }) {
+  const library = useLibrary();
+  const [back, setBack] = useState(0);
+  let start = weekStart(now);
+  for (let i = 0; i < back; i++) start = weekStart(start - 86400_000);
+  const m = muscleWeek(stats, (n) => findInLibrary(n, library), start);
+  const top = m.muscles[0]?.sets ?? 0;
+  const sub = back === 0 ? 'this week' : back === 1 ? 'last week' : `week of ${shortDate(start)}`;
+  const sets = (n: number) => `${fmtNum(n)} ${n === 1 ? 'set' : 'sets'}`;
+  const step = 'flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-panel text-xl disabled:opacity-30';
+
+  return (
+    <section aria-label="sets per muscle" className="flex flex-col gap-3">
+      <div className="flex items-center gap-2">
+        <h2 className="flex-1 text-lg font-bold">muscles</h2>
+        <button type="button" className={step} aria-label="earlier week" disabled={back >= WEEKS - 1} onClick={() => setBack(back + 1)}>
+          ‹
+        </button>
+        <span className="w-28 text-center text-sm text-dim" aria-live="polite">
+          {sub}
+        </span>
+        <button type="button" className={step} aria-label="later week" disabled={back === 0} onClick={() => setBack(back - 1)}>
+          ›
+        </button>
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        <Tile label="muscles" value={String(m.muscles.length)} sub={sub} />
+        <Tile label="sets" value={String(m.sets)} sub={sub} />
+        <Tile label="exercises" value={String(m.exercises)} sub={sub} />
+      </div>
+      {m.muscles.length === 0 ? (
+        <Empty>{m.sets === 0 ? `no sets ${sub} yet.` : "the library doesn't know what these exercises work yet."}</Empty>
+      ) : (
+        <ul className="flex flex-col gap-3 rounded-2xl border border-line bg-panel p-4">
+          {m.muscles.map((x) => (
+            <li key={x.muscle} aria-label={`${x.muscle}: ${sets(x.sets)}`}>
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="font-semibold">{x.muscle}</span>
+                <span className="text-sm text-dim">{sets(x.sets)}</span>
+              </div>
+              <div className="mt-1 h-2 overflow-hidden rounded-full bg-raised" aria-hidden>
+                <div className="h-full rounded-full bg-hit" style={{ width: `${Math.max(4, (x.sets / top) * 100)}%` }} />
+              </div>
+              <div className="mt-1 truncate text-xs text-dim">{x.exercises.join(', ')}</div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="text-xs text-dim">
+        a set counts in full for an exercise's main muscle and as half for the others it works.
+        {m.unknown.sets > 0 && ` ${sets(m.unknown.sets)} not counted, as the library doesn't know what ${m.unknown.names.join(', ')} ${m.unknown.names.length === 1 ? 'works' : 'work'}.`}
+      </p>
+    </section>
   );
 }
 

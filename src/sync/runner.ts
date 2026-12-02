@@ -2,6 +2,8 @@ import { liveQuery } from 'dexie';
 import { ACTIVE_PROGRAM, db, getSetting, setSetting } from '../db/db';
 import { dropLegacySample } from '../db/legacy';
 import { regenerate } from '../db/repo';
+import { LIBRARY_FETCHED, readOutbox, storeShared, writeOutbox } from '../db/library';
+import { parseSharedEntry, type SharedEntry } from '../domain/library';
 import { syncConfigured } from './config';
 import { CLIENT_WRITABLE, clearLocalRecords, markAllDirty, pendingCount, syncOnce } from './engine';
 import * as sb from './supabase';
@@ -128,6 +130,7 @@ async function run(): Promise<void> {
     space ??= await pickSpace(spaces);
     if (!space) {
       setSyncStatus({ phase: 'no-space', message: 'signed in' });
+      await refreshLibrary().catch((e: unknown) => console.warn('library refresh failed', e));
       return;
     }
     const writable = space.role === 'client' ? CLIENT_WRITABLE : undefined;
@@ -140,6 +143,7 @@ async function run(): Promise<void> {
       if ((await pendingCount(db)) === 0) break;
     }
     setSyncStatus({ phase: 'idle', message: 'up to date', lastSyncedAt: Date.now() });
+    await refreshLibrary().catch((e: unknown) => console.warn('library refresh failed', e));
   } catch (e) {
     console.error('sync failed', e);
     setSyncStatus({ phase: offline() ? 'offline' : 'error', message: describe(e) });
@@ -311,6 +315,43 @@ export async function addClient(name: string): Promise<SpaceInfo> {
 /** Joins a trainer with the code they sent. */
 export async function joinTrainer(code: string): Promise<void> {
   await switchSpace(await sb.joinSpace(code));
+}
+
+// ---------- shared exercise library ----------
+
+const LIBRARY_EVERY_MS = 60 * 60 * 1000;
+
+/**
+ * Sends queued suggestions, then refreshes this phone's copy of the shared library (at most
+ * hourly unless something was sent, or `force`). A suggestion the server refuses (bad input, or
+ * over a limit) is dropped; one that fails for any other reason waits for the next sync.
+ */
+export async function refreshLibrary(force = false): Promise<void> {
+  if (!syncConfigured() || offline() || !(await sb.currentUser())) return;
+  const outbox = await readOutbox();
+  const keep = [];
+  for (const c of outbox) {
+    try {
+      await sb.librarySubmit(c);
+    } catch (e) {
+      if (!(e instanceof sb.LibraryError) || (e.code !== '22023' && e.code !== '54000')) keep.push(c);
+      else console.warn('library suggestion refused', c.name, e.message);
+    }
+  }
+  if (outbox.length) await writeOutbox(keep);
+  const last = Number((await getSetting(LIBRARY_FETCHED)) ?? 0);
+  if (!force && outbox.length === 0 && Date.now() - last < LIBRARY_EVERY_MS) return;
+  const rows = await sb.libraryList();
+  await storeShared((rows ?? []).map(parseSharedEntry).filter((x): x is SharedEntry => x !== undefined));
+  await setSetting(LIBRARY_FETCHED, String(Date.now()));
+}
+
+export const libraryIsAdmin = () => sb.libraryIsAdmin();
+export const libraryPending = () => sb.libraryPending();
+
+export async function libraryReview(...args: Parameters<typeof sb.libraryReview>): Promise<void> {
+  await sb.libraryReview(...args);
+  await refreshLibrary(true);
 }
 
 export { getSyncStatus };

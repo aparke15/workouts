@@ -1,9 +1,11 @@
+import { historyKey, type LibraryEntry, type Muscle } from './library';
 import type { Day, Exercise, Metric, Program, SetLog, Unit, Workout } from './types';
 
 /*
  * Progress across programs, built only from what's already logged. An exercise's history is
- * every logged set of every exercise with the same name (ignoring case and spacing), in every
- * program in this space, so "back squat" in program 1 and program 2 is one line on a chart.
+ * every logged set of every exercise with the same name (ignoring case and spacing, and counting
+ * the library's aliases: see historyKey), in every program in this space, so "back squat" in
+ * program 1 and "squat" in program 2 are one line on a chart.
  */
 
 export interface StatsInput {
@@ -16,9 +18,6 @@ export interface StatsInput {
 }
 
 export const KG_PER_LB = 0.45359237;
-
-/** Same exercise, whatever the capitalization or spacing. */
-export const exerciseKey = (name: string): string => name.trim().toLowerCase().replace(/\s+/g, ' ');
 
 /** Estimated one-rep max (Epley). A single is its own max; past 12 reps the estimate means little, so none. */
 export function e1rm(weight: number, reps: number): number | undefined {
@@ -89,7 +88,7 @@ function summarize(sets: LoggedSet[]): Pick<Session, 'top' | 'best1rm' | 'mostRe
   return out;
 }
 
-/** Every exercise's history in this space, keyed by `exerciseKey`. Templates don't count. */
+/** Every exercise's history in this space, keyed by `historyKey`. Templates don't count. */
 export function buildHistories(input: StatsInput): Map<string, ExerciseHistory> {
   const programs = new Map(input.programs.filter((p) => !p.isTemplate && p.deletedAt === undefined).map((p) => [p.id, p]));
   const exercises = new Map(input.exercises.filter((e) => typeof e.name === 'string' && programs.has(e.programId)).map((e) => [e.id, e]));
@@ -97,7 +96,7 @@ export function buildHistories(input: StatsInput): Map<string, ExerciseHistory> 
   // Latest exercise record per name decides the label, metric and unit.
   const latest = new Map<string, Exercise>();
   for (const e of exercises.values()) {
-    const k = exerciseKey(e.name);
+    const k = historyKey(e.name, e.metric);
     const cur = latest.get(k);
     if (!cur || e.updatedAt > cur.updatedAt) latest.set(k, e);
   }
@@ -115,7 +114,7 @@ export function buildHistories(input: StatsInput): Map<string, ExerciseHistory> 
 
   const out = new Map<string, ExerciseHistory>();
   for (const { ex, logs } of groups.values()) {
-    const key = exerciseKey(ex.name);
+    const key = historyKey(ex.name, ex.metric);
     const head = latest.get(key)!;
     let h = out.get(key);
     if (!h) {
@@ -210,6 +209,58 @@ export function weeklySummary(input: Pick<StatsInput, 'logs' | 'workouts'>, coun
     if (s) s.sets++;
   }
   return weeks;
+}
+
+export interface MuscleWeek {
+  /** Most sets first. Cardio isn't a muscle group, so it's left out. */
+  muscles: { muscle: Muscle; sets: number; exercises: string[] }[];
+  /** Sets done this week, and the exercises they were for. */
+  sets: number;
+  exercises: number;
+  /** Sets of exercises the library doesn't know the muscles of, so they count toward none. */
+  unknown: { sets: number; names: string[] };
+}
+
+/**
+ * Sets per muscle group in the week starting `start` (see weekStart). A set counts in full for
+ * the exercise's main muscle and as half a set for each of the others it works.
+ */
+export function muscleWeek(input: Pick<StatsInput, 'logs' | 'exercises'>, find: (name: string) => LibraryEntry | undefined, start: number): MuscleWeek {
+  const exercises = new Map(input.exercises.map((e) => [e.id, e]));
+  const byMuscle = new Map<Muscle, { sets: number; exercises: Set<string> }>();
+  const names = new Set<string>();
+  const unknown = new Set<string>();
+  let sets = 0;
+  let unknownSets = 0;
+  for (const l of input.logs) {
+    if (l.deletedAt !== undefined || !l.done || weekStart(l.date) !== start) continue;
+    const ex = exercises.get(l.exerciseId);
+    if (!ex || typeof ex.name !== 'string') continue;
+    const name = ex.name.trim().replace(/\s+/g, ' ');
+    sets++;
+    names.add(historyKey(name, ex.metric));
+    const entry = find(name);
+    if (!entry || entry.muscles.length === 0) {
+      unknownSets++;
+      unknown.add(name);
+      continue;
+    }
+    entry.muscles.forEach((m, i) => {
+      if (m === 'cardio') return;
+      const cur = byMuscle.get(m) ?? { sets: 0, exercises: new Set<string>() };
+      cur.sets += i === 0 ? 1 : 0.5;
+      cur.exercises.add(name);
+      byMuscle.set(m, cur);
+    });
+  }
+  return {
+    muscles: [...byMuscle]
+      .map(([muscle, v]) => ({ muscle, sets: v.sets, exercises: [...v.exercises] }))
+      .sort((a, b) => b.sets - a.sets || a.muscle.localeCompare(b.muscle)),
+    sets,
+    exercises: names.size,
+    unknown: { sets: unknownSets, names: [...unknown] },
+  };
 }
 
 /**
