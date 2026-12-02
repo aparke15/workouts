@@ -1,0 +1,87 @@
+import { generatePlans } from './goals';
+import { planIdFor } from './ids';
+import type { Day, Exercise, ID, Program, SetPlan } from './types';
+
+/*
+ * A trainer assigning one of their programs to a client: a fresh copy, built in memory and sent
+ * straight to the client's space. The trainer's program is only read, never changed.
+ */
+
+export interface ProgramSource {
+  program: Program;
+  /** Live days and exercises (as loadProgram gives them). */
+  days: Day[];
+  exercises: Exercise[];
+  /** Live plans, for goal overrides. */
+  plans: SetPlan[];
+}
+
+export interface CopyRecords {
+  program: Program;
+  days: Day[];
+  exercises: Exercise[];
+  setPlans: SetPlan[];
+}
+
+export interface AssignOptions {
+  name: string;
+  /** Keep start weights and per-set goal changes. Off: the client starts with no weights. */
+  keepWeights: boolean;
+  now: number;
+  newId: () => ID;
+}
+
+/**
+ * A new program with new ids, as of week 1: the same days and exercises (a swapped-out exercise
+ * is left behind and its replacement becomes a normal one), every set planned, no logs. Never
+ * a draft, a template or ended.
+ */
+export function copyForAssigning(src: ProgramSource, opts: AssignOptions): CopyRecords {
+  const t = opts.now;
+  const stamp = { createdAt: t, updatedAt: t };
+  const programId = opts.newId();
+  const { draft: _d, endedAt: _e, deletedAt: _x, ...rest } = src.program;
+  const program: Program = { ...rest, ...stamp, id: programId, name: opts.name, isTemplate: false };
+
+  const dayIds = new Map<ID, ID>();
+  const days = src.days.map((d): Day => {
+    const id = opts.newId();
+    dayIds.set(d.id, id);
+    return { ...d, ...stamp, id, programId };
+  });
+
+  const exercises: Exercise[] = [];
+  const setPlans: SetPlan[] = [];
+  for (const ex of src.exercises) {
+    const dayId = dayIds.get(ex.dayId);
+    if (!dayId || ex.replacedById || ex.deletedAt !== undefined) continue;
+    const id = opts.newId();
+    const copy: Exercise = {
+      ...ex,
+      ...stamp,
+      id,
+      programId,
+      dayId,
+      startWeight: opts.keepWeights ? ex.startWeight : undefined,
+      activeFromWeek: 1,
+      activeUntilWeek: undefined,
+      replacedById: undefined,
+    };
+    exercises.push(copy);
+
+    const overrides = opts.keepWeights
+      ? src.plans
+          .filter((p) => p.exerciseId === ex.id && p.override && p.deletedAt === undefined)
+          .map((p): SetPlan => ({ ...p, ...stamp, id: planIdFor(id, p.week, p.setNumber), programId, exerciseId: id }))
+      : [];
+    const r = generatePlans({ exercise: copy, programWeeks: program.weeks, plans: overrides, logs: [], frozenWeeks: new Set(), currentWeek: 1 });
+    const byId = new Map(overrides.filter((p) => !r.remove.includes(p.id)).map((p) => [p.id, p]));
+    for (const u of r.update) {
+      const p = byId.get(u.id);
+      if (p) byId.set(u.id, { ...p, goalWeight: u.goals.goalWeight, goalReps: u.goals.goalReps, goalTime: u.goals.goalTime });
+    }
+    for (const d of r.create) byId.set(planIdFor(id, d.week, d.setNumber), { ...d, ...stamp, id: planIdFor(id, d.week, d.setNumber), programId, exerciseId: id });
+    setPlans.push(...[...byId.values()].sort((a, b) => a.week - b.week || a.setNumber - b.setNumber));
+  }
+  return { program, days, exercises, setPlans };
+}

@@ -58,6 +58,11 @@ export function SpacesSheet({ open, initial = 'list', onClose }: { open: boolean
               {spaceLabel(sp)}
             </Button>
           ))}
+          {s.spaces && !s.spaces.some((sp) => sp.personal) && (
+            <Button size="lg" disabled={busy} onClick={() => void act(async () => (await runner()).openMyPrograms(), 'switched to my programs')}>
+              my programs
+            </Button>
+          )}
           {!s.spaces && <p className="text-sm text-dim">go online to see your other spaces.</p>}
           {s.accountType === 'trainer' ? (
             <div className="grid grid-cols-2 gap-2">

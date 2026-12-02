@@ -129,6 +129,41 @@ not done: a short how-to per exercise.
   suggestions with the same muscles or equipment, better history matching across names.
 - size: medium for the code; filling in the catalog is most of the work.
 
+**10. program lifecycle** — built, not yet released.
+- which program is active is synced with the space (a `programStates` record per program:
+  active, next after another program, inactive, ended), not saved per phone. trainer and
+  client can both change it; the program's contents stay the trainer's.
+- a trainer assigning a program picks: make it current (warns that it replaces theirs, which
+  moves to inactive), queue it next (starts when their current one ends), or leave it inactive.
+- the workout tab groups programs: current, queued, inactive, past.
+- when the last week is fully logged: end the program (the queued one starts), or add cycles
+  (repeats the original length; goals keep progressing). clients can add cycles too: the server
+  lets a client lengthen a program and change nothing else about it.
+
+**11. several active programs** (decided; not built yet)
+- goal: strength, cardio and mobility programs side by side; sports training as part two.
+- builds on phase 10: active becomes "one per type" instead of "one".
+- types are a fixed list for now: strength, cardio, mobility (part one), sport (part two).
+  existing programs default to strength; a template carries its type; the program editor
+  sets it.
+- strength, cardio, mobility: one active program per type. "make current" replaces the active
+  one of the same type; "queue next" follows the active one of the same type. ending a program
+  starts what's queued after it, as now. a program whose type has nothing active just becomes
+  active alongside the others.
+- workout tab: both views, the person picks (saved per account, synced):
+  - **by program**: a current-program card per active type, as today's card.
+  - **combined**: one list of this week's workouts across all active programs, tagged by type,
+    with each program's suggested next workout.
+- calendar and weekly totals already count every logged workout; per-exercise progress is by
+  name, so unaffected. sets-per-muscle could filter by type.
+- a workout belongs to one program, as now; a strength day and a mobility session on the same
+  day are two workouts.
+- trainers: assigning shows what the client has active in the program's type, and the
+  make current / queue next / leave inactive choice acts within that type.
+- part two, sport: several sport programs can be active together (people play more than one
+  sport); each one can still have a queued next.
+- size: medium. the state model is in place; most of the work is the workout tab's two views.
+
 ### later, maybe
 - trainer overview: every client at a glance (last workout, adherence). needs reading
   several spaces at once.
@@ -140,6 +175,9 @@ not done: a short how-to per exercise.
 2. phase 8: can trainers ever see photos? (proposed: only photos the client explicitly shares)
 3. ~~phase 6: a fourth "progress" tab, or fold the calendar into progress?~~ a fourth tab.
 4. units: one lb/kg setting per account, or per exercise as now?
+5. ~~phase 11: program types fixed or user-defined?~~ fixed for now.
+6. ~~phase 11: a card per active program, or one combined list?~~ both, the person picks.
+7. ~~phase 11: one active per type?~~ yes for strength, cardio, mobility; sport (part two) allows several.
 
 ## non-goals
 - social features, exercise videos, calorie tracking, native apps, wearables.

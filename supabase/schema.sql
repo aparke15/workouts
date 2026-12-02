@@ -64,7 +64,7 @@ create index if not exists records_space_rev on public.records (space_id, rev);
 -- Record kinds (re-created so new kinds reach existing projects).
 alter table public.records drop constraint if exists records_kind_check;
 alter table public.records add constraint records_kind_check
-  check (kind in ('programs', 'days', 'exercises', 'setPlans', 'setLogs', 'workouts'));
+  check (kind in ('programs', 'days', 'exercises', 'setPlans', 'setLogs', 'workouts', 'programStates'));
 
 -- Account type, chosen once after the first sign-in.
 create table if not exists public.profiles (
@@ -623,9 +623,20 @@ begin
     raise exception 'too many records in one push' using errcode = '54000';
   end if;
   -- Clients log sets and workouts; goals move with their logs (set plans), and they can add a set
-  -- or an exercise mid-workout. Programs and their days are the trainer's.
+  -- or an exercise mid-workout. They also choose which program is active, up next or ended
+  -- (programStates), and can lengthen a program by whole cycles (see below). Programs' contents
+  -- and their days are the trainer's.
   if v_role = 'client'
-     and exists (select 1 from jsonb_array_elements(p_rows) e where e->>'kind' not in ('setLogs', 'setPlans', 'workouts', 'exercises')) then
+     and exists (select 1 from jsonb_array_elements(p_rows) e where e->>'kind' not in ('setLogs', 'setPlans', 'workouts', 'exercises', 'programStates', 'programs')) then
+    raise exception 'only the trainer can change programs' using errcode = '42501';
+  end if;
+  -- ...and a client can't make a program, only lengthen one that exists.
+  if v_role = 'client'
+     and exists (
+       select 1 from jsonb_array_elements(p_rows) e
+       where e->>'kind' = 'programs'
+         and not exists (select 1 from public.records r where r.space_id = p_space and r.kind = 'programs' and r.id = e->>'id')
+     ) then
     raise exception 'only the trainer can change programs' using errcode = '42501';
   end if;
   -- One push per space at a time, so revisions commit in order.
@@ -655,6 +666,18 @@ begin
   if (select count(*) from public.records r where r.space_id = p_space)
      + (select count(*) from pg_temp.incoming i where not exists (select 1 from public.records r where r.space_id = p_space and r.kind = i.kind and r.id = i.id)) > 100000 then
     raise exception 'this space is full' using errcode = '54000';
+  end if;
+
+  -- A client may add cycles to a program: keep the stored program and take only a longer length
+  -- (never shorter, at most 104 weeks) and, if it had none, the cycle length it was measured by.
+  if v_role = 'client' then
+    update pg_temp.incoming i
+      set data = r.data || jsonb_strip_nulls(jsonb_build_object(
+        'weeks', least(104, greatest((r.data->>'weeks')::numeric, case when jsonb_typeof(i.data->'weeks') = 'number' then (i.data->>'weeks')::numeric else 0 end)),
+        'cycleWeeks', coalesce(r.data->'cycleWeeks', case when jsonb_typeof(i.data->'cycleWeeks') = 'number' then i.data->'cycleWeeks' end),
+        'updatedAt', i.data->'updatedAt'))
+      from public.records r
+      where i.kind = 'programs' and r.space_id = p_space and r.kind = 'programs' and r.id = i.id;
   end if;
 
   -- A client may add a set to the trainer's exercises (per-week set counts) but not change

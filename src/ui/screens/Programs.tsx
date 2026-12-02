@@ -1,38 +1,56 @@
-import { useLiveQuery } from 'dexie-react-hooks';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Program } from '../../domain/types';
-import { db, newId } from '../../db/db';
-import { copyProgram, deleteProgram, endProgram, setActiveProgram } from '../../db/repo';
+import { newId } from '../../db/db';
+import { copyProgram, deleteProgram, endProgram, queueNext, setActiveProgram, setInactive, type ProgramEntry } from '../../db/repo';
 import { downloadJson, exportProgram, importProgram, parseExport, type ProgramExport } from '../../db/io';
 import { undoable } from '../../db/undo';
 import { syncConfigured } from '../../sync/config';
-import { useCanEdit } from '../../sync/status';
+import { assignableSpaces, useCanEdit, useSyncStatus, type SpaceInfo } from '../../sync/status';
 import { SpacesSheet } from '../components/Spaces';
-import { Accordion, BottomSheet, Button, Field, inputCls } from '../components/ui';
-import { run, useActiveProgramId, useProgram } from '../hooks';
+import { Accordion, BottomSheet, Button, Field, Segmented, inputCls } from '../components/ui';
+import type { AssignMode, ClientPrograms } from '../../sync/runner';
+import { run, usePrograms, useProgram } from '../hooks';
 import { go } from '../router';
 import { showToast } from '../toast';
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'program';
 
-/** Programs in this space other than the active one (finished, or set aside), newest first. */
-export function usePastPrograms(activeId: string | null | undefined): Program[] | undefined {
-  return useLiveQuery(
-    async () => (await db.programs.toArray()).filter((p) => p.deletedAt === undefined && !p.isTemplate && !p.draft && p.id !== activeId).sort((a, b) => (b.endedAt ?? b.updatedAt) - (a.endedAt ?? a.updatedAt)),
-    [activeId],
-  );
+/** Programs grouped by where they stand. Up next and inactive newest first; past by when they ended. */
+export interface ProgramGroups {
+  active?: ProgramEntry;
+  next: ProgramEntry[];
+  inactive: ProgramEntry[];
+  past: ProgramEntry[];
 }
 
-/** "past programs": each one folds open to its workouts and its options. */
-export function PastPrograms({ programs }: { programs: Program[] }) {
-  if (programs.length === 0) return null;
+export function groupPrograms(entries: ProgramEntry[], activeId: string | null): ProgramGroups {
+  const by = (status: ProgramEntry['status']) => entries.filter((e) => e.status === status && e.program.id !== activeId);
+  const newest = (a: ProgramEntry, b: ProgramEntry) => b.stateAt - a.stateAt || b.program.updatedAt - a.program.updatedAt;
+  return {
+    active: entries.find((e) => e.program.id === activeId),
+    next: by('next').sort(newest),
+    // A second "active" (two phones at once) shows as inactive until one is picked.
+    inactive: [...by('inactive'), ...by('active')].sort(newest),
+    past: by('ended').sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0)),
+  };
+}
+
+/** One group of programs ("up next", "inactive", "past programs"): each folds open to its workouts and its options. */
+export function ProgramGroup({ title, entries, names }: { title: string; entries: ProgramEntry[]; names: Map<string, string> }) {
+  if (entries.length === 0) return null;
+  const meta = (e: ProgramEntry) =>
+    e.status === 'ended' && e.endedAt
+      ? `ended ${new Date(e.endedAt).toLocaleDateString()}`
+      : e.status === 'next'
+        ? `after ${names.get(e.after ?? '') ?? 'the current program'}`
+        : `${e.program.weeks} weeks`;
   return (
-    <Accordion title="past programs" meta={programs.length}>
-      <ul className="flex flex-col gap-2">
-        {programs.map((p) => (
-          <li key={p.id} className="rounded-2xl border border-line bg-panel px-4 py-1">
-            <Accordion title={p.name} meta={p.endedAt !== undefined ? `ended ${new Date(p.endedAt).toLocaleDateString()}` : 'not active'}>
-              <PastProgramBody program={p} />
+    <Accordion title={title} meta={entries.length} defaultOpen={title !== 'past programs'}>
+      <ul className="flex flex-col gap-2" aria-label={title}>
+        {entries.map((e) => (
+          <li key={e.program.id} className="rounded-2xl border border-line bg-panel px-4 py-1">
+            <Accordion title={e.program.name} meta={meta(e)}>
+              <PastProgramBody program={e.program} />
             </Accordion>
           </li>
         ))}
@@ -88,25 +106,41 @@ type NameSheetSpec = { title: string; initial: string; submit: (name: string) =>
 /** Everything you can do with one program. */
 export function ProgramSheet({ program: s, onClose }: { program: Program | undefined; onClose: () => void }) {
   const canEdit = useCanEdit();
-  const activeId = useActiveProgramId();
+  const entries = usePrograms();
+  const clients = assignableSpaces(useSyncStatus());
   const [naming, setNaming] = useState<NameSheetSpec | null>(null);
-  const isActive = s !== undefined && s.id === activeId;
+  const [assigning, setAssigning] = useState(false);
+  const entry = entries?.find((e) => e.program.id === s?.id);
+  const current = entries?.filter((e) => e.status === 'active').sort((a, b) => b.stateAt - a.stateAt)[0];
+  const isActive = entry !== undefined && entry === current;
+  const ended = entry?.status === 'ended';
+  const activate = async (id: string) => {
+    if (current && !confirm(`this replaces ${current.program.name} as the current program. ${current.program.name} moves to inactive, with its logs.`)) return;
+    await setActiveProgram(id);
+    onClose();
+    go({ name: 'today' });
+  };
   return (
     <>
-      <BottomSheet open={s !== undefined && !naming} onClose={onClose} title={s?.name ?? ''}>
+      <BottomSheet open={s !== undefined && !naming && !assigning} onClose={onClose} title={s?.name ?? ''}>
         {s && (
           <>
-            {canEdit && s.endedAt !== undefined && (
+            {canEdit && ended && (
               <Button variant="primary" size="lg" onClick={() => go({ name: 'next', programId: s.id })}>
                 start next program
               </Button>
             )}
-            {s.endedAt === undefined && !isActive && (
-              <Button variant="primary" size="lg" onClick={() => run(setActiveProgram(s.id).then(() => (onClose(), go({ name: 'today' }))))}>
-                make current program
+            {entry && !ended && !isActive && (
+              <Button variant="primary" size="lg" onClick={() => run(activate(s.id))}>
+                {entry.status === 'next' ? 'start it now' : 'make current program'}
               </Button>
             )}
-            <Button onClick={() => go({ name: 'edit', programId: s.id })}>{s.endedAt !== undefined ? 'details' : canEdit ? 'edit program' : 'view program'}</Button>
+            {entry?.status === 'inactive' && current && (
+              <Button onClick={() => run(queueNext(s.id).then(onClose))}>queue after {current.program.name}</Button>
+            )}
+            {entry?.status === 'next' && <Button onClick={() => run(setInactive(s.id).then(onClose))}>take out of the queue</Button>}
+            <Button onClick={() => go({ name: 'edit', programId: s.id })}>{ended ? 'details' : canEdit ? 'edit program' : 'view program'}</Button>
+            {canEdit && clients.length > 0 && <Button onClick={() => setAssigning(true)}>assign to a client</Button>}
             {canEdit && (
               <Button onClick={() => setNaming({ title: 'duplicate', initial: `${s.name} copy`, submit: async (name) => void (await copyProgram(s.id, { name, isTemplate: false })) })}>
                 duplicate
@@ -118,8 +152,8 @@ export function ProgramSheet({ program: s, onClose }: { program: Program | undef
               </Button>
             )}
             <Button onClick={() => run(exportProgram(s.id).then((d) => downloadJson(`${slug(s.name)}.liftlog.json`, d)))}>export json</Button>
-            {canEdit && isActive && s.endedAt === undefined && (
-              <Button variant="danger" onClick={() => run(undoable(`${s.name} ended`, () => endProgram(s.id)).then(onClose))}>
+            {isActive && (
+              <Button variant="danger" onClick={() => run(undoable(`${s.name} ended`, async () => void (await endProgram(s.id))).then(onClose))}>
                 end program
               </Button>
             )}
@@ -131,6 +165,16 @@ export function ProgramSheet({ program: s, onClose }: { program: Program | undef
           </>
         )}
       </BottomSheet>
+      {assigning && s && (
+        <AssignSheet
+          program={s}
+          clients={clients}
+          onClose={() => {
+            setAssigning(false);
+            onClose();
+          }}
+        />
+      )}
       {naming && (
         <NameSheet
           key={naming.title}
@@ -142,6 +186,110 @@ export function ProgramSheet({ program: s, onClose }: { program: Program | undef
         />
       )}
     </>
+  );
+}
+
+/** A trainer sends a copy of this program to clients. Their copy is theirs; this one doesn't change. */
+function AssignSheet({ program, clients, onClose }: { program: Program; clients: SpaceInfo[]; onClose: () => void }) {
+  const [name, setName] = useState(program.name);
+  const [picked, setPicked] = useState<string[]>(clients.length === 1 ? [clients[0]!.id] : []);
+  const [mode, setMode] = useState<AssignMode>('activate');
+  const [keepWeights, setKeepWeights] = useState(false);
+  const [busy, setBusy] = useState(false);
+  // What each client is on now, read from their space (null: couldn't tell, e.g. offline).
+  const [theirs, setTheirs] = useState<Record<string, ClientPrograms | null>>({});
+  const ids = clients.map((c) => c.id).join(',');
+  useEffect(() => {
+    let live = true;
+    for (const id of ids.split(',').filter(Boolean)) {
+      void import('../../sync/runner')
+        .then((r) => r.clientPrograms(id))
+        .then(
+          (v) => live && setTheirs((t) => ({ ...t, [id]: v })),
+          () => live && setTheirs((t) => ({ ...t, [id]: null })),
+        );
+    }
+    return () => {
+      live = false;
+    };
+  }, [ids]);
+  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  const nameOf = (id: string) => clients.find((c) => c.id === id)?.name ?? 'your client';
+  const chosen = picked.map((id) => ({ id, name: nameOf(id), on: theirs[id] }));
+  const warnings =
+    mode === 'activate'
+      ? chosen.filter((c) => c.on?.active).map((c) => `replaces ${c.name}'s current program, ${c.on!.active!.name}, which moves to inactive.`)
+      : mode === 'next'
+        ? chosen.map((c) =>
+            !c.on?.active
+              ? `${c.name} has no current program, so it starts now.`
+              : `starts when ${c.name} ends ${c.on.active.name}.${c.on.next ? ` ${c.on.next.name}, queued there now, moves to inactive.` : ''}`,
+          )
+        : [];
+  const assign = async () => {
+    setBusy(true);
+    try {
+      const { assignProgram } = await import('../../sync/runner');
+      await assignProgram(program.id, picked, { name: name.trim(), keepWeights, mode });
+      const who = picked.length === 1 ? nameOf(picked[0]!) : `${picked.length} clients`;
+      showToast(`“${name.trim()}” assigned to ${who}`);
+      onClose();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <BottomSheet open onClose={onClose} title="assign to a client">
+      <p className="text-sm text-dim">each client gets their own copy, from week 1 with no logs. this program stays as it is.</p>
+      <Field label="name">
+        <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} />
+      </Field>
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-2 text-sm font-semibold uppercase tracking-wide text-dim">clients</legend>
+        {clients.map((c) => {
+          const on = theirs[c.id];
+          return (
+            <label key={c.id} className="flex items-center gap-3 rounded-xl border border-line px-3 py-3">
+              <input type="checkbox" className="h-5 w-5" checked={picked.includes(c.id)} onChange={() => toggle(c.id)} />
+              <span className="min-w-0">
+                <span className="block font-semibold">{c.name}</span>
+                <span className="block truncate text-sm text-dim">
+                  {on === undefined ? 'checking…' : on === null ? "couldn't check their programs" : on.active ? `on ${on.active.name}` : 'no current program'}
+                </span>
+              </span>
+            </label>
+          );
+        })}
+      </fieldset>
+      <Segmented<AssignMode>
+        label="for them"
+        value={mode}
+        onChange={setMode}
+        options={[
+          { value: 'activate', label: 'make current' },
+          { value: 'next', label: 'queue next' },
+          { value: 'inactive', label: 'leave inactive' },
+        ]}
+      />
+      {mode === 'inactive' && <p className="text-sm text-dim">it waits under inactive until you or they start it.</p>}
+      {warnings.length > 0 && (
+        <ul aria-label="what changes for them" className="flex flex-col gap-1 rounded-xl border border-miss/50 p-3 text-sm">
+          {warnings.map((w) => (
+            <li key={w}>{w}</li>
+          ))}
+        </ul>
+      )}
+      <label className="flex items-center gap-3">
+        <input type="checkbox" className="h-5 w-5" checked={keepWeights} onChange={(e) => setKeepWeights(e.target.checked)} />
+        <span>
+          <span className="block font-semibold">keep start weights</span>
+          <span className="text-sm text-dim">off: they start with no weights and fill them in as they log.</span>
+        </span>
+      </label>
+      <Button variant="primary" size="lg" disabled={busy || !name.trim() || picked.length === 0} onClick={() => run(assign())}>
+        {picked.length > 1 ? `assign to ${picked.length} clients` : 'assign'}
+      </Button>
+    </BottomSheet>
   );
 }
 

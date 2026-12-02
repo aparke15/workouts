@@ -7,6 +7,9 @@ import './index.css';
 
 watchForUpdates();
 
+// Which program is active used to be saved per phone; it's synced with the space now.
+void import('./db/repo').then((m) => m.migrateActiveSetting());
+
 // Ask the browser not to evict IndexedDB under storage pressure (Safari is aggressive about this).
 void navigator.storage?.persist?.();
 

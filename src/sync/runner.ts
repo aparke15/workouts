@@ -1,13 +1,17 @@
 import { liveQuery } from 'dexie';
-import { ACTIVE_PROGRAM, db, getSetting, setSetting } from '../db/db';
+import { ACTIVE_PROGRAM, db, getSetting, newId, setSetting, withoutSyncMark } from '../db/db';
 import { dropLegacySample } from '../db/legacy';
-import { regenerate } from '../db/repo';
+import { loadProgram, migrateActiveSetting, regenerate } from '../db/repo';
+import { copyForAssigning } from '../domain/assign';
+import { effectiveState } from '../domain/programState';
+import { isValidRecord } from '../domain/validate';
+import type { BaseRecord, ID, Program, ProgramState } from '../domain/types';
 import { LIBRARY_FETCHED, readOutbox, storeShared, writeOutbox } from '../db/library';
 import { parseSharedEntry, type SharedEntry } from '../domain/library';
 import { syncConfigured } from './config';
-import { CLIENT_WRITABLE, clearLocalRecords, markAllDirty, pendingCount, syncOnce } from './engine';
+import { CLIENT_WRITABLE, clearLocalRecords, markAllDirty, pendingCount, syncOnce, type PushRow } from './engine';
 import * as sb from './supabase';
-import { getSyncStatus, setSyncStatus, type AccountType, type SpaceInfo, type SpaceRole } from './status';
+import { assignableSpaces, getSyncStatus, setSyncStatus, type AccountType, type SpaceInfo, type SpaceRole } from './status';
 
 /*
  * When sync runs: on start, when the app comes back to the foreground or back online, every
@@ -65,16 +69,12 @@ async function pickSpace(spaces: SpaceInfo[]): Promise<SpaceInfo | undefined> {
   return pick;
 }
 
-/** After a pull the active program may be gone (or this device may have none yet). */
+/**
+ * After a pull: which program is active is synced with the space now, so nothing is picked here.
+ * A phone that still has the older per-phone setting turns it into the space's active program.
+ */
 async function ensureActiveProgram(): Promise<void> {
-  const id = await getSetting(ACTIVE_PROGRAM);
-  const cur = id ? await db.programs.get(id) : undefined;
-  if (cur && cur.deletedAt === undefined) return;
-  const pick = (await db.programs.toArray())
-    .filter((p) => p.deletedAt === undefined && !p.isTemplate && !p.draft && p.endedAt === undefined)
-    .sort((a, b) => b.updatedAt - a.updatedAt)[0];
-  if (pick) await setSetting(ACTIVE_PROGRAM, pick.id);
-  else if (id) await db.settings.delete(ACTIVE_PROGRAM);
+  await migrateActiveSetting();
 }
 
 function describe(e: unknown): string {
@@ -305,6 +305,15 @@ export async function switchSpace(space: SpaceInfo): Promise<void> {
   await ensureActiveProgram();
 }
 
+/**
+ * Opens this account's own programs. An account that has only ever worked in a trainer's or a
+ * client's space has no personal space yet: it's made now (the server makes at most one).
+ */
+export async function openMyPrograms(): Promise<void> {
+  const personal = (getSyncStatus().spaces ?? []).find((s) => s.personal) ?? (await sb.createSpace('my programs', true));
+  await switchSpace(personal);
+}
+
 /** A trainer adds a client: a new space to build their program in, with an invite code to send them. */
 export async function addClient(name: string): Promise<SpaceInfo> {
   const space = await sb.createSpace(name.trim());
@@ -315,6 +324,94 @@ export async function addClient(name: string): Promise<SpaceInfo> {
 /** Joins a trainer with the code they sent. */
 export async function joinTrainer(code: string): Promise<void> {
   await switchSpace(await sb.joinSpace(code));
+}
+
+// ---------- assigning programs ----------
+
+const ASSIGN_BATCH = 400;
+
+/**
+ * A trainer gives a client a copy of a program on this phone: built fresh (new ids, as of week 1,
+ * no logs) and sent straight to each client's space. Nothing on this phone changes. The program
+ * record goes last, so a copy that's cut off partway never shows up as a program.
+ */
+/** A client's current and queued programs, read from their space without loading it. */
+export interface ClientPrograms {
+  active?: { id: ID; name: string; state?: ProgramState };
+  /** Queued after the active one. */
+  next?: { id: ID; name: string; state: ProgramState };
+}
+
+export async function clientPrograms(space: ID): Promise<ClientPrograms> {
+  const rows = (await sb.spaceRecords(space, ['programs', 'programStates'])).filter((r) => isValidRecord(r.kind, r.data));
+  const programs = rows.filter((r) => r.kind === 'programs').map((r) => r.data as Program).filter((p) => p.deletedAt === undefined && !p.isTemplate && !p.draft);
+  const states = new Map(rows.filter((r) => r.kind === 'programStates').map((r) => r.data as ProgramState).filter((s) => s.deletedAt === undefined).map((s) => [s.programId, s]));
+  const active = programs
+    .filter((p) => effectiveState(p, states.get(p.id)).status === 'active')
+    .sort((a, b) => (states.get(b.id)?.updatedAt ?? 0) - (states.get(a.id)?.updatedAt ?? 0))[0];
+  if (!active) return {};
+  const next = programs.find((p) => {
+    const s = states.get(p.id);
+    return s?.status === 'next' && s.after === active.id;
+  });
+  return { active: { id: active.id, name: active.name, state: states.get(active.id) }, next: next && { id: next.id, name: next.name, state: states.get(next.id)! } };
+}
+
+/** What happens to an assigned program in the client's space. */
+export type AssignMode = 'activate' | 'next' | 'inactive';
+
+/**
+ * A trainer gives clients a copy of a program on this phone: built fresh (new ids, as of week 1,
+ * no logs) and sent straight to each client's space. Nothing on this phone changes. The program
+ * record goes last, so a copy that's cut off partway never shows up as a program; its state
+ * after that:
+ *   activate  it's their current program; the one it replaces becomes inactive.
+ *   next      it starts when their current program ends (replacing anything queued there).
+ *             A client with no current program gets it as current instead.
+ *   inactive  it waits under inactive until someone starts it.
+ * Returns the clients who got it as current because they had nothing to queue it after.
+ */
+export async function assignProgram(programId: ID, spaceIds: ID[], opts: { name: string; keepWeights: boolean; mode?: AssignMode }): Promise<ID[]> {
+  const mode = opts.mode ?? 'inactive';
+  const promoted: ID[] = [];
+  if (!syncConfigured()) throw new Error('sync is not set up in this build');
+  if (offline()) throw new Error("you're offline. assigning needs a connection.");
+  const allowed = new Set(assignableSpaces(getSyncStatus()).map((s) => s.id));
+  if (spaceIds.length === 0 || spaceIds.some((id) => !allowed.has(id))) throw new Error('pick one of your clients');
+  const src = await loadProgram(programId);
+  if (!src) throw new Error('program not found');
+  for (const space of spaceIds) {
+    const copy = copyForAssigning(src, { ...opts, now: Date.now(), newId });
+    // Copied rows carry this phone's "not synced yet" mark; it isn't part of a record.
+    const row = (kind: PushRow['kind'], data: BaseRecord): PushRow => ({ kind, id: data.id, data: withoutSyncMark(data), updated_at: data.updatedAt });
+    const rows = [
+      ...copy.days.map((d) => row('days', d)),
+      ...copy.exercises.map((e) => row('exercises', e)),
+      ...copy.setPlans.map((p) => row('setPlans', p)),
+      row('programs', copy.program),
+    ];
+    if (mode !== 'inactive') {
+      const t = Date.now();
+      const state = (id: ID, s: Omit<ProgramState, 'id' | 'programId' | 'createdAt' | 'updatedAt'>, old?: ProgramState): ProgramState => ({
+        id,
+        programId: id,
+        ...s,
+        createdAt: old?.createdAt ?? t,
+        updatedAt: t,
+      });
+      const theirs = await clientPrograms(space);
+      if (mode === 'next' && theirs.active) {
+        rows.push(row('programStates', state(copy.program.id, { status: 'next', after: theirs.active.id })));
+        if (theirs.next) rows.push(row('programStates', state(theirs.next.id, { status: 'inactive' }, theirs.next.state)));
+      } else {
+        if (mode === 'next') promoted.push(space);
+        rows.push(row('programStates', state(copy.program.id, { status: 'active' })));
+        if (theirs.active) rows.push(row('programStates', state(theirs.active.id, { status: 'inactive' }, theirs.active.state)));
+      }
+    }
+    for (let i = 0; i < rows.length; i += ASSIGN_BATCH) await sb.supabaseRemote.push(space, rows.slice(i, i + ASSIGN_BATCH));
+  }
+  return promoted;
 }
 
 // ---------- shared exercise library ----------

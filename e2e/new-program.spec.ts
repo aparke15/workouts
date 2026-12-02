@@ -30,10 +30,9 @@ test('a new program is edited before it is created, and only becomes active if y
   await expect(create).toContainText('switches from strength + cardio, 5 days');
   await create.getByRole('checkbox', { name: /make it my active program/ }).uncheck();
   await create.getByRole('button', { name: 'create program' }).click();
-  await expect(page.getByRole('status')).toContainText("“home block” created. it's under past programs");
+  await expect(page.getByRole('status')).toContainText("“home block” created. it's under inactive");
   await expect(page.getByText('on week 1 of 6')).toBeVisible();
-  await page.getByRole('button', { name: /past programs/ }).click();
-  await expect(page.getByRole('button', { name: /home block.*not active/ })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'inactive' }).getByRole('button', { name: /home block.*4 weeks/ })).toBeVisible();
 
   // From a template: rename it before creating it, and this time make it active.
   await page.getByRole('button', { name: '+ new program' }).click();

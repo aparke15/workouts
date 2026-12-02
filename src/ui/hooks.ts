@@ -1,10 +1,14 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, ACTIVE_PROGRAM } from '../db/db';
-import { loadProgram, type FullProgram } from '../db/repo';
+import { getActiveProgramId, listPrograms, loadProgram, type FullProgram, type ProgramEntry } from '../db/repo';
 
 /** undefined while loading, null when there is none. */
 export function useActiveProgramId(): string | null | undefined {
-  return useLiveQuery(async () => (await db.settings.get(ACTIVE_PROGRAM))?.value ?? null, []);
+  return useLiveQuery(async () => (await getActiveProgramId()) ?? null, []);
+}
+
+/** Every program in this space with where it stands (active, up next, inactive, ended). */
+export function usePrograms(): ProgramEntry[] | undefined {
+  return useLiveQuery(listPrograms, []);
 }
 
 /** undefined while loading (or while `id` is), null when missing or `id` is null. */

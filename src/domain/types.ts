@@ -32,6 +32,24 @@ export interface Program extends BaseRecord {
    * and never the active program until finishDraft. Discarding one deletes it.
    */
   draft?: boolean;
+  /** Weeks in one cycle, set when cycles are first added (the program's length before that). */
+  cycleWeeks?: number;
+}
+
+/**
+ * Where a program stands in its space: synced, and writable by the trainer and the client alike
+ * (unlike the program itself). One per program; its id is the program's id. A program with no
+ * state is inactive, or ended if it has the older `Program.endedAt`.
+ */
+export type ProgramStatus = 'active' | 'next' | 'inactive' | 'ended';
+
+export interface ProgramState extends BaseRecord {
+  programId: ID;
+  status: ProgramStatus;
+  /** For 'next': the program it follows. It becomes active when that one ends. */
+  after?: ID;
+  /** For 'ended'. */
+  endedAt?: number;
 }
 
 export interface Day extends BaseRecord {

@@ -118,7 +118,7 @@ describe('supabase schema', () => {
   });
 
   it('lets clients log sets and add exercises but not change programs', async () => {
-    await expect(as(HER, () => push(space, [rec('programs', 'px', 1, 1)]))).rejects.toThrow(/only the trainer/);
+    await expect(as(HER, () => push(space, [rec('programs', 'px', 1, 1)]))).rejects.toThrow(/only the trainer/); // not one that doesn't exist
     await expect(as(HER, () => push(space, [rec('setLogs', 'l', 1, 1), rec('days', 'd', 1, 1)]))).rejects.toThrow(/only the trainer/);
     expect(await as(HER, () => push(space, [rec('setLogs', 'l', 1, 1), rec('setPlans', 'sp', 1, 1), rec('workouts', 'w', 1, 1), rec('exercises', 'e', 1, 1)]))).toEqual({});
   });
@@ -135,6 +135,23 @@ describe('supabase schema', () => {
     expect(await as(HER, () => push(space, [rec('exercises', 'curl', 2, 40, { name: 'hammer curl' })]))).toEqual({});
     // The trainer can still edit everything.
     expect(await as(ME, () => push(space, [rec('exercises', 'squat', 3, 50, { name: 'front squat' })]))).toEqual({});
+  });
+
+  it('lets a client choose program states, and lengthen a program but change nothing else about it', async () => {
+    await as(ME, () => push(space, [rec('programs', 'block', 1, 10, { name: 'block', weeks: 6, notes: '' })]));
+    // States: active, up next, ended. Either side can write them.
+    expect(await as(HER, () => push(space, [rec('programStates', 'block', 1, 11, { programId: 'block', status: 'active' })]))).toEqual({});
+    expect(await as(ME, () => push(space, [rec('programStates', 'block', 2, 12, { programId: 'block', status: 'ended', endedAt: 12 })]))).toEqual({});
+    // A cycle: longer, with the cycle length. A rename riding along is dropped.
+    const lost = await as(HER, () => push(space, [rec('programs', 'block', 2, 20, { name: 'HACKED', weeks: 12, cycleWeeks: 6, notes: 'x' })]));
+    expect(lost).toEqual({ block: 1 });
+    let stored = (await as(ME, () => pull(space, 0))).find((r) => r.id === 'block' && (r.data as { name?: string }).name)!.data;
+    expect(stored).toMatchObject({ name: 'block', v: 1, weeks: 12, cycleWeeks: 6, updatedAt: 20 });
+    // Never shorter, never past 104 weeks, and the cycle length stays as first set.
+    await as(HER, () => push(space, [rec('programs', 'block', 3, 30, { weeks: 2, cycleWeeks: 1 })]));
+    await as(HER, () => push(space, [rec('programs', 'block', 4, 40, { weeks: 900 })]));
+    stored = (await as(ME, () => pull(space, 0))).find((r) => r.id === 'block' && (r.data as { name?: string }).name)!.data;
+    expect(stored).toMatchObject({ name: 'block', weeks: 104, cycleWeeks: 6 });
   });
 
   it('refuses timestamps from the future, malformed records, and oversized pushes', async () => {

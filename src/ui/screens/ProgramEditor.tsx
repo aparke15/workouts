@@ -128,7 +128,7 @@ export function ProgramEditor({ programId }: { programId?: string }) {
           !p.isTemplate && <Button onClick={() => go({ name: 'report', programId: p.id })}>report</Button>
         )}
         {canEdit && !p.isTemplate && !p.draft && (
-          <Button variant="danger" onClick={() => run(undoable(`${p.name} ended`, () => endProgram(p.id)))}>
+          <Button variant="danger" onClick={() => run(undoable(`${p.name} ended`, async () => void (await endProgram(p.id))))}>
             end program
           </Button>
         )}
@@ -145,7 +145,7 @@ function CreateDraft({ programId, name, activeId }: { programId: string; name: s
   const [makeActive, setMakeActive] = useState(true);
   const create = async () => {
     await finishDraft(programId, makeActive);
-    showToast(makeActive ? `“${name}” created` : `“${name}” created. it's under past programs until you make it active.`);
+    showToast(makeActive ? `“${name}” created` : `“${name}” created. it's under inactive until you make it current.`);
     go({ name: 'today' }, true);
   };
   return (

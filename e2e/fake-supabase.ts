@@ -102,6 +102,12 @@ async function rest(req: IncomingMessage, res: ServerResponse, url: URL) {
     const params: unknown[] = [];
     for (const [k, v] of url.searchParams) {
       if (['select', 'order', 'limit'].includes(k)) continue;
+      const list = /^in\.\((.*)\)$/.exec(v);
+      if (list) {
+        params.push(list[1]!.split(',').map((x) => x.replace(/^"|"$/g, '')));
+        where.push(`${ident(k)} = any($${params.length})`);
+        continue;
+      }
       const m = /^(eq|gt)\.(.*)$/.exec(v);
       if (!m) throw new Error(`unsupported filter ${k}=${v}`);
       params.push(m[2]);

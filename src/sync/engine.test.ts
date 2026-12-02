@@ -126,20 +126,21 @@ describe('sync engine', () => {
     expect((await b.days.get('d3'))?.deletedAt).toBe(60);
   });
 
-  it("a client's program edits are dropped and replaced by the trainer's version, while its logs go up", async () => {
+  it("a client's edits to the trainer's days are dropped and replaced by the trainer's version, while its logs go up", async () => {
     const trainer = fresh();
     const client = fresh();
     await trainer.programs.add(program('p1', "trainer's name", 10));
+    await trainer.days.add(day('d1', 'p1', "trainer's day", 10));
     await syncOnce(trainer, remote, SPACE);
     await syncOnce(client, remote, SPACE);
-    // Somehow (an old build, a bug) the client edited the program and logged a set.
-    await client.programs.update('p1', { name: 'client rename', updatedAt: 20 });
+    // Somehow (an old build, a bug) the client edited a day and logged a set.
+    await client.days.update('d1', { name: 'client rename', updatedAt: 20 });
     await client.setLogs.add({ id: 'l1', programId: 'p1', exerciseId: 'e1', setPlanId: 's1', week: 1, date: 1, createdAt: 1, updatedAt: 30, done: true });
     const pushed: string[] = [];
     remote.onPush = (rows) => void pushed.push(...rows.map((r) => r.kind));
     await syncOnce(client, remote, SPACE, { writable: CLIENT_WRITABLE });
     expect(pushed).toEqual(['setLogs']);
-    expect((await client.programs.get('p1'))?.name).toBe("trainer's name");
+    expect((await client.days.get('d1'))?.name).toBe("trainer's day");
     expect(await pendingCount(client)).toBe(0);
   });
 

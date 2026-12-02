@@ -1,7 +1,8 @@
-import { db, newId, now, getSetting, setSetting, ACTIVE_PROGRAM } from './db';
+import { db, newId, now, getSetting, ACTIVE_PROGRAM } from './db';
 import { generatePlans, setCountForWeek, isExerciseInWeek } from '../domain/goals';
 import { planIdFor } from '../domain/ids';
 import { currentWeek, frozenWeeksFor, type ProgramSnapshot } from '../domain/progress';
+import { effectiveState, type EffectiveState } from '../domain/programState';
 import { normalizeName, recommendStartWeight, type LoggedSet, type Recommendation } from '../domain/recommend';
 import { parseRepRange } from '../domain/repRange';
 import { LIMITS } from '../domain/validate';
@@ -13,12 +14,13 @@ import type {
   ID,
   Metric,
   Program,
+  ProgramState,
   Progression,
   SetLog,
   SetPlan,
 } from '../domain/types';
 
-const ALL = () => [db.programs, db.days, db.exercises, db.setPlans, db.setLogs, db.workouts, db.settings];
+const ALL = () => [db.programs, db.days, db.exercises, db.setPlans, db.setLogs, db.workouts, db.programStates, db.settings];
 
 /** Runs `fn` in one read-write transaction over every table (nested calls join it). */
 export function tx<T>(fn: () => Promise<T>): Promise<T> {
@@ -49,8 +51,9 @@ export interface FullProgram extends ProgramSnapshot {
  * so archived things don't count toward progress.
  */
 export async function loadProgram(programId: ID): Promise<FullProgram | undefined> {
-  const program = await db.programs.get(programId);
-  if (!program || program.deletedAt !== undefined) return undefined;
+  const stored = await db.programs.get(programId);
+  if (!stored || stored.deletedAt !== undefined) return undefined;
+  const program = withState(stored, await db.programStates.get(programId));
   const days = live(await db.days.where('programId').equals(programId).toArray());
   const dayIds = new Set(days.map((d) => d.id));
   const allEx = await db.exercises.where('programId').equals(programId).toArray();
@@ -78,7 +81,7 @@ async function mustLoad(programId: ID): Promise<FullProgram> {
 export async function regenerate(programId: ID): Promise<void> {
   await tx(async () => {
     const program = await db.programs.get(programId);
-    if (!program || program.endedAt !== undefined) return;
+    if (!program || effectiveState(program, await db.programStates.get(programId)).status === 'ended') return;
     const full = await mustLoad(programId);
     // Use all live plans of each exercise (not just in-window) so out-of-window ones get cleaned up.
     const allPlans = live(await db.setPlans.where('programId').equals(programId).toArray());
@@ -112,12 +115,122 @@ export async function regenerate(programId: ID): Promise<void> {
 
 // ---------- programs ----------
 
-export async function getActiveProgramId(): Promise<ID | undefined> {
-  return getSetting(ACTIVE_PROGRAM);
+// ---------- program states: active, up next, inactive, ended ----------
+
+/** The program as screens read it: `endedAt` follows its state (see effectiveState). Never written back. */
+function withState(p: Program, s: ProgramState | undefined): Program {
+  const e = effectiveState(p, s);
+  return { ...p, endedAt: e.status === 'ended' ? e.endedAt : undefined };
 }
 
+/** A program in this space with where it stands. */
+export interface ProgramEntry extends EffectiveState {
+  program: Program;
+  /** When its state last changed (0 for a program that never had one). */
+  stateAt: number;
+}
+
+/** Programs in this space (not templates, drafts or deleted ones), with their states. */
+export async function listPrograms(): Promise<ProgramEntry[]> {
+  const [programs, states] = await Promise.all([db.programs.toArray(), db.programStates.toArray()]);
+  const byId = new Map(states.filter((s) => s.deletedAt === undefined).map((s) => [s.programId, s]));
+  return programs
+    .filter((p) => p.deletedAt === undefined && !p.isTemplate && !p.draft)
+    .map((program) => {
+      const st = byId.get(program.id);
+      return { program: withState(program, st), ...effectiveState(program, st), stateAt: st?.updatedAt ?? 0 };
+    });
+}
+
+/** The active program. Two phones activating different programs at once can leave two: the latest wins. */
+export async function getActiveProgramId(): Promise<ID | undefined> {
+  return (await listPrograms()).filter((e) => e.status === 'active').sort((a, b) => b.stateAt - a.stateAt)[0]?.program.id;
+}
+
+async function putState(programId: ID, state: EffectiveState): Promise<void> {
+  const t = now();
+  const old = await db.programStates.get(programId);
+  await db.programStates.put({ id: programId, programId, ...state, createdAt: old?.createdAt ?? t, updatedAt: t });
+}
+
+/** Makes a program the active one. The one it replaces becomes inactive (not ended: it can be picked up again). */
 export async function setActiveProgram(id: ID): Promise<void> {
-  await setSetting(ACTIVE_PROGRAM, id);
+  await tx(async () => {
+    for (const e of await listPrograms()) if (e.status === 'active' && e.program.id !== id) await putState(e.program.id, { status: 'inactive' });
+    await putState(id, { status: 'active' });
+  });
+}
+
+/** Queues a program to start when the active one ends. Whatever was queued there before becomes inactive. */
+export async function queueNext(id: ID): Promise<void> {
+  await tx(async () => {
+    const active = await getActiveProgramId();
+    if (!active) throw new Error('there is no active program to follow');
+    if (active === id) throw new Error("that's the active program");
+    for (const e of await listPrograms()) if (e.status === 'next' && e.after === active && e.program.id !== id) await putState(e.program.id, { status: 'inactive' });
+    await putState(id, { status: 'next', after: active });
+  });
+}
+
+/** Takes a program out of the way: not active, not queued, not ended. */
+export async function setInactive(id: ID): Promise<void> {
+  await putState(id, { status: 'inactive' });
+}
+
+/** Finishes a program: it stops changing. Whatever was queued after it becomes active. Returns that one, if any. */
+export async function endProgram(id: ID): Promise<ID | undefined> {
+  return tx(async () => {
+    const t = now();
+    await putState(id, { status: 'ended', endedAt: t });
+    const next = (await listPrograms()).filter((e) => e.status === 'next' && e.after === id).sort((a, b) => b.stateAt - a.stateAt)[0];
+    if (next) await setActiveProgram(next.program.id);
+    return next?.program.id;
+  });
+}
+
+/** Opens an ended program again: active if nothing else is, otherwise inactive. */
+export async function reopenProgram(id: ID): Promise<void> {
+  await tx(async () => {
+    if (await getActiveProgramId()) await putState(id, { status: 'inactive' });
+    else await putState(id, { status: 'active' });
+    await regenerate(id);
+  });
+}
+
+/**
+ * Repeats a program for `cycles` more cycles: the length it had when cycles were first added,
+ * with the last cycle's per-week set counts carried on. Goals keep progressing from what's logged.
+ */
+export async function addCycles(programId: ID, cycles: number): Promise<void> {
+  await tx(async () => {
+    const p = await mustLoad(programId);
+    const cycle = p.program.cycleWeeks ?? p.program.weeks;
+    const from = p.program.weeks;
+    const to = from + Math.round(cycles) * cycle;
+    if (cycles < 1 || to > LIMITS.weeks) throw new Error(`a program can have at most ${LIMITS.weeks} weeks`);
+    const t = now();
+    for (const ex of p.exercises) {
+      const counts = { ...ex.weekSetCounts };
+      for (let w = from + 1; w <= to; w++) if (counts[w - cycle] !== undefined) counts[w] = counts[w - cycle]!;
+      if (Object.keys(counts).length !== Object.keys(ex.weekSetCounts).length) await db.exercises.update(ex.id, { weekSetCounts: counts, updatedAt: t });
+    }
+    await db.programs.update(programId, { weeks: to, cycleWeeks: cycle, updatedAt: t });
+    await regenerate(programId);
+  });
+}
+
+/**
+ * Before states were synced, the active program was a setting on each phone. Turn it into this
+ * space's active program once (unless one is already active), then forget it.
+ */
+export async function migrateActiveSetting(): Promise<void> {
+  const id = await getSetting(ACTIVE_PROGRAM);
+  if (!id) return;
+  await tx(async () => {
+    const entry = (await listPrograms()).find((e) => e.program.id === id);
+    if (entry && entry.status !== 'ended' && !(await getActiveProgramId())) await setActiveProgram(id);
+    await db.settings.delete(ACTIVE_PROGRAM);
+  });
 }
 
 export async function createProgram(input: { name: string; weeks: number; isTemplate: boolean; notes?: string; draft?: boolean }): Promise<ID> {
@@ -162,7 +275,6 @@ export async function updateProgram(id: ID, patch: Partial<Pick<Program, 'name' 
 export async function deleteProgram(id: ID): Promise<void> {
   await tx(async () => {
     await db.programs.update(id, { deletedAt: now(), updatedAt: now() });
-    if ((await getActiveProgramId()) === id) await db.settings.delete(ACTIVE_PROGRAM);
   });
 }
 
@@ -237,17 +349,6 @@ export async function copyProgram(sourceId: ID, opts: CopyOptions): Promise<ID> 
   });
 }
 
-/** Finishes a program: it stops changing and Today offers to start the next one. */
-export async function endProgram(id: ID): Promise<void> {
-  await db.programs.update(id, { endedAt: now(), updatedAt: now() });
-}
-
-export async function reopenProgram(id: ID): Promise<void> {
-  await tx(async () => {
-    await db.programs.update(id, { endedAt: undefined, updatedAt: now() });
-    await regenerate(id);
-  });
-}
 
 export interface ExerciseRecommendation {
   exercise: Exercise;

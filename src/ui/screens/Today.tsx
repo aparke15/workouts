@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { effectiveGoal, hitGoal } from '../../domain/goals';
 import { dayHasWork, isDayComplete, nextDay, plansFor } from '../../domain/progress';
 import type { Exercise, SetLog, SetPlan } from '../../domain/types';
-import { addExercise, endProgram, type FullProgram } from '../../db/repo';
+import { addCycles, addExercise, endProgram, type FullProgram, type ProgramEntry } from '../../db/repo';
+import { isProgramComplete } from '../../domain/programState';
 import { undoable } from '../../db/undo';
 import { activeMs, discardWorkout, finishWorkout, startWorkout, type WorkoutSession } from '../../db/workout';
 import { spaceLabel, useCanEdit, useSyncStatus } from '../../sync/status';
@@ -11,12 +12,13 @@ import { SyncBadge } from '../components/SyncBadge';
 import { Accordion, BottomSheet, Button, Empty, Header } from '../components/ui';
 import { WorkoutBar, fmtDuration, useWorkoutSession } from '../components/WorkoutBar';
 import { cx, fmtGoal } from '../format';
-import { run, useActiveProgramId, useProgram } from '../hooks';
+import { run, useActiveProgramId, usePrograms, useProgram } from '../hooks';
 import { stopRest, unlockAudio } from '../restTimer';
 import { go } from '../router';
 import { WeekStrip } from './Calendar';
 import { ExerciseForm, blankExercise } from './ExerciseForm';
-import { AddProgram, PastPrograms, ProgramSheet, usePastPrograms } from './Programs';
+import { AddProgram, ProgramGroup, ProgramSheet, groupPrograms } from './Programs';
+import { showToast } from '../toast';
 
 export function SetDots({ ex, plans, logs }: { ex: Exercise; plans: SetPlan[]; logs: Map<string, SetLog> }) {
   return (
@@ -42,16 +44,19 @@ export function sortedExercisesFor(full: FullProgram, dayId: string, week: numbe
 }
 
 /**
- * The workout tab. The current program folds open to its weeks and workouts; past programs
- * fold open to theirs. Pick a workout, look it over, start it. While one is running it takes
+ * The workout tab. The current program folds open to its weeks and workouts; up next, inactive
+ * and past programs fold open to theirs. Pick a workout, look it over, start it. While one is running it takes
  * over this tab (timer, the day's exercises, add more, end or discard) until it's ended.
  */
 export function Today({ week: weekParam, dayId: dayParam }: { week?: number; dayId?: string }) {
   const activeId = useActiveProgramId();
   const full = useProgram(activeId);
   const session = useWorkoutSession();
-  const past = usePastPrograms(activeId);
-  if (activeId === undefined || full === undefined || session === undefined || past === undefined) return null;
+  const entries = usePrograms();
+  if (activeId === undefined || full === undefined || session === undefined || entries === undefined) return null;
+  const groups = groupPrograms(entries, activeId);
+  const names = new Map(entries.map((e) => [e.program.id, e.program.name]));
+  const others = groups.next.length + groups.inactive.length + groups.past.length;
 
   if (full && session && session.programId === full.program.id) return <WorkoutView full={full} session={session} />;
 
@@ -64,9 +69,15 @@ export function Today({ week: weekParam, dayId: dayParam }: { week?: number; day
       <Header title="workout" sub={<SpaceChip />} right={<SyncBadge />} />
       <main className="flex flex-col gap-5 p-4">
         <WeekStrip />
-        {full ? <CurrentProgram full={full} week={week} pinned={weekParam !== undefined} /> : <NoCurrent hasPast={past.length > 0} />}
-        <PastPrograms programs={past} />
-        {(full || past.length > 0) && <AddProgram />}
+        {full ? (
+          <CurrentProgram full={full} week={week} pinned={weekParam !== undefined} next={groups.next.find((e) => e.after === full.program.id)} />
+        ) : (
+          <NoCurrent hasOthers={others > 0} justEnded={groups.next.length === 0 ? groups.past[0] : undefined} />
+        )}
+        <ProgramGroup title="queued" entries={groups.next} names={names} />
+        <ProgramGroup title="inactive" entries={groups.inactive} names={names} />
+        <ProgramGroup title="past programs" entries={groups.past} names={names} />
+        {(full || others > 0) && <AddProgram />}
       </main>
     </>
   );
@@ -87,10 +98,29 @@ function SpaceChip() {
   );
 }
 
-/** No current program: start one, or pick one from past programs. */
-function NoCurrent({ hasPast }: { hasPast: boolean }) {
+/** No current program: the one that just ended, start one, or pick one from the lists below. */
+function NoCurrent({ hasOthers, justEnded }: { hasOthers: boolean; justEnded?: ProgramEntry }) {
   const canEdit = useCanEdit();
-  if (hasPast) return <Empty>no current program. open one under past programs and make it current, or start a new one.</Empty>;
+  // Ended in the last two weeks, with nothing queued after it: offer what comes next.
+  if (justEnded?.endedAt && Date.now() - justEnded.endedAt < 14 * 86400_000) {
+    return (
+      <section className="flex flex-col gap-3 rounded-2xl border border-line bg-panel p-4">
+        <div className="truncate text-xl font-bold">{justEnded.program.name}</div>
+        <div className="font-semibold text-hit">{justEnded.program.name} is done. nice work.</div>
+        {canEdit ? (
+          <Button variant="primary" size="lg" onClick={() => go({ name: 'next', programId: justEnded.program.id })}>
+            start next program
+          </Button>
+        ) : (
+          <div className="text-sm text-dim">your trainer sets up what comes next.</div>
+        )}
+        <Button size="sm" onClick={() => go({ name: 'report', programId: justEnded.program.id })}>
+          report
+        </Button>
+      </section>
+    );
+  }
+  if (hasOthers) return <Empty>no current program. open one below and make it current, or start a new one.</Empty>;
   if (!canEdit) return <Empty>your trainer hasn't added a program yet. it shows up here when they do.</Empty>;
   return (
     <section className="flex flex-col gap-3 rounded-2xl border border-dashed border-line p-6 text-center">
@@ -105,8 +135,7 @@ function NoCurrent({ hasPast }: { hasPast: boolean }) {
 }
 
 /** "current program": its weeks, and that week's workouts to choose from. The next unfinished one is suggested. */
-function CurrentProgram({ full, week, pinned }: { full: FullProgram; week: number; pinned: boolean }) {
-  const canEdit = useCanEdit();
+function CurrentProgram({ full, week, pinned, next }: { full: FullProgram; week: number; pinned: boolean; next?: ProgramEntry }) {
   const [options, setOptions] = useState(false);
   const p = full.program;
   const days = [...full.days].sort((a, b) => a.order - b.order).filter((d) => dayHasWork(full, d.id, week) || d.notes);
@@ -126,24 +155,11 @@ function CurrentProgram({ full, week, pinned }: { full: FullProgram; week: numbe
           </Button>
         </div>
 
-        {ended ? (
-          <>
-            <div className="font-semibold text-hit">{p.name} is done. nice work.</div>
-            {canEdit && (
-              <Button variant="primary" size="lg" onClick={() => go({ name: 'next', programId: p.id })}>
-                start next program
-              </Button>
-            )}
-          </>
-        ) : (
+        {!ended && (
           <>
             <WeekPills full={full} week={week} />
-            {allDone && !pinned && <div className="font-semibold text-hit">week {week} done. nice.</div>}
-            {canEdit && allDone && !pinned && week === p.weeks && (
-              <Button variant="primary" size="lg" onClick={() => run(endProgram(p.id).then(() => go({ name: 'report', programId: p.id })))}>
-                end program &amp; see the report
-              </Button>
-            )}
+            {allDone && !pinned && week !== p.weeks && <div className="font-semibold text-hit">week {week} done. nice.</div>}
+            {!pinned && isProgramComplete(full) && <Finished full={full} next={next} />}
             <ul className="flex flex-col gap-2" aria-label={`week ${week} workouts`}>
               {days.map((d) => {
                 const done = dayHasWork(full, d.id, week) && isDayComplete(full, d.id, week);
@@ -176,6 +192,44 @@ function CurrentProgram({ full, week, pinned }: { full: FullProgram; week: numbe
       </div>
       <ProgramSheet program={options ? p : undefined} onClose={() => setOptions(false)} />
     </Accordion>
+  );
+}
+
+/** Every workout of the last week is logged: end the program (whatever's queued starts) or go round again. */
+function Finished({ full, next }: { full: FullProgram; next?: ProgramEntry }) {
+  const p = full.program;
+  const cycle = p.cycleWeeks ?? p.weeks;
+  const [cycles, setCycles] = useState(1);
+  const room = Math.floor((104 - p.weeks) / cycle);
+  const end = async () => {
+    const started = await endProgram(p.id);
+    if (started) showToast(`${p.name} ended. ${next?.program.name ?? 'the next program'} starts now.`);
+    else go({ name: 'report', programId: p.id });
+  };
+  const more = async () => {
+    await addCycles(p.id, cycles);
+    showToast(`${cycles * cycle} weeks added`);
+  };
+  return (
+    <section aria-label="program finished" className="flex flex-col gap-3 rounded-xl border border-hit/40 p-3">
+      <div className="font-semibold text-hit">all {p.weeks} weeks done. nice work.</div>
+      <Button variant="primary" size="lg" onClick={() => run(end())}>
+        {next ? `end it and start ${next.program.name}` : 'end program & see the report'}
+      </Button>
+      {room >= 1 && (
+        <div className="flex items-center gap-2">
+          <button type="button" aria-label="fewer cycles" disabled={cycles <= 1} onClick={() => setCycles(cycles - 1)} className="h-12 w-12 shrink-0 rounded-xl border border-line bg-raised text-2xl font-bold disabled:opacity-30">
+            −
+          </button>
+          <Button className="flex-1" onClick={() => run(more())}>
+            {`add ${cycles === 1 ? 'a cycle' : `${cycles} cycles`} (+${cycles * cycle} weeks)`}
+          </Button>
+          <button type="button" aria-label="more cycles" disabled={cycles >= room} onClick={() => setCycles(cycles + 1)} className="h-12 w-12 shrink-0 rounded-xl border border-line bg-raised text-2xl font-bold disabled:opacity-30">
+            +
+          </button>
+        </div>
+      )}
+    </section>
   );
 }
 

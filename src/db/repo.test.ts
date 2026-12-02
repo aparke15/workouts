@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { db } from './db';
+import { ACTIVE_PROGRAM, db } from './db';
+import { isProgramComplete } from '../domain/programState';
 import { TEST_TEMPLATE } from './testFixtures';
 import { createFromTemplate } from './templates';
 import {
@@ -10,6 +11,11 @@ import {
   endProgram,
   finishDraft,
   listDrafts,
+  listPrograms,
+  queueNext,
+  setInactive,
+  addCycles,
+  migrateActiveSetting,
   recommendationsFor,
   reopenProgram,
   updateExercise,
@@ -145,11 +151,14 @@ describe('editing never deletes logged data', () => {
 describe('ending a program and starting the next', () => {
   it('an ended program stops regenerating until reopened', async () => {
     const p = await active();
+    const id = p.program.id;
     const squat = byName(p, 'dumbbell back squat');
-    await endProgram(p.program.id);
+    await endProgram(id);
+    expect(await getActiveProgramId()).toBeUndefined();
     await updateExercise(squat.id, { ...squat, startWeight: 100 });
-    expect(plansOf(await active(), squat.id, 2).map((x) => x.goalWeight)).toEqual([65, 65, 65]);
-    await reopenProgram(p.program.id);
+    expect(plansOf((await loadProgram(id))!, squat.id, 2).map((x) => x.goalWeight)).toEqual([65, 65, 65]);
+    await reopenProgram(id);
+    expect(await getActiveProgramId()).toBe(id); // nothing else was active
     expect(plansOf(await active(), squat.id, 2).map((x) => x.goalWeight)).toEqual([100, 100, 100]);
   });
 
@@ -183,6 +192,70 @@ describe('ending a program and starting the next', () => {
     expect(nsquat.startWeight).toBe(50);
     expect(plansOf(next, nsquat.id, 1).map((x) => x.goalWeight)).toEqual([50, 50, 50]);
     expect(next.logs).toHaveLength(0);
+  });
+});
+
+describe('program states', () => {
+  const statuses = async () => Object.fromEntries((await listPrograms()).map((e) => [e.program.name, e.after ? `${e.status} after ${(e.after === first ? 'current program' : e.after)}` : e.status]));
+  let first = '';
+  beforeEach(async () => {
+    first = (await active()).program.id;
+  });
+
+  it('activating replaces the active program, which becomes inactive, not ended', async () => {
+    const b = await createFromTemplate(TEST_TEMPLATE, 'b');
+    expect(await statuses()).toEqual({ 'current program': 'active', b: 'inactive' });
+    await setActiveProgram(b);
+    expect(await statuses()).toEqual({ 'current program': 'inactive', b: 'active' });
+    expect(await getActiveProgramId()).toBe(b);
+  });
+
+  it('a queued program starts when the active one ends; one queued at a time', async () => {
+    const b = await createFromTemplate(TEST_TEMPLATE, 'b');
+    const c = await createFromTemplate(TEST_TEMPLATE, 'c');
+    await queueNext(b);
+    await queueNext(c);
+    expect(await statuses()).toEqual({ 'current program': 'active', b: 'inactive', c: 'next after current program' });
+    await expect(queueNext(first)).rejects.toThrow("that's the active program");
+    expect(await endProgram(first)).toBe(c);
+    expect(await statuses()).toEqual({ 'current program': 'ended', b: 'inactive', c: 'active' });
+    expect((await loadProgram(first))!.program.endedAt).toBeGreaterThan(0);
+    await setInactive(c);
+    await expect(queueNext(b)).rejects.toThrow('no active program');
+  });
+
+  it('adds whole cycles, carrying the set counts on, and the program is complete only when its last week is logged', async () => {
+    let p = await active();
+    const squat = byName(p, 'dumbbell back squat');
+    await changeSetCount(squat.id, 6, 1, 'week'); // 4 sets in week 6
+    p = await active();
+    expect(isProgramComplete(p)).toBe(false);
+    for (const pl of p.plans.filter((x) => x.week === 6)) await logSet(pl.id, { weight: 50, reps: 10 });
+    expect(isProgramComplete(await active())).toBe(true);
+
+    await addCycles(first, 2);
+    p = await active();
+    expect(p.program).toMatchObject({ weeks: 18, cycleWeeks: 6 });
+    expect(isProgramComplete(p)).toBe(false);
+    expect(plansOf(p, squat.id, 12)).toHaveLength(4); // week 6's extra set, a cycle on
+    expect(plansOf(p, squat.id, 13)).toHaveLength(3);
+    await addCycles(first, 1);
+    expect((await active()).program.weeks).toBe(24); // still 6-week cycles
+    await expect(addCycles(first, 20)).rejects.toThrow('at most 104 weeks');
+  });
+
+  it("turns this phone's old active-program setting into the space's active program once", async () => {
+    const b = await createFromTemplate(TEST_TEMPLATE, 'b');
+    await db.programStates.clear();
+    await db.settings.put({ key: ACTIVE_PROGRAM, value: b });
+    await migrateActiveSetting();
+    expect(await getActiveProgramId()).toBe(b);
+    expect(await db.settings.get(ACTIVE_PROGRAM)).toBeUndefined();
+    // An ended or missing program isn't made active.
+    await endProgram(b);
+    await db.settings.put({ key: ACTIVE_PROGRAM, value: b });
+    await migrateActiveSetting();
+    expect(await getActiveProgramId()).toBeUndefined();
   });
 });
 

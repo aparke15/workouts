@@ -30,6 +30,12 @@ export function spaceLabel(s: SpaceInfo): string {
   return `${s.name} (client)`;
 }
 
+/** Client spaces a trainer could send a program to: every one they train, except the one on this phone. */
+export function assignableSpaces(s: Pick<SyncStatus, 'spaces' | 'space' | 'accountType'>): SpaceInfo[] {
+  if (s.accountType !== 'trainer') return [];
+  return (s.spaces ?? []).filter((x) => x.role === 'trainer' && !x.personal && x.id !== s.space?.id);
+}
+
 export interface SyncStatus {
   phase: SyncPhase;
   message: string;

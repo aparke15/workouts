@@ -1,8 +1,8 @@
 import Dexie, { type EntityTable, type Table, type Transaction } from 'dexie';
-import type { BaseRecord, Day, Exercise, Program, SetLog, SetPlan, Setting, Workout } from '../domain/types';
+import type { BaseRecord, Day, Exercise, Program, ProgramState, SetLog, SetPlan, Setting, Workout } from '../domain/types';
 
 /** Synced tables, by the name used for them in the cloud (`records.kind`). */
-export const RECORD_KINDS = ['programs', 'days', 'exercises', 'setPlans', 'setLogs', 'workouts'] as const;
+export const RECORD_KINDS = ['programs', 'days', 'exercises', 'setPlans', 'setLogs', 'workouts', 'programStates'] as const;
 export type RecordKind = (typeof RECORD_KINDS)[number];
 
 /**
@@ -23,6 +23,7 @@ export class LiftDB extends Dexie {
   setPlans!: EntityTable<SetPlan, 'id'>;
   setLogs!: EntityTable<SetLog, 'id'>;
   workouts!: EntityTable<Workout, 'id'>;
+  programStates!: EntityTable<ProgramState, 'id'>;
   settings!: EntityTable<Setting, 'key'>;
 
   constructor(name = 'liftlog') {
@@ -49,6 +50,8 @@ export class LiftDB extends Dexie {
       });
     // v3: finished workouts (for the workout timer and the calendar).
     this.version(3).stores({ workouts: 'id, programId, endedAt, updatedAt, dirty' });
+    // v4: program states (active, up next, inactive, ended), synced so every phone and the trainer agree.
+    this.version(4).stores({ programStates: 'id, programId, status, updatedAt, dirty' });
 
     for (const k of RECORD_KINDS) {
       const table = this.table<BaseRecord & SyncMark, string>(k);
