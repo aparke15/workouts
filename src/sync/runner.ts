@@ -71,7 +71,7 @@ async function ensureActiveProgram(): Promise<void> {
   const cur = id ? await db.programs.get(id) : undefined;
   if (cur && cur.deletedAt === undefined) return;
   const pick = (await db.programs.toArray())
-    .filter((p) => p.deletedAt === undefined && !p.isTemplate && p.endedAt === undefined)
+    .filter((p) => p.deletedAt === undefined && !p.isTemplate && !p.draft && p.endedAt === undefined)
     .sort((a, b) => b.updatedAt - a.updatedAt)[0];
   if (pick) await setSetting(ACTIVE_PROGRAM, pick.id);
   else if (id) await db.settings.delete(ACTIVE_PROGRAM);

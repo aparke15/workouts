@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import type { ID } from '../../domain/types';
 import { db } from '../../db/db';
-import { copyProgram, recommendationsFor, setActiveProgram, type ExerciseRecommendation } from '../../db/repo';
+import { copyProgram, recommendationsFor, type ExerciseRecommendation } from '../../db/repo';
 import { Button, Empty, Field, Header, NumberInput, inputCls } from '../components/ui';
 import { cx, fmtNum } from '../format';
 import { run, useProgram } from '../hooks';
@@ -13,7 +13,7 @@ import { useCanEdit } from '../../sync/status';
 export function NextProgram({ finishedId }: { finishedId: string }) {
   const finished = useProgram(finishedId);
   const sources = useLiveQuery(
-    async () => (await db.programs.toArray()).filter((p) => p.deletedAt === undefined && (p.isTemplate || p.id === finishedId)),
+    async () => (await db.programs.toArray()).filter((p) => p.deletedAt === undefined && !p.draft && (p.isTemplate || p.id === finishedId)),
     [finishedId],
   );
   const [sourceId, setSourceId] = useState<ID>(finishedId);
@@ -83,9 +83,8 @@ function Plan({ sourceId, finishedId, defaultName }: { sourceId: ID; finishedId:
     else groups.push([day, [r]]);
   }
   const start = async () => {
-    const id = await copyProgram(sourceId, { name: name.trim(), isTemplate: false, startWeights: w });
-    await setActiveProgram(id);
-    go({ name: 'today' });
+    const id = await copyProgram(sourceId, { name: name.trim(), isTemplate: false, startWeights: w, draft: true });
+    go({ name: 'edit', programId: id });
   };
 
   return (
@@ -125,7 +124,7 @@ function Plan({ sourceId, finishedId, defaultName }: { sourceId: ID; finishedId:
         ))}
       </section>
       <Button variant="primary" size="lg" disabled={!name.trim()} onClick={() => run(start())}>
-        start program
+        next: edit program
       </Button>
     </>
   );

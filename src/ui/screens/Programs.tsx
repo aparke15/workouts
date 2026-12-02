@@ -18,7 +18,7 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
 /** Programs in this space other than the active one (finished, or set aside), newest first. */
 export function usePastPrograms(activeId: string | null | undefined): Program[] | undefined {
   return useLiveQuery(
-    async () => (await db.programs.toArray()).filter((p) => p.deletedAt === undefined && !p.isTemplate && p.id !== activeId).sort((a, b) => (b.endedAt ?? b.updatedAt) - (a.endedAt ?? a.updatedAt)),
+    async () => (await db.programs.toArray()).filter((p) => p.deletedAt === undefined && !p.isTemplate && !p.draft && p.id !== activeId).sort((a, b) => (b.endedAt ?? b.updatedAt) - (a.endedAt ?? a.updatedAt)),
     [activeId],
   );
 }

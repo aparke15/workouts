@@ -193,6 +193,8 @@ The built-in catalog has about 740 exercises: names, how they're logged, the mus
 ### Templates
 Nothing is created on first launch. **new program → from a template** offers the built-in templates (`src/db/templates.ts`, kept in code so phones never seed duplicates into a shared space) and any program saved with **save as template**.
 
+A new program, whether from scratch, from a template or with **start next program**, is first a **draft**: **next: edit program** opens it in the program editor, where days, exercises, weeks and the name can all be changed. **create program** at the bottom makes it a real program, with **make it my active program** (on by default) deciding whether the workout tab switches to it; if not, it waits under past programs. Drafts stay out of program lists and are never active. An unfinished draft is listed on the new program screen to continue or discard. Drafts sync like any program, so one started on a phone can be finished on another.
+
 **strength + cardio, 5 days** (6 weeks) follows the structure of the original training sheet: three full-body strength days, an open cardio day, and a circuit day.
 - Weighted lifts use double progression, +5 lb, 3 sets, 90s rest.
 - No start weights: they're personal. Type the weight on the first set; later sets and weeks build from what you log. Or set them in the program editor.

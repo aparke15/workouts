@@ -1,8 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { db } from '../../db/db';
-import { copyProgram, createProgram, getActiveProgramId, setActiveProgram } from '../../db/repo';
+import { copyProgram, createProgram, deleteProgram, listDrafts } from '../../db/repo';
 import { BUILTIN_TEMPLATES, createFromTemplate } from '../../db/templates';
+import { undoable } from '../../db/undo';
 import { useCanEdit } from '../../sync/status';
 import { Button, Empty, Field, Header, NumberInput, Segmented, inputCls } from '../components/ui';
 import { cx } from '../format';
@@ -11,10 +12,14 @@ import { go } from '../router';
 
 type Pick = { kind: 'builtin'; id: string } | { kind: 'saved'; id: string } | null;
 
-/** New program: from scratch, or from a built-in or saved template. */
+/**
+ * New program: from scratch, or from a built-in or saved template. This makes a draft and opens
+ * it in the program editor, where it's created (and made active, or not) once it looks right.
+ */
 export function NewProgram() {
   const canEdit = useCanEdit();
-  const saved = useLiveQuery(async () => (await db.programs.toArray()).filter((p) => p.isTemplate && p.deletedAt === undefined), []);
+  const drafts = useLiveQuery(listDrafts, []);
+  const saved = useLiveQuery(async () => (await db.programs.toArray()).filter((p) => p.isTemplate && !p.draft && p.deletedAt === undefined), []);
   const [mode, setMode] = useState<'scratch' | 'template'>('scratch');
   const [name, setName] = useState('');
   const [weeks, setWeeks] = useState<number | undefined>(6);
@@ -29,18 +34,13 @@ export function NewProgram() {
       </>
     );
   }
-  const create = async () => {
+  const start = async () => {
     let id: string;
-    if (mode === 'scratch') id = await createProgram({ name: name.trim(), weeks: Math.round(weeks ?? 6), isTemplate: false });
-    else if (pick?.kind === 'builtin')
-      id = await createFromTemplate(
-        BUILTIN_TEMPLATES.find((t) => t.id === pick.id)!,
-        name.trim(),
-      );
-    else if (pick?.kind === 'saved') id = await copyProgram(pick.id, { name: name.trim(), isTemplate: false });
+    if (mode === 'scratch') id = await createProgram({ name: name.trim(), weeks: Math.round(weeks ?? 6), isTemplate: false, draft: true });
+    else if (pick?.kind === 'builtin') id = await createFromTemplate(BUILTIN_TEMPLATES.find((t) => t.id === pick.id)!, name.trim(), { draft: true });
+    else if (pick?.kind === 'saved') id = await copyProgram(pick.id, { name: name.trim(), isTemplate: false, draft: true });
     else return;
-    if (mode === 'template' || !(await getActiveProgramId())) await setActiveProgram(id);
-    go(mode === 'scratch' ? { name: 'edit', programId: id } : { name: 'today' }, true);
+    go({ name: 'edit', programId: id });
   };
   const choose = (p: NonNullable<Pick>, label: string) => {
     setPick(p);
@@ -63,6 +63,27 @@ export function NewProgram() {
     <>
       <Header title="new program" back={{ name: 'today' }} />
       <main className="flex flex-col gap-4 p-4">
+        {drafts && drafts.length > 0 && (
+          <section aria-label="not created yet" className="flex flex-col gap-2">
+            <div className="text-sm font-semibold uppercase tracking-wide text-dim">not created yet</div>
+            <ul className="flex flex-col gap-2">
+              {drafts.map((d) => (
+                <li key={d.id} className="flex items-center gap-2 rounded-2xl border border-line bg-panel p-3">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-bold">{d.name}</span>
+                    <span className="text-sm text-dim">{d.weeks} weeks · started {new Date(d.createdAt).toLocaleDateString()}</span>
+                  </span>
+                  <Button label={`discard ${d.name}`} variant="ghost" onClick={() => run(undoable(`“${d.name}” discarded`, () => deleteProgram(d.id)))}>
+                    discard
+                  </Button>
+                  <Button label={`continue ${d.name}`} onClick={() => go({ name: 'edit', programId: d.id })}>
+                    continue
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         <Segmented<'scratch' | 'template'>
           label="start from"
           value={mode}
@@ -86,9 +107,10 @@ export function NewProgram() {
             <NumberInput label="weeks" className="h-12 text-lg" value={weeks} onChange={setWeeks} />
           </Field>
         )}
-        <Button variant="primary" size="lg" disabled={!name.trim() || (mode === 'template' ? !pick : !(weeks && weeks >= 1 && weeks <= 104))} onClick={() => run(create())}>
-          create program
+        <Button variant="primary" size="lg" disabled={!name.trim() || (mode === 'template' ? !pick : !(weeks && weeks >= 1 && weeks <= 104))} onClick={() => run(start())}>
+          next: edit program
         </Button>
+        <p className="text-center text-sm text-dim">you can change anything before the program is created.</p>
       </main>
     </>
   );

@@ -120,12 +120,39 @@ export async function setActiveProgram(id: ID): Promise<void> {
   await setSetting(ACTIVE_PROGRAM, id);
 }
 
-export async function createProgram(input: { name: string; weeks: number; isTemplate: boolean; notes?: string }): Promise<ID> {
+export async function createProgram(input: { name: string; weeks: number; isTemplate: boolean; notes?: string; draft?: boolean }): Promise<ID> {
   const t = now();
   const id = newId();
   const weeks = Math.min(LIMITS.weeks, Math.max(1, Math.round(input.weeks)));
-  await db.programs.add({ id, createdAt: t, updatedAt: t, name: input.name.slice(0, LIMITS.name), weeks, isTemplate: input.isTemplate, notes: input.notes ?? '' });
+  await db.programs.add({
+    id,
+    createdAt: t,
+    updatedAt: t,
+    name: input.name.slice(0, LIMITS.name),
+    weeks,
+    isTemplate: input.isTemplate,
+    notes: input.notes ?? '',
+    ...(input.draft ? { draft: true } : {}),
+  });
   return id;
+}
+
+/**
+ * Creates a draft program for real: it joins the program lists and, with `makeActive`, becomes
+ * the program the workout tab follows.
+ */
+export async function finishDraft(id: ID, makeActive: boolean): Promise<void> {
+  await tx(async () => {
+    const p = await db.programs.get(id);
+    if (!p || p.deletedAt !== undefined || !p.draft) throw new Error('that program is no longer being set up');
+    await db.programs.update(id, { draft: undefined, updatedAt: now() });
+    if (makeActive) await setActiveProgram(id);
+  });
+}
+
+/** Programs still being set up in this space, newest first. */
+export async function listDrafts(): Promise<Program[]> {
+  return (await db.programs.toArray()).filter((p) => p.draft && p.deletedAt === undefined).sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
 export async function updateProgram(id: ID, patch: Partial<Pick<Program, 'name' | 'notes'>>): Promise<void> {
@@ -169,6 +196,8 @@ export async function removeLastWeek(programId: ID): Promise<void> {
 export interface CopyOptions {
   name: string;
   isTemplate: boolean;
+  /** Copy into a draft, to edit before creating it (see finishDraft). */
+  draft?: boolean;
   weeks?: number;
   /** Start weight per source exercise id (e.g. recommendations from the last program). */
   startWeights?: Record<ID, number | undefined>;
@@ -182,7 +211,7 @@ export async function copyProgram(sourceId: ID, opts: CopyOptions): Promise<ID> 
   return tx(async () => {
     const src = await mustLoad(sourceId);
     const t = now();
-    const id = await createProgram({ name: opts.name, weeks: opts.weeks ?? src.program.weeks, isTemplate: opts.isTemplate, notes: src.program.notes });
+    const id = await createProgram({ name: opts.name, weeks: opts.weeks ?? src.program.weeks, isTemplate: opts.isTemplate, notes: src.program.notes, draft: opts.draft });
     const dayMap = new Map<ID, ID>();
     for (const d of src.days) {
       const nid = newId();

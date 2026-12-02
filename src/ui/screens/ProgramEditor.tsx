@@ -1,11 +1,14 @@
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
+import { db } from '../../db/db';
 import type { DayType } from '../../domain/types';
-import { addDay, addWeek, endProgram, removeLastWeek, reopenProgram, reorder, updateProgram } from '../../db/repo';
+import { addDay, addWeek, deleteProgram, endProgram, finishDraft, removeLastWeek, reopenProgram, reorder, updateProgram } from '../../db/repo';
 import { undoable } from '../../db/undo';
 import { useCanEdit } from '../../sync/status';
 import { BottomSheet, Button, Empty, Field, Header, ReorderList, Segmented, inputCls } from '../components/ui';
 import { run, useActiveProgramId, useProgram } from '../hooks';
 import { go } from '../router';
+import { showToast } from '../toast';
 import { ProgramResults } from './ProgramResults';
 
 export function ProgramEditor({ programId }: { programId?: string }) {
@@ -58,7 +61,11 @@ export function ProgramEditor({ programId }: { programId?: string }) {
 
   return (
     <>
-      <Header title={p.name} sub={p.isTemplate ? 'template' : p.id === activeId ? 'active program' : 'program'} back={programId ? { name: 'today' } : undefined} />
+      <Header
+        title={p.name}
+        sub={p.draft ? 'new program · not created yet' : p.isTemplate ? 'template' : p.id === activeId ? 'active program' : 'program'}
+        back={p.draft ? { name: 'new' } : programId ? { name: 'today' } : undefined}
+      />
       <main className="flex flex-col gap-5 p-4">
         {canEdit && <Field label="name">
           <input key={p.id} className={inputCls} defaultValue={p.name} onBlur={(e) => e.target.value.trim() && e.target.value !== p.name && run(updateProgram(p.id, { name: e.target.value.trim() }))} />
@@ -72,7 +79,7 @@ export function ProgramEditor({ programId }: { programId?: string }) {
             </Button>}
             <div className="flex-1 text-center text-2xl font-bold">
               {p.weeks} weeks
-              {!p.isTemplate && <div className="text-sm font-normal text-dim">on week {full.currentWeek}</div>}
+              {!p.isTemplate && !p.draft && <div className="text-sm font-normal text-dim">on week {full.currentWeek}</div>}
             </div>
             {canEdit && (
               <Button label="add week" onClick={() => run(addWeek(p.id))}>
@@ -115,8 +122,12 @@ export function ProgramEditor({ programId }: { programId?: string }) {
           <textarea key={p.id} rows={3} className={`${inputCls} h-auto py-2`} defaultValue={p.notes} onBlur={(e) => e.target.value !== p.notes && run(updateProgram(p.id, { notes: e.target.value }))} />
         </Field>}
 
-        {!p.isTemplate && <Button onClick={() => go({ name: 'report', programId: p.id })}>report</Button>}
-        {canEdit && !p.isTemplate && (
+        {p.draft ? (
+          canEdit && <CreateDraft programId={p.id} name={p.name} activeId={activeId} />
+        ) : (
+          !p.isTemplate && <Button onClick={() => go({ name: 'report', programId: p.id })}>report</Button>
+        )}
+        {canEdit && !p.isTemplate && !p.draft && (
           <Button variant="danger" onClick={() => run(undoable(`${p.name} ended`, () => endProgram(p.id)))}>
             end program
           </Button>
@@ -124,6 +135,44 @@ export function ProgramEditor({ programId }: { programId?: string }) {
       </main>
       <AddDaySheet open={adding} onClose={() => setAdding(false)} programId={p.id} />
     </>
+  );
+}
+
+/** The end of setting up a new program: create it, and choose whether the workout tab follows it. */
+function CreateDraft({ programId, name, activeId }: { programId: string; name: string; activeId: string | null }) {
+  const active = useLiveQuery(async () => (activeId ? await db.programs.get(activeId) : undefined), [activeId]);
+  const current = active && active.deletedAt === undefined && active.endedAt === undefined ? active : undefined;
+  const [makeActive, setMakeActive] = useState(true);
+  const create = async () => {
+    await finishDraft(programId, makeActive);
+    showToast(makeActive ? `“${name}” created` : `“${name}” created. it's under past programs until you make it active.`);
+    go({ name: 'today' }, true);
+  };
+  return (
+    <section aria-label="create program" className="flex flex-col gap-3 rounded-2xl border border-line bg-panel p-4">
+      <label className="flex items-center gap-3">
+        <input type="checkbox" className="h-5 w-5" checked={makeActive} onChange={(e) => setMakeActive(e.target.checked)} />
+        <span>
+          <span className="block font-semibold">make it my active program</span>
+          <span className="text-sm text-dim">
+            {current ? `the workout tab switches from ${current.name} to this one. ${current.name} keeps its logs.` : 'the workout tab follows it.'}
+          </span>
+        </span>
+      </label>
+      <Button variant="primary" size="lg" onClick={() => run(create())}>
+        create program
+      </Button>
+      <Button
+        variant="ghost"
+        onClick={() =>
+          run(
+            undoable(`“${name}” discarded`, () => deleteProgram(programId)).then(() => go({ name: 'new' }, true)),
+          )
+        }
+      >
+        discard
+      </Button>
+    </section>
   );
 }
 

@@ -105,10 +105,10 @@ export const BUILTIN_TEMPLATES: BuiltinTemplate[] = [
   },
 ];
 
-/** Builds a new (non-template) program from a built-in template. */
-export function createFromTemplate(tpl: BuiltinTemplate, name: string): Promise<ID> {
+/** Builds a new (non-template) program from a built-in template; with `draft`, one to edit before creating it. */
+export function createFromTemplate(tpl: BuiltinTemplate, name: string, opts: { draft?: boolean } = {}): Promise<ID> {
   return tx(async () => {
-    const id = await createProgram({ name, weeks: tpl.weeks, isTemplate: false });
+    const id = await createProgram({ name, weeks: tpl.weeks, isTemplate: false, draft: opts.draft });
     for (const d of tpl.days) {
       const dayId = await addDay(id, d.name, d.type);
       for (const ex of d.exercises ?? []) await addExercise(dayId, ex);

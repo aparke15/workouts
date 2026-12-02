@@ -36,7 +36,7 @@ function weekSetCounts(v: unknown): boolean {
 
 const CHECKS: Record<RecordKind, (d: Obj) => boolean> = {
   programs: (d) =>
-    str(d['name'], LIMITS.name) && week(d['weeks']) && opt(d['notes'], (v) => str(v, LIMITS.notes)) && typeof d['isTemplate'] === 'boolean' && opt(d['endedAt'], num),
+    str(d['name'], LIMITS.name) && week(d['weeks']) && opt(d['notes'], (v) => str(v, LIMITS.notes)) && typeof d['isTemplate'] === 'boolean' && opt(d['endedAt'], num) && opt(d['draft'], (v) => typeof v === 'boolean'),
   days: (d) => id(d['programId']) && str(d['name'], LIMITS.name) && num(d['order']) && oneOf(d['type'], ['strength', 'cardio']) && opt(d['notes'], (v) => str(v, LIMITS.notes)),
   exercises: (d) => {
     const p = d['progression'];

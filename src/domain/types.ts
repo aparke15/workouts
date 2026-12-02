@@ -27,6 +27,11 @@ export interface Program extends BaseRecord {
   isTemplate: boolean;
   /** Set when the program is finished. Ended programs are frozen: nothing regenerates. */
   endedAt?: number;
+  /**
+   * Being set up and not created yet: editable like any program, but left out of program lists
+   * and never the active program until finishDraft. Discarding one deletes it.
+   */
+  draft?: boolean;
 }
 
 export interface Day extends BaseRecord {

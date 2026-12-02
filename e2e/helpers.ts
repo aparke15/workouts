@@ -20,12 +20,13 @@ export async function startWorkout(page: Page, day: string) {
   await expect(page.getByRole('timer', { name: 'workout timer' })).toBeVisible();
 }
 
-/** From an empty screen: create a program from the built-in template. */
+/** From an empty screen: create a program from the built-in template, as it comes, and make it active. */
 export async function createFromTemplate(page: Page) {
   await page.getByRole('button', { name: 'create a program' }).click();
   await page.getByRole('radio', { name: 'from a template' }).click();
   await page.getByRole('button', { name: /strength \+ cardio, 5 days/ }).click();
-  await page.getByRole('button', { name: 'create program' }).click();
+  await page.getByRole('button', { name: 'next: edit program' }).click();
+  await page.getByRole('region', { name: 'create program' }).getByRole('button', { name: 'create program' }).click();
 }
 
 export const uniqueEmail = (who: string) => `${who}-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.test`;

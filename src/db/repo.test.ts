@@ -6,7 +6,10 @@ import { createFromTemplate } from './templates';
 import {
   archiveExercise,
   copyProgram,
+  deleteProgram,
   endProgram,
+  finishDraft,
+  listDrafts,
   recommendationsFor,
   reopenProgram,
   updateExercise,
@@ -180,6 +183,43 @@ describe('ending a program and starting the next', () => {
     expect(nsquat.startWeight).toBe(50);
     expect(plansOf(next, nsquat.id, 1).map((x) => x.goalWeight)).toEqual([50, 50, 50]);
     expect(next.logs).toHaveLength(0);
+  });
+});
+
+describe('drafts', () => {
+  it('a draft is editable but stays out of the way until it is created', async () => {
+    const before = await getActiveProgramId();
+    const id = await createFromTemplate(TEST_TEMPLATE, 'next block', { draft: true });
+    const draft = (await loadProgram(id))!;
+    expect(draft.program.draft).toBe(true);
+    expect(draft.plans.length).toBeGreaterThan(0); // planned like any program, so it can be edited
+    expect(draft.currentWeek).toBe(1);
+    expect((await listDrafts()).map((p) => p.id)).toEqual([id]);
+    expect(await getActiveProgramId()).toBe(before);
+
+    await finishDraft(id, false);
+    expect((await db.programs.get(id))!.draft).toBeUndefined();
+    expect(await listDrafts()).toEqual([]);
+    expect(await getActiveProgramId()).toBe(before);
+    await expect(finishDraft(id, true)).rejects.toThrow('no longer being set up');
+  });
+
+  it('creating can make it the active program; a copy can be a draft; discarding deletes it', async () => {
+    const copy = await copyProgram((await active()).program.id, { name: 'copy', isTemplate: false, draft: true });
+    expect((await db.programs.get(copy))!.draft).toBe(true);
+    await finishDraft(copy, true);
+    expect(await getActiveProgramId()).toBe(copy);
+
+    const scrap = await createFromTemplate(TEST_TEMPLATE, 'scrap', { draft: true });
+    await deleteProgram(scrap);
+    expect(await listDrafts()).toEqual([]);
+    expect(await getActiveProgramId()).toBe(copy);
+  });
+
+  it('a draft survives export and import checks', async () => {
+    const id = await createFromTemplate(TEST_TEMPLATE, 'drafty', { draft: true });
+    const data = parseExport(JSON.parse(JSON.stringify(await exportProgram(id))));
+    expect(data.program.draft).toBe(true);
   });
 });
 

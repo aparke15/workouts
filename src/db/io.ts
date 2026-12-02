@@ -83,7 +83,7 @@ export function parseExport(raw: unknown): ProgramExport {
   const p = raw['program'];
   check(isObj(p), 'program');
   base(p, 'program');
-  check(isStr(p['name']) && isNum(p['weeks']) && p['weeks'] >= 1 && typeof p['isTemplate'] === 'boolean' && optNum(p['endedAt']), 'program fields');
+  check(isStr(p['name']) && isNum(p['weeks']) && p['weeks'] >= 1 && typeof p['isTemplate'] === 'boolean' && optNum(p['endedAt']) && (p['draft'] === undefined || typeof p['draft'] === 'boolean'), 'program fields');
 
   const days = arr(raw, 'days');
   for (const d of days) {
@@ -132,7 +132,9 @@ export async function importProgram(data: ProgramExport): Promise<ID> {
     };
     const t = now();
     const programId = map(data.program.id);
-    await db.programs.add({ ...data.program, id: programId, createdAt: t, updatedAt: t });
+    // An imported program is a finished one, never a draft.
+    const { draft: _draft, ...program } = data.program;
+    await db.programs.add({ ...program, id: programId, createdAt: t, updatedAt: t });
     await db.days.bulkAdd(data.days.map((d) => ({ ...d, id: map(d.id), programId, updatedAt: t })));
     await db.exercises.bulkAdd(
       data.exercises.map((e) => ({ ...e, id: map(e.id), programId, dayId: map(e.dayId), replacedById: e.replacedById ? map(e.replacedById) : undefined, updatedAt: t })),
