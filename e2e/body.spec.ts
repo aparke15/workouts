@@ -26,14 +26,24 @@ test('settings and weigh-ins belong to the account and follow it to another phon
   await settings.getByRole('button', { name: '💪' }).click();
   await settings.getByRole('radio', { name: 'combined' }).click();
   await expect(settings.getByRole('button', { name: '💪' })).toHaveAttribute('aria-pressed', 'true');
-  await settings.getByRole('button', { name: 'sand theme' }).click();
+  // Themes: a sheet, dark or light at a time; a pick applies at once and the sheet stays to try another.
+  await settings.getByRole('button', { name: 'theme: midnight. change it' }).click();
+  const themes = phone.getByRole('dialog', { name: 'theme' });
+  await themes.getByRole('button', { name: 'plum theme' }).click();
+  await expect(phone.locator('html')).toHaveAttribute('data-theme', 'plum');
+  await expect(phone.locator('html')).toHaveAttribute('data-scheme', 'dark');
+  await themes.getByRole('radio', { name: /^light/ }).click();
+  await themes.getByRole('button', { name: 'sand theme' }).click();
   await expect(phone.locator('html')).toHaveAttribute('data-theme', 'sand');
   await expect(phone.locator('html')).toHaveAttribute('data-scheme', 'light');
+  await expect(themes.getByRole('button', { name: 'sand theme' })).toHaveAttribute('aria-pressed', 'true');
+  await themes.getByRole('button', { name: 'done' }).click();
+  await expect(settings.getByRole('button', { name: 'theme: sand. change it' })).toBeVisible();
 
   // Your own theme: start from navy, make the accent unreadable (refused), then a readable one.
   await settings.getByRole('button', { name: 'make your own theme' }).click();
   const own = settings.getByRole('region', { name: 'your own theme' });
-  await own.getByRole('button', { name: 'navy', exact: true }).click();
+  await own.getByLabel('start from a theme').selectOption('navy');
   await own.getByLabel('accent').fill('#111b2e');
   await expect(own).toContainText("the accent doesn't stand out");
   await expect(own.getByRole('button', { name: 'use this theme' })).toBeDisabled();
@@ -41,9 +51,14 @@ test('settings and weigh-ins belong to the account and follow it to another phon
   await own.getByRole('button', { name: 'use this theme' }).click();
   await expect(phone.locator('html')).toHaveAttribute('data-theme', 'custom');
   expect(await phone.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-hit').trim())).toBe('#f472b6');
-  // Back to sand; the custom one stays there to pick again.
-  await settings.getByRole('button', { name: 'sand theme' }).click();
-  await expect(settings.getByRole('button', { name: 'custom theme' })).toBeVisible();
+  // Back to sand. The sheet opens on the kind in use: custom (navy-based) is dark.
+  await settings.getByRole('button', { name: 'theme: custom. change it' }).click();
+  await expect(themes.getByRole('radio', { name: /^dark/ })).toHaveAttribute('aria-checked', 'true');
+  await themes.getByRole('radio', { name: /^light/ }).click();
+  await themes.getByRole('button', { name: 'sand theme' }).click();
+  // The custom one stays there to pick again.
+  await expect(themes.getByRole('button', { name: 'custom theme' })).toBeVisible();
+  await themes.getByRole('button', { name: 'done' }).click();
 
   // A weigh-in from the workout tab, in kg.
   await phone.getByRole('button', { name: 'workout', exact: true }).click();

@@ -8,7 +8,7 @@ function cssThemes(): Record<string, Record<string, string>> {
   const vars = (block: string) => Object.fromEntries([...block.matchAll(/--color-([\w-]+):\s*([^;]+);/g)].map((m) => [m[1]!, m[2]!.trim()]));
   const defaults = vars(/@theme \{([^}]*)\}/.exec(css)![1]!);
   const out: Record<string, Record<string, string>> = { midnight: defaults };
-  for (const m of css.matchAll(/:root\[data-theme='(\w+)'\] \{([^}]*)\}/g)) out[m[1]!] = { ...defaults, ...vars(m[2]!) };
+  for (const m of css.matchAll(/:root\[data-theme='([\w-]+)'\] \{([^}]*)\}/g)) out[m[1]!] = { ...defaults, ...vars(m[2]!) };
   return out;
 }
 

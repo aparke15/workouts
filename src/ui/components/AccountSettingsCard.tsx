@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { updateAccountSettings } from '../../db/account';
 import { isMarkEmoji } from '../../domain/validate';
 import { MARK_COLORS, type CalendarMark, type Unit } from '../../domain/types';
@@ -6,9 +6,9 @@ import { useSyncStatus } from '../../sync/status';
 import { cx } from '../format';
 import { run, useAccountSettings } from '../hooks';
 import { Mark } from '../screens/Calendar';
-import { Button, Segmented, inputCls } from './ui';
+import { BottomSheet, Button, Segmented, inputCls } from './ui';
 import { CountdownSetting } from '../screens/Timers';
-import { BUILT_IN_THEMES, checkCustomTheme, customFrom, customTokens, type CustomTheme, type ThemeName } from '../../domain/theme';
+import { BUILT_IN_THEMES, checkCustomTheme, customFrom, customTokens, schemeOf, type BuiltInTheme, type CustomTheme, type ThemeName } from '../../domain/theme';
 
 const EMOJI = ['💪', '🔥', '✅', '⭐', '🏋️', '🏃'];
 
@@ -102,14 +102,35 @@ export function AccountSettingsCard() {
   );
 }
 
-/** A small sample of a theme: page, a card, text and the accent. */
-function Sample({ base, panel, ink, accent }: { base: string; panel: string; ink: string; accent: string }) {
+/**
+ * A theme in miniature: the page, a card on it with text, and a bar of the accent. Small, but
+ * enough to tell light from dark, warm from cool, and which accent it has.
+ */
+function Swatch({ base, panel, ink, accent }: { base: string; panel: string; ink: string; accent: string }) {
   return (
-    <span aria-hidden className="flex h-12 w-full items-center gap-1.5 rounded-lg border border-line p-1.5" style={{ background: base }}>
-      <span className="flex h-full flex-1 items-center justify-center rounded-md text-sm font-bold" style={{ background: panel, color: ink }}>
+    <span aria-hidden className="flex h-7 w-12 shrink-0 items-stretch gap-[3px] rounded-md border border-line p-[3px]" style={{ background: base }}>
+      <span className="flex flex-1 items-center justify-center rounded-[3px] text-[11px] font-bold leading-none" style={{ background: panel, color: ink }}>
         Aa
       </span>
-      <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: accent }} />
+      <span className="w-1.5 rounded-full" style={{ background: accent }} />
+    </span>
+  );
+}
+
+/** "system": half the dark default, half the light one. */
+function SystemSwatch() {
+  const half = (id: BuiltInTheme) => {
+    const t = BUILT_IN_THEMES.find((x) => x.id === id)!;
+    return (
+      <span className="flex flex-1 items-center justify-center gap-0.5 text-[11px] font-bold leading-none" style={{ background: t.base, color: t.ink }}>
+        A<span className="h-2.5 w-1 rounded-full" style={{ background: t.accent }} />
+      </span>
+    );
+  };
+  return (
+    <span aria-hidden className="flex h-7 w-12 shrink-0 overflow-hidden rounded-md border border-line">
+      {half('midnight')}
+      {half('paper')}
     </span>
   );
 }
@@ -117,39 +138,33 @@ function Sample({ base, panel, ink, accent }: { base: string; panel: string; ink
 /** The app's colors: follow the phone, one of the built-in themes, or your own. */
 function ThemePicker({ theme, custom }: { theme: ThemeName; custom?: CustomTheme }) {
   const [editing, setEditing] = useState(false);
+  const [choosing, setChoosing] = useState(false);
   const save = (patch: Parameters<typeof updateAccountSettings>[0]) => run(updateAccountSettings(patch));
-  const tile = (id: ThemeName, label: string, sample: React.ReactNode, onClick: () => void) => (
-    <button
-      key={id}
-      type="button"
-      aria-label={`${label} theme`}
-      aria-pressed={theme === id}
-      onClick={onClick}
-      className={cx('flex flex-col items-stretch gap-1 rounded-xl border p-1.5 text-xs font-semibold', theme === id ? 'border-ink bg-raised' : 'border-line')}
-    >
-      {sample}
-      <span>{label}</span>
-    </button>
-  );
-  const midnight = BUILT_IN_THEMES[0];
-  const paper = BUILT_IN_THEMES[3];
+  const built = BUILT_IN_THEMES.find((t) => t.id === theme);
+  const customSwatch = custom && <Swatch base={custom.base} panel={customTokens(custom).panel!} ink={custom.ink} accent={custom.accent} />;
+  const [current, swatch, sub] =
+    theme === 'system'
+      ? ['system', <SystemSwatch />, 'follows your phone: midnight or paper']
+      : theme === 'custom' && custom
+        ? ['custom', customSwatch, 'your own colors']
+        : [built?.label ?? theme, built && <Swatch {...built} />, built?.scheme ?? ''];
   return (
     <div className="flex flex-col gap-1.5">
       <span className="text-sm font-semibold">theme</span>
-      <div role="group" aria-label="theme" className="grid grid-cols-3 gap-2">
-        {tile(
-          'system',
-          'system',
-          <span className="flex gap-1">
-            <Sample {...midnight} />
-            <Sample {...paper} />
-          </span>,
-          () => save({ theme: 'system' }),
-        )}
-        {BUILT_IN_THEMES.map((t) => tile(t.id, t.label, <Sample {...t} />, () => save({ theme: t.id })))}
-        {custom &&
-          tile('custom', 'custom', <Sample base={custom.base} panel={customTokens(custom).panel!} ink={custom.ink} accent={custom.accent} />, () => save({ theme: 'custom' }))}
-      </div>
+      <button
+        type="button"
+        aria-label={`theme: ${current}. change it`}
+        onClick={() => setChoosing(true)}
+        className="flex items-center gap-3 rounded-xl border border-line bg-base py-2 pl-2 pr-3 text-left active:bg-pressed"
+      >
+        {swatch}
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-semibold">{current}</span>
+          <span className="block truncate text-xs text-dim">{sub}</span>
+        </span>
+        <span className="text-sm font-semibold text-dim">change ›</span>
+      </button>
+      <ThemeSheet open={choosing} onClose={() => setChoosing(false)} theme={theme} custom={custom} customSwatch={customSwatch} onPick={(t) => save({ theme: t })} />
       {editing ? (
         <CustomThemeEditor
           initial={custom ?? customFrom(theme === 'system' || theme === 'custom' ? 'midnight' : theme)}
@@ -164,6 +179,73 @@ function ThemePicker({ theme, custom }: { theme: ThemeName; custom?: CustomTheme
         </Button>
       )}
     </div>
+  );
+}
+
+/**
+ * Every theme, dark or light at a time (it opens on the kind in use). A pick applies at once, so
+ * the page behind shows it; the sheet stays open to try another.
+ */
+function ThemeSheet({
+  open,
+  onClose,
+  theme,
+  custom,
+  customSwatch,
+  onPick,
+}: {
+  open: boolean;
+  onClose: () => void;
+  theme: ThemeName;
+  custom?: CustomTheme;
+  customSwatch: React.ReactNode;
+  onPick: (t: ThemeName) => void;
+}) {
+  const inUse = BUILT_IN_THEMES.find((t) => t.id === theme)?.scheme ?? (theme === 'custom' && custom ? schemeOf(custom.base) : 'dark');
+  const [scheme, setScheme] = useState<'dark' | 'light'>(inUse);
+  useEffect(() => {
+    if (open) setScheme(inUse);
+    // Only on opening: after that the tabs are the person's.
+  }, [open]);
+  const row = (id: ThemeName, label: string, swatch: React.ReactNode) => (
+    <button
+      key={id}
+      type="button"
+      aria-label={`${label} theme`}
+      aria-pressed={theme === id}
+      onClick={() => onPick(id)}
+      className={cx(
+        'flex min-w-0 items-center gap-2 rounded-xl border py-1.5 pl-1.5 pr-2 text-left text-sm font-semibold active:bg-pressed',
+        theme === id ? 'border-ink bg-raised' : 'border-line bg-base',
+      )}
+    >
+      {swatch}
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {theme === id && <span aria-hidden>✓</span>}
+    </button>
+  );
+  return (
+    <BottomSheet open={open} onClose={onClose} title="theme">
+      <div role="group" aria-label="themes" className="flex flex-col gap-3">
+        <div className="grid grid-cols-2 gap-1.5">
+          {row('system', 'system', <SystemSwatch />)}
+          {custom && row('custom', 'custom', customSwatch)}
+        </div>
+        <Segmented<'dark' | 'light'>
+          label="show"
+          value={scheme}
+          onChange={setScheme}
+          options={[
+            { value: 'dark', label: `dark (${BUILT_IN_THEMES.filter((t) => t.scheme === 'dark').length})` },
+            { value: 'light', label: `light (${BUILT_IN_THEMES.filter((t) => t.scheme === 'light').length})` },
+          ]}
+        />
+        <div className="grid grid-cols-2 gap-1.5">{BUILT_IN_THEMES.filter((t) => t.scheme === scheme).map((t) => row(t.id, t.label, <Swatch {...t} />))}</div>
+      </div>
+      <Button variant="primary" onClick={onClose}>
+        done
+      </Button>
+    </BottomSheet>
   );
 }
 
@@ -187,13 +269,26 @@ function CustomThemeEditor({ initial, onDone }: { initial: CustomTheme; onDone: 
   );
   return (
     <section aria-label="your own theme" className="flex flex-col gap-3 rounded-2xl border border-line bg-panel p-3">
-      <div className="flex flex-wrap gap-1.5">
-        <span className="w-full text-xs text-dim">start from</span>
-        {BUILT_IN_THEMES.map((b) => (
-          <button key={b.id} type="button" onClick={() => setT(customFrom(b.id))} className="rounded-full border border-line px-3 py-1 text-xs font-semibold">
-            {b.label}
-          </button>
-        ))}
+      <div className="flex items-center gap-3">
+        <span className="flex-1 text-sm text-dim">start from a theme</span>
+        <select
+          aria-label="start from a theme"
+          className={cx(inputCls, 'w-auto')}
+          value=""
+          onChange={(e) => {
+            const b = BUILT_IN_THEMES.find((x) => x.id === e.target.value);
+            if (b) setT(customFrom(b.id));
+          }}
+        >
+          <option value="" disabled>
+            pick one…
+          </option>
+          {BUILT_IN_THEMES.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.label}
+            </option>
+          ))}
+        </select>
       </div>
       {color('base', 'background')}
       {color('ink', 'text')}

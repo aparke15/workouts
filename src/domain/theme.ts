@@ -8,9 +8,29 @@ export const BUILT_IN_THEMES = [
   { id: 'midnight', label: 'midnight', scheme: 'dark', base: '#000000', panel: '#171717', ink: '#fafafa', accent: '#a3e635' },
   { id: 'graphite', label: 'graphite', scheme: 'dark', base: '#18181b', panel: '#232327', ink: '#f4f4f5', accent: '#a3e635' },
   { id: 'navy', label: 'navy', scheme: 'dark', base: '#0b1220', panel: '#111b2e', ink: '#e8eefc', accent: '#5eead4' },
+  { id: 'forest', label: 'forest', scheme: 'dark', base: '#0b1510', panel: '#18221d', ink: '#e7f3ec', accent: '#6ee7b7' },
+  { id: 'plum', label: 'plum', scheme: 'dark', base: '#150c1d', panel: '#22192a', ink: '#f4ecfb', accent: '#f0abfc' },
+  { id: 'ember', label: 'ember', scheme: 'dark', base: '#17100d', panel: '#251d1a', ink: '#faeee7', accent: '#fb923c' },
+  { id: 'espresso', label: 'espresso', scheme: 'dark', base: '#1d2021', panel: '#282828', ink: '#ebdbb2', accent: '#b8bb26' },
+  { id: 'walnut', label: 'walnut', scheme: 'dark', base: '#282828', panel: '#32302f', ink: '#ebdbb2', accent: '#b8bb26' },
+  { id: 'cocoa', label: 'cocoa', scheme: 'dark', base: '#32302f', panel: '#3c3836', ink: '#ebdbb2', accent: '#b8bb26' },
+  { id: 'wine', label: 'wine', scheme: 'dark', base: '#2a0e1c', panel: '#371b29', ink: '#fbeaf0', accent: '#f9a8d4' },
+  { id: 'rosewood', label: 'rosewood', scheme: 'dark', base: '#2b1411', panel: '#37211e', ink: '#fbecea', accent: '#fda4af' },
+  { id: 'cherry', label: 'cherry', scheme: 'dark', base: '#260a10', panel: '#33181d', ink: '#ffeef0', accent: '#fb7185' },
+  { id: 'contrast', label: 'high contrast', scheme: 'dark', base: '#000000', panel: '#121212', ink: '#ffffff', accent: '#22d3ee' },
   { id: 'paper', label: 'paper', scheme: 'light', base: '#ffffff', panel: '#f4f4f5', ink: '#18181b', accent: '#15803d' },
   { id: 'sand', label: 'sand', scheme: 'light', base: '#fbf7f0', panel: '#f3ecdf', ink: '#292017', accent: '#3f7d20' },
   { id: 'mist', label: 'mist', scheme: 'light', base: '#f5f8fc', panel: '#e9eff7', ink: '#0f1a2b', accent: '#0f766e' },
+  { id: 'sage', label: 'sage', scheme: 'light', base: '#f4f7f2', panel: '#e7eae5', ink: '#18241b', accent: '#2f6b3a' },
+  { id: 'blush', label: 'blush', scheme: 'light', base: '#fff7f9', panel: '#f2e9ec', ink: '#2b1219', accent: '#be185d' },
+  { id: 'lilac', label: 'lilac', scheme: 'light', base: '#f9f7fe', panel: '#eceaf2', ink: '#1d1631', accent: '#6d28d9' },
+  { id: 'cream', label: 'cream', scheme: 'light', base: '#f9f5d7', panel: '#f2e5bc', ink: '#3c3836', accent: '#79740e' },
+  { id: 'parchment', label: 'parchment', scheme: 'light', base: '#fbf1c7', panel: '#f2e5bc', ink: '#3c3836', accent: '#79740e' },
+  { id: 'wheat', label: 'wheat', scheme: 'light', base: '#f2e5bc', panel: '#ebdbb2', ink: '#3c3836', accent: '#79740e' },
+  { id: 'rose', label: 'rose', scheme: 'light', base: '#fff5f6', panel: '#f2e7e9', ink: '#2a0f15', accent: '#be123c' },
+  { id: 'petal', label: 'petal', scheme: 'light', base: '#fdf4fb', panel: '#f0e6ee', ink: '#2a0f26', accent: '#a21caf' },
+  { id: 'peony', label: 'peony', scheme: 'light', base: '#fbf3f7', panel: '#efe5ea', ink: '#2b1020', accent: '#9d174d' },
+  { id: 'daylight', label: 'daylight', scheme: 'light', base: '#ffffff', panel: '#ededed', ink: '#000000', accent: '#1d4ed8' },
 ] as const;
 
 export type BuiltInTheme = (typeof BUILT_IN_THEMES)[number]['id'];
@@ -92,14 +112,18 @@ export const schemeOf = (base: string): 'light' | 'dark' => (luminance(base) > 0
 export function customTokens(t: CustomTheme): Record<string, string> {
   const light = schemeOf(t.base) === 'light';
   const toward = (n: number) => mix(t.base, t.ink, n);
+  // Secondary text: 70% of the way to the text color, or further if that's not readable on cards.
+  const raised = toward(0.11);
+  let dimAt = 0.7;
+  while (dimAt < 1 && contrast(toward(dimAt), raised) < MIN_TEXT_CONTRAST) dimAt = Math.min(1, dimAt + 0.05);
   return {
     base: t.base,
     panel: toward(0.06),
-    raised: toward(0.11),
+    raised,
     pressed: toward(0.22),
     line: toward(0.2),
     ink: t.ink,
-    dim: toward(0.7),
+    dim: toward(dimAt),
     faint: toward(0.5),
     'on-ink': t.base,
     'ink-pressed': mix(t.ink, t.base, 0.2),

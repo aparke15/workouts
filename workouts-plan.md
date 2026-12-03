@@ -84,7 +84,7 @@ more get added as program structures are collected.
    sync channel; weigh-ins with body fat % and a 7-day average, quick "log weight" on the
    workout tab; sharing with a trainer is opt-in per trainer, off by default; settings for
    units (account default, each exercise keeps its own), calendar mark and workout view;
-   themes (system, 3 dark, 3 light, and your own from three colors, contrast-checked).
+   themes (system, 13 dark, 13 light, and your own from three colors, contrast-checked).
 9. exercise library: built-in catalog (~740 exercises, 64 hand-written with aliases) plus a
    CSV-to-JSON importer (`pnpm import-exercises`); searchable picker; shared library with admin
    review; swap suggestions; history matching by alias; weekly sets per muscle.

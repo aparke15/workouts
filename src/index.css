@@ -138,6 +138,408 @@
   --color-scrim: rgb(15 26 43 / 0.4);
 }
 
+:root[data-theme='forest'] {
+  --color-base: #0b1510;
+  --color-panel: #18221d;
+  --color-raised: #232d28;
+  --color-pressed: #3b4640;
+  --color-line: #37413c;
+  --color-ink: #e7f3ec;
+  --color-dim: #9ca8a1;
+  --color-faint: #79847e;
+  --color-on-ink: #0b1510;
+  --color-ink-pressed: #bbc7c0;
+  --color-hit: #6ee7b7;
+  --color-on-hit: #0b1510;
+  --color-miss: #fcd34d;
+  --color-bad: #fca5a5;
+  --color-bad-line: #7f1d1d;
+  --color-bad-pressed: #450a0a;
+  --color-scrim: rgb(0 0 0 / 0.7);
+}
+
+:root[data-theme='plum'] {
+  --color-base: #150c1d;
+  --color-panel: #22192a;
+  --color-raised: #2e2535;
+  --color-pressed: #463d4e;
+  --color-line: #423949;
+  --color-ink: #f4ecfb;
+  --color-dim: #a8a0b0;
+  --color-faint: #857c8c;
+  --color-on-ink: #150c1d;
+  --color-ink-pressed: #c7bfcf;
+  --color-hit: #f0abfc;
+  --color-on-hit: #150c1d;
+  --color-miss: #fcd34d;
+  --color-bad: #fca5a5;
+  --color-bad-line: #7f1d1d;
+  --color-bad-pressed: #450a0a;
+  --color-scrim: rgb(0 0 0 / 0.7);
+}
+
+:root[data-theme='ember'] {
+  --color-base: #17100d;
+  --color-panel: #251d1a;
+  --color-raised: #302825;
+  --color-pressed: #49413d;
+  --color-line: #443c39;
+  --color-ink: #faeee7;
+  --color-dim: #ada39d;
+  --color-faint: #897f7a;
+  --color-on-ink: #17100d;
+  --color-ink-pressed: #cdc2bb;
+  --color-hit: #fb923c;
+  --color-on-hit: #17100d;
+  --color-miss: #fde047;
+  --color-bad: #fca5a5;
+  --color-bad-line: #7f1d1d;
+  --color-bad-pressed: #450a0a;
+  --color-scrim: rgb(0 0 0 / 0.7);
+}
+
+:root[data-theme='contrast'] {
+  --color-base: #000000;
+  --color-panel: #121212;
+  --color-raised: #242424;
+  --color-pressed: #383838;
+  --color-line: #737373;
+  --color-ink: #ffffff;
+  --color-dim: #d9d9d9;
+  --color-faint: #b3b3b3;
+  --color-on-ink: #000000;
+  --color-ink-pressed: #cccccc;
+  --color-hit: #22d3ee;
+  --color-on-hit: #000000;
+  --color-miss: #fde047;
+  --color-bad: #ff8a8a;
+  --color-bad-line: #7f1d1d;
+  --color-bad-pressed: #450a0a;
+  --color-scrim: rgb(0 0 0 / 0.7);
+}
+
+:root[data-theme='blush'] {
+  --color-base: #fff7f9;
+  --color-panel: #f2e9ec;
+  --color-raised: #e8dee0;
+  --color-pressed: #d0c5c8;
+  --color-line: #d5c9cc;
+  --color-ink: #2b1219;
+  --color-dim: #665258;
+  --color-faint: #958589;
+  --color-on-ink: #fff7f9;
+  --color-ink-pressed: #554046;
+  --color-hit: #be185d;
+  --color-on-hit: #ffffff;
+  --color-miss: #b45309;
+  --color-bad: #b91c1c;
+  --color-bad-line: #fca5a5;
+  --color-bad-pressed: #fee2e2;
+  --color-scrim: rgb(43 18 25 / 0.4);
+}
+
+:root[data-theme='lilac'] {
+  --color-base: #f9f7fe;
+  --color-panel: #eceaf2;
+  --color-raised: #e1dee7;
+  --color-pressed: #c9c6d1;
+  --color-line: #cdcad5;
+  --color-ink: #1d1631;
+  --color-dim: #5b556a;
+  --color-faint: #8b8798;
+  --color-on-ink: #f9f7fe;
+  --color-ink-pressed: #49435a;
+  --color-hit: #6d28d9;
+  --color-on-hit: #ffffff;
+  --color-miss: #b45309;
+  --color-bad: #b91c1c;
+  --color-bad-line: #fca5a5;
+  --color-bad-pressed: #fee2e2;
+  --color-scrim: rgb(29 22 49 / 0.4);
+}
+
+:root[data-theme='sage'] {
+  --color-base: #f4f7f2;
+  --color-panel: #e7eae5;
+  --color-raised: #dce0da;
+  --color-pressed: #c4c9c3;
+  --color-line: #c8cdc7;
+  --color-ink: #18241b;
+  --color-dim: #565f57;
+  --color-faint: #868e87;
+  --color-on-ink: #f4f7f2;
+  --color-ink-pressed: #444e46;
+  --color-hit: #2f6b3a;
+  --color-on-hit: #ffffff;
+  --color-miss: #a35200;
+  --color-bad: #b91c1c;
+  --color-bad-line: #fca5a5;
+  --color-bad-pressed: #fee2e2;
+  --color-scrim: rgb(24 36 27 / 0.4);
+}
+
+:root[data-theme='daylight'] {
+  --color-base: #ffffff;
+  --color-panel: #ededed;
+  --color-raised: #dbdbdb;
+  --color-pressed: #c7c7c7;
+  --color-line: #8c8c8c;
+  --color-ink: #000000;
+  --color-dim: #262626;
+  --color-faint: #4d4d4d;
+  --color-on-ink: #ffffff;
+  --color-ink-pressed: #333333;
+  --color-hit: #1d4ed8;
+  --color-on-hit: #ffffff;
+  --color-miss: #9a4a00;
+  --color-bad: #b00020;
+  --color-bad-line: #fca5a5;
+  --color-bad-pressed: #fee2e2;
+  --color-scrim: rgb(0 0 0 / 0.4);
+}
+
+/* Reds and pinks: wine, rosewood, cherry; rose, petal, peony. */
+:root[data-theme='wine'] {
+  --color-base: #2a0e1c;
+  --color-panel: #371b29;
+  --color-raised: #412633;
+  --color-pressed: #583e4b;
+  --color-line: #543a46;
+  --color-ink: #fbeaf0;
+  --color-dim: #b49fa8;
+  --color-faint: #937c86;
+  --color-on-ink: #2a0e1c;
+  --color-ink-pressed: #d1bec6;
+  --color-hit: #f9a8d4;
+  --color-on-hit: #2a0e1c;
+  --color-miss: #fcd34d;
+  --color-bad: #ffb4a8;
+  --color-bad-line: #7f1d1d;
+  --color-bad-pressed: #450a0a;
+  --color-scrim: rgb(0 0 0 / 0.7);
+}
+
+:root[data-theme='rosewood'] {
+  --color-base: #2b1411;
+  --color-panel: #37211e;
+  --color-raised: #422c29;
+  --color-pressed: #594441;
+  --color-line: #553f3c;
+  --color-ink: #fbecea;
+  --color-dim: #b4a3a0;
+  --color-faint: #93807e;
+  --color-on-ink: #2b1411;
+  --color-ink-pressed: #d1c1bf;
+  --color-hit: #fda4af;
+  --color-on-hit: #2b1411;
+  --color-miss: #fcd34d;
+  --color-bad: #ffb4a8;
+  --color-bad-line: #7f1d1d;
+  --color-bad-pressed: #450a0a;
+  --color-scrim: rgb(0 0 0 / 0.7);
+}
+
+:root[data-theme='cherry'] {
+  --color-base: #260a10;
+  --color-panel: #33181d;
+  --color-raised: #3e2329;
+  --color-pressed: #563c41;
+  --color-line: #51383d;
+  --color-ink: #ffeef0;
+  --color-dim: #b5a0a4;
+  --color-faint: #937c80;
+  --color-on-ink: #260a10;
+  --color-ink-pressed: #d4c0c3;
+  --color-hit: #fb7185;
+  --color-on-hit: #260a10;
+  --color-miss: #fde047;
+  --color-bad: #ffb4a8;
+  --color-bad-line: #7f1d1d;
+  --color-bad-pressed: #450a0a;
+  --color-scrim: rgb(0 0 0 / 0.7);
+}
+
+:root[data-theme='rose'] {
+  --color-base: #fff5f6;
+  --color-panel: #f2e7e9;
+  --color-raised: #e8dcdd;
+  --color-pressed: #d0c2c5;
+  --color-line: #d4c7c9;
+  --color-ink: #2a0f15;
+  --color-dim: #664f54;
+  --color-faint: #958286;
+  --color-on-ink: #fff5f6;
+  --color-ink-pressed: #553d42;
+  --color-hit: #be123c;
+  --color-on-hit: #ffffff;
+  --color-miss: #a35200;
+  --color-bad: #8f1414;
+  --color-bad-line: #fca5a5;
+  --color-bad-pressed: #fee2e2;
+  --color-scrim: rgb(42 15 21 / 0.4);
+}
+
+:root[data-theme='petal'] {
+  --color-base: #fdf4fb;
+  --color-panel: #f0e6ee;
+  --color-raised: #e6dbe4;
+  --color-pressed: #cfc2cc;
+  --color-line: #d3c6d0;
+  --color-ink: #2a0f26;
+  --color-dim: #654f62;
+  --color-faint: #948291;
+  --color-on-ink: #fdf4fb;
+  --color-ink-pressed: #543d51;
+  --color-hit: #a21caf;
+  --color-on-hit: #ffffff;
+  --color-miss: #a35200;
+  --color-bad: #b91c1c;
+  --color-bad-line: #fca5a5;
+  --color-bad-pressed: #fee2e2;
+  --color-scrim: rgb(42 15 38 / 0.4);
+}
+
+:root[data-theme='peony'] {
+  --color-base: #fbf3f7;
+  --color-panel: #efe5ea;
+  --color-raised: #e4dadf;
+  --color-pressed: #cdc1c8;
+  --color-line: #d1c6cc;
+  --color-ink: #2b1020;
+  --color-dim: #65505c;
+  --color-faint: #93828c;
+  --color-on-ink: #fbf3f7;
+  --color-ink-pressed: #553d4b;
+  --color-hit: #9d174d;
+  --color-on-hit: #ffffff;
+  --color-miss: #a35200;
+  --color-bad: #b91c1c;
+  --color-bad-line: #fca5a5;
+  --color-bad-pressed: #fee2e2;
+  --color-scrim: rgb(43 16 32 / 0.4);
+}
+
+/* Warm ones (espresso, walnut, cocoa; cream, parchment, wheat), after gruvbox's palette, adjusted where contrast needed it. */
+:root[data-theme='espresso'] {
+  --color-base: #1d2021;
+  --color-panel: #282828;
+  --color-raised: #32302f;
+  --color-pressed: #45403d;
+  --color-line: #504945;
+  --color-ink: #ebdbb2;
+  --color-dim: #bdae93;
+  --color-faint: #a89984;
+  --color-on-ink: #1d2021;
+  --color-ink-pressed: #d5c4a1;
+  --color-hit: #b8bb26;
+  --color-on-hit: #1d2021;
+  --color-miss: #fabd2f;
+  --color-bad: #ff9a8a;
+  --color-bad-line: #9d0006;
+  --color-bad-pressed: #4a1614;
+  --color-scrim: rgb(0 0 0 / 0.7);
+}
+
+:root[data-theme='walnut'] {
+  --color-base: #282828;
+  --color-panel: #32302f;
+  --color-raised: #3c3836;
+  --color-pressed: #504945;
+  --color-line: #504945;
+  --color-ink: #ebdbb2;
+  --color-dim: #bdae93;
+  --color-faint: #a89984;
+  --color-on-ink: #282828;
+  --color-ink-pressed: #d5c4a1;
+  --color-hit: #b8bb26;
+  --color-on-hit: #282828;
+  --color-miss: #fabd2f;
+  --color-bad: #ff9a8a;
+  --color-bad-line: #9d0006;
+  --color-bad-pressed: #4a1614;
+  --color-scrim: rgb(0 0 0 / 0.7);
+}
+
+:root[data-theme='cocoa'] {
+  --color-base: #32302f;
+  --color-panel: #3c3836;
+  --color-raised: #45403d;
+  --color-pressed: #5a524c;
+  --color-line: #5a524c;
+  --color-ink: #ebdbb2;
+  --color-dim: #bdae93;
+  --color-faint: #a89984;
+  --color-on-ink: #32302f;
+  --color-ink-pressed: #d5c4a1;
+  --color-hit: #b8bb26;
+  --color-on-hit: #32302f;
+  --color-miss: #fabd2f;
+  --color-bad: #ff9a8a;
+  --color-bad-line: #9d0006;
+  --color-bad-pressed: #4a1614;
+  --color-scrim: rgb(0 0 0 / 0.7);
+}
+
+:root[data-theme='cream'] {
+  --color-base: #f9f5d7;
+  --color-panel: #f2e5bc;
+  --color-raised: #ebdbb2;
+  --color-pressed: #d5c4a1;
+  --color-line: #d5c4a1;
+  --color-ink: #3c3836;
+  --color-dim: #5a524c;
+  --color-faint: #7c6f64;
+  --color-on-ink: #f9f5d7;
+  --color-ink-pressed: #504945;
+  --color-hit: #79740e;
+  --color-on-hit: #ffffff;
+  --color-miss: #af3a03;
+  --color-bad: #9d0006;
+  --color-bad-line: #e5a08f;
+  --color-bad-pressed: #f5d0c0;
+  --color-scrim: rgb(60 56 54 / 0.4);
+}
+
+:root[data-theme='parchment'] {
+  --color-base: #fbf1c7;
+  --color-panel: #f2e5bc;
+  --color-raised: #ebdbb2;
+  --color-pressed: #d5c4a1;
+  --color-line: #d5c4a1;
+  --color-ink: #3c3836;
+  --color-dim: #5a524c;
+  --color-faint: #7c6f64;
+  --color-on-ink: #fbf1c7;
+  --color-ink-pressed: #504945;
+  --color-hit: #79740e;
+  --color-on-hit: #ffffff;
+  --color-miss: #af3a03;
+  --color-bad: #9d0006;
+  --color-bad-line: #e5a08f;
+  --color-bad-pressed: #f5d0c0;
+  --color-scrim: rgb(60 56 54 / 0.4);
+}
+
+:root[data-theme='wheat'] {
+  --color-base: #f2e5bc;
+  --color-panel: #ebdbb2;
+  --color-raised: #e5d4a9;
+  --color-pressed: #d5c4a1;
+  --color-line: #d5c4a1;
+  --color-ink: #3c3836;
+  --color-dim: #5a524c;
+  --color-faint: #7c6f64;
+  --color-on-ink: #f2e5bc;
+  --color-ink-pressed: #504945;
+  --color-hit: #79740e;
+  --color-on-hit: #ffffff;
+  --color-miss: #af3a03;
+  --color-bad: #9d0006;
+  --color-bad-line: #e5a08f;
+  --color-bad-pressed: #f5d0c0;
+  --color-scrim: rgb(60 56 54 / 0.4);
+}
+
 body {
   margin: 0;
   overscroll-behavior-y: none;
