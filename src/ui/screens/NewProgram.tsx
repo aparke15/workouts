@@ -3,8 +3,11 @@ import { useState } from 'react';
 import { db } from '../../db/db';
 import { copyProgram, createProgram, deleteProgram, listDrafts } from '../../db/repo';
 import { BUILTIN_TEMPLATES, createFromTemplate } from '../../db/templates';
+import { getAccountSettings } from '../../db/account';
 import { undoable } from '../../db/undo';
 import { useCanEdit } from '../../sync/status';
+import { PROGRAM_TYPES } from '../../domain/programState';
+import type { ProgramType } from '../../domain/types';
 import { Button, Empty, Field, Header, NumberInput, Segmented, inputCls } from '../components/ui';
 import { cx } from '../format';
 import { run } from '../hooks';
@@ -23,6 +26,7 @@ export function NewProgram() {
   const [mode, setMode] = useState<'scratch' | 'template'>('scratch');
   const [name, setName] = useState('');
   const [weeks, setWeeks] = useState<number | undefined>(6);
+  const [type, setType] = useState<ProgramType>('strength');
   const [pick, setPick] = useState<Pick>(null);
   if (!canEdit) {
     return (
@@ -36,8 +40,8 @@ export function NewProgram() {
   }
   const start = async () => {
     let id: string;
-    if (mode === 'scratch') id = await createProgram({ name: name.trim(), weeks: Math.round(weeks ?? 6), isTemplate: false, draft: true });
-    else if (pick?.kind === 'builtin') id = await createFromTemplate(BUILTIN_TEMPLATES.find((t) => t.id === pick.id)!, name.trim(), { draft: true });
+    if (mode === 'scratch') id = await createProgram({ name: name.trim(), weeks: Math.round(weeks ?? 6), isTemplate: false, draft: true, type });
+    else if (pick?.kind === 'builtin') id = await createFromTemplate(BUILTIN_TEMPLATES.find((t) => t.id === pick.id)!, name.trim(), { draft: true, unit: (await getAccountSettings()).unit });
     else if (pick?.kind === 'saved') id = await copyProgram(pick.id, { name: name.trim(), isTemplate: false, draft: true });
     else return;
     go({ name: 'edit', programId: id });
@@ -95,13 +99,16 @@ export function NewProgram() {
         />
         {mode === 'template' && (
           <ul className="flex flex-col gap-2">
-            {BUILTIN_TEMPLATES.map((t) => card(t.id, { kind: 'builtin', id: t.id }, t.name, t.description))}
-            {(saved ?? []).map((t) => card(t.id, { kind: 'saved', id: t.id }, t.name, `your template · ${t.weeks} weeks`))}
+            {BUILTIN_TEMPLATES.map((t) => card(t.id, { kind: 'builtin', id: t.id }, t.name, `${t.programType ?? 'strength'} · ${t.description}`))}
+            {(saved ?? []).map((t) => card(t.id, { kind: 'saved', id: t.id }, t.name, `your ${t.type ?? 'strength'} template · ${t.weeks} weeks`))}
           </ul>
         )}
         <Field label="name">
           <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
+        {mode === 'scratch' && (
+          <Segmented<ProgramType> label="type" value={type} onChange={setType} options={PROGRAM_TYPES.map((t) => ({ value: t, label: t }))} />
+        )}
         {mode === 'scratch' && (
           <Field label="weeks">
             <NumberInput label="weeks" className="h-12 text-lg" value={weeks} onChange={setWeeks} />

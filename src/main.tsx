@@ -3,9 +3,11 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { syncConfigured } from './sync/config';
 import { watchForUpdates } from './ui/updates';
+import { applyCachedTheme } from './ui/theme';
 import './index.css';
 
 watchForUpdates();
+applyCachedTheme();
 
 // Which program is active used to be saved per phone; it's synced with the space now.
 void import('./db/repo').then((m) => m.migrateActiveSetting());

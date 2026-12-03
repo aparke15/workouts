@@ -9,7 +9,7 @@ export function syncTone(s: SyncStatus): 'ok' | 'busy' | 'bad' | 'off' {
   return 'off';
 }
 
-const dot = { ok: 'bg-hit', busy: 'bg-miss', bad: 'bg-red-500', off: 'bg-neutral-600' };
+const dot = { ok: 'bg-hit', busy: 'bg-miss', bad: 'bg-bad', off: 'bg-faint' };
 
 export function SyncDot({ status, className }: { status: SyncStatus; className?: string }) {
   return <span aria-hidden className={cx('inline-block size-2.5 rounded-full', dot[syncTone(status)], className)} />;

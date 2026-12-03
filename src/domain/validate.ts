@@ -1,4 +1,5 @@
-import type { RecordKind } from '../db/db';
+import type { AccountKind, RecordKind } from '../db/db';
+import { THEME_NAMES, isHex } from './theme';
 
 /*
  * Checks a record that came from somewhere else (another device in the space, or an imported
@@ -36,7 +37,7 @@ function weekSetCounts(v: unknown): boolean {
 
 const CHECKS: Record<RecordKind, (d: Obj) => boolean> = {
   programs: (d) =>
-    str(d['name'], LIMITS.name) && week(d['weeks']) && opt(d['notes'], (v) => str(v, LIMITS.notes)) && typeof d['isTemplate'] === 'boolean' && opt(d['endedAt'], num) && opt(d['draft'], (v) => typeof v === 'boolean') && opt(d['cycleWeeks'], week),
+    str(d['name'], LIMITS.name) && week(d['weeks']) && opt(d['notes'], (v) => str(v, LIMITS.notes)) && typeof d['isTemplate'] === 'boolean' && opt(d['endedAt'], num) && opt(d['draft'], (v) => typeof v === 'boolean') && opt(d['cycleWeeks'], week) && opt(d['type'], (v) => oneOf(v, ['strength', 'cardio', 'mobility'])),
   programStates: (d) =>
     id(d['programId']) && oneOf(d['status'], ['active', 'next', 'inactive', 'ended']) && opt(d['after'], id) && opt(d['endedAt'], num),
   days: (d) => id(d['programId']) && str(d['name'], LIMITS.name) && num(d['order']) && oneOf(d['type'], ['strength', 'cardio']) && opt(d['notes'], (v) => str(v, LIMITS.notes)),
@@ -88,6 +89,36 @@ const CHECKS: Record<RecordKind, (d: Obj) => boolean> = {
     opt(d['note'], (v) => str(v, 1000)),
   workouts: (d) => id(d['programId']) && id(d['dayId']) && week(d['week']) && num(d['startedAt'], 0) && num(d['endedAt'], 0) && num(d['activeMs'], 0, 7 * 86400_000),
 };
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+// One emoji (with skin tones, variation selectors or joined parts), nothing else.
+const EMOJI = /^\p{Extended_Pictographic}(?:\p{Emoji_Modifier}|\uFE0F|\u200D\p{Extended_Pictographic})*$/u;
+
+export const isMarkEmoji = (v: unknown): boolean => typeof v === 'string' && v.length <= 16 && EMOJI.test(v);
+
+function calendarMark(v: unknown): boolean {
+  if (!isObj(v)) return false;
+  if (v['kind'] === 'color') return oneOf(v['color'], ['green', 'blue', 'orange', 'pink', 'purple', 'white']);
+  return v['kind'] === 'emoji' && isMarkEmoji(v['emoji']);
+}
+
+const ACCOUNT_CHECKS: Record<AccountKind, (d: Obj) => boolean> = {
+  bodyEntries: (d) =>
+    typeof d['date'] === 'string' && DATE.test(d['date']) && oneOf(d['unit'], ['lb', 'kg']) && opt(d['weight'], (v) => num(v, 1, 1500)) && opt(d['bodyFat'], (v) => num(v, 1, 80)),
+  accountSettings: (d) =>
+    opt(d['unit'], (v) => oneOf(v, ['lb', 'kg'])) &&
+    opt(d['mark'], calendarMark) &&
+    opt(d['workoutView'], (v) => oneOf(v, ['programs', 'combined'])) &&
+    opt(d['theme'], (v) => oneOf(v, THEME_NAMES)) &&
+    opt(d['customTheme'], (v) => isObj(v) && isHex(v['base']) && isHex(v['ink']) && isHex(v['accent'])),
+};
+
+/** True if `data` is a sane personal record of `kind` (body weight entry, account settings). */
+export function isValidAccountRecord(kind: AccountKind, data: unknown): boolean {
+  if (!isObj(data) || !id(data['id']) || !num(data['updatedAt'], 0) || !opt(data['createdAt'], (v) => num(v, 0))) return false;
+  if (data['deletedAt'] !== undefined && data['deletedAt'] !== null) return num(data['deletedAt'], 0);
+  return ACCOUNT_CHECKS[kind](data);
+}
 
 /** True if `data` is a sane record of `kind`. Deletion markers only need their ids. */
 export function isValidRecord(kind: RecordKind, data: unknown): boolean {

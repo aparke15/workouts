@@ -1,3 +1,5 @@
+import type { CustomTheme, ThemeName } from './theme';
+
 export type ID = string;
 
 /** Every stored record. Timestamps are epoch ms; `updatedAt` drives last-write-wins sync in phase 2. */
@@ -20,8 +22,13 @@ export interface Progression {
   unit: Unit;
 }
 
+/** What a program trains. One program of each type can be active at a time. */
+export type ProgramType = 'strength' | 'cardio' | 'mobility';
+
 export interface Program extends BaseRecord {
   name: string;
+  /** Missing on programs from before types: they're strength. */
+  type?: ProgramType;
   weeks: number;
   notes: string;
   isTemplate: boolean;
@@ -141,3 +148,36 @@ export interface Setting {
 }
 
 export const isActive = <T extends BaseRecord>(r: T): boolean => r.deletedAt === undefined;
+
+// ---------- personal records: the account's own, whichever space is showing ----------
+
+
+/** A day's weigh-in. One per day: its id is `w-<date>`, so a second one that day replaces the first. */
+export interface BodyEntry extends BaseRecord {
+  /** The day, local time: YYYY-MM-DD. */
+  date: string;
+  weight?: number;
+  unit: Unit;
+  /** Percent. */
+  bodyFat?: number;
+}
+
+export const MARK_COLORS = ['green', 'blue', 'orange', 'pink', 'purple', 'white'] as const;
+export type MarkColor = (typeof MARK_COLORS)[number];
+
+/** How a day with a finished workout looks on the calendar. */
+export type CalendarMark = { kind: 'color'; color: MarkColor } | { kind: 'emoji'; emoji: string };
+
+/** One per account (id `settings`). Anything missing is the default. */
+export interface AccountSettings extends BaseRecord {
+  /** For new exercises and weigh-ins. Each exercise keeps its own unit. Default lb. */
+  unit?: Unit;
+  /** Default: a green dot. */
+  mark?: CalendarMark;
+  /** How the workout tab shows several active programs. Default by program. */
+  workoutView?: 'programs' | 'combined';
+  /** The app's colors (see domain/theme.ts). Default midnight. */
+  theme?: ThemeName;
+  /** The colors of the "custom" theme, kept when another theme is picked. */
+  customTheme?: CustomTheme;
+}

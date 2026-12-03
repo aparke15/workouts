@@ -45,6 +45,8 @@ export interface SyncStatus {
   space?: SpaceInfo;
   /** Every space this account belongs to (as of the last time we were online). */
   spaces?: SpaceInfo[];
+  /** Client spaces this account shares its body weight with (as of the last sync). */
+  bodyShares?: string[];
   /** Records changed on this device and not yet pushed. */
   pending: number;
   lastSyncedAt?: number;

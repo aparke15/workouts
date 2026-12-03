@@ -1,12 +1,11 @@
-import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
-import { db } from '../../db/db';
-import type { DayType } from '../../domain/types';
-import { addDay, addWeek, deleteProgram, endProgram, finishDraft, removeLastWeek, reopenProgram, reorder, updateProgram } from '../../db/repo';
+import { PROGRAM_TYPES, programType } from '../../domain/programState';
+import type { DayType, Program, ProgramType } from '../../domain/types';
+import { activeOf, addDay, addWeek, deleteProgram, endProgram, finishDraft, removeLastWeek, reopenProgram, reorder, setProgramType, updateProgram } from '../../db/repo';
 import { undoable } from '../../db/undo';
 import { useCanEdit } from '../../sync/status';
 import { BottomSheet, Button, Empty, Field, Header, ReorderList, Segmented, inputCls } from '../components/ui';
-import { run, useActiveProgramId, useProgram } from '../hooks';
+import { run, useActiveProgramId, usePrograms, useProgram } from '../hooks';
 import { go } from '../router';
 import { showToast } from '../toast';
 import { ProgramResults } from './ProgramResults';
@@ -15,9 +14,10 @@ export function ProgramEditor({ programId }: { programId?: string }) {
   const activeId = useActiveProgramId();
   const id = programId ?? activeId;
   const full = useProgram(id);
+  const entries = usePrograms();
   const [adding, setAdding] = useState(false);
   const canEdit = useCanEdit();
-  if (full === undefined || activeId === undefined) return null;
+  if (full === undefined || activeId === undefined || entries === undefined) return null;
   if (!full) {
     return (
       <>
@@ -63,13 +63,22 @@ export function ProgramEditor({ programId }: { programId?: string }) {
     <>
       <Header
         title={p.name}
-        sub={p.draft ? 'new program · not created yet' : p.isTemplate ? 'template' : p.id === activeId ? 'active program' : 'program'}
+        sub={
+          p.draft
+            ? `new ${programType(p)} program · not created yet`
+            : p.isTemplate
+              ? `${programType(p)} template`
+              : activeOf(entries).some((e) => e.program.id === p.id)
+                ? `active ${programType(p)} program`
+                : `${programType(p)} program`
+        }
         back={p.draft ? { name: 'new' } : programId ? { name: 'today' } : undefined}
       />
       <main className="flex flex-col gap-5 p-4">
         {canEdit && <Field label="name">
           <input key={p.id} className={inputCls} defaultValue={p.name} onBlur={(e) => e.target.value.trim() && e.target.value !== p.name && run(updateProgram(p.id, { name: e.target.value.trim() }))} />
         </Field>}
+        {canEdit && <TypePicker program={p} active={activeOf(entries).map((e) => e.program)} />}
 
         <section>
           <div className="mb-2 text-sm font-semibold uppercase tracking-wide text-dim">weeks</div>
@@ -123,7 +132,7 @@ export function ProgramEditor({ programId }: { programId?: string }) {
         </Field>}
 
         {p.draft ? (
-          canEdit && <CreateDraft programId={p.id} name={p.name} activeId={activeId} />
+          canEdit && <CreateDraft program={p} current={activeOf(entries).find((e) => programType(e.program) === programType(p))?.program} />
         ) : (
           !p.isTemplate && <Button onClick={() => go({ name: 'report', programId: p.id })}>report</Button>
         )}
@@ -138,10 +147,27 @@ export function ProgramEditor({ programId }: { programId?: string }) {
   );
 }
 
+/**
+ * What a program trains. One program of each type is active at a time, so changing an active
+ * program's type replaces the active one of the new type (after asking).
+ */
+function TypePicker({ program, active }: { program: Program; active: Program[] }) {
+  const change = async (type: ProgramType) => {
+    const isActive = active.some((a) => a.id === program.id);
+    const other = active.find((a) => a.id !== program.id && programType(a) === type);
+    if (isActive && other && !confirm(`${other.name} is the current ${type} program. this one replaces it, and ${other.name} moves to inactive.`)) return;
+    await setProgramType(program.id, type);
+  };
+  return (
+    <Segmented<ProgramType> label="type" value={programType(program)} onChange={(t) => run(change(t))} options={PROGRAM_TYPES.map((t) => ({ value: t, label: t }))} />
+  );
+}
+
 /** The end of setting up a new program: create it, and choose whether the workout tab follows it. */
-function CreateDraft({ programId, name, activeId }: { programId: string; name: string; activeId: string | null }) {
-  const active = useLiveQuery(async () => (activeId ? await db.programs.get(activeId) : undefined), [activeId]);
-  const current = active && active.deletedAt === undefined && active.endedAt === undefined ? active : undefined;
+function CreateDraft({ program, current }: { program: Program; current?: Program }) {
+  const programId = program.id;
+  const name = program.name;
+  const type = programType(program);
   const [makeActive, setMakeActive] = useState(true);
   const create = async () => {
     await finishDraft(programId, makeActive);
@@ -153,9 +179,9 @@ function CreateDraft({ programId, name, activeId }: { programId: string; name: s
       <label className="flex items-center gap-3">
         <input type="checkbox" className="h-5 w-5" checked={makeActive} onChange={(e) => setMakeActive(e.target.checked)} />
         <span>
-          <span className="block font-semibold">make it my active program</span>
+          <span className="block font-semibold">make it my active {type} program</span>
           <span className="text-sm text-dim">
-            {current ? `the workout tab switches from ${current.name} to this one. ${current.name} keeps its logs.` : 'the workout tab follows it.'}
+            {current ? `it replaces ${current.name}, which moves to inactive with its logs.` : 'the workout tab follows it, alongside any other types.'}
           </span>
         </span>
       </label>

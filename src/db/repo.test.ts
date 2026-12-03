@@ -16,6 +16,8 @@ import {
   setInactive,
   addCycles,
   migrateActiveSetting,
+  getActivePrograms,
+  setProgramType,
   recommendationsFor,
   reopenProgram,
   updateExercise,
@@ -242,6 +244,38 @@ describe('program states', () => {
     await addCycles(first, 1);
     expect((await active()).program.weeks).toBe(24); // still 6-week cycles
     await expect(addCycles(first, 20)).rejects.toThrow('at most 104 weeks');
+  });
+
+  it('one active program per type: strength, cardio and mobility run side by side', async () => {
+    const cardio = await createFromTemplate({ ...TEST_TEMPLATE, programType: 'cardio' }, 'runs');
+    const mobility = await createFromTemplate({ ...TEST_TEMPLATE, programType: 'mobility' }, 'stretch');
+    const strength2 = await createFromTemplate(TEST_TEMPLATE, 'strength 2');
+    await setActiveProgram(cardio);
+    await setActiveProgram(mobility);
+    const names = async () => (await getActivePrograms()).map((e) => e.program.name);
+    expect(await names()).toEqual(['current program', 'runs', 'stretch']);
+    expect(await getActiveProgramId('cardio')).toBe(cardio);
+
+    // A second strength program replaces only the strength one.
+    await setActiveProgram(strength2);
+    expect(await names()).toEqual(['strength 2', 'runs', 'stretch']);
+    expect(await statuses()).toMatchObject({ 'current program': 'inactive' });
+
+    // Queueing follows the active program of the same type; ending it starts that one only.
+    const cardio2 = await createFromTemplate({ ...TEST_TEMPLATE, programType: 'cardio' }, 'runs 2');
+    await queueNext(cardio2);
+    expect((await listPrograms()).find((e) => e.program.id === cardio2)).toMatchObject({ status: 'next', after: cardio });
+    expect(await endProgram(cardio)).toBe(cardio2);
+    expect(await names()).toEqual(['strength 2', 'runs 2', 'stretch']);
+
+    // An ended cardio program reopens as inactive: cardio already has one running.
+    await reopenProgram(cardio);
+    expect(await statuses()).toMatchObject({ runs: 'inactive' });
+
+    // Changing an active program's type takes over that type.
+    await setProgramType(mobility, 'cardio');
+    expect(await names()).toEqual(['strength 2', 'stretch']);
+    expect(await statuses()).toMatchObject({ 'runs 2': 'inactive', stretch: 'active' });
   });
 
   it("turns this phone's old active-program setting into the space's active program once", async () => {

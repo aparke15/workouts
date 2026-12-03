@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Program } from '../../domain/types';
 import { newId } from '../../db/db';
-import { copyProgram, deleteProgram, endProgram, queueNext, setActiveProgram, setInactive, type ProgramEntry } from '../../db/repo';
+import { activeOf, copyProgram, deleteProgram, endProgram, queueNext, setActiveProgram, setInactive, type ProgramEntry } from '../../db/repo';
+import { programType } from '../../domain/programState';
 import { downloadJson, exportProgram, importProgram, parseExport, type ProgramExport } from '../../db/io';
 import { undoable } from '../../db/undo';
 import { syncConfigured } from '../../sync/config';
@@ -15,21 +16,19 @@ import { showToast } from '../toast';
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'program';
 
-/** Programs grouped by where they stand. Up next and inactive newest first; past by when they ended. */
+/** Programs other than the active ones, grouped by where they stand. Queued and inactive newest first; past by when they ended. */
 export interface ProgramGroups {
-  active?: ProgramEntry;
   next: ProgramEntry[];
   inactive: ProgramEntry[];
   past: ProgramEntry[];
 }
 
-export function groupPrograms(entries: ProgramEntry[], activeId: string | null): ProgramGroups {
-  const by = (status: ProgramEntry['status']) => entries.filter((e) => e.status === status && e.program.id !== activeId);
+export function groupPrograms(entries: ProgramEntry[], activeIds: ReadonlySet<string>): ProgramGroups {
+  const by = (status: ProgramEntry['status']) => entries.filter((e) => e.status === status && !activeIds.has(e.program.id));
   const newest = (a: ProgramEntry, b: ProgramEntry) => b.stateAt - a.stateAt || b.program.updatedAt - a.program.updatedAt;
   return {
-    active: entries.find((e) => e.program.id === activeId),
     next: by('next').sort(newest),
-    // A second "active" (two phones at once) shows as inactive until one is picked.
+    // A second "active" of a type (two phones at once) shows as inactive until one is picked.
     inactive: [...by('inactive'), ...by('active')].sort(newest),
     past: by('ended').sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0)),
   };
@@ -111,11 +110,12 @@ export function ProgramSheet({ program: s, onClose }: { program: Program | undef
   const [naming, setNaming] = useState<NameSheetSpec | null>(null);
   const [assigning, setAssigning] = useState(false);
   const entry = entries?.find((e) => e.program.id === s?.id);
-  const current = entries?.filter((e) => e.status === 'active').sort((a, b) => b.stateAt - a.stateAt)[0];
+  // The active program of this one's type: what "make current" replaces and "queue" follows.
+  const current = entries && s ? activeOf(entries).find((e) => programType(e.program) === programType(s)) : undefined;
   const isActive = entry !== undefined && entry === current;
   const ended = entry?.status === 'ended';
   const activate = async (id: string) => {
-    if (current && !confirm(`this replaces ${current.program.name} as the current program. ${current.program.name} moves to inactive, with its logs.`)) return;
+    if (current && !confirm(`this replaces ${current.program.name} as the current ${programType(current.program)} program. ${current.program.name} moves to inactive, with its logs.`)) return;
     await setActiveProgram(id);
     onClose();
     go({ name: 'today' });
@@ -191,6 +191,7 @@ export function ProgramSheet({ program: s, onClose }: { program: Program | undef
 
 /** A trainer sends a copy of this program to clients. Their copy is theirs; this one doesn't change. */
 function AssignSheet({ program, clients, onClose }: { program: Program; clients: SpaceInfo[]; onClose: () => void }) {
+  const type = programType(program);
   const [name, setName] = useState(program.name);
   const [picked, setPicked] = useState<string[]>(clients.length === 1 ? [clients[0]!.id] : []);
   const [mode, setMode] = useState<AssignMode>('activate');
@@ -203,7 +204,7 @@ function AssignSheet({ program, clients, onClose }: { program: Program; clients:
     let live = true;
     for (const id of ids.split(',').filter(Boolean)) {
       void import('../../sync/runner')
-        .then((r) => r.clientPrograms(id))
+        .then((r) => r.clientPrograms(id, type))
         .then(
           (v) => live && setTheirs((t) => ({ ...t, [id]: v })),
           () => live && setTheirs((t) => ({ ...t, [id]: null })),
@@ -212,17 +213,17 @@ function AssignSheet({ program, clients, onClose }: { program: Program; clients:
     return () => {
       live = false;
     };
-  }, [ids]);
+  }, [ids, type]);
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   const nameOf = (id: string) => clients.find((c) => c.id === id)?.name ?? 'your client';
   const chosen = picked.map((id) => ({ id, name: nameOf(id), on: theirs[id] }));
   const warnings =
     mode === 'activate'
-      ? chosen.filter((c) => c.on?.active).map((c) => `replaces ${c.name}'s current program, ${c.on!.active!.name}, which moves to inactive.`)
+      ? chosen.filter((c) => c.on?.active).map((c) => `replaces ${c.name}'s current ${type} program, ${c.on!.active!.name}, which moves to inactive.`)
       : mode === 'next'
         ? chosen.map((c) =>
             !c.on?.active
-              ? `${c.name} has no current program, so it starts now.`
+              ? `${c.name} has no current ${type} program, so it starts now.`
               : `starts when ${c.name} ends ${c.on.active.name}.${c.on.next ? ` ${c.on.next.name}, queued there now, moves to inactive.` : ''}`,
           )
         : [];
@@ -240,7 +241,7 @@ function AssignSheet({ program, clients, onClose }: { program: Program; clients:
   };
   return (
     <BottomSheet open onClose={onClose} title="assign to a client">
-      <p className="text-sm text-dim">each client gets their own copy, from week 1 with no logs. this program stays as it is.</p>
+      <p className="text-sm text-dim">each client gets their own copy of this {type} program, from week 1 with no logs. this program stays as it is.</p>
       <Field label="name">
         <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} />
       </Field>
@@ -254,7 +255,7 @@ function AssignSheet({ program, clients, onClose }: { program: Program; clients:
               <span className="min-w-0">
                 <span className="block font-semibold">{c.name}</span>
                 <span className="block truncate text-sm text-dim">
-                  {on === undefined ? 'checking…' : on === null ? "couldn't check their programs" : on.active ? `on ${on.active.name}` : 'no current program'}
+                  {on === undefined ? 'checking…' : on === null ? "couldn't check their programs" : on.active ? `${type}: on ${on.active.name}` : `no current ${type} program`}
                 </span>
               </span>
             </label>

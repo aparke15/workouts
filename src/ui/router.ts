@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react';
 
 export type Route =
-  | { name: 'today'; week?: number; dayId?: string }
+  /** With a program: that program's `week` pinned, or one of its days (`dayId`) to look over. */
+  | { name: 'today'; programId?: string; week?: number; dayId?: string }
   | { name: 'log'; exerciseId: string; week: number }
   | { name: 'edit'; programId?: string }
   | { name: 'editDay'; programId: string; dayId: string }
@@ -22,7 +23,8 @@ export function parseRoute(hash: string): Route {
       if (a && b) return { name: 'log', exerciseId: a, week: Number(b) };
       break;
     case 'today':
-      return { name: 'today', week: a ? Number(a) : undefined, dayId: b };
+      // #/today/<program>/<week>[/<day>]. (Older links were #/today/<week>/<day>: just today.)
+      return a && b && !/^\d+$/.test(a) ? { name: 'today', programId: a, week: Number(b), dayId: c } : { name: 'today' };
     case 'edit':
       if (a && b === 'day' && c) return { name: 'editDay', programId: a, dayId: c };
       if (a && b === 'ex' && c) return { name: 'editExercise', programId: a, exerciseId: c };
@@ -49,7 +51,7 @@ export function parseRoute(hash: string): Route {
 export function href(r: Route): string {
   switch (r.name) {
     case 'today':
-      return r.week ? (r.dayId ? `#/today/${r.week}/${r.dayId}` : `#/today/${r.week}`) : '#/today';
+      return r.programId && r.week ? `#/today/${r.programId}/${r.week}${r.dayId ? `/${r.dayId}` : ''}` : '#/today';
     case 'log':
       return `#/log/${r.exerciseId}/${r.week}`;
     case 'edit':

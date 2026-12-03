@@ -1,5 +1,10 @@
 import { dayHasWork, isDayComplete, type ProgramSnapshot } from './progress';
-import type { ID, Program, ProgramState, ProgramStatus } from './types';
+import type { ID, Program, ProgramState, ProgramStatus, ProgramType } from './types';
+
+/** In the order the workout tab shows them. */
+export const PROGRAM_TYPES: readonly ProgramType[] = ['strength', 'cardio', 'mobility'];
+
+export const programType = (p: Pick<Program, 'type'>): ProgramType => p.type ?? 'strength';
 
 export interface EffectiveState {
   status: ProgramStatus;

@@ -1,7 +1,7 @@
 import { effectiveGoal, goalResult, type GoalResult } from '../../domain/goals';
 import type { Exercise } from '../../domain/types';
 import type { FullProgram } from '../../db/repo';
-import { useActiveProgramId, useProgram } from '../hooks';
+import { usePrograms, useProgram } from '../hooks';
 import { Empty, Header } from '../components/ui';
 import { cx, fmtNum } from '../format';
 
@@ -111,9 +111,10 @@ export function ProgramResults({ full }: { full: FullProgram }) {
 
 /** The report screen: works mid-program, after it ends, or for one that's been set aside. */
 export function ProgramReport({ programId }: { programId: string }) {
-  const activeId = useActiveProgramId();
+  const entries = usePrograms();
   const full = useProgram(programId);
-  if (full === undefined || activeId === undefined) return null;
+  if (full === undefined || entries === undefined) return null;
+  const isActive = entries.some((e) => e.program.id === programId && e.status === 'active');
   if (!full) {
     return (
       <>
@@ -128,7 +129,7 @@ export function ProgramReport({ programId }: { programId: string }) {
   const sub =
     p.endedAt !== undefined
       ? `${p.name} · ended ${new Date(p.endedAt).toLocaleDateString()}`
-      : p.id === activeId
+      : isActive
         ? `${p.name} · in progress, week ${full.currentWeek} of ${p.weeks}`
         : `${p.name} · not active`;
   return (

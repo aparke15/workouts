@@ -1,22 +1,141 @@
 @import 'tailwindcss';
 
+/*
+ * Colors are tokens; a theme is a set of values for them (see src/ui/theme.ts). The values here
+ * are the default theme, midnight. Components use only these (bg-base, text-on-ink, ...), never
+ * black, white or a fixed gray, so every theme, light or dark, works everywhere.
+ */
 @theme {
-  --color-hit: #a3e635;
-  --color-miss: #fbbf24;
-  --color-ink: #fafafa;
-  --color-dim: #a3a3a3;
-  --color-line: #404040;
+  /* Page, inputs, header and tab bar. */
+  --color-base: #000000;
+  /* Cards and sheets, a step up from the page; raised controls a step further. */
   --color-panel: #171717;
   --color-raised: #262626;
+  /* Pressed controls. */
+  --color-pressed: #404040;
+  --color-line: #404040;
+  /* Text, secondary text, and the faintest (inactive tabs). */
+  --color-ink: #fafafa;
+  --color-dim: #a3a3a3;
+  --color-faint: #737373;
+  /* Text on an ink background (primary buttons, selected pills), and ink pressed. */
+  --color-on-ink: #000000;
+  --color-ink-pressed: #d4d4d4;
+  /* The accent: goals hit, charts, done. Text on it. Goal missed. */
+  --color-hit: #a3e635;
+  --color-on-hit: #000000;
+  --color-miss: #fbbf24;
+  /* Danger: delete buttons, errors. */
+  --color-bad: #f87171;
+  --color-bad-line: #7f1d1d;
+  --color-bad-pressed: #450a0a;
+  /* Behind a bottom sheet. */
+  --color-scrim: rgb(0 0 0 / 0.7);
 }
 
 :root {
   color-scheme: dark;
-  background: #000;
+  background: var(--color-base);
   color: var(--color-ink);
   font-family: ui-sans-serif, -apple-system, system-ui, sans-serif;
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* Light themes. */
+:root[data-scheme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='graphite'] {
+  --color-base: #18181b;
+  --color-panel: #232327;
+  --color-raised: #2e2e33;
+  --color-pressed: #44444b;
+  --color-line: #3f3f46;
+  --color-ink: #f4f4f5;
+  --color-dim: #a1a1aa;
+  --color-faint: #71717a;
+  --color-on-ink: #18181b;
+  --color-ink-pressed: #d4d4d8;
+  --color-hit: #a3e635;
+  --color-on-hit: #18181b;
+}
+
+:root[data-theme='navy'] {
+  --color-base: #0b1220;
+  --color-panel: #111b2e;
+  --color-raised: #1a2740;
+  --color-pressed: #2a3a58;
+  --color-line: #26354f;
+  --color-ink: #e8eefc;
+  --color-dim: #94a3c0;
+  --color-faint: #64748b;
+  --color-on-ink: #0b1220;
+  --color-ink-pressed: #c7d2ea;
+  --color-hit: #5eead4;
+  --color-on-hit: #0b1220;
+  --color-miss: #fcd34d;
+}
+
+:root[data-theme='paper'] {
+  --color-base: #ffffff;
+  --color-panel: #f4f4f5;
+  --color-raised: #e9e9ec;
+  --color-pressed: #d4d4d8;
+  --color-line: #d4d4d8;
+  --color-ink: #18181b;
+  --color-dim: #52525b;
+  --color-faint: #71717a;
+  --color-on-ink: #ffffff;
+  --color-ink-pressed: #3f3f46;
+  --color-hit: #15803d;
+  --color-on-hit: #ffffff;
+  --color-miss: #b45309;
+  --color-bad: #b91c1c;
+  --color-bad-line: #fca5a5;
+  --color-bad-pressed: #fee2e2;
+  --color-scrim: rgb(0 0 0 / 0.4);
+}
+
+:root[data-theme='sand'] {
+  --color-base: #fbf7f0;
+  --color-panel: #f3ecdf;
+  --color-raised: #eae0cf;
+  --color-pressed: #dccdb4;
+  --color-line: #dacbb2;
+  --color-ink: #292017;
+  --color-dim: #6b5a45;
+  --color-faint: #7d6b55;
+  --color-on-ink: #fbf7f0;
+  --color-ink-pressed: #4a3c2c;
+  --color-hit: #3f7d20;
+  --color-on-hit: #ffffff;
+  --color-miss: #b45309;
+  --color-bad: #b42318;
+  --color-bad-line: #f1b4a8;
+  --color-bad-pressed: #fbe3dd;
+  --color-scrim: rgb(41 32 23 / 0.4);
+}
+
+:root[data-theme='mist'] {
+  --color-base: #f5f8fc;
+  --color-panel: #e9eff7;
+  --color-raised: #dde6f1;
+  --color-pressed: #c9d6e6;
+  --color-line: #c8d4e3;
+  --color-ink: #0f1a2b;
+  --color-dim: #4a5b74;
+  --color-faint: #64748b;
+  --color-on-ink: #f5f8fc;
+  --color-ink-pressed: #2c3a52;
+  --color-hit: #0f766e;
+  --color-on-hit: #ffffff;
+  --color-miss: #b45309;
+  --color-bad: #b91c1c;
+  --color-bad-line: #fca5a5;
+  --color-bad-pressed: #fee2e2;
+  --color-scrim: rgb(15 26 43 / 0.4);
 }
 
 body {

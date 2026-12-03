@@ -23,11 +23,11 @@ export function Button({
   label?: string;
 }) {
   const styles: Record<Variant, string> = {
-    primary: 'bg-ink text-black active:bg-neutral-300',
-    hit: 'bg-hit text-black active:brightness-90',
-    secondary: 'bg-raised text-ink border border-line active:bg-neutral-700',
+    primary: 'bg-ink text-on-ink active:bg-ink-pressed',
+    hit: 'bg-hit text-on-hit active:brightness-90',
+    secondary: 'bg-raised text-ink border border-line active:bg-pressed',
     ghost: 'text-ink active:bg-raised',
-    danger: 'bg-raised text-red-400 border border-red-900 active:bg-red-950',
+    danger: 'bg-raised text-bad border border-bad-line active:bg-bad-pressed',
   };
   const sizes = { sm: 'h-10 px-3 text-sm', md: 'h-12 px-4 text-base', lg: 'h-16 px-5 text-xl' };
   return (
@@ -45,7 +45,7 @@ export function Button({
 
 export function Header({ title, sub, back, right, below }: { title: string; sub?: ReactNode; back?: Route; right?: ReactNode; below?: ReactNode }) {
   return (
-    <header className="pt-safe sticky top-0 z-20 border-b border-line bg-black/95 px-4 pb-3 backdrop-blur">
+    <header className="pt-safe sticky top-0 z-20 border-b border-line bg-base/95 px-4 pb-3 backdrop-blur">
       <div className="flex min-h-12 items-center gap-2">
         {back && (
           <button type="button" aria-label="back" onClick={() => (history.length > 1 ? history.back() : go(back, true))} className="-ml-2 h-12 w-10 text-3xl leading-none text-dim">
@@ -74,7 +74,7 @@ export function BottomSheet({ open, onClose, title, children }: { open: boolean;
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex flex-col justify-end" role="dialog" aria-modal="true" aria-label={title}>
-      <button type="button" aria-label="close" className="absolute inset-0 bg-black/70" onClick={onClose} />
+      <button type="button" aria-label="close" className="absolute inset-0 bg-scrim" onClick={onClose} />
       <div className="pb-safe relative max-h-[88vh] overflow-y-auto rounded-t-3xl border-t border-line bg-panel px-4 pt-3">
         <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-line" />
         <h2 className="mb-4 text-xl font-bold">{title}</h2>
@@ -118,7 +118,7 @@ export function NumberInput({
         setText(e.target.value);
         onChange(parseNum(e.target.value));
       }}
-      className={cx('min-w-0 rounded-xl border border-line bg-black text-center font-bold tabular-nums outline-none focus:border-ink', className)}
+      className={cx('min-w-0 rounded-xl border border-line bg-base text-center font-bold tabular-nums outline-none focus:border-ink', className)}
     />
   );
 }
@@ -146,11 +146,11 @@ export function Stepper({
         {suffix && <span className="normal-case"> ({suffix})</span>}
       </div>
       <div className="flex items-stretch gap-2">
-        <button type="button" aria-label={`decrease ${label}`} onClick={() => set(value - step)} className="h-16 w-16 shrink-0 rounded-xl border border-line bg-raised text-3xl font-bold active:bg-neutral-700">
+        <button type="button" aria-label={`decrease ${label}`} onClick={() => set(value - step)} className="h-16 w-16 shrink-0 rounded-xl border border-line bg-raised text-3xl font-bold active:bg-pressed">
           −
         </button>
         <NumberInput label={label} value={value} onChange={(v) => set(v ?? 0)} className="h-16 flex-1 text-3xl" />
-        <button type="button" aria-label={`increase ${label}`} onClick={() => set(value + step)} className="h-16 w-16 shrink-0 rounded-xl border border-line bg-raised text-3xl font-bold active:bg-neutral-700">
+        <button type="button" aria-label={`increase ${label}`} onClick={() => set(value + step)} className="h-16 w-16 shrink-0 rounded-xl border border-line bg-raised text-3xl font-bold active:bg-pressed">
           +
         </button>
       </div>
@@ -167,11 +167,11 @@ export function Field({ label, children }: { label: string; children: ReactNode 
   );
 }
 
-export const inputCls = 'h-12 rounded-xl border border-line bg-black px-3 outline-none focus:border-ink';
+export const inputCls = 'h-12 rounded-xl border border-line bg-base px-3 outline-none focus:border-ink';
 
 export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex rounded-xl border border-line bg-black p-1">
+    <div role="radiogroup" aria-label={label} className="flex rounded-xl border border-line bg-base p-1">
       {options.map((o) => (
         <button
           key={o.value}
@@ -179,7 +179,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
           role="radio"
           aria-checked={o.value === value}
           onClick={() => onChange(o.value)}
-          className={cx('h-10 flex-1 rounded-lg text-sm font-semibold', o.value === value ? 'bg-ink text-black' : 'text-dim')}
+          className={cx('h-10 flex-1 rounded-lg text-sm font-semibold', o.value === value ? 'bg-ink text-on-ink' : 'text-dim')}
         >
           {o.label}
         </button>
@@ -227,7 +227,7 @@ export function TabBar() {
     { label: 'account', route: { name: 'account' }, active: r.name === 'account' },
   ];
   return (
-    <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-black">
+    <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-line bg-base">
       <div className="mx-auto flex max-w-md">
         {tabs.map((t) => (
           <button
@@ -235,7 +235,7 @@ export function TabBar() {
             type="button"
             onClick={() => go(t.route)}
             aria-current={t.active ? 'page' : undefined}
-            className={cx('h-16 flex-1 text-base font-bold', t.active ? 'text-ink' : 'text-neutral-500')}
+            className={cx('h-16 flex-1 text-base font-bold', t.active ? 'text-ink' : 'text-faint')}
           >
             {t.label}
           </button>

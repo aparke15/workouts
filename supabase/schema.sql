@@ -318,6 +318,8 @@ begin
     raise exception 'only the trainer can do that' using errcode = '42501';
   end if;
   delete from public.space_members m where m.space_id = p_space and m.role = 'client';
+  -- Whatever the client shared with this trainer stops being shared.
+  delete from public.body_shares b where b.space_id = p_space;
   update public.spaces s set invite_code = public.fresh_invite_code(), invite_expires_at = now() + interval '14 days' where s.id = p_space;
   return query select * from public.my_spaces() ms where ms.id = p_space;
 end;
@@ -336,6 +338,7 @@ begin
     raise exception 'only a client can leave a trainer' using errcode = '42501';
   end if;
   delete from public.space_members m where m.space_id = p_space and m.user_id = auth.uid();
+  delete from public.body_shares b where b.space_id = p_space and b.user_id = auth.uid();
   update public.spaces s set invite_code = public.fresh_invite_code(), invite_expires_at = now() + interval '14 days' where s.id = p_space;
 end;
 $$;
@@ -389,7 +392,166 @@ begin
       created_by = null
     where r.space_id = v_space and r.created_by = auth.uid();
   end loop;
+  -- Body weight, settings and shares go with the login (cascade), but say so.
+  delete from public.account_records a where a.user_id = auth.uid();
+  delete from public.body_shares b where b.user_id = auth.uid();
   delete from auth.users u where u.id = auth.uid();
+end;
+$$;
+
+-- ---------- personal records ----------
+-- Data that belongs to a person rather than a space: body weight entries and account settings.
+-- It follows the account whichever space a phone is showing. Only its owner reads it (directly,
+-- by rev, like records) or writes it (through push_account_records, last-write-wins). A client
+-- can share body weight with the trainer of a space they're a client in; it stops when they
+-- turn it off, leave, or are removed.
+create table if not exists public.account_records (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  kind text not null,
+  id text not null,
+  data jsonb not null,
+  updated_at bigint not null,
+  rev bigint not null,
+  primary key (user_id, kind, id)
+);
+create index if not exists account_records_rev on public.account_records (user_id, rev);
+alter table public.account_records drop constraint if exists account_records_kind_check;
+alter table public.account_records add constraint account_records_kind_check check (kind in ('bodyEntries', 'accountSettings'));
+
+create table if not exists public.body_shares (
+  user_id uuid not null references auth.users (id) on delete cascade,
+  space_id uuid not null references public.spaces (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (user_id, space_id)
+);
+
+alter table public.account_records enable row level security;
+alter table public.body_shares enable row level security;
+revoke all on public.account_records, public.body_shares from anon, authenticated;
+grant select on public.account_records to authenticated;
+drop policy if exists "owners read their records" on public.account_records;
+create policy "owners read their records" on public.account_records
+  for select to authenticated using (user_id = auth.uid());
+
+-- Same rules as push_records: 500 rows a push, 10 KB a record, 20,000 records an account, nothing
+-- dated more than an hour ahead. Returns the stored version of every pushed record that lost.
+drop function if exists public.push_account_records(jsonb);
+create function public.push_account_records(p_rows jsonb)
+returns table (kind text, id text, data jsonb, updated_at bigint, rev bigint)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  if auth.uid() is null then
+    raise exception 'sign in first' using errcode = '28000';
+  end if;
+  if jsonb_typeof(p_rows) is distinct from 'array' then
+    raise exception 'rows must be a list' using errcode = '22023';
+  end if;
+  if jsonb_array_length(p_rows) > 500 then
+    raise exception 'too many records in one push' using errcode = '54000';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended(auth.uid()::text, 1));
+
+  create temp table if not exists pg_temp.incoming_account (kind text, id text, data jsonb, updated_at bigint) on commit drop;
+  truncate pg_temp.incoming_account;
+  insert into pg_temp.incoming_account
+    select distinct on (r.kind, r.id) r.kind, r.id, r.data, r.updated_at
+    from jsonb_to_recordset(p_rows) as r (kind text, id text, data jsonb, updated_at bigint)
+    order by r.kind, r.id, r.updated_at desc;
+
+  if exists (
+    select 1 from pg_temp.incoming_account i
+    where i.kind is null or i.kind not in ('bodyEntries', 'accountSettings') or i.id is null or i.data is null or i.updated_at is null
+       or length(i.id) > 100
+       or jsonb_typeof(i.data) <> 'object'
+       or (i.data->>'id') is distinct from i.id
+       or case when jsonb_typeof(i.data->'updatedAt') = 'number' then (i.data->>'updatedAt')::numeric <> i.updated_at else true end
+       or octet_length(i.data::text) > 10000
+  ) then
+    raise exception 'invalid record' using errcode = '22023';
+  end if;
+  if exists (select 1 from pg_temp.incoming_account i where i.updated_at > public.now_ms() + 3600000) then
+    raise exception 'a change is dated in the future. check this device''s date and time.' using errcode = '22023';
+  end if;
+  if (select count(*) from public.account_records a where a.user_id = auth.uid())
+     + (select count(*) from pg_temp.incoming_account i where not exists (select 1 from public.account_records a where a.user_id = auth.uid() and a.kind = i.kind and a.id = i.id)) > 20000 then
+    raise exception 'too many records' using errcode = '54000';
+  end if;
+
+  insert into public.account_records as cur (user_id, kind, id, data, updated_at, rev)
+    select auth.uid(), i.kind, i.id, i.data, i.updated_at, nextval('public.records_rev')
+    from pg_temp.incoming_account i
+  on conflict (user_id, kind, id) do update
+    set data = excluded.data, updated_at = excluded.updated_at, rev = excluded.rev
+    where (cur.updated_at, md5(cur.data::text)) < (excluded.updated_at, md5(excluded.data::text));
+
+  return query
+    select a.kind, a.id, a.data, a.updated_at, a.rev
+    from pg_temp.incoming_account i
+    join public.account_records a on a.user_id = auth.uid() and a.kind = i.kind and a.id = i.id
+    where a.updated_at <> i.updated_at or a.data <> i.data;
+end;
+$$;
+
+-- The spaces this account shares its body weight with (as a client there).
+drop function if exists public.my_body_shares();
+create function public.my_body_shares()
+returns setof uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select b.space_id from public.body_shares b
+  join public.space_members m on m.space_id = b.space_id and m.user_id = b.user_id and m.role = 'client'
+  where b.user_id = auth.uid();
+$$;
+
+-- A client turns sharing their body weight with this space's trainer on or off.
+drop function if exists public.set_body_share(uuid, boolean);
+create function public.set_body_share(p_space uuid, p_on boolean)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if public.member_role(p_space) is distinct from 'client' then
+    raise exception 'only a client can share with their trainer' using errcode = '42501';
+  end if;
+  if p_on then
+    insert into public.body_shares (user_id, space_id) values (auth.uid(), p_space) on conflict do nothing;
+  else
+    delete from public.body_shares b where b.user_id = auth.uid() and b.space_id = p_space;
+  end if;
+end;
+$$;
+
+-- For the trainer of a client space: the client's body weight entries, if the client shares them.
+-- Nothing (not an error) when they don't.
+drop function if exists public.shared_body_entries(uuid);
+create function public.shared_body_entries(p_space uuid)
+returns table (id text, data jsonb)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+begin
+  if public.member_role(p_space) is distinct from 'trainer' then
+    raise exception 'only the trainer can do that' using errcode = '42501';
+  end if;
+  return query
+    select a.id, a.data
+    from public.body_shares b
+    join public.space_members m on m.space_id = b.space_id and m.user_id = b.user_id and m.role = 'client'
+    join public.account_records a on a.user_id = b.user_id and a.kind = 'bodyEntries'
+    where b.space_id = p_space and (a.data->'deletedAt') is null
+    order by a.id;
 end;
 $$;
 
@@ -715,7 +877,9 @@ begin
     'public.remove_client(uuid)', 'public.leave_space(uuid)', 'public.delete_space(uuid)', 'public.delete_account()',
     'public.push_records(uuid, jsonb)', 'public.library_is_admin()', 'public.library_list()',
     'public.library_submit(text, text, text[], text[])', 'public.library_pending()',
-    'public.library_review(uuid, boolean, text, text, text[], text[])'
+    'public.library_review(uuid, boolean, text, text, text[], text[])',
+    'public.push_account_records(jsonb)', 'public.my_body_shares()', 'public.set_body_share(uuid, boolean)',
+    'public.shared_body_entries(uuid)'
   ] loop
     execute format('revoke execute on function %s from public, anon', f);
     execute format('grant execute on function %s to authenticated', f);

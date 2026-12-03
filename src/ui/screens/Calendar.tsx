@@ -1,7 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { db } from '../../db/db';
-import type { Workout } from '../../domain/types';
+import type { CalendarMark, MarkColor, Workout } from '../../domain/types';
+import { useAccountSettings } from '../hooks';
 import { Button, Header } from '../components/ui';
 import { fmtDuration } from '../components/WorkoutBar';
 import { cx } from '../format';
@@ -43,9 +44,28 @@ function useWorkoutsByDay(): Map<string, Done[]> | undefined {
   }, []);
 }
 
-function Mark({ count }: { count: number }) {
-  if (count === 0) return <span className="h-2" aria-hidden />;
-  return <span className="h-2 w-2 rounded-full bg-hit" aria-label={`${count} workout${count === 1 ? '' : 's'}`} />;
+const MARK_BG: Record<MarkColor, string> = {
+  green: 'bg-hit',
+  blue: 'bg-sky-400',
+  orange: 'bg-orange-400',
+  pink: 'bg-pink-400',
+  purple: 'bg-violet-400',
+  white: 'bg-ink',
+};
+
+/** How a day with a workout looks: a colored dot or an emoji, as the account chose. */
+export function Mark({ count, mark }: { count: number; mark?: CalendarMark }) {
+  const emoji = mark?.kind === 'emoji';
+  if (count === 0) return <span className={emoji ? 'h-4' : 'h-2'} aria-hidden />;
+  const label = `${count} workout${count === 1 ? '' : 's'}`;
+  if (mark?.kind === 'emoji') {
+    return (
+      <span className="h-4 text-xs leading-4" role="img" aria-label={label}>
+        {mark.emoji}
+      </span>
+    );
+  }
+  return <span className={cx('h-2 w-2 rounded-full', MARK_BG[mark?.kind === 'color' ? mark.color : 'green'])} role="img" aria-label={label} />;
 }
 
 const LETTERS = ['s', 'm', 't', 'w', 't', 'f', 's'];
@@ -61,6 +81,7 @@ const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), 
 /** This week at a glance, for today's screen. */
 export function WeekStrip() {
   const byDay = useWorkoutsByDay();
+  const mark = useAccountSettings()?.mark;
   const start = startOfWeek(new Date());
   const todayKey = dayKey(new Date());
   return (
@@ -77,8 +98,8 @@ export function WeekStrip() {
           return (
             <span key={k} className="flex flex-col items-center gap-1">
               <span className="text-xs uppercase text-dim">{LETTERS[i]}</span>
-              <span className={cx('flex h-7 w-7 items-center justify-center rounded-full text-sm font-semibold', k === todayKey && 'bg-ink text-black')}>{d.getDate()}</span>
-              <Mark count={byDay?.get(k)?.length ?? 0} />
+              <span className={cx('flex h-7 w-7 items-center justify-center rounded-full text-sm font-semibold', k === todayKey && 'bg-ink text-on-ink')}>{d.getDate()}</span>
+              <Mark count={byDay?.get(k)?.length ?? 0} mark={mark} />
             </span>
           );
         })}
@@ -90,6 +111,7 @@ export function WeekStrip() {
 
 export function CalendarScreen() {
   const byDay = useWorkoutsByDay();
+  const mark = useAccountSettings()?.mark;
   const now = new Date();
   const [month, setMonth] = useState(() => new Date(now.getFullYear(), now.getMonth(), 1));
   const [selected, setSelected] = useState(dayKey(now));
@@ -133,8 +155,8 @@ export function CalendarScreen() {
                 aria-label={d.toLocaleDateString([], { month: 'long', day: 'numeric' })}
                 className={cx('flex flex-col items-center gap-1 rounded-xl py-1', other && 'opacity-30', k === selected && 'bg-raised')}
               >
-                <span className={cx('flex h-8 w-8 items-center justify-center rounded-full font-semibold', k === todayKey && 'bg-ink text-black')}>{d.getDate()}</span>
-                <Mark count={byDay?.get(k)?.length ?? 0} />
+                <span className={cx('flex h-8 w-8 items-center justify-center rounded-full font-semibold', k === todayKey && 'bg-ink text-on-ink')}>{d.getDate()}</span>
+                <Mark count={byDay?.get(k)?.length ?? 0} mark={mark} />
               </button>
             );
           })}

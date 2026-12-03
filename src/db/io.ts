@@ -83,7 +83,7 @@ export function parseExport(raw: unknown): ProgramExport {
   const p = raw['program'];
   check(isObj(p), 'program');
   base(p, 'program');
-  check(isStr(p['name']) && isNum(p['weeks']) && p['weeks'] >= 1 && typeof p['isTemplate'] === 'boolean' && optNum(p['endedAt']) && (p['draft'] === undefined || typeof p['draft'] === 'boolean'), 'program fields');
+  check(isStr(p['name']) && isNum(p['weeks']) && p['weeks'] >= 1 && typeof p['isTemplate'] === 'boolean' && optNum(p['endedAt']) && (p['draft'] === undefined || typeof p['draft'] === 'boolean') && (p['type'] === undefined || oneOf(p['type'], ['strength', 'cardio', 'mobility'] as const)), 'program fields');
 
   const days = arr(raw, 'days');
   for (const d of days) {

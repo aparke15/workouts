@@ -10,23 +10,22 @@ import { WorkoutBar, useWorkoutSession } from '../components/WorkoutBar';
 import { useCanEdit } from '../../sync/status';
 import { Button, Empty, Header, Stepper } from '../components/ui';
 import { cx, fmtGoal } from '../format';
-import { run, useActiveProgramId, useProgram } from '../hooks';
+import { run, useProgramOfExercise } from '../hooks';
 import { beep, clock, startRest, stopRest, unlockAudio } from '../restTimer';
 import { go } from '../router';
 import { showToast } from '../toast';
 import { sortedExercisesFor } from './Today';
 
 export function Logger({ exerciseId, week }: { exerciseId: string; week: number }) {
-  const activeId = useActiveProgramId();
-  const full = useProgram(activeId);
-  if (activeId === undefined || full === undefined) return null;
+  const full = useProgramOfExercise(exerciseId);
+  if (full === undefined) return null;
   const ex = full?.exercises.find((e) => e.id === exerciseId);
   if (!full || !ex) {
     return (
       <>
         <Header title="exercise" back={{ name: 'today' }} />
         <div className="p-4">
-          <Empty>this exercise isn’t in the active program anymore.</Empty>
+          <Empty>this exercise isn’t in its program anymore.</Empty>
         </div>
       </>
     );

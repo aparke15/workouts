@@ -71,7 +71,7 @@ function securityHeaders(supabaseUrl: string | undefined, googleButton: boolean)
  * The privacy policy: plain HTML at /privacy.html (works signed out, and for Google's brand
  * review). The contact address comes from VITE_CONTACT_EMAIL at build time, so it isn't committed.
  */
-const PRIVACY_UPDATED = '1 December 2026';
+const PRIVACY_UPDATED = '3 December 2026';
 
 function privacyPage(contact: string | undefined): Plugin {
   const escape = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);

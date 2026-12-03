@@ -1,5 +1,5 @@
 import { addDay, addExercise, createProgram, tx, updateDay, type ExerciseInput } from './repo';
-import type { DayType, ID, Progression } from '../domain/types';
+import type { DayType, ID, ProgramType, Progression, Unit } from '../domain/types';
 
 /*
  * Built-in templates live in code, not the database: nothing is created until someone picks
@@ -32,6 +32,8 @@ export interface BuiltinTemplate {
   name: string;
   description: string;
   weeks: number;
+  /** Strength if missing. */
+  programType?: ProgramType;
   days: { name: string; type: DayType; exercises?: ExerciseInput[]; notes?: string }[];
 }
 
@@ -105,13 +107,22 @@ export const BUILTIN_TEMPLATES: BuiltinTemplate[] = [
   },
 ];
 
-/** Builds a new (non-template) program from a built-in template; with `draft`, one to edit before creating it. */
-export function createFromTemplate(tpl: BuiltinTemplate, name: string, opts: { draft?: boolean } = {}): Promise<ID> {
+/** A pound increment as a sensible kilogram one: the nearest 1.25 kg, at least 1.25 (5 lb → 2.5 kg, 10 lb → 5 kg). */
+export const kgIncrement = (lb: number): number => (lb > 0 ? Math.max(1.25, Math.round((lb * 0.45359237) / 1.25) * 1.25) : 0);
+
+/**
+ * Builds a new (non-template) program from a built-in template; with `draft`, one to edit before
+ * creating it. With `unit: 'kg'`, the template's pound increments become kilogram ones.
+ */
+export function createFromTemplate(tpl: BuiltinTemplate, name: string, opts: { draft?: boolean; unit?: Unit } = {}): Promise<ID> {
   return tx(async () => {
-    const id = await createProgram({ name, weeks: tpl.weeks, isTemplate: false, draft: opts.draft });
+    const id = await createProgram({ name, weeks: tpl.weeks, isTemplate: false, draft: opts.draft, type: tpl.programType });
     for (const d of tpl.days) {
       const dayId = await addDay(id, d.name, d.type);
-      for (const ex of d.exercises ?? []) await addExercise(dayId, ex);
+      for (const ex of d.exercises ?? []) {
+        const p = ex.progression;
+        await addExercise(dayId, opts.unit === 'kg' && p.unit === 'lb' ? { ...ex, progression: { ...p, unit: 'kg', increment: kgIncrement(p.increment) } } : ex);
+      }
       if (d.notes) await updateDay(dayId, { notes: d.notes });
     }
     return id;

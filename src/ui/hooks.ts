@@ -1,14 +1,42 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { getActiveProgramId, listPrograms, loadProgram, type FullProgram, type ProgramEntry } from '../db/repo';
+import { db } from '../db/db';
+import { getAccountSettings, type Settings } from '../db/account';
+import { activeOf, getActiveProgramId, listPrograms, loadProgram, type FullProgram, type ProgramEntry } from '../db/repo';
 
 /** undefined while loading, null when there is none. */
 export function useActiveProgramId(): string | null | undefined {
   return useLiveQuery(async () => (await getActiveProgramId()) ?? null, []);
 }
 
+/** This account's settings (unit, calendar mark, workout view), defaults filled in. */
+export function useAccountSettings(): Settings | undefined {
+  return useLiveQuery(getAccountSettings, []);
+}
+
 /** Every program in this space with where it stands (active, up next, inactive, ended). */
 export function usePrograms(): ProgramEntry[] | undefined {
   return useLiveQuery(listPrograms, []);
+}
+
+/** The active programs, one per type at most, in type order. */
+export function useActivePrograms(): ProgramEntry[] | undefined {
+  return useLiveQuery(async () => activeOf(await listPrograms()), []);
+}
+
+/** Several programs loaded in full, in the order given (undefined while loading). */
+export function useFullPrograms(ids: string[]): FullProgram[] | undefined {
+  const key = ids.join(',');
+  const res = useLiveQuery(
+    async (): Promise<[string, FullProgram[]]> => [key, (await Promise.all(key.split(',').filter(Boolean).map((id) => loadProgram(id)))).filter((p): p is FullProgram => !!p)],
+    [key],
+  );
+  return res && res[0] === key ? res[1] : undefined;
+}
+
+/** The program an exercise belongs to. */
+export function useProgramOfExercise(exerciseId: string): FullProgram | null | undefined {
+  const programId = useLiveQuery(async () => (await db.exercises.get(exerciseId))?.programId ?? null, [exerciseId]);
+  return useProgram(programId);
 }
 
 /** undefined while loading (or while `id` is), null when missing or `id` is null. */

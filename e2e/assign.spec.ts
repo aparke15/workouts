@@ -40,7 +40,7 @@ test("a trainer assigns one of their own programs to a client, who gets a copy; 
     await sheet.getByRole('button', { name: 'assign' }).click();
     await expect(trainer.getByRole('status')).toContainText(`“${name}” assigned to ben`);
   };
-  await assign("ben's block", 'make current', 'no current program');
+  await assign("ben's block", 'make current', 'no current strength program');
 
   // The trainer's own program is untouched.
   await expect(trainer.getByText('strength + cardio, 5 days')).toBeVisible();

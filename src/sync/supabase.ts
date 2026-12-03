@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { RECORD_KINDS, type RecordKind } from '../db/db';
+import { ACCOUNT_KINDS, RECORD_KINDS, type AccountKind, type RecordKind } from '../db/db';
+import type { AccountRemote, AccountRemoteRow, AccountRow } from './account';
 import type { BaseRecord, ID } from '../domain/types';
 import type { PushRow, Remote, RemoteRow } from './engine';
 import type { AccountType, SpaceInfo, SpaceRole } from './status';
@@ -203,6 +204,63 @@ export const supabaseRemote: Remote = {
     return data.map(toRemote).filter((r): r is RemoteRow => r !== null);
   },
 };
+
+// ---------- the account's own records ----------
+
+interface AccountRecordRow {
+  kind: string;
+  id: string;
+  data: BaseRecord;
+  updated_at: number | string;
+  rev: number | string;
+}
+
+function toAccountRow(r: AccountRecordRow): AccountRemoteRow | null {
+  if (!(ACCOUNT_KINDS as readonly string[]).includes(r.kind)) return null;
+  return { kind: r.kind as AccountKind, id: r.id, data: r.data, updated_at: Number(r.updated_at), rev: Number(r.rev) };
+}
+
+export const accountRemote: AccountRemote = {
+  async push(rows: AccountRow[]) {
+    const { data, error } = await must().rpc('push_account_records', { p_rows: rows });
+    fail(error);
+    return ((data ?? []) as AccountRecordRow[]).map(toAccountRow).filter((r): r is AccountRemoteRow => r !== null);
+  },
+  async pull(after: number, limit: number) {
+    // Row-level security returns only this account's rows.
+    const { data, error } = await must()
+      .from('account_records')
+      .select('kind, id, data, updated_at, rev')
+      .gt('rev', after)
+      .order('rev')
+      .limit(limit)
+      .returns<AccountRecordRow[]>();
+    fail(error);
+    return data.map(toAccountRow).filter((r): r is AccountRemoteRow => r !== null);
+  },
+};
+
+/** Client spaces this account shares its body weight with. */
+export async function myBodyShares(): Promise<ID[]> {
+  const { data, error } = await must().rpc('my_body_shares');
+  fail(error);
+  // A set of ids (one id on its own from some servers).
+  const list: unknown[] = Array.isArray(data) ? data : data ? [data] : [];
+  return list.map((x) => (typeof x === 'object' && x !== null ? Object.values(x)[0] : x)).filter((x): x is ID => typeof x === 'string');
+}
+
+/** A client turns sharing body weight with this space's trainer on or off. */
+export async function setBodyShare(space: ID, on: boolean): Promise<void> {
+  const { error } = await must().rpc('set_body_share', { p_space: space, p_on: on });
+  fail(error);
+}
+
+/** For a trainer: the client's body weight entries in this space, if shared (else none). */
+export async function sharedBodyEntries(space: ID): Promise<{ id: string; data: unknown }[]> {
+  const { data, error } = await must().rpc('shared_body_entries', { p_space: space });
+  fail(error);
+  return (data ?? []) as { id: string; data: unknown }[];
+}
 
 /** Every record of these kinds in a space (for a trainer looking at a client's programs without loading the space). */
 export async function spaceRecords(space: ID, kinds: RecordKind[]): Promise<RemoteRow[]> {

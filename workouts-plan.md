@@ -94,7 +94,10 @@ review of what changed, and a privacy policy update when it stores something new
 - a trainer sees the same for each client.
 - size: medium. lowest risk; the chart pieces get reused for body weight.
 
-**7. body weight and personal tracking** (new data, owned by the person)
+**7. body weight and personal tracking** (new data, owned by the person) — built, not yet released:
+per-account records (`account_records`) with their own sync channel; settings (units, calendar mark, workout view);
+weigh-ins with body fat % and a 7-day average; opt-in sharing per trainer; themes (system, 3 dark, 3 light, and
+your own from three colors, contrast-checked). measurements (waist, hips...) left for later.
 - today every record belongs to a space, and a phone shows one space. body weight belongs to
   the person, so it needs its own home: a per-account table (only you can read your rows),
   synced whichever space is showing.
@@ -140,7 +143,7 @@ not done: a short how-to per exercise.
   (repeats the original length; goals keep progressing). clients can add cycles too: the server
   lets a client lengthen a program and change nothing else about it.
 
-**11. several active programs** (decided; not built yet)
+**11. several active programs** — part one built, not yet released (types, one active per type, both views). part two (sport) to come.
 - goal: strength, cardio and mobility programs side by side; sports training as part two.
 - builds on phase 10: active becomes "one per type" instead of "one".
 - types are a fixed list for now: strength, cardio, mobility (part one), sport (part two).
@@ -150,7 +153,7 @@ not done: a short how-to per exercise.
   one of the same type; "queue next" follows the active one of the same type. ending a program
   starts what's queued after it, as now. a program whose type has nothing active just becomes
   active alongside the others.
-- workout tab: both views, the person picks (saved per account, synced):
+- workout tab: both views, the person picks (an account setting, synced):
   - **by program**: a current-program card per active type, as today's card.
   - **combined**: one list of this week's workouts across all active programs, tagged by type,
     with each program's suggested next workout.
@@ -171,10 +174,10 @@ not done: a short how-to per exercise.
 - sign in with Apple, if there's ever a developer account.
 
 ### open decisions
-1. phase 7: can trainers see a client's body weight? (proposed: opt-in per trainer, off by default)
+1. ~~phase 7: can trainers see a client's body weight?~~ only if the client opts in, per trainer; off by default.
 2. phase 8: can trainers ever see photos? (proposed: only photos the client explicitly shares)
 3. ~~phase 6: a fourth "progress" tab, or fold the calendar into progress?~~ a fourth tab.
-4. units: one lb/kg setting per account, or per exercise as now?
+4. ~~units: one lb/kg setting per account, or per exercise as now?~~ an account default for new things; each exercise keeps its own.
 5. ~~phase 11: program types fixed or user-defined?~~ fixed for now.
 6. ~~phase 11: a card per active program, or one combined list?~~ both, the person picks.
 7. ~~phase 11: one active per type?~~ yes for strength, cardio, mobility; sport (part two) allows several.

@@ -6,6 +6,7 @@ import { SpaceCard } from '../components/Spaces';
 import { SyncDot } from '../components/SyncBadge';
 import { showToast } from '../toast';
 import { LibraryAdmin } from './LibraryReview';
+import { AccountSettingsCard } from '../components/AccountSettingsCard';
 
 /** The account tab: who's signed in, which space is showing, sync, sign out. Loaded on demand along with the Supabase client. */
 export default function AccountScreen() {
@@ -35,6 +36,7 @@ export default function AccountScreen() {
             {s.space && !s.space.personal && <SpaceActions />}
           </section>
         )}
+        <AccountSettingsCard />
         {s.email && <LibraryAdmin />}
         <section className="flex flex-col gap-2">
           <div className="text-sm font-semibold uppercase tracking-wide text-dim">sync</div>
@@ -68,19 +70,42 @@ async function attempt(p: () => Promise<unknown>, ok: string): Promise<void> {
 /** Leave your trainer; or, for a client's space, remove the client or delete the space. */
 function SpaceActions() {
   const s = useSyncStatus();
+  // The switch moves as soon as it's tapped; the server's answer settles it.
+  const [want, setWant] = useState<boolean | null>(null);
   const sp = s.space;
   if (!sp) return null;
   if (sp.role === 'client') {
+    const sharing = want ?? s.bodyShares?.includes(sp.id) ?? false;
+    const who = sp.trainerEmail ?? 'your trainer';
+    const toggle = (on: boolean) => {
+      setWant(on);
+      void attempt(() => sync.setBodyShare(on), on ? `sharing your body weight with ${who}` : `stopped sharing your body weight with ${who}`).finally(() => setWant(null));
+    };
     return (
-      <Button
-        variant="ghost"
-        onClick={() =>
-          confirm(`leave ${sp.trainerEmail ?? 'your trainer'}? you'll stop seeing their program here. they keep the program and the sets you've logged.`) &&
-          void attempt(sync.leaveTrainer, 'you left your trainer')
-        }
-      >
-        leave this trainer
-      </Button>
+      <>
+        <label className="flex items-center gap-3 rounded-xl border border-line p-3">
+          <input
+            type="checkbox"
+            className="h-5 w-5"
+            checked={sharing}
+            disabled={s.bodyShares === undefined}
+            onChange={(e) => toggle(e.target.checked)}
+          />
+          <span>
+            <span className="block font-semibold">share my body weight with {who}</span>
+            <span className="text-sm text-dim">your weigh-ins and body fat %, shown on your progress for them. off by default; turn it off any time.</span>
+          </span>
+        </label>
+        <Button
+          variant="ghost"
+          onClick={() =>
+            confirm(`leave ${who}? you'll stop seeing their program here. they keep the program and the sets you've logged.`) &&
+            void attempt(sync.leaveTrainer, 'you left your trainer')
+          }
+        >
+          leave this trainer
+        </Button>
+      </>
     );
   }
   return (
@@ -152,7 +177,7 @@ function initials(email: string): string {
 function Profile({ email, type }: { email: string; type: AccountType | null | undefined }) {
   return (
     <section className="flex items-center gap-4" aria-label="signed in as">
-      <span aria-hidden className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-ink text-xl font-bold text-black">
+      <span aria-hidden className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-ink text-xl font-bold text-on-ink">
         {initials(email)}
       </span>
       <span className="min-w-0">
@@ -182,8 +207,8 @@ function Status() {
       <div className="min-w-0 flex-1">
         <div className="font-semibold">{s.message}</div>
         <div className="text-sm text-dim">
-          {s.space && (s.pending > 0 ? `${s.pending} change${s.pending === 1 ? '' : 's'} waiting to sync` : 'nothing waiting')}
-          {s.space && when && ` · last synced ${when}`}
+          {s.email && (s.pending > 0 ? `${s.pending} change${s.pending === 1 ? '' : 's'} waiting to sync` : 'nothing waiting')}
+          {s.email && when && ` · last synced ${when}`}
         </div>
       </div>
       {s.email && (

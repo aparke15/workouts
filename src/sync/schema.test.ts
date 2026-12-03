@@ -345,3 +345,61 @@ describe('shared exercise library', () => {
     expect((await pg.query<{ created_by: string | null }>('select created_by from public.library_exercises where created_by = $1', [B])).rows).toEqual([]);
   });
 });
+
+describe('personal records', () => {
+  const TRAINER = '00000000-0000-0000-0000-0000000000c1';
+  const CLIENT = '00000000-0000-0000-0000-0000000000c2';
+  const NOSY = '00000000-0000-0000-0000-0000000000c3';
+  let clientSpace = '';
+  const pushMine = (user: string, rows: Row[]) =>
+    as(user, () =>
+      pg
+        .query<{ id: string; data: { v: number } }>('select * from public.push_account_records($1::jsonb)', [JSON.stringify(rows)])
+        .then((r) => Object.fromEntries(r.rows.map((x) => [x.id, x.data.v]))),
+    );
+  const mine = (user: string) => as(user, () => pg.query<{ id: string; data: { v: number } }>('select id, data from public.account_records order by id').then((r) => r.rows));
+  const shared = (user: string) => as(user, () => pg.query<{ id: string }>('select * from public.shared_body_entries($1)', [clientSpace]).then((r) => r.rows.map((x) => x.id)));
+
+  beforeAll(async () => {
+    await pg.exec(`insert into auth.users values ('${TRAINER}', 'coach@example.test'), ('${CLIENT}', 'cara@example.test'), ('${NOSY}', null)`);
+    await as(TRAINER, () => pg.query(`select public.set_account_type('trainer')`));
+    const s = await as(TRAINER, () => pg.query<{ id: string; invite_code: string }>(`select * from public.create_space('cara')`));
+    clientSpace = s.rows[0]!.id;
+    await join(CLIENT, s.rows[0]!.invite_code);
+  });
+
+  it("keeps each account's body weight and settings to itself, last write wins", async () => {
+    expect(await pushMine(CLIENT, [rec('bodyEntries', 'w-2026-12-01', 1, 10, { weight: 150 }), rec('accountSettings', 'settings', 1, 10, { unit: 'kg' })])).toEqual({});
+    expect(await pushMine(CLIENT, [rec('bodyEntries', 'w-2026-12-01', 0, 5)])).toEqual({ 'w-2026-12-01': 1 });
+    expect((await mine(CLIENT)).map((r) => r.id)).toEqual(['settings', 'w-2026-12-01']);
+    expect(await mine(TRAINER)).toEqual([]);
+    expect(await mine(NOSY)).toEqual([]);
+    // Nothing else gets in.
+    await expect(pushMine(CLIENT, [rec('programs', 'p', 1, 1)])).rejects.toThrow(/invalid record/);
+    await expect(pushMine(CLIENT, [rec('bodyEntries', 'big', 1, 1, { junk: 'x'.repeat(10_001) })])).rejects.toThrow(/invalid record/);
+    await expect(pushMine(CLIENT, [rec('bodyEntries', 'later', 1, nowMs() + 7_200_000)])).rejects.toThrow(/in the future/);
+    await expect(as(CLIENT, () => pg.query(`insert into public.account_records values ('${CLIENT}', 'bodyEntries', 'x', '{}', 1, 1)`))).rejects.toThrow();
+  });
+
+  it('shares body weight with the trainer only while the client wants to and is their client', async () => {
+    expect(await shared(TRAINER)).toEqual([]);
+    await expect(as(TRAINER, () => pg.query('select public.set_body_share($1, true)', [clientSpace]))).rejects.toThrow(/only a client/);
+    await as(CLIENT, () => pg.query('select public.set_body_share($1, true)', [clientSpace]));
+    expect(await shared(TRAINER)).toEqual(['w-2026-12-01']);
+    expect((await as(CLIENT, () => pg.query<{ s: string }>('select s from public.my_body_shares() s'))).rows.map((r) => r.s)).toEqual([clientSpace]);
+    await expect(shared(NOSY)).rejects.toThrow(/only the trainer/);
+    await expect(shared(CLIENT)).rejects.toThrow(/only the trainer/);
+    // Turned off, then on again and the client leaves: either way it stops.
+    await as(CLIENT, () => pg.query('select public.set_body_share($1, false)', [clientSpace]));
+    expect(await shared(TRAINER)).toEqual([]);
+    await as(CLIENT, () => pg.query('select public.set_body_share($1, true)', [clientSpace]));
+    await as(CLIENT, () => pg.query('select public.leave_space($1)', [clientSpace]));
+    expect(await shared(TRAINER)).toEqual([]);
+    expect((await pg.query('select * from public.body_shares where user_id = $1', [CLIENT])).rows).toEqual([]);
+  });
+
+  it('goes with the account', async () => {
+    await as(CLIENT, () => pg.query('select public.delete_account()'));
+    expect((await pg.query('select * from public.account_records where user_id = $1', [CLIENT])).rows).toEqual([]);
+  });
+});

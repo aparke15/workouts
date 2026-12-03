@@ -1,9 +1,16 @@
 import Dexie, { type EntityTable, type Table, type Transaction } from 'dexie';
-import type { BaseRecord, Day, Exercise, Program, ProgramState, SetLog, SetPlan, Setting, Workout } from '../domain/types';
+import type { AccountSettings, BaseRecord, BodyEntry, Day, Exercise, Program, ProgramState, SetLog, SetPlan, Setting, Workout } from '../domain/types';
 
 /** Synced tables, by the name used for them in the cloud (`records.kind`). */
 export const RECORD_KINDS = ['programs', 'days', 'exercises', 'setPlans', 'setLogs', 'workouts', 'programStates'] as const;
 export type RecordKind = (typeof RECORD_KINDS)[number];
+
+/**
+ * The account's own records (`account_records.kind` in the cloud): they follow the person, not a
+ * space, so switching spaces keeps them. Signing out clears them like everything else.
+ */
+export const ACCOUNT_KINDS = ['bodyEntries', 'accountSettings'] as const;
+export type AccountKind = (typeof ACCOUNT_KINDS)[number];
 
 /**
  * Local-only bookkeeping on synced records: `dirty: 1` means "changed here, not yet pushed".
@@ -24,6 +31,8 @@ export class LiftDB extends Dexie {
   setLogs!: EntityTable<SetLog, 'id'>;
   workouts!: EntityTable<Workout, 'id'>;
   programStates!: EntityTable<ProgramState, 'id'>;
+  bodyEntries!: EntityTable<BodyEntry, 'id'>;
+  accountSettings!: EntityTable<AccountSettings, 'id'>;
   settings!: EntityTable<Setting, 'key'>;
 
   constructor(name = 'liftlog') {
@@ -52,8 +61,10 @@ export class LiftDB extends Dexie {
     this.version(3).stores({ workouts: 'id, programId, endedAt, updatedAt, dirty' });
     // v4: program states (active, up next, inactive, ended), synced so every phone and the trainer agree.
     this.version(4).stores({ programStates: 'id, programId, status, updatedAt, dirty' });
+    // v5: the account's own records (body weight, settings), synced apart from any space.
+    this.version(5).stores({ bodyEntries: 'id, date, updatedAt, dirty', accountSettings: 'id, updatedAt, dirty' });
 
-    for (const k of RECORD_KINDS) {
+    for (const k of [...RECORD_KINDS, ...ACCOUNT_KINDS]) {
       const table = this.table<BaseRecord & SyncMark, string>(k);
       table.hook('creating', (_key, obj, trans) => {
         if (!syncTransactions.has(trans)) obj.dirty = 1;
@@ -62,13 +73,13 @@ export class LiftDB extends Dexie {
     }
   }
 
-  recordTable(kind: RecordKind): Table<BaseRecord & SyncMark, string> {
+  recordTable(kind: RecordKind | AccountKind): Table<BaseRecord & SyncMark, string> {
     return this.table<BaseRecord & SyncMark, string>(kind);
   }
 
   /** Runs `fn` in a transaction whose writes are not marked dirty (sync applying remote data). */
   syncWrite<T>(fn: () => Promise<T>): Promise<T> {
-    return this.transaction('rw', [...RECORD_KINDS, 'settings'], async () => {
+    return this.transaction('rw', [...RECORD_KINDS, ...ACCOUNT_KINDS, 'settings'], async () => {
       const t = Dexie.currentTransaction;
       if (t) syncTransactions.add(t);
       return fn();

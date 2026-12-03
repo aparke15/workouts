@@ -105,7 +105,7 @@ function Detail({ full, ex }: { full: FullProgram; ex: Exercise }) {
                 role="tab"
                 aria-selected={w === week}
                 onClick={() => setWeek(w)}
-                className={cx('h-11 min-w-11 shrink-0 rounded-full border px-3 font-bold', w === week ? 'border-ink bg-ink text-black' : 'border-line text-dim', w === full.currentWeek && w !== week && !full.program.isTemplate && 'border-dim')}
+                className={cx('h-11 min-w-11 shrink-0 rounded-full border px-3 font-bold', w === week ? 'border-ink bg-ink text-on-ink' : 'border-line text-dim', w === full.currentWeek && w !== week && !full.program.isTemplate && 'border-dim')}
               >
                 {w}
               </button>

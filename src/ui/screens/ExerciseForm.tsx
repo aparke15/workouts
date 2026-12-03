@@ -7,13 +7,14 @@ import { defaultRange } from '../../domain/library';
 import { NameField, ShareToLibrary, contribute, defaultShare, useCanShare, type ShareChoice } from '../components/LibraryPicker';
 import { Button, Field, NumberInput, Segmented, inputCls } from '../components/ui';
 
-export const blankExercise = (): ExerciseInput => ({
+/** A new exercise, in the account's unit. */
+export const blankExercise = (unit: Unit = 'lb'): ExerciseInput => ({
   name: '',
   metric: 'weight_reps',
   repRange: '8-12',
   defaultSets: 3,
   startWeight: undefined,
-  progression: { type: 'double_progression', increment: 5, unit: 'lb' },
+  progression: { type: 'double_progression', increment: unit === 'kg' ? 2.5 : 5, unit },
   restSeconds: 90,
 });
 
@@ -67,7 +68,7 @@ export function ExerciseForm({
         </Field>
         <Field label={v.metric === 'time' ? 'time range' : 'rep range'}>
           <input
-            className={`${inputCls} ${rangeOk ? '' : 'border-red-500'}`}
+            className={`${inputCls} ${rangeOk ? '' : 'border-bad'}`}
             value={v.repRange}
             onChange={(e) => setV({ ...v, repRange: e.target.value })}
             placeholder={v.metric === 'time' ? '30s-45s' : '8-12'}

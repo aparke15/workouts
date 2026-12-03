@@ -5,12 +5,13 @@ import { undoable } from '../../db/undo';
 import { useCanEdit } from '../../sync/status';
 import { BottomSheet, Button, Empty, Field, Header, ReorderList, Segmented, inputCls } from '../components/ui';
 import { fmtProgression } from '../format';
-import { run, useProgram } from '../hooks';
+import { run, useAccountSettings, useProgram } from '../hooks';
 import { go } from '../router';
 import { ExerciseForm, blankExercise } from './ExerciseForm';
 
 export function DayEditor({ programId, dayId }: { programId: string; dayId: string }) {
   const full = useProgram(programId);
+  const unit = useAccountSettings()?.unit;
   const [adding, setAdding] = useState(false);
   const canEdit = useCanEdit();
   if (full === undefined) return null;
@@ -117,7 +118,7 @@ export function DayEditor({ programId, dayId }: { programId: string; dayId: stri
 
       <BottomSheet open={adding} onClose={() => setAdding(false)} title="add exercise">
         <ExerciseForm
-          initial={blankExercise()}
+          initial={blankExercise(unit)}
           submitLabel="add exercise"
           offerShare
           onSubmit={(v) => run(addExercise(day.id, v).then(() => setAdding(false)))}

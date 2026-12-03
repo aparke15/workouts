@@ -7,6 +7,8 @@ import { formatSeconds } from '../../domain/repRange';
 import { buildHistories, muscleWeek, recordsOf, setsCsv, weekStart, weekStreak, weeklySummary, type ExerciseHistory, type Session, type StatsInput } from '../../domain/stats';
 import { BarChart, LineChart, Sparkline, type Point } from '../components/Chart';
 import { useLibrary } from '../components/LibraryPicker';
+import { ClientBodyWeight, MyBodyWeight } from '../components/Body';
+import { useSyncStatus } from '../../sync/status';
 import { Button, Empty, Header, Segmented } from '../components/ui';
 import { fmtNum } from '../format';
 import { run } from '../hooks';
@@ -87,6 +89,8 @@ export function ProgressScreen() {
 
         <Muscles stats={stats} now={now} />
 
+        <BodySection />
+
         <section className="flex flex-col gap-2">
           <h2 className="text-lg font-bold">exercises</h2>
           {histories.length === 0 ? (
@@ -129,6 +133,16 @@ function Tile({ label, value, sub = 'this week' }: { label: string; value: strin
       <div className="text-xs text-dim">{sub}</div>
     </div>
   );
+}
+
+// ---------- body weight ----------
+
+/** Your own body weight; on a client's space, theirs if they share it. */
+function BodySection() {
+  const s = useSyncStatus();
+  const sp = s.space;
+  if (sp && sp.role === 'trainer' && !sp.personal) return <ClientBodyWeight key={sp.id} name={sp.name} />;
+  return <MyBodyWeight />;
 }
 
 // ---------- sets per muscle group ----------

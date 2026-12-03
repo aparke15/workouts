@@ -106,7 +106,7 @@ function Chips<T extends string>({ label, options, value, onChange, max }: { lab
             aria-pressed={on}
             disabled={!on && value.length >= max}
             onClick={() => onChange(on ? value.filter((x) => x !== o) : [...value, o])}
-            className={cx('h-9 rounded-full border px-3 text-sm font-semibold disabled:opacity-40', on ? 'border-ink bg-ink text-black' : 'border-line text-dim')}
+            className={cx('h-9 rounded-full border px-3 text-sm font-semibold disabled:opacity-40', on ? 'border-ink bg-ink text-on-ink' : 'border-line text-dim')}
           >
             {o}
           </button>

@@ -2,7 +2,7 @@ import { db, newId, now, getSetting, ACTIVE_PROGRAM } from './db';
 import { generatePlans, setCountForWeek, isExerciseInWeek } from '../domain/goals';
 import { planIdFor } from '../domain/ids';
 import { currentWeek, frozenWeeksFor, type ProgramSnapshot } from '../domain/progress';
-import { effectiveState, type EffectiveState } from '../domain/programState';
+import { effectiveState, programType, type EffectiveState } from '../domain/programState';
 import { normalizeName, recommendStartWeight, type LoggedSet, type Recommendation } from '../domain/recommend';
 import { parseRepRange } from '../domain/repRange';
 import { LIMITS } from '../domain/validate';
@@ -15,12 +15,13 @@ import type {
   Metric,
   Program,
   ProgramState,
+  ProgramType,
   Progression,
   SetLog,
   SetPlan,
 } from '../domain/types';
 
-const ALL = () => [db.programs, db.days, db.exercises, db.setPlans, db.setLogs, db.workouts, db.programStates, db.settings];
+const ALL = () => [db.programs, db.days, db.exercises, db.setPlans, db.setLogs, db.workouts, db.programStates, db.bodyEntries, db.accountSettings, db.settings];
 
 /** Runs `fn` in one read-write transaction over every table (nested calls join it). */
 export function tx<T>(fn: () => Promise<T>): Promise<T> {
@@ -142,9 +143,35 @@ export async function listPrograms(): Promise<ProgramEntry[]> {
     });
 }
 
-/** The active program. Two phones activating different programs at once can leave two: the latest wins. */
-export async function getActiveProgramId(): Promise<ID | undefined> {
-  return (await listPrograms()).filter((e) => e.status === 'active').sort((a, b) => b.stateAt - a.stateAt)[0]?.program.id;
+/**
+ * The active programs, at most one per type, in type order. Two phones activating different
+ * programs of a type at once can leave two: the latest wins, and the other shows as inactive.
+ */
+export async function getActivePrograms(): Promise<ProgramEntry[]> {
+  return activeOf(await listPrograms());
+}
+
+export function activeOf(entries: ProgramEntry[]): ProgramEntry[] {
+  const byType = new Map<ProgramType, ProgramEntry>();
+  for (const e of entries) {
+    if (e.status !== 'active') continue;
+    const t = programType(e.program);
+    const cur = byType.get(t);
+    if (!cur || e.stateAt > cur.stateAt) byType.set(t, e);
+  }
+  return (['strength', 'cardio', 'mobility'] as const).flatMap((t) => byType.get(t) ?? []);
+}
+
+/** The active program of a type; without one, the most recently started of any type. */
+export async function getActiveProgramId(type?: ProgramType): Promise<ID | undefined> {
+  const active = await getActivePrograms();
+  return (type ? active.find((e) => programType(e.program) === type) : [...active].sort((a, b) => b.stateAt - a.stateAt)[0])?.program.id;
+}
+
+async function typeOf(id: ID): Promise<ProgramType> {
+  const p = await db.programs.get(id);
+  if (!p) throw new Error('program not found');
+  return programType(p);
 }
 
 async function putState(programId: ID, state: EffectiveState): Promise<void> {
@@ -153,18 +180,33 @@ async function putState(programId: ID, state: EffectiveState): Promise<void> {
   await db.programStates.put({ id: programId, programId, ...state, createdAt: old?.createdAt ?? t, updatedAt: t });
 }
 
-/** Makes a program the active one. The one it replaces becomes inactive (not ended: it can be picked up again). */
+/**
+ * Makes a program the active one of its type. The one it replaces becomes inactive (not ended:
+ * it can be picked up again). Active programs of other types are untouched.
+ */
 export async function setActiveProgram(id: ID): Promise<void> {
   await tx(async () => {
-    for (const e of await listPrograms()) if (e.status === 'active' && e.program.id !== id) await putState(e.program.id, { status: 'inactive' });
+    const type = await typeOf(id);
+    for (const e of await listPrograms()) {
+      if (e.status === 'active' && e.program.id !== id && programType(e.program) === type) await putState(e.program.id, { status: 'inactive' });
+    }
     await putState(id, { status: 'active' });
   });
 }
 
-/** Queues a program to start when the active one ends. Whatever was queued there before becomes inactive. */
+/** Changes a program's type. If it's active, it stays active and replaces whatever was active in the new type. */
+export async function setProgramType(id: ID, type: ProgramType): Promise<void> {
+  await tx(async () => {
+    const wasActive = (await getActivePrograms()).some((e) => e.program.id === id);
+    await db.programs.update(id, { type, updatedAt: now() });
+    if (wasActive) await setActiveProgram(id);
+  });
+}
+
+/** Queues a program to start when the active one of its type ends. Whatever was queued there before becomes inactive. */
 export async function queueNext(id: ID): Promise<void> {
   await tx(async () => {
-    const active = await getActiveProgramId();
+    const active = await getActiveProgramId(await typeOf(id));
     if (!active) throw new Error('there is no active program to follow');
     if (active === id) throw new Error("that's the active program");
     for (const e of await listPrograms()) if (e.status === 'next' && e.after === active && e.program.id !== id) await putState(e.program.id, { status: 'inactive' });
@@ -188,10 +230,10 @@ export async function endProgram(id: ID): Promise<ID | undefined> {
   });
 }
 
-/** Opens an ended program again: active if nothing else is, otherwise inactive. */
+/** Opens an ended program again: active if nothing else of its type is, otherwise inactive. */
 export async function reopenProgram(id: ID): Promise<void> {
   await tx(async () => {
-    if (await getActiveProgramId()) await putState(id, { status: 'inactive' });
+    if (await getActiveProgramId(await typeOf(id))) await putState(id, { status: 'inactive' });
     else await putState(id, { status: 'active' });
     await regenerate(id);
   });
@@ -228,12 +270,12 @@ export async function migrateActiveSetting(): Promise<void> {
   if (!id) return;
   await tx(async () => {
     const entry = (await listPrograms()).find((e) => e.program.id === id);
-    if (entry && entry.status !== 'ended' && !(await getActiveProgramId())) await setActiveProgram(id);
+    if (entry && entry.status !== 'ended' && !(await getActiveProgramId(programType(entry.program)))) await setActiveProgram(id);
     await db.settings.delete(ACTIVE_PROGRAM);
   });
 }
 
-export async function createProgram(input: { name: string; weeks: number; isTemplate: boolean; notes?: string; draft?: boolean }): Promise<ID> {
+export async function createProgram(input: { name: string; weeks: number; isTemplate: boolean; notes?: string; draft?: boolean; type?: ProgramType }): Promise<ID> {
   const t = now();
   const id = newId();
   const weeks = Math.min(LIMITS.weeks, Math.max(1, Math.round(input.weeks)));
@@ -246,6 +288,7 @@ export async function createProgram(input: { name: string; weeks: number; isTemp
     isTemplate: input.isTemplate,
     notes: input.notes ?? '',
     ...(input.draft ? { draft: true } : {}),
+    ...(input.type && input.type !== 'strength' ? { type: input.type } : {}),
   });
   return id;
 }
@@ -323,7 +366,14 @@ export async function copyProgram(sourceId: ID, opts: CopyOptions): Promise<ID> 
   return tx(async () => {
     const src = await mustLoad(sourceId);
     const t = now();
-    const id = await createProgram({ name: opts.name, weeks: opts.weeks ?? src.program.weeks, isTemplate: opts.isTemplate, notes: src.program.notes, draft: opts.draft });
+    const id = await createProgram({
+      name: opts.name,
+      weeks: opts.weeks ?? src.program.weeks,
+      isTemplate: opts.isTemplate,
+      notes: src.program.notes,
+      draft: opts.draft,
+      type: src.program.type,
+    });
     const dayMap = new Map<ID, ID>();
     for (const d of src.days) {
       const nid = newId();

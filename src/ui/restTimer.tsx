@@ -109,8 +109,8 @@ export function RestTimerBar() {
   const pct = Math.min(100, Math.max(0, (1 - left / rest.total) * 100));
   return (
     <div className="fixed inset-x-0 bottom-16 z-30 mb-[env(safe-area-inset-bottom)] px-3 pb-2" role="timer" aria-label="rest timer">
-      <div className={`mx-auto max-w-md overflow-hidden rounded-2xl border ${done ? 'border-hit bg-hit text-black' : 'border-line bg-raised'}`}>
-        <div className="h-1 bg-black/30">
+      <div className={`mx-auto max-w-md overflow-hidden rounded-2xl border ${done ? 'border-hit bg-hit text-on-hit' : 'border-line bg-raised'}`}>
+        <div className="h-1 bg-base/30">
           <div className="h-full bg-hit" style={{ width: `${pct}%` }} />
         </div>
         <div className="flex items-center gap-2 px-3 py-2">
@@ -120,15 +120,15 @@ export function RestTimerBar() {
           </div>
           {!done && !paused && (
             <>
-              <button type="button" onClick={() => adjustRest(-15)} className="h-12 rounded-xl px-3 font-bold active:bg-neutral-700">
+              <button type="button" onClick={() => adjustRest(-15)} className="h-12 rounded-xl px-3 font-bold active:bg-pressed">
                 −15
               </button>
-              <button type="button" onClick={() => adjustRest(15)} className="h-12 rounded-xl px-3 font-bold active:bg-neutral-700">
+              <button type="button" onClick={() => adjustRest(15)} className="h-12 rounded-xl px-3 font-bold active:bg-pressed">
                 +15
               </button>
             </>
           )}
-          <button type="button" aria-label={done ? "dismiss rest timer" : "skip rest"} onClick={stopRest} className="h-12 rounded-xl px-3 font-bold active:bg-neutral-700">
+          <button type="button" aria-label={done ? "dismiss rest timer" : "skip rest"} onClick={stopRest} className="h-12 rounded-xl px-3 font-bold active:bg-pressed">
             {done ? 'ok' : 'skip'}
           </button>
         </div>

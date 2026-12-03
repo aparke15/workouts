@@ -3,13 +3,14 @@ import { ACTIVE_PROGRAM, db, getSetting, newId, setSetting, withoutSyncMark } fr
 import { dropLegacySample } from '../db/legacy';
 import { loadProgram, migrateActiveSetting, regenerate } from '../db/repo';
 import { copyForAssigning } from '../domain/assign';
-import { effectiveState } from '../domain/programState';
-import { isValidRecord } from '../domain/validate';
-import type { BaseRecord, ID, Program, ProgramState } from '../domain/types';
+import { effectiveState, programType } from '../domain/programState';
+import { isValidAccountRecord, isValidRecord } from '../domain/validate';
+import type { BaseRecord, BodyEntry, ID, Program, ProgramState, ProgramType } from '../domain/types';
 import { LIBRARY_FETCHED, readOutbox, storeShared, writeOutbox } from '../db/library';
 import { parseSharedEntry, type SharedEntry } from '../domain/library';
 import { syncConfigured } from './config';
 import { CLIENT_WRITABLE, clearLocalRecords, markAllDirty, pendingCount, syncOnce, type PushRow } from './engine';
+import { accountPendingCount, clearAccountRecords, syncAccount } from './account';
 import * as sb from './supabase';
 import { assignableSpaces, getSyncStatus, setSyncStatus, type AccountType, type SpaceInfo, type SpaceRole } from './status';
 
@@ -114,6 +115,9 @@ async function run(): Promise<void> {
     }
     const spaces = await sb.mySpaces();
     setSyncStatus({ spaces });
+    // The account's own records (body weight, settings) sync whichever space is showing.
+    await syncAccount(db, sb.accountRemote, user.id);
+    if (spaces.some((s) => s.role === 'client')) setSyncStatus({ bodyShares: await sb.myBodyShares() });
     if (space) {
       const fresh = spaces.find((s) => s.id === space?.id);
       if (!fresh) {
@@ -129,7 +133,8 @@ async function run(): Promise<void> {
     }
     space ??= await pickSpace(spaces);
     if (!space) {
-      setSyncStatus({ phase: 'no-space', message: 'signed in' });
+      // No programs anywhere yet; the account's own records are synced all the same.
+      setSyncStatus({ phase: 'no-space', message: 'signed in', lastSyncedAt: Date.now() });
       await refreshLibrary().catch((e: unknown) => console.warn('library refresh failed', e));
       return;
     }
@@ -171,7 +176,7 @@ export function syncNow(): Promise<void> {
 export function startSync(): () => void {
   if (!syncConfigured()) return () => {};
   let editTimer: ReturnType<typeof setTimeout> | undefined;
-  const pending = liveQuery(() => pendingCount(db)).subscribe((n) => {
+  const pending = liveQuery(async () => (await pendingCount(db)) + (await accountPendingCount(db))).subscribe((n) => {
     setSyncStatus({ pending: n });
     if (n > 0) {
       clearTimeout(editTimer);
@@ -216,12 +221,13 @@ export async function verifyCode(email: string, code: string, captchaToken?: str
 /** Empties this phone: every record and every setting (space, cursors, workout in progress, account type). */
 async function forgetEverything(): Promise<void> {
   await clearLocalRecords(db);
+  await clearAccountRecords(db);
   await db.settings.clear();
-  setSyncStatus({ space: undefined, spaces: undefined, accountType: undefined });
+  setSyncStatus({ space: undefined, spaces: undefined, accountType: undefined, bodyShares: undefined });
 }
 
 /** Changes on this phone that haven't reached the server. */
-export const unsyncedCount = () => pendingCount(db);
+export const unsyncedCount = async () => (await pendingCount(db)) + (await accountPendingCount(db));
 
 /** Signs out and empties this phone; everything else is on the server. Push first. */
 export async function signOut(): Promise<void> {
@@ -326,6 +332,21 @@ export async function joinTrainer(code: string): Promise<void> {
   await switchSpace(await sb.joinSpace(code));
 }
 
+// ---------- sharing body weight ----------
+
+/** A client shares (or stops sharing) their body weight with the trainer of the space on this phone. */
+export async function setBodyShare(on: boolean): Promise<void> {
+  const s = await currentSpace('client');
+  await sb.setBodyShare(s.id, on);
+  setSyncStatus({ bodyShares: await sb.myBodyShares() });
+}
+
+/** For a trainer on a client's space: the client's weigh-ins, if they share them. */
+export async function clientBodyEntries(): Promise<BodyEntry[]> {
+  const s = await currentSpace('trainer');
+  return (await sb.sharedBodyEntries(s.id)).map((r) => r.data).filter((d): d is BodyEntry => isValidAccountRecord('bodyEntries', d));
+}
+
 // ---------- assigning programs ----------
 
 const ASSIGN_BATCH = 400;
@@ -335,16 +356,19 @@ const ASSIGN_BATCH = 400;
  * no logs) and sent straight to each client's space. Nothing on this phone changes. The program
  * record goes last, so a copy that's cut off partway never shows up as a program.
  */
-/** A client's current and queued programs, read from their space without loading it. */
+/** A client's current and queued programs of one type, read from their space without loading it. */
 export interface ClientPrograms {
   active?: { id: ID; name: string; state?: ProgramState };
   /** Queued after the active one. */
   next?: { id: ID; name: string; state: ProgramState };
 }
 
-export async function clientPrograms(space: ID): Promise<ClientPrograms> {
+export async function clientPrograms(space: ID, type: ProgramType = 'strength'): Promise<ClientPrograms> {
   const rows = (await sb.spaceRecords(space, ['programs', 'programStates'])).filter((r) => isValidRecord(r.kind, r.data));
-  const programs = rows.filter((r) => r.kind === 'programs').map((r) => r.data as Program).filter((p) => p.deletedAt === undefined && !p.isTemplate && !p.draft);
+  const programs = rows
+    .filter((r) => r.kind === 'programs')
+    .map((r) => r.data as Program)
+    .filter((p) => p.deletedAt === undefined && !p.isTemplate && !p.draft && programType(p) === type);
   const states = new Map(rows.filter((r) => r.kind === 'programStates').map((r) => r.data as ProgramState).filter((s) => s.deletedAt === undefined).map((s) => [s.programId, s]));
   const active = programs
     .filter((p) => effectiveState(p, states.get(p.id)).status === 'active')
@@ -364,10 +388,10 @@ export type AssignMode = 'activate' | 'next' | 'inactive';
  * A trainer gives clients a copy of a program on this phone: built fresh (new ids, as of week 1,
  * no logs) and sent straight to each client's space. Nothing on this phone changes. The program
  * record goes last, so a copy that's cut off partway never shows up as a program; its state
- * after that:
- *   activate  it's their current program; the one it replaces becomes inactive.
- *   next      it starts when their current program ends (replacing anything queued there).
- *             A client with no current program gets it as current instead.
+ * after that, within the program's type (strength, cardio, mobility):
+ *   activate  it's their current program of that type; the one it replaces becomes inactive.
+ *   next      it starts when their current program of that type ends (replacing anything
+ *             queued there). A client with none of that type gets it as current instead.
  *   inactive  it waits under inactive until someone starts it.
  * Returns the clients who got it as current because they had nothing to queue it after.
  */
@@ -399,7 +423,7 @@ export async function assignProgram(programId: ID, spaceIds: ID[], opts: { name:
         createdAt: old?.createdAt ?? t,
         updatedAt: t,
       });
-      const theirs = await clientPrograms(space);
+      const theirs = await clientPrograms(space, programType(copy.program));
       if (mode === 'next' && theirs.active) {
         rows.push(row('programStates', state(copy.program.id, { status: 'next', after: theirs.active.id })));
         if (theirs.next) rows.push(row('programStates', state(theirs.next.id, { status: 'inactive' }, theirs.next.state)));

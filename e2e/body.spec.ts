@@ -1,0 +1,123 @@
+import { expect, stubGoogle, test } from './fixtures';
+import type { Page } from '@playwright/test';
+import { signIn, uniqueEmail } from './helpers';
+
+/** Signs an existing account in on another phone (no account type to pick this time). */
+async function signInAgain(page: Page, email: string) {
+  await page.goto('/');
+  await page.getByLabel('email').fill(email);
+  await page.getByRole('button', { name: 'email me a code' }).click();
+  await page.getByLabel('code from the email').fill('123456');
+  await page.getByRole('button', { name: 'sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'workout' })).toBeVisible();
+}
+
+test('settings and weigh-ins belong to the account and follow it to another phone', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const email = uniqueEmail('weigher');
+  const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  await signIn(phone, email);
+
+  // Settings: kilograms, an emoji for workout days, the combined view.
+  await phone.getByRole('button', { name: 'account', exact: true }).click();
+  const settings = phone.getByRole('region', { name: 'settings' });
+  await expect(settings).toContainText('saved to your account');
+  await settings.getByRole('radio', { name: 'kg' }).click();
+  await settings.getByRole('button', { name: '💪' }).click();
+  await settings.getByRole('radio', { name: 'combined' }).click();
+  await expect(settings.getByRole('button', { name: '💪' })).toHaveAttribute('aria-pressed', 'true');
+  await settings.getByRole('button', { name: 'sand theme' }).click();
+  await expect(phone.locator('html')).toHaveAttribute('data-theme', 'sand');
+  await expect(phone.locator('html')).toHaveAttribute('data-scheme', 'light');
+
+  // Your own theme: start from navy, make the accent unreadable (refused), then a readable one.
+  await settings.getByRole('button', { name: 'make your own theme' }).click();
+  const own = settings.getByRole('region', { name: 'your own theme' });
+  await own.getByRole('button', { name: 'navy', exact: true }).click();
+  await own.getByLabel('accent').fill('#111b2e');
+  await expect(own).toContainText("the accent doesn't stand out");
+  await expect(own.getByRole('button', { name: 'use this theme' })).toBeDisabled();
+  await own.getByLabel('accent').fill('#f472b6');
+  await own.getByRole('button', { name: 'use this theme' }).click();
+  await expect(phone.locator('html')).toHaveAttribute('data-theme', 'custom');
+  expect(await phone.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--color-hit').trim())).toBe('#f472b6');
+  // Back to sand; the custom one stays there to pick again.
+  await settings.getByRole('button', { name: 'sand theme' }).click();
+  await expect(settings.getByRole('button', { name: 'custom theme' })).toBeVisible();
+
+  // A weigh-in from the workout tab, in kg.
+  await phone.getByRole('button', { name: 'workout', exact: true }).click();
+  await phone.getByRole('button', { name: '+ log weight' }).click();
+  const sheet = phone.getByRole('dialog', { name: 'log weight' });
+  await expect(sheet).toContainText('weight (kg)');
+  await sheet.getByRole('textbox', { name: 'weight' }).fill('80.5');
+  await sheet.getByRole('textbox', { name: 'body fat' }).fill('18');
+  await sheet.getByRole('button', { name: 'save' }).click();
+  await phone.getByRole('button', { name: 'progress', exact: true }).click();
+  const body = phone.getByRole('region', { name: 'body weight' });
+  await expect(body).toContainText('80.5 kg');
+  await expect(body).toContainText('18%');
+  await phone.getByRole('button', { name: 'account', exact: true }).click();
+  await phone.getByRole('button', { name: 'sync now' }).click();
+  await expect(phone.getByText(/nothing waiting · last synced/)).toBeVisible();
+
+  // Another phone, same account: the same settings and weigh-in.
+  const tablet = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+  await signInAgain(tablet, email);
+  await tablet.getByRole('button', { name: 'account', exact: true }).click();
+  const theirs = tablet.getByRole('region', { name: 'settings' });
+  await expect(theirs.getByRole('radio', { name: 'kg' })).toHaveAttribute('aria-checked', 'true');
+  await expect(theirs.getByRole('button', { name: '💪' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(tablet.locator('html')).toHaveAttribute('data-theme', 'sand');
+  await tablet.getByRole('button', { name: 'progress', exact: true }).click();
+  await expect(tablet.getByRole('region', { name: 'body weight' })).toContainText('80.5 kg');
+});
+
+test('a client shares body weight with their trainer only when they turn it on', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const [tc, cc] = [await browser.newContext(), await browser.newContext()];
+  await stubGoogle(tc);
+  await stubGoogle(cc);
+  const trainer = await tc.newPage();
+  const client = await cc.newPage();
+
+  await signIn(trainer, uniqueEmail('coach'), 'trainer');
+  await trainer.getByRole('button', { name: 'account', exact: true }).click();
+  await trainer.getByRole('button', { name: 'switch' }).click();
+  await trainer.getByRole('button', { name: '+ add a client' }).click();
+  await trainer.getByLabel("client's name").fill('dana');
+  await trainer.getByRole('button', { name: 'add client' }).click();
+  await trainer.getByRole('button', { name: 'account', exact: true }).click();
+  const code = (await trainer.getByRole('button', { name: /^invite code / }).textContent())!.trim();
+
+  await signIn(client, uniqueEmail('dana'));
+  await client.getByRole('button', { name: 'join a trainer' }).click();
+  await client.getByLabel('invite code').fill(code);
+  await client.getByRole('button', { name: 'join', exact: true }).click();
+  await client.getByRole('button', { name: '+ log weight' }).click();
+  await client.getByRole('dialog', { name: 'log weight' }).getByRole('textbox', { name: 'weight' }).fill('150');
+  await client.getByRole('dialog', { name: 'log weight' }).getByRole('button', { name: 'save' }).click();
+  await client.getByRole('button', { name: 'account', exact: true }).click();
+  const share = client.getByRole('checkbox', { name: /share my body weight with coach-/ });
+  await expect(share).not.toBeChecked();
+  await client.getByRole('button', { name: 'sync now' }).click();
+  await expect(client.getByText('up to date')).toBeVisible();
+
+  // Not shared: the trainer is told so.
+  await trainer.getByRole('button', { name: 'progress', exact: true }).click();
+  await expect(trainer.getByRole('region', { name: 'body weight' })).toContainText("dana doesn't share their body weight with you");
+
+  // Shared: the trainer sees it (read-only).
+  await share.check();
+  await expect(client.getByRole('status')).toContainText('sharing your body weight');
+  await trainer.reload();
+  const theirs = trainer.getByRole('region', { name: 'body weight' });
+  await expect(theirs).toContainText('150 lb');
+  await expect(theirs.getByRole('button', { name: '+ log' })).toHaveCount(0);
+
+  // Turned off again: gone.
+  await share.uncheck();
+  await expect(client.getByRole('status')).toContainText('stopped sharing');
+  await trainer.reload();
+  await expect(trainer.getByRole('region', { name: 'body weight' })).toContainText("doesn't share");
+});

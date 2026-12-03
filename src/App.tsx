@@ -13,6 +13,7 @@ import { CalendarScreen } from './ui/screens/Calendar';
 import { ExerciseProgress, ProgressScreen } from './ui/screens/Progress';
 import { useSyncStatus } from './sync/status';
 import { Today } from './ui/screens/Today';
+import { useTheme } from './ui/theme';
 
 // Loaded on demand: they bring in the Supabase client.
 const AccountScreen = lazy(() => import('./ui/screens/Sync'));
@@ -20,6 +21,7 @@ const Welcome = lazy(() => import('./ui/screens/Welcome'));
 const ChooseAccount = lazy(() => import('./ui/screens/ChooseAccount'));
 
 export function App() {
+  useTheme();
   const status = useSyncStatus();
   // Builds with sync need an account. Until the stored session has been read, show nothing
   // rather than flash the sign-in page.
@@ -48,7 +50,7 @@ function Main() {
   let screen;
   switch (r.name) {
     case 'today':
-      screen = <Today week={r.week} dayId={r.dayId} />;
+      screen = <Today programId={r.programId} week={r.week} dayId={r.dayId} />;
       break;
     case 'log':
       screen = <Logger exerciseId={r.exerciseId} week={r.week} />;
