@@ -43,27 +43,54 @@ export function SpacesSheet({ open, initial = 'list', onClose }: { open: boolean
     }
   };
   const title = mode === 'join' ? 'join a trainer' : mode === 'add' ? 'add a client' : 'switch';
+  const spaces = s.spaces ?? [];
+  const mine = spaces.find((sp) => sp.personal);
+  const clients = spaces.filter((sp) => sp.role === 'trainer' && !sp.personal).sort((a, b) => a.name.localeCompare(b.name));
+  const trainers = spaces.filter((sp) => sp.role === 'client');
+  const row = (sp: SpaceInfo, label: string, sub?: string) => (
+    <SpaceRow
+      key={sp.id}
+      label={label}
+      sub={sub}
+      current={sp.id === s.space?.id}
+      disabled={busy}
+      onClick={() => void act(async () => (await runner()).switchSpace(sp), `switched to ${spaceLabel(sp)}`)}
+    />
+  );
   return (
     <BottomSheet open={open} onClose={close} title={title}>
       {mode === 'list' && (
         <>
-          {(s.spaces ?? []).map((sp: SpaceInfo) => (
-            <Button
-              key={sp.id}
-              size="lg"
-              variant={sp.id === s.space?.id ? 'primary' : 'secondary'}
-              disabled={busy || sp.id === s.space?.id}
-              onClick={() => void act(async () => (await runner()).switchSpace(sp), `switched to ${spaceLabel(sp)}`)}
-            >
-              {spaceLabel(sp)}
-            </Button>
-          ))}
-          {s.spaces && !s.spaces.some((sp) => sp.personal) && (
-            <Button size="lg" disabled={busy} onClick={() => void act(async () => (await runner()).openMyPrograms(), 'switched to my programs')}>
-              my programs
-            </Button>
-          )}
           {!s.spaces && <p className="text-sm text-dim">go online to see your other spaces.</p>}
+          {s.spaces && (
+            <SpaceGroup title="yours">
+              {mine ? (
+                row(mine, 'my programs', 'programs you write for yourself or to assign')
+              ) : (
+                <SpaceRow label="my programs" sub="programs you write for yourself or to assign" disabled={busy} onClick={() => void act(async () => (await runner()).openMyPrograms(), 'switched to my programs')} />
+              )}
+            </SpaceGroup>
+          )}
+          {clients.length > 0 && (
+            <SpaceGroup
+              title="clients"
+              action={
+                <button
+                  type="button"
+                  className="text-sm font-semibold text-ink"
+                  onClick={() => {
+                    close();
+                    go({ name: 'clients' });
+                  }}
+                >
+                  all at a glance ›
+                </button>
+              }
+            >
+              {clients.map((sp) => row(sp, sp.name, sp.members < 2 ? "hasn't joined yet" : undefined))}
+            </SpaceGroup>
+          )}
+          {trainers.length > 0 && <SpaceGroup title={trainers.length === 1 ? 'your trainer' : 'your trainers'}>{trainers.map((sp) => row(sp, sp.trainerEmail ?? 'your trainer'))}</SpaceGroup>}
           {s.accountType === 'trainer' ? (
             <div className="grid grid-cols-2 gap-2">
               <Button onClick={() => setMode('add')}>+ add a client</Button>
@@ -104,6 +131,37 @@ export function SpacesSheet({ open, initial = 'list', onClose }: { open: boolean
         </>
       )}
     </BottomSheet>
+  );
+}
+
+function SpaceGroup({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section aria-label={title} className="flex flex-col gap-1.5">
+      <div className="flex items-baseline gap-2 px-1">
+        <h3 className="flex-1 text-xs font-semibold uppercase tracking-wide text-dim">{title}</h3>
+        {action}
+      </div>
+      <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-base">{children}</div>
+    </section>
+  );
+}
+
+/** One space to switch to; the one showing is marked and can't be picked again. */
+function SpaceRow({ label, sub, current, disabled, onClick }: { label: string; sub?: string; current?: boolean; disabled?: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-current={current ? 'true' : undefined}
+      disabled={disabled || current}
+      onClick={onClick}
+      className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left active:bg-pressed disabled:active:bg-transparent"
+    >
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-semibold">{label}</span>
+        {sub && <span className="block truncate text-sm text-dim">{sub}</span>}
+      </span>
+      {current ? <span className="text-sm font-semibold text-hit">✓ showing</span> : <span className="text-xl text-dim">›</span>}
+    </button>
   );
 }
 

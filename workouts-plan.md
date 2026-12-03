@@ -69,7 +69,7 @@ or personal notes in them. "strength + cardio, 5 days" follows the original trai
 more get added as program structures are collected.
 
 ## phases
-### shipped
+### done
 1. local-only PWA: model, logger, editor, templates, JSON export/import, xlsx import.
 2. supabase sync + email-code auth; last-write-wins per record.
 3. accounts: trainer/individual types, client spaces with invite codes, personal spaces.
@@ -77,36 +77,38 @@ more get added as program structures are collected.
    per-program report, workout/calendar/account tabs, update toast.
 5. hardening: server-side limits and role rules, CSP, CAPTCHA, leave/remove/delete account,
    Google sign-in (Google's button, redirect fallback), privacy policy.
+6. progress: a fourth tab; per-exercise history (top set, estimated 1RM) across programs;
+   personal records with a PR toast; weekly overview and streak; CSV export; hand-drawn SVG
+   charts; a trainer sees the same for each client.
+7. body weight and personal settings: per-account records (`account_records`) on their own
+   sync channel; weigh-ins with body fat % and a 7-day average, quick "log weight" on the
+   workout tab; sharing with a trainer is opt-in per trainer, off by default; settings for
+   units (account default, each exercise keeps its own), calendar mark and workout view;
+   themes (system, 3 dark, 3 light, and your own from three colors, contrast-checked).
+9. exercise library: built-in catalog (~740 exercises, 64 hand-written with aliases) plus a
+   CSV-to-JSON importer (`pnpm import-exercises`); searchable picker; shared library with admin
+   review; swap suggestions; history matching by alias; weekly sets per muscle.
+10. program writing and lifecycle: edit a program (from scratch or a template) as a draft
+    before creating it, with a "make it active" toggle; trainers write programs in their own
+    space and assign copies to clients (make current, queue next, or leave inactive); which
+    program is active is synced in the space (`programStates`), changeable by trainer and
+    client; when the last week is done, end it (the queued one starts) or add cycles.
+11. several active programs, part one: fixed types (strength, cardio, mobility), one active
+    per type; the workout tab shows them by program or combined (the person picks).
+12. trainer views: a clients overview (each client's last training day, days trained over
+    the last four weeks, current programs), read from every client space at once; the switch
+    sheet groups spaces (yours, clients, trainers); the calendar also counts sets logged
+    without starting a workout.
 
 ### next
 each phase ships with: schema changes that re-run cleanly, unit + e2e tests, a security
 review of what changed, and a privacy policy update when it stores something new.
 
-**6. progress** (no new data: built from what's already logged) — built, not yet released
-- a progress tab: workout · progress · calendar · account.
-- per-exercise history: top set and estimated 1RM over time, across programs (matched by
-  name), plus a table of every session.
-- personal records: heaviest weight, best estimated 1RM, most reps, longest hold, most volume.
-  a PR toast while logging, against earlier days only (a first workout isn't a string of PRs).
-- weekly overview: workouts, sets and time trained per week; current streak.
-- CSV export of every logged set.
-- charts are small hand-drawn SVG: no chart library, keeps the app light and CSP-clean.
-- a trainer sees the same for each client.
-- size: medium. lowest risk; the chart pieces get reused for body weight.
-
-**7. body weight and personal tracking** (new data, owned by the person) — built, not yet released:
-per-account records (`account_records`) with their own sync channel; settings (units, calendar mark, workout view);
-weigh-ins with body fat % and a 7-day average; opt-in sharing per trainer; themes (system, 3 dark, 3 light, and
-your own from three colors, contrast-checked). measurements (waist, hips...) left for later.
-- today every record belongs to a space, and a phone shows one space. body weight belongs to
-  the person, so it needs its own home: a per-account table (only you can read your rows),
-  synced whichever space is showing.
-- sharing with a trainer is opt-in per trainer, off by default.
-- log weight (with a 7-day average trend), optional body fat %, optional measurements
-  (waist, hips, ...). quick "log weight" from the workout tab.
-- account settings: lb/kg default, and custom calendar marks (the earlier wish).
-- delete account and leave/remove cover the new data; validation limits as for records.
-- size: medium-large (sync gains a second, per-account channel).
+**11b. sport programs** (part two of several active programs)
+- a fourth type, sport; several sport programs can be active together (people play more
+  than one sport); each can still have a queued next.
+- strength, cardio and mobility stay one active per type.
+- size: small-medium; the state model and both workout-tab views are in place.
 
 **8. progress photos** (the most sensitive data in the app)
 - private storage: supabase storage bucket, one folder per account, readable only by its
@@ -120,67 +122,19 @@ your own from three colors, contrast-checked). measurements (waist, hips...) lef
   users, so cap photos per account (e.g. 200).
 - size: large.
 
-**9. exercise library** — built, not yet released: built-in catalog (~740 exercises, 64 hand-written with aliases),
-searchable picker, shared library with admin review, swap suggestions, history matching by alias, weekly sets per muscle.
-not done: a short how-to per exercise.
-- a catalog in code, like templates: name, aliases, primary and secondary muscles,
-  equipment, default metric, a short how-to. start with the exercises the templates use;
-  consider a public-domain dataset later (check its license first). no videos.
-- searchable picker when adding or swapping an exercise; free text still allowed.
-- existing exercises link by name and aliases.
-- unlocks: weekly sets per muscle group (the "muscles / sets / exercises" rings), swap
-  suggestions with the same muscles or equipment, better history matching across names.
-- size: medium for the code; filling in the catalog is most of the work.
-
-**10. program lifecycle** — built, not yet released.
-- which program is active is synced with the space (a `programStates` record per program:
-  active, next after another program, inactive, ended), not saved per phone. trainer and
-  client can both change it; the program's contents stay the trainer's.
-- a trainer assigning a program picks: make it current (warns that it replaces theirs, which
-  moves to inactive), queue it next (starts when their current one ends), or leave it inactive.
-- the workout tab groups programs: current, queued, inactive, past.
-- when the last week is fully logged: end the program (the queued one starts), or add cycles
-  (repeats the original length; goals keep progressing). clients can add cycles too: the server
-  lets a client lengthen a program and change nothing else about it.
-
-**11. several active programs** — part one built, not yet released (types, one active per type, both views). part two (sport) to come.
-- goal: strength, cardio and mobility programs side by side; sports training as part two.
-- builds on phase 10: active becomes "one per type" instead of "one".
-- types are a fixed list for now: strength, cardio, mobility (part one), sport (part two).
-  existing programs default to strength; a template carries its type; the program editor
-  sets it.
-- strength, cardio, mobility: one active program per type. "make current" replaces the active
-  one of the same type; "queue next" follows the active one of the same type. ending a program
-  starts what's queued after it, as now. a program whose type has nothing active just becomes
-  active alongside the others.
-- workout tab: both views, the person picks (an account setting, synced):
-  - **by program**: a current-program card per active type, as today's card.
-  - **combined**: one list of this week's workouts across all active programs, tagged by type,
-    with each program's suggested next workout.
-- calendar and weekly totals already count every logged workout; per-exercise progress is by
-  name, so unaffected. sets-per-muscle could filter by type.
-- a workout belongs to one program, as now; a strength day and a mobility session on the same
-  day are two workouts.
-- trainers: assigning shows what the client has active in the program's type, and the
-  make current / queue next / leave inactive choice acts within that type.
-- part two, sport: several sport programs can be active together (people play more than one
-  sport); each one can still have a queued next.
-- size: medium. the state model is in place; most of the work is the workout tab's two views.
+**smaller leftovers**
+- body measurements (waist, hips, ...) alongside weigh-ins (phase 7 left them out).
+- a short how-to per exercise in the catalog (phase 9).
+- `src/data/exercises/exercise-dataset.json` is converted but not in the catalog's sources:
+  review it and add it, or drop it.
+- sets-per-muscle could filter by program type.
 
 ### later, maybe
-- trainer overview: every client at a glance (last workout, adherence). needs reading
-  several spaces at once.
 - reminders via web push (iPhone needs the home-screen app, iOS 16.4+).
 - sign in with Apple, if there's ever a developer account.
 
 ### open decisions
-1. ~~phase 7: can trainers see a client's body weight?~~ only if the client opts in, per trainer; off by default.
-2. phase 8: can trainers ever see photos? (proposed: only photos the client explicitly shares)
-3. ~~phase 6: a fourth "progress" tab, or fold the calendar into progress?~~ a fourth tab.
-4. ~~units: one lb/kg setting per account, or per exercise as now?~~ an account default for new things; each exercise keeps its own.
-5. ~~phase 11: program types fixed or user-defined?~~ fixed for now.
-6. ~~phase 11: a card per active program, or one combined list?~~ both, the person picks.
-7. ~~phase 11: one active per type?~~ yes for strength, cardio, mobility; sport (part two) allows several.
+1. phase 8: can trainers ever see photos? (proposed: only photos the client explicitly shares)
 
 ## non-goals
 - social features, exercise videos, calorie tracking, native apps, wearables.

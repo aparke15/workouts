@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { cx, fmtNum } from '../format';
 import { dismissToast, useToast } from '../toast';
 import { go, type Route, useRoute } from '../router';
@@ -63,7 +64,11 @@ export function Header({ title, sub, back, right, below }: { title: string; sub?
   );
 }
 
-/** One level only: sheets never open other sheets. */
+/**
+ * One level only: sheets never open other sheets. Rendered on the body, not where it's used: an
+ * ancestor with a backdrop filter (the sticky header) would otherwise trap the fixed overlay
+ * inside itself. It stops short of the notch or Dynamic Island.
+ */
 export function BottomSheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
   useEffect(() => {
     if (!open) return;
@@ -72,15 +77,16 @@ export function BottomSheet({ open, onClose, title, children }: { open: boolean;
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
   if (!open) return null;
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 flex flex-col justify-end" role="dialog" aria-modal="true" aria-label={title}>
       <button type="button" aria-label="close" className="absolute inset-0 bg-scrim" onClick={onClose} />
-      <div className="pb-safe relative max-h-[88vh] overflow-y-auto rounded-t-3xl border-t border-line bg-panel px-4 pt-3">
+      <div className="sheet-max pb-safe relative overflow-y-auto overscroll-contain rounded-t-3xl border-t border-line bg-panel px-4 pt-3">
         <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-line" />
         <h2 className="mb-4 text-xl font-bold">{title}</h2>
         <div className="flex flex-col gap-3 pb-4">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

@@ -162,6 +162,10 @@ button {
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom);
 }
+/* A bottom sheet's tallest: the screen, less the notch and a strip of page to tap to close. */
+.sheet-max {
+  max-height: calc(100dvh - max(env(safe-area-inset-top), 0.75rem) - 2.5rem);
+}
 
 .no-scrollbar {
   scrollbar-width: none;

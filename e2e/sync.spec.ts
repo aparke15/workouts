@@ -57,6 +57,9 @@ test('a trainer builds a client a program; the client logs a set and the trainer
   await client.getByRole('button', { name: /dumbbell back squat/ }).click();
   await client.getByRole('button', { name: '✓ set complete' }).click();
   await expect(client.getByRole('timer', { name: 'rest timer' })).toBeVisible();
+  await client.getByRole('button', { name: 'back', exact: true }).click();
+  await client.getByRole('button', { name: 'end workout' }).click();
+  await expect(client.getByLabel('1 workout', { exact: true })).toBeVisible();
   await client.goto('/#/sync');
   await expect(client.getByText('nothing waiting')).toBeVisible();
 
@@ -67,6 +70,21 @@ test('a trainer builds a client a program; the client logs a set and the trainer
   await trainer.getByRole('button', { name: /^strength a/ }).click();
   const squat = trainer.locator('li', { hasText: 'dumbbell back squat' });
   await expect(squat.locator('span.bg-hit')).toHaveCount(1);
+  // ...her finished workout on the calendar...
+  await trainer.getByRole('button', { name: 'back', exact: true }).click();
+  await expect(trainer.getByLabel('1 workout', { exact: true })).toBeVisible();
+  await trainer.getByText('calendar', { exact: true }).click();
+  await expect(trainer.getByText('1 workout this month')).toBeVisible();
+  // ...and on the clients overview, reached from the switch sheet.
+  await trainer.getByText('workout', { exact: true }).click();
+  await trainer.getByRole('button', { name: /showing anna \(client\)/ }).click();
+  const sheet = trainer.getByRole('dialog', { name: 'switch' });
+  await expect(sheet.getByRole('region', { name: 'clients' }).getByRole('button', { name: /anna/ })).toHaveAttribute('aria-current', 'true');
+  await sheet.getByRole('button', { name: 'all at a glance ›' }).click();
+  const anna = trainer.getByRole('button', { name: 'anna: last trained today. open' });
+  await expect(anna).toBeVisible();
+  await expect(anna).toContainText('strength · summer block');
+  await expect(anna.getByRole('img', { name: /this week 1$/ })).toBeVisible();
   // ...and in her progress.
   await trainer.getByRole('button', { name: 'progress', exact: true }).click();
   await expect(trainer.getByRole('button', { name: /dumbbell back squat.*1 session/ })).toBeVisible();

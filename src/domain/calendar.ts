@@ -1,0 +1,73 @@
+import type { Day, Exercise, Program, SetLog, Workout } from './types';
+
+/*
+ * What the calendar marks: a day's training, worked out from what's logged. Pure; the calendar
+ * screen reads the records and draws it.
+ */
+
+/** A local calendar day, as y-m-d (months and days not padded). */
+export const dayKey = (t: number | Date): string => {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+};
+
+export const fromKey = (k: string): Date => {
+  const [y = 0, m = 1, d = 1] = k.split('-').map(Number);
+  return new Date(y, m - 1, d);
+};
+
+export interface TrainingInput {
+  workouts: Workout[];
+  days: Pick<Day, 'id' | 'name'>[];
+  programs: Pick<Program, 'id' | 'name'>[];
+  exercises: Pick<Exercise, 'id' | 'dayId'>[];
+  logs: SetLog[];
+}
+
+/** A day's training: a finished workout, or sets logged without starting one. */
+export interface Done {
+  id: string;
+  dayName: string;
+  programName: string;
+  week: number;
+  /** A finished workout's time. */
+  activeMs?: number;
+  /** Sets logged outside a workout. */
+  sets?: number;
+}
+
+/**
+ * Finished workouts in this space, by local calendar day. Sets logged without starting a workout
+ * (or in one that's still going on someone's phone) count too, once per program day and week,
+ * so a client who logs that way still shows up on their trainer's calendar.
+ */
+export function trainingByDay({ workouts, days, programs, exercises, logs }: TrainingInput): Map<string, Done[]> {
+  const dayNames = new Map(days.map((d) => [d.id, d.name]));
+  const programNames = new Map(programs.map((p) => [p.id, p.name]));
+  const dayOf = new Map(exercises.map((e) => [e.id, e.dayId]));
+  const out = new Map<string, Done[]>();
+  const add = (k: string, d: Done) => out.set(k, [...(out.get(k) ?? []), d]);
+  const finished = workouts.filter((x) => x.deletedAt === undefined).sort((a, b) => a.endedAt - b.endedAt);
+  const covered = new Set(finished.map((w) => `${w.programId}|${w.dayId}|${w.week}`));
+  for (const w of finished) {
+    add(dayKey(w.endedAt), { id: w.id, dayName: dayNames.get(w.dayId) ?? 'workout', programName: programNames.get(w.programId) ?? '', week: w.week, activeMs: w.activeMs });
+  }
+  // The rest: done sets (each planned set once, however often it was re-logged) with no finished workout for their program day and week.
+  const loose = new Map<string, { k: string; dayId: string; programId: string; week: number; plans: Set<string>; at: number }>();
+  for (const l of logs) {
+    if (l.deletedAt !== undefined || !l.done) continue;
+    const dayId = dayOf.get(l.exerciseId);
+    if (!dayId || covered.has(`${l.programId}|${dayId}|${l.week}`)) continue;
+    const k = dayKey(l.date);
+    const g = `${k}|${l.programId}|${dayId}|${l.week}`;
+    const cur = loose.get(g);
+    if (cur) {
+      cur.plans.add(l.setPlanId);
+      cur.at = Math.min(cur.at, l.date);
+    } else loose.set(g, { k, dayId, programId: l.programId, week: l.week, plans: new Set([l.setPlanId]), at: l.date });
+  }
+  for (const [g, x] of [...loose].sort(([, a], [, b]) => a.at - b.at)) {
+    add(x.k, { id: g, dayName: dayNames.get(x.dayId) ?? 'workout', programName: programNames.get(x.programId) ?? '', week: x.week, sets: x.plans.size });
+  }
+  return out;
+}

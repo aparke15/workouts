@@ -5,7 +5,8 @@ import { loadProgram, migrateActiveSetting, regenerate } from '../db/repo';
 import { copyForAssigning } from '../domain/assign';
 import { effectiveState, programType } from '../domain/programState';
 import { isValidAccountRecord, isValidRecord } from '../domain/validate';
-import type { BaseRecord, BodyEntry, ID, Program, ProgramState, ProgramType } from '../domain/types';
+import type { BaseRecord, BodyEntry, Day, Exercise, ID, Program, ProgramState, ProgramType, SetLog, Workout } from '../domain/types';
+import { OVERVIEW_WEEKS, summarizeClient, type ClientSummary } from '../domain/clients';
 import { LIBRARY_FETCHED, readOutbox, storeShared, writeOutbox } from '../db/library';
 import { parseSharedEntry, type SharedEntry } from '../domain/library';
 import { syncConfigured } from './config';
@@ -379,6 +380,52 @@ export async function clientPrograms(space: ID, type: ProgramType = 'strength'):
     return s?.status === 'next' && s.after === active.id;
   });
   return { active: { id: active.id, name: active.name, state: states.get(active.id) }, next: next && { id: next.id, name: next.name, state: states.get(next.id)! } };
+}
+
+// ---------- clients at a glance ----------
+
+export interface ClientOverview {
+  space: SpaceInfo;
+  /** Missing if their space couldn't be read. */
+  summary?: ClientSummary;
+}
+
+/** The spaces this trainer trains: every client, whichever space the phone is showing. */
+export const clientSpaces = (): SpaceInfo[] => (getSyncStatus().spaces ?? []).filter((x) => x.role === 'trainer' && !x.personal);
+
+/**
+ * Reads each client's space (programs, plus the last few weeks of workouts and logged sets)
+ * without loading it, and sums it up. A few at a time; one that fails comes back without a summary.
+ */
+export async function clientOverview(now = Date.now()): Promise<ClientOverview[]> {
+  const since = now - (OVERVIEW_WEEKS + 1) * 7 * 86400_000;
+  const read = async (space: SpaceInfo): Promise<ClientOverview> => {
+    try {
+      const [plan, recent] = await Promise.all([
+        sb.spaceRecords(space.id, ['programs', 'programStates', 'days', 'exercises']),
+        sb.spaceRecords(space.id, ['workouts', 'setLogs'], since),
+      ]);
+      const of = <T,>(kind: string) => [...plan, ...recent].filter((r) => r.kind === kind && isValidRecord(r.kind, r.data)).map((r) => r.data as T);
+      const summary = summarizeClient(
+        {
+          programs: of<Program>('programs'),
+          states: of<ProgramState>('programStates'),
+          days: of<Day>('days'),
+          exercises: of<Exercise>('exercises'),
+          workouts: of<Workout>('workouts'),
+          logs: of<SetLog>('setLogs'),
+        },
+        now,
+      );
+      return { space, summary };
+    } catch {
+      return { space };
+    }
+  };
+  const spaces = clientSpaces();
+  const out: ClientOverview[] = [];
+  for (let i = 0; i < spaces.length; i += 4) out.push(...(await Promise.all(spaces.slice(i, i + 4).map(read))));
+  return out;
 }
 
 /** What happens to an assigned program in the client's space. */

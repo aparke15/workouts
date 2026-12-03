@@ -262,15 +262,12 @@ export async function sharedBodyEntries(space: ID): Promise<{ id: string; data: 
   return (data ?? []) as { id: string; data: unknown }[];
 }
 
-/** Every record of these kinds in a space (for a trainer looking at a client's programs without loading the space). */
-export async function spaceRecords(space: ID, kinds: RecordKind[]): Promise<RemoteRow[]> {
-  const { data, error } = await must()
-    .from('records')
-    .select('kind, id, data, updated_at, rev')
-    .eq('space_id', space)
-    .in('kind', kinds)
-    .limit(5000)
-    .returns<RecordRow[]>();
+/** Records of these kinds in a space (for a trainer looking at a client's space without loading it). */
+export async function spaceRecords(space: ID, kinds: RecordKind[], since?: number): Promise<RemoteRow[]> {
+  let q = must().from('records').select('kind, id, data, updated_at, rev').eq('space_id', space).in('kind', kinds);
+  // Only rows changed after `since` (e.g. recent logs: a set is written when it's logged).
+  if (since !== undefined) q = q.gt('updated_at', since);
+  const { data, error } = await q.limit(5000).returns<RecordRow[]>();
   fail(error);
   return data.map(toRemote).filter((r): r is RemoteRow => r !== null);
 }

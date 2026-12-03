@@ -19,6 +19,7 @@ import { useTheme } from './ui/theme';
 const AccountScreen = lazy(() => import('./ui/screens/Sync'));
 const Welcome = lazy(() => import('./ui/screens/Welcome'));
 const ChooseAccount = lazy(() => import('./ui/screens/ChooseAccount'));
+const ClientsScreen = lazy(() => import('./ui/screens/Clients'));
 
 export function App() {
   useTheme();
@@ -81,6 +82,13 @@ function Main() {
       break;
     case 'calendar':
       screen = <CalendarScreen />;
+      break;
+    case 'clients':
+      screen = (
+        <Suspense fallback={null}>
+          <ClientsScreen />
+        </Suspense>
+      );
       break;
     case 'account':
       screen = (

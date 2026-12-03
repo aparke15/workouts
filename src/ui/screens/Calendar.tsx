@@ -1,7 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { db } from '../../db/db';
-import type { CalendarMark, MarkColor, Workout } from '../../domain/types';
+import { dayKey, fromKey, trainingByDay, type Done } from '../../domain/calendar';
+import type { CalendarMark, MarkColor } from '../../domain/types';
 import { useAccountSettings } from '../hooks';
 import { Button, Header } from '../components/ui';
 import { fmtDuration } from '../components/WorkoutBar';
@@ -13,34 +14,17 @@ import { go } from '../router';
  * customizable later.
  */
 
-const dayKey = (t: number | Date): string => {
-  const d = new Date(t);
-  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
-};
-
-const fromKey = (k: string): Date => {
-  const [y = 0, m = 1, d = 1] = k.split('-').map(Number);
-  return new Date(y, m - 1, d);
-};
-
-interface Done {
-  workout: Workout;
-  dayName: string;
-  programName: string;
-}
-
-/** Finished workouts in this space, by local calendar day. */
+/** Training in this space, by local calendar day (see trainingByDay). */
 function useWorkoutsByDay(): Map<string, Done[]> | undefined {
   return useLiveQuery(async () => {
-    const [workouts, days, programs] = await Promise.all([db.workouts.toArray(), db.days.toArray(), db.programs.toArray()]);
-    const dayNames = new Map(days.map((d) => [d.id, d.name]));
-    const programNames = new Map(programs.map((p) => [p.id, p.name]));
-    const out = new Map<string, Done[]>();
-    for (const w of workouts.filter((x) => x.deletedAt === undefined).sort((a, b) => a.endedAt - b.endedAt)) {
-      const k = dayKey(w.endedAt);
-      out.set(k, [...(out.get(k) ?? []), { workout: w, dayName: dayNames.get(w.dayId) ?? 'workout', programName: programNames.get(w.programId) ?? '' }]);
-    }
-    return out;
+    const [workouts, days, programs, exercises, logs] = await Promise.all([
+      db.workouts.toArray(),
+      db.days.toArray(),
+      db.programs.toArray(),
+      db.exercises.toArray(),
+      db.setLogs.toArray(),
+    ]);
+    return trainingByDay({ workouts, days, programs, exercises, logs });
   }, []);
 }
 
@@ -166,15 +150,15 @@ export function CalendarScreen() {
             {fromKey(selected).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}
           </div>
           {picked.length === 0 && <div className="text-dim">no workouts.</div>}
-          {picked.map(({ workout, dayName, programName }) => (
-            <div key={workout.id} className="flex items-baseline gap-2 rounded-2xl border border-line bg-panel p-3">
+          {picked.map(({ id, dayName, programName, week, activeMs, sets }) => (
+            <div key={id} className="flex items-baseline gap-2 rounded-2xl border border-line bg-panel p-3">
               <span className="min-w-0 flex-1">
                 <span className="block font-bold">{dayName}</span>
                 <span className="text-sm text-dim">
-                  {programName} · week {workout.week}
+                  {programName} · week {week}
                 </span>
               </span>
-              <span className="tabular-nums text-dim">{fmtDuration(workout.activeMs)}</span>
+              <span className="tabular-nums text-dim">{activeMs !== undefined ? fmtDuration(activeMs) : `${sets} set${sets === 1 ? '' : 's'} logged`}</span>
             </div>
           ))}
         </section>

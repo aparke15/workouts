@@ -94,6 +94,7 @@ test('a client shares body weight with their trainer only when they turn it on',
   await client.getByRole('button', { name: 'join a trainer' }).click();
   await client.getByLabel('invite code').fill(code);
   await client.getByRole('button', { name: 'join', exact: true }).click();
+  await expect(client.getByRole('button', { name: /showing training with coach-/ })).toBeVisible();
   await client.getByRole('button', { name: '+ log weight' }).click();
   await client.getByRole('dialog', { name: 'log weight' }).getByRole('textbox', { name: 'weight' }).fill('150');
   await client.getByRole('dialog', { name: 'log weight' }).getByRole('button', { name: 'save' }).click();

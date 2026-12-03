@@ -124,8 +124,16 @@ function SpaceChip() {
   if (!s.email || !s.space) return null;
   return (
     <>
-      <button type="button" className="text-sm text-dim" aria-label={`showing ${spaceLabel(s.space)}. switch`} onClick={() => setOpen(true)}>
-        {spaceLabel(s.space)} ⌄
+      <button
+        type="button"
+        className="mt-1 inline-flex max-w-full items-center gap-1.5 rounded-full border border-line bg-panel py-1 pl-3 pr-2.5 text-sm font-semibold text-ink active:bg-pressed"
+        aria-label={`showing ${spaceLabel(s.space)}. switch`}
+        onClick={() => setOpen(true)}
+      >
+        <span className="truncate">{spaceLabel(s.space)}</span>
+        <span aria-hidden className="text-xs text-dim">
+          ▼
+        </span>
       </button>
       <SpacesSheet open={open} onClose={() => setOpen(false)} />
     </>
