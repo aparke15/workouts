@@ -1,3 +1,4 @@
+import type { IntervalTimer } from './intervals';
 import type { CustomTheme, ThemeName } from './theme';
 
 export type ID = string;
@@ -11,7 +12,10 @@ export interface BaseRecord {
 }
 
 export type DayType = 'strength' | 'cardio';
-export type Metric = 'weight_reps' | 'time' | 'reps_only';
+/** `interval`: a timer (tabata, EMOM, AMRAP or a combination) run as one set; see domain/intervals.ts. */
+export type Metric = 'weight_reps' | 'time' | 'reps_only' | 'interval';
+/** Library entries are exercises, not timers. */
+export type LibraryMetric = Exclude<Metric, 'interval'>;
 export type Unit = 'lb' | 'kg';
 export type ProgressionType = 'none' | 'fixed_increment' | 'double_progression';
 
@@ -88,6 +92,8 @@ export interface Exercise extends BaseRecord {
   activeUntilWeek?: number;
   /** When swapped out, the replacement exercise. History stays on this record. */
   replacedById?: ID;
+  /** For the `interval` metric: the timer each set runs. */
+  timer?: IntervalTimer;
 }
 
 export interface GoalValues {
@@ -126,6 +132,8 @@ export interface SetLog extends BaseRecord {
   actualWeight?: number;
   actualReps?: number;
   actualTime?: number;
+  /** Interval sets: AMRAP rounds, or EMOM rounds completed. */
+  actualRounds?: number;
   /** false = skipped. */
   done: boolean;
   note?: string;
@@ -180,4 +188,15 @@ export interface AccountSettings extends BaseRecord {
   theme?: ThemeName;
   /** The colors of the "custom" theme, kept when another theme is picked. */
   customTheme?: CustomTheme;
+  /** Seconds of "get ready" before a timed set or an interval timer starts (0: none). Default 5. */
+  countdown?: Countdown;
+}
+
+export const COUNTDOWNS = [0, 3, 5, 10] as const;
+export type Countdown = (typeof COUNTDOWNS)[number];
+
+/** A timer saved to the account, to run on its own (see domain/intervals.ts). */
+export interface SavedTimer extends BaseRecord {
+  name: string;
+  timer: IntervalTimer;
 }

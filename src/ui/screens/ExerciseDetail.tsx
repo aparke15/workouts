@@ -70,7 +70,7 @@ function Detail({ full, ex }: { full: FullProgram; ex: Exercise }) {
             {ex.metric === 'weight_reps' && (ex.startWeight !== undefined ? ` @ ${ex.startWeight} ${ex.progression.unit}` : ' · no start weight')}
           </div>
           <div className="text-sm text-dim">
-            {ex.metric === 'weight_reps' ? fmtProgression(ex.progression) : ex.metric === 'time' ? 'timed' : 'reps only'} · rest {ex.restSeconds}s
+            {ex.metric === 'weight_reps' ? fmtProgression(ex.progression) : ex.metric === 'time' ? 'timed' : ex.metric === 'interval' ? 'interval timer' : 'reps only'} · rest {ex.restSeconds}s
           </div>
           {canEdit && (
           <div className="mt-3 grid grid-cols-3 gap-2">
@@ -120,7 +120,8 @@ function Detail({ full, ex }: { full: FullProgram; ex: Exercise }) {
           {plans.map((p) => {
             const isLogged = logged.has(p.id);
             // Goals and set counts are for everyone (a client can adjust their own); the rest is the trainer's.
-            const editable = !pastWeek && !isLogged;
+            // An interval set's "goal" is its timer: nothing to adjust per set.
+            const editable = !pastWeek && !isLogged && ex.metric !== 'interval';
             return (
               <button
                 key={p.id}
@@ -150,7 +151,7 @@ function Detail({ full, ex }: { full: FullProgram; ex: Exercise }) {
       <BottomSheet open={sheet?.kind === 'defaults'} onClose={close} title={`edit ${ex.name}`}>
         <div className="text-sm text-dim">changes apply to week {full.program.isTemplate ? 1 : full.currentWeek} onward. past and logged weeks stay as they were.</div>
         <ExerciseForm
-          initial={{ name: ex.name, metric: ex.metric, repRange: ex.repRange, defaultSets: ex.defaultSets, startWeight: ex.startWeight, progression: ex.progression, restSeconds: ex.restSeconds }}
+          initial={{ name: ex.name, metric: ex.metric, repRange: ex.repRange, defaultSets: ex.defaultSets, startWeight: ex.startWeight, progression: ex.progression, restSeconds: ex.restSeconds, timer: ex.timer }}
           submitLabel="save"
           onSubmit={(v) => run(updateExercise(ex.id, v).then(close))}
         />

@@ -154,6 +154,26 @@ describe('records', () => {
     expect(newRecords('weight_reps', {}, { weight: 500, reps: 5 })).toEqual([]);
     expect(newRecords('time', { longest: { seconds: 30, date: 0 } }, { time: 45 })).toEqual(['longest']);
     expect(newRecords('reps_only', { mostReps: { reps: 12, date: 0 } }, { reps: 15 })).toEqual(['mostReps']);
+    // Interval sets: more rounds (then extra reps), or a better lowest round for tabata.
+    const amrap = { mostRounds: { rounds: 5, reps: 3, date: 0 } };
+    expect(newRecords('interval', amrap, { rounds: 5, reps: 4 })).toEqual(['mostRounds']);
+    expect(newRecords('interval', amrap, { rounds: 6, reps: 0 })).toEqual(['mostRounds']);
+    expect(newRecords('interval', amrap, { rounds: 5, reps: 3 })).toEqual([]);
+    expect(newRecords('interval', { mostReps: { reps: 12, date: 0 } }, { reps: 13 })).toEqual(['mostReps']);
+  });
+
+  it("keeps an AMRAP's extra reps with its rounds", () => {
+    const ex = exercise('am', 'b', 'friday amrap', { metric: 'interval', timer: { blocks: [{ kind: 'amrap', time: 600 }], repeat: 1, restBetween: 0 } });
+    const logs = [
+      { ...log('am', 'b', 1, T0, { r: 9 }), actualRounds: 4 },
+      { ...log('am', 'b', 2, T0 + 7 * DAY, { r: 2 }), actualRounds: 5 },
+    ];
+    const h = buildHistories(input({ exercises: [ex], logs })).get('friday amrap')!;
+    expect(h.sessions.map((s) => [s.mostRounds, s.mostReps])).toEqual([
+      [{ rounds: 4, reps: 9 }, undefined],
+      [{ rounds: 5, reps: 2 }, undefined],
+    ]);
+    expect(recordsOf(h).mostRounds).toEqual({ rounds: 5, reps: 2, date: T0 + 7 * DAY });
   });
 });
 
@@ -196,10 +216,10 @@ describe('csv', () => {
 
   it('writes one row per logged set, skips included', () => {
     const lines = setsCsv(input()).trim().split('\r\n');
-    expect(lines[0]).toBe('date,time,program,week,day,exercise,weight,unit,reps,seconds,skipped,note');
+    expect(lines[0]).toBe('date,time,program,week,day,exercise,weight,unit,reps,seconds,rounds,skipped,note');
     expect(lines).toHaveLength(6);
-    expect(lines[1]).toBe('2026-01-06,09:00,program a,1,day d-a,Back Squat,100,lb,10,,,');
-    expect(lines[3]).toMatch(/,Back Squat,,,,,yes,$/);
+    expect(lines[1]).toBe('2026-01-06,09:00,program a,1,day d-a,Back Squat,100,lb,10,,,,');
+    expect(lines[3]).toMatch(/,Back Squat,,,,,,yes,$/);
   });
 });
 

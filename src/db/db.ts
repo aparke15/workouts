@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable, type Table, type Transaction } from 'dexie';
-import type { AccountSettings, BaseRecord, BodyEntry, Day, Exercise, Program, ProgramState, SetLog, SetPlan, Setting, Workout } from '../domain/types';
+import type { AccountSettings, BaseRecord, BodyEntry, Day, Exercise, Program, ProgramState, SavedTimer, SetLog, SetPlan, Setting, Workout } from '../domain/types';
 
 /** Synced tables, by the name used for them in the cloud (`records.kind`). */
 export const RECORD_KINDS = ['programs', 'days', 'exercises', 'setPlans', 'setLogs', 'workouts', 'programStates'] as const;
@@ -9,7 +9,7 @@ export type RecordKind = (typeof RECORD_KINDS)[number];
  * The account's own records (`account_records.kind` in the cloud): they follow the person, not a
  * space, so switching spaces keeps them. Signing out clears them like everything else.
  */
-export const ACCOUNT_KINDS = ['bodyEntries', 'accountSettings'] as const;
+export const ACCOUNT_KINDS = ['bodyEntries', 'accountSettings', 'timers'] as const;
 export type AccountKind = (typeof ACCOUNT_KINDS)[number];
 
 /**
@@ -33,6 +33,7 @@ export class LiftDB extends Dexie {
   programStates!: EntityTable<ProgramState, 'id'>;
   bodyEntries!: EntityTable<BodyEntry, 'id'>;
   accountSettings!: EntityTable<AccountSettings, 'id'>;
+  timers!: EntityTable<SavedTimer, 'id'>;
   settings!: EntityTable<Setting, 'key'>;
 
   constructor(name = 'liftlog') {
@@ -63,6 +64,8 @@ export class LiftDB extends Dexie {
     this.version(4).stores({ programStates: 'id, programId, status, updatedAt, dirty' });
     // v5: the account's own records (body weight, settings), synced apart from any space.
     this.version(5).stores({ bodyEntries: 'id, date, updatedAt, dirty', accountSettings: 'id, updatedAt, dirty' });
+    // v6: timers saved to the account (tabata, EMOM, AMRAP, HIIT).
+    this.version(6).stores({ timers: 'id, updatedAt, dirty' });
 
     for (const k of [...RECORD_KINDS, ...ACCOUNT_KINDS]) {
       const table = this.table<BaseRecord & SyncMark, string>(k);

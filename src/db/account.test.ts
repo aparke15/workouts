@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { getAccountSettings, listBodyEntries, logBody, updateAccountSettings } from './account';
+import { deleteTimer, getAccountSettings, listBodyEntries, listTimers, logBody, saveTimer, updateAccountSettings } from './account';
 import { db } from './db';
 import { createFromTemplate, kgIncrement } from './templates';
 import { loadProgram } from './repo';
@@ -13,13 +13,14 @@ beforeEach(async () => {
 
 describe('account settings', () => {
   it('fills in defaults and keeps what was changed', async () => {
-    expect(await getAccountSettings()).toEqual({ unit: 'lb', mark: { kind: 'color', color: 'green' }, workoutView: 'programs', theme: 'midnight', customTheme: undefined });
+    expect(await getAccountSettings()).toEqual({ unit: 'lb', mark: { kind: 'color', color: 'green' }, workoutView: 'programs', theme: 'midnight', countdown: 5, customTheme: undefined });
     // "custom" with no colors set up falls back to the default.
     await updateAccountSettings({ theme: 'custom' });
     expect((await getAccountSettings()).theme).toBe('midnight');
     await updateAccountSettings({ unit: 'kg' });
     await updateAccountSettings({ mark: { kind: 'emoji', emoji: '💪' } });
-    expect(await getAccountSettings()).toMatchObject({ unit: 'kg', mark: { kind: 'emoji', emoji: '💪' } });
+    await updateAccountSettings({ countdown: 0 });
+    expect(await getAccountSettings()).toMatchObject({ unit: 'kg', mark: { kind: 'emoji', emoji: '💪' }, countdown: 0 });
     expect(((await db.accountSettings.get('settings')) as { dirty?: 1 } | undefined)?.dirty).toBe(1); // goes up with the next sync
   });
 
@@ -43,5 +44,19 @@ describe('weigh-ins', () => {
     ]);
     await logBody({ date: '2026-12-02', unit: 'lb' });
     expect((await listBodyEntries()).map((e) => e.date)).toEqual(['2026-12-01']);
+  });
+});
+
+describe('saved timers', () => {
+  it('saves, changes and deletes a timer, each change going up with the next sync', async () => {
+    const timer = { blocks: [{ kind: 'work' as const, time: 40 }, { kind: 'rest' as const, time: 20 }], repeat: 3, restBetween: 60 };
+    const id = await saveTimer('  finisher ', timer);
+    expect((await listTimers()).map((t) => t.name)).toEqual(['finisher']);
+    await saveTimer('finisher', { ...timer, repeat: 4 }, id);
+    const [t] = await listTimers();
+    expect(t).toMatchObject({ id, timer: { repeat: 4 } });
+    expect(((await db.timers.get(id)) as { dirty?: 1 } | undefined)?.dirty).toBe(1);
+    await deleteTimer(id);
+    expect(await listTimers()).toEqual([]);
   });
 });

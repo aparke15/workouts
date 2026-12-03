@@ -44,12 +44,13 @@ export function Button({
   );
 }
 
-export function Header({ title, sub, back, right, below }: { title: string; sub?: ReactNode; back?: Route; right?: ReactNode; below?: ReactNode }) {
+/** `back`: where the back arrow goes; `onBack` instead for a step within one screen. */
+export function Header({ title, sub, back, onBack, right, below }: { title: string; sub?: ReactNode; back?: Route; onBack?: () => void; right?: ReactNode; below?: ReactNode }) {
   return (
     <header className="pt-safe sticky top-0 z-20 border-b border-line bg-base/95 px-4 pb-3 backdrop-blur">
       <div className="flex min-h-12 items-center gap-2">
-        {back && (
-          <button type="button" aria-label="back" onClick={() => (history.length > 1 ? history.back() : go(back, true))} className="-ml-2 h-12 w-10 text-3xl leading-none text-dim">
+        {(back || onBack) && (
+          <button type="button" aria-label="back" onClick={() => (onBack ? onBack() : history.length > 1 ? history.back() : go(back!, true))} className="-ml-2 h-12 w-10 text-3xl leading-none text-dim">
             ‹
           </button>
         )}

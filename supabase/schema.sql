@@ -416,7 +416,7 @@ create table if not exists public.account_records (
 );
 create index if not exists account_records_rev on public.account_records (user_id, rev);
 alter table public.account_records drop constraint if exists account_records_kind_check;
-alter table public.account_records add constraint account_records_kind_check check (kind in ('bodyEntries', 'accountSettings'));
+alter table public.account_records add constraint account_records_kind_check check (kind in ('bodyEntries', 'accountSettings', 'timers'));
 
 create table if not exists public.body_shares (
   user_id uuid not null references auth.users (id) on delete cascade,
@@ -464,7 +464,7 @@ begin
 
   if exists (
     select 1 from pg_temp.incoming_account i
-    where i.kind is null or i.kind not in ('bodyEntries', 'accountSettings') or i.id is null or i.data is null or i.updated_at is null
+    where i.kind is null or i.kind not in ('bodyEntries', 'accountSettings', 'timers') or i.id is null or i.data is null or i.updated_at is null
        or length(i.id) > 100
        or jsonb_typeof(i.data) <> 'object'
        or (i.data->>'id') is distinct from i.id

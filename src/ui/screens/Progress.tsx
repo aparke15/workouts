@@ -204,7 +204,14 @@ function Muscles({ stats, now }: { stats: StatsInput; now: number }) {
   );
 }
 
-function setText(h: Pick<ExerciseHistory, 'metric' | 'unit'>, s: { weight?: number; reps?: number; time?: number }): string {
+const roundsText = (r: { rounds: number; reps?: number }) => `${r.rounds} round${r.rounds === 1 ? '' : 's'}${r.reps ? ` + ${r.reps}` : ''}`;
+
+function setText(h: Pick<ExerciseHistory, 'metric' | 'unit'>, s: { weight?: number; reps?: number; time?: number; rounds?: number }): string {
+  if (h.metric === 'interval') {
+    if (s.rounds !== undefined) return roundsText({ rounds: s.rounds, reps: s.reps });
+    if (s.reps !== undefined) return `${s.reps} reps`;
+    return s.time === undefined ? 'done' : formatSeconds(s.time);
+  }
   if (h.metric === 'time') return s.time === undefined ? '—' : formatSeconds(s.time);
   if (h.metric === 'reps_only' || s.weight === undefined || s.weight === 0) return `${s.reps ?? '?'} reps`;
   return `${fmtNum(s.weight)} ${h.unit} × ${s.reps ?? '?'}`;
@@ -213,13 +220,14 @@ function setText(h: Pick<ExerciseHistory, 'metric' | 'unit'>, s: { weight?: numb
 function latestLine(h: ExerciseHistory): string {
   const s = h.sessions[h.sessions.length - 1]!;
   if (h.metric === 'time') return `best ${s.longest === undefined ? '—' : formatSeconds(s.longest)}`;
+  if (h.metric === 'interval') return s.mostRounds ? `best ${roundsText(s.mostRounds)}` : s.mostReps !== undefined ? `best ${s.mostReps} reps` : s.longest !== undefined ? formatSeconds(s.longest) : 'done';
   if (s.top) return `top ${setText(h, s.top)}`;
   return `best ${s.mostReps ?? 0} reps`;
 }
 
 // ---------- one exercise ----------
 
-type Series = 'e1rm' | 'top' | 'volume' | 'reps' | 'time';
+type Series = 'e1rm' | 'top' | 'volume' | 'reps' | 'time' | 'rounds';
 
 const SERIES: Record<Series, { label: string; of: (s: Session) => number | undefined; fmt: (h: ExerciseHistory, v: number) => string }> = {
   e1rm: { label: 'est. 1RM', of: (s) => s.best1rm, fmt: (h, v) => `${fmtNum(Math.round(v))} ${h.unit}` },
@@ -227,10 +235,12 @@ const SERIES: Record<Series, { label: string; of: (s: Session) => number | undef
   volume: { label: 'volume', of: (s) => (s.volume > 0 ? s.volume : undefined), fmt: (h, v) => `${Math.round(v).toLocaleString()} ${h.unit}` },
   reps: { label: 'most reps', of: (s) => s.mostReps, fmt: (_, v) => `${v} reps` },
   time: { label: 'longest', of: (s) => s.longest, fmt: (_, v) => formatSeconds(v) },
+  rounds: { label: 'rounds', of: (s) => s.mostRounds?.rounds, fmt: (_, v) => `${v} rounds` },
 };
 
 function seriesFor(h: ExerciseHistory): Series[] {
-  const all: Series[] = h.metric === 'time' ? ['time'] : h.metric === 'reps_only' ? ['reps'] : ['e1rm', 'top', 'volume', 'reps'];
+  const all: Series[] =
+    h.metric === 'time' ? ['time'] : h.metric === 'reps_only' ? ['reps'] : h.metric === 'interval' ? ['rounds', 'reps', 'time'] : ['e1rm', 'top', 'volume', 'reps'];
   const has = all.filter((k) => h.sessions.some((s) => SERIES[k].of(s) !== undefined));
   return has.length ? has : all.slice(0, 1);
 }
@@ -285,7 +295,8 @@ export function ExerciseProgress({ exerciseKey }: { exerciseKey: string }) {
   if (r.heaviest) records.push(['heaviest', setText(h, r.heaviest), r.heaviest.date]);
   if (r.best1rm) records.push(['best est. 1RM', `${fmtNum(Math.round(r.best1rm.value))} ${h.unit}`, r.best1rm.date]);
   if (r.mostReps) records.push(['most reps', `${r.mostReps.reps}`, r.mostReps.date]);
-  if (r.longest) records.push(['longest', formatSeconds(r.longest.seconds), r.longest.date]);
+  if (r.longest && h.metric !== 'interval') records.push(['longest', formatSeconds(r.longest.seconds), r.longest.date]);
+  if (r.mostRounds) records.push(['most rounds', roundsText(r.mostRounds), r.mostRounds.date]);
   if (r.volume) records.push(['most volume', `${Math.round(r.volume.value).toLocaleString()} ${h.unit}`, r.volume.date]);
 
   return (

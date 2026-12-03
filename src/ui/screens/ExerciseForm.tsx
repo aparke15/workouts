@@ -6,6 +6,8 @@ import { LIMITS } from '../../domain/validate';
 import { defaultRange } from '../../domain/library';
 import { NameField, ShareToLibrary, contribute, defaultShare, useCanShare, type ShareChoice } from '../components/LibraryPicker';
 import { Button, Field, NumberInput, Segmented, inputCls } from '../components/ui';
+import { TimerEditor } from '../components/TimerEditor';
+import { describeTimer, isValidTimer, newBlock, single } from '../../domain/intervals';
 
 /** A new exercise, in the account's unit. */
 export const blankExercise = (unit: Unit = 'lb'): ExerciseInput => ({
@@ -34,8 +36,10 @@ export function ExerciseForm({
   const [share, setShare] = useState<ShareChoice>(defaultShare);
   const canShare = useCanShare(v.name) && offerShare;
   const range = parseRepRange(v.repRange);
-  const rangeOk = range !== null && (v.metric === 'time' ? range.kind === 'seconds' : range.kind === 'reps');
-  const valid = v.name.trim() !== '' && v.name.length <= LIMITS.name && rangeOk && v.defaultSets >= 0;
+  const interval = v.metric === 'interval';
+  const rangeOk = interval || (range !== null && (v.metric === 'time' ? range.kind === 'seconds' : range.kind === 'reps'));
+  const timerOk = !interval || isValidTimer(v.timer);
+  const valid = v.name.trim() !== '' && v.name.length <= LIMITS.name && rangeOk && timerOk && v.defaultSets >= 0;
   const weighted = v.metric === 'weight_reps';
 
   return (
@@ -54,26 +58,43 @@ export function ExerciseForm({
         <Segmented<Metric>
           label="metric"
           value={v.metric}
-          onChange={(metric) => setV({ ...v, metric, repRange: metric === 'time' && v.metric !== 'time' ? '30s-45s' : metric !== 'time' && v.metric === 'time' ? '8-12' : v.repRange })}
+          onChange={(metric) =>
+            setV({
+              ...v,
+              metric,
+              repRange: metric === v.metric ? v.repRange : defaultRange(metric),
+              // A timer runs once a set; one set to start with.
+              ...(metric === 'interval' && v.metric !== 'interval' ? { timer: v.timer ?? single(newBlock('tabata')), defaultSets: 1 } : {}),
+            })
+          }
           options={[
-            { value: 'weight_reps', label: 'weight × reps' },
+            { value: 'weight_reps', label: 'weight' },
             { value: 'reps_only', label: 'reps' },
             { value: 'time', label: 'time' },
+            { value: 'interval', label: 'timer' },
           ]}
         />
       </Field>
+      {interval && v.timer && (
+        <Field label="timer">
+          <span className="text-sm text-dim">each set runs this timer. tabata, EMOM and AMRAP log their result; several blocks log the time.</span>
+          <TimerEditor value={v.timer} onChange={(timer) => setV({ ...v, timer })} />
+        </Field>
+      )}
       <div className="grid grid-cols-2 gap-3">
         <Field label="sets">
           <NumberInput label="sets" className="h-12 text-lg" value={v.defaultSets} onChange={(n) => setV({ ...v, defaultSets: Math.min(LIMITS.sets, Math.max(0, Math.round(n ?? 0))) })} />
         </Field>
-        <Field label={v.metric === 'time' ? 'time range' : 'rep range'}>
-          <input
-            className={`${inputCls} ${rangeOk ? '' : 'border-bad'}`}
-            value={v.repRange}
-            onChange={(e) => setV({ ...v, repRange: e.target.value })}
-            placeholder={v.metric === 'time' ? '30s-45s' : '8-12'}
-          />
-        </Field>
+        {!interval && (
+          <Field label={v.metric === 'time' ? 'time range' : 'rep range'}>
+            <input
+              className={`${inputCls} ${rangeOk ? '' : 'border-bad'}`}
+              value={v.repRange}
+              onChange={(e) => setV({ ...v, repRange: e.target.value })}
+              placeholder={v.metric === 'time' ? '30s-45s' : '8-12'}
+            />
+          </Field>
+        )}
       </div>
       {weighted && (
         <div className="grid grid-cols-2 gap-3">
@@ -126,7 +147,14 @@ export function ExerciseForm({
         size="lg"
         disabled={!valid}
         onClick={() => {
-          onSubmit({ ...v, name: v.name.trim(), startWeight: weighted ? v.startWeight : undefined });
+          onSubmit({
+            ...v,
+            name: v.name.trim(),
+            startWeight: weighted ? v.startWeight : undefined,
+            // An interval exercise's "range" is what its timer is, wherever ranges are shown.
+            repRange: interval && v.timer ? describeTimer(v.timer).slice(0, 40) : v.repRange,
+            timer: interval ? v.timer : undefined,
+          });
           if (canShare) contribute(v.name, v.metric, share);
         }}
       >

@@ -36,6 +36,8 @@ export interface LoggedSet {
   weight?: number;
   reps?: number;
   time?: number;
+  /** Interval sets: AMRAP rounds (with `reps` as the extra reps), or EMOM rounds completed. */
+  rounds?: number;
 }
 
 /** One exercise on one day it was trained (one program week). */
@@ -50,6 +52,8 @@ export interface Session {
   best1rm?: number;
   mostReps?: number;
   longest?: number;
+  /** Interval sets: most rounds (then extra reps). */
+  mostRounds?: { rounds: number; reps: number };
   /** Weight × reps, summed. */
   volume: number;
 }
@@ -69,12 +73,22 @@ export interface Records {
   best1rm?: { value: number; date: number };
   mostReps?: { reps: number; date: number };
   longest?: { seconds: number; date: number };
+  mostRounds?: { rounds: number; reps: number; date: number };
   volume?: { value: number; date: number };
 }
 
-function summarize(sets: LoggedSet[]): Pick<Session, 'top' | 'best1rm' | 'mostReps' | 'longest' | 'volume'> {
-  const out: Pick<Session, 'top' | 'best1rm' | 'mostReps' | 'longest' | 'volume'> = { volume: 0 };
+const moreRounds = (a: { rounds: number; reps: number }, b: { rounds: number; reps: number } | undefined) => !b || a.rounds > b.rounds || (a.rounds === b.rounds && a.reps > b.reps);
+
+function summarize(sets: LoggedSet[]): Pick<Session, 'top' | 'best1rm' | 'mostReps' | 'longest' | 'mostRounds' | 'volume'> {
+  const out: Pick<Session, 'top' | 'best1rm' | 'mostReps' | 'longest' | 'mostRounds' | 'volume'> = { volume: 0 };
   for (const s of sets) {
+    if (s.rounds !== undefined) {
+      // Rounds (AMRAP's extra reps go with them, not toward "most reps").
+      const score = { rounds: s.rounds, reps: s.reps ?? 0 };
+      if (moreRounds(score, out.mostRounds)) out.mostRounds = score;
+      if ((s.time ?? 0) > 0 && (out.longest === undefined || s.time! > out.longest)) out.longest = s.time;
+      continue;
+    }
     const w = s.weight ?? 0;
     const r = s.reps ?? 0;
     if (w > 0 && (!out.top || w > out.top.weight || (w === out.top.weight && r > out.top.reps))) out.top = { weight: w, reps: r };
@@ -128,6 +142,7 @@ export function buildHistories(input: StatsInput): Map<string, ExerciseHistory> 
         weight: l.actualWeight === undefined ? undefined : round1(convert(l.actualWeight, from, h.unit)),
         reps: l.actualReps,
         time: l.actualTime,
+        rounds: l.actualRounds,
       }));
     const program = programs.get(ex.programId)!;
     h.sessions.push({ date: logs[0]!.date, programId: program.id, programName: program.name, week: logs[0]!.week, sets, ...summarize(sets) });
@@ -143,19 +158,20 @@ export function recordsOf(h: Pick<ExerciseHistory, 'sessions'>): Records {
     if (s.best1rm !== undefined && (!r.best1rm || s.best1rm > r.best1rm.value)) r.best1rm = { value: s.best1rm, date: s.date };
     if (s.mostReps !== undefined && (!r.mostReps || s.mostReps > r.mostReps.reps)) r.mostReps = { reps: s.mostReps, date: s.date };
     if (s.longest !== undefined && (!r.longest || s.longest > r.longest.seconds)) r.longest = { seconds: s.longest, date: s.date };
+    if (s.mostRounds && moreRounds(s.mostRounds, r.mostRounds)) r.mostRounds = { ...s.mostRounds, date: s.date };
     if (s.volume > 0 && (!r.volume || s.volume > r.volume.value)) r.volume = { value: s.volume, date: s.date };
   }
   return r;
 }
 
-export type NewRecord = 'heaviest' | 'best1rm' | 'mostReps' | 'longest';
+export type NewRecord = 'heaviest' | 'best1rm' | 'mostReps' | 'longest' | 'mostRounds';
 
 /**
  * Which records one new set beats, given the records before it. Nothing counts the first time
  * an exercise is ever logged: every set would be a "record". Metric decides what's tracked.
  */
 export function newRecords(metric: Metric, before: Records, set: LoggedSet): NewRecord[] {
-  const hadAny = before.heaviest || before.best1rm || before.mostReps || before.longest;
+  const hadAny = before.heaviest || before.best1rm || before.mostReps || before.longest || before.mostRounds;
   if (!hadAny) return [];
   const out: NewRecord[] = [];
   const w = set.weight ?? 0;
@@ -167,6 +183,9 @@ export function newRecords(metric: Metric, before: Records, set: LoggedSet): New
   }
   if (metric === 'reps_only' && before.mostReps && r > before.mostReps.reps) out.push('mostReps');
   if (metric === 'time' && before.longest && (set.time ?? 0) > before.longest.seconds) out.push('longest');
+  // Interval sets: more rounds (AMRAP, EMOM), or more reps in the lowest round (tabata).
+  if (metric === 'interval' && set.rounds !== undefined && before.mostRounds && moreRounds({ rounds: set.rounds, reps: set.reps ?? 0 }, before.mostRounds)) out.push('mostRounds');
+  if (metric === 'interval' && set.rounds === undefined && before.mostReps && r > before.mostReps.reps) out.push('mostReps');
   return out;
 }
 
@@ -304,7 +323,7 @@ export function setsCsv(input: StatsInput): string {
   const programs = new Map(input.programs.filter((p) => !p.isTemplate && p.deletedAt === undefined).map((p) => [p.id, p]));
   const days = new Map(input.days.map((d) => [d.id, d]));
   const exercises = new Map(input.exercises.map((e) => [e.id, e]));
-  const header = ['date', 'time', 'program', 'week', 'day', 'exercise', 'weight', 'unit', 'reps', 'seconds', 'skipped', 'note'];
+  const header = ['date', 'time', 'program', 'week', 'day', 'exercise', 'weight', 'unit', 'reps', 'seconds', 'rounds', 'skipped', 'note'];
   const rows = input.logs
     .filter((l) => l.deletedAt === undefined && programs.has(l.programId) && typeof exercises.get(l.exerciseId)?.name === 'string')
     .sort((a, b) => a.date - b.date)
@@ -321,6 +340,7 @@ export function setsCsv(input: StatsInput): string {
         l.done && l.actualWeight !== undefined ? ex.progression.unit : undefined,
         l.done ? l.actualReps : undefined,
         l.done ? l.actualTime : undefined,
+        l.done ? l.actualRounds : undefined,
         l.done ? undefined : 'yes',
         l.note,
       ];

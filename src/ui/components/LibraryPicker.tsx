@@ -25,7 +25,7 @@ export function useLibrary(): (LibraryEntry | SharedEntry)[] {
   return mergeLibrary(shared ?? []);
 }
 
-const METRIC_LABEL: Record<Metric, string> = { weight_reps: 'weight × reps', reps_only: 'reps', time: 'time' };
+const METRIC_LABEL: Record<Metric, string> = { weight_reps: 'weight × reps', reps_only: 'reps', time: 'time', interval: 'timer' };
 
 export const describeEntry = (e: LibraryEntry): string => [e.muscles.slice(0, 3).join(', '), e.equipment.slice(0, 2).join(', ')].filter(Boolean).join(' · ');
 
@@ -162,7 +162,8 @@ export { Chips };
 
 /** Queues the suggestion and nudges sync to send it. Never blocks or fails the add itself. */
 export function contribute(name: string, metric: Metric, choice: ShareChoice): void {
-  if (!choice.share) return;
+  // Timers aren't exercises: they never go to the shared library.
+  if (!choice.share || metric === 'interval') return;
   void queueContribution({ name, metric, muscles: choice.muscles, equipment: choice.equipment })
     .then(() => import('../../sync/runner'))
     .then((m) => m.refreshLibrary())

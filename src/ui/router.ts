@@ -14,6 +14,7 @@ export type Route =
   | { name: 'exercise'; key: string }
   | { name: 'calendar' }
   | { name: 'clients' }
+  | { name: 'timer' }
   | { name: 'account' };
 
 export function parseRoute(hash: string): Route {
@@ -44,6 +45,8 @@ export function parseRoute(hash: string): Route {
       return { name: 'calendar' };
     case 'clients':
       return { name: 'clients' };
+    case 'timer':
+      return { name: 'timer' };
     case 'account':
     case 'sync':
       return { name: 'account' };
@@ -77,6 +80,8 @@ export function href(r: Route): string {
       return '#/calendar';
     case 'clients':
       return '#/clients';
+    case 'timer':
+      return '#/timer';
     case 'account':
       return '#/account';
   }

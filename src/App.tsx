@@ -13,6 +13,7 @@ import { CalendarScreen } from './ui/screens/Calendar';
 import { ExerciseProgress, ProgressScreen } from './ui/screens/Progress';
 import { useSyncStatus } from './sync/status';
 import { Today } from './ui/screens/Today';
+import { TimersScreen } from './ui/screens/Timers';
 import { useTheme } from './ui/theme';
 
 // Loaded on demand: they bring in the Supabase client.
@@ -82,6 +83,9 @@ function Main() {
       break;
     case 'calendar':
       screen = <CalendarScreen />;
+      break;
+    case 'timer':
+      screen = <TimersScreen />;
       break;
     case 'clients':
       screen = (

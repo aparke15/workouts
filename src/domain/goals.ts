@@ -29,6 +29,9 @@ export function hitGoal(metric: Metric, goal: GoalValues, log: LoggedValues): bo
       return (log.actualReps ?? 0) >= (goal.reps ?? 0);
     case 'time':
       return (log.actualTime ?? 0) >= (goal.time ?? 0);
+    case 'interval':
+      // The goal is to get through the timer; how it went is in the log (rounds, reps, time).
+      return true;
   }
 }
 
@@ -43,7 +46,9 @@ export function goalResult(metric: Metric, goal: GoalValues, log: LoggedValues):
       ? (goal.weight !== undefined && (log.actualWeight ?? 0) > goal.weight) || (log.actualReps ?? 0) > (goal.reps ?? 0)
       : metric === 'reps_only'
         ? (log.actualReps ?? 0) > (goal.reps ?? 0)
-        : (log.actualTime ?? 0) > (goal.time ?? 0);
+        : metric === 'time'
+          ? (log.actualTime ?? 0) > (goal.time ?? 0)
+          : false;
   return over ? 'above' : 'at';
 }
 
@@ -142,6 +147,8 @@ function goalsFor(metric: Metric, chain: Chain, range: RepRange | null): Generat
       return { goalReps: chain.reps ?? top };
     case 'time':
       return { goalTime: chain.time ?? top };
+    case 'interval':
+      return {};
   }
 }
 

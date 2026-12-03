@@ -31,5 +31,5 @@ export async function recordChecker(ex: Exercise, at = Date.now()): Promise<(a: 
   const before = h ? recordsOf(h) : {};
   const unit = h?.unit ?? ex.progression.unit;
   return (a) =>
-    newRecords(ex.metric, before, { weight: a.weight === undefined ? undefined : Math.round(convert(a.weight, ex.progression.unit, unit) * 10) / 10, reps: a.reps, time: a.time });
+    newRecords(ex.metric, before, { weight: a.weight === undefined ? undefined : Math.round(convert(a.weight, ex.progression.unit, unit) * 10) / 10, reps: a.reps, time: a.time, rounds: a.rounds });
 }

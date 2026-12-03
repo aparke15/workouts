@@ -7,6 +7,7 @@ import { cx } from '../format';
 import { run, useAccountSettings } from '../hooks';
 import { Mark } from '../screens/Calendar';
 import { Button, Segmented, inputCls } from './ui';
+import { CountdownSetting } from '../screens/Timers';
 import { BUILT_IN_THEMES, checkCustomTheme, customFrom, customTokens, type CustomTheme, type ThemeName } from '../../domain/theme';
 
 const EMOJI = ['💪', '🔥', '✅', '⭐', '🏋️', '🏃'];
@@ -82,6 +83,8 @@ export function AccountSettingsCard() {
           </button>
         </div>
       </div>
+
+      <CountdownSetting />
 
       <div className="flex flex-col gap-1.5">
         <span className="text-sm font-semibold">with several active programs, the workout tab shows</span>

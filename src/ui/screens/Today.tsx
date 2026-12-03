@@ -86,7 +86,10 @@ export function Today({ programId: programParam, week: weekParam, dayId: dayPara
       <Header title="workout" sub={<SpaceChip />} right={<SyncBadge />} />
       <main className="flex flex-col gap-5 p-4">
         <WeekStrip />
-        <div className="-mt-3 flex justify-end">
+        <div className="-mt-3 flex justify-end gap-1">
+          <Button size="sm" variant="ghost" onClick={() => go({ name: 'timer' })}>
+            ⏱ timers
+          </Button>
           <QuickLogWeight />
         </div>
         {fulls.length === 0 && <NoCurrent hasOthers={others > 0} justEnded={groups.next.length === 0 ? groups.past[0] : undefined} />}

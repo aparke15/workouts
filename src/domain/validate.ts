@@ -1,5 +1,6 @@
 import type { AccountKind, RecordKind } from '../db/db';
 import { THEME_NAMES, isHex } from './theme';
+import { isValidTimer } from './intervals';
 
 /*
  * Checks a record that came from somewhere else (another device in the space, or an imported
@@ -48,7 +49,8 @@ const CHECKS: Record<RecordKind, (d: Obj) => boolean> = {
       id(d['dayId']) &&
       str(d['name'], LIMITS.name) &&
       num(d['order']) &&
-      oneOf(d['metric'], ['weight_reps', 'time', 'reps_only']) &&
+      oneOf(d['metric'], ['weight_reps', 'time', 'reps_only', 'interval']) &&
+      (d['metric'] === 'interval' ? isValidTimer(d['timer']) : d['timer'] === undefined || d['timer'] === null) &&
       str(d['repRange'], 40) &&
       int(d['defaultSets'], 0, LIMITS.sets) &&
       opt(d['startWeight'], value) &&
@@ -86,6 +88,7 @@ const CHECKS: Record<RecordKind, (d: Obj) => boolean> = {
     opt(d['actualWeight'], value) &&
     opt(d['actualReps'], value) &&
     opt(d['actualTime'], value) &&
+    opt(d['actualRounds'], value) &&
     opt(d['note'], (v) => str(v, 1000)),
   workouts: (d) => id(d['programId']) && id(d['dayId']) && week(d['week']) && num(d['startedAt'], 0) && num(d['endedAt'], 0) && num(d['activeMs'], 0, 7 * 86400_000),
 };
@@ -110,7 +113,9 @@ const ACCOUNT_CHECKS: Record<AccountKind, (d: Obj) => boolean> = {
     opt(d['mark'], calendarMark) &&
     opt(d['workoutView'], (v) => oneOf(v, ['programs', 'combined'])) &&
     opt(d['theme'], (v) => oneOf(v, THEME_NAMES)) &&
-    opt(d['customTheme'], (v) => isObj(v) && isHex(v['base']) && isHex(v['ink']) && isHex(v['accent'])),
+    opt(d['customTheme'], (v) => isObj(v) && isHex(v['base']) && isHex(v['ink']) && isHex(v['accent'])) &&
+    opt(d['countdown'], (v) => typeof v === 'number' && [0, 3, 5, 10].includes(v)),
+  timers: (d) => str(d['name'], LIMITS.name) && isValidTimer(d['timer']),
 };
 
 /** True if `data` is a sane personal record of `kind` (body weight entry, account settings). */

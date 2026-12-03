@@ -9,9 +9,11 @@ import type { NewRecord } from '../../domain/stats';
 import { WorkoutBar, useWorkoutSession } from '../components/WorkoutBar';
 import { useCanEdit } from '../../sync/status';
 import { Button, Empty, Header, Stepper } from '../components/ui';
-import { cx, fmtGoal } from '../format';
-import { run, useProgramOfExercise } from '../hooks';
-import { beep, clock, startRest, stopRest, unlockAudio } from '../restTimer';
+import { cx, fmtGoal, fmtResult } from '../format';
+import { emomRounds, resultKind, timerSeconds } from '../../domain/intervals';
+import { IntervalRunner } from '../components/IntervalRunner';
+import { run, useAccountSettings, useProgramOfExercise } from '../hooks';
+import { beep, clock, startRest, stopRest, tone, unlockAudio } from '../restTimer';
 import { go } from '../router';
 import { showToast } from '../toast';
 import { sortedExercisesFor } from './Today';
@@ -34,7 +36,7 @@ export function Logger({ exerciseId, week }: { exerciseId: string; week: number 
 }
 
 function initialValues(goal: GoalValues, fallbackWeight: number | undefined): Required<Actuals> {
-  return { weight: goal.weight ?? fallbackWeight ?? 0, reps: goal.reps ?? 0, time: goal.time ?? 0 };
+  return { weight: goal.weight ?? fallbackWeight ?? 0, reps: goal.reps ?? 0, time: goal.time ?? 0, rounds: 0 };
 }
 
 function actualsFor(ex: Exercise, v: Required<Actuals>): Actuals {
@@ -45,6 +47,17 @@ function actualsFor(ex: Exercise, v: Required<Actuals>): Actuals {
       return { reps: v.reps };
     case 'time':
       return { time: v.time };
+    case 'interval':
+      switch (ex.timer ? resultKind(ex.timer) : 'time') {
+        case 'amrap':
+          return { rounds: v.rounds, reps: v.reps };
+        case 'emom':
+          return { rounds: v.rounds };
+        case 'tabata':
+          return { reps: v.reps };
+        case 'time':
+          return { time: v.time };
+      }
   }
 }
 
@@ -121,7 +134,12 @@ function statusOf(ex: Exercise, plan: SetPlan, log: SetLog | undefined): 'open' 
 
 function SetRow({ ex, plan, log, onTap }: { ex: Exercise; plan: SetPlan; log?: SetLog; onTap: () => void }) {
   const status = statusOf(ex, plan, log);
-  const actual = log && log.done ? fmtGoal(ex, { weight: log.actualWeight, reps: log.actualReps, time: log.actualTime }) : undefined;
+  const actual =
+    log && log.done
+      ? ex.metric === 'interval'
+        ? fmtResult(ex, { reps: log.actualReps, time: log.actualTime, rounds: log.actualRounds })
+        : fmtGoal(ex, { weight: log.actualWeight, reps: log.actualReps, time: log.actualTime })
+      : undefined;
   return (
     <button
       type="button"
@@ -170,11 +188,22 @@ function ActiveSet({
   onDone: () => void;
 }) {
   const goal = effectiveGoal(plan);
-  const goalValues = initialValues(goal, lastWeightFor(full, ex.id));
+  const base = initialValues(goal, lastWeightFor(full, ex.id));
+  // An interval set starts out as the whole timer done: every EMOM round, its full time.
+  const goalValues = ex.metric === 'interval' && ex.timer ? { ...base, rounds: resultKind(ex.timer) === 'emom' ? emomRounds(ex.timer) : 0, time: timerSeconds(ex.timer) } : base;
   const [v, setV] = useState<Required<Actuals>>(
-    log ? { weight: log.actualWeight ?? goalValues.weight, reps: log.actualReps ?? goalValues.reps, time: log.actualTime ?? goalValues.time } : goalValues,
+    log
+      ? { weight: log.actualWeight ?? goalValues.weight, reps: log.actualReps ?? goalValues.reps, time: log.actualTime ?? goalValues.time, rounds: log.actualRounds ?? 0 }
+      : goalValues,
   );
-  const matchesGoal = ex.metric === 'weight_reps' ? v.weight === goalValues.weight && v.reps === goalValues.reps : ex.metric === 'reps_only' ? v.reps === goalValues.reps : v.time === goalValues.time;
+  const matchesGoal =
+    ex.metric === 'interval'
+      ? true
+      : ex.metric === 'weight_reps'
+        ? v.weight === goalValues.weight && v.reps === goalValues.reps
+        : ex.metric === 'reps_only'
+          ? v.reps === goalValues.reps
+          : v.time === goalValues.time;
 
   const submit = (done: boolean) => {
     unlockAudio();
@@ -212,6 +241,7 @@ function ActiveSet({
           <SetTimer goal={goal.time} onStop={(time) => setV({ ...v, time })} />
         </>
       )}
+      {ex.metric === 'interval' && <IntervalSet ex={ex} v={v} setV={setV} />}
 
       {paused && <div className="text-center font-semibold text-miss">workout paused</div>}
       <Button variant="hit" size="lg" disabled={paused} onClick={() => submit(true)}>
@@ -247,7 +277,7 @@ const CHEERS = {
   above: ['beat the goal 🔥', 'above and beyond 🚀', 'more than planned 💥'],
 };
 
-const RECORD_LABELS: Record<NewRecord, string> = { heaviest: 'heaviest weight', best1rm: 'best estimated 1RM', mostReps: 'most reps', longest: 'longest time' };
+const RECORD_LABELS: Record<NewRecord, string> = { heaviest: 'heaviest weight', best1rm: 'best estimated 1RM', mostReps: 'most reps', longest: 'longest time', mostRounds: 'most rounds' };
 
 /** A personal record gets its own toast; otherwise a little cheer when a set meets or beats its goal. Misses go quietly into the report. */
 function celebrate(ex: Exercise, goal: GoalValues, actual: Actuals, records: NewRecord[]) {
@@ -261,36 +291,54 @@ function celebrate(ex: Exercise, goal: GoalValues, actual: Actuals, records: New
   showToast(options[Math.floor(Math.random() * options.length)] ?? options[0]!);
 }
 
-/** Optional count-up timer for timed sets. Beeps when the goal is reached. */
+/** Optional count-up timer for timed sets, after the get-ready countdown. Beeps when the goal is reached. */
 function SetTimer({ goal, onStop }: { goal?: number; onStop: (seconds: number) => void }) {
-  const [startedAt, setStartedAt] = useState<number | null>(null);
+  const countdown = useAccountSettings()?.countdown ?? 0;
+  // When the count starts: in the future while counting down.
+  const [startsAt, setStartsAt] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now());
   const beeped = useRef(false);
+  const ticked = useRef(-1);
   useEffect(() => {
-    if (startedAt === null) return;
-    const id = setInterval(() => setNow(Date.now()), 200);
+    if (startsAt === null) return;
+    const id = setInterval(() => setNow(Date.now()), 100);
     return () => clearInterval(id);
-  }, [startedAt]);
-  const elapsed = startedAt === null ? 0 : Math.floor((now - startedAt) / 1000);
+  }, [startsAt]);
+  const toGo = startsAt === null ? 0 : Math.ceil((startsAt - now) / 1000);
+  const elapsed = startsAt === null || toGo > 0 ? 0 : Math.floor((now - startsAt) / 1000);
   useEffect(() => {
-    if (startedAt !== null && goal !== undefined && elapsed >= goal && !beeped.current) {
+    if (startsAt === null || toGo === ticked.current) return;
+    ticked.current = toGo;
+    if (toGo > 0 && toGo <= 3) tone(660, 120);
+    else if (toGo === 0) tone(880, 450);
+  }, [toGo, startsAt]);
+  useEffect(() => {
+    if (startsAt !== null && toGo <= 0 && goal !== undefined && elapsed >= goal && !beeped.current) {
       beeped.current = true;
       beep(2);
     }
-  }, [elapsed, goal, startedAt]);
+  }, [elapsed, goal, startsAt, toGo]);
 
-  if (startedAt === null) {
+  if (startsAt === null) {
     return (
       <Button
         onClick={() => {
           unlockAudio();
           beeped.current = false;
+          ticked.current = countdown > 0 ? -1 : 0;
           setNow(Date.now());
-          setStartedAt(Date.now());
+          setStartsAt(Date.now() + countdown * 1000);
         }}
       >
         ▶ start timer
       </Button>
+    );
+  }
+  if (toGo > 0) {
+    return (
+      <button type="button" onClick={() => setStartsAt(null)} className="h-20 rounded-xl border-2 border-line bg-raised text-4xl font-bold tabular-nums" aria-label={`get ready, ${toGo}. tap to cancel`}>
+        {toGo} <span className="text-base font-semibold">get ready</span>
+      </button>
     );
   }
   return (
@@ -298,12 +346,60 @@ function SetTimer({ goal, onStop }: { goal?: number; onStop: (seconds: number) =
       type="button"
       onClick={() => {
         onStop(elapsed);
-        setStartedAt(null);
+        setStartsAt(null);
       }}
       className={cx('h-20 rounded-xl border-2 text-4xl font-bold tabular-nums', goal !== undefined && elapsed >= goal ? 'border-hit text-hit' : 'border-ink')}
     >
       {clock(elapsed)} <span className="text-base font-semibold">tap to stop</span>
     </button>
+  );
+}
+
+/** An interval set: run its timer, then log how it went (filled in from the run). */
+function IntervalSet({ ex, v, setV }: { ex: Exercise; v: Required<Actuals>; setV: (v: Required<Actuals>) => void }) {
+  const countdown = useAccountSettings()?.countdown ?? 0;
+  const [running, setRunning] = useState(false);
+  if (!ex.timer) return <Empty>this exercise has no timer set up. edit the exercise to add one.</Empty>;
+  const timer = ex.timer;
+  const kind = resultKind(timer);
+  return (
+    <>
+      <Button
+        variant="primary"
+        size="lg"
+        onClick={() => {
+          unlockAudio();
+          stopRest();
+          setRunning(true);
+        }}
+      >
+        ▶ start timer
+      </Button>
+      {running && (
+        <IntervalRunner
+          timer={timer}
+          title={ex.name}
+          countdown={countdown}
+          doneLabel="log it"
+          onClose={(r) => {
+            setRunning(false);
+            if (!r) return;
+            if (kind === 'amrap') setV({ ...v, rounds: r.rounds });
+            else if (kind === 'emom') setV({ ...v, rounds: r.emomRounds });
+            else if (kind === 'time') setV({ ...v, time: r.seconds });
+          }}
+        />
+      )}
+      {kind === 'amrap' && (
+        <>
+          <Stepper label="rounds" value={v.rounds} step={1} onChange={(rounds) => setV({ ...v, rounds })} />
+          <Stepper label="extra reps" value={v.reps} step={1} onChange={(reps) => setV({ ...v, reps })} />
+        </>
+      )}
+      {kind === 'emom' && <Stepper label={`rounds done (of ${emomRounds(timer)})`} value={v.rounds} step={1} onChange={(rounds) => setV({ ...v, rounds })} />}
+      {kind === 'tabata' && <Stepper label="reps, lowest round" value={v.reps} step={1} onChange={(reps) => setV({ ...v, reps })} />}
+      {kind === 'time' && <Stepper label="time" suffix="sec" value={v.time} step={5} onChange={(time) => setV({ ...v, time })} />}
+    </>
   );
 }
 

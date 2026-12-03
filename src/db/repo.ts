@@ -6,6 +6,7 @@ import { effectiveState, programType, type EffectiveState } from '../domain/prog
 import { normalizeName, recommendStartWeight, type LoggedSet, type Recommendation } from '../domain/recommend';
 import { parseRepRange } from '../domain/repRange';
 import { LIMITS } from '../domain/validate';
+import type { IntervalTimer } from '../domain/intervals';
 import type {
   Day,
   DayType,
@@ -21,7 +22,7 @@ import type {
   SetPlan,
 } from '../domain/types';
 
-const ALL = () => [db.programs, db.days, db.exercises, db.setPlans, db.setLogs, db.workouts, db.programStates, db.bodyEntries, db.accountSettings, db.settings];
+const ALL = () => [db.programs, db.days, db.exercises, db.setPlans, db.setLogs, db.workouts, db.programStates, db.bodyEntries, db.accountSettings, db.timers, db.settings];
 
 /** Runs `fn` in one read-write transaction over every table (nested calls join it). */
 export function tx<T>(fn: () => Promise<T>): Promise<T> {
@@ -469,6 +470,8 @@ export interface ExerciseInput {
   startWeight?: number;
   progression: Progression;
   restSeconds: number;
+  /** For the `interval` metric. */
+  timer?: IntervalTimer;
 }
 
 /**
@@ -623,6 +626,8 @@ export interface Actuals {
   weight?: number;
   reps?: number;
   time?: number;
+  /** Interval sets: AMRAP or EMOM rounds. */
+  rounds?: number;
 }
 
 export async function logSet(planId: ID, actual: Actuals, done = true): Promise<void> {
@@ -631,7 +636,7 @@ export async function logSet(planId: ID, actual: Actuals, done = true): Promise<
     if (!plan) return;
     const t = now();
     const existing = latestPerPlan(live(await db.setLogs.where('setPlanId').equals(planId).toArray()))[0];
-    const fields = { actualWeight: actual.weight, actualReps: actual.reps, actualTime: actual.time, done, updatedAt: t };
+    const fields = { actualWeight: actual.weight, actualReps: actual.reps, actualTime: actual.time, actualRounds: actual.rounds, done, updatedAt: t };
     if (existing) {
       await db.setLogs.update(existing.id, fields);
     } else {

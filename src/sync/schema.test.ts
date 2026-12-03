@@ -369,9 +369,10 @@ describe('personal records', () => {
   });
 
   it("keeps each account's body weight and settings to itself, last write wins", async () => {
-    expect(await pushMine(CLIENT, [rec('bodyEntries', 'w-2026-12-01', 1, 10, { weight: 150 }), rec('accountSettings', 'settings', 1, 10, { unit: 'kg' })])).toEqual({});
+    expect(await pushMine(CLIENT, [rec('bodyEntries', 'w-2026-12-01', 1, 10, { weight: 150 }), rec('accountSettings', 'settings', 1, 10, { unit: 'kg' }), rec('timers', 't1', 1, 10)])).toEqual({});
+    expect(await pushMine(CLIENT, [rec('timers', 't1', 2, 20)])).toEqual({});
     expect(await pushMine(CLIENT, [rec('bodyEntries', 'w-2026-12-01', 0, 5)])).toEqual({ 'w-2026-12-01': 1 });
-    expect((await mine(CLIENT)).map((r) => r.id)).toEqual(['settings', 'w-2026-12-01']);
+    expect((await mine(CLIENT)).map((r) => r.id)).toEqual(['settings', 't1', 'w-2026-12-01']);
     expect(await mine(TRAINER)).toEqual([]);
     expect(await mine(NOSY)).toEqual([]);
     // Nothing else gets in.

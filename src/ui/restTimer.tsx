@@ -46,6 +46,24 @@ export function beep(times = 3): void {
   }
 }
 
+/** Short beeps (no vibration): `freq` Hz, `ms` long, `times` in a row. For interval timers. */
+export function tone(freq: number, ms: number, times = 1): void {
+  const ctx = audio;
+  if (!ctx) return;
+  for (let i = 0; i < times; i++) {
+    const t = ctx.currentTime + i * (ms / 1000 + 0.08);
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.4, t + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + ms / 1000);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + ms / 1000 + 0.01);
+  }
+}
+
 export function startRest(seconds: number, label: string): void {
   if (seconds <= 0) return;
   state = { endAt: Date.now() + seconds * 1000, total: seconds, label, fired: false };

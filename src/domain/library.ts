@@ -1,5 +1,5 @@
 import { importedEntries } from './catalog';
-import type { Metric } from './types';
+import type { LibraryMetric, Metric } from './types';
 
 /*
  * The exercise library: a catalog of common exercises built into the app, plus the shared
@@ -42,7 +42,7 @@ export interface LibraryEntry {
   aliases?: string[];
   /** Search hints for variations that are logged apart ("seated calf raise" finds "calf raise"). */
   related?: string[];
-  metric: Metric;
+  metric: LibraryMetric;
   muscles: Muscle[];
   equipment: Equipment[];
 }
@@ -72,7 +72,7 @@ const W = 'weight_reps' as const;
 const R = 'reps_only' as const;
 const T = 'time' as const;
 
-const e = (name: string, metric: Metric, muscles: Muscle[], equipment: Equipment[], aliases?: string[], related?: string[]): LibraryEntry => ({
+const e = (name: string, metric: LibraryMetric, muscles: Muscle[], equipment: Equipment[], aliases?: string[], related?: string[]): LibraryEntry => ({
   name,
   metric,
   muscles,
@@ -162,7 +162,7 @@ const COMMON = new Set<LibraryEntry>(CURATED);
 const common = (x: LibraryEntry): number => (COMMON.has(x) ? 0 : 1);
 
 /** A sensible starting rep or time range for a metric. */
-export const defaultRange = (metric: Metric): string => (metric === 'time' ? '30s-45s' : metric === 'reps_only' ? '8-15' : '8-12');
+export const defaultRange = (metric: Metric): string => (metric === 'interval' ? '1' : metric === 'time' ? '30s-45s' : metric === 'reps_only' ? '8-15' : '8-12');
 
 /**
  * Built-ins and shared entries in one list, one per name. A built-in wins over a shared entry with

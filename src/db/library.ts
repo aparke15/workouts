@@ -1,5 +1,5 @@
 import { libraryKey, parseSharedEntry, tidyName, type Equipment, type Muscle, type SharedEntry } from '../domain/library';
-import type { Metric } from '../domain/types';
+import type { LibraryMetric } from '../domain/types';
 import { db, getSetting, setSetting } from './db';
 
 /*
@@ -15,7 +15,7 @@ const MAX_OUTBOX = 50;
 
 export interface Contribution {
   name: string;
-  metric: Metric;
+  metric: LibraryMetric;
   muscles: Muscle[];
   equipment: Equipment[];
 }

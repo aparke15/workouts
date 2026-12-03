@@ -99,6 +99,11 @@ more get added as program structures are collected.
     the last four weeks, current programs), read from every client space at once; the switch
     sheet groups spaces (yours, clients, trainers); the calendar also counts sets logged
     without starting a workout.
+13. timers: a get-ready countdown (account setting: off, 3, 5 or 10 s) before timed sets and
+    interval timers; tabata, EMOM, AMRAP, work and rest blocks combined into HIIT timers,
+    repeated with rest between; saved to the account; runs full screen with beeps and the
+    screen kept awake; a timer can be an exercise in a program, logging AMRAP rounds + reps,
+    EMOM rounds, tabata's lowest round, or time.
 
 ### next
 each phase ships with: schema changes that re-run cleanly, unit + e2e tests, a security

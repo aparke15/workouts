@@ -1,5 +1,6 @@
-import { db, now } from './db';
-import type { AccountSettings, BodyEntry, Unit } from '../domain/types';
+import { db, newId, now } from './db';
+import type { AccountSettings, BodyEntry, SavedTimer, Unit } from '../domain/types';
+import type { IntervalTimer } from '../domain/intervals';
 
 /*
  * The account's own records: settings and body weight. They sync with the account, not a space
@@ -8,9 +9,9 @@ import type { AccountSettings, BodyEntry, Unit } from '../domain/types';
 
 const SETTINGS_ID = 'settings';
 
-export type Settings = Required<Pick<AccountSettings, 'unit' | 'mark' | 'workoutView' | 'theme'>> & Pick<AccountSettings, 'customTheme'>;
+export type Settings = Required<Pick<AccountSettings, 'unit' | 'mark' | 'workoutView' | 'theme' | 'countdown'>> & Pick<AccountSettings, 'customTheme'>;
 
-export const DEFAULT_SETTINGS: Settings = { unit: 'lb', mark: { kind: 'color', color: 'green' }, workoutView: 'programs', theme: 'midnight' };
+export const DEFAULT_SETTINGS: Settings = { unit: 'lb', mark: { kind: 'color', color: 'green' }, workoutView: 'programs', theme: 'midnight', countdown: 5 };
 
 /** This account's settings, with defaults for anything never set. */
 export async function getAccountSettings(): Promise<Settings> {
@@ -23,6 +24,7 @@ export async function getAccountSettings(): Promise<Settings> {
     // A custom theme with no colors (never set up) falls back to the default.
     theme: live?.theme === 'custom' && !live.customTheme ? DEFAULT_SETTINGS.theme : (live?.theme ?? DEFAULT_SETTINGS.theme),
     customTheme: live?.customTheme,
+    countdown: live?.countdown ?? DEFAULT_SETTINGS.countdown,
   };
 }
 
@@ -69,4 +71,27 @@ export async function deleteBodyEntry(id: string): Promise<void> {
 /** Weigh-ins, oldest first. */
 export async function listBodyEntries(): Promise<BodyEntry[]> {
   return (await db.bodyEntries.orderBy('date').toArray()).filter((e) => e.deletedAt === undefined);
+}
+
+// ---------- saved timers ----------
+
+/** Saved timers, newest change first. */
+export async function listTimers(): Promise<SavedTimer[]> {
+  return (await db.timers.orderBy('updatedAt').reverse().toArray()).filter((t) => t.deletedAt === undefined);
+}
+
+/** Saves a timer: a new one, or changes to `id`. Returns its id. */
+export async function saveTimer(name: string, timer: IntervalTimer, id?: string): Promise<string> {
+  const t = now();
+  const key = id ?? newId();
+  await db.transaction('rw', db.timers, async () => {
+    const cur = await db.timers.get(key);
+    await db.timers.put({ id: key, name: name.trim(), timer, createdAt: cur?.createdAt ?? t, updatedAt: t });
+  });
+  return key;
+}
+
+export async function deleteTimer(id: string): Promise<void> {
+  const t = now();
+  await db.timers.update(id, { deletedAt: t, updatedAt: t });
 }
