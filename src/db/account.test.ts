@@ -13,7 +13,7 @@ beforeEach(async () => {
 
 describe('account settings', () => {
   it('fills in defaults and keeps what was changed', async () => {
-    expect(await getAccountSettings()).toEqual({ unit: 'lb', mark: { kind: 'color', color: 'green' }, workoutView: 'programs', theme: 'midnight', countdown: 5, customTheme: undefined });
+    expect(await getAccountSettings()).toEqual({ unit: 'lb', mark: { kind: 'color', color: 'accent' }, workoutView: 'programs', theme: 'midnight', countdown: 5, customTheme: undefined });
     // "custom" with no colors set up falls back to the default.
     await updateAccountSettings({ theme: 'custom' });
     expect((await getAccountSettings()).theme).toBe('midnight');

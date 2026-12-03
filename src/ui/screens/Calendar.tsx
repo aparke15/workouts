@@ -28,14 +28,8 @@ function useWorkoutsByDay(): Map<string, Done[]> | undefined {
   }, []);
 }
 
-const MARK_BG: Record<MarkColor, string> = {
-  green: 'bg-hit',
-  blue: 'bg-sky-400',
-  orange: 'bg-orange-400',
-  pink: 'bg-pink-400',
-  purple: 'bg-violet-400',
-  white: 'bg-ink',
-};
+/** Each dot color as a style: the theme's accent or text, or a --dot-* token (index.css), which light themes deepen. */
+const markStyle = (c: MarkColor): React.CSSProperties => ({ background: c === 'accent' ? 'var(--color-hit)' : c === 'white' ? 'var(--color-ink)' : `var(--dot-${c})` });
 
 /** How a day with a workout looks: a colored dot or an emoji, as the account chose. */
 export function Mark({ count, mark }: { count: number; mark?: CalendarMark }) {
@@ -49,7 +43,7 @@ export function Mark({ count, mark }: { count: number; mark?: CalendarMark }) {
       </span>
     );
   }
-  return <span className={cx('h-2 w-2 rounded-full', MARK_BG[mark?.kind === 'color' ? mark.color : 'green'])} role="img" aria-label={label} />;
+  return <span className="h-2 w-2 rounded-full" style={markStyle(mark?.kind === 'color' ? mark.color : 'accent')} role="img" aria-label={label} />;
 }
 
 const LETTERS = ['s', 'm', 't', 'w', 't', 'f', 's'];

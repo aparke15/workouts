@@ -170,7 +170,8 @@ export interface BodyEntry extends BaseRecord {
   bodyFat?: number;
 }
 
-export const MARK_COLORS = ['green', 'blue', 'orange', 'pink', 'purple', 'white'] as const;
+/** Dot colors. `accent` is the theme's own; `white` is the text color (white on dark themes, near black on light). */
+export const MARK_COLORS = ['accent', 'red', 'orange', 'yellow', 'lime', 'green', 'teal', 'blue', 'indigo', 'purple', 'pink', 'brown', 'gray', 'white'] as const;
 export type MarkColor = (typeof MARK_COLORS)[number];
 
 /** How a day with a finished workout looks on the calendar. */

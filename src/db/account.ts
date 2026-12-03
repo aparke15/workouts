@@ -11,7 +11,7 @@ const SETTINGS_ID = 'settings';
 
 export type Settings = Required<Pick<AccountSettings, 'unit' | 'mark' | 'workoutView' | 'theme' | 'countdown'>> & Pick<AccountSettings, 'customTheme'>;
 
-export const DEFAULT_SETTINGS: Settings = { unit: 'lb', mark: { kind: 'color', color: 'green' }, workoutView: 'programs', theme: 'midnight', countdown: 5 };
+export const DEFAULT_SETTINGS: Settings = { unit: 'lb', mark: { kind: 'color', color: 'accent' }, workoutView: 'programs', theme: 'midnight', countdown: 5 };
 
 /** This account's settings, with defaults for anything never set. */
 export async function getAccountSettings(): Promise<Settings> {

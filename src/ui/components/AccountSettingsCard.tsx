@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { updateAccountSettings } from '../../db/account';
 import { isMarkEmoji } from '../../domain/validate';
-import { MARK_COLORS, type CalendarMark, type Unit } from '../../domain/types';
+import { MARK_COLORS, type CalendarMark, type MarkColor, type Unit } from '../../domain/types';
 import { useSyncStatus } from '../../sync/status';
 import { cx } from '../format';
 import { run, useAccountSettings } from '../hooks';
@@ -11,6 +11,9 @@ import { CountdownSetting } from '../screens/Timers';
 import { BUILT_IN_THEMES, checkCustomTheme, customFrom, customTokens, schemeOf, type BuiltInTheme, type CustomTheme, type ThemeName } from '../../domain/theme';
 
 const EMOJI = ['💪', '🔥', '✅', '⭐', '🏋️', '🏃'];
+
+/** Dots named for what they show; the rest by their color. */
+const DOT_NAME: Partial<Record<MarkColor, string>> = { accent: 'theme accent', white: 'text color' };
 
 const sameMark = (a: CalendarMark, b: CalendarMark) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -28,7 +31,7 @@ export function AccountSettingsCard() {
       aria-label={label}
       aria-pressed={sameMark(mark, s.mark)}
       onClick={() => save({ mark })}
-      className={cx('flex h-11 w-11 items-center justify-center rounded-xl border', sameMark(mark, s.mark) ? 'border-ink bg-raised' : 'border-line')}
+      className={cx('flex h-10 w-10 items-center justify-center rounded-xl border', sameMark(mark, s.mark) ? 'border-ink bg-raised' : 'border-line')}
     >
       {body}
     </button>
@@ -59,7 +62,7 @@ export function AccountSettingsCard() {
       <div className="flex flex-col gap-1.5">
         <span className="text-sm font-semibold">workout days on the calendar</span>
         <div role="group" aria-label="calendar mark" className="flex flex-wrap gap-2">
-          {MARK_COLORS.map((color) => swatch({ kind: 'color', color }, `${color} dot`, <Mark count={1} mark={{ kind: 'color', color }} />))}
+          {MARK_COLORS.map((color) => swatch({ kind: 'color', color }, `${DOT_NAME[color] ?? color} dot`, <Mark count={1} mark={{ kind: 'color', color }} />))}
           {EMOJI.map((emoji) => swatch({ kind: 'emoji', emoji }, emoji, <span className="text-xl">{emoji}</span>))}
         </div>
         <div className="flex gap-2">

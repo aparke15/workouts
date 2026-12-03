@@ -1,6 +1,7 @@
 import type { AccountKind, RecordKind } from '../db/db';
 import { THEME_NAMES, isHex } from './theme';
 import { isValidTimer } from './intervals';
+import { MARK_COLORS } from './types';
 
 /*
  * Checks a record that came from somewhere else (another device in the space, or an imported
@@ -101,7 +102,7 @@ export const isMarkEmoji = (v: unknown): boolean => typeof v === 'string' && v.l
 
 function calendarMark(v: unknown): boolean {
   if (!isObj(v)) return false;
-  if (v['kind'] === 'color') return oneOf(v['color'], ['green', 'blue', 'orange', 'pink', 'purple', 'white']);
+  if (v['kind'] === 'color') return oneOf(v['color'], MARK_COLORS);
   return v['kind'] === 'emoji' && isMarkEmoji(v['emoji']);
 }
 

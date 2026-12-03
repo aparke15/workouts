@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { MARK_COLORS } from './types';
 import { describe, expect, it } from 'vitest';
 import { BUILT_IN_THEMES, checkCustomTheme, contrast, customFrom, customTokens, mix, schemeOf, textOn } from './theme';
 
@@ -47,6 +48,27 @@ describe('built-in themes', () => {
     expect(contrast(v['on-ink']!, v['ink']!), 'text on ink').toBeGreaterThanOrEqual(4.5);
     expect(contrast(v['on-hit']!, v['hit']!), 'text on the accent').toBeGreaterThanOrEqual(4.5);
     expect(contrast(v['faint']!, v['base']!), 'inactive tabs').toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe('calendar dots', () => {
+  const css = readFileSync(new URL('../index.css', import.meta.url), 'utf8');
+  const dots = (block: string) => Object.fromEntries([...block.matchAll(/--dot-([\w-]+):\s*([^;]+);/g)].map((m) => [m[1]!, m[2]!.trim()]));
+  const dark = dots(/^:root \{([^}]*)\}/m.exec(css)![1]!);
+  const light = dots(/:root\[data-scheme='light'\] \{([^}]*)\}/.exec(css)![1]!);
+  const themes = cssThemes();
+
+  it('has every color for dark and light themes', () => {
+    const named = MARK_COLORS.filter((c) => c !== 'accent' && c !== 'white');
+    expect(Object.keys(dark).sort()).toEqual([...named].sort());
+    expect(Object.keys(light).sort()).toEqual([...named].sort());
+  });
+
+  it.each(BUILT_IN_THEMES.map((t) => [t.id, t.scheme] as const))('every dot shows up in %s', (id, scheme) => {
+    const v = themes[id]!;
+    for (const [color, value] of Object.entries(scheme === 'dark' ? dark : light)) {
+      for (const bg of ['base', 'panel', 'raised']) expect(contrast(value, v[bg]!), `${color} on ${bg}`).toBeGreaterThanOrEqual(3);
+    }
   });
 });
 

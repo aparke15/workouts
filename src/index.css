@@ -35,6 +35,19 @@
 
 :root {
   color-scheme: dark;
+  /* Calendar dots for workout days (the account's pick): bright on dark themes, deep on light ones. */
+  --dot-red: #f87171;
+  --dot-orange: #fb923c;
+  --dot-yellow: #facc15;
+  --dot-lime: #a3e635;
+  --dot-green: #4ade80;
+  --dot-teal: #2dd4bf;
+  --dot-blue: #60a5fa;
+  --dot-indigo: #818cf8;
+  --dot-purple: #a78bfa;
+  --dot-pink: #f472b6;
+  --dot-brown: #c8956a;
+  --dot-gray: #a3a3a3;
   background: var(--color-base);
   color: var(--color-ink);
   font-family: ui-sans-serif, -apple-system, system-ui, sans-serif;
@@ -45,6 +58,18 @@
 /* Light themes. */
 :root[data-scheme='light'] {
   color-scheme: light;
+  --dot-red: #b91c1c;
+  --dot-orange: #c2410c;
+  --dot-yellow: #a16207;
+  --dot-lime: #4d7c0f;
+  --dot-green: #15803d;
+  --dot-teal: #0f766e;
+  --dot-blue: #1d4ed8;
+  --dot-indigo: #4338ca;
+  --dot-purple: #7e22ce;
+  --dot-pink: #be185d;
+  --dot-brown: #8a5a2b;
+  --dot-gray: #57534e;
 }
 
 :root[data-theme='graphite'] {
