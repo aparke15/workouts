@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { DayType } from '../../domain/types';
 import { addExercise, deleteDay, reorder, restoreExercise, updateDay } from '../../db/repo';
-import { undoable } from '../../db/undo';
+import { withUndo } from '../toast';
 import { useCanEdit } from '../../sync/status';
 import { BottomSheet, Button, Empty, Field, Header, ReorderList, Segmented, inputCls } from '../components/ui';
 import { cx, fmtProgression } from '../format';
@@ -118,7 +118,7 @@ export function DayEditor({ programId, dayId }: { programId: string; dayId: stri
           variant="danger"
           onClick={() =>
             run(
-              undoable(`${day.name} removed`, () => deleteDay(day.id)).then(() => go({ name: 'edit', programId }, true)),
+              withUndo(`${day.name} removed`, () => deleteDay(day.id)).then(() => go({ name: 'edit', programId }, true)),
             )
           }
         >

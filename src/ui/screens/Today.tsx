@@ -5,7 +5,6 @@ import type { Exercise, SetLog, SetPlan } from '../../domain/types';
 import { addCycles, addExercise, endProgram, type FullProgram, type ProgramEntry } from '../../db/repo';
 import { isProgramComplete, lineup, programType } from '../../domain/programState';
 import { updateAccountSettings } from '../../db/account';
-import { undoable } from '../../db/undo';
 import { activeMs, discardWorkout, finishWorkout, startWorkout, type WorkoutSession } from '../../db/workout';
 import { spaceLabel, useCanEdit, useSyncStatus } from '../../sync/status';
 import { SpacesSheet } from '../components/Spaces';
@@ -20,7 +19,7 @@ import { WeekStrip } from './Calendar';
 import { QuickLogWeight } from '../components/Body';
 import { ExerciseForm, blankExercise } from './ExerciseForm';
 import { AddProgram, ProgramGroup, ProgramSheet, groupPrograms } from './Programs';
-import { showToast } from '../toast';
+import { showToast, withUndo } from '../toast';
 
 export function SetDots({ ex, plans, logs }: { ex: Exercise; plans: SetPlan[]; logs: Map<string, SetLog> }) {
   return (
@@ -411,10 +410,7 @@ function WorkoutView({ full, session }: { full: FullProgram; session: WorkoutSes
   const complete = isDayComplete(full, session.dayId, session.week);
   const end = () =>
     run(
-      undoable(`workout done · ${fmtDuration(activeMs(session))}`, async () => {
-        await finishWorkout();
-        stopRest();
-      }),
+      withUndo(`workout done · ${fmtDuration(activeMs(session))}`, () => finishWorkout()).then(stopRest),
     );
   return (
     <>
@@ -441,10 +437,7 @@ function WorkoutView({ full, session }: { full: FullProgram; session: WorkoutSes
           variant="ghost"
           onClick={() =>
             run(
-              undoable('workout discarded', async () => {
-                await discardWorkout();
-                stopRest();
-              }),
+              withUndo('workout discarded', () => discardWorkout()).then(stopRest),
             )
           }
         >

@@ -1,66 +1,126 @@
-import { TABLES, db, now, type TableName } from './db';
+import Dexie, { type Table, type Transaction } from 'dexie';
+import { ACCOUNT_KINDS, RECORD_KINDS, db, now, type LiftDB } from './db';
 import { tx } from './repo';
-import { showToast } from '../ui/toast';
 
 type Row = { [k: string]: unknown };
-type Dump = Record<TableName, Map<string, Row>>;
 
-const keyOf = (t: TableName, r: Row): string => String(t === 'settings' ? r['key'] : r['id']);
+/** Undoes an action. Safe to call more than once: only the first call does anything. */
+export type Undo = () => Promise<void>;
 
-/** Sync bookkeeping that is not part of what the action changed. */
-const content = (r: Row): string => {
-  const { dirty: _dirty, ...rest } = r;
-  return JSON.stringify(rest);
-};
+export interface Undoable<T> {
+  /** What the action returned. */
+  value: T;
+  undo: Undo;
+}
 
-async function dump(): Promise<Dump> {
-  const out = {} as Dump;
-  for (const t of TABLES) {
-    const rows = (await db.table(t).toArray()) as Row[];
-    out[t] = new Map(rows.map((r) => [keyOf(t, r), r]));
-  }
-  return out;
+/** Synced tables get soft deletes and a fresh `updatedAt` on undo; the rest (`settings`) are local. */
+const SYNCED = new Set<string>([...RECORD_KINDS, ...ACCOUNT_KINDS]);
+
+/** One table's rows touched by an action, keyed by primary key, with each row as it was before. */
+type Touched = Map<string, Row | undefined>;
+/** Every table touched by an action. */
+type Recording = Map<string, Touched>;
+
+// Recordings in progress, by the IndexedDB transaction the action runs in.
+// Nested `tx()` calls share their parent's IDBTransaction, so the action's writes all land in one.
+const recordings = new WeakMap<IDBTransaction, Recording>();
+const hooked = new WeakSet<LiftDB>();
+
+/** Notes a row's state before its first write in a recorded transaction; later writes keep the first. */
+function note(table: string, key: unknown, before: Row | undefined, trans: Transaction): void {
+  const rec = recordings.get(trans.idbtrans);
+  if (!rec) return;
+  let touched = rec.get(table);
+  if (!touched) rec.set(table, (touched = new Map()));
+  const k = String(key);
+  if (!touched.has(k)) touched.set(k, before === undefined ? undefined : structuredClone(before));
 }
 
 /**
- * Runs a destructive action and shows a 5s toast that can undo it.
- * Undo only reverts the rows the action changed, so anything logged in the meantime survives.
- * Synced records are reverted as new edits (fresh `updatedAt`, soft deletes) so the undo
- * reaches other devices instead of losing to the action under last-write-wins.
+ * Hooks every table's writes, the same way `db.ts` marks writes dirty. Tables come from the
+ * schema, so a new table is covered without being listed here. Outside a recording a hook costs
+ * one WeakMap lookup.
  */
-export async function undoable(label: string, action: () => Promise<void>): Promise<void> {
-  let before: Dump | undefined;
-  let after: Dump | undefined;
-  await tx(async () => {
-    before = await dump();
-    await action();
-    after = await dump();
+function hookWrites(d: LiftDB): void {
+  if (hooked.has(d)) return;
+  hooked.add(d);
+  for (const table of d.tables as Table<Row, unknown>[]) {
+    const name = table.name;
+    const pk = table.schema.primKey.keyPath as string;
+    table.hook('creating', (key, obj, trans) => note(name, key ?? obj[pk], undefined, trans));
+    table.hook('updating', (_mods, key, obj, trans) => note(name, key, obj, trans));
+    table.hook('deleting', (key, obj, trans) => note(name, key, obj, trans));
+  }
+}
+
+/** Sync bookkeeping that is not part of what the action changed. */
+const withoutDirty = (r: Row): Row => {
+  const { dirty: _dirty, ...rest } = r;
+  return rest;
+};
+const same = (a: Row | undefined, b: Row | undefined): boolean =>
+  a === undefined || b === undefined ? a === b : JSON.stringify(withoutDirty(a)) === JSON.stringify(withoutDirty(b));
+
+/**
+ * Runs `action` in one transaction and records the rows it writes, so they can be put back.
+ * Covers database changes only: run side effects (timers, navigation, toasts) outside `action`.
+ *
+ * Undo reverts only the rows the action changed, so anything logged in the meantime survives.
+ * Synced records are reverted as new edits (fresh `updatedAt`, soft deletes) so the undo reaches
+ * other devices instead of losing to the action under last-write-wins.
+ * Cost is in the rows the action wrote, not in the size of the database.
+ */
+export async function undoable<T>(action: () => Promise<T>): Promise<Undoable<T>> {
+  hookWrites(db);
+  // Per table: each changed row's key and its state before the action (undefined: it was created).
+  const changes = new Map<string, Map<string, Row | undefined>>();
+  const value = await tx(async () => {
+    const trans = Dexie.currentTransaction;
+    if (!trans) throw new Error('undoable: no transaction');
+    const rec: Recording = new Map();
+    // An undoable nested in another one records into the outer one, which undoes it all.
+    const outer = recordings.get(trans.idbtrans);
+    if (!outer) recordings.set(trans.idbtrans, rec);
+    try {
+      const v = await action();
+      if (outer) return v;
+      // Keep only rows whose content changed (written back unchanged, or created then deleted).
+      for (const [name, touched] of rec) {
+        const keys = [...touched.keys()];
+        const after = (await db.table(name).bulkGet(keys)) as (Row | undefined)[];
+        const before = new Map<string, Row | undefined>();
+        keys.forEach((k, i) => {
+          const b = touched.get(k);
+          if (!same(b, after[i])) before.set(k, b);
+        });
+        if (before.size) changes.set(name, before);
+      }
+      return v;
+    } finally {
+      if (!outer) recordings.delete(trans.idbtrans);
+    }
   });
-  if (!before || !after) return;
-  const b = before;
-  const a = after;
-  showToast(label, async () => {
+
+  let done = false;
+  const undo: Undo = async () => {
+    if (done) return;
+    done = true;
     await tx(async () => {
       const t = now();
-      for (const name of TABLES) {
+      for (const [name, before] of changes) {
         const table = db.table(name);
-        const synced = name !== 'settings';
-        for (const [k, row] of a[name]) {
-          const prev = b[name].get(k);
-          if (!prev) {
+        const synced = SYNCED.has(name);
+        for (const [k, prev] of before) {
+          if (prev === undefined) {
             if (synced) await table.update(k, { deletedAt: t, updatedAt: t });
             else await table.delete(k);
-          } else if (content(prev) !== content(row)) {
-            const { dirty: _dirty, ...restored } = prev;
+          } else {
+            const restored = withoutDirty(prev);
             await table.put(synced ? { ...restored, updatedAt: t } : restored);
           }
         }
-        for (const [k, prev] of b[name]) {
-          if (a[name].has(k)) continue;
-          const { dirty: _dirty, ...restored } = prev;
-          await table.put(synced ? { ...restored, updatedAt: t } : restored);
-        }
       }
     });
-  });
+  };
+  return { value, undo };
 }

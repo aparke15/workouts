@@ -2,12 +2,11 @@ import { useState } from 'react';
 import { PROGRAM_TYPES, displacedText, entriesOf, programType, transition } from '../../domain/programState';
 import type { DayType, Program, ProgramType } from '../../domain/types';
 import { activeOf, addDay, addWeek, deleteProgram, endProgram, finishDraft, removeLastWeek, reopenProgram, reorder, setProgramType, updateProgram, type ProgramEntry } from '../../db/repo';
-import { undoable } from '../../db/undo';
 import { useCanEdit } from '../../sync/status';
 import { BottomSheet, Button, Empty, Field, Header, ReorderList, Segmented, inputCls } from '../components/ui';
 import { run, useActiveProgramId, usePrograms, useProgram } from '../hooks';
 import { go } from '../router';
-import { showToast } from '../toast';
+import { showToast, withUndo } from '../toast';
 import { ProgramResults } from './ProgramResults';
 import { HistoryButton, HistorySheet } from '../history';
 
@@ -87,7 +86,7 @@ export function ProgramEditor({ programId }: { programId?: string }) {
         <section>
           <div className="mb-2 text-sm font-semibold uppercase tracking-wide text-dim">weeks</div>
           <div className="flex items-center gap-3">
-            {canEdit && <Button label="remove last week" disabled={p.weeks <= 1} onClick={() => run(undoable(`week ${p.weeks} removed`, () => removeLastWeek(p.id)))}>
+            {canEdit && <Button label="remove last week" disabled={p.weeks <= 1} onClick={() => run(withUndo(`week ${p.weeks} removed`, () => removeLastWeek(p.id)))}>
               − week
             </Button>}
             <div className="flex-1 text-center text-2xl font-bold">
@@ -141,7 +140,7 @@ export function ProgramEditor({ programId }: { programId?: string }) {
           !p.isTemplate && <Button onClick={() => go({ name: 'report', programId: p.id })}>report</Button>
         )}
         {canEdit && !p.isTemplate && !p.draft && (
-          <Button variant="danger" onClick={() => run(undoable(`${p.name} ended`, async () => void (await endProgram(p.id))))}>
+          <Button variant="danger" onClick={() => run(withUndo(`${p.name} ended`, async () => void (await endProgram(p.id))))}>
             end program
           </Button>
         )}
@@ -197,7 +196,7 @@ function CreateDraft({ program, entries }: { program: Program; entries: ProgramE
         variant="ghost"
         onClick={() =>
           run(
-            undoable(`“${name}” discarded`, () => deleteProgram(programId)).then(() => go({ name: 'new' }, true)),
+            withUndo(`“${name}” discarded`, () => deleteProgram(programId)).then(() => go({ name: 'new' }, true)),
           )
         }
       >

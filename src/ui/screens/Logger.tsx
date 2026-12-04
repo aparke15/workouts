@@ -3,7 +3,6 @@ import { effectiveGoal, goalResult, hitGoal } from '../../domain/goals';
 import { formatSeconds } from '../../domain/repRange';
 import type { Exercise, GoalValues, SetLog, SetPlan } from '../../domain/types';
 import { changeSetCount, clearLog, lastWeightFor, logSet, type Actuals, type FullProgram } from '../../db/repo';
-import { undoable } from '../../db/undo';
 import { recordChecker } from '../../db/stats';
 import type { NewRecord } from '../../domain/stats';
 import { WorkoutBar, useWorkoutSession } from '../components/WorkoutBar';
@@ -15,7 +14,7 @@ import { IntervalRunner } from '../components/IntervalRunner';
 import { run, useAccountSettings, useProgramOfExercise } from '../hooks';
 import { beep, clock, startRest, stopRest, tone, unlockAudio } from '../restTimer';
 import { go } from '../router';
-import { showToast } from '../toast';
+import { showToast, withUndo } from '../toast';
 import { SIDE, perSideOf } from '../../domain/perSide';
 import { sortedExercisesFor } from './Today';
 
@@ -260,7 +259,7 @@ function ActiveSet({
             <Button className="flex-1" onClick={onDone}>
               cancel
             </Button>
-            <Button variant="danger" className="flex-1" onClick={() => run(undoable(`set ${plan.setNumber} cleared`, () => clearLog(plan.id)).then(onDone))}>
+            <Button variant="danger" className="flex-1" onClick={() => run(withUndo(`set ${plan.setNumber} cleared`, () => clearLog(plan.id)).then(onDone))}>
               clear
             </Button>
           </>

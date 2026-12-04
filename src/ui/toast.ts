@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { undoable } from '../db/undo';
 
 export interface Toast {
   id: number;
@@ -50,4 +51,14 @@ export function useToast(): Toast | null {
     },
     () => current ?? pinned,
   );
+}
+
+/**
+ * Runs a destructive database action and shows a toast that can undo it (see `undoable`).
+ * Side effects that aren't database writes (timers, navigation) belong after it, not in `action`.
+ */
+export async function withUndo<T>(message: string, action: () => Promise<T>): Promise<T> {
+  const { value, undo } = await undoable(action);
+  showToast(message, undo);
+  return value;
 }
