@@ -10,6 +10,7 @@ import { pendingCount, syncOnce } from './engine';
 import { settingScope, spaceLifecycle, type SpaceLifecycle } from './spaceLifecycle';
 import type { SpaceInfo } from './status';
 import { TestServer } from './testRemote';
+import { START_TIMEOUT_MS } from './testServer';
 
 /*
  * The space lifecycle on one phone (the app's own database, on fake-indexeddb) against the real
@@ -19,7 +20,7 @@ import { TestServer } from './testRemote';
 let server: TestServer;
 beforeAll(async () => {
   server = await TestServer.start();
-});
+}, START_TIMEOUT_MS);
 beforeEach(async () => {
   await db.delete();
   await db.open();
