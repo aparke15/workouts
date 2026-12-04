@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { PROGRAM_TYPES, programType } from '../../domain/programState';
+import { PROGRAM_TYPES, displacedText, entriesOf, programType, transition } from '../../domain/programState';
 import type { DayType, Program, ProgramType } from '../../domain/types';
-import { activeOf, addDay, addWeek, deleteProgram, endProgram, finishDraft, removeLastWeek, reopenProgram, reorder, setProgramType, updateProgram } from '../../db/repo';
+import { activeOf, addDay, addWeek, deleteProgram, endProgram, finishDraft, removeLastWeek, reopenProgram, reorder, setProgramType, updateProgram, type ProgramEntry } from '../../db/repo';
 import { undoable } from '../../db/undo';
 import { useCanEdit } from '../../sync/status';
 import { BottomSheet, Button, Empty, Field, Header, ReorderList, Segmented, inputCls } from '../components/ui';
@@ -82,7 +82,7 @@ export function ProgramEditor({ programId }: { programId?: string }) {
         {canEdit && <Field label="name">
           <input key={p.id} className={inputCls} defaultValue={p.name} onBlur={(e) => e.target.value.trim() && e.target.value !== p.name && run(updateProgram(p.id, { name: e.target.value.trim() }))} />
         </Field>}
-        {canEdit && <TypePicker program={p} active={activeOf(entries).map((e) => e.program)} />}
+        {canEdit && <TypePicker program={p} entries={entries} />}
 
         <section>
           <div className="mb-2 text-sm font-semibold uppercase tracking-wide text-dim">weeks</div>
@@ -136,7 +136,7 @@ export function ProgramEditor({ programId }: { programId?: string }) {
         </Field>}
 
         {p.draft ? (
-          canEdit && <CreateDraft program={p} current={activeOf(entries).find((e) => programType(e.program) === programType(p))?.program} />
+          canEdit && <CreateDraft program={p} entries={entries} />
         ) : (
           !p.isTemplate && <Button onClick={() => go({ name: 'report', programId: p.id })}>report</Button>
         )}
@@ -155,11 +155,10 @@ export function ProgramEditor({ programId }: { programId?: string }) {
  * What a program trains. One program of each type is active at a time, so changing an active
  * program's type replaces the active one of the new type (after asking).
  */
-function TypePicker({ program, active }: { program: Program; active: Program[] }) {
+function TypePicker({ program, entries }: { program: Program; entries: ProgramEntry[] }) {
   const change = async (type: ProgramType) => {
-    const isActive = active.some((a) => a.id === program.id);
-    const other = active.find((a) => a.id !== program.id && programType(a) === type);
-    if (isActive && other && !confirm(`${other.name} is the current ${type} program. this one replaces it, and ${other.name} moves to inactive.`)) return;
+    const moves = displacedText(transition(entries, { kind: 'changeType', id: program.id, type }).displaced);
+    if (moves.length > 0 && !confirm([`${program.name} stays current as a ${type} program.`, ...moves].join(' '))) return;
     await setProgramType(program.id, type);
   };
   return (
@@ -168,11 +167,13 @@ function TypePicker({ program, active }: { program: Program; active: Program[] }
 }
 
 /** The end of setting up a new program: create it, and choose whether the workout tab follows it. */
-function CreateDraft({ program, current }: { program: Program; current?: Program }) {
+function CreateDraft({ program, entries }: { program: Program; entries: ProgramEntry[] }) {
   const programId = program.id;
   const name = program.name;
   const type = programType(program);
   const [makeActive, setMakeActive] = useState(true);
+  // A draft isn't among the space's programs yet: work it out as one that's about to be.
+  const moves = displacedText(transition([...entries, ...entriesOf([{ ...program, draft: undefined }], [])], { kind: 'makeCurrent', id: programId }).displaced);
   const create = async () => {
     await finishDraft(programId, makeActive);
     showToast(makeActive ? `“${name}” created` : `“${name}” created. it's under inactive until you make it current.`);
@@ -185,7 +186,7 @@ function CreateDraft({ program, current }: { program: Program; current?: Program
         <span>
           <span className="block font-semibold">make it my active {type} program</span>
           <span className="text-sm text-dim">
-            {current ? `it replaces ${current.name}, which moves to inactive with its logs.` : 'the workout tab follows it, alongside any other types.'}
+            {moves.length > 0 ? moves.join(' ') : 'the workout tab follows it, alongside any other types.'}
           </span>
         </span>
       </label>
