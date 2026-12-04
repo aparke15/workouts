@@ -176,12 +176,14 @@ interface RecordRow {
   id: string;
   data: BaseRecord;
   updated_at: number | string;
-  rev: number | string;
+  rev: number | string | null;
+  /** Only from a push: why the server refused this row. */
+  refused?: string | null;
 }
 
 function toRemote(r: RecordRow): RemoteRow<RecordKind> | null {
   if (!(RECORD_KINDS as readonly string[]).includes(r.kind)) return null;
-  return { kind: r.kind as RecordKind, id: r.id, data: r.data, updated_at: Number(r.updated_at), rev: Number(r.rev) };
+  return { kind: r.kind as RecordKind, id: r.id, data: r.data, updated_at: Number(r.updated_at), rev: Number(r.rev), ...(r.refused ? { refused: r.refused } : {}) };
 }
 
 /** One space's records. */
@@ -207,17 +209,11 @@ export const supabaseRemote = (space: ID): Remote<RecordKind> => ({
 
 // ---------- the account's own records ----------
 
-interface AccountRecordRow {
-  kind: string;
-  id: string;
-  data: BaseRecord;
-  updated_at: number | string;
-  rev: number | string;
-}
+type AccountRecordRow = RecordRow;
 
 function toAccountRow(r: AccountRecordRow): RemoteRow<AccountKind> | null {
   if (!(ACCOUNT_KINDS as readonly string[]).includes(r.kind)) return null;
-  return { kind: r.kind as AccountKind, id: r.id, data: r.data, updated_at: Number(r.updated_at), rev: Number(r.rev) };
+  return { kind: r.kind as AccountKind, id: r.id, data: r.data, updated_at: Number(r.updated_at), rev: Number(r.rev), ...(r.refused ? { refused: r.refused } : {}) };
 }
 
 /** The signed-in account's own records. */

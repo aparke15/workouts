@@ -433,16 +433,20 @@ drop policy if exists "owners read their records" on public.account_records;
 create policy "owners read their records" on public.account_records
   for select to authenticated using (user_id = auth.uid());
 
--- Same rules as push_records: 500 rows a push, 10 KB a record, 20,000 records an account, nothing
--- dated more than an hour ahead. Returns the stored version of every pushed record that lost.
+-- Same rules as push_records: 500 rows a push, 10 KB a record, 20,000 records an account, and a
+-- change dated more than an hour ahead takes the server's time. Returns the stored version of
+-- every pushed record that lost, and every record it refused (with `refused` saying why).
 drop function if exists public.push_account_records(jsonb);
 create function public.push_account_records(p_rows jsonb)
-returns table (kind text, id text, data jsonb, updated_at bigint, rev bigint)
+returns table (kind text, id text, data jsonb, updated_at bigint, rev bigint, refused text)
 language plpgsql
 security definer
 set search_path = ''
 as $$
 #variable_conflict use_column
+declare
+  -- Read once: every clamped row gets the same time in updated_at and in its data.
+  v_now bigint := public.now_ms();
 begin
   if auth.uid() is null then
     raise exception 'sign in first' using errcode = '28000';
@@ -455,44 +459,56 @@ begin
   end if;
   perform pg_advisory_xact_lock(hashtextextended(auth.uid()::text, 1));
 
-  create temp table if not exists pg_temp.incoming_account (kind text, id text, data jsonb, updated_at bigint) on commit drop;
+  create temp table if not exists pg_temp.incoming_account (kind text, id text, data jsonb, sent jsonb, updated_at bigint, refused text) on commit drop;
   truncate pg_temp.incoming_account;
   insert into pg_temp.incoming_account
-    select distinct on (r.kind, r.id) r.kind, r.id, r.data, r.updated_at
+    select distinct on (r.kind, r.id) r.kind, r.id, r.data, r.data, r.updated_at, null
     from jsonb_to_recordset(p_rows) as r (kind text, id text, data jsonb, updated_at bigint)
     order by r.kind, r.id, r.updated_at desc;
 
+  -- Rows no version of the app sends: refuse the whole push.
   if exists (
     select 1 from pg_temp.incoming_account i
     where i.kind is null or i.kind not in ('bodyEntries', 'accountSettings', 'timers') or i.id is null or i.data is null or i.updated_at is null
-       or length(i.id) > 100
-       or jsonb_typeof(i.data) <> 'object'
-       or (i.data->>'id') is distinct from i.id
-       or case when jsonb_typeof(i.data->'updatedAt') = 'number' then (i.data->>'updatedAt')::numeric <> i.updated_at else true end
-       or octet_length(i.data::text) > 10000
   ) then
     raise exception 'invalid record' using errcode = '22023';
   end if;
-  if exists (select 1 from pg_temp.incoming_account i where i.updated_at > public.now_ms() + 3600000) then
-    raise exception 'a change is dated in the future. check this device''s date and time.' using errcode = '22023';
-  end if;
+  -- A record the server won't store is refused on its own, so the rest still sync.
+  update pg_temp.incoming_account i set refused = case
+      when length(i.id) > 100
+        or jsonb_typeof(i.data) <> 'object'
+        or (i.data->>'id') is distinct from i.id
+        or case when jsonb_typeof(i.data->'updatedAt') = 'number' then (i.data->>'updatedAt')::numeric <> i.updated_at else true end
+        then 'invalid'
+      when octet_length(i.data::text) > 10000 then 'too large'
+    end;
+  -- A phone whose clock runs ahead would win every later conflict: the change takes the server's
+  -- time instead, and the phone gets the stored copy back.
+  update pg_temp.incoming_account i
+    set updated_at = v_now, data = jsonb_set(i.data, '{updatedAt}', to_jsonb(v_now))
+    where i.refused is null and i.updated_at > v_now + 3600000;
   if (select count(*) from public.account_records a where a.user_id = auth.uid())
-     + (select count(*) from pg_temp.incoming_account i where not exists (select 1 from public.account_records a where a.user_id = auth.uid() and a.kind = i.kind and a.id = i.id)) > 20000 then
+     + (select count(*) from pg_temp.incoming_account i where i.refused is null and not exists (select 1 from public.account_records a where a.user_id = auth.uid() and a.kind = i.kind and a.id = i.id)) > 20000 then
     raise exception 'too many records' using errcode = '54000';
   end if;
 
   insert into public.account_records as cur (user_id, kind, id, data, updated_at, rev)
     select auth.uid(), i.kind, i.id, i.data, i.updated_at, nextval('public.records_rev')
     from pg_temp.incoming_account i
+    where i.refused is null
   on conflict (user_id, kind, id) do update
     set data = excluded.data, updated_at = excluded.updated_at, rev = excluded.rev
     where (cur.updated_at, md5(cur.data::text)) < (excluded.updated_at, md5(excluded.data::text));
 
   return query
-    select a.kind, a.id, a.data, a.updated_at, a.rev
+    select a.kind, a.id, a.data, a.updated_at, a.rev, null::text
     from pg_temp.incoming_account i
     join public.account_records a on a.user_id = auth.uid() and a.kind = i.kind and a.id = i.id
-    where a.updated_at <> i.updated_at or a.data <> i.data;
+    where i.refused is null and (a.updated_at <> i.updated_at or a.data <> i.sent)
+    union all
+    select i.kind, i.id, i.sent, i.updated_at, null::bigint, i.refused
+    from pg_temp.incoming_account i
+    where i.refused is not null;
 end;
 $$;
 
@@ -760,13 +776,15 @@ end;
 $$;
 
 -- p_rows: [{ "kind": "...", "id": "...", "data": {...}, "updated_at": 123 }, ...]
--- Returns the stored version of every pushed record that lost (an older or tied write, or a
--- client's edit narrowed to what it may change), so the device takes the stored version.
--- Limits: 500 rows a push, 100 KB a record, 100,000 records a space, and no timestamps more
--- than an hour ahead (a far-future one would win every later conflict).
+-- Returns the stored version of every pushed record that lost (an older or tied write, a
+-- client's edit narrowed to what it may change, or one dated ahead and given the server's time),
+-- so the device takes the stored version. Also returns every record it refused (malformed, or
+-- over 100 KB) as sent, with `refused` saying why; the rest of the push still lands.
+-- Limits: 500 rows a push, 100,000 records a space, and no timestamps more than an hour ahead
+-- (a far-future one would win every later conflict).
 drop function if exists public.push_records(uuid, jsonb);
 create function public.push_records(p_space uuid, p_rows jsonb)
-returns table (kind text, id text, data jsonb, updated_at bigint, rev bigint)
+returns table (kind text, id text, data jsonb, updated_at bigint, rev bigint, refused text)
 language plpgsql
 security definer
 set search_path = ''
@@ -774,6 +792,8 @@ as $$
 #variable_conflict use_column
 declare
   v_role text := public.member_role(p_space);
+  -- Read once: every clamped row gets the same time in updated_at and in its data.
+  v_now bigint := public.now_ms();
 begin
   if v_role is null then
     raise exception 'not a member of this space' using errcode = '42501';
@@ -804,29 +824,33 @@ begin
   -- One push per space at a time, so revisions commit in order.
   perform pg_advisory_xact_lock(hashtextextended(p_space::text, 0));
 
-  create temp table if not exists pg_temp.incoming (kind text, id text, data jsonb, sent jsonb, updated_at bigint) on commit drop;
+  create temp table if not exists pg_temp.incoming (kind text, id text, data jsonb, sent jsonb, updated_at bigint, refused text) on commit drop;
   truncate pg_temp.incoming;
   insert into pg_temp.incoming
-    select distinct on (r.kind, r.id) r.kind, r.id, r.data, r.data, r.updated_at
+    select distinct on (r.kind, r.id) r.kind, r.id, r.data, r.data, r.updated_at, null
     from jsonb_to_recordset(p_rows) as r (kind text, id text, data jsonb, updated_at bigint)
     order by r.kind, r.id, r.updated_at desc;
 
-  if exists (
-    select 1 from pg_temp.incoming i
-    where i.kind is null or i.id is null or i.data is null or i.updated_at is null
-       or length(i.id) > 100
-       or jsonb_typeof(i.data) <> 'object'
-       or (i.data->>'id') is distinct from i.id
-       or case when jsonb_typeof(i.data->'updatedAt') = 'number' then (i.data->>'updatedAt')::numeric <> i.updated_at else true end
-       or octet_length(i.data::text) > 100000
-  ) then
+  -- Rows no version of the app sends: refuse the whole push.
+  if exists (select 1 from pg_temp.incoming i where i.kind is null or i.id is null or i.data is null or i.updated_at is null) then
     raise exception 'invalid record' using errcode = '22023';
   end if;
-  if exists (select 1 from pg_temp.incoming i where i.updated_at > public.now_ms() + 3600000) then
-    raise exception 'a change is dated in the future. check this device''s date and time.' using errcode = '22023';
-  end if;
+  -- A record the server won't store is refused on its own, so the rest still sync.
+  update pg_temp.incoming i set refused = case
+      when length(i.id) > 100
+        or jsonb_typeof(i.data) <> 'object'
+        or (i.data->>'id') is distinct from i.id
+        or case when jsonb_typeof(i.data->'updatedAt') = 'number' then (i.data->>'updatedAt')::numeric <> i.updated_at else true end
+        then 'invalid'
+      when octet_length(i.data::text) > 100000 then 'too large'
+    end;
+  -- A phone whose clock runs ahead would win every later conflict: the change takes the server's
+  -- time instead, and the phone gets the stored copy back.
+  update pg_temp.incoming i
+    set updated_at = v_now, data = jsonb_set(i.data, '{updatedAt}', to_jsonb(v_now))
+    where i.refused is null and i.updated_at > v_now + 3600000;
   if (select count(*) from public.records r where r.space_id = p_space)
-     + (select count(*) from pg_temp.incoming i where not exists (select 1 from public.records r where r.space_id = p_space and r.kind = i.kind and r.id = i.id)) > 100000 then
+     + (select count(*) from pg_temp.incoming i where i.refused is null and not exists (select 1 from public.records r where r.space_id = p_space and r.kind = i.kind and r.id = i.id)) > 100000 then
     raise exception 'this space is full' using errcode = '54000';
   end if;
 
@@ -855,15 +879,20 @@ begin
   insert into public.records as cur (space_id, kind, id, data, updated_at, rev, pushed_by, created_by)
     select p_space, i.kind, i.id, i.data, i.updated_at, nextval('public.records_rev'), auth.uid(), auth.uid()
     from pg_temp.incoming i
+    where i.refused is null
   on conflict (space_id, kind, id) do update
     set data = excluded.data, updated_at = excluded.updated_at, rev = excluded.rev, pushed_by = excluded.pushed_by
     where (cur.updated_at, md5(cur.data::text)) < (excluded.updated_at, md5(excluded.data::text));
 
   return query
-    select r.kind, r.id, r.data, r.updated_at, r.rev
+    select r.kind, r.id, r.data, r.updated_at, r.rev, null::text
     from pg_temp.incoming i
     join public.records r on r.space_id = p_space and r.kind = i.kind and r.id = i.id
-    where r.updated_at <> i.updated_at or r.data <> i.sent;
+    where i.refused is null and (r.updated_at <> i.updated_at or r.data <> i.sent)
+    union all
+    select i.kind, i.id, i.sent, i.updated_at, null::bigint, i.refused
+    from pg_temp.incoming i
+    where i.refused is not null;
 end;
 $$;
 

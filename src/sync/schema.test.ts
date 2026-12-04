@@ -43,6 +43,12 @@ const pull = (space: string, after: number) =>
     )
     .then((r) => r.rows);
 
+type Returned = { kind: string; id: string; data: { updatedAt?: number }; updated_at: string | number; rev: string | number | null; refused: string | null };
+/** Everything push_records returns: lost rows (the stored winner) and refused ones (as sent). */
+const pushAll = (space: string, rows: object[]) =>
+  pg.query<Returned>('select * from public.push_records($1, $2::jsonb)', [space, JSON.stringify(rows)]).then((r) => r.rows);
+const refusals = (rows: Returned[]) => Object.fromEntries(rows.filter((r) => r.refused).map((r) => [r.id, r.refused]));
+
 const join = (user: string, code: string) => as(user, () => pg.query<{ id: string; role: string; invite_code: string | null; members: number }>('select * from public.join_space($1)', [code]));
 const nowMs = () => Date.now();
 
@@ -140,15 +146,39 @@ describe('supabase schema', () => {
     expect(stored).toMatchObject({ name: 'block', weeks: 104, cycleWeeks: 6 });
   });
 
-  it('refuses timestamps from the future, malformed records, and oversized pushes', async () => {
+  it('gives changes dated ahead the server time, and sends a far-future one back', async () => {
     // A far-future timestamp would win every later conflict, locking the record.
-    await expect(as(HER, () => push(space, [rec('setLogs', 'f', 1, nowMs() + 86400_000)]))).rejects.toThrow(/dated in the future/);
+    const before = nowMs();
+    const [back] = await as(HER, () => pushAll(space, [rec('setLogs', 'f', 1, nowMs() + 86400_000)]));
+    const t = Number(back!.updated_at);
+    expect(t).toBeGreaterThanOrEqual(before);
+    expect(t).toBeLessThanOrEqual(nowMs());
+    expect(back).toMatchObject({ id: 'f', refused: null, data: { updatedAt: t } });
+    // Within the hour is a clock that's a little off: it's kept as sent.
     expect(await as(HER, () => push(space, [rec('setLogs', 'f', 1, nowMs() + 60_000)]))).toEqual({});
-    await expect(as(ME, () => push(space, [{ kind: 'days', id: 'd1', data: { id: 'other', updatedAt: 1 }, updated_at: 1 }]))).rejects.toThrow(/invalid record/);
-    await expect(as(ME, () => push(space, [{ kind: 'days', id: 'd1', data: { id: 'd1', updatedAt: 2 }, updated_at: 1 }]))).rejects.toThrow(/invalid record/);
-    await expect(as(ME, () => push(space, [{ kind: 'days', id: 'd1', data: { id: 'd1' }, updated_at: 1 }]))).rejects.toThrow(/invalid record/);
-    await expect(as(ME, () => push(space, [rec('days', 'x'.repeat(101), 1, 1)]))).rejects.toThrow(/invalid record/);
-    await expect(as(ME, () => push(space, [rec('days', 'big', 1, 1, { notes: 'x'.repeat(100_001) })]))).rejects.toThrow(/invalid record/);
+  });
+
+  it('refuses malformed and oversized records one at a time, and the rest of the push lands', async () => {
+    const back = await as(ME, () =>
+      pushAll(space, [
+        { kind: 'days', id: 'd-other', data: { id: 'other', updatedAt: 1 }, updated_at: 1 },
+        { kind: 'days', id: 'd-time', data: { id: 'd-time', updatedAt: 2 }, updated_at: 1 },
+        { kind: 'days', id: 'd-none', data: { id: 'd-none' }, updated_at: 1 },
+        rec('days', 'x'.repeat(101), 1, 1),
+        rec('days', 'big', 1, 1, { notes: 'x'.repeat(100_001) }),
+        rec('days', 'fine', 1, 1),
+      ]),
+    );
+    expect(refusals(back)).toEqual({ 'd-other': 'invalid', 'd-time': 'invalid', 'd-none': 'invalid', ['x'.repeat(101)]: 'invalid', big: 'too large' });
+    // Refused rows come back as sent, and none of them was stored.
+    expect(back.find((r) => r.id === 'big')!.data).toMatchObject({ id: 'big', updatedAt: 1 });
+    const stored = (await as(ME, () => pull(space, 0))).map((r) => r.id);
+    expect(stored).toContain('fine');
+    expect(stored.filter((id) => id.startsWith('d-') || id === 'big')).toEqual([]);
+  });
+
+  it('refuses oversized pushes and rows no app sends as a whole', async () => {
+    await expect(as(ME, () => push(space, [{ kind: 'days', id: null, data: {}, updated_at: 1 } as never]))).rejects.toThrow(/invalid record/);
     await expect(as(ME, () => push(space, Array.from({ length: 501 }, (_, i) => rec('days', `n${i}`, 1, 1))))).rejects.toThrow(/too many records/);
     await expect(as(ME, () => pg.query(`select * from public.push_records($1, '{}'::jsonb)`, [space]))).rejects.toThrow(/must be a list/);
   });
@@ -363,8 +393,20 @@ describe('personal records', () => {
     expect(await mine(NOSY)).toEqual([]);
     // Nothing else gets in.
     await expect(pushMine(CLIENT, [rec('programs', 'p', 1, 1)])).rejects.toThrow(/invalid record/);
-    await expect(pushMine(CLIENT, [rec('bodyEntries', 'big', 1, 1, { junk: 'x'.repeat(10_001) })])).rejects.toThrow(/invalid record/);
-    await expect(pushMine(CLIENT, [rec('bodyEntries', 'later', 1, nowMs() + 7_200_000)])).rejects.toThrow(/in the future/);
+    // An oversized one is refused on its own; one dated ahead takes the server's time.
+    const back = await as(CLIENT, () =>
+      pg
+        .query<{ id: string; data: { updatedAt: number }; updated_at: string; refused: string | null }>('select * from public.push_account_records($1::jsonb)', [
+          JSON.stringify([rec('bodyEntries', 'big', 1, 1, { junk: 'x'.repeat(10_001) }), rec('bodyEntries', 'later', 1, nowMs() + 7_200_000)]),
+        ])
+        .then((r) => r.rows),
+    );
+    expect(back.find((r) => r.id === 'big')?.refused).toBe('too large');
+    const later = back.find((r) => r.id === 'later')!;
+    expect(later.refused).toBeNull();
+    expect(Number(later.updated_at)).toBeLessThanOrEqual(nowMs());
+    expect(later.data.updatedAt).toBe(Number(later.updated_at));
+    expect((await mine(CLIENT)).map((r) => r.id)).not.toContain('big');
     await expect(as(CLIENT, () => pg.query(`insert into public.account_records values ('${CLIENT}', 'bodyEntries', 'x', '{}', 1, 1)`))).rejects.toThrow();
   });
 
@@ -372,7 +414,7 @@ describe('personal records', () => {
     expect(await shared(TRAINER)).toEqual([]);
     await expect(as(TRAINER, () => pg.query('select public.set_body_share($1, true)', [clientSpace]))).rejects.toThrow(/only a client/);
     await as(CLIENT, () => pg.query('select public.set_body_share($1, true)', [clientSpace]));
-    expect(await shared(TRAINER)).toEqual(['w-2026-12-01']);
+    expect(await shared(TRAINER)).toEqual(['later', 'w-2026-12-01']);
     expect((await as(CLIENT, () => pg.query<{ s: string }>('select s from public.my_body_shares() s'))).rows.map((r) => r.s)).toEqual([clientSpace]);
     await expect(shared(NOSY)).rejects.toThrow(/only the trainer/);
     await expect(shared(CLIENT)).rejects.toThrow(/only the trainer/);

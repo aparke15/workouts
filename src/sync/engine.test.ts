@@ -6,6 +6,7 @@ import { TEST_TEMPLATE } from '../db/testFixtures';
 import { createFromTemplate } from '../db/templates';
 import type { Day, Program } from '../domain/types';
 import { CLIENT_WRITABLE, clearLocalRecords, pendingCount, syncOnce } from './engine';
+import { refusedRecords } from './replicator';
 import { SteeredRemote, TestServer } from './testRemote';
 
 let n = 0;
@@ -104,6 +105,51 @@ describe('sync engine', () => {
     expect((await b.programs.get('p1'))?.name).toBe(name);
     expect(await pendingCount(a)).toBe(0);
     expect(await pendingCount(b)).toBe(0);
+  });
+
+  it('a record the server refuses stays on the phone and stops being sent, and the rest still syncs', async () => {
+    const a = fresh();
+    const b = fresh();
+    await a.programs.add(program('p1', 'block', 10));
+    await a.days.add({ ...day('big', 'p1', 'huge', 10), notes: 'x'.repeat(100_001) } as Day);
+    const r = await syncOnce(a, remote, SPACE);
+    expect(r).toMatchObject({ pushed: 1, refused: 1 });
+    expect(await pendingCount(a)).toBe(0);
+    expect((await refusedRecords(a)).map((x) => [x.kind, x.id, x.reason, x.data?.id])).toEqual([['days', 'big', 'too large', 'big']]);
+    await syncOnce(b, remote, SPACE);
+    expect(await b.programs.get('p1')).toBeDefined();
+    expect(await b.days.get('big')).toBeUndefined();
+
+    // Not sent again on later syncs...
+    const pushed: string[] = [];
+    remote.onPush = (rows) => void pushed.push(...rows.map((x) => x.id));
+    await syncOnce(a, remote, SPACE);
+    expect(pushed).toEqual([]);
+    // ...until it's edited: then it goes up, and it's off the list.
+    await a.days.update('big', { notes: '', updatedAt: 20 });
+    await syncOnce(a, remote, SPACE);
+    expect(pushed).toEqual(['big']);
+    expect(await refusedRecords(a)).toEqual([]);
+    await syncOnce(b, remote, SPACE);
+    expect((await b.days.get('big'))?.updatedAt).toBe(20);
+  });
+
+  it('a change dated ahead (a phone clock running fast) takes the server time on both phones', async () => {
+    const a = fresh();
+    const b = fresh();
+    await a.programs.add(program('p1', 'fast clock', Date.now() + 3 * 3600_000));
+    await syncOnce(a, remote, SPACE);
+    const stored = (await a.programs.get('p1'))!;
+    expect(stored.name).toBe('fast clock');
+    expect(stored.updatedAt).toBeLessThanOrEqual(Date.now());
+    expect(await pendingCount(a)).toBe(0);
+    await syncOnce(b, remote, SPACE);
+    expect(await b.programs.get('p1')).toEqual(stored);
+    // So a later edit from a phone with the right time still wins.
+    await b.programs.update('p1', { name: 'later edit', updatedAt: Date.now() + 1 });
+    await syncOnce(b, remote, SPACE);
+    await syncOnce(a, remote, SPACE);
+    expect((await a.programs.get('p1'))?.name).toBe('later edit');
   });
 
   it('keeps an edit made while a push is in flight', async () => {

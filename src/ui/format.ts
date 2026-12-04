@@ -50,4 +50,35 @@ export function fmtProgression(p: Progression): string {
   }
 }
 
+/** Names a record for the person: "the weigh-in on 2026-12-03", "the program “block 1”". */
+export function describeRecord(kind: string, data?: object): string {
+  const d = (data ?? {}) as { name?: unknown; date?: unknown };
+  const name = typeof d.name === 'string' && d.name.trim() ? ` “${d.name.trim()}”` : '';
+  const date = typeof d.date === 'string' ? ` on ${d.date}` : '';
+  switch (kind) {
+    case 'programs':
+      return `the program${name}`;
+    case 'days':
+      return `the day${name}`;
+    case 'exercises':
+      return `the exercise${name}`;
+    case 'setPlans':
+      return 'a planned set';
+    case 'setLogs':
+      return 'a logged set';
+    case 'workouts':
+      return 'a workout';
+    case 'programStates':
+      return "a program's status";
+    case 'bodyEntries':
+      return `the weigh-in${date}`;
+    case 'accountSettings':
+      return 'your settings';
+    case 'timers':
+      return `the timer${name}`;
+    default:
+      return 'a record';
+  }
+}
+
 export const cx = (...c: (string | false | undefined | null)[]): string => c.filter(Boolean).join(' ');
