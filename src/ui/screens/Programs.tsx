@@ -4,7 +4,6 @@ import { newId } from '../../db/db';
 import { copyProgram, deleteProgram, endProgram, queueNext, setActiveProgram, setInactive, type ProgramEntry } from '../../db/repo';
 import { assignTransition, displacedText, lineupOf, programType, transition } from '../../domain/programState';
 import { downloadJson, exportProgram, importProgram, parseExport, type ProgramExport } from '../../db/io';
-import { undoable } from '../../db/undo';
 import { syncConfigured } from '../../sync/config';
 import { assignableSpaces, useCanEdit, useSyncStatus, type SpaceInfo } from '../../sync/status';
 import { SpacesSheet } from '../components/Spaces';
@@ -12,7 +11,7 @@ import { Accordion, BottomSheet, Button, Field, Segmented, inputCls } from '../c
 import type { AssignMode } from '../../sync/runner';
 import { run, usePrograms, useProgram } from '../hooks';
 import { go } from '../router';
-import { showToast } from '../toast';
+import { showToast, withUndo } from '../toast';
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'program';
 
@@ -153,12 +152,12 @@ export function ProgramSheet({ program: s, onClose }: { program: Program | undef
             )}
             <Button onClick={() => run(exportProgram(s.id).then((d) => downloadJson(`${slug(s.name)}.liftlog.json`, d)))}>export json</Button>
             {isActive && (
-              <Button variant="danger" onClick={() => run(undoable(`${s.name} ended`, async () => void (await endProgram(s.id))).then(onClose))}>
+              <Button variant="danger" onClick={() => run(withUndo(`${s.name} ended`, async () => void (await endProgram(s.id))).then(onClose))}>
                 end program
               </Button>
             )}
             {canEdit && (
-              <Button variant="danger" onClick={() => run(undoable(`“${s.name}” deleted`, () => deleteProgram(s.id)).then(onClose))}>
+              <Button variant="danger" onClick={() => run(withUndo(`“${s.name}” deleted`, () => deleteProgram(s.id)).then(onClose))}>
                 delete
               </Button>
             )}

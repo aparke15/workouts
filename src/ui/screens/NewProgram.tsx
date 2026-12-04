@@ -4,7 +4,7 @@ import { db } from '../../db/db';
 import { copyProgram, createProgram, deleteProgram, listDrafts } from '../../db/repo';
 import { BUILTIN_TEMPLATES, createFromTemplate } from '../../db/templates';
 import { getAccountSettings } from '../../db/account';
-import { undoable } from '../../db/undo';
+import { withUndo } from '../toast';
 import { useCanEdit } from '../../sync/status';
 import { PROGRAM_TYPES } from '../../domain/programState';
 import type { ProgramType } from '../../domain/types';
@@ -77,7 +77,7 @@ export function NewProgram() {
                     <span className="block truncate font-bold">{d.name}</span>
                     <span className="text-sm text-dim">{d.weeks} weeks · started {new Date(d.createdAt).toLocaleDateString()}</span>
                   </span>
-                  <Button label={`discard ${d.name}`} variant="ghost" onClick={() => run(undoable(`“${d.name}” discarded`, () => deleteProgram(d.id)))}>
+                  <Button label={`discard ${d.name}`} variant="ghost" onClick={() => run(withUndo(`“${d.name}” discarded`, () => deleteProgram(d.id)))}>
                     discard
                   </Button>
                   <Button label={`continue ${d.name}`} onClick={() => go({ name: 'edit', programId: d.id })}>
