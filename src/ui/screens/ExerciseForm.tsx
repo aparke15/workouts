@@ -8,6 +8,8 @@ import { NameField, ShareToLibrary, contribute, defaultShare, useCanShare, type 
 import { Button, Field, NumberInput, Segmented, inputCls } from '../components/ui';
 import { TimerEditor } from '../components/TimerEditor';
 import { describeTimer, isValidTimer, newBlock, single } from '../../domain/intervals';
+import { historyFor, quickFills, searchHistories } from '../../domain/history';
+import { QuickFills, noteText, useHistories } from '../history';
 
 /** A new exercise, in the account's unit. */
 export const blankExercise = (unit: Unit = 'lb'): ExerciseInput => ({
@@ -41,6 +43,9 @@ export function ExerciseForm({
   const timerOk = !interval || isValidTimer(v.timer);
   const valid = v.name.trim() !== '' && v.name.length <= LIMITS.name && rangeOk && timerOk && v.defaultSets >= 0;
   const weighted = v.metric === 'weight_reps';
+  const past = useHistories();
+  const h = past && historyFor(past.histories, v.name, v.metric);
+  const done = past && v.name.trim() && !h ? searchHistories(past.histories.values(), v.name, 3).map((x) => ({ name: x.name, metric: x.metric, note: noteText(x) })) : [];
 
   return (
     <>
@@ -52,7 +57,10 @@ export function ExerciseForm({
           autoFocus={!initial.name}
           onChange={(name) => setV((cur) => ({ ...cur, name }))}
           onPick={(e) => setV((cur) => (cur.metric === e.metric ? cur : { ...cur, metric: e.metric, repRange: defaultRange(e.metric) }))}
+          done={done}
+          onPickDone={(d) => setV((cur) => (cur.metric === d.metric || d.metric === 'interval' ? cur : { ...cur, metric: d.metric, repRange: defaultRange(d.metric) }))}
         />
+        {h && <span className="text-sm text-dim">↺ {noteText(h)}</span>}
       </div>
       <Field label="metric">
         <Segmented<Metric>
@@ -112,6 +120,11 @@ export function ExerciseForm({
               ]}
             />
           </Field>
+          {h && (
+            <div className="col-span-2 -mt-1">
+              <QuickFills label="start weight from history" fills={quickFills(h, v.progression.unit).filter((f) => f.weight !== undefined)} onPick={(f) => setV({ ...v, startWeight: f.weight })} />
+            </div>
+          )}
         </div>
       )}
       {weighted && (

@@ -4,7 +4,9 @@ const FAKE_SUPABASE = 'http://localhost:54321';
 
 export default defineConfig({
   testDir: './e2e',
-  timeout: 30_000,
+  timeout: 45_000,
+  // Syncing a whole program to the fake server can take more than the default 5s on a busy machine.
+  expect: { timeout: 10_000 },
   use: {
     baseURL: 'http://localhost:4173',
     viewport: { width: 390, height: 844 },

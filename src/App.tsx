@@ -15,6 +15,7 @@ import { useSyncStatus } from './sync/status';
 import { Today } from './ui/screens/Today';
 import { TimersScreen } from './ui/screens/Timers';
 import { useTheme } from './ui/theme';
+import { HistoryDock } from './ui/history';
 
 // Loaded on demand: they bring in the Supabase client.
 const AccountScreen = lazy(() => import('./ui/screens/Sync'));
@@ -105,6 +106,7 @@ function Main() {
   return (
     <div className="mx-auto min-h-dvh max-w-md pb-44">
       {screen}
+      <HistoryDock />
       <RestTimerBar />
       <Toaster />
       <TabBar />

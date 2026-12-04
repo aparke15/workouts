@@ -4,16 +4,20 @@ import { addExercise, deleteDay, reorder, restoreExercise, updateDay } from '../
 import { undoable } from '../../db/undo';
 import { useCanEdit } from '../../sync/status';
 import { BottomSheet, Button, Empty, Field, Header, ReorderList, Segmented, inputCls } from '../components/ui';
-import { fmtProgression } from '../format';
+import { cx, fmtProgression } from '../format';
 import { run, useAccountSettings, useProgram } from '../hooks';
 import { go } from '../router';
 import { ExerciseForm, blankExercise } from './ExerciseForm';
+import { HistoryButton, HistorySheet, noteText, useHistories } from '../history';
+import { historyFor } from '../../domain/history';
 
 export function DayEditor({ programId, dayId }: { programId: string; dayId: string }) {
   const full = useProgram(programId);
   const unit = useAccountSettings()?.unit;
   const [adding, setAdding] = useState(false);
+  const [history, setHistory] = useState(false);
   const canEdit = useCanEdit();
+  const past = useHistories();
   if (full === undefined) return null;
   const day = full?.days.find((d) => d.id === dayId);
   if (!full || !day) {
@@ -32,7 +36,7 @@ export function DayEditor({ programId, dayId }: { programId: string; dayId: stri
 
   return (
     <>
-      <Header title={day.name} sub={full.program.name} back={{ name: 'edit', programId }} />
+      <Header title={day.name} sub={full.program.name} back={{ name: 'edit', programId }} right={<HistoryButton onClick={() => setHistory(true)} />} />
       <main className="flex flex-col gap-5 p-4">
         {canEdit && (
         <div className="flex flex-col gap-3">
@@ -69,6 +73,10 @@ export function DayEditor({ programId, dayId }: { programId: string; dayId: stri
                     {e.metric === 'weight_reps' && ` · ${e.startWeight !== undefined ? `@${e.startWeight} ${e.progression.unit}` : 'no weight'} · ${fmtProgression(e.progression)}`}
                     {e.activeFromWeek > 1 && ` · from wk ${e.activeFromWeek}`}
                   </span>
+                  {past && (() => {
+                    const h = historyFor(past.histories, e.name, e.metric);
+                    return <span className={cx('block truncate text-sm', h ? 'text-dim' : 'text-faint')}>↺ {noteText(h)}</span>;
+                  })()}
                 </span>
                 <span className="text-2xl text-dim">›</span>
               </button>
@@ -115,6 +123,8 @@ export function DayEditor({ programId, dayId }: { programId: string; dayId: stri
           remove day
         </Button>}
       </main>
+
+      <HistorySheet open={history} onClose={() => setHistory(false)} />
 
       <BottomSheet open={adding} onClose={() => setAdding(false)} title="add exercise">
         <ExerciseForm

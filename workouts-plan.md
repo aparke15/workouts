@@ -104,6 +104,10 @@ more get added as program structures are collected.
     repeated with rest between; saved to the account; runs full screen with beeps and the
     screen kept awake; a timer can be an exercise in a program, logging AMRAP rounds + reps,
     EMOM rounds, tabata's lowest round, or time.
+14. history while writing a program: each exercise's last and best set beside it in the
+    day editor, "done before" when adding one, start weights and goals filled from history
+    in one tap, a card on the exercise, a searchable history sheet, and on wide screens the
+    same panel beside the editor. A trainer sees the client's history on their space.
 
 ### next
 each phase ships with: schema changes that re-run cleanly, unit + e2e tests, a security

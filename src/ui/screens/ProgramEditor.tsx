@@ -9,6 +9,7 @@ import { run, useActiveProgramId, usePrograms, useProgram } from '../hooks';
 import { go } from '../router';
 import { showToast } from '../toast';
 import { ProgramResults } from './ProgramResults';
+import { HistoryButton, HistorySheet } from '../history';
 
 export function ProgramEditor({ programId }: { programId?: string }) {
   const activeId = useActiveProgramId();
@@ -16,6 +17,7 @@ export function ProgramEditor({ programId }: { programId?: string }) {
   const full = useProgram(id);
   const entries = usePrograms();
   const [adding, setAdding] = useState(false);
+  const [history, setHistory] = useState(false);
   const canEdit = useCanEdit();
   if (full === undefined || activeId === undefined || entries === undefined) return null;
   if (!full) {
@@ -73,7 +75,9 @@ export function ProgramEditor({ programId }: { programId?: string }) {
                 : `${programType(p)} program`
         }
         back={p.draft ? { name: 'new' } : programId ? { name: 'today' } : undefined}
+        right={<HistoryButton onClick={() => setHistory(true)} />}
       />
+      <HistorySheet open={history} onClose={() => setHistory(false)} />
       <main className="flex flex-col gap-5 p-4">
         {canEdit && <Field label="name">
           <input key={p.id} className={inputCls} defaultValue={p.name} onBlur={(e) => e.target.value.trim() && e.target.value !== p.name && run(updateProgram(p.id, { name: e.target.value.trim() }))} />

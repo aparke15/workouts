@@ -22,6 +22,8 @@ import { cx, fmtGoal, fmtProgression } from '../format';
 import { run, useProgram } from '../hooks';
 import { go } from '../router';
 import { ExerciseForm } from './ExerciseForm';
+import { HistoryButton, HistoryCard, HistorySheet, QuickFills, noteText, useHistories } from '../history';
+import { historyFor, quickFills } from '../../domain/history';
 
 type Sheet = { kind: 'defaults' } | { kind: 'swap' } | { kind: 'goal'; planId: string } | { kind: 'sets'; delta: 1 | -1 } | null;
 
@@ -48,6 +50,7 @@ function Detail({ full, ex }: { full: FullProgram; ex: Exercise }) {
   const lastWeek = lastActiveWeek(ex, weeks);
   const [week, setWeek] = useState(Math.min(Math.max(full.currentWeek, firstWeek), Math.max(firstWeek, lastWeek)));
   const [sheet, setSheet] = useState<Sheet>(null);
+  const [history, setHistory] = useState(false);
   const canEdit = useCanEdit();
   const close = () => setSheet(null);
 
@@ -62,7 +65,7 @@ function Detail({ full, ex }: { full: FullProgram; ex: Exercise }) {
 
   return (
     <>
-      <Header title={ex.name} sub={day?.name} back={{ name: 'editDay', programId: full.program.id, dayId: ex.dayId }} />
+      <Header title={ex.name} sub={day?.name} back={{ name: 'editDay', programId: full.program.id, dayId: ex.dayId }} right={<HistoryButton onClick={() => setHistory(true)} />} />
       <main className="flex flex-col gap-5 p-4">
         <section className="rounded-2xl border border-line bg-panel p-4">
           <div className="text-lg font-bold">
@@ -94,6 +97,10 @@ function Detail({ full, ex }: { full: FullProgram; ex: Exercise }) {
           </div>
           )}
         </section>
+
+        <div className="min-[1200px]:hidden">
+          <HistoryCard focus={{ name: ex.name, metric: ex.metric }} onAll={() => setHistory(true)} />
+        </div>
 
         <section>
           <div className="mb-2 text-sm font-semibold uppercase tracking-wide text-dim">week</div>
@@ -181,17 +188,28 @@ function Detail({ full, ex }: { full: FullProgram; ex: Exercise }) {
       </BottomSheet>
 
       {goalPlan && <GoalSheet ex={ex} plan={goalPlan} week={week} onClose={close} />}
+      <HistorySheet open={history} onClose={() => setHistory(false)} focus={{ name: ex.name, metric: ex.metric }} />
     </>
   );
 }
 
 function GoalSheet({ ex, plan, week, onClose }: { ex: Exercise; plan: SetPlan; week: number; onClose: () => void }) {
   const [g, setG] = useState<GoalValues>(effectiveGoal(plan));
+  const past = useHistories();
+  const h = past && historyFor(past.histories, ex.name, ex.metric);
   const values = (): GoalValues =>
     ex.metric === 'weight_reps' ? { weight: g.weight, reps: g.reps } : ex.metric === 'reps_only' ? { reps: g.reps } : { time: g.time };
   return (
     <BottomSheet open onClose={onClose} title={`set ${plan.setNumber} goal · week ${week}`}>
       <div className="text-sm text-dim">generated: {fmtGoal(ex, { weight: plan.goalWeight, reps: plan.goalReps, time: plan.goalTime })}</div>
+      {past && <div className="text-sm text-dim">↺ {noteText(h)}</div>}
+      {h && (
+        <QuickFills
+          label="fill from history"
+          fills={quickFills(h, ex.progression.unit)}
+          onPick={(f) => setG({ ...g, ...(f.weight !== undefined && { weight: f.weight }), ...(f.reps !== undefined && { reps: f.reps }), ...(f.time !== undefined && { time: f.time }) })}
+        />
+      )}
       <div className="grid grid-cols-2 gap-3">
         {ex.metric === 'weight_reps' && (
           <Field label={`weight (${ex.progression.unit})`}>

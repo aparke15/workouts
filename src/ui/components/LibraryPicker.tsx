@@ -40,6 +40,8 @@ export function NameField({
   autoFocus,
   label = 'name',
   metric,
+  done,
+  onPickDone,
 }: {
   value: string;
   onChange: (name: string) => void;
@@ -48,13 +50,18 @@ export function NameField({
   label?: string;
   /** Only suggest exercises logged this way. */
   metric?: Metric;
+  /** Exercises done before in this space that match what's typed, offered first with a note. */
+  done?: { name: string; metric: Metric; note: string }[];
+  onPickDone?: (d: { name: string; metric: Metric }) => void;
 }) {
   const all = useLibrary();
   const library = metric ? all.filter((e) => e.metric === metric) : all;
   const match = findInLibrary(value, all);
   // Typing an alias ("rdl") still offers the proper name until it's picked.
   const exact = match && libraryKey(match.name) === libraryKey(value);
-  const suggestions = exact ? [] : searchLibrary(value, library, 5);
+  const doneNow = (done ?? []).filter((d) => libraryKey(d.name) !== libraryKey(value)).slice(0, 3);
+  const doneKeys = new Set(doneNow.map((d) => libraryKey(d.name)));
+  const suggestions = exact ? [] : searchLibrary(value, library, 5).filter((e) => !doneKeys.has(libraryKey(e.name)));
   return (
     <div className="flex flex-col gap-1">
       <input
@@ -71,6 +78,18 @@ export function NameField({
           {describeEntry(match) || 'in the exercise library'}
           {'status' in match && match.status === 'pending' && ' · waiting for review'}
         </span>
+      )}
+      {value.trim() && doneNow.length > 0 && (
+        <ul aria-label="done before" className="divide-y divide-line overflow-hidden rounded-xl border border-line">
+          {doneNow.map((d) => (
+            <li key={d.name}>
+              <button type="button" className="flex w-full flex-col px-3 py-2 text-left active:bg-raised" onClick={() => (onChange(d.name), onPickDone?.(d))}>
+                <span className="font-semibold">{d.name}</span>
+                <span className="truncate text-sm text-dim">↺ {d.note}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
       <Suggestions entries={suggestions} label="suggestions" onPick={(s) => (onChange(s.name), onPick?.(s))} />
     </div>

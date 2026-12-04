@@ -4,7 +4,7 @@ import { downloadText } from '../../db/io';
 import { loadStatsInput } from '../../db/stats';
 import { findInLibrary } from '../../domain/library';
 import { formatSeconds } from '../../domain/repRange';
-import { buildHistories, muscleWeek, recordsOf, setsCsv, weekStart, weekStreak, weeklySummary, type ExerciseHistory, type Session, type StatsInput } from '../../domain/stats';
+import { buildHistories, muscleWeek, setsCsv, weekStart, weekStreak, weeklySummary, type ExerciseHistory, type Session, type StatsInput } from '../../domain/stats';
 import { BarChart, LineChart, Sparkline, type Point } from '../components/Chart';
 import { useLibrary } from '../components/LibraryPicker';
 import { ClientBodyWeight, MyBodyWeight } from '../components/Body';
@@ -13,6 +13,7 @@ import { Button, Empty, Header, Segmented } from '../components/ui';
 import { fmtNum } from '../format';
 import { run } from '../hooks';
 import { go } from '../router';
+import { latestLine, plural, recordRows, setText, shortDate } from '../history';
 
 /*
  * Progress, from what's been logged in this space. A trainer looking at a client's space sees
@@ -25,13 +26,11 @@ function useStats(): StatsInput | undefined {
   return useLiveQuery(loadStatsInput, []);
 }
 
-const shortDate = (t: number) => new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric' });
 /** Time trained, for totals: "0m", "45m", "1h 5m". */
 const fmtDuration = (ms: number): string => {
   const m = Math.round(ms / 60_000);
   return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`;
 };
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 // ---------- the progress tab ----------
 
@@ -204,27 +203,6 @@ function Muscles({ stats, now }: { stats: StatsInput; now: number }) {
   );
 }
 
-const roundsText = (r: { rounds: number; reps?: number }) => `${r.rounds} round${r.rounds === 1 ? '' : 's'}${r.reps ? ` + ${r.reps}` : ''}`;
-
-function setText(h: Pick<ExerciseHistory, 'metric' | 'unit'>, s: { weight?: number; reps?: number; time?: number; rounds?: number }): string {
-  if (h.metric === 'interval') {
-    if (s.rounds !== undefined) return roundsText({ rounds: s.rounds, reps: s.reps });
-    if (s.reps !== undefined) return `${s.reps} reps`;
-    return s.time === undefined ? 'done' : formatSeconds(s.time);
-  }
-  if (h.metric === 'time') return s.time === undefined ? '—' : formatSeconds(s.time);
-  if (h.metric === 'reps_only' || s.weight === undefined || s.weight === 0) return `${s.reps ?? '?'} reps`;
-  return `${fmtNum(s.weight)} ${h.unit} × ${s.reps ?? '?'}`;
-}
-
-function latestLine(h: ExerciseHistory): string {
-  const s = h.sessions[h.sessions.length - 1]!;
-  if (h.metric === 'time') return `best ${s.longest === undefined ? '—' : formatSeconds(s.longest)}`;
-  if (h.metric === 'interval') return s.mostRounds ? `best ${roundsText(s.mostRounds)}` : s.mostReps !== undefined ? `best ${s.mostReps} reps` : s.longest !== undefined ? formatSeconds(s.longest) : 'done';
-  if (s.top) return `top ${setText(h, s.top)}`;
-  return `best ${s.mostReps ?? 0} reps`;
-}
-
 // ---------- one exercise ----------
 
 type Series = 'e1rm' | 'top' | 'volume' | 'reps' | 'time' | 'rounds';
@@ -290,14 +268,7 @@ export function ExerciseProgress({ exerciseKey }: { exerciseKey: string }) {
   const series = picked && options.includes(picked) ? picked : options[0]!;
   const pts = points(h, series);
   const last = pts[pts.length - 1];
-  const r = recordsOf(h);
-  const records: [string, string, number][] = [];
-  if (r.heaviest) records.push(['heaviest', setText(h, r.heaviest), r.heaviest.date]);
-  if (r.best1rm) records.push(['best est. 1RM', `${fmtNum(Math.round(r.best1rm.value))} ${h.unit}`, r.best1rm.date]);
-  if (r.mostReps) records.push(['most reps', `${r.mostReps.reps}`, r.mostReps.date]);
-  if (r.longest && h.metric !== 'interval') records.push(['longest', formatSeconds(r.longest.seconds), r.longest.date]);
-  if (r.mostRounds) records.push(['most rounds', roundsText(r.mostRounds), r.mostRounds.date]);
-  if (r.volume) records.push(['most volume', `${Math.round(r.volume.value).toLocaleString()} ${h.unit}`, r.volume.date]);
+  const records = recordRows(h);
 
   return (
     <>
