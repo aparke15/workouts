@@ -18,7 +18,7 @@ import { go } from '../router';
 import { WeekStrip } from './Calendar';
 import { QuickLogWeight } from '../components/Body';
 import { ExerciseForm, blankExercise } from './ExerciseForm';
-import { AddProgram, ProgramGroup, ProgramSheet, groupPrograms } from './Programs';
+import { AddProgram, ProgramGroup, ProgramSheet, RecentlyDeleted, groupPrograms } from './Programs';
 import { showToast, withUndo } from '../toast';
 
 export function SetDots({ ex, plans, logs }: { ex: Exercise; plans: SetPlan[]; logs: Map<string, SetLog> }) {
@@ -113,6 +113,7 @@ export function Today({ programId: programParam, week: weekParam, dayId: dayPara
         <ProgramGroup title="queued" entries={groups.next} names={names} />
         <ProgramGroup title="inactive" entries={groups.inactive} names={names} />
         <ProgramGroup title="past programs" entries={groups.past} names={names} />
+        <RecentlyDeleted />
         {(fulls.length > 0 || others > 0) && <AddProgram />}
       </main>
     </>

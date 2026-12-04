@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Program } from '../../domain/types';
 import { newId } from '../../db/db';
-import { copyProgram, deleteProgram, endProgram, programHasTraining, queueNext, setActiveProgram, setInactive, type ProgramEntry } from '../../db/repo';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { copyProgram, deleteProgram, endProgram, listRecentlyDeleted, programHasTraining, queueNext, restoreProgram, setActiveProgram, setInactive, type ProgramEntry } from '../../db/repo';
 import { assignTransition, displacedText, lineupOf, programType, transition } from '../../domain/programState';
 import { downloadJson, exportProgram, importProgram, parseExport, type ProgramExport } from '../../db/io';
 import { syncConfigured } from '../../sync/config';
@@ -49,6 +50,33 @@ export function ProgramGroup({ title, entries, names }: { title: string; entries
             <Accordion title={e.program.name} meta={meta(e)}>
               <PastProgramBody program={e.program} />
             </Accordion>
+          </li>
+        ))}
+      </ul>
+    </Accordion>
+  );
+}
+
+/**
+ * Programs deleted in the last 30 days that had training, each with restore. Only people who can
+ * edit programs see it (in a client's space, the trainer).
+ */
+export function RecentlyDeleted() {
+  const canEdit = useCanEdit();
+  const deleted = useLiveQuery(() => listRecentlyDeleted(), []);
+  if (!canEdit || !deleted || deleted.length === 0) return null;
+  return (
+    <Accordion title="recently deleted" meta={deleted.length} defaultOpen={false}>
+      <ul className="flex flex-col gap-2" aria-label="recently deleted">
+        {deleted.map((p) => (
+          <li key={p.id} className="flex items-center gap-3 rounded-2xl border border-line bg-panel px-4 py-3">
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-bold">{p.name}</span>
+              <span className="text-sm text-dim">deleted {new Date(p.deletedAt!).toLocaleDateString()}</span>
+            </span>
+            <Button size="sm" label={`restore ${p.name}`} onClick={() => run(restoreProgram(p.id).then(() => showToast(`“${p.name}” restored`)))}>
+              restore
+            </Button>
           </li>
         ))}
       </ul>
