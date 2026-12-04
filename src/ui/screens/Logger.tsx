@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { effectiveGoal, goalResult, hitGoal } from '../../domain/goals';
+import { effectiveGoal, hitGoal } from '../../domain/goals';
 import { formatSeconds } from '../../domain/repRange';
 import type { Exercise, GoalValues, SetLog, SetPlan } from '../../domain/types';
-import { changeSetCount, clearLog, lastWeightFor, logSet, type Actuals, type FullProgram } from '../../db/repo';
-import { recordChecker } from '../../db/stats';
+import { changeSetCount, clearLog, lastWeightFor, type Actuals, type FullProgram } from '../../db/repo';
+import { logSetWithOutcome, type SetOutcome } from '../../db/stats';
 import type { NewRecord } from '../../domain/stats';
 import { WorkoutBar, useWorkoutSession } from '../components/WorkoutBar';
 import { useCanEdit } from '../../sync/status';
@@ -211,12 +211,10 @@ function ActiveSet({
     const actual = done ? actualsFor(ex, v) : {};
     run(
       (async () => {
-        // Records are read before saving, so the new set isn't compared with itself.
-        const check = done && !log ? await recordChecker(ex).catch(() => undefined) : undefined;
-        await logSet(plan.id, actual, done);
+        const outcome = await logSetWithOutcome(plan.id, actual, done);
         if (!log && (!isLast || hasNext)) startRest(ex.restSeconds, ex.name);
         else if (!log) stopRest();
-        if (done && !log) celebrate(ex, goal, actual, check?.(actual) ?? []);
+        if (done && !log) celebrate(outcome);
         onDone();
       })(),
     );
@@ -281,14 +279,13 @@ const CHEERS = {
 const RECORD_LABELS: Record<NewRecord, string> = { heaviest: 'heaviest weight', best1rm: 'best estimated 1RM', mostReps: 'most reps', longest: 'longest time', mostRounds: 'most rounds' };
 
 /** A personal record gets its own toast; otherwise a little cheer when a set meets or beats its goal. Misses go quietly into the report. */
-function celebrate(ex: Exercise, goal: GoalValues, actual: Actuals, records: NewRecord[]) {
+function celebrate({ records, goal }: SetOutcome) {
   if (records.length > 0) {
     showToast(`new PR: ${RECORD_LABELS[records[0]!]} 🏆`);
     return;
   }
-  const r = goalResult(ex.metric, goal, { actualWeight: actual.weight, actualReps: actual.reps, actualTime: actual.time, done: true });
-  if (r !== 'at' && r !== 'above') return;
-  const options = CHEERS[r];
+  if (goal !== 'at' && goal !== 'above') return;
+  const options = CHEERS[goal];
   showToast(options[Math.floor(Math.random() * options.length)] ?? options[0]!);
 }
 
