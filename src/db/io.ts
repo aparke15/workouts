@@ -1,3 +1,4 @@
+import { KINDS, type RecordKind } from '../domain/kinds';
 import { isValidRecord } from '../domain/validate';
 import { db, newId, now, withoutSyncMark } from './db';
 import { tx } from './repo';
@@ -67,14 +68,6 @@ function arr(o: Obj, key: string): Obj[] {
   return v as Obj[];
 }
 
-const NOUN: Record<'programs' | 'days' | 'exercises' | 'setPlans' | 'setLogs', string> = {
-  programs: 'the program',
-  days: 'a day',
-  exercises: 'an exercise',
-  setPlans: 'a set plan',
-  setLogs: 'a set log',
-};
-
 /**
  * Checks the file's structure here (format, version, the arrays, no repeated ids). Each record's
  * own fields are left to isValidRecord, the same rules as a synced record, so the two can't drift:
@@ -86,7 +79,8 @@ export function parseExport(raw: unknown): ProgramExport {
   check(raw['version'] === EXPORT_VERSION, `unsupported version ${String(raw['version'])}`);
   const p = raw['program'];
   check(isObj(p), 'program');
-  const groups: [keyof typeof NOUN, Obj[]][] = [
+  // The file's own fields (the export format), each holding records of one kind.
+  const groups: [RecordKind, Obj[]][] = [
     ['programs', [p]],
     ['days', arr(raw, 'days')],
     ['exercises', arr(raw, 'exercises')],
@@ -94,8 +88,8 @@ export function parseExport(raw: unknown): ProgramExport {
     ['setLogs', arr(raw, 'setLogs')],
   ];
   for (const [kind, rows] of groups) {
-    for (const r of rows) check(isValidRecord(kind, r), `${NOUN[kind]} is malformed or has values out of range`);
-    check(new Set(rows.map((r) => r['id'])).size === rows.length, `${NOUN[kind]} id appears twice`);
+    for (const r of rows) check(isValidRecord(kind, r), `${KINDS[kind].noun} is malformed or has values out of range`);
+    check(new Set(rows.map((r) => r['id'])).size === rows.length, `${KINDS[kind].noun} id appears twice`);
   }
   return raw as unknown as ProgramExport;
 }

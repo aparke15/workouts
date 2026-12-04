@@ -1,4 +1,5 @@
-import { getSetting, withoutSyncMark, type AccountKind, type LiftDB, type RecordKind, type SyncMark } from '../db/db';
+import { getSetting, withoutSyncMark, type LiftDB, type SyncMark } from '../db/db';
+import type { Kind } from '../domain/kinds';
 import type { BaseRecord, ID } from '../domain/types';
 
 /*
@@ -17,7 +18,8 @@ import type { BaseRecord, ID } from '../domain/types';
  * replaced by a newer copy from the server. The rest of the push lands either way.
  */
 
-export type SyncKind = RecordKind | AccountKind;
+/** Any record kind, of either set (domain/kinds.ts). */
+export type SyncKind = Kind;
 
 export interface PushRow<K extends SyncKind = SyncKind> {
   kind: K;

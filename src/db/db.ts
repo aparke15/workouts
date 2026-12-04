@@ -1,16 +1,13 @@
 import Dexie, { type EntityTable, type Table, type Transaction } from 'dexie';
-import type { AccountSettings, BaseRecord, BodyEntry, Day, Exercise, Program, ProgramState, SavedTimer, SetLog, SetPlan, Setting, Workout } from '../domain/types';
+import { ALL_KINDS, type Kind, type RowOf } from '../domain/kinds';
+import type { BaseRecord, Setting } from '../domain/types';
 
-/** Synced tables, by the name used for them in the cloud (`records.kind`). */
-export const RECORD_KINDS = ['programs', 'days', 'exercises', 'setPlans', 'setLogs', 'workouts', 'programStates'] as const;
-export type RecordKind = (typeof RECORD_KINDS)[number];
+// The kinds live in domain/kinds.ts: one synced table here per kind.
+export { ACCOUNT_KINDS, RECORD_KINDS, type AccountKind, type RecordKind } from '../domain/kinds';
 
-/**
- * The account's own records (`account_records.kind` in the cloud): they follow the person, not a
- * space, so switching spaces keeps them. Signing out clears them like everything else.
- */
-export const ACCOUNT_KINDS = ['bodyEntries', 'accountSettings', 'timers'] as const;
-export type AccountKind = (typeof ACCOUNT_KINDS)[number];
+/** Every table: one per record kind, plus local settings. */
+export const TABLES = [...ALL_KINDS, 'settings'] as const;
+export type TableName = (typeof TABLES)[number];
 
 /**
  * Local-only bookkeeping on synced records: `dirty: 1` means "changed here, not yet pushed".
@@ -23,17 +20,10 @@ export interface SyncMark {
 // Transactions opened by sync to apply remote rows or clear dirty marks; writes in them stay clean.
 const syncTransactions = new WeakSet<Transaction>();
 
+type KindTables = { [K in Kind]: EntityTable<RowOf<K>, 'id'> };
+export interface LiftDB extends KindTables {}
+
 export class LiftDB extends Dexie {
-  programs!: EntityTable<Program, 'id'>;
-  days!: EntityTable<Day, 'id'>;
-  exercises!: EntityTable<Exercise, 'id'>;
-  setPlans!: EntityTable<SetPlan, 'id'>;
-  setLogs!: EntityTable<SetLog, 'id'>;
-  workouts!: EntityTable<Workout, 'id'>;
-  programStates!: EntityTable<ProgramState, 'id'>;
-  bodyEntries!: EntityTable<BodyEntry, 'id'>;
-  accountSettings!: EntityTable<AccountSettings, 'id'>;
-  timers!: EntityTable<SavedTimer, 'id'>;
   settings!: EntityTable<Setting, 'key'>;
 
   constructor(name = 'liftlog') {
@@ -67,7 +57,8 @@ export class LiftDB extends Dexie {
     // v6: timers saved to the account (tabata, EMOM, AMRAP, HIIT).
     this.version(6).stores({ timers: 'id, updatedAt, dirty' });
 
-    for (const k of [...RECORD_KINDS, ...ACCOUNT_KINDS]) {
+    // A kind without a table here fails right away, at this.table().
+    for (const k of ALL_KINDS) {
       const table = this.table<BaseRecord & SyncMark, string>(k);
       table.hook('creating', (_key, obj, trans) => {
         if (!syncTransactions.has(trans)) obj.dirty = 1;
@@ -76,13 +67,13 @@ export class LiftDB extends Dexie {
     }
   }
 
-  recordTable(kind: RecordKind | AccountKind): Table<BaseRecord & SyncMark, string> {
+  recordTable(kind: Kind): Table<BaseRecord & SyncMark, string> {
     return this.table<BaseRecord & SyncMark, string>(kind);
   }
 
   /** Runs `fn` in a transaction whose writes are not marked dirty (sync applying remote data). */
   syncWrite<T>(fn: () => Promise<T>): Promise<T> {
-    return this.transaction('rw', [...RECORD_KINDS, ...ACCOUNT_KINDS, 'settings'], async () => {
+    return this.transaction('rw', [...TABLES], async () => {
       const t = Dexie.currentTransaction;
       if (t) syncTransactions.add(t);
       return fn();

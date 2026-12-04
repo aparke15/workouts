@@ -1,4 +1,5 @@
 import { RECORD_KINDS, type LiftDB, type RecordKind } from '../db/db';
+import { CLIENT_WRITABLE } from '../domain/kinds';
 import type { ID } from '../domain/types';
 import { isValidRecord } from '../domain/validate';
 import { REFUSED_PREFIX, pendingIn, replicate, type Change, type RecordSet, type Remote } from './replicator';
@@ -24,10 +25,8 @@ const refusedKey = (space: ID) => `${REFUSED_PREFIX}:${space}`;
 
 export const spaceRecordSet = (space: ID): RecordSet<RecordKind> => ({ kinds: RECORD_KINDS, cursorKey: cursorKey(space), refusedKey: refusedKey(space), isValid: isValidRecord });
 
-/** What a client may write to a trainer's space (the server refuses anything else). */
-// Exercises: a client can add a set (per-week set counts live on the exercise) or an exercise mid-workout.
-// Programs: only a longer length, when adding cycles (the server keeps the rest). States: freely.
-export const CLIENT_WRITABLE: readonly RecordKind[] = ['setLogs', 'setPlans', 'workouts', 'exercises', 'programs', 'programStates'];
+/** What a client may write to a trainer's space (the server refuses anything else); see domain/kinds.ts. */
+export { CLIENT_WRITABLE };
 
 export const pendingCount = (d: LiftDB): Promise<number> => pendingIn(d, RECORD_KINDS);
 

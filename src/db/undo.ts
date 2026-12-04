@@ -1,9 +1,6 @@
-import { db, now } from './db';
+import { TABLES, db, now, type TableName } from './db';
 import { tx } from './repo';
 import { showToast } from '../ui/toast';
-
-type TableName = 'programs' | 'days' | 'exercises' | 'setPlans' | 'setLogs' | 'workouts' | 'programStates' | 'bodyEntries' | 'accountSettings' | 'timers' | 'settings';
-const TABLES: TableName[] = ['programs', 'days', 'exercises', 'setPlans', 'setLogs', 'workouts', 'programStates', 'bodyEntries', 'accountSettings', 'timers', 'settings'];
 
 type Row = { [k: string]: unknown };
 type Dump = Record<TableName, Map<string, Row>>;
