@@ -27,7 +27,7 @@ test('a new program is edited before it is created, and only becomes active if y
 
   // Created without making it active: the workout tab stays on the current program.
   const create = page.getByRole('region', { name: 'create program' });
-  await expect(create).toContainText('it replaces strength + cardio, 5 days');
+  await expect(create).toContainText('strength + cardio, 5 days, the current strength program, moves to inactive');
   await create.getByRole('checkbox', { name: /make it my active strength program/ }).uncheck();
   await create.getByRole('button', { name: 'create program' }).click();
   await expect(page.getByRole('status')).toContainText("“home block” created. it's under inactive");

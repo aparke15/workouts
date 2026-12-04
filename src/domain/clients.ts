@@ -1,5 +1,5 @@
 import { trainingByDay, fromKey, type TrainingInput } from './calendar';
-import { PROGRAM_TYPES, effectiveState, programType } from './programState';
+import { activeOf, entriesOf, programType } from './programState';
 import type { Program, ProgramState, ProgramType } from './types';
 
 /*
@@ -43,23 +43,12 @@ export function summarizeClient(r: ClientRecords, now: number): ClientSummary {
     if (back >= 0 && back < OVERVIEW_WEEKS) weeks[OVERVIEW_WEEKS - 1 - back]!++;
   }
 
-  const states = new Map(live(r.states).map((s) => [s.programId, s]));
-  const active = new Map<ProgramType, { name: string; at: number }>();
-  for (const p of programs) {
-    const s = states.get(p.id);
-    if (effectiveState(p, s).status !== 'active') continue;
-    const t = programType(p);
-    const at = s?.updatedAt ?? 0;
-    if ((active.get(t)?.at ?? -1) < at) active.set(t, { name: p.name, at });
-  }
+  const active = activeOf(entriesOf(r.programs, r.states)).map((e) => ({ name: e.program.name, type: programType(e.program) }));
 
   return {
     lastTrained: days.length ? Math.max(...days) : undefined,
     weeks,
-    active: PROGRAM_TYPES.flatMap((type) => {
-      const a = active.get(type);
-      return a ? [{ name: a.name, type }] : [];
-    }),
+    active,
   };
 }
 

@@ -3,7 +3,7 @@ import { effectiveGoal, hitGoal } from '../../domain/goals';
 import { dayHasWork, isDayComplete, nextDay, plansFor } from '../../domain/progress';
 import type { Exercise, SetLog, SetPlan } from '../../domain/types';
 import { addCycles, addExercise, endProgram, type FullProgram, type ProgramEntry } from '../../db/repo';
-import { isProgramComplete, programType } from '../../domain/programState';
+import { isProgramComplete, lineup, programType } from '../../domain/programState';
 import { updateAccountSettings } from '../../db/account';
 import { undoable } from '../../db/undo';
 import { activeMs, discardWorkout, finishWorkout, startWorkout, type WorkoutSession } from '../../db/workout';
@@ -70,7 +70,7 @@ export function Today({ programId: programParam, week: weekParam, dayId: dayPara
   const groups = groupPrograms(entries, new Set(active.map((e) => e.program.id)));
   const names = new Map(entries.map((e) => [e.program.id, e.program.name]));
   const others = groups.next.length + groups.inactive.length + groups.past.length;
-  const queuedAfter = (f: FullProgram) => groups.next.find((e) => e.after === f.program.id);
+  const queuedAfter = (f: FullProgram) => lineup(entries).find((l) => l.current.program.id === f.program.id)?.next;
 
   const running = session ? fulls.find((f) => f.program.id === session.programId) : undefined;
   if (running && session) return <WorkoutView full={running} session={session} />;

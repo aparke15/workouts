@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
 import { getAccountSettings, type Settings } from '../db/account';
-import { activeOf, getActiveProgramId, listPrograms, loadProgram, type FullProgram, type ProgramEntry } from '../db/repo';
+import { getActiveProgramId, getActivePrograms, listPrograms, loadProgram, type FullProgram, type ProgramEntry } from '../db/repo';
 
 /** undefined while loading, null when there is none. */
 export function useActiveProgramId(): string | null | undefined {
@@ -20,7 +20,7 @@ export function usePrograms(): ProgramEntry[] | undefined {
 
 /** The active programs, one per type at most, in type order. */
 export function useActivePrograms(): ProgramEntry[] | undefined {
-  return useLiveQuery(async () => activeOf(await listPrograms()), []);
+  return useLiveQuery(getActivePrograms, []);
 }
 
 /** Several programs loaded in full, in the order given (undefined while loading). */
