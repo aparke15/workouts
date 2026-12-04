@@ -199,32 +199,48 @@ describe('ending a program and starting the next', () => {
 });
 
 describe('program states', () => {
-  const statuses = async () => Object.fromEntries((await listPrograms()).map((e) => [e.program.name, e.after ? `${e.status} after ${(e.after === first ? 'current program' : e.after)}` : e.status]));
+  const statuses = async () => Object.fromEntries((await listPrograms()).map((e) => [e.program.name, e.after ? `${e.status} after ${e.after}` : e.status]));
   let first = '';
   beforeEach(async () => {
     first = (await active()).program.id;
   });
 
-  it('activating replaces the active program, which becomes inactive, not ended', async () => {
-    const b = await createFromTemplate(TEST_TEMPLATE, 'b');
-    expect(await statuses()).toEqual({ 'current program': 'active', b: 'inactive' });
-    await setActiveProgram(b);
-    expect(await statuses()).toEqual({ 'current program': 'inactive', b: 'active' });
-    expect(await getActiveProgramId()).toBe(b);
-  });
-
-  it('a queued program starts when the active one ends; one queued at a time', async () => {
+  // The rules themselves are in domain/programState.test.ts; these check the writes land.
+  it('applies each action: make current, queue, take out of the queue, end, reopen', async () => {
     const b = await createFromTemplate(TEST_TEMPLATE, 'b');
     const c = await createFromTemplate(TEST_TEMPLATE, 'c');
-    await queueNext(b);
+    await setActiveProgram(b);
+    expect(await statuses()).toEqual({ 'current program': 'inactive', b: 'active', c: 'inactive' });
     await queueNext(c);
-    expect(await statuses()).toEqual({ 'current program': 'active', b: 'inactive', c: 'next after current program' });
-    await expect(queueNext(first)).rejects.toThrow("that's the active program");
-    expect(await endProgram(first)).toBe(c);
-    expect(await statuses()).toEqual({ 'current program': 'ended', b: 'inactive', c: 'active' });
-    expect((await loadProgram(first))!.program.endedAt).toBeGreaterThan(0);
+    expect(await statuses()).toMatchObject({ c: `next after ${b}` });
     await setInactive(c);
-    await expect(queueNext(b)).rejects.toThrow('no active program');
+    expect(await statuses()).toMatchObject({ c: 'inactive' });
+    await queueNext(c);
+    expect(await endProgram(b)).toBe(c);
+    expect(await statuses()).toEqual({ 'current program': 'inactive', b: 'ended', c: 'active' });
+    expect((await loadProgram(b))!.program.endedAt).toBeGreaterThan(0);
+    await reopenProgram(b);
+    expect(await statuses()).toMatchObject({ b: 'inactive' });
+    await expect(queueNext(c)).rejects.toThrow("that's the active program");
+  });
+
+  it('reads two current programs of a type as one, and writes the loser down when something changes', async () => {
+    const b = await createFromTemplate(TEST_TEMPLATE, 'b');
+    const t = Date.now() + 1000;
+    await db.programStates.put({ id: b, programId: b, status: 'active', createdAt: t, updatedAt: t }); // from another phone
+    expect(await statuses()).toEqual({ 'current program': 'inactive', b: 'active' });
+    await endProgram(b);
+    expect(await getActiveProgramId()).toBeUndefined();
+    expect((await db.programStates.get(first))!.status).toBe('inactive');
+  });
+
+  it('changing an active program type carries it into the new type', async () => {
+    const runs = await createFromTemplate({ ...TEST_TEMPLATE, programType: 'cardio' }, 'runs');
+    await setActiveProgram(runs);
+    await setProgramType(first, 'cardio');
+    expect((await getActivePrograms()).map((e) => e.program.name)).toEqual(['current program']);
+    expect(await getActiveProgramId('cardio')).toBe(first);
+    expect(await statuses()).toMatchObject({ runs: 'inactive' });
   });
 
   it('adds whole cycles, carrying the set counts on, and the program is complete only when its last week is logged', async () => {

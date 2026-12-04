@@ -1,7 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { deleteTimer, listTimers, saveTimer, updateAccountSettings } from '../../db/account';
-import { undoable } from '../../db/undo';
 import { describeTimer, isValidTimer, newBlock, single, timerSeconds, type IntervalTimer } from '../../domain/intervals';
 import { COUNTDOWNS, type Countdown, type SavedTimer } from '../../domain/types';
 import { LIMITS } from '../../domain/validate';
@@ -10,7 +9,7 @@ import { TimerEditor } from '../components/TimerEditor';
 import { Button, Empty, Field, Header, Segmented, inputCls } from '../components/ui';
 import { run, useAccountSettings } from '../hooks';
 import { clock, unlockAudio } from '../restTimer';
-import { showToast } from '../toast';
+import { showToast, withUndo } from '../toast';
 
 /*
  * Timers on their own, outside any program: quick tabata, EMOM and AMRAP, and timers you build
@@ -163,7 +162,7 @@ function EditTimer({
             variant="danger"
             onClick={() => {
               const id = mode.id!;
-              run(undoable(`${name.trim() || 'timer'} deleted`, () => deleteTimer(id)));
+              run(withUndo(`${name.trim() || 'timer'} deleted`, () => deleteTimer(id)));
               onMode({ kind: 'list' });
             }}
           >

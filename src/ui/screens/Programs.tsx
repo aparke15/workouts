@@ -1,18 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Program } from '../../domain/types';
 import { newId } from '../../db/db';
-import { activeOf, copyProgram, deleteProgram, endProgram, queueNext, setActiveProgram, setInactive, type ProgramEntry } from '../../db/repo';
-import { programType } from '../../domain/programState';
+import { copyProgram, deleteProgram, endProgram, queueNext, setActiveProgram, setInactive, type ProgramEntry } from '../../db/repo';
+import { assignTransition, displacedText, lineupOf, programType, transition } from '../../domain/programState';
 import { downloadJson, exportProgram, importProgram, parseExport, type ProgramExport } from '../../db/io';
-import { undoable } from '../../db/undo';
 import { syncConfigured } from '../../sync/config';
 import { assignableSpaces, useCanEdit, useSyncStatus, type SpaceInfo } from '../../sync/status';
 import { SpacesSheet } from '../components/Spaces';
 import { Accordion, BottomSheet, Button, Field, Segmented, inputCls } from '../components/ui';
-import type { AssignMode, ClientPrograms } from '../../sync/runner';
+import type { AssignMode } from '../../sync/runner';
 import { run, usePrograms, useProgram } from '../hooks';
 import { go } from '../router';
-import { showToast } from '../toast';
+import { showToast, withUndo } from '../toast';
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'program';
 
@@ -28,8 +27,7 @@ export function groupPrograms(entries: ProgramEntry[], activeIds: ReadonlySet<st
   const newest = (a: ProgramEntry, b: ProgramEntry) => b.stateAt - a.stateAt || b.program.updatedAt - a.program.updatedAt;
   return {
     next: by('next').sort(newest),
-    // A second "active" of a type (two phones at once) shows as inactive until one is picked.
-    inactive: [...by('inactive'), ...by('active')].sort(newest),
+    inactive: by('inactive').sort(newest),
     past: by('ended').sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0)),
   };
 }
@@ -111,11 +109,12 @@ export function ProgramSheet({ program: s, onClose }: { program: Program | undef
   const [assigning, setAssigning] = useState(false);
   const entry = entries?.find((e) => e.program.id === s?.id);
   // The active program of this one's type: what "make current" replaces and "queue" follows.
-  const current = entries && s ? activeOf(entries).find((e) => programType(e.program) === programType(s)) : undefined;
+  const current = entries && s ? lineupOf(entries, programType(s))?.current : undefined;
   const isActive = entry !== undefined && entry === current;
   const ended = entry?.status === 'ended';
   const activate = async (id: string) => {
-    if (current && !confirm(`this replaces ${current.program.name} as the current ${programType(current.program)} program. ${current.program.name} moves to inactive, with its logs.`)) return;
+    const moves = displacedText(transition(entries ?? [], { kind: 'makeCurrent', id }).displaced);
+    if (moves.length > 0 && !confirm([`make ${s?.name ?? 'it'} current?`, ...moves].join(' '))) return;
     await setActiveProgram(id);
     onClose();
     go({ name: 'today' });
@@ -153,12 +152,12 @@ export function ProgramSheet({ program: s, onClose }: { program: Program | undef
             )}
             <Button onClick={() => run(exportProgram(s.id).then((d) => downloadJson(`${slug(s.name)}.liftlog.json`, d)))}>export json</Button>
             {isActive && (
-              <Button variant="danger" onClick={() => run(undoable(`${s.name} ended`, async () => void (await endProgram(s.id))).then(onClose))}>
+              <Button variant="danger" onClick={() => run(withUndo(`${s.name} ended`, async () => void (await endProgram(s.id))).then(onClose))}>
                 end program
               </Button>
             )}
             {canEdit && (
-              <Button variant="danger" onClick={() => run(undoable(`“${s.name}” deleted`, () => deleteProgram(s.id)).then(onClose))}>
+              <Button variant="danger" onClick={() => run(withUndo(`“${s.name}” deleted`, () => deleteProgram(s.id)).then(onClose))}>
                 delete
               </Button>
             )}
@@ -198,13 +197,13 @@ function AssignSheet({ program, clients, onClose }: { program: Program; clients:
   const [keepWeights, setKeepWeights] = useState(false);
   const [busy, setBusy] = useState(false);
   // What each client is on now, read from their space (null: couldn't tell, e.g. offline).
-  const [theirs, setTheirs] = useState<Record<string, ClientPrograms | null>>({});
+  const [theirs, setTheirs] = useState<Record<string, ProgramEntry[] | null>>({});
   const ids = clients.map((c) => c.id).join(',');
   useEffect(() => {
     let live = true;
     for (const id of ids.split(',').filter(Boolean)) {
       void import('../../sync/runner')
-        .then((r) => r.clientPrograms(id, type))
+        .then((r) => r.clientPrograms(id))
         .then(
           (v) => live && setTheirs((t) => ({ ...t, [id]: v })),
           () => live && setTheirs((t) => ({ ...t, [id]: null })),
@@ -216,17 +215,24 @@ function AssignSheet({ program, clients, onClose }: { program: Program; clients:
   }, [ids, type]);
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   const nameOf = (id: string) => clients.find((c) => c.id === id)?.name ?? 'your client';
-  const chosen = picked.map((id) => ({ id, name: nameOf(id), on: theirs[id] }));
-  const warnings =
-    mode === 'activate'
-      ? chosen.filter((c) => c.on?.active).map((c) => `replaces ${c.name}'s current ${type} program, ${c.on!.active!.name}, which moves to inactive.`)
-      : mode === 'next'
-        ? chosen.map((c) =>
-            !c.on?.active
-              ? `${c.name} has no current ${type} program, so it starts now.`
-              : `starts when ${c.name} ends ${c.on.active.name}.${c.on.next ? ` ${c.on.next.name}, queued there now, moves to inactive.` : ''}`,
-          )
-        : [];
+  const currentOf = (on: ProgramEntry[] | null | undefined) => (on ? lineupOf(on, type)?.current : undefined);
+  // What assigning does in each picked client's space, worked out the way assigning does it.
+  const preview: Program = { ...program, id: `assign-preview-${program.id}`, name: name.trim() || program.name };
+  const warnings = picked.flatMap((id) => {
+    const on = theirs[id];
+    const assigned = on ? assignTransition(on, preview, mode) : undefined;
+    if (!assigned) return [];
+    const who = nameOf(id);
+    const { action, result } = assigned;
+    const after = result.writes.find((w) => w.programId === preview.id)?.state.after;
+    const how =
+      action.kind === 'queue'
+        ? [`starts when ${who} ends ${on!.find((e) => e.program.id === after)?.program.name ?? 'their current program'}.`]
+        : mode === 'next'
+          ? [`${who} has no current ${type} program, so it starts now.`]
+          : [];
+    return [...how, ...displacedText(result.displaced, who)];
+  });
   const assign = async () => {
     setBusy(true);
     try {
@@ -255,7 +261,7 @@ function AssignSheet({ program, clients, onClose }: { program: Program; clients:
               <span className="min-w-0">
                 <span className="block font-semibold">{c.name}</span>
                 <span className="block truncate text-sm text-dim">
-                  {on === undefined ? 'checking…' : on === null ? "couldn't check their programs" : on.active ? `${type}: on ${on.active.name}` : `no current ${type} program`}
+                  {on === undefined ? 'checking…' : on === null ? "couldn't check their programs" : currentOf(on) ? `${type}: on ${currentOf(on)!.program.name}` : `no current ${type} program`}
                 </span>
               </span>
             </label>

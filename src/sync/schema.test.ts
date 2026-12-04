@@ -1,5 +1,6 @@
 import type { PGlite } from '@electric-sql/pglite';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { ACCOUNT_KINDS, CLIENT_WRITABLE, RECORD_KINDS } from '../domain/kinds';
 import { START_TIMEOUT_MS, schemaSql, startServer } from './testServer';
 
 /*
@@ -430,5 +431,41 @@ describe('personal records', () => {
   it('goes with the account', async () => {
     await as(CLIENT, () => pg.query('select public.delete_account()'));
     expect((await pg.query('select * from public.account_records where user_id = $1', [CLIENT])).rows).toEqual([]);
+  });
+});
+
+/*
+ * The server keeps its own list of record kinds (check constraints, and which kinds a client may
+ * push to a trainer's space). These must match domain/kinds.ts: a kind missing on the server
+ * would be refused on every push, one missing here would be dropped on every pull.
+ */
+describe('record kinds', () => {
+  /** The quoted names in a piece of SQL, as a sorted list. */
+  const names = (sql: string) => [...sql.matchAll(/'([A-Za-z]+)'/g)].map((m) => m[1]!).sort();
+  const sorted = (kinds: readonly string[]) => [...kinds].sort();
+
+  const constraint = async (name: string) =>
+    (await pg.query<{ def: string }>('select pg_get_constraintdef(oid) as def from pg_constraint where conname = $1', [name])).rows[0]?.def ?? '';
+
+  /** The list in `<lhs> not in (...)` inside a function's body. */
+  const notInList = async (fn: string, lhs: string) => {
+    const src = (await pg.query<{ src: string }>('select prosrc as src from pg_proc where proname = $1', [fn])).rows[0]?.src ?? '';
+    const head = `${lhs} not in (`;
+    const at = src.indexOf(head);
+    expect(at, `${fn} checks ${lhs} against a list of kinds`).toBeGreaterThanOrEqual(0);
+    return names(src.slice(at + head.length, src.indexOf(')', at)));
+  };
+
+  it('allows exactly the space record kinds in records', async () => {
+    expect(names(await constraint('records_kind_check'))).toEqual(sorted(RECORD_KINDS));
+  });
+
+  it('allows exactly the account record kinds in account_records', async () => {
+    expect(names(await constraint('account_records_kind_check'))).toEqual(sorted(ACCOUNT_KINDS));
+    expect(await notInList('push_account_records', 'i.kind')).toEqual(sorted(ACCOUNT_KINDS));
+  });
+
+  it('lets a client push exactly the client-writable kinds', async () => {
+    expect(await notInList('push_records', "e->>'kind'")).toEqual(sorted(CLIENT_WRITABLE));
   });
 });

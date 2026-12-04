@@ -15,7 +15,7 @@ import {
   type FullProgram,
   type Scope,
 } from '../../db/repo';
-import { undoable } from '../../db/undo';
+import { withUndo } from '../toast';
 import { useCanEdit } from '../../sync/status';
 import { BottomSheet, Button, Empty, Field, Header, NumberInput } from '../components/ui';
 import { cx, fmtGoal, fmtProgression } from '../format';
@@ -90,7 +90,7 @@ function Detail({ full, ex }: { full: FullProgram; ex: Exercise }) {
               variant="danger"
               onClick={() =>
                 run(
-                  undoable(`${ex.name} removed`, () => archiveExercise(ex.id)).then(() => go({ name: 'editDay', programId: full.program.id, dayId: ex.dayId }, true)),
+                  withUndo(`${ex.name} removed`, () => archiveExercise(ex.id)).then(() => go({ name: 'editDay', programId: full.program.id, dayId: ex.dayId }, true)),
                 )
               }
             >
@@ -180,7 +180,7 @@ function Detail({ full, ex }: { full: FullProgram; ex: Exercise }) {
               if (sheet.delta > 0) run(changeSetCount(ex.id, week, 1, scope).then(close));
               else {
                 const last = [...plans].reverse().find((p) => !logged.has(p.id));
-                if (last) run(undoable(`set removed (${label})`, () => removeSet(last.id, scope)).then(close));
+                if (last) run(withUndo(`set removed (${label})`, () => removeSet(last.id, scope)).then(close));
               }
             }}
           >
@@ -236,7 +236,7 @@ function GoalSheet({ ex, plan, week, onClose }: { ex: Exercise; plan: SetPlan; w
         this week + all future weeks
       </Button>
       {isOverridden(plan) && (
-        <Button variant="ghost" onClick={() => run(undoable('goal reset', () => clearGoalOverride(plan.id)).then(onClose))}>
+        <Button variant="ghost" onClick={() => run(withUndo('goal reset', () => clearGoalOverride(plan.id)).then(onClose))}>
           reset to generated
         </Button>
       )}
@@ -278,10 +278,10 @@ function SwapSheet({ open, onClose, ex }: { open: boolean; onClose: () => void; 
         disabled={!name.trim()}
         onClick={() =>
           run(
-            undoable(`swapped to ${name.trim()}`, async () => {
-              const nid = await swapExercise(ex.id, name.trim(), weight);
+            withUndo(`swapped to ${name.trim()}`, () => swapExercise(ex.id, name.trim(), weight)).then((nid) => {
               go({ name: 'editExercise', programId: ex.programId, exerciseId: nid }, true);
-            }).then(onClose),
+              onClose();
+            }),
           )
         }
       >

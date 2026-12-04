@@ -3,9 +3,8 @@ import { effectiveGoal, hitGoal } from '../../domain/goals';
 import { dayHasWork, isDayComplete, nextDay, plansFor } from '../../domain/progress';
 import type { Exercise, SetLog, SetPlan } from '../../domain/types';
 import { addCycles, addExercise, endProgram, type FullProgram, type ProgramEntry } from '../../db/repo';
-import { isProgramComplete, programType } from '../../domain/programState';
+import { isProgramComplete, lineup, programType } from '../../domain/programState';
 import { updateAccountSettings } from '../../db/account';
-import { undoable } from '../../db/undo';
 import { activeMs, discardWorkout, finishWorkout, startWorkout, type WorkoutSession } from '../../db/workout';
 import { spaceLabel, useCanEdit, useSyncStatus } from '../../sync/status';
 import { SpacesSheet } from '../components/Spaces';
@@ -20,7 +19,7 @@ import { WeekStrip } from './Calendar';
 import { QuickLogWeight } from '../components/Body';
 import { ExerciseForm, blankExercise } from './ExerciseForm';
 import { AddProgram, ProgramGroup, ProgramSheet, groupPrograms } from './Programs';
-import { showToast } from '../toast';
+import { showToast, withUndo } from '../toast';
 
 export function SetDots({ ex, plans, logs }: { ex: Exercise; plans: SetPlan[]; logs: Map<string, SetLog> }) {
   return (
@@ -70,7 +69,7 @@ export function Today({ programId: programParam, week: weekParam, dayId: dayPara
   const groups = groupPrograms(entries, new Set(active.map((e) => e.program.id)));
   const names = new Map(entries.map((e) => [e.program.id, e.program.name]));
   const others = groups.next.length + groups.inactive.length + groups.past.length;
-  const queuedAfter = (f: FullProgram) => groups.next.find((e) => e.after === f.program.id);
+  const queuedAfter = (f: FullProgram) => lineup(entries).find((l) => l.current.program.id === f.program.id)?.next;
 
   const running = session ? fulls.find((f) => f.program.id === session.programId) : undefined;
   if (running && session) return <WorkoutView full={running} session={session} />;
@@ -411,10 +410,7 @@ function WorkoutView({ full, session }: { full: FullProgram; session: WorkoutSes
   const complete = isDayComplete(full, session.dayId, session.week);
   const end = () =>
     run(
-      undoable(`workout done · ${fmtDuration(activeMs(session))}`, async () => {
-        await finishWorkout();
-        stopRest();
-      }),
+      withUndo(`workout done · ${fmtDuration(activeMs(session))}`, () => finishWorkout()).then(stopRest),
     );
   return (
     <>
@@ -441,10 +437,7 @@ function WorkoutView({ full, session }: { full: FullProgram; session: WorkoutSes
           variant="ghost"
           onClick={() =>
             run(
-              undoable('workout discarded', async () => {
-                await discardWorkout();
-                stopRest();
-              }),
+              withUndo('workout discarded', () => discardWorkout()).then(stopRest),
             )
           }
         >

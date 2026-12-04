@@ -2,9 +2,9 @@ import { liveQuery } from 'dexie';
 import { db, getSetting, newId, setSetting, withoutSyncMark, type RecordKind } from '../db/db';
 import { loadProgram, migrateActiveSetting, regenerate } from '../db/repo';
 import { copyForAssigning } from '../domain/assign';
-import { effectiveState, programType } from '../domain/programState';
+import { assignTransition, entriesOf, type AssignMode, type ProgramEntry } from '../domain/programState';
 import { isValidAccountRecord, isValidRecord } from '../domain/validate';
-import type { BaseRecord, BodyEntry, Day, Exercise, ID, Program, ProgramState, ProgramType, SetLog, Workout } from '../domain/types';
+import type { BaseRecord, BodyEntry, Day, Exercise, ID, Program, ProgramState, SetLog, Workout } from '../domain/types';
 import { OVERVIEW_WEEKS, summarizeClient, type ClientSummary } from '../domain/clients';
 import { LIBRARY_FETCHED, readOutbox, storeShared, writeOutbox } from '../db/library';
 import { parseSharedEntry, type SharedEntry } from '../domain/library';
@@ -270,34 +270,11 @@ export async function clientBodyEntries(): Promise<BodyEntry[]> {
 
 const ASSIGN_BATCH = 400;
 
-/**
- * A trainer gives a client a copy of a program on this phone: built fresh (new ids, as of week 1,
- * no logs) and sent straight to each client's space. Nothing on this phone changes. The program
- * record goes last, so a copy that's cut off partway never shows up as a program.
- */
-/** A client's current and queued programs of one type, read from their space without loading it. */
-export interface ClientPrograms {
-  active?: { id: ID; name: string; state?: ProgramState };
-  /** Queued after the active one. */
-  next?: { id: ID; name: string; state: ProgramState };
-}
-
-export async function clientPrograms(space: ID, type: ProgramType = 'strength'): Promise<ClientPrograms> {
+/** Every program in a client's space with its state, read without loading the space (see entriesOf). */
+export async function clientPrograms(space: ID): Promise<ProgramEntry[]> {
   const rows = (await sb.spaceRecords(space, ['programs', 'programStates'])).filter((r) => isValidRecord(r.kind, r.data));
-  const programs = rows
-    .filter((r) => r.kind === 'programs')
-    .map((r) => r.data as Program)
-    .filter((p) => p.deletedAt === undefined && !p.isTemplate && !p.draft && programType(p) === type);
-  const states = new Map(rows.filter((r) => r.kind === 'programStates').map((r) => r.data as ProgramState).filter((s) => s.deletedAt === undefined).map((s) => [s.programId, s]));
-  const active = programs
-    .filter((p) => effectiveState(p, states.get(p.id)).status === 'active')
-    .sort((a, b) => (states.get(b.id)?.updatedAt ?? 0) - (states.get(a.id)?.updatedAt ?? 0))[0];
-  if (!active) return {};
-  const next = programs.find((p) => {
-    const s = states.get(p.id);
-    return s?.status === 'next' && s.after === active.id;
-  });
-  return { active: { id: active.id, name: active.name, state: states.get(active.id) }, next: next && { id: next.id, name: next.name, state: states.get(next.id)! } };
+  const of = <T,>(kind: string) => rows.filter((r) => r.kind === kind).map((r) => r.data as T);
+  return entriesOf(of<Program>('programs'), of<ProgramState>('programStates'));
 }
 
 // ---------- clients at a glance ----------
@@ -346,8 +323,7 @@ export async function clientOverview(now = Date.now()): Promise<ClientOverview[]
   return out;
 }
 
-/** What happens to an assigned program in the client's space. */
-export type AssignMode = 'activate' | 'next' | 'inactive';
+export type { AssignMode };
 
 /**
  * A trainer gives clients a copy of a program on this phone: built fresh (new ids, as of week 1,
@@ -379,24 +355,14 @@ export async function assignProgram(programId: ID, spaceIds: ID[], opts: { name:
       ...copy.setPlans.map((p) => row('setPlans', p)),
       row('programs', copy.program),
     ];
-    if (mode !== 'inactive') {
-      const t = Date.now();
-      const state = (id: ID, s: Omit<ProgramState, 'id' | 'programId' | 'createdAt' | 'updatedAt'>, old?: ProgramState): ProgramState => ({
-        id,
-        programId: id,
-        ...s,
-        createdAt: old?.createdAt ?? t,
-        updatedAt: t,
-      });
-      const theirs = await clientPrograms(space, programType(copy.program));
-      if (mode === 'next' && theirs.active) {
-        rows.push(row('programStates', state(copy.program.id, { status: 'next', after: theirs.active.id })));
-        if (theirs.next) rows.push(row('programStates', state(theirs.next.id, { status: 'inactive' }, theirs.next.state)));
-      } else {
-        if (mode === 'next') promoted.push(space);
-        rows.push(row('programStates', state(copy.program.id, { status: 'active' })));
-        if (theirs.active) rows.push(row('programStates', state(theirs.active.id, { status: 'inactive' }, theirs.active.state)));
-      }
+    const theirs = mode === 'inactive' ? [] : await clientPrograms(space);
+    const assigned = assignTransition(theirs, copy.program, mode);
+    if (mode === 'next' && assigned?.action.kind === 'makeCurrent') promoted.push(space);
+    const t = Date.now();
+    const old = new Map(theirs.map((e) => [e.program.id, e.state]));
+    for (const w of assigned?.result.writes ?? []) {
+      const state: ProgramState = { id: w.programId, programId: w.programId, ...w.state, createdAt: old.get(w.programId)?.createdAt ?? t, updatedAt: t };
+      rows.push(row('programStates', state));
     }
     for (let i = 0; i < rows.length; i += ASSIGN_BATCH) await sb.supabaseRemote(space).push(rows.slice(i, i + ASSIGN_BATCH));
   }

@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
 import { dateKey, deleteBodyEntry, listBodyEntries, logBody } from '../../db/account';
 import { db } from '../../db/db';
-import { undoable } from '../../db/undo';
+import { withUndo } from '../toast';
 import { bodyTrend, trendChange, type BodyPoint } from '../../domain/body';
 import type { BodyEntry, Unit } from '../../domain/types';
 import { fmtNum } from '../format';
@@ -141,7 +141,7 @@ export function BodyWeight({ entries, unit, mine }: { entries: BodyEntry[]; unit
                     size="sm"
                     variant="ghost"
                     label={`delete ${shortDate(e.date)}`}
-                    onClick={() => run(undoable(`weigh-in for ${shortDate(e.date)} deleted`, () => deleteBodyEntry(e.id)))}
+                    onClick={() => run(withUndo(`weigh-in for ${shortDate(e.date)} deleted`, () => deleteBodyEntry(e.id)))}
                   >
                     ✕
                   </Button>
