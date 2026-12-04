@@ -1,23 +1,32 @@
 import 'fake-indexeddb/auto';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { LiftDB, db as appDb } from '../db/db';
 import { loadProgram, logSet, regenerate, updateExercise } from '../db/repo';
 import { TEST_TEMPLATE } from '../db/testFixtures';
 import { createFromTemplate } from '../db/templates';
 import type { Day, Program } from '../domain/types';
 import { CLIENT_WRITABLE, clearLocalRecords, pendingCount, syncOnce } from './engine';
-import { FakeRemote } from './fakeRemote';
+import { SteeredRemote, TestServer } from './testRemote';
 
-const SPACE = 'space-1';
 let n = 0;
 const fresh = () => new LiftDB(`device-${++n}`);
 
 const program = (id: string, name: string, updatedAt: number): Program => ({ id, name, weeks: 6, notes: '', isTemplate: false, createdAt: 1, updatedAt });
 const day = (id: string, programId: string, name: string, updatedAt: number): Day => ({ id, programId, name, order: 0, type: 'strength', createdAt: 1, updatedAt });
 
-let remote: FakeRemote;
-beforeEach(() => {
-  remote = new FakeRemote();
+let server: TestServer;
+let SPACE: string;
+let inviteCode: string;
+/** The trainer's phones, all signed in to the same account. */
+let remote: SteeredRemote;
+beforeAll(async () => {
+  server = await TestServer.start();
+});
+beforeEach(async () => {
+  const s = await server.newSpace();
+  SPACE = s.space;
+  inviteCode = s.inviteCode;
+  remote = new SteeredRemote(server.remote(s.trainer));
 });
 
 describe('sync engine', () => {
@@ -79,6 +88,24 @@ describe('sync engine', () => {
     expect(await pendingCount(b)).toBe(0);
   });
 
+  it('two edits with the same timestamp: both phones end up with the same copy', async () => {
+    const a = fresh();
+    const b = fresh();
+    await a.programs.add(program('p1', 'v1', 10));
+    await syncOnce(a, remote, SPACE);
+    await syncOnce(b, remote, SPACE);
+    await a.programs.update('p1', { name: 'from a', updatedAt: 20 });
+    await b.programs.update('p1', { name: 'from b', updatedAt: 20 });
+    await syncOnce(a, remote, SPACE);
+    await syncOnce(b, remote, SPACE);
+    await syncOnce(a, remote, SPACE);
+    const name = (await a.programs.get('p1'))?.name;
+    expect(['from a', 'from b']).toContain(name);
+    expect((await b.programs.get('p1'))?.name).toBe(name);
+    expect(await pendingCount(a)).toBe(0);
+    expect(await pendingCount(b)).toBe(0);
+  });
+
   it('keeps an edit made while a push is in flight', async () => {
     const a = fresh();
     await a.programs.add(program('p1', 'v1', 10));
@@ -129,16 +156,17 @@ describe('sync engine', () => {
   it("a client's edits to the trainer's days are dropped and replaced by the trainer's version, while its logs go up", async () => {
     const trainer = fresh();
     const client = fresh();
+    const clientRemote = new SteeredRemote(server.remote(await server.newClient(inviteCode)));
     await trainer.programs.add(program('p1', "trainer's name", 10));
     await trainer.days.add(day('d1', 'p1', "trainer's day", 10));
     await syncOnce(trainer, remote, SPACE);
-    await syncOnce(client, remote, SPACE);
+    await syncOnce(client, clientRemote, SPACE);
     // Somehow (an old build, a bug) the client edited a day and logged a set.
     await client.days.update('d1', { name: 'client rename', updatedAt: 20 });
     await client.setLogs.add({ id: 'l1', programId: 'p1', exerciseId: 'e1', setPlanId: 's1', week: 1, date: 1, createdAt: 1, updatedAt: 30, done: true });
     const pushed: string[] = [];
-    remote.onPush = (rows) => void pushed.push(...rows.map((r) => r.kind));
-    await syncOnce(client, remote, SPACE, { writable: CLIENT_WRITABLE });
+    clientRemote.onPush = (rows) => void pushed.push(...rows.map((r) => r.kind));
+    await syncOnce(client, clientRemote, SPACE, { writable: CLIENT_WRITABLE });
     expect(pushed).toEqual(['setLogs']);
     expect((await client.days.get('d1'))?.name).toBe("trainer's day");
     expect(await pendingCount(client)).toBe(0);
