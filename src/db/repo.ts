@@ -1,4 +1,4 @@
-import { db, newId, now, getSetting, ACTIVE_PROGRAM } from './db';
+import { db, newId, now, getSetting, ACTIVE_PROGRAM, TABLES } from './db';
 import { generatePlans, setCountForWeek, isExerciseInWeek } from '../domain/goals';
 import { planIdFor } from '../domain/ids';
 import { currentWeek, frozenWeeksFor, type ProgramSnapshot } from '../domain/progress';
@@ -23,11 +23,9 @@ import type {
   SetPlan,
 } from '../domain/types';
 
-const ALL = () => [db.programs, db.days, db.exercises, db.setPlans, db.setLogs, db.workouts, db.programStates, db.bodyEntries, db.accountSettings, db.timers, db.settings];
-
 /** Runs `fn` in one read-write transaction over every table (nested calls join it). */
 export function tx<T>(fn: () => Promise<T>): Promise<T> {
-  return db.transaction('rw', ALL(), fn);
+  return db.transaction('rw', [...TABLES], fn);
 }
 
 const live = <T extends { deletedAt?: number }>(rows: T[]) => rows.filter((r) => r.deletedAt === undefined);

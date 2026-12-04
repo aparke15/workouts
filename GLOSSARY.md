@@ -21,6 +21,10 @@ _Avoid_: personal records (that means PRs), personal data
 **Record set**:
 One of the two groups of records that sync on their own: space records or account records.
 
+**Record kind**:
+One type of synced record (programs, set logs, timers…): one table on the phone and one `kind` value in the cloud. Each belongs to one record set. All are defined in `src/domain/kinds.ts`.
+_Avoid_: table (that's the storage), type
+
 **Shown space**:
 The one space a phone has loaded. Its space records are on the phone; other spaces' are not.
 _Avoid_: current space, active space (a program is active, not a space)
