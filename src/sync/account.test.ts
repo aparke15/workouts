@@ -1,9 +1,9 @@
 import 'fake-indexeddb/auto';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { LiftDB, type AccountKind } from '../db/db';
-import { accountPendingCount, clearAccountRecords, syncAccount } from './account';
+import { accountPendingCount, syncAccount } from './account';
 import type { Remote } from './replicator';
-import { clearLocalRecords } from './engine';
+import { clearAccount, clearSpace } from './spaceLifecycle';
 import { refusedRecords } from './replicator';
 import { SteeredRemote, TestServer } from './testRemote';
 
@@ -68,9 +68,9 @@ describe('account sync', () => {
     expect((await tablet.accountSettings.get('settings'))?.unit).toBe('kg');
     expect(await tablet.bodyEntries.count()).toBe(0);
     // Switching spaces keeps it listed; signing out clears it.
-    await clearLocalRecords(phone);
+    await clearSpace(phone);
     expect(await refusedRecords(phone)).toHaveLength(1);
-    await clearAccountRecords(phone);
+    await clearAccount(phone);
     expect(await refusedRecords(phone)).toEqual([]);
     expect(await phone.settings.where('key').startsWith('sync.refused').count()).toBe(0);
   });
@@ -82,9 +82,9 @@ describe('account sync', () => {
     expect(await phone.bodyEntries.count()).toBe(0);
 
     await phone.bodyEntries.add(entry('2026-12-02', 181, 30));
-    await clearLocalRecords(phone); // switching spaces
+    await clearSpace(phone); // switching spaces
     expect(await phone.bodyEntries.count()).toBe(1);
-    await clearAccountRecords(phone); // signing out
+    await clearAccount(phone); // signing out
     expect(await phone.bodyEntries.count()).toBe(0);
   });
 });

@@ -21,6 +21,18 @@ _Avoid_: personal records (that means PRs), personal data
 **Record set**:
 One of the two groups of records that sync on their own: space records or account records.
 
+**Shown space**:
+The one space a phone has loaded. Its space records are on the phone; other spaces' are not.
+_Avoid_: current space, active space (a program is active, not a space)
+
+**Space lifecycle**:
+The module that decides the shown space and what a phone keeps when it changes: entering a space, switching to another, leaving one, being removed from one (or it being deleted), and forgetting everything on sign-out. It owns which settings go with the shown space, the account or the phone.
+_Avoid_: session (that's the workout in progress), space manager
+
+**Workout in progress**:
+The workout a phone is timing right now. It belongs to the space shown when it started: a switch keeps it, and leaving that space, being removed from it or its deletion clears it.
+_Avoid_: session (except as `WorkoutSession` in code), current workout
+
 ### Sync
 
 **Replicator**:

@@ -1,11 +1,15 @@
 import type { ID, Workout } from '../domain/types';
-import { db, getSetting, newId, now } from './db';
+import { db, getSetting, newId, now, shownSpaceId, type LiftDB } from './db';
 import { finishDay, regenerate, tx } from './repo';
 
 /*
  * The workout in progress on this phone: which day, when it started, and time spent paused.
  * Kept in local settings (not synced): it's this phone's stopwatch. When it ends, a Workout
  * record is saved, and that one syncs (it marks the calendar).
+ *
+ * It belongs to the space the phone showed when it started. Switching to another space keeps
+ * it (hidden there), so switching back finds it still running; leaving that space, being removed
+ * from it or deleting it clears it (sync/spaceLifecycle.ts).
  */
 
 export interface WorkoutSession {
@@ -17,29 +21,43 @@ export interface WorkoutSession {
   pausedAt?: number;
   /** Total time spent in earlier pauses. */
   pausedMs: number;
+  /** The space it belongs to. Missing if it started while the phone showed none (or before this was kept). */
+  spaceId?: ID;
 }
 
 export const SESSION_KEY = 'workout.current';
 
-export async function currentSession(): Promise<WorkoutSession | undefined> {
-  const raw = await getSetting(SESSION_KEY);
+/** The workout in progress on this phone, whichever space it belongs to. */
+export async function storedSession(d: LiftDB = db): Promise<WorkoutSession | undefined> {
+  const raw = await getSetting(SESSION_KEY, d);
   if (!raw) return undefined;
   try {
     const s = JSON.parse(raw) as Partial<WorkoutSession>;
     if (typeof s.programId !== 'string' || typeof s.dayId !== 'string' || typeof s.week !== 'number' || typeof s.startedAt !== 'number') return undefined;
-    return { programId: s.programId, dayId: s.dayId, week: s.week, startedAt: s.startedAt, pausedAt: s.pausedAt, pausedMs: s.pausedMs ?? 0 };
+    const spaceId = typeof s.spaceId === 'string' ? s.spaceId : undefined;
+    return { programId: s.programId, dayId: s.dayId, week: s.week, startedAt: s.startedAt, pausedAt: s.pausedAt, pausedMs: s.pausedMs ?? 0, ...(spaceId ? { spaceId } : {}) };
   } catch {
     return undefined;
   }
 }
 
-const save = (s: WorkoutSession | undefined) => (s ? db.settings.put({ key: SESSION_KEY, value: JSON.stringify(s) }) : db.settings.delete(SESSION_KEY));
+/** The workout in progress in the space this phone shows (one that isn't tagged with a space counts as this one's). */
+export async function currentSession(d: LiftDB = db): Promise<WorkoutSession | undefined> {
+  const s = await storedSession(d);
+  if (!s || s.spaceId === undefined) return s;
+  return s.spaceId === (await shownSpaceId(d)) ? s : undefined;
+}
+
+export const saveSession = (s: WorkoutSession | undefined, d: LiftDB = db) =>
+  s ? d.settings.put({ key: SESSION_KEY, value: JSON.stringify(s) }) : d.settings.delete(SESSION_KEY);
+const save = (s: WorkoutSession | undefined) => saveSession(s);
 
 /** Time spent working out so far (pauses don't count). */
 export const activeMs = (s: WorkoutSession, at = now()): number => Math.max(0, (s.pausedAt ?? at) - s.startedAt - s.pausedMs);
 
 export async function startWorkout(programId: ID, dayId: ID, week: number, t = now()): Promise<void> {
-  await save({ programId, dayId, week, startedAt: t, pausedMs: 0 });
+  const spaceId = await shownSpaceId();
+  await save({ programId, dayId, week, startedAt: t, pausedMs: 0, ...(spaceId ? { spaceId } : {}) });
 }
 
 export async function pauseWorkout(t = now()): Promise<void> {

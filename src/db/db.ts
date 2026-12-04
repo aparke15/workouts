@@ -110,3 +110,18 @@ export async function setSetting(key: string, value: string, d: LiftDB = db): Pr
 }
 
 export const ACTIVE_PROGRAM = 'activeProgramId';
+
+/** The space this phone shows (a SpaceInfo as JSON). Kept by the space lifecycle (sync/spaceLifecycle.ts). */
+export const SHOWN_SPACE = 'sync.space';
+
+/** The id of the space this phone shows, if any. */
+export async function shownSpaceId(d: LiftDB = db): Promise<string | undefined> {
+  const raw = await getSetting(SHOWN_SPACE, d);
+  if (!raw) return undefined;
+  try {
+    const id = (JSON.parse(raw) as { id?: unknown }).id;
+    return typeof id === 'string' ? id : undefined;
+  } catch {
+    return undefined;
+  }
+}

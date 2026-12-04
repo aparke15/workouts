@@ -2,7 +2,8 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { ACCOUNT_KINDS, RECORD_KINDS, type AccountKind, type RecordKind } from '../db/db';
 import type { BaseRecord, ID } from '../domain/types';
 import type { Remote, RemoteRow } from './replicator';
-import type { AccountType, SpaceInfo, SpaceRole } from './status';
+import { asAccountType, toSpace, type SpaceRow, type SpaceServer } from './spaceServer';
+import type { AccountType, SpaceInfo } from './status';
 
 let client: SupabaseClient | null | undefined;
 
@@ -83,44 +84,20 @@ export function onAuthChange(fn: () => void): () => void {
 
 // ---------- account type ----------
 
-const asType = (v: unknown): AccountType | null => (v === 'trainer' || v === 'individual' ? v : null);
-
 export async function myAccountType(): Promise<AccountType | null> {
   const { data, error } = await must().rpc('my_account_type');
   fail(error);
-  return asType(data);
+  return asAccountType(data);
 }
 
 /** Chosen once; returns what's stored (the first choice wins). */
 export async function setAccountType(type: AccountType): Promise<AccountType | null> {
   const { data, error } = await must().rpc('set_account_type', { p_type: type });
   fail(error);
-  return asType(data);
+  return asAccountType(data);
 }
 
 // ---------- spaces ----------
-
-interface SpaceRow {
-  id: string;
-  name: string;
-  invite_code: string | null;
-  invite_expires_at: string | null;
-  personal: boolean;
-  trainer_email: string | null;
-  role: SpaceRole;
-  members: number;
-}
-
-const toSpace = (r: SpaceRow): SpaceInfo => ({
-  id: r.id,
-  name: r.name,
-  inviteCode: r.invite_code ?? undefined,
-  inviteExpiresAt: r.invite_expires_at ? Date.parse(r.invite_expires_at) : undefined,
-  role: r.role,
-  personal: r.personal,
-  trainerEmail: r.trainer_email ?? undefined,
-  members: Number(r.members),
-});
 
 export async function createSpace(name: string, personal = false): Promise<SpaceInfo> {
   const { data, error } = await must().rpc('create_space', { p_name: name, p_personal: personal }).single<SpaceRow>();
@@ -168,6 +145,9 @@ export async function mySpaces(): Promise<SpaceInfo[]> {
   fail(error);
   return ((data ?? []) as SpaceRow[]).map(toSpace);
 }
+
+/** The space lifecycle's seam (spaceServer.ts), on Supabase. */
+export const supabaseSpaces: SpaceServer = { mySpaces, createSpace, joinSpace, newInviteCode, removeClient, leaveSpace, deleteSpace, myAccountType, setAccountType };
 
 // ---------- records ----------
 
