@@ -1,9 +1,12 @@
+import { goalResult, effectiveGoal, type GoalResult } from '../domain/goals';
 import { historyKey } from '../domain/library';
 import { buildHistories, convert, newRecords, recordsOf, type NewRecord, type StatsInput } from '../domain/stats';
-import type { Exercise } from '../domain/types';
+import type { Exercise, ID } from '../domain/types';
 import type { Actuals } from './repo';
-import { latestPerPlan } from './repo';
-import { db } from './db';
+import { latestPerPlan, logSet, tx } from './repo';
+import { db, now } from './db';
+
+const live = <T extends { deletedAt?: number }>(rows: T[]) => rows.filter((r) => r.deletedAt === undefined);
 
 /** Everything the progress screens need, from this space's live records. */
 export async function loadStatsInput(): Promise<StatsInput> {
@@ -14,20 +17,48 @@ export async function loadStatsInput(): Promise<StatsInput> {
     db.setLogs.toArray(),
     db.workouts.toArray(),
   ]);
-  const live = <T extends { deletedAt?: number }>(rows: T[]) => rows.filter((r) => r.deletedAt === undefined);
   return { programs: live(programs), days: live(days), exercises, logs: latestPerPlan(live(logs)), workouts: live(workouts) };
 }
 
+/** What logging a set came to: the records it beat, and how it compared with its goal. */
+export interface SetOutcome {
+  /** Empty when the set was already logged (an edit), skipped, or the exercise has no earlier days. */
+  records: NewRecord[];
+  goal: GoalResult;
+}
+
 /**
- * Called just before a new set is saved: resolves to a function that, given what was logged,
- * says which records it beats. Only sets from earlier days count as the record to beat, so the
- * first time you do an exercise isn't a string of "records", and today's sets don't compete.
+ * Logs a set and says how it went. Records are read before the set is saved, and only from
+ * earlier days: so the new set isn't compared with itself, the first time you do an exercise
+ * isn't a string of "records", and today's sets don't compete. Only the exercise's own history
+ * (every exercise with the same history key, across programs) is read.
  */
-export async function recordChecker(ex: Exercise, at = Date.now()): Promise<(a: Actuals) => NewRecord[]> {
+export async function logSetWithOutcome(planId: ID, actual: Actuals, done = true): Promise<SetOutcome> {
+  return tx(async () => {
+    const plan = await db.setPlans.get(planId);
+    const ex = plan && (await db.exercises.get(plan.exerciseId));
+    const goal = plan && ex ? goalResult(ex.metric, effectiveGoal(plan), { done, actualWeight: actual.weight, actualReps: actual.reps, actualTime: actual.time }) : 'skipped';
+    const isNew = live(await db.setLogs.where('setPlanId').equals(planId).toArray()).length === 0;
+    const check = plan && ex && done && isNew ? await recordsBefore(ex, now()) : undefined;
+    await logSet(planId, actual, done);
+    return { records: check?.(actual) ?? [], goal };
+  });
+}
+
+/** Given what's about to be logged, which records from days before `at` it beats. */
+async function recordsBefore(ex: Exercise, at: number): Promise<(a: Actuals) => NewRecord[]> {
   const d = new Date(at);
   const today = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const input = await loadStatsInput();
-  const h = buildHistories({ ...input, logs: input.logs.filter((l) => l.date < today) }).get(historyKey(ex.name, ex.metric));
+  const key = historyKey(ex.name, ex.metric);
+  // No index on names, so every exercise is read; its logs and programs are read by id.
+  const exercises = (await db.exercises.toArray()).filter((e) => typeof e.name === 'string' && historyKey(e.name, e.metric) === key);
+  const programIds = [...new Set(exercises.map((e) => e.programId))];
+  const [programs, logs] = await Promise.all([
+    db.programs.bulkGet(programIds),
+    db.setLogs.where('exerciseId').anyOf(exercises.map((e) => e.id)).toArray(),
+  ]);
+  const earlier = latestPerPlan(live(logs)).filter((l) => l.date < today);
+  const h = buildHistories({ programs: live(programs.filter((p) => p !== undefined)), days: [], exercises, logs: earlier, workouts: [] }).get(key);
   const before = h ? recordsOf(h) : {};
   const unit = h?.unit ?? ex.progression.unit;
   return (a) =>
