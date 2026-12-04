@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Program } from '../../domain/types';
 import { newId } from '../../db/db';
-import { copyProgram, deleteProgram, endProgram, queueNext, setActiveProgram, setInactive, type ProgramEntry } from '../../db/repo';
+import { copyProgram, deleteProgram, endProgram, programHasTraining, queueNext, setActiveProgram, setInactive, type ProgramEntry } from '../../db/repo';
 import { assignTransition, displacedText, lineupOf, programType, transition } from '../../domain/programState';
 import { downloadJson, exportProgram, importProgram, parseExport, type ProgramExport } from '../../db/io';
 import { syncConfigured } from '../../sync/config';
@@ -104,7 +104,8 @@ type NameSheetSpec = { title: string; initial: string; submit: (name: string) =>
 export function ProgramSheet({ program: s, onClose }: { program: Program | undefined; onClose: () => void }) {
   const canEdit = useCanEdit();
   const entries = usePrograms();
-  const clients = assignableSpaces(useSyncStatus());
+  const sync = useSyncStatus();
+  const clients = assignableSpaces(sync);
   const [naming, setNaming] = useState<NameSheetSpec | null>(null);
   const [assigning, setAssigning] = useState(false);
   const entry = entries?.find((e) => e.program.id === s?.id);
@@ -118,6 +119,16 @@ export function ProgramSheet({ program: s, onClose }: { program: Program | undef
     await setActiveProgram(id);
     onClose();
     go({ name: 'today' });
+  };
+  // A client's space, seen by their trainer: its training also shows on the trainer's overview.
+  const clientSpace = sync.space?.role === 'trainer' && !sync.space.personal;
+  const remove = async (p: Program) => {
+    if (await programHasTraining(p.id)) {
+      const where = clientSpace ? "the calendar, progress and your overview of this client" : 'the calendar and progress';
+      if (!confirm(`delete ${p.name}? its workouts and logged sets will disappear from ${where}. to keep them, end the program instead.`)) return;
+    }
+    await withUndo(`“${p.name}” deleted`, () => deleteProgram(p.id));
+    onClose();
   };
   return (
     <>
@@ -157,7 +168,7 @@ export function ProgramSheet({ program: s, onClose }: { program: Program | undef
               </Button>
             )}
             {canEdit && (
-              <Button variant="danger" onClick={() => run(withUndo(`“${s.name}” deleted`, () => deleteProgram(s.id)).then(onClose))}>
+              <Button variant="danger" onClick={() => run(remove(s))}>
                 delete
               </Button>
             )}

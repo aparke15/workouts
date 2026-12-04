@@ -1,5 +1,6 @@
 import { goalResult, effectiveGoal, type GoalResult } from '../domain/goals';
 import { historyKey } from '../domain/library';
+import { liveTraining } from '../domain/training';
 import { buildHistories, convert, newRecords, recordsOf, type NewRecord, type StatsInput } from '../domain/stats';
 import type { Exercise, ID } from '../domain/types';
 import type { Actuals } from './repo';
@@ -8,7 +9,7 @@ import { db, now } from './db';
 
 const live = <T extends { deletedAt?: number }>(rows: T[]) => rows.filter((r) => r.deletedAt === undefined);
 
-/** Everything the progress screens need, from this space's live records. */
+/** Everything the progress screens need, from this space's live records: a deleted program's training is left out (see liveTraining). */
 export async function loadStatsInput(): Promise<StatsInput> {
   const [programs, days, exercises, logs, workouts] = await Promise.all([
     db.programs.toArray(),
@@ -17,7 +18,8 @@ export async function loadStatsInput(): Promise<StatsInput> {
     db.setLogs.toArray(),
     db.workouts.toArray(),
   ]);
-  return { programs: live(programs), days: live(days), exercises, logs: latestPerPlan(live(logs)), workouts: live(workouts) };
+  const training = liveTraining(programs, workouts, logs);
+  return { programs: live(programs), days: live(days), exercises, logs: latestPerPlan(training.logs), workouts: training.workouts };
 }
 
 /** What logging a set came to: the records it beat, and how it compared with its goal. */

@@ -30,9 +30,7 @@ const startOfWeek = (t: number): number => {
 };
 
 export function summarizeClient(r: ClientRecords, now: number): ClientSummary {
-  const live = <T extends { deletedAt?: number }>(xs: T[]) => xs.filter((x) => x.deletedAt === undefined);
-  const programs = live(r.programs).filter((p) => !p.isTemplate && !p.draft);
-  const byDay = trainingByDay({ ...r, programs });
+  const byDay = trainingByDay(r);
   const days = [...byDay.keys()].map((k) => fromKey(k).getTime()).filter((t) => t <= now);
 
   const thisWeek = startOfWeek(now);
