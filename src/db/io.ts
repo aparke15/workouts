@@ -1,4 +1,3 @@
-import type { RecordKind } from './db';
 import { isValidRecord } from '../domain/validate';
 import { db, newId, now, withoutSyncMark } from './db';
 import { tx } from './repo';
@@ -55,19 +54,11 @@ export function downloadText(filename: string, text: string, type: string): void
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
-const isStr = (v: unknown): v is string => typeof v === 'string';
-const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-const optNum = (v: unknown) => v === undefined || isNum(v);
-const oneOf = <T extends string>(v: unknown, opts: readonly T[]): v is T => isStr(v) && (opts as readonly string[]).includes(v);
 
 class ImportError extends Error {}
 
 function check(cond: boolean, what: string): asserts cond {
   if (!cond) throw new ImportError(`invalid file: ${what}`);
-}
-
-function base(o: Obj, what: string) {
-  check(isStr(o['id']) && isNum(o['createdAt']) && isNum(o['updatedAt']) && optNum(o['deletedAt']), `${what} id/timestamps`);
 }
 
 function arr(o: Obj, key: string): Obj[] {
@@ -76,48 +67,36 @@ function arr(o: Obj, key: string): Obj[] {
   return v as Obj[];
 }
 
+const NOUN: Record<'programs' | 'days' | 'exercises' | 'setPlans' | 'setLogs', string> = {
+  programs: 'the program',
+  days: 'a day',
+  exercises: 'an exercise',
+  setPlans: 'a set plan',
+  setLogs: 'a set log',
+};
+
+/**
+ * Checks the file's structure here (format, version, the arrays, no repeated ids). Each record's
+ * own fields are left to isValidRecord, the same rules as a synced record, so the two can't drift:
+ * every metric, and the deletion markers a deleted account leaves, pass both the same way.
+ */
 export function parseExport(raw: unknown): ProgramExport {
   check(isObj(raw), 'not an object');
   check(raw['format'] === EXPORT_FORMAT, 'not a workout guy export');
   check(raw['version'] === EXPORT_VERSION, `unsupported version ${String(raw['version'])}`);
   const p = raw['program'];
   check(isObj(p), 'program');
-  base(p, 'program');
-  check(isStr(p['name']) && isNum(p['weeks']) && p['weeks'] >= 1 && typeof p['isTemplate'] === 'boolean' && optNum(p['endedAt']) && (p['draft'] === undefined || typeof p['draft'] === 'boolean') && (p['type'] === undefined || oneOf(p['type'], ['strength', 'cardio', 'mobility'] as const)), 'program fields');
-
-  const days = arr(raw, 'days');
-  for (const d of days) {
-    base(d, 'day');
-    check(isStr(d['programId']) && isStr(d['name']) && isNum(d['order']) && oneOf(d['type'], ['strength', 'cardio'] as const), 'day fields');
+  const groups: [keyof typeof NOUN, Obj[]][] = [
+    ['programs', [p]],
+    ['days', arr(raw, 'days')],
+    ['exercises', arr(raw, 'exercises')],
+    ['setPlans', arr(raw, 'setPlans')],
+    ['setLogs', arr(raw, 'setLogs')],
+  ];
+  for (const [kind, rows] of groups) {
+    for (const r of rows) check(isValidRecord(kind, r), `${NOUN[kind]} is malformed or has values out of range`);
+    check(new Set(rows.map((r) => r['id'])).size === rows.length, `${NOUN[kind]} id appears twice`);
   }
-  const exercises = arr(raw, 'exercises');
-  for (const e of exercises) {
-    base(e, 'exercise');
-    const prog = e['progression'];
-    check(
-      isStr(e['dayId']) && isStr(e['name']) && isNum(e['order']) && oneOf(e['metric'], ['weight_reps', 'time', 'reps_only'] as const) &&
-        isStr(e['repRange']) && isNum(e['defaultSets']) && optNum(e['startWeight']) && isNum(e['restSeconds']) &&
-        isObj(e['weekSetCounts']) && isNum(e['activeFromWeek']) && optNum(e['activeUntilWeek']) &&
-        isObj(prog) && oneOf(prog['type'], ['none', 'fixed_increment', 'double_progression'] as const) && isNum(prog['increment']) && oneOf(prog['unit'], ['lb', 'kg'] as const),
-      `exercise "${String(e['name'])}"`,
-    );
-  }
-  const setPlans = arr(raw, 'setPlans');
-  for (const s of setPlans) {
-    base(s, 'set plan');
-    check(isStr(s['exerciseId']) && isNum(s['week']) && isNum(s['setNumber']) && optNum(s['goalWeight']) && optNum(s['goalReps']) && optNum(s['goalTime']), 'set plan fields');
-    const o = s['override'];
-    check(o === undefined || (isObj(o) && typeof o['propagate'] === 'boolean' && optNum(o['weight']) && optNum(o['reps']) && optNum(o['time'])), 'set plan override');
-  }
-  const setLogs = arr(raw, 'setLogs');
-  for (const l of setLogs) {
-    base(l, 'set log');
-    check(isStr(l['setPlanId']) && isStr(l['exerciseId']) && isNum(l['week']) && isNum(l['date']) && typeof l['done'] === 'boolean', 'set log fields');
-    check(optNum(l['actualWeight']) && optNum(l['actualReps']) && optNum(l['actualTime']), 'set log values');
-  }
-  // Then every record against the same limits as synced ones (no billion-week programs).
-  const groups: [RecordKind, Obj[]][] = [['programs', [p]], ['days', days], ['exercises', exercises], ['setPlans', setPlans], ['setLogs', setLogs]];
-  for (const [kind, rows] of groups) for (const r of rows) check(isValidRecord(kind, r), `a ${kind.replace(/s$/, '')} has values out of range`);
   return raw as unknown as ProgramExport;
 }
 
