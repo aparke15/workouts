@@ -57,12 +57,3 @@ export async function markAllDirty(d: LiftDB): Promise<void> {
     for (const k of RECORD_KINDS) await d.recordTable(k).toCollection().modify({ dirty: 1 });
   });
 }
-
-/** Empties this device's programs and logs (to load another space, or on sign-out). */
-export async function clearLocalRecords(d: LiftDB): Promise<void> {
-  await d.syncWrite(async () => {
-    for (const k of RECORD_KINDS) await d.recordTable(k).clear();
-    await d.settings.where('key').startsWith('sync.cursor:').delete();
-    await d.settings.where('key').startsWith(refusedKey('')).delete();
-  });
-}

@@ -3,10 +3,11 @@ import type { PGlite } from '@electric-sql/pglite';
 import { ACCOUNT_KINDS, RECORD_KINDS, type AccountKind, type RecordKind } from '../db/db';
 import type { BaseRecord, ID } from '../domain/types';
 import type { PushRow, Remote, RemoteRow, SyncKind } from './replicator';
+import { asAccountType, toSpace, type SpaceRow, type SpaceServer } from './spaceServer';
 import { asUser, startServer } from './testServer';
 
 /*
- * Test-only: the `Remote` and `AccountRemote` seams, in process, against the real schema
+ * Test-only: the `Remote` seams (space and account records) and the `SpaceServer` seam, in process, against the real schema
  * (testServer.ts). Each call runs as a signed-in member, the way PostgREST would, without HTTP.
  * Start one per test file; make fresh users and a fresh space per test.
  */
@@ -87,6 +88,32 @@ export class TestServer {
         const r = await asUser(pg, user, (tx) => tx.query<DbRow>('select kind, id, data, updated_at, rev from public.account_records where rev > $1 order by rev limit $2', [after, limit]));
         return r.rows.map(toAccount).filter(present);
       },
+    };
+  }
+
+  /** The space lifecycle's seam, as `user`. */
+  spaces(user: ID): SpaceServer {
+    const pg = this.pg;
+    const call = async (sql: string, params: unknown[] = []) => (await asUser(pg, user, (tx) => tx.query<SpaceRow>(sql, params))).rows.map(toSpace);
+    const one = async (sql: string, params: unknown[], none: string) => {
+      const [s] = await call(sql, params);
+      if (!s) throw new Error(none);
+      return s;
+    };
+    const run = async (sql: string, params: unknown[]) => {
+      await asUser(pg, user, (tx) => tx.query(sql, params));
+    };
+    const scalar = async (sql: string, params: unknown[] = []) => asAccountType((await asUser(pg, user, (tx) => tx.query<{ t: unknown }>(sql, params))).rows[0]?.t);
+    return {
+      mySpaces: () => call('select * from public.my_spaces()'),
+      createSpace: (name, personal = false) => one('select * from public.create_space($1, $2)', [name, personal], 'no space'),
+      joinSpace: (code) => one('select * from public.join_space($1)', [code], 'no trainer with that code'),
+      newInviteCode: (space) => one('select * from public.new_invite_code($1)', [space], 'that space is gone'),
+      removeClient: (space) => one('select * from public.remove_client($1)', [space], 'that space is gone'),
+      leaveSpace: (space) => run('select public.leave_space($1)', [space]),
+      deleteSpace: (space) => run('select public.delete_space($1)', [space]),
+      myAccountType: () => scalar('select public.my_account_type() as t'),
+      setAccountType: (type) => scalar('select public.set_account_type($1) as t', [type]),
     };
   }
 

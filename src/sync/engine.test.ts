@@ -5,7 +5,8 @@ import { loadProgram, logSet, regenerate, updateExercise } from '../db/repo';
 import { TEST_TEMPLATE } from '../db/testFixtures';
 import { createFromTemplate } from '../db/templates';
 import type { Day, Program } from '../domain/types';
-import { CLIENT_WRITABLE, clearLocalRecords, pendingCount, syncOnce } from './engine';
+import { CLIENT_WRITABLE, pendingCount, syncOnce } from './engine';
+import { clearSpace } from './spaceLifecycle';
 import { refusedRecords } from './replicator';
 import { SteeredRemote, TestServer } from './testRemote';
 
@@ -243,7 +244,7 @@ describe('sync engine', () => {
     await a.programs.add(program('shared', 'shared', 10));
     await syncOnce(a, remote, SPACE);
     await b.programs.add(program('local-only', 'seed', 5));
-    await clearLocalRecords(b);
+    await clearSpace(b);
     await syncOnce(b, remote, SPACE);
     expect((await b.programs.toArray()).map((p) => p.id)).toEqual(['shared']);
   });

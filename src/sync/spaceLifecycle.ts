@@ -1,0 +1,261 @@
+import { ACCOUNT_KINDS, ACTIVE_PROGRAM, RECORD_KINDS, SHOWN_SPACE, getSetting, setSetting, type LiftDB } from '../db/db';
+import { dropLegacySample } from '../db/legacy';
+import { SESSION_KEY, saveSession, storedSession } from '../db/workout';
+import type { ID } from '../domain/types';
+import { markAllDirty, pendingCount } from './engine';
+import { REFUSED_PREFIX } from './replicator';
+import type { SpaceServer } from './spaceServer';
+import { setSyncStatus, type AccountType, type SpaceInfo, type SpaceRole } from './status';
+
+/*
+ * The space lifecycle: which space this phone shows, and what happens to the phone's records and
+ * settings when it enters a space, switches to another, leaves one, is removed from one (or it's
+ * deleted), and when it forgets everything (sign-out, account deleted).
+ *
+ * It reaches the server through one seam (SpaceServer), and it owns which settings go with what.
+ * It doesn't sync: the runner (runner.ts) syncs around these steps.
+ */
+
+/** Each setting on this phone, by what it goes with. A key is matched exactly or by a prefix ending in `:` or `.`. */
+export const SETTINGS = {
+  /**
+   * The space the phone shows. They go whenever it stops showing that space (switch, leave,
+   * removed, deleted), with its records.
+   */
+  space: [SHOWN_SPACE, 'sync.cursor:', `${REFUSED_PREFIX}:`, ACTIVE_PROGRAM],
+  /** The signed-in account, whichever space shows. They go when the phone forgets everything. */
+  account: ['account.type', 'sync.account:', `${REFUSED_PREFIX}.account:`, 'library.'],
+  /**
+   * This phone. The workout in progress (SESSION_KEY) is tagged with its space: it's kept
+   * through a switch and goes when that space is left, removed or deleted. `seeded` marks a
+   * phone set up before accounts (legacy.ts). They go when the phone forgets everything.
+   */
+  phone: [SESSION_KEY, 'seeded'],
+} as const;
+
+export type SettingsScope = keyof typeof SETTINGS;
+
+const matches = (key: string, pattern: string) => (/[:.]$/.test(pattern) ? key.startsWith(pattern) : key === pattern);
+
+/** What a setting goes with, or undefined for one nobody has listed. */
+export function settingScope(key: string): SettingsScope | undefined {
+  return (Object.keys(SETTINGS) as SettingsScope[]).find((scope) => SETTINGS[scope].some((p) => matches(key, p)));
+}
+
+async function deleteSettings(d: LiftDB, scope: SettingsScope): Promise<void> {
+  for (const p of SETTINGS[scope]) {
+    if (/[:.]$/.test(p)) await d.settings.where('key').startsWith(p).delete();
+    else await d.settings.delete(p);
+  }
+}
+
+/** Empties this phone's space records and the settings that go with the space shown. Account records stay. */
+export async function clearSpace(d: LiftDB): Promise<void> {
+  await d.syncWrite(async () => {
+    for (const k of RECORD_KINDS) await d.recordTable(k).clear();
+    await deleteSettings(d, 'space');
+  });
+}
+
+/** Empties this phone's account records and the settings that go with the account. */
+export async function clearAccount(d: LiftDB): Promise<void> {
+  await d.syncWrite(async () => {
+    for (const k of ACCOUNT_KINDS) await d.recordTable(k).clear();
+    await deleteSettings(d, 'account');
+  });
+}
+
+export async function storedSpace(d: LiftDB): Promise<SpaceInfo | undefined> {
+  const raw = await getSetting(SHOWN_SPACE, d);
+  if (!raw) return undefined;
+  try {
+    const s = JSON.parse(raw) as Partial<SpaceInfo>;
+    if (typeof s.id !== 'string' || typeof s.name !== 'string') return undefined;
+    // Saved before roles existed: it was ours, so we're its trainer. Refreshed from the server on the next sync.
+    const role: SpaceRole = s.role === 'client' ? 'client' : 'trainer';
+    return { id: s.id, name: s.name, inviteCode: s.inviteCode, inviteExpiresAt: s.inviteExpiresAt, role, personal: s.personal === true, trainerEmail: s.trainerEmail, members: s.members ?? 1 };
+  } catch {
+    return undefined;
+  }
+}
+
+export interface SpaceLifecycle {
+  /** The space this phone shows (works offline). */
+  shown(): Promise<SpaceInfo | undefined>;
+  /** The shown space, if it's a client space and this account has `role` in it; else throws. */
+  shownAs(role: SpaceRole): Promise<SpaceInfo>;
+  /** The account type kept on this phone; undefined until it's known. */
+  accountType(): Promise<AccountType | undefined>;
+  /** Fetches the account type if it isn't known yet. It never changes once chosen, so it's then kept. */
+  learnAccountType(): Promise<AccountType | null>;
+  /** Picks this account's type, once, right after the first sign-in. */
+  chooseAccountType(type: AccountType): Promise<AccountType | null>;
+  /**
+   * Asks the server which spaces this account is in, and settles what the phone shows: the shown
+   * space refreshed, or dropped if the account was removed from it (or it was deleted); else one
+   * entered (see `enter`). A workout in progress from a space the account is no longer in goes.
+   */
+  refresh(): Promise<{ space?: SpaceInfo; spaces: SpaceInfo[] }>;
+  /**
+   * Shows another space. This phone's changes must already be up (else it throws): the shown
+   * space's records and settings go, and the new one's are pulled by the next sync. The workout
+   * in progress stays, tagged with the space it belongs to.
+   */
+  switchTo(space: SpaceInfo): Promise<void>;
+  /** The account's own space, made now if it has none (the server makes at most one). */
+  personalSpace(spaces: SpaceInfo[]): Promise<SpaceInfo>;
+  /** Trainer: a new client space (not shown yet). */
+  createClientSpace(name: string): Promise<SpaceInfo>;
+  /** Joins a trainer with the code they sent (not shown yet). */
+  joinTrainer(code: string): Promise<SpaceInfo>;
+  /** Client: leaves the shown space. The phone then shows none until the next refresh. */
+  leave(): Promise<void>;
+  /** Trainer: deletes the shown client space. The phone then shows none until the next refresh. */
+  deleteShown(): Promise<void>;
+  /** Trainer: removes the client from the shown space. Its records stay on this phone. */
+  removeClient(): Promise<void>;
+  /** Trainer: a new invite code for the shown space. */
+  newInviteCode(): Promise<void>;
+  /** Empties this phone: every record and every setting. */
+  forget(): Promise<void>;
+}
+
+export function spaceLifecycle(d: LiftDB, server: SpaceServer): SpaceLifecycle {
+  async function store(space: SpaceInfo | undefined): Promise<void> {
+    if (space) {
+      await setSetting(SHOWN_SPACE, JSON.stringify(space), d);
+      await tagWorkout(space.id);
+    } else await d.settings.delete(SHOWN_SPACE);
+    setSyncStatus({ space });
+  }
+
+  /** A workout in progress not tagged with a space (started with none shown) belongs to `space`. */
+  async function tagWorkout(space: ID): Promise<void> {
+    const s = await storedSession(d);
+    if (s && s.spaceId === undefined) await saveSession({ ...s, spaceId: space }, d);
+  }
+
+  /** The workout in progress goes if it belongs to `space`. */
+  async function dropWorkout(space: ID): Promise<void> {
+    if ((await storedSession(d))?.spaceId === space) await saveSession(undefined, d);
+  }
+
+  /** The phone stops showing `space`, as if it had never had it: records, settings, its workout in progress. */
+  async function goneFrom(space: ID): Promise<void> {
+    await tagWorkout(space);
+    await dropWorkout(space);
+    await clearSpace(d);
+    setSyncStatus({ space: undefined });
+  }
+
+  /**
+   * Signed in but this phone isn't in a space yet. Programs made here go to the account's
+   * personal space. With nothing here, open the space the account already uses: a trainer's
+   * if it has one (it's being trained), else its own.
+   */
+  async function enter(spaces: SpaceInfo[]): Promise<SpaceInfo | undefined> {
+    await dropLegacySample(d);
+    if ((await d.programs.count()) > 0) {
+      const personal = await life.personalSpace(spaces);
+      await markAllDirty(d);
+      await store(personal);
+      return personal;
+    }
+    const pick = spaces.find((s) => s.role === 'client') ?? spaces.find((s) => s.personal) ?? spaces[0];
+    if (pick) await store(pick);
+    return pick;
+  }
+
+  const life: SpaceLifecycle = {
+    shown: () => storedSpace(d),
+
+    async shownAs(role) {
+      const s = await storedSpace(d);
+      if (!s || s.personal || s.role !== role) throw new Error(role === 'client' ? "you're not training with anyone here" : "this isn't a client's space");
+      return s;
+    },
+
+    async accountType() {
+      const t = await getSetting('account.type', d);
+      return t === 'trainer' || t === 'individual' ? t : undefined;
+    },
+
+    async learnAccountType() {
+      const known = await life.accountType();
+      if (known) return known;
+      const t = await server.myAccountType();
+      if (t) await setSetting('account.type', t, d);
+      setSyncStatus({ accountType: t });
+      return t;
+    },
+
+    async chooseAccountType(type) {
+      const stored = await server.setAccountType(type);
+      if (stored) await setSetting('account.type', stored, d);
+      setSyncStatus({ accountType: stored });
+      return stored;
+    },
+
+    async refresh() {
+      const spaces = await server.mySpaces();
+      setSyncStatus({ spaces });
+      const workout = (await storedSession(d))?.spaceId;
+      if (workout && !spaces.some((s) => s.id === workout)) await dropWorkout(workout);
+      let space = await storedSpace(d);
+      if (space) {
+        const fresh = spaces.find((s) => s.id === space?.id);
+        if (fresh) await store(fresh);
+        else await goneFrom(space.id);
+        space = fresh;
+      }
+      space ??= await enter(spaces);
+      return { space, spaces };
+    },
+
+    async switchTo(space) {
+      const from = await storedSpace(d);
+      if (from?.id === space.id) return;
+      // Programs made here before this phone had a space go to the personal space on a sync.
+      if ((await pendingCount(d)) > 0 || (!from && (await d.programs.count()) > 0)) {
+        throw new Error("this phone has changes that haven't synced yet. try again when you're online.");
+      }
+      if (from) await tagWorkout(from.id);
+      await clearSpace(d);
+      await store(space);
+    },
+
+    personalSpace: async (spaces) => spaces.find((s) => s.personal) ?? (await server.createSpace('my programs', true)),
+    createClientSpace: (name) => server.createSpace(name.trim()),
+    joinTrainer: (code) => server.joinSpace(code),
+
+    async leave() {
+      const s = await life.shownAs('client');
+      await server.leaveSpace(s.id);
+      await goneFrom(s.id);
+    },
+
+    async deleteShown() {
+      const s = await life.shownAs('trainer');
+      await server.deleteSpace(s.id);
+      await goneFrom(s.id);
+    },
+
+    async removeClient() {
+      const s = await life.shownAs('trainer');
+      await store(await server.removeClient(s.id));
+    },
+
+    async newInviteCode() {
+      const s = await life.shownAs('trainer');
+      await store(await server.newInviteCode(s.id));
+    },
+
+    async forget() {
+      await clearSpace(d);
+      await clearAccount(d);
+      await d.settings.clear();
+      setSyncStatus({ space: undefined, spaces: undefined, accountType: undefined, bodyShares: undefined });
+    },
+  };
+  return life;
+}
