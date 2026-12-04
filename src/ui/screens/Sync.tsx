@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { BottomSheet, Button, Field, Header, inputCls } from '../components/ui';
 import { SpaceCard } from '../components/Spaces';
 import { SyncDot } from '../components/SyncBadge';
+import { describeRecord } from '../format';
 import { showToast } from '../toast';
 import { LibraryAdmin } from './LibraryReview';
 import { AccountSettingsCard } from '../components/AccountSettingsCard';
@@ -210,6 +211,21 @@ function Status() {
           {s.email && (s.pending > 0 ? `${s.pending} change${s.pending === 1 ? '' : 's'} waiting to sync` : 'nothing waiting')}
           {s.email && when && ` · last synced ${when}`}
         </div>
+        {s.email && s.refused.length > 0 && (
+          <div className="mt-2 text-sm">
+            <div className="font-semibold text-bad">
+              {s.refused.length === 1 ? "1 change couldn't sync" : `${s.refused.length} changes couldn't sync`}
+            </div>
+            <ul className="mt-1 list-disc pl-5 text-dim">
+              {s.refused.map((r) => (
+                <li key={`${r.kind}/${r.id}`}>
+                  {describeRecord(r.kind, r.data)}: {r.reason === 'too large' ? 'too large to save to the server' : "the server can't read it"}
+                </li>
+              ))}
+            </ul>
+            <div className="mt-1 text-dim">it's still on this phone. edit or delete it to try again; everything else syncs as usual.</div>
+          </div>
+        )}
       </div>
       {s.email && (
         <Button size="sm" disabled={s.phase === 'syncing'} onClick={() => void sync.syncNow()}>

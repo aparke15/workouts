@@ -4,6 +4,7 @@ import { LiftDB, type AccountKind } from '../db/db';
 import { accountPendingCount, clearAccountRecords, syncAccount } from './account';
 import type { Remote } from './replicator';
 import { clearLocalRecords } from './engine';
+import { refusedRecords } from './replicator';
 import { SteeredRemote, TestServer } from './testRemote';
 
 let n = 0;
@@ -53,6 +54,25 @@ describe('account sync', () => {
     const watched = new SteeredRemote(remote);
     await syncAccount(tablet, watched, me);
     expect(watched.pulled).toEqual([]);
+  });
+
+  it('a refused weigh-in stays on the phone while the rest syncs, and goes on sign-out', async () => {
+    const phone = fresh();
+    const tablet = fresh();
+    await phone.bodyEntries.add({ ...entry('2026-12-04', 180, 10), note: 'x'.repeat(10_001) } as never);
+    await phone.accountSettings.add({ id: 'settings', unit: 'kg', createdAt: 1, updatedAt: 10 });
+    await syncAccount(phone, remote, me);
+    expect(await accountPendingCount(phone)).toBe(0);
+    expect((await refusedRecords(phone)).map((x) => [x.id, x.reason])).toEqual([['w-2026-12-04', 'too large']]);
+    await syncAccount(tablet, remote, me);
+    expect((await tablet.accountSettings.get('settings'))?.unit).toBe('kg');
+    expect(await tablet.bodyEntries.count()).toBe(0);
+    // Switching spaces keeps it listed; signing out clears it.
+    await clearLocalRecords(phone);
+    expect(await refusedRecords(phone)).toHaveLength(1);
+    await clearAccountRecords(phone);
+    expect(await refusedRecords(phone)).toEqual([]);
+    expect(await phone.settings.where('key').startsWith('sync.refused').count()).toBe(0);
   });
 
   it('ignores rows it would refuse, keeps them through a space switch, and clears them on sign-out', async () => {

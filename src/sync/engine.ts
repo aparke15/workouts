@@ -1,7 +1,7 @@
 import { RECORD_KINDS, type LiftDB, type RecordKind } from '../db/db';
 import type { ID } from '../domain/types';
 import { isValidRecord } from '../domain/validate';
-import { pendingIn, replicate, type Change, type RecordSet, type Remote } from './replicator';
+import { REFUSED_PREFIX, pendingIn, replicate, type Change, type RecordSet, type Remote } from './replicator';
 
 /*
  * Space records: the programs and logs of one space, synced by the replicator (replicator.ts)
@@ -11,6 +11,8 @@ import { pendingIn, replicate, type Change, type RecordSet, type Remote } from '
 export interface SyncResult {
   pushed: number;
   pulled: number;
+  /** Pushed records the server refused (kept here, see replicator.ts). */
+  refused: number;
   /** Programs whose structure or logs changed remotely (their goals may need regenerating). */
   changedPrograms: Set<ID>;
 }
@@ -18,7 +20,9 @@ export interface SyncResult {
 /** Kept as it is: renaming it would make phones already in use pull the whole space again. */
 export const cursorKey = (space: ID) => `sync.cursor:${space}`;
 
-export const spaceRecordSet = (space: ID): RecordSet<RecordKind> => ({ kinds: RECORD_KINDS, cursorKey: cursorKey(space), isValid: isValidRecord });
+const refusedKey = (space: ID) => `${REFUSED_PREFIX}:${space}`;
+
+export const spaceRecordSet = (space: ID): RecordSet<RecordKind> => ({ kinds: RECORD_KINDS, cursorKey: cursorKey(space), refusedKey: refusedKey(space), isValid: isValidRecord });
 
 /** What a client may write to a trainer's space (the server refuses anything else). */
 // Exercises: a client can add a set (per-week set counts live on the exercise) or an exercise mid-workout.
@@ -44,7 +48,7 @@ export function changedPrograms(changes: Change<RecordKind>[]): Set<ID> {
 /** Syncs one space. `remote` is bound to the same space. */
 export async function syncOnce(d: LiftDB, remote: Remote<RecordKind>, space: ID, opts: { writable?: readonly RecordKind[] } = {}): Promise<SyncResult> {
   const r = await replicate(d, spaceRecordSet(space), remote, opts);
-  return { pushed: r.pushed, pulled: r.pulled, changedPrograms: changedPrograms(r.changed) };
+  return { pushed: r.pushed, pulled: r.pulled, refused: r.refused, changedPrograms: changedPrograms(r.changed) };
 }
 
 /** Marks every local record as unpushed (joining a different space shares everything here). */
@@ -59,5 +63,6 @@ export async function clearLocalRecords(d: LiftDB): Promise<void> {
   await d.syncWrite(async () => {
     for (const k of RECORD_KINDS) await d.recordTable(k).clear();
     await d.settings.where('key').startsWith('sync.cursor:').delete();
+    await d.settings.where('key').startsWith(refusedKey('')).delete();
   });
 }

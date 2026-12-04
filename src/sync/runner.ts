@@ -11,7 +11,7 @@ import { LIBRARY_FETCHED, readOutbox, storeShared, writeOutbox } from '../db/lib
 import { parseSharedEntry, type SharedEntry } from '../domain/library';
 import { syncConfigured } from './config';
 import { CLIENT_WRITABLE, clearLocalRecords, markAllDirty, pendingCount, syncOnce } from './engine';
-import type { PushRow } from './replicator';
+import { refusedRecords, type PushRow } from './replicator';
 import { accountPendingCount, clearAccountRecords, syncAccount } from './account';
 import * as sb from './supabase';
 import { assignableSpaces, getSyncStatus, setSyncStatus, type AccountType, type SpaceInfo, type SpaceRole } from './status';
@@ -185,6 +185,7 @@ export function startSync(): () => void {
       editTimer = setTimeout(() => void syncNow(), EDIT_DEBOUNCE_MS);
     }
   });
+  const refused = liveQuery(() => refusedRecords(db)).subscribe((r) => setSyncStatus({ refused: r }));
   const offAuth = sb.onAuthChange(() => void syncNow());
   const onVisible = () => document.visibilityState === 'visible' && void syncNow();
   const onOnline = () => void syncNow();
@@ -197,6 +198,7 @@ export function startSync(): () => void {
     clearTimeout(editTimer);
     clearInterval(timer);
     pending.unsubscribe();
+    refused.unsubscribe();
     offAuth();
     document.removeEventListener('visibilitychange', onVisible);
     window.removeEventListener('online', onOnline);

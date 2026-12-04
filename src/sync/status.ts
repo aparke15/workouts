@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { syncConfigured } from './config';
+import type { RefusedRecord } from './replicator';
 
 /** Sync status for the UI. Kept apart from the Supabase code so showing it doesn't load that. */
 export type SyncPhase = 'unconfigured' | 'starting' | 'signed-out' | 'no-space' | 'syncing' | 'idle' | 'offline' | 'error';
@@ -49,12 +50,14 @@ export interface SyncStatus {
   bodyShares?: string[];
   /** Records changed on this device and not yet pushed. */
   pending: number;
+  /** Records the server refused: kept on this device, not sent again until they're edited. */
+  refused: RefusedRecord[];
   lastSyncedAt?: number;
 }
 
 let status: SyncStatus = syncConfigured()
-  ? { phase: 'starting', message: 'checking…', pending: 0 }
-  : { phase: 'unconfigured', message: 'sync is not set up in this build', pending: 0 };
+  ? { phase: 'starting', message: 'checking…', pending: 0, refused: [] }
+  : { phase: 'unconfigured', message: 'sync is not set up in this build', pending: 0, refused: [] };
 const listeners = new Set<() => void>();
 
 export const getSyncStatus = (): SyncStatus => status;

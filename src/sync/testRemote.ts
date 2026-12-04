@@ -16,12 +16,13 @@ interface DbRow {
   id: string;
   data: BaseRecord;
   updated_at: number | string | bigint;
-  rev: number | string | bigint;
+  rev: number | string | bigint | null;
+  refused?: string | null;
 }
 
 const toRow = <K extends SyncKind>(kinds: readonly K[]) =>
   (r: DbRow): RemoteRow<K> | null =>
-    (kinds as readonly string[]).includes(r.kind) ? { kind: r.kind as K, id: r.id, data: r.data, updated_at: Number(r.updated_at), rev: Number(r.rev) } : null;
+    (kinds as readonly string[]).includes(r.kind) ? { kind: r.kind as K, id: r.id, data: r.data, updated_at: Number(r.updated_at), rev: Number(r.rev), ...(r.refused ? { refused: r.refused } : {}) } : null;
 
 const toRemote = toRow<RecordKind>(RECORD_KINDS);
 const toAccount = toRow<AccountKind>(ACCOUNT_KINDS);
