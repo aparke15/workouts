@@ -1,8 +1,8 @@
 import 'fake-indexeddb/auto';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { LiftDB } from '../db/db';
-import { FakeRemote } from '../sync/fakeRemote';
 import { syncOnce } from '../sync/engine';
+import { TestServer } from '../sync/testRemote';
 import { isValidAccountRecord, isValidRecord } from './validate';
 
 const program = { id: 'p', name: 'block', weeks: 6, notes: '', isTemplate: false, createdAt: 1, updatedAt: 1 };
@@ -64,14 +64,20 @@ describe('isValidRecord', () => {
     expect(isValidAccountRecord('accountSettings', { id: 'settings', countdown: 7, updatedAt: 1 })).toBe(false);
   });
 
-  it('drops a bad record from another device instead of storing it', async () => {
-    const remote = new FakeRemote();
-    const other = new LiftDB('validate-other');
-    const me = new LiftDB('validate-me');
-    await other.programs.add({ ...program, weeks: 1e9, updatedAt: 2 } as never);
-    await other.programs.add({ ...program, id: 'ok', updatedAt: 2 } as never);
-    await syncOnce(other, remote, 'space');
-    await syncOnce(me, remote, 'space');
-    expect((await me.programs.toArray()).map((p) => p.id)).toEqual(['ok']);
+  describe('from the server', () => {
+    let server: TestServer;
+    beforeAll(async () => {
+      server = await TestServer.start();
+    });
+
+    it('drops a bad record from another device instead of storing it', async () => {
+      const { space, trainer } = await server.newSpace();
+      const me = new LiftDB('validate-me');
+      // Written past the server's checks, as if an old or broken build had got it in.
+      await server.ownerWrite(space, { kind: 'programs', id: 'p', data: { ...program, weeks: 1e9, updatedAt: 2 }, updated_at: 2 });
+      await server.ownerWrite(space, { kind: 'programs', id: 'ok', data: { ...program, id: 'ok', updatedAt: 2 }, updated_at: 2 });
+      await syncOnce(me, server.remote(trainer), space);
+      expect((await me.programs.toArray()).map((p) => p.id)).toEqual(['ok']);
+    });
   });
 });

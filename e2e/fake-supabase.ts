@@ -3,28 +3,16 @@
  * (every code is 123456) and the PostgREST calls the app makes, running the real
  * supabase/schema.sql in PGlite with Supabase's roles and RLS. Run with: node e2e/fake-supabase.ts
  */
-import { PGlite } from '@electric-sql/pglite';
-import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createHash, randomUUID } from 'node:crypto';
+import { asUser as runAs, startServer } from '../src/sync/testServer.ts';
 
 const PORT = Number(process.env['FAKE_SUPABASE_PORT'] ?? 54321);
 const CODE = '123456';
 // The Google client ID the e2e build uses (playwright.config.ts).
 const GOOGLE_CLIENT_ID = 'fake-client-id.apps.googleusercontent.com';
 
-const pg = new PGlite();
-await pg.exec(`
-  create role anon nologin;
-  create role authenticated nologin;
-  grant usage on schema public to anon, authenticated;
-  create schema auth;
-  grant usage on schema auth to anon, authenticated;
-  create table auth.users (id uuid primary key, email text unique);
-  create function auth.uid() returns uuid language sql stable as
-    $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-`);
-await pg.exec(readFileSync(new URL('../supabase/schema.sql', import.meta.url), 'utf8'));
+const pg = await startServer();
 
 const b64url = (s: string) => Buffer.from(s).toString('base64url');
 const sessions = new Map<string, { id: string; email: string }>();
@@ -59,11 +47,7 @@ function send(res: ServerResponse, status: number, data?: unknown) {
 
 /** Runs `sql` as the request's user (or anon) inside one transaction, like PostgREST. */
 async function asUser<T>(user: { id: string } | undefined, sql: string, params: unknown[]): Promise<T[]> {
-  return pg.transaction(async (tx) => {
-    await tx.query(`select set_config('request.jwt.claim.sub', $1, true)`, [user?.id ?? '']);
-    await tx.exec(`set local role ${user ? 'authenticated' : 'anon'}`);
-    return (await tx.query<T>(sql, params)).rows;
-  });
+  return runAs(pg, user?.id, async (tx) => (await tx.query<T>(sql, params)).rows);
 }
 
 const ident = (s: string) => {

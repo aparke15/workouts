@@ -1,22 +1,11 @@
-import { PGlite } from '@electric-sql/pglite';
-import { readFileSync } from 'node:fs';
+import type { PGlite } from '@electric-sql/pglite';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { schemaSql, startServer } from './testServer';
 
 /*
  * Runs supabase/schema.sql against a real Postgres (PGlite) with a minimal stand-in for
- * Supabase's auth schema and roles, then checks membership, RLS and last-write-wins.
+ * Supabase's auth schema and roles (testServer.ts), then checks membership, RLS and last-write-wins.
  */
-
-const SUPABASE_STUB = `
-  create role anon nologin;
-  create role authenticated nologin;
-  grant usage on schema public to anon, authenticated;
-  create schema auth;
-  grant usage on schema auth to anon, authenticated;
-  create table auth.users (id uuid primary key, email text);
-  create function auth.uid() returns uuid language sql stable as
-    $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-`;
 
 const ME = '00000000-0000-0000-0000-000000000001';
 const HER = '00000000-0000-0000-0000-000000000002';
@@ -60,12 +49,9 @@ const nowMs = () => Date.now();
 let space = '';
 
 beforeAll(async () => {
-  pg = new PGlite();
-  await pg.exec(SUPABASE_STUB);
+  pg = await startServer();
   await pg.exec(`insert into auth.users values ('${ME}', 'me@example.test'), ('${HER}', 'her@example.test'), ('${STRANGER}', null), ('${OTHER}', null)`);
-  const sql = readFileSync(new URL('../../supabase/schema.sql', import.meta.url), 'utf8');
-  await pg.exec(sql);
-  await pg.exec(sql); // re-runnable
+  await pg.exec(schemaSql()); // re-runnable
 });
 
 describe('supabase schema', () => {
