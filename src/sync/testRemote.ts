@@ -2,8 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { PGlite } from '@electric-sql/pglite';
 import { ACCOUNT_KINDS, RECORD_KINDS, type AccountKind, type RecordKind } from '../db/db';
 import type { BaseRecord, ID } from '../domain/types';
-import type { AccountRemote, AccountRemoteRow, AccountRow } from './account';
-import type { PushRow, Remote, RemoteRow } from './engine';
+import type { PushRow, Remote, RemoteRow, SyncKind } from './replicator';
 import { asUser, startServer } from './testServer';
 
 /*
@@ -20,8 +19,8 @@ interface DbRow {
   rev: number | string | bigint;
 }
 
-const toRow = <K extends string>(kinds: readonly K[]) =>
-  (r: DbRow): (Omit<RemoteRow, 'kind'> & { kind: K }) | null =>
+const toRow = <K extends SyncKind>(kinds: readonly K[]) =>
+  (r: DbRow): RemoteRow<K> | null =>
     (kinds as readonly string[]).includes(r.kind) ? { kind: r.kind as K, id: r.id, data: r.data, updated_at: Number(r.updated_at), rev: Number(r.rev) } : null;
 
 const toRemote = toRow<RecordKind>(RECORD_KINDS);
@@ -58,15 +57,15 @@ export class TestServer {
     return client;
   }
 
-  /** The space-records seam as `user`. */
-  remote(user: ID): Remote {
+  /** One space's records, as `user`. */
+  remote(user: ID, space: ID): Remote<RecordKind> {
     const pg = this.pg;
     return {
-      async push(space, rows) {
+      async push(rows) {
         const r = await asUser(pg, user, (tx) => tx.query<DbRow>('select * from public.push_records($1, $2::jsonb)', [space, JSON.stringify(rows)]));
         return r.rows.map(toRemote).filter(present);
       },
-      async pull(space, after, limit) {
+      async pull(after, limit) {
         const r = await asUser(pg, user, (tx) =>
           tx.query<DbRow>('select kind, id, data, updated_at, rev from public.records where space_id = $1 and rev > $2 order by rev limit $3', [space, after, limit]),
         );
@@ -75,15 +74,15 @@ export class TestServer {
     };
   }
 
-  /** The account-records seam as `user`. */
-  accountRemote(user: ID): AccountRemote {
+  /** `user`'s account records. */
+  accountRemote(user: ID): Remote<AccountKind> {
     const pg = this.pg;
     return {
-      async push(rows: AccountRow[]): Promise<AccountRemoteRow[]> {
+      async push(rows) {
         const r = await asUser(pg, user, (tx) => tx.query<DbRow>('select * from public.push_account_records($1::jsonb)', [JSON.stringify(rows)]));
         return r.rows.map(toAccount).filter(present);
       },
-      async pull(after: number, limit: number): Promise<AccountRemoteRow[]> {
+      async pull(after, limit) {
         const r = await asUser(pg, user, (tx) => tx.query<DbRow>('select kind, id, data, updated_at, rev from public.account_records where rev > $1 order by rev limit $2', [after, limit]));
         return r.rows.map(toAccount).filter(present);
       },
@@ -113,20 +112,24 @@ export class TestServer {
 }
 
 /** Wraps any `Remote` to steer a test: edit while a push is in flight, or force paged pulls. */
-export class SteeredRemote implements Remote {
+export class SteeredRemote<K extends SyncKind = SyncKind> implements Remote<K> {
   /** Caps a pull page, to exercise paging. */
   pageSize = Infinity;
   /** Called at the start of each push, e.g. to simulate an edit while the request is in flight. */
-  onPush?: (rows: PushRow[]) => Promise<void> | void;
+  onPush?: (rows: PushRow<K>[]) => Promise<void> | void;
+  /** Every row pulls have returned. */
+  readonly pulled: RemoteRow<K>[] = [];
 
-  constructor(private readonly inner: Remote) {}
+  constructor(private readonly inner: Remote<K>) {}
 
-  async push(space: ID, rows: PushRow[]): Promise<RemoteRow[]> {
+  async push(rows: PushRow<K>[]): Promise<RemoteRow<K>[]> {
     await this.onPush?.(rows);
-    return this.inner.push(space, rows);
+    return this.inner.push(rows);
   }
 
-  pull(space: ID, after: number, limit: number): Promise<RemoteRow[]> {
-    return this.inner.pull(space, after, Math.min(limit, this.pageSize));
+  async pull(after: number, limit: number): Promise<RemoteRow<K>[]> {
+    const rows = await this.inner.pull(after, Math.min(limit, this.pageSize));
+    this.pulled.push(...rows);
+    return rows;
   }
 }

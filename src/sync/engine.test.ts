@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { LiftDB, db as appDb } from '../db/db';
+import { LiftDB, db as appDb, type RecordKind } from '../db/db';
 import { loadProgram, logSet, regenerate, updateExercise } from '../db/repo';
 import { TEST_TEMPLATE } from '../db/testFixtures';
 import { createFromTemplate } from '../db/templates';
@@ -18,7 +18,7 @@ let server: TestServer;
 let SPACE: string;
 let inviteCode: string;
 /** The trainer's phones, all signed in to the same account. */
-let remote: SteeredRemote;
+let remote: SteeredRemote<RecordKind>;
 beforeAll(async () => {
   server = await TestServer.start();
 });
@@ -26,7 +26,7 @@ beforeEach(async () => {
   const s = await server.newSpace();
   SPACE = s.space;
   inviteCode = s.inviteCode;
-  remote = new SteeredRemote(server.remote(s.trainer));
+  remote = new SteeredRemote(server.remote(s.trainer, s.space));
 });
 
 describe('sync engine', () => {
@@ -156,7 +156,7 @@ describe('sync engine', () => {
   it("a client's edits to the trainer's days are dropped and replaced by the trainer's version, while its logs go up", async () => {
     const trainer = fresh();
     const client = fresh();
-    const clientRemote = new SteeredRemote(server.remote(await server.newClient(inviteCode)));
+    const clientRemote = new SteeredRemote(server.remote(await server.newClient(inviteCode), SPACE));
     await trainer.programs.add(program('p1', "trainer's name", 10));
     await trainer.days.add(day('d1', 'p1', "trainer's day", 10));
     await syncOnce(trainer, remote, SPACE);
@@ -170,6 +170,25 @@ describe('sync engine', () => {
     expect(pushed).toEqual(['setLogs']);
     expect((await client.days.get('d1'))?.name).toBe("trainer's day");
     expect(await pendingCount(client)).toBe(0);
+  });
+
+  it("a phone already in use keeps its cursor (the old settings key) and doesn't pull the space again", async () => {
+    const a = fresh();
+    for (let i = 0; i < 3; i++) await a.programs.add(program(`p${i}`, `block ${i}`, 10));
+    await syncOnce(a, remote, SPACE);
+    // A phone from before the update: its records and its cursor, under the key it always used.
+    const b = fresh();
+    for (const p of await a.programs.toArray()) await b.syncWrite(() => b.programs.put(p));
+    const cursor = (await a.settings.get(`sync.cursor:${SPACE}`))!.value;
+    await b.settings.put({ key: `sync.cursor:${SPACE}`, value: cursor });
+    remote.pulled.length = 0; // only what b pulls
+    const r = await syncOnce(b, remote, SPACE);
+    expect(remote.pulled).toEqual([]);
+    expect(r.pulled).toBe(0);
+    // Without it, the whole space comes down again.
+    await b.settings.delete(`sync.cursor:${SPACE}`);
+    await syncOnce(b, remote, SPACE);
+    expect(remote.pulled.map((row) => row.id).sort()).toEqual(['p0', 'p1', 'p2']);
   });
 
   it('can rebuild a device from the space', async () => {

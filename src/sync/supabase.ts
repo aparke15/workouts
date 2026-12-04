@@ -1,8 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { ACCOUNT_KINDS, RECORD_KINDS, type AccountKind, type RecordKind } from '../db/db';
-import type { AccountRemote, AccountRemoteRow, AccountRow } from './account';
 import type { BaseRecord, ID } from '../domain/types';
-import type { PushRow, Remote, RemoteRow } from './engine';
+import type { Remote, RemoteRow } from './replicator';
 import type { AccountType, SpaceInfo, SpaceRole } from './status';
 
 let client: SupabaseClient | null | undefined;
@@ -180,18 +179,19 @@ interface RecordRow {
   rev: number | string;
 }
 
-function toRemote(r: RecordRow): RemoteRow | null {
+function toRemote(r: RecordRow): RemoteRow<RecordKind> | null {
   if (!(RECORD_KINDS as readonly string[]).includes(r.kind)) return null;
   return { kind: r.kind as RecordKind, id: r.id, data: r.data, updated_at: Number(r.updated_at), rev: Number(r.rev) };
 }
 
-export const supabaseRemote: Remote = {
-  async push(space: ID, rows: PushRow[]) {
+/** One space's records. */
+export const supabaseRemote = (space: ID): Remote<RecordKind> => ({
+  async push(rows) {
     const { data, error } = await must().rpc('push_records', { p_space: space, p_rows: rows });
     fail(error);
-    return ((data ?? []) as RecordRow[]).map(toRemote).filter((r): r is RemoteRow => r !== null);
+    return ((data ?? []) as RecordRow[]).map(toRemote).filter((r): r is RemoteRow<RecordKind> => r !== null);
   },
-  async pull(space: ID, after: number, limit: number) {
+  async pull(after, limit) {
     const { data, error } = await must()
       .from('records')
       .select('kind, id, data, updated_at, rev')
@@ -201,9 +201,9 @@ export const supabaseRemote: Remote = {
       .limit(limit)
       .returns<RecordRow[]>();
     fail(error);
-    return data.map(toRemote).filter((r): r is RemoteRow => r !== null);
+    return data.map(toRemote).filter((r): r is RemoteRow<RecordKind> => r !== null);
   },
-};
+});
 
 // ---------- the account's own records ----------
 
@@ -215,18 +215,19 @@ interface AccountRecordRow {
   rev: number | string;
 }
 
-function toAccountRow(r: AccountRecordRow): AccountRemoteRow | null {
+function toAccountRow(r: AccountRecordRow): RemoteRow<AccountKind> | null {
   if (!(ACCOUNT_KINDS as readonly string[]).includes(r.kind)) return null;
   return { kind: r.kind as AccountKind, id: r.id, data: r.data, updated_at: Number(r.updated_at), rev: Number(r.rev) };
 }
 
-export const accountRemote: AccountRemote = {
-  async push(rows: AccountRow[]) {
+/** The signed-in account's own records. */
+export const accountRemote: Remote<AccountKind> = {
+  async push(rows) {
     const { data, error } = await must().rpc('push_account_records', { p_rows: rows });
     fail(error);
-    return ((data ?? []) as AccountRecordRow[]).map(toAccountRow).filter((r): r is AccountRemoteRow => r !== null);
+    return ((data ?? []) as AccountRecordRow[]).map(toAccountRow).filter((r): r is RemoteRow<AccountKind> => r !== null);
   },
-  async pull(after: number, limit: number) {
+  async pull(after, limit) {
     // Row-level security returns only this account's rows.
     const { data, error } = await must()
       .from('account_records')
@@ -236,7 +237,7 @@ export const accountRemote: AccountRemote = {
       .limit(limit)
       .returns<AccountRecordRow[]>();
     fail(error);
-    return data.map(toAccountRow).filter((r): r is AccountRemoteRow => r !== null);
+    return data.map(toAccountRow).filter((r): r is RemoteRow<AccountKind> => r !== null);
   },
 };
 
@@ -263,13 +264,13 @@ export async function sharedBodyEntries(space: ID): Promise<{ id: string; data: 
 }
 
 /** Records of these kinds in a space (for a trainer looking at a client's space without loading it). */
-export async function spaceRecords(space: ID, kinds: RecordKind[], since?: number): Promise<RemoteRow[]> {
+export async function spaceRecords(space: ID, kinds: RecordKind[], since?: number): Promise<RemoteRow<RecordKind>[]> {
   let q = must().from('records').select('kind, id, data, updated_at, rev').eq('space_id', space).in('kind', kinds);
   // Only rows changed after `since` (e.g. recent logs: a set is written when it's logged).
   if (since !== undefined) q = q.gt('updated_at', since);
   const { data, error } = await q.limit(5000).returns<RecordRow[]>();
   fail(error);
-  return data.map(toRemote).filter((r): r is RemoteRow => r !== null);
+  return data.map(toRemote).filter((r): r is RemoteRow<RecordKind> => r !== null);
 }
 
 // ---------- shared exercise library ----------

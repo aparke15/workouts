@@ -1,9 +1,10 @@
 import 'fake-indexeddb/auto';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { LiftDB } from '../db/db';
-import { accountPendingCount, clearAccountRecords, syncAccount, type AccountRemote } from './account';
+import { LiftDB, type AccountKind } from '../db/db';
+import { accountPendingCount, clearAccountRecords, syncAccount } from './account';
+import type { Remote } from './replicator';
 import { clearLocalRecords } from './engine';
-import { TestServer } from './testRemote';
+import { SteeredRemote, TestServer } from './testRemote';
 
 let n = 0;
 const fresh = () => new LiftDB(`account-test-${++n}`);
@@ -12,7 +13,7 @@ const entry = (date: string, weight: number, updatedAt: number) => ({ id: `w-${d
 describe('account sync', () => {
   let server: TestServer;
   let me: string;
-  let remote: AccountRemote;
+  let remote: Remote<AccountKind>;
   beforeAll(async () => {
     server = await TestServer.start();
   });
@@ -40,6 +41,18 @@ describe('account sync', () => {
     await syncAccount(tablet, remote, me);
     await syncAccount(phone, remote, me);
     expect((await phone.bodyEntries.get('w-2026-12-01'))?.weight).toBe(179);
+  });
+
+  it("a phone already in use keeps its cursor (the old settings key) and doesn't pull everything again", async () => {
+    const phone = fresh();
+    await phone.bodyEntries.add(entry('2026-12-03', 182, 40));
+    await syncAccount(phone, remote, me);
+    const tablet = fresh();
+    for (const e of await phone.bodyEntries.toArray()) await tablet.syncWrite(() => tablet.bodyEntries.put(e));
+    await tablet.settings.put({ key: `sync.account:${me}`, value: (await phone.settings.get(`sync.account:${me}`))!.value });
+    const watched = new SteeredRemote(remote);
+    await syncAccount(tablet, watched, me);
+    expect(watched.pulled).toEqual([]);
   });
 
   it('ignores rows it would refuse, keeps them through a space switch, and clears them on sign-out', async () => {
