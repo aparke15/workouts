@@ -6,6 +6,7 @@ import type { Remote } from './replicator';
 import { clearAccount, clearSpace } from './spaceLifecycle';
 import { refusedRecords } from './replicator';
 import { SteeredRemote, TestServer } from './testRemote';
+import { START_TIMEOUT_MS } from './testServer';
 
 let n = 0;
 const fresh = () => new LiftDB(`account-test-${++n}`);
@@ -17,7 +18,7 @@ describe('account sync', () => {
   let remote: Remote<AccountKind>;
   beforeAll(async () => {
     server = await TestServer.start();
-  });
+  }, START_TIMEOUT_MS);
   beforeEach(async () => {
     me = await server.newUser('individual');
     remote = server.accountRemote(me);

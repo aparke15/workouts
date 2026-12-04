@@ -9,6 +9,7 @@ import { CLIENT_WRITABLE, pendingCount, syncOnce } from './engine';
 import { clearSpace } from './spaceLifecycle';
 import { refusedRecords } from './replicator';
 import { SteeredRemote, TestServer } from './testRemote';
+import { START_TIMEOUT_MS } from './testServer';
 
 let n = 0;
 const fresh = () => new LiftDB(`device-${++n}`);
@@ -23,7 +24,7 @@ let inviteCode: string;
 let remote: SteeredRemote<RecordKind>;
 beforeAll(async () => {
   server = await TestServer.start();
-});
+}, START_TIMEOUT_MS);
 beforeEach(async () => {
   const s = await server.newSpace();
   SPACE = s.space;

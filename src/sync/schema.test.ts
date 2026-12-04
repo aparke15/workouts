@@ -1,7 +1,7 @@
 import type { PGlite } from '@electric-sql/pglite';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ACCOUNT_KINDS, CLIENT_WRITABLE, RECORD_KINDS } from '../domain/kinds';
-import { schemaSql, startServer } from './testServer';
+import { START_TIMEOUT_MS, schemaSql, startServer } from './testServer';
 
 /*
  * Runs supabase/schema.sql against a real Postgres (PGlite) with a minimal stand-in for
@@ -59,7 +59,7 @@ beforeAll(async () => {
   pg = await startServer();
   await pg.exec(`insert into auth.users values ('${ME}', 'me@example.test'), ('${HER}', 'her@example.test'), ('${STRANGER}', null), ('${OTHER}', null)`);
   await pg.exec(schemaSql()); // re-runnable
-});
+}, START_TIMEOUT_MS);
 
 describe('supabase schema', () => {
   it('lets each account pick its type once, and only trainers add clients', async () => {

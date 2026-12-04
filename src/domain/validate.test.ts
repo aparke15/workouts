@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { LiftDB } from '../db/db';
 import { syncOnce } from '../sync/engine';
 import { TestServer } from '../sync/testRemote';
+import { START_TIMEOUT_MS } from '../sync/testServer';
 import { isValidAccountRecord, isValidRecord } from './validate';
 
 const program = { id: 'p', name: 'block', weeks: 6, notes: '', isTemplate: false, createdAt: 1, updatedAt: 1 };
@@ -68,7 +69,7 @@ describe('isValidRecord', () => {
     let server: TestServer;
     beforeAll(async () => {
       server = await TestServer.start();
-    });
+    }, START_TIMEOUT_MS);
 
     it('drops a bad record from another device instead of storing it', async () => {
       const { space, trainer } = await server.newSpace();

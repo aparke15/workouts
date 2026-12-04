@@ -20,6 +20,12 @@ export const SUPABASE_STUB = `
     $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 `;
 
+/**
+ * How long a test hook may take to start the server. PGlite and the schema take about a second,
+ * but much longer on a busy machine or a small CI runner than Vitest's default 10 s hook timeout.
+ */
+export const START_TIMEOUT_MS = 60_000;
+
 export const schemaSql = (): string => readFileSync(new URL('../../supabase/schema.sql', import.meta.url), 'utf8');
 
 /** A fresh database with the Supabase stand-in and the schema loaded. */
