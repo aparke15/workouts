@@ -76,7 +76,7 @@ describe('isValidRecord', () => {
       // Written past the server's checks, as if an old or broken build had got it in.
       await server.ownerWrite(space, { kind: 'programs', id: 'p', data: { ...program, weeks: 1e9, updatedAt: 2 }, updated_at: 2 });
       await server.ownerWrite(space, { kind: 'programs', id: 'ok', data: { ...program, id: 'ok', updatedAt: 2 }, updated_at: 2 });
-      await syncOnce(me, server.remote(trainer), space);
+      await syncOnce(me, server.remote(trainer, space), space);
       expect((await me.programs.toArray()).map((p) => p.id)).toEqual(['ok']);
     });
   });

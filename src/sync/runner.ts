@@ -1,5 +1,5 @@
 import { liveQuery } from 'dexie';
-import { ACTIVE_PROGRAM, db, getSetting, newId, setSetting, withoutSyncMark } from '../db/db';
+import { ACTIVE_PROGRAM, db, getSetting, newId, setSetting, withoutSyncMark, type RecordKind } from '../db/db';
 import { dropLegacySample } from '../db/legacy';
 import { loadProgram, migrateActiveSetting, regenerate } from '../db/repo';
 import { copyForAssigning } from '../domain/assign';
@@ -10,7 +10,8 @@ import { OVERVIEW_WEEKS, summarizeClient, type ClientSummary } from '../domain/c
 import { LIBRARY_FETCHED, readOutbox, storeShared, writeOutbox } from '../db/library';
 import { parseSharedEntry, type SharedEntry } from '../domain/library';
 import { syncConfigured } from './config';
-import { CLIENT_WRITABLE, clearLocalRecords, markAllDirty, pendingCount, syncOnce, type PushRow } from './engine';
+import { CLIENT_WRITABLE, clearLocalRecords, markAllDirty, pendingCount, syncOnce } from './engine';
+import type { PushRow } from './replicator';
 import { accountPendingCount, clearAccountRecords, syncAccount } from './account';
 import * as sb from './supabase';
 import { assignableSpaces, getSyncStatus, setSyncStatus, type AccountType, type SpaceInfo, type SpaceRole } from './status';
@@ -141,7 +142,7 @@ async function run(): Promise<void> {
     }
     const writable = space.role === 'client' ? CLIENT_WRITABLE : undefined;
     for (let round = 0; round < MAX_ROUNDS; round++) {
-      const r = await syncOnce(db, sb.supabaseRemote, space.id, { writable });
+      const r = await syncOnce(db, sb.supabaseRemote(space.id), space.id, { writable });
       // Remote edits to structure or logs move goals; regenerating is deterministic, so every
       // device lands on the same plans.
       for (const p of r.changedPrograms) await regenerate(p);
@@ -454,7 +455,7 @@ export async function assignProgram(programId: ID, spaceIds: ID[], opts: { name:
   for (const space of spaceIds) {
     const copy = copyForAssigning(src, { ...opts, now: Date.now(), newId });
     // Copied rows carry this phone's "not synced yet" mark; it isn't part of a record.
-    const row = (kind: PushRow['kind'], data: BaseRecord): PushRow => ({ kind, id: data.id, data: withoutSyncMark(data), updated_at: data.updatedAt });
+    const row = (kind: RecordKind, data: BaseRecord): PushRow<RecordKind> => ({ kind, id: data.id, data: withoutSyncMark(data), updated_at: data.updatedAt });
     const rows = [
       ...copy.days.map((d) => row('days', d)),
       ...copy.exercises.map((e) => row('exercises', e)),
@@ -480,7 +481,7 @@ export async function assignProgram(programId: ID, spaceIds: ID[], opts: { name:
         if (theirs.active) rows.push(row('programStates', state(theirs.active.id, { status: 'inactive' }, theirs.active.state)));
       }
     }
-    for (let i = 0; i < rows.length; i += ASSIGN_BATCH) await sb.supabaseRemote.push(space, rows.slice(i, i + ASSIGN_BATCH));
+    for (let i = 0; i < rows.length; i += ASSIGN_BATCH) await sb.supabaseRemote(space).push(rows.slice(i, i + ASSIGN_BATCH));
   }
   return promoted;
 }
