@@ -5,6 +5,7 @@ import { undoable } from '../../db/undo';
 import { useCanEdit } from '../../sync/status';
 import { BottomSheet, Button, Empty, Field, Header, ReorderList, Segmented, inputCls } from '../components/ui';
 import { cx, fmtProgression } from '../format';
+import { SIDE, perSideOf } from '../../domain/perSide';
 import { run, useAccountSettings, useProgram } from '../hooks';
 import { go } from '../router';
 import { ExerciseForm, blankExercise } from './ExerciseForm';
@@ -70,7 +71,8 @@ export function DayEditor({ programId, dayId }: { programId: string; dayId: stri
                   <span className="block truncate text-lg font-bold">{e.name}</span>
                   <span className="block truncate text-sm text-dim">
                     {e.defaultSets} × {e.repRange}
-                    {e.metric === 'weight_reps' && ` · ${e.startWeight !== undefined ? `@${e.startWeight} ${e.progression.unit}` : 'no weight'} · ${fmtProgression(e.progression)}`}
+                    {perSideOf(e).amount && SIDE}
+                    {e.metric === 'weight_reps' && ` · ${e.startWeight !== undefined ? `@${e.startWeight} ${e.progression.unit}${perSideOf(e).weight ? SIDE : ''}` : 'no weight'} · ${fmtProgression(e.progression)}`}
                     {e.activeFromWeek > 1 && ` · from wk ${e.activeFromWeek}`}
                   </span>
                   {past && (() => {

@@ -8,6 +8,7 @@ import { NameField, ShareToLibrary, contribute, defaultShare, useCanShare, type 
 import { Button, Field, NumberInput, Segmented, inputCls } from '../components/ui';
 import { TimerEditor } from '../components/TimerEditor';
 import { describeTimer, isValidTimer, newBlock, single } from '../../domain/intervals';
+import { perSideOf, type PerSide } from '../../domain/perSide';
 import { historyFor, quickFills, searchHistories } from '../../domain/history';
 import { QuickFills, noteText, useHistories } from '../history';
 
@@ -104,6 +105,7 @@ export function ExerciseForm({
           </Field>
         )}
       </div>
+      {!interval && <PerSideField value={v} onChange={(perSide) => setV({ ...v, perSide })} />}
       {weighted && (
         <div className="grid grid-cols-2 gap-3">
           <Field label={`start weight (${v.progression.unit})`}>
@@ -167,6 +169,7 @@ export function ExerciseForm({
             // An interval exercise's "range" is what its timer is, wherever ranges are shown.
             repRange: interval && v.timer ? describeTimer(v.timer).slice(0, 40) : v.repRange,
             timer: interval ? v.timer : undefined,
+            perSide: interval ? undefined : v.perSide,
           });
           if (canShare) contribute(v.name, v.metric, share);
         }}
@@ -174,5 +177,31 @@ export function ExerciseForm({
         {submitLabel}
       </Button>
     </>
+  );
+}
+
+/**
+ * What's per side: the weight (a dumbbell in each hand) and the reps or time (one arm or leg at
+ * a time). Until it's changed here, it follows a guess from the name.
+ */
+function PerSideField({ value, onChange }: { value: ExerciseInput; onChange: (p: PerSide) => void }) {
+  const side = perSideOf(value);
+  const amount = value.metric === 'time' ? 'time' : 'reps';
+  const row = (key: keyof PerSide, label: string, hint: string) => (
+    <label className="flex items-center gap-3 py-1">
+      <input type="checkbox" className="h-5 w-5" checked={!!side[key]} onChange={(e) => onChange({ ...side, [key]: e.target.checked })} />
+      <span className="flex-1">
+        <span className="block font-semibold">{label}</span>
+        <span className="block text-sm text-dim">{hint}</span>
+      </span>
+    </label>
+  );
+  return (
+    <div role="group" aria-label="per side" className="flex flex-col gap-1">
+      <span className="text-sm font-semibold uppercase tracking-wide text-dim">per side</span>
+      {value.metric === 'weight_reps' && row('weight', 'weight is per side', 'a dumbbell in each hand: the weight of one')}
+      {row('amount', amount === 'time' ? 'time is per side' : 'reps are per side', 'one arm or leg at a time')}
+      {value.perSide === undefined && value.name.trim() && <span className="text-xs text-dim">guessed from the name. change it if it's wrong.</span>}
+    </div>
   );
 }

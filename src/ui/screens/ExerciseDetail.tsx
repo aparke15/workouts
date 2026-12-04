@@ -22,6 +22,7 @@ import { cx, fmtGoal, fmtProgression } from '../format';
 import { run, useProgram } from '../hooks';
 import { go } from '../router';
 import { ExerciseForm } from './ExerciseForm';
+import { SIDE, perSideOf } from '../../domain/perSide';
 import { HistoryButton, HistoryCard, HistorySheet, QuickFills, noteText, useHistories } from '../history';
 import { historyFor, quickFills } from '../../domain/history';
 
@@ -70,7 +71,8 @@ function Detail({ full, ex }: { full: FullProgram; ex: Exercise }) {
         <section className="rounded-2xl border border-line bg-panel p-4">
           <div className="text-lg font-bold">
             {ex.defaultSets} × {ex.repRange}
-            {ex.metric === 'weight_reps' && (ex.startWeight !== undefined ? ` @ ${ex.startWeight} ${ex.progression.unit}` : ' · no start weight')}
+            {perSideOf(ex).amount && SIDE}
+            {ex.metric === 'weight_reps' && (ex.startWeight !== undefined ? ` @ ${ex.startWeight} ${ex.progression.unit}${perSideOf(ex).weight ? SIDE : ''}` : ' · no start weight')}
           </div>
           <div className="text-sm text-dim">
             {ex.metric === 'weight_reps' ? fmtProgression(ex.progression) : ex.metric === 'time' ? 'timed' : ex.metric === 'interval' ? 'interval timer' : 'reps only'} · rest {ex.restSeconds}s
@@ -158,7 +160,7 @@ function Detail({ full, ex }: { full: FullProgram; ex: Exercise }) {
       <BottomSheet open={sheet?.kind === 'defaults'} onClose={close} title={`edit ${ex.name}`}>
         <div className="text-sm text-dim">changes apply to week {full.program.isTemplate ? 1 : full.currentWeek} onward. past and logged weeks stay as they were.</div>
         <ExerciseForm
-          initial={{ name: ex.name, metric: ex.metric, repRange: ex.repRange, defaultSets: ex.defaultSets, startWeight: ex.startWeight, progression: ex.progression, restSeconds: ex.restSeconds, timer: ex.timer }}
+          initial={{ name: ex.name, metric: ex.metric, repRange: ex.repRange, defaultSets: ex.defaultSets, startWeight: ex.startWeight, progression: ex.progression, restSeconds: ex.restSeconds, timer: ex.timer, perSide: ex.perSide }}
           submitLabel="save"
           onSubmit={(v) => run(updateExercise(ex.id, v).then(close))}
         />

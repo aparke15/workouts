@@ -63,7 +63,8 @@ const CHECKS: Record<RecordKind, (d: Obj) => boolean> = {
       weekSetCounts(d['weekSetCounts']) &&
       week(d['activeFromWeek']) &&
       opt(d['activeUntilWeek'], (v) => int(v, 0, LIMITS.weeks)) &&
-      opt(d['replacedById'], id)
+      opt(d['replacedById'], id) &&
+      opt(d['perSide'], (v) => isObj(v) && opt(v['weight'], (b) => typeof b === 'boolean') && opt(v['amount'], (b) => typeof b === 'boolean'))
     );
   },
   setPlans: (d) => {

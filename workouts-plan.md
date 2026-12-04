@@ -108,6 +108,8 @@ more get added as program structures are collected.
     day editor, "done before" when adding one, start weights and goals filled from history
     in one tap, a card on the exercise, a searchable history sheet, and on wide screens the
     same panel beside the editor. A trainer sees the client's history on their space.
+15. per side: "/ side" on the weight (a dumbbell in each hand) and on reps or time (one arm
+    or leg at a time), chosen per exercise or guessed from its name and the library.
 
 ### next
 each phase ships with: schema changes that re-run cleanly, unit + e2e tests, a security

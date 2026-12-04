@@ -1,3 +1,4 @@
+import type { PerSide } from './perSide';
 import type { IntervalTimer } from './intervals';
 import type { CustomTheme, ThemeName } from './theme';
 
@@ -94,6 +95,8 @@ export interface Exercise extends BaseRecord {
   replacedById?: ID;
   /** For the `interval` metric: the timer each set runs. */
   timer?: IntervalTimer;
+  /** What's per side (see domain/perSide.ts). Unset: guessed from the name. */
+  perSide?: PerSide;
 }
 
 export interface GoalValues {

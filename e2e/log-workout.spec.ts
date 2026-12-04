@@ -49,7 +49,7 @@ test('a workout on a phone: pick it, start it, log and add sets, add an exercise
   await page.getByRole('button', { name: 'decrease reps' }).click();
   await page.getByRole('button', { name: 'decrease reps' }).click();
   await page.getByRole('button', { name: '✓ set complete' }).click();
-  await expect(page.getByRole('button', { name: 'set 2' })).toContainText('65 lb × 10');
+  await expect(page.getByRole('button', { name: 'set 2' })).toContainText('65 lb / side × 10');
 
   // Set 3 at goal.
   await page.getByRole('button', { name: '✓ set complete' }).click();
@@ -57,16 +57,16 @@ test('a workout on a phone: pick it, start it, log and add sets, add an exercise
   await expect(page.getByText('all sets logged')).toBeVisible();
   const set1 = page.getByRole('button', { name: 'set 1' });
   const set2 = page.getByRole('button', { name: 'set 2' });
-  await expect(set1).toContainText('65 lb × 12');
+  await expect(set1).toContainText('65 lb / side × 12');
   await expect(set1).toHaveClass(/border-hit/);
-  await expect(set2).toContainText('65 lb × 10');
+  await expect(set2).toContainText('65 lb / side × 10');
   await expect(set2).toHaveClass(/border-miss/);
 
   // The workout doesn't end on its own: add a fourth set.
   await page.getByRole('button', { name: '+ add set' }).click();
   await expect(page.getByRole('region', { name: 'set 4 logger' })).toBeVisible();
   await page.getByRole('button', { name: '✓ set complete' }).click();
-  await expect(page.getByRole('button', { name: 'set 4' })).toContainText('65 lb × 12');
+  await expect(page.getByRole('button', { name: 'set 4' })).toContainText('65 lb / side × 12');
 
   // The workout survives a reload.
   await page.reload();

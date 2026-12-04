@@ -1,3 +1,4 @@
+import { SIDE, perSideOf } from '../domain/perSide';
 import type { Exercise, GoalValues, Progression } from '../domain/types';
 import { formatSeconds } from '../domain/repRange';
 import { describeTimer, emomRounds, resultKind } from '../domain/intervals';
@@ -6,14 +7,18 @@ import { fmtNum } from '../domain/numbers';
 
 export { fmtNum };
 
-export function fmtGoal(ex: Pick<Exercise, 'metric' | 'progression' | 'timer'>, g: GoalValues): string {
+/** A goal or a logged set, with "/ side" on whatever is per side: "25 lb / side × 10 / side". */
+export function fmtGoal(ex: Pick<Exercise, 'name' | 'metric' | 'progression' | 'timer' | 'perSide'>, g: GoalValues): string {
+  const side = perSideOf(ex);
+  const w = side.weight ? SIDE : '';
+  const a = side.amount ? SIDE : '';
   switch (ex.metric) {
     case 'weight_reps':
-      return g.weight === undefined ? `${g.reps ?? '?'} reps` : `${fmtNum(g.weight)} ${ex.progression.unit} × ${g.reps ?? '?'}`;
+      return g.weight === undefined ? `${g.reps ?? '?'} reps${a}` : `${fmtNum(g.weight)} ${ex.progression.unit}${w} × ${g.reps ?? '?'}${a}`;
     case 'reps_only':
-      return `${g.reps ?? '?'} reps`;
+      return `${g.reps ?? '?'} reps${a}`;
     case 'time':
-      return g.time === undefined ? '—' : formatSeconds(g.time);
+      return g.time === undefined ? '—' : `${formatSeconds(g.time)}${a}`;
     case 'interval':
       return ex.timer ? describeTimer(ex.timer) : 'timer';
   }

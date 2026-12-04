@@ -6,6 +6,7 @@ import { effectiveState, programType, type EffectiveState } from '../domain/prog
 import { normalizeName, recommendStartWeight, type LoggedSet, type Recommendation } from '../domain/recommend';
 import { parseRepRange } from '../domain/repRange';
 import { LIMITS } from '../domain/validate';
+import type { PerSide } from '../domain/perSide';
 import type { IntervalTimer } from '../domain/intervals';
 import type {
   Day,
@@ -472,6 +473,8 @@ export interface ExerciseInput {
   restSeconds: number;
   /** For the `interval` metric. */
   timer?: IntervalTimer;
+  /** Unset: guessed from the name. */
+  perSide?: PerSide;
 }
 
 /**
@@ -546,14 +549,15 @@ export async function swapExercise(id: ID, newName: string, startWeight?: number
     const swapWeek = Math.max(ex.activeFromWeek, full.currentWeek + (loggedThisWeek ? 1 : 0));
     const hasHistory = full.logs.some((l) => l.exerciseId === id);
     if (!hasHistory) {
-      await db.exercises.update(id, { name: newName, startWeight, updatedAt: now() });
+      // A different exercise: what's per side is guessed afresh from its name.
+      await db.exercises.update(id, { name: newName, startWeight, perSide: undefined, updatedAt: now() });
       await regenerate(ex.programId);
       return id;
     }
     if (swapWeek > full.program.weeks) throw new Error('no weeks left to swap into');
     const t = now();
     const nid = newId();
-    await db.exercises.add({ ...ex, id: nid, name: newName, startWeight, activeFromWeek: swapWeek, activeUntilWeek: ex.activeUntilWeek, replacedById: undefined, createdAt: t, updatedAt: t });
+    await db.exercises.add({ ...ex, id: nid, name: newName, startWeight, perSide: undefined, activeFromWeek: swapWeek, activeUntilWeek: ex.activeUntilWeek, replacedById: undefined, createdAt: t, updatedAt: t });
     await db.exercises.update(id, { activeUntilWeek: swapWeek - 1, replacedById: nid, updatedAt: t });
     await regenerate(ex.programId);
     return nid;

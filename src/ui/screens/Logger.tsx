@@ -16,6 +16,7 @@ import { run, useAccountSettings, useProgramOfExercise } from '../hooks';
 import { beep, clock, startRest, stopRest, tone, unlockAudio } from '../restTimer';
 import { go } from '../router';
 import { showToast } from '../toast';
+import { SIDE, perSideOf } from '../../domain/perSide';
 import { sortedExercisesFor } from './Today';
 
 export function Logger({ exerciseId, week }: { exerciseId: string; week: number }) {
@@ -188,6 +189,7 @@ function ActiveSet({
   onDone: () => void;
 }) {
   const goal = effectiveGoal(plan);
+  const side = perSideOf(ex);
   const base = initialValues(goal, lastWeightFor(full, ex.id));
   // An interval set starts out as the whole timer done: every EMOM round, its full time.
   const goalValues = ex.metric === 'interval' && ex.timer ? { ...base, rounds: resultKind(ex.timer) === 'emom' ? emomRounds(ex.timer) : 0, time: timerSeconds(ex.timer) } : base;
@@ -232,12 +234,12 @@ function ActiveSet({
       </div>
 
       {ex.metric === 'weight_reps' && (
-        <Stepper label="weight" suffix={ex.progression.unit} value={v.weight} step={ex.progression.increment > 0 ? ex.progression.increment : 5} onChange={(weight) => setV({ ...v, weight })} />
+        <Stepper label="weight" suffix={`${ex.progression.unit}${side.weight ? SIDE : ''}`} value={v.weight} step={ex.progression.increment > 0 ? ex.progression.increment : 5} onChange={(weight) => setV({ ...v, weight })} />
       )}
-      {(ex.metric === 'weight_reps' || ex.metric === 'reps_only') && <Stepper label="reps" value={v.reps} step={1} onChange={(reps) => setV({ ...v, reps })} />}
+      {(ex.metric === 'weight_reps' || ex.metric === 'reps_only') && <Stepper label="reps" suffix={side.amount ? 'per side' : undefined} value={v.reps} step={1} onChange={(reps) => setV({ ...v, reps })} />}
       {ex.metric === 'time' && (
         <>
-          <Stepper label="time" suffix="sec" value={v.time} step={5} onChange={(time) => setV({ ...v, time })} />
+          <Stepper label="time" suffix={`sec${side.amount ? SIDE : ''}`} value={v.time} step={5} onChange={(time) => setV({ ...v, time })} />
           <SetTimer goal={goal.time} onStop={(time) => setV({ ...v, time })} />
         </>
       )}
