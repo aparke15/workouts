@@ -5,6 +5,7 @@ import { isProgramComplete } from '../domain/programState';
 import { TEST_TEMPLATE } from './testFixtures';
 import { createFromTemplate } from './templates';
 import {
+  addExercise,
   archiveExercise,
   copyProgram,
   deleteProgram,
@@ -342,6 +343,45 @@ describe('json export/import', () => {
     expect(copy?.exercises.map((e) => e.name).sort()).toEqual(p.exercises.map((e) => e.name).sort());
     expect(copy?.logs).toHaveLength(1);
     expect(copy?.plans).toHaveLength((await active()).plans.length);
+  });
+
+  it('round-trips an exercise logged as a timer', async () => {
+    const p = await active();
+    const timer = { blocks: [{ kind: 'work' as const, time: 40, label: 'burpees' }, { kind: 'rest' as const, time: 20 }], repeat: 3, restBetween: 60 };
+    await addExercise(p.days[0]!.id, {
+      name: 'finisher',
+      metric: 'interval',
+      repRange: '1',
+      defaultSets: 1,
+      progression: { type: 'none', increment: 0, unit: 'lb' },
+      restSeconds: 60,
+      timer,
+    });
+    const json = JSON.parse(JSON.stringify(await exportProgram(p.program.id))) as unknown;
+    const copy = await loadProgram(await importProgram(parseExport(json)));
+    expect(copy?.exercises.find((e) => e.name === 'finisher')).toMatchObject({ metric: 'interval', timer });
+  });
+
+  it('round-trips the deletion markers a deleted account leaves', async () => {
+    const p = await active();
+    const squat = byName(p, 'dumbbell back squat');
+    const plan = plansOf(p, squat.id, 1)[0]!;
+    // What the server leaves of a deleted member's records: ids and timestamps, no name or values.
+    const marker = { programId: p.program.id, createdAt: 1, updatedAt: 5, deletedAt: 5 };
+    await db.exercises.put({ ...marker, id: 'gone-ex', dayId: squat.dayId } as never);
+    await db.setLogs.put({ ...marker, id: 'gone-log', exerciseId: squat.id, setPlanId: plan.id, week: 1 } as never);
+    const json = JSON.parse(JSON.stringify(await exportProgram(p.program.id))) as unknown;
+    const copy = await loadProgram(await importProgram(parseExport(json)));
+    expect(copy?.exercises.map((e) => e.name).sort()).toEqual(p.exercises.map((e) => e.name).sort());
+    expect(copy?.archived.map((e) => e.name)).not.toContain(undefined);
+    expect(copy?.logs).toHaveLength(0);
+  });
+
+  it('rejects a record the sync rules would refuse', async () => {
+    const p = await active();
+    const json = JSON.parse(JSON.stringify(await exportProgram(p.program.id))) as { exercises: { name: unknown }[] };
+    json.exercises[0]!.name = 42;
+    expect(() => parseExport(json)).toThrow(/an exercise is malformed/);
   });
 
   it('rejects files that are not exports', () => {
