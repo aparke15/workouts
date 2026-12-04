@@ -40,6 +40,8 @@ test('a trainer builds a client a program; the client logs a set and the trainer
   await client.getByRole('button', { name: 'join a trainer' }).click();
   await client.getByLabel('invite code').fill(code);
   await client.getByRole('button', { name: 'join', exact: true }).click();
+  // Joined only once it says so: the space shows before its first sync is done.
+  await expect(client.getByRole('status')).toContainText('joined your trainer');
   await expect(client.getByRole('button', { name: /showing training with trainer-/ })).toBeVisible();
   await expect(client.getByText('summer block')).toBeVisible();
   await expect(client.getByText('on week 1 of 6')).toBeVisible();

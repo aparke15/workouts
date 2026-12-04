@@ -133,6 +133,8 @@ test("a trainer imports a client's old program into her space and writes the nex
   await client.getByRole('button', { name: 'join a trainer' }).click();
   await client.getByLabel('invite code').fill(code);
   await client.getByRole('button', { name: 'join', exact: true }).click();
+  // Joined only once it says so: the space shows before its first sync is done.
+  await expect(client.getByRole('status')).toContainText('joined your trainer');
   await expect(client.getByRole('button', { name: /showing training with coach-/ })).toBeVisible();
   await expect(client.getByRole('button', { name: /^old block/ })).toBeVisible();
   await client.getByRole('button', { name: 'progress', exact: true }).click();

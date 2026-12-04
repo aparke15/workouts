@@ -34,12 +34,15 @@ export function SpacesSheet({ open, initial = 'list', onClose }: { open: boolean
     onClose();
   };
   const act = async (p: () => Promise<unknown>, ok: string) => {
+    // A switch can outlast this sheet (the screen under it changes with the space) and take a
+    // while; if you've moved on by the time it's done, you stay where you are.
+    const from = location.hash;
     setBusy(true);
     const worked = await attempt(p(), ok);
     setBusy(false);
     if (worked) {
       close();
-      go({ name: 'today' });
+      if (location.hash === from) go({ name: 'today' });
     }
   };
   const title = mode === 'join' ? 'join a trainer' : mode === 'add' ? 'add a client' : 'switch';
