@@ -291,6 +291,34 @@ export async function deleteProgram(id: ID): Promise<void> {
   });
 }
 
+/** How long a deleted program stays listed under recently deleted. Nothing is erased after it. */
+export const RECENTLY_DELETED_DAYS = 30;
+const RECENTLY_DELETED_MS = RECENTLY_DELETED_DAYS * 24 * 3600_000;
+
+/**
+ * Programs deleted in this space in the last 30 days that had training (see programHasTraining),
+ * most recently deleted first. Templates and drafts aren't listed.
+ */
+export async function listRecentlyDeleted(at: number = now()): Promise<Program[]> {
+  const deleted = (await db.programs.toArray()).filter(
+    (p) => p.deletedAt !== undefined && at - p.deletedAt < RECENTLY_DELETED_MS && !p.isTemplate && !p.draft,
+  );
+  const trained = await Promise.all(deleted.map((p) => programHasTraining(p.id)));
+  return deleted.filter((_, i) => trained[i]).sort((a, b) => b.deletedAt! - a.deletedAt!);
+}
+
+/**
+ * Brings a deleted program back with its days, workouts and logs, which deleting never touched.
+ * It goes back to where its state puts it, under its old name.
+ */
+export async function restoreProgram(id: ID): Promise<void> {
+  await tx(async () => {
+    const p = await db.programs.get(id);
+    if (!p || p.deletedAt === undefined) return;
+    await db.programs.update(id, { deletedAt: undefined, updatedAt: now() });
+  });
+}
+
 export async function addWeek(programId: ID): Promise<void> {
   await tx(async () => {
     const p = await mustLoad(programId);
