@@ -27,7 +27,7 @@ describe('summarizeClient', () => {
     // This week runs Sunday 1 Nov to today: 0 and 2 days ago. Last week: 5 and 8 days ago
     // (Fri 30 Oct, Tue 27 Oct). Two workouts on one day count as one day.
     const workouts = [workout('w1', 0), workout('w2', 2), workout('w3', 5), workout('w4', 8), workout('w5', 8), workout('w6', 40)];
-    const s = summarizeClient({ ...empty, workouts }, NOW);
+    const s = summarizeClient({ ...empty, programs: [program('a')], workouts }, NOW);
     expect(s.weeks).toEqual([0, 0, 2, 2]);
     expect(s.lastTrained).toBe(new Date(2026, 10, 4).getTime());
   });

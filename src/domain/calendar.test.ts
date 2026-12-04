@@ -61,4 +61,9 @@ describe('trainingByDay', () => {
   it('ignores deleted workouts', () => {
     expect(trainingByDay({ workouts: [workout('w', 'd1', T, { deletedAt: T })], days, programs, exercises, logs: [] }).size).toBe(0);
   });
+
+  it("leaves out a deleted program's workouts and sets", () => {
+    const gone = [{ id: 'p', name: 'block', deletedAt: T }];
+    expect(trainingByDay({ workouts: [workout('w', 'd1', T)], days, programs: gone, exercises, logs: [log('a', 'e2', T)] }).size).toBe(0);
+  });
 });

@@ -278,6 +278,13 @@ export async function updateProgram(id: ID, patch: Partial<Pick<Program, 'name' 
   await db.programs.update(id, { ...patch, updatedAt: now() });
 }
 
+/** Whether deleting a program would hide training: it has a finished workout or a done set. */
+export async function programHasTraining(id: ID): Promise<boolean> {
+  const workouts = await db.workouts.where('programId').equals(id).filter((w) => w.deletedAt === undefined).count();
+  if (workouts > 0) return true;
+  return (await db.setLogs.where('programId').equals(id).filter((l) => l.deletedAt === undefined && l.done).count()) > 0;
+}
+
 export async function deleteProgram(id: ID): Promise<void> {
   await tx(async () => {
     await db.programs.update(id, { deletedAt: now(), updatedAt: now() });

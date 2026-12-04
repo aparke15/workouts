@@ -1,3 +1,4 @@
+import { liveTraining } from './training';
 import type { Day, Exercise, Program, SetLog, Workout } from './types';
 
 /*
@@ -19,7 +20,8 @@ export const fromKey = (k: string): Date => {
 export interface TrainingInput {
   workouts: Workout[];
   days: Pick<Day, 'id' | 'name'>[];
-  programs: Pick<Program, 'id' | 'name'>[];
+  /** Every program, deleted ones included: their training is left out (see liveTraining). */
+  programs: Pick<Program, 'id' | 'name' | 'deletedAt'>[];
   exercises: Pick<Exercise, 'id' | 'dayId'>[];
   logs: SetLog[];
 }
@@ -41,13 +43,15 @@ export interface Done {
  * (or in one that's still going on someone's phone) count too, once per program day and week,
  * so a client who logs that way still shows up on their trainer's calendar.
  */
-export function trainingByDay({ workouts, days, programs, exercises, logs }: TrainingInput): Map<string, Done[]> {
+export function trainingByDay(input: TrainingInput): Map<string, Done[]> {
+  const { days, programs, exercises } = input;
+  const { workouts, logs } = liveTraining(programs, input.workouts, input.logs);
   const dayNames = new Map(days.map((d) => [d.id, d.name]));
   const programNames = new Map(programs.map((p) => [p.id, p.name]));
   const dayOf = new Map(exercises.map((e) => [e.id, e.dayId]));
   const out = new Map<string, Done[]>();
   const add = (k: string, d: Done) => out.set(k, [...(out.get(k) ?? []), d]);
-  const finished = workouts.filter((x) => x.deletedAt === undefined).sort((a, b) => a.endedAt - b.endedAt);
+  const finished = [...workouts].sort((a, b) => a.endedAt - b.endedAt);
   const covered = new Set(finished.map((w) => `${w.programId}|${w.dayId}|${w.week}`));
   for (const w of finished) {
     add(dayKey(w.endedAt), { id: w.id, dayName: dayNames.get(w.dayId) ?? 'workout', programName: programNames.get(w.programId) ?? '', week: w.week, activeMs: w.activeMs });
@@ -55,7 +59,7 @@ export function trainingByDay({ workouts, days, programs, exercises, logs }: Tra
   // The rest: done sets (each planned set once, however often it was re-logged) with no finished workout for their program day and week.
   const loose = new Map<string, { k: string; dayId: string; programId: string; week: number; plans: Set<string>; at: number }>();
   for (const l of logs) {
-    if (l.deletedAt !== undefined || !l.done) continue;
+    if (!l.done) continue;
     const dayId = dayOf.get(l.exerciseId);
     if (!dayId || covered.has(`${l.programId}|${dayId}|${l.week}`)) continue;
     const k = dayKey(l.date);
