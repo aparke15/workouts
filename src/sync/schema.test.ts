@@ -38,7 +38,7 @@ const push = (space: string, rows: Row[]) =>
 
 const pull = (space: string, after: number) =>
   pg
-    .query<{ id: string; data: { v: number; name?: string; weekSetCounts?: object; deletedAt?: number }; rev: string }>(
+    .query<{ id: string; data: { v: number; name?: string; notes?: string; weekSetCounts?: object; deletedAt?: number }; rev: string }>(
       'select id, data, rev from public.records where space_id = $1 and rev > $2 order by rev',
       [space, after],
     )
@@ -113,16 +113,16 @@ describe('supabase schema', () => {
   it('lets clients log sets and add exercises but not change programs', async () => {
     await expect(as(HER, () => push(space, [rec('programs', 'px', 1, 1)]))).rejects.toThrow(/only the trainer/); // not one that doesn't exist
     await expect(as(HER, () => push(space, [rec('setLogs', 'l', 1, 1), rec('days', 'd', 1, 1)]))).rejects.toThrow(/only the trainer/);
-    expect(await as(HER, () => push(space, [rec('setLogs', 'l', 1, 1), rec('setPlans', 'sp', 1, 1), rec('workouts', 'w', 1, 1), rec('exercises', 'e', 1, 1)]))).toEqual({});
+    expect(await as(HER, () => push(space, [rec('setLogs', 'l', 1, 1), rec('setPlans', 'sp', 1, 1), rec('workouts', 'w', 1, 1), rec('exercises', 'e', 1, 1), rec('exerciseNotes', 'n', 1, 1)]))).toEqual({});
   });
 
-  it("lets a client change only the set counts of the trainer's exercises, and fully edit its own", async () => {
-    await as(ME, () => push(space, [rec('exercises', 'squat', 1, 10, { name: 'squat', defaultSets: 3, weekSetCounts: {} })]));
-    // A rename (and a bogus set count change) from the client: only the set counts land.
-    const lost = await as(HER, () => push(space, [rec('exercises', 'squat', 2, 20, { name: 'HACKED', defaultSets: 99, weekSetCounts: { 2: 4 } })]));
+  it("lets a client change only the set counts of the trainer's exercises (not its name or notes), and fully edit its own", async () => {
+    await as(ME, () => push(space, [rec('exercises', 'squat', 1, 10, { name: 'squat', defaultSets: 3, weekSetCounts: {}, notes: 'brace first' })]));
+    // A rename, new notes (and a bogus set count change) from the client: only the set counts land.
+    const lost = await as(HER, () => push(space, [rec('exercises', 'squat', 2, 20, { name: 'HACKED', notes: 'HACKED', defaultSets: 99, weekSetCounts: { 2: 4 } })]));
     expect(lost).toEqual({ squat: 1 });
     const stored = (await as(ME, () => pull(space, 0))).find((r) => r.id === 'squat')!.data;
-    expect(stored).toMatchObject({ name: 'squat', v: 1, weekSetCounts: { 2: 4 }, updatedAt: 20 });
+    expect(stored).toMatchObject({ name: 'squat', notes: 'brace first', v: 1, weekSetCounts: { 2: 4 }, updatedAt: 20 });
     // Its own exercise (added mid-workout) it can change freely.
     await as(HER, () => push(space, [rec('exercises', 'curl', 1, 30, { name: 'curl' })]));
     expect(await as(HER, () => push(space, [rec('exercises', 'curl', 2, 40, { name: 'hammer curl' })]))).toEqual({});

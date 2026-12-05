@@ -1,7 +1,7 @@
 import { DATE, LIMITS, calendarMark, id, int, isObj, num, oneOf, opt, str, value, week, weekSetCounts, type Obj } from './checks';
 import { isValidTimer } from './intervals';
 import { THEME_NAMES, isHex } from './theme';
-import type { AccountSettings, BaseRecord, BodyEntry, Day, Exercise, Program, ProgramState, SavedTimer, SetLog, SetPlan, Workout } from './types';
+import type { AccountSettings, BaseRecord, BodyEntry, Day, Exercise, ExerciseNote, Program, ProgramState, SavedTimer, SetLog, SetPlan, Workout } from './types';
 
 /*
  * Every record kind, in one place. A kind is one synced table on the phone (db.ts) and one value
@@ -83,7 +83,8 @@ export const KINDS = {
         week(d['activeFromWeek']) &&
         opt(d['activeUntilWeek'], (v) => int(v, 0, LIMITS.weeks)) &&
         opt(d['replacedById'], id) &&
-        opt(d['perSide'], (v) => isObj(v) && opt(v['weight'], (b) => typeof b === 'boolean') && opt(v['amount'], (b) => typeof b === 'boolean'))
+        opt(d['perSide'], (v) => isObj(v) && opt(v['weight'], (b) => typeof b === 'boolean') && opt(v['amount'], (b) => typeof b === 'boolean')) &&
+        opt(d['notes'], (v) => str(v, LIMITS.exerciseNote))
       );
     },
   }),
@@ -120,6 +121,12 @@ export const KINDS = {
       opt(d['actualTime'], value) &&
       opt(d['actualRounds'], value) &&
       opt(d['note'], (v) => str(v, 1000)),
+  }),
+  exerciseNotes: space<ExerciseNote>({
+    // Written by whoever is training, while they train.
+    clientWritable: true,
+    noun: 'an exercise note',
+    check: (d) => id(d['programId']) && id(d['exerciseId']) && week(d['week']) && str(d['text'], LIMITS.exerciseNote),
   }),
   workouts: space<Workout>({
     clientWritable: true,

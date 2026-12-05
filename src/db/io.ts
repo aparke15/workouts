@@ -2,8 +2,8 @@ import { KINDS, type RecordKind } from '../domain/kinds';
 import { isValidRecord } from '../domain/validate';
 import { db, newId, now, withoutSyncMark } from './db';
 import { tx } from './repo';
-import { planIdFor } from '../domain/ids';
-import type { Day, Exercise, ID, Program, SetLog, SetPlan } from '../domain/types';
+import { exerciseNoteIdFor, planIdFor } from '../domain/ids';
+import type { Day, Exercise, ExerciseNote, ID, Program, SetLog, SetPlan } from '../domain/types';
 
 export const EXPORT_FORMAT = 'liftlog';
 export const EXPORT_VERSION = 1;
@@ -17,6 +17,8 @@ export interface ProgramExport {
   exercises: Exercise[];
   setPlans: SetPlan[];
   setLogs: SetLog[];
+  /** Missing from files exported before workout notes. */
+  exerciseNotes?: ExerciseNote[];
 }
 
 /** Everything about one program, including archived records and logs. */
@@ -32,6 +34,7 @@ export async function exportProgram(programId: ID): Promise<ProgramExport> {
     exercises: (await db.exercises.where('programId').equals(programId).toArray()).map(withoutSyncMark),
     setPlans: (await db.setPlans.where('programId').equals(programId).toArray()).map(withoutSyncMark),
     setLogs: (await db.setLogs.where('programId').equals(programId).toArray()).map(withoutSyncMark),
+    exerciseNotes: (await db.exerciseNotes.where('programId').equals(programId).toArray()).map(withoutSyncMark),
   };
 }
 
@@ -86,6 +89,7 @@ export function parseExport(raw: unknown): ProgramExport {
     ['exercises', arr(raw, 'exercises')],
     ['setPlans', arr(raw, 'setPlans')],
     ['setLogs', arr(raw, 'setLogs')],
+    ['exerciseNotes', raw['exerciseNotes'] === undefined ? [] : arr(raw, 'exerciseNotes')],
   ];
   for (const [kind, rows] of groups) {
     for (const r of rows) check(isValidRecord(kind, r), `${KINDS[kind].noun} is malformed or has values out of range`);
@@ -122,6 +126,9 @@ export async function importProgram(data: ProgramExport): Promise<ID> {
     await db.setPlans.bulkAdd(data.setPlans.map((s) => ({ ...s, id: map(s.id), programId, exerciseId: map(s.exerciseId), updatedAt: t })));
     await db.setLogs.bulkAdd(
       data.setLogs.map((l) => ({ ...l, id: map(l.id), programId, exerciseId: map(l.exerciseId), setPlanId: map(l.setPlanId), updatedAt: t })),
+    );
+    await db.exerciseNotes.bulkAdd(
+      (data.exerciseNotes ?? []).map((n) => ({ ...n, id: exerciseNoteIdFor(map(n.exerciseId), n.week), programId, exerciseId: map(n.exerciseId), updatedAt: t })),
     );
     return programId;
   });

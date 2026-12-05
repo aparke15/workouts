@@ -11,6 +11,8 @@ export const LIMITS = {
   sets: 50,
   name: 200,
   notes: 100_000,
+  /** An exercise's notes, the trainer's or a workout's. */
+  exerciseNote: 2000,
   id: 100,
   value: 100_000,
 } as const;

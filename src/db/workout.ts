@@ -107,8 +107,8 @@ export async function finishWorkout(t = now()): Promise<Workout | undefined> {
 }
 
 /**
- * Drops the workout: sets logged since it started are cleared, exercises added just for it go,
- * and no workout is saved.
+ * Drops the workout: sets logged since it started are cleared, exercises added just for it go
+ * (and notes first written in it), and no workout is saved.
  */
 export async function discardWorkout(t = now()): Promise<void> {
   await tx(async () => {
@@ -124,6 +124,13 @@ export async function discardWorkout(t = now()): Promise<void> {
     for (const l of logs) {
       if (l.deletedAt === undefined && l.week === s.week && exIds.has(l.exerciseId) && l.createdAt >= s.startedAt) {
         await db.setLogs.update(l.id, { deletedAt: t, updatedAt: t });
+      }
+    }
+    // Notes first written during it go too; one written before keeps its latest text.
+    const notes = await db.exerciseNotes.where('programId').equals(s.programId).toArray();
+    for (const n of notes) {
+      if (n.deletedAt === undefined && n.week === s.week && exIds.has(n.exerciseId) && n.createdAt >= s.startedAt) {
+        await db.exerciseNotes.update(n.id, { deletedAt: t, updatedAt: t });
       }
     }
     await regenerate(s.programId);
