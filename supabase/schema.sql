@@ -64,7 +64,7 @@ create index if not exists records_space_rev on public.records (space_id, rev);
 -- Record kinds (re-created so new kinds reach existing projects).
 alter table public.records drop constraint if exists records_kind_check;
 alter table public.records add constraint records_kind_check
-  check (kind in ('programs', 'days', 'exercises', 'setPlans', 'setLogs', 'workouts', 'programStates'));
+  check (kind in ('programs', 'days', 'exercises', 'setPlans', 'setLogs', 'exerciseNotes', 'workouts', 'programStates'));
 
 -- Account type, chosen once after the first sign-in.
 create table if not exists public.profiles (
@@ -804,12 +804,12 @@ begin
   if jsonb_array_length(p_rows) > 500 then
     raise exception 'too many records in one push' using errcode = '54000';
   end if;
-  -- Clients log sets and workouts; goals move with their logs (set plans), and they can add a set
+  -- Clients log sets and workouts (and note how an exercise went); goals move with their logs (set plans), and they can add a set
   -- or an exercise mid-workout. They also choose which program is active, up next or ended
   -- (programStates), and can lengthen a program by whole cycles (see below). Programs' contents
   -- and their days are the trainer's.
   if v_role = 'client'
-     and exists (select 1 from jsonb_array_elements(p_rows) e where e->>'kind' not in ('setLogs', 'setPlans', 'workouts', 'exercises', 'programStates', 'programs')) then
+     and exists (select 1 from jsonb_array_elements(p_rows) e where e->>'kind' not in ('setLogs', 'setPlans', 'exerciseNotes', 'workouts', 'exercises', 'programStates', 'programs')) then
     raise exception 'only the trainer can change programs' using errcode = '42501';
   end if;
   -- ...and a client can't make a program, only lengthen one that exists.

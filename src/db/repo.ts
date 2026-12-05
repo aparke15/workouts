@@ -471,6 +471,8 @@ export interface ExerciseInput {
   timer?: IntervalTimer;
   /** Unset: guessed from the name. */
   perSide?: PerSide;
+  /** The trainer's notes on how to do it. */
+  notes?: string;
 }
 
 /**
@@ -545,15 +547,15 @@ export async function swapExercise(id: ID, newName: string, startWeight?: number
     const swapWeek = Math.max(ex.activeFromWeek, full.currentWeek + (loggedThisWeek ? 1 : 0));
     const hasHistory = full.logs.some((l) => l.exerciseId === id);
     if (!hasHistory) {
-      // A different exercise: what's per side is guessed afresh from its name.
-      await db.exercises.update(id, { name: newName, startWeight, perSide: undefined, updatedAt: now() });
+      // A different exercise: what's per side is guessed afresh from its name, and the old one's notes don't apply.
+      await db.exercises.update(id, { name: newName, startWeight, perSide: undefined, notes: undefined, updatedAt: now() });
       await regenerate(ex.programId);
       return id;
     }
     if (swapWeek > full.program.weeks) throw new Error('no weeks left to swap into');
     const t = now();
     const nid = newId();
-    await db.exercises.add({ ...ex, id: nid, name: newName, startWeight, perSide: undefined, activeFromWeek: swapWeek, activeUntilWeek: ex.activeUntilWeek, replacedById: undefined, createdAt: t, updatedAt: t });
+    await db.exercises.add({ ...ex, id: nid, name: newName, startWeight, perSide: undefined, notes: undefined, activeFromWeek: swapWeek, activeUntilWeek: ex.activeUntilWeek, replacedById: undefined, createdAt: t, updatedAt: t });
     await db.exercises.update(id, { activeUntilWeek: swapWeek - 1, replacedById: nid, updatedAt: t });
     await regenerate(ex.programId);
     return nid;

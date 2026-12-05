@@ -97,6 +97,8 @@ export interface Exercise extends BaseRecord {
   timer?: IntervalTimer;
   /** What's per side (see domain/perSide.ts). Unset: guessed from the name. */
   perSide?: PerSide;
+  /** The trainer's notes on how to do it (cues, setup, tempo). Written with the program. */
+  notes?: string;
 }
 
 export interface GoalValues {
@@ -140,6 +142,18 @@ export interface SetLog extends BaseRecord {
   /** false = skipped. */
   done: boolean;
   note?: string;
+}
+
+/**
+ * What the person training wrote about an exercise in one workout (one week of it). One per
+ * exercise and week: its id is exerciseNoteIdFor(exerciseId, week), so two phones writing the
+ * same note update one record. Emptied, it's deleted.
+ */
+export interface ExerciseNote extends BaseRecord {
+  programId: ID;
+  exerciseId: ID;
+  week: number;
+  text: string;
 }
 
 /** A finished workout: one day of a program, started and finished on a phone. Marks the calendar. */

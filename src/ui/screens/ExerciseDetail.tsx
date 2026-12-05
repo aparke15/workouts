@@ -25,6 +25,7 @@ import { ExerciseForm } from './ExerciseForm';
 import { SIDE, perSideOf } from '../../domain/perSide';
 import { HistoryButton, HistoryCard, HistorySheet, QuickFills, noteText, useHistories } from '../history';
 import { historyFor, quickFills } from '../../domain/history';
+import { ExerciseNotes, WorkoutNote } from '../notes';
 
 type Sheet = { kind: 'defaults' } | { kind: 'swap' } | { kind: 'goal'; planId: string } | { kind: 'sets'; delta: 1 | -1 } | null;
 
@@ -100,6 +101,8 @@ function Detail({ full, ex }: { full: FullProgram; ex: Exercise }) {
           )}
         </section>
 
+        <ExerciseNotes ex={ex} />
+
         <div className="min-[1200px]:hidden">
           <HistoryCard focus={{ name: ex.name, metric: ex.metric }} onAll={() => setHistory(true)} />
         </div>
@@ -154,13 +157,14 @@ function Detail({ full, ex }: { full: FullProgram; ex: Exercise }) {
               <Button onClick={() => setSheet({ kind: 'sets', delta: 1 })}>+ add set</Button>
             </div>
           )}
+          <WorkoutNote ex={ex} week={week} readOnly />
         </section>
       </main>
 
       <BottomSheet open={sheet?.kind === 'defaults'} onClose={close} title={`edit ${ex.name}`}>
         <div className="text-sm text-dim">changes apply to week {full.program.isTemplate ? 1 : full.currentWeek} onward. past and logged weeks stay as they were.</div>
         <ExerciseForm
-          initial={{ name: ex.name, metric: ex.metric, repRange: ex.repRange, defaultSets: ex.defaultSets, startWeight: ex.startWeight, progression: ex.progression, restSeconds: ex.restSeconds, timer: ex.timer, perSide: ex.perSide }}
+          initial={{ name: ex.name, metric: ex.metric, repRange: ex.repRange, defaultSets: ex.defaultSets, startWeight: ex.startWeight, progression: ex.progression, restSeconds: ex.restSeconds, timer: ex.timer, perSide: ex.perSide, notes: ex.notes }}
           submitLabel="save"
           onSubmit={(v) => run(updateExercise(ex.id, v).then(close))}
         />

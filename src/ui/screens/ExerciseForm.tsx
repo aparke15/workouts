@@ -156,6 +156,16 @@ export function ExerciseForm({
       <Field label="rest (seconds)">
         <NumberInput label="rest seconds" className="h-12 text-lg" value={v.restSeconds} onChange={(n) => setV({ ...v, restSeconds: Math.min(3600, Math.max(0, Math.round(n ?? 0))) })} />
       </Field>
+      <Field label="notes">
+        <textarea
+          rows={3}
+          maxLength={LIMITS.exerciseNote}
+          className={`${inputCls} h-auto py-2`}
+          placeholder="cues, setup, tempo… shown while logging it"
+          value={v.notes ?? ''}
+          onChange={(e) => setV({ ...v, notes: e.target.value })}
+        />
+      </Field>
       {canShare && <ShareToLibrary value={share} onChange={setShare} />}
       <Button
         variant="primary"
@@ -170,6 +180,7 @@ export function ExerciseForm({
             repRange: interval && v.timer ? describeTimer(v.timer).slice(0, 40) : v.repRange,
             timer: interval ? v.timer : undefined,
             perSide: interval ? undefined : v.perSide,
+            notes: v.notes?.trim() || undefined,
           });
           if (canShare) contribute(v.name, v.metric, share);
         }}

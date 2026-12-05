@@ -17,6 +17,7 @@ import { go } from '../router';
 import { showToast, withUndo } from '../toast';
 import { SIDE, perSideOf } from '../../domain/perSide';
 import { sortedExercisesFor } from './Today';
+import { ExerciseNotes, WorkoutNote } from '../notes';
 
 export function Logger({ exerciseId, week }: { exerciseId: string; week: number }) {
   const full = useProgramOfExercise(exerciseId);
@@ -83,6 +84,7 @@ function ExerciseLogger({ full, ex, week }: { full: FullProgram; ex: Exercise; w
         below={session ? <WorkoutBar session={session} /> : undefined}
       />
       <main className="flex flex-col gap-3 p-4">
+        <ExerciseNotes ex={ex} />
         {plans.map((p) =>
           p.id === active?.id ? (
             <ActiveSet
@@ -104,6 +106,7 @@ function ExerciseLogger({ full, ex, week }: { full: FullProgram; ex: Exercise; w
         <Button disabled={paused} onClick={() => run(changeSetCount(ex.id, week, 1, 'week'))}>
           + add set
         </Button>
+        <WorkoutNote ex={ex} week={week} />
         {!firstOpen && plans.length > 0 && <div className="text-center font-semibold text-hit">all sets logged</div>}
         {!firstOpen && plans.length > 0 && (
           <div className="flex flex-col gap-3">

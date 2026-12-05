@@ -56,6 +56,8 @@ export class LiftDB extends Dexie {
     this.version(5).stores({ bodyEntries: 'id, date, updatedAt, dirty', accountSettings: 'id, updatedAt, dirty' });
     // v6: timers saved to the account (tabata, EMOM, AMRAP, HIIT).
     this.version(6).stores({ timers: 'id, updatedAt, dirty' });
+    // v7: notes written about an exercise during a workout.
+    this.version(7).stores({ exerciseNotes: 'id, programId, exerciseId, updatedAt, dirty' });
 
     // A kind without a table here fails right away, at this.table().
     for (const k of ALL_KINDS) {

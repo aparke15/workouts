@@ -5,3 +5,6 @@ import type { ID } from './types';
  * set (exercise, week, set number) create the same record instead of a duplicate.
  */
 export const planIdFor = (exerciseId: ID, week: number, setNumber: number): ID => `${exerciseId}:w${week}:s${setNumber}`;
+
+/** One workout note per exercise and week, the same id on every device (see ExerciseNote). */
+export const exerciseNoteIdFor = (exerciseId: ID, week: number): ID => `${exerciseId}:w${week}:note`;
