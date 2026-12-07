@@ -469,3 +469,14 @@ describe('record kinds', () => {
     expect(await notInList('push_records', "e->>'kind'")).toEqual(sorted(CLIENT_WRITABLE));
   });
 });
+
+describe('the schema on Supabase', () => {
+  // Supabase loads pg-safeupdate, which refuses an update or delete with no where (even on a temp
+  // table, in a function), and PGlite can't load it. So check the text: `where true` for every row.
+  it('gives every update and delete a where', () => {
+    const sql = schemaSql().replace(/--[^\n]*/g, '');
+    const statements = [...sql.matchAll(/(?<![\w.])(?<!do\s)(?:update|delete\s+from)\s+(?:only\s+)?[a-z_]+\.[a-z_]+/gi)].map((m) => sql.slice(m.index, sql.indexOf(';', m.index)));
+    expect(statements.length).toBeGreaterThan(20);
+    expect(statements.filter((s) => !/\bwhere\b/i.test(s)).map((s) => s.replace(/\s+/g, ' ').slice(0, 60))).toEqual([]);
+  });
+});

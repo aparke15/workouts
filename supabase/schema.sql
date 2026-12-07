@@ -481,7 +481,9 @@ begin
         or case when jsonb_typeof(i.data->'updatedAt') = 'number' then (i.data->>'updatedAt')::numeric <> i.updated_at else true end
         then 'invalid'
       when octet_length(i.data::text) > 10000 then 'too large'
-    end;
+    end
+    -- Every row. (Supabase refuses an update with no where.)
+    where true;
   -- A phone whose clock runs ahead would win every later conflict: the change takes the server's
   -- time instead, and the phone gets the stored copy back.
   update pg_temp.incoming_account i
@@ -843,7 +845,9 @@ begin
         or case when jsonb_typeof(i.data->'updatedAt') = 'number' then (i.data->>'updatedAt')::numeric <> i.updated_at else true end
         then 'invalid'
       when octet_length(i.data::text) > 100000 then 'too large'
-    end;
+    end
+    -- Every row. (Supabase refuses an update with no where.)
+    where true;
   -- A phone whose clock runs ahead would win every later conflict: the change takes the server's
   -- time instead, and the phone gets the stored copy back.
   update pg_temp.incoming i
