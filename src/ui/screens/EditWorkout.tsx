@@ -48,10 +48,11 @@ function TimesForm({ w, name }: { w: Workout; name: string }) {
   /** Minutes typed; null until typed, while it follows the start and end. */
   const [minutes, setMinutes] = useState<string | null>(null);
 
-  // Inputs are to the minute: an untouched one keeps the stored time (and its seconds).
+  // Inputs are to the minute. Untouched, the stored times (and their seconds) stay; once either is
+  // edited both are taken as shown, so the time between them is what the inputs say.
+  const timesEdited = start !== toLocalInput(w.startedAt) || end !== toLocalInput(w.endedAt);
   const change: Partial<WorkoutTimes> = {
-    ...(start !== toLocalInput(w.startedAt) ? { startedAt: fromLocalInput(start) } : {}),
-    ...(end !== toLocalInput(w.endedAt) ? { endedAt: fromLocalInput(end) } : {}),
+    ...(timesEdited ? { startedAt: fromLocalInput(start), endedAt: fromLocalInput(end) } : {}),
     ...(minutes !== null ? { activeMs: minutes.trim() === '' ? NaN : Math.round(Number(minutes) * 60_000) } : {}),
   };
   const times = retime(w, change);
