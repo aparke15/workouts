@@ -4,6 +4,8 @@ import { dayHasWork, isDayComplete, nextDay, plansFor } from '../../domain/progr
 import type { Exercise, SetLog, SetPlan } from '../../domain/types';
 import { addCycles, addExercise, endProgram, type FullProgram, type ProgramEntry } from '../../db/repo';
 import { isProgramComplete, lineup, programType } from '../../domain/programState';
+import { groupSupersets, supersetLabels, supersetRest } from '../../domain/superset';
+import { formatSeconds } from '../../domain/repRange';
 import { updateAccountSettings } from '../../db/account';
 import { activeMs, discardWorkout, finishWorkout, startWorkout, type WorkoutSession } from '../../db/workout';
 import { spaceLabel, useCanEdit, useSyncStatus } from '../../sync/status';
@@ -503,40 +505,56 @@ function ExerciseList({ full, dayId, week, logs, onOpen }: { full: FullProgram; 
       </Empty>
     );
   }
+  const labels = supersetLabels(exercises);
+  const card = (ex: Exercise) => {
+    const plans = full.plans.filter((p) => p.exerciseId === ex.id && p.week === week).sort((a, b) => a.setNumber - b.setNumber);
+    const next = plans.find((p) => !logs.has(p.id));
+    const goal = next ?? plans[0];
+    const body = (
+      <>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-xl font-bold">
+            {labels.has(ex.id) && <span className="mr-1 rounded-md bg-raised px-1.5 py-0.5 text-base text-dim">{labels.get(ex.id)}</span>}{labels.has(ex.id) && ' '}
+            {ex.name}
+          </div>
+          <div className="mt-1 text-dim">
+            {plans.length} × {goal ? fmtGoal(ex, effectiveGoal(goal)) : '—'}
+            {goal?.override && <span className="ml-2 text-miss">●</span>}
+          </div>
+          <div className="mt-3">
+            <SetDots ex={ex} plans={plans} logs={logs} />
+          </div>
+        </div>
+        {onOpen && <span className="text-3xl text-dim">›</span>}
+      </>
+    );
+    const cls = cx('flex w-full items-center gap-3 rounded-2xl border bg-panel p-4 text-left', next ? 'border-line' : 'border-line/50 opacity-70');
+    return onOpen ? (
+      <button type="button" onClick={() => onOpen(ex)} className={cx(cls, 'active:bg-raised')}>
+        {body}
+      </button>
+    ) : (
+      <div className={cls}>{body}</div>
+    );
+  };
   return (
     <ul className="flex flex-col gap-3">
-      {exercises.map((ex) => {
-        const plans = full.plans.filter((p) => p.exerciseId === ex.id && p.week === week).sort((a, b) => a.setNumber - b.setNumber);
-        const next = plans.find((p) => !logs.has(p.id));
-        const goal = next ?? plans[0];
-        const body = (
-          <>
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-xl font-bold">{ex.name}</div>
-              <div className="mt-1 text-dim">
-                {plans.length} × {goal ? fmtGoal(ex, effectiveGoal(goal)) : '—'}
-                {goal?.override && <span className="ml-2 text-miss">●</span>}
+      {groupSupersets(exercises).map((group) =>
+        group.length === 1 ? (
+          <li key={group[0]!.id}>{card(group[0]!)}</li>
+        ) : (
+          <li key={group[0]!.id}>
+            <section aria-label="superset" className="flex flex-col gap-2 rounded-3xl border-2 border-dashed border-line p-2">
+              <div className="px-2 pt-1 text-sm font-semibold uppercase tracking-wide text-dim">
+                ⛓ superset · one set of each in turn{supersetRest(group) > 0 && `, rest ${formatSeconds(supersetRest(group))} after each round`}
               </div>
-              <div className="mt-3">
-                <SetDots ex={ex} plans={plans} logs={logs} />
-              </div>
-            </div>
-            {onOpen && <span className="text-3xl text-dim">›</span>}
-          </>
-        );
-        const cls = cx('flex w-full items-center gap-3 rounded-2xl border bg-panel p-4 text-left', next ? 'border-line' : 'border-line/50 opacity-70');
-        return (
-          <li key={ex.id}>
-            {onOpen ? (
-              <button type="button" onClick={() => onOpen(ex)} className={cx(cls, 'active:bg-raised')}>
-                {body}
-              </button>
-            ) : (
-              <div className={cls}>{body}</div>
-            )}
+              {group.map((ex) => (
+                <div key={ex.id}>{card(ex)}</div>
+              ))}
+            </section>
           </li>
-        );
-      })}
+        ),
+      )}
     </ul>
   );
 }

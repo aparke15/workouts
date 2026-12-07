@@ -97,6 +97,11 @@ export interface Exercise extends BaseRecord {
   timer?: IntervalTimer;
   /** What's per side (see domain/perSide.ts). Unset: guessed from the name. */
   perSide?: PerSide;
+  /**
+   * Exercises next to each other on a day with the same value are a superset: one set of each in
+   * turn, resting after each round (see domain/superset.ts). Unset: on its own.
+   */
+  supersetId?: ID;
   /** The trainer's notes on how to do it (cues, setup, tempo). Written with the program. */
   notes?: string;
 }

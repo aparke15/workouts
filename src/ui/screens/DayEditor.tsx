@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { DayType } from '../../domain/types';
-import { addExercise, deleteDay, reorder, restoreExercise, updateDay } from '../../db/repo';
+import { addExercise, deleteDay, reorder, restoreExercise, setSupersetWithNext, updateDay } from '../../db/repo';
+import { isLinkedToNext, supersetLabels } from '../../domain/superset';
 import { withUndo } from '../toast';
 import { useCanEdit } from '../../sync/status';
 import { BottomSheet, Button, Empty, Field, Header, ReorderList, Segmented, inputCls } from '../components/ui';
@@ -34,6 +35,7 @@ export function DayEditor({ programId, dayId }: { programId: string; dayId: stri
   const exercises = full.exercises.filter((e) => e.dayId === dayId && !e.replacedById).sort((a, b) => a.order - b.order);
   const archived = full.archived.filter((e) => e.dayId === dayId);
   const names = new Map(full.exercises.map((e) => [e.id, e.name]));
+  const labels = supersetLabels(exercises);
 
   return (
     <>
@@ -65,10 +67,19 @@ export function DayEditor({ programId, dayId }: { programId: string; dayId: stri
             items={exercises}
             locked={!canEdit}
             onReorder={(ids) => run(reorder('exercises', ids))}
-            render={(e) => (
+            render={(e) => {
+              const i = exercises.indexOf(e);
+              const next = exercises[i + 1];
+              const linked = isLinkedToNext(exercises, i);
+              const label = labels.get(e.id);
+              return (
+              <>
               <button type="button" className="flex w-full items-center gap-2 py-4 pr-4 text-left" onClick={() => go({ name: 'editExercise', programId, exerciseId: e.id })}>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-lg font-bold">{e.name}</span>
+                  <span className="block truncate text-lg font-bold">
+                    {label && <span className="mr-1 rounded-md bg-raised px-1.5 py-0.5 text-sm text-dim">{label}</span>}{label && ' '}
+                    {e.name}
+                  </span>
                   <span className="block truncate text-sm text-dim">
                     {e.defaultSets} × {e.repRange}
                     {perSideOf(e).amount && SIDE}
@@ -82,7 +93,20 @@ export function DayEditor({ programId, dayId }: { programId: string; dayId: stri
                 </span>
                 <span className="text-2xl text-dim">›</span>
               </button>
-            )}
+              {canEdit && next && (
+                <button
+                  type="button"
+                  aria-pressed={linked}
+                  aria-label={`superset with ${next.name}`}
+                  onClick={() => run(setSupersetWithNext(e.id, !linked))}
+                  className={cx('mb-3 rounded-lg border px-2.5 py-1 text-sm font-semibold', linked ? 'border-ink text-ink' : 'border-line text-dim')}
+                >
+                  {linked ? `⛓ superset with ${next.name}` : `+ superset with ${next.name}`}
+                </button>
+              )}
+              </>
+              );
+            }}
           />
           {canEdit && (
             <Button className="mt-3 w-full" onClick={() => setAdding(true)}>

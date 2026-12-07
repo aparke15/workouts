@@ -6,6 +6,7 @@ import { activeOf, effectiveState, entriesOf, programType, resolved, transition,
 import { normalizeName, recommendStartWeight, type LoggedSet, type Recommendation } from '../domain/recommend';
 import { parseRepRange } from '../domain/repRange';
 import { LIMITS } from '../domain/validate';
+import { linkToNext } from '../domain/superset';
 import type { PerSide } from '../domain/perSide';
 import type { IntervalTimer } from '../domain/intervals';
 import type {
@@ -458,6 +459,21 @@ export async function reorder(table: 'days' | 'exercises', ids: ID[]): Promise<v
 }
 
 // ---------- exercises ----------
+
+/** Puts an exercise in a superset with the one after it on its day, or takes that link apart. */
+export async function setSupersetWithNext(exerciseId: ID, link: boolean): Promise<void> {
+  await tx(async () => {
+    const ex = await db.exercises.get(exerciseId);
+    if (!ex) return;
+    const day = live(await db.exercises.where('dayId').equals(ex.dayId).toArray())
+      .filter((e) => !e.replacedById)
+      .sort((a, b) => a.order - b.order);
+    const index = day.findIndex((e) => e.id === exerciseId);
+    if (index < 0 || index === day.length - 1) return;
+    const t = now();
+    for (const [id, supersetId] of linkToNext(day, index, link, newId)) await db.exercises.update(id, { supersetId, updatedAt: t });
+  });
+}
 
 export interface ExerciseInput {
   name: string;

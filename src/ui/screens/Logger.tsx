@@ -18,6 +18,7 @@ import { showToast, withUndo } from '../toast';
 import { SIDE, perSideOf } from '../../domain/perSide';
 import { sortedExercisesFor } from './Today';
 import { ExerciseNotes, WorkoutNote } from '../notes';
+import { afterSupersetSet, supersetOf, supersetRest } from '../../domain/superset';
 
 export function Logger({ exerciseId, week }: { exerciseId: string; week: number }) {
   const full = useProgramOfExercise(exerciseId);
@@ -73,17 +74,23 @@ function ExerciseLogger({ full, ex, week }: { full: FullProgram; ex: Exercise; w
 
   const dayExercises = sortedExercisesFor(full, ex.dayId, week);
   const allLogged = new Set(full.logs.map((l) => l.setPlanId));
-  const nextEx = dayExercises.find((e) => e.id !== ex.id && full.plans.some((p) => p.exerciseId === e.id && p.week === week && !allLogged.has(p.id)));
+  /** Whether an exercise has a set left this week, besides `except` (a set being logged). */
+  const hasSetLeft = (exerciseId: string, except?: string) => full.plans.some((p) => p.exerciseId === exerciseId && p.week === week && p.id !== except && !allLogged.has(p.id));
+  const superset = supersetOf(dayExercises, ex.id);
+  // Once this one's done, its superset's other exercises come first.
+  const nextEx = superset?.find((e) => e.id !== ex.id && hasSetLeft(e.id)) ?? dayExercises.find((e) => e.id !== ex.id && hasSetLeft(e.id));
+  const rest = superset ? supersetRest(superset) : ex.restSeconds;
 
   return (
     <>
       <Header
         title={ex.name}
-        sub={`week ${week} · ${ex.repRange}${ex.restSeconds ? ` · rest ${formatSeconds(ex.restSeconds)}` : ''}`}
+        sub={`week ${week} · ${ex.repRange}${rest ? ` · rest ${formatSeconds(rest)}${superset ? ' per round' : ''}` : ''}`}
         back={{ name: 'today' }}
         below={session ? <WorkoutBar session={session} /> : undefined}
       />
       <main className="flex flex-col gap-3 p-4">
+        {superset && <SupersetBar superset={superset} current={ex.id} week={week} />}
         <ExerciseNotes ex={ex} />
         {plans.map((p) =>
           p.id === active?.id ? (
@@ -95,6 +102,8 @@ function ExerciseLogger({ full, ex, week }: { full: FullProgram; ex: Exercise; w
               log={logs.get(p.id)}
               isLast={plans.filter((x) => !logs.has(x.id) && x.id !== p.id).length === 0}
               hasNext={nextEx !== undefined}
+              superset={superset}
+              hasSetLeft={hasSetLeft}
               paused={paused}
               onDone={() => setSelected(undefined)}
             />
@@ -126,6 +135,28 @@ function ExerciseLogger({ full, ex, week }: { full: FullProgram; ex: Exercise; w
         </Button>
       </main>
     </>
+  );
+}
+
+/** The superset this exercise is in: each of its exercises in order, this one marked. Tap one to go to it. */
+function SupersetBar({ superset, current, week }: { superset: Exercise[]; current: string; week: number }) {
+  return (
+    <nav aria-label="superset" className="flex flex-col gap-2 rounded-2xl border-2 border-dashed border-line p-3">
+      <div className="text-sm font-semibold uppercase tracking-wide text-dim">⛓ superset · one set of each, then rest</div>
+      <div className="flex flex-wrap gap-1.5">
+        {superset.map((e) => (
+          <button
+            key={e.id}
+            type="button"
+            aria-current={e.id === current ? 'step' : undefined}
+            onClick={() => e.id !== current && go({ name: 'log', exerciseId: e.id, week }, true)}
+            className={cx('max-w-full truncate rounded-full border px-3 py-1 text-sm font-semibold', e.id === current ? 'border-ink bg-ink text-on-ink' : 'border-line text-ink')}
+          >
+            {e.name}
+          </button>
+        ))}
+      </div>
+    </nav>
   );
 }
 
@@ -178,6 +209,8 @@ function ActiveSet({
   log,
   isLast,
   hasNext,
+  superset,
+  hasSetLeft,
   paused,
   onDone,
 }: {
@@ -187,6 +220,9 @@ function ActiveSet({
   log?: SetLog;
   isLast: boolean;
   hasNext: boolean;
+  /** The superset this exercise is in, in order. */
+  superset?: Exercise[];
+  hasSetLeft: (exerciseId: string, except?: string) => boolean;
   paused: boolean;
   onDone: () => void;
 }) {
@@ -215,10 +251,16 @@ function ActiveSet({
     run(
       (async () => {
         const outcome = await logSetWithOutcome(plan.id, actual, done);
-        if (!log && (!isLast || hasNext)) startRest(ex.restSeconds, ex.name);
+        // In a superset: straight on to the next exercise in the round, resting once it's done.
+        const step = !log && superset ? afterSupersetSet(superset, ex.id, (id) => hasSetLeft(id, plan.id)) : undefined;
+        if (step?.next) {
+          if (step.rest) startRest(supersetRest(superset!), superset!.map((e) => e.name).join(' + '));
+          else stopRest();
+        } else if (!log && (!isLast || hasNext)) startRest(superset ? supersetRest(superset) : ex.restSeconds, ex.name);
         else if (!log) stopRest();
         if (done && !log) celebrate(outcome);
         onDone();
+        if (step?.next && step.next.id !== ex.id) go({ name: 'log', exerciseId: step.next.id, week: plan.week }, true);
       })(),
     );
   };
