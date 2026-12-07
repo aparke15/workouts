@@ -4,7 +4,7 @@ import { db } from './db';
 import { addExercise, changeSetCount, loadProgram, logSet, type FullProgram } from './repo';
 import { TEST_TEMPLATE } from './testFixtures';
 import { createFromTemplate } from './templates';
-import { activeMs, currentSession, discardWorkout, finishWorkout, pauseWorkout, resumeWorkout, startWorkout } from './workout';
+import { activeMs, currentSession, deleteWorkout, discardWorkout, finishWorkout, pauseWorkout, resumeWorkout, startWorkout, updateWorkoutTimes } from './workout';
 import { effectiveGoal } from '../domain/goals';
 import { plansFor } from '../domain/progress';
 
@@ -78,5 +78,45 @@ describe('workout session', () => {
     await discardWorkout();
     after = (await loadProgram(pid))!;
     expect(after.exercises.some((e) => e.id === exId)).toBe(false);
+  });
+});
+
+describe('editing a finished workout', () => {
+  const HOUR = 3600_000;
+  // Started at 6pm, ended by accident the next morning at 8am.
+  const forgot = async () => {
+    const day = dayNamed('strength a');
+    await startWorkout(pid, day.id, 1, 18 * HOUR);
+    return (await finishWorkout(32 * HOUR))!;
+  };
+
+  it('fixes an end pressed the next day: its time becomes the new span', async () => {
+    const w = await forgot();
+    expect(w.activeMs).toBe(14 * HOUR);
+    const fixed = await updateWorkoutTimes(w.id, { endedAt: 19 * HOUR }, 40 * HOUR);
+    expect(fixed).toMatchObject({ startedAt: 18 * HOUR, endedAt: 19 * HOUR, activeMs: HOUR, updatedAt: 40 * HOUR });
+    expect(await db.workouts.get(w.id)).toMatchObject({ endedAt: 19 * HOUR, activeMs: HOUR });
+    // Or the time on its own (say a long pause).
+    await updateWorkoutTimes(w.id, { activeMs: 45 * 60_000 }, 41 * HOUR);
+    expect(await db.workouts.get(w.id)).toMatchObject({ startedAt: 18 * HOUR, endedAt: 19 * HOUR, activeMs: 45 * 60_000 });
+  });
+
+  it('refuses times that make no sense, saving nothing', async () => {
+    const w = await forgot();
+    await expect(updateWorkoutTimes(w.id, { endedAt: 17 * HOUR }, 40 * HOUR)).rejects.toThrow(/end after it starts/);
+    await expect(updateWorkoutTimes(w.id, { endedAt: 50 * HOUR }, 40 * HOUR)).rejects.toThrow(/future/);
+    await expect(updateWorkoutTimes(w.id, { activeMs: 20 * HOUR }, 40 * HOUR)).rejects.toThrow(/longer than/);
+    expect(await db.workouts.get(w.id)).toEqual(w);
+  });
+
+  it('deletes one: it leaves the calendar, its sets stay', async () => {
+    const day = dayNamed('strength a');
+    await startWorkout(pid, day.id, 1);
+    await logSet(plansFor(full, day.id, 1)[0]!.id, { weight: 65, reps: 12 });
+    const w = (await finishWorkout())!;
+    await deleteWorkout(w.id);
+    expect((await db.workouts.get(w.id))!.deletedAt).toBeDefined();
+    expect((await loadProgram(pid))!.logs.filter((l) => l.done)).toHaveLength(1);
+    await expect(updateWorkoutTimes(w.id, { activeMs: 1 })).rejects.toThrow(/gone/);
   });
 });

@@ -215,7 +215,8 @@ describe('sync engine', () => {
     const pushed: string[] = [];
     clientRemote.onPush = (rows) => void pushed.push(...rows.map((r) => r.kind));
     await syncOnce(client, clientRemote, SPACE, { writable: CLIENT_WRITABLE });
-    expect(pushed).toEqual(['setLogs']);
+    // Days go up (a client keeps one-off workouts' days), and the server sends the trainer's back.
+    expect(pushed).toEqual(['days', 'setLogs']);
     expect((await client.days.get('d1'))?.name).toBe("trainer's day");
     expect(await pendingCount(client)).toBe(0);
   });

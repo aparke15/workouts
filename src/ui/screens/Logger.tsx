@@ -8,6 +8,7 @@ import type { NewRecord } from '../../domain/stats';
 import { WorkoutBar, useWorkoutSession } from '../components/WorkoutBar';
 import { useCanEdit } from '../../sync/status';
 import { Button, Empty, Header, Stepper } from '../components/ui';
+import { isOneOffs } from '../../domain/oneOff';
 import { cx, fmtGoal, fmtResult } from '../format';
 import { emomRounds, resultKind, timerSeconds } from '../../domain/intervals';
 import { IntervalRunner } from '../components/IntervalRunner';
@@ -85,7 +86,7 @@ function ExerciseLogger({ full, ex, week }: { full: FullProgram; ex: Exercise; w
     <>
       <Header
         title={ex.name}
-        sub={`week ${week} · ${ex.repRange}${rest ? ` · rest ${formatSeconds(rest)}${superset ? ' per round' : ''}` : ''}`}
+        sub={`${isOneOffs(full.program.id) ? '' : `week ${week} · `}${ex.repRange}${rest ? ` · rest ${formatSeconds(rest)}${superset ? ' per round' : ''}` : ''}`}
         back={{ name: 'today' }}
         below={session ? <WorkoutBar session={session} /> : undefined}
       />

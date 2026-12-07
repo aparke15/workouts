@@ -809,16 +809,18 @@ begin
   -- Clients log sets and workouts (and note how an exercise went); goals move with their logs (set plans), and they can add a set
   -- or an exercise mid-workout. They also choose which program is active, up next or ended
   -- (programStates), and can lengthen a program by whole cycles (see below). Programs' contents
-  -- and their days are the trainer's.
+  -- and their days are the trainer's, except one-off workouts (see below).
   if v_role = 'client'
-     and exists (select 1 from jsonb_array_elements(p_rows) e where e->>'kind' not in ('setLogs', 'setPlans', 'exerciseNotes', 'workouts', 'exercises', 'programStates', 'programs')) then
+     and exists (select 1 from jsonb_array_elements(p_rows) e where e->>'kind' not in ('setLogs', 'setPlans', 'exerciseNotes', 'workouts', 'exercises', 'programStates', 'programs', 'days')) then
     raise exception 'only the trainer can change programs' using errcode = '42501';
   end if;
-  -- ...and a client can't make a program, only lengthen one that exists.
+  -- ...and a client can't make a program, only lengthen one that exists. The one exception is the
+  -- space's hidden program of one-off workouts, whose id is always 'one-offs'.
   if v_role = 'client'
      and exists (
        select 1 from jsonb_array_elements(p_rows) e
        where e->>'kind' = 'programs'
+         and e->>'id' <> 'one-offs'
          and not exists (select 1 from public.records r where r.space_id = p_space and r.kind = 'programs' and r.id = e->>'id')
      ) then
     raise exception 'only the trainer can change programs' using errcode = '42501';
@@ -856,6 +858,19 @@ begin
   if (select count(*) from public.records r where r.space_id = p_space)
      + (select count(*) from pg_temp.incoming i where i.refused is null and not exists (select 1 from public.records r where r.space_id = p_space and r.kind = i.kind and r.id = i.id)) > 100000 then
     raise exception 'this space is full' using errcode = '54000';
+  end if;
+
+  -- A client's days must be one-off workouts (days of the 'one-offs' program), and stay so. A
+  -- change to any other day keeps the stored one (sent back, so the phone takes it), and a new one
+  -- is refused on its own; either way the rest of the push still lands.
+  if v_role = 'client' then
+    update pg_temp.incoming i set data = r.data, updated_at = r.updated_at
+      from public.records r
+      where i.refused is null and i.kind = 'days' and r.space_id = p_space and r.kind = 'days' and r.id = i.id
+        and ((r.data->>'programId') is distinct from 'one-offs' or (i.data->>'programId') is distinct from 'one-offs');
+    update pg_temp.incoming i set refused = 'only the trainer can change programs'
+      where i.refused is null and i.kind = 'days' and (i.data->>'programId') is distinct from 'one-offs'
+        and not exists (select 1 from public.records r where r.space_id = p_space and r.kind = 'days' and r.id = i.id);
   end if;
 
   -- A client may add cycles to a program: keep the stored program and take only a longer length

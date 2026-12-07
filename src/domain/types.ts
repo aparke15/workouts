@@ -161,7 +161,10 @@ export interface ExerciseNote extends BaseRecord {
   text: string;
 }
 
-/** A finished workout: one day of a program, started and finished on a phone. Marks the calendar. */
+/**
+ * A finished workout: one day of a program (or a one-off, see domain/oneOff.ts), started and
+ * finished on a phone. Marks the calendar. Its times can be fixed later (domain/workoutTimes.ts).
+ */
 export interface Workout extends BaseRecord {
   programId: ID;
   dayId: ID;

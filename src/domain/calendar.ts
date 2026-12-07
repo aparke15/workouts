@@ -1,3 +1,4 @@
+import { isOneOffs } from './oneOff';
 import { liveTraining } from './training';
 import type { Day, Exercise, Program, SetLog, Workout } from './types';
 
@@ -34,6 +35,10 @@ export interface Done {
   week: number;
   /** A finished workout's time. */
   activeMs?: number;
+  /** A finished workout's id (to edit it). */
+  workoutId?: string;
+  /** Training outside any program (see domain/oneOff.ts). */
+  oneOff?: boolean;
   /** Sets logged outside a workout. */
   sets?: number;
 }
@@ -54,7 +59,15 @@ export function trainingByDay(input: TrainingInput): Map<string, Done[]> {
   const finished = [...workouts].sort((a, b) => a.endedAt - b.endedAt);
   const covered = new Set(finished.map((w) => `${w.programId}|${w.dayId}|${w.week}`));
   for (const w of finished) {
-    add(dayKey(w.endedAt), { id: w.id, dayName: dayNames.get(w.dayId) ?? 'workout', programName: programNames.get(w.programId) ?? '', week: w.week, activeMs: w.activeMs });
+    add(dayKey(w.endedAt), {
+      id: w.id,
+      workoutId: w.id,
+      dayName: dayNames.get(w.dayId) ?? 'workout',
+      programName: programNames.get(w.programId) ?? '',
+      week: w.week,
+      activeMs: w.activeMs,
+      ...(isOneOffs(w.programId) ? { oneOff: true } : {}),
+    });
   }
   // The rest: done sets (each planned set once, however often it was re-logged) with no finished workout for their program day and week.
   const loose = new Map<string, { k: string; dayId: string; programId: string; week: number; plans: Set<string>; at: number }>();
@@ -71,7 +84,7 @@ export function trainingByDay(input: TrainingInput): Map<string, Done[]> {
     } else loose.set(g, { k, dayId, programId: l.programId, week: l.week, plans: new Set([l.setPlanId]), at: l.date });
   }
   for (const [g, x] of [...loose].sort(([, a], [, b]) => a.at - b.at)) {
-    add(x.k, { id: g, dayName: dayNames.get(x.dayId) ?? 'workout', programName: programNames.get(x.programId) ?? '', week: x.week, sets: x.plans.size });
+    add(x.k, { id: g, dayName: dayNames.get(x.dayId) ?? 'workout', programName: programNames.get(x.programId) ?? '', week: x.week, sets: x.plans.size, ...(isOneOffs(x.programId) ? { oneOff: true } : {}) });
   }
   return out;
 }
