@@ -1,10 +1,10 @@
 import 'fake-indexeddb/auto';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { LiftDB, type AccountKind } from '../db/db';
-import { accountPendingCount, syncAccount } from './account';
+import { ACCOUNT_KINDS, LiftDB, type AccountKind } from '../db/db';
+import { accountPendingCount, accountRecordSet, syncAccount } from './account';
 import type { Remote } from './replicator';
 import { clearAccount, clearSpace } from './spaceLifecycle';
-import { refusedRecords } from './replicator';
+import { refusedRecords, replicate } from './replicator';
 import { SteeredRemote, TestServer } from './testRemote';
 import { START_TIMEOUT_MS } from './testServer';
 
@@ -87,5 +87,43 @@ describe('account sync', () => {
     expect(await phone.bodyEntries.count()).toBe(1);
     await clearAccount(phone); // signing out
     expect(await phone.bodyEntries.count()).toBe(0);
+  });
+
+  it('a kind added in an update comes down, though the old app had pulled past it', async () => {
+    const phone = fresh();
+    await phone.bodyEntries.add(entry('2026-12-05', 180, 10));
+    await phone.accountSettings.add({ id: 'settings', unit: 'kg', createdAt: 1, updatedAt: 10 });
+    await syncAccount(phone, remote, me);
+    await phone.bodyEntries.add(entry('2026-12-06', 181, 10)); // after the settings, so the old app's cursor passes them
+    await syncAccount(phone, remote, me);
+
+    // The app before account settings synced.
+    const tablet = fresh();
+    await replicate(tablet, { ...accountRecordSet(me), kinds: ACCOUNT_KINDS.filter((k) => k !== 'accountSettings') }, remote);
+    expect(await tablet.bodyEntries.count()).toBe(2);
+    expect(await tablet.accountSettings.count()).toBe(0);
+    // Updated: only the settings are new here.
+    expect(await syncAccount(tablet, remote, me)).toBe(1);
+    expect((await tablet.accountSettings.get('settings'))?.unit).toBe('kg');
+    expect(await syncAccount(tablet, remote, me)).toBe(0);
+  });
+
+  it('a phone from before kinds were stored with the cursor pulls the account again once', async () => {
+    const phone = fresh();
+    await phone.accountSettings.add({ id: 'settings', unit: 'kg', createdAt: 1, updatedAt: 10 });
+    await syncAccount(phone, remote, me);
+    const tablet = fresh();
+    await replicate(tablet, { ...accountRecordSet(me), kinds: ['bodyEntries', 'timers'] }, remote);
+    const { rev } = JSON.parse((await tablet.settings.get(`sync.account:${me}`))!.value) as { rev: number };
+    await tablet.settings.put({ key: `sync.account:${me}`, value: String(rev) });
+    expect(await syncAccount(tablet, remote, me)).toBe(1);
+    expect((await tablet.accountSettings.get('settings'))?.unit).toBe('kg');
+    const watched = new SteeredRemote(remote);
+    await syncAccount(tablet, watched, me);
+    expect(watched.pulled).toEqual([]);
+    // On the phone that made them, nothing is stored again.
+    const { rev: phoneRev } = JSON.parse((await phone.settings.get(`sync.account:${me}`))!.value) as { rev: number };
+    await phone.settings.put({ key: `sync.account:${me}`, value: String(phoneRev) });
+    expect(await syncAccount(phone, remote, me)).toBe(0);
   });
 });

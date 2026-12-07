@@ -67,9 +67,14 @@ export class TestServer {
         const r = await asUser(pg, user, (tx) => tx.query<DbRow>('select * from public.push_records($1, $2::jsonb)', [space, JSON.stringify(rows)]));
         return r.rows.map(toRemote).filter(present);
       },
-      async pull(after, limit) {
+      async pull(after, limit, kinds) {
         const r = await asUser(pg, user, (tx) =>
-          tx.query<DbRow>('select kind, id, data, updated_at, rev from public.records where space_id = $1 and rev > $2 order by rev limit $3', [space, after, limit]),
+          tx.query<DbRow>('select kind, id, data, updated_at, rev from public.records where space_id = $1 and rev > $2 and kind = any($4) order by rev limit $3', [
+            space,
+            after,
+            limit,
+            kinds,
+          ]),
         );
         return r.rows.map(toRemote).filter(present);
       },
@@ -84,8 +89,10 @@ export class TestServer {
         const r = await asUser(pg, user, (tx) => tx.query<DbRow>('select * from public.push_account_records($1::jsonb)', [JSON.stringify(rows)]));
         return r.rows.map(toAccount).filter(present);
       },
-      async pull(after, limit) {
-        const r = await asUser(pg, user, (tx) => tx.query<DbRow>('select kind, id, data, updated_at, rev from public.account_records where rev > $1 order by rev limit $2', [after, limit]));
+      async pull(after, limit, kinds) {
+        const r = await asUser(pg, user, (tx) =>
+          tx.query<DbRow>('select kind, id, data, updated_at, rev from public.account_records where rev > $1 and kind = any($3) order by rev limit $2', [after, limit, kinds]),
+        );
         return r.rows.map(toAccount).filter(present);
       },
     };
@@ -155,8 +162,8 @@ export class SteeredRemote<K extends SyncKind = SyncKind> implements Remote<K> {
     return this.inner.push(rows);
   }
 
-  async pull(after: number, limit: number): Promise<RemoteRow<K>[]> {
-    const rows = await this.inner.pull(after, Math.min(limit, this.pageSize));
+  async pull(after: number, limit: number, kinds: readonly K[]): Promise<RemoteRow<K>[]> {
+    const rows = await this.inner.pull(after, Math.min(limit, this.pageSize), kinds);
     this.pulled.push(...rows);
     return rows;
   }
