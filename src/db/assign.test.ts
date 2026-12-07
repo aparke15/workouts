@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { copyForAssigning } from '../domain/assign';
 import { isValidRecord } from '../domain/validate';
 import { db, newId } from './db';
-import { loadProgram, logSet, setGoalOverride, swapExercise, updateExercise, type FullProgram } from './repo';
+import { addExercise, loadProgram, logSet, setGoalOverride, swapExercise, updateExercise, type FullProgram } from './repo';
 import { createFromTemplate } from './templates';
 import { TEST_TEMPLATE } from './testFixtures';
 
@@ -57,6 +57,27 @@ describe('copyForAssigning', () => {
     const plan = kept.setPlans.find((p) => p.exerciseId === squat(kept).id && p.week === 2 && p.setNumber === 1)!;
     expect(plan.override).toMatchObject({ weight: 70, reps: 8 });
     expect(byName(kept, 'arnold press')).toMatchObject({ startWeight: 25 });
+  });
+
+  it('leaves a just-this-time exercise behind, and one swapped in for it, but keeps one added for the rest', async () => {
+    const day = src.days[0]!.id;
+    const input = (name: string) => ({ name, metric: 'weight_reps' as const, repRange: '10-12', defaultSets: 2, progression: { type: 'none' as const, increment: 0, unit: 'lb' as const }, restSeconds: 60 });
+    const fly = await addExercise(day, input('cable fly'), { from: 1, until: 1 });
+    await addExercise(day, input('face pull'), { from: 2 });
+    let p = (await loadProgram(src.program.id))!;
+    await logSet(p.plans.find((x) => x.exerciseId === fly)!.id, { weight: 20, reps: 12 });
+    await swapExercise(fly, 'pec deck', 40); // the swap of a one-off is bounded the same way
+    p = (await loadProgram(src.program.id))!;
+    expect(byName(p, 'pec deck').activeUntilWeek).toBe(1);
+
+    const c = copyForAssigning(p, { name: 'for sam', keepWeights: true, now: 1_000, newId });
+    const names = c.exercises.map((e) => e.name);
+    expect(names).not.toContain('cable fly');
+    expect(names).not.toContain('pec deck');
+    expect(names).toContain('arnold press');
+    expect(byName(c, 'face pull').activeFromWeek).toBe(1);
+    expect(c.exercises.every((e) => e.activeFromWeek === 1 && e.activeUntilWeek === undefined && e.replacedById === undefined)).toBe(true);
+    expect(c.setPlans.every((pl) => c.exercises.some((e) => e.id === pl.exerciseId))).toBe(true);
   });
 
   it('makes records any phone would accept, from a draft or ended program too', () => {

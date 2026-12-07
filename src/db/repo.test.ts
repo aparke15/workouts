@@ -196,6 +196,31 @@ describe('ending a program and starting the next', () => {
     expect(plansOf(next, nsquat.id, 1).map((x) => x.goalWeight)).toEqual([50, 50, 50]);
     expect(next.logs).toHaveLength(0);
   });
+
+  it('copy leaves a just-this-time exercise behind and runs a swap\'s replacement from week 1', async () => {
+    const p = await active();
+    const day = p.days[0]!.id;
+    const input = (name: string) => ({ name, metric: 'weight_reps' as const, repRange: '10-12', defaultSets: 2, progression: { type: 'none' as const, increment: 0, unit: 'lb' as const }, restSeconds: 60 });
+    await addExercise(day, input('cable fly'), { from: 1, until: 1 }); // "just this time", in week 1
+    await addExercise(day, input('face pull'), { from: 2 }); // added for the rest of the program
+    const press = byName(p, 'overhead press');
+    await logSet(plansOf(p, press.id, 1)[0]!.id, { weight: 45, reps: 12 });
+    await swapExercise(press.id, 'arnold press', 30); // from week 2 on
+
+    for (const copy of [{ name: 'next', isTemplate: false }, { name: 'next', isTemplate: false, startWeights: {} }]) {
+      const next = (await loadProgram(await copyProgram(p.program.id, copy)))!;
+      const names = next.exercises.map((e) => e.name);
+      expect(names).not.toContain('cable fly');
+      expect(names).not.toContain('overhead press');
+      expect(byName(next, 'arnold press')).toMatchObject({ activeFromWeek: 1, startWeight: 30 });
+      expect(byName(next, 'face pull').activeFromWeek).toBe(1);
+      expect(next.exercises.every((e) => e.activeUntilWeek === undefined && e.replacedById === undefined)).toBe(true);
+      expect(plansOf(next, byName(next, 'arnold press').id, 1)).toHaveLength(byName(next, 'arnold press').defaultSets);
+    }
+    // Recommendations are for what the copy will have, so not the one-off.
+    const recs = await recommendationsFor(p.program.id, p.program.id);
+    expect(recs.map((r) => r.exercise.name)).not.toContain('cable fly');
+  });
 });
 
 describe('program states', () => {
