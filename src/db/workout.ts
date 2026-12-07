@@ -1,4 +1,6 @@
+import { isOneOffs } from '../domain/oneOff';
 import type { ID, Workout } from '../domain/types';
+import { retime, timesProblem, type WorkoutTimes } from '../domain/workoutTimes';
 import { db, getSetting, newId, now, shownSpaceId, type LiftDB } from './db';
 import { finishDay, regenerate, tx } from './repo';
 
@@ -108,7 +110,8 @@ export async function finishWorkout(t = now()): Promise<Workout | undefined> {
 
 /**
  * Drops the workout: sets logged since it started are cleared, exercises added just for it go
- * (and notes first written in it), and no workout is saved.
+ * (and notes first written in it), and no workout is saved. A one-off goes altogether: its day
+ * and every exercise in it.
  */
 export async function discardWorkout(t = now()): Promise<void> {
   await tx(async () => {
@@ -116,10 +119,12 @@ export async function discardWorkout(t = now()): Promise<void> {
     if (!s) return;
     const exercises = await db.exercises.where('dayId').equals(s.dayId).toArray();
     const exIds = new Set(exercises.map((e) => e.id));
+    const wholeDay = isOneOffs(s.programId);
     for (const e of exercises) {
-      const oneOff = e.activeFromWeek === s.week && e.activeUntilWeek === s.week && e.createdAt >= s.startedAt;
-      if (oneOff && e.deletedAt === undefined) await db.exercises.update(e.id, { deletedAt: t, updatedAt: t });
+      const justThisOnce = e.activeFromWeek === s.week && e.activeUntilWeek === s.week && e.createdAt >= s.startedAt;
+      if ((wholeDay || justThisOnce) && e.deletedAt === undefined) await db.exercises.update(e.id, { deletedAt: t, updatedAt: t });
     }
+    if (wholeDay) await db.days.update(s.dayId, { deletedAt: t, updatedAt: t });
     const logs = await db.setLogs.where('programId').equals(s.programId).toArray();
     for (const l of logs) {
       if (l.deletedAt === undefined && l.week === s.week && exIds.has(l.exerciseId) && l.createdAt >= s.startedAt) {
@@ -136,4 +141,26 @@ export async function discardWorkout(t = now()): Promise<void> {
     await regenerate(s.programId);
     await save(undefined);
   });
+}
+
+/**
+ * Fixes a finished workout's times (see domain/workoutTimes.ts): moving its start or end resets
+ * its time to the whole span unless `change` sets that too. Throws, saving nothing, if the result
+ * doesn't make sense.
+ */
+export async function updateWorkoutTimes(id: ID, change: Partial<WorkoutTimes>, t = now()): Promise<Workout> {
+  return tx(async () => {
+    const w = await db.workouts.get(id);
+    if (!w || w.deletedAt !== undefined) throw new Error('that workout is gone');
+    const times = retime(w, change);
+    const problem = timesProblem(times, t);
+    if (problem) throw new Error(problem);
+    await db.workouts.update(id, { ...times, updatedAt: t });
+    return { ...w, ...times, updatedAt: t };
+  });
+}
+
+/** Deletes a finished workout: it leaves the calendar. The sets logged in it stay. */
+export async function deleteWorkout(id: ID, t = now()): Promise<void> {
+  await db.workouts.update(id, { deletedAt: t, updatedAt: t });
 }

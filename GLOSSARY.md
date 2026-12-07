@@ -37,6 +37,14 @@ _Avoid_: session (that's the workout in progress), space manager
 The workout a phone is timing right now. It belongs to the space shown when it started: a switch keeps it, and leaving that space, being removed from it or its deletion clears it.
 _Avoid_: session (except as `WorkoutSession` in code), current workout
 
+**One-off workout**:
+A workout the person chose that day, outside any program: exercises picked or typed as they go. Each space keeps them as days of one hidden program (id `one-offs`), which never shows in program lists; a client may add them to a trainer's space. One can start like an earlier one.
+_Avoid_: ad-hoc workout, freestyle, custom workout
+
+**Finished workout**:
+A workout that was ended: it marks the calendar with its start, end and time spent. Its times can be fixed afterwards (say it was ended the next morning), or it can be deleted; its logged sets stay either way.
+_Avoid_: completed session
+
 ### Sync
 
 **Replicator**:

@@ -144,17 +144,29 @@ export function CalendarScreen() {
             {fromKey(selected).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}
           </div>
           {picked.length === 0 && <div className="text-dim">no workouts.</div>}
-          {picked.map(({ id, dayName, programName, week, activeMs, sets }) => (
-            <div key={id} className="flex items-baseline gap-2 rounded-2xl border border-line bg-panel p-3">
-              <span className="min-w-0 flex-1">
-                <span className="block font-bold">{dayName}</span>
-                <span className="text-sm text-dim">
-                  {programName} · week {week}
+          {picked.map(({ id, workoutId, dayName, programName, week, activeMs, sets, oneOff }) => {
+            const body = (
+              <>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-bold">{dayName}</span>
+                  <span className="text-sm text-dim">{oneOff ? 'one-off' : `${programName} · week ${week}`}</span>
                 </span>
-              </span>
-              <span className="tabular-nums text-dim">{activeMs !== undefined ? fmtDuration(activeMs) : `${sets} set${sets === 1 ? '' : 's'} logged`}</span>
-            </div>
-          ))}
+                <span className="tabular-nums text-dim">{activeMs !== undefined ? fmtDuration(activeMs) : `${sets} set${sets === 1 ? '' : 's'} logged`}</span>
+              </>
+            );
+            const cls = 'flex w-full items-baseline gap-2 rounded-2xl border border-line bg-panel p-3 text-left';
+            // A finished workout opens to fix its times; sets logged without one have nothing to edit here.
+            return workoutId ? (
+              <button key={id} type="button" aria-label={`edit ${dayName}`} onClick={() => go({ name: 'workout', id: workoutId })} className={cx(cls, 'active:bg-raised')}>
+                {body}
+                <span className="self-center text-2xl text-dim">›</span>
+              </button>
+            ) : (
+              <div key={id} className={cls}>
+                {body}
+              </div>
+            );
+          })}
         </section>
       </main>
     </>

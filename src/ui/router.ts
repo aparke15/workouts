@@ -13,6 +13,8 @@ export type Route =
   | { name: 'progress' }
   | { name: 'exercise'; key: string }
   | { name: 'calendar' }
+  /** A finished workout, to fix its times. */
+  | { name: 'workout'; id: string }
   | { name: 'clients' }
   | { name: 'timer' }
   | { name: 'account' };
@@ -43,6 +45,9 @@ export function parseRoute(hash: string): Route {
       return a ? { name: 'exercise', key: a } : { name: 'progress' };
     case 'calendar':
       return { name: 'calendar' };
+    case 'workout':
+      if (a) return { name: 'workout', id: a };
+      break;
     case 'clients':
       return { name: 'clients' };
     case 'timer':
@@ -78,6 +83,8 @@ export function href(r: Route): string {
       return `#/progress/${encodeURIComponent(r.key)}`;
     case 'calendar':
       return '#/calendar';
+    case 'workout':
+      return `#/workout/${encodeURIComponent(r.id)}`;
     case 'clients':
       return '#/clients';
     case 'timer':

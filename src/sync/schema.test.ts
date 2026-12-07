@@ -112,7 +112,9 @@ describe('supabase schema', () => {
 
   it('lets clients log sets and add exercises but not change programs', async () => {
     await expect(as(HER, () => push(space, [rec('programs', 'px', 1, 1)]))).rejects.toThrow(/only the trainer/); // not one that doesn't exist
-    await expect(as(HER, () => push(space, [rec('setLogs', 'l', 1, 1), rec('days', 'd', 1, 1)]))).rejects.toThrow(/only the trainer/);
+    await expect(as(HER, () => push(space, [rec('setLogs', 'l', 1, 1), rec('spaces', 's', 1, 1)]))).rejects.toThrow(/only the trainer/);
+    // A new day of a program is refused on its own; the rest lands.
+    expect(refusals(await as(HER, () => pushAll(space, [rec('setLogs', 'l', 1, 1), rec('days', 'd', 1, 1, { programId: 'block' })])))).toEqual({ d: 'only the trainer can change programs' });
     expect(await as(HER, () => push(space, [rec('setLogs', 'l', 1, 1), rec('setPlans', 'sp', 1, 1), rec('workouts', 'w', 1, 1), rec('exercises', 'e', 1, 1), rec('exerciseNotes', 'n', 1, 1)]))).toEqual({});
   });
 
@@ -128,6 +130,25 @@ describe('supabase schema', () => {
     expect(await as(HER, () => push(space, [rec('exercises', 'curl', 2, 40, { name: 'hammer curl' })]))).toEqual({});
     // The trainer can still edit everything.
     expect(await as(ME, () => push(space, [rec('exercises', 'squat', 3, 50, { name: 'front squat' })]))).toEqual({});
+  });
+
+  it('lets a client keep one-off workouts: the one-offs program and its days, but no other day', async () => {
+    await as(ME, () => push(space, [rec('programs', 'strength', 1, 10, { name: 'strength', weeks: 4 }), rec('days', 'legs', 1, 10, { programId: 'strength', name: 'legs' })]));
+    const oneOff = { programId: 'one-offs', name: 'hotel gym' };
+    expect(await as(HER, () => push(space, [rec('programs', 'one-offs', 1, 20, { name: 'one-off', weeks: 1 }), rec('days', 'trip', 1, 20, oneOff)]))).toEqual({});
+    // Hers to rename or discard.
+    expect(await as(HER, () => push(space, [rec('days', 'trip', 2, 30, { ...oneOff, name: 'hotel', deletedAt: 30 })]))).toEqual({});
+    // Not the trainer's days, even moved into the one-offs program: a change gets the stored day back, a new one is refused.
+    const back = await as(HER, () => pushAll(space, [rec('days', 'legs', 2, 40, { ...oneOff, name: 'HACKED' }), rec('days', 'new', 1, 40, { programId: 'strength', name: 'HACKED' })]));
+    expect(refusals(back)).toEqual({ new: 'only the trainer can change programs' });
+    expect(back.find((r) => r.id === 'legs')).toMatchObject({ refused: null, data: { name: 'legs', programId: 'strength', updatedAt: 10 } });
+    // Nor one-off days moved out into a program.
+    expect(await as(HER, () => push(space, [rec('days', 'trip', 3, 50, { programId: 'strength', name: 'moved' })]))).toEqual({ trip: 2 });
+    const days = (await as(ME, () => pull(space, 0))).filter((r) => ['legs', 'new', 'trip'].includes(r.id)).map((r) => [r.id, r.data.v]);
+    expect(days).toEqual([
+      ['legs', 1],
+      ['trip', 2],
+    ]);
   });
 
   it('lets a client choose program states, and lengthen a program but change nothing else about it', async () => {

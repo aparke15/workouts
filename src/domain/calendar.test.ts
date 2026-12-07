@@ -40,7 +40,7 @@ const workout = (id: string, dayId: string, end: number, extra: Partial<Workout>
 describe('trainingByDay', () => {
   it('marks a finished workout on the day it ended', () => {
     const m = trainingByDay({ workouts: [workout('w', 'd1', T)], days, programs, exercises, logs: [log('a', 'e1', T - H / 2)] });
-    expect(m.get(dayKey(T))).toEqual([{ id: 'w', dayName: 'strength a', programName: 'block', week: 1, activeMs: H }]);
+    expect(m.get(dayKey(T))).toEqual([{ id: 'w', workoutId: 'w', dayName: 'strength a', programName: 'block', week: 1, activeMs: H }]);
   });
 
   it('counts sets logged without a workout once per program day and week', () => {

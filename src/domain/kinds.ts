@@ -40,7 +40,8 @@ const account = <T extends BaseRecord>(def: Omit<KindDef<'account', T>, 'set' | 
 
 export const KINDS = {
   programs: space<Program>({
-    // Only a longer length, when adding cycles (the server keeps the rest), and never a new one.
+    // Only a longer length, when adding cycles (the server keeps the rest), and never a new one
+    // but the hidden program of one-off workouts (domain/oneOff.ts).
     clientWritable: true,
     noun: 'a program',
     check: (d) =>
@@ -54,7 +55,8 @@ export const KINDS = {
       opt(d['type'], (v) => oneOf(v, ['strength', 'cardio', 'mobility'])),
   }),
   days: space<Day>({
-    clientWritable: false,
+    // Only one-off workouts' days (the server refuses the rest).
+    clientWritable: true,
     noun: 'a day',
     check: (d) => id(d['programId']) && str(d['name'], LIMITS.name) && num(d['order']) && oneOf(d['type'], ['strength', 'cardio']) && opt(d['notes'], (v) => str(v, LIMITS.notes)),
   }),

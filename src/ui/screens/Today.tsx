@@ -8,10 +8,13 @@ import { groupSupersets, supersetLabels, supersetRest } from '../../domain/super
 import { formatSeconds } from '../../domain/repRange';
 import { updateAccountSettings } from '../../db/account';
 import { activeMs, discardWorkout, finishWorkout, startWorkout, type WorkoutSession } from '../../db/workout';
+import { pastOneOffs, startOneOff } from '../../db/oneOff';
+import { isOneOffs } from '../../domain/oneOff';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { spaceLabel, useCanEdit, useSyncStatus } from '../../sync/status';
 import { SpacesSheet } from '../components/Spaces';
 import { SyncBadge } from '../components/SyncBadge';
-import { Accordion, BottomSheet, Button, Empty, Header, Segmented } from '../components/ui';
+import { Accordion, BottomSheet, Button, Empty, Field, Header, Segmented, inputCls } from '../components/ui';
 import { WorkoutBar, fmtDuration, useWorkoutSession } from '../components/WorkoutBar';
 import { cx, fmtGoal } from '../format';
 import { run, useAccountSettings, useActivePrograms, useFullPrograms, usePrograms } from '../hooks';
@@ -65,15 +68,17 @@ export function Today({ programId: programParam, week: weekParam, dayId: dayPara
   const active = useActivePrograms();
   const fulls = useFullPrograms(active?.map((e) => e.program.id) ?? []);
   const session = useWorkoutSession();
+  // The workout in progress, whichever program it's in (a one-off's isn't in any list).
+  const runningFulls = useFullPrograms(session ? [session.programId] : []);
   const entries = usePrograms();
   const [view, setView] = useWorkoutTabView();
-  if (active === undefined || fulls === undefined || session === undefined || entries === undefined || view === undefined) return null;
+  if (active === undefined || fulls === undefined || session === undefined || runningFulls === undefined || entries === undefined || view === undefined) return null;
   const groups = groupPrograms(entries, new Set(active.map((e) => e.program.id)));
   const names = new Map(entries.map((e) => [e.program.id, e.program.name]));
   const others = groups.next.length + groups.inactive.length + groups.past.length;
   const queuedAfter = (f: FullProgram) => lineup(entries).find((l) => l.current.program.id === f.program.id)?.next;
 
-  const running = session ? fulls.find((f) => f.program.id === session.programId) : undefined;
+  const running = session ? runningFulls.find((f) => f.program.id === session.programId) : undefined;
   if (running && session) return <WorkoutView full={running} session={session} />;
 
   const pinned = programParam ? fulls.find((f) => f.program.id === programParam) : undefined;
@@ -88,6 +93,7 @@ export function Today({ programId: programParam, week: weekParam, dayId: dayPara
       <main className="flex flex-col gap-5 p-4">
         <WeekStrip />
         <div className="-mt-3 flex justify-end gap-1">
+          <StartOneOff />
           <Button size="sm" variant="ghost" onClick={() => go({ name: 'timer' })}>
             ⏱ timers
           </Button>
@@ -410,6 +416,8 @@ function WorkoutView({ full, session }: { full: FullProgram; session: WorkoutSes
   const day = full.days.find((d) => d.id === session.dayId);
   const logs = new Map(full.logs.map((l) => [l.setPlanId, l]));
   const paused = session.pausedAt !== undefined;
+  const oneOff = isOneOffs(full.program.id);
+  const empty = sortedExercisesFor(full, session.dayId, session.week).length === 0;
   const complete = isDayComplete(full, session.dayId, session.week);
   const end = () =>
     run(
@@ -417,24 +425,27 @@ function WorkoutView({ full, session }: { full: FullProgram; session: WorkoutSes
     );
   return (
     <>
-      <Header title={day?.name ?? 'workout'} sub={`${full.program.name} · week ${session.week}`} below={<WorkoutBar session={session} />} />
+      <Header title={day?.name ?? 'workout'} sub={oneOff ? 'one-off workout' : `${full.program.name} · week ${session.week}`} below={<WorkoutBar session={session} />} />
       <main className="flex flex-col gap-3 p-4">
         {paused && <div className="rounded-2xl border border-miss p-3 text-center font-semibold text-miss">paused. resume to keep logging.</div>}
         <DayNotes full={full} dayId={session.dayId} week={session.week} />
-        {complete && !paused && <div className="rounded-2xl border border-hit p-3 text-center font-semibold text-hit">every set logged. add more, or end the workout.</div>}
+        {complete && !paused && !empty && <div className="rounded-2xl border border-hit p-3 text-center font-semibold text-hit">every set logged. add more, or end the workout.</div>}
         <ExerciseList
           full={full}
           dayId={session.dayId}
           week={session.week}
           logs={logs}
           onOpen={paused ? undefined : (ex) => go({ name: 'log', exerciseId: ex.id, week: session.week })}
+          emptyText={oneOff ? 'add the exercises you do as you go.' : undefined}
         />
         <Button disabled={paused} onClick={() => setAdding(true)}>
           + add exercise
         </Button>
-        <Button variant={complete ? 'hit' : 'primary'} size="lg" onClick={end}>
-          end workout
-        </Button>
+        {!empty && (
+          <Button variant={complete ? 'hit' : 'primary'} size="lg" onClick={end}>
+            end workout
+          </Button>
+        )}
         {!complete && <div className="-mt-2 text-center text-sm text-dim">sets you haven't logged are marked skipped.</div>}
         <Button
           variant="ghost"
@@ -447,24 +458,27 @@ function WorkoutView({ full, session }: { full: FullProgram; session: WorkoutSes
           discard workout
         </Button>
       </main>
-      {adding && <AddExerciseSheet dayId={session.dayId} week={session.week} onClose={() => setAdding(false)} />}
+      {adding && <AddExerciseSheet dayId={session.dayId} week={session.week} oneOff={oneOff} onClose={() => setAdding(false)} />}
     </>
   );
 }
 
 /** Adds an exercise to the workout in progress: just this once, or to this workout every week from now on. */
-function AddExerciseSheet({ dayId, week, onClose }: { dayId: string; week: number; onClose: () => void }) {
-  const [keep, setKeep] = useState(false);
+function AddExerciseSheet({ dayId, week, oneOff, onClose }: { dayId: string; week: number; oneOff: boolean; onClose: () => void }) {
+  // A one-off is only ever this once: nothing to keep it in.
+  const [keep, setKeep] = useState(oneOff);
   const unit = useAccountSettings()?.unit;
   return (
     <BottomSheet open onClose={onClose} title="add exercise">
-      <label className="flex items-center gap-3 rounded-xl border border-line p-3">
-        <input type="checkbox" className="h-5 w-5" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
-        <span>
-          <span className="block font-semibold">keep it in this workout</span>
-          <span className="text-sm text-dim">{keep ? 'added to this workout from this week on.' : 'just this time.'}</span>
-        </span>
-      </label>
+      {!oneOff && (
+        <label className="flex items-center gap-3 rounded-xl border border-line p-3">
+          <input type="checkbox" className="h-5 w-5" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
+          <span>
+            <span className="block font-semibold">keep it in this workout</span>
+            <span className="text-sm text-dim">{keep ? 'added to this workout from this week on.' : 'just this time.'}</span>
+          </span>
+        </label>
+      )}
       <ExerciseForm
         initial={{ ...blankExercise(unit), defaultSets: 3 }}
         submitLabel="add to workout"
@@ -489,10 +503,26 @@ function DayNotes({ full, dayId, week }: { full: FullProgram; dayId: string; wee
   return <p className="whitespace-pre-wrap rounded-2xl border border-line p-3 text-dim">{notes}</p>;
 }
 
-function ExerciseList({ full, dayId, week, logs, onOpen }: { full: FullProgram; dayId: string; week: number; logs: Map<string, SetLog>; onOpen?: (ex: Exercise) => void }) {
+function ExerciseList({
+  full,
+  dayId,
+  week,
+  logs,
+  onOpen,
+  emptyText,
+}: {
+  full: FullProgram;
+  dayId: string;
+  week: number;
+  logs: Map<string, SetLog>;
+  onOpen?: (ex: Exercise) => void;
+  /** Said instead of the day's notes when it has no exercises. */
+  emptyText?: string;
+}) {
   const canEdit = useCanEdit();
   const exercises = sortedExercisesFor(full, dayId, week);
   const day = full.days.find((d) => d.id === dayId);
+  if (exercises.length === 0 && emptyText) return <Empty>{emptyText}</Empty>;
   if (exercises.length === 0) {
     return (
       <Empty>
@@ -556,5 +586,60 @@ function ExerciseList({ full, dayId, week, logs, onOpen }: { full: FullProgram; 
         ),
       )}
     </ul>
+  );
+}
+
+/**
+ * Starts a one-off workout: one that isn't in any program. Name it, and start it blank or like
+ * an earlier one-off (its exercises, aiming at what was done then).
+ */
+function StartOneOff() {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [from, setFrom] = useState<string | undefined>(undefined);
+  const past = useLiveQuery(() => (open ? pastOneOffs() : Promise.resolve([])), [open]);
+  const close = () => {
+    setOpen(false);
+    setName('');
+    setFrom(undefined);
+  };
+  const start = () => {
+    unlockAudio();
+    run(startOneOff({ name, from }).then(close));
+  };
+  const options = [{ dayId: undefined, name: 'blank', detail: 'add exercises as you go' }, ...(past ?? []).map((p) => ({ dayId: p.dayId, name: `same as ${p.name}`, detail: `${new Date(p.at).toLocaleDateString([], { month: 'short', day: 'numeric' })} · ${p.exercises.join(', ')}` }))];
+  return (
+    <>
+      <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>
+        ＋ one-off
+      </Button>
+      <BottomSheet open={open} onClose={close} title="one-off workout">
+        <p className="text-dim">a workout of your own, outside any program. it shows on the calendar and in your history like any other.</p>
+        <Field label="name">
+          <input className={inputCls} value={name} placeholder="workout" onChange={(e) => setName(e.target.value)} />
+        </Field>
+        <div role="radiogroup" aria-label="start from" className="flex flex-col gap-2">
+          {options.map((o) => (
+            <button
+              key={o.dayId ?? 'blank'}
+              type="button"
+              role="radio"
+              aria-checked={from === o.dayId}
+              onClick={() => {
+                setFrom(o.dayId);
+                if (o.dayId && !name.trim()) setName(past?.find((p) => p.dayId === o.dayId)?.name ?? '');
+              }}
+              className={cx('flex flex-col rounded-xl border p-3 text-left', from === o.dayId ? 'border-ink bg-raised' : 'border-line')}
+            >
+              <span className="font-semibold">{o.name}</span>
+              <span className="truncate text-sm text-dim">{o.detail}</span>
+            </button>
+          ))}
+        </div>
+        <Button variant="primary" size="lg" onClick={start}>
+          ▶ start workout
+        </Button>
+      </BottomSheet>
+    </>
   );
 }

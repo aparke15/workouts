@@ -1,3 +1,4 @@
+import { isOneOffs } from './oneOff';
 import { dayHasWork, isDayComplete, type ProgramSnapshot } from './progress';
 import type { ID, Program, ProgramState, ProgramStatus, ProgramType } from './types';
 
@@ -34,11 +35,11 @@ export interface ProgramEntry extends EffectiveState {
   state?: ProgramState;
 }
 
-/** The programs of a space (not templates, drafts or deleted ones), each with its own state. */
+/** The programs of a space (not templates, drafts, deleted ones or the hidden one of one-off workouts), each with its own state. */
 export function entriesOf(programs: Program[], states: ProgramState[]): ProgramEntry[] {
   const byId = new Map(states.filter((s) => s.deletedAt === undefined).map((s) => [s.programId, s]));
   return programs
-    .filter((p) => p.deletedAt === undefined && !p.isTemplate && !p.draft)
+    .filter((p) => p.deletedAt === undefined && !p.isTemplate && !p.draft && !isOneOffs(p.id))
     .map((program) => {
       const state = byId.get(program.id);
       return { program, ...effectiveState(program, state), stateAt: state?.updatedAt ?? 0, state };
