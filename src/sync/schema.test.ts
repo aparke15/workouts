@@ -1,6 +1,6 @@
 import type { PGlite } from '@electric-sql/pglite';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { ACCOUNT_KINDS, CLIENT_WRITABLE, RECORD_KINDS } from '../domain/kinds';
+import { ACCOUNT_KINDS, CLIENT_WRITABLE, RECORD_KINDS, TRAINER_UNWRITABLE } from '../domain/kinds';
 import { START_TIMEOUT_MS, schemaSql, startServer } from './testServer';
 
 /*
@@ -116,6 +116,24 @@ describe('supabase schema', () => {
     // A new day of a program is refused on its own; the rest lands.
     expect(refusals(await as(HER, () => pushAll(space, [rec('setLogs', 'l', 1, 1), rec('days', 'd', 1, 1, { programId: 'block' })])))).toEqual({ d: 'only the trainer can change programs' });
     expect(await as(HER, () => push(space, [rec('setLogs', 'l', 1, 1), rec('setPlans', 'sp', 1, 1), rec('workouts', 'w', 1, 1), rec('exercises', 'e', 1, 1), rec('exerciseNotes', 'n', 1, 1)]))).toEqual({});
+  });
+
+  it("keeps a client's workout notes theirs: the trainer replies instead, and only the trainer replies", async () => {
+    // A client can't write a reply: the whole push is refused, as for other trainer kinds.
+    await expect(as(HER, () => push(space, [rec('setLogs', 'l2', 1, 1), rec('noteReplies', 'sq:w1:reply', 1, 1)]))).rejects.toThrow(/only the trainer/);
+    expect(await as(HER, () => push(space, [rec('exerciseNotes', 'sq:w1:note', 1, 5, { text: 'knee hurt' })]))).toEqual({});
+    // The trainer logging for the client: the sets land, the note (new or a rewrite of hers) is refused on its own.
+    const back = await as(ME, () =>
+      pushAll(space, [rec('setLogs', 'l3', 1, 6), rec('exerciseNotes', 'sq:w1:note', 2, 6, { text: 'HACKED' }), rec('exerciseNotes', 'sq:w2:note', 1, 6), rec('noteReplies', 'sq:w1:reply', 1, 6, { text: 'go lighter' })]),
+    );
+    expect(refusals(back)).toEqual({ 'sq:w1:note': 'only your client writes their workout notes', 'sq:w2:note': 'only your client writes their workout notes' });
+    const stored = await as(HER, () => pull(space, 0));
+    expect(stored.find((r) => r.id === 'sq:w1:note')!.data).toMatchObject({ v: 1, text: 'knee hurt' });
+    expect(stored.map((r) => r.id)).toEqual(expect.arrayContaining(['l3', 'sq:w1:reply']));
+    expect(stored.map((r) => r.id)).not.toContain('sq:w2:note');
+    // In the trainer's personal space the notes are theirs.
+    const mine = (await as(ME, () => pg.query<{ id: string; personal: boolean }>('select * from public.my_spaces()'))).rows.find((r) => r.personal)!.id;
+    expect(refusals(await as(ME, () => pushAll(mine, [rec('exerciseNotes', 'bench:w1:note', 1, 7)])))).toEqual({});
   });
 
   it("lets a client change only the set counts of the trainer's exercises (not its name or notes), and fully edit its own", async () => {
@@ -556,6 +574,12 @@ describe('record kinds', () => {
   it('allows exactly the account record kinds in account_records', async () => {
     expect(names(await constraint('account_records_kind_check'))).toEqual(sorted(ACCOUNT_KINDS));
     expect(await notInList('push_account_records', 'i.kind')).toEqual(sorted(ACCOUNT_KINDS));
+  });
+
+  it("refuses a trainer exactly the kinds that aren't theirs to write in a client's space", async () => {
+    const src = (await pg.query<{ src: string }>("select prosrc as src from pg_proc where proname = 'push_records'")).rows[0]!.src;
+    const refused = [...src.matchAll(/v_role = 'trainer' and not \(select s\.personal[^;]*i\.kind = '(\w+)'/g)].map((m) => m[1]!);
+    expect(sorted(refused)).toEqual(sorted(TRAINER_UNWRITABLE));
   });
 
   it('lets a client push exactly the client-writable kinds', async () => {

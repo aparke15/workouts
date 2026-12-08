@@ -171,7 +171,8 @@ note replies and the notes lock (slice 4):
 `src/domain/clients.ts` (pure, tested in `clients.test.ts`):
 - extend `ClientRecords` with `checkIns: CheckIn[]`, `notes: ExerciseNote[]`, `replies: NoteReply[]`
   and `ClientSummary` with `lastWeek?: { planned: number; done: number }`, `checkIn?: { c: CheckIn;
-  thisWeek: boolean }`, `flags: ClientFlag[]`, `toAnswer: number`.
+  thisWeek: boolean }`, `flags: ClientFlag[]` (notes to answer is a flag, `{ kind: 'notes'; count }`, so it
+  gets the pill, the aria text and the needs-attention sort like the others).
 - `type ClientFlag = { kind: 'missed'; missed: number; planned: number } | { kind: 'ending';
   type: ProgramType; name: string; weeksLeft: number } | { kind: 'stalled'; exercises: string[] }`.
 - `plannedDays(r, program): Day[]` — the program's live days with ≥1 live, not swapped-out

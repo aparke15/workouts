@@ -3,7 +3,7 @@ import { db, getSetting, newId, setSetting } from '../db/db';
 import { loadProgram, migrateActiveSetting, regenerate } from '../db/repo';
 import { entriesOf, type AssignMode, type ProgramEntry } from '../domain/programState';
 import { isValidAccountRecord, isValidRecord } from '../domain/validate';
-import type { BodyEntry, CheckIn, Day, Exercise, ID, Program, ProgramState, SetLog, Workout } from '../domain/types';
+import type { BodyEntry, CheckIn, Day, Exercise, ExerciseNote, ID, NoteReply, Program, ProgramState, SetLog, Workout } from '../domain/types';
 import { OVERVIEW_WEEKS, summarizeClient, type ClientSummary } from '../domain/clients';
 import { latestCheckIn, previousWeekKey, weekStartKey } from '../domain/checkIns';
 import { LIBRARY_FETCHED, readOutbox, storeShared, writeOutbox } from '../db/library';
@@ -340,7 +340,7 @@ export async function clientOverview(now = Date.now()): Promise<ClientOverview[]
     try {
       const [plan, recent] = await Promise.all([
         sb.spaceRecords(space.id, ['programs', 'programStates', 'days', 'exercises']),
-        sb.spaceRecords(space.id, ['workouts', 'setLogs'], since),
+        sb.spaceRecords(space.id, ['workouts', 'setLogs', 'exerciseNotes', 'noteReplies'], since),
       ]);
       const of = <T,>(kind: string) => [...plan, ...recent].filter((r) => r.kind === kind && isValidRecord(r.kind, r.data)).map((r) => r.data as T);
       const summary = summarizeClient(
@@ -351,6 +351,8 @@ export async function clientOverview(now = Date.now()): Promise<ClientOverview[]
           exercises: of<Exercise>('exercises'),
           workouts: of<Workout>('workouts'),
           logs: of<SetLog>('setLogs'),
+          notes: of<ExerciseNote>('exerciseNotes'),
+          replies: of<NoteReply>('noteReplies'),
         },
         now,
       );

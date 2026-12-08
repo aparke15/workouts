@@ -3,8 +3,8 @@ import { KINDS, type RecordKind } from '../domain/kinds';
 import { isValidRecord } from '../domain/validate';
 import { db, newId, now, withoutSyncMark } from './db';
 import { tx } from './repo';
-import { exerciseNoteIdFor, planIdFor } from '../domain/ids';
-import type { Day, Exercise, ExerciseNote, ID, Program, SetLog, SetPlan } from '../domain/types';
+import { exerciseNoteIdFor, noteReplyIdFor, planIdFor } from '../domain/ids';
+import type { Day, Exercise, ExerciseNote, ID, NoteReply, Program, SetLog, SetPlan } from '../domain/types';
 
 export const EXPORT_FORMAT = 'liftlog';
 export const EXPORT_VERSION = 1;
@@ -20,6 +20,8 @@ export interface ProgramExport {
   setLogs: SetLog[];
   /** Missing from files exported before workout notes. */
   exerciseNotes?: ExerciseNote[];
+  /** The trainer's replies to them. Missing from files exported before replies. */
+  noteReplies?: NoteReply[];
 }
 
 /** Everything about one program, including archived records and logs. */
@@ -36,6 +38,7 @@ export async function exportProgram(programId: ID): Promise<ProgramExport> {
     setPlans: (await db.setPlans.where('programId').equals(programId).toArray()).map(withoutSyncMark),
     setLogs: (await db.setLogs.where('programId').equals(programId).toArray()).map(withoutSyncMark),
     exerciseNotes: (await db.exerciseNotes.where('programId').equals(programId).toArray()).map(withoutSyncMark),
+    noteReplies: (await db.noteReplies.where('programId').equals(programId).toArray()).map(withoutSyncMark),
   };
 }
 
@@ -112,6 +115,7 @@ export function parseExport(raw: unknown): ProgramExport {
     ['setPlans', arr(raw, 'setPlans')],
     ['setLogs', arr(raw, 'setLogs')],
     ['exerciseNotes', raw['exerciseNotes'] === undefined ? [] : arr(raw, 'exerciseNotes')],
+    ['noteReplies', raw['noteReplies'] === undefined ? [] : arr(raw, 'noteReplies')],
   ];
   for (const [kind, rows] of groups) {
     for (const r of rows) check(isValidRecord(kind, r), `${KINDS[kind].noun} is malformed or has values out of range`);
@@ -151,6 +155,9 @@ export async function importProgram(data: ProgramExport): Promise<ID> {
     );
     await db.exerciseNotes.bulkAdd(
       (data.exerciseNotes ?? []).map((n) => ({ ...n, id: exerciseNoteIdFor(map(n.exerciseId), n.week), programId, exerciseId: map(n.exerciseId), updatedAt: t })),
+    );
+    await db.noteReplies.bulkAdd(
+      (data.noteReplies ?? []).map((n) => ({ ...n, id: noteReplyIdFor(map(n.exerciseId), n.week), programId, exerciseId: map(n.exerciseId), updatedAt: t })),
     );
     return programId;
   });

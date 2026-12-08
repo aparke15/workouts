@@ -167,6 +167,17 @@ export interface ExerciseNote extends BaseRecord {
 }
 
 /**
+ * A trainer's answer to a client's workout note: one per exercise and week, like the note (its id
+ * is noteReplyIdFor(exerciseId, week)). Only the trainer writes it; emptied, it's deleted.
+ */
+export interface NoteReply extends BaseRecord {
+  programId: ID;
+  exerciseId: ID;
+  week: number;
+  text: string;
+}
+
+/**
  * A finished workout: one day of a program (or a one-off, see domain/oneOff.ts), started and
  * finished on a phone. Marks the calendar. Its times can be fixed later (domain/workoutTimes.ts).
  */
