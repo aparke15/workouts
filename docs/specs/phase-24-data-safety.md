@@ -2,7 +2,8 @@
 
 ## goal
 One JSON file holds everything a person owns: every **space** they're the trainer of (their
-personal space and the client spaces they made), their **account records** (body weight,
+personal space and the client spaces they made), **their own training** from spaces where
+they're the client (see "a client's section" below), their **account records** (body weight,
 account settings, timers) and the deletion markers that keep last-write-wins honest. Restoring it
 merges into the phone record by record, last write wins, like a sync. A phone that keeps data
 only on itself (a build without sync) is nudged to back up after 30 days. The account screen
@@ -13,7 +14,8 @@ in:
 - **backup file**: a versioned envelope with one section per space plus the account records,
   keyed by **record kind** (`src/domain/kinds.ts`), so a new kind (e.g. phase 22's
   `bodyMeasurements`) is included with no change here.
-- export from the server when signed in and online (every space in `my_spaces()`, read by rev,
+- export from the server when signed in and online (every space in `my_spaces()`, a client
+  space as its client section, read by rev,
   with this phone's unpushed changes laid over the **shown space**); from the phone when the
   build has no sync, or when offline (then it says it holds only the shown space).
 - save through the iOS share sheet (`navigator.share({ files })`), falling back to a download.
@@ -28,8 +30,8 @@ in:
 out (non-goals):
 - automatic or scheduled backups, backups to our server or any cloud we pick.
 - encryption or a passphrase on the file.
-- restoring a space that isn't shown (switch to it first; open question 3); restoring into a
-  space where you're the client.
+- restoring a space that isn't shown (switch to it first; open question 3), including a client
+  section into your own space.
 - a "replace everything with the file" mode: restore only merges (open question 2).
 - CSV/xlsx of the whole account; the per-program `exportProgram`/`importProgram` and the xlsx
   import (`src/db/io.ts`, `src/import/`) stay as they are.
@@ -146,7 +148,8 @@ None.
   schema.sql:130, `grant select`); `supabaseRemote(space).pull(after, limit)` (supabase.ts:176)
   already pages by rev. Use it, not `spaceRecords` (limit 5000, supabase.ts:244).
 - account records: `accountRemote.pull` under `"owners read their records"` (schema.sql:433).
-- which spaces: `my_spaces()` (schema.sql:191), filtered to `role = 'trainer'` (open question 1).
+- which spaces: every space in `my_spaces()` (schema.sql:191): whole for `role = 'trainer'`, the
+  person's own training for `role = 'client'` (open question 1, a client's section).
 - restore writes go through the normal push (`push_records` / `push_account_records`), so role,
   size, future-date and row caps are enforced as for any edit.
 - cost: a trainer with many clients pulls every client space; egress, not a schema matter.
@@ -163,10 +166,11 @@ new `src/domain/backup.ts` (pure, no I/O):
   the server's (same rule as `pull`, replicator.ts:200).
 - `parseBackup(raw: unknown, now: number): { backup: Backup; skipped: SkipCounts }` — throws
   `BackupError` with the messages above. `SkipCounts = { unknownKind, invalid, tooLarge, future }`.
-- `restoreTarget(section: BackupSpace, ctx: { syncOn: boolean; shown?: SpaceInfo }): { ok: true }
-  | { ok: false; why: string }` — ok when there's no sync; or the shown space's role is trainer
-  and (`section.id === shown.id`, or both are personal: a restore into a new account). Never
-  into a client role (the replicator would drop non-`CLIENT_WRITABLE` edits, replicator.ts:140).
+- `restoreTarget(section: BackupSpace, ctx: { syncOn: boolean; shown?: SpaceInfo }): { ok: true;
+  asClient: boolean } | { ok: false; why: string }` — ok when there's no sync; or the shown
+  space's role is trainer and (`section.id === shown.id`, or both are personal: a restore into a
+  new account); or both the section and the shown space are the same space with role client
+  (`asClient`: only what a client may push is planned, see a client's section).
 - `planRestore(local: (kind, id) => BaseRecord | undefined, section, account): RestorePlan` —
   `RestorePlan = { put: { kind: Kind; row: BaseRecord }[]; counts: { added, updated, keptNewer,
   same, deleted } ; programs: Set<ID> }`. Per (kind, id):
@@ -234,7 +238,8 @@ sync (PGlite, ADR 0001, `src/sync/testServer.ts`/`testRemote.ts`):
   records: `serverSnapshot` returns all three spaces and the account; 2,500 rows in one space
   page past 1,000; a row written straight into `records` that fails `isValidRecord` is dropped.
 - overlay: a dirty local edit newer than the server's is in the file; an older one isn't.
-- a client's snapshot leaves out the trainer's space (open question 1 default).
+- a client's snapshot has their training from the trainer's space: logs, workouts, notes, states,
+  one-offs and the structure of programs they trained in; not the trainer's untouched programs.
 - restore into a new account's personal space, then sync: rows land; a row newer on the server
   wins; a too-large row never reaches the push.
 e2e (playwright, 390×844, fake Supabase):
@@ -265,7 +270,40 @@ e2e (playwright, 390×844, fake Supabase):
   shows the counts first, and undo reverts it.
 - security review: export/import code, no new server surface.
 
-## open questions
+## decisions (owner, 2026-12-07)
+1. which spaces: every space you're the trainer of, **plus your own training from spaces where
+   you're a client** (overrides the recommendation below; see a client's section).
+2. restore: merge only.
+3. a section for a space that isn't shown: ask to switch to it first (v1).
+4. nudge: both builds without sync and signed-in phones where nothing has left the phone for 30
+   days; "later" snoozes 7 days.
+5. `navigator.storage.persist()`: at start in builds without sync, after each backup otherwise.
+6. an e2e build without sync (a second `webServer`, on 4175: 4174 is often a hand-run preview)
+   tests the nudge, in slice 4.
+7. one-off workouts (the hidden `one-offs` program, PR #28) are backed up and restored like any
+   program. New kinds (phase 22's `bodyMeasurements`, phase 23's `checkIns` and `noteReplies`)
+   come along with no change here: the file is keyed by `src/domain/kinds.ts`.
+
+### a client's section
+A client's sets, workouts and notes live in their trainer's client space, so a backup made
+only of trainer-role spaces would leave out a client's whole training history. A space where
+the person is the client gets a section (`role: "client"`) with **their own training**:
+- every `setLogs`, `workouts`, `exerciseNotes` and `programStates` row in it (a client space is
+  one client's: everything logged there is their training, whoever typed it);
+- the hidden `one-offs` program and all its rows (the client makes those);
+- the structure (`programs`, `days`, `exercises`, `setPlans`) of each program they trained in,
+  meaning one with a set log, workout or exercise note, so the file reads on its own: a
+  log's exercise, week and goal are in it. The trainer's other programs (drafts, ones not
+  started yet) stay out: they're the trainer's, and the trainer's own backup has them.
+Restoring it (`asClient`) is allowed only into that same client space, shown, and plans only
+what a client may push (push_records, schema.sql): `setLogs`, `workouts`, `exerciseNotes`,
+`programStates`, `setPlans`, and the `one-offs` program with its days and exercises. The
+trainer's structure in the section is counted as "your trainer's to change" and not written:
+the server would keep its own copy (programs, exercises) or refuse it (days), and the trainer
+has it. Restoring a client section into your own space ("take my training with me") is a
+later step (open question 3's direct push).
+
+## open questions (as written; see decisions above)
 1. which spaces: only ones you're the trainer of, or also trainers' spaces you're a client in?
    **recommend**: trainer-role spaces only (what you own; your trainer keeps the rest).
 2. restore mode: merge only, or also "replace with the file" (fresh `updatedAt`s, resurrecting
