@@ -41,6 +41,14 @@ _Avoid_: survey, wellness log
 A client's choice, per trainer, to let that trainer read some of their account records: body weight, and separately check-ins. Off until turned on; ends when turned off, or when the client leaves or is removed. One `body_shares` row per client and space, a flag per kind of data.
 _Avoid_: permission, access
 
+**Workout note**:
+What the person training writes about one exercise in one week's workout (`exerciseNotes`). In a trainer's space only the client writes them; the trainer answers with a note reply.
+_Avoid_: comment, log note (that's a set's note)
+
+**Note reply**:
+A trainer's answer to a client's workout note: one per exercise and week, no thread (`noteReplies`). Only the trainer writes it; the client sees it as "coach: …" under the note.
+_Avoid_: comment, thread, feedback
+
 **Workout in progress**:
 The workout a phone is timing right now. It belongs to the space shown when it started: a switch keeps it, and leaving that space, being removed from it or its deletion clears it.
 _Avoid_: session (except as `WorkoutSession` in code), current workout

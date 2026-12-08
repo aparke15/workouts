@@ -64,7 +64,7 @@ create index if not exists records_space_rev on public.records (space_id, rev);
 -- Record kinds (re-created so new kinds reach existing projects).
 alter table public.records drop constraint if exists records_kind_check;
 alter table public.records add constraint records_kind_check
-  check (kind in ('programs', 'days', 'exercises', 'setPlans', 'setLogs', 'exerciseNotes', 'workouts', 'programStates'));
+  check (kind in ('programs', 'days', 'exercises', 'setPlans', 'setLogs', 'exerciseNotes', 'noteReplies', 'workouts', 'programStates'));
 
 -- Account type, chosen once after the first sign-in.
 create table if not exists public.profiles (
@@ -942,6 +942,15 @@ begin
     update pg_temp.incoming i set refused = 'only the trainer can change programs'
       where i.refused is null and i.kind = 'days' and (i.data->>'programId') is distinct from 'one-offs'
         and not exists (select 1 from public.records r where r.space_id = p_space and r.kind = 'days' and r.id = i.id);
+  end if;
+
+  -- Workout notes are the client's own words in a client's space: the trainer answers them with a
+  -- note reply (noteReplies, which only the trainer writes, see above) instead. Refused on its own,
+  -- so a trainer logging sets for a client still syncs the sets. The trainer's personal space is
+  -- theirs, notes and all.
+  if v_role = 'trainer' and not (select s.personal from public.spaces s where s.id = p_space) then
+    update pg_temp.incoming i set refused = 'only your client writes their workout notes'
+      where i.refused is null and i.kind = 'exerciseNotes';
   end if;
 
   -- A client may add cycles to a program: keep the stored program and take only a longer length

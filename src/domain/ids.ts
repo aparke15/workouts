@@ -11,3 +11,5 @@ export const checkInIdFor = (weekStart: string): ID => `checkin-${weekStart}`;
 
 /** One workout note per exercise and week, the same id on every device (see ExerciseNote). */
 export const exerciseNoteIdFor = (exerciseId: ID, week: number): ID => `${exerciseId}:w${week}:note`;
+/** The trainer's reply to that note: one per exercise and week. */
+export const noteReplyIdFor = (exerciseId: ID, week: number): ID => `${exerciseId}:w${week}:reply`;

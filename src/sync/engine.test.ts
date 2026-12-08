@@ -4,7 +4,7 @@ import { LiftDB, RECORD_KINDS, db as appDb, type RecordKind } from '../db/db';
 import { loadProgram, logSet, regenerate, updateExercise } from '../db/repo';
 import { TEST_TEMPLATE } from '../db/testFixtures';
 import { createFromTemplate } from '../db/templates';
-import type { Day, ExerciseNote, Program } from '../domain/types';
+import type { Day, NoteReply, Program } from '../domain/types';
 import { CLIENT_WRITABLE, pendingCount, spaceRecordSet, syncOnce } from './engine';
 import { clearSpace } from './spaceLifecycle';
 import { refusedRecords, replicate, type Remote } from './replicator';
@@ -298,15 +298,16 @@ describe('sync engine', () => {
 });
 
 describe('a kind added in an update', () => {
-  const note = (id: string, text: string, updatedAt: number): ExerciseNote => ({ id, programId: 'p1', exerciseId: 'e1', week: 1, text, createdAt: 1, updatedAt });
-  /** The app before exercise notes: the same space, one kind fewer. */
-  const OLD_KINDS = RECORD_KINDS.filter((k) => k !== 'exerciseNotes');
+  // Note replies, the newest kind (and the trainer's to write, as here).
+  const note = (id: string, text: string, updatedAt: number): NoteReply => ({ id, programId: 'p1', exerciseId: 'e1', week: 1, text, createdAt: 1, updatedAt });
+  /** The app before note replies: the same space, one kind fewer. */
+  const OLD_KINDS = RECORD_KINDS.filter((k) => k !== 'noteReplies');
   const oldSync = (d: LiftDB, r: SteeredRemote<RecordKind> = remote) => replicate(d, { ...spaceRecordSet(SPACE), kinds: OLD_KINDS }, r);
 
   it("comes down after the update, though the old app's cursor had passed it", async () => {
     const a = fresh();
     await a.programs.add(program('p1', 'block', 10));
-    await a.exerciseNotes.add(note('n1', 'brace', 10));
+    await a.noteReplies.add(note('n1', 'brace', 10));
     await syncOnce(a, remote, SPACE);
     await a.programs.add(program('p2', 'later', 10)); // after the note, so the old app's cursor passes it
     await syncOnce(a, remote, SPACE);
@@ -314,11 +315,11 @@ describe('a kind added in an update', () => {
     const b = fresh();
     await oldSync(b);
     expect((await b.programs.toArray()).map((p) => p.id).sort()).toEqual(['p1', 'p2']);
-    expect(await b.exerciseNotes.count()).toBe(0);
+    expect(await b.noteReplies.count()).toBe(0);
     // Updated: only the note is new here, so only it is stored.
     const r = await syncOnce(b, remote, SPACE);
     expect(r.pulled).toBe(1);
-    expect(await b.exerciseNotes.get('n1')).toEqual(note('n1', 'brace', 10));
+    expect(await b.noteReplies.get('n1')).toEqual(note('n1', 'brace', 10));
     // Caught up: the next sync pulls nothing.
     remote.pulled.length = 0;
     await syncOnce(b, remote, SPACE);
@@ -327,7 +328,7 @@ describe('a kind added in an update', () => {
 
   it("the old app isn't stuck behind a page of kinds it doesn't know", async () => {
     const a = fresh();
-    for (let i = 0; i < 3; i++) await a.exerciseNotes.add(note(`n${i}`, 'cue', 10));
+    for (let i = 0; i < 3; i++) await a.noteReplies.add(note(`n${i}`, 'cue', 10));
     await syncOnce(a, remote, SPACE);
     await a.programs.add(program('p1', 'after the notes', 20));
     await syncOnce(a, remote, SPACE);
@@ -341,7 +342,7 @@ describe('a kind added in an update', () => {
   it('a catch-up cut short carries on where it stopped', async () => {
     const a = fresh();
     await a.programs.add(program('p1', 'block', 10));
-    for (let i = 0; i < 4; i++) await a.exerciseNotes.add(note(`n${i}`, 'cue', 10));
+    for (let i = 0; i < 4; i++) await a.noteReplies.add(note(`n${i}`, 'cue', 10));
     await syncOnce(a, remote, SPACE);
     const b = fresh();
     await oldSync(b);
@@ -355,13 +356,13 @@ describe('a kind added in an update', () => {
       },
     };
     await expect(syncOnce(b, dropping, SPACE)).rejects.toThrow('offline');
-    expect(await b.exerciseNotes.count()).toBe(1);
+    expect(await b.noteReplies.count()).toBe(1);
     // A program here that differs from the server's without being an edit: a resumed catch-up
     // that forgot programs were already here would replace it.
     await b.syncWrite(() => b.programs.update('p1', { name: 'as it was here' }));
     const r = await syncOnce(b, remote, SPACE);
     expect(r.pulled).toBe(3);
-    expect(await b.exerciseNotes.count()).toBe(4);
+    expect(await b.noteReplies.count()).toBe(4);
     expect((await b.programs.get('p1'))?.name).toBe('as it was here');
   });
 
@@ -369,7 +370,7 @@ describe('a kind added in an update', () => {
     const a = fresh();
     await a.programs.add(program('p1', 'block', 10));
     await a.days.add(day('big', 'p1', 'small', 10));
-    await a.exerciseNotes.add(note('n1', 'brace', 10));
+    await a.noteReplies.add(note('n1', 'brace', 10));
     await syncOnce(a, remote, SPACE);
 
     const b = fresh();
@@ -390,7 +391,7 @@ describe('a kind added in an update', () => {
 
     const r = await syncOnce(b, remote, SPACE);
     expect(r.pulled).toBe(1);
-    expect(await b.exerciseNotes.get('n1')).toEqual(note('n1', 'brace', 10));
+    expect(await b.noteReplies.get('n1')).toEqual(note('n1', 'brace', 10));
     expect((await b.programs.get('p1'))?.name).toBe('mine');
     expect(await pendingCount(b)).toBe(1);
     expect((await b.days.get('big'))?.name).toBe('huge');
