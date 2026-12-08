@@ -17,7 +17,8 @@ export type Route =
   | { name: 'workout'; id: string }
   | { name: 'clients' }
   | { name: 'timer' }
-  | { name: 'account' };
+  /** `backup`: open the back-up sheet (from the backup nudge). */
+  | { name: 'account'; backup?: boolean };
 
 export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
@@ -54,7 +55,7 @@ export function parseRoute(hash: string): Route {
       return { name: 'timer' };
     case 'account':
     case 'sync':
-      return { name: 'account' };
+      return a === 'backup' ? { name: 'account', backup: true } : { name: 'account' };
   }
   return { name: 'today' };
 }
@@ -90,7 +91,7 @@ export function href(r: Route): string {
     case 'timer':
       return '#/timer';
     case 'account':
-      return '#/account';
+      return r.backup ? '#/account/backup' : '#/account';
   }
 }
 

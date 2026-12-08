@@ -7,3 +7,4 @@ playwright-report
 *.tsbuildinfo
 .claude/settings.local.json
 .env*.local
+dist-local
