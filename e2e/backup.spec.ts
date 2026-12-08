@@ -62,7 +62,7 @@ test("a trainer's backup holds their programs and every client space, and no ema
     ['sam', 'trainer', false],
   ]);
   expect(file.spaces[0]!.records['programs']!.map((p) => p.name)).toEqual(['strength + cardio, 5 days']);
-  expect(Object.keys(file.account)).toEqual(['bodyEntries', 'accountSettings', 'timers']);
+  expect(Object.keys(file.account)).toEqual(['bodyEntries', 'accountSettings', 'timers', 'checkIns']);
 });
 
 test('without a share sheet, the backup downloads', async ({ page }) => {
