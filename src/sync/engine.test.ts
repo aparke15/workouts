@@ -1,13 +1,13 @@
 import 'fake-indexeddb/auto';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { LiftDB, db as appDb, type RecordKind } from '../db/db';
+import { LiftDB, RECORD_KINDS, db as appDb, type RecordKind } from '../db/db';
 import { loadProgram, logSet, regenerate, updateExercise } from '../db/repo';
 import { TEST_TEMPLATE } from '../db/testFixtures';
 import { createFromTemplate } from '../db/templates';
-import type { Day, Program } from '../domain/types';
-import { CLIENT_WRITABLE, pendingCount, syncOnce } from './engine';
+import type { Day, ExerciseNote, Program } from '../domain/types';
+import { CLIENT_WRITABLE, pendingCount, spaceRecordSet, syncOnce } from './engine';
 import { clearSpace } from './spaceLifecycle';
-import { refusedRecords } from './replicator';
+import { refusedRecords, replicate, type Remote } from './replicator';
 import { SteeredRemote, TestServer } from './testRemote';
 import { START_TIMEOUT_MS } from './testServer';
 
@@ -294,5 +294,110 @@ describe('sync engine', () => {
     // Logging on A as well: the same set logged twice shows once.
     await logSet(week1[0]!.id, { weight: 65, reps: 11 });
     expect((await loadProgram(pid))!.logs.filter((l) => l.setPlanId === week1[0]!.id)).toHaveLength(1);
+  });
+});
+
+describe('a kind added in an update', () => {
+  const note = (id: string, text: string, updatedAt: number): ExerciseNote => ({ id, programId: 'p1', exerciseId: 'e1', week: 1, text, createdAt: 1, updatedAt });
+  /** The app before exercise notes: the same space, one kind fewer. */
+  const OLD_KINDS = RECORD_KINDS.filter((k) => k !== 'exerciseNotes');
+  const oldSync = (d: LiftDB, r: SteeredRemote<RecordKind> = remote) => replicate(d, { ...spaceRecordSet(SPACE), kinds: OLD_KINDS }, r);
+
+  it("comes down after the update, though the old app's cursor had passed it", async () => {
+    const a = fresh();
+    await a.programs.add(program('p1', 'block', 10));
+    await a.exerciseNotes.add(note('n1', 'brace', 10));
+    await syncOnce(a, remote, SPACE);
+    await a.programs.add(program('p2', 'later', 10)); // after the note, so the old app's cursor passes it
+    await syncOnce(a, remote, SPACE);
+
+    const b = fresh();
+    await oldSync(b);
+    expect((await b.programs.toArray()).map((p) => p.id).sort()).toEqual(['p1', 'p2']);
+    expect(await b.exerciseNotes.count()).toBe(0);
+    // Updated: only the note is new here, so only it is stored.
+    const r = await syncOnce(b, remote, SPACE);
+    expect(r.pulled).toBe(1);
+    expect(await b.exerciseNotes.get('n1')).toEqual(note('n1', 'brace', 10));
+    // Caught up: the next sync pulls nothing.
+    remote.pulled.length = 0;
+    await syncOnce(b, remote, SPACE);
+    expect(remote.pulled).toEqual([]);
+  });
+
+  it("the old app isn't stuck behind a page of kinds it doesn't know", async () => {
+    const a = fresh();
+    for (let i = 0; i < 3; i++) await a.exerciseNotes.add(note(`n${i}`, 'cue', 10));
+    await syncOnce(a, remote, SPACE);
+    await a.programs.add(program('p1', 'after the notes', 20));
+    await syncOnce(a, remote, SPACE);
+    const b = fresh();
+    const paged = new SteeredRemote(remote);
+    paged.pageSize = 2;
+    await oldSync(b, paged);
+    expect(await b.programs.get('p1')).toBeDefined();
+  });
+
+  it('a catch-up cut short carries on where it stopped', async () => {
+    const a = fresh();
+    await a.programs.add(program('p1', 'block', 10));
+    for (let i = 0; i < 4; i++) await a.exerciseNotes.add(note(`n${i}`, 'cue', 10));
+    await syncOnce(a, remote, SPACE);
+    const b = fresh();
+    await oldSync(b);
+    // Updated, but the connection drops after the first page (the program, then a note).
+    let pages = 0;
+    const dropping: Remote<RecordKind> = {
+      push: (rows) => remote.push(rows),
+      pull: async (after, _limit, kinds) => {
+        if (++pages > 1) throw new Error('offline');
+        return remote.pull(after, 2, kinds);
+      },
+    };
+    await expect(syncOnce(b, dropping, SPACE)).rejects.toThrow('offline');
+    expect(await b.exerciseNotes.count()).toBe(1);
+    // A program here that differs from the server's without being an edit: a resumed catch-up
+    // that forgot programs were already here would replace it.
+    await b.syncWrite(() => b.programs.update('p1', { name: 'as it was here' }));
+    const r = await syncOnce(b, remote, SPACE);
+    expect(r.pulled).toBe(3);
+    expect(await b.exerciseNotes.count()).toBe(4);
+    expect((await b.programs.get('p1'))?.name).toBe('as it was here');
+  });
+
+  it('a phone from before kinds were stored with the cursor catches up once, keeping its unpushed and refused records', async () => {
+    const a = fresh();
+    await a.programs.add(program('p1', 'block', 10));
+    await a.days.add(day('big', 'p1', 'small', 10));
+    await a.exerciseNotes.add(note('n1', 'brace', 10));
+    await syncOnce(a, remote, SPACE);
+
+    const b = fresh();
+    await oldSync(b);
+    // An edit the server refuses: it stays here as it is.
+    await b.days.update('big', { name: 'huge', notes: 'x'.repeat(100_001), updatedAt: 20 });
+    await oldSync(b);
+    expect((await refusedRecords(b)).map((x) => x.id)).toEqual(['big']);
+    // The old app stored a bare revision.
+    const { rev } = JSON.parse((await b.settings.get(`sync.cursor:${SPACE}`))!.value) as { rev: number };
+    await b.settings.put({ key: `sync.cursor:${SPACE}`, value: String(rev) });
+    // An edit made while the push is in flight, so it's still unpushed when the pull runs.
+    await b.programs.update('p1', { name: 'mine, first', updatedAt: 30 });
+    remote.onPush = async () => {
+      remote.onPush = undefined;
+      await b.programs.update('p1', { name: 'mine', updatedAt: 40 });
+    };
+
+    const r = await syncOnce(b, remote, SPACE);
+    expect(r.pulled).toBe(1);
+    expect(await b.exerciseNotes.get('n1')).toEqual(note('n1', 'brace', 10));
+    expect((await b.programs.get('p1'))?.name).toBe('mine');
+    expect(await pendingCount(b)).toBe(1);
+    expect((await b.days.get('big'))?.name).toBe('huge');
+    expect((await refusedRecords(b)).map((x) => x.id)).toEqual(['big']);
+    // Once: the next sync starts from where this one ended.
+    remote.pulled.length = 0;
+    await syncOnce(b, remote, SPACE);
+    expect(remote.pulled.map((row) => row.id)).toEqual(['p1']); // its own push coming back
   });
 });

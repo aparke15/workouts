@@ -173,11 +173,12 @@ export const supabaseRemote = (space: ID): Remote<RecordKind> => ({
     fail(error);
     return ((data ?? []) as RecordRow[]).map(toRemote).filter((r): r is RemoteRow<RecordKind> => r !== null);
   },
-  async pull(after, limit) {
+  async pull(after, limit, kinds) {
     const { data, error } = await must()
       .from('records')
       .select('kind, id, data, updated_at, rev')
       .eq('space_id', space)
+      .in('kind', kinds)
       .gt('rev', after)
       .order('rev')
       .limit(limit)
@@ -203,11 +204,12 @@ export const accountRemote: Remote<AccountKind> = {
     fail(error);
     return ((data ?? []) as AccountRecordRow[]).map(toAccountRow).filter((r): r is RemoteRow<AccountKind> => r !== null);
   },
-  async pull(after, limit) {
+  async pull(after, limit, kinds) {
     // Row-level security returns only this account's rows.
     const { data, error } = await must()
       .from('account_records')
       .select('kind, id, data, updated_at, rev')
+      .in('kind', kinds)
       .gt('rev', after)
       .order('rev')
       .limit(limit)

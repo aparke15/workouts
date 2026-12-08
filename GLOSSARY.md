@@ -50,3 +50,11 @@ _Avoid_: completed session
 **Replicator**:
 The module that keeps one record set the same on a phone and the server, last write wins per record.
 _Avoid_: sync engine, syncer
+
+**Pull cursor**:
+How far a phone has pulled one record set: a server revision, stored with the record kinds it covers. Rows of kinds the app didn't know yet were never sent, so a phone that gains a kind in an update starts over once.
+_Avoid_: sync timestamp, last sync (it's a revision, not a time)
+
+**Catch-up**:
+That one pull from the start after an update adds a record kind: rows up to the old cursor come down again, but only those of the new kinds are stored. Records already here, unpushed edits and refused records are left as they are.
+_Avoid_: resync, full sync

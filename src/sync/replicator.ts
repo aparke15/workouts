@@ -10,8 +10,13 @@ import type { BaseRecord, ID } from '../domain/types';
  *
  * push: every record marked dirty goes up. The server keeps whichever version has the newer
  *       updatedAt and sends back the winner for any record we lost, which we then adopt.
- * pull: everything the server accepted since our cursor (a server revision, not a clock)
- *       comes down. A remote row replaces ours unless ours has an unpushed edit at least as new.
+ * pull: everything of the set's kinds the server accepted since our cursor (a server revision,
+ *       not a clock) comes down. A remote row replaces ours unless ours has an unpushed edit at
+ *       least as new.
+ *
+ * The cursor only covers the kinds this app knew when it was saved, so it's stored with them.
+ * When an update brings a new kind, the next pull starts over from 0 for a catch-up: rows up to
+ * where the cursor was come down again, but only those of the new kinds are stored (see Cursor).
  *
  * A record the server refuses (malformed, or too large) stays on this phone as it is, but stops
  * being sent: it's listed under the set's refusedKey until it's edited (and goes up again) or
@@ -38,13 +43,16 @@ export interface RemoteRow<K extends SyncKind = SyncKind> extends PushRow<K> {
 export interface Remote<K extends SyncKind = SyncKind> {
   /** Upserts last-write-wins. Returns the stored winner for every row that lost. */
   push(rows: PushRow<K>[]): Promise<RemoteRow<K>[]>;
-  /** Rows with rev > `after`, in rev order. */
-  pull(after: number, limit: number): Promise<RemoteRow<K>[]>;
+  /**
+   * Rows of `kinds` with rev > `after`, in rev order. Filtered on the server: a page of other
+   * kinds only would come back empty and end the pull short.
+   */
+  pull(after: number, limit: number, kinds: readonly K[]): Promise<RemoteRow<K>[]>;
 }
 
 export interface RecordSet<K extends SyncKind> {
   kinds: readonly K[];
-  /** The settings key holding the pull cursor. Never rename one: phones would pull everything again. */
+  /** The settings key holding the pull cursor (see Cursor). Never rename one: phones would pull everything again. */
   cursorKey: string;
   /** The settings key listing records the server refused (starts with REFUSED_PREFIX). */
   refusedKey: string;
@@ -185,16 +193,64 @@ async function push<K extends SyncKind>(d: LiftDB, set: RecordSet<K>, remote: Re
   }
 }
 
+/**
+ * A record set's pull cursor, as stored under its cursorKey (JSON). `rev` covers only `kinds`,
+ * the set's kinds when it was saved: the server sends nothing else, so rows of a kind this app
+ * didn't know yet were passed over.
+ *
+ * A catch-up is under way when `catchUp` is set: the pull went back to 0 because the set gained
+ * kinds. Rows up to `until` (where the cursor was) of the `known` kinds are already here, and
+ * so is any record this phone has on its refused list, so those are passed over again; the
+ * rest are stored as in any pull.
+ *
+ * A phone from before kinds were stored has a bare number: its kinds aren't known, so it
+ * catches up on all of them once (`known` null).
+ */
+interface Cursor {
+  rev: number;
+  kinds: readonly string[];
+  catchUp?: { until: number; known: readonly string[] | null };
+}
+
+/** Where to pull from: the stored cursor, or a catch-up from 0 if the set gained kinds since. */
+function startCursor(raw: string | undefined, kinds: readonly string[]): Cursor {
+  if (raw === undefined) return { rev: 0, kinds };
+  let stored: Partial<Cursor> | number;
+  try {
+    stored = JSON.parse(raw) as Partial<Cursor> | number;
+  } catch {
+    return { rev: 0, kinds };
+  }
+  if (typeof stored === 'number') return Number.isFinite(stored) && stored > 0 ? { rev: 0, kinds, catchUp: { until: stored, known: null } } : { rev: 0, kinds };
+  const rev = Number(stored.rev ?? 0);
+  const had = stored.kinds ?? [];
+  if (kinds.every((k) => had.includes(k))) return { rev, kinds, ...(stored.catchUp ? { catchUp: stored.catchUp } : {}) };
+  // New kinds: start over. Mid catch-up, rows up to its `until` of its `known` kinds are still here.
+  return { rev: 0, kinds, catchUp: stored.catchUp ?? { until: rev, known: had } };
+}
+
 async function pull<K extends SyncKind>(d: LiftDB, set: RecordSet<K>, remote: Remote<K>, out: Replicated<K>): Promise<void> {
-  let cursor = Number((await getSetting(set.cursorKey, d)) ?? 0);
+  let saved = await getSetting(set.cursorKey, d);
+  const c = startCursor(saved, set.kinds);
+  const save = async () => {
+    saved = JSON.stringify(c);
+    await d.settings.put({ key: set.cursorKey, value: saved });
+  };
   for (;;) {
-    const rows = await remote.pull(cursor, PULL_BATCH);
-    if (!rows.length) return;
+    const rows = await remote.pull(c.rev, PULL_BATCH, set.kinds);
+    if (!rows.length) {
+      // Done. A catch-up may not reach its `until` (that row has since changed again): it's over too.
+      delete c.catchUp;
+      if (JSON.stringify(c) !== saved) await d.syncWrite(save);
+      return;
+    }
     await d.syncWrite(async () => {
       const replaced = new Map<SyncKind, Set<ID>>();
+      const refused = c.catchUp ? new Set((await readRefused(d, set.refusedKey)).map((r) => `${r.kind}:${r.id}`)) : undefined;
       for (const row of rows) {
-        cursor = Math.max(cursor, row.rev);
+        c.rev = Math.max(c.rev, row.rev);
         if (!storable(set, row)) continue;
+        if (c.catchUp && row.rev <= c.catchUp.until && (c.catchUp.known?.includes(row.kind) || refused!.has(`${row.kind}:${row.id}`))) continue; // already here
         const table = d.recordTable(row.kind);
         const local = await table.get(row.id);
         if (local?.dirty === 1 && local.updatedAt >= row.updated_at) continue; // ours goes up next push
@@ -206,7 +262,8 @@ async function pull<K extends SyncKind>(d: LiftDB, set: RecordSet<K>, remote: Re
         (replaced.get(row.kind) ?? replaced.set(row.kind, new Set()).get(row.kind)!).add(row.id);
       }
       if (replaced.size) await editRefused(d, set.refusedKey, (list) => [...replaced].reduce((l, [kind, ids]) => without(l, kind, ids), list));
-      await d.settings.put({ key: set.cursorKey, value: String(cursor) });
+      if (c.catchUp && c.rev >= c.catchUp.until) delete c.catchUp;
+      await save();
     });
     // Keep going until an empty page: the server may cap pages below PULL_BATCH.
   }
