@@ -8,6 +8,7 @@ import {
   addExercise,
   archiveExercise,
   copyProgram,
+  setProgramTags,
   deleteProgram,
   endProgram,
   finishDraft,
@@ -178,6 +179,16 @@ describe('ending a program and starting the next', () => {
     expect(rec('dumbbell back squat')).toMatchObject({ kind: 'bump', weight: 70 });
     expect(rec('overhead press')).toMatchObject({ kind: 'back_off', weight: 40 });
     expect(rec('romanian deadlift')).toMatchObject({ kind: 'none' });
+  });
+
+  it('tags a program (cleaned, none removes them), and a duplicate keeps its tags', async () => {
+    const p = await active();
+    await setProgramTags(p.program.id, [' Beginner ', 'beginner', 'Full Body']);
+    expect((await db.programs.get(p.program.id))!.tags).toEqual(['beginner', 'full body']);
+    const copy = await copyProgram(p.program.id, { name: 'copy', isTemplate: false });
+    expect((await db.programs.get(copy))!.tags).toEqual(['beginner', 'full body']);
+    await setProgramTags(p.program.id, []);
+    expect((await db.programs.get(p.program.id))!.tags).toBeUndefined();
   });
 
   it('copy applies chosen start weights and drops swapped-out exercises', async () => {

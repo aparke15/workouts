@@ -2,6 +2,7 @@ import { db, newId, now, getSetting, ACTIVE_PROGRAM, TABLES } from './db';
 import { generatePlans, setCountForWeek, isExerciseInWeek } from '../domain/goals';
 import { planIdFor } from '../domain/ids';
 import { staysInCopy } from '../domain/assign';
+import { cleanTags } from '../domain/tags';
 import { currentWeek, frozenWeeksFor, type ProgramSnapshot } from '../domain/progress';
 import { activeOf, effectiveState, entriesOf, programType, resolved, transition, type ProgramAction, type ProgramEntry, type Transition } from '../domain/programState';
 import { normalizeName, recommendStartWeight, type LoggedSet, type Recommendation } from '../domain/recommend';
@@ -280,6 +281,12 @@ export async function updateProgram(id: ID, patch: Partial<Pick<Program, 'name' 
   await db.programs.update(id, { ...patch, updatedAt: now() });
 }
 
+/** Sets a program's library tags (cleaned; none removes them). */
+export async function setProgramTags(id: ID, list: readonly string[]): Promise<void> {
+  const tags = cleanTags(list);
+  await db.programs.update(id, { tags: tags.length ? tags : undefined, updatedAt: now() });
+}
+
 /** Whether deleting a program would hide training: it has a finished workout or a done set. */
 export async function programHasTraining(id: ID): Promise<boolean> {
   const workouts = await db.workouts.where('programId').equals(id).filter((w) => w.deletedAt === undefined).count();
@@ -375,6 +382,8 @@ export async function copyProgram(sourceId: ID, opts: CopyOptions): Promise<ID> 
       draft: opts.draft,
       type: src.program.type,
     });
+    // A copy in the same library keeps its tags (assigning to a client is another path, and drops them).
+    if (src.program.tags?.length) await db.programs.update(id, { tags: [...src.program.tags] });
     const dayMap = new Map<ID, ID>();
     for (const d of src.days) {
       const nid = newId();

@@ -15,6 +15,9 @@ export const LIMITS = {
   exerciseNote: 2000,
   id: 100,
   value: 100_000,
+  /** One library tag on a program, and how many a program can have. */
+  tag: 30,
+  tags: 10,
 } as const;
 
 export type Obj = Record<string, unknown>;
@@ -28,6 +31,7 @@ export const id = (v: unknown): boolean => typeof v === 'string' && v.length > 0
 export const oneOf = (v: unknown, options: readonly string[]): boolean => typeof v === 'string' && options.includes(v);
 export const week = (v: unknown) => int(v, 1, LIMITS.weeks);
 export const value = (v: unknown) => num(v, 0, LIMITS.value);
+export const tags = (v: unknown) => Array.isArray(v) && v.length <= LIMITS.tags && v.every((t) => typeof t === 'string' && t.length > 0 && t.length <= LIMITS.tag);
 
 export function weekSetCounts(v: unknown): boolean {
   if (!isObj(v)) return false;

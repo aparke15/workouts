@@ -1,16 +1,16 @@
 import { liveQuery } from 'dexie';
-import { db, getSetting, newId, setSetting, withoutSyncMark, type RecordKind } from '../db/db';
+import { db, getSetting, newId, setSetting } from '../db/db';
 import { loadProgram, migrateActiveSetting, regenerate } from '../db/repo';
-import { copyForAssigning } from '../domain/assign';
-import { assignTransition, entriesOf, type AssignMode, type ProgramEntry } from '../domain/programState';
+import { entriesOf, type AssignMode, type ProgramEntry } from '../domain/programState';
 import { isValidAccountRecord, isValidRecord } from '../domain/validate';
-import type { BaseRecord, BodyEntry, Day, Exercise, ID, Program, ProgramState, SetLog, Workout } from '../domain/types';
+import type { BodyEntry, Day, Exercise, ID, Program, ProgramState, SetLog, Workout } from '../domain/types';
 import { OVERVIEW_WEEKS, summarizeClient, type ClientSummary } from '../domain/clients';
 import { LIBRARY_FETCHED, readOutbox, storeShared, writeOutbox } from '../db/library';
 import { parseSharedEntry, type SharedEntry } from '../domain/library';
 import { syncConfigured } from './config';
 import { CLIENT_WRITABLE, pendingCount, syncOnce } from './engine';
-import { refusedRecords, type PushRow } from './replicator';
+import { refusedRecords } from './replicator';
+import { assignToSpaces, type AssignResult } from './assign';
 import { accountPendingCount, syncAccount } from './account';
 import { spaceLifecycle } from './spaceLifecycle';
 import * as sb from './supabase';
@@ -268,8 +268,6 @@ export async function clientBodyEntries(): Promise<BodyEntry[]> {
 
 // ---------- assigning programs ----------
 
-const ASSIGN_BATCH = 400;
-
 /** Every program in a client's space with its state, read without loading the space (see entriesOf). */
 export async function clientPrograms(space: ID): Promise<ProgramEntry[]> {
   const rows = (await sb.spaceRecords(space, ['programs', 'programStates'])).filter((r) => isValidRecord(r.kind, r.data));
@@ -323,50 +321,33 @@ export async function clientOverview(now = Date.now()): Promise<ClientOverview[]
   return out;
 }
 
-export type { AssignMode };
+export type { AssignMode, AssignResult };
 
 /**
  * A trainer gives clients a copy of a program on this phone: built fresh (new ids, as of week 1,
- * no logs) and sent straight to each client's space. Nothing on this phone changes. The program
- * record goes last, so a copy that's cut off partway never shows up as a program; its state
- * after that, within the program's type (strength, cardio, mobility):
+ * no logs, no tags) and sent straight to each client's space (sync/assign.ts). Nothing on this
+ * phone changes. The program record goes last, so a copy that's cut off partway never shows up
+ * as a program; its state after that, within the program's type (strength, cardio, mobility):
  *   activate  it's their current program of that type; the one it replaces becomes inactive.
  *   next      it starts when their current program of that type ends (replacing anything
  *             queued there). A client with none of that type gets it as current instead.
  *   inactive  it waits under inactive until someone starts it.
- * Returns the clients who got it as current because they had nothing to queue it after.
+ * Throws only when nothing can be tried (offline, not your clients, no program); a client that
+ * fails is in `failed` and the rest still get theirs. `onDone` hears about each client as it finishes.
  */
-export async function assignProgram(programId: ID, spaceIds: ID[], opts: { name: string; keepWeights: boolean; mode?: AssignMode }): Promise<ID[]> {
-  const mode = opts.mode ?? 'inactive';
-  const promoted: ID[] = [];
+export async function assignProgram(
+  programId: ID,
+  spaceIds: ID[],
+  opts: { name: string; keepWeights: boolean; mode?: AssignMode },
+  onDone?: (space: ID, error?: string) => void,
+): Promise<AssignResult> {
   if (!syncConfigured()) throw new Error('sync is not set up in this build');
   if (offline()) throw new Error("you're offline. assigning needs a connection.");
   const allowed = new Set(assignableSpaces(getSyncStatus()).map((s) => s.id));
   if (spaceIds.length === 0 || spaceIds.some((id) => !allowed.has(id))) throw new Error('pick one of your clients');
   const src = await loadProgram(programId);
   if (!src) throw new Error('program not found');
-  for (const space of spaceIds) {
-    const copy = copyForAssigning(src, { ...opts, now: Date.now(), newId });
-    // Copied rows carry this phone's "not synced yet" mark; it isn't part of a record.
-    const row = (kind: RecordKind, data: BaseRecord): PushRow<RecordKind> => ({ kind, id: data.id, data: withoutSyncMark(data), updated_at: data.updatedAt });
-    const rows = [
-      ...copy.days.map((d) => row('days', d)),
-      ...copy.exercises.map((e) => row('exercises', e)),
-      ...copy.setPlans.map((p) => row('setPlans', p)),
-      row('programs', copy.program),
-    ];
-    const theirs = mode === 'inactive' ? [] : await clientPrograms(space);
-    const assigned = assignTransition(theirs, copy.program, mode);
-    if (mode === 'next' && assigned?.action.kind === 'makeCurrent') promoted.push(space);
-    const t = Date.now();
-    const old = new Map(theirs.map((e) => [e.program.id, e.state]));
-    for (const w of assigned?.result.writes ?? []) {
-      const state: ProgramState = { id: w.programId, programId: w.programId, ...w.state, createdAt: old.get(w.programId)?.createdAt ?? t, updatedAt: t };
-      rows.push(row('programStates', state));
-    }
-    for (let i = 0; i < rows.length; i += ASSIGN_BATCH) await sb.supabaseRemote(space).push(rows.slice(i, i + ASSIGN_BATCH));
-  }
-  return promoted;
+  return assignToSpaces(src, spaceIds, { ...opts, mode: opts.mode ?? 'inactive', now: Date.now, newId }, { remote: sb.supabaseRemote, programsOf: clientPrograms }, onDone);
 }
 
 // ---------- shared exercise library ----------
