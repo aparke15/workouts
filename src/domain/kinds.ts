@@ -1,4 +1,5 @@
-import { DATE, LIMITS, calendarMark, id, int, isObj, num, oneOf, opt, str, value, week, weekSetCounts, type Obj } from './checks';
+import { DATE, LIMITS, calendarMark, id, int, isObj, num, oneOf, opt, platesCheck, str, value, week, weekSetCounts, type Obj } from './checks';
+import { BARS } from './plates';
 import { isValidTimer } from './intervals';
 import { THEME_NAMES, isHex } from './theme';
 import type { AccountSettings, BaseRecord, BodyEntry, Day, Exercise, ExerciseNote, Program, ProgramState, SavedTimer, SetLog, SetPlan, Workout } from './types';
@@ -86,7 +87,8 @@ export const KINDS = {
         opt(d['activeUntilWeek'], (v) => int(v, 0, LIMITS.weeks)) &&
         opt(d['replacedById'], id) &&
         opt(d['perSide'], (v) => isObj(v) && opt(v['weight'], (b) => typeof b === 'boolean') && opt(v['amount'], (b) => typeof b === 'boolean')) &&
-        opt(d['notes'], (v) => str(v, LIMITS.exerciseNote))
+        opt(d['notes'], (v) => str(v, LIMITS.exerciseNote)) &&
+        opt(d['bar'], (v) => oneOf(v, BARS))
       );
     },
   }),
@@ -154,7 +156,8 @@ export const KINDS = {
       opt(d['workoutView'], (v) => oneOf(v, ['programs', 'combined'])) &&
       opt(d['theme'], (v) => oneOf(v, THEME_NAMES)) &&
       opt(d['customTheme'], (v) => isObj(v) && isHex(v['base']) && isHex(v['ink']) && isHex(v['accent'])) &&
-      opt(d['countdown'], (v) => typeof v === 'number' && [0, 3, 5, 10].includes(v)),
+      opt(d['countdown'], (v) => typeof v === 'number' && [0, 3, 5, 10].includes(v)) &&
+      opt(d['plates'], platesCheck),
   }),
   timers: account<SavedTimer>({
     noun: 'a timer',

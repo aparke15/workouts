@@ -1,4 +1,5 @@
 import type { PerSide } from './perSide';
+import type { Bar, PlateSet } from './plates';
 import type { IntervalTimer } from './intervals';
 import type { CustomTheme, ThemeName } from './theme';
 
@@ -104,6 +105,8 @@ export interface Exercise extends BaseRecord {
   supersetId?: ID;
   /** The trainer's notes on how to do it (cues, setup, tempo). Written with the program. */
   notes?: string;
+  /** The bar it's loaded on, for the plates to load (see domain/plates.ts). Unset: guessed from the name. */
+  bar?: Bar;
 }
 
 export interface GoalValues {
@@ -216,6 +219,8 @@ export interface AccountSettings extends BaseRecord {
   customTheme?: CustomTheme;
   /** Seconds of "get ready" before a timed set or an interval timer starts (0: none). Default 5. */
   countdown?: Countdown;
+  /** The bar and plate sizes at the gym, per unit (see domain/plates.ts). A missing unit is the default. */
+  plates?: Partial<Record<Unit, PlateSet>>;
 }
 
 export const COUNTDOWNS = [0, 3, 5, 10] as const;

@@ -18,8 +18,7 @@ in:
 
 out (non-goals for this phase):
 - limited plate counts ("I only have two 45s"): plates are unlimited pairs. (open question 2)
-- per-exercise bar (EZ bar, trap bar, safety bar) stored on the exercise. The sheet can switch
-  bar for the moment; nothing is saved. (open question 3)
+- a safety bar or other bars beyond barbell / EZ / trap (open question 3: the exercise's bar is stored).
 - plate math for dumbbells, kettlebells, cable stacks or plate-loaded machines without a bar.
 - logging warm-ups, counting them anywhere (volume, PRs, calendar, sets per muscle, report).
 - editable warm-up ramp percentages (fixed ramp this phase; open question 4).
@@ -267,20 +266,28 @@ e2e (playwright, 390×844, `e2e/gym-floor.spec.ts`, helpers from `e2e/helpers.ts
   beyond). A client can already add exercises and change `weekSetCounts` in a trainer's space,
   so swaps grant nothing new. `swapOf` pointing at a missing or other-program id is ignored on read.
 
-## open questions
-1. Swap by cutting the planned exercise's `weekSetCounts` (recommended: an existing,
-   client-writable edit; the planned exercise just drops out of the week) or by logging its open
-   sets as skipped (`done: false`)? Skipped logs keep the plan intact but show as misses in the
-   program report and need more cleanup on undo. **Recommend weekSetCounts.**
-2. Limited plate counts (pairs per size)? **Recommend no** this phase; unlimited pairs covers
-   commercial gyms; revisit for home gyms.
-3. Bar per exercise (EZ/trap bar) stored on the exercise? **Recommend not yet**: the sheet's
-   bar chips cover it for the moment; add `Exercise.bar?` later if it's asked for.
-4. Warm-ups always available (collapsed) vs an account or per-exercise toggle, and a fixed vs
-   editable ramp? **Recommend collapsed-by-default, fixed ramp, no setting**: zero cost when unused.
-5. Fix copying of one-off exercises (copied as permanent today) in this phase? **Recommend yes**,
-   in the swap slice: skip `activeUntilWeek === activeFromWeek` one-offs and `swapOf` in both copy paths.
-6. Plate line placement: always visible under the weight (recommended, 0 taps) vs only on tap.
+## open questions (decided)
+The owner settled these before building; the rest of this spec reads with them applied.
+1. Swap by cutting the planned exercise's `weekSetCounts` for that week, or logging its open sets as
+   skipped? **Decided: cut `weekSetCounts`.**
+2. Limited plate counts (pairs per size)? **Decided: no**, unlimited pairs per size.
+3. Bar per exercise? **Decided: yes, stored on the exercise** (overrides "not yet" above):
+   `Exercise.bar?: 'barbell' | 'ez' | 'trap' | 'none'`, unset = guessed from the name and library
+   (`guessBar`, like `guessPerSide`). The barbell weighs the account's bar for the exercise's unit
+   (45 lb / 20 kg unless changed); the EZ bar 25 lb / 10 kg and the trap bar 55 lb / 25 kg
+   (`BAR_WEIGHTS`, `src/domain/plates.ts`). `none` = no plates shown. The plate line uses the
+   exercise's bar without picking; the sheet's bar chips change it for that view only. Chosen in
+   the exercise form; copied, assigned and exported with the exercise (they copy every field),
+   left behind by a swap (the new exercise gets its own guess), checked by `kinds.ts`.
+4. Warm-ups: **decided: always available, collapsed above set 1, fixed ramp (bar, 50%, 70%, 85%), no setting.**
+5. One-off exercises in copies: **already done** in PR #29 (`staysInCopy`, `src/domain/assign.ts`):
+   copies skip exercises with an `activeUntilWeek`. A swap's replacement (`swapOf`) has one, so
+   it follows that rule.
+6. Plate line placement: **decided: always visible under the weight.**
+
+Since this spec: one-off workouts outside a program (PR #28, hidden program `one-offs`) get the
+plate line, warm-ups and quick swap too (they're ordinary exercises of a hidden program; "ended
+programs" never applies to it).
 
 ## suggested slices
 1. **plates domain + settings**: `plates.ts` + tests, `PlateSet`/`plates` type, `platesCheck`,
