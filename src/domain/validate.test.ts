@@ -89,6 +89,9 @@ describe('isValidRecord', () => {
     expect(settings([])).toBe(false);
     expect(isValidRecord('exercises', { ...exercise, bar: 'ez' })).toBe(true);
     expect(isValidRecord('exercises', { ...exercise, bar: 'safety' })).toBe(false);
+    expect(isValidRecord('exercises', { ...exercise, swapOf: 'e1', activeUntilWeek: 1 })).toBe(true);
+    expect(isValidRecord('exercises', { ...exercise, swapOf: 42 })).toBe(false);
+    expect(isValidRecord('exercises', { ...exercise, swapOf: '' })).toBe(false);
   });
 
   describe('from the server', () => {

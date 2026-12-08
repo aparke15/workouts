@@ -9,6 +9,7 @@ import { normalizeName, recommendStartWeight, type LoggedSet, type Recommendatio
 import { parseRepRange } from '../domain/repRange';
 import { LIMITS } from '../domain/validate';
 import { linkToNext } from '../domain/superset';
+import { countsForCopy, countsGivenBack, giverOf, todaySwap, withWeekCount } from '../domain/swap';
 import type { PerSide } from '../domain/perSide';
 import type { Bar } from '../domain/plates';
 import type { IntervalTimer } from '../domain/intervals';
@@ -405,7 +406,7 @@ export async function copyProgram(sourceId: ID, opts: CopyOptions): Promise<ID> 
       const nid = newId();
       const startWeight = opts.startWeights && ex.id in opts.startWeights ? opts.startWeights[ex.id] : ex.startWeight;
       // A swapped-in exercise, or one added partway through, runs from week 1 in the copy.
-      await db.exercises.add({ ...ex, id: nid, programId: id, dayId, startWeight, activeFromWeek: 1, createdAt: t, updatedAt: t });
+      await db.exercises.add({ ...ex, id: nid, programId: id, dayId, startWeight, weekSetCounts: countsForCopy(ex, src.exercises), activeFromWeek: 1, createdAt: t, updatedAt: t });
       // New start weights mean old per-set goals no longer apply.
       if (opts.startWeights) continue;
       const overrides = src.plans.filter((pl) => pl.exerciseId === ex.id && pl.override);
@@ -598,6 +599,71 @@ export async function swapExercise(id: ID, newName: string, startWeight?: number
     await regenerate(ex.programId);
     return nid;
   });
+}
+
+// ---------- quick swap: another exercise for today (see domain/swap.ts) ----------
+
+/**
+ * Does this week's open sets of an exercise as `name` instead, this week only. Sets already
+ * logged stay where they are. A replacement with nothing logged is just renamed. Returns the
+ * exercise to log now.
+ */
+export async function swapForToday(exerciseId: ID, week: number, name: string, startWeight?: number): Promise<ID> {
+  return tx(async () => {
+    const ex = await db.exercises.get(exerciseId);
+    if (!ex || ex.deletedAt !== undefined) throw new Error('exercise not found');
+    const full = await mustLoad(ex.programId);
+    if (full.program.endedAt !== undefined) throw new Error('this program has ended');
+    if (week < full.currentWeek) throw new Error('only this week or later can be swapped');
+    const logged = new Set(full.logs.filter((l) => l.exerciseId === ex.id).map((l) => l.setPlanId));
+    const plans = full.plans.filter((p) => p.exerciseId === ex.id && p.week === week);
+    const open = plans.filter((p) => !logged.has(p.id));
+    const t = now();
+    if (ex.swapOf && open.length === plans.length) {
+      // Nothing done on it yet: it just becomes the other exercise.
+      await db.exercises.update(ex.id, { name: name.trim(), startWeight: ex.metric === 'weight_reps' ? startWeight : undefined, perSide: undefined, bar: undefined, notes: undefined, updatedAt: t });
+      await regenerate(ex.programId);
+      return ex.id;
+    }
+    const nid = newId();
+    await db.exercises.add({ ...todaySwap(ex, week, open.length, name, startWeight), id: nid, createdAt: t, updatedAt: t });
+    await db.exercises.update(ex.id, { weekSetCounts: withWeekCount(ex, week, plans.length - open.length), updatedAt: t });
+    // Its open sets go, wherever they are among the logged ones.
+    for (const p of open) await db.setPlans.update(p.id, { deletedAt: t, updatedAt: t });
+    await regenerate(ex.programId);
+    return nid;
+  });
+}
+
+/** Gives a replacement's sets back to the exercise it took them from (before it's deleted). */
+async function giveBack(replacement: Exercise, t: number): Promise<void> {
+  const siblings = live(await db.exercises.where('dayId').equals(replacement.dayId).toArray());
+  const giver = giverOf(replacement, siblings);
+  if (giver) await db.exercises.update(giver.id, { weekSetCounts: countsGivenBack(giver, replacement), updatedAt: t });
+}
+
+/** Undoes a quick swap with nothing logged on it yet: the planned exercise gets its sets back. */
+export async function unswap(replacementId: ID): Promise<ID | undefined> {
+  return tx(async () => {
+    const r = await db.exercises.get(replacementId);
+    if (!r || r.deletedAt !== undefined || !r.swapOf) return undefined;
+    if ((await db.setLogs.where('exerciseId').equals(r.id).filter((l) => l.deletedAt === undefined).count()) > 0) throw new Error('sets are logged on it');
+    const t = now();
+    const siblings = live(await db.exercises.where('dayId').equals(r.dayId).toArray());
+    const giver = giverOf(r, siblings);
+    await giveBack(r, t);
+    await db.exercises.update(r.id, { deletedAt: t, updatedAt: t });
+    await regenerate(r.programId);
+    return giver?.id;
+  });
+}
+
+/** For a discarded workout: replacements made in it give their sets back, latest first. */
+export async function giveBackSwaps(replacements: Exercise[], t: number): Promise<void> {
+  for (const r of [...replacements].filter((e) => e.swapOf).sort((a, b) => b.order - a.order)) {
+    const fresh = await db.exercises.get(r.id);
+    if (fresh) await giveBack(fresh, t);
+  }
 }
 
 export type Scope = 'week' | 'future';
