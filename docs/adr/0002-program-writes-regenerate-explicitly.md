@@ -1,0 +1,9 @@
+# Program writes call regenerate explicitly, with no unit of work
+
+Every write that moves goals (structure, set counts, overrides, logs, cycles, reopening) ends its transaction with an explicit `regenerate(programId)`. We considered replacing those calls with a unit of work: a Dexie write hook would collect the programs touched in a `tx()` and regenerate each once before the outermost transaction commits, and sync's post-pull regenerate would go the same way. We kept the explicit calls. The call is how the code says "this write moves goals": about as many program writes deliberately skip it as make it (renames, tags, notes, superset links, archiving an exercise, deleting a day), so a hook would need its own list of which tables and fields count, and would hide it. No call has ever been forgotten: every feature that changed structure added its own. And it would not make logging faster, because one logged set still needs one full regenerate (logs move goals and the current week, which freezes weeks for every exercise). The places that change several programs at once, backup restore and sync, already collect the programs and regenerate each one once.
+
+## Consequences
+
+- A new write that moves goals must end with `regenerate` inside its transaction, so `undoable` records the set plans it changes along with the write. Running it on `on('complete')` instead would put those changes after commit and out of undo's reach.
+- An `editProgram(programId, fn)` wrapper (transaction plus one regenerate at the end) was also rejected: it would only save the trailing line, and callers would still have to pick it over `tx()`.
+- How long `regenerate` takes is a separate question: it reloads the whole program. If logging a set ever feels slow, measure it before regenerating only some exercises or caching a snapshot.
