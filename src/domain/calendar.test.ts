@@ -40,15 +40,15 @@ const workout = (id: string, dayId: string, end: number, extra: Partial<Workout>
 describe('trainingByDay', () => {
   it('marks a finished workout on the day it ended', () => {
     const m = trainingByDay({ workouts: [workout('w', 'd1', T)], days, programs, exercises, logs: [log('a', 'e1', T - H / 2)] });
-    expect(m.get(dayKey(T))).toEqual([{ id: 'w', workoutId: 'w', dayName: 'strength a', programName: 'block', week: 1, activeMs: H }]);
+    expect(m.get(dayKey(T))).toEqual([{ id: 'w', programId: 'p', dayId: 'd1', workoutId: 'w', dayName: 'strength a', programName: 'block', week: 1, activeMs: H }]);
   });
 
   it('counts sets logged without a workout once per program day and week', () => {
     const logs = [log('a', 'e1', T), log('b', 'e1', T + 60_000), log('c', 'e2', T + 2 * H), log('a2', 'e1', T + 120_000, { setPlanId: 'plan-a' })];
     const day = trainingByDay({ workouts: [], days, programs, exercises, logs }).get(dayKey(T))!;
-    expect(day.map((d) => [d.dayName, d.sets])).toEqual([
-      ['strength a', 2],
-      ['strength b', 1],
+    expect(day.map((d) => [d.dayName, d.sets, d.programId, d.dayId])).toEqual([
+      ['strength a', 2, 'p', 'd1'],
+      ['strength b', 1, 'p', 'd2'],
     ]);
   });
 

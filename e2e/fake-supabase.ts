@@ -17,8 +17,12 @@ const pg = await startServer();
 const b64url = (s: string) => Buffer.from(s).toString('base64url');
 const sessions = new Map<string, { id: string; email: string }>();
 
+// Sessions last 60 days (Supabase's are an hour): a test can move a page's clock weeks ahead
+// (page.clock) and stay signed in.
+const TOKEN_TTL_S = 60 * 86400;
+
 function session(user: { id: string; email: string }) {
-  const exp = Math.floor(Date.now() / 1000) + 3600;
+  const exp = Math.floor(Date.now() / 1000) + TOKEN_TTL_S;
   const token = [
     b64url('{"alg":"HS256","typ":"JWT"}'),
     b64url(JSON.stringify({ sub: user.id, email: user.email, role: 'authenticated', aud: 'authenticated', exp })),
@@ -28,7 +32,7 @@ function session(user: { id: string; email: string }) {
   sessions.set(token, user);
   sessions.set(`refresh:${refresh}`, user);
   const u = { id: user.id, email: user.email, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
-  return { access_token: token, token_type: 'bearer', expires_in: 3600, expires_at: exp, refresh_token: refresh, user: u };
+  return { access_token: token, token_type: 'bearer', expires_in: TOKEN_TTL_S, expires_at: exp, refresh_token: refresh, user: u };
 }
 
 const userFor = (req: IncomingMessage) => sessions.get((req.headers.authorization ?? '').replace(/^Bearer /, ''));

@@ -44,13 +44,15 @@ export const staysInCopy = (ex: Exercise): boolean => ex.replacedById === undefi
 /**
  * A new program with new ids, as of week 1: the same days and exercises (see staysInCopy: a
  * swapped-out exercise's replacement becomes a normal one, a just-this-time one is left
- * behind), every set planned, no logs. Never a draft, a template or ended.
+ * behind), every set planned, no logs. Never a draft, a template or ended, and without the
+ * trainer's tags.
  */
 export function copyForAssigning(src: ProgramSource, opts: AssignOptions): CopyRecords {
   const t = opts.now;
   const stamp = { createdAt: t, updatedAt: t };
   const programId = opts.newId();
-  const { draft: _d, endedAt: _e, deletedAt: _x, ...rest } = src.program;
+  // The trainer's library tags stay in their library: the client never sees them.
+  const { draft: _d, endedAt: _e, deletedAt: _x, tags: _t, ...rest } = src.program;
   const program: Program = { ...rest, ...stamp, id: programId, name: opts.name, isTemplate: false };
 
   const dayIds = new Map<ID, ID>();

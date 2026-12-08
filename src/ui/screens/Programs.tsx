@@ -2,17 +2,20 @@ import { useEffect, useRef, useState } from 'react';
 import type { Program } from '../../domain/types';
 import { newId } from '../../db/db';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { copyProgram, deleteProgram, endProgram, listRecentlyDeleted, programHasTraining, queueNext, restoreProgram, setActiveProgram, setInactive, type ProgramEntry } from '../../db/repo';
+import { copyProgram, deleteProgram, toggleProgramTag, endProgram, listRecentlyDeleted, programHasTraining, queueNext, restoreProgram, setActiveProgram, setInactive, type ProgramEntry } from '../../db/repo';
 import { assignTransition, displacedText, lineupOf, programType, transition } from '../../domain/programState';
 import { downloadJson, exportProgram, importProgram, parseExport, type ProgramExport } from '../../db/io';
 import { syncConfigured } from '../../sync/config';
-import { assignableSpaces, useCanEdit, useSyncStatus, type SpaceInfo } from '../../sync/status';
+import { assignableSpaces, useCanEdit, useSyncStatus, type SpaceInfo, type SyncStatus } from '../../sync/status';
+import { allTags, cleanTag } from '../../domain/tags';
+import { LIMITS } from '../../domain/validate';
 import { SpacesSheet } from '../components/Spaces';
 import { Accordion, BottomSheet, Button, Field, Segmented, inputCls } from '../components/ui';
 import type { AssignMode } from '../../sync/runner';
 import { run, usePrograms, useProgram } from '../hooks';
 import { go } from '../router';
 import { showToast, withUndo } from '../toast';
+import { cx } from '../format';
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'program';
 
@@ -126,6 +129,102 @@ function PastProgramBody({ program }: { program: Program }) {
   );
 }
 
+/**
+ * The trainer's library tags as a filter: "all" and one chip per tag with how many programs have
+ * it. Shown only when some program has a tag, and never in a client's space (tags stay home).
+ */
+export function TagFilter({ programs, tag, onChange }: { programs: Program[]; tag: string | undefined; onChange: (tag: string | undefined) => void }) {
+  const s = useSyncStatus();
+  const tags = allTags(programs);
+  if (tags.length === 0 || isClientSpace(s)) return null;
+  const chip = (on: boolean) => cx('h-11 shrink-0 rounded-full border px-4 text-sm font-semibold', on ? 'border-ink bg-ink text-on-ink' : 'border-line bg-panel text-ink');
+  return (
+    <div role="radiogroup" aria-label="filter by tag" className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 md:flex-wrap">
+      <button type="button" role="radio" aria-checked={tag === undefined} className={chip(tag === undefined)} onClick={() => onChange(undefined)}>
+        all
+      </button>
+      {tags.map((t) => (
+        <button key={t.tag} type="button" role="radio" aria-checked={tag === t.tag} className={chip(tag === t.tag)} onClick={() => onChange(tag === t.tag ? undefined : t.tag)}>
+          {t.tag} <span className={tag === t.tag ? '' : 'text-dim'}>{t.count}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** A client's space, seen by their trainer. */
+const isClientSpace = (s: Pick<SyncStatus, 'space'>) => s.space?.role === 'trainer' && !s.space.personal;
+
+/** A program's library tags: the tags already in use as toggles, and a field for a new one. */
+function TagSheet({ program, onClose }: { program: Program; onClose: () => void }) {
+  const entries = usePrograms();
+  const live = entries?.find((e) => e.program.id === program.id)?.program ?? program;
+  const mine = live.tags ?? [];
+  const known = allTags((entries ?? []).map((e) => e.program)).map((t) => t.tag);
+  const [text, setText] = useState('');
+  // Tags seen while the sheet is open stay listed after they're turned off, to turn back on.
+  const [seen, setSeen] = useState<string[]>([]);
+  const toggle = (t: string) => run(toggleProgramTag(program.id, t, !mine.includes(t)));
+  const full = mine.length >= LIMITS.tags;
+  const add = () => {
+    const t = cleanTag(text);
+    if (!t) return;
+    run(toggleProgramTag(program.id, t, true));
+    setSeen((s) => [...s, t]);
+    setText('');
+  };
+  const shown = [...new Set([...known, ...mine, ...seen])].sort();
+  useEffect(() => setSeen((s) => [...new Set([...s, ...mine])]), [mine.join('\n')]);
+  return (
+    <BottomSheet open onClose={onClose} title={`tags: ${program.name}`}>
+      <p className="text-sm text-dim">tags sort your library. clients never see them.</p>
+      {shown.length > 0 && (
+        <div className="flex flex-wrap gap-2" role="group" aria-label="tags">
+          {shown.map((t) => {
+            const on = mine.includes(t);
+            return (
+              <button
+                key={t}
+                type="button"
+                aria-pressed={on}
+                disabled={!on && full}
+                onClick={() => toggle(t)}
+                className={cx('h-11 rounded-full border px-4 text-sm font-semibold disabled:opacity-40', on ? 'border-ink bg-ink text-on-ink' : 'border-line bg-panel text-ink')}
+              >
+                {on ? '✓ ' : ''}
+                {t}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          add();
+        }}
+      >
+        <input
+          className={cx(inputCls, 'min-w-0 flex-1')}
+          aria-label="new tag"
+          placeholder={full ? `${LIMITS.tags} tags at most` : 'new tag'}
+          maxLength={LIMITS.tag}
+          disabled={full}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
+        <button type="submit" disabled={full || !cleanTag(text)} className="h-12 rounded-xl border border-line bg-raised px-4 font-semibold disabled:opacity-40">
+          add
+        </button>
+      </form>
+      <Button variant="primary" size="lg" onClick={onClose}>
+        done
+      </Button>
+    </BottomSheet>
+  );
+}
+
 type NameSheetSpec = { title: string; initial: string; submit: (name: string) => Promise<void> };
 
 /** Everything you can do with one program. */
@@ -136,6 +235,7 @@ export function ProgramSheet({ program: s, onClose }: { program: Program | undef
   const clients = assignableSpaces(sync);
   const [naming, setNaming] = useState<NameSheetSpec | null>(null);
   const [assigning, setAssigning] = useState(false);
+  const [tagging, setTagging] = useState(false);
   const entry = entries?.find((e) => e.program.id === s?.id);
   // The active program of this one's type: what "make current" replaces and "queue" follows.
   const current = entries && s ? lineupOf(entries, programType(s))?.current : undefined;
@@ -149,7 +249,7 @@ export function ProgramSheet({ program: s, onClose }: { program: Program | undef
     go({ name: 'today' });
   };
   // A client's space, seen by their trainer: its training also shows on the trainer's overview.
-  const clientSpace = sync.space?.role === 'trainer' && !sync.space.personal;
+  const clientSpace = isClientSpace(sync);
   const remove = async (p: Program) => {
     if (await programHasTraining(p.id)) {
       const where = clientSpace ? "the calendar, progress and your overview of this client" : 'the calendar and progress';
@@ -160,7 +260,7 @@ export function ProgramSheet({ program: s, onClose }: { program: Program | undef
   };
   return (
     <>
-      <BottomSheet open={s !== undefined && !naming && !assigning} onClose={onClose} title={s?.name ?? ''}>
+      <BottomSheet open={s !== undefined && !naming && !assigning && !tagging} onClose={onClose} title={s?.name ?? ''}>
         {s && (
           <>
             {canEdit && ended && (
@@ -179,6 +279,9 @@ export function ProgramSheet({ program: s, onClose }: { program: Program | undef
             {entry?.status === 'next' && <Button onClick={() => run(setInactive(s.id).then(onClose))}>take out of the queue</Button>}
             <Button onClick={() => go({ name: 'edit', programId: s.id })}>{ended ? 'details' : canEdit ? 'edit program' : 'view program'}</Button>
             {canEdit && clients.length > 0 && <Button onClick={() => setAssigning(true)}>assign to a client</Button>}
+            {canEdit && !clientSpace && (
+              <Button onClick={() => setTagging(true)}>{s.tags?.length ? `tags: ${s.tags.join(', ')}` : 'tags'}</Button>
+            )}
             {canEdit && (
               <Button onClick={() => setNaming({ title: 'duplicate', initial: `${s.name} copy`, submit: async (name) => void (await copyProgram(s.id, { name, isTemplate: false })) })}>
                 duplicate
@@ -213,6 +316,15 @@ export function ProgramSheet({ program: s, onClose }: { program: Program | undef
           }}
         />
       )}
+      {tagging && s && (
+        <TagSheet
+          program={s}
+          onClose={() => {
+            setTagging(false);
+            onClose();
+          }}
+        />
+      )}
       {naming && (
         <NameSheet
           key={naming.title}
@@ -235,6 +347,9 @@ function AssignSheet({ program, clients, onClose }: { program: Program; clients:
   const [mode, setMode] = useState<AssignMode>('activate');
   const [keepWeights, setKeepWeights] = useState(false);
   const [busy, setBusy] = useState(false);
+  // How each client's copy went, this time or last (ok, or why not).
+  const [outcome, setOutcome] = useState<Record<string, { error?: string }>>({});
+  const [progress, setProgress] = useState<{ done: number; of: number }>();
   // What each client is on now, read from their space (null: couldn't tell, e.g. offline).
   const [theirs, setTheirs] = useState<Record<string, ProgramEntry[] | null>>({});
   const ids = clients.map((c) => c.id).join(',');
@@ -272,16 +387,36 @@ function AssignSheet({ program, clients, onClose }: { program: Program; clients:
           : [];
     return [...how, ...displacedText(result.displaced, who)];
   });
+  const allPicked = picked.length === clients.length;
+  const allRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (allRef.current) allRef.current.indeterminate = picked.length > 0 && !allPicked;
+  }, [picked.length, allPicked]);
+  // Picked clients this assign is a retry for: their copy failed last time.
+  const retrying = picked.length > 0 && picked.every((id) => outcome[id]?.error !== undefined);
   const assign = async () => {
     setBusy(true);
+    const these = [...picked];
+    setProgress({ done: 0, of: these.length });
+    setOutcome((o) => Object.fromEntries(Object.entries(o).filter(([id]) => !these.includes(id))));
     try {
       const { assignProgram } = await import('../../sync/runner');
-      await assignProgram(program.id, picked, { name: name.trim(), keepWeights, mode });
-      const who = picked.length === 1 ? nameOf(picked[0]!) : `${picked.length} clients`;
-      showToast(`“${name.trim()}” assigned to ${who}`);
-      onClose();
+      const r = await assignProgram(program.id, these, { name: name.trim(), keepWeights, mode }, (space, error) => {
+        setOutcome((o) => ({ ...o, [space]: { error } }));
+        setProgress((p) => p && { ...p, done: p.done + 1 });
+      });
+      if (r.failed.length === 0) {
+        const who = these.length === 1 ? nameOf(these[0]!) : `${these.length} clients`;
+        showToast(`“${name.trim()}” assigned to ${who}`);
+        onClose();
+        return;
+      }
+      // Stay open: the failed ones stay picked for a retry, the rest are done.
+      setPicked(r.failed.map((f) => f.space));
+      showToast(these.length === 1 ? `couldn't assign to ${nameOf(these[0]!)}` : `assigned to ${r.ok.length} of ${these.length}`);
     } finally {
       setBusy(false);
+      setProgress(undefined);
     }
   };
   return (
@@ -292,17 +427,37 @@ function AssignSheet({ program, clients, onClose }: { program: Program; clients:
       </Field>
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-2 text-sm font-semibold uppercase tracking-wide text-dim">clients</legend>
+        {clients.length > 1 && (
+          <label className="flex min-h-11 items-center gap-3 px-3">
+            <input
+              ref={allRef}
+              type="checkbox"
+              className="h-5 w-5"
+              disabled={busy}
+              checked={allPicked}
+              onChange={() => setPicked(allPicked ? [] : clients.map((c) => c.id))}
+            />
+            <span className="font-semibold">all clients</span>
+          </label>
+        )}
         {clients.map((c) => {
           const on = theirs[c.id];
+          const done = outcome[c.id];
           return (
-            <label key={c.id} className="flex items-center gap-3 rounded-xl border border-line px-3 py-3">
-              <input type="checkbox" className="h-5 w-5" checked={picked.includes(c.id)} onChange={() => toggle(c.id)} />
-              <span className="min-w-0">
+            <label key={c.id} className={cx('flex items-center gap-3 rounded-xl border px-3 py-3', done?.error !== undefined ? 'border-miss' : 'border-line')}>
+              <input type="checkbox" className="h-5 w-5" disabled={busy} checked={picked.includes(c.id)} onChange={() => toggle(c.id)} />
+              <span className="min-w-0 flex-1">
                 <span className="block font-semibold">{c.name}</span>
                 <span className="block truncate text-sm text-dim">
                   {on === undefined ? 'checking…' : on === null ? "couldn't check their programs" : currentOf(on) ? `${type}: on ${currentOf(on)!.program.name}` : `no current ${type} program`}
                 </span>
+                {done?.error !== undefined && <span className="block text-sm text-miss">failed: {done.error}</span>}
               </span>
+              {done && done.error === undefined && (
+                <span className="shrink-0 text-sm font-semibold text-hit" aria-label="assigned">
+                  ✓
+                </span>
+              )}
             </label>
           );
         })}
@@ -333,7 +488,15 @@ function AssignSheet({ program, clients, onClose }: { program: Program; clients:
         </span>
       </label>
       <Button variant="primary" size="lg" disabled={busy || !name.trim() || picked.length === 0} onClick={() => run(assign())}>
-        {picked.length > 1 ? `assign to ${picked.length} clients` : 'assign'}
+        {progress && progress.of > 1
+          ? `assigning ${Math.min(progress.done + 1, progress.of)} of ${progress.of}…`
+          : busy
+            ? 'assigning…'
+            : retrying
+              ? `retry ${picked.length} client${picked.length === 1 ? '' : 's'}`
+              : picked.length > 1
+                ? `assign to ${picked.length} clients`
+                : 'assign'}
       </Button>
     </BottomSheet>
   );

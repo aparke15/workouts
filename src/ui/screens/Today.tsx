@@ -24,7 +24,8 @@ import { go } from '../router';
 import { WeekStrip } from './Calendar';
 import { QuickLogWeight } from '../components/Body';
 import { ExerciseForm, blankExercise } from './ExerciseForm';
-import { AddProgram, ProgramGroup, ProgramSheet, RecentlyDeleted, groupPrograms } from './Programs';
+import { AddProgram, ProgramGroup, ProgramSheet, RecentlyDeleted, TagFilter, groupPrograms } from './Programs';
+import { hasTag } from '../../domain/tags';
 import { showToast, withUndo } from '../toast';
 
 export function SetDots({ ex, plans, logs }: { ex: Exercise; plans: SetPlan[]; logs: Map<string, SetLog> }) {
@@ -73,10 +74,16 @@ export function Today({ programId: programParam, week: weekParam, dayId: dayPara
   const runningFulls = useFullPrograms(session ? [session.programId] : []);
   const entries = usePrograms();
   const [view, setView] = useWorkoutTabView();
+  const [picked, setTag] = useState<string>();
   if (active === undefined || fulls === undefined || session === undefined || runningFulls === undefined || entries === undefined || view === undefined) return null;
-  const groups = groupPrograms(entries, new Set(active.map((e) => e.program.id)));
+  const activeIds = new Set(active.map((e) => e.program.id));
+  const all = groupPrograms(entries, activeIds);
+  // A tag no program has any more (or another space's) filters nothing.
+  const tag = picked !== undefined && [...all.next, ...all.inactive, ...all.past].some((e) => hasTag(e.program, picked)) ? picked : undefined;
+  // The tag filter narrows queued, inactive and past programs; current ones always show.
+  const groups = tag === undefined ? all : groupPrograms(entries.filter((e) => hasTag(e.program, tag)), activeIds);
   const names = new Map(entries.map((e) => [e.program.id, e.program.name]));
-  const others = groups.next.length + groups.inactive.length + groups.past.length;
+  const others = all.next.length + all.inactive.length + all.past.length;
   const queuedAfter = (f: FullProgram) => lineup(entries).find((l) => l.current.program.id === f.program.id)?.next;
 
   const running = session ? runningFulls.find((f) => f.program.id === session.programId) : undefined;
@@ -100,7 +107,7 @@ export function Today({ programId: programParam, week: weekParam, dayId: dayPara
           </Button>
           <QuickLogWeight />
         </div>
-        {fulls.length === 0 && <NoCurrent hasOthers={others > 0} justEnded={groups.next.length === 0 ? groups.past[0] : undefined} />}
+        {fulls.length === 0 && <NoCurrent hasOthers={others > 0} justEnded={all.next.length === 0 ? all.past[0] : undefined} />}
         {several && (
           <Segmented<WorkoutTabView>
             label="show"
@@ -119,6 +126,7 @@ export function Today({ programId: programParam, week: weekParam, dayId: dayPara
             <CurrentProgram key={f.program.id} full={f} week={weekOf(f)} pinned={f === pinned && weekParam !== undefined} next={queuedAfter(f)} several={several} />
           ))
         )}
+        <TagFilter programs={[...all.next, ...all.inactive, ...all.past].map((e) => e.program)} tag={tag} onChange={setTag} />
         <ProgramGroup title="queued" entries={groups.next} names={names} />
         <ProgramGroup title="inactive" entries={groups.inactive} names={names} />
         <ProgramGroup title="past programs" entries={groups.past} names={names} />
