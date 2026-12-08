@@ -71,6 +71,20 @@ _Avoid_: planned set (fine in prose), target, slot
 To bring every exercise's set plans back in line with its defaults and the logs so far: set plans are added, dropped or given new goals. Weeks already done (frozen weeks) and goals set by hand (overrides) stay as they are, and an ended program never regenerates. It happens after any change to a program that moves goals, whether made on this phone or pulled from another.
 _Avoid_: recalculate, rebuild, refresh
 
+### Logging sets
+
+**Superset**:
+Two or more exercises next to each other on a day, done one set of each in turn. They share a `supersetId`; the same id on exercises that aren't next to each other makes separate supersets.
+_Avoid_: circuit, giant set
+
+**Round** (of a superset):
+One set of each of its exercises that still has a set left. The rest comes after each round, not after each set.
+_Avoid_: cycle, lap
+
+**Rest**:
+The countdown after a logged or skipped set, before the next one. A superset's rest is the longest any of its exercises asks for, once per round. There's no rest after the day's last set, and an exercise with no rest stops any rest still running. Editing a set that's already logged leaves the rest as it is.
+_Avoid_: break, recovery
+
 ### Sync
 
 **Replicator**:
