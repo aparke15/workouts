@@ -21,6 +21,7 @@ import { syncConfigured } from '../../sync/config';
 import type { BackupProgress } from '../../sync/backup';
 import { makeBackup } from '../../sync/runner';
 import { useSyncStatus } from '../../sync/status';
+import { go } from '../router';
 import { showToast, withUndo } from '../toast';
 import { BottomSheet, Button } from './ui';
 
@@ -30,9 +31,16 @@ import { BottomSheet, Button } from './ui';
  * with a fresh tap, since Safari's share sheet needs one.
  */
 
-export function BackupSection() {
+/** `openBackUp`: arrived from the backup nudge, so the back-up sheet opens at once. */
+export function BackupSection({ openBackUp = false }: { openBackUp?: boolean }) {
   const s = useSyncStatus();
-  const [backingUp, setBackingUp] = useState(false);
+  const [backingUp, setBackingUp] = useState(openBackUp);
+  useEffect(() => {
+    if (!openBackUp) return;
+    setBackingUp(true);
+    // Back to the plain account route, so closing the sheet (or a reload) doesn't open it again.
+    go({ name: 'account' }, true);
+  }, [openBackUp]);
   const [restoring, setRestoring] = useState<Picked>();
   const fileRef = useRef<HTMLInputElement>(null);
   const trainer = s.spaces?.some((x) => x.role === 'trainer' && !x.personal);
