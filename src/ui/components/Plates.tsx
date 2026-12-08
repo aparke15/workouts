@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { COMMON_BARS, barOf, loadFor, plateSetFor, platesText, type Load, type PlateSet } from '../../domain/plates';
+import { COMMON_BARS, barOf, loadFor, plateSetFor, platesText, warmupRamp, type Load, type PlateSet } from '../../domain/plates';
 import type { Exercise, Unit } from '../../domain/types';
 import { cx } from '../format';
 import { useAccountSettings } from '../hooks';
@@ -142,5 +142,80 @@ function BarDrawing({ perSide, plates }: { perSide: number[]; plates: number[] }
       ))}
       <div className="h-3 flex-1 rounded-r bg-faint" />
     </div>
+  );
+}
+
+/** Ticks kept for this browser tab only: they're not training records. */
+function useTicks(key: string): [Set<number>, (i: number) => void] {
+  const read = (): Set<number> => {
+    try {
+      const v: unknown = JSON.parse(sessionStorage.getItem(key) ?? '[]');
+      return new Set(Array.isArray(v) ? v.filter((x): x is number => typeof x === 'number') : []);
+    } catch {
+      return new Set();
+    }
+  };
+  const [state, setState] = useState(() => ({ key, ticks: read() }));
+  // A new key (another exercise, or the workout loaded): its own ticks.
+  if (state.key !== key) setState({ key, ticks: read() });
+  const ticks = state.ticks;
+  const setTicks = (t: Set<number>) => setState({ key, ticks: t });
+  const toggle = (i: number) => {
+    const next = new Set(ticks);
+    if (next.has(i)) next.delete(i);
+    else next.add(i);
+    setTicks(next);
+    try {
+      sessionStorage.setItem(key, JSON.stringify([...next]));
+    } catch {
+      // Storage full or off: the ticks just don't outlive this screen.
+    }
+  };
+  return [ticks, toggle];
+}
+
+/**
+ * Warm-up sets before the first work set: the bar, then 50%, 70% and 85% of the work weight,
+ * rounded down to loads that can be made. Collapsed until opened; ticked off here, never logged.
+ * `tickKey` scopes the ticks (exercise, week, workout), so going back and forth keeps them.
+ */
+export function WarmupRow({ ex, work, tickKey }: { ex: Exercise; work: number; tickKey: string }) {
+  const set = usePlateSet(ex);
+  const [open, setOpen] = useState(false);
+  const [ticks, toggle] = useTicks(`warmup:${tickKey}`);
+  if (!set) return null;
+  const ramp = warmupRamp(work, set);
+  if (ramp.length === 0) return null;
+  const unit = ex.progression.unit;
+  return (
+    <section aria-label="warm-up" className="flex flex-col gap-2 rounded-2xl border border-dashed border-line p-2">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-11 items-center gap-2 rounded-xl px-2 text-left font-semibold active:bg-pressed">
+        <span className="flex-1">
+          warm-up · {ramp.length} {ramp.length === 1 ? 'set' : 'sets'}
+          {ticks.size > 0 && <span className="text-dim"> · {Math.min(ticks.size, ramp.length)} done</span>}
+        </span>
+        <span aria-hidden className="text-dim">
+          {open ? '⌃' : '›'}
+        </span>
+      </button>
+      {open &&
+        ramp.map((w, i) => (
+          <button
+            key={i}
+            type="button"
+            aria-pressed={ticks.has(i)}
+            onClick={() => toggle(i)}
+            className={cx('flex min-h-12 items-center gap-3 rounded-xl border px-3 text-left', ticks.has(i) ? 'border-hit bg-hit/10' : 'border-line bg-panel')}
+          >
+            <span aria-hidden className={cx('flex h-6 w-6 items-center justify-center rounded-md border text-sm font-bold', ticks.has(i) ? 'border-hit text-hit' : 'border-line')}>
+              {ticks.has(i) ? '✓' : ''}
+            </span>
+            <span className="flex-1 text-lg font-bold tabular-nums">
+              {w.perSide.length === 0 && i === 0 ? 'bar' : `${fmt(w.weight)}`} × {w.reps}
+            </span>
+            <span className="text-sm text-dim">{w.perSide.length ? `${platesText(w.perSide)} / side` : `${fmt(w.weight)} ${unit}`}</span>
+          </button>
+        ))}
+    </section>
   );
 }
