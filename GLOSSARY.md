@@ -57,6 +57,10 @@ _Avoid_: session (except as `WorkoutSession` in code), current workout
 A workout the person chose that day, outside any program: exercises picked or typed as they go. Each space keeps them as days of one hidden program (id `one-offs`), which never shows in program lists; a client may add them to a trainer's space. One can start like an earlier one.
 _Avoid_: ad-hoc workout, freestyle, custom workout
 
+**Template**:
+A program kept to start new ones from, never active and never trained. Built-in templates come with the app; saved templates are ones someone kept in a space, and they are space records.
+_Avoid_: preset, blueprint
+
 **Finished workout**:
 A workout that was ended: it marks the calendar with its start, end and time spent. Its times can be fixed afterwards (say it was ended the next morning), or it can be deleted; its logged sets stay either way.
 _Avoid_: completed session
