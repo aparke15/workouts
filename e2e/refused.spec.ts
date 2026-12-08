@@ -26,9 +26,25 @@ test("a record the server refuses is named on the account screen, and the rest s
   // It's set aside, not stuck: nothing waits to sync, and the next sync goes through.
   await expect(page.getByText('nothing waiting')).toBeVisible();
   await page.getByRole('button', { name: 'sync now' }).click();
-  await expect(page.getByText(/nothing waiting · last synced/)).toBeVisible();
+  const storage = page.getByLabel('storage');
+  await expect(storage).toContainText(/last synced today \d+:\d\d [ap]m · nothing waiting · 1 couldn't sync · backed up never/);
   await expect(page.getByText("1 change couldn't sync")).toBeVisible();
+  // The storage line's count leads to the list.
+  await storage.getByRole('link', { name: "1 couldn't sync" }).click();
+  await expect(page.locator('#refused')).toBeInViewport();
   // The header says so too.
   await page.getByRole('button', { name: 'workout', exact: true }).click();
   await expect(page.getByRole('button', { name: 'sync: not all synced' })).toBeVisible();
+});
+
+test('the last sync still shows after a relaunch offline', async ({ page, context }) => {
+  await signIn(page, uniqueEmail('offline'));
+  await page.getByRole('button', { name: 'account', exact: true }).click();
+  await page.getByRole('button', { name: 'sync now' }).click();
+  const storage = page.getByLabel('storage');
+  await expect(storage).toContainText(/last synced today/);
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByText(/^offline\. /)).toBeVisible();
+  await expect(storage).toContainText(/last synced today \d+:\d\d [ap]m · nothing waiting · backed up never/);
 });
