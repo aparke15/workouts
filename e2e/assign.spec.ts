@@ -75,3 +75,66 @@ test("a trainer assigns one of their own programs to a client, who gets a copy; 
   await expect(client.getByText('phase 2', { exact: true }).first()).toBeVisible();
   await expect(client.getByRole('list', { name: 'inactive' }).getByRole('button', { name: /ben's block/ })).toBeVisible();
 });
+
+test('assigning to several clients: "all clients", a failed one stays picked to retry, the rest get theirs', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const context = await browser.newContext();
+  await stubGoogle(context);
+  const trainer = await context.newPage();
+  // Which space is whose, from the app's own reads of the trainer's spaces.
+  const spaceOf = new Map<string, string>();
+  trainer.on('response', async (r) => {
+    if (!r.url().includes('/rpc/my_spaces') && !r.url().includes('/rpc/create_space')) return;
+    const got = (await r.json().catch(() => null)) as unknown;
+    for (const s of (Array.isArray(got) ? got : got ? [got] : []) as { id: string; name: string }[]) spaceOf.set(s.name, s.id);
+  });
+
+  await signIn(trainer, uniqueEmail('trainer'), 'trainer');
+  for (const name of ['ann', 'cal']) {
+    await trainer.getByRole('button', { name: 'account', exact: true }).click();
+    await trainer.getByRole('button', { name: 'switch' }).click();
+    await trainer.getByRole('button', { name: '+ add a client' }).click();
+    await trainer.getByLabel("client's name").fill(name);
+    await trainer.getByRole('button', { name: 'add client' }).click();
+    await expect(trainer.getByRole('status')).toContainText(name);
+  }
+  await trainer.getByRole('button', { name: 'account', exact: true }).click();
+  await trainer.getByRole('button', { name: 'switch' }).click();
+  await trainer.getByRole('button', { name: 'my programs' }).click();
+  await expect(trainer.getByText('switched to my programs')).toBeVisible();
+  await trainer.getByRole('button', { name: 'workout', exact: true }).click();
+  await createFromTemplate(trainer);
+  await expect(trainer.getByText('on week 1 of 6')).toBeVisible();
+
+  // Cal's space can't be reached for now.
+  let calDown = true;
+  await trainer.route('**/rest/v1/rpc/push_records', (route) => {
+    const body = route.request().postDataJSON() as { p_space: string };
+    if (calDown && body.p_space === spaceOf.get('cal')) return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ message: 'service unavailable', code: 'P0001' }) });
+    return route.continue();
+  });
+
+  await trainer.getByRole('button', { name: 'program options' }).click();
+  await trainer.getByRole('button', { name: 'assign to a client' }).click();
+  const sheet = trainer.getByRole('dialog', { name: 'assign to a client' });
+  const all = sheet.getByRole('checkbox', { name: 'all clients' });
+  await expect(all).not.toBeChecked();
+  await sheet.getByRole('checkbox', { name: /^ann/ }).check();
+  // Some picked: neither checked nor clear.
+  expect(await all.evaluate((el: HTMLInputElement) => el.indeterminate)).toBe(true);
+  await all.check();
+  await expect(sheet.getByRole('checkbox', { name: /^cal/ })).toBeChecked();
+  await sheet.getByRole('radio', { name: 'leave inactive' }).click();
+  await sheet.getByRole('button', { name: 'assign to 2 clients' }).click();
+
+  // Ann got hers; cal's failed and stays picked, with a retry.
+  await expect(trainer.getByRole('status')).toContainText('assigned to 1 of 2');
+  await expect(sheet).toContainText('failed: service unavailable');
+  await expect(sheet.getByRole('checkbox', { name: /^ann/ })).not.toBeChecked();
+  await expect(sheet.getByLabel('assigned')).toHaveCount(1);
+  await expect(sheet.getByRole('checkbox', { name: /^cal/ })).toBeChecked();
+  calDown = false;
+  await sheet.getByRole('button', { name: 'retry 1 client' }).click();
+  await expect(trainer.getByRole('status')).toContainText('assigned to cal');
+  await expect(sheet).toHaveCount(0);
+});
