@@ -22,7 +22,7 @@ test('settings and weigh-ins belong to the account and follow it to another phon
   await phone.getByRole('button', { name: 'account', exact: true }).click();
   const settings = phone.getByRole('region', { name: 'settings' });
   await expect(settings).toContainText('saved to your account');
-  await settings.getByRole('radio', { name: 'kg' }).click();
+  await settings.getByRole('radiogroup', { name: 'units' }).getByRole('radio', { name: 'kg' }).click();
   await settings.getByRole('button', { name: '💪' }).click();
   await settings.getByRole('radio', { name: 'combined' }).click();
   await expect(settings.getByRole('button', { name: '💪' })).toHaveAttribute('aria-pressed', 'true');
@@ -81,7 +81,7 @@ test('settings and weigh-ins belong to the account and follow it to another phon
   await signInAgain(tablet, email);
   await tablet.getByRole('button', { name: 'account', exact: true }).click();
   const theirs = tablet.getByRole('region', { name: 'settings' });
-  await expect(theirs.getByRole('radio', { name: 'kg' })).toHaveAttribute('aria-checked', 'true');
+  await expect(theirs.getByRole('radiogroup', { name: 'units' }).getByRole('radio', { name: 'kg' })).toHaveAttribute('aria-checked', 'true');
   await expect(theirs.getByRole('button', { name: '💪' })).toHaveAttribute('aria-pressed', 'true');
   await expect(tablet.locator('html')).toHaveAttribute('data-theme', 'sand');
   await tablet.getByRole('button', { name: 'progress', exact: true }).click();
