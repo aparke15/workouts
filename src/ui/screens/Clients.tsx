@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ratingsLine } from '../../domain/checkIns';
 import { OVERVIEW_WEEKS, flagText, sinceLabel, sortNeedsAttention, type ClientSummary } from '../../domain/clients';
 import { clientOverview, switchSpace, type ClientOverview } from '../../sync/runner';
 import { useSyncStatus, type SpaceInfo } from '../../sync/status';
@@ -123,7 +124,16 @@ function ClientCard({ row, now, current, busy, opening, onOpen }: { row: ClientO
         : `nothing logged in ${OVERVIEW_WEEKS} weeks`;
   const flags = summary && !waiting ? summary.flags.map(flagText) : [];
   const lastWeek = summary && !waiting ? summary.lastWeek : undefined;
-  const said = [status, lastWeek && `last week ${lastWeek.done} of ${lastWeek.planned} planned days, by your time`, ...flags].filter(Boolean).join('. ');
+  const checkIn = summary && !waiting ? row.checkIn : undefined;
+  const checkInText =
+    checkIn === undefined
+      ? undefined
+      : checkIn === 'not shared'
+        ? "doesn't share check-ins"
+        : checkIn === 'none'
+          ? 'no check-in this week'
+          : `${checkIn.thisWeek ? 'check-in' : 'last week'}: ${[ratingsLine(checkIn.c), checkIn.c.text?.trim()].filter(Boolean).join(' · ')}`;
+  const said = [status, lastWeek && `last week ${lastWeek.done} of ${lastWeek.planned} planned days, by your time`, checkInText, ...flags].filter(Boolean).join('. ');
   return (
     <button
       type="button"
@@ -146,6 +156,18 @@ function ClientCard({ row, now, current, busy, opening, onOpen }: { row: ClientO
               last week <span className="font-semibold tabular-nums">{lastWeek.done}/{lastWeek.planned}</span> <span className="text-dim">planned days</span>
             </span>
           )}
+          {checkIn !== undefined &&
+            (typeof checkIn === 'string' ? (
+              <span className="text-sm text-dim">{checkInText}</span>
+            ) : (
+              <span className="flex flex-col gap-0.5 text-sm">
+                <span>
+                  <span className="text-dim">{checkIn.thisWeek ? 'check-in' : 'last week'}: </span>
+                  <span className="font-semibold">{ratingsLine(checkIn.c) || 'no ratings'}</span>
+                </span>
+                {checkIn.c.text?.trim() && <span className="line-clamp-2 whitespace-pre-wrap text-dim">{checkIn.c.text.trim()}</span>}
+              </span>
+            ))}
           {flags.length > 0 && (
             <span className="flex flex-wrap gap-1.5">
               {flags.map((f) => (

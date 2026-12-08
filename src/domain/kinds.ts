@@ -2,7 +2,7 @@ import { DATE, LIMITS, calendarMark, id, int, isObj, num, oneOf, opt, platesChec
 import { BARS } from './plates';
 import { isValidTimer } from './intervals';
 import { THEME_NAMES, isHex } from './theme';
-import type { AccountSettings, BaseRecord, BodyEntry, Day, Exercise, ExerciseNote, Program, ProgramState, SavedTimer, SetLog, SetPlan, Workout } from './types';
+import type { AccountSettings, BaseRecord, BodyEntry, CheckIn, Day, Exercise, ExerciseNote, NoteReply, Program, ProgramState, SavedTimer, SetLog, SetPlan, Workout } from './types';
 
 /*
  * Every record kind, in one place. A kind is one synced table on the phone (db.ts) and one value
@@ -24,6 +24,8 @@ interface KindDef<S extends RecordSetName, T extends BaseRecord> {
   set: S;
   /** Whether a client (not the trainer) may write it to a trainer's space. Account records are always their owner's to write. */
   clientWritable: boolean;
+  /** false: the trainer may not write it to a client's space (only in their personal space). */
+  trainerWritable?: false;
   /** How to name one in a message ("an exercise is malformed"). */
   noun: string;
   /** The kind's own fields; the id, timestamps and deletion markers are checked in validate.ts. */
@@ -89,7 +91,8 @@ export const KINDS = {
         opt(d['replacedById'], id) &&
         opt(d['perSide'], (v) => isObj(v) && opt(v['weight'], (b) => typeof b === 'boolean') && opt(v['amount'], (b) => typeof b === 'boolean')) &&
         opt(d['notes'], (v) => str(v, LIMITS.exerciseNote)) &&
-        opt(d['bar'], (v) => oneOf(v, BARS))
+        opt(d['bar'], (v) => oneOf(v, BARS)) &&
+        opt(d['swapOf'], id)
       );
     },
   }),
@@ -128,9 +131,17 @@ export const KINDS = {
       opt(d['note'], (v) => str(v, 1000)),
   }),
   exerciseNotes: space<ExerciseNote>({
-    // Written by whoever is training, while they train.
+    // Written by whoever is training, while they train. In a client's space that's the client: the
+    // trainer answers with a note reply instead.
     clientWritable: true,
+    trainerWritable: false,
     noun: 'an exercise note',
+    check: (d) => id(d['programId']) && id(d['exerciseId']) && week(d['week']) && str(d['text'], LIMITS.exerciseNote),
+  }),
+  noteReplies: space<NoteReply>({
+    // The trainer's answer to a client's workout note.
+    clientWritable: false,
+    noun: 'a note reply',
     check: (d) => id(d['programId']) && id(d['exerciseId']) && week(d['week']) && str(d['text'], LIMITS.exerciseNote),
   }),
   workouts: space<Workout>({
@@ -164,6 +175,22 @@ export const KINDS = {
     noun: 'a timer',
     check: (d) => str(d['name'], LIMITS.name) && isValidTimer(d['timer']),
   }),
+  checkIns: account<CheckIn>({
+    noun: 'a check-in',
+    check: (d) => {
+      const rating = (v: unknown) => opt(v, (x) => int(x, 1, 5));
+      const has = (v: unknown) => v !== undefined && v !== null;
+      return (
+        typeof d['weekStart'] === 'string' &&
+        DATE.test(d['weekStart']) &&
+        rating(d['sleep']) &&
+        rating(d['soreness']) &&
+        rating(d['energy']) &&
+        opt(d['text'], (v) => str(v, LIMITS.checkIn)) &&
+        (has(d['sleep']) || has(d['soreness']) || has(d['energy']) || (typeof d['text'] === 'string' && d['text'].trim() !== ''))
+      );
+    },
+  }),
 };
 
 type Kinds = typeof KINDS;
@@ -190,3 +217,6 @@ export const ACCOUNT_KINDS = kindsIn('account');
 
 /** What a client may write to a trainer's space (the server refuses anything else). */
 export const CLIENT_WRITABLE = RECORD_KINDS.filter((k) => KINDS[k].clientWritable);
+
+/** What a trainer may not write to a client's space (the server refuses it row by row; fine in their personal space). */
+export const TRAINER_UNWRITABLE = RECORD_KINDS.filter((k) => KINDS[k].trainerWritable === false);

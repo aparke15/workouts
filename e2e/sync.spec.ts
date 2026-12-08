@@ -83,7 +83,7 @@ test('a trainer builds a client a program; the client logs a set and the trainer
   const sheet = trainer.getByRole('dialog', { name: 'switch' });
   await expect(sheet.getByRole('region', { name: 'clients' }).getByRole('button', { name: /anna/ })).toHaveAttribute('aria-current', 'true');
   await sheet.getByRole('button', { name: 'all at a glance ›' }).click();
-  const anna = trainer.getByRole('button', { name: 'anna: last trained today. open' });
+  const anna = trainer.getByRole('button', { name: /^anna: last trained today\. doesn't share check-ins\. open$/ });
   await expect(anna).toBeVisible();
   await expect(anna).toContainText('strength · summer block');
   await expect(anna.getByRole('img', { name: /this week 1$/ })).toBeVisible();

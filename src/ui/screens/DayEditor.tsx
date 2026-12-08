@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { SwappedWeeks } from '../swap';
 import type { DayType } from '../../domain/types';
 import { addExercise, deleteDay, reorder, restoreExercise, setSupersetWithNext, updateDay } from '../../db/repo';
 import { isLinkedToNext, supersetLabels } from '../../domain/superset';
@@ -32,7 +33,8 @@ export function DayEditor({ programId, dayId }: { programId: string; dayId: stri
       </>
     );
   }
-  const exercises = full.exercises.filter((e) => e.dayId === dayId && !e.replacedById).sort((a, b) => a.order - b.order);
+  // A quick swap is one workout's, not the program's: it shows under the exercise it stood in for.
+  const exercises = full.exercises.filter((e) => e.dayId === dayId && !e.replacedById && !e.swapOf).sort((a, b) => a.order - b.order);
   const archived = full.archived.filter((e) => e.dayId === dayId);
   const names = new Map(full.exercises.map((e) => [e.id, e.name]));
   const labels = supersetLabels(exercises);
@@ -90,6 +92,7 @@ export function DayEditor({ programId, dayId }: { programId: string; dayId: stri
                     const h = historyFor(past.histories, e.name, e.metric);
                     return <span className={cx('block truncate text-sm', h ? 'text-dim' : 'text-faint')}>↺ {noteText(h)}</span>;
                   })()}
+                  <SwappedWeeks full={full} ex={e} />
                 </span>
                 <span className="text-2xl text-dim">›</span>
               </button>

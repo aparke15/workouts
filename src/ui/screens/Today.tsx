@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { InsteadOf } from '../swap';
 import { effectiveGoal, hitGoal } from '../../domain/goals';
 import { dayHasWork, isDayComplete, nextDay, plansFor } from '../../domain/progress';
 import type { Exercise, SetLog, SetPlan } from '../../domain/types';
@@ -23,6 +24,7 @@ import { go } from '../router';
 import { WeekStrip } from './Calendar';
 import { BackupNudge } from '../components/BackupNudge';
 import { QuickLogWeight } from '../components/Body';
+import { CheckInCard } from '../checkIn';
 import { ExerciseForm, blankExercise } from './ExerciseForm';
 import { AddProgram, ProgramGroup, ProgramSheet, RecentlyDeleted, TagFilter, groupPrograms } from './Programs';
 import { hasTag } from '../../domain/tags';
@@ -108,6 +110,7 @@ export function Today({ programId: programParam, week: weekParam, dayId: dayPara
           </Button>
           <QuickLogWeight />
         </div>
+        <CheckInCard />
         {fulls.length === 0 && <NoCurrent hasOthers={others > 0} justEnded={all.next.length === 0 ? all.past[0] : undefined} />}
         {several && (
           <Segmented<WorkoutTabView>
@@ -557,6 +560,7 @@ function ExerciseList({
             {labels.has(ex.id) && <span className="mr-1 rounded-md bg-raised px-1.5 py-0.5 text-base text-dim">{labels.get(ex.id)}</span>}{labels.has(ex.id) && ' '}
             {ex.name}
           </div>
+          {ex.swapOf && <InsteadOf full={full} ex={ex} />}
           <div className="mt-1 text-dim">
             {plans.length} × {goal ? fmtGoal(ex, effectiveGoal(goal)) : '—'}
             {goal?.override && <span className="ml-2 text-miss">●</span>}

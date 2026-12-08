@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ENDING_WEEKS, MISSED_DAYS, endingSoon, flagText, flagsFor, lastWeekAdherence, sinceLabel, sortNeedsAttention, summarizeClient, type ClientRecords } from './clients';
+import { ENDING_WEEKS, MISSED_DAYS, NOTES_DAYS, endingSoon, flagText, flagsFor, lastWeekAdherence, notesToAnswer, sinceLabel, sortNeedsAttention, summarizeClient, type ClientRecords } from './clients';
 import { ONE_OFFS_ID } from './oneOff';
-import type { Day, Exercise, Program, ProgramState, SetLog, Workout } from './types';
+import type { Day, Exercise, ExerciseNote, NoteReply, Program, ProgramState, SetLog, Workout } from './types';
 
 // Wednesday 4 November 2026, noon.
 const NOW = new Date(2026, 10, 4, 12).getTime();
@@ -172,5 +172,33 @@ describe('flags', () => {
     const row = (name: string, flags: number, lastTrained?: number) => ({ name, summary: { flags: Array.from({ length: flags }, () => ({ kind: 'stalled' as const, exercises: [] })), lastTrained } });
     const rows = [row('cal', 0, 5), row('ann', 1, 9), row('bea', 1, 2), row('dan', 0, 5), { name: 'eve' }];
     expect(sortNeedsAttention(rows).map((r) => r.name)).toEqual(['bea', 'ann', 'eve', 'cal', 'dan']);
+  });
+});
+
+describe('notes to answer', () => {
+  const note = (exerciseId: string, week: number, updatedAt: number, extra: Partial<ExerciseNote> = {}): ExerciseNote => ({ ...base, id: `${exerciseId}:w${week}:note`, programId: 'a', exerciseId, week, text: 'knee hurt', updatedAt, ...extra });
+  const reply = (exerciseId: string, week: number, updatedAt: number, extra: Partial<NoteReply> = {}): NoteReply => ({ ...base, id: `${exerciseId}:w${week}:reply`, programId: 'a', exerciseId, week, text: 'go lighter', updatedAt, ...extra });
+  const programs = [program('a'), program('gone', { deletedAt: 1 })];
+
+  it(`counts the last ${NOTES_DAYS} days' notes with no reply, or changed since it`, () => {
+    const notes = [
+      note('sq', 1, at(1)), // no reply
+      note('bp', 1, at(2)), // answered
+      note('dl', 1, at(3)), // changed after the reply
+      note('ohp', 1, at(4)), // reply deleted
+      note('row', 1, at(NOTES_DAYS + 1)), // too old
+      note('pu', 1, at(1), { deletedAt: at(1) }), // deleted
+      note('ch', 1, at(1), { programId: 'gone' }), // its program is deleted
+    ];
+    const replies = [reply('bp', 1, at(1)), reply('dl', 1, at(4)), reply('ohp', 1, at(3), { deletedAt: at(3) })];
+    expect(notesToAnswer(notes, replies, programs, NOW)).toBe(3);
+  });
+
+  it('shows as a flag on the card', () => {
+    const r = { ...empty, programs, notes: [note('sq', 1, at(1)), note('bp', 1, at(1))], replies: [] };
+    expect(flagsFor(r, NOW)).toEqual([{ kind: 'notes', count: 2 }]);
+    expect(flagText({ kind: 'notes', count: 1 })).toBe('1 note to answer');
+    expect(flagText({ kind: 'notes', count: 2 })).toBe('2 notes to answer');
+    expect(flagsFor({ ...empty, programs }, NOW)).toEqual([]);
   });
 });

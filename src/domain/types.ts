@@ -109,6 +109,11 @@ export interface Exercise extends BaseRecord {
   notes?: string;
   /** The bar it's loaded on, for the plates to load (see domain/plates.ts). Unset: guessed from the name. */
   bar?: Bar;
+  /**
+   * A quick swap (see domain/swap.ts): this exercise stands in for the planned one with this id,
+   * in its one week (activeFromWeek = activeUntilWeek).
+   */
+  swapOf?: ID;
 }
 
 export interface GoalValues {
@@ -160,6 +165,17 @@ export interface SetLog extends BaseRecord {
  * same note update one record. Emptied, it's deleted.
  */
 export interface ExerciseNote extends BaseRecord {
+  programId: ID;
+  exerciseId: ID;
+  week: number;
+  text: string;
+}
+
+/**
+ * A trainer's answer to a client's workout note: one per exercise and week, like the note (its id
+ * is noteReplyIdFor(exerciseId, week)). Only the trainer writes it; emptied, it's deleted.
+ */
+export interface NoteReply extends BaseRecord {
   programId: ID;
   exerciseId: ID;
   week: number;
@@ -232,4 +248,21 @@ export type Countdown = (typeof COUNTDOWNS)[number];
 export interface SavedTimer extends BaseRecord {
   name: string;
   timer: IntervalTimer;
+}
+
+/** How a week felt, 1 to 5 (soreness: 1 none, 5 very sore). */
+export type Rating = 1 | 2 | 3 | 4 | 5;
+
+/**
+ * A weekly check-in: the account's own (like body weight), shared with a trainer only if the
+ * client turns that on, per trainer. One per week: its id is checkInIdFor(weekStart).
+ */
+export interface CheckIn extends BaseRecord {
+  /** The local Sunday that starts the week, YYYY-MM-DD (weeks run Sunday to Saturday). */
+  weekStart: string;
+  sleep?: Rating;
+  soreness?: Rating;
+  energy?: Rating;
+  /** Anything the trainer should know. */
+  text?: string;
 }

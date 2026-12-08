@@ -64,7 +64,7 @@ create index if not exists records_space_rev on public.records (space_id, rev);
 -- Record kinds (re-created so new kinds reach existing projects).
 alter table public.records drop constraint if exists records_kind_check;
 alter table public.records add constraint records_kind_check
-  check (kind in ('programs', 'days', 'exercises', 'setPlans', 'setLogs', 'exerciseNotes', 'workouts', 'programStates'));
+  check (kind in ('programs', 'days', 'exercises', 'setPlans', 'setLogs', 'exerciseNotes', 'noteReplies', 'workouts', 'programStates'));
 
 -- Account type, chosen once after the first sign-in.
 create table if not exists public.profiles (
@@ -400,11 +400,12 @@ end;
 $$;
 
 -- ---------- personal records ----------
--- Data that belongs to a person rather than a space: body weight entries and account settings.
--- It follows the account whichever space a phone is showing. Only its owner reads it (directly,
--- by rev, like records) or writes it (through push_account_records, last-write-wins). A client
--- can share body weight with the trainer of a space they're a client in; it stops when they
--- turn it off, leave, or are removed.
+-- Data that belongs to a person rather than a space: body weight entries, account settings, saved
+-- timers and weekly check-ins. It follows the account whichever space a phone is showing. Only its
+-- owner reads it (directly, by rev, like records) or writes it (through push_account_records,
+-- last-write-wins). A client can share body weight, and separately check-ins, with the trainer of
+-- a space they're a client in; each stops when they turn it off, and both when they leave or are
+-- removed. The data itself stays theirs.
 create table if not exists public.account_records (
   user_id uuid not null references auth.users (id) on delete cascade,
   kind text not null,
@@ -416,7 +417,7 @@ create table if not exists public.account_records (
 );
 create index if not exists account_records_rev on public.account_records (user_id, rev);
 alter table public.account_records drop constraint if exists account_records_kind_check;
-alter table public.account_records add constraint account_records_kind_check check (kind in ('bodyEntries', 'accountSettings', 'timers'));
+alter table public.account_records add constraint account_records_kind_check check (kind in ('bodyEntries', 'accountSettings', 'timers', 'checkIns'));
 
 create table if not exists public.body_shares (
   user_id uuid not null references auth.users (id) on delete cascade,
@@ -424,6 +425,11 @@ create table if not exists public.body_shares (
   created_at timestamptz not null default now(),
   primary key (user_id, space_id)
 );
+-- What a client shares with that space's trainer, one flag per kind of data (one row per client
+-- and space, so leaving or removal ends every share at once). Rows from before the flags mean
+-- body weight; nothing else is shared until the client turns it on.
+alter table public.body_shares add column if not exists weight boolean not null default true;
+alter table public.body_shares add column if not exists check_ins boolean not null default false;
 
 alter table public.account_records enable row level security;
 alter table public.body_shares enable row level security;
@@ -469,7 +475,7 @@ begin
   -- Rows no version of the app sends: refuse the whole push.
   if exists (
     select 1 from pg_temp.incoming_account i
-    where i.kind is null or i.kind not in ('bodyEntries', 'accountSettings', 'timers') or i.id is null or i.data is null or i.updated_at is null
+    where i.kind is null or i.kind not in ('bodyEntries', 'accountSettings', 'timers', 'checkIns') or i.id is null or i.data is null or i.updated_at is null
   ) then
     raise exception 'invalid record' using errcode = '22023';
   end if;
@@ -525,12 +531,26 @@ set search_path = ''
 as $$
   select b.space_id from public.body_shares b
   join public.space_members m on m.space_id = b.space_id and m.user_id = b.user_id and m.role = 'client'
-  where b.user_id = auth.uid();
+  where b.user_id = auth.uid() and b.weight;
 $$;
 
--- A client turns sharing their body weight with this space's trainer on or off.
-drop function if exists public.set_body_share(uuid, boolean);
-create function public.set_body_share(p_space uuid, p_on boolean)
+-- The spaces this account shares its weekly check-ins with (as a client there).
+drop function if exists public.my_check_in_shares();
+create function public.my_check_in_shares()
+returns setof uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select b.space_id from public.body_shares b
+  join public.space_members m on m.space_id = b.space_id and m.user_id = b.user_id and m.role = 'client'
+  where b.user_id = auth.uid() and b.check_ins;
+$$;
+
+-- A client turns one kind of sharing with this space's trainer on or off ('weight' or
+-- 'check_ins'). The row goes when nothing is shared any more.
+create or replace function public.set_share(p_space uuid, p_what text, p_on boolean)
 returns void
 language plpgsql
 security definer
@@ -540,12 +560,38 @@ begin
   if public.member_role(p_space) is distinct from 'client' then
     raise exception 'only a client can share with their trainer' using errcode = '42501';
   end if;
-  if p_on then
-    insert into public.body_shares (user_id, space_id) values (auth.uid(), p_space) on conflict do nothing;
-  else
-    delete from public.body_shares b where b.user_id = auth.uid() and b.space_id = p_space;
+  if p_what not in ('weight', 'check_ins') then
+    raise exception 'unknown share' using errcode = '22023';
   end if;
+  insert into public.body_shares as b (user_id, space_id, weight, check_ins)
+    values (auth.uid(), p_space, p_what = 'weight' and p_on, p_what = 'check_ins' and p_on)
+  on conflict (user_id, space_id) do update
+    set weight = case when p_what = 'weight' then p_on else b.weight end,
+        check_ins = case when p_what = 'check_ins' then p_on else b.check_ins end;
+  delete from public.body_shares b where b.user_id = auth.uid() and b.space_id = p_space and not b.weight and not b.check_ins;
 end;
+$$;
+
+-- A client turns sharing their body weight with this space's trainer on or off.
+drop function if exists public.set_body_share(uuid, boolean);
+create function public.set_body_share(p_space uuid, p_on boolean)
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  select public.set_share(p_space, 'weight', p_on);
+$$;
+
+-- A client turns sharing their weekly check-ins with this space's trainer on or off.
+drop function if exists public.set_check_in_share(uuid, boolean);
+create function public.set_check_in_share(p_space uuid, p_on boolean)
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  select public.set_share(p_space, 'check_ins', p_on);
 $$;
 
 -- For the trainer of a client space: the client's body weight entries, if the client shares them.
@@ -568,9 +614,34 @@ begin
     from public.body_shares b
     join public.space_members m on m.space_id = b.space_id and m.user_id = b.user_id and m.role = 'client'
     join public.account_records a on a.user_id = b.user_id and a.kind = 'bodyEntries'
-    where b.space_id = p_space and (a.data->'deletedAt') is null
+    where b.space_id = p_space and b.weight and (a.data->'deletedAt') is null
     order by a.id;
 end;
+$$;
+
+-- For a trainer's clients overview, in one call: every client (of every client space this account
+-- trains) who shares check-ins, with their check-ins for weeks starting on or after p_since
+-- (YYYY-MM-DD), newest first; a client who shares but has none in that time comes back once with
+-- a null id and data. Nothing for anyone else's clients, or clients who don't share.
+drop function if exists public.shared_check_ins(text);
+create function public.shared_check_ins(p_since text)
+returns table (space_id uuid, id text, data jsonb)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select b.space_id, a.id, a.data
+  from public.space_members t
+  join public.spaces s on s.id = t.space_id and not s.personal
+  join public.body_shares b on b.space_id = t.space_id and b.check_ins
+  join public.space_members m on m.space_id = b.space_id and m.user_id = b.user_id and m.role = 'client'
+  left join public.account_records a on a.user_id = b.user_id and a.kind = 'checkIns'
+    and coalesce(jsonb_typeof(a.data->'deletedAt'), 'null') = 'null'
+    and (a.data->>'weekStart') >= coalesce(p_since, '')
+  where t.user_id = auth.uid() and t.role = 'trainer'
+  order by b.space_id, a.data->>'weekStart' desc nulls last
+  limit 1000;
 $$;
 
 -- ---------- shared exercise library ----------
@@ -873,6 +944,15 @@ begin
         and not exists (select 1 from public.records r where r.space_id = p_space and r.kind = 'days' and r.id = i.id);
   end if;
 
+  -- Workout notes are the client's own words in a client's space: the trainer answers them with a
+  -- note reply (noteReplies, which only the trainer writes, see above) instead. Refused on its own,
+  -- so a trainer logging sets for a client still syncs the sets. The trainer's personal space is
+  -- theirs, notes and all.
+  if v_role = 'trainer' and not (select s.personal from public.spaces s where s.id = p_space) then
+    update pg_temp.incoming i set refused = 'only your client writes their workout notes'
+      where i.refused is null and i.kind = 'exerciseNotes';
+  end if;
+
   -- A client may add cycles to a program: keep the stored program and take only a longer length
   -- (never shorter, at most 104 weeks) and, if it had none, the cycle length it was measured by.
   if v_role = 'client' then
@@ -927,7 +1007,8 @@ begin
     'public.library_submit(text, text, text[], text[])', 'public.library_pending()',
     'public.library_review(uuid, boolean, text, text, text[], text[])',
     'public.push_account_records(jsonb)', 'public.my_body_shares()', 'public.set_body_share(uuid, boolean)',
-    'public.shared_body_entries(uuid)'
+    'public.shared_body_entries(uuid)', 'public.my_check_in_shares()', 'public.set_check_in_share(uuid, boolean)',
+    'public.shared_check_ins(text)'
   ] loop
     execute format('revoke execute on function %s from public, anon', f);
     execute format('grant execute on function %s to authenticated', f);
@@ -937,4 +1018,5 @@ begin
   revoke execute on function public.fresh_invite_code() from public, anon, authenticated;
   revoke execute on function public.library_key(text) from public, anon, authenticated;
   revoke execute on function public.library_clean(text, text, text[], text[]) from public, anon, authenticated;
+  revoke execute on function public.set_share(uuid, text, boolean) from public, anon, authenticated;
 end $$;

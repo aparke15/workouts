@@ -45,7 +45,7 @@ export async function pastOneOffs(limit = 5): Promise<PastOneOff[]> {
       name: d.name,
       at: ended.get(d.id) ?? d.createdAt,
       exercises: live(exercises)
-        .filter((e) => e.dayId === d.id && !e.replacedById)
+        .filter((e) => e.dayId === d.id && !e.replacedById && setCountForWeek(e, ONE_OFF_WEEK) > 0)
         .sort((a, b) => a.order - b.order)
         .map((e) => e.name),
     }))
@@ -75,7 +75,8 @@ export async function startOneOff(input: { name: string; from?: ID }, t = now())
     await db.days.add({ id: dayId, programId: ONE_OFFS_ID, name, type: 'strength', order: Math.max(-1, ...days.map((d) => d.order)) + 1, createdAt: t, updatedAt: t });
     if (input.from) {
       const source = live(await db.exercises.where('dayId').equals(input.from).toArray())
-        .filter((e) => e.programId === ONE_OFFS_ID && !e.replacedById)
+        // One swapped for another that day has no sets left: what was done is its replacement.
+        .filter((e) => e.programId === ONE_OFFS_ID && !e.replacedById && setCountForWeek(e, ONE_OFF_WEEK) > 0)
         .sort((a, b) => a.order - b.order);
       const supersets = new Map<ID, ID>();
       for (const [order, ex] of source.entries()) {
@@ -99,6 +100,7 @@ export async function startOneOff(input: { name: string; from?: ID }, t = now())
           ...(weight !== undefined ? { startWeight: weight } : {}),
           ...(ex.timer ? { timer: ex.timer } : {}),
           ...(ex.perSide ? { perSide: ex.perSide } : {}),
+          ...(ex.bar ? { bar: ex.bar } : {}),
           ...(supersetId ? { supersetId } : {}),
           ...(ex.notes ? { notes: ex.notes } : {}),
         };

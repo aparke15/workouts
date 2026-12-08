@@ -15,7 +15,7 @@ The records that belong to a space: programs, days, exercises, planned sets, log
 _Avoid_: records (on its own), space data
 
 **Account records**:
-The records that belong to a person and follow them across every space: body weight entries, account settings and saved timers.
+The records that belong to a person and follow them across every space: body weight entries, account settings, saved timers and check-ins.
 _Avoid_: personal records (that means PRs), personal data
 
 **Record set**:
@@ -32,6 +32,22 @@ _Avoid_: current space, active space (a program is active, not a space)
 **Space lifecycle**:
 The module that decides the shown space and what a phone keeps when it changes: entering a space, switching to another, leaving one, being removed from one (or it being deleted), and forgetting everything on sign-out. It owns which settings go with the shown space, the account or the phone.
 _Avoid_: session (that's the workout in progress), space manager
+
+**Check-in**:
+A client's weekly note on how the week felt: sleep, soreness and energy (1 to 5) and a line of text, one per Sunday-to-Saturday week. An account record: it stays the client's after they leave a trainer.
+_Avoid_: survey, wellness log
+
+**Share** (with a trainer):
+A client's choice, per trainer, to let that trainer read some of their account records: body weight, and separately check-ins. Off until turned on; ends when turned off, or when the client leaves or is removed. One `body_shares` row per client and space, a flag per kind of data.
+_Avoid_: permission, access
+
+**Workout note**:
+What the person training writes about one exercise in one week's workout (`exerciseNotes`). In a trainer's space only the client writes them; the trainer answers with a note reply.
+_Avoid_: comment, log note (that's a set's note)
+
+**Note reply**:
+A trainer's answer to a client's workout note: one per exercise and week, no thread (`noteReplies`). Only the trainer writes it; the client sees it as "coach: …" under the note.
+_Avoid_: comment, thread, feedback
 
 **Workout in progress**:
 The workout a phone is timing right now. It belongs to the space shown when it started: a switch keeps it, and leaving that space, being removed from it or its deletion clears it.
