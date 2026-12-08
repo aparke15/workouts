@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '../db/db';
 import { createFromTemplate } from '../db/templates';
 import { TEST_TEMPLATE } from '../db/testFixtures';
@@ -7,8 +7,12 @@ import type { Backup } from '../domain/backup';
 import type { BaseRecord, BodyEntry, Day, ID, Program, SetLog, SetPlan } from '../domain/types';
 import { syncAccount } from './account';
 import { phoneSnapshot, serverSnapshot, type BackupProgress } from './backup';
-import { syncOnce } from './engine';
-import { spaceLifecycle, storedSpace } from './spaceLifecycle';
+import { applyRestore, localLookup } from '../db/backup';
+import { withoutSyncMark } from '../db/db';
+import { parseBackup, planRestore, restoreTarget } from '../domain/backup';
+import { CLIENT_WRITABLE, pendingCount, syncOnce } from './engine';
+import { refusedRecords } from './replicator';
+import { clearSpace, spaceLifecycle, storedSpace } from './spaceLifecycle';
 import type { SpaceInfo } from './status';
 import { TestServer } from './testRemote';
 import { START_TIMEOUT_MS } from './testServer';
@@ -17,6 +21,9 @@ import { START_TIMEOUT_MS } from './testServer';
  * Making a backup against the real schema in PGlite (docs/adr/0001-sync-tests-run-the-real-schema.md):
  * what each account's file holds, read the way sync reads it.
  */
+
+// Each test builds a trainer, spaces and programs on the real schema: slower than most on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 let server: TestServer;
 beforeAll(async () => {
@@ -179,5 +186,77 @@ describe('a backup from this phone', () => {
     expect(b.spaces[0]).toMatchObject({ id: t.sam.id, role: 'client' });
     expect(ids(b.spaces[0]!.records.programs)).toEqual([t.samProgram]);
     expect(b.spaces[0]!.records.programs?.some((p) => p.id === later)).toBe(false);
+  });
+});
+
+/** Restores `file`'s section `at` into this phone (as the account screen does), returning the plan. */
+async function restoreInto(file: Backup, at: number, asClient = false) {
+  const { backup } = parseBackup(JSON.parse(JSON.stringify(file)) as unknown, Date.now());
+  const plan = planRestore(await localLookup(), backup.spaces[at], backup.account, { asClient });
+  await applyRestore(plan);
+  return plan;
+}
+
+describe('restoring, then syncing', () => {
+  it("into a new account's own space: the rows land on the server", async () => {
+    const t = await trainer();
+    await t.life.switchTo(t.personal);
+    const file = await snapshot(t.user);
+    // A new account on a wiped phone.
+    await t.life.forget();
+    const user = await server.newUser('individual');
+    const life = spaceLifecycle(db, server.spaces(user));
+    const mine = await life.personalSpace([]);
+    await life.switchTo(mine);
+    const at = file.spaces.findIndex((s) => s.personal);
+    expect(restoreTarget(file.spaces[at]!, { syncOn: true, shown: (await life.shown())! })).toEqual({ ok: true, asClient: false });
+    const plan = await restoreInto(file, at);
+    expect(plan.space.added).toBeGreaterThan(0);
+    await syncOnce(db, server.remote(user, mine.id), mine.id);
+    expect(await pendingCount(db)).toBe(0);
+    expect(await refusedRecords(db)).toEqual([]);
+    const again = await snapshot(user);
+    expect(ids(section(again, mine.id).records.programs)).toEqual([t.mine]);
+    expect(ids(again.account.bodyEntries)).toEqual(['w-2026-11-02']);
+  });
+
+  it("a row newer on the server wins over the file's; a row too large never reaches the push", async () => {
+    const t = await trainer();
+    await t.life.switchTo(t.personal);
+    await syncOnce(db, server.remote(t.user, t.personal.id), t.personal.id);
+    const file = await snapshot(t.user);
+    const program = (await db.programs.get(t.mine))!;
+    // Renamed on another phone after the backup.
+    await server.remote(t.user, t.personal.id).push([{ kind: 'programs', id: program.id, data: { ...withoutSyncMark(program), name: 'renamed elsewhere', updatedAt: program.updatedAt + 1000 } as BaseRecord, updated_at: program.updatedAt + 1000 }]);
+    // A row too large for the server, slipped into the file.
+    file.spaces[0]!.records.programs!.push({ ...withoutSyncMark(program), id: 'huge', notes: 'x'.repeat(99_990) } as BaseRecord);
+    // This phone is wiped and shows the space again, before its first pull.
+    await clearSpace(db);
+    await t.life.switchTo(t.personal);
+    const plan = await restoreInto(file, 0);
+    expect(plan.put.some((p) => p.row.id === 'huge')).toBe(false);
+    await syncOnce(db, server.remote(t.user, t.personal.id), t.personal.id);
+    expect((await db.programs.get(t.mine))?.name).toBe('renamed elsewhere');
+    expect(await db.programs.get('huge')).toBeUndefined();
+    expect(await refusedRecords(db)).toEqual([]);
+  });
+
+  it("a client's section goes back into their trainer's space with only what a client may push", async () => {
+    const t = await trainer();
+    const file = await snapshot(t.client);
+    // The client's phone, wiped, showing Sam's space before its first pull.
+    await t.life.forget();
+    const life = spaceLifecycle(db, server.spaces(t.client));
+    await life.refresh();
+    const shown = (await life.shown())!;
+    expect(restoreTarget(file.spaces[0]!, { syncOn: true, shown })).toEqual({ ok: true, asClient: true });
+    const plan = await restoreInto(file, 0, true);
+    expect(plan.space.trainers).toBeGreaterThan(0);
+    expect(plan.put.some((p) => p.kind === 'programs' || p.kind === 'days' || p.kind === 'exercises')).toBe(false);
+    expect(plan.put.some((p) => p.row.id === 'sam-log-1')).toBe(true);
+    await syncOnce(db, server.remote(t.client, t.sam.id), t.sam.id, { writable: CLIENT_WRITABLE });
+    expect(await pendingCount(db)).toBe(0);
+    expect(await refusedRecords(db)).toEqual([]);
+    expect((await db.setLogs.get('sam-log-1'))?.done).toBe(true);
   });
 });

@@ -1,3 +1,4 @@
+import { isBackupFile } from '../domain/backup';
 import { KINDS, type RecordKind } from '../domain/kinds';
 import { isValidRecord } from '../domain/validate';
 import { db, newId, now, withoutSyncMark } from './db';
@@ -98,6 +99,7 @@ function arr(o: Obj, key: string): Obj[] {
  */
 export function parseExport(raw: unknown): ProgramExport {
   check(isObj(raw), 'not an object');
+  if (isBackupFile(raw)) throw new ImportError("that's a full backup: restore it from account → restore");
   check(raw['format'] === EXPORT_FORMAT, 'not a workout guy export');
   check(raw['version'] === EXPORT_VERSION, `unsupported version ${String(raw['version'])}`);
   const p = raw['program'];

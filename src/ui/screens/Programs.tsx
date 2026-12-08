@@ -12,6 +12,7 @@ import { Accordion, BottomSheet, Button, Field, Segmented, inputCls } from '../c
 import type { AssignMode } from '../../sync/runner';
 import { run, usePrograms, useProgram } from '../hooks';
 import { go } from '../router';
+import { isBackupFile } from '../../domain/backup';
 import { showToast, withUndo } from '../toast';
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'program';
@@ -366,7 +367,10 @@ export function AddProgram({ compact = false }: { compact?: boolean }) {
       const [{ readXlsx }, { sheetsToProgram }] = await Promise.all([import('../../import/xlsx'), import('../../import/sheetProgram')]);
       data = sheetsToProgram(readXlsx(new Uint8Array(await file.arrayBuffer())), { name: file.name.replace(/\.xlsx$/i, ''), now: Date.now(), newId });
     } else {
-      data = parseExport(JSON.parse(await file.text()) as unknown);
+      const raw = JSON.parse(await file.text()) as unknown;
+      // A whole backup goes back in from the account screen, merged; not as one program.
+      if (isBackupFile(raw)) return showToast("that's a full backup: restore it from account → restore");
+      data = parseExport(raw);
     }
     await importProgram(data);
     showToast(`imported “${data.program.name}” into past programs`);
