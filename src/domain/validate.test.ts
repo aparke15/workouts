@@ -75,6 +75,22 @@ describe('isValidRecord', () => {
     expect(isValidAccountRecord('accountSettings', { id: 'settings', countdown: 7, updatedAt: 1 })).toBe(false);
   });
 
+  it('checks plate settings and an exercise bar', () => {
+    const settings = (plates: unknown) => isValidAccountRecord('accountSettings', { id: 'settings', plates, updatedAt: 1 });
+    expect(settings({ lb: { bar: 35, plates: [45, 25, 10, 5, 2.5] } })).toBe(true);
+    expect(settings({ lb: { bar: 45, plates: [45] }, kg: { bar: 0, plates: [25, 1.25] } })).toBe(true);
+    expect(settings({ lb: { bar: -1, plates: [45] } })).toBe(false);
+    expect(settings({ lb: { bar: 45, plates: [-5] } })).toBe(false);
+    expect(settings({ lb: { bar: 45, plates: [] } })).toBe(false);
+    expect(settings({ lb: { bar: 45, plates: [45, 45] } })).toBe(false);
+    expect(settings({ lb: { bar: 45, plates: Array.from({ length: 13 }, (_, i) => i + 1) } })).toBe(false);
+    expect(settings({ st: { bar: 45, plates: [45] } })).toBe(false);
+    expect(settings({ lb: { bar: 45, plates: '45' } })).toBe(false);
+    expect(settings([])).toBe(false);
+    expect(isValidRecord('exercises', { ...exercise, bar: 'ez' })).toBe(true);
+    expect(isValidRecord('exercises', { ...exercise, bar: 'safety' })).toBe(false);
+  });
+
   describe('from the server', () => {
     let server: TestServer;
     beforeAll(async () => {

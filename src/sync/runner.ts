@@ -15,7 +15,7 @@ import { assignToSpaces, type AssignResult } from './assign';
 import { accountPendingCount, syncAccount } from './account';
 import { spaceLifecycle } from './spaceLifecycle';
 import * as sb from './supabase';
-import { assignableSpaces, getSyncStatus, setSyncStatus, type AccountType, type SpaceInfo, type SpaceRole } from './status';
+import { LAST_SYNCED, assignableSpaces, getSyncStatus, setSyncStatus, type AccountType, type SpaceInfo, type SpaceRole } from './status';
 
 /*
  * When sync runs: on start, when the app comes back to the foreground or back online, every
@@ -47,6 +47,19 @@ function describe(e: unknown): string {
   return /fetch|network|load failed/i.test(m) ? "couldn't reach the server. it will try again." : m;
 }
 
+/** When this account last synced on this phone, as kept across launches (LAST_SYNCED). */
+async function storedLastSynced(): Promise<number | undefined> {
+  const n = Number(await getSetting(LAST_SYNCED));
+  return Number.isFinite(n) && n > 0 ? n : undefined;
+}
+
+/** Notes a finished sync; returns its time. */
+async function synced(): Promise<number> {
+  const t = Date.now();
+  await setSetting(LAST_SYNCED, String(t));
+  return t;
+}
+
 async function run(): Promise<void> {
   if (!syncConfigured()) {
     setSyncStatus({ phase: 'unconfigured', message: 'sync is not set up in this build' });
@@ -54,11 +67,11 @@ async function run(): Promise<void> {
   }
   const user = await sb.currentUser();
   if (!user) {
-    setSyncStatus({ phase: 'signed-out', message: 'not signed in', email: undefined, accountType: undefined, space: undefined, spaces: undefined });
+    setSyncStatus({ phase: 'signed-out', message: 'not signed in', email: undefined, accountType: undefined, space: undefined, spaces: undefined, lastSyncedAt: undefined });
     return;
   }
   const known = await life.shown();
-  setSyncStatus({ email: user.email, space: known, accountType: await life.accountType() });
+  setSyncStatus({ email: user.email, space: known, accountType: await life.accountType(), lastSyncedAt: getSyncStatus().lastSyncedAt ?? (await storedLastSynced()) });
   if (offline()) {
     setSyncStatus(
       known
@@ -79,7 +92,7 @@ async function run(): Promise<void> {
     }
     if (!space) {
       // No programs anywhere yet; the account's own records are synced all the same.
-      setSyncStatus({ phase: 'no-space', message: 'signed in', lastSyncedAt: Date.now() });
+      setSyncStatus({ phase: 'no-space', message: 'signed in', lastSyncedAt: await synced() });
       await refreshLibrary().catch((e: unknown) => console.warn('library refresh failed', e));
       return;
     }
@@ -92,7 +105,7 @@ async function run(): Promise<void> {
       if (r.pulled) await ensureActiveProgram();
       if ((await pendingCount(db)) === 0) break;
     }
-    setSyncStatus({ phase: 'idle', message: 'up to date', lastSyncedAt: Date.now() });
+    setSyncStatus({ phase: 'idle', message: 'up to date', lastSyncedAt: await synced() });
     await refreshLibrary().catch((e: unknown) => console.warn('library refresh failed', e));
   } catch (e) {
     console.error('sync failed', e);
