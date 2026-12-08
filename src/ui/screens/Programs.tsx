@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Program } from '../../domain/types';
 import { newId } from '../../db/db';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { copyProgram, deleteProgram, setProgramTags, endProgram, listRecentlyDeleted, programHasTraining, queueNext, restoreProgram, setActiveProgram, setInactive, type ProgramEntry } from '../../db/repo';
+import { copyProgram, deleteProgram, toggleProgramTag, endProgram, listRecentlyDeleted, programHasTraining, queueNext, restoreProgram, setActiveProgram, setInactive, type ProgramEntry } from '../../db/repo';
 import { assignTransition, displacedText, lineupOf, programType, transition } from '../../domain/programState';
 import { downloadJson, exportProgram, importProgram, parseExport, type ProgramExport } from '../../db/io';
 import { syncConfigured } from '../../sync/config';
@@ -164,13 +164,12 @@ function TagSheet({ program, onClose }: { program: Program; onClose: () => void 
   const [text, setText] = useState('');
   // Tags seen while the sheet is open stay listed after they're turned off, to turn back on.
   const [seen, setSeen] = useState<string[]>([]);
-  const save = (tags: string[]) => run(setProgramTags(program.id, tags));
-  const toggle = (t: string) => save(mine.includes(t) ? mine.filter((x) => x !== t) : [...mine, t]);
+  const toggle = (t: string) => run(toggleProgramTag(program.id, t, !mine.includes(t)));
   const full = mine.length >= LIMITS.tags;
   const add = () => {
     const t = cleanTag(text);
     if (!t) return;
-    if (!mine.includes(t)) save([...mine, t]);
+    run(toggleProgramTag(program.id, t, true));
     setSeen((s) => [...s, t]);
     setText('');
   };

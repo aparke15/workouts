@@ -9,6 +9,7 @@ import {
   archiveExercise,
   copyProgram,
   setProgramTags,
+  toggleProgramTag,
   deleteProgram,
   endProgram,
   finishDraft,
@@ -187,6 +188,8 @@ describe('ending a program and starting the next', () => {
     expect((await db.programs.get(p.program.id))!.tags).toEqual(['beginner', 'full body']);
     const copy = await copyProgram(p.program.id, { name: 'copy', isTemplate: false });
     expect((await db.programs.get(copy))!.tags).toEqual(['beginner', 'full body']);
+    await Promise.all([toggleProgramTag(p.program.id, 'a', true), toggleProgramTag(p.program.id, 'b', true), toggleProgramTag(p.program.id, 'beginner', false)]);
+    expect((await db.programs.get(p.program.id))!.tags).toEqual(['full body', 'a', 'b']);
     await setProgramTags(p.program.id, []);
     expect((await db.programs.get(p.program.id))!.tags).toBeUndefined();
   });
