@@ -8,6 +8,7 @@ import { describeRecord } from '../format';
 import { showToast } from '../toast';
 import { LibraryAdmin } from './LibraryReview';
 import { AccountSettingsCard } from '../components/AccountSettingsCard';
+import { CheckInShare } from '../checkIn';
 
 /** The account tab: who's signed in, which space is showing, sync, sign out. Loaded on demand along with the Supabase client. */
 export default function AccountScreen() {
@@ -97,6 +98,7 @@ function SpaceActions() {
             <span className="text-sm text-dim">your weigh-ins and body fat %, shown on your progress for them. off by default; turn it off any time.</span>
           </span>
         </label>
+        <CheckInShare />
         <Button
           variant="ghost"
           onClick={() =>

@@ -1,7 +1,7 @@
 import { DATE, LIMITS, calendarMark, id, int, isObj, num, oneOf, opt, str, tags, value, week, weekSetCounts, type Obj } from './checks';
 import { isValidTimer } from './intervals';
 import { THEME_NAMES, isHex } from './theme';
-import type { AccountSettings, BaseRecord, BodyEntry, Day, Exercise, ExerciseNote, Program, ProgramState, SavedTimer, SetLog, SetPlan, Workout } from './types';
+import type { AccountSettings, BaseRecord, BodyEntry, CheckIn, Day, Exercise, ExerciseNote, Program, ProgramState, SavedTimer, SetLog, SetPlan, Workout } from './types';
 
 /*
  * Every record kind, in one place. A kind is one synced table on the phone (db.ts) and one value
@@ -160,6 +160,22 @@ export const KINDS = {
   timers: account<SavedTimer>({
     noun: 'a timer',
     check: (d) => str(d['name'], LIMITS.name) && isValidTimer(d['timer']),
+  }),
+  checkIns: account<CheckIn>({
+    noun: 'a check-in',
+    check: (d) => {
+      const rating = (v: unknown) => opt(v, (x) => int(x, 1, 5));
+      const has = (v: unknown) => v !== undefined && v !== null;
+      return (
+        typeof d['weekStart'] === 'string' &&
+        DATE.test(d['weekStart']) &&
+        rating(d['sleep']) &&
+        rating(d['soreness']) &&
+        rating(d['energy']) &&
+        opt(d['text'], (v) => str(v, LIMITS.checkIn)) &&
+        (has(d['sleep']) || has(d['soreness']) || has(d['energy']) || (typeof d['text'] === 'string' && d['text'].trim() !== ''))
+      );
+    },
   }),
 };
 

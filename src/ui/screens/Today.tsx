@@ -22,6 +22,7 @@ import { stopRest, unlockAudio } from '../restTimer';
 import { go } from '../router';
 import { WeekStrip } from './Calendar';
 import { QuickLogWeight } from '../components/Body';
+import { CheckInCard } from '../checkIn';
 import { ExerciseForm, blankExercise } from './ExerciseForm';
 import { AddProgram, ProgramGroup, ProgramSheet, RecentlyDeleted, TagFilter, groupPrograms } from './Programs';
 import { hasTag } from '../../domain/tags';
@@ -106,6 +107,7 @@ export function Today({ programId: programParam, week: weekParam, dayId: dayPara
           </Button>
           <QuickLogWeight />
         </div>
+        <CheckInCard />
         {fulls.length === 0 && <NoCurrent hasOthers={others > 0} justEnded={all.next.length === 0 ? all.past[0] : undefined} />}
         {several && (
           <Segmented<WorkoutTabView>
