@@ -97,3 +97,44 @@ test("offline, the backup says it holds only this phone; closing the share sheet
   await page.keyboard.press('Escape');
   await expect(page.getByLabel('storage')).toContainText('backed up never');
 });
+
+test('signed in, the backup nudge shows only when the last sync is over 30 days old', async ({ page, context }) => {
+  await signIn(page, uniqueEmail('backup-nudge'));
+  await createFromTemplate(page);
+  await page.getByRole('button', { name: 'account', exact: true }).click();
+  await expect(page.getByText('nothing waiting')).toBeVisible();
+  await page.getByRole('button', { name: 'workout', exact: true }).click();
+  const nudge = page.getByRole('region', { name: 'back up' });
+  await expect(nudge).toHaveCount(0);
+  // Offline, as if the last sync and the program were over a month old. (Moving the clock
+  // instead would also expire the sign-in.)
+  await context.setOffline(true);
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('liftlog');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const tx = open.result.transaction(['settings', 'programs'], 'readwrite');
+          const month = Date.now() - 31 * 86400_000;
+          tx.objectStore('settings').put({ key: 'sync.lastSyncedAt', value: String(month) });
+          const programs = tx.objectStore('programs');
+          programs.getAll().onsuccess = (e) => {
+            for (const p of (e.target as IDBRequest<{ createdAt: number }[]>).result) programs.put({ ...p, createdAt: month });
+          };
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+  );
+  await page.reload();
+  await expect(nudge).toBeVisible();
+  // Back online, a sync counts as leaving the phone.
+  await context.setOffline(false);
+  await page.getByRole('button', { name: 'account', exact: true }).click();
+  await page.getByRole('button', { name: 'sync now' }).click();
+  await expect(page.getByLabel('storage')).toContainText('last synced today');
+  await page.getByRole('button', { name: 'workout', exact: true }).click();
+  await expect(page.getByText('on week 1 of 6')).toBeVisible();
+  await expect(nudge).toHaveCount(0);
+});

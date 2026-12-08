@@ -14,6 +14,8 @@ import { regenerate, tx } from './repo';
 export const BACKUP_PREFIX = 'backup.';
 /** When this phone last saved a backup file (epoch ms). */
 export const LAST_EXPORT = `${BACKUP_PREFIX}lastExportAt`;
+/** Until when "later" hides the backup nudge (epoch ms). */
+export const SNOOZED_UNTIL = `${BACKUP_PREFIX}snoozedUntil`;
 
 const num = (v: string | undefined): number | undefined => {
   const n = Number(v);
@@ -21,6 +23,24 @@ const num = (v: string | undefined): number | undefined => {
 };
 
 export const lastExportAt = async (d: LiftDB = db): Promise<number | undefined> => num(await getSetting(LAST_EXPORT, d));
+
+export const snoozedUntil = async (d: LiftDB = db): Promise<number | undefined> => num(await getSetting(SNOOZED_UNTIL, d));
+
+export const snoozeNudge = (until: number, d: LiftDB = db): Promise<void> => setSetting(SNOOZED_UNTIL, String(until), d);
+
+/**
+ * When the oldest of this phone's data was made: its programs (one-off workouts included),
+ * weigh-ins and timers. Undefined when there's none. Small tables only, so it's cheap to watch.
+ */
+export async function firstDataAt(d: LiftDB = db): Promise<number | undefined> {
+  let first: number | undefined;
+  for (const k of ['programs', 'bodyEntries', 'timers'] as const) {
+    for (const r of await d.recordTable(k).toArray()) {
+      if (r.deletedAt === undefined || r.deletedAt === null) first = Math.min(first ?? Infinity, r.createdAt);
+    }
+  }
+  return first;
+}
 
 export const setLastExportAt = (at: number, d: LiftDB = db): Promise<void> => setSetting(LAST_EXPORT, String(at), d);
 

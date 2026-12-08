@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { InsteadOf, SwappedWeeks } from '../swap';
 import { similarTo } from '../../domain/library';
 import { NameField, Suggestions, useLibrary } from '../components/LibraryPicker';
 import { effectiveGoal, isExerciseInWeek, isOverridden, lastActiveWeek } from '../../domain/goals';
@@ -78,6 +79,8 @@ function Detail({ full, ex }: { full: FullProgram; ex: Exercise }) {
           <div className="text-sm text-dim">
             {ex.metric === 'weight_reps' ? fmtProgression(ex.progression) : ex.metric === 'time' ? 'timed' : ex.metric === 'interval' ? 'interval timer' : 'reps only'} · rest {ex.restSeconds}s
           </div>
+          <InsteadOf full={full} ex={ex} />
+          <SwappedWeeks full={full} ex={ex} />
           {canEdit && (
           <div className="mt-3 grid grid-cols-3 gap-2">
             <Button size="sm" onClick={() => setSheet({ kind: 'defaults' })}>

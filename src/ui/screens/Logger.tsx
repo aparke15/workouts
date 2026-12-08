@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { effectiveGoal, hitGoal } from '../../domain/goals';
 import { formatSeconds } from '../../domain/repRange';
 import type { Exercise, GoalValues, SetLog, SetPlan } from '../../domain/types';
-import { changeSetCount, clearLog, lastWeightFor, type Actuals, type FullProgram } from '../../db/repo';
+import { changeSetCount, clearLog, lastWeightFor, unswap, type Actuals, type FullProgram } from '../../db/repo';
 import { logSetWithOutcome, type SetOutcome } from '../../db/stats';
 import type { NewRecord } from '../../domain/stats';
 import { WorkoutBar, useWorkoutSession } from '../components/WorkoutBar';
@@ -19,6 +19,7 @@ import { showToast, withUndo } from '../toast';
 import { SIDE, perSideOf } from '../../domain/perSide';
 import { usesBar } from '../../domain/plates';
 import { PlateLine, WarmupRow } from '../components/Plates';
+import { InsteadOf, SwapTodaySheet, plannedName } from '../swap';
 import { sortedExercisesFor } from './Today';
 import { ExerciseNotes, WorkoutNote } from '../notes';
 import { afterSupersetSet, supersetOf, supersetRest } from '../../domain/superset';
@@ -73,6 +74,8 @@ function ExerciseLogger({ full, ex, week }: { full: FullProgram; ex: Exercise; w
   const logs = new Map(full.logs.filter((l) => l.exerciseId === ex.id).map((l) => [l.setPlanId, l]));
   const firstOpen = plans.find((p) => !logs.has(p.id));
   const [selected, setSelected] = useState<string | undefined>();
+  const [swapping, setSwapping] = useState(false);
+  const canEdit = useCanEdit();
   const active = plans.find((p) => p.id === selected) ?? firstOpen;
 
   const dayExercises = sortedExercisesFor(full, ex.dayId, week);
@@ -83,6 +86,10 @@ function ExerciseLogger({ full, ex, week }: { full: FullProgram; ex: Exercise; w
   // Once this one's done, its superset's other exercises come first.
   const nextEx = superset?.find((e) => e.id !== ex.id && hasSetLeft(e.id)) ?? dayExercises.find((e) => e.id !== ex.id && hasSetLeft(e.id));
   const rest = superset ? supersetRest(superset) : ex.restSeconds;
+  // Quick swap: today's open sets as another exercise. Not for a timer, an ended program or a past week.
+  const canSwap = ex.metric !== 'interval' && full.program.endedAt === undefined && firstOpen !== undefined && week >= full.currentWeek;
+  // Undo a swap while nothing's logged on it: the trainer, or whoever made it in this workout.
+  const canUnswap = ex.swapOf !== undefined && !plans.some((p) => logs.has(p.id)) && (canEdit || (session != null && ex.createdAt >= session.startedAt));
   // Warm-ups: before any set of the week is logged, up to the first set's weight.
   const warmupFor = ex.metric === 'weight_reps' && usesBar(ex) && plans.length > 0 && !plans.some((p) => logs.has(p.id)) ? (effectiveGoal(plans[0]!).weight ?? lastWeightFor(full, ex.id)) : undefined;
 
@@ -95,6 +102,18 @@ function ExerciseLogger({ full, ex, week }: { full: FullProgram; ex: Exercise; w
         below={session ? <WorkoutBar session={session} /> : undefined}
       />
       <main className="flex flex-col gap-3 p-4">
+        {ex.swapOf && (
+          <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <InsteadOf full={full} ex={ex} />
+            </div>
+            {canUnswap && (
+              <Button variant="ghost" size="sm" onClick={() => run(unswap(ex.id).then((back) => go(back ? { name: 'log', exerciseId: back, week } : { name: 'today' }, true)))}>
+                undo swap
+              </Button>
+            )}
+          </div>
+        )}
         {superset && <SupersetBar superset={superset} current={ex.id} week={week} />}
         <ExerciseNotes ex={ex} />
         {warmupFor !== undefined && session !== undefined && <WarmupRow ex={ex} work={warmupFor} tickKey={`${ex.id}|${week}|${session?.startedAt ?? ''}`} />}
@@ -136,9 +155,17 @@ function ExerciseLogger({ full, ex, week }: { full: FullProgram; ex: Exercise; w
             )}
           </div>
         )}
-        <Button variant="ghost" size="sm" onClick={() => go({ name: 'editExercise', programId: full.program.id, exerciseId: ex.id })}>
-          <ExerciseLinkLabel />
-        </Button>
+        <div className="flex gap-2">
+          {canSwap && (
+            <Button variant="ghost" size="sm" className="flex-1" disabled={paused} onClick={() => setSwapping(true)}>
+              ↔ swap
+            </Button>
+          )}
+          <Button variant="ghost" size="sm" className="flex-1" onClick={() => go({ name: 'editExercise', programId: full.program.id, exerciseId: ex.id })}>
+            <ExerciseLinkLabel />
+          </Button>
+        </div>
+        {canSwap && <SwapTodaySheet open={swapping} onClose={() => setSwapping(false)} ex={ex} week={week} plannedAs={plannedName(full, ex) ?? ex.name} />}
       </main>
     </>
   );

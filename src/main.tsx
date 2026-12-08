@@ -12,8 +12,9 @@ applyCachedTheme();
 // Which program is active used to be saved per phone; it's synced with the space now.
 void import('./db/repo').then((m) => m.migrateActiveSetting());
 
-// Ask the browser not to evict IndexedDB under storage pressure (Safari is aggressive about this).
-void navigator.storage?.persist?.();
+// Without sync, this phone holds the only copy: ask the browser not to clear its storage
+// (Safari is aggressive about this). With sync it's asked after each backup instead (Backup.tsx).
+if (!syncConfigured()) void navigator.storage?.persist?.().catch(() => undefined);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

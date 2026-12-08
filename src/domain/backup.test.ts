@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   PHONE_SPACE,
   backupFileName,
+  backupNudge,
   buildBackup,
   clientTraining,
   daysAgo,
@@ -258,5 +259,28 @@ describe('restoring', () => {
       expect(plan.space.trainers).toBe(3);
       expect(describeCounts(plan.space)).toBe('adds 5 · 3 your trainer’s to change');
     });
+  });
+});
+
+describe('the backup nudge', () => {
+  const DAY = 86400_000;
+  const t0 = 1_000_000_000_000;
+  const base = { syncOn: false, firstDataAt: t0, workoutInProgress: false, now: t0 + 30 * DAY };
+  it('shows once nothing has left the phone for 30 days', () => {
+    expect(backupNudge({ ...base, now: t0 + 29 * DAY })).toBe(false);
+    expect(backupNudge(base)).toBe(true);
+    expect(backupNudge({ ...base, lastExportAt: t0 + 5 * DAY })).toBe(false);
+    expect(backupNudge({ ...base, now: t0 + 35 * DAY, lastExportAt: t0 + 5 * DAY })).toBe(true);
+  });
+  it('counts a sync as leaving the phone, only with sync', () => {
+    expect(backupNudge({ ...base, syncOn: true, lastSyncedAt: base.now - DAY })).toBe(false);
+    expect(backupNudge({ ...base, syncOn: true, lastSyncedAt: t0 - DAY })).toBe(true);
+    expect(backupNudge({ ...base, syncOn: false, lastSyncedAt: base.now - DAY })).toBe(true);
+  });
+  it('waits while snoozed, during a workout, and with no data', () => {
+    expect(backupNudge({ ...base, snoozedUntil: base.now + 1 })).toBe(false);
+    expect(backupNudge({ ...base, snoozedUntil: base.now })).toBe(true);
+    expect(backupNudge({ ...base, workoutInProgress: true })).toBe(false);
+    expect(backupNudge({ ...base, firstDataAt: undefined })).toBe(false);
   });
 });

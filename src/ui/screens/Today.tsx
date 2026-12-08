@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { InsteadOf } from '../swap';
 import { effectiveGoal, hitGoal } from '../../domain/goals';
 import { dayHasWork, isDayComplete, nextDay, plansFor } from '../../domain/progress';
 import type { Exercise, SetLog, SetPlan } from '../../domain/types';
@@ -21,6 +22,7 @@ import { run, useAccountSettings, useActivePrograms, useFullPrograms, useProgram
 import { stopRest, unlockAudio } from '../restTimer';
 import { go } from '../router';
 import { WeekStrip } from './Calendar';
+import { BackupNudge } from '../components/BackupNudge';
 import { QuickLogWeight } from '../components/Body';
 import { CheckInCard } from '../checkIn';
 import { ExerciseForm, blankExercise } from './ExerciseForm';
@@ -100,6 +102,7 @@ export function Today({ programId: programParam, week: weekParam, dayId: dayPara
       <Header title="workout" sub={<SpaceChip />} right={<SyncBadge />} />
       <main className="flex flex-col gap-5 p-4">
         <WeekStrip />
+        <BackupNudge workoutInProgress={!!session} />
         <div className="-mt-3 flex justify-end gap-1">
           <StartOneOff />
           <Button size="sm" variant="ghost" onClick={() => go({ name: 'timer' })}>
@@ -557,6 +560,7 @@ function ExerciseList({
             {labels.has(ex.id) && <span className="mr-1 rounded-md bg-raised px-1.5 py-0.5 text-base text-dim">{labels.get(ex.id)}</span>}{labels.has(ex.id) && ' '}
             {ex.name}
           </div>
+          {ex.swapOf && <InsteadOf full={full} ex={ex} />}
           <div className="mt-1 text-dim">
             {plans.length} × {goal ? fmtGoal(ex, effectiveGoal(goal)) : '—'}
             {goal?.override && <span className="ml-2 text-miss">●</span>}

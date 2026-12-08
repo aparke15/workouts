@@ -152,6 +152,35 @@ function daysBetween(then: number, now: number): number {
   return Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / DAY);
 }
 
+/** The nudge shows when nothing has left this phone for this long. */
+export const NUDGE_AFTER_MS = 30 * DAY;
+/** "later" hides it for this long. */
+export const SNOOZE_MS = 7 * DAY;
+
+export interface NudgeFacts {
+  /** A build with sync: a sync counts as data leaving the phone. */
+  syncOn: boolean;
+  lastSyncedAt?: number;
+  lastExportAt?: number;
+  /** When the oldest data on this phone was made; undefined when there's none. */
+  firstDataAt?: number;
+  snoozedUntil?: number;
+  workoutInProgress: boolean;
+  now: number;
+}
+
+/**
+ * Whether to nudge a backup on the workout tab: there's data, no workout in progress, not
+ * snoozed, and nothing has left the phone (a backup, or with sync a sync) for 30 days, counting
+ * from the oldest data if it never has.
+ */
+export function backupNudge(s: NudgeFacts): boolean {
+  if (s.firstDataAt === undefined || s.workoutInProgress) return false;
+  if (s.snoozedUntil !== undefined && s.now < s.snoozedUntil) return false;
+  const last = Math.max(s.lastExportAt ?? 0, s.syncOn ? (s.lastSyncedAt ?? 0) : 0, s.firstDataAt);
+  return s.now - last >= NUDGE_AFTER_MS;
+}
+
 /** "today 2:14 pm", "yesterday 9:03 am", "dec 1", "dec 1, 2025". */
 export function whenSynced(at: number, now: number): string {
   const d = new Date(at);

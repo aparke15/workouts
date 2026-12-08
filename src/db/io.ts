@@ -140,7 +140,7 @@ export async function importProgram(data: ProgramExport): Promise<ID> {
     await db.programs.add({ ...program, id: programId, createdAt: t, updatedAt: t });
     await db.days.bulkAdd(data.days.map((d) => ({ ...d, id: map(d.id), programId, updatedAt: t })));
     await db.exercises.bulkAdd(
-      data.exercises.map((e) => ({ ...e, id: map(e.id), programId, dayId: map(e.dayId), replacedById: e.replacedById ? map(e.replacedById) : undefined, updatedAt: t })),
+      data.exercises.map((e) => ({ ...e, id: map(e.id), programId, dayId: map(e.dayId), replacedById: e.replacedById ? map(e.replacedById) : undefined, swapOf: e.swapOf ? map(e.swapOf) : undefined, updatedAt: t })),
     );
     // Slot-derived plan ids, except where older data has two plans for one slot (e.g. a removed one).
     const taken = new Set<ID>();

@@ -137,3 +137,99 @@ test('a warm-up ramp above set 1: ticked off, kept while moving around, never lo
   await expect(page.getByRole('button', { name: 'set 1' })).toContainText('225 lb × 12');
   await expect(page.getByText('new PR')).toHaveCount(0);
 });
+
+test('a quick swap for today: one tap from a suggestion, undone, then done and logged in the planned slot', async ({ page }) => {
+  await signIn(page, uniqueEmail('swap'));
+  await createFromTemplate(page);
+  await startWorkout(page, 'strength a');
+  await page.getByRole('button', { name: /overhead press/ }).click();
+
+  // Two taps: swap, then a suggestion.
+  await page.getByRole('button', { name: '↔ swap' }).click();
+  const sheet = page.getByRole('dialog', { name: 'swap for today' });
+  await expect(sheet).toContainText('overhead press stays in the program');
+  const first = sheet.getByRole('group', { name: 'similar exercises' }).getByRole('button').first();
+  const picked = (await first.locator('span.truncate').textContent())!.trim();
+  await first.click();
+  await expect(page.getByRole('heading', { name: picked, level: 1 })).toBeVisible();
+  await expect(page.getByText('↔ instead of overhead press')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'set 1 logger' })).toBeVisible();
+
+  // The toast's undo puts it back.
+  await expect(page.getByText(`swapped to ${picked} for today`)).toBeVisible();
+  await page.getByRole('button', { name: 'undo', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'overhead press', level: 1 })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'set 1 logger' })).toBeVisible();
+
+  // Any name will do; "undo swap" until something's logged on it.
+  await page.getByRole('button', { name: '↔ swap' }).click();
+  await page.getByRole('dialog', { name: 'swap for today' }).getByLabel('swap to').fill('landmine press');
+  await page.getByRole('dialog', { name: 'swap for today' }).getByRole('button', { name: 'swap', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'landmine press', level: 1 })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'undo swap' })).toBeVisible();
+  await page.getByLabel('weight', { exact: true }).fill('60');
+  await page.getByRole('button', { name: '✓ set complete' }).click();
+  await expect(page.getByRole('button', { name: 'undo swap' })).toHaveCount(0);
+
+  // In the workout, it's where the press was.
+  await page.getByRole('button', { name: 'back', exact: true }).click();
+  const cards = page.getByRole('main').getByRole('button').filter({ hasText: /^\S/ });
+  const names = await page.locator('main ul li .text-xl.font-bold').allTextContents();
+  expect(names.slice(0, 3).map((n) => n.trim())).toEqual(['dumbbell back squat', 'landmine press', 'romanian deadlift']);
+  await expect(cards.filter({ hasText: 'landmine press' })).toContainText('↔ instead of overhead press');
+  await page.getByRole('button', { name: 'end workout' }).click();
+
+  // The program is as written; the day editor says what stood in for the press.
+  await page.getByRole('button', { name: 'program options' }).click();
+  await page.getByRole('button', { name: 'edit program' }).click();
+  await page.getByRole('button', { name: /^strength a/ }).click();
+  await expect(page.getByRole('button', { name: /^overhead press/ })).toContainText('swapped for landmine press');
+  await expect(page.getByRole('button', { name: /^landmine press/ })).toHaveCount(0);
+});
+
+test("a client's quick swap reaches the trainer, linked to the exercise they planned", async ({ browser }) => {
+  test.setTimeout(90_000);
+  const [trainerContext, clientContext] = [await browser.newContext(), await browser.newContext()];
+  const trainer = await trainerContext.newPage();
+  const client = await clientContext.newPage();
+  await signIn(trainer, uniqueEmail('swaptrainer'), 'trainer');
+  await trainer.getByRole('button', { name: 'account', exact: true }).click();
+  await trainer.getByRole('button', { name: 'switch' }).click();
+  await trainer.getByRole('button', { name: '+ add a client' }).click();
+  await trainer.getByLabel("client's name").fill('sam');
+  await trainer.getByRole('button', { name: 'add client' }).click();
+  await trainer.getByRole('button', { name: 'account', exact: true }).click();
+  const code = (await trainer.getByRole('button', { name: /^invite code / }).textContent())!.trim();
+  await trainer.getByRole('button', { name: 'workout', exact: true }).click();
+  await createFromTemplate(trainer);
+  await expect(trainer.getByText('on week 1 of 6')).toBeVisible();
+  await trainer.goto('/#/sync');
+  await expect(trainer.getByText('nothing waiting')).toBeVisible();
+
+  await signIn(client, uniqueEmail('sam'));
+  await client.getByRole('button', { name: 'join a trainer' }).click();
+  await client.getByLabel('invite code').fill(code);
+  await client.getByRole('button', { name: 'join', exact: true }).click();
+  await expect(client.getByRole('status')).toContainText('joined your trainer');
+  await client.getByRole('button', { name: 'workout', exact: true }).click();
+  await startWorkout(client, 'strength a');
+  await client.getByRole('button', { name: /overhead press/ }).click();
+  await client.getByRole('button', { name: '↔ swap' }).click();
+  await client.getByRole('dialog', { name: 'swap for today' }).getByLabel('swap to').fill('landmine press');
+  await client.getByRole('dialog', { name: 'swap for today' }).getByRole('button', { name: 'swap', exact: true }).click();
+  await expect(client.getByRole('heading', { name: 'landmine press', level: 1 })).toBeVisible();
+  // The client made it in this workout: theirs to undo.
+  await expect(client.getByRole('button', { name: 'undo swap' })).toBeVisible();
+  await client.getByRole('button', { name: '✓ set complete' }).click();
+  await client.goto('/#/sync');
+  await expect(client.getByText('nothing waiting')).toBeVisible();
+  await expect(client.getByText(/refused|couldn't/i)).toHaveCount(0);
+
+  await trainer.getByRole('button', { name: 'sync now' }).click();
+  await expect(trainer.getByText('up to date')).toBeVisible();
+  await trainer.getByRole('button', { name: 'workout', exact: true }).click();
+  await trainer.getByRole('button', { name: 'program options' }).click();
+  await trainer.getByRole('button', { name: 'edit program' }).click();
+  await trainer.getByRole('button', { name: /^strength a/ }).click();
+  await expect(trainer.getByRole('button', { name: /^overhead press/ })).toContainText('swapped for landmine press');
+});

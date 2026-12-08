@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { buildBackup, parseBackup, planRestore, type Backup } from '../domain/backup';
 import { RECORD_KINDS } from '../domain/kinds';
 import type { Program, SetPlan } from '../domain/types';
-import { applyRestore, localLookup } from './backup';
+import { SNOOZED_UNTIL, applyRestore, firstDataAt, localLookup, snoozeNudge, snoozedUntil } from './backup';
+import { settingScope } from '../sync/spaceLifecycle';
 import { db, withoutSyncMark } from './db';
 import { loadProgram } from './repo';
 import { TEST_TEMPLATE } from './testFixtures';
@@ -87,5 +88,21 @@ describe('restoring a backup on this phone', () => {
     expect(plan.put).toEqual([]);
     expect(plan.space.same).toBeGreaterThan(0);
     expect((await db.programs.toArray()).map((p: Program) => p.name)).toEqual(['my block']);
+  });
+});
+
+describe('the backup nudge on this phone', () => {
+  it("dates the phone's data from its oldest live program, weigh-in or timer", async () => {
+    expect(await firstDataAt()).toBeUndefined();
+    await db.programs.add({ id: 'gone', name: 'x', weeks: 1, notes: '', isTemplate: false, createdAt: 5, updatedAt: 9, deletedAt: 9 });
+    await db.bodyEntries.add({ id: 'w-2026-11-02', date: '2026-11-02', weight: 180, unit: 'lb', createdAt: 20, updatedAt: 20 });
+    await db.timers.add({ id: 't', name: 'tabata', timer: { blocks: [{ kind: 'work', time: 20 }], repeat: 8, restBetween: 0 }, createdAt: 10, updatedAt: 10 } as never);
+    expect(await firstDataAt()).toBe(10);
+  });
+
+  it('keeps the snooze on this phone', async () => {
+    await snoozeNudge(123);
+    expect(await snoozedUntil()).toBe(123);
+    expect(settingScope(SNOOZED_UNTIL)).toBe('phone');
   });
 });

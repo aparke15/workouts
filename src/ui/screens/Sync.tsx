@@ -10,6 +10,7 @@ import { SpaceCard } from '../components/Spaces';
 import { SyncDot } from '../components/SyncBadge';
 import { describeRecord } from '../format';
 import { showToast } from '../toast';
+import { useRoute } from '../router';
 import { LibraryAdmin } from './LibraryReview';
 import { AccountSettingsCard } from '../components/AccountSettingsCard';
 import { CheckInShare } from '../checkIn';
@@ -17,6 +18,7 @@ import { CheckInShare } from '../checkIn';
 /** The account tab: who's signed in, which space is showing, sync, sign out. Loaded on demand along with the Supabase client. */
 export default function AccountScreen() {
   const s = useSyncStatus();
+  const route = useRoute();
   return (
     <>
       <Header title="account" />
@@ -48,7 +50,7 @@ export default function AccountScreen() {
           <div className="text-sm font-semibold uppercase tracking-wide text-dim">sync</div>
           <Status />
         </section>
-        <BackupSection />
+        <BackupSection openBackUp={route.name === 'account' && route.backup === true} />
         {s.email && (
           <section className="flex flex-col gap-2">
             <Button variant="danger" onClick={() => void signOut()}>
