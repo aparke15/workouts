@@ -32,9 +32,18 @@ export interface AssignOptions {
 }
 
 /**
- * A new program with new ids, as of week 1: the same days and exercises (a swapped-out exercise
- * is left behind and its replacement becomes a normal one), every set planned, no logs. Never
- * a draft, a template or ended.
+ * Whether an exercise carries over when a program is copied (to assign, duplicate or start the
+ * next block). A copy starts fresh at week 1 with the program's lasting shape, so what was only
+ * for some weeks stays behind: a swapped-out exercise (its replacement takes its place), and one
+ * that ends before the program does: added "just this time" in a workout, or the replacement
+ * of one. An exercise added partway through with no end does carry over, from week 1.
+ */
+export const staysInCopy = (ex: Exercise): boolean => ex.replacedById === undefined && ex.activeUntilWeek === undefined;
+
+/**
+ * A new program with new ids, as of week 1: the same days and exercises (see staysInCopy: a
+ * swapped-out exercise's replacement becomes a normal one, a just-this-time one is left
+ * behind), every set planned, no logs. Never a draft, a template or ended.
  */
 export function copyForAssigning(src: ProgramSource, opts: AssignOptions): CopyRecords {
   const t = opts.now;
@@ -54,7 +63,7 @@ export function copyForAssigning(src: ProgramSource, opts: AssignOptions): CopyR
   const setPlans: SetPlan[] = [];
   for (const ex of src.exercises) {
     const dayId = dayIds.get(ex.dayId);
-    if (!dayId || ex.replacedById || ex.deletedAt !== undefined) continue;
+    if (!dayId || !staysInCopy(ex) || ex.deletedAt !== undefined) continue;
     const id = opts.newId();
     const copy: Exercise = {
       ...ex,
@@ -64,8 +73,6 @@ export function copyForAssigning(src: ProgramSource, opts: AssignOptions): CopyR
       dayId,
       startWeight: opts.keepWeights ? ex.startWeight : undefined,
       activeFromWeek: 1,
-      activeUntilWeek: undefined,
-      replacedById: undefined,
     };
     exercises.push(copy);
 

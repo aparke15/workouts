@@ -1,6 +1,7 @@
 import { db, newId, now, getSetting, ACTIVE_PROGRAM, TABLES } from './db';
 import { generatePlans, setCountForWeek, isExerciseInWeek } from '../domain/goals';
 import { planIdFor } from '../domain/ids';
+import { staysInCopy } from '../domain/assign';
 import { currentWeek, frozenWeeksFor, type ProgramSnapshot } from '../domain/progress';
 import { activeOf, effectiveState, entriesOf, programType, resolved, transition, type ProgramAction, type ProgramEntry, type Transition } from '../domain/programState';
 import { normalizeName, recommendStartWeight, type LoggedSet, type Recommendation } from '../domain/recommend';
@@ -358,8 +359,9 @@ export interface CopyOptions {
 }
 
 /**
- * Copies days, exercises and goal overrides (not logs) into a new program.
- * Exercises that were swapped out are left behind; their replacements are copied.
+ * Copies days, exercises and goal overrides (not logs) into a new program, as of week 1.
+ * Exercises that were swapped out are left behind and their replacements copied; one added
+ * just for one workout is left behind too (see staysInCopy).
  */
 export async function copyProgram(sourceId: ID, opts: CopyOptions): Promise<ID> {
   return tx(async () => {
@@ -381,11 +383,11 @@ export async function copyProgram(sourceId: ID, opts: CopyOptions): Promise<ID> 
     }
     for (const ex of src.exercises) {
       const dayId = dayMap.get(ex.dayId);
-      if (!dayId || ex.replacedById) continue;
+      if (!dayId || !staysInCopy(ex)) continue;
       const nid = newId();
       const startWeight = opts.startWeights && ex.id in opts.startWeights ? opts.startWeights[ex.id] : ex.startWeight;
-      // A swapped-in exercise becomes a normal one in the copy.
-      await db.exercises.add({ ...ex, id: nid, programId: id, dayId, startWeight, activeFromWeek: 1, activeUntilWeek: undefined, replacedById: undefined, createdAt: t, updatedAt: t });
+      // A swapped-in exercise, or one added partway through, runs from week 1 in the copy.
+      await db.exercises.add({ ...ex, id: nid, programId: id, dayId, startWeight, activeFromWeek: 1, createdAt: t, updatedAt: t });
       // New start weights mean old per-set goals no longer apply.
       if (opts.startWeights) continue;
       const overrides = src.plans.filter((pl) => pl.exerciseId === ex.id && pl.override);
@@ -420,7 +422,7 @@ export async function recommendationsFor(sourceId: ID, finishedId: ID): Promise<
   }
   const dayOrder = new Map(source.days.map((d) => [d.id, d.order]));
   return source.exercises
-    .filter((e) => e.metric === 'weight_reps' && !e.replacedById)
+    .filter((e) => e.metric === 'weight_reps' && staysInCopy(e))
     .sort((a, b) => (dayOrder.get(a.dayId) ?? 0) - (dayOrder.get(b.dayId) ?? 0) || a.order - b.order)
     .map((exercise) => {
       const matches = byName.get(normalizeName(exercise.name)) ?? [];
