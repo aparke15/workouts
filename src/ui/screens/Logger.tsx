@@ -17,6 +17,8 @@ import { beep, clock, startRest, stopRest, tone, unlockAudio } from '../restTime
 import { go } from '../router';
 import { showToast, withUndo } from '../toast';
 import { SIDE, perSideOf } from '../../domain/perSide';
+import { usesBar } from '../../domain/plates';
+import { PlateLine } from '../components/Plates';
 import { sortedExercisesFor } from './Today';
 import { ExerciseNotes, WorkoutNote } from '../notes';
 import { afterSupersetSet, supersetOf, supersetRest } from '../../domain/superset';
@@ -279,6 +281,7 @@ function ActiveSet({
       {ex.metric === 'weight_reps' && (
         <Stepper label="weight" suffix={`${ex.progression.unit}${side.weight ? SIDE : ''}`} value={v.weight} step={ex.progression.increment > 0 ? ex.progression.increment : 5} onChange={(weight) => setV({ ...v, weight })} />
       )}
+      {usesBar(ex) && <PlateLine ex={ex} weight={v.weight} onWeight={(weight) => setV({ ...v, weight })} />}
       {(ex.metric === 'weight_reps' || ex.metric === 'reps_only') && <Stepper label="reps" suffix={side.amount ? 'per side' : undefined} value={v.reps} step={1} onChange={(reps) => setV({ ...v, reps })} />}
       {ex.metric === 'time' && (
         <>
