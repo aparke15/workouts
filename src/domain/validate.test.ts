@@ -24,6 +24,22 @@ const exercise = {
   updatedAt: 1,
 };
 
+describe('check-ins', () => {
+  const c = { id: 'checkin-2026-12-06', weekStart: '2026-12-06', createdAt: 1, updatedAt: 1 };
+  it('takes ratings 1 to 5 and up to 1000 characters, with at least one of them', () => {
+    expect(isValidAccountRecord('checkIns', { ...c, sleep: 1, soreness: 5, energy: 3, text: 'fine' })).toBe(true);
+    expect(isValidAccountRecord('checkIns', { ...c, text: 'x'.repeat(1000) })).toBe(true);
+    expect(isValidAccountRecord('checkIns', { ...c, energy: 0 })).toBe(false);
+    expect(isValidAccountRecord('checkIns', { ...c, energy: 6 })).toBe(false);
+    expect(isValidAccountRecord('checkIns', { ...c, energy: 2.5 })).toBe(false);
+    expect(isValidAccountRecord('checkIns', { ...c, text: 'x'.repeat(1001) })).toBe(false);
+    expect(isValidAccountRecord('checkIns', c)).toBe(false); // empty
+    expect(isValidAccountRecord('checkIns', { ...c, text: '  ' })).toBe(false);
+    expect(isValidAccountRecord('checkIns', { ...c, weekStart: '6 Dec', sleep: 3 })).toBe(false);
+    expect(isValidAccountRecord('checkIns', { ...c, deletedAt: 5 })).toBe(true); // a deletion marker
+  });
+});
+
 describe('isValidRecord', () => {
   it('takes a program with up to 10 tags of up to 30 characters', () => {
     expect(isValidRecord('programs', { ...program, tags: ['beginner', 'hypertrophy'] })).toBe(true);

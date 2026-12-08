@@ -101,7 +101,47 @@ test("the clients overview flags a client who missed planned days last week, and
   const dee = later.getByRole('button', { name: /^dee: / });
   await expect(dee).toContainText('last week 0/5 planned days');
   await expect(dee).toContainText('missed 5 days last week');
-  await expect(dee).toHaveAccessibleName(/last week 0 of 5 planned days, by your time\. missed 5 days last week\. open$/);
+  await expect(dee).toHaveAccessibleName(/last week 0 of 5 planned days, by your time\..*missed 5 days last week\. open$/);
   await later.getByRole('radio', { name: 'needs attention' }).click();
   await expect(later.getByRole('list', { name: 'clients' }).getByRole('button').first()).toHaveAccessibleName(/^dee: /);
+});
+
+test('a client checks in weekly; the trainer sees it on the overview only while the client shares check-ins', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const { trainer, client } = await trainerWithClient(browser, 'eli');
+  const eli = () => trainer.getByRole('button', { name: /^eli: / });
+  const refresh = async () => {
+    await trainer.goto('/#/clients');
+    await trainer.getByRole('button', { name: 'refresh' }).click();
+  };
+  await refresh();
+  await expect(eli()).toContainText("doesn't share check-ins");
+
+  // The client checks in, sharing it as they go.
+  await client.getByRole('button', { name: "how's this week?" }).click();
+  const sheet = client.getByRole('dialog', { name: 'weekly check-in' });
+  await expect(sheet).toContainText('off: only you see your check-ins');
+  await sheet.getByRole('radio', { name: 'sleep 4' }).click();
+  await sheet.getByRole('radio', { name: 'soreness 2' }).click();
+  await sheet.getByRole('radio', { name: 'energy 3' }).click();
+  await sheet.getByLabel('anything your trainer should know').fill('left knee a bit stiff');
+  await sheet.getByRole('checkbox', { name: /share my check-ins with/ }).check();
+  await expect(client.getByRole('status')).toContainText('sharing your check-ins with');
+  await sheet.getByRole('button', { name: 'save' }).click();
+  await expect(client.getByRole('button', { name: /weekly check-in: sleep 4 · soreness 2 · energy 3\. edit/ })).toBeVisible();
+  await client.goto('/#/sync');
+  await expect(client.getByText('nothing waiting')).toBeVisible();
+
+  await refresh();
+  await expect(eli()).toContainText('check-in: sleep 4 · soreness 2 · energy 3');
+  await expect(eli()).toContainText('left knee a bit stiff');
+
+  // They stop sharing from the account tab: the trainer no longer sees it. The check-in stays theirs.
+  await client.getByRole('checkbox', { name: /share my check-ins with/ }).uncheck();
+  await expect(client.getByRole('status')).toContainText('stopped sharing your check-ins');
+  await refresh();
+  await expect(eli()).toContainText("doesn't share check-ins");
+  await expect(eli()).not.toContainText('knee');
+  await client.getByRole('button', { name: 'workout', exact: true }).click();
+  await expect(client.getByRole('button', { name: /weekly check-in: sleep 4/ })).toBeVisible();
 });
