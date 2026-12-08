@@ -47,6 +47,8 @@ export interface Program extends BaseRecord {
   draft?: boolean;
   /** Weeks in one cycle, set when cycles are first added (the program's length before that). */
   cycleWeeks?: number;
+  /** The trainer's library tags (domain/tags.ts). Never copied into a client's space. */
+  tags?: string[];
 }
 
 /**

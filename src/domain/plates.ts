@@ -170,3 +170,43 @@ export function loadFor(total: number, set: PlateSet): PlateResult {
 
 /** A load's plates for one side as text, heaviest first: "45 · 25". */
 export const platesText = (perSide: number[]): string => perSide.join(' · ');
+
+// ---------- warm-ups ----------
+
+/** One step of the warm-up ramp: a share of the work weight (0: the empty bar), for some reps. */
+export interface WarmupStep {
+  pct: number;
+  reps: number;
+}
+
+/** The fixed ramp: the bar × 10, then 50% × 5, 70% × 3, 85% × 1. */
+export const WARMUP_STEPS: WarmupStep[] = [
+  { pct: 0, reps: 10 },
+  { pct: 0.5, reps: 5 },
+  { pct: 0.7, reps: 3 },
+  { pct: 0.85, reps: 1 },
+];
+
+export interface WarmupSet {
+  weight: number;
+  reps: number;
+  perSide: number[];
+}
+
+/**
+ * Warm-up sets up to a work weight. Each step rounds down to a weight that can be loaded, never
+ * below the bar; a step that lands on an earlier one, or on the work weight or above, is left
+ * out. Work at or under the bar: no warm-up.
+ */
+export function warmupRamp(work: number, set: PlateSet, steps: WarmupStep[] = WARMUP_STEPS): WarmupSet[] {
+  if (cents(work) <= cents(set.bar)) return [];
+  const out: WarmupSet[] = [];
+  for (const { pct, reps } of steps) {
+    const r = loadFor(work * pct, set);
+    const load: Load = r.kind === 'exact' ? { total: work * pct, perSide: r.perSide } : r.kind === 'nearest' && r.below ? r.below : { total: set.bar, perSide: [] };
+    const weight = cents(load.total) / 100;
+    if (cents(weight) >= cents(work) || out.some((w) => cents(w.weight) >= cents(weight))) continue;
+    out.push({ weight, reps, perSide: load.perSide });
+  }
+  return out;
+}

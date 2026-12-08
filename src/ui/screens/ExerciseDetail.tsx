@@ -164,7 +164,7 @@ function Detail({ full, ex }: { full: FullProgram; ex: Exercise }) {
       <BottomSheet open={sheet?.kind === 'defaults'} onClose={close} title={`edit ${ex.name}`}>
         <div className="text-sm text-dim">changes apply to week {full.program.isTemplate ? 1 : full.currentWeek} onward. past and logged weeks stay as they were.</div>
         <ExerciseForm
-          initial={{ name: ex.name, metric: ex.metric, repRange: ex.repRange, defaultSets: ex.defaultSets, startWeight: ex.startWeight, progression: ex.progression, restSeconds: ex.restSeconds, timer: ex.timer, perSide: ex.perSide, notes: ex.notes }}
+          initial={{ name: ex.name, metric: ex.metric, repRange: ex.repRange, defaultSets: ex.defaultSets, startWeight: ex.startWeight, progression: ex.progression, restSeconds: ex.restSeconds, timer: ex.timer, perSide: ex.perSide, bar: ex.bar, notes: ex.notes }}
           submitLabel="save"
           onSubmit={(v) => run(updateExercise(ex.id, v).then(close))}
         />
