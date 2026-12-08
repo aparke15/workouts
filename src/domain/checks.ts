@@ -18,6 +18,8 @@ export const LIMITS = {
   /** One library tag on a program, and how many a program can have. */
   tag: 30,
   tags: 10,
+  /** A weekly check-in's free text. */
+  checkIn: 1000,
 } as const;
 
 export type Obj = Record<string, unknown>;

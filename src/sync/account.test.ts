@@ -45,6 +45,19 @@ describe('account sync', () => {
     expect((await phone.bodyEntries.get('w-2026-12-01'))?.weight).toBe(179);
   });
 
+  it("carries weekly check-ins between the account's phones, deletions too", async () => {
+    const phone = fresh();
+    const tablet = fresh();
+    await phone.checkIns.add({ id: 'checkin-2026-12-06', weekStart: '2026-12-06', sleep: 4, text: 'ok', createdAt: 1, updatedAt: 10 });
+    await syncAccount(phone, remote, me);
+    await syncAccount(tablet, remote, me);
+    expect(await tablet.checkIns.get('checkin-2026-12-06')).toMatchObject({ sleep: 4, text: 'ok' });
+    await tablet.checkIns.update('checkin-2026-12-06', { deletedAt: 20, updatedAt: 20 });
+    await syncAccount(tablet, remote, me);
+    await syncAccount(phone, remote, me);
+    expect((await phone.checkIns.get('checkin-2026-12-06'))?.deletedAt).toBe(20);
+  });
+
   it("a phone already in use keeps its cursor (the old settings key) and doesn't pull everything again", async () => {
     const phone = fresh();
     await phone.bodyEntries.add(entry('2026-12-03', 182, 40));

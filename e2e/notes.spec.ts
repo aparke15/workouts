@@ -59,6 +59,32 @@ test("a trainer's exercise notes reach the client, and the client's workout note
   // The trainer sees her note on the exercise, for that week.
   await trainer.getByRole('button', { name: 'sync now' }).click();
   await expect(trainer.getByText('up to date')).toBeVisible();
+  // The overview counts it as a note to answer.
+  await trainer.goto('/#/clients');
+  await expect(trainer.getByRole('button', { name: /^anna: / })).toContainText('1 note to answer');
   await openSquat();
-  await expect(trainer.getByRole('region', { name: 'workout note' })).toContainText('left knee felt off on the last set');
+  const region = trainer.getByRole('region', { name: 'workout note' });
+  await expect(region).toContainText('left knee felt off on the last set');
+
+  // The trainer can't edit it, only reply.
+  await expect(region.getByRole('textbox')).toHaveCount(1);
+  const reply = region.getByLabel('your reply');
+  await reply.fill('drop 5 lb next week and film the set');
+  await reply.blur();
+  await expect(region.getByLabel('your reply')).toHaveValue('drop 5 lb next week and film the set');
+  await trainer.goto('/#/sync');
+  await trainer.getByRole('button', { name: 'sync now' }).click();
+  await expect(trainer.getByText('up to date')).toBeVisible();
+  await expect(trainer.getByText('nothing waiting')).toBeVisible();
+  await trainer.goto('/#/clients');
+  await trainer.getByRole('button', { name: 'refresh' }).click();
+  await expect(trainer.getByRole('button', { name: /^anna: / })).not.toContainText('to answer');
+
+  // The client sees the reply under her note.
+  await client.getByRole('button', { name: 'sync now' }).click();
+  await expect(client.getByText('up to date')).toBeVisible();
+  await client.getByRole('button', { name: 'workout', exact: true }).click();
+  await client.getByRole('button', { name: /dumbbell back squat/ }).click();
+  await expect(client.getByLabel('workout notes')).toHaveValue('left knee felt off on the last set');
+  await expect(client.getByText('coach: drop 5 lb next week and film the set')).toBeVisible();
 });

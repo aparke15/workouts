@@ -1,13 +1,15 @@
 import { historyKey } from '../domain/library';
-import { exerciseNoteIdFor } from '../domain/ids';
+import { exerciseNoteIdFor, noteReplyIdFor } from '../domain/ids';
 import { LIMITS } from '../domain/validate';
-import type { ExerciseNote, ID } from '../domain/types';
+import type { ExerciseNote, ID, NoteReply } from '../domain/types';
 import { db, now } from './db';
 import { tx } from './repo';
 
 /*
  * Workout notes: what the person training writes about an exercise during one workout (one week
- * of it). The trainer's notes on an exercise live on the exercise itself (Exercise.notes).
+ * of it). The trainer's notes on an exercise live on the exercise itself (Exercise.notes). In a
+ * client's space the client writes the workout notes and the trainer answers each with a note
+ * reply (one per exercise and week too); the server refuses a trainer's workout note there.
  */
 
 /** The note written for this exercise in this week, if there is one. */
@@ -35,6 +37,30 @@ export async function setExerciseNote(exerciseId: ID, week: number, text: string
   });
 }
 
+/** The trainer's reply to this week's note on the exercise, if there is one. */
+export async function noteReply(exerciseId: ID, week: number): Promise<NoteReply | undefined> {
+  const r = await db.noteReplies.get(noteReplyIdFor(exerciseId, week));
+  return r && r.deletedAt === undefined ? r : undefined;
+}
+
+/** Writes the trainer's reply to this week's note on an exercise. Blank deletes it. */
+export async function setNoteReply(exerciseId: ID, week: number, text: string, t = now()): Promise<void> {
+  const trimmed = text.trim().slice(0, LIMITS.exerciseNote);
+  await tx(async () => {
+    const ex = await db.exercises.get(exerciseId);
+    if (!ex) throw new Error('exercise not found');
+    const id = noteReplyIdFor(exerciseId, week);
+    const cur = await db.noteReplies.get(id);
+    const live = cur !== undefined && cur.deletedAt === undefined;
+    if (!trimmed) {
+      if (live) await db.noteReplies.update(id, { text: '', deletedAt: t, updatedAt: t });
+      return;
+    }
+    if (live && cur.text === trimmed) return;
+    await db.noteReplies.put({ id, programId: ex.programId, exerciseId, week, text: trimmed, createdAt: live ? cur.createdAt : t, updatedAt: t });
+  });
+}
+
 export interface EarlierNote {
   text: string;
   week: number;
@@ -42,6 +68,8 @@ export interface EarlierNote {
   at: number;
   /** Set when it's from another program. */
   programName?: string;
+  /** The trainer's reply to it, if any. */
+  reply?: string;
 }
 
 /**
@@ -64,5 +92,12 @@ export async function earlierNote(exerciseId: ID, week: number): Promise<Earlier
     .filter((n) => programs.get(n.programId)?.deletedAt === undefined && programs.has(n.programId))
     .sort((a, b) => b.updatedAt - a.updatedAt || b.week - a.week)[0];
   if (!last) return undefined;
-  return { text: last.text, week: last.week, at: last.updatedAt, programName: last.programId === ex.programId ? undefined : programs.get(last.programId)?.name };
+  const reply = await noteReply(last.exerciseId, last.week);
+  return {
+    text: last.text,
+    week: last.week,
+    at: last.updatedAt,
+    programName: last.programId === ex.programId ? undefined : programs.get(last.programId)?.name,
+    reply: reply?.text,
+  };
 }

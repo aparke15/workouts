@@ -241,6 +241,30 @@ export async function sharedBodyEntries(space: ID): Promise<{ id: string; data: 
   return (data ?? []) as { id: string; data: unknown }[];
 }
 
+/** Client spaces this account shares its weekly check-ins with. */
+export async function myCheckInShares(): Promise<ID[]> {
+  const { data, error } = await must().rpc('my_check_in_shares');
+  fail(error);
+  const list: unknown[] = Array.isArray(data) ? data : data ? [data] : [];
+  return list.map((x) => (typeof x === 'object' && x !== null ? Object.values(x)[0] : x)).filter((x): x is ID => typeof x === 'string');
+}
+
+/** A client turns sharing check-ins with this space's trainer on or off. */
+export async function setCheckInShare(space: ID, on: boolean): Promise<void> {
+  const { error } = await must().rpc('set_check_in_share', { p_space: space, p_on: on });
+  fail(error);
+}
+
+/**
+ * For a trainer: every client who shares check-ins, with those for weeks from `since` (YYYY-MM-DD).
+ * A client who shares but has none comes back once with no id (unchecked: see isValidAccountRecord).
+ */
+export async function sharedCheckIns(since: string): Promise<{ space_id: ID; id: string | null; data: unknown }[]> {
+  const { data, error } = await must().rpc('shared_check_ins', { p_since: since });
+  fail(error);
+  return (data ?? []) as { space_id: ID; id: string | null; data: unknown }[];
+}
+
 /** Records of these kinds in a space (for a trainer looking at a client's space without loading it). */
 export async function spaceRecords(space: ID, kinds: RecordKind[], since?: number): Promise<RemoteRow<RecordKind>[]> {
   let q = must().from('records').select('kind, id, data, updated_at, rev').eq('space_id', space).in('kind', kinds);

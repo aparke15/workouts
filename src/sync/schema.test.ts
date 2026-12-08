@@ -1,6 +1,6 @@
 import type { PGlite } from '@electric-sql/pglite';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { ACCOUNT_KINDS, CLIENT_WRITABLE, RECORD_KINDS } from '../domain/kinds';
+import { ACCOUNT_KINDS, CLIENT_WRITABLE, RECORD_KINDS, TRAINER_UNWRITABLE } from '../domain/kinds';
 import { START_TIMEOUT_MS, schemaSql, startServer } from './testServer';
 
 /*
@@ -116,6 +116,24 @@ describe('supabase schema', () => {
     // A new day of a program is refused on its own; the rest lands.
     expect(refusals(await as(HER, () => pushAll(space, [rec('setLogs', 'l', 1, 1), rec('days', 'd', 1, 1, { programId: 'block' })])))).toEqual({ d: 'only the trainer can change programs' });
     expect(await as(HER, () => push(space, [rec('setLogs', 'l', 1, 1), rec('setPlans', 'sp', 1, 1), rec('workouts', 'w', 1, 1), rec('exercises', 'e', 1, 1), rec('exerciseNotes', 'n', 1, 1)]))).toEqual({});
+  });
+
+  it("keeps a client's workout notes theirs: the trainer replies instead, and only the trainer replies", async () => {
+    // A client can't write a reply: the whole push is refused, as for other trainer kinds.
+    await expect(as(HER, () => push(space, [rec('setLogs', 'l2', 1, 1), rec('noteReplies', 'sq:w1:reply', 1, 1)]))).rejects.toThrow(/only the trainer/);
+    expect(await as(HER, () => push(space, [rec('exerciseNotes', 'sq:w1:note', 1, 5, { text: 'knee hurt' })]))).toEqual({});
+    // The trainer logging for the client: the sets land, the note (new or a rewrite of hers) is refused on its own.
+    const back = await as(ME, () =>
+      pushAll(space, [rec('setLogs', 'l3', 1, 6), rec('exerciseNotes', 'sq:w1:note', 2, 6, { text: 'HACKED' }), rec('exerciseNotes', 'sq:w2:note', 1, 6), rec('noteReplies', 'sq:w1:reply', 1, 6, { text: 'go lighter' })]),
+    );
+    expect(refusals(back)).toEqual({ 'sq:w1:note': 'only your client writes their workout notes', 'sq:w2:note': 'only your client writes their workout notes' });
+    const stored = await as(HER, () => pull(space, 0));
+    expect(stored.find((r) => r.id === 'sq:w1:note')!.data).toMatchObject({ v: 1, text: 'knee hurt' });
+    expect(stored.map((r) => r.id)).toEqual(expect.arrayContaining(['l3', 'sq:w1:reply']));
+    expect(stored.map((r) => r.id)).not.toContain('sq:w2:note');
+    // In the trainer's personal space the notes are theirs.
+    const mine = (await as(ME, () => pg.query<{ id: string; personal: boolean }>('select * from public.my_spaces()'))).rows.find((r) => r.personal)!.id;
+    expect(refusals(await as(ME, () => pushAll(mine, [rec('exerciseNotes', 'bench:w1:note', 1, 7)])))).toEqual({});
   });
 
   it("lets a client change only the set counts of the trainer's exercises (not its name or notes), and fully edit its own", async () => {
@@ -449,6 +467,78 @@ describe('personal records', () => {
     expect((await pg.query('select * from public.body_shares where user_id = $1', [CLIENT])).rows).toEqual([]);
   });
 
+  it("shares check-ins separately from body weight, with only that client's trainer, and the client keeps them", async () => {
+    const OTHER_TRAINER = '00000000-0000-0000-0000-0000000000c4';
+    const DAN = '00000000-0000-0000-0000-0000000000c5';
+    await pg.exec(`insert into auth.users values ('${OTHER_TRAINER}', null), ('${DAN}', null)`);
+    await as(OTHER_TRAINER, () => pg.query(`select public.set_account_type('trainer')`));
+    // Cara is back with her trainer; Dan trains with another one.
+    const again = await as(TRAINER, () => pg.query<{ invite_code: string }>('select * from public.new_invite_code($1)', [clientSpace]));
+    await join(CLIENT, again.rows[0]!.invite_code);
+    const other = await as(OTHER_TRAINER, () => pg.query<{ id: string; invite_code: string }>(`select * from public.create_space('dan')`));
+    await join(DAN, other.rows[0]!.invite_code);
+    const checkIn = (week: string, v: number, extra: object = {}) => rec('checkIns', `checkin-${week}`, v, nowMs() - 1000, { weekStart: week, sleep: 4, ...extra });
+    await pushMine(CLIENT, [checkIn('2026-11-22', 1), checkIn('2026-11-29', 2), checkIn('2026-12-06', 3), checkIn('2026-11-15', 4, { deletedAt: 5 })]);
+    await pushMine(DAN, [checkIn('2026-12-06', 9)]);
+
+    const overview = (user: string, since = '2026-11-29') =>
+      as(user, () => pg.query<{ space_id: string; id: string }>('select * from public.shared_check_ins($1)', [since]).then((r) => r.rows.map((x) => `${x.space_id === clientSpace ? 'cara' : x.space_id === other.rows[0]!.id ? 'dan' : '?'}:${x.id ?? 'none'}`)));
+    const myShares = (user: string, fn: string) => as(user, () => pg.query<{ s: string }>(`select s from public.${fn}() s`).then((r) => r.rows.map((x) => x.s)));
+    expect(await overview(TRAINER)).toEqual([]); // not shared yet
+    await expect(as(TRAINER, () => pg.query('select public.set_check_in_share($1, true)', [clientSpace]))).rejects.toThrow(/only a client/);
+    await expect(as(CLIENT, () => pg.query('select public.set_share($1, $2, true)', [clientSpace, 'check_ins']))).rejects.toThrow(/permission denied/);
+
+    // Check-ins on, body weight off: the trainer sees check-ins (newest first, from p_since, no deleted ones), not weight.
+    await as(CLIENT, () => pg.query('select public.set_check_in_share($1, true)', [clientSpace]));
+    expect(await overview(TRAINER)).toEqual(['cara:checkin-2026-12-06', 'cara:checkin-2026-11-29']);
+    expect(await overview(TRAINER, '2026-01-01')).toEqual(['cara:checkin-2026-12-06', 'cara:checkin-2026-11-29', 'cara:checkin-2026-11-22']);
+    // Shared, but nothing that recent: one row saying so.
+    expect(await overview(TRAINER, '2027-01-01')).toEqual(['cara:none']);
+    expect(await shared(TRAINER)).toEqual([]);
+    expect(await myShares(CLIENT, 'my_check_in_shares')).toEqual([clientSpace]);
+    expect(await myShares(CLIENT, 'my_body_shares')).toEqual([]);
+    // Nobody else sees them: another trainer, the client herself, a stranger. Dan doesn't share.
+    expect(await overview(OTHER_TRAINER)).toEqual([]);
+    expect(await overview(CLIENT)).toEqual([]);
+    expect(await overview(NOSY)).toEqual([]);
+    await as(DAN, () => pg.query('select public.set_check_in_share($1, true)', [other.rows[0]!.id]));
+    expect(await overview(OTHER_TRAINER)).toEqual(['dan:checkin-2026-12-06']);
+    expect(await overview(TRAINER)).toEqual(['cara:checkin-2026-12-06', 'cara:checkin-2026-11-29']);
+
+    // Body weight on as well (as an older app would, through set_body_share), then off again: check-ins stay shared.
+    await as(CLIENT, () => pg.query('select public.set_body_share($1, true)', [clientSpace]));
+    expect((await shared(TRAINER)).length).toBeGreaterThan(0);
+    await as(CLIENT, () => pg.query('select public.set_body_share($1, false)', [clientSpace]));
+    expect(await shared(TRAINER)).toEqual([]);
+    expect((await overview(TRAINER)).length).toBe(2);
+    // Check-ins off too: the row goes.
+    await as(CLIENT, () => pg.query('select public.set_check_in_share($1, false)', [clientSpace]));
+    expect(await overview(TRAINER)).toEqual([]);
+    expect((await pg.query('select * from public.body_shares where user_id = $1', [CLIENT])).rows).toEqual([]);
+
+    // Shared again, then the trainer removes her: access ends, her check-ins stay hers.
+    await as(CLIENT, () => pg.query('select public.set_check_in_share($1, true)', [clientSpace]));
+    expect((await overview(TRAINER)).length).toBe(2);
+    await as(TRAINER, () => pg.query('select * from public.remove_client($1)', [clientSpace]));
+    expect(await overview(TRAINER)).toEqual([]);
+    expect((await mine(CLIENT)).filter((r) => r.id.startsWith('checkin-')).length).toBe(4);
+    // Dan leaves his: the same.
+    await as(DAN, () => pg.query('select public.leave_space($1)', [other.rows[0]!.id]));
+    expect(await overview(OTHER_TRAINER)).toEqual([]);
+    expect((await mine(DAN)).map((r) => r.id)).toEqual(['checkin-2026-12-06']);
+  });
+
+  it('turns an existing body weight share into a weight-only one', async () => {
+    // A row from before the flags (only user and space) means body weight, never check-ins.
+    const LEGACY = '00000000-0000-0000-0000-0000000000c6';
+    await pg.exec(`insert into auth.users values ('${LEGACY}', null)`);
+    const code = (await as(TRAINER, () => pg.query<{ invite_code: string }>('select * from public.new_invite_code($1)', [clientSpace]))).rows[0]!.invite_code;
+    await join(LEGACY, code);
+    await pg.query('insert into public.body_shares (user_id, space_id) values ($1, $2)', [LEGACY, clientSpace]);
+    expect((await pg.query<{ weight: boolean; check_ins: boolean }>('select weight, check_ins from public.body_shares where user_id = $1', [LEGACY])).rows).toEqual([{ weight: true, check_ins: false }]);
+    await as(LEGACY, () => pg.query('select public.leave_space($1)', [clientSpace]));
+  });
+
   it('goes with the account', async () => {
     await as(CLIENT, () => pg.query('select public.delete_account()'));
     expect((await pg.query('select * from public.account_records where user_id = $1', [CLIENT])).rows).toEqual([]);
@@ -484,6 +574,12 @@ describe('record kinds', () => {
   it('allows exactly the account record kinds in account_records', async () => {
     expect(names(await constraint('account_records_kind_check'))).toEqual(sorted(ACCOUNT_KINDS));
     expect(await notInList('push_account_records', 'i.kind')).toEqual(sorted(ACCOUNT_KINDS));
+  });
+
+  it("refuses a trainer exactly the kinds that aren't theirs to write in a client's space", async () => {
+    const src = (await pg.query<{ src: string }>("select prosrc as src from pg_proc where proname = 'push_records'")).rows[0]!.src;
+    const refused = [...src.matchAll(/v_role = 'trainer' and not \(select s\.personal[^;]*i\.kind = '(\w+)'/g)].map((m) => m[1]!);
+    expect(sorted(refused)).toEqual(sorted(TRAINER_UNWRITABLE));
   });
 
   it('lets a client push exactly the client-writable kinds', async () => {

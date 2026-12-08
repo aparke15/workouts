@@ -172,6 +172,17 @@ export interface ExerciseNote extends BaseRecord {
 }
 
 /**
+ * A trainer's answer to a client's workout note: one per exercise and week, like the note (its id
+ * is noteReplyIdFor(exerciseId, week)). Only the trainer writes it; emptied, it's deleted.
+ */
+export interface NoteReply extends BaseRecord {
+  programId: ID;
+  exerciseId: ID;
+  week: number;
+  text: string;
+}
+
+/**
  * A finished workout: one day of a program (or a one-off, see domain/oneOff.ts), started and
  * finished on a phone. Marks the calendar. Its times can be fixed later (domain/workoutTimes.ts).
  */
@@ -237,4 +248,21 @@ export type Countdown = (typeof COUNTDOWNS)[number];
 export interface SavedTimer extends BaseRecord {
   name: string;
   timer: IntervalTimer;
+}
+
+/** How a week felt, 1 to 5 (soreness: 1 none, 5 very sore). */
+export type Rating = 1 | 2 | 3 | 4 | 5;
+
+/**
+ * A weekly check-in: the account's own (like body weight), shared with a trainer only if the
+ * client turns that on, per trainer. One per week: its id is checkInIdFor(weekStart).
+ */
+export interface CheckIn extends BaseRecord {
+  /** The local Sunday that starts the week, YYYY-MM-DD (weeks run Sunday to Saturday). */
+  weekStart: string;
+  sleep?: Rating;
+  soreness?: Rating;
+  energy?: Rating;
+  /** Anything the trainer should know. */
+  text?: string;
 }

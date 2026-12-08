@@ -48,6 +48,8 @@ export interface SyncStatus {
   spaces?: SpaceInfo[];
   /** Client spaces this account shares its body weight with (as of the last sync). */
   bodyShares?: string[];
+  /** Client spaces this account shares its weekly check-ins with (as of the last sync). */
+  checkInShares?: string[];
   /** Records changed on this device and not yet pushed. */
   pending: number;
   /** Records the server refused: kept on this device, not sent again until they're edited. */

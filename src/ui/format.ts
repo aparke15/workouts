@@ -68,6 +68,8 @@ export function describeRecord(kind: string, data?: object): string {
       return 'a logged set';
     case 'exerciseNotes':
       return 'a workout note';
+    case 'noteReplies':
+      return 'a reply to a workout note';
     case 'workouts':
       return 'a workout';
     case 'programStates':

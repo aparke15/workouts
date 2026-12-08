@@ -4,7 +4,8 @@ import { db } from './db';
 import { copyProgram, deleteProgram, loadProgram, restoreProgram, swapExercise, updateExercise, type ExerciseInput, type FullProgram } from './repo';
 import { createFromTemplate } from './templates';
 import { TEST_TEMPLATE } from './testFixtures';
-import { earlierNote, exerciseNote, setExerciseNote } from './notes';
+import { earlierNote, exerciseNote, noteReply, setExerciseNote, setNoteReply } from './notes';
+import { undoable } from './undo';
 import { discardWorkout, startWorkout } from './workout';
 import { exportProgram, importProgram, parseExport } from './io';
 
@@ -111,5 +112,47 @@ describe('workout notes', () => {
     // Files from before notes still import.
     const { exerciseNotes: _, ...old } = file;
     expect(() => parseExport(JSON.parse(JSON.stringify(old)))).not.toThrow();
+  });
+});
+
+describe("the trainer's replies to workout notes", () => {
+  it('keep one reply per exercise and week, trimmed; blank deletes it, and undo brings it back', async () => {
+    const squat = exNamed(full, 'dumbbell back squat');
+    await setExerciseNote(squat.id, 1, 'knee hurt on set 3', 1_000);
+    await setNoteReply(squat.id, 1, '  go lighter, film it ', 2_000);
+    await setNoteReply(squat.id, 1, 'go lighter, film it next time', 3_000);
+    expect(await db.noteReplies.count()).toBe(1);
+    expect(await noteReply(squat.id, 1)).toMatchObject({ id: `${squat.id}:w1:reply`, programId: pid, week: 1, text: 'go lighter, film it next time', createdAt: 2_000, updatedAt: 3_000 });
+    // The client's note is untouched.
+    expect((await exerciseNote(squat.id, 1))?.text).toBe('knee hurt on set 3');
+
+    const { undo } = await undoable(() => setNoteReply(squat.id, 1, ' '));
+    expect(await noteReply(squat.id, 1)).toBeUndefined();
+    expect((await db.noteReplies.toArray())[0]).toMatchObject({ text: '' });
+    await undo();
+    expect((await noteReply(squat.id, 1))?.text).toBe('go lighter, film it next time');
+  });
+
+  it("show in the last time's note", async () => {
+    const squat = exNamed(full, 'dumbbell back squat');
+    await setExerciseNote(squat.id, 1, 'knee hurt', 1_000);
+    expect((await earlierNote(squat.id, 2))?.reply).toBeUndefined();
+    await setNoteReply(squat.id, 1, 'go lighter', 2_000);
+    expect(await earlierNote(squat.id, 2)).toEqual({ text: 'knee hurt', week: 1, at: 1_000, reply: 'go lighter' });
+  });
+
+  it('travel with an exported program', async () => {
+    const squat = exNamed(full, 'dumbbell back squat');
+    await setExerciseNote(squat.id, 2, 'knee hurt', 1_000);
+    await setNoteReply(squat.id, 2, 'go lighter', 2_000);
+    const file = parseExport(JSON.parse(JSON.stringify(await exportProgram(pid))));
+    const sq = exNamed((await loadProgram(await importProgram(file)))!, 'dumbbell back squat');
+    expect((await noteReply(sq.id, 2))?.text).toBe('go lighter');
+
+    // Files from before replies still import.
+    const { noteReplies: _, ...old } = file;
+    expect(() => parseExport(JSON.parse(JSON.stringify(old)))).not.toThrow();
+    // A malformed one is refused.
+    expect(() => parseExport({ ...JSON.parse(JSON.stringify(file)), noteReplies: [{ id: 'x' }] })).toThrow(/note reply/);
   });
 });
