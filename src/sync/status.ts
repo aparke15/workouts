@@ -55,6 +55,9 @@ export interface SyncStatus {
   lastSyncedAt?: number;
 }
 
+/** When this account last finished a sync on this phone (epoch ms), kept so it shows after a relaunch offline. Goes with the account. */
+export const LAST_SYNCED = 'sync.lastSyncedAt';
+
 let status: SyncStatus = syncConfigured()
   ? { phase: 'starting', message: 'checking…', pending: 0, refused: [] }
   : { phase: 'unconfigured', message: 'sync is not set up in this build', pending: 0, refused: [] };

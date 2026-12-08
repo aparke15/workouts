@@ -1,6 +1,9 @@
 import * as sync from '../../sync/runner';
 import { useSyncStatus, type AccountType } from '../../sync/status';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { lastExportAt } from '../../db/backup';
+import { storageLine } from '../../domain/backup';
 import { BottomSheet, Button, Field, Header, inputCls } from '../components/ui';
 import { SpaceCard } from '../components/Spaces';
 import { SyncDot } from '../components/SyncBadge';
@@ -199,20 +202,59 @@ async function signOut() {
   }
 }
 
+/** Whether the browser keeps this site's storage under pressure; undefined where it can't say. */
+function usePersisted(): boolean | undefined {
+  const [kept, setKept] = useState<boolean>();
+  useEffect(() => {
+    let live = true;
+    void navigator.storage
+      ?.persisted?.()
+      .then((v) => live && setKept(v))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
+  return kept;
+}
+
+/** Last sync, what's waiting or refused, and the last backup on this phone: `last synced today 2:14 pm · 3 waiting · backed up never`. */
+function StorageLine() {
+  const s = useSyncStatus();
+  const lastExport = useLiveQuery(() => lastExportAt(), []);
+  const kept = usePersisted();
+  const parts = storageLine({ syncOn: !!s.email, lastSyncedAt: s.lastSyncedAt, waiting: s.pending, refused: s.refused.length, lastExportAt: lastExport, now: Date.now() });
+  return (
+    <div className="text-sm text-dim" aria-label="storage">
+      <div>
+        {parts.map((p, i) => (
+          <span key={p.text}>
+            {i > 0 && ' · '}
+            {p.refused ? (
+              <a className="text-bad underline underline-offset-2" href="#refused" onClick={(e) => (e.preventDefault(), document.getElementById('refused')?.scrollIntoView({ behavior: 'smooth' }))}>
+                {p.text}
+              </a>
+            ) : (
+              p.text
+            )}
+          </span>
+        ))}
+      </div>
+      {kept !== undefined && <div>storage: {kept ? 'kept' : 'Safari may clear it if unused'}</div>}
+    </div>
+  );
+}
+
 function Status() {
   const s = useSyncStatus();
-  const when = s.lastSyncedAt ? new Date(s.lastSyncedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : undefined;
   return (
     <section className="flex items-start gap-3 rounded-2xl border border-line bg-panel p-4" aria-live="polite">
       <SyncDot status={s} className="mt-1.5" />
       <div className="min-w-0 flex-1">
         <div className="font-semibold">{s.message}</div>
-        <div className="text-sm text-dim">
-          {s.email && (s.pending > 0 ? `${s.pending} change${s.pending === 1 ? '' : 's'} waiting to sync` : 'nothing waiting')}
-          {s.email && when && ` · last synced ${when}`}
-        </div>
+        <StorageLine />
         {s.email && s.refused.length > 0 && (
-          <div className="mt-2 text-sm">
+          <div id="refused" className="mt-2 scroll-mt-4 text-sm">
             <div className="font-semibold text-bad">
               {s.refused.length === 1 ? "1 change couldn't sync" : `${s.refused.length} changes couldn't sync`}
             </div>

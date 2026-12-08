@@ -74,7 +74,7 @@ test('settings and weigh-ins belong to the account and follow it to another phon
   await expect(body).toContainText('18%');
   await phone.getByRole('button', { name: 'account', exact: true }).click();
   await phone.getByRole('button', { name: 'sync now' }).click();
-  await expect(phone.getByText(/nothing waiting · last synced/)).toBeVisible();
+  await expect(phone.getByText(/last synced today .* · nothing waiting/)).toBeVisible();
 
   // Another phone, same account: the same settings and weigh-in.
   const tablet = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
