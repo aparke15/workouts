@@ -77,8 +77,7 @@ test("a trainer imports a client's old program into her space and writes the nex
   // In bea's space, the trainer imports her old program: it goes into her space.
   await trainer.getByRole('button', { name: 'workout', exact: true }).click();
   await trainer
-    .locator('input[type=file]')
-    .first()
+    .getByLabel('import file')
     .setInputFiles({ name: 'old block.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(oldProgram(Date.now()))) });
   await expect(trainer.getByRole('status')).toContainText('imported “old block”');
 
@@ -145,8 +144,7 @@ test('on a wide screen the history sits beside the editor', async ({ page }) => 
   await page.setViewportSize({ width: 1400, height: 900 });
   await signIn(page, uniqueEmail('wide'));
   await page
-    .locator('input[type=file]')
-    .first()
+    .getByLabel('import file')
     .setInputFiles({ name: 'old block.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(oldProgram(Date.now()))) });
   await expect(page.getByRole('status')).toContainText('imported “old block”');
   await newFromTemplate(page);

@@ -170,7 +170,10 @@ new `src/domain/backup.ts` (pure, no I/O):
   asClient: boolean } | { ok: false; why: string }` — ok when there's no sync; or the shown
   space's role is trainer and (`section.id === shown.id`, or both are personal: a restore into a
   new account); or both the section and the shown space are the same space with role client
-  (`asClient`: only what a client may push is planned, see a client's section).
+  (`asClient`: only what a client may push is planned, see a client's section). Signed in but
+  not in a space yet (a new account's first minutes), a personal section restores onto the
+  phone and the next sync takes it to the account's own space, as with programs made before the
+  first sync.
 - `planRestore(local: (kind, id) => BaseRecord | undefined, section, account): RestorePlan` —
   `RestorePlan = { put: { kind: Kind; row: BaseRecord }[]; counts: { added, updated, keptNewer,
   same, deleted } ; programs: Set<ID> }`. Per (kind, id):

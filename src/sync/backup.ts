@@ -1,0 +1,118 @@
+import { ACCOUNT_KINDS, RECORD_KINDS, withoutSyncMark, type AccountKind, type LiftDB, type RecordKind } from '../db/db';
+import { PHONE_SPACE, buildBackup, rowCount, clientTraining, overlay, type Backup, type BackupSpaceInfo, type KindRows } from '../domain/backup';
+import type { ID } from '../domain/types';
+import { isValidAccountRecord, isValidRecord } from '../domain/validate';
+import { refusedRecords, type Remote, type SyncKind } from './replicator';
+import type { SpaceInfo } from './status';
+
+/*
+ * Making a backup (docs/specs/phase-24-data-safety.md): from the server when signed in and
+ * online, every space this account is in, with this phone's unpushed changes laid over the
+ * space it shows; or from this phone alone (no sync, signed out, or offline). Reads only what
+ * row-level security already lets the account read, through the same pull as sync.
+ */
+
+export interface BackupProgress {
+  /** 1-based: the space being read now (spaces + 1 while reading the account's own records). */
+  space: number;
+  spaces: number;
+  /** Rows read so far. */
+  records: number;
+}
+
+export interface SnapshotOptions {
+  onProgress?: (p: BackupProgress) => void;
+  signal?: AbortSignal;
+}
+
+/** Everything of these kinds on this phone, deleted rows and deletion markers included, and which rows haven't reached the server. */
+export async function phoneRows<K extends SyncKind>(d: LiftDB, kinds: readonly K[]): Promise<{ rows: KindRows<K>; pending: Set<string> }> {
+  const rows: KindRows<K> = {};
+  const pending = new Set<string>();
+  // Refused records are kept only here: they count as not on the server.
+  for (const r of await refusedRecords(d)) pending.add(`${r.kind}:${r.id}`);
+  await d.transaction('r', [...kinds], async () => {
+    for (const k of kinds) {
+      rows[k] = (await d.recordTable(k).toArray()).map((r) => {
+        if (r.dirty === 1) pending.add(`${k}:${r.id}`);
+        return withoutSyncMark(r);
+      });
+    }
+  });
+  return { rows, pending };
+}
+
+const PAGE = 1000;
+
+function stopIfAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) throw new DOMException('backup cancelled', 'AbortError');
+}
+
+/** Every row of `kinds` the remote holds, by rev, in pages; rows that fail `isValid` are dropped (as a pull would). */
+async function pullAll<K extends SyncKind>(remote: Remote<K>, kinds: readonly K[], isValid: (k: K, d: unknown) => boolean, onRows: (n: number) => void, signal?: AbortSignal): Promise<KindRows<K>> {
+  const out: KindRows<K> = {};
+  for (const k of kinds) out[k] = [];
+  let after = 0;
+  for (;;) {
+    stopIfAborted(signal);
+    const page = await remote.pull(after, PAGE, kinds);
+    if (!page.length) break;
+    for (const r of page) {
+      after = Math.max(after, r.rev);
+      const d = r.data as { id?: unknown } | null;
+      if (!kinds.includes(r.kind) || !d || d.id !== r.id || !isValid(r.kind, d)) continue;
+      out[r.kind]!.push(r.data);
+    }
+    onRows(page.length);
+  }
+  return out;
+}
+
+const info = (s: SpaceInfo): BackupSpaceInfo => ({ id: s.id, name: s.name, role: s.role, personal: s.personal });
+
+/** Personal first, then client spaces the account trains, then trainers' spaces it's a client in. */
+const rank = (s: SpaceInfo) => (s.personal ? 0 : s.role === 'trainer' ? 1 : 2);
+
+/** A section's rows: a client space holds only the client's own training. */
+const section = (s: BackupSpaceInfo, rows: KindRows<RecordKind>) => ({ info: s, rows: s.role === 'client' ? clientTraining(rows) : rows });
+
+/** A backup from the server: every space in `spaces` and the account's records, with this phone's unpushed changes laid over the shown space and the account. */
+export async function serverSnapshot(
+  d: LiftDB,
+  src: { spaces: SpaceInfo[]; shown?: SpaceInfo; remote: (space: ID) => Remote<RecordKind>; account: Remote<AccountKind> },
+  opts: SnapshotOptions = {},
+): Promise<Backup> {
+  const spaces = [...src.spaces].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+  let records = 0;
+  const progress = (space: number) => (n: number) => {
+    records += n;
+    opts.onProgress?.({ space, spaces: spaces.length, records });
+  };
+  const sections = [];
+  for (const [i, s] of spaces.entries()) {
+    opts.onProgress?.({ space: i + 1, spaces: spaces.length, records });
+    let rows = await pullAll(src.remote(s.id), RECORD_KINDS, isValidRecord, progress(i + 1), opts.signal);
+    if (s.id === src.shown?.id) {
+      const mine = await phoneRows(d, RECORD_KINDS);
+      rows = overlay(rows, mine.rows, mine.pending);
+    }
+    sections.push(section(info(s), rows));
+  }
+  // Not in a space the server listed (not entered one yet, or just removed from it): what's here still goes in.
+  if (!spaces.some((s) => s.id === src.shown?.id)) {
+    const mine = await phoneRows(d, RECORD_KINDS);
+    if (rowCount(mine.rows) > 0) sections.push(section(src.shown ? info(src.shown) : PHONE_SPACE, mine.rows));
+  }
+  opts.onProgress?.({ space: spaces.length + 1, spaces: spaces.length, records });
+  const mine = await phoneRows(d, ACCOUNT_KINDS);
+  const account = overlay(await pullAll(src.account, ACCOUNT_KINDS, isValidAccountRecord, progress(spaces.length + 1), opts.signal), mine.rows, mine.pending);
+  stopIfAborted(opts.signal);
+  return buildBackup({ source: 'server', at: Date.now(), spaces: sections, account });
+}
+
+/** A backup from this phone alone: the space it shows (or, without sync, its only one) and the account's records. */
+export async function phoneSnapshot(d: LiftDB, shown?: SpaceInfo): Promise<Backup> {
+  const space = await phoneRows(d, RECORD_KINDS);
+  const account = await phoneRows(d, ACCOUNT_KINDS);
+  return buildBackup({ source: 'phone', at: Date.now(), spaces: [section(shown ? info(shown) : PHONE_SPACE, space.rows)], account: account.rows });
+}
