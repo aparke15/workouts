@@ -127,17 +127,26 @@ more get added as program structures are collected.
     sync tests run the real `schema.sql` in PGlite (ADR 0001); every update/delete in the
     schema has a `where` (Supabase's pg-safeupdate); typecheck, unit and e2e run on every PR.
 
+20. gym-floor helpers (`docs/specs/phase-20-gym-floor-helpers.md`): plates per unit in the
+    settings (unlimited pairs) and a bar on each exercise; the plates to load shown under the
+    weight while logging, with a sheet to change the bar; a fixed warm-up ramp (bar, 50%, 70%,
+    85%) collapsed above the first set, ticked off and never logged; quick swap for a taken
+    machine, for that workout only, linked back to the planned exercise.
+23. trainer workflow (`docs/specs/phase-23-trainer-workflow.md`): tags on the program library;
+    assigning to many clients with a result per client; clients overview flags for 2+ missed
+    planned days last week and a program ending with nothing queued; weekly check-ins (sleep,
+    soreness, energy, a note) kept on the client's account and shared per trainer, opt-in;
+    one trainer reply per exercise and week under the client's note, and trainers can no
+    longer edit a client's notes.
+24. data safety (`docs/specs/phase-24-data-safety.md`): a storage line on the account screen
+    (last sync, waiting, refused, last backup); back up to one file: every space where
+    you're the trainer, plus your own training from spaces where you're a client; restore by
+    merging (newer copy wins, nothing deleted, undo); a nudge when nothing has left the phone
+    for 30 days (snooze 7 days); persistent storage requested.
+
 ### next
 each phase ships with: schema changes that re-run cleanly, unit + e2e tests, a security
 review of what changed, and a privacy policy update when it stores something new.
-
-**20. gym-floor helpers** (small; no schema change)
-- plate calculator on the logger: tap the weight, see the plates per side for the bar
-  (bar weight and available plates as account settings, lb and kg).
-- warm-up sets: an optional ramp (e.g. bar, 50%, 70%, 85%) generated from the first work
-  set, shown above the work sets, not counted as volume or for PRs.
-- quick swap for a busy machine: from the logger, pick a swap suggestion for this workout
-  only, logged under the replacement but linked back to the planned exercise.
 
 **21. effort and autoregulation** (small-medium)
 - optional RPE or RIR per set (per exercise toggle, off by default so logging stays ≤2 taps).
@@ -147,27 +156,12 @@ review of what changed, and a privacy policy update when it stores something new
   generated goals follow it and it doesn't break double progression.
 - stall detection on the progress tab: an exercise with no rise in estimated 1RM over three
   weeks gets flagged for the trainer, with a suggestion (deload, swap, change rep range).
+  the clients overview (phase 23) already has a slot for a "stalled" flag.
 
 **22. body measurements** (small)
 - waist, hips, chest, arms, thighs alongside weigh-ins, on the same `account_records`
   channel and the same opt-in sharing with a trainer.
 - chart per measurement on the progress tab; unit follows the account (cm/in).
-
-**23. trainer workflow** (medium)
-- assign one program to several clients at once; a trainer's own program library with
-  folders or tags.
-- a short check-in per week from the client (sleep, soreness, energy, free text), shown on
-  the clients overview beside adherence.
-- clients overview flags: missed planned days, a program about to end with nothing queued,
-  stalled lifts (from phase 21).
-- comment on a client's workout or note (one thread per exercise and week, no chat).
-
-**24. data safety** (small-medium)
-- full account export and import (every space the person owns, body records, timers,
-  settings) as one JSON file, not just one program at a time.
-- a nudge to back up when sync is off and nothing has been exported for 30 days (Safari can
-  clear home-screen app storage).
-- a "storage" line on the account screen: last sync, records waiting, refused records.
 
 **smaller leftovers**
 - a short how-to per exercise in the catalog (phase 9).
@@ -212,7 +206,6 @@ phase number when it moves into "next".
 ### open decisions
 1. progress photos: can trainers ever see photos? (proposed: only photos the client explicitly shares)
 2. phase 21: RPE or RIR as the one effort scale, or let each trainer pick?
-3. phase 23: are trainer comments worth it, or do exercise notes already cover it?
 
 ## non-goals
 - social features, exercise videos, calorie tracking, native apps, wearables.
