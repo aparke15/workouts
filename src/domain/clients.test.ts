@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { sinceLabel, summarizeClient } from './clients';
-import type { Program, ProgramState, Workout } from './types';
+import { ENDING_WEEKS, MISSED_DAYS, endingSoon, flagText, flagsFor, lastWeekAdherence, sinceLabel, sortNeedsAttention, summarizeClient, type ClientRecords } from './clients';
+import { ONE_OFFS_ID } from './oneOff';
+import type { Day, Exercise, Program, ProgramState, SetLog, Workout } from './types';
 
 // Wednesday 4 November 2026, noon.
 const NOW = new Date(2026, 10, 4, 12).getTime();
@@ -42,7 +43,7 @@ describe('summarizeClient', () => {
   });
 
   it('has nothing for a client who has logged nothing', () => {
-    expect(summarizeClient(empty, NOW)).toEqual({ lastTrained: undefined, weeks: [0, 0, 0, 0], active: [] });
+    expect(summarizeClient(empty, NOW)).toEqual({ lastTrained: undefined, weeks: [0, 0, 0, 0], active: [], lastWeek: undefined, flags: [] });
   });
 });
 
@@ -54,5 +55,122 @@ describe('sinceLabel', () => {
     expect(sinceLabel(day(9), NOW)).toBe('9 days ago');
     expect(sinceLabel(day(20), NOW)).toBe('2 weeks ago');
     expect(sinceLabel(NOW - 90 * DAY, NOW)).toMatch(/2026/);
+  });
+});
+
+// ---------- flags ----------
+
+// Wednesday 9 December 2026. Last complete week: Sunday 29 Nov to Saturday 5 Dec.
+const WED = new Date(2026, 11, 9, 12).getTime();
+const on = (month: number, date: number, hour = 9) => new Date(2026, month, date, hour).getTime();
+const NOV1 = on(10, 1);
+
+const day = (id: string, programId = 'p'): Day => ({ ...base, id, programId, name: id, order: 0, type: 'strength' });
+const exercise = (id: string, dayId: string, extra: Partial<Exercise> = {}, programId = 'p'): Exercise =>
+  ({ ...base, id, programId, dayId, name: id, order: 0, metric: 'weight_reps', repRange: '8', defaultSets: 3, restSeconds: 60, weekSetCounts: {}, activeFromWeek: 1, progression: { type: 'none', increment: 0, unit: 'lb' }, ...extra }) as Exercise;
+const done = (id: string, dayId: string, week: number, endedAt: number, programId = 'p'): Workout => ({ ...base, id, programId, dayId, week, startedAt: endedAt - 3600_000, endedAt, activeMs: 3600_000 });
+
+/** "strength a/b/c", 8 weeks, current since 1 November. */
+function abc(extra: Partial<ClientRecords> = {}): ClientRecords {
+  return {
+    ...empty,
+    programs: [program('p', { name: 'strength a/b/c', weeks: 8 })],
+    states: [state('p', 'active', NOV1)],
+    days: [day('A'), day('B'), day('C')],
+    exercises: [exercise('ea', 'A'), exercise('eb', 'B'), exercise('ec', 'C')],
+    ...extra,
+  };
+}
+
+describe('lastWeekAdherence', () => {
+  it('counts each planned day of a program week once, never more than planned', () => {
+    // Mon A, Wed B, Fri A again: {A·w4, B·w4} → 2 of 3.
+    const r = abc({ workouts: [done('1', 'A', 4, on(10, 30)), done('2', 'B', 4, on(11, 2)), done('3', 'A', 4, on(11, 4))] });
+    expect(lastWeekAdherence(r, WED)).toEqual({ planned: 3, done: 2 });
+    // Week 3's C on Sunday, then week 4's A and B: three different program days.
+    const r2 = abc({ workouts: [done('1', 'C', 3, on(10, 29)), done('2', 'A', 4, on(10, 30)), done('3', 'B', 4, on(11, 2))] });
+    expect(lastWeekAdherence(r2, WED)).toEqual({ planned: 3, done: 3 });
+    // Two weeks' worth in one week is still 3 of 3.
+    const r3 = abc({ workouts: ['A', 'B', 'C'].flatMap((d, i) => [done(`x${i}`, d, 4, on(10, 29 + i)), done(`y${i}`, d, 5, on(11, 2 + i))]) });
+    expect(lastWeekAdherence(r3, WED)).toEqual({ planned: 3, done: 3 });
+  });
+
+  it('counts sets logged without a workout, and leaves out this week and the week before', () => {
+    const log: SetLog = { ...base, id: 'l', programId: 'p', exerciseId: 'eb', setPlanId: 'eb:w4:s1', week: 4, date: on(11, 1), done: true };
+    const r = abc({ logs: [log], workouts: [done('old', 'A', 3, on(10, 28)), done('now', 'C', 5, on(11, 7))] });
+    expect(lastWeekAdherence(r, WED)).toEqual({ planned: 3, done: 1 });
+  });
+
+  it('skips a program made current partway through the week, a deleted one and days with nothing to do', () => {
+    expect(lastWeekAdherence(abc({ states: [state('p', 'active', on(11, 1))] }), WED)).toBeUndefined();
+    expect(lastWeekAdherence(abc({ programs: [program('p', { weeks: 8, deletedAt: 5 })] }), WED)).toBeUndefined();
+    // B's only exercise was swapped out, C's deleted: only A is planned.
+    const r = abc({ exercises: [exercise('ea', 'A'), exercise('eb', 'B', { replacedById: 'x' }), exercise('ec', 'C', { deletedAt: 3 })] });
+    expect(lastWeekAdherence(r, WED)).toEqual({ planned: 1, done: 0 });
+  });
+
+  it('sums a strength and a cardio program', () => {
+    const r = abc({
+      programs: [program('p', { weeks: 8 }), program('run', { type: 'cardio', weeks: 4 })],
+      states: [state('p', 'active', NOV1), state('run', 'active', NOV1)],
+      days: [day('A'), day('B'), day('C'), day('R', 'run')],
+      exercises: [exercise('ea', 'A'), exercise('eb', 'B'), exercise('ec', 'C'), exercise('er', 'R', {}, 'run')],
+      workouts: [done('1', 'R', 2, on(11, 1), 'run'), done('2', 'A', 4, on(11, 2))],
+    });
+    expect(lastWeekAdherence(r, WED)).toEqual({ planned: 4, done: 2 });
+  });
+
+  it('never counts the hidden program of one-off workouts as a plan', () => {
+    const r = abc({
+      programs: [program('p', { weeks: 8 }), program(ONE_OFFS_ID, { weeks: 1 })],
+      states: [state('p', 'active', NOV1), state(ONE_OFFS_ID, 'active', NOV1)],
+      days: [day('A'), day('B'), day('C'), day('o1', ONE_OFFS_ID)],
+      exercises: [exercise('ea', 'A'), exercise('eb', 'B'), exercise('ec', 'C'), exercise('eo', 'o1', {}, ONE_OFFS_ID)],
+      workouts: [done('1', 'o1', 1, on(11, 1), ONE_OFFS_ID), done('2', 'A', 4, on(11, 2))],
+    });
+    expect(lastWeekAdherence(r, WED)).toEqual({ planned: 3, done: 1 });
+  });
+
+  it('keeps calendar weeks across a daylight-saving change', () => {
+    // Sunday 1 Nov 2026 is the US fall-back day: the week of 1–7 Nov is an hour longer.
+    const thu = new Date(2026, 10, 12, 12).getTime();
+    const r = abc({ states: [state('p', 'active', on(9, 20))], workouts: [done('1', 'A', 1, on(10, 1, 0) + 1000), done('2', 'B', 1, on(10, 7, 23))] });
+    expect(lastWeekAdherence(r, thu)).toEqual({ planned: 3, done: 2 });
+  });
+});
+
+describe('flags', () => {
+  it(`flags ${MISSED_DAYS} or more missed days, not one`, () => {
+    const one = abc({ workouts: [done('1', 'A', 4, on(10, 30)), done('2', 'B', 4, on(11, 2))] });
+    expect(flagsFor(one, WED).filter((f) => f.kind === 'missed')).toEqual([]);
+    const two = abc({ workouts: [done('1', 'A', 4, on(10, 30))] });
+    const [flag] = flagsFor(two, WED);
+    expect(flag).toEqual({ kind: 'missed', missed: 2, planned: 3 });
+    expect(flagText(flag!)).toBe('missed 2 days last week');
+  });
+
+  it(`flags a program within ${ENDING_WEEKS} week of its end with nothing queued`, () => {
+    const upTo = (week: number) => abc({ workouts: [done('1', 'A', week, on(11, 7))] });
+    expect(endingSoon(upTo(6))).toEqual([]);
+    const [f7] = endingSoon(upTo(7));
+    expect(f7).toEqual({ kind: 'ending', type: 'strength', name: 'strength a/b/c', weeksLeft: 1 });
+    expect(flagText(f7!)).toBe('strength a/b/c ends in 1 week, nothing queued');
+    expect(flagText(endingSoon(upTo(8))[0]!)).toBe('strength a/b/c is in its last week, nothing queued');
+    // Queued next: nothing to do. Nothing logged: no idea where they are, so no flag.
+    const queued = abc({ programs: [program('p', { name: 'x', weeks: 8 }), program('q')], states: [state('p', 'active', NOV1), { ...state('q', 'next', NOV1), after: 'p' }], workouts: upTo(8).workouts });
+    expect(endingSoon(queued)).toEqual([]);
+    expect(endingSoon(abc())).toEqual([]);
+  });
+
+  it('passes stalled lifts (phase 21) through', () => {
+    expect(flagsFor(abc(), WED, () => ['squat', 'bench']).filter((f) => f.kind === 'stalled')).toEqual([{ kind: 'stalled', exercises: ['squat', 'bench'] }]);
+    expect(flagsFor(abc(), WED).filter((f) => f.kind === 'stalled')).toEqual([]);
+    expect(flagText({ kind: 'stalled', exercises: ['squat', 'bench'] })).toBe('2 lifts stalled');
+  });
+
+  it('sorts by flags, then quietest, then name', () => {
+    const row = (name: string, flags: number, lastTrained?: number) => ({ name, summary: { flags: Array.from({ length: flags }, () => ({ kind: 'stalled' as const, exercises: [] })), lastTrained } });
+    const rows = [row('cal', 0, 5), row('ann', 1, 9), row('bea', 1, 2), row('dan', 0, 5), { name: 'eve' }];
+    expect(sortNeedsAttention(rows).map((r) => r.name)).toEqual(['bea', 'ann', 'eve', 'cal', 'dan']);
   });
 });
