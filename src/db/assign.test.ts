@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { copyForAssigning } from '../domain/assign';
 import { isValidRecord } from '../domain/validate';
 import { db, newId } from './db';
-import { addExercise, loadProgram, logSet, setGoalOverride, swapExercise, updateExercise, type FullProgram } from './repo';
+import { addExercise, loadProgram, logSet, setGoalOverride, setProgramTags, swapExercise, updateExercise, type FullProgram } from './repo';
 import { createFromTemplate } from './templates';
 import { TEST_TEMPLATE } from './testFixtures';
 
@@ -78,6 +78,15 @@ describe('copyForAssigning', () => {
     expect(byName(c, 'face pull').activeFromWeek).toBe(1);
     expect(c.exercises.every((e) => e.activeFromWeek === 1 && e.activeUntilWeek === undefined && e.replacedById === undefined)).toBe(true);
     expect(c.setPlans.every((pl) => c.exercises.some((e) => e.id === pl.exerciseId))).toBe(true);
+  });
+
+  it("leaves the trainer's library tags behind", async () => {
+    await setProgramTags(src.program.id, ['Beginner', 'hypertrophy']);
+    const tagged = (await loadProgram(src.program.id))!;
+    expect(tagged.program.tags).toEqual(['beginner', 'hypertrophy']);
+    const c = copyForAssigning(tagged, { name: 'for sam', keepWeights: false, now: 1_000, newId });
+    expect(c.program.tags).toBeUndefined();
+    expect('tags' in c.program).toBe(false);
   });
 
   it('makes records any phone would accept, from a draft or ended program too', () => {

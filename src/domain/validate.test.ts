@@ -25,6 +25,16 @@ const exercise = {
 };
 
 describe('isValidRecord', () => {
+  it('takes a program with up to 10 tags of up to 30 characters', () => {
+    expect(isValidRecord('programs', { ...program, tags: ['beginner', 'hypertrophy'] })).toBe(true);
+    expect(isValidRecord('programs', { ...program, tags: [] })).toBe(true);
+    expect(isValidRecord('programs', { ...program, tags: Array.from({ length: 11 }, (_, i) => `t${i}`) })).toBe(false);
+    expect(isValidRecord('programs', { ...program, tags: ['x'.repeat(31)] })).toBe(false);
+    expect(isValidRecord('programs', { ...program, tags: [''] })).toBe(false);
+    expect(isValidRecord('programs', { ...program, tags: 'beginner' })).toBe(false);
+    expect(isValidRecord('programs', { ...program, tags: [3] })).toBe(false);
+  });
+
   it('accepts real records and deletion markers', () => {
     expect(isValidRecord('programs', program)).toBe(true);
     expect(isValidRecord('exercises', exercise)).toBe(true);

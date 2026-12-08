@@ -30,6 +30,9 @@ export interface TrainingInput {
 /** A day's training: a finished workout, or sets logged without starting one. */
 export interface Done {
   id: string;
+  /** The program and day trained (a one-off's are the hidden program's). */
+  programId: string;
+  dayId: string;
   dayName: string;
   programName: string;
   week: number;
@@ -61,6 +64,8 @@ export function trainingByDay(input: TrainingInput): Map<string, Done[]> {
   for (const w of finished) {
     add(dayKey(w.endedAt), {
       id: w.id,
+      programId: w.programId,
+      dayId: w.dayId,
       workoutId: w.id,
       dayName: dayNames.get(w.dayId) ?? 'workout',
       programName: programNames.get(w.programId) ?? '',
@@ -84,7 +89,7 @@ export function trainingByDay(input: TrainingInput): Map<string, Done[]> {
     } else loose.set(g, { k, dayId, programId: l.programId, week: l.week, plans: new Set([l.setPlanId]), at: l.date });
   }
   for (const [g, x] of [...loose].sort(([, a], [, b]) => a.at - b.at)) {
-    add(x.k, { id: g, dayName: dayNames.get(x.dayId) ?? 'workout', programName: programNames.get(x.programId) ?? '', week: x.week, sets: x.plans.size, ...(isOneOffs(x.programId) ? { oneOff: true } : {}) });
+    add(x.k, { id: g, programId: x.programId, dayId: x.dayId, dayName: dayNames.get(x.dayId) ?? 'workout', programName: programNames.get(x.programId) ?? '', week: x.week, sets: x.plans.size, ...(isOneOffs(x.programId) ? { oneOff: true } : {}) });
   }
   return out;
 }
