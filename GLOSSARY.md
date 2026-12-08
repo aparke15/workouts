@@ -77,6 +77,10 @@ _Avoid_: recalculate, rebuild, refresh
 The module that keeps one record set the same on a phone and the server, last write wins per record.
 _Avoid_: sync engine, syncer
 
+**Sync run**:
+One pass of bringing a phone up to date with the server: its account records, then the shown space's records, then the shared exercise library. One runs at a time; asking for one during a run queues exactly one more. A run starts on launch, on coming back to the app or back online, every few minutes while the app is open, and shortly after an edit.
+_Avoid_: sync loop, sync cycle, tick
+
 **Pull cursor**:
 How far a phone has pulled one record set: a server revision, stored with the record kinds it covers. Rows of kinds the app didn't know yet were never sent, so a phone that gains a kind in an update starts over once.
 _Avoid_: sync timestamp, last sync (it's a revision, not a time)
