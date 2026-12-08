@@ -1,11 +1,12 @@
 import { ACCOUNT_KINDS, ACTIVE_PROGRAM, RECORD_KINDS, SHOWN_SPACE, getSetting, setSetting, type LiftDB } from '../db/db';
+import { BACKUP_PREFIX } from '../db/backup';
 import { dropLegacySample } from '../db/legacy';
 import { SESSION_KEY, saveSession, storedSession } from '../db/workout';
 import type { ID } from '../domain/types';
 import { markAllDirty, pendingCount } from './engine';
 import { REFUSED_PREFIX } from './replicator';
 import type { SpaceServer } from './spaceServer';
-import { setSyncStatus, type AccountType, type SpaceInfo, type SpaceRole } from './status';
+import { LAST_SYNCED, setSyncStatus, type AccountType, type SpaceInfo, type SpaceRole } from './status';
 
 /*
  * The space lifecycle: which space this phone shows, and what happens to the phone's records and
@@ -24,13 +25,15 @@ export const SETTINGS = {
    */
   space: [SHOWN_SPACE, 'sync.cursor:', `${REFUSED_PREFIX}:`, ACTIVE_PROGRAM],
   /** The signed-in account, whichever space shows. They go when the phone forgets everything. */
-  account: ['account.type', 'sync.account:', `${REFUSED_PREFIX}.account:`, 'library.'],
+  account: ['account.type', 'sync.account:', `${REFUSED_PREFIX}.account:`, 'library.', LAST_SYNCED],
   /**
    * This phone. The workout in progress (SESSION_KEY) is tagged with its space: it's kept
    * through a switch and goes when that space is left, removed or deleted. `seeded` marks a
-   * phone set up before accounts (legacy.ts). They go when the phone forgets everything.
+   * phone set up before accounts (legacy.ts). `backup.` is when this phone last saved a backup
+   * and how long the nudge is snoozed (db/backup.ts): about this phone's storage, so it stays
+   * through a sign-out. The rest go when the phone forgets everything.
    */
-  phone: [SESSION_KEY, 'seeded'],
+  phone: [SESSION_KEY, 'seeded', BACKUP_PREFIX],
 } as const;
 
 export type SettingsScope = keyof typeof SETTINGS;
@@ -43,7 +46,7 @@ export function settingScope(key: string): SettingsScope | undefined {
 }
 
 async function deleteSettings(d: LiftDB, scope: SettingsScope): Promise<void> {
-  for (const p of SETTINGS[scope]) {
+  for (const p of SETTINGS[scope] as readonly string[]) {
     if (/[:.]$/.test(p)) await d.settings.where('key').startsWith(p).delete();
     else await d.settings.delete(p);
   }
@@ -253,7 +256,10 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer): SpaceLifecycle {
     async forget() {
       await clearSpace(d);
       await clearAccount(d);
+      // Everything but this phone's own settings that outlive an account (see SETTINGS.phone).
+      const keep = (await d.settings.toArray()).filter((s) => s.key.startsWith(BACKUP_PREFIX));
       await d.settings.clear();
+      await d.settings.bulkPut(keep);
       setSyncStatus({ space: undefined, spaces: undefined, accountType: undefined, bodyShares: undefined });
     },
   };
