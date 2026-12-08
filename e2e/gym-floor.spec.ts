@@ -153,7 +153,7 @@ test('a quick swap for today: one tap from a suggestion, undone, then done and l
   await first.click();
   await expect(page.getByRole('heading', { name: picked, level: 1 })).toBeVisible();
   await expect(page.getByText('↔ instead of overhead press')).toBeVisible();
-  await expect(page.getByRole('button', { name: /set \d logger/ }).or(page.getByRole('region', { name: 'set 1 logger' }))).toBeVisible();
+  await expect(page.getByRole('region', { name: 'set 1 logger' })).toBeVisible();
 
   // The toast's undo puts it back.
   await expect(page.getByText(`swapped to ${picked} for today`)).toBeVisible();
@@ -202,6 +202,7 @@ test("a client's quick swap reaches the trainer, linked to the exercise they pla
   const code = (await trainer.getByRole('button', { name: /^invite code / }).textContent())!.trim();
   await trainer.getByRole('button', { name: 'workout', exact: true }).click();
   await createFromTemplate(trainer);
+  await expect(trainer.getByText('on week 1 of 6')).toBeVisible();
   await trainer.goto('/#/sync');
   await expect(trainer.getByText('nothing waiting')).toBeVisible();
 
