@@ -50,3 +50,15 @@ export function calendarMark(v: unknown): boolean {
   if (v['kind'] === 'color') return oneOf(v['color'], MARK_COLORS);
   return v['kind'] === 'emoji' && isMarkEmoji(v['emoji']);
 }
+
+/** Account plate settings: per unit (lb, kg), a bar weight and 1–12 different plate sizes. */
+export function platesCheck(v: unknown): boolean {
+  if (!isObj(v)) return false;
+  return Object.entries(v).every(([unit, set]) => {
+    if (unit !== 'lb' && unit !== 'kg') return false;
+    if (set === undefined) return true;
+    if (!isObj(set) || !num(set['bar'], 0, 1000)) return false;
+    const plates = set['plates'];
+    return Array.isArray(plates) && plates.length >= 1 && plates.length <= 12 && plates.every((p) => num(p, 0.01, 200)) && new Set(plates).size === plates.length;
+  });
+}

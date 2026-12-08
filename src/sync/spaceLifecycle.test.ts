@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ACTIVE_PROGRAM, db, setSetting } from '../db/db';
+import { LAST_EXPORT, lastExportAt, setLastExportAt } from '../db/backup';
 import { createFromTemplate } from '../db/templates';
 import { TEST_TEMPLATE } from '../db/testFixtures';
 import { currentSession, startWorkout, storedSession } from '../db/workout';
@@ -8,7 +9,7 @@ import type { BodyEntry, ID } from '../domain/types';
 import { syncAccount } from './account';
 import { pendingCount, syncOnce } from './engine';
 import { settingScope, spaceLifecycle, type SpaceLifecycle } from './spaceLifecycle';
-import type { SpaceInfo } from './status';
+import { LAST_SYNCED, type SpaceInfo } from './status';
 import { TestServer } from './testRemote';
 import { START_TIMEOUT_MS } from './testServer';
 
@@ -170,6 +171,15 @@ describe('space lifecycle', () => {
     for (const t of db.tables) expect(await t.count()).toBe(0);
   });
 
+  it("forget: this phone's backup settings stay; the account's last sync goes", async () => {
+    const { p } = await trainerWithTwoSpaces();
+    await setSetting(LAST_SYNCED, '5');
+    await setLastExportAt(7);
+    await p.forget();
+    expect(await settingKeys()).toEqual([LAST_EXPORT]);
+    expect(await lastExportAt()).toBe(7);
+  });
+
   it('knows what every setting the phone writes goes with', async () => {
     const { p } = await trainerWithTwoSpaces();
     const full = await db.programs.toCollection().first();
@@ -179,6 +189,8 @@ describe('space lifecycle', () => {
     await setSetting('library.outbox', '[]');
     await setSetting('seeded', '1');
     await setSetting(ACTIVE_PROGRAM, 'x');
+    await setSetting(LAST_SYNCED, '1');
+    await setLastExportAt(1);
     await db.bodyEntries.add({ ...entry('2026-12-04'), note: 'x'.repeat(10_001) } as never);
     await p.sync();
     await db.programs.put({ ...full!, name: 'x'.repeat(100_000), updatedAt: Date.now() });
@@ -188,6 +200,8 @@ describe('space lifecycle', () => {
     expect(settingScope('sync.space')).toBe('space');
     expect(settingScope('workout.current')).toBe('phone');
     expect(settingScope('sync.refused.account:u')).toBe('account');
+    expect(settingScope(LAST_SYNCED)).toBe('account');
+    expect(settingScope(LAST_EXPORT)).toBe('phone');
   });
 });
 
