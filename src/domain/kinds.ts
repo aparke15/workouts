@@ -88,7 +88,8 @@ export const KINDS = {
         opt(d['replacedById'], id) &&
         opt(d['perSide'], (v) => isObj(v) && opt(v['weight'], (b) => typeof b === 'boolean') && opt(v['amount'], (b) => typeof b === 'boolean')) &&
         opt(d['notes'], (v) => str(v, LIMITS.exerciseNote)) &&
-        opt(d['bar'], (v) => oneOf(v, BARS))
+        opt(d['bar'], (v) => oneOf(v, BARS)) &&
+        opt(d['swapOf'], id)
       );
     },
   }),

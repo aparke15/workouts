@@ -1,5 +1,6 @@
 import { generatePlans } from './goals';
 import { planIdFor } from './ids';
+import { countsForCopy } from './swap';
 import type { Day, Exercise, ID, Program, SetPlan } from './types';
 
 /*
@@ -72,6 +73,7 @@ export function copyForAssigning(src: ProgramSource, opts: AssignOptions): CopyR
       programId,
       dayId,
       startWeight: opts.keepWeights ? ex.startWeight : undefined,
+      weekSetCounts: countsForCopy(ex, src.exercises),
       activeFromWeek: 1,
     };
     exercises.push(copy);

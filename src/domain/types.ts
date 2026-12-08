@@ -107,6 +107,11 @@ export interface Exercise extends BaseRecord {
   notes?: string;
   /** The bar it's loaded on, for the plates to load (see domain/plates.ts). Unset: guessed from the name. */
   bar?: Bar;
+  /**
+   * A quick swap (see domain/swap.ts): this exercise stands in for the planned one with this id,
+   * in its one week (activeFromWeek = activeUntilWeek).
+   */
+  swapOf?: ID;
 }
 
 export interface GoalValues {

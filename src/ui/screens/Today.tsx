@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { InsteadOf } from '../swap';
 import { effectiveGoal, hitGoal } from '../../domain/goals';
 import { dayHasWork, isDayComplete, nextDay, plansFor } from '../../domain/progress';
 import type { Exercise, SetLog, SetPlan } from '../../domain/types';
@@ -547,6 +548,7 @@ function ExerciseList({
             {labels.has(ex.id) && <span className="mr-1 rounded-md bg-raised px-1.5 py-0.5 text-base text-dim">{labels.get(ex.id)}</span>}{labels.has(ex.id) && ' '}
             {ex.name}
           </div>
+          {ex.swapOf && <InsteadOf full={full} ex={ex} />}
           <div className="mt-1 text-dim">
             {plans.length} × {goal ? fmtGoal(ex, effectiveGoal(goal)) : '—'}
             {goal?.override && <span className="ml-2 text-miss">●</span>}
