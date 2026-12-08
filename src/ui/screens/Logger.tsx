@@ -18,7 +18,7 @@ import { go } from '../router';
 import { showToast, withUndo } from '../toast';
 import { SIDE, perSideOf } from '../../domain/perSide';
 import { usesBar } from '../../domain/plates';
-import { PlateLine } from '../components/Plates';
+import { PlateLine, WarmupRow } from '../components/Plates';
 import { sortedExercisesFor } from './Today';
 import { ExerciseNotes, WorkoutNote } from '../notes';
 import { afterSupersetSet, supersetOf, supersetRest } from '../../domain/superset';
@@ -83,6 +83,8 @@ function ExerciseLogger({ full, ex, week }: { full: FullProgram; ex: Exercise; w
   // Once this one's done, its superset's other exercises come first.
   const nextEx = superset?.find((e) => e.id !== ex.id && hasSetLeft(e.id)) ?? dayExercises.find((e) => e.id !== ex.id && hasSetLeft(e.id));
   const rest = superset ? supersetRest(superset) : ex.restSeconds;
+  // Warm-ups: before any set of the week is logged, up to the first set's weight.
+  const warmupFor = ex.metric === 'weight_reps' && usesBar(ex) && plans.length > 0 && !plans.some((p) => logs.has(p.id)) ? (effectiveGoal(plans[0]!).weight ?? lastWeightFor(full, ex.id)) : undefined;
 
   return (
     <>
@@ -95,6 +97,7 @@ function ExerciseLogger({ full, ex, week }: { full: FullProgram; ex: Exercise; w
       <main className="flex flex-col gap-3 p-4">
         {superset && <SupersetBar superset={superset} current={ex.id} week={week} />}
         <ExerciseNotes ex={ex} />
+        {warmupFor !== undefined && session !== undefined && <WarmupRow ex={ex} work={warmupFor} tickKey={`${ex.id}|${week}|${session?.startedAt ?? ''}`} />}
         {plans.map((p) =>
           p.id === active?.id ? (
             <ActiveSet

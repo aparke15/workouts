@@ -94,3 +94,46 @@ test("an exercise's bar and unit pick the plates", async ({ page }) => {
   await page.getByLabel('weight', { exact: true }).fill('62.5');
   await expect(page.getByRole('button', { name: /^plates: bar \+ 25 · 1\.25 \/ side/ })).toBeVisible();
 });
+
+test('a warm-up ramp above set 1: ticked off, kept while moving around, never logged', async ({ page }) => {
+  await signIn(page, uniqueEmail('warmup'));
+  await createFromTemplate(page);
+  await startWorkout(page, 'strength a');
+  await page.getByRole('button', { name: /overhead press/ }).click();
+  // No goal weight yet: nothing to warm up to.
+  await expect(page.getByRole('region', { name: 'warm-up' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'edit exercise / goals' }).click();
+  await page.getByRole('button', { name: 'edit', exact: true }).click();
+  const form = page.getByRole('dialog', { name: 'edit overhead press' });
+  await form.getByLabel('start weight', { exact: true }).fill('225');
+  await form.getByRole('button', { name: 'save' }).click();
+  await page.goBack();
+
+  // Collapsed until opened.
+  const warmup = page.getByRole('region', { name: 'warm-up' });
+  await expect(warmup.getByRole('button', { name: /warm-up · 4 sets/ })).toHaveAttribute('aria-expanded', 'false');
+  await expect(warmup.locator('button[aria-pressed]')).toHaveCount(0);
+  await warmup.getByRole('button', { name: /warm-up · 4 sets/ }).click();
+  const steps = warmup.locator('button[aria-pressed]');
+  await expect(steps).toHaveCount(4);
+  await expect(steps.nth(0)).toContainText('bar × 10');
+  await expect(steps.nth(1)).toContainText('110 × 5');
+  await expect(steps.nth(1)).toContainText('25 · 5 · 2.5 / side');
+  await expect(steps.nth(2)).toContainText('155 × 3');
+  await expect(steps.nth(3)).toContainText('190 × 1');
+  await steps.nth(0).click();
+  await steps.nth(1).click();
+  await expect(steps.nth(1)).toHaveAttribute('aria-pressed', 'true');
+
+  // Off to another exercise and back: the ticks stay.
+  await page.getByRole('button', { name: 'back' }).click();
+  await page.getByRole('button', { name: /overhead press/ }).click();
+  await expect(warmup.getByRole('button', { name: /warm-up · 4 sets · 2 done/ })).toBeVisible();
+
+  // Log set 1: the warm-up is gone, and only the work set was logged.
+  await page.getByRole('button', { name: '✓ set complete' }).click();
+  await expect(warmup).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'set 1' })).toContainText('225 lb × 12');
+  await expect(page.getByText('new PR')).toHaveCount(0);
+});

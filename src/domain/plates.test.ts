@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PLATES, barOf, barWeight, guessBar, loadFor, plateSetFor, usesBar } from './plates';
+import { DEFAULT_PLATES, barOf, barWeight, guessBar, loadFor, plateSetFor, usesBar, warmupRamp } from './plates';
 
 const lb = DEFAULT_PLATES.lb;
 const kg = DEFAULT_PLATES.kg;
@@ -89,5 +89,46 @@ describe('the bar', () => {
     expect(barWeight('ez', 'kg', plates)).toBe(10);
     expect(barWeight('trap', 'lb', plates)).toBe(55);
     expect(barWeight('none', 'lb', plates)).toBe(0);
+  });
+});
+
+describe('warmupRamp', () => {
+  it('ramps up to 225 lb, each step rounded down to a load', () => {
+    expect(warmupRamp(225, lb)).toEqual([
+      { weight: 45, reps: 10, perSide: [] },
+      { weight: 110, reps: 5, perSide: [25, 5, 2.5] },
+      { weight: 155, reps: 3, perSide: [45, 10] },
+      { weight: 190, reps: 1, perSide: [45, 25, 2.5] },
+    ]);
+  });
+
+  it('drops steps that land on the bar or an earlier step', () => {
+    expect(warmupRamp(65, lb)).toEqual([
+      { weight: 45, reps: 10, perSide: [] },
+      { weight: 55, reps: 1, perSide: [5] },
+    ]);
+  });
+
+  it('has nothing for work at or under the bar', () => {
+    expect(warmupRamp(40, lb)).toEqual([]);
+    expect(warmupRamp(45, lb)).toEqual([]);
+  });
+
+  it('works in kilograms and on another bar', () => {
+    expect(warmupRamp(100, kg).map((w) => [w.weight, w.reps, w.perSide])).toEqual([
+      [20, 10, []],
+      [50, 5, [15]],
+      [70, 3, [25]],
+      [85, 1, [25, 5, 2.5]],
+    ]);
+    expect(warmupRamp(135, { bar: 35, plates: lb.plates }).map((w) => w.weight)).toEqual([35, 65, 90, 110]);
+  });
+
+  it('never reaches the work weight', () => {
+    for (const work of [50, 47.5, 95, 100, 137.5, 315, 405]) {
+      const ramp = warmupRamp(work, lb);
+      expect(ramp.every((w) => w.weight < work)).toBe(true);
+      expect(ramp.map((w) => w.weight)).toEqual([...new Set(ramp.map((w) => w.weight))].sort((a, b) => a - b));
+    }
   });
 });
