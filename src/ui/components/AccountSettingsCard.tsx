@@ -8,6 +8,7 @@ import { run, useAccountSettings } from '../hooks';
 import { Mark } from '../screens/Calendar';
 import { BottomSheet, Button, Segmented, inputCls } from './ui';
 import { CountdownSetting } from '../screens/Timers';
+import { PlatesSetting } from './PlatesSetting';
 import { BUILT_IN_THEMES, checkCustomTheme, customFrom, customTokens, schemeOf, type BuiltInTheme, type CustomTheme, type ThemeName } from '../../domain/theme';
 
 const EMOJI = ['💪', '🔥', '✅', '⭐', '🏋️', '🏃'];
@@ -58,6 +59,8 @@ export function AccountSettingsCard() {
         />
         <span className="text-xs text-dim">for new exercises and weigh-ins. each exercise keeps the unit it has.</span>
       </div>
+
+      <PlatesSetting />
 
       <div className="flex flex-col gap-1.5">
         <span className="text-sm font-semibold">workout days on the calendar</span>

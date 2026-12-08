@@ -1,6 +1,7 @@
 import { db, newId, now } from './db';
 import type { AccountSettings, BodyEntry, SavedTimer, Unit } from '../domain/types';
 import type { IntervalTimer } from '../domain/intervals';
+import { DEFAULT_PLATES, type PlateSet } from '../domain/plates';
 
 /*
  * The account's own records: settings and body weight. They sync with the account, not a space
@@ -9,9 +10,13 @@ import type { IntervalTimer } from '../domain/intervals';
 
 const SETTINGS_ID = 'settings';
 
-export type Settings = Required<Pick<AccountSettings, 'unit' | 'mark' | 'workoutView' | 'theme' | 'countdown'>> & Pick<AccountSettings, 'customTheme'>;
+export type Settings = Required<Pick<AccountSettings, 'unit' | 'mark' | 'workoutView' | 'theme' | 'countdown'>> &
+  Pick<AccountSettings, 'customTheme'> & {
+    /** Every unit filled in: a unit never set is the default. */
+    plates: Record<Unit, PlateSet>;
+  };
 
-export const DEFAULT_SETTINGS: Settings = { unit: 'lb', mark: { kind: 'color', color: 'accent' }, workoutView: 'programs', theme: 'midnight', countdown: 5 };
+export const DEFAULT_SETTINGS: Settings = { unit: 'lb', mark: { kind: 'color', color: 'accent' }, workoutView: 'programs', theme: 'midnight', countdown: 5, plates: DEFAULT_PLATES };
 
 /** This account's settings, with defaults for anything never set. */
 export async function getAccountSettings(): Promise<Settings> {
@@ -25,16 +30,19 @@ export async function getAccountSettings(): Promise<Settings> {
     theme: live?.theme === 'custom' && !live.customTheme ? DEFAULT_SETTINGS.theme : (live?.theme ?? DEFAULT_SETTINGS.theme),
     customTheme: live?.customTheme,
     countdown: live?.countdown ?? DEFAULT_SETTINGS.countdown,
+    plates: { lb: live?.plates?.lb ?? DEFAULT_PLATES.lb, kg: live?.plates?.kg ?? DEFAULT_PLATES.kg },
   };
 }
 
-export async function updateAccountSettings(patch: Partial<Settings>): Promise<void> {
+/** Changes some settings, keeping the rest. `plates` changes only the units it has. */
+export async function updateAccountSettings(patch: Partial<Omit<Settings, 'plates'>> & { plates?: Partial<Record<Unit, PlateSet>> }): Promise<void> {
   await db.transaction('rw', db.accountSettings, async () => {
     const t = now();
     const cur = await db.accountSettings.get(SETTINGS_ID);
     await db.accountSettings.put({
       ...(cur?.deletedAt === undefined ? cur : undefined),
       ...patch,
+      ...(patch.plates && { plates: { ...(cur?.deletedAt === undefined ? cur?.plates : undefined), ...patch.plates } }),
       id: SETTINGS_ID,
       createdAt: cur?.createdAt ?? t,
       updatedAt: t,
