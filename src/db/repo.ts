@@ -287,6 +287,14 @@ export async function setProgramTags(id: ID, list: readonly string[]): Promise<v
   await db.programs.update(id, { tags: tags.length ? tags : undefined, updatedAt: now() });
 }
 
+/** Adds or removes one tag, from the stored tags (so quick taps in a row never undo each other). */
+export async function toggleProgramTag(id: ID, tag: string, on: boolean): Promise<void> {
+  await tx(async () => {
+    const tags = (await db.programs.get(id))?.tags ?? [];
+    await setProgramTags(id, on ? [...tags, tag] : tags.filter((t) => t !== tag));
+  });
+}
+
 /** Whether deleting a program would hide training: it has a finished workout or a done set. */
 export async function programHasTraining(id: ID): Promise<boolean> {
   const workouts = await db.workouts.where('programId').equals(id).filter((w) => w.deletedAt === undefined).count();
