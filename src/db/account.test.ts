@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { deleteTimer, getAccountSettings, listBodyEntries, listTimers, logBody, saveTimer, updateAccountSettings } from './account';
 import { db } from './db';
+import { DEFAULT_PLATES } from '../domain/plates';
 import { createFromTemplate, kgIncrement } from './templates';
 import { loadProgram } from './repo';
 import { TEST_TEMPLATE } from './testFixtures';
@@ -13,7 +14,15 @@ beforeEach(async () => {
 
 describe('account settings', () => {
   it('fills in defaults and keeps what was changed', async () => {
-    expect(await getAccountSettings()).toEqual({ unit: 'lb', mark: { kind: 'color', color: 'accent' }, workoutView: 'programs', theme: 'midnight', countdown: 5, customTheme: undefined });
+    expect(await getAccountSettings()).toEqual({
+      unit: 'lb',
+      mark: { kind: 'color', color: 'accent' },
+      workoutView: 'programs',
+      theme: 'midnight',
+      countdown: 5,
+      customTheme: undefined,
+      plates: DEFAULT_PLATES,
+    });
     // "custom" with no colors set up falls back to the default.
     await updateAccountSettings({ theme: 'custom' });
     expect((await getAccountSettings()).theme).toBe('midnight');
@@ -22,6 +31,14 @@ describe('account settings', () => {
     await updateAccountSettings({ countdown: 0 });
     expect(await getAccountSettings()).toMatchObject({ unit: 'kg', mark: { kind: 'emoji', emoji: '💪' }, countdown: 0 });
     expect(((await db.accountSettings.get('settings')) as { dirty?: 1 } | undefined)?.dirty).toBe(1); // goes up with the next sync
+  });
+
+  it('fills in plates per unit, and saving one unit keeps the other', async () => {
+    await updateAccountSettings({ plates: { lb: { bar: 35, plates: [45, 25, 10] } } });
+    expect((await getAccountSettings()).plates).toEqual({ lb: { bar: 35, plates: [45, 25, 10] }, kg: DEFAULT_PLATES.kg });
+    await updateAccountSettings({ plates: { kg: { bar: 15, plates: [20, 10] } } });
+    await updateAccountSettings({ unit: 'kg' });
+    expect((await getAccountSettings()).plates).toEqual({ lb: { bar: 35, plates: [45, 25, 10] }, kg: { bar: 15, plates: [20, 10] } });
   });
 
   it('builds a template in kilograms when that is the default', async () => {
