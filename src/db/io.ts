@@ -1,3 +1,4 @@
+import { isBackupFile } from '../domain/backup';
 import { KINDS, type RecordKind } from '../domain/kinds';
 import { isValidRecord } from '../domain/validate';
 import { db, newId, now, withoutSyncMark } from './db';
@@ -57,6 +58,26 @@ export function downloadText(filename: string, text: string, type: string): void
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/**
+ * Hands a file to the phone: the share sheet where it can take files (iOS: Save to Files,
+ * AirDrop, Mail), else a download. Must run from a tap: Safari needs a fresh user activation.
+ * 'cancelled' when the person closed the share sheet without saving.
+ */
+export async function shareOrDownload(filename: string, text: string, type = 'application/json'): Promise<'shared' | 'downloaded' | 'cancelled'> {
+  const file = new File([text], filename, { type });
+  if (navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+      return 'shared';
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return 'cancelled';
+      // Refused for another reason (e.g. no user activation left): download instead.
+    }
+  }
+  downloadText(filename, text, type);
+  return 'downloaded';
+}
+
 // ---------- validation (hand-rolled to keep deps minimal) ----------
 
 type Obj = Record<string, unknown>;
@@ -81,6 +102,7 @@ function arr(o: Obj, key: string): Obj[] {
  */
 export function parseExport(raw: unknown): ProgramExport {
   check(isObj(raw), 'not an object');
+  if (isBackupFile(raw)) throw new ImportError("that's a full backup: restore it from account → restore");
   check(raw['format'] === EXPORT_FORMAT, 'not a workout guy export');
   check(raw['version'] === EXPORT_VERSION, `unsupported version ${String(raw['version'])}`);
   const p = raw['program'];

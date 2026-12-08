@@ -9,6 +9,7 @@ import { Button, Field, NumberInput, Segmented, inputCls } from '../components/u
 import { TimerEditor } from '../components/TimerEditor';
 import { describeTimer, isValidTimer, newBlock, single } from '../../domain/intervals';
 import { perSideOf, type PerSide } from '../../domain/perSide';
+import { BARS, BAR_LABELS, barOf, type Bar } from '../../domain/plates';
 import { historyFor, quickFills, searchHistories } from '../../domain/history';
 import { QuickFills, noteText, useHistories } from '../history';
 
@@ -106,6 +107,7 @@ export function ExerciseForm({
         )}
       </div>
       {!interval && <PerSideField value={v} onChange={(perSide) => setV({ ...v, perSide })} />}
+      {weighted && <BarField value={v} onChange={(bar) => setV({ ...v, bar })} />}
       {weighted && (
         <div className="grid grid-cols-2 gap-3">
           <Field label={`start weight (${v.progression.unit})`}>
@@ -180,6 +182,7 @@ export function ExerciseForm({
             repRange: interval && v.timer ? describeTimer(v.timer).slice(0, 40) : v.repRange,
             timer: interval ? v.timer : undefined,
             perSide: interval ? undefined : v.perSide,
+            bar: weighted ? v.bar : undefined,
             notes: v.notes?.trim() || undefined,
           });
           if (canShare) contribute(v.name, v.metric, share);
@@ -213,6 +216,19 @@ function PerSideField({ value, onChange }: { value: ExerciseInput; onChange: (p:
       {value.metric === 'weight_reps' && row('weight', 'weight is per side', 'a dumbbell in each hand: the weight of one')}
       {row('amount', amount === 'time' ? 'time is per side' : 'reps are per side', 'one arm or leg at a time')}
       {value.perSide === undefined && value.name.trim() && <span className="text-xs text-dim">guessed from the name. change it if it's wrong.</span>}
+    </div>
+  );
+}
+
+/** The bar it's loaded on, for the plates shown while logging. Until it's changed here, a guess from the name. */
+function BarField({ value, onChange }: { value: ExerciseInput; onChange: (b: Bar) => void }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-sm font-semibold uppercase tracking-wide text-dim">bar</span>
+      <Segmented<Bar> label="bar" value={barOf(value)} onChange={onChange} options={BARS.map((b) => ({ value: b, label: b === 'barbell' ? 'barbell' : b === 'none' ? 'none' : BAR_LABELS[b].replace(' bar', '') }))} />
+      <span className="text-sm text-dim">
+        {value.bar === undefined && value.name.trim() ? 'guessed from the name. ' : ''}for the plates to load. none: dumbbells, machines…
+      </span>
     </div>
   );
 }

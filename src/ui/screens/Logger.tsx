@@ -17,6 +17,8 @@ import { beep, clock, startRest, stopRest, tone, unlockAudio } from '../restTime
 import { go } from '../router';
 import { showToast, withUndo } from '../toast';
 import { SIDE, perSideOf } from '../../domain/perSide';
+import { usesBar } from '../../domain/plates';
+import { PlateLine, WarmupRow } from '../components/Plates';
 import { sortedExercisesFor } from './Today';
 import { ExerciseNotes, WorkoutNote } from '../notes';
 import { afterSupersetSet, supersetOf, supersetRest } from '../../domain/superset';
@@ -81,6 +83,8 @@ function ExerciseLogger({ full, ex, week }: { full: FullProgram; ex: Exercise; w
   // Once this one's done, its superset's other exercises come first.
   const nextEx = superset?.find((e) => e.id !== ex.id && hasSetLeft(e.id)) ?? dayExercises.find((e) => e.id !== ex.id && hasSetLeft(e.id));
   const rest = superset ? supersetRest(superset) : ex.restSeconds;
+  // Warm-ups: before any set of the week is logged, up to the first set's weight.
+  const warmupFor = ex.metric === 'weight_reps' && usesBar(ex) && plans.length > 0 && !plans.some((p) => logs.has(p.id)) ? (effectiveGoal(plans[0]!).weight ?? lastWeightFor(full, ex.id)) : undefined;
 
   return (
     <>
@@ -93,6 +97,7 @@ function ExerciseLogger({ full, ex, week }: { full: FullProgram; ex: Exercise; w
       <main className="flex flex-col gap-3 p-4">
         {superset && <SupersetBar superset={superset} current={ex.id} week={week} />}
         <ExerciseNotes ex={ex} />
+        {warmupFor !== undefined && session !== undefined && <WarmupRow ex={ex} work={warmupFor} tickKey={`${ex.id}|${week}|${session?.startedAt ?? ''}`} />}
         {plans.map((p) =>
           p.id === active?.id ? (
             <ActiveSet
@@ -279,6 +284,7 @@ function ActiveSet({
       {ex.metric === 'weight_reps' && (
         <Stepper label="weight" suffix={`${ex.progression.unit}${side.weight ? SIDE : ''}`} value={v.weight} step={ex.progression.increment > 0 ? ex.progression.increment : 5} onChange={(weight) => setV({ ...v, weight })} />
       )}
+      {usesBar(ex) && <PlateLine ex={ex} weight={v.weight} onWeight={(weight) => setV({ ...v, weight })} />}
       {(ex.metric === 'weight_reps' || ex.metric === 'reps_only') && <Stepper label="reps" suffix={side.amount ? 'per side' : undefined} value={v.reps} step={1} onChange={(reps) => setV({ ...v, reps })} />}
       {ex.metric === 'time' && (
         <>
