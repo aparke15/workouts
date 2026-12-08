@@ -5,6 +5,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { lastExportAt } from '../../db/backup';
 import { storageLine } from '../../domain/backup';
 import { BottomSheet, Button, Field, Header, inputCls } from '../components/ui';
+import { BackupSection } from '../components/Backup';
 import { SpaceCard } from '../components/Spaces';
 import { SyncDot } from '../components/SyncBadge';
 import { describeRecord } from '../format';
@@ -46,6 +47,7 @@ export default function AccountScreen() {
           <div className="text-sm font-semibold uppercase tracking-wide text-dim">sync</div>
           <Status />
         </section>
+        <BackupSection />
         {s.email && (
           <section className="flex flex-col gap-2">
             <Button variant="danger" onClick={() => void signOut()}>

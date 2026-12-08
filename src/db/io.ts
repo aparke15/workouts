@@ -54,6 +54,26 @@ export function downloadText(filename: string, text: string, type: string): void
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/**
+ * Hands a file to the phone: the share sheet where it can take files (iOS: Save to Files,
+ * AirDrop, Mail), else a download. Must run from a tap: Safari needs a fresh user activation.
+ * 'cancelled' when the person closed the share sheet without saving.
+ */
+export async function shareOrDownload(filename: string, text: string, type = 'application/json'): Promise<'shared' | 'downloaded' | 'cancelled'> {
+  const file = new File([text], filename, { type });
+  if (navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+      return 'shared';
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return 'cancelled';
+      // Refused for another reason (e.g. no user activation left): download instead.
+    }
+  }
+  downloadText(filename, text, type);
+  return 'downloaded';
+}
+
 // ---------- validation (hand-rolled to keep deps minimal) ----------
 
 type Obj = Record<string, unknown>;

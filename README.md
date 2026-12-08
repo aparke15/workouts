@@ -36,7 +36,7 @@ Routing is hash-based (`#/today`), so no SPA rewrite rules are needed.
 ### Install on iPhone
 Open the deployed URL in Safari → Share → **Add to Home Screen**. It opens full-screen and works offline after the first load. A new deploy is picked up automatically on the next launch.
 
-Back up with a program's **options → export json**, or turn on sync: Safari can clear site data for home-screen apps that go unused for a long time.
+Back up with **account → back up**: one JSON file with every program, logged set, note, weigh-in, timer and setting (for a trainer, every client space too), saved through the share sheet (Save to Files, AirDrop) or downloaded. Safari can clear site data for home-screen apps that go unused for a long time, so do it now and then even with sync on. A single program can still go out with its **options → export json**.
 
 ## Sync
 

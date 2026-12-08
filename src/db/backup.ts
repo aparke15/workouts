@@ -19,3 +19,4 @@ const num = (v: string | undefined): number | undefined => {
 export const lastExportAt = async (d: LiftDB = db): Promise<number | undefined> => num(await getSetting(LAST_EXPORT, d));
 
 export const setLastExportAt = (at: number, d: LiftDB = db): Promise<void> => setSetting(LAST_EXPORT, String(at), d);
+

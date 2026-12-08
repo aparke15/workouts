@@ -12,6 +12,8 @@ import { syncConfigured } from './config';
 import { CLIENT_WRITABLE, pendingCount, syncOnce } from './engine';
 import { refusedRecords, type PushRow } from './replicator';
 import { accountPendingCount, syncAccount } from './account';
+import * as backup from './backup';
+import type { Backup } from '../domain/backup';
 import { spaceLifecycle } from './spaceLifecycle';
 import * as sb from './supabase';
 import { LAST_SYNCED, assignableSpaces, getSyncStatus, setSyncStatus, type AccountType, type SpaceInfo, type SpaceRole } from './status';
@@ -417,6 +419,27 @@ export const libraryPending = () => sb.libraryPending();
 export async function libraryReview(...args: Parameters<typeof sb.libraryReview>): Promise<void> {
   await sb.libraryReview(...args);
   await refreshLibrary(true);
+}
+
+// ---------- backups ----------
+
+/**
+ * Makes a backup: from the server when signed in and online (every space this account is in,
+ * see sync/backup.ts), else from this phone (`source: 'phone'`, holding only the shown space).
+ * If the server can't be reached partway, it falls back to this phone too.
+ */
+export async function makeBackup(opts: backup.SnapshotOptions = {}): Promise<Backup> {
+  if (!syncConfigured() || !(await sb.currentUser())) return backup.phoneSnapshot(db);
+  const shown = await life.shown();
+  if (offline()) return backup.phoneSnapshot(db, shown);
+  try {
+    const spaces = await sb.mySpaces();
+    return await backup.serverSnapshot(db, { spaces, shown, remote: sb.supabaseRemote, account: sb.accountRemote }, opts);
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') throw e;
+    console.warn('backup from the server failed; using this phone', e);
+    return backup.phoneSnapshot(db, shown);
+  }
 }
 
 export { getSyncStatus };
