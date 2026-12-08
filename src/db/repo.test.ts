@@ -427,5 +427,6 @@ describe('json export/import', () => {
 
   it('rejects files that are not exports', () => {
     expect(() => parseExport({ hello: 'world' })).toThrow(/not a workout guy export/);
+    expect(() => parseExport({ format: 'liftlog-backup', version: 1, spaces: [], account: {} })).toThrow("that's a full backup: restore it from account → restore");
   });
 });
