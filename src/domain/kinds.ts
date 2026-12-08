@@ -1,4 +1,4 @@
-import { DATE, LIMITS, calendarMark, id, int, isObj, num, oneOf, opt, platesCheck, str, value, week, weekSetCounts, type Obj } from './checks';
+import { DATE, LIMITS, calendarMark, id, int, isObj, num, oneOf, opt, platesCheck, str, tags, value, week, weekSetCounts, type Obj } from './checks';
 import { BARS } from './plates';
 import { isValidTimer } from './intervals';
 import { THEME_NAMES, isHex } from './theme';
@@ -53,7 +53,8 @@ export const KINDS = {
       opt(d['endedAt'], num) &&
       opt(d['draft'], (v) => typeof v === 'boolean') &&
       opt(d['cycleWeeks'], week) &&
-      opt(d['type'], (v) => oneOf(v, ['strength', 'cardio', 'mobility'])),
+      opt(d['type'], (v) => oneOf(v, ['strength', 'cardio', 'mobility'])) &&
+      opt(d['tags'], tags),
   }),
   days: space<Day>({
     // Only one-off workouts' days (the server refuses the rest).

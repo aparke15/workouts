@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { OVERVIEW_WEEKS, sinceLabel, type ClientSummary } from '../../domain/clients';
+import { OVERVIEW_WEEKS, flagText, sinceLabel, sortNeedsAttention, type ClientSummary } from '../../domain/clients';
 import { clientOverview, switchSpace, type ClientOverview } from '../../sync/runner';
 import { useSyncStatus, type SpaceInfo } from '../../sync/status';
 import { Button, Empty, Header, Segmented } from '../components/ui';
@@ -9,10 +9,11 @@ import { showToast } from '../toast';
 
 /*
  * A trainer's clients at a glance: when each last trained, days trained over the last four weeks,
- * and their current programs. Read from each client's space; tapping one opens it.
+ * last week's planned days done, their current programs, and flags for what needs attention
+ * (domain/clients.ts). Read from each client's space; tapping one opens it.
  */
 
-type Sort = 'name' | 'quiet';
+type Sort = 'name' | 'quiet' | 'attention';
 
 export default function ClientsScreen() {
   const s = useSyncStatus();
@@ -45,9 +46,14 @@ export default function ClientsScreen() {
     }
   };
 
-  const sorted = [...(rows ?? [])].sort((a, b) =>
-    sort === 'name' ? a.space.name.localeCompare(b.space.name) : (a.summary?.lastTrained ?? 0) - (b.summary?.lastTrained ?? 0) || a.space.name.localeCompare(b.space.name),
-  );
+  // Clients who haven't joined have nothing to flag.
+  const counted = (r: ClientOverview) => (r.space.members < 2 ? undefined : r.summary);
+  const sorted =
+    sort === 'attention'
+      ? sortNeedsAttention((rows ?? []).map((r) => ({ name: r.space.name, summary: counted(r), r }))).map((x) => x.r)
+      : [...(rows ?? [])].sort((a, b) =>
+          sort === 'name' ? a.space.name.localeCompare(b.space.name) : (a.summary?.lastTrained ?? 0) - (b.summary?.lastTrained ?? 0) || a.space.name.localeCompare(b.space.name),
+        );
 
   return (
     <>
@@ -80,10 +86,11 @@ export default function ClientsScreen() {
               onChange={setSort}
               options={[
                 { value: 'name', label: 'by name' },
-                { value: 'quiet', label: 'quietest first' },
+                { value: 'quiet', label: 'quietest' },
+                { value: 'attention', label: 'needs attention' },
               ]}
             />
-            <ul aria-label="clients" className="flex flex-col gap-3">
+            <ul aria-label="clients" className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
               {sorted.map((r) => (
                 <li key={r.space.id}>
                   <ClientCard
@@ -114,13 +121,16 @@ function ClientCard({ row, now, current, busy, opening, onOpen }: { row: ClientO
       : summary.lastTrained !== undefined
         ? `last trained ${sinceLabel(summary.lastTrained, now)}`
         : `nothing logged in ${OVERVIEW_WEEKS} weeks`;
+  const flags = summary && !waiting ? summary.flags.map(flagText) : [];
+  const lastWeek = summary && !waiting ? summary.lastWeek : undefined;
+  const said = [status, lastWeek && `last week ${lastWeek.done} of ${lastWeek.planned} planned days, by your time`, ...flags].filter(Boolean).join('. ');
   return (
     <button
       type="button"
       disabled={busy}
       onClick={onOpen}
-      aria-label={`${space.name}: ${status}. open`}
-      className={cx('flex w-full flex-col gap-3 rounded-2xl border bg-panel p-4 text-left disabled:opacity-60', current ? 'border-ink' : 'border-line')}
+      aria-label={`${space.name}: ${said}. open`}
+      className={cx('flex h-full w-full flex-col gap-3 rounded-2xl border bg-panel p-4 text-left disabled:opacity-60', current ? 'border-ink' : 'border-line')}
     >
       <span className="flex items-baseline gap-2">
         <span className="min-w-0 flex-1 truncate text-lg font-bold">{space.name}</span>
@@ -131,6 +141,20 @@ function ClientCard({ row, now, current, busy, opening, onOpen }: { row: ClientO
       {summary && !waiting && (
         <>
           <Weeks weeks={summary.weeks} />
+          {lastWeek && (
+            <span className="text-sm">
+              last week <span className="font-semibold tabular-nums">{lastWeek.done}/{lastWeek.planned}</span> <span className="text-dim">planned days</span>
+            </span>
+          )}
+          {flags.length > 0 && (
+            <span className="flex flex-wrap gap-1.5">
+              {flags.map((f) => (
+                <span key={f} className="max-w-full rounded-full border border-miss px-2.5 py-0.5 text-xs font-semibold text-miss">
+                  {f}
+                </span>
+              ))}
+            </span>
+          )}
           <span className="flex flex-wrap gap-1.5">
             {summary.active.length === 0 ? (
               <span className="text-sm text-dim">no current program</span>
