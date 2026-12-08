@@ -95,6 +95,28 @@ _Avoid_: clone, duplicate (that's one use of a copy)
 Every record of an exported program, history included (logs, notes, replies, swapped-out and deleted exercises), added as a new program under new ids. Not a copy: nothing is reset to week 1 or left behind.
 _Avoid_: restore (that's a backup), copy
 
+### Swaps
+
+**Swap**:
+Another exercise takes an exercise's slot in the program from the first week with nothing logged on it, for good. The old exercise keeps its history and name for the weeks it was done. If nothing was ever logged on it, it just becomes the other exercise.
+_Avoid_: substitute, replace (a "permanent swap" when it needs telling apart from a quick swap is fine)
+
+**Quick swap**:
+Today's open sets of an exercise are done as another one, in this week only, because the planned machine is taken. Sets already logged stay where they were; the program and its later weeks are unchanged.
+_Avoid_: swap for today (that's the button), temporary swap
+
+**Planned exercise**:
+The exercise in the program that a quick swap stands in for. A replacement swapped again still stands in for the same planned exercise.
+_Avoid_: original, swapped-out exercise
+
+**Replacement**:
+The exercise a quick swap makes: one week long, in the planned exercise's slot, with its own logs, history and records under its own name. Swapped again with nothing logged on it, it just becomes the other exercise.
+_Avoid_: substitute, swap (on its own)
+
+**Give back**:
+A replacement's open sets go back to the exercise it took them from, when it is unswapped (nothing logged on it yet) or the workout it was made in is discarded.
+_Avoid_: revert, restore
+
 ### Sync
 
 **Replicator**:
