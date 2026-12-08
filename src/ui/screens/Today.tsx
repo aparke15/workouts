@@ -21,6 +21,7 @@ import { run, useAccountSettings, useActivePrograms, useFullPrograms, useProgram
 import { stopRest, unlockAudio } from '../restTimer';
 import { go } from '../router';
 import { WeekStrip } from './Calendar';
+import { BackupNudge } from '../components/BackupNudge';
 import { QuickLogWeight } from '../components/Body';
 import { ExerciseForm, blankExercise } from './ExerciseForm';
 import { AddProgram, ProgramGroup, ProgramSheet, RecentlyDeleted, groupPrograms } from './Programs';
@@ -92,6 +93,7 @@ export function Today({ programId: programParam, week: weekParam, dayId: dayPara
       <Header title="workout" sub={<SpaceChip />} right={<SyncBadge />} />
       <main className="flex flex-col gap-5 p-4">
         <WeekStrip />
+        <BackupNudge workoutInProgress={!!session} />
         <div className="-mt-3 flex justify-end gap-1">
           <StartOneOff />
           <Button size="sm" variant="ghost" onClick={() => go({ name: 'timer' })}>

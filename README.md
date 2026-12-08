@@ -36,7 +36,7 @@ Routing is hash-based (`#/today`), so no SPA rewrite rules are needed.
 ### Install on iPhone
 Open the deployed URL in Safari → Share → **Add to Home Screen**. It opens full-screen and works offline after the first load. A new deploy is picked up automatically on the next launch.
 
-Back up with **account → back up**: one JSON file with every program, logged set, note, weigh-in, timer and setting (for a trainer, every client space too), saved through the share sheet (Save to Files, AirDrop) or downloaded. Safari can clear site data for home-screen apps that go unused for a long time, so do it now and then even with sync on. A single program can still go out with its **options → export json**.
+Back up with **account → back up**: one JSON file with every program, logged set, note, weigh-in, timer and setting (for a trainer, every client space too), saved through the share sheet (Save to Files, AirDrop) or downloaded. Safari can clear site data for home-screen apps that go unused for a long time, so do it now and then even with sync on. When nothing has left the phone (no backup, and no sync) for 30 days, the workout tab reminds you; **later** waits a week. Builds without sync also ask the browser to keep the app's storage (`navigator.storage.persist()`) at start; builds with sync ask after each backup. A single program can still go out with its **options → export json**.
 
 ## Sync
 
@@ -144,7 +144,7 @@ After that it's automatic: sync runs when the app opens, when it comes back to t
 - Undo works across phones: it reverts by writing new versions (and soft deletes) rather than putting old rows back.
 - A client whose phone somehow has program edits (an old build, a bug) drops them and reloads the space, so it can't get stuck.
 
-`src/sync/schema.test.ts` runs the real SQL in PGlite (RLS, roles, invite codes, last-write-wins). The e2e sync test runs a trainer and a client in two browser contexts against `e2e/fake-supabase.ts`, a stand-in server that runs the same schema behind the few auth and REST endpoints the app uses (every code is `123456`). To click through sync locally without a Supabase project, start `node e2e/fake-supabase.ts` and run the dev server with `VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_ANON_KEY=fake`.
+`src/sync/schema.test.ts` runs the real SQL in PGlite (RLS, roles, invite codes, last-write-wins). The e2e sync test runs a trainer and a client in two browser contexts against `e2e/fake-supabase.ts`, a stand-in server that runs the same schema behind the few auth and REST endpoints the app uses (every code is `123456`). To click through sync locally without a Supabase project, start `node e2e/fake-supabase.ts` and run the dev server with `VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_ANON_KEY=fake`. `e2e/local/` runs against a second build without sync (port 4175, built into `dist-local`).
 
 ## Using it
 - Three tabs: **workout**, **calendar**, **account** (who you're signed in as, which space is showing, sync, sign out).
