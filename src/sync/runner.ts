@@ -2,10 +2,7 @@ import { liveQuery } from 'dexie';
 import { db, getSetting, newId, setSetting } from '../db/db';
 import { loadProgram, migrateActiveSetting, regenerate } from '../db/repo';
 import { type AssignMode, type ProgramEntry } from '../domain/programState';
-import { isValidAccountRecord, isValidRecord } from '../domain/validate';
-import type { BodyEntry, CheckIn, Day, Exercise, ExerciseNote, ID, NoteReply, Program, ProgramState, SetLog, Workout } from '../domain/types';
-import { OVERVIEW_WEEKS, summarizeClient, type ClientSummary } from '../domain/clients';
-import { latestCheckIn, previousWeekKey, weekStartKey } from '../domain/checkIns';
+import type { BodyEntry, ID } from '../domain/types';
 import { LIBRARY_FETCHED, readOutbox, storeShared, writeOutbox } from '../db/library';
 import { parseSharedEntry, type SharedEntry } from '../domain/library';
 import { syncConfigured } from './config';
@@ -16,7 +13,7 @@ import { accountPendingCount, syncAccount } from './account';
 import * as backup from './backup';
 import type { Backup } from '../domain/backup';
 import { spaceLifecycle } from './spaceLifecycle';
-import { trainerView } from './trainerView';
+import { trainerView, type ClientOverview } from './trainerView';
 import * as sb from './supabase';
 import { LAST_SYNCED, assignableSpaces, getSyncStatus, setSyncStatus, type AccountType, type SpaceInfo, type SpaceRole } from './status';
 
@@ -297,74 +294,13 @@ export const clientPrograms = (space: ID): Promise<ProgramEntry[]> => trainer.pr
 
 // ---------- clients at a glance ----------
 
-export interface ClientOverview {
-  space: SpaceInfo;
-  /** Missing if their space couldn't be read. */
-  summary?: ClientSummary;
-  /** This week's check-in, else last week's. 'not shared': the client doesn't share check-ins with you. Missing: couldn't tell. */
-  checkIn?: { c: CheckIn; thisWeek: boolean } | 'none' | 'not shared';
-}
-
-/** Every client's shared check-ins from the last two weeks, by space, in one call. Clients missing from the map don't share. */
-async function sharedCheckInsBySpace(now: number): Promise<Map<ID, CheckIn[]>> {
-  const out = new Map<ID, CheckIn[]>();
-  for (const r of await sb.sharedCheckIns(previousWeekKey(weekStartKey(now)))) {
-    const list = out.get(r.space_id) ?? [];
-    if (r.id !== null && isValidAccountRecord('checkIns', r.data)) list.push(r.data as CheckIn);
-    out.set(r.space_id, list);
-  }
-  return out;
-}
+export type { ClientOverview };
 
 /** The spaces this trainer trains: every client, whichever space the phone is showing. */
 export const clientSpaces = (): SpaceInfo[] => (getSyncStatus().spaces ?? []).filter((x) => x.role === 'trainer' && !x.personal);
 
-/**
- * Reads each client's space (programs, plus the last few weeks of workouts and logged sets)
- * without loading it, and sums it up. A few at a time; one that fails comes back without a summary.
- */
-export async function clientOverview(now = Date.now()): Promise<ClientOverview[]> {
-  const since = now - (OVERVIEW_WEEKS + 1) * 7 * 86400_000;
-  // One call for everyone's check-ins; if it fails, the cards just go without them.
-  const checkIns = sharedCheckInsBySpace(now).catch((e: unknown) => {
-    console.warn('check-ins unavailable', e);
-    return undefined;
-  });
-  const read = async (space: SpaceInfo): Promise<ClientOverview> => {
-    try {
-      const [plan, recent] = await Promise.all([
-        sb.spaceRecords(space.id, ['programs', 'programStates', 'days', 'exercises']),
-        sb.spaceRecords(space.id, ['workouts', 'setLogs', 'exerciseNotes', 'noteReplies'], since),
-      ]);
-      const of = <T,>(kind: string) => [...plan, ...recent].filter((r) => r.kind === kind && isValidRecord(r.kind, r.data)).map((r) => r.data as T);
-      const summary = summarizeClient(
-        {
-          programs: of<Program>('programs'),
-          states: of<ProgramState>('programStates'),
-          days: of<Day>('days'),
-          exercises: of<Exercise>('exercises'),
-          workouts: of<Workout>('workouts'),
-          logs: of<SetLog>('setLogs'),
-          notes: of<ExerciseNote>('exerciseNotes'),
-          replies: of<NoteReply>('noteReplies'),
-        },
-        now,
-      );
-      return { space, summary };
-    } catch {
-      return { space };
-    }
-  };
-  const spaces = clientSpaces();
-  const out: ClientOverview[] = [];
-  for (let i = 0; i < spaces.length; i += 4) out.push(...(await Promise.all(spaces.slice(i, i + 4).map(read))));
-  const shared = await checkIns;
-  if (!shared) return out;
-  return out.map((o) => {
-    const list = shared.get(o.space.id);
-    return { ...o, checkIn: list === undefined ? 'not shared' : (latestCheckIn(list, now) ?? 'none') };
-  });
-}
+/** Every client at a glance (trainerView.ts), read without loading their spaces. */
+export const clientOverview = (now = Date.now()): Promise<ClientOverview[]> => trainer.overview(clientSpaces(), now);
 
 export type { AssignMode, AssignResult };
 
