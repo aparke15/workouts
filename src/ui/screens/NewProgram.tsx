@@ -1,7 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
-import { db } from '../../db/db';
-import { copyProgram, createProgram, deleteProgram, listDrafts } from '../../db/repo';
+import { copyProgram, createProgram, deleteProgram, listDrafts, listSavedTemplates } from '../../db/repo';
 import { BUILTIN_TEMPLATES, createFromTemplate } from '../../db/templates';
 import { getAccountSettings } from '../../db/account';
 import { withUndo } from '../toast';
@@ -22,7 +21,7 @@ type Pick = { kind: 'builtin'; id: string } | { kind: 'saved'; id: string } | nu
 export function NewProgram() {
   const canEdit = useCanEdit();
   const drafts = useLiveQuery(listDrafts, []);
-  const saved = useLiveQuery(async () => (await db.programs.toArray()).filter((p) => p.isTemplate && !p.draft && p.deletedAt === undefined), []);
+  const saved = useLiveQuery(listSavedTemplates, []);
   const [mode, setMode] = useState<'scratch' | 'template'>('scratch');
   const [name, setName] = useState('');
   const [weeks, setWeeks] = useState<number | undefined>(6);

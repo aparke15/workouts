@@ -4,9 +4,10 @@ import { db } from './db';
 import { addExercise, changeSetCount, loadProgram, logSet, type FullProgram } from './repo';
 import { TEST_TEMPLATE } from './testFixtures';
 import { createFromTemplate } from './templates';
-import { activeMs, currentSession, deleteWorkout, discardWorkout, finishWorkout, pauseWorkout, resumeWorkout, startWorkout, updateWorkoutTimes } from './workout';
+import { activeMs, currentSession, deleteWorkout, discardWorkout, finishedWorkout, finishWorkout, pauseWorkout, resumeWorkout, startWorkout, updateWorkoutTimes } from './workout';
 import { effectiveGoal } from '../domain/goals';
 import { plansFor } from '../domain/progress';
+import { startOneOff } from './oneOff';
 
 let pid = '';
 let full: FullProgram;
@@ -118,5 +119,23 @@ describe('editing a finished workout', () => {
     expect((await db.workouts.get(w.id))!.deletedAt).toBeDefined();
     expect((await loadProgram(pid))!.logs.filter((l) => l.done)).toHaveLength(1);
     await expect(updateWorkoutTimes(w.id, { activeMs: 1 })).rejects.toThrow(/gone/);
+  });
+});
+
+describe('finished workout', () => {
+  it("reads a workout with its day's and program's names, and nothing once it's missing or deleted", async () => {
+    expect(await finishedWorkout('nope')).toBeNull();
+    const day = dayNamed('strength a');
+    await startWorkout(pid, day.id, 1);
+    const w = (await finishWorkout())!;
+    expect(await finishedWorkout(w.id)).toEqual({ workout: w, dayName: 'strength a', programName: 'p', isOneOff: false });
+    await deleteWorkout(w.id);
+    expect(await finishedWorkout(w.id)).toBeNull();
+  });
+
+  it('marks a one-off as one', async () => {
+    await startOneOff({ name: 'hotel gym' });
+    const w = (await finishWorkout())!;
+    expect(await finishedWorkout(w.id)).toMatchObject({ dayName: 'hotel gym', isOneOff: true });
   });
 });
