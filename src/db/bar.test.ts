@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { copyForAssigning } from '../domain/assign';
+import { copyProgram as copyForClient } from '../domain/programCopy';
 import { db, newId } from './db';
 import { exportProgram, importProgram, parseExport } from './io';
 import { copyProgram, loadProgram, swapExercise, type FullProgram } from './repo';
@@ -25,7 +25,7 @@ describe("an exercise's bar", () => {
     const copy = (await loadProgram(await copyProgram(pid, { name: 'copy', isTemplate: false })))!;
     expect(exNamed(copy, 'overhead press').bar).toBe('ez');
 
-    const assigned = copyForAssigning(full, { name: 'for sam', keepWeights: false, now: 1, newId });
+    const assigned = copyForClient(full, { name: 'for sam', into: 'client', weights: 'clear', now: 1, newId });
     expect(exNamed(assigned, 'overhead press').bar).toBe('ez');
 
     const file = parseExport(JSON.parse(JSON.stringify(await exportProgram(pid))));

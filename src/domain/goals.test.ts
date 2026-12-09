@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { generatePlans, effectiveGoal, goalResult, hitGoal, type PlanDraft } from './goals';
+import { actualsFor, generatePlans, effectiveGoal, goalResult, goalValues, hitGoal, matchesGoal, type PlanDraft } from './goals';
+import { single, type IntervalTimer } from './intervals';
 import { parseRepRange } from './repRange';
 import type { Exercise, SetLog, SetPlan } from './types';
 
@@ -227,5 +228,87 @@ describe('hitGoal', () => {
     expect(goalResult('weight_reps', g, log(plan, 12, 70))).toBe('above');
     expect(goalResult('weight_reps', g, log(plan, 11, 70))).toBe('below');
     expect(goalResult('weight_reps', g, log(plan, 12, 65, false))).toBe('skipped');
+  });
+});
+
+describe('the set form', () => {
+  const EMOM = single({ kind: 'emom', every: 60, rounds: 10 });
+  const AMRAP = single({ kind: 'amrap', time: 600 });
+  const TABATA = single({ kind: 'tabata', work: 20, rest: 10, rounds: 8 });
+  const TIMED: IntervalTimer = { blocks: [{ kind: 'work', time: 30 }, { kind: 'work', time: 30 }], repeat: 1, restBetween: 0 };
+  const interval = (timer: IntervalTimer) => exercise({ metric: 'interval', timer });
+  const plan = (goal: { goalWeight?: number; goalReps?: number; goalTime?: number }, override?: SetPlan['override']): SetPlan => ({ id: 's', programId: 'p', exerciseId: 'ex', week: 1, setNumber: 1, createdAt: T, updatedAt: T, ...goal, override });
+
+  describe('starts at the goal', () => {
+    it('weight and reps', () => {
+      expect(goalValues(exercise(), plan({ goalWeight: 100, goalReps: 8 }), 95)).toEqual({ weight: 100, reps: 8, time: 0, rounds: 0 });
+    });
+
+    it('weight and reps, a goal set by hand first', () => {
+      expect(goalValues(exercise(), plan({ goalWeight: 100, goalReps: 8 }, { weight: 110, propagate: false }), 95)).toEqual({ weight: 110, reps: 8, time: 0, rounds: 0 });
+    });
+
+    it('the last weight lifted, when the goal has no weight', () => {
+      expect(goalValues(exercise(), plan({ goalReps: 8 }), 95)).toEqual({ weight: 95, reps: 8, time: 0, rounds: 0 });
+      expect(goalValues(exercise(), plan({ goalReps: 8 }), undefined)).toEqual({ weight: 0, reps: 8, time: 0, rounds: 0 });
+    });
+
+    it('reps only', () => {
+      expect(goalValues(exercise({ metric: 'reps_only' }), plan({ goalReps: 15 }), undefined)).toEqual({ weight: 0, reps: 15, time: 0, rounds: 0 });
+    });
+
+    it('time', () => {
+      expect(goalValues(exercise({ metric: 'time' }), plan({ goalTime: 45 }), undefined)).toEqual({ weight: 0, reps: 0, time: 45, rounds: 0 });
+    });
+
+    it('an EMOM as every round done in the full time', () => {
+      expect(goalValues(interval(EMOM), plan({}), undefined)).toEqual({ weight: 0, reps: 0, time: 600, rounds: 10 });
+    });
+
+    it('an AMRAP, a tabata or a timed run as the full time and no rounds yet', () => {
+      expect(goalValues(interval(AMRAP), plan({}), undefined)).toEqual({ weight: 0, reps: 0, time: 600, rounds: 0 });
+      expect(goalValues(interval(TABATA), plan({}), undefined)).toEqual({ weight: 0, reps: 0, time: 230, rounds: 0 });
+      expect(goalValues(interval(TIMED), plan({}), undefined)).toEqual({ weight: 0, reps: 0, time: 60, rounds: 0 });
+    });
+  });
+
+  describe('matches its goal', () => {
+    const goal = { weight: 100, reps: 8, time: 45, rounds: 0 };
+
+    it('weight and reps: both', () => {
+      expect(matchesGoal('weight_reps', goal, goal)).toBe(true);
+      expect(matchesGoal('weight_reps', { ...goal, weight: 105 }, goal)).toBe(false);
+      expect(matchesGoal('weight_reps', { ...goal, reps: 7 }, goal)).toBe(false);
+      expect(matchesGoal('weight_reps', { ...goal, time: 0 }, goal)).toBe(true);
+    });
+
+    it('reps only: the reps', () => {
+      expect(matchesGoal('reps_only', { ...goal, weight: 0 }, goal)).toBe(true);
+      expect(matchesGoal('reps_only', { ...goal, reps: 9 }, goal)).toBe(false);
+    });
+
+    it('time: the time', () => {
+      expect(matchesGoal('time', { ...goal, reps: 0 }, goal)).toBe(true);
+      expect(matchesGoal('time', { ...goal, time: 30 }, goal)).toBe(false);
+    });
+
+    it('an interval set: always', () => {
+      expect(matchesGoal('interval', { weight: 1, reps: 2, time: 3, rounds: 4 }, goal)).toBe(true);
+    });
+  });
+
+  describe('is logged as', () => {
+    const v = { weight: 100, reps: 8, time: 45, rounds: 6 };
+
+    it('weight and reps', () => expect(actualsFor(exercise(), v)).toEqual({ weight: 100, reps: 8 }));
+    it('reps only', () => expect(actualsFor(exercise({ metric: 'reps_only' }), v)).toEqual({ reps: 8 }));
+    it('time', () => expect(actualsFor(exercise({ metric: 'time' }), v)).toEqual({ time: 45 }));
+    it('an AMRAP: rounds and extra reps', () => expect(actualsFor(interval(AMRAP), v)).toEqual({ rounds: 6, reps: 8 }));
+    it('an EMOM: rounds done', () => expect(actualsFor(interval(EMOM), v)).toEqual({ rounds: 6 }));
+    it('a tabata: reps in the lowest round', () => expect(actualsFor(interval(TABATA), v)).toEqual({ reps: 8 }));
+    it('a timed run, or an interval set with no timer: the time', () => {
+      expect(actualsFor(interval(TIMED), v)).toEqual({ time: 45 });
+      expect(actualsFor(exercise({ metric: 'interval' }), v)).toEqual({ time: 45 });
+    });
   });
 });
