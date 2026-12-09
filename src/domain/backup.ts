@@ -371,11 +371,16 @@ export function restoreTarget(section: BackupSpaceInfo, ctx: RestoreContext): Re
 }
 
 /**
- * What a client may write to their trainer's space (supabase/schema.sql push_records): their
- * training, and one-off workouts. The trainer's program structure is the trainer's to change.
+ * What a client's restored backup may put back into their trainer's space: their training (every
+ * kind a client may write that isn't program structure), and the one-off workouts' structure. The
+ * trainer's program structure, set plans included, is the trainer's to change; goals come back
+ * from the restored logs (RestorePlan.programs).
+ *
+ * A rule for restoring, stricter than what the server lets a client push (supabase/schema.sql
+ * push_records), which also lets a client add an exercise to any program or lengthen it.
  */
 export function clientMayPush(kind: RecordKind, row: BaseRecord): boolean {
-  if (kind === 'programs' || kind === 'days' || kind === 'exercises') return programOf(kind, row) === ONE_OFFS_ID;
+  if (KINDS[kind].role === 'structure') return programOf(kind, row) === ONE_OFFS_ID;
   return KINDS[kind].clientWritable;
 }
 

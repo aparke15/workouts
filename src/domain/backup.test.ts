@@ -241,23 +241,25 @@ describe('restoring', () => {
       expect(plan.space.same).toBe(2);
     });
 
-    it("as a client: only the training and one-off workouts, not the trainer's structure", () => {
+    it("as a client: only the training and one-off workouts, not the trainer's structure (set plans included)", () => {
       const plan = planRestore(
         local({}),
         section({
           programs: [row('trained', 1), row('one-offs', 1)],
           days: [row('d1', 1, { programId: 'trained' }), row('d2', 1, { programId: 'one-offs' })],
           exercises: [row('e1', 1, { programId: 'trained' })],
-          setPlans: [row('sp1', 1, { programId: 'trained' })],
+          setPlans: [row('sp1', 1, { programId: 'trained' }), row('sp2', 1, { programId: 'one-offs' })],
           setLogs: [row('l1', 1, { programId: 'trained' })],
           programStates: [row('trained', 1, { programId: 'trained' })],
         }),
         {},
         { asClient: true },
       );
-      expect(plan.put.map((p) => `${p.kind}:${p.row.id}`)).toEqual(['programs:one-offs', 'days:d2', 'setPlans:sp1', 'setLogs:l1', 'programStates:trained']);
-      expect(plan.space.trainers).toBe(3);
-      expect(describeCounts(plan.space)).toBe('adds 5 · 3 your trainer’s to change');
+      // The trainer's set plans are structure too: goals come back from the restored logs instead.
+      expect(plan.put.map((p) => `${p.kind}:${p.row.id}`)).toEqual(['programs:one-offs', 'days:d2', 'setPlans:sp2', 'setLogs:l1', 'programStates:trained']);
+      expect(plan.space.trainers).toBe(4);
+      expect(plan.programs).toEqual(new Set(['one-offs', 'trained']));
+      expect(describeCounts(plan.space)).toBe('adds 5 · 4 your trainer’s to change');
     });
   });
 });

@@ -14,6 +14,7 @@ import type { PerSide } from '../domain/perSide';
 import type { Bar } from '../domain/plates';
 import type { IntervalTimer } from '../domain/intervals';
 import type {
+  Actuals,
   Day,
   DayType,
   Exercise,
@@ -733,13 +734,7 @@ export async function clearGoalOverride(planId: ID): Promise<void> {
 
 // ---------- logging ----------
 
-export interface Actuals {
-  weight?: number;
-  reps?: number;
-  time?: number;
-  /** Interval sets: AMRAP or EMOM rounds. */
-  rounds?: number;
-}
+export type { Actuals };
 
 export async function logSet(planId: ID, actual: Actuals, done = true): Promise<void> {
   await tx(async () => {

@@ -57,6 +57,10 @@ _Avoid_: survey, wellness log
 A client's choice, per trainer, to let that trainer read some of their account records: body weight, and separately check-ins. Off until turned on; ends when turned off, or when the client leaves or is removed. One `body_shares` row per client and space, a flag per kind of data.
 _Avoid_: permission, access
 
+**Client overview**:
+A trainer's card for one client: their programs and recent weeks summed up, and their latest shared check-in (this week's, else last week's), or that they don't share check-ins, or have none. A client whose space couldn't be read shows without the summary.
+_Avoid_: dashboard, client summary (that's only the part summing up their space)
+
 **Workout note**:
 What the person training writes about one exercise in one week's workout (`exerciseNotes`). In a trainer's space only the client writes them; the trainer answers with a note reply.
 _Avoid_: comment, log note (that's a set's note)
@@ -95,6 +99,20 @@ _Avoid_: clone, duplicate (that's one use of a copy)
 Every record of an exported program, history included (logs, notes, replies, swapped-out and deleted exercises), added as a new program under new ids. Not a copy: nothing is reset to week 1 or left behind.
 _Avoid_: restore (that's a backup), copy
 
+### Logging sets
+
+**Superset**:
+Two or more exercises next to each other on a day, done one set of each in turn. They share a `supersetId`; the same id on exercises that aren't next to each other makes separate supersets.
+_Avoid_: circuit, giant set
+
+**Round** (of a superset):
+One set of each of its exercises that still has a set left. The rest comes after each round, not after each set.
+_Avoid_: cycle, lap
+
+**Rest**:
+The countdown after a logged or skipped set, before the next one. A superset's rest is the longest any of its exercises asks for, once per round. There's no rest after the day's last set, and an exercise with no rest stops any rest still running. Editing a set that's already logged leaves the rest as it is.
+_Avoid_: break, recovery
+
 ### Swaps
 
 **Swap**:
@@ -130,3 +148,7 @@ _Avoid_: sync timestamp, last sync (it's a revision, not a time)
 **Catch-up**:
 That one pull from the start after an update adds a record kind: rows up to the old cursor come down again, but only those of the new kinds are stored. Records already here, unpushed edits and refused records are left as they are.
 _Avoid_: resync, full sync
+
+**Trainer view**:
+The module that reads, for a trainer, a client's space and what the client shares, without loading that space: client overviews, a client's programs, their shared body weight.
+_Avoid_: trainer API, client reader
