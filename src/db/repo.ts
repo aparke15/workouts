@@ -1,7 +1,7 @@
 import { db, newId, now, getSetting, ACTIVE_PROGRAM, TABLES } from './db';
 import { generatePlans, setCountForWeek, isExerciseInWeek } from '../domain/goals';
 import { planIdFor } from '../domain/ids';
-import { staysInCopy } from '../domain/assign';
+import { countsForCopy, staysInCopy } from '../domain/programCopy';
 import { cleanTags } from '../domain/tags';
 import { currentWeek, frozenWeeksFor, type ProgramSnapshot } from '../domain/progress';
 import { activeOf, effectiveState, entriesOf, programType, resolved, transition, type ProgramAction, type ProgramEntry, type Transition } from '../domain/programState';
@@ -9,11 +9,12 @@ import { normalizeName, recommendStartWeight, type LoggedSet, type Recommendatio
 import { parseRepRange } from '../domain/repRange';
 import { LIMITS } from '../domain/validate';
 import { linkToNext } from '../domain/superset';
-import { countsForCopy, countsGivenBack, giverOf, todaySwap, withWeekCount } from '../domain/swap';
+import { countsGivenBack, giverOf, todaySwap, withWeekCount } from '../domain/swap';
 import type { PerSide } from '../domain/perSide';
 import type { Bar } from '../domain/plates';
 import type { IntervalTimer } from '../domain/intervals';
 import type {
+  Actuals,
   Day,
   DayType,
   Exercise,
@@ -586,6 +587,11 @@ export async function swapExercise(id: ID, newName: string, startWeight?: number
   return tx(async () => {
     const ex = await db.exercises.get(id);
     if (!ex) throw new Error('exercise not found');
+    if (ex.swapOf !== undefined) {
+      // A replacement is one week of a quick swap: the program's slot belongs to the planned exercise.
+      const planned = (await db.exercises.get(ex.swapOf))?.name ?? 'the planned exercise';
+      throw new Error(`this stands in for ${planned} for one week; swap ${planned} instead`);
+    }
     const full = await mustLoad(ex.programId);
     const loggedThisWeek = full.logs.some((l) => l.exerciseId === id && l.week === full.currentWeek);
     const swapWeek = Math.max(ex.activeFromWeek, full.currentWeek + (loggedThisWeek ? 1 : 0));
@@ -733,13 +739,7 @@ export async function clearGoalOverride(planId: ID): Promise<void> {
 
 // ---------- logging ----------
 
-export interface Actuals {
-  weight?: number;
-  reps?: number;
-  time?: number;
-  /** Interval sets: AMRAP or EMOM rounds. */
-  rounds?: number;
-}
+export type { Actuals };
 
 export async function logSet(planId: ID, actual: Actuals, done = true): Promise<void> {
   await tx(async () => {

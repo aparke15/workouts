@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { copyForAssigning } from '../domain/assign';
+import { copyProgram as copyForClient } from '../domain/programCopy';
 import { effectiveGoal } from '../domain/goals';
 import { groupSupersets } from '../domain/superset';
 import { swapsOf } from '../domain/swap';
@@ -8,7 +8,7 @@ import { isValidRecord } from '../domain/validate';
 import { sortedExercisesFor } from '../ui/screens/Today';
 import { db, newId } from './db';
 import { exportProgram, importProgram, parseExport } from './io';
-import { copyProgram, loadProgram, logSet, setSupersetWithNext, swapForToday, unswap, type FullProgram } from './repo';
+import { copyProgram, loadProgram, logSet, setSupersetWithNext, swapExercise, swapForToday, unswap, type FullProgram } from './repo';
 import { createFromTemplate } from './templates';
 import { TEST_TEMPLATE } from './testFixtures';
 import { undoable } from './undo';
@@ -118,6 +118,18 @@ describe('a quick swap', () => {
     expect(plansOf(full, press.id)).toHaveLength(0);
   });
 
+  it('refuses a permanent swap of the replacement, writing nothing', async () => {
+    const press = named(full, 'overhead press');
+    const nid = await swapForToday(press.id, 1, 'landmine press');
+    const before = await db.exercises.toArray();
+    await expect(swapExercise(nid, 'push press')).rejects.toThrow(/overhead press/);
+    await logSets(nid, 1);
+    await expect(swapExercise(nid, 'push press')).rejects.toThrow(/overhead press/);
+    const after = await db.exercises.toArray();
+    expect(after.filter((e) => e.id === nid || e.id === press.id)).toEqual(before.filter((e) => e.id === nid || e.id === press.id));
+    expect(after).toHaveLength(before.length);
+  });
+
   it('is undone by discarding the workout, chain and all', async () => {
     const press = named(full, 'overhead press');
     await startWorkout(pid, press.dayId, 1, 1);
@@ -141,7 +153,7 @@ describe('a quick swap', () => {
     expect(copy.exercises.map((e) => e.name)).not.toContain('landmine press');
     expect(plansOf(copy, named(copy, 'overhead press').id)).toHaveLength(3);
 
-    const assigned = copyForAssigning(full, { name: 'for sam', keepWeights: true, now: 1, newId });
+    const assigned = copyForClient(full, { name: 'for sam', into: 'client', weights: 'keep', now: 1, newId });
     expect(assigned.exercises.map((e) => e.name)).not.toContain('landmine press');
     const aPress = assigned.exercises.find((e) => e.name === 'overhead press')!;
     expect(assigned.setPlans.filter((p) => p.exerciseId === aPress.id && p.week === 1)).toHaveLength(3);
