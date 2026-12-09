@@ -1,7 +1,7 @@
 import { db, newId, now, getSetting, ACTIVE_PROGRAM, TABLES } from './db';
 import { generatePlans, setCountForWeek, isExerciseInWeek } from '../domain/goals';
 import { planIdFor } from '../domain/ids';
-import { countsForCopy, staysInCopy } from '../domain/programCopy';
+import { copyProgram as copyRecords, staysInCopy } from '../domain/programCopy';
 import { cleanTags } from '../domain/tags';
 import { currentWeek, frozenWeeksFor, type ProgramSnapshot } from '../domain/progress';
 import { activeOf, effectiveState, entriesOf, programType, resolved, transition, type ProgramAction, type ProgramEntry, type Transition } from '../domain/programState';
@@ -376,55 +376,33 @@ export interface CopyOptions {
   isTemplate: boolean;
   /** Copy into a draft, to edit before creating it (see finishDraft). */
   draft?: boolean;
-  weeks?: number;
   /** Start weight per source exercise id (e.g. recommendations from the last program). */
   startWeights?: Record<ID, number | undefined>;
 }
 
 /**
- * Copies days, exercises and goal overrides (not logs) into a new program, as of week 1.
- * Exercises that were swapped out are left behind and their replacements copied; one added
- * just for one workout is left behind too (see staysInCopy).
+ * A Program copy in this library (domain/programCopy.ts): duplicate, save as template, start
+ * from a saved program, start the next one. New start weights drop the source's goal changes.
+ * The copy is fully planned, so it doesn't regenerate.
  */
 export async function copyProgram(sourceId: ID, opts: CopyOptions): Promise<ID> {
   return tx(async () => {
-    const src = await mustLoad(sourceId);
-    const t = now();
-    const id = await createProgram({
+    const copy = copyRecords(await mustLoad(sourceId), {
       name: opts.name,
-      weeks: opts.weeks ?? src.program.weeks,
+      into: 'library',
       isTemplate: opts.isTemplate,
-      notes: src.program.notes,
       draft: opts.draft,
-      type: src.program.type,
+      weights: opts.startWeights ? { startWeights: opts.startWeights } : 'keep',
+      newId,
+      now: now(),
     });
-    // A copy in the same library keeps its tags (assigning to a client is another path, and drops them).
-    if (src.program.tags?.length) await db.programs.update(id, { tags: [...src.program.tags] });
-    const dayMap = new Map<ID, ID>();
-    for (const d of src.days) {
-      const nid = newId();
-      dayMap.set(d.id, nid);
-      await db.days.add({ ...d, id: nid, programId: id, createdAt: t, updatedAt: t });
-    }
-    for (const ex of src.exercises) {
-      const dayId = dayMap.get(ex.dayId);
-      if (!dayId || !staysInCopy(ex)) continue;
-      const nid = newId();
-      const startWeight = opts.startWeights && ex.id in opts.startWeights ? opts.startWeights[ex.id] : ex.startWeight;
-      // A swapped-in exercise, or one added partway through, runs from week 1 in the copy.
-      await db.exercises.add({ ...ex, id: nid, programId: id, dayId, startWeight, weekSetCounts: countsForCopy(ex, src.exercises), activeFromWeek: 1, createdAt: t, updatedAt: t });
-      // New start weights mean old per-set goals no longer apply.
-      if (opts.startWeights) continue;
-      const overrides = src.plans.filter((pl) => pl.exerciseId === ex.id && pl.override);
-      for (const pl of overrides) {
-        await db.setPlans.add({ ...pl, id: planIdFor(nid, pl.week, pl.setNumber), programId: id, exerciseId: nid, createdAt: t, updatedAt: t });
-      }
-    }
-    await regenerate(id);
-    return id;
+    await db.programs.add(copy.program);
+    await db.days.bulkAdd(copy.days);
+    await db.exercises.bulkAdd(copy.exercises);
+    await db.setPlans.bulkAdd(copy.setPlans);
+    return copy.program.id;
   });
 }
-
 
 export interface ExerciseRecommendation {
   exercise: Exercise;

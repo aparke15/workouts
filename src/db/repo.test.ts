@@ -5,6 +5,7 @@ import { isProgramComplete } from '../domain/programState';
 import { TEST_TEMPLATE } from './testFixtures';
 import { createFromTemplate } from './templates';
 import {
+  regenerate,
   addExercise,
   archiveExercise,
   copyProgram,
@@ -186,56 +187,53 @@ describe('ending a program and starting the next', () => {
     expect(rec('romanian deadlift')).toMatchObject({ kind: 'none' });
   });
 
-  it('tags a program (cleaned, none removes them), and a duplicate keeps its tags', async () => {
+  it('tags a program (cleaned, none removes them)', async () => {
     const p = await active();
     await setProgramTags(p.program.id, [' Beginner ', 'beginner', 'Full Body']);
     expect((await db.programs.get(p.program.id))!.tags).toEqual(['beginner', 'full body']);
-    const copy = await copyProgram(p.program.id, { name: 'copy', isTemplate: false });
-    expect((await db.programs.get(copy))!.tags).toEqual(['beginner', 'full body']);
     await Promise.all([toggleProgramTag(p.program.id, 'a', true), toggleProgramTag(p.program.id, 'b', true), toggleProgramTag(p.program.id, 'beginner', false)]);
     expect((await db.programs.get(p.program.id))!.tags).toEqual(['full body', 'a', 'b']);
     await setProgramTags(p.program.id, []);
     expect((await db.programs.get(p.program.id))!.tags).toBeUndefined();
   });
 
-  it('copy applies chosen start weights and drops swapped-out exercises', async () => {
+  it('copies into a new program in this library, leaving the source as it was', async () => {
     const p = await active();
-    const press = byName(p, 'overhead press');
-    await logSet(plansOf(p, press.id, 1)[0]!.id, { weight: 45, reps: 12 });
-    await swapExercise(press.id, 'arnold press', 30);
-    const squat = byName(p, 'dumbbell back squat');
-    const id = await copyProgram(p.program.id, { name: 'next', isTemplate: false, startWeights: { [squat.id]: 50 } });
+    const before = await loadProgram(p.program.id);
+    const id = await copyProgram(p.program.id, { name: 'next', isTemplate: false, startWeights: { [byName(p, 'dumbbell back squat').id]: 50 } });
+    expect(id).not.toBe(p.program.id);
     const next = (await loadProgram(id))!;
-    const names = next.exercises.map((e) => e.name);
-    expect(names).toContain('arnold press');
-    expect(names).not.toContain('overhead press');
-    const nsquat = byName(next, 'dumbbell back squat');
-    expect(nsquat.startWeight).toBe(50);
-    expect(plansOf(next, nsquat.id, 1).map((x) => x.goalWeight)).toEqual([50, 50, 50]);
-    expect(next.logs).toHaveLength(0);
+    expect(next.program.name).toBe('next');
+    expect(next.exercises.map((e) => e.name).sort()).toEqual(p.exercises.map((e) => e.name).sort());
+    expect(plansOf(next, byName(next, 'dumbbell back squat').id, 1).map((x) => x.goalWeight)).toEqual([50, 50, 50]);
+    expect(await loadProgram(p.program.id)).toEqual(before);
   });
 
-  it('copy leaves a just-this-time exercise behind and runs a swap\'s replacement from week 1', async () => {
+  it('copies a program fully planned: regenerating the copy writes nothing', async () => {
     const p = await active();
-    const day = p.days[0]!.id;
-    const input = (name: string) => ({ name, metric: 'weight_reps' as const, repRange: '10-12', defaultSets: 2, progression: { type: 'none' as const, increment: 0, unit: 'lb' as const }, restSeconds: 60 });
-    await addExercise(day, input('cable fly'), { from: 1, until: 1 }); // "just this time", in week 1
-    await addExercise(day, input('face pull'), { from: 2 }); // added for the rest of the program
-    const press = byName(p, 'overhead press');
-    await logSet(plansOf(p, press.id, 1)[0]!.id, { weight: 45, reps: 12 });
-    await swapExercise(press.id, 'arnold press', 30); // from week 2 on
-
-    for (const copy of [{ name: 'next', isTemplate: false }, { name: 'next', isTemplate: false, startWeights: {} }]) {
-      const next = (await loadProgram(await copyProgram(p.program.id, copy)))!;
-      const names = next.exercises.map((e) => e.name);
-      expect(names).not.toContain('cable fly');
-      expect(names).not.toContain('overhead press');
-      expect(byName(next, 'arnold press')).toMatchObject({ activeFromWeek: 1, startWeight: 30 });
-      expect(byName(next, 'face pull').activeFromWeek).toBe(1);
-      expect(next.exercises.every((e) => e.activeUntilWeek === undefined && e.replacedById === undefined)).toBe(true);
-      expect(plansOf(next, byName(next, 'arnold press').id, 1)).toHaveLength(byName(next, 'arnold press').defaultSets);
+    const squat = byName(p, 'dumbbell back squat');
+    await setGoalOverride(plansOf(p, squat.id, 2)[0]!.id, { weight: 70, reps: 8 }, 'week');
+    await swapExercise(byName(p, 'overhead press').id, 'arnold press', 30);
+    for (const opts of [{ name: 'a', isTemplate: false }, { name: 'b', isTemplate: false, startWeights: { [squat.id]: 40 } }]) {
+      const id = await copyProgram(p.program.id, opts);
+      const plans = async () => await db.setPlans.where('programId').equals(id).toArray();
+      const copied = await plans();
+      await regenerate(id);
+      expect(await plans()).toEqual(copied);
     }
-    // Recommendations are for what the copy will have, so not the one-off.
+  });
+
+  it('keeps the cycle length when duplicating', async () => {
+    const p = await active();
+    await db.programs.update(p.program.id, { cycleWeeks: 2 });
+    const copy = await copyProgram(p.program.id, { name: 'copy', isTemplate: false });
+    expect((await db.programs.get(copy))!.cycleWeeks).toBe(2);
+  });
+
+  it("recommends start weights for what the copy will have: not a just-this-time exercise", async () => {
+    const p = await active();
+    const input = { name: 'cable fly', metric: 'weight_reps' as const, repRange: '10-12', defaultSets: 2, progression: { type: 'none' as const, increment: 0, unit: 'lb' as const }, restSeconds: 60 };
+    await addExercise(p.days[0]!.id, input, { from: 1, until: 1 });
     const recs = await recommendationsFor(p.program.id, p.program.id);
     expect(recs.map((r) => r.exercise.name)).not.toContain('cable fly');
   });

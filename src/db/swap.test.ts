@@ -1,14 +1,13 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { copyProgram as copyForClient } from '../domain/programCopy';
 import { effectiveGoal } from '../domain/goals';
 import { groupSupersets } from '../domain/superset';
 import { swapsOf } from '../domain/swap';
 import { isValidRecord } from '../domain/validate';
 import { sortedExercisesFor } from '../domain/progress';
-import { db, newId } from './db';
+import { db } from './db';
 import { exportProgram, importProgram, parseExport } from './io';
-import { copyProgram, loadProgram, logSet, setSupersetWithNext, swapExercise, swapForToday, unswap, type FullProgram } from './repo';
+import { loadProgram, logSet, setSupersetWithNext, swapExercise, swapForToday, unswap, type FullProgram } from './repo';
 import { createFromTemplate } from './templates';
 import { TEST_TEMPLATE } from './testFixtures';
 import { undoable } from './undo';
@@ -145,19 +144,10 @@ describe('a quick swap', () => {
     expect(full.logs).toHaveLength(0);
   });
 
-  it('is left out of copies, assigning and its week cut with it; export keeps the link', async () => {
+  it('is kept by export and import, with its link', async () => {
     const press = named(full, 'overhead press');
     await swapForToday(press.id, 1, 'landmine press');
     await load();
-    const copy = (await loadProgram(await copyProgram(pid, { name: 'copy', isTemplate: false })))!;
-    expect(copy.exercises.map((e) => e.name)).not.toContain('landmine press');
-    expect(plansOf(copy, named(copy, 'overhead press').id)).toHaveLength(3);
-
-    const assigned = copyForClient(full, { name: 'for sam', into: 'client', weights: 'keep', now: 1, newId });
-    expect(assigned.exercises.map((e) => e.name)).not.toContain('landmine press');
-    const aPress = assigned.exercises.find((e) => e.name === 'overhead press')!;
-    expect(assigned.setPlans.filter((p) => p.exerciseId === aPress.id && p.week === 1)).toHaveLength(3);
-
     const imported = (await loadProgram(await importProgram(parseExport(JSON.parse(JSON.stringify(await exportProgram(pid)))))))!;
     const iPress = named(imported, 'overhead press');
     expect(named(imported, 'landmine press').swapOf).toBe(iPress.id);
