@@ -71,6 +71,14 @@ _Avoid_: planned set (fine in prose), target, slot
 To bring every exercise's set plans back in line with its defaults and the logs so far: set plans are added, dropped or given new goals. Weeks already done (frozen weeks) and goals set by hand (overrides) stay as they are, and an ended program never regenerates. It happens after any change to a program that moves goals, whether made on this phone or pulled from another.
 _Avoid_: recalculate, rebuild, refresh
 
+**Program copy**:
+A new program made from another's lasting shape, as of week 1: the same days and exercises (a swapped-out exercise's replacement takes its place; one added just this time, and a quick swap's week, stay behind), every set planned, start weights and goal changes kept or not, no logs or notes. Duplicating, saving as a template, starting from a saved program, starting the next program and assigning to a client are all copies. A copy into a client's space leaves the trainer's tags behind.
+_Avoid_: clone, duplicate (that's one use of a copy)
+
+**Program import**:
+Every record of an exported program, history included (logs, notes, replies, swapped-out and deleted exercises), added as a new program under new ids. Not a copy: nothing is reset to week 1 or left behind.
+_Avoid_: restore (that's a backup), copy
+
 ### Sync
 
 **Replicator**:
