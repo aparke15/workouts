@@ -186,3 +186,30 @@ export class SteeredRemote<K extends SyncKind = SyncKind> implements Remote<K> {
     return rows;
   }
 }
+
+/**
+ * Wraps a real `TrainerServer` (not a fake: ADR-0001) and makes the chosen calls throw, to test
+ * how the trainer view copes with a failed read.
+ */
+export class FailingTrainerServer implements TrainerServer {
+  /** Spaces whose `spaceRecords` throws. */
+  readonly spaceRecordsFails = new Set<ID>();
+  /** `sharedCheckIns` throws. */
+  sharedCheckInsFails = false;
+
+  constructor(private readonly inner: TrainerServer) {}
+
+  spaceRecords(space: ID, kinds: RecordKind[], since?: number): Promise<RemoteRow<RecordKind>[]> {
+    if (this.spaceRecordsFails.has(space)) return Promise.reject(new Error(`could not read ${space}`));
+    return this.inner.spaceRecords(space, kinds, since);
+  }
+
+  sharedBodyEntries(space: ID): Promise<{ id: string; data: unknown }[]> {
+    return this.inner.sharedBodyEntries(space);
+  }
+
+  sharedCheckIns(since: string): Promise<{ space_id: ID; id: string | null; data: unknown }[]> {
+    if (this.sharedCheckInsFails) return Promise.reject(new Error('could not read check-ins'));
+    return this.inner.sharedCheckIns(since);
+  }
+}
