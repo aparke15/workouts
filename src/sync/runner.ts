@@ -299,8 +299,15 @@ export type { ClientOverview };
 /** The spaces this trainer trains: every client, whichever space the phone is showing. */
 export const clientSpaces = (): SpaceInfo[] => (getSyncStatus().spaces ?? []).filter((x) => x.role === 'trainer' && !x.personal);
 
-/** Every client at a glance (trainerView.ts), read without loading their spaces. */
-export const clientOverview = (now = Date.now()): Promise<ClientOverview[]> => trainer.overview(clientSpaces(), now);
+/**
+ * Every client at a glance (trainerView.ts), read without loading their spaces. Syncs first, so
+ * the spaces (who has joined, new clients) are the server's now, not as of the last sync; a sync
+ * that fails (offline) leaves the last known ones.
+ */
+export async function clientOverview(now = Date.now()): Promise<ClientOverview[]> {
+  await syncNow();
+  return trainer.overview(clientSpaces(), now);
+}
 
 export type { AssignMode, AssignResult };
 

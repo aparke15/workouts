@@ -174,8 +174,8 @@ test('a quick swap for today: one tap from a suggestion, undone, then done and l
   // In the workout, it's where the press was.
   await page.getByRole('button', { name: 'back', exact: true }).click();
   const cards = page.getByRole('main').getByRole('button').filter({ hasText: /^\S/ });
-  const names = await page.locator('main ul li .text-xl.font-bold').allTextContents();
-  expect(names.slice(0, 3).map((n) => n.trim())).toEqual(['dumbbell back squat', 'landmine press', 'romanian deadlift']);
+  const names = page.locator('main ul li .text-xl.font-bold');
+  for (const [i, name] of ['dumbbell back squat', 'landmine press', 'romanian deadlift'].entries()) await expect(names.nth(i)).toHaveText(name);
   await expect(cards.filter({ hasText: 'landmine press' })).toContainText('↔ instead of overhead press');
   await page.getByRole('button', { name: 'end workout' }).click();
 
