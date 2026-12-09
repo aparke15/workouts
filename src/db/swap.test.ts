@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { copyForAssigning } from '../domain/assign';
+import { copyProgram as copyForClient } from '../domain/programCopy';
 import { effectiveGoal } from '../domain/goals';
 import { groupSupersets } from '../domain/superset';
 import { swapsOf } from '../domain/swap';
@@ -141,7 +141,7 @@ describe('a quick swap', () => {
     expect(copy.exercises.map((e) => e.name)).not.toContain('landmine press');
     expect(plansOf(copy, named(copy, 'overhead press').id)).toHaveLength(3);
 
-    const assigned = copyForAssigning(full, { name: 'for sam', keepWeights: true, now: 1, newId });
+    const assigned = copyForClient(full, { name: 'for sam', into: 'client', weights: 'keep', now: 1, newId });
     expect(assigned.exercises.map((e) => e.name)).not.toContain('landmine press');
     const aPress = assigned.exercises.find((e) => e.name === 'overhead press')!;
     expect(assigned.setPlans.filter((p) => p.exerciseId === aPress.id && p.week === 1)).toHaveLength(3);

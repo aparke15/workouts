@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countsForCopy, giverOf, swapsOf, todaySwap } from './swap';
+import { giverOf, swapsOf, todaySwap } from './swap';
 import type { Exercise } from './types';
 
 const ex = (over: Partial<Exercise> = {}): Exercise => ({
@@ -77,9 +77,5 @@ describe('reading swaps', () => {
     expect(giverOf(r2, all)?.id).toBe('press');
     expect(giverOf(r3b, all)?.id).toBe('r3');
     expect(giverOf(planned, all)).toBeUndefined();
-  });
-
-  it('leaves the swapped weeks out of a copy', () => {
-    expect(countsForCopy(planned, all)).toEqual({ 5: 4 });
   });
 });
