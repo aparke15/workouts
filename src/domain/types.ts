@@ -143,6 +143,15 @@ export interface SetPlan extends BaseRecord {
   override?: GoalOverride;
 }
 
+/** What a set is logged as. */
+export interface Actuals {
+  weight?: number;
+  reps?: number;
+  time?: number;
+  /** Interval sets: AMRAP or EMOM rounds. */
+  rounds?: number;
+}
+
 export interface SetLog extends BaseRecord {
   programId: ID;
   exerciseId: ID;

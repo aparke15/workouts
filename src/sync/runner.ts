@@ -1,7 +1,7 @@
 import { liveQuery } from 'dexie';
 import { db, getSetting, newId, setSetting } from '../db/db';
 import { loadProgram, migrateActiveSetting, regenerate } from '../db/repo';
-import { entriesOf, type AssignMode, type ProgramEntry } from '../domain/programState';
+import { type AssignMode, type ProgramEntry } from '../domain/programState';
 import { isValidAccountRecord, isValidRecord } from '../domain/validate';
 import type { BodyEntry, CheckIn, Day, Exercise, ExerciseNote, ID, NoteReply, Program, ProgramState, SetLog, Workout } from '../domain/types';
 import { OVERVIEW_WEEKS, summarizeClient, type ClientSummary } from '../domain/clients';
@@ -16,6 +16,7 @@ import { accountPendingCount, syncAccount } from './account';
 import * as backup from './backup';
 import type { Backup } from '../domain/backup';
 import { spaceLifecycle } from './spaceLifecycle';
+import { trainerView } from './trainerView';
 import * as sb from './supabase';
 import { LAST_SYNCED, assignableSpaces, getSyncStatus, setSyncStatus, type AccountType, type SpaceInfo, type SpaceRole } from './status';
 
@@ -35,6 +36,9 @@ let again = false;
 
 /** Which space this phone shows, and what it keeps when that changes (spaceLifecycle.ts). */
 const life = spaceLifecycle(db, sb.supabaseSpaces);
+
+/** What a trainer reads of their clients' spaces (trainerView.ts). */
+const trainer = trainerView(sb.supabaseTrainer);
 
 /**
  * After a pull: which program is active is synced with the space now, so nothing is picked here.
@@ -289,17 +293,13 @@ export async function setCheckInShare(on: boolean): Promise<void> {
 /** For a trainer on a client's space: the client's weigh-ins, if they share them. */
 export async function clientBodyEntries(): Promise<BodyEntry[]> {
   const s = await currentSpace('trainer');
-  return (await sb.sharedBodyEntries(s.id)).map((r) => r.data).filter((d): d is BodyEntry => isValidAccountRecord('bodyEntries', d));
+  return trainer.bodyEntries(s.id);
 }
 
 // ---------- assigning programs ----------
 
 /** Every program in a client's space with its state, read without loading the space (see entriesOf). */
-export async function clientPrograms(space: ID): Promise<ProgramEntry[]> {
-  const rows = (await sb.spaceRecords(space, ['programs', 'programStates'])).filter((r) => isValidRecord(r.kind, r.data));
-  const of = <T,>(kind: string) => rows.filter((r) => r.kind === kind).map((r) => r.data as T);
-  return entriesOf(of<Program>('programs'), of<ProgramState>('programStates'));
-}
+export const clientPrograms = (space: ID): Promise<ProgramEntry[]> => trainer.programs(space);
 
 // ---------- clients at a glance ----------
 

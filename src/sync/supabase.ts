@@ -4,6 +4,7 @@ import type { BaseRecord, ID } from '../domain/types';
 import type { Remote, RemoteRow } from './replicator';
 import { asAccountType, toSpace, type SpaceRow, type SpaceServer } from './spaceServer';
 import type { AccountType, SpaceInfo } from './status';
+import type { TrainerServer } from './trainerView';
 
 let client: SupabaseClient | null | undefined;
 
@@ -274,6 +275,9 @@ export async function spaceRecords(space: ID, kinds: RecordKind[], since?: numbe
   fail(error);
   return data.map(toRemote).filter((r): r is RemoteRow<RecordKind> => r !== null);
 }
+
+/** The trainer view's seam (trainerView.ts), as the signed-in account. */
+export const supabaseTrainer: TrainerServer = { spaceRecords, sharedBodyEntries, sharedCheckIns };
 
 // ---------- shared exercise library ----------
 
