@@ -37,14 +37,6 @@ const life = spaceLifecycle(db, sb.supabaseSpaces);
 /** What a trainer reads of their clients' spaces (trainerView.ts). */
 const trainer = trainerView(sb.supabaseTrainer);
 
-/**
- * After a pull: which program is active is synced with the space now, so nothing is picked here.
- * A phone that still has the older per-phone setting turns it into the space's active program.
- */
-async function ensureActiveProgram(): Promise<void> {
-  await migrateActiveSetting();
-}
-
 function describe(e: unknown): string {
   const m = e instanceof Error ? e.message : String(e);
   return /fetch|network|load failed/i.test(m) ? "couldn't reach the server. it will try again." : m;
@@ -105,7 +97,9 @@ async function run(): Promise<void> {
       // Remote edits to structure or logs move goals; regenerating is deterministic, so every
       // device lands on the same plans.
       for (const p of r.changedPrograms) await regenerate(p);
-      if (r.pulled) await ensureActiveProgram();
+      // Which program is active is synced with the space, so nothing is picked here. A phone
+      // that still has the older per-phone setting turns it into the space's active program.
+      if (r.pulled) await migrateActiveSetting();
       if ((await pendingCount(db)) === 0) break;
     }
     setSyncStatus({ phase: 'idle', message: 'up to date', lastSyncedAt: await synced() });
@@ -248,7 +242,7 @@ export async function switchSpace(space: SpaceInfo): Promise<void> {
   await syncNow();
   await life.switchTo(space);
   await syncNow();
-  await ensureActiveProgram();
+  await migrateActiveSetting();
 }
 
 /**

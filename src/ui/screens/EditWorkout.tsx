@@ -1,8 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
-import { db, now } from '../../db/db';
-import { deleteWorkout, updateWorkoutTimes } from '../../db/workout';
-import { isOneOffs } from '../../domain/oneOff';
+import { now } from '../../db/db';
+import { deleteWorkout, finishedWorkout, updateWorkoutTimes } from '../../db/workout';
 import type { Workout } from '../../domain/types';
 import { fromLocalInput, retime, timesProblem, toLocalInput, type WorkoutTimes } from '../../domain/workoutTimes';
 import { Button, Empty, Field, Header, inputCls } from '../components/ui';
@@ -16,12 +15,7 @@ import { showToast, withUndo } from '../toast';
  * was pressed the next morning) and how long it took, or delete it.
  */
 export function EditWorkout({ id }: { id: string }) {
-  const found = useLiveQuery(async () => {
-    const w = await db.workouts.get(id);
-    if (!w || w.deletedAt !== undefined) return null;
-    const [day, program] = await Promise.all([db.days.get(w.dayId), db.programs.get(w.programId)]);
-    return { w, dayName: day?.name ?? 'workout', sub: isOneOffs(w.programId) ? 'one-off' : `${program?.name ?? ''} · week ${w.week}` };
-  }, [id]);
+  const found = useLiveQuery(() => finishedWorkout(id), [id]);
   if (found === undefined) return null;
   if (found === null) {
     return (
@@ -33,11 +27,12 @@ export function EditWorkout({ id }: { id: string }) {
       </>
     );
   }
+  const dayName = found.dayName ?? 'workout';
   return (
     <>
-      <Header title={found.dayName} sub={found.sub} back={{ name: 'calendar' }} />
+      <Header title={dayName} sub={found.isOneOff ? 'one-off' : `${found.programName ?? ''} · week ${found.workout.week}`} back={{ name: 'calendar' }} />
       {/* Keyed by version, so a change synced in while it's open starts the form over. */}
-      <TimesForm key={found.w.updatedAt} w={found.w} name={found.dayName} />
+      <TimesForm key={found.workout.updatedAt} w={found.workout} name={dayName} />
     </>
   );
 }
