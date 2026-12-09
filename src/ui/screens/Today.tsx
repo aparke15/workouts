@@ -26,7 +26,7 @@ import { BackupNudge } from '../components/BackupNudge';
 import { QuickLogWeight } from '../components/Body';
 import { CheckInCard } from '../checkIn';
 import { ExerciseForm, blankExercise } from './ExerciseForm';
-import { AddProgram, ProgramGroup, ProgramSheet, RecentlyDeleted, TagFilter, groupPrograms } from './Programs';
+import { AddProgram, ProgramGroup, ProgramSheet, RecentlyDeleted, TagFilter, groupPrograms } from '../components/programs';
 import { hasTag } from '../../domain/tags';
 import { showToast, withUndo } from '../toast';
 
