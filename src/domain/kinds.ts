@@ -1,4 +1,5 @@
 import { DATE, LIMITS, calendarMark, id, int, isObj, num, oneOf, opt, platesCheck, str, tags, value, week, weekSetCounts, type Obj } from './checks';
+import { exerciseNoteIdFor, noteReplyIdFor, planIdFor } from './ids';
 import { BARS } from './plates';
 import { isValidTimer } from './intervals';
 import { THEME_NAMES, isHex } from './theme';
@@ -12,11 +13,13 @@ import type { AccountSettings, BaseRecord, ID, BodyEntry, CheckIn, Day, Exercise
  *
  * A space kind also has a role (KindRole): program structure, training log or program state.
  * Every space record belongs to one program (programOf), so backups and sync group rows by it.
+ * It names the id fields that point at other records (refs) and, if its id is built from a slot
+ * rather than fresh, how (slotId): a program import remaps ids from these.
  *
  * The local database, undo, transactions, sync, backups and import all take their lists from
  * here. The server keeps its own copy in supabase/schema.sql (kind check constraints, which kinds
  * a client may push); schema.test.ts fails until that matches this. So adding a kind is: an entry
- * here with its role, a Dexie version adding its table (db.ts), the SQL that test asks for, and a
+ * here with its role and references, a Dexie version adding its table (db.ts), the SQL that test asks for, and a
  * choice about the program export (db/io.ts): exported, or not, with a reason.
  *
  * Order matters for space records: the replicator pushes kinds in this order.
@@ -47,6 +50,17 @@ interface KindDef<S extends RecordSetName, T extends BaseRecord> {
 /** A space kind: every space record belongs to one program (programOf). */
 interface SpaceKindDef<T extends BaseRecord> extends KindDef<'space', T> {
   role: KindRole;
+  /**
+   * The id fields that point at another record, and its kind. `programId` is implied (programOf).
+   * A group label that happens to be an id (an exercise's `supersetId`) isn't one. Read it with
+   * refsOf: naming RecordKind here would make KINDS's type depend on itself.
+   */
+  refs?: Partial<Record<keyof T & string, string>>;
+  /**
+   * For a kind whose id is built from its other fields rather than fresh (one record per slot, the
+   * same on every device): that id, from a row whose references are already its own.
+   */
+  slotId?: (row: T) => ID;
 }
 
 const space = <T extends BaseRecord>(def: Omit<SpaceKindDef<T>, 'set' | 'row'>): SpaceKindDef<T> => ({ set: 'space', ...def });
@@ -84,6 +98,7 @@ export const KINDS = {
   exercises: space<Exercise>({
     // A client can add a set (per-week set counts live on the exercise) or an exercise mid-workout.
     role: 'structure',
+    refs: { dayId: 'days', replacedById: 'exercises', swapOf: 'exercises' },
     clientWritable: true,
     noun: 'an exercise',
     check: (d) => {
@@ -117,6 +132,8 @@ export const KINDS = {
   setPlans: space<SetPlan>({
     // Goals move with their logs.
     role: 'structure',
+    refs: { exerciseId: 'exercises' },
+    slotId: (s) => planIdFor(s.exerciseId, s.week, s.setNumber),
     clientWritable: true,
     noun: 'a set plan',
     check: (d) => {
@@ -135,6 +152,7 @@ export const KINDS = {
   }),
   setLogs: space<SetLog>({
     role: 'log',
+    refs: { exerciseId: 'exercises', setPlanId: 'setPlans' },
     clientWritable: true,
     noun: 'a set log',
     check: (d) =>
@@ -154,6 +172,8 @@ export const KINDS = {
     // Written by whoever is training, while they train. In a client's space that's the client: the
     // trainer answers with a note reply instead.
     role: 'log',
+    refs: { exerciseId: 'exercises' },
+    slotId: (n) => exerciseNoteIdFor(n.exerciseId, n.week),
     clientWritable: true,
     trainerWritable: false,
     noun: 'an exercise note',
@@ -162,12 +182,15 @@ export const KINDS = {
   noteReplies: space<NoteReply>({
     // The trainer's answer to a client's workout note.
     role: 'log',
+    refs: { exerciseId: 'exercises' },
+    slotId: (n) => noteReplyIdFor(n.exerciseId, n.week),
     clientWritable: false,
     noun: 'a note reply',
     check: (d) => id(d['programId']) && id(d['exerciseId']) && week(d['week']) && str(d['text'], LIMITS.exerciseNote),
   }),
   workouts: space<Workout>({
     role: 'log',
+    refs: { dayId: 'days' },
     clientWritable: true,
     noun: 'a workout',
     check: (d) => id(d['programId']) && id(d['dayId']) && week(d['week']) && num(d['startedAt'], 0) && num(d['endedAt'], 0) && num(d['activeMs'], 0, 7 * 86400_000),
@@ -175,6 +198,7 @@ export const KINDS = {
   programStates: space<ProgramState>({
     // Which program is active, up next or ended: the client's to choose.
     role: 'state',
+    refs: { after: 'programs' },
     clientWritable: true,
     noun: 'a program state',
     check: (d) => id(d['programId']) && oneOf(d['status'], ['active', 'next', 'inactive', 'ended']) && opt(d['after'], id) && opt(d['endedAt'], num),
@@ -256,3 +280,9 @@ export const TRAINED_KINDS = RECORD_KINDS.filter((k) => KINDS[k].role === 'log' 
 
 /** The program a space record belongs to: a program's own id, every other kind's `programId`. */
 export const programOf = (kind: RecordKind, row: BaseRecord): ID | undefined => (kind === 'programs' ? row.id : (row as { programId?: ID }).programId);
+
+/** A space kind's references: id field → the kind it points at (see SpaceKindDef.refs). `programId` is implied. */
+export const refsOf = (kind: RecordKind): Partial<Record<string, RecordKind>> => (KINDS[kind].refs ?? {}) as Partial<Record<string, RecordKind>>;
+
+/** A space kind's slot id (see SpaceKindDef.slotId), when its ids are built from its fields. */
+export const slotIdOf = (kind: RecordKind): ((row: BaseRecord) => ID) | undefined => (KINDS[kind] as { slotId?: (row: BaseRecord) => ID }).slotId;
