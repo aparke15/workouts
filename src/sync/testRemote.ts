@@ -5,9 +5,10 @@ import type { BaseRecord, ID } from '../domain/types';
 import type { PushRow, Remote, RemoteRow, SyncKind } from './replicator';
 import { asAccountType, toSpace, type SpaceRow, type SpaceServer } from './spaceServer';
 import { asUser, startServer } from './testServer';
+import type { TrainerServer } from './trainerView';
 
 /*
- * Test-only: the `Remote` seams (space and account records) and the `SpaceServer` seam, in process, against the real schema
+ * Test-only: the `Remote` seams (space and account records), the `SpaceServer` seam and the `TrainerServer` seam, in process, against the real schema
  * (testServer.ts). Each call runs as a signed-in member, the way PostgREST would, without HTTP.
  * Start one per test file; make fresh users and a fresh space per test.
  */
@@ -124,6 +125,23 @@ export class TestServer {
     };
   }
 
+  /** The trainer view's seam, as `user`. */
+  trainer(user: ID): TrainerServer {
+    const pg = this.pg;
+    const rows = async <R>(sql: string, params: unknown[]) => (await asUser(pg, user, (tx) => tx.query<R>(sql, params))).rows;
+    return {
+      async spaceRecords(space, kinds, since) {
+        const r = await rows<DbRow>(
+          'select kind, id, data, updated_at, rev from public.records where space_id = $1 and kind = any($2) and ($3::bigint is null or updated_at > $3) limit 5000',
+          [space, kinds, since ?? null],
+        );
+        return r.map(toRemote).filter(present);
+      },
+      sharedBodyEntries: (space) => rows<{ id: string; data: unknown }>('select id, data from public.shared_body_entries($1)', [space]),
+      sharedCheckIns: (since) => rows<{ space_id: ID; id: string | null; data: unknown }>('select space_id, id, data from public.shared_check_ins($1)', [since]),
+    };
+  }
+
   /**
    * Test setup only, not part of the seam: writes a row into `records` as the database owner,
    * past every check push_records makes (e.g. a record the server would refuse).
@@ -166,5 +184,32 @@ export class SteeredRemote<K extends SyncKind = SyncKind> implements Remote<K> {
     const rows = await this.inner.pull(after, Math.min(limit, this.pageSize), kinds);
     this.pulled.push(...rows);
     return rows;
+  }
+}
+
+/**
+ * Wraps a real `TrainerServer` (not a fake: ADR-0001) and makes the chosen calls throw, to test
+ * how the trainer view copes with a failed read.
+ */
+export class FailingTrainerServer implements TrainerServer {
+  /** Spaces whose `spaceRecords` throws. */
+  readonly spaceRecordsFails = new Set<ID>();
+  /** `sharedCheckIns` throws. */
+  sharedCheckInsFails = false;
+
+  constructor(private readonly inner: TrainerServer) {}
+
+  spaceRecords(space: ID, kinds: RecordKind[], since?: number): Promise<RemoteRow<RecordKind>[]> {
+    if (this.spaceRecordsFails.has(space)) return Promise.reject(new Error(`could not read ${space}`));
+    return this.inner.spaceRecords(space, kinds, since);
+  }
+
+  sharedBodyEntries(space: ID): Promise<{ id: string; data: unknown }[]> {
+    return this.inner.sharedBodyEntries(space);
+  }
+
+  sharedCheckIns(since: string): Promise<{ space_id: ID; id: string | null; data: unknown }[]> {
+    if (this.sharedCheckInsFails) return Promise.reject(new Error('could not read check-ins'));
+    return this.inner.sharedCheckIns(since);
   }
 }

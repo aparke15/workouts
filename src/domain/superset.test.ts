@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { afterSupersetSet, groupSupersets, isLinkedToNext, linkToNext, supersetLabels, supersetOf, supersetRest } from './superset';
+import { groupSupersets, isLinkedToNext, linkToNext, supersetLabels, supersetOf, supersetRest } from './superset';
 import type { Exercise } from './types';
 
 const ex = (id: string, supersetId?: string, restSeconds = 60): Exercise => ({
@@ -68,17 +68,6 @@ describe('supersets', () => {
         ['d', 'new'],
       ]),
     );
-  });
-
-  it('go through each exercise in a round, then rest and start the next round', () => {
-    const ss = [ex('a'), ex('b'), ex('c')];
-    const left = (...open: string[]) => (id: string) => open.includes(id);
-    expect(afterSupersetSet(ss, 'a', left('a', 'b', 'c'))).toEqual({ next: ss[1], rest: false });
-    expect(afterSupersetSet(ss, 'c', left('a', 'b', 'c'))).toEqual({ next: ss[0], rest: true });
-    // b has run out of sets: rounds skip it.
-    expect(afterSupersetSet(ss, 'a', left('a', 'c'))).toEqual({ next: ss[2], rest: false });
-    expect(afterSupersetSet(ss, 'b', left('a'))).toEqual({ next: ss[0], rest: true });
-    expect(afterSupersetSet(ss, 'c', left())).toEqual({ rest: false });
   });
 
   it('rest as long as the longest rest in the superset', () => {

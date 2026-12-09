@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { InsteadOf } from '../swap';
 import { effectiveGoal, hitGoal } from '../../domain/goals';
-import { dayHasWork, isDayComplete, nextDay, plansFor } from '../../domain/progress';
+import { dayHasWork, isDayComplete, nextDay, sortedExercisesFor } from '../../domain/progress';
 import type { Exercise, SetLog, SetPlan } from '../../domain/types';
 import { addCycles, addExercise, endProgram, type FullProgram, type ProgramEntry } from '../../db/repo';
 import { isProgramComplete, lineup, programType } from '../../domain/programState';
@@ -26,7 +26,7 @@ import { BackupNudge } from '../components/BackupNudge';
 import { QuickLogWeight } from '../components/Body';
 import { CheckInCard } from '../checkIn';
 import { ExerciseForm, blankExercise } from './ExerciseForm';
-import { AddProgram, ProgramGroup, ProgramSheet, RecentlyDeleted, TagFilter, groupPrograms } from './Programs';
+import { AddProgram, ProgramGroup, ProgramSheet, RecentlyDeleted, TagFilter, groupPrograms } from '../components/programs';
 import { hasTag } from '../../domain/tags';
 import { showToast, withUndo } from '../toast';
 
@@ -46,11 +46,6 @@ export function SetDots({ ex, plans, logs }: { ex: Exercise; plans: SetPlan[]; l
       })}
     </div>
   );
-}
-
-export function sortedExercisesFor(full: FullProgram, dayId: string, week: number): Exercise[] {
-  const withPlans = new Set(plansFor(full, dayId, week).map((p) => p.exerciseId));
-  return full.exercises.filter((e) => e.dayId === dayId && withPlans.has(e.id)).sort((a, b) => a.order - b.order);
 }
 
 /** How the workout tab shows several active programs: an account setting. */

@@ -52,20 +52,6 @@ export function linkToNext(sorted: Exercise[], index: number, link: boolean, new
   return changes;
 }
 
-/**
- * What comes after logging a set of `exerciseId` in `superset`: the next exercise in this round
- * with a set to do (no rest), or once the round is done, the first with a set left (rest first).
- * No `next` when every set of the superset is done. `hasSetLeft` should already count the set
- * just logged as done.
- */
-export function afterSupersetSet(superset: Exercise[], exerciseId: ID, hasSetLeft: (exerciseId: ID) => boolean): { next?: Exercise; rest: boolean } {
-  const at = superset.findIndex((e) => e.id === exerciseId);
-  const inRound = superset.slice(at + 1).find((e) => hasSetLeft(e.id));
-  if (inRound) return { next: inRound, rest: false };
-  const nextRound = superset.find((e) => hasSetLeft(e.id));
-  return nextRound ? { next: nextRound, rest: true } : { rest: false };
-}
-
 /** A superset's rest after each round: the longest any of its exercises asks for. */
 export const supersetRest = (superset: Exercise[]): number => Math.max(0, ...superset.map((e) => e.restSeconds));
 
