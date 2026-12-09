@@ -39,3 +39,39 @@ export function restFor(day: Exercise[], exerciseId: ID): Rest {
   const ex = day.find((e) => e.id === exerciseId);
   return { seconds: ex?.restSeconds ?? 0, label: ex?.name ?? '', perRound: false };
 }
+
+export interface AfterSet {
+  /** Start this rest, stop any rest running, or keep it as it is. */
+  rest: { seconds: number; label: string } | 'stop' | 'keep';
+  /** The exercise to go straight to; left out when it's this one. */
+  next?: ID;
+  /** Whether to celebrate the set. */
+  cheer: boolean;
+}
+
+/**
+ * What happens once a set of `exerciseId` (set plan `planId`) is logged or skipped: the rest, where
+ * to go next, and whether to celebrate. `logged` is the logged set plans from before this set; `edit`
+ * says the set was already logged. See GLOSSARY.md for Rest.
+ */
+export function afterSet(input: DayState & { exerciseId: ID; planId: ID; edit: boolean; done: boolean }): AfterSet {
+  const { day, exerciseId, planId, edit, done } = input;
+  if (edit) return { rest: 'keep', cheer: false };
+  const after = { plans: input.plans, logged: new Set([...input.logged, planId]) };
+  const left = (e: Exercise) => hasSetLeft(after, e.id);
+  const cheer = done;
+  const resting = (): AfterSet['rest'] => {
+    const { seconds, label } = restFor(day, exerciseId);
+    return seconds > 0 ? { seconds, label } : 'stop';
+  };
+
+  const superset = supersetOf(day, exerciseId);
+  if (superset) {
+    // Straight on to the next exercise in the round; once it's over, rest and start the next one.
+    const inRound = superset.slice(superset.findIndex((e) => e.id === exerciseId) + 1).find(left);
+    if (inRound) return { rest: 'stop', next: inRound.id, cheer };
+    const nextRound = superset.find(left);
+    if (nextRound) return { rest: resting(), ...(nextRound.id !== exerciseId && { next: nextRound.id }), cheer };
+  }
+  return { rest: day.some(left) ? resting() : 'stop', cheer };
+}
