@@ -1,11 +1,11 @@
 import { withoutSyncMark, type RecordKind } from '../db/db';
-import { copyForAssigning, type ProgramSource } from '../domain/assign';
+import { copyProgram, type ProgramSource } from '../domain/programCopy';
 import { assignTransition, type AssignMode, type ProgramEntry } from '../domain/programState';
 import type { BaseRecord, ID, ProgramState } from '../domain/types';
 import type { PushRow, Remote } from './replicator';
 
 /*
- * Assigning one program to several clients: a fresh copy for each (domain/assign.ts), pushed
+ * Assigning one program to several clients: a Program copy for each (domain/programCopy.ts), pushed
  * straight to that client's space. Each client is on their own: one that fails (gone from the
  * trainer, the server refusing, the connection dropping) is reported and the rest carry on, so the
  * trainer can retry just the failed ones. A few clients at a time.
@@ -73,7 +73,7 @@ export async function assignToSpaces(
 
 /** One client's copy. Returns whether it became current for want of anything to queue it after. */
 async function assignOne(src: ProgramSource, space: ID, opts: AssignOpts & { now: () => number; newId: () => ID }, server: AssignServer): Promise<boolean> {
-  const copy = copyForAssigning(src, { name: opts.name, keepWeights: opts.keepWeights, now: opts.now(), newId: opts.newId });
+  const copy = copyProgram(src, { name: opts.name, into: 'client', weights: opts.keepWeights ? 'keep' : 'clear', now: opts.now(), newId: opts.newId });
   // Copied rows carry this phone's "not synced yet" mark; it isn't part of a record.
   const row = (kind: RecordKind, data: BaseRecord): PushRow<RecordKind> => ({ kind, id: data.id, data: withoutSyncMark(data), updated_at: data.updatedAt });
   const rows = [
