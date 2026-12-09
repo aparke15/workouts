@@ -23,6 +23,7 @@ import { InsteadOf, SwapTodaySheet, plannedName } from '../swap';
 import { sortedExercisesFor } from './Today';
 import { ExerciseNotes, WorkoutNote } from '../notes';
 import { afterSupersetSet, supersetOf, supersetRest } from '../../domain/superset';
+import { nextExercise, restFor } from '../../domain/afterSet';
 
 export function Logger({ exerciseId, week }: { exerciseId: string; week: number }) {
   const full = useProgramOfExercise(exerciseId);
@@ -83,9 +84,9 @@ function ExerciseLogger({ full, ex, week }: { full: FullProgram; ex: Exercise; w
   /** Whether an exercise has a set left this week, besides `except` (a set being logged). */
   const hasSetLeft = (exerciseId: string, except?: string) => full.plans.some((p) => p.exerciseId === exerciseId && p.week === week && p.id !== except && !allLogged.has(p.id));
   const superset = supersetOf(dayExercises, ex.id);
-  // Once this one's done, its superset's other exercises come first.
-  const nextEx = superset?.find((e) => e.id !== ex.id && hasSetLeft(e.id)) ?? dayExercises.find((e) => e.id !== ex.id && hasSetLeft(e.id));
-  const rest = superset ? supersetRest(superset) : ex.restSeconds;
+  const nextEx = nextExercise({ day: dayExercises, plans: full.plans.filter((p) => p.week === week), logged: allLogged, exerciseId: ex.id });
+  // An exercise with no sets this week isn't in the day's list, but still shows its rest.
+  const rest = restFor(dayExercises.some((e) => e.id === ex.id) ? dayExercises : [ex], ex.id);
   // Quick swap: today's open sets as another exercise. Not for a timer, an ended program or a past week.
   const canSwap = ex.metric !== 'interval' && full.program.endedAt === undefined && firstOpen !== undefined && week >= full.currentWeek;
   // Undo a swap while nothing's logged on it: the trainer, or whoever made it in this workout.
@@ -97,7 +98,7 @@ function ExerciseLogger({ full, ex, week }: { full: FullProgram; ex: Exercise; w
     <>
       <Header
         title={ex.name}
-        sub={`${isOneOffs(full.program.id) ? '' : `week ${week} · `}${ex.repRange}${rest ? ` · rest ${formatSeconds(rest)}${superset ? ' per round' : ''}` : ''}`}
+        sub={`${isOneOffs(full.program.id) ? '' : `week ${week} · `}${ex.repRange}${rest.seconds ? ` · rest ${formatSeconds(rest.seconds)}${rest.perRound ? ' per round' : ''}` : ''}`}
         back={{ name: 'today' }}
         below={session ? <WorkoutBar session={session} /> : undefined}
       />
