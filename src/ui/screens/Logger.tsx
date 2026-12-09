@@ -20,7 +20,7 @@ import { SIDE, perSideOf } from '../../domain/perSide';
 import { usesBar } from '../../domain/plates';
 import { PlateLine, WarmupRow } from '../components/Plates';
 import { InsteadOf, SwapTodaySheet, plannedName } from '../swap';
-import { sortedExercisesFor } from './Today';
+import { sortedExercisesFor } from '../../domain/progress';
 import { ExerciseNotes, WorkoutNote } from '../notes';
 import { afterSupersetSet, supersetOf, supersetRest } from '../../domain/superset';
 import { nextExercise, restFor } from '../../domain/afterSet';

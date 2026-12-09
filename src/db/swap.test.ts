@@ -5,7 +5,7 @@ import { effectiveGoal } from '../domain/goals';
 import { groupSupersets } from '../domain/superset';
 import { swapsOf } from '../domain/swap';
 import { isValidRecord } from '../domain/validate';
-import { sortedExercisesFor } from '../ui/screens/Today';
+import { sortedExercisesFor } from '../domain/progress';
 import { db, newId } from './db';
 import { exportProgram, importProgram, parseExport } from './io';
 import { copyProgram, loadProgram, logSet, setSupersetWithNext, swapExercise, swapForToday, unswap, type FullProgram } from './repo';
