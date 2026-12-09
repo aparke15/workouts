@@ -3,26 +3,10 @@ import { KINDS, type RecordKind } from '../domain/kinds';
 import { isValidRecord } from '../domain/validate';
 import { db, newId, now, withoutSyncMark } from './db';
 import { tx } from './repo';
-import { exerciseNoteIdFor, noteReplyIdFor, planIdFor } from '../domain/ids';
-import type { Day, Exercise, ExerciseNote, ID, NoteReply, Program, SetLog, SetPlan } from '../domain/types';
+import { EXPORT_FORMAT, EXPORT_VERSION, remapForImport, type ProgramExport } from '../domain/programImport';
+import type { ID } from '../domain/types';
 
-export const EXPORT_FORMAT = 'liftlog';
-export const EXPORT_VERSION = 1;
-
-export interface ProgramExport {
-  format: typeof EXPORT_FORMAT;
-  version: typeof EXPORT_VERSION;
-  exportedAt: string;
-  program: Program;
-  days: Day[];
-  exercises: Exercise[];
-  setPlans: SetPlan[];
-  setLogs: SetLog[];
-  /** Missing from files exported before workout notes. */
-  exerciseNotes?: ExerciseNote[];
-  /** The trainer's replies to them. Missing from files exported before replies. */
-  noteReplies?: NoteReply[];
-}
+export { EXPORT_FORMAT, EXPORT_VERSION, type ProgramExport };
 
 /** Everything about one program, including archived records and logs. */
 export async function exportProgram(programId: ID): Promise<ProgramExport> {
@@ -124,42 +108,18 @@ export function parseExport(raw: unknown): ProgramExport {
   return raw as unknown as ProgramExport;
 }
 
-/** Imports as a brand-new program (fresh ids), so importing twice never clobbers anything. */
+/** Imports as a brand-new program (a Program import: fresh ids), so importing twice never clobbers anything. */
 export async function importProgram(data: ProgramExport): Promise<ID> {
   return tx(async () => {
-    const ids = new Map<ID, ID>();
-    const map = (old: ID): ID => {
-      let n = ids.get(old);
-      if (!n) ids.set(old, (n = newId()));
-      return n;
-    };
-    const t = now();
-    const programId = map(data.program.id);
-    // An imported program is a finished one, never a draft.
-    const { draft: _draft, ...program } = data.program;
-    await db.programs.add({ ...program, id: programId, createdAt: t, updatedAt: t });
-    await db.days.bulkAdd(data.days.map((d) => ({ ...d, id: map(d.id), programId, updatedAt: t })));
-    await db.exercises.bulkAdd(
-      data.exercises.map((e) => ({ ...e, id: map(e.id), programId, dayId: map(e.dayId), replacedById: e.replacedById ? map(e.replacedById) : undefined, swapOf: e.swapOf ? map(e.swapOf) : undefined, updatedAt: t })),
-    );
-    // Slot-derived plan ids, except where older data has two plans for one slot (e.g. a removed one).
-    const taken = new Set<ID>();
-    for (const s of [...data.setPlans].sort((x, y) => Number(x.deletedAt !== undefined) - Number(y.deletedAt !== undefined))) {
-      const slot = planIdFor(map(s.exerciseId), s.week, s.setNumber);
-      ids.set(s.id, taken.has(slot) ? newId() : slot);
-      taken.add(slot);
-    }
-    await db.setPlans.bulkAdd(data.setPlans.map((s) => ({ ...s, id: map(s.id), programId, exerciseId: map(s.exerciseId), updatedAt: t })));
-    await db.setLogs.bulkAdd(
-      data.setLogs.map((l) => ({ ...l, id: map(l.id), programId, exerciseId: map(l.exerciseId), setPlanId: map(l.setPlanId), updatedAt: t })),
-    );
-    await db.exerciseNotes.bulkAdd(
-      (data.exerciseNotes ?? []).map((n) => ({ ...n, id: exerciseNoteIdFor(map(n.exerciseId), n.week), programId, exerciseId: map(n.exerciseId), updatedAt: t })),
-    );
-    await db.noteReplies.bulkAdd(
-      (data.noteReplies ?? []).map((n) => ({ ...n, id: noteReplyIdFor(map(n.exerciseId), n.week), programId, exerciseId: map(n.exerciseId), updatedAt: t })),
-    );
-    return programId;
+    const r = remapForImport(data, { newId, now: now() });
+    await db.programs.add(r.program);
+    await db.days.bulkAdd(r.days);
+    await db.exercises.bulkAdd(r.exercises);
+    await db.setPlans.bulkAdd(r.setPlans);
+    await db.setLogs.bulkAdd(r.setLogs);
+    await db.exerciseNotes.bulkAdd(r.exerciseNotes);
+    await db.noteReplies.bulkAdd(r.noteReplies);
+    return r.program.id;
   });
 }
 
