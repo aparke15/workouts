@@ -57,6 +57,10 @@ _Avoid_: survey, wellness log
 A client's choice, per trainer, to let that trainer read some of their account records: body weight, and separately check-ins. Off until turned on; ends when turned off, or when the client leaves or is removed. One `body_shares` row per client and space, a flag per kind of data.
 _Avoid_: permission, access
 
+**Client overview**:
+A trainer's card for one client: their programs and recent weeks summed up, and their latest shared check-in (this week's, else last week's), or that they don't share check-ins, or have none. A client whose space couldn't be read shows without the summary.
+_Avoid_: dashboard, client summary (that's only the part summing up their space)
+
 **Workout note**:
 What the person training writes about one exercise in one week's workout (`exerciseNotes`). In a trainer's space only the client writes them; the trainer answers with a note reply.
 _Avoid_: comment, log note (that's a set's note)
@@ -108,3 +112,7 @@ _Avoid_: sync timestamp, last sync (it's a revision, not a time)
 **Catch-up**:
 That one pull from the start after an update adds a record kind: rows up to the old cursor come down again, but only those of the new kinds are stored. Records already here, unpushed edits and refused records are left as they are.
 _Avoid_: resync, full sync
+
+**Trainer view**:
+The module that reads, for a trainer, a client's space and what the client shares, without loading that space: client overviews, a client's programs, their shared body weight.
+_Avoid_: trainer API, client reader
