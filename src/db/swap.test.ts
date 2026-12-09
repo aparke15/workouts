@@ -5,10 +5,10 @@ import { effectiveGoal } from '../domain/goals';
 import { groupSupersets } from '../domain/superset';
 import { swapsOf } from '../domain/swap';
 import { isValidRecord } from '../domain/validate';
-import { sortedExercisesFor } from '../ui/screens/Today';
+import { sortedExercisesFor } from '../domain/progress';
 import { db, newId } from './db';
 import { exportProgram, importProgram, parseExport } from './io';
-import { copyProgram, loadProgram, logSet, setSupersetWithNext, swapForToday, unswap, type FullProgram } from './repo';
+import { copyProgram, loadProgram, logSet, setSupersetWithNext, swapExercise, swapForToday, unswap, type FullProgram } from './repo';
 import { createFromTemplate } from './templates';
 import { TEST_TEMPLATE } from './testFixtures';
 import { undoable } from './undo';
@@ -116,6 +116,18 @@ describe('a quick swap', () => {
     await load();
     expect(plansOf(full, r1)).toHaveLength(3);
     expect(plansOf(full, press.id)).toHaveLength(0);
+  });
+
+  it('refuses a permanent swap of the replacement, writing nothing', async () => {
+    const press = named(full, 'overhead press');
+    const nid = await swapForToday(press.id, 1, 'landmine press');
+    const before = await db.exercises.toArray();
+    await expect(swapExercise(nid, 'push press')).rejects.toThrow(/overhead press/);
+    await logSets(nid, 1);
+    await expect(swapExercise(nid, 'push press')).rejects.toThrow(/overhead press/);
+    const after = await db.exercises.toArray();
+    expect(after.filter((e) => e.id === nid || e.id === press.id)).toEqual(before.filter((e) => e.id === nid || e.id === press.id));
+    expect(after).toHaveLength(before.length);
   });
 
   it('is undone by discarding the workout, chain and all', async () => {

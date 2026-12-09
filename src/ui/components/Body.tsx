@@ -1,7 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
-import { dateKey, deleteBodyEntry, listBodyEntries, logBody } from '../../db/account';
-import { db } from '../../db/db';
+import { bodyEntryOn, dateKey, deleteBodyEntry, listBodyEntries, logBody } from '../../db/account';
 import { withUndo } from '../toast';
 import { bodyTrend, trendChange, type BodyPoint } from '../../domain/body';
 import type { BodyEntry, Unit } from '../../domain/types';
@@ -22,10 +21,7 @@ const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : '±'}${fmtNum(Mat
 export function LogWeightSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const settings = useAccountSettings();
   const [date, setDate] = useState(dateKey());
-  const existing = useLiveQuery(async () => {
-    const e = await db.bodyEntries.get(`w-${date}`);
-    return e && e.deletedAt === undefined ? e : null;
-  }, [date]);
+  const existing = useLiveQuery(async () => (await bodyEntryOn(date)) ?? null, [date]);
   const [weight, setWeight] = useState<number | undefined>();
   const [bodyFat, setBodyFat] = useState<number | undefined>();
   const [unit, setUnit] = useState<Unit | undefined>();

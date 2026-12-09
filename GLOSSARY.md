@@ -77,6 +77,10 @@ _Avoid_: session (except as `WorkoutSession` in code), current workout
 A workout the person chose that day, outside any program: exercises picked or typed as they go. Each space keeps them as days of one hidden program (id `one-offs`), which never shows in program lists; a client may add them to a trainer's space. One can start like an earlier one.
 _Avoid_: ad-hoc workout, freestyle, custom workout
 
+**Template**:
+A program kept to start new ones from, never active and never trained. Built-in templates come with the app; saved templates are ones someone kept in a space, and they are space records.
+_Avoid_: preset, blueprint
+
 **Finished workout**:
 A workout that was ended: it marks the calendar with its start, end and time spent. Its times can be fixed afterwards (say it was ended the next morning), or it can be deleted; its logged sets stay either way.
 _Avoid_: completed session
@@ -113,11 +117,37 @@ _Avoid_: cycle, lap
 The countdown after a logged or skipped set, before the next one. A superset's rest is the longest any of its exercises asks for, once per round. There's no rest after the day's last set, and an exercise with no rest stops any rest still running. Editing a set that's already logged leaves the rest as it is.
 _Avoid_: break, recovery
 
+### Swaps
+
+**Swap**:
+Another exercise takes an exercise's slot in the program from the first week with nothing logged on it, for good. The old exercise keeps its history and name for the weeks it was done. If nothing was ever logged on it, it just becomes the other exercise.
+_Avoid_: substitute, replace (a "permanent swap" when it needs telling apart from a quick swap is fine)
+
+**Quick swap**:
+Today's open sets of an exercise are done as another one, in this week only, because the planned machine is taken. Sets already logged stay where they were; the program and its later weeks are unchanged.
+_Avoid_: swap for today (that's the button), temporary swap
+
+**Planned exercise**:
+The exercise in the program that a quick swap stands in for. A replacement swapped again still stands in for the same planned exercise.
+_Avoid_: original, swapped-out exercise
+
+**Replacement**:
+The exercise a quick swap makes: one week long, in the planned exercise's slot, with its own logs, history and records under its own name. Swapped again with nothing logged on it, it just becomes the other exercise.
+_Avoid_: substitute, swap (on its own)
+
+**Give back**:
+A replacement's open sets go back to the exercise it took them from, when it is unswapped (nothing logged on it yet) or the workout it was made in is discarded.
+_Avoid_: revert, restore
+
 ### Sync
 
 **Replicator**:
 The module that keeps one record set the same on a phone and the server, last write wins per record.
 _Avoid_: sync engine, syncer
+
+**Sync run**:
+One pass of bringing a phone up to date with the server: its account records, then the shown space's records, then the shared exercise library. One runs at a time; asking for one during a run queues exactly one more. A run starts on launch, on coming back to the app or back online, every few minutes while the app is open, and shortly after an edit.
+_Avoid_: sync loop, sync cycle, tick
 
 **Pull cursor**:
 How far a phone has pulled one record set: a server revision, stored with the record kinds it covers. Rows of kinds the app didn't know yet were never sent, so a phone that gains a kind in an update starts over once.

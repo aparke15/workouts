@@ -280,6 +280,11 @@ export async function listDrafts(): Promise<Program[]> {
   return (await db.programs.toArray()).filter((p) => p.draft && p.deletedAt === undefined).sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
+/** Saved templates (see GLOSSARY.md): programs kept in this space to start new ones from. Drafts and deleted programs aren't. */
+export async function listSavedTemplates(): Promise<Program[]> {
+  return (await db.programs.toArray()).filter((p) => p.isTemplate && !p.draft && p.deletedAt === undefined);
+}
+
 export async function updateProgram(id: ID, patch: Partial<Pick<Program, 'name' | 'notes'>>): Promise<void> {
   await db.programs.update(id, { ...patch, updatedAt: now() });
 }
@@ -582,6 +587,11 @@ export async function swapExercise(id: ID, newName: string, startWeight?: number
   return tx(async () => {
     const ex = await db.exercises.get(id);
     if (!ex) throw new Error('exercise not found');
+    if (ex.swapOf !== undefined) {
+      // A replacement is one week of a quick swap: the program's slot belongs to the planned exercise.
+      const planned = (await db.exercises.get(ex.swapOf))?.name ?? 'the planned exercise';
+      throw new Error(`this stands in for ${planned} for one week; swap ${planned} instead`);
+    }
     const full = await mustLoad(ex.programId);
     const loggedThisWeek = full.logs.some((l) => l.exerciseId === id && l.week === full.currentWeek);
     const swapWeek = Math.max(ex.activeFromWeek, full.currentWeek + (loggedThisWeek ? 1 : 0));

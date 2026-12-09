@@ -8,12 +8,14 @@ import {
   addExercise,
   archiveExercise,
   copyProgram,
+  createProgram,
   setProgramTags,
   toggleProgramTag,
   deleteProgram,
   endProgram,
   finishDraft,
   listDrafts,
+  listSavedTemplates,
   listPrograms,
   queueNext,
   setInactive,
@@ -36,6 +38,8 @@ import {
   swapExercise,
   type FullProgram,
 } from './repo';
+import { startOneOff } from './oneOff';
+import { ONE_OFFS_ID } from '../domain/oneOff';
 import { exportProgram, importProgram, parseExport } from './io';
 import { effectiveGoal } from '../domain/goals';
 import { nextDay } from '../domain/progress';
@@ -346,6 +350,19 @@ describe('program states', () => {
     await db.settings.put({ key: ACTIVE_PROGRAM, value: b });
     await migrateActiveSetting();
     expect(await getActiveProgramId()).toBeUndefined();
+  });
+});
+
+describe('saved templates', () => {
+  it('are templates that are neither drafts nor deleted, never the one-offs program', async () => {
+    const kept = await createProgram({ name: 'kept', weeks: 4, isTemplate: true });
+    await createProgram({ name: 'draft template', weeks: 4, isTemplate: true, draft: true });
+    const gone = await createProgram({ name: 'gone', weeks: 4, isTemplate: true });
+    await deleteProgram(gone);
+    await createProgram({ name: 'not a template', weeks: 4, isTemplate: false });
+    await startOneOff({ name: 'hotel gym' });
+    expect(await db.programs.get(ONE_OFFS_ID)).toBeDefined();
+    expect((await listSavedTemplates()).map((p) => p.id)).toEqual([kept]);
   });
 });
 

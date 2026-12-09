@@ -58,8 +58,17 @@ export const dateKey = (t: number | Date = Date.now()): string => {
 };
 
 /** Logs a day's weigh-in; a second one the same day replaces it. Nothing to log removes it. */
+/** A day's body entry has a fixed id, so there's one per day: logging the same day again replaces it. */
+const bodyEntryId = (date: string) => `w-${date}`;
+
+/** That day's body entry, or undefined when there's none or it was deleted. */
+export async function bodyEntryOn(date: string): Promise<BodyEntry | undefined> {
+  const e = await db.bodyEntries.get(bodyEntryId(date));
+  return e && e.deletedAt === undefined ? e : undefined;
+}
+
 export async function logBody(input: { date: string; weight?: number; bodyFat?: number; unit: Unit }): Promise<void> {
-  const id = `w-${input.date}`;
+  const id = bodyEntryId(input.date);
   await db.transaction('rw', db.bodyEntries, async () => {
     const t = now();
     const cur = await db.bodyEntries.get(id);
