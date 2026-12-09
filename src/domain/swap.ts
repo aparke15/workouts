@@ -84,11 +84,3 @@ export const countsGivenBack = (giver: Exercise, replacement: Exercise): Record<
   return withWeekCount(giver, week, setCountForWeek(giver, week) + setCountForWeek(replacement, week));
 };
 
-/**
- * An exercise's set counts for a copy of the program: the weeks it gave to a quick swap are
- * left out (the swap was for that week only, and isn't copied).
- */
-export function countsForCopy(ex: Exercise, exercises: Exercise[]): Record<number, number> {
-  const swapped = new Set(exercises.filter((e) => e.swapOf === ex.id && e.deletedAt === undefined).map(swapWeek));
-  return Object.fromEntries(Object.entries(ex.weekSetCounts).filter(([w]) => !swapped.has(Number(w))));
-}

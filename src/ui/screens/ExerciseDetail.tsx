@@ -82,13 +82,16 @@ function Detail({ full, ex }: { full: FullProgram; ex: Exercise }) {
           <InsteadOf full={full} ex={ex} />
           <SwappedWeeks full={full} ex={ex} />
           {canEdit && (
-          <div className="mt-3 grid grid-cols-3 gap-2">
+          <div className={`mt-3 grid gap-2 ${ex.swapOf === undefined ? 'grid-cols-3' : 'grid-cols-2'}`}>
             <Button size="sm" onClick={() => setSheet({ kind: 'defaults' })}>
               edit
             </Button>
-            <Button size="sm" onClick={() => setSheet({ kind: 'swap' })}>
-              swap
-            </Button>
+            {/* A replacement stands in for one week only: the planned exercise is the one to swap. */}
+            {ex.swapOf === undefined && (
+              <Button size="sm" onClick={() => setSheet({ kind: 'swap' })}>
+                swap
+              </Button>
+            )}
             <Button
               size="sm"
               variant="danger"

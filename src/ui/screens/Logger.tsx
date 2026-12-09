@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { effectiveGoal, hitGoal } from '../../domain/goals';
+import { actualsFor, effectiveGoal, goalValues, hitGoal, matchesGoal } from '../../domain/goals';
 import { formatSeconds } from '../../domain/repRange';
-import type { Exercise, GoalValues, SetLog, SetPlan } from '../../domain/types';
+import type { Exercise, SetLog, SetPlan } from '../../domain/types';
 import { changeSetCount, clearLog, lastWeightFor, unswap, type Actuals, type FullProgram } from '../../db/repo';
 import { logSetWithOutcome, type SetOutcome } from '../../db/stats';
 import type { NewRecord } from '../../domain/stats';
@@ -10,7 +10,7 @@ import { useCanEdit } from '../../sync/status';
 import { Button, Empty, Header, Stepper } from '../components/ui';
 import { isOneOffs } from '../../domain/oneOff';
 import { cx, fmtGoal, fmtResult } from '../format';
-import { emomRounds, resultKind, timerSeconds } from '../../domain/intervals';
+import { emomRounds, resultKind } from '../../domain/intervals';
 import { IntervalRunner } from '../components/IntervalRunner';
 import { run, useAccountSettings, useProgramOfExercise } from '../hooks';
 import { beep, clock, startRest, stopRest, tone, unlockAudio } from '../restTimer';
@@ -23,6 +23,7 @@ import { InsteadOf, SwapTodaySheet, plannedName } from '../swap';
 import { sortedExercisesFor } from '../../domain/progress';
 import { ExerciseNotes, WorkoutNote } from '../notes';
 import { afterSupersetSet, supersetOf, supersetRest } from '../../domain/superset';
+import { nextExercise, restFor } from '../../domain/afterSet';
 
 export function Logger({ exerciseId, week }: { exerciseId: string; week: number }) {
   const full = useProgramOfExercise(exerciseId);
@@ -41,32 +42,6 @@ export function Logger({ exerciseId, week }: { exerciseId: string; week: number 
   return <ExerciseLogger key={`${ex.id}-${week}`} full={full} ex={ex} week={week} />;
 }
 
-function initialValues(goal: GoalValues, fallbackWeight: number | undefined): Required<Actuals> {
-  return { weight: goal.weight ?? fallbackWeight ?? 0, reps: goal.reps ?? 0, time: goal.time ?? 0, rounds: 0 };
-}
-
-function actualsFor(ex: Exercise, v: Required<Actuals>): Actuals {
-  switch (ex.metric) {
-    case 'weight_reps':
-      return { weight: v.weight, reps: v.reps };
-    case 'reps_only':
-      return { reps: v.reps };
-    case 'time':
-      return { time: v.time };
-    case 'interval':
-      switch (ex.timer ? resultKind(ex.timer) : 'time') {
-        case 'amrap':
-          return { rounds: v.rounds, reps: v.reps };
-        case 'emom':
-          return { rounds: v.rounds };
-        case 'tabata':
-          return { reps: v.reps };
-        case 'time':
-          return { time: v.time };
-      }
-  }
-}
-
 function ExerciseLogger({ full, ex, week }: { full: FullProgram; ex: Exercise; week: number }) {
   const session = useWorkoutSession();
   const paused = session?.pausedAt !== undefined;
@@ -83,9 +58,9 @@ function ExerciseLogger({ full, ex, week }: { full: FullProgram; ex: Exercise; w
   /** Whether an exercise has a set left this week, besides `except` (a set being logged). */
   const hasSetLeft = (exerciseId: string, except?: string) => full.plans.some((p) => p.exerciseId === exerciseId && p.week === week && p.id !== except && !allLogged.has(p.id));
   const superset = supersetOf(dayExercises, ex.id);
-  // Once this one's done, its superset's other exercises come first.
-  const nextEx = superset?.find((e) => e.id !== ex.id && hasSetLeft(e.id)) ?? dayExercises.find((e) => e.id !== ex.id && hasSetLeft(e.id));
-  const rest = superset ? supersetRest(superset) : ex.restSeconds;
+  const nextEx = nextExercise({ day: dayExercises, plans: full.plans.filter((p) => p.week === week), logged: allLogged, exerciseId: ex.id });
+  // An exercise with no sets this week isn't in the day's list, but still shows its rest.
+  const rest = restFor(dayExercises.some((e) => e.id === ex.id) ? dayExercises : [ex], ex.id);
   // Quick swap: today's open sets as another exercise. Not for a timer, an ended program or a past week.
   const canSwap = ex.metric !== 'interval' && full.program.endedAt === undefined && firstOpen !== undefined && week >= full.currentWeek;
   // Undo a swap while nothing's logged on it: the trainer, or whoever made it in this workout.
@@ -97,7 +72,7 @@ function ExerciseLogger({ full, ex, week }: { full: FullProgram; ex: Exercise; w
     <>
       <Header
         title={ex.name}
-        sub={`${isOneOffs(full.program.id) ? '' : `week ${week} · `}${ex.repRange}${rest ? ` · rest ${formatSeconds(rest)}${superset ? ' per round' : ''}` : ''}`}
+        sub={`${isOneOffs(full.program.id) ? '' : `week ${week} · `}${ex.repRange}${rest.seconds ? ` · rest ${formatSeconds(rest.seconds)}${rest.perRound ? ' per round' : ''}` : ''}`}
         back={{ name: 'today' }}
         below={session ? <WorkoutBar session={session} /> : undefined}
       />
@@ -261,22 +236,10 @@ function ActiveSet({
 }) {
   const goal = effectiveGoal(plan);
   const side = perSideOf(ex);
-  const base = initialValues(goal, lastWeightFor(full, ex.id));
-  // An interval set starts out as the whole timer done: every EMOM round, its full time.
-  const goalValues = ex.metric === 'interval' && ex.timer ? { ...base, rounds: resultKind(ex.timer) === 'emom' ? emomRounds(ex.timer) : 0, time: timerSeconds(ex.timer) } : base;
+  const start = goalValues(ex, plan, lastWeightFor(full, ex.id));
   const [v, setV] = useState<Required<Actuals>>(
-    log
-      ? { weight: log.actualWeight ?? goalValues.weight, reps: log.actualReps ?? goalValues.reps, time: log.actualTime ?? goalValues.time, rounds: log.actualRounds ?? 0 }
-      : goalValues,
+    log ? { weight: log.actualWeight ?? start.weight, reps: log.actualReps ?? start.reps, time: log.actualTime ?? start.time, rounds: log.actualRounds ?? 0 } : start,
   );
-  const matchesGoal =
-    ex.metric === 'interval'
-      ? true
-      : ex.metric === 'weight_reps'
-        ? v.weight === goalValues.weight && v.reps === goalValues.reps
-        : ex.metric === 'reps_only'
-          ? v.reps === goalValues.reps
-          : v.time === goalValues.time;
 
   const submit = (done: boolean) => {
     unlockAudio();
@@ -326,8 +289,8 @@ function ActiveSet({
         {log ? '✓ save' : '✓ set complete'}
       </Button>
       <div className="flex gap-2">
-        {!matchesGoal && (
-          <Button className="flex-1" onClick={() => setV(goalValues)}>
+        {!matchesGoal(ex.metric, v, start) && (
+          <Button className="flex-1" onClick={() => setV(start)}>
             reset to goal
           </Button>
         )}

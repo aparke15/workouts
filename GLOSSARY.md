@@ -22,8 +22,24 @@ _Avoid_: personal records (that means PRs), personal data
 One of the two groups of records that sync on their own: space records or account records.
 
 **Record kind**:
-One type of synced record (programs, set logs, timers…): one table on the phone and one `kind` value in the cloud. Each belongs to one record set. All are defined in `src/domain/kinds.ts`.
+One type of synced record (programs, set logs, timers…): one table on the phone and one `kind` value in the cloud. Each belongs to one record set. All are defined in `src/domain/kinds.ts`. Every space record belongs to one program, and every space record kind is program structure, training log or program state.
 _Avoid_: table (that's the storage), type
+
+**Program structure**:
+What a program plans: the program itself, its days, its exercises and their planned sets (the goals). In a trainer's space it is the trainer's, except the one-off workouts' program, which is the client's.
+_Avoid_: template (that's a program kept for copying), plan (on its own)
+
+**Training log**:
+What training leaves behind: logged sets, finished workouts, workout notes and note replies. A program counts as trained in once it has a logged set, finished workout or workout note; a note reply doesn't count, since the trainer writes it.
+_Avoid_: history, logs (on their own)
+
+**Program state**:
+Whether a program is active, up next, inactive or ended. The client chooses it. It is neither structure nor training, so a program export leaves it out.
+_Avoid_: status (on its own)
+
+**Program export**:
+One program in a file: its structure and training log, not its state. Importing it always makes a new program. Its fields are a fixed file format, so a new record kind goes into it only by choice.
+_Avoid_: backup (that's everything an account has), share
 
 **Shown space**:
 The one space a phone has loaded. Its space records are on the phone; other spaces' are not.
@@ -41,6 +57,10 @@ _Avoid_: survey, wellness log
 A client's choice, per trainer, to let that trainer read some of their account records: body weight, and separately check-ins. Off until turned on; ends when turned off, or when the client leaves or is removed. One `body_shares` row per client and space, a flag per kind of data.
 _Avoid_: permission, access
 
+**Client overview**:
+A trainer's card for one client: their programs and recent weeks summed up, and their latest shared check-in (this week's, else last week's), or that they don't share check-ins, or have none. A client whose space couldn't be read shows without the summary.
+_Avoid_: dashboard, client summary (that's only the part summing up their space)
+
 **Workout note**:
 What the person training writes about one exercise in one week's workout (`exerciseNotes`). In a trainer's space only the client writes them; the trainer answers with a note reply.
 _Avoid_: comment, log note (that's a set's note)
@@ -57,6 +77,10 @@ _Avoid_: session (except as `WorkoutSession` in code), current workout
 A workout the person chose that day, outside any program: exercises picked or typed as they go. Each space keeps them as days of one hidden program (id `one-offs`), which never shows in program lists; a client may add them to a trainer's space. One can start like an earlier one.
 _Avoid_: ad-hoc workout, freestyle, custom workout
 
+**Template**:
+A program kept to start new ones from, never active and never trained. Built-in templates come with the app; saved templates are ones someone kept in a space, and they are space records.
+_Avoid_: preset, blueprint
+
 **Finished workout**:
 A workout that was ended: it marks the calendar with its start, end and time spent. Its times can be fixed afterwards (say it was ended the next morning), or it can be deleted; its logged sets stay either way.
 _Avoid_: completed session
@@ -71,6 +95,50 @@ _Avoid_: planned set (fine in prose), target, slot
 To bring every exercise's set plans back in line with its defaults and the logs so far: set plans are added, dropped or given new goals. Weeks already done (frozen weeks) and goals set by hand (overrides) stay as they are, and an ended program never regenerates. It happens after any change to a program that moves goals, whether made on this phone or pulled from another.
 _Avoid_: recalculate, rebuild, refresh
 
+**Program copy**:
+A new program made from another's lasting shape, as of week 1: the same days and exercises (a swapped-out exercise's replacement takes its place; one added just this time, and a quick swap's week, stay behind), every set planned, start weights and goal changes kept or not, no logs or notes. Duplicating, saving as a template, starting from a saved program, starting the next program and assigning to a client are all copies. A copy into a client's space leaves the trainer's tags behind.
+_Avoid_: clone, duplicate (that's one use of a copy)
+
+**Program import**:
+Every record of an exported program, history included (logs, notes, replies, swapped-out and deleted exercises), added as a new program under new ids. Not a copy: nothing is reset to week 1 or left behind.
+_Avoid_: restore (that's a backup), copy
+
+### Logging sets
+
+**Superset**:
+Two or more exercises next to each other on a day, done one set of each in turn. They share a `supersetId`; the same id on exercises that aren't next to each other makes separate supersets.
+_Avoid_: circuit, giant set
+
+**Round** (of a superset):
+One set of each of its exercises that still has a set left. The rest comes after each round, not after each set.
+_Avoid_: cycle, lap
+
+**Rest**:
+The countdown after a logged or skipped set, before the next one. A superset's rest is the longest any of its exercises asks for, once per round. There's no rest after the day's last set, and an exercise with no rest stops any rest still running. Editing a set that's already logged leaves the rest as it is.
+_Avoid_: break, recovery
+
+### Swaps
+
+**Swap**:
+Another exercise takes an exercise's slot in the program from the first week with nothing logged on it, for good. The old exercise keeps its history and name for the weeks it was done. If nothing was ever logged on it, it just becomes the other exercise.
+_Avoid_: substitute, replace (a "permanent swap" when it needs telling apart from a quick swap is fine)
+
+**Quick swap**:
+Today's open sets of an exercise are done as another one, in this week only, because the planned machine is taken. Sets already logged stay where they were; the program and its later weeks are unchanged.
+_Avoid_: swap for today (that's the button), temporary swap
+
+**Planned exercise**:
+The exercise in the program that a quick swap stands in for. A replacement swapped again still stands in for the same planned exercise.
+_Avoid_: original, swapped-out exercise
+
+**Replacement**:
+The exercise a quick swap makes: one week long, in the planned exercise's slot, with its own logs, history and records under its own name. Swapped again with nothing logged on it, it just becomes the other exercise.
+_Avoid_: substitute, swap (on its own)
+
+**Give back**:
+A replacement's open sets go back to the exercise it took them from, when it is unswapped (nothing logged on it yet) or the workout it was made in is discarded.
+_Avoid_: revert, restore
+
 ### Sync
 
 **Replicator**:
@@ -84,3 +152,7 @@ _Avoid_: sync timestamp, last sync (it's a revision, not a time)
 **Catch-up**:
 That one pull from the start after an update adds a record kind: rows up to the old cursor come down again, but only those of the new kinds are stored. Records already here, unpushed edits and refused records are left as they are.
 _Avoid_: resync, full sync
+
+**Trainer view**:
+The module that reads, for a trainer, a client's space and what the client shares, without loading that space: client overviews, a client's programs, their shared body weight.
+_Avoid_: trainer API, client reader
