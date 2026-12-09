@@ -22,8 +22,8 @@ import { PlateLine, WarmupRow } from '../components/Plates';
 import { InsteadOf, SwapTodaySheet, plannedName } from '../swap';
 import { sortedExercisesFor } from './Today';
 import { ExerciseNotes, WorkoutNote } from '../notes';
-import { afterSupersetSet, supersetOf, supersetRest } from '../../domain/superset';
-import { nextExercise, restFor } from '../../domain/afterSet';
+import { supersetOf } from '../../domain/superset';
+import { afterSet, nextExercise, restFor, type DayState } from '../../domain/afterSet';
 
 export function Logger({ exerciseId, week }: { exerciseId: string; week: number }) {
   const full = useProgramOfExercise(exerciseId);
@@ -80,11 +80,9 @@ function ExerciseLogger({ full, ex, week }: { full: FullProgram; ex: Exercise; w
   const active = plans.find((p) => p.id === selected) ?? firstOpen;
 
   const dayExercises = sortedExercisesFor(full, ex.dayId, week);
-  const allLogged = new Set(full.logs.map((l) => l.setPlanId));
-  /** Whether an exercise has a set left this week, besides `except` (a set being logged). */
-  const hasSetLeft = (exerciseId: string, except?: string) => full.plans.some((p) => p.exerciseId === exerciseId && p.week === week && p.id !== except && !allLogged.has(p.id));
+  const dayState: DayState = { day: dayExercises, plans: full.plans.filter((p) => p.week === week), logged: new Set(full.logs.map((l) => l.setPlanId)) };
   const superset = supersetOf(dayExercises, ex.id);
-  const nextEx = nextExercise({ day: dayExercises, plans: full.plans.filter((p) => p.week === week), logged: allLogged, exerciseId: ex.id });
+  const nextEx = nextExercise({ ...dayState, exerciseId: ex.id });
   // An exercise with no sets this week isn't in the day's list, but still shows its rest.
   const rest = restFor(dayExercises.some((e) => e.id === ex.id) ? dayExercises : [ex], ex.id);
   // Quick swap: today's open sets as another exercise. Not for a timer, an ended program or a past week.
@@ -126,10 +124,7 @@ function ExerciseLogger({ full, ex, week }: { full: FullProgram; ex: Exercise; w
               ex={ex}
               plan={p}
               log={logs.get(p.id)}
-              isLast={plans.filter((x) => !logs.has(x.id) && x.id !== p.id).length === 0}
-              hasNext={nextEx !== undefined}
-              superset={superset}
-              hasSetLeft={hasSetLeft}
+              dayState={dayState}
               paused={paused}
               onDone={() => setSelected(undefined)}
             />
@@ -241,10 +236,7 @@ function ActiveSet({
   ex,
   plan,
   log,
-  isLast,
-  hasNext,
-  superset,
-  hasSetLeft,
+  dayState,
   paused,
   onDone,
 }: {
@@ -252,11 +244,8 @@ function ActiveSet({
   ex: Exercise;
   plan: SetPlan;
   log?: SetLog;
-  isLast: boolean;
-  hasNext: boolean;
-  /** The superset this exercise is in, in order. */
-  superset?: Exercise[];
-  hasSetLeft: (exerciseId: string, except?: string) => boolean;
+  /** The day this set is on, before it's logged. */
+  dayState: DayState;
   paused: boolean;
   onDone: () => void;
 }) {
@@ -285,16 +274,12 @@ function ActiveSet({
     run(
       (async () => {
         const outcome = await logSetWithOutcome(plan.id, actual, done);
-        // In a superset: straight on to the next exercise in the round, resting once it's done.
-        const step = !log && superset ? afterSupersetSet(superset, ex.id, (id) => hasSetLeft(id, plan.id)) : undefined;
-        if (step?.next) {
-          if (step.rest) startRest(supersetRest(superset!), superset!.map((e) => e.name).join(' + '));
-          else stopRest();
-        } else if (!log && (!isLast || hasNext)) startRest(superset ? supersetRest(superset) : ex.restSeconds, ex.name);
-        else if (!log) stopRest();
-        if (done && !log) celebrate(outcome);
+        const { rest, next, cheer } = afterSet({ ...dayState, exerciseId: ex.id, planId: plan.id, edit: log !== undefined, done });
+        if (rest === 'stop') stopRest();
+        else if (rest !== 'keep') startRest(rest.seconds, rest.label);
+        if (cheer) celebrate(outcome);
         onDone();
-        if (step?.next && step.next.id !== ex.id) go({ name: 'log', exerciseId: step.next.id, week: plan.week }, true);
+        if (next) go({ name: 'log', exerciseId: next, week: plan.week }, true);
       })(),
     );
   };
