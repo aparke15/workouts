@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import type { ID } from '../../domain/types';
 import { db } from '../../db/db';
-import { copyProgram, recommendationsFor, type ExerciseRecommendation } from '../../db/repo';
+import { copyProgram, listSavedTemplates, recommendationsFor, type ExerciseRecommendation } from '../../db/repo';
 import { Button, Empty, Field, Header, NumberInput, inputCls } from '../components/ui';
 import { cx, fmtNum } from '../format';
 import { run, useProgram } from '../hooks';
@@ -13,7 +13,11 @@ import { useCanEdit } from '../../sync/status';
 export function NextProgram({ finishedId }: { finishedId: string }) {
   const finished = useProgram(finishedId);
   const sources = useLiveQuery(
-    async () => (await db.programs.toArray()).filter((p) => p.deletedAt === undefined && !p.draft && (p.isTemplate || p.id === finishedId)),
+    async () => {
+      const [templates, own] = await Promise.all([listSavedTemplates(), db.programs.get(finishedId)]);
+      const ownShown = own && own.deletedAt === undefined && !own.draft && !templates.some((t) => t.id === own.id);
+      return ownShown ? [own, ...templates] : templates;
+    },
     [finishedId],
   );
   const [sourceId, setSourceId] = useState<ID>(finishedId);

@@ -280,6 +280,11 @@ export async function listDrafts(): Promise<Program[]> {
   return (await db.programs.toArray()).filter((p) => p.draft && p.deletedAt === undefined).sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
+/** Saved templates (see GLOSSARY.md): programs kept in this space to start new ones from. Drafts and deleted programs aren't. */
+export async function listSavedTemplates(): Promise<Program[]> {
+  return (await db.programs.toArray()).filter((p) => p.isTemplate && !p.draft && p.deletedAt === undefined);
+}
+
 export async function updateProgram(id: ID, patch: Partial<Pick<Program, 'name' | 'notes'>>): Promise<void> {
   await db.programs.update(id, { ...patch, updatedAt: now() });
 }
