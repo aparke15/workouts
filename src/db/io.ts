@@ -3,10 +3,10 @@ import { KINDS, type RecordKind } from '../domain/kinds';
 import { isValidRecord } from '../domain/validate';
 import { db, newId, now, withoutSyncMark } from './db';
 import { tx } from './repo';
-import { EXPORT_FORMAT, EXPORT_VERSION, remapForImport, type ProgramExport } from '../domain/programImport';
+import { EXPORT_FORMAT, EXPORTED_KINDS, EXPORT_VERSION, NOT_EXPORTED, remapForImport, type ProgramExport } from '../domain/programImport';
 import type { ID } from '../domain/types';
 
-export { EXPORT_FORMAT, EXPORT_VERSION, type ProgramExport };
+export { EXPORT_FORMAT, EXPORTED_KINDS, EXPORT_VERSION, NOT_EXPORTED, type ProgramExport };
 
 /** Everything about one program, including archived records and logs. */
 export async function exportProgram(programId: ID): Promise<ProgramExport> {
@@ -23,6 +23,7 @@ export async function exportProgram(programId: ID): Promise<ProgramExport> {
     setLogs: (await db.setLogs.where('programId').equals(programId).toArray()).map(withoutSyncMark),
     exerciseNotes: (await db.exerciseNotes.where('programId').equals(programId).toArray()).map(withoutSyncMark),
     noteReplies: (await db.noteReplies.where('programId').equals(programId).toArray()).map(withoutSyncMark),
+    workouts: (await db.workouts.where('programId').equals(programId).toArray()).map(withoutSyncMark),
   };
 }
 
@@ -64,6 +65,9 @@ export async function shareOrDownload(filename: string, text: string, type = 'ap
 
 // ---------- validation (hand-rolled to keep deps minimal) ----------
 
+/** The fields every v1 file has; the ones added since (notes, replies, workouts) are optional. */
+const IN_EVERY_FILE: readonly RecordKind[] = ['days', 'exercises', 'setPlans', 'setLogs'];
+
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -91,17 +95,14 @@ export function parseExport(raw: unknown): ProgramExport {
   check(raw['version'] === EXPORT_VERSION, `unsupported version ${String(raw['version'])}`);
   const p = raw['program'];
   check(isObj(p), 'program');
-  // The file's own fields (the export format), each holding records of one kind.
-  const groups: [RecordKind, Obj[]][] = [
-    ['programs', [p]],
-    ['days', arr(raw, 'days')],
-    ['exercises', arr(raw, 'exercises')],
-    ['setPlans', arr(raw, 'setPlans')],
-    ['setLogs', arr(raw, 'setLogs')],
-    ['exerciseNotes', raw['exerciseNotes'] === undefined ? [] : arr(raw, 'exerciseNotes')],
-    ['noteReplies', raw['noteReplies'] === undefined ? [] : arr(raw, 'noteReplies')],
-  ];
-  for (const [kind, rows] of groups) {
+  // The file's own fields (the export format), each holding records of one kind. Every v1 file
+  // has the first ones; a field added since may be missing from older files.
+  const rowsOf = (kind: RecordKind): Obj[] => {
+    if (kind === 'programs') return [p];
+    return raw[kind] === undefined && !IN_EVERY_FILE.includes(kind) ? [] : arr(raw, kind);
+  };
+  for (const kind of EXPORTED_KINDS) {
+    const rows = rowsOf(kind);
     for (const r of rows) check(isValidRecord(kind, r), `${KINDS[kind].noun} is malformed or has values out of range`);
     check(new Set(rows.map((r) => r['id'])).size === rows.length, `${KINDS[kind].noun} id appears twice`);
   }
@@ -119,6 +120,7 @@ export async function importProgram(data: ProgramExport): Promise<ID> {
     await db.setLogs.bulkAdd(r.setLogs);
     await db.exerciseNotes.bulkAdd(r.exerciseNotes);
     await db.noteReplies.bulkAdd(r.noteReplies);
+    await db.workouts.bulkAdd(r.workouts);
     return r.program.id;
   });
 }

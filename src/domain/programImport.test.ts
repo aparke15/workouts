@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { exerciseNoteIdFor, noteReplyIdFor, planIdFor } from './ids';
-import { remapForImport, type ImportRecords, type ProgramExport } from './programImport';
+import { RECORD_KINDS } from './kinds';
+import { EXPORTED_KINDS, NOT_EXPORTED, remapForImport, type ImportRecords, type ProgramExport } from './programImport';
 import type { Exercise, SetLog, SetPlan } from './types';
 
 /*
@@ -56,8 +57,8 @@ const ids = () => {
 };
 const remap = (data: ProgramExport = file, newId = ids()): ImportRecords => remapForImport(data, { newId, now: 1_000 });
 const named = (r: ImportRecords, name: string) => r.exercises.find((e) => e.name === name)!;
-const allIds = (r: ImportRecords) => [r.program, ...r.days, ...r.exercises, ...r.setPlans, ...r.setLogs, ...r.exerciseNotes, ...r.noteReplies].map((x) => x.id);
-const oldIds = new Set(allIds({ ...file, exerciseNotes: file.exerciseNotes!, noteReplies: file.noteReplies! }));
+const allIds = (r: ImportRecords) => [r.program, ...r.days, ...r.exercises, ...r.setPlans, ...r.setLogs, ...r.exerciseNotes, ...r.noteReplies, ...r.workouts].map((x) => x.id);
+const oldIds = new Set(allIds({ ...file, exerciseNotes: file.exerciseNotes!, noteReplies: file.noteReplies!, workouts: file.workouts ?? [] }));
 
 describe('remapForImport', () => {
   it('keeps every record, history included, under new ids', () => {
@@ -126,5 +127,17 @@ describe('remapForImport', () => {
     expect(b.program.id).not.toBe(a.program.id);
     const first = new Set(allIds(a));
     expect(allIds(b).some((id) => first.has(id))).toBe(false);
+  });
+});
+
+describe('the program export', () => {
+  it('takes a side on every space kind: exported, or not with a reason', () => {
+    for (const k of RECORD_KINDS) {
+      const exported = EXPORTED_KINDS.includes(k);
+      const reason = NOT_EXPORTED[k];
+      expect(exported !== (reason !== undefined), `${k}: exported, or listed as not`).toBe(true);
+      if (reason !== undefined) expect(reason.length, k).toBeGreaterThan(0);
+    }
+    expect(NOT_EXPORTED).toEqual({ programStates: 'an imported program starts inactive' });
   });
 });
