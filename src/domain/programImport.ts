@@ -1,5 +1,6 @@
 import { exerciseNoteIdFor, noteReplyIdFor, planIdFor } from './ids';
-import type { Day, Exercise, ExerciseNote, ID, NoteReply, Program, SetLog, SetPlan } from './types';
+import type { RecordKind } from './kinds';
+import type { Day, Exercise, ExerciseNote, ID, NoteReply, Program, SetLog, SetPlan, Workout } from './types';
 
 /*
  * A Program import (see GLOSSARY.md): every record of an exported program, history included,
@@ -23,7 +24,22 @@ export interface ProgramExport {
   exerciseNotes?: ExerciseNote[];
   /** The trainer's replies to them. Missing from files exported before replies. */
   noteReplies?: NoteReply[];
+  /** Finished workouts (the calendar). Missing from files exported before them. */
+  workouts?: Workout[];
 }
+
+/**
+ * The space kinds a Program export holds, each in a field of its own name (`program` for the
+ * one program). The format is versioned and saved by people, so its fields are written out here
+ * and a new kind never joins it unnoticed: it goes here or in NOT_EXPORTED (a test checks every
+ * space kind is in one of them).
+ */
+export const EXPORTED_KINDS: readonly RecordKind[] = ['programs', 'days', 'exercises', 'setPlans', 'setLogs', 'exerciseNotes', 'noteReplies', 'workouts'];
+
+/** The space kinds a Program export leaves out, and why. */
+export const NOT_EXPORTED: Partial<Record<RecordKind, string>> = {
+  programStates: 'an imported program starts inactive',
+};
 
 export interface ImportRecords {
   program: Program;
@@ -33,6 +49,7 @@ export interface ImportRecords {
   setLogs: SetLog[];
   exerciseNotes: ExerciseNote[];
   noteReplies: NoteReply[];
+  workouts: Workout[];
 }
 
 /** The file's records under new ids, every reference between them following. Never a draft. */
@@ -74,5 +91,6 @@ export function remapForImport(data: ProgramExport, opts: { newId: () => ID; now
   const noteReplies = (data.noteReplies ?? []).map(
     (n): NoteReply => ({ ...n, id: noteReplyIdFor(map(n.exerciseId), n.week), programId, exerciseId: map(n.exerciseId), updatedAt: t }),
   );
-  return { program: { ...program, id: programId, createdAt: t, updatedAt: t }, days, exercises, setPlans, setLogs, exerciseNotes, noteReplies };
+  const workouts = (data.workouts ?? []).map((w): Workout => ({ ...w, id: map(w.id), programId, dayId: map(w.dayId), updatedAt: t }));
+  return { program: { ...program, id: programId, createdAt: t, updatedAt: t }, days, exercises, setPlans, setLogs, exerciseNotes, noteReplies, workouts };
 }
