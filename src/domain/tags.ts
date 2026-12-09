@@ -4,7 +4,7 @@ import type { Program } from './types';
 /*
  * A trainer's program library is tagged ("hypertrophy", "beginner"): a program can have several
  * tags, and the programs screen filters by one. Tags are the trainer's own; assigning a program
- * leaves them behind (domain/assign.ts).
+ * leaves them behind (domain/programCopy.ts).
  */
 
 /** A tag as stored: trimmed, lowercase, inner spaces collapsed, at most LIMITS.tag long. Empty: not a tag. */
