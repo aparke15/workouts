@@ -1,7 +1,8 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from './db';
-import { copyProgram, deleteProgram, loadProgram, restoreProgram, swapExercise, updateExercise, type ExerciseInput, type FullProgram } from './repo';
+import { copyProgram, deleteProgram, loadProgram, restoreProgram, updateExercise, type ExerciseInput, type FullProgram } from './repo';
+import { swap } from './swap';
 import { createFromTemplate } from './templates';
 import { TEST_TEMPLATE } from './testFixtures';
 import { earlierNote, exerciseNote, noteReply, setExerciseNote, setNoteReply } from './notes';
@@ -37,7 +38,7 @@ describe("the trainer's exercise notes", () => {
     expect((await db.exercises.get(press.id))!.notes).toBe('ribs down, squeeze glutes');
 
     // Cues for one exercise don't apply to its replacement.
-    const nid = await swapExercise(press.id, 'push press');
+    const nid = await swap(press.id, 'push press');
     expect((await db.exercises.get(nid))!.notes).toBeUndefined();
   });
 

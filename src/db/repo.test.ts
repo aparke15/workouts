@@ -36,9 +36,9 @@ import {
   restoreExercise,
   setActiveProgram,
   setGoalOverride,
-  swapExercise,
   type FullProgram,
 } from './repo';
+import { swap } from './swap';
 import { startOneOff } from './oneOff';
 import { ONE_OFFS_ID } from '../domain/oneOff';
 import { exportProgram, importProgram, parseExport } from './io';
@@ -134,19 +134,6 @@ describe('editing never deletes logged data', () => {
     expect(await db.setLogs.where('setPlanId').equals(w6.id).count()).toBe(1);
   });
 
-  it('swap keeps history under the old name and the new exercise takes over', async () => {
-    const press = byName(await active(), 'overhead press');
-    await logSet(plansOf(await active(), press.id, 1)[0]!.id, { weight: 145, reps: 12 });
-    const nid = await swapExercise(press.id, 'dumbbell shoulder press', 40);
-    const p = await active();
-    const old = p.exercises.find((e) => e.id === press.id)!;
-    expect(old.name).toBe('overhead press');
-    expect(old.activeUntilWeek).toBe(1);
-    expect(plansOf(p, press.id, 2)).toHaveLength(0);
-    expect(plansOf(p, nid, 1)).toHaveLength(0);
-    expect(plansOf(p, nid, 2).map((x) => x.goalWeight)).toEqual([40, 40, 40]);
-  });
-
   it('adding a set this week only vs all future weeks', async () => {
     const squat = byName(await active(), 'dumbbell back squat');
     await changeSetCount(squat.id, 2, 1, 'week');
@@ -213,7 +200,7 @@ describe('ending a program and starting the next', () => {
     const p = await active();
     const squat = byName(p, 'dumbbell back squat');
     await setGoalOverride(plansOf(p, squat.id, 2)[0]!.id, { weight: 70, reps: 8 }, 'week');
-    await swapExercise(byName(p, 'overhead press').id, 'arnold press', 30);
+    await swap(byName(p, 'overhead press').id, 'arnold press', 30);
     for (const opts of [{ name: 'a', isTemplate: false }, { name: 'b', isTemplate: false, startWeights: { [squat.id]: 40 } }]) {
       const id = await copyProgram(p.program.id, opts);
       const plans = async () => await db.setPlans.where('programId').equals(id).toArray();

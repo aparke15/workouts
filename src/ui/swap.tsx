@@ -3,7 +3,8 @@ import { historyFor, quickFills } from '../domain/history';
 import { similarTo } from '../domain/library';
 import { swapsOf } from '../domain/swap';
 import type { Exercise } from '../domain/types';
-import { swapForToday, type FullProgram } from '../db/repo';
+import type { FullProgram } from '../db/repo';
+import { quickSwap } from '../db/swap';
 import { NameField, useLibrary } from './components/LibraryPicker';
 import { BottomSheet, Button } from './components/ui';
 import { useHistories } from './history';
@@ -69,7 +70,7 @@ export function SwapTodaySheet({ open, onClose, ex, week, plannedAs }: { open: b
     const n = to.trim();
     if (!n) return;
     run(
-      undoable(() => swapForToday(ex.id, week, n, last(n)?.weight)).then(({ value: nid, undo }) => {
+      undoable(() => quickSwap(ex.id, week, n, last(n)?.weight)).then(({ value: nid, undo }) => {
         close();
         go({ name: 'log', exerciseId: nid, week }, true);
         // Undo goes back to the exercise as it was.

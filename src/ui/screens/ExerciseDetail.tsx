@@ -11,11 +11,11 @@ import {
   clearGoalOverride,
   removeSet,
   setGoalOverride,
-  swapExercise,
   updateExercise,
   type FullProgram,
   type Scope,
 } from '../../db/repo';
+import { swap } from '../../db/swap';
 import { withUndo } from '../toast';
 import { useCanEdit } from '../../sync/status';
 import { BottomSheet, Button, Empty, Field, Header, NumberInput } from '../components/ui';
@@ -288,7 +288,7 @@ function SwapSheet({ open, onClose, ex }: { open: boolean; onClose: () => void; 
         disabled={!name.trim()}
         onClick={() =>
           run(
-            withUndo(`swapped to ${name.trim()}`, () => swapExercise(ex.id, name.trim(), weight)).then((nid) => {
+            withUndo(`swapped to ${name.trim()}`, () => swap(ex.id, name, weight)).then((nid) => {
               go({ name: 'editExercise', programId: ex.programId, exerciseId: nid }, true);
               onClose();
             }),

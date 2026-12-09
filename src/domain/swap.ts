@@ -15,6 +15,16 @@ import type { Exercise, ID } from './types';
 
 export type NewExercise = Omit<Exercise, 'id' | 'createdAt' | 'updatedAt'>;
 
+/**
+ * `ex` as a different exercise named `name`, in the same slot: what's per side is guessed afresh
+ * from the name, the bar and notes don't apply, and a start weight is only for weight and reps.
+ * Everything that describes the slot (metric, rep range, sets, progression, rest, superset, timer)
+ * stays. A patch: spread it over `ex`, or write it to the exercise.
+ */
+export function asDifferentExercise(ex: Exercise, name: string, startWeight?: number): Partial<Exercise> & { name: string } {
+  return { name: name.trim(), startWeight: ex.metric === 'weight_reps' ? startWeight : undefined, perSide: undefined, bar: undefined, notes: undefined };
+}
+
 /** Just after the planned slot: in front of the next exercise, in the same superset. */
 const orderAfter = (ex: Exercise): number => ex.order + (ex.swapOf ? 0.01 : 0.5);
 
@@ -28,12 +38,10 @@ export function todaySwap(planned: Exercise, week: number, openCount: number, na
   return {
     programId: planned.programId,
     dayId: planned.dayId,
-    name: name.trim(),
     order: orderAfter(planned),
     metric: planned.metric,
     repRange: planned.repRange,
     defaultSets: openCount,
-    startWeight: planned.metric === 'weight_reps' ? startWeight : undefined,
     progression: { type: 'none', increment: planned.progression.increment, unit: planned.progression.unit },
     restSeconds: planned.restSeconds,
     weekSetCounts: {},
@@ -41,6 +49,7 @@ export function todaySwap(planned: Exercise, week: number, openCount: number, na
     activeUntilWeek: week,
     supersetId: planned.supersetId,
     swapOf: planned.swapOf ?? planned.id,
+    ...asDifferentExercise(planned, name, startWeight),
   };
 }
 
