@@ -164,12 +164,12 @@ review of what changed, and a privacy policy update when it stores something new
 - chart per measurement on the progress tab; unit follows the account (cm/in).
 
 **smaller leftovers**
-- a short how-to per exercise in the catalog (phase 9).
+- a short how-to per exercise in the catalog (phase 9): now specced as phase 27.
 - `src/data/exercises/exercise-dataset.json` is converted but not in the catalog's sources:
   review it and add it, or drop it.
 - sets-per-muscle could filter by program type.
-- more built-in templates (upper/lower, push/pull/legs, full body 3x) as structures are
-  collected.
+- more built-in templates (upper/lower, push/pull/legs, full body 3x): now specced as
+  phase 34.
 - the catalog (~740 exercises) and long histories: check load time and memory on an older
   iPhone; lazy-load the catalog if it shows.
 - an accessibility pass: VoiceOver labels on steppers and timers, dynamic type, reduced
@@ -185,23 +185,48 @@ phase number when it moves into "next".
 - strength, cardio and mobility stay one active per type.
 - the state model and both workout-tab views are in place.
 
-**progress photos** (large; the most sensitive data in the app)
-- private storage: supabase storage bucket, one folder per account, readable only by its
-  owner. a trainer sees photos only if the client shares them; links expire quickly.
-- on the phone, before upload: resize (~1600px) and re-encode, which strips EXIF metadata
-  including GPS location. thumbnails cached for offline.
-- take or pick a photo, tag a pose (front, side, back), compare two dates side by side.
-- delete a photo; deleting the account deletes the files too (storage files can't be removed
-  from SQL alone: needs a small edge function, or the app deletes them first).
-- budget: the free plan has 1 GB of storage, about 4,000 photos at ~250 KB across all
-  users, so cap photos per account (e.g. 200).
+**progress photos**: now specced as phase 32 (below).
 
-### later, maybe
-- reminders via web push (iPhone needs the home-screen app, iOS 16.4+): a planned day not
-  started by a set time, a trainer's new program.
+### specced, not scheduled
+gaps found by comparing against popular workout and coaching apps (Hevy, Strong, Fitbod,
+Jefit, Boostcamp, Trainerize, TrueCoach, Everfit), December 2026. each has a detailed spec;
+none is scheduled yet. a spec's open questions need answers before it moves into "next".
+- **25. set types**: warm-up, drop, failure, AMRAP sets
+  (`docs/specs/phase-25-set-types.md`).
+- **26. 1RM calculator**: estimated max and a percentage table with plates
+  (`docs/specs/phase-26-one-rep-max-calculator.md`).
+- **27. exercise how-tos**: instructions per catalog exercise
+  (`docs/specs/phase-27-exercise-how-tos.md`).
+- **28. import from other apps**: Strong and Hevy CSV history
+  (`docs/specs/phase-28-import-from-other-apps.md`).
+- **29. muscle heatmap**: body diagram shaded by this week's training
+  (`docs/specs/phase-29-muscle-heatmap.md`).
+- **30. recaps**: monthly and yearly summaries (`docs/specs/phase-30-recaps.md`).
+- **31. volume trends**: tonnage and hard sets over time
+  (`docs/specs/phase-31-volume-trends.md`).
+- **32. progress photos** (`docs/specs/phase-32-progress-photos.md`).
+- **33. gym equipment profiles**: what each gym has, for swaps and plates
+  (`docs/specs/phase-33-gym-equipment-profiles.md`).
+- **34. more built-in templates** (`docs/specs/phase-34-built-in-templates.md`).
+- **35. push notifications**: web push reminders
+  (`docs/specs/phase-35-push-notifications.md`).
+- **36. lock-screen rest timer**: rest that survives a locked phone
+  (`docs/specs/phase-36-lock-screen-rest-timer.md`).
+- **37. coach-client messaging** (`docs/specs/phase-37-coach-client-messaging.md`).
+- **38. form-check videos** (`docs/specs/phase-38-form-check-videos.md`).
+- **39. habits and nutrition** (`docs/specs/phase-39-habits-and-nutrition.md`).
+
+### possible in the future
+not specced; most go against a non-goal or the PWA platform, so revisit only if that changes.
+- AI or adaptive workout generation from goals, equipment and recovery (Fitbod's approach).
+- Apple Health / Google Fit sync of finished workouts, and Apple Watch logging (needs a
+  native wrapper, which conflicts with "no app store").
+- payments and billing for trainers.
+- a client adherence percentage over time on the clients overview (planned workouts done).
+- scheduled automatic messages and onboarding forms for new clients.
+- social feed, followers and leaderboards.
+- a shareable workout summary image (e.g. for Instagram stories), without a social network.
 - sign in with Apple, if there's ever a developer account.
-- Apple Health export of finished workouts (would need a native wrapper, so it conflicts with
-  "no app store" unless that changes).
 
 ### open decisions
 1. progress photos: can trainers ever see photos? (proposed: only photos the client explicitly shares)
