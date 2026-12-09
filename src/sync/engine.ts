@@ -1,5 +1,5 @@
 import { RECORD_KINDS, type LiftDB, type RecordKind } from '../db/db';
-import { CLIENT_WRITABLE } from '../domain/kinds';
+import { CLIENT_WRITABLE, programOf } from '../domain/kinds';
 import type { ID } from '../domain/types';
 import { isValidRecord } from '../domain/validate';
 import { REFUSED_PREFIX, pendingIn, replicate, type Change, type RecordSet, type Remote } from './replicator';
@@ -38,7 +38,7 @@ export function changedPrograms(changes: Change<RecordKind>[]): Set<ID> {
   const out = new Set<ID>();
   for (const { kind, data } of changes) {
     if (kind === 'setPlans' || kind === 'workouts') continue;
-    const p = kind === 'programs' ? data.id : (data as { programId?: ID }).programId;
+    const p = programOf(kind, data);
     if (p) out.add(p);
   }
   return out;

@@ -1,7 +1,7 @@
 import { db, newId, now, getSetting, ACTIVE_PROGRAM, TABLES } from './db';
 import { generatePlans, setCountForWeek, isExerciseInWeek } from '../domain/goals';
 import { planIdFor } from '../domain/ids';
-import { staysInCopy } from '../domain/assign';
+import { countsForCopy, staysInCopy } from '../domain/programCopy';
 import { cleanTags } from '../domain/tags';
 import { currentWeek, frozenWeeksFor, type ProgramSnapshot } from '../domain/progress';
 import { activeOf, effectiveState, entriesOf, programType, resolved, transition, type ProgramAction, type ProgramEntry, type Transition } from '../domain/programState';
@@ -9,7 +9,7 @@ import { normalizeName, recommendStartWeight, type LoggedSet, type Recommendatio
 import { parseRepRange } from '../domain/repRange';
 import { LIMITS } from '../domain/validate';
 import { linkToNext } from '../domain/superset';
-import { countsForCopy, countsGivenBack, giverOf, todaySwap, withWeekCount } from '../domain/swap';
+import { countsGivenBack, giverOf, todaySwap, withWeekCount } from '../domain/swap';
 import type { PerSide } from '../domain/perSide';
 import type { Bar } from '../domain/plates';
 import type { IntervalTimer } from '../domain/intervals';
