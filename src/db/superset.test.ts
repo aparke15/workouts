@@ -1,7 +1,8 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from './db';
-import { copyProgram, loadProgram, reorder, setSupersetWithNext, swapExercise, type FullProgram } from './repo';
+import { copyProgram, loadProgram, reorder, setSupersetWithNext, type FullProgram } from './repo';
+import { swap } from './swap';
 import { createFromTemplate } from './templates';
 import { TEST_TEMPLATE } from './testFixtures';
 import { groupSupersets } from '../domain/superset';
@@ -36,7 +37,7 @@ describe('supersets on a day', () => {
   it('keep the replacement in a swap, are copied with the program, and split when an exercise moves away', async () => {
     const full = (await loadProgram(pid))!;
     await setSupersetWithNext(exNamed(full, 'overhead press').id, true);
-    await swapExercise(exNamed(full, 'romanian deadlift').id, 'good morning');
+    await swap(exNamed(full, 'romanian deadlift').id, 'good morning');
     expect((await groups(pid))[1]).toEqual(['overhead press', 'good morning']);
 
     const copy = await copyProgram(pid, { name: 'copy', isTemplate: false });

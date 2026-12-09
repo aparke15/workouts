@@ -2,7 +2,8 @@ import { isOneOffs } from '../domain/oneOff';
 import type { Exercise, ID, Workout } from '../domain/types';
 import { retime, timesProblem, type WorkoutTimes } from '../domain/workoutTimes';
 import { db, getSetting, newId, now, shownSpaceId, type LiftDB } from './db';
-import { finishDay, giveBackSwaps, regenerate, tx } from './repo';
+import { finishDay, regenerate, tx } from './repo';
+import { undoQuickSwapsSince } from './swap';
 
 /*
  * The workout in progress on this phone: which day, when it started, and time spent paused.
@@ -120,9 +121,10 @@ export async function discardWorkout(t = now()): Promise<void> {
     const exercises = await db.exercises.where('dayId').equals(s.dayId).toArray();
     const exIds = new Set(exercises.map((e) => e.id));
     const wholeDay = isOneOffs(s.programId);
-    const justThisOnce = (e: Exercise) => e.activeFromWeek === s.week && e.activeUntilWeek === s.week && e.createdAt >= s.startedAt && e.deletedAt === undefined;
     // Quick swaps made in it: the planned exercises get their sets back.
-    if (!wholeDay) await giveBackSwaps(exercises.filter(justThisOnce), t);
+    if (!wholeDay) await undoQuickSwapsSince(s, t);
+    // Other exercises added just for it.
+    const justThisOnce = (e: Exercise) => e.swapOf === undefined && e.activeFromWeek === s.week && e.activeUntilWeek === s.week && e.createdAt >= s.startedAt && e.deletedAt === undefined;
     for (const e of exercises) {
       if ((wholeDay ? e.deletedAt === undefined : justThisOnce(e))) await db.exercises.update(e.id, { deletedAt: t, updatedAt: t });
     }

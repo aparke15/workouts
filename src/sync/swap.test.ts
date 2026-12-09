@@ -1,7 +1,8 @@
 import 'fake-indexeddb/auto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { LiftDB, db as appDb } from '../db/db';
-import { loadProgram, swapForToday } from '../db/repo';
+import { loadProgram } from '../db/repo';
+import { quickSwap } from '../db/swap';
 import { createFromTemplate } from '../db/templates';
 import { TEST_TEMPLATE } from '../db/testFixtures';
 import { CLIENT_WRITABLE, pendingCount, syncOnce } from './engine';
@@ -31,7 +32,7 @@ describe('a quick swap in a trainer’s space', () => {
 
     const full = (await loadProgram(pid))!;
     const press = full.exercises.find((e) => e.name === 'overhead press')!;
-    const nid = await swapForToday(press.id, 1, 'landmine press');
+    const nid = await quickSwap(press.id, 1, 'landmine press');
     await syncOnce(appDb, clientRemote, s.space, { writable: CLIENT_WRITABLE });
     expect(await refusedRecords(appDb)).toEqual([]);
     expect(await pendingCount(appDb)).toBe(0);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { giverOf, swapsOf, todaySwap } from './swap';
+import { asDifferentExercise, giverOf, swapsOf, todaySwap } from './swap';
 import type { Exercise } from './types';
 
 const ex = (over: Partial<Exercise> = {}): Exercise => ({
@@ -77,5 +77,39 @@ describe('reading swaps', () => {
     expect(giverOf(r2, all)?.id).toBe('press');
     expect(giverOf(r3b, all)?.id).toBe('r3');
     expect(giverOf(planned, all)).toBeUndefined();
+  });
+});
+
+describe('asDifferentExercise', () => {
+  it('takes the new name and start weight, and drops what belonged to the old exercise', () => {
+    const before = ex();
+    const after = { ...before, ...asDifferentExercise(before, ' hack squat ', 100) };
+    expect(after).toMatchObject({ name: 'hack squat', startWeight: 100 });
+    expect(after.perSide).toBeUndefined();
+    expect(after.bar).toBeUndefined();
+    expect(after.notes).toBeUndefined();
+  });
+
+  it('keeps what describes the slot', () => {
+    const timer = { rounds: 4 } as unknown as Exercise['timer'];
+    const before = ex({ timer });
+    const after = { ...before, ...asDifferentExercise(before, 'hack squat', 100) };
+    expect(after).toMatchObject({
+      id: 'press',
+      metric: 'weight_reps',
+      repRange: '8-12',
+      defaultSets: 3,
+      progression: { type: 'double_progression', increment: 10, unit: 'kg' },
+      restSeconds: 120,
+      supersetId: 's',
+      timer,
+    });
+  });
+
+  it('sets a start weight only for weight and reps', () => {
+    for (const metric of ['reps_only', 'time', 'interval'] as const) {
+      const patch = asDifferentExercise(ex({ metric, startWeight: undefined }), 'plank', 50);
+      expect('startWeight' in patch && patch.startWeight).toBeFalsy();
+    }
   });
 });

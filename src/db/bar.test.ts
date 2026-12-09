@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { copyProgram as copyForClient } from '../domain/programCopy';
 import { db, newId } from './db';
 import { exportProgram, importProgram, parseExport } from './io';
-import { copyProgram, loadProgram, swapExercise, type FullProgram } from './repo';
+import { copyProgram, loadProgram, type FullProgram } from './repo';
+import { swap } from './swap';
 import { createFromTemplate } from './templates';
 import { TEST_TEMPLATE } from './testFixtures';
 
@@ -34,7 +35,7 @@ describe("an exercise's bar", () => {
   });
 
   it('is left behind by a swap: the new exercise gets its own guess', async () => {
-    const nid = await swapExercise(exNamed(full, 'overhead press').id, 'push press');
+    const nid = await swap(exNamed(full, 'overhead press').id, 'push press');
     expect((await db.exercises.get(nid))!.bar).toBeUndefined();
   });
 });

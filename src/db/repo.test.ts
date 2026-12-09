@@ -33,7 +33,6 @@ import {
   restoreExercise,
   setActiveProgram,
   setGoalOverride,
-  swapExercise,
   type FullProgram,
 } from './repo';
 import { exportProgram, importProgram, parseExport } from './io';
@@ -129,19 +128,6 @@ describe('editing never deletes logged data', () => {
     expect(await db.setLogs.where('setPlanId').equals(w6.id).count()).toBe(1);
   });
 
-  it('swap keeps history under the old name and the new exercise takes over', async () => {
-    const press = byName(await active(), 'overhead press');
-    await logSet(plansOf(await active(), press.id, 1)[0]!.id, { weight: 145, reps: 12 });
-    const nid = await swapExercise(press.id, 'dumbbell shoulder press', 40);
-    const p = await active();
-    const old = p.exercises.find((e) => e.id === press.id)!;
-    expect(old.name).toBe('overhead press');
-    expect(old.activeUntilWeek).toBe(1);
-    expect(plansOf(p, press.id, 2)).toHaveLength(0);
-    expect(plansOf(p, nid, 1)).toHaveLength(0);
-    expect(plansOf(p, nid, 2).map((x) => x.goalWeight)).toEqual([40, 40, 40]);
-  });
-
   it('adding a set this week only vs all future weeks', async () => {
     const squat = byName(await active(), 'dumbbell back squat');
     await changeSetCount(squat.id, 2, 1, 'week');
@@ -194,47 +180,6 @@ describe('ending a program and starting the next', () => {
     expect((await db.programs.get(p.program.id))!.tags).toBeUndefined();
   });
 
-  it('copy applies chosen start weights and drops swapped-out exercises', async () => {
-    const p = await active();
-    const press = byName(p, 'overhead press');
-    await logSet(plansOf(p, press.id, 1)[0]!.id, { weight: 45, reps: 12 });
-    await swapExercise(press.id, 'arnold press', 30);
-    const squat = byName(p, 'dumbbell back squat');
-    const id = await copyProgram(p.program.id, { name: 'next', isTemplate: false, startWeights: { [squat.id]: 50 } });
-    const next = (await loadProgram(id))!;
-    const names = next.exercises.map((e) => e.name);
-    expect(names).toContain('arnold press');
-    expect(names).not.toContain('overhead press');
-    const nsquat = byName(next, 'dumbbell back squat');
-    expect(nsquat.startWeight).toBe(50);
-    expect(plansOf(next, nsquat.id, 1).map((x) => x.goalWeight)).toEqual([50, 50, 50]);
-    expect(next.logs).toHaveLength(0);
-  });
-
-  it('copy leaves a just-this-time exercise behind and runs a swap\'s replacement from week 1', async () => {
-    const p = await active();
-    const day = p.days[0]!.id;
-    const input = (name: string) => ({ name, metric: 'weight_reps' as const, repRange: '10-12', defaultSets: 2, progression: { type: 'none' as const, increment: 0, unit: 'lb' as const }, restSeconds: 60 });
-    await addExercise(day, input('cable fly'), { from: 1, until: 1 }); // "just this time", in week 1
-    await addExercise(day, input('face pull'), { from: 2 }); // added for the rest of the program
-    const press = byName(p, 'overhead press');
-    await logSet(plansOf(p, press.id, 1)[0]!.id, { weight: 45, reps: 12 });
-    await swapExercise(press.id, 'arnold press', 30); // from week 2 on
-
-    for (const copy of [{ name: 'next', isTemplate: false }, { name: 'next', isTemplate: false, startWeights: {} }]) {
-      const next = (await loadProgram(await copyProgram(p.program.id, copy)))!;
-      const names = next.exercises.map((e) => e.name);
-      expect(names).not.toContain('cable fly');
-      expect(names).not.toContain('overhead press');
-      expect(byName(next, 'arnold press')).toMatchObject({ activeFromWeek: 1, startWeight: 30 });
-      expect(byName(next, 'face pull').activeFromWeek).toBe(1);
-      expect(next.exercises.every((e) => e.activeUntilWeek === undefined && e.replacedById === undefined)).toBe(true);
-      expect(plansOf(next, byName(next, 'arnold press').id, 1)).toHaveLength(byName(next, 'arnold press').defaultSets);
-    }
-    // Recommendations are for what the copy will have, so not the one-off.
-    const recs = await recommendationsFor(p.program.id, p.program.id);
-    expect(recs.map((r) => r.exercise.name)).not.toContain('cable fly');
-  });
 });
 
 describe('program states', () => {

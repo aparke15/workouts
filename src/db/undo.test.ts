@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db, getSetting, setSetting } from './db';
 import { TEST_TEMPLATE } from './testFixtures';
 import { createFromTemplate } from './templates';
-import { clearLog, deleteProgram, getActiveProgramId, loadProgram, logSet, setActiveProgram, swapExercise, tx, type FullProgram } from './repo';
+import { clearLog, deleteProgram, getActiveProgramId, loadProgram, logSet, setActiveProgram, tx, type FullProgram } from './repo';
+import { swap } from './swap';
 import { deleteTimer, saveTimer } from './account';
 import { undoable } from './undo';
 
@@ -95,7 +96,7 @@ describe('undoable', () => {
     await logSet(p.plans.find((x) => x.exerciseId === squat.id && x.week === 1)!.id, { weight: 65, reps: 12 });
     const before = await snapshot();
     tick();
-    const { value: nid, undo } = await undoable(() => swapExercise(squat.id, 'goblet squat'));
+    const { value: nid, undo } = await undoable(() => swap(squat.id, 'goblet squat'));
     expect(nid).not.toBe(squat.id);
     tick();
     await undo();
