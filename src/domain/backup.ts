@@ -1,4 +1,4 @@
-import { ACCOUNT_KINDS, KINDS, RECORD_KINDS, type AccountKind, type Kind, type RecordKind } from './kinds';
+import { ACCOUNT_KINDS, KINDS, RECORD_KINDS, STRUCTURE_KINDS, TRAINED_KINDS, programOf, type AccountKind, type Kind, type RecordKind } from './kinds';
 import { ONE_OFFS_ID } from './oneOff';
 import type { BaseRecord, ID } from './types';
 import { isValidAccountRecord, isValidRecord } from './validate';
@@ -83,13 +83,6 @@ export function overlay<K extends Kind>(server: KindRows<K>, phone: KindRows<K>,
   return out;
 }
 
-/** Program structure: the trainer's in a client space. Every other kind is training. */
-const STRUCTURE: readonly string[] = ['programs', 'days', 'exercises', 'setPlans'];
-/** The kinds whose rows say a program was trained in. */
-const TRAINED: readonly string[] = ['setLogs', 'workouts', 'exerciseNotes'];
-
-const programOf = (kind: string, r: BaseRecord): ID | undefined => (kind === 'programs' ? r.id : (r as { programId?: ID }).programId);
-
 /**
  * A client's own training in their trainer's space (see the spec's "a client's section"): every
  * row that isn't program structure (logs, workouts, notes, program states, and any kind added
@@ -99,14 +92,14 @@ const programOf = (kind: string, r: BaseRecord): ID | undefined => (kind === 'pr
  */
 export function clientTraining(rows: KindRows<RecordKind>): KindRows<RecordKind> {
   const trained = new Set<ID>([ONE_OFFS_ID]);
-  for (const k of TRAINED) for (const r of rows[k as RecordKind] ?? []) {
+  for (const k of TRAINED_KINDS) for (const r of rows[k] ?? []) {
     const p = programOf(k, r);
     if (p) trained.add(p);
   }
   const out: KindRows<RecordKind> = {};
   for (const k of Object.keys(rows) as RecordKind[]) {
     const list = rows[k] ?? [];
-    out[k] = STRUCTURE.includes(k) ? list.filter((r) => trained.has(programOf(k, r) ?? '')) : list;
+    out[k] = STRUCTURE_KINDS.includes(k) ? list.filter((r) => trained.has(programOf(k, r) ?? '')) : list;
   }
   return out;
 }
@@ -436,7 +429,7 @@ export function planRestore(
           counts[here ? 'updated' : 'added']++;
           if (isDeleted(row) && !isDeleted(here)) counts.deleted++;
           plan.put.push({ kind: k, row });
-          const p = space ? programOf(k, row) : undefined;
+          const p = space ? programOf(k as RecordKind, row) : undefined;
           if (p) plan.programs.add(p);
         }
       }

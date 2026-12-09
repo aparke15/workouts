@@ -2,7 +2,7 @@ import { DATE, LIMITS, calendarMark, id, int, isObj, num, oneOf, opt, platesChec
 import { BARS } from './plates';
 import { isValidTimer } from './intervals';
 import { THEME_NAMES, isHex } from './theme';
-import type { AccountSettings, BaseRecord, BodyEntry, CheckIn, Day, Exercise, ExerciseNote, NoteReply, Program, ProgramState, SavedTimer, SetLog, SetPlan, Workout } from './types';
+import type { AccountSettings, BaseRecord, ID, BodyEntry, CheckIn, Day, Exercise, ExerciseNote, NoteReply, Program, ProgramState, SavedTimer, SetLog, SetPlan, Workout } from './types';
 
 /*
  * Every record kind, in one place. A kind is one synced table on the phone (db.ts) and one value
@@ -10,15 +10,25 @@ import type { AccountSettings, BaseRecord, BodyEntry, CheckIn, Day, Exercise, Ex
  * records, see GLOSSARY.md), the checks a record of it must pass to be stored (validate.ts), and
  * whether a client may write it to a trainer's space.
  *
- * The local database, undo, transactions, sync and import all take their lists from here. The
- * server keeps its own copy in supabase/schema.sql (kind check constraints, which kinds a client
- * may push); schema.test.ts fails until that matches this. So adding a kind is: an entry here, a
- * Dexie version adding its table (db.ts), and the SQL that test asks for.
+ * A space kind also has a role (KindRole): program structure, training log or program state.
+ * Every space record belongs to one program (programOf), so backups and sync group rows by it.
+ *
+ * The local database, undo, transactions, sync, backups and import all take their lists from
+ * here. The server keeps its own copy in supabase/schema.sql (kind check constraints, which kinds
+ * a client may push); schema.test.ts fails until that matches this. So adding a kind is: an entry
+ * here with its role, a Dexie version adding its table (db.ts), the SQL that test asks for, and a
+ * choice about the program export (db/io.ts): exported, or not, with a reason.
  *
  * Order matters for space records: the replicator pushes kinds in this order.
  */
 
 export type RecordSetName = 'space' | 'account';
+
+/**
+ * What a space record is to its program (GLOSSARY.md): its program structure (the plan), its
+ * training log (what was done), or its program state (whether it's active, up next or ended).
+ */
+export type KindRole = 'structure' | 'log' | 'state';
 
 interface KindDef<S extends RecordSetName, T extends BaseRecord> {
   set: S;
@@ -34,7 +44,12 @@ interface KindDef<S extends RecordSetName, T extends BaseRecord> {
   row?: T;
 }
 
-const space = <T extends BaseRecord>(def: Omit<KindDef<'space', T>, 'set' | 'row'>): KindDef<'space', T> => ({ set: 'space', ...def });
+/** A space kind: every space record belongs to one program (programOf). */
+interface SpaceKindDef<T extends BaseRecord> extends KindDef<'space', T> {
+  role: KindRole;
+}
+
+const space = <T extends BaseRecord>(def: Omit<SpaceKindDef<T>, 'set' | 'row'>): SpaceKindDef<T> => ({ set: 'space', ...def });
 const account = <T extends BaseRecord>(def: Omit<KindDef<'account', T>, 'set' | 'row' | 'clientWritable'>): KindDef<'account', T> => ({
   set: 'account',
   clientWritable: false,
@@ -45,6 +60,7 @@ export const KINDS = {
   programs: space<Program>({
     // Only a longer length, when adding cycles (the server keeps the rest), and never a new one
     // but the hidden program of one-off workouts (domain/oneOff.ts).
+    role: 'structure',
     clientWritable: true,
     noun: 'a program',
     check: (d) =>
@@ -60,12 +76,14 @@ export const KINDS = {
   }),
   days: space<Day>({
     // Only one-off workouts' days (the server refuses the rest).
+    role: 'structure',
     clientWritable: true,
     noun: 'a day',
     check: (d) => id(d['programId']) && str(d['name'], LIMITS.name) && num(d['order']) && oneOf(d['type'], ['strength', 'cardio']) && opt(d['notes'], (v) => str(v, LIMITS.notes)),
   }),
   exercises: space<Exercise>({
     // A client can add a set (per-week set counts live on the exercise) or an exercise mid-workout.
+    role: 'structure',
     clientWritable: true,
     noun: 'an exercise',
     check: (d) => {
@@ -98,6 +116,7 @@ export const KINDS = {
   }),
   setPlans: space<SetPlan>({
     // Goals move with their logs.
+    role: 'structure',
     clientWritable: true,
     noun: 'a set plan',
     check: (d) => {
@@ -115,6 +134,7 @@ export const KINDS = {
     },
   }),
   setLogs: space<SetLog>({
+    role: 'log',
     clientWritable: true,
     noun: 'a set log',
     check: (d) =>
@@ -133,6 +153,7 @@ export const KINDS = {
   exerciseNotes: space<ExerciseNote>({
     // Written by whoever is training, while they train. In a client's space that's the client: the
     // trainer answers with a note reply instead.
+    role: 'log',
     clientWritable: true,
     trainerWritable: false,
     noun: 'an exercise note',
@@ -140,17 +161,20 @@ export const KINDS = {
   }),
   noteReplies: space<NoteReply>({
     // The trainer's answer to a client's workout note.
+    role: 'log',
     clientWritable: false,
     noun: 'a note reply',
     check: (d) => id(d['programId']) && id(d['exerciseId']) && week(d['week']) && str(d['text'], LIMITS.exerciseNote),
   }),
   workouts: space<Workout>({
+    role: 'log',
     clientWritable: true,
     noun: 'a workout',
     check: (d) => id(d['programId']) && id(d['dayId']) && week(d['week']) && num(d['startedAt'], 0) && num(d['endedAt'], 0) && num(d['activeMs'], 0, 7 * 86400_000),
   }),
   programStates: space<ProgramState>({
     // Which program is active, up next or ended: the client's to choose.
+    role: 'state',
     clientWritable: true,
     noun: 'a program state',
     check: (d) => id(d['programId']) && oneOf(d['status'], ['active', 'next', 'inactive', 'ended']) && opt(d['after'], id) && opt(d['endedAt'], num),
@@ -220,3 +244,15 @@ export const CLIENT_WRITABLE = RECORD_KINDS.filter((k) => KINDS[k].clientWritabl
 
 /** What a trainer may not write to a client's space (the server refuses it row by row; fine in their personal space). */
 export const TRAINER_UNWRITABLE = RECORD_KINDS.filter((k) => KINDS[k].trainerWritable === false);
+
+/** Program structure: the plan, the trainer's in a client's space. */
+export const STRUCTURE_KINDS = RECORD_KINDS.filter((k) => KINDS[k].role === 'structure');
+
+/**
+ * The kinds whose rows say a program was trained in: training log the client writes. Note
+ * replies are the trainer's, and a program state isn't a log.
+ */
+export const TRAINED_KINDS = RECORD_KINDS.filter((k) => KINDS[k].role === 'log' && KINDS[k].clientWritable);
+
+/** The program a space record belongs to: a program's own id, every other kind's `programId`. */
+export const programOf = (kind: RecordKind, row: BaseRecord): ID | undefined => (kind === 'programs' ? row.id : (row as { programId?: ID }).programId);

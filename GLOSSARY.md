@@ -22,8 +22,24 @@ _Avoid_: personal records (that means PRs), personal data
 One of the two groups of records that sync on their own: space records or account records.
 
 **Record kind**:
-One type of synced record (programs, set logs, timers…): one table on the phone and one `kind` value in the cloud. Each belongs to one record set. All are defined in `src/domain/kinds.ts`.
+One type of synced record (programs, set logs, timers…): one table on the phone and one `kind` value in the cloud. Each belongs to one record set. All are defined in `src/domain/kinds.ts`. Every space record belongs to one program, and every space record kind is program structure, training log or program state.
 _Avoid_: table (that's the storage), type
+
+**Program structure**:
+What a program plans: the program itself, its days, its exercises and their planned sets (the goals). In a trainer's space it is the trainer's, except the one-off workouts' program, which is the client's.
+_Avoid_: template (that's a program kept for copying), plan (on its own)
+
+**Training log**:
+What training leaves behind: logged sets, finished workouts, workout notes and note replies. A program counts as trained in once it has a logged set, finished workout or workout note; a note reply doesn't count, since the trainer writes it.
+_Avoid_: history, logs (on their own)
+
+**Program state**:
+Whether a program is active, up next, inactive or ended. The client chooses it. It is neither structure nor training, so a program export leaves it out.
+_Avoid_: status (on its own)
+
+**Program export**:
+One program in a file: its structure and training log, not its state. Importing it always makes a new program. Its fields are a fixed file format, so a new record kind goes into it only by choice.
+_Avoid_: backup (that's everything an account has), share
 
 **Shown space**:
 The one space a phone has loaded. Its space records are on the phone; other spaces' are not.
