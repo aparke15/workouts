@@ -61,6 +61,16 @@ _Avoid_: ad-hoc workout, freestyle, custom workout
 A workout that was ended: it marks the calendar with its start, end and time spent. Its times can be fixed afterwards (say it was ended the next morning), or it can be deleted; its logged sets stay either way.
 _Avoid_: completed session
 
+### Programs
+
+**Set plan**:
+One planned set of one exercise in one week of a program, with the goals (weight, reps or time) for it. A set plan with logs stays even when its exercise or set is removed, so the history keeps its goals.
+_Avoid_: planned set (fine in prose), target, slot
+
+**Regenerate**:
+To bring every exercise's set plans back in line with its defaults and the logs so far: set plans are added, dropped or given new goals. Weeks already done (frozen weeks) and goals set by hand (overrides) stay as they are, and an ended program never regenerates. It happens after any change to a program that moves goals, whether made on this phone or pulled from another.
+_Avoid_: recalculate, rebuild, refresh
+
 ### Sync
 
 **Replicator**:
