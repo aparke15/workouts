@@ -5,7 +5,7 @@ import { copyProgram, loadProgram, reorder, setSupersetWithNext, swapExercise, t
 import { createFromTemplate } from './templates';
 import { TEST_TEMPLATE } from './testFixtures';
 import { groupSupersets } from '../domain/superset';
-import { sortedExercisesFor } from '../ui/screens/Today';
+import { sortedExercisesFor } from '../domain/progress';
 
 let pid = '';
 const exNamed = (f: FullProgram, name: string) => f.exercises.find((e) => e.name === name)!;

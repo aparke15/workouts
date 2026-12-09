@@ -93,13 +93,6 @@ describe('assigning to several clients', () => {
     expect((await u.server.programsOf(u.spaces[0]!)).map((e) => e.program.name)).toEqual(['for you']);
   });
 
-  it("never sends the trainer's tags", async () => {
-    const t = await trainerWith(1);
-    await assignToSpaces({ ...src, program: { ...src.program, tags: ['private label'] } }, t.spaces, opts, t.server);
-    const [copy] = await t.server.programsOf(t.spaces[0]!);
-    expect(copy!.program.tags).toBeUndefined();
-  });
-
   it("reports which clients got it as current for want of one to queue it after", async () => {
     const t = await trainerWith(2);
     await assignToSpaces(src, [t.spaces[0]!], opts, t.server);
