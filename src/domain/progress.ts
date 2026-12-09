@@ -13,6 +13,12 @@ export function plansFor(s: ProgramSnapshot, dayId: ID, week: number): SetPlan[]
   return s.plans.filter((p) => p.week === week && exIds.has(p.exerciseId));
 }
 
+/** A day's exercises that have sets planned that week, in order. */
+export function sortedExercisesFor(s: ProgramSnapshot, dayId: ID, week: number): Exercise[] {
+  const withPlans = new Set(plansFor(s, dayId, week).map((p) => p.exerciseId));
+  return s.exercises.filter((e) => e.dayId === dayId && withPlans.has(e.id)).sort((a, b) => a.order - b.order);
+}
+
 /** A day is complete when every planned set that week has a log (done or skipped). Empty days count as complete. */
 export function isDayComplete(s: ProgramSnapshot, dayId: ID, week: number): boolean {
   const logged = new Set(s.logs.map((l) => l.setPlanId));
