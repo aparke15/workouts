@@ -164,6 +164,23 @@ export async function updateWorkoutTimes(id: ID, change: Partial<WorkoutTimes>, 
   });
 }
 
+export interface FoundWorkout {
+  workout: Workout;
+  /** Undefined if the day is gone. */
+  dayName: string | undefined;
+  /** Undefined if the program is gone. */
+  programName: string | undefined;
+  isOneOff: boolean;
+}
+
+/** A finished workout with its day's and program's names, or null when it's missing or deleted. */
+export async function finishedWorkout(id: ID): Promise<FoundWorkout | null> {
+  const workout = await db.workouts.get(id);
+  if (!workout || workout.deletedAt !== undefined) return null;
+  const [day, program] = await Promise.all([db.days.get(workout.dayId), db.programs.get(workout.programId)]);
+  return { workout, dayName: day?.name, programName: program?.name, isOneOff: isOneOffs(workout.programId) };
+}
+
 /** Deletes a finished workout: it leaves the calendar. The sets logged in it stay. */
 export async function deleteWorkout(id: ID, t = now()): Promise<void> {
   await db.workouts.update(id, { deletedAt: t, updatedAt: t });

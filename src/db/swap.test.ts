@@ -1,14 +1,13 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { copyProgram as copyForClient } from '../domain/programCopy';
 import { effectiveGoal } from '../domain/goals';
 import { groupSupersets } from '../domain/superset';
 import { swapsOf } from '../domain/swap';
 import { isValidRecord } from '../domain/validate';
-import { sortedExercisesFor } from '../ui/screens/Today';
-import { db, newId } from './db';
+import { sortedExercisesFor } from '../domain/progress';
+import { db } from './db';
 import { exportProgram, importProgram, parseExport } from './io';
-import { copyProgram, loadProgram, logSet, recommendationsFor, setSupersetWithNext, type FullProgram } from './repo';
+import { loadProgram, logSet, setSupersetWithNext, type FullProgram } from './repo';
 import { quickSwap, swap, undoQuickSwapsSince, unswap } from './swap';
 import { createFromTemplate } from './templates';
 import { TEST_TEMPLATE } from './testFixtures';
@@ -134,19 +133,10 @@ describe('a quick swap', () => {
     expect(full.logs).toHaveLength(0);
   });
 
-  it('is left out of copies, assigning and its week cut with it; export keeps the link', async () => {
+  it('is kept by export and import, with its link', async () => {
     const press = named(full, 'overhead press');
     await quickSwap(press.id, 1, 'landmine press');
     await load();
-    const copy = (await loadProgram(await copyProgram(pid, { name: 'copy', isTemplate: false })))!;
-    expect(copy.exercises.map((e) => e.name)).not.toContain('landmine press');
-    expect(plansOf(copy, named(copy, 'overhead press').id)).toHaveLength(3);
-
-    const assigned = copyForClient(full, { name: 'for sam', into: 'client', weights: 'keep', now: 1, newId });
-    expect(assigned.exercises.map((e) => e.name)).not.toContain('landmine press');
-    const aPress = assigned.exercises.find((e) => e.name === 'overhead press')!;
-    expect(assigned.setPlans.filter((p) => p.exerciseId === aPress.id && p.week === 1)).toHaveLength(3);
-
     const imported = (await loadProgram(await importProgram(parseExport(JSON.parse(JSON.stringify(await exportProgram(pid)))))))!;
     const iPress = named(imported, 'overhead press');
     expect(named(imported, 'landmine press').swapOf).toBe(iPress.id);
@@ -236,44 +226,6 @@ describe('a permanent swap', () => {
     expect((await db.exercises.get(nid))!.startWeight).toBeUndefined();
   });
 
-  it('copy applies chosen start weights and drops swapped-out exercises', async () => {
-    const press = named(full, 'overhead press');
-    await logSets(press.id, 1);
-    await swap(press.id, 'arnold press', 30);
-    const squat = named(full, 'dumbbell back squat');
-    const next = (await loadProgram(await copyProgram(pid, { name: 'next', isTemplate: false, startWeights: { [squat.id]: 50 } })))!;
-    const names = next.exercises.map((e) => e.name);
-    expect(names).toContain('arnold press');
-    expect(names).not.toContain('overhead press');
-    const nsquat = named(next, 'dumbbell back squat');
-    expect(nsquat.startWeight).toBe(50);
-    expect(plansOf(next, nsquat.id).map((x) => x.goalWeight)).toEqual([50, 50, 50]);
-    expect(next.logs).toHaveLength(0);
-  });
-
-  it("copy leaves a just-this-time exercise behind and runs a swap's replacement from week 1", async () => {
-    const day = full.days[0]!.id;
-    const input = (name: string) => ({ name, metric: 'weight_reps' as const, repRange: '10-12', defaultSets: 2, progression: { type: 'none' as const, increment: 0, unit: 'lb' as const }, restSeconds: 60 });
-    await addExercise(day, input('cable fly'), { from: 1, until: 1 }); // "just this time", in week 1
-    await addExercise(day, input('face pull'), { from: 2 }); // added for the rest of the program
-    const press = named(full, 'overhead press');
-    await logSets(press.id, 1);
-    await swap(press.id, 'arnold press', 30); // from week 2 on
-
-    for (const copy of [{ name: 'next', isTemplate: false }, { name: 'next', isTemplate: false, startWeights: {} }]) {
-      const next = (await loadProgram(await copyProgram(pid, copy)))!;
-      const names = next.exercises.map((e) => e.name);
-      expect(names).not.toContain('cable fly');
-      expect(names).not.toContain('overhead press');
-      expect(named(next, 'arnold press')).toMatchObject({ activeFromWeek: 1, startWeight: 30 });
-      expect(named(next, 'face pull').activeFromWeek).toBe(1);
-      expect(next.exercises.every((e) => e.activeUntilWeek === undefined && e.replacedById === undefined)).toBe(true);
-      expect(plansOf(next, named(next, 'arnold press').id)).toHaveLength(named(next, 'arnold press').defaultSets);
-    }
-    // Recommendations are for what the copy will have, so not the one-off.
-    const recs = await recommendationsFor(pid, pid);
-    expect(recs.map((r) => r.exercise.name)).not.toContain('cable fly');
-  });
 });
 
 describe('undoing the quick swaps made since a workout started', () => {

@@ -1,4 +1,5 @@
-import type { Exercise, GoalValues, ID, Metric, SetLog, SetPlan } from './types';
+import type { Actuals, Exercise, GoalValues, ID, Metric, SetLog, SetPlan } from './types';
+import { emomRounds, resultKind, timerSeconds } from './intervals';
 import { parseRepRange, type RepRange } from './repRange';
 
 export const round = (n: number): number => Math.round(n * 100) / 100;
@@ -32,6 +33,56 @@ export function hitGoal(metric: Metric, goal: GoalValues, log: LoggedValues): bo
     case 'interval':
       // The goal is to get through the timer; how it went is in the log (rounds, reps, time).
       return true;
+  }
+}
+
+// ---------- the set form ----------
+
+/**
+ * What the set form starts at: the plan's goal, with the last weight lifted when it has none. An
+ * interval set starts out as the whole timer done: every EMOM round, the timer's full time.
+ */
+export function goalValues(ex: Exercise, plan: SetPlan, lastWeight: number | undefined): Required<Actuals> {
+  const goal = effectiveGoal(plan);
+  const base = { weight: goal.weight ?? lastWeight ?? 0, reps: goal.reps ?? 0, time: goal.time ?? 0, rounds: 0 };
+  if (ex.metric !== 'interval' || !ex.timer) return base;
+  return { ...base, rounds: resultKind(ex.timer) === 'emom' ? emomRounds(ex.timer) : 0, time: timerSeconds(ex.timer) };
+}
+
+/** Whether the form's values `v` are still its goal, for what the exercise logs. An interval set always is. */
+export function matchesGoal(metric: Metric, v: Required<Actuals>, goal: Required<Actuals>): boolean {
+  switch (metric) {
+    case 'weight_reps':
+      return v.weight === goal.weight && v.reps === goal.reps;
+    case 'reps_only':
+      return v.reps === goal.reps;
+    case 'time':
+      return v.time === goal.time;
+    case 'interval':
+      return true;
+  }
+}
+
+/** What a set of `ex` logs from the form's values: what its metric (and an interval set, its timer) records. */
+export function actualsFor(ex: Exercise, v: Required<Actuals>): Actuals {
+  switch (ex.metric) {
+    case 'weight_reps':
+      return { weight: v.weight, reps: v.reps };
+    case 'reps_only':
+      return { reps: v.reps };
+    case 'time':
+      return { time: v.time };
+    case 'interval':
+      switch (ex.timer ? resultKind(ex.timer) : 'time') {
+        case 'amrap':
+          return { rounds: v.rounds, reps: v.reps };
+        case 'emom':
+          return { rounds: v.rounds };
+        case 'tabata':
+          return { reps: v.reps };
+        case 'time':
+          return { time: v.time };
+      }
   }
 }
 

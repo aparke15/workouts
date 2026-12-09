@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { deleteTimer, getAccountSettings, listBodyEntries, listTimers, logBody, saveTimer, updateAccountSettings } from './account';
+import { bodyEntryOn, deleteBodyEntry, deleteTimer, getAccountSettings, listBodyEntries, listTimers, logBody, saveTimer, updateAccountSettings } from './account';
 import { db } from './db';
 import { DEFAULT_PLATES } from '../domain/plates';
 import { createFromTemplate, kgIncrement } from './templates';
@@ -61,6 +61,17 @@ describe('weigh-ins', () => {
     ]);
     await logBody({ date: '2026-12-02', unit: 'lb' });
     expect((await listBodyEntries()).map((e) => e.date)).toEqual(['2026-12-01']);
+  });
+
+  it("reads a day's entry, the latest one logged, and nothing once it's deleted", async () => {
+    expect(await bodyEntryOn('2026-12-01')).toBeUndefined();
+    await logBody({ date: '2026-12-01', weight: 180, unit: 'lb' });
+    await logBody({ date: '2026-12-01', weight: 181, bodyFat: 17, unit: 'lb' });
+    const entry = (await bodyEntryOn('2026-12-01'))!;
+    expect(entry).toMatchObject({ date: '2026-12-01', weight: 181, bodyFat: 17 });
+    expect(await bodyEntryOn('2026-12-02')).toBeUndefined();
+    await deleteBodyEntry(entry.id);
+    expect(await bodyEntryOn('2026-12-01')).toBeUndefined();
   });
 });
 

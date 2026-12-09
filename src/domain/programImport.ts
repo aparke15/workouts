@@ -1,5 +1,5 @@
-import { exerciseNoteIdFor, noteReplyIdFor, planIdFor } from './ids';
-import type { Day, Exercise, ExerciseNote, ID, NoteReply, Program, SetLog, SetPlan } from './types';
+import { refsOf, slotIdOf, type RecordKind } from './kinds';
+import type { BaseRecord, Day, Exercise, ExerciseNote, ID, NoteReply, Program, SetLog, SetPlan, Workout } from './types';
 
 /*
  * A Program import (see GLOSSARY.md): every record of an exported program, history included,
@@ -23,7 +23,22 @@ export interface ProgramExport {
   exerciseNotes?: ExerciseNote[];
   /** The trainer's replies to them. Missing from files exported before replies. */
   noteReplies?: NoteReply[];
+  /** Finished workouts (the calendar). Missing from files exported before them. */
+  workouts?: Workout[];
 }
+
+/**
+ * The space kinds a Program export holds, each in a field of its own name (`program` for the
+ * one program). The format is versioned and saved by people, so its fields are written out here
+ * and a new kind never joins it unnoticed: it goes here or in NOT_EXPORTED (a test checks every
+ * space kind is in one of them).
+ */
+export const EXPORTED_KINDS: readonly RecordKind[] = ['programs', 'days', 'exercises', 'setPlans', 'setLogs', 'exerciseNotes', 'noteReplies', 'workouts'];
+
+/** The space kinds a Program export leaves out, and why. */
+export const NOT_EXPORTED: Partial<Record<RecordKind, string>> = {
+  programStates: 'an imported program starts inactive',
+};
 
 export interface ImportRecords {
   program: Program;
@@ -33,9 +48,19 @@ export interface ImportRecords {
   setLogs: SetLog[];
   exerciseNotes: ExerciseNote[];
   noteReplies: NoteReply[];
+  workouts: Workout[];
 }
 
-/** The file's records under new ids, every reference between them following. Never a draft. */
+type Row = BaseRecord & Record<string, unknown>;
+
+const isLive = (r: BaseRecord) => r.deletedAt === undefined || r.deletedAt === null;
+
+/**
+ * The file's records under new ids, every reference between them following (the kinds' refs,
+ * kinds.ts). Ids built from a slot (slotId) are built again from the new references; where older
+ * data has two rows in one slot (a removed one), the live one takes the slot and the other gets a
+ * fresh id, its logs following it. Never a draft.
+ */
 export function remapForImport(data: ProgramExport, opts: { newId: () => ID; now: number }): ImportRecords {
   const t = opts.now;
   const ids = new Map<ID, ID>();
@@ -45,34 +70,36 @@ export function remapForImport(data: ProgramExport, opts: { newId: () => ID; now
     return n;
   };
   const programId = map(data.program.id);
-  const { draft: _draft, ...program } = data.program;
-  const days = data.days.map((d): Day => ({ ...d, id: map(d.id), programId, updatedAt: t }));
-  const exercises = data.exercises.map(
-    (e): Exercise => ({
-      ...e,
-      id: map(e.id),
-      programId,
-      dayId: map(e.dayId),
-      replacedById: e.replacedById ? map(e.replacedById) : undefined,
-      swapOf: e.swapOf ? map(e.swapOf) : undefined,
-      updatedAt: t,
-    }),
-  );
-  // Slot-derived plan ids, live plans first; where older data has two plans for one slot (a
-  // removed one), the later gets a fresh id.
-  const taken = new Set<ID>();
-  for (const s of [...data.setPlans].sort((x, y) => Number(x.deletedAt !== undefined) - Number(y.deletedAt !== undefined))) {
-    const slot = planIdFor(map(s.exerciseId), s.week, s.setNumber);
-    ids.set(s.id, taken.has(slot) ? opts.newId() : slot);
-    taken.add(slot);
+  const fileRows = (k: RecordKind): Row[] => (k === 'programs' ? [data.program] : ((data as unknown as Record<string, Row[] | undefined>)[k] ?? [])) as Row[];
+  const withRefs = (k: RecordKind, r: Row): Row => {
+    const out: Row = { ...r };
+    for (const f of Object.keys(refsOf(k))) if (typeof r[f] === 'string') out[f] = map(r[f]);
+    return out;
+  };
+
+  // Slot ids first, so the rows pointing at them (a log's set plan) follow.
+  for (const k of EXPORTED_KINDS) {
+    const slotId = slotIdOf(k);
+    if (!slotId) continue;
+    const taken = new Set<ID>();
+    for (const r of [...fileRows(k)].sort((x, y) => Number(!isLive(x)) - Number(!isLive(y)))) {
+      const slot = slotId(withRefs(k, r));
+      ids.set(r.id, taken.has(slot) ? opts.newId() : slot);
+      taken.add(slot);
+    }
   }
-  const setPlans = data.setPlans.map((s): SetPlan => ({ ...s, id: map(s.id), programId, exerciseId: map(s.exerciseId), updatedAt: t }));
-  const setLogs = data.setLogs.map((l): SetLog => ({ ...l, id: map(l.id), programId, exerciseId: map(l.exerciseId), setPlanId: map(l.setPlanId), updatedAt: t }));
-  const exerciseNotes = (data.exerciseNotes ?? []).map(
-    (n): ExerciseNote => ({ ...n, id: exerciseNoteIdFor(map(n.exerciseId), n.week), programId, exerciseId: map(n.exerciseId), updatedAt: t }),
-  );
-  const noteReplies = (data.noteReplies ?? []).map(
-    (n): NoteReply => ({ ...n, id: noteReplyIdFor(map(n.exerciseId), n.week), programId, exerciseId: map(n.exerciseId), updatedAt: t }),
-  );
-  return { program: { ...program, id: programId, createdAt: t, updatedAt: t }, days, exercises, setPlans, setLogs, exerciseNotes, noteReplies };
+
+  const rows = (k: RecordKind): Row[] => fileRows(k).map((r) => ({ ...withRefs(k, r), id: map(r.id), programId, updatedAt: t }));
+  const { draft: _draft, ...program } = data.program;
+  const as = <T>(k: RecordKind) => rows(k) as unknown as T[];
+  return {
+    program: { ...program, id: programId, createdAt: t, updatedAt: t },
+    days: as<Day>('days'),
+    exercises: as<Exercise>('exercises'),
+    setPlans: as<SetPlan>('setPlans'),
+    setLogs: as<SetLog>('setLogs'),
+    exerciseNotes: as<ExerciseNote>('exerciseNotes'),
+    noteReplies: as<NoteReply>('noteReplies'),
+    workouts: as<Workout>('workouts'),
+  };
 }

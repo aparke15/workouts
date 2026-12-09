@@ -5,15 +5,18 @@ import { isProgramComplete } from '../domain/programState';
 import { TEST_TEMPLATE } from './testFixtures';
 import { createFromTemplate } from './templates';
 import {
+  regenerate,
   addExercise,
   archiveExercise,
   copyProgram,
+  createProgram,
   setProgramTags,
   toggleProgramTag,
   deleteProgram,
   endProgram,
   finishDraft,
   listDrafts,
+  listSavedTemplates,
   listPrograms,
   queueNext,
   setInactive,
@@ -35,6 +38,9 @@ import {
   setGoalOverride,
   type FullProgram,
 } from './repo';
+import { swap } from './swap';
+import { startOneOff } from './oneOff';
+import { ONE_OFFS_ID } from '../domain/oneOff';
 import { exportProgram, importProgram, parseExport } from './io';
 import { effectiveGoal } from '../domain/goals';
 import { nextDay } from '../domain/progress';
@@ -168,18 +174,56 @@ describe('ending a program and starting the next', () => {
     expect(rec('romanian deadlift')).toMatchObject({ kind: 'none' });
   });
 
-  it('tags a program (cleaned, none removes them), and a duplicate keeps its tags', async () => {
+  it('tags a program (cleaned, none removes them)', async () => {
     const p = await active();
     await setProgramTags(p.program.id, [' Beginner ', 'beginner', 'Full Body']);
     expect((await db.programs.get(p.program.id))!.tags).toEqual(['beginner', 'full body']);
-    const copy = await copyProgram(p.program.id, { name: 'copy', isTemplate: false });
-    expect((await db.programs.get(copy))!.tags).toEqual(['beginner', 'full body']);
     await Promise.all([toggleProgramTag(p.program.id, 'a', true), toggleProgramTag(p.program.id, 'b', true), toggleProgramTag(p.program.id, 'beginner', false)]);
     expect((await db.programs.get(p.program.id))!.tags).toEqual(['full body', 'a', 'b']);
     await setProgramTags(p.program.id, []);
     expect((await db.programs.get(p.program.id))!.tags).toBeUndefined();
   });
 
+  it('copies into a new program in this library, leaving the source as it was', async () => {
+    const p = await active();
+    const before = await loadProgram(p.program.id);
+    const id = await copyProgram(p.program.id, { name: 'next', isTemplate: false, startWeights: { [byName(p, 'dumbbell back squat').id]: 50 } });
+    expect(id).not.toBe(p.program.id);
+    const next = (await loadProgram(id))!;
+    expect(next.program.name).toBe('next');
+    expect(next.exercises.map((e) => e.name).sort()).toEqual(p.exercises.map((e) => e.name).sort());
+    expect(plansOf(next, byName(next, 'dumbbell back squat').id, 1).map((x) => x.goalWeight)).toEqual([50, 50, 50]);
+    expect(await loadProgram(p.program.id)).toEqual(before);
+  });
+
+  it('copies a program fully planned: regenerating the copy writes nothing', async () => {
+    const p = await active();
+    const squat = byName(p, 'dumbbell back squat');
+    await setGoalOverride(plansOf(p, squat.id, 2)[0]!.id, { weight: 70, reps: 8 }, 'week');
+    await swap(byName(p, 'overhead press').id, 'arnold press', 30);
+    for (const opts of [{ name: 'a', isTemplate: false }, { name: 'b', isTemplate: false, startWeights: { [squat.id]: 40 } }]) {
+      const id = await copyProgram(p.program.id, opts);
+      const plans = async () => await db.setPlans.where('programId').equals(id).toArray();
+      const copied = await plans();
+      await regenerate(id);
+      expect(await plans()).toEqual(copied);
+    }
+  });
+
+  it('keeps the cycle length when duplicating', async () => {
+    const p = await active();
+    await db.programs.update(p.program.id, { cycleWeeks: 2 });
+    const copy = await copyProgram(p.program.id, { name: 'copy', isTemplate: false });
+    expect((await db.programs.get(copy))!.cycleWeeks).toBe(2);
+  });
+
+  it("recommends start weights for what the copy will have: not a just-this-time exercise", async () => {
+    const p = await active();
+    const input = { name: 'cable fly', metric: 'weight_reps' as const, repRange: '10-12', defaultSets: 2, progression: { type: 'none' as const, increment: 0, unit: 'lb' as const }, restSeconds: 60 };
+    await addExercise(p.days[0]!.id, input, { from: 1, until: 1 });
+    const recs = await recommendationsFor(p.program.id, p.program.id);
+    expect(recs.map((r) => r.exercise.name)).not.toContain('cable fly');
+  });
 });
 
 describe('program states', () => {
@@ -291,6 +335,19 @@ describe('program states', () => {
     await db.settings.put({ key: ACTIVE_PROGRAM, value: b });
     await migrateActiveSetting();
     expect(await getActiveProgramId()).toBeUndefined();
+  });
+});
+
+describe('saved templates', () => {
+  it('are templates that are neither drafts nor deleted, never the one-offs program', async () => {
+    const kept = await createProgram({ name: 'kept', weeks: 4, isTemplate: true });
+    await createProgram({ name: 'draft template', weeks: 4, isTemplate: true, draft: true });
+    const gone = await createProgram({ name: 'gone', weeks: 4, isTemplate: true });
+    await deleteProgram(gone);
+    await createProgram({ name: 'not a template', weeks: 4, isTemplate: false });
+    await startOneOff({ name: 'hotel gym' });
+    expect(await db.programs.get(ONE_OFFS_ID)).toBeDefined();
+    expect((await listSavedTemplates()).map((p) => p.id)).toEqual([kept]);
   });
 });
 
