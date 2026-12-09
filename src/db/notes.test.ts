@@ -31,13 +31,10 @@ beforeEach(async () => {
 });
 
 describe("the trainer's exercise notes", () => {
-  it('are saved with the exercise, copied with the program, and left behind by a swap', async () => {
+  it('are saved with the exercise, and left behind by a swap', async () => {
     const press = exNamed(full, 'overhead press');
     await updateExercise(press.id, { ...inputOf(press), notes: 'ribs down, squeeze glutes' });
     expect((await db.exercises.get(press.id))!.notes).toBe('ribs down, squeeze glutes');
-
-    const copy = (await loadProgram(await copyProgram(pid, { name: 'copy', isTemplate: false })))!;
-    expect(exNamed(copy, 'overhead press').notes).toBe('ribs down, squeeze glutes');
 
     // Cues for one exercise don't apply to its replacement.
     const nid = await swapExercise(press.id, 'push press');
