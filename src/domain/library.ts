@@ -279,17 +279,17 @@ export function similarTo<E extends LibraryEntry>(name: string, entries: E[], li
   const main = mainMuscles(self);
   return entries
     .filter((x) => x !== self && x.metric === self.metric && x.muscles.some((m) => main.includes(m)))
-    .map((x): [number, E] => {
+    .map((x): [number, number, E] => {
       const theirs = mainMuscles(x);
       return [
-        (theirs.filter((m) => main.includes(m)).length / Math.max(theirs.length, main.length)) * 4 +
-          (COMMON.has(x) ? 2 : 0) +
+        theirs.filter((m) => main.includes(m)).length / Math.max(theirs.length, main.length),
+        (COMMON.has(x) ? 2 : 0) +
           x.muscles.filter((m) => self.muscles.includes(m)).length * 2 +
           x.equipment.filter((q) => self.equipment.includes(q)).length,
         x,
       ];
     })
-    .sort((a, b) => b[0] - a[0] || a[1].name.localeCompare(b[1].name))
+    .sort((a, b) => b[0] - a[0] || b[1] - a[1] || a[2].name.localeCompare(b[2].name))
     .slice(0, limit)
-    .map(([, x]) => x);
+    .map(([, , x]) => x);
 }

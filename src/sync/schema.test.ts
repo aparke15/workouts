@@ -380,7 +380,8 @@ describe('shared exercise library', () => {
     const now = async () => (await list(B)).find((e) => e.name === 'sled press');
     const pending = (await as(ADMIN, () => pg.query<{ name: string; mains: number }>('select * from public.library_pending()'))).rows;
     expect(pending.find((e) => e.name === 'sled press')).toMatchObject({ mains: 2 });
-    await review(ADMIN, press.id, true);
+    // An older app sends the muscles back as they were, and knows nothing of main ones.
+    await as(ADMIN, () => pg.query('select public.library_review($1, true, p_muscles => $2)', [press.id, press.muscles]));
     expect(await now()).toMatchObject({ muscles: ['quads', 'glutes', 'abs'], mains: 2 });
     await as(ADMIN, () => pg.query('select public.library_review($1, true, p_muscles => $2, p_mains => 1)', [press.id, ['glutes', 'quads']]));
     expect(await now()).toMatchObject({ muscles: ['glutes', 'quads'], mains: 1 });

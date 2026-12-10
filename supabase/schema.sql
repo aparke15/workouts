@@ -844,7 +844,8 @@ begin
     return;
   end if;
   select * into c from public.library_clean(coalesce(p_name, l.name), coalesce(p_metric, l.metric), coalesce(p_muscles, l.muscles), coalesce(p_equipment, l.equipment),
-    coalesce(p_mains, case when p_muscles is null then l.mains else 1 end));
+    -- Older apps don't send p_mains: the count stands unless the muscles changed.
+    coalesce(p_mains, case when p_muscles is null or p_muscles = l.muscles then l.mains else 1 end));
   v_key := public.library_key(c.name);
   if exists (select 1 from public.library_exercises x where x.key = v_key and x.status = 'approved' and x.id <> p_id) then
     raise exception 'an approved exercise already has that name' using errcode = '23505';

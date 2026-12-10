@@ -129,5 +129,8 @@ describe('similarTo', () => {
     const e = (name: string, muscles: Muscle[], mains?: number) => ({ name, metric: 'weight_reps' as const, muscles, mains, equipment: [] });
     const list = [e('a', ['glutes', 'quads'], 2), e('b', ['quads']), e('c', ['quads', 'glutes'], 2), e('d', ['abs'])];
     expect(similarTo('a', list).map((x) => x.name)).toEqual(['c', 'b']);
+    // The same main muscles count for more than any number of shared others.
+    const busy = [e('a', ['quads', 'glutes', 'abs', 'lower back', 'hamstrings'], 2), e('b', ['quads', 'abs', 'lower back', 'hamstrings']), e('c', ['quads', 'glutes'], 2)];
+    expect(similarTo('a', busy).map((x) => x.name)).toEqual(['c', 'b']);
   });
 });
