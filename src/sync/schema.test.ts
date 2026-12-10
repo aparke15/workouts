@@ -344,7 +344,7 @@ describe('shared exercise library', () => {
 
   it('keeps a suggestion to its author until an admin approves it', async () => {
     const mine = await submit(A, '  Cossack   Squat ', 'weight_reps', ['quads', 'adductors', 'quads'], ['dumbbell']);
-    expect(mine).toMatchObject({ name: 'Cossack Squat', status: 'pending', mine: true, muscles: ['adductors', 'quads'] });
+    expect(mine).toMatchObject({ name: 'Cossack Squat', status: 'pending', mine: true, muscles: ['quads', 'adductors'] }); // as given, main one first
     // The same name again (any case) is the same suggestion.
     expect((await submit(A, 'cossack squat')).id).toBe(mine.id);
     expect((await list(A)).map((e) => e.name)).toContain('Cossack Squat');
@@ -362,7 +362,7 @@ describe('shared exercise library', () => {
 
     await review(ADMIN, row.id, true, 'cossack squat');
     const seen = (await list(B)).filter((e) => e.name === 'cossack squat');
-    expect(seen).toEqual([expect.objectContaining({ status: 'approved', muscles: ['adductors', 'quads'] })]);
+    expect(seen).toEqual([expect.objectContaining({ status: 'approved', muscles: ['quads', 'adductors'] })]);
     // Suggesting an approved name hands back the approved entry.
     expect((await submit(B, 'Cossack squat')).status).toBe('approved');
   });

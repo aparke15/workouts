@@ -164,7 +164,7 @@ export function ShareToLibrary({ value, onChange }: { value: ShareChoice; onChan
       {value.share && (
         <>
           <div className="flex flex-col gap-1.5">
-            <span className="text-sm font-semibold text-dim">muscles worked (optional)</span>
+            <span className="text-sm font-semibold text-dim">muscles worked (optional, main one first)</span>
             <Chips label="muscles" options={MUSCLES} value={value.muscles} max={6} onChange={(muscles) => onChange({ ...value, muscles })} />
           </div>
           <div className="flex flex-col gap-1.5">

@@ -240,8 +240,10 @@ export function parseSharedEntry(raw: unknown): SharedEntry | undefined {
   if (metric !== 'weight_reps' && metric !== 'reps_only' && metric !== 'time') return undefined;
   if (status !== 'approved' && status !== 'pending') return undefined;
   if (!isArr(muscles) || !isArr(equipment) || muscles.length > LIBRARY_LIMITS.muscles || equipment.length > LIBRARY_LIMITS.equipment) return undefined;
-  if (!muscles.every((m) => (MUSCLES as readonly unknown[]).includes(m)) || !equipment.every((q) => (EQUIPMENT as readonly unknown[]).includes(q))) return undefined;
-  return { id, name: tidyName(name), metric, muscles: muscles as Muscle[], equipment: equipment as Equipment[], status, mine: mine === true };
+  if (!equipment.every((q) => (EQUIPMENT as readonly unknown[]).includes(q))) return undefined;
+  // A muscle this version doesn't know was added by a newer one: keep the entry without it.
+  const known = MUSCLES as readonly unknown[];
+  return { id, name: tidyName(name), metric, muscles: muscles.filter((m): m is Muscle => known.includes(m)), equipment: equipment as Equipment[], status, mine: mine === true };
 }
 
 /**

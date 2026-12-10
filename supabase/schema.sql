@@ -704,7 +704,8 @@ set search_path = ''
 as $$
 declare
   v_name text := regexp_replace(btrim(coalesce(p_name, '')), '\s+', ' ', 'g');
-  v_muscles text[] := array(select distinct unnest(coalesce(p_muscles, '{}')) order by 1);
+  -- Without repeats but in the order given: the first is the exercise's main muscle.
+  v_muscles text[] := array(select m from unnest(p_muscles) with ordinality as t (m, i) group by m order by min(i));
   v_equipment text[] := array(select distinct unnest(coalesce(p_equipment, '{}')) order by 1);
 begin
   if length(v_name) < 2 or length(v_name) > 60 or v_name !~ '^[[:alnum:] ''()/&.,+-]+$' then

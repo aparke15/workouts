@@ -71,10 +71,15 @@ describe('parseSharedEntry', () => {
     expect(parseSharedEntry({ id: '1', name: 'sled push', metric: 'time', muscles: ['quads'], equipment: ['other'], status: 'approved', mine: false })).toMatchObject({
       name: 'sled push',
     });
-    expect(parseSharedEntry({ id: '1', name: 'sled push', metric: 'time', muscles: ['spleen'], equipment: [], status: 'approved' })).toBeUndefined();
+    expect(parseSharedEntry({ id: '1', name: 'sled push', metric: 'time', muscles: 'quads', equipment: [], status: 'approved' })).toBeUndefined();
     expect(parseSharedEntry({ id: '1', name: '<b>x</b>', metric: 'time', muscles: [], equipment: [], status: 'approved' })).toBeUndefined();
     expect(parseSharedEntry({ id: '1', name: 'fine', metric: 'time', muscles: [], equipment: [], status: 'rejected' })).toBeUndefined();
     expect(parseSharedEntry(null)).toBeUndefined();
+  });
+
+  it('keeps an entry with a muscle only a newer version of the app knows, without that muscle', () => {
+    const e = parseSharedEntry({ id: '1', name: 'sled push', metric: 'time', muscles: ['quads', 'spleen', 'glutes'], equipment: [], status: 'approved' });
+    expect(e?.muscles).toEqual(['quads', 'glutes']);
   });
 });
 
