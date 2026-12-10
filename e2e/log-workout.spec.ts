@@ -116,8 +116,8 @@ test('a workout on a phone: pick it, start it, log and add sets, add an exercise
   // Sets per muscle this week, from the library. "curl" alone isn't a library exercise (it was
   // suggested to the shared library, but without muscles).
   const muscles = page.getByRole('region', { name: 'sets per muscle' });
-  await expect(muscles.getByRole('listitem', { name: 'quads: 4 sets' })).toBeVisible();
-  await expect(muscles.getByRole('listitem', { name: 'glutes: 2 sets' })).toBeVisible();
+  await expect(muscles.getByRole('button', { name: 'quads: 4 sets' })).toBeVisible();
+  await expect(muscles.getByRole('button', { name: 'glutes: 2 sets' })).toBeVisible();
   await expect(muscles).toContainText("1 set not counted, as the library doesn't know what curl works.");
   await page.getByRole('button', { name: 'export every set (csv)' }).click();
   expect((await download).suggestedFilename()).toMatch(/^workout-sets-\d{4}-\d{2}-\d{2}\.csv$/);

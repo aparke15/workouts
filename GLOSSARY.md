@@ -117,6 +117,23 @@ _Avoid_: cycle, lap
 The countdown after a logged or skipped set, before the next one. A superset's rest is the longest any of its exercises asks for, once per round. There's no rest after the day's last set or, outside a superset, before a planned drop set, and an exercise with no rest stops any rest still running. Editing a set that's already logged leaves the rest as it is.
 _Avoid_: break, recovery
 
+### Progress
+
+**Muscle group**:
+One of the fixed values in `MUSCLES` (`src/domain/library.ts`). The library tags each exercise with up to six, main first. `cardio` is a muscle group in the data but isn't on the body map.
+_Avoid_: body part
+
+**Main muscle**:
+The first muscle group of a library entry. A set counts in full for it and as half for the others.
+_Avoid_: primary, target
+
+**Body map**:
+The front and back figure on the progress tab, each muscle group shaded by its sets in one week. Tapping a muscle group, or its row or chip in the list under it, picks it and reads its sets and exercises.
+_Avoid_: heatmap (in UI copy), muscle chart
+
+**Band**:
+One of the four shade levels on the body map, by a muscle group's sets in the week: none, 0.5 to 3.5, 4 to 9.5, and 10 or more.
+
 ### Swaps
 
 **Swap**:

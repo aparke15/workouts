@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BAND_LABELS, BAND_OPACITY, bodySummary, emptyReason, heatOf, setBand } from './bodyMap';
+import { BAND_LABELS, BAND_OPACITY, bodySummary, emptyReason, heatOf, readout, setBand } from './bodyMap';
 import { BUILT_IN, findInLibrary, MUSCLES } from './library';
 import { muscleWeek, weekStart, type MuscleWeek } from './stats';
 import type { Exercise, SetLog } from './types';
@@ -60,17 +60,50 @@ describe('heatOf', () => {
   });
 });
 
+const cardioWeek = muscleWeek(
+  { exercises: [{ id: 'r', name: 'run', metric: 'time' } as Exercise], logs: [{ id: 'l', exerciseId: 'r', date: T0, done: true } as SetLog] },
+  () => ({ name: 'run', metric: 'time', muscles: ['cardio'], equipment: [] }),
+  weekStart(T0),
+);
+
 describe('emptyReason', () => {
   it('says why nothing is shaded', () => {
     expect(emptyReason(week())).toBe('none');
     expect(emptyReason(week(['my weird machine', 4]))).toBe('unknown');
     expect(emptyReason(week(['bench press', 1]))).toBeUndefined();
-    const cardio = muscleWeek(
-      { exercises: [{ id: 'r', name: 'run', metric: 'time' } as Exercise], logs: [{ id: 'l', exerciseId: 'r', date: T0, done: true } as SetLog] },
-      () => ({ name: 'run', metric: 'time', muscles: ['cardio'], equipment: [] }),
-      weekStart(T0),
-    );
-    expect(emptyReason(cardio)).toBe('cardio');
+    expect(emptyReason(cardioWeek)).toBe('cardio');
+  });
+});
+
+describe('readout', () => {
+  it('names the muscle with the most sets when none is picked', () => {
+    expect(readout(week(['dumbbell back squat', 3]), null, 'this week')).toBe('most: quads · 3 sets');
+    // Ties sort as the list does, so the readout names the list's first row.
+    const tie = week(['bench press', 2], ['dumbbell back squat', 2]);
+    expect(readout(tie, null, 'this week')).toBe(`most: ${tie.muscles[0]!.muscle} · 2 sets`);
+  });
+
+  it('says a set in the singular, and half sets in numbers', () => {
+    expect(readout(week(['dumbbell back squat', 1]), null, 'this week')).toBe('most: quads · 1 set');
+    expect(readout(week(['dumbbell back squat', 1]), 'glutes', 'this week')).toMatch(/^glutes · 0\.5 sets · /);
+    expect(readout(week(['bench press', 3]), 'chest', 'this week')).toBe('chest · 3 sets · bench press');
+  });
+
+  it('gives a reason when nothing has sets', () => {
+    expect(readout(week(), null, 'last week')).toBe('no sets last week yet');
+    expect(readout(week(['my weird machine', 4]), null, 'this week')).toBe("the library doesn't know these exercises yet");
+    expect(readout(cardioWeek, null, 'this week')).toBe("only cardio this week, which isn't on the body");
+  });
+
+  it('names a picked muscle, its sets and its exercises', () => {
+    const w = week(['dumbbell back squat', 3], ['walking lunge', 2]);
+    expect(readout(w, 'quads', 'this week')).toBe('quads · 5 sets · dumbbell back squat, walking lunge');
+  });
+
+  it('says 0 sets for a picked muscle that has none, in any week', () => {
+    expect(readout(week(['dumbbell back squat', 3]), 'hamstrings', 'this week')).toBe('hamstrings · 0 sets');
+    expect(readout(week(), 'chest', 'last week')).toBe('chest · 0 sets');
+    expect(readout(cardioWeek, 'quads', 'this week')).toBe('quads · 0 sets');
   });
 });
 

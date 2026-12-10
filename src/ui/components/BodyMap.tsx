@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { BAND_LABELS, BAND_OPACITY, type Band, type Drawn, type Heat } from '../../domain/bodyMap';
 import { BODY, HEAD, SHAPES, SHIN, type BodyShape } from '../bodyPaths';
 
@@ -6,6 +6,10 @@ import { BODY, HEAD, SHAPES, SHIN, type BodyShape } from '../bodyPaths';
  * The body, front and back, its muscles shaded by the week's sets. Colors are theme tokens only.
  * A muscle with no sets is outlined; shaded ones are set apart by gaps in the card's color, as an
  * outline would vanish against the stronger shades (theme.test.ts checks both in every theme).
+ *
+ * Tapping picks a muscle. Each shape has an invisible hit path with a wide stroke, since the
+ * small ones are under 44px; they sit above all the shapes, in the same big-to-small order, so
+ * where they overlap the smallest wins. The list under the figure reaches every muscle too.
  */
 
 type View = BodyShape['view'];
@@ -13,6 +17,7 @@ type View = BodyShape['view'];
 const MIRROR = 'matrix(-1 0 0 1 100 0)';
 const OUTLINE = { stroke: 'var(--color-dim)', strokeOpacity: 0.5 };
 const GAP = { stroke: 'var(--color-panel)' };
+const HIT_REACH = 10;
 
 /** A shape as drawn, and for one of a pair, its mirror image. */
 function Sides({ pair, children }: { pair: boolean; children: ReactNode }) {
@@ -33,9 +38,22 @@ function Path({ d, band = 0, line }: { d: string; band?: Band; line: number }) {
   );
 }
 
-function Figure({ view, band, box = '0 0 100 200', line = 1, className }: { view: View; band: (m: Drawn) => Band; box?: string; line?: number; className: string }) {
+/** A picked muscle's outline: ink, with a halo in the card's color, as ink alone is faint on the shade in some themes. */
+function Picked({ d, line }: { d: string; line: number }) {
   return (
-    <svg viewBox={box} aria-hidden className={`forced-color-adjust-none ${className}`}>
+    <g fill="none" pointerEvents="none">
+      <path d={d} stroke="var(--color-panel)" strokeWidth={line + 2} vectorEffect="non-scaling-stroke" />
+      <path d={d} stroke="var(--color-ink)" strokeWidth={line} vectorEffect="non-scaling-stroke" />
+    </g>
+  );
+}
+
+function Figure({ view, band, picked, onPick, box = '0 0 100 200', line = 1, className }: { view: View; band: (m: Drawn) => Band; picked?: Drawn | null; onPick?: (m: Drawn | null) => void; box?: string; line?: number; className: string }) {
+  const shapes = SHAPES.filter((s) => s.view === view);
+  // One handler for the figure: what was tapped says whether it's a muscle or empty space.
+  const tap = onPick && ((e: MouseEvent<SVGSVGElement>) => onPick((e.target as Element).closest<SVGElement>('[data-pick]')?.dataset.pick as Drawn | undefined ?? null));
+  return (
+    <svg viewBox={box} aria-hidden className={`forced-color-adjust-none ${className}`} onClick={tap}>
       <Path d={BODY} line={line} />
       <Path d={HEAD} line={line} />
       {view === 'front' && (
@@ -43,27 +61,49 @@ function Figure({ view, band, box = '0 0 100 200', line = 1, className }: { view
           <Path d={SHIN} line={line} />
         </Sides>
       )}
-      {SHAPES.filter((s) => s.view === view).map((s) => (
-        <g key={s.id} data-muscle={s.muscle} data-band={band(s.muscle)}>
+      {shapes.map((s) => (
+        <g key={s.id} data-muscle={s.muscle} data-band={band(s.muscle)} data-shape={s.id} data-at={s.at.join(',')}>
           <Sides pair={s.pair}>
             <Path d={s.d} band={band(s.muscle)} line={line} />
           </Sides>
         </g>
       ))}
+      {onPick &&
+        shapes.map((s) => (
+          <Sides key={s.id} pair={s.pair}>
+            <path d={s.d} data-pick={s.muscle} fill="none" stroke="transparent" strokeWidth={HIT_REACH} vectorEffect="non-scaling-stroke" pointerEvents="all" />
+          </Sides>
+        ))}
+      {picked &&
+        shapes
+          .filter((s) => s.muscle === picked)
+          .map((s) => (
+            <Sides key={s.id} pair={s.pair}>
+              <Picked d={s.d} line={2} />
+            </Sides>
+          ))}
     </svg>
   );
 }
 
-/** Both figures and what the shades mean. `label` says it in words (see bodySummary). */
-export function BodyMap({ heat, label }: { heat: readonly Heat[]; label: string }) {
+/**
+ * Both figures and what the shades mean. `label` says it in words (see bodySummary) and `readout`
+ * is the line above, which says what is picked. Tapping a muscle calls `onPick` with it, and
+ * tapping anywhere else on a figure with null.
+ */
+export function BodyMap({ heat, picked, onPick, label, readout }: { heat: readonly Heat[]; picked: Drawn | null; onPick: (m: Drawn | null) => void; label: string; readout: string }) {
   const bands = new Map(heat.map((h) => [h.muscle, h.band]));
   const band = (m: Drawn) => bands.get(m) ?? 0;
   return (
     <div className="flex flex-col gap-3 rounded-2xl border border-line bg-panel p-4">
+      {/* Outside the image, as an image hides what's in it from screen readers. */}
+      <p aria-live="polite" className="min-h-6 truncate text-center text-sm font-semibold">
+        {readout}
+      </p>
       <div role="img" aria-label={label} className="mx-auto grid w-full max-w-[360px] grid-cols-2 gap-2 text-center text-xs text-dim">
         {(['front', 'back'] as const).map((view) => (
           <div key={view}>
-            <Figure view={view} band={band} className="w-full" />
+            <Figure view={view} band={band} picked={picked} onPick={onPick} className="w-full" />
             {view}
           </div>
         ))}
