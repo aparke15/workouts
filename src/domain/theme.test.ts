@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { MARK_COLORS } from './types';
 import { describe, expect, it } from 'vitest';
+import { BAND_OPACITY } from './bodyMap';
 import { BUILT_IN_THEMES, checkCustomTheme, contrast, customFrom, customTokens, mix, schemeOf, textOn } from './theme';
 
 /** The token values of each theme in index.css: the defaults (midnight) with each theme's overrides. */
@@ -88,5 +89,42 @@ describe('custom themes', () => {
       expect(contrast(tokens['dim']!, tokens['panel']!), `${t.id} dim`).toBeGreaterThanOrEqual(4.5);
       expect(contrast(tokens['on-hit']!, tokens['hit']!), `${t.id} on accent`).toBeGreaterThanOrEqual(4.5);
     }
+  });
+});
+
+describe('body map', () => {
+  /** Contrast of each band with the one below it, the strongest with the bare body, and the outlines with the card. */
+  function measure(v: Record<string, string>) {
+    const bands = BAND_OPACITY.map((o) => mix(v['raised']!, v['hit']!, o));
+    return {
+      steps: bands.slice(1).map((b, i) => contrast(b, bands[i]!)),
+      full: contrast(bands[3]!, bands[0]!),
+      // Muscles with no sets are outlined in half-strength dim; shaded ones are set apart by gaps.
+      outline: contrast(mix(v['panel']!, v['dim']!, 0.5), v['panel']!),
+      gap: Math.min(...bands.slice(1).map((b) => contrast(b, v['panel']!))),
+    };
+  }
+  const themes = cssThemes();
+
+  it.each(BUILT_IN_THEMES.map((t) => t.id))('every shade can be told apart in %s, and in a custom theme made from it', (id) => {
+    for (const v of [themes[id]!, customTokens(customFrom(id))]) {
+      const m = measure(v);
+      for (const s of m.steps) expect(s, 'next shade').toBeGreaterThanOrEqual(1.3);
+      expect(m.full, 'strongest shade on the body').toBeGreaterThanOrEqual(3);
+      expect(m.outline, 'outline on the card').toBeGreaterThanOrEqual(2);
+      expect(m.gap, 'shade on the card').toBeGreaterThanOrEqual(1.5);
+    }
+  });
+
+  // The editor takes accents down to 3:1 on the background. The shades are fainter there, and the numbers are in the list.
+  it.each([
+    { base: '#ffffff', ink: '#000000', accent: '#949494' },
+    { base: '#000000', ink: '#ffffff', accent: '#5a5a5a' },
+    { base: '#1a1a1a', ink: '#ffffff', accent: '#666666' },
+  ])('stays visible with the faintest accent allowed ($accent on $base)', (t) => {
+    expect(checkCustomTheme(t).ok).toBe(true);
+    const m = measure(customTokens(t));
+    for (const s of m.steps) expect(s).toBeGreaterThanOrEqual(1.2);
+    expect(m.full).toBeGreaterThanOrEqual(2);
   });
 });
