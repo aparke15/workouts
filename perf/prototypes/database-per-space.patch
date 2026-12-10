@@ -1,0 +1,120 @@
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -46,7 +46,7 @@
+       </Suspense>
+     );
+   }
+-  return <Main />;
++  return <Main key={status.space?.id} />;
+ }
+ 
+ function Main() {
+--- a/src/db/db.ts
++++ b/src/db/db.ts
+@@ -87,7 +87,13 @@
+   }
+ }
+ 
+-export const db = new LiftDB();
++const stored = (globalThis as { localStorage?: Storage }).localStorage;
++/** PROTOTYPE: one database per space; this is the shown one's. */
++export let db = new LiftDB(stored?.getItem('shown.db') ?? undefined);
++export function showDatabase(next: LiftDB): void {
++  db = next;
++  stored?.setItem('shown.db', next.name);
++}
+ 
+ /** A record without local sync bookkeeping (for export and upload). */
+ export function withoutSyncMark<T extends object>(row: T & SyncMark): T {
+--- a/src/sync/runner.ts
++++ b/src/sync/runner.ts
+@@ -8,7 +8,8 @@
+ import { syncConfigured } from './config';
+ import { CLIENT_WRITABLE, cursorKey, pendingCount, syncOnce } from './engine';
+ import { PULL_BATCH, refusedRecords, type Remote } from './replicator';
+-import { RECORD_KINDS, type RecordKind } from '../db/db';
++import { ACCOUNT_KINDS, LiftDB, RECORD_KINDS, SHOWN_SPACE, showDatabase, type RecordKind } from '../db/db';
++import { settingScope } from './spaceLifecycle';
+ import { assignToSpaces, type AssignResult } from './assign';
+ import { accountPendingCount, syncAccount } from './account';
+ import * as backup from './backup';
+@@ -33,7 +34,7 @@
+ let again = false;
+ 
+ /** Which space this phone shows, and what it keeps when that changes (spaceLifecycle.ts). */
+-const life = spaceLifecycle(db, sb.supabaseSpaces);
++let life = spaceLifecycle(db, sb.supabaseSpaces);
+ 
+ /** What a trainer reads of their clients' spaces (trainerView.ts). */
+ const trainer = trainerView(sb.supabaseTrainer);
+@@ -147,17 +148,23 @@
+   return inFlight;
+ }
+ 
++let restart: (() => void) | undefined;
+ /** Wires up the triggers. Returns a cleanup function. */
+ export function startSync(): () => void {
+   if (!syncConfigured()) return () => {};
+   let editTimer: ReturnType<typeof setTimeout> | undefined;
+-  const pending = liveQuery(async () => (await pendingCount(db)) + (await accountPendingCount(db))).subscribe((n) => {
++  const watch = () => liveQuery(async () => (await pendingCount(db)) + (await accountPendingCount(db))).subscribe((n) => {
+     setSyncStatus({ pending: n });
+     if (n > 0) {
+       clearTimeout(editTimer);
+       editTimer = setTimeout(() => void syncNow(), EDIT_DEBOUNCE_MS);
+     }
+   });
++  let pending = watch();
++  restart = () => {
++    pending.unsubscribe();
++    pending = watch();
++  };
+   const refused = liveQuery(() => refusedRecords(db)).subscribe((r) => setSyncStatus({ refused: r }));
+   const offAuth = sb.onAuthChange(() => void syncNow());
+   const onVisible = () => document.visibilityState === 'visible' && void syncNow();
+@@ -263,7 +270,23 @@
+   // Never under a sync that's still writing the old space; and one of its own only if something waits.
+   while (inFlight) await inFlight;
+   if (!from || (await unsyncedCount()) > 0) await syncNow();
+-  await life.switchTo(space);
++  // PROTOTYPE: each space in a database of its own. The account's records and this phone's settings move along.
++  const next = new LiftDB(`liftlog:${space.id}`);
++  const account = await Promise.all(ACCOUNT_KINDS.map((k) => db.recordTable(k).toArray()));
++  const settings = (await db.settings.toArray()).filter((s) => settingScope(s.key) !== 'space');
++  await next.syncWrite(async () => {
++    await Promise.all(ACCOUNT_KINDS.map(async (k, i) => {
++      await next.recordTable(k).clear();
++      await next.recordTable(k).bulkPut(account[i]!);
++    }));
++    await next.settings.bulkPut([...settings, { key: SHOWN_SPACE, value: JSON.stringify(space) }]);
++  });
++  const old = db;
++  showDatabase(next);
++  old.close();
++  life = spaceLifecycle(db, sb.supabaseSpaces);
++  restart?.();
++  setSyncStatus({ space });
+   await syncNow();
+   await migrateActiveSetting();
+ }
+@@ -328,8 +351,7 @@
+  * that fails (offline) leaves the last known ones.
+  */
+ export async function clientOverview(now = Date.now()): Promise<ClientOverview[]> {
+-  // PROTOTYPE: only who the clients are is needed, not a whole sync.
+-  if (!offline()) setSyncStatus({ spaces: await sb.mySpaces() });
++  await syncNow();
+   return trainer.overview(clientSpaces(), now);
+ }
+ 
+--- a/src/sync/trainerView.ts
++++ b/src/sync/trainerView.ts
+@@ -33,7 +33,7 @@
+ }
+ 
+ /** Spaces read at once for the overview. */
+-const AT_ONCE = 50;
++const AT_ONCE = 4;
+ 
+ interface ByKind {
+   programs: Program[];
