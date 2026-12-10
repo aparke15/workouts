@@ -159,6 +159,10 @@ describe('flags', () => {
     // Queued next: nothing to do. Nothing logged: no idea where they are, so no flag.
     const queued = abc({ programs: [program('p', { name: 'x', weeks: 8 }), program('q')], states: [state('p', 'active', NOV1), { ...state('q', 'next', NOV1), after: 'p' }], workouts: upTo(8).workouts });
     expect(endingSoon(queued)).toEqual([]);
+    // A warm-up alone isn't a week trained.
+    const set = (type?: SetLog['type']): SetLog => ({ id: 'l', programId: 'p', exerciseId: 'ea', setPlanId: 's', week: 8, date: WED, done: true, createdAt: 1, updatedAt: 1, type });
+    expect(endingSoon(abc({ logs: [set()] }))).toHaveLength(1);
+    expect(endingSoon(abc({ logs: [set('warmup')] }))).toEqual([]);
     expect(endingSoon(abc())).toEqual([]);
   });
 

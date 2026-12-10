@@ -1,6 +1,7 @@
 import { trainingByDay, fromKey, type Done, type TrainingInput } from './calendar';
 import { isOneOffs } from './oneOff';
 import { activeOf, entriesOf, lineup, programType, type ProgramEntry } from './programState';
+import { countsAsWork } from './setTypes';
 import { liveTraining } from './training';
 import type { Day, Exercise, ExerciseNote, NoteReply, Program, ProgramState, ProgramType } from './types';
 
@@ -108,7 +109,7 @@ export function endingSoon(r: ClientRecords): Extract<ClientFlag, { kind: 'endin
   for (const l of lineup(entriesOf(r.programs, r.states))) {
     const p = l.current.program;
     if (l.next || isOneOffs(p.id)) continue;
-    const weeks = [...workouts.filter((w) => w.programId === p.id).map((w) => w.week), ...logs.filter((x) => x.programId === p.id && x.done).map((x) => x.week)];
+    const weeks = [...workouts.filter((w) => w.programId === p.id).map((w) => w.week), ...logs.filter((x) => x.programId === p.id && x.done && countsAsWork(x.type)).map((x) => x.week)];
     const last = weeks.length ? Math.max(...weeks) : 0;
     const weeksLeft = p.weeks - last;
     if (last > 0 && weeksLeft <= ENDING_WEEKS) out.push({ kind: 'ending', type: programType(p), name: p.name, weeksLeft: Math.max(0, weeksLeft) });

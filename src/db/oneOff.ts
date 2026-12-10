@@ -1,5 +1,6 @@
 import { setCountForWeek } from '../domain/goals';
 import { ONE_OFFS_ID, ONE_OFF_WEEK } from '../domain/oneOff';
+import { countsAsWork } from '../domain/setTypes';
 import type { Exercise, ID } from '../domain/types';
 import { LIMITS } from '../domain/validate';
 import { db, newId, now } from './db';
@@ -57,7 +58,7 @@ export async function pastOneOffs(limit = 5): Promise<PastOneOff[]> {
 /** The heaviest weight done in a set of this exercise, to aim for next time. */
 async function heaviestDone(ex: Exercise): Promise<number | undefined> {
   const logs = latestPerPlan(live(await db.setLogs.where('exerciseId').equals(ex.id).toArray()));
-  const weights = logs.filter((l) => l.done && l.actualWeight !== undefined).map((l) => l.actualWeight!);
+  const weights = logs.filter((l) => l.done && countsAsWork(l.type) && l.actualWeight !== undefined).map((l) => l.actualWeight!);
   return weights.length ? Math.max(...weights) : undefined;
 }
 
@@ -101,6 +102,7 @@ export async function startOneOff(input: { name: string; from?: ID }, t = now())
           ...(ex.timer ? { timer: ex.timer } : {}),
           ...(ex.perSide ? { perSide: ex.perSide } : {}),
           ...(ex.bar ? { bar: ex.bar } : {}),
+          ...(ex.lastSet ? { lastSet: ex.lastSet } : {}),
           ...(supersetId ? { supersetId } : {}),
           ...(ex.notes ? { notes: ex.notes } : {}),
         };

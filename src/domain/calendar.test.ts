@@ -66,4 +66,13 @@ describe('trainingByDay', () => {
     const gone = [{ id: 'p', name: 'block', deletedAt: T }];
     expect(trainingByDay({ workouts: [workout('w', 'd1', T)], days, programs: gone, exercises, logs: [log('a', 'e2', T)] }).size).toBe(0);
   });
+
+  it("doesn't count warm-ups toward a day's training (worked example 7)", () => {
+    const warmups = [log('a', 'e1', T, { type: 'warmup' }), log('b', 'e1', T + 60_000, { type: 'warmup' })];
+    expect(trainingByDay({ workouts: [], days, programs, exercises, logs: warmups }).get(dayKey(T))).toBeUndefined();
+    const mixed = [...warmups, log('c', 'e1', T + 120_000, { type: 'drop' })];
+    expect(trainingByDay({ workouts: [], days, programs, exercises, logs: mixed }).get(dayKey(T))!.map((d) => d.sets)).toEqual([1]);
+    const finished = trainingByDay({ workouts: [workout('w', 'd1', T)], days, programs, exercises, logs: warmups });
+    expect(finished.get(dayKey(T))!.map((d) => d.id)).toEqual(['w']);
+  });
 });

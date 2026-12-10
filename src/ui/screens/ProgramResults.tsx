@@ -1,18 +1,27 @@
 import { effectiveGoal, goalResult, type GoalResult } from '../../domain/goals';
 import type { Exercise } from '../../domain/types';
+import { judgedAgainstGoal, typeOf } from '../../domain/setTypes';
 import type { FullProgram } from '../../db/repo';
 import { usePrograms, useProgram } from '../hooks';
 import { Empty, Header } from '../components/ui';
 import { cx, fmtNum } from '../format';
 
-type Counts = Record<GoalResult, number>;
-const zero = (): Counts => ({ above: 0, at: 0, below: 0, skipped: 0 });
+/** Sets by how they compared with their goal. Warm-ups and drop sets aren't judged: counted apart. */
+type Counts = Record<GoalResult | 'warmup' | 'drop', number>;
+const zero = (): Counts => ({ above: 0, at: 0, below: 0, skipped: 0, warmup: 0, drop: 0 });
 
 interface Row {
   ex: Exercise;
   first?: { week: number; weight: number };
   last?: { week: number; weight: number };
   counts: Counts;
+}
+
+/** "+ 12 warm-up and 4 drop sets not counted". */
+function uncountedText({ warmup, drop }: Counts): string | undefined {
+  if (warmup + drop === 0) return undefined;
+  const parts = [warmup > 0 && `${warmup} warm-up`, drop > 0 && `${drop} drop`].filter(Boolean).join(' and ');
+  return `+ ${parts} set${warmup + drop === 1 ? '' : 's'} not counted`;
 }
 
 function countsFor(full: FullProgram, exerciseId?: string): Counts {
@@ -24,13 +33,14 @@ function countsFor(full: FullProgram, exerciseId?: string): Counts {
     const plan = plans.get(l.setPlanId);
     const ex = exercises.get(l.exerciseId);
     if (!plan || !ex) continue;
-    c[goalResult(ex.metric, effectiveGoal(plan), l)]++;
+    const type = typeOf(ex, plan, full.plans, l);
+    c[type === 'warmup' || type === 'drop' ? type : goalResult(ex.metric, effectiveGoal(plan), l)]++;
   }
   return c;
 }
 
 function rowFor(full: FullProgram, ex: Exercise): Row {
-  const weighted = full.logs.filter((l) => l.exerciseId === ex.id && l.done && l.actualWeight !== undefined && l.actualWeight > 0);
+  const weighted = full.logs.filter((l) => l.exerciseId === ex.id && l.done && judgedAgainstGoal(l.type) && l.actualWeight !== undefined && l.actualWeight > 0);
   const weeks = [...new Set(weighted.map((l) => l.week))].sort((a, b) => a - b);
   // Top set (heaviest weight) of the first and last logged weeks.
   const at = (week: number | undefined) => (week === undefined ? undefined : { week, weight: Math.max(...weighted.filter((l) => l.week === week).map((l) => l.actualWeight!)) });
@@ -62,6 +72,7 @@ export function ProgramResults({ full }: { full: FullProgram }) {
   const days = [...full.days].sort((a, b) => a.order - b.order);
   const total = countsFor(full);
   const logged = total.above + total.at + total.below;
+  const notCounted = uncountedText(total);
   return (
     <section className="flex flex-col gap-4">
       <div className="rounded-2xl border border-line bg-panel p-4">
@@ -72,6 +83,7 @@ export function ProgramResults({ full }: { full: FullProgram }) {
         <div className="mt-2">
           <Breakdown c={total} big />
         </div>
+        {notCounted && <div className="mt-1 text-sm text-dim">{notCounted}</div>}
       </div>
       {days.map((d) => {
         const rows = [...full.exercises, ...full.archived.filter((e) => e.deletedAt === undefined)]

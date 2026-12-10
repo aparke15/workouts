@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { InsteadOf } from '../swap';
-import { effectiveGoal, hitGoal } from '../../domain/goals';
+import { effectiveGoal, setStatus, type SetStatus } from '../../domain/goals';
 import { dayHasWork, isDayComplete, nextDay, sortedExercisesFor } from '../../domain/progress';
 import type { Exercise, SetLog, SetPlan } from '../../domain/types';
 import { addCycles, addExercise, endProgram, type FullProgram, type ProgramEntry } from '../../db/repo';
@@ -30,20 +30,15 @@ import { AddProgram, ProgramGroup, ProgramSheet, RecentlyDeleted, TagFilter, gro
 import { hasTag } from '../../domain/tags';
 import { showToast, withUndo } from '../toast';
 
+/** A dot per set. Green and amber are for sets judged against their goal; warm-ups and drop sets are neutral. */
+const DOTS: Record<SetStatus, string> = { open: 'border-line', skip: 'border-faint bg-pressed', logged: 'border-dim bg-dim', hit: 'border-hit bg-hit', miss: 'border-miss bg-miss' };
+
 export function SetDots({ ex, plans, logs }: { ex: Exercise; plans: SetPlan[]; logs: Map<string, SetLog> }) {
   return (
     <div className="flex gap-1.5" aria-hidden>
-      {plans.map((p) => {
-        const log = logs.get(p.id);
-        const cls = !log
-          ? 'border-line'
-          : !log.done
-            ? 'border-faint bg-pressed'
-            : hitGoal(ex.metric, effectiveGoal(p), log)
-              ? 'border-hit bg-hit'
-              : 'border-miss bg-miss';
-        return <span key={p.id} className={cx('h-3.5 w-3.5 rounded-full border-2', cls)} />;
-      })}
+      {plans.map((p) => (
+        <span key={p.id} className={cx('h-3.5 w-3.5 rounded-full border-2', DOTS[setStatus(ex.metric, effectiveGoal(p), logs.get(p.id))])} />
+      ))}
     </div>
   );
 }

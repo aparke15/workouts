@@ -152,7 +152,7 @@ After that it's automatic: sync runs when the app opens, when it comes back to t
 - A started workout has a timer at the top (pausing it pauses the rest timer too). Open an exercise and tap **set complete** for each set; adjust weight or reps first if it went differently. Meeting or beating the goal gets a small cheer; misses just go in the report.
 - A workout stays open until you **end workout** (open sets are marked skipped), so you can keep going after the plan: **+ add set** on an exercise (this week only) or **+ add exercise** (just this time, or kept in that workout from this week on). **discard workout** clears the sets logged since it started and any one-off exercise. Both can be undone for a few seconds.
 - Each finished workout marks its day on the **calendar** (the week strip on the workout tab, or the calendar tab for the month). Finished workouts sync, so a trainer sees a client's calendar. Workouts logged before this existed have no mark.
-- **report** (on the current program, or on a past one) shows every logged set against its goal (above, at, below, skipped) and each lift's top-set change. It works mid-program, after it ends, or for one set aside.
+- **report** (on the current program, or on a past one) shows every logged set against its goal (above, at, below, skipped; warm-up and drop sets are counted apart) and each lift's top-set change. It works mid-program, after it ends, or for one set aside.
 
 ## How it works
 
@@ -164,7 +164,7 @@ After that it's automatic: sync runs when the app opens, when it comes back to t
 
 ### Goal rules
 - Goal reps (or time) default to the **top** of the range, so "hit the goal" (green) means "earned progression".
-- **double progression**: if every set in week *n* is logged done at the top of the range, week *n+1* adds `increment`. Otherwise it repeats. A skipped set counts as a miss.
+- **double progression**: if every set in week *n* is logged done at the top of the range, week *n+1* adds `increment`. Otherwise it repeats. A skipped set counts as a miss. Warm-up and drop sets are left out, and so is a planned drop set that was skipped.
 - **fixed increment** adds `increment` every week.
 - Progression applies to weight × reps exercises only.
 - Goal edits are overrides and are marked "edited":

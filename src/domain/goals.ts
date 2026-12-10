@@ -1,8 +1,10 @@
-import type { Actuals, Exercise, GoalValues, ID, Metric, SetLog, SetPlan } from './types';
+import type { Actuals, Exercise, GoalValues, ID, Metric, SetLog, SetPlan, SetType } from './types';
+import { round } from './numbers';
+import { dropWeight, judgedAgainstGoal, typeOf } from './setTypes';
 import { emomRounds, resultKind, timerSeconds } from './intervals';
 import { parseRepRange, type RepRange } from './repRange';
 
-export const round = (n: number): number => Math.round(n * 100) / 100;
+export { round };
 
 export function effectiveGoal(plan: SetPlan): GoalValues {
   return {
@@ -36,21 +38,36 @@ export function hitGoal(metric: Metric, goal: GoalValues, log: LoggedValues): bo
   }
 }
 
+export type SetStatus = 'open' | 'hit' | 'miss' | 'skip' | 'logged';
+
+/** How a set shows: hit (green) or missed (amber); a warm-up or drop set isn't judged, so it's only logged. */
+export function setStatus(metric: Metric, goal: GoalValues, log: (LoggedValues & Pick<SetLog, 'type'>) | undefined): SetStatus {
+  if (!log) return 'open';
+  if (!log.done) return 'skip';
+  if (!judgedAgainstGoal(log.type)) return 'logged';
+  return hitGoal(metric, goal, log) ? 'hit' : 'miss';
+}
+
 // ---------- the set form ----------
+
+/** The set form's values: everything a set can log but its type, which the form keeps apart. */
+export type SetValues = Required<Omit<Actuals, 'type'>>;
 
 /**
  * What the set form starts at: the plan's goal, with the last weight lifted when it has none. An
- * interval set starts out as the whole timer done: every EMOM round, the timer's full time.
+ * interval set starts out as the whole timer done: every EMOM round, the timer's full time. A
+ * drop set starts at 80% of `previous` (the set before it: as logged, else its goal weight).
  */
-export function goalValues(ex: Exercise, plan: SetPlan, lastWeight: number | undefined): Required<Actuals> {
+export function goalValues(ex: Exercise, plan: SetPlan, lastWeight: number | undefined, opts: { type?: SetType; previous?: number } = {}): SetValues {
   const goal = effectiveGoal(plan);
-  const base = { weight: goal.weight ?? lastWeight ?? 0, reps: goal.reps ?? 0, time: goal.time ?? 0, rounds: 0 };
+  const weight = opts.type === 'drop' && opts.previous !== undefined ? dropWeight(opts.previous, ex) : (goal.weight ?? lastWeight ?? 0);
+  const base = { weight, reps: goal.reps ?? 0, time: goal.time ?? 0, rounds: 0 };
   if (ex.metric !== 'interval' || !ex.timer) return base;
   return { ...base, rounds: resultKind(ex.timer) === 'emom' ? emomRounds(ex.timer) : 0, time: timerSeconds(ex.timer) };
 }
 
 /** Whether the form's values `v` are still its goal, for what the exercise logs. An interval set always is. */
-export function matchesGoal(metric: Metric, v: Required<Actuals>, goal: Required<Actuals>): boolean {
+export function matchesGoal(metric: Metric, v: SetValues, goal: SetValues): boolean {
   switch (metric) {
     case 'weight_reps':
       return v.weight === goal.weight && v.reps === goal.reps;
@@ -64,7 +81,7 @@ export function matchesGoal(metric: Metric, v: Required<Actuals>, goal: Required
 }
 
 /** What a set of `ex` logs from the form's values: what its metric (and an interval set, its timer) records. */
-export function actualsFor(ex: Exercise, v: Required<Actuals>): Actuals {
+export function actualsFor(ex: Exercise, v: SetValues): Actuals {
   switch (ex.metric) {
     case 'weight_reps':
       return { weight: v.weight, reps: v.reps };
@@ -178,12 +195,15 @@ function nextChain(plan: SetPlan, carried: Chain): Chain {
 }
 
 /**
- * Double progression: every set of the week was logged as done and hit the top of the rep range.
+ * Double progression: every set of the week that's judged against its goal was logged as done and
+ * hit the top of the rep range. Warm-ups and drop sets are left out: as logged, or as planned when
+ * skipped or not logged (see domain/setTypes.ts). With none left, there's no bump.
  */
-export function weekEarnedBump(plans: SetPlan[], logs: SetLog[], range: RepRange): boolean {
-  if (plans.length === 0) return false;
+export function weekEarnedBump(plans: SetPlan[], logs: SetLog[], range: RepRange, ex: Pick<Exercise, 'id' | 'metric' | 'lastSet'>): boolean {
   const byPlan = new Map(logs.map((l) => [l.setPlanId, l]));
-  return plans.every((p) => {
+  const judged = plans.filter((p) => judgedAgainstGoal(typeOf(ex, p, plans, byPlan.get(p.id))));
+  if (judged.length === 0) return false;
+  return judged.every((p) => {
     const log = byPlan.get(p.id);
     return log !== undefined && log.done && (log.actualReps ?? 0) >= range.max;
   });
@@ -269,7 +289,7 @@ export function generatePlans(input: GenerateInput): GenerateResult {
       let bump = 0;
       if (week > from && ex.metric === 'weight_reps') {
         if (ex.progression.type === 'fixed_increment') bump = ex.progression.increment;
-        if (ex.progression.type === 'double_progression' && range && weekEarnedBump(prevPlans, logsByWeek.get(week - 1) ?? [], range)) {
+        if (ex.progression.type === 'double_progression' && range && weekEarnedBump(prevPlans, logsByWeek.get(week - 1) ?? [], range, ex)) {
           bump = ex.progression.increment;
         }
       }

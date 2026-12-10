@@ -2,9 +2,10 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useMemo, useState } from 'react';
 import { db } from '../db/db';
 import { loadStatsInput } from '../db/stats';
+import { countsAsWork, SET_TYPE_BADGES } from '../domain/setTypes';
 import { historyFor, searchHistories, type QuickFill } from '../domain/history';
 import { formatSeconds } from '../domain/repRange';
-import { buildHistories, recordsOf, type ExerciseHistory, type StatsInput } from '../domain/stats';
+import { buildHistories, recordsOf, type ExerciseHistory, type LoggedSet, type Session, type StatsInput } from '../domain/stats';
 import type { Metric } from '../domain/types';
 import { useSyncStatus } from '../sync/status';
 import { BottomSheet, Button, Empty, inputCls } from './components/ui';
@@ -34,9 +35,22 @@ export function setText(h: Pick<ExerciseHistory, 'metric' | 'unit'>, s: { weight
   return `${fmtNum(s.weight)} ${h.unit} × ${s.reps ?? '?'}`;
 }
 
+/**
+ * A session's sets with their types marked, warm-ups first: "W 95 lb × 5, 185 lb × 8, 185 lb × 11+,
+ * D 150 lb × 9".
+ */
+export function sessionSetsText(h: Pick<ExerciseHistory, 'metric' | 'unit'>, sets: LoggedSet[]): string {
+  const ordered = [...sets.filter((x) => x.type === 'warmup'), ...sets.filter((x) => x.type !== 'warmup')];
+  return ordered.map((x) => (!x.type ? setText(h, x) : x.type === 'amrap' ? `${setText(h, x)}+` : `${SET_TYPE_BADGES[x.type].letter} ${setText(h, x)}`)).join(', ');
+}
+
+/** Whether a session had a work set: one with only warm-ups has no top set or best. */
+const worked = (s: Session) => s.sets.some((x) => countsAsWork(x.type));
+
 /** The last session in a few words: its top set, best time, rounds or reps. */
 export function latestLine(h: ExerciseHistory): string {
   const s = h.sessions[h.sessions.length - 1]!;
+  if (!worked(s)) return 'warm-ups only';
   if (h.metric === 'time') return `best ${s.longest === undefined ? '—' : formatSeconds(s.longest)}`;
   if (h.metric === 'interval')
     return s.mostRounds ? `best ${roundsText(s.mostRounds)}` : s.mostReps !== undefined ? `best ${s.mostReps} reps` : s.longest !== undefined ? formatSeconds(s.longest) : 'done';
@@ -133,7 +147,7 @@ function ExerciseHistoryDetail({ h, sessions }: { h: ExerciseHistory; sessions: 
               {' '}
               · {s.programName} wk {s.week}
             </span>
-            <div className="tabular-nums text-dim">{s.sets.map((x) => setText(h, x)).join(', ')}</div>
+            <div className="tabular-nums text-dim">{sessionSetsText(h, s.sets)}</div>
           </li>
         ))}
       </ul>
@@ -180,8 +194,8 @@ export function HistoryPanel({ focus }: { focus?: Focus }) {
   const now = Date.now();
   // Days with sets logged, not workouts: imported and quick-logged sets have no workout around them.
   const since = now - 28 * 86_400_000;
-  const recent = new Set(stats.logs.filter((l) => l.done && l.date >= since).map((l) => new Date(l.date).toDateString())).size;
-  const lastTrained = Math.max(0, ...[...histories.values()].map((h) => h.sessions[h.sessions.length - 1]?.date ?? 0));
+  const recent = new Set(stats.logs.filter((l) => l.done && countsAsWork(l.type) && l.date >= since).map((l) => new Date(l.date).toDateString())).size;
+  const lastTrained = Math.max(0, ...[...histories.values()].map((h) => h.sessions.findLast(worked)?.date ?? 0));
   const toggle = (key: string) => setOpen((o) => (o.has(key) ? new Set([...o].filter((k) => k !== key)) : new Set([...o, key])));
 
   const row = (h: ExerciseHistory, expanded: boolean) => (

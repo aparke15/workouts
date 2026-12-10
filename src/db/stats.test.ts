@@ -104,4 +104,30 @@ describe('logSetWithOutcome', () => {
     expect((await logSetWithOutcome(s2!.id, { weight: g, reps: reps + 1 })).goal).toBe('above');
     expect((await logSetWithOutcome(s3!.id, { weight: g, reps: reps - 1 })).goal).toBe('below');
   });
+
+  describe('by set type', () => {
+    /** Monday: 65 × 10 on every set of week 1. Then two days later, week 2's sets. */
+    const twoDaysOn = async () => {
+      const p = await program('a');
+      const squat = exercise(p, 'dumbbell back squat');
+      for (const s of sets(p, squat, 1)) await logSetWithOutcome(s.id, { weight: 65, reps: 10 });
+      at(MON + 2 * DAY);
+      return sets((await loadProgram(p.program.id))!, squat, 2);
+    };
+
+    it('a warm-up that beats the best is no record and no cheer', async () => {
+      const [a] = await twoDaysOn();
+      expect(await logSetWithOutcome(a!.id, { weight: 100, reps: 10, type: 'warmup' })).toEqual({ records: [], goal: 'skipped' });
+    });
+
+    it('a failure set that beats the best is a record, judged against its goal', async () => {
+      const [a] = await twoDaysOn();
+      expect(await logSetWithOutcome(a!.id, { weight: 100, reps: a!.goalReps!, type: 'failure' })).toEqual({ records: ['heaviest', 'best1rm'], goal: 'above' });
+    });
+
+    it('a drop set can be a record, but is never judged against its goal', async () => {
+      const [a] = await twoDaysOn();
+      expect(await logSetWithOutcome(a!.id, { weight: 100, reps: 10, type: 'drop' })).toEqual({ records: ['heaviest', 'best1rm'], goal: 'skipped' });
+    });
+  });
 });

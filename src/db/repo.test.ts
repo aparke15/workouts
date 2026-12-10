@@ -44,6 +44,7 @@ import { ONE_OFFS_ID } from '../domain/oneOff';
 import { exportProgram, importProgram, parseExport } from './io';
 import { effectiveGoal } from '../domain/goals';
 import { nextDay } from '../domain/progress';
+import { undoable } from './undo';
 
 async function active(): Promise<FullProgram> {
   const id = await getActiveProgramId();
@@ -385,6 +386,37 @@ describe('drafts', () => {
     const id = await createFromTemplate(TEST_TEMPLATE, 'drafty', { draft: true });
     const data = parseExport(JSON.parse(JSON.stringify(await exportProgram(id))));
     expect(data.program.draft).toBe(true);
+  });
+});
+
+describe('set types', () => {
+  it("logs, changes and clears a set's type, and undo puts it back", async () => {
+    const p = await active();
+    const [s1] = plansOf(p, byName(p, 'dumbbell back squat').id, 1);
+    const typeOf = async () => (await active()).logs.find((l) => l.setPlanId === s1!.id)?.type;
+    await logSet(s1!.id, { weight: 40, reps: 10, type: 'warmup' });
+    expect(await typeOf()).toBe('warmup');
+    await logSet(s1!.id, { weight: 40, reps: 10, type: 'amrap' });
+    expect(await typeOf()).toBe('amrap');
+    const { undo } = await undoable(() => logSet(s1!.id, { weight: 40, reps: 10 }));
+    expect(await typeOf()).toBeUndefined();
+    await undo();
+    expect(await typeOf()).toBe('amrap');
+  });
+
+  it("keeps an exercise's last set through edits, copies and export", async () => {
+    const p = await active();
+    const squat = byName(p, 'dumbbell back squat');
+    const { id: _, programId: _p, dayId: _d, order: _o, weekSetCounts: _w, activeFromWeek: _a, createdAt: _c, updatedAt: _u, ...input } = squat;
+    await updateExercise(squat.id, { ...input, lastSet: 'amrap' });
+    const [s1] = plansOf(await active(), squat.id, 1);
+    await logSet(s1!.id, { weight: 40, reps: 10, type: 'drop' });
+    const copy = await loadProgram(await copyProgram(p.program.id, { name: 'copy', isTemplate: false }));
+    expect(byName(copy!, squat.name).lastSet).toBe('amrap');
+    const json = JSON.parse(JSON.stringify(await exportProgram(p.program.id))) as unknown;
+    const imported = await loadProgram(await importProgram(parseExport(json)));
+    expect(byName(imported!, squat.name).lastSet).toBe('amrap');
+    expect(imported!.logs.map((l) => l.type)).toEqual(['drop']);
   });
 });
 

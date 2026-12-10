@@ -35,7 +35,7 @@ const exercise = (id: string, programId: string, name: string, extra: Partial<Ex
   ...extra,
 });
 let seq = 0;
-const log = (exerciseId: string, programId: string, week: number, date: number, v: { w?: number; r?: number; t?: number; done?: boolean }): SetLog => ({
+const log = (exerciseId: string, programId: string, week: number, date: number, v: { w?: number; r?: number; t?: number; done?: boolean; type?: SetLog['type'] }): SetLog => ({
   id: `l${++seq}`,
   programId,
   exerciseId,
@@ -46,6 +46,7 @@ const log = (exerciseId: string, programId: string, week: number, date: number, 
   actualReps: v.r,
   actualTime: v.t,
   done: v.done ?? true,
+  ...(v.type && { type: v.type }),
   createdAt: date,
   updatedAt: date,
 });
@@ -216,10 +217,10 @@ describe('csv', () => {
 
   it('writes one row per logged set, skips included', () => {
     const lines = setsCsv(input()).trim().split('\r\n');
-    expect(lines[0]).toBe('date,time,program,week,day,exercise,weight,unit,reps,seconds,rounds,skipped,note');
+    expect(lines[0]).toBe('date,time,program,week,day,exercise,weight,unit,reps,seconds,rounds,skipped,note,type');
     expect(lines).toHaveLength(6);
-    expect(lines[1]).toBe('2026-01-06,09:00,program a,1,day d-a,Back Squat,100,lb,10,,,,');
-    expect(lines[3]).toMatch(/,Back Squat,,,,,,yes,$/);
+    expect(lines[1]).toBe('2026-01-06,09:00,program a,1,day d-a,Back Squat,100,lb,10,,,,,');
+    expect(lines[3]).toMatch(/,Back Squat,,,,,,yes,,$/);
   });
 });
 
@@ -249,5 +250,57 @@ describe('muscleWeek', () => {
     expect(of('cardio')).toBeUndefined();
     expect(m.muscles[0]!.muscle).toBe('biceps'); // ties: alphabetical
     expect(m.unknown).toEqual({ sets: 1, names: ['my odd lift'] });
+  });
+});
+
+describe('set types', () => {
+  /** Worked example 1: a warm-up, then two sets at the top of the range. */
+  const typed = (logs: SetLog[]) => input({ exercises: [exercise('sq-a', 'a', 'Back Squat')], logs });
+  const week1 = () => [log('sq-a', 'a', 1, T0, { w: 60, r: 8, type: 'warmup' }), log('sq-a', 'a', 1, T0 + 60_000, { w: 100, r: 12 }), log('sq-a', 'a', 1, T0 + 120_000, { w: 100, r: 12 })];
+
+  it("leaves warm-ups out of a session's top set and volume, but lists them", () => {
+    const s = buildHistories(typed(week1())).get('back squat')!.sessions[0]!;
+    expect(s.sets).toHaveLength(3);
+    expect(s.sets[0]!.type).toBe('warmup');
+    expect(s.top).toEqual({ weight: 100, reps: 12 });
+    expect(s.volume).toBe(2400);
+  });
+
+  it('leaves warm-ups out of the estimated 1RM, most reps, longest and records', () => {
+    const logs = [log('sq-a', 'a', 1, T0, { w: 200, r: 3, t: 99, type: 'warmup' }), log('sq-a', 'a', 1, T0 + 60_000, { w: 100, r: 5 })];
+    const s = buildHistories(typed(logs)).get('back squat')!.sessions[0]!;
+    expect([s.top, s.best1rm, s.mostReps, s.longest]).toEqual([{ weight: 100, reps: 5 }, 116.7, 5, undefined]);
+  });
+
+  it('keeps a warm-up-only session, with no top set and no records', () => {
+    const h = buildHistories(typed([log('sq-a', 'a', 1, T0, { w: 60, r: 8, type: 'warmup' })])).get('back squat')!;
+    expect(h.sessions).toHaveLength(1);
+    expect(h.sessions[0]!.top).toBeUndefined();
+    expect(recordsOf(h)).toEqual({});
+  });
+
+  it('counts drop, failure and AMRAP sets as work', () => {
+    const logs = [log('sq-a', 'a', 1, T0, { w: 100, r: 12, type: 'amrap' }), log('sq-a', 'a', 1, T0 + 1, { w: 90, r: 6, type: 'failure' }), log('sq-a', 'a', 1, T0 + 2, { w: 80, r: 10, type: 'drop' })];
+    expect(buildHistories(typed(logs)).get('back squat')!.sessions[0]!.volume).toBe(100 * 12 + 90 * 6 + 80 * 10);
+  });
+
+  it('gives a warm-up no new records, and a failure set its records (worked example 6)', () => {
+    const before = { best1rm: { value: 140, date: 0 }, heaviest: { weight: 200, reps: 1, date: 0 } };
+    expect(newRecords('weight_reps', before, { weight: 135, reps: 3, type: 'warmup' })).toEqual([]);
+    expect(newRecords('weight_reps', before, { weight: 125, reps: 6, type: 'failure' })).toEqual(['best1rm']);
+  });
+
+  it('leaves warm-ups out of the weekly sets and sets per muscle', () => {
+    const i = typed(week1());
+    expect(weeklySummary(i, 1, T0).map((w) => w.sets)).toEqual([2]);
+    const m = muscleWeek(i, (n) => findInLibrary(n, BUILT_IN), weekStart(T0));
+    expect(m.sets).toBe(2);
+    expect(m.muscles.find((x) => x.muscle === 'quads')!.sets).toBe(2);
+  });
+
+  it("writes each set's type in the CSV's last column, empty for normal and skipped sets", () => {
+    const logs = [...week1(), log('sq-a', 'a', 1, T0 + 180_000, { w: 80, r: 9, type: 'drop' }), log('sq-a', 'a', 1, T0 + 240_000, { done: false })];
+    const rows = setsCsv(typed(logs)).trim().split('\r\n').slice(1).map((r) => r.split(',').at(-1));
+    expect(rows).toEqual(['warm-up', '', '', 'drop', '']);
   });
 });

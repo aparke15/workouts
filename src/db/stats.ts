@@ -1,6 +1,7 @@
 import { goalResult, effectiveGoal, type GoalResult } from '../domain/goals';
 import { historyKey } from '../domain/library';
 import { liveTraining } from '../domain/training';
+import { countsAsWork, judgedAgainstGoal } from '../domain/setTypes';
 import { buildHistories, convert, newRecords, recordsOf, type NewRecord, type StatsInput } from '../domain/stats';
 import type { Exercise, ID } from '../domain/types';
 import type { Actuals } from './repo';
@@ -33,15 +34,16 @@ export interface SetOutcome {
  * Logs a set and says how it went. Records are read before the set is saved, and only from
  * earlier days: so the new set isn't compared with itself, the first time you do an exercise
  * isn't a string of "records", and today's sets don't compete. Only the exercise's own history
- * (every exercise with the same history key, across programs) is read.
+ * (every exercise with the same history key, across programs) is read. A warm-up is never a
+ * record; a warm-up or drop set isn't judged against its goal ('skipped', so no cheer).
  */
 export async function logSetWithOutcome(planId: ID, actual: Actuals, done = true): Promise<SetOutcome> {
   return tx(async () => {
     const plan = await db.setPlans.get(planId);
     const ex = plan && (await db.exercises.get(plan.exerciseId));
-    const goal = plan && ex ? goalResult(ex.metric, effectiveGoal(plan), { done, actualWeight: actual.weight, actualReps: actual.reps, actualTime: actual.time }) : 'skipped';
+    const goal = plan && ex && judgedAgainstGoal(actual.type) ? goalResult(ex.metric, effectiveGoal(plan), { done, actualWeight: actual.weight, actualReps: actual.reps, actualTime: actual.time }) : 'skipped';
     const isNew = live(await db.setLogs.where('setPlanId').equals(planId).toArray()).length === 0;
-    const check = plan && ex && done && isNew ? await recordsBefore(ex, now()) : undefined;
+    const check = plan && ex && done && isNew && countsAsWork(actual.type) ? await recordsBefore(ex, now()) : undefined;
     await logSet(planId, actual, done);
     return { records: check?.(actual) ?? [], goal };
   });
@@ -64,5 +66,5 @@ async function recordsBefore(ex: Exercise, at: number): Promise<(a: Actuals) => 
   const before = h ? recordsOf(h) : {};
   const unit = h?.unit ?? ex.progression.unit;
   return (a) =>
-    newRecords(ex.metric, before, { weight: a.weight === undefined ? undefined : Math.round(convert(a.weight, ex.progression.unit, unit) * 10) / 10, reps: a.reps, time: a.time, rounds: a.rounds });
+    newRecords(ex.metric, before, { weight: a.weight === undefined ? undefined : Math.round(convert(a.weight, ex.progression.unit, unit) * 10) / 10, reps: a.reps, time: a.time, rounds: a.rounds, type: a.type });
 }

@@ -1,4 +1,5 @@
 import { isOneOffs } from './oneOff';
+import { countsAsWork } from './setTypes';
 import { liveTraining } from './training';
 import type { Day, Exercise, Program, SetLog, Workout } from './types';
 
@@ -74,10 +75,11 @@ export function trainingByDay(input: TrainingInput): Map<string, Done[]> {
       ...(isOneOffs(w.programId) ? { oneOff: true } : {}),
     });
   }
-  // The rest: done sets (each planned set once, however often it was re-logged) with no finished workout for their program day and week.
+  // The rest: done work sets (each planned set once, however often it was re-logged) with no finished workout for their program day and week.
   const loose = new Map<string, { k: string; dayId: string; programId: string; week: number; plans: Set<string>; at: number }>();
   for (const l of logs) {
-    if (!l.done) continue;
+    // A warm-up isn't training: a day with only warm-ups logged isn't a training day.
+    if (!l.done || !countsAsWork(l.type)) continue;
     const dayId = dayOf.get(l.exerciseId);
     if (!dayId || covered.has(`${l.programId}|${dayId}|${l.week}`)) continue;
     const k = dayKey(l.date);

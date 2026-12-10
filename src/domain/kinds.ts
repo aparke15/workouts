@@ -4,6 +4,7 @@ import { BARS } from './plates';
 import { isValidTimer } from './intervals';
 import { THEME_NAMES, isHex } from './theme';
 import type { AccountSettings, BaseRecord, ID, BodyEntry, CheckIn, Day, Exercise, ExerciseNote, NoteReply, Program, ProgramState, SavedTimer, SetLog, SetPlan, Workout } from './types';
+import { LAST_SET_TYPES, SET_TYPES } from './types';
 
 /*
  * Every record kind, in one place. A kind is one synced table on the phone (db.ts) and one value
@@ -125,7 +126,8 @@ export const KINDS = {
         opt(d['perSide'], (v) => isObj(v) && opt(v['weight'], (b) => typeof b === 'boolean') && opt(v['amount'], (b) => typeof b === 'boolean')) &&
         opt(d['notes'], (v) => str(v, LIMITS.exerciseNote)) &&
         opt(d['bar'], (v) => oneOf(v, BARS)) &&
-        opt(d['swapOf'], id)
+        opt(d['swapOf'], id) &&
+        opt(d['lastSet'], (v) => oneOf(v, LAST_SET_TYPES))
       );
     },
   }),
@@ -166,7 +168,8 @@ export const KINDS = {
       opt(d['actualReps'], value) &&
       opt(d['actualTime'], value) &&
       opt(d['actualRounds'], value) &&
-      opt(d['note'], (v) => str(v, 1000)),
+      opt(d['note'], (v) => str(v, 1000)) &&
+      opt(d['type'], (v) => oneOf(v, SET_TYPES)),
   }),
   exerciseNotes: space<ExerciseNote>({
     // Written by whoever is training, while they train. In a client's space that's the client: the

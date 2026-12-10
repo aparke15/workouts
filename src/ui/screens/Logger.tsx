@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { actualsFor, effectiveGoal, goalValues, hitGoal, matchesGoal } from '../../domain/goals';
+import { actualsFor, effectiveGoal, goalValues, matchesGoal, setStatus, type SetValues } from '../../domain/goals';
 import { formatSeconds } from '../../domain/repRange';
-import type { Exercise, SetLog, SetPlan } from '../../domain/types';
-import { changeSetCount, clearLog, lastWeightFor, type Actuals, type FullProgram } from '../../db/repo';
+import type { Exercise, SetLog, SetPlan, SetType } from '../../domain/types';
+import { countsAsWork, SET_TYPE_BADGES, typeOf } from '../../domain/setTypes';
+import { planIdFor } from '../../domain/ids';
+import { SetTypeBadge, SetTypeSheet } from '../components/SetType';
+import { changeSetCount, clearLog, lastWeightFor, type FullProgram } from '../../db/repo';
 import { unswap } from '../../db/swap';
 import { logSetWithOutcome, type SetOutcome } from '../../db/stats';
 import type { NewRecord } from '../../domain/stats';
@@ -10,7 +13,7 @@ import { WorkoutBar, useWorkoutSession } from '../components/WorkoutBar';
 import { useCanEdit } from '../../sync/status';
 import { Button, Empty, Header, Stepper } from '../components/ui';
 import { isOneOffs } from '../../domain/oneOff';
-import { cx, fmtGoal, fmtResult } from '../format';
+import { cx, fmtGoal, fmtNum, fmtResult, SET_TYPE_NAMES } from '../format';
 import { emomRounds, resultKind } from '../../domain/intervals';
 import { IntervalRunner } from '../components/IntervalRunner';
 import { run, useAccountSettings, useProgramOfExercise } from '../hooks';
@@ -51,8 +54,20 @@ function ExerciseLogger({ full, ex, week }: { full: FullProgram; ex: Exercise; w
   const firstOpen = plans.find((p) => !logs.has(p.id));
   const [selected, setSelected] = useState<string | undefined>();
   const [swapping, setSwapping] = useState(false);
+  // "+ drop set": the set it adds opens as a drop set. Its plan's id is known before the plan exists.
+  const [drops, setDrops] = useState<ReadonlySet<string>>(new Set());
   const canEdit = useCanEdit();
   const active = plans.find((p) => p.id === selected) ?? firstOpen;
+  const typeFor = (p: SetPlan) => (drops.has(p.id) && !logs.has(p.id) ? 'drop' : typeOf(ex, p, plans, logs.get(p.id)));
+  const lastPlan = plans.at(-1);
+  const canDrop = ex.metric === 'weight_reps' && lastPlan !== undefined && logs.has(lastPlan.id);
+  /** The weight a drop set drops from: the set before it, as logged, else its goal. */
+  const previousWeight = (p: SetPlan): number | undefined => {
+    const before = plans.filter((x) => x.setNumber < p.setNumber).at(-1);
+    if (!before) return undefined;
+    const l = logs.get(before.id);
+    return (l?.done ? l.actualWeight : undefined) ?? effectiveGoal(before).weight;
+  };
 
   const dayExercises = sortedExercisesFor(full, ex.dayId, week);
   const dayState: DayState = { day: dayExercises, plans: full.plans.filter((p) => p.week === week), logged: new Set(full.logs.map((l) => l.setPlanId)) };
@@ -64,8 +79,8 @@ function ExerciseLogger({ full, ex, week }: { full: FullProgram; ex: Exercise; w
   const canSwap = ex.metric !== 'interval' && full.program.endedAt === undefined && firstOpen !== undefined && week >= full.currentWeek;
   // Undo a swap while nothing's logged on it: the trainer, or whoever made it in this workout.
   const canUnswap = ex.swapOf !== undefined && !plans.some((p) => logs.has(p.id)) && (canEdit || (session != null && ex.createdAt >= session.startedAt));
-  // Warm-ups: before any set of the week is logged, up to the first set's weight.
-  const warmupFor = ex.metric === 'weight_reps' && usesBar(ex) && plans.length > 0 && !plans.some((p) => logs.has(p.id)) ? (effectiveGoal(plans[0]!).weight ?? lastWeightFor(full, ex.id)) : undefined;
+  // Warm-ups: before any work set of the week is logged (warm-up sets don't count), up to the first set's weight.
+  const warmupFor = ex.metric === 'weight_reps' && usesBar(ex) && plans.length > 0 && !plans.some((p) => logs.has(p.id) && countsAsWork(logs.get(p.id)!.type)) ? (effectiveGoal(plans[0]!).weight ?? lastWeightFor(full, ex.id)) : undefined;
 
   return (
     <>
@@ -99,18 +114,37 @@ function ExerciseLogger({ full, ex, week }: { full: FullProgram; ex: Exercise; w
               ex={ex}
               plan={p}
               log={logs.get(p.id)}
+              startType={typeFor(p)}
+              previous={previousWeight(p)}
               dayState={dayState}
               paused={paused}
               onDone={() => setSelected(undefined)}
             />
           ) : (
-            <SetRow key={p.id} ex={ex} plan={p} log={logs.get(p.id)} onTap={() => setSelected(p.id)} />
+            <SetRow key={p.id} ex={ex} plan={p} log={logs.get(p.id)} type={typeFor(p)} onTap={() => setSelected(p.id)} />
           ),
         )}
         {plans.length === 0 && <Empty>no sets this week.</Empty>}
-        <Button disabled={paused} onClick={() => run(changeSetCount(ex.id, week, 1, 'week'))}>
-          + add set
-        </Button>
+        <div className="flex gap-2">
+          <Button className="flex-1" disabled={paused} onClick={() => run(changeSetCount(ex.id, week, 1, 'week'))}>
+            + add set
+          </Button>
+          {canDrop && (
+            <Button
+              className="flex-1"
+              disabled={paused}
+              onClick={() => {
+                const id = planIdFor(ex.id, week, lastPlan.setNumber + 1);
+                stopRest();
+                setDrops(new Set([...drops, id]));
+                setSelected(id);
+                run(changeSetCount(ex.id, week, 1, 'week'));
+              }}
+            >
+              + drop set
+            </Button>
+          )}
+        </div>
         <WorkoutNote ex={ex} week={week} />
         {!firstOpen && plans.length > 0 && <div className="text-center font-semibold text-hit">all sets logged</div>}
         {!firstOpen && plans.length > 0 && (
@@ -164,14 +198,21 @@ function SupersetBar({ superset, current, week }: { superset: Exercise[]; curren
   );
 }
 
-function statusOf(ex: Exercise, plan: SetPlan, log: SetLog | undefined): 'open' | 'hit' | 'miss' | 'skip' {
-  if (!log) return 'open';
-  if (!log.done) return 'skip';
-  return hitGoal(ex.metric, effectiveGoal(plan), log) ? 'hit' : 'miss';
+/** "set 3" and the set's type badge. */
+function SetLabel({ setNumber, type }: { setNumber: number; type?: SetType }) {
+  return (
+    <span className="flex w-20 shrink-0 items-center gap-1.5 text-sm font-bold uppercase text-dim">
+      set {setNumber}
+      <SetTypeBadge type={type} />
+    </span>
+  );
 }
 
-function SetRow({ ex, plan, log, onTap }: { ex: Exercise; plan: SetPlan; log?: SetLog; onTap: () => void }) {
-  const status = statusOf(ex, plan, log);
+function SetRow({ ex, plan, log, type: shown, onTap }: { ex: Exercise; plan: SetPlan; log?: SetLog; type?: SetType; onTap: () => void }) {
+  const status = setStatus(ex.metric, effectiveGoal(plan), log);
+  // "skipped" says it all: no badge for what it was planned as.
+  const type = status === 'skip' ? undefined : shown;
+  const amrap = type === 'amrap';
   const actual =
     log && log.done
       ? ex.metric === 'interval'
@@ -182,21 +223,21 @@ function SetRow({ ex, plan, log, onTap }: { ex: Exercise; plan: SetPlan; log?: S
     <button
       type="button"
       onClick={onTap}
-      aria-label={`set ${plan.setNumber}`}
+      aria-label={`set ${plan.setNumber}${type ? `, ${SET_TYPE_BADGES[type].label}` : ''}`}
       className={cx(
         'flex items-center gap-3 rounded-2xl border p-4 text-left',
         status === 'hit' && 'border-hit bg-hit/10',
         status === 'miss' && 'border-miss bg-miss/10',
         status === 'skip' && 'border-line opacity-60',
-        status === 'open' && 'border-line bg-panel',
+        (status === 'open' || status === 'logged') && 'border-line bg-panel',
       )}
     >
-      <span className="w-14 text-sm font-bold uppercase text-dim">set {plan.setNumber}</span>
+      <SetLabel setNumber={plan.setNumber} type={type} />
       <span className="flex-1">
-        <span className={cx('text-xl font-bold', status === 'hit' && 'text-hit', status === 'miss' && 'text-miss')}>
-          {status === 'skip' ? 'skipped' : (actual ?? fmtGoal(ex, effectiveGoal(plan)))}
+        <span className={cx('text-xl font-bold', status === 'hit' && 'text-hit', status === 'miss' && 'text-miss', type === 'warmup' && 'text-dim')}>
+          {status === 'skip' ? 'skipped' : (actual ?? fmtGoal(ex, effectiveGoal(plan), amrap))}
         </span>
-        {actual && <span className="ml-2 text-sm text-dim">goal {fmtGoal(ex, effectiveGoal(plan))}</span>}
+        {actual && <span className="ml-2 text-sm text-dim">goal {amrap ? `${effectiveGoal(plan).reps ?? '?'}+` : fmtGoal(ex, effectiveGoal(plan))}</span>}
         {status === 'open' && plan.override && <span className="ml-2 text-sm text-miss">● edited</span>}
       </span>
       <span className="text-xl" aria-hidden>
@@ -211,6 +252,8 @@ function ActiveSet({
   ex,
   plan,
   log,
+  startType,
+  previous,
   dayState,
   paused,
   onDone,
@@ -219,6 +262,10 @@ function ActiveSet({
   ex: Exercise;
   plan: SetPlan;
   log?: SetLog;
+  /** The type it opens as: the log's when editing, else as planned (or a drop set just added). */
+  startType?: SetType;
+  /** The weight of the set before it (as logged, else its goal), for a drop set's weight. */
+  previous?: number;
   /** The day this set is on, before it's logged. */
   dayState: DayState;
   paused: boolean;
@@ -226,14 +273,17 @@ function ActiveSet({
 }) {
   const goal = effectiveGoal(plan);
   const side = perSideOf(ex);
-  const start = goalValues(ex, plan, lastWeightFor(full, ex.id));
-  const [v, setV] = useState<Required<Actuals>>(
+  const start = goalValues(ex, plan, lastWeightFor(full, ex.id), { type: startType, previous });
+  const [type, setType] = useState<SetType | undefined>(startType);
+  const [picking, setPicking] = useState(false);
+  const [v, setV] = useState<SetValues>(
     log ? { weight: log.actualWeight ?? start.weight, reps: log.actualReps ?? start.reps, time: log.actualTime ?? start.time, rounds: log.actualRounds ?? 0 } : start,
   );
 
   const submit = (done: boolean) => {
     unlockAudio();
-    const actual = done ? actualsFor(ex, v) : {};
+    // ✓ with no change logs the planned type. A skip has no type.
+    const actual = done ? { ...actualsFor(ex, v), ...(type && { type }) } : {};
     run(
       (async () => {
         const outcome = await logSetWithOutcome(plan.id, actual, done);
@@ -249,13 +299,30 @@ function ActiveSet({
 
   return (
     <section aria-label={`set ${plan.setNumber} logger`} className="flex flex-col gap-4 rounded-2xl border-2 border-ink bg-panel p-4">
-      <div className="flex items-baseline justify-between">
-        <span className="text-sm font-bold uppercase text-dim">set {plan.setNumber}</span>
-        <span className="text-dim">
-          goal <span className="font-bold text-ink">{fmtGoal(ex, goal)}</span>
+      <div className="flex items-center justify-between gap-2">
+        {ex.metric === 'interval' ? (
+          <span className="text-sm font-bold uppercase text-dim">set {plan.setNumber}</span>
+        ) : (
+          <button
+            type="button"
+            aria-label={`set ${plan.setNumber}${type ? ` · ${SET_TYPE_NAMES[type]}` : ''}, change type`}
+            onClick={() => setPicking(true)}
+            className="flex min-h-11 items-center gap-1.5 rounded-full border border-line px-3 text-sm font-bold uppercase text-dim"
+          >
+            set {plan.setNumber}
+            {type && <span className="normal-case">· {SET_TYPE_NAMES[type]}</span>}
+            <span aria-hidden>▾</span>
+          </button>
+        )}
+        <span className="text-right text-dim">
+          goal{' '}
+          <span className={cx('font-bold', type === 'warmup' ? 'text-dim' : 'text-ink')}>
+            {type === 'drop' && startType === 'drop' && previous !== undefined ? `drop · ~${fmtNum(start.weight)}` : fmtGoal(ex, goal, type === 'amrap')}
+          </span>
           {plan.override && <span className="ml-1 text-miss">●</span>}
         </span>
       </div>
+      {ex.metric !== 'interval' && <SetTypeSheet open={picking} onClose={() => setPicking(false)} setNumber={plan.setNumber} metric={ex.metric} value={type} onPick={setType} />}
 
       {ex.metric === 'weight_reps' && (
         <Stepper label="weight" suffix={`${ex.progression.unit}${side.weight ? SIDE : ''}`} value={v.weight} step={ex.progression.increment > 0 ? ex.progression.increment : 5} onChange={(weight) => setV({ ...v, weight })} />
@@ -382,7 +449,7 @@ function SetTimer({ goal, onStop }: { goal?: number; onStop: (seconds: number) =
 }
 
 /** An interval set: run its timer, then log how it went (filled in from the run). */
-function IntervalSet({ ex, v, setV }: { ex: Exercise; v: Required<Actuals>; setV: (v: Required<Actuals>) => void }) {
+function IntervalSet({ ex, v, setV }: { ex: Exercise; v: SetValues; setV: (v: SetValues) => void }) {
   const countdown = useAccountSettings()?.countdown ?? 0;
   const [running, setRunning] = useState(false);
   if (!ex.timer) return <Empty>this exercise has no timer set up. edit the exercise to add one.</Empty>;
