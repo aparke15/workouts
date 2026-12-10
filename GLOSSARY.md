@@ -128,7 +128,7 @@ A muscle group an exercise mostly works. A library entry has one or more (`mains
 _Avoid_: primary, target
 
 **Body map**:
-The front and back figure on the progress tab, each muscle group shaded by its sets in one week. Tapping a muscle group, or its row or chip in the list under it, picks it and reads its sets and exercises.
+The front and back figure on the progress tab, each muscle group shaded by its sets in one week (warm-ups, cardio and stretches don't count toward muscles). Tapping a muscle group, or its row or chip in the list under it, picks it and reads its sets and exercises.
 _Avoid_: heatmap (in UI copy), muscle chart
 
 **Band**:

@@ -38,6 +38,14 @@ describe('built-in library', () => {
     }
   });
 
+  it('keeps the stretch mark on imported stretches, not timed strength holds or cardio', () => {
+    expect(findInLibrary('pigeon stretch', BUILT_IN)?.stretch).toBe(true);
+    expect(findInLibrary('cat-cow', BUILT_IN)?.stretch).toBe(true);
+    expect(findInLibrary('plank', BUILT_IN)?.stretch).toBeUndefined();
+    expect(findInLibrary('wall sit', BUILT_IN)?.stretch).toBeUndefined();
+    expect(findInLibrary('treadmill', BUILT_IN)?.stretch).toBeUndefined();
+  });
+
   it('uses the same muscle and equipment lists as the server', () => {
     const sql = readFileSync(new URL('../../supabase/schema.sql', import.meta.url), 'utf8').replace(/\s+/g, ' ');
     expect(sql).toContain(`array[${MUSCLES.map((m) => `'${m}'`).join(', ')}]`);

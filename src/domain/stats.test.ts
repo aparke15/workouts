@@ -264,6 +264,41 @@ describe('muscleWeek', () => {
     expect(of(['side delts', 'shoulders'])).toEqual({ 'front delts': 0.5, 'side delts': 1, 'rear delts': 0.5 });
     expect(of(['shoulders', 'side delts'], 2)).toEqual({ 'front delts': 1, 'side delts': 1, 'rear delts': 1 });
   });
+
+  it('gives stretches no muscle sets and never lists them as unknown, while sets, exercises and weekly summary still count them', () => {
+    const wk = weekStart(T0);
+    const stretchLib = (name: string) =>
+      name === 'hip stretch'
+        ? { name, metric: 'time' as const, muscles: ['glutes' as const, 'hamstrings' as const], equipment: ['bodyweight' as const], stretch: true }
+        : name === 'custom move'
+          ? { name, metric: 'weight_reps' as const, muscles: ['glutes' as const], equipment: [] }
+          : findInLibrary(name, BUILT_IN);
+    const i: StatsInput = {
+      programs: [program('a')],
+      days: [day('d-a', 'a')],
+      exercises: [
+        exercise('sq', 'a', 'Back Squat'),
+        exercise('st', 'a', 'hip stretch', { metric: 'time' }),
+        exercise('sh', 'a', 'custom move'),
+      ],
+      logs: [
+        log('sq', 'a', 1, T0, { w: 100, r: 8 }),
+        log('st', 'a', 1, T0 + 60_000, { t: 45 }),
+        log('st', 'a', 1, T0 + 120_000, { t: 45 }),
+        log('sh', 'a', 1, T0 + 180_000, { w: 50, r: 10 }),
+      ],
+      workouts: [],
+    };
+    const m = muscleWeek(i, stretchLib, wk);
+    expect(m.sets).toBe(4);
+    expect(m.exercises).toBe(3);
+    expect(m.stretches).toBe(2);
+    expect(m.unknown).toEqual({ sets: 0, names: [] });
+    // Glutes gets 1 from back squat + 1 from the unmarked custom move, 0 from the 2 stretch sets.
+    expect(m.muscles.find((x) => x.muscle === 'glutes')).toEqual({ muscle: 'glutes', sets: 2, exercises: ['Back Squat', 'custom move'] });
+    expect(m.muscles.find((x) => x.muscle === 'hamstrings')).toBeUndefined();
+    expect(weeklySummary(i, 1, T0)[0]!.sets).toBe(4);
+  });
 });
 
 describe('set types', () => {

@@ -66,12 +66,39 @@ const cardioWeek = muscleWeek(
   weekStart(T0),
 );
 
+const stretchWeek = muscleWeek(
+  { exercises: [{ id: 's', name: 'hip stretch', metric: 'time' } as Exercise], logs: [{ id: 'l', exerciseId: 's', date: T0, done: true } as SetLog] },
+  () => ({ name: 'hip stretch', metric: 'time', muscles: ['glutes'], equipment: [], stretch: true }),
+  weekStart(T0),
+);
+
+const cardioAndStretchWeek = muscleWeek(
+  {
+    exercises: [
+      { id: 'r', name: 'run', metric: 'time' } as Exercise,
+      { id: 's', name: 'hip stretch', metric: 'time' } as Exercise,
+    ],
+    logs: [
+      { id: 'l1', exerciseId: 'r', date: T0, done: true } as SetLog,
+      { id: 'l2', exerciseId: 's', date: T0, done: true } as SetLog,
+    ],
+  },
+  (n) =>
+    n === 'run'
+      ? { name: 'run', metric: 'time', muscles: ['cardio'], equipment: [] }
+      : { name: 'hip stretch', metric: 'time', muscles: ['glutes'], equipment: [], stretch: true },
+  weekStart(T0),
+);
+
 describe('emptyReason', () => {
   it('says why nothing is shaded', () => {
     expect(emptyReason(week())).toBe('none');
     expect(emptyReason(week(['my weird machine', 4]))).toBe('unknown');
     expect(emptyReason(week(['bench press', 1]))).toBeUndefined();
     expect(emptyReason(cardioWeek)).toBe('cardio');
+    expect(emptyReason(stretchWeek)).toBe('stretches');
+    expect(emptyReason(week(['pigeon stretch', 3]))).toBe('stretches');
+    expect(emptyReason(cardioAndStretchWeek)).toBe('cardio_stretches');
   });
 });
 
@@ -93,6 +120,8 @@ describe('readout', () => {
     expect(readout(week(), null, 'last week')).toBe('no sets last week yet');
     expect(readout(week(['my weird machine', 4]), null, 'this week')).toBe("the library doesn't know these exercises yet");
     expect(readout(cardioWeek, null, 'this week')).toBe("only cardio this week, which isn't on the body map");
+    expect(readout(stretchWeek, null, 'this week')).toBe("only stretches this week, which don't count on the body map");
+    expect(readout(cardioAndStretchWeek, null, 'last week')).toBe("only cardio and stretches last week, which don't count on the body map");
   });
 
   it('names a picked muscle, its sets and its exercises', () => {
@@ -104,6 +133,7 @@ describe('readout', () => {
     expect(readout(week(['dumbbell back squat', 3]), 'hamstrings', 'this week')).toBe('hamstrings · 0 sets');
     expect(readout(week(), 'chest', 'last week')).toBe('chest · 0 sets');
     expect(readout(cardioWeek, 'quads', 'this week')).toBe('quads · 0 sets');
+    expect(readout(stretchWeek, 'glutes', 'this week')).toBe('glutes · 0 sets');
   });
 });
 
