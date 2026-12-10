@@ -131,7 +131,7 @@ test('the body map: tap a muscle on the figure, its row or its chip to read it',
   await expect(chip('chest')).toHaveAttribute('aria-pressed', 'false');
   // With no sets at all, every muscle is still a chip, under the message.
   await expect(muscles).toContainText('no sets last week yet.');
-  await expect(muscles.getByRole('group', { name: 'no sets' }).getByRole('button')).toHaveCount(16);
+  await expect(muscles.getByRole('group', { name: 'no sets' }).getByRole('button')).toHaveCount(19);
   await chip('quads').click();
   await expect(readout).toHaveText('quads · 0 sets');
   // Nor is an old pick back when you return.

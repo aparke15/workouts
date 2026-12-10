@@ -717,7 +717,7 @@ begin
   if p_metric is null or p_metric not in ('weight_reps', 'reps_only', 'time') then
     raise exception 'unknown metric' using errcode = '22023';
   end if;
-  if cardinality(v_muscles) > 6 or not v_muscles <@ array['chest', 'shoulders', 'biceps', 'triceps', 'forearms', 'upper back', 'lats', 'lower back',
+  if cardinality(v_muscles) > 6 or not v_muscles <@ array['chest', 'shoulders', 'front delts', 'side delts', 'rear delts', 'biceps', 'triceps', 'forearms', 'traps', 'upper back', 'lats', 'lower back',
       'abs', 'obliques', 'glutes', 'quads', 'hamstrings', 'adductors', 'abductors', 'calves', 'cardio'] then
     raise exception 'unknown muscle' using errcode = '22023';
   end if;

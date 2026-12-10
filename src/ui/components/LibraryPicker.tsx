@@ -141,9 +141,11 @@ function Chips<T extends string>({ label, options, value, onChange, max }: { lab
 
 /** The muscles an exercise works and, once there are two, which of them are main ones. */
 export function MusclePicker({ value, onChange }: { value: MusclePick; onChange: (v: MusclePick) => void }) {
+  // "shoulders" is only for exercises already tagged with it: new ones say which part.
+  const options = MUSCLES.filter((m) => m !== 'shoulders' || value.muscles.includes(m));
   return (
     <>
-      <Chips label="muscles" options={MUSCLES} value={value.muscles} max={LIBRARY_LIMITS.muscles} onChange={(muscles) => onChange(pickMuscles(value, muscles))} />
+      <Chips label="muscles" options={options} value={value.muscles} max={LIBRARY_LIMITS.muscles} onChange={(muscles) => onChange(pickMuscles(value, muscles))} />
       {value.muscles.length > 1 && (
         <>
           <span className="mt-1 text-sm font-semibold text-dim">main ones (a set counts in full for these, half for the rest)</span>

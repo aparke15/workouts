@@ -120,7 +120,7 @@ _Avoid_: break, recovery
 ### Progress
 
 **Muscle group**:
-One of the fixed values in `MUSCLES` (`src/domain/library.ts`). The library tags each exercise with up to six, main ones first. `cardio` is a muscle group in the data but isn't on the body map.
+One of the fixed values in `MUSCLES` (`src/domain/library.ts`). The library tags each exercise with up to six, main ones first. `cardio` is in the data but isn't on the body map. `shoulders` isn't divided into front, side and rear delts: it's for exercises that don't say which, and counts for all three.
 _Avoid_: body part
 
 **Main muscle**:

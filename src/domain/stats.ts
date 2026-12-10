@@ -1,4 +1,4 @@
-import { historyKey, mainMuscles, type LibraryEntry, type Muscle } from './library';
+import { groupsOf, historyKey, mainMuscles, type LibraryEntry, type MuscleGroup } from './library';
 import { countsAsWork, SET_TYPE_LABELS } from './setTypes';
 import type { Day, Exercise, Metric, Program, SetLog, SetType, Unit, Workout } from './types';
 
@@ -236,8 +236,8 @@ export function weeklySummary(input: Pick<StatsInput, 'logs' | 'workouts'>, coun
 }
 
 export interface MuscleWeek {
-  /** Most sets first. Cardio isn't a muscle group, so it's left out. */
-  muscles: { muscle: Muscle; sets: number; exercises: string[] }[];
+  /** Most sets first. Cardio isn't on the body, so it's left out. */
+  muscles: { muscle: MuscleGroup; sets: number; exercises: string[] }[];
   /** Sets done this week, and the exercises they were for. */
   sets: number;
   exercises: number;
@@ -251,7 +251,7 @@ export interface MuscleWeek {
  */
 export function muscleWeek(input: Pick<StatsInput, 'logs' | 'exercises'>, find: (name: string) => LibraryEntry | undefined, start: number): MuscleWeek {
   const exercises = new Map(input.exercises.map((e) => [e.id, e]));
-  const byMuscle = new Map<Muscle, { sets: number; exercises: Set<string> }>();
+  const byMuscle = new Map<MuscleGroup, { sets: number; exercises: Set<string> }>();
   const names = new Set<string>();
   const unknown = new Set<string>();
   let sets = 0;
@@ -269,14 +269,14 @@ export function muscleWeek(input: Pick<StatsInput, 'logs' | 'exercises'>, find: 
       unknown.add(name);
       continue;
     }
-    const mains = mainMuscles(entry);
-    entry.muscles.forEach((m) => {
-      if (m === 'cardio') return;
+    const full = new Set(mainMuscles(entry).flatMap(groupsOf));
+    // A group once, however many of the entry's muscles stand for it ("shoulders" and "front delts").
+    for (const m of new Set(entry.muscles.flatMap(groupsOf))) {
       const cur = byMuscle.get(m) ?? { sets: 0, exercises: new Set<string>() };
-      cur.sets += mains.includes(m) ? 1 : 0.5;
+      cur.sets += full.has(m) ? 1 : 0.5;
       cur.exercises.add(name);
       byMuscle.set(m, cur);
-    });
+    }
   }
   return {
     muscles: [...byMuscle]

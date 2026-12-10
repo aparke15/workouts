@@ -46,6 +46,26 @@ describe('converted exercise lists', () => {
 });
 
 describe('import-exercises', () => {
+  it('tells the delts, and the traps and the rest of the upper back, apart', () => {
+    const csv = [
+      'name,category,primary_muscles,secondary_muscles',
+      'upright row,strength,lateral_deltoid|trapezius,anterior_deltoid',
+      'reverse fly,strength,posterior_deltoid|rhomboids,trapezius',
+      'some press,strength,shoulders,', // doesn't say which part
+    ].join('\n');
+    const of = Object.fromEntries(script.convert(csv, 'x.csv').file.exercises.map((x) => [x.name, x.muscles]));
+    expect(of).toEqual({ 'upright row': ['side delts', 'traps', 'front delts'], 'reverse fly': ['rear delts', 'upper back', 'traps'], 'some press': ['shoulders'] });
+  });
+
+  it("knows the app's own muscle names, and never has more main muscles than muscles", () => {
+    const csv = ['name,category,primary_muscles', ...MUSCLES.map((m) => `works ${m},strength,${m.replace(/ /g, '_')}`), 'everything,strength,chest|front_delts|side_delts|biceps|triceps|lats|abs'].join('\n');
+    const { file, report } = script.convert(csv, 'x.csv');
+    const of = Object.fromEntries(file.exercises.map((x) => [x.name, x]));
+    expect(report.unknownMuscles.size).toBe(0);
+    for (const m of MUSCLES) expect(of[`works ${m}`]!.muscles).toEqual([m]);
+    expect(of['everything']).toMatchObject({ mains: 6, muscles: { length: 6 } });
+  });
+
   it('keeps how many muscles are main ones', () => {
     const csv = [
       'name,category,primary_muscles,secondary_muscles',
@@ -81,9 +101,9 @@ describe('import-exercises', () => {
     ].join('\n');
     const { file, report } = script.convert(csv, 'detailed.csv');
     const by = Object.fromEntries(file.exercises.map((x) => [x.name, x]));
-    expect(by['cable fly']).toEqual({ name: 'cable fly', metric: 'weight_reps', muscles: ['chest', 'shoulders'], equipment: ['cable'] });
+    expect(by['cable fly']).toEqual({ name: 'cable fly', metric: 'weight_reps', muscles: ['chest', 'front delts'], equipment: ['cable'] });
     expect(by['wall sit']).toMatchObject({ metric: 'time', muscles: ['quads', 'glutes'], equipment: ['bodyweight'] });
-    expect(by['pike push ups']).toMatchObject({ metric: 'reps_only', muscles: ['shoulders', 'triceps'] });
+    expect(by['pike push ups']).toMatchObject({ metric: 'reps_only', muscles: ['front delts', 'triceps'] });
     expect(by['weighted dips']!.metric).toBe('weight_reps');
     expect(by['pigeon stretch']).toMatchObject({ metric: 'time', muscles: ['glutes'] });
     expect(by['rowing']).toMatchObject({ metric: 'time', muscles: ['cardio', 'lats'], equipment: ['cardio machine'] });

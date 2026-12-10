@@ -3,13 +3,13 @@
  * figure. It never counts sets itself, so it always agrees with the list under it. The shapes
  * are in src/ui/bodyPaths.ts.
  */
-import { MUSCLES, type Muscle } from './library';
+import { groupsOf, MUSCLES, type MuscleGroup } from './library';
 import { fmtNum } from './numbers';
 import type { MuscleWeek } from './stats';
 
-/** The muscle groups on the figure: all but cardio, which isn't a place on the body. */
-export type Drawn = Exclude<Muscle, 'cardio'>;
-export const DRAWN: readonly Drawn[] = MUSCLES.filter((m) => m !== 'cardio');
+/** The muscle groups on the figure: every one sets count for. */
+export type Drawn = MuscleGroup;
+export const DRAWN: readonly Drawn[] = [...new Set(MUSCLES.flatMap(groupsOf))];
 
 /** How strongly a muscle is shaded. Fixed set counts, so one week can be compared with another. */
 export type Band = 0 | 1 | 2 | 3;
