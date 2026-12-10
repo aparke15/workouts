@@ -96,11 +96,6 @@ test('the body map: tap a muscle on the figure, its row or its chip to read it',
   await expect(chip('hamstrings')).toHaveAttribute('aria-pressed', 'true');
   await expect(row('quads: 3 sets')).toHaveAttribute('aria-pressed', 'false');
   await expect(outlines(muscles)).toHaveCount(4);
-  // Where hit areas overlap the smallest shape wins: the thin adductor behind the thigh, not the hamstring beside it.
-  await tapShape(page, muscles, 'hamstrings-inner');
-  await expect(readout).toHaveText('adductors · 1.5 sets · dumbbell back squat');
-  await tapShape(page, muscles, 'hamstrings-outer', true);
-  await expect(readout).toHaveText('hamstrings · 0 sets');
   // The empty space around the body clears it, and so does the head: nothing there is a muscle.
   await tapGrid(page, figures(muscles).locator('svg').nth(1), 5, 100);
   await expect(readout).toHaveText('most: quads · 3 sets');
@@ -139,6 +134,37 @@ test('the body map: tap a muscle on the figure, its row or its chip to read it',
   await expect(muscles.getByRole('group', { name: 'no sets' }).getByRole('button')).toHaveCount(16);
   await chip('quads').click();
   await expect(readout).toHaveText('quads · 0 sets');
+  // Nor is an old pick back when you return.
+  await muscles.getByRole('button', { name: 'later week' }).click();
+  await expect(readout).toHaveText('most: quads · 3 sets');
+});
+
+test('a tap inside any muscle picks it, and one just outside picks the small muscle it missed', async ({ page }) => {
+  test.setTimeout(90_000);
+  const muscles = await squatWeek(page);
+  const readout = muscles.locator('p[aria-live="polite"]');
+  // Whatever is on top at a point is what a tap there lands on.
+  const at = (view: number, x: number, y: number) =>
+    figures(muscles).locator('svg').nth(view).evaluate((svg, [gx, gy]) => {
+      svg.scrollIntoView({ block: 'center' });
+      const box = svg.getBoundingClientRect();
+      const el = document.elementFromPoint(box.x + (gx! / 100) * box.width, box.y + (gy! / 200) * box.height);
+      return el?.closest('[data-pick]')?.getAttribute('data-pick') ?? null;
+    }, [x, y]);
+  const shapes = await figures(muscles).locator('[data-shape]').evaluateAll((els) =>
+    els.map((e) => ({ id: e.getAttribute('data-shape')!, muscle: e.getAttribute('data-muscle')!, at: e.getAttribute('data-at')!.split(',').map(Number), view: e.closest('svg')!.parentElement!.textContent === 'back' ? 1 : 0 })),
+  );
+  expect(shapes).toHaveLength(30);
+  for (const s of shapes) {
+    expect(await at(s.view, s.at[0]!, s.at[1]!), s.id).toBe(s.muscle);
+    expect(await at(s.view, 100 - s.at[0]!, s.at[1]!), `${s.id}, mirrored`).toBe(s.muscle);
+  }
+  // Just inside the leg from the front of the calf, where the body has no muscle.
+  expect(await at(0, 51, 165)).toBe('calves');
+
+  // The narrow hamstring beside the adductor, with a real tap.
+  await tapShape(page, muscles, 'hamstrings-inner');
+  await expect(readout).toHaveText('hamstrings · 0 sets');
 });
 
 test('the body map keeps its shades in another theme', async ({ page }) => {

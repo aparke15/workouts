@@ -169,24 +169,28 @@ function Muscles({ stats, now }: { stats: StatsInput; now: number }) {
   const top = m.muscles[0]?.sets ?? 0;
   const sub = back === 0 ? 'this week' : back === 1 ? 'last week' : `week of ${shortDate(start)}`;
   const heat = heatOf(m);
-  // The pick belongs to the week it was made in, so it clears by itself when the week changes.
+  // The pick belongs to the week it was made in: it also goes when a new week starts with the app open.
   const [pick, setPick] = useState<{ start: number; muscle: Drawn } | null>(null);
   const picked = pick?.start === start ? pick.muscle : null;
   const toggle = (muscle: Drawn | null) => setPick(muscle === null || muscle === picked ? null : { start, muscle });
   const none = heat.filter((h) => h.sets === 0);
+  const show = (weeksBack: number) => {
+    setBack(weeksBack);
+    setPick(null);
+  };
   const step = 'flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-panel text-xl disabled:opacity-30';
 
   return (
     <section aria-label="sets per muscle" className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
         <h2 className="flex-1 text-lg font-bold">muscles</h2>
-        <button type="button" className={step} aria-label="earlier week" disabled={back >= WEEKS - 1} onClick={() => setBack(back + 1)}>
+        <button type="button" className={step} aria-label="earlier week" disabled={back >= WEEKS - 1} onClick={() => show(back + 1)}>
           ‹
         </button>
         <span className="w-28 text-center text-sm text-dim" aria-live="polite">
           {sub}
         </span>
-        <button type="button" className={step} aria-label="later week" disabled={back === 0} onClick={() => setBack(back - 1)}>
+        <button type="button" className={step} aria-label="later week" disabled={back === 0} onClick={() => show(back - 1)}>
           ›
         </button>
       </div>

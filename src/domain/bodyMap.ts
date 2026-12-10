@@ -68,7 +68,7 @@ export function readout(week: MuscleWeek, picked: Drawn | null, when: string): s
   return {
     none: `no sets ${when} yet`,
     unknown: "the library doesn't know these exercises yet",
-    cardio: `only cardio ${when}, which isn't on the body`,
+    cardio: `only cardio ${when}, which isn't on the body map`,
   }[emptyReason(week) ?? 'none'];
 }
 

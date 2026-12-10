@@ -48,18 +48,23 @@ describe('BodyMap', () => {
     expect(img).not.toContain('dumbbell back squat');
   });
 
-  it('puts a wide invisible hit path over every shape, big to small, above all of them', () => {
+  it('catches taps near every shape, the smallest on top, and above those, taps inside each', () => {
     const html = render();
     const hits = tags(html, 'data-pick=');
-    expect(hits.map(dOf)).toEqual([...expected('front'), ...expected('back')]);
+    const twice = (view: 'front' | 'back') => [...expected(view), ...expected(view)];
+    expect(hits.map(dOf)).toEqual([...twice('front'), ...twice('back')]);
+    for (const view of ['front', 'back'] as const) {
+      const mine = tags(html.split('<svg ')[view === 'front' ? 1 : 2]!, 'data-pick=').map((h) => /pointer-events="([^"]*)"/.exec(h)![1]);
+      const n = expected(view).length;
+      expect(mine).toEqual([...Array(n).fill('stroke'), ...Array(n).fill('fill')]);
+    }
     for (const h of hits) {
-      expect(h).toContain('fill="none"');
+      expect(h).toContain('fill="transparent"');
       expect(h).toContain('stroke="transparent"');
       expect(h).toContain('stroke-width="10"');
       expect(h).toContain('vector-effect="non-scaling-stroke"');
-      expect(h).toContain('pointer-events="all"');
     }
-    expect(hits.map((h) => /data-pick="([^"]*)"/.exec(h)![1])).toEqual([...SHAPES.filter((s) => s.view === 'front'), ...SHAPES.filter((s) => s.view === 'back')].flatMap((s) => (s.pair ? [s.muscle, s.muscle] : [s.muscle])));
+    for (const h of hits) expect(SHAPES.filter((s) => s.d === dOf(h)).map((s) => s.muscle)).toContain(/data-pick="([^"]*)"/.exec(h)![1]);
     // Later wins a tap, so the hit paths come after every shaded path of their figure.
     for (const fig of html.split('<svg ').slice(1, 3)) {
       expect(fig.lastIndexOf('fill="var(--color-hit)"')).toBeLessThan(fig.indexOf('data-pick='));

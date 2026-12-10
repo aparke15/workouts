@@ -7,9 +7,9 @@ import { BODY, HEAD, SHAPES, SHIN, type BodyShape } from '../bodyPaths';
  * A muscle with no sets is outlined; shaded ones are set apart by gaps in the card's color, as an
  * outline would vanish against the stronger shades (theme.test.ts checks both in every theme).
  *
- * Tapping picks a muscle. Each shape has an invisible hit path with a wide stroke, since the
- * small ones are under 44px; they sit above all the shapes, in the same big-to-small order, so
- * where they overlap the smallest wins. The list under the figure reaches every muscle too.
+ * Tapping picks a muscle. The small ones are under 44px, so each also catches taps a little
+ * outside it: an invisible wide stroke, the smallest shape's on top. Every shape's own area is above
+ * all of those, so a tap inside a muscle is never its neighbor's. The list reaches every muscle too.
  */
 
 type View = BodyShape['view'];
@@ -17,6 +17,7 @@ type View = BodyShape['view'];
 const MIRROR = 'matrix(-1 0 0 1 100 0)';
 const OUTLINE = { stroke: 'var(--color-dim)', strokeOpacity: 0.5 };
 const GAP = { stroke: 'var(--color-panel)' };
+/** Half of it is outside the shape. */
 const HIT_REACH = 10;
 
 /** A shape as drawn, and for one of a pair, its mirror image. */
@@ -69,11 +70,13 @@ function Figure({ view, band, picked, onPick, box = '0 0 100 200', line = 1, cla
         </g>
       ))}
       {onPick &&
-        shapes.map((s) => (
-          <Sides key={s.id} pair={s.pair}>
-            <path d={s.d} data-pick={s.muscle} fill="none" stroke="transparent" strokeWidth={HIT_REACH} vectorEffect="non-scaling-stroke" pointerEvents="all" />
-          </Sides>
-        ))}
+        (['stroke', 'fill'] as const).map((part) =>
+          shapes.map((s) => (
+            <Sides key={`${part} ${s.id}`} pair={s.pair}>
+              <path d={s.d} data-pick={s.muscle} fill="transparent" stroke="transparent" strokeWidth={HIT_REACH} vectorEffect="non-scaling-stroke" pointerEvents={part} />
+            </Sides>
+          )),
+        )}
       {picked &&
         shapes
           .filter((s) => s.muscle === picked)

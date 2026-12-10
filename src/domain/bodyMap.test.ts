@@ -92,7 +92,7 @@ describe('readout', () => {
   it('gives a reason when nothing has sets', () => {
     expect(readout(week(), null, 'last week')).toBe('no sets last week yet');
     expect(readout(week(['my weird machine', 4]), null, 'this week')).toBe("the library doesn't know these exercises yet");
-    expect(readout(cardioWeek, null, 'this week')).toBe("only cardio this week, which isn't on the body");
+    expect(readout(cardioWeek, null, 'this week')).toBe("only cardio this week, which isn't on the body map");
   });
 
   it('names a picked muscle, its sets and its exercises', () => {
