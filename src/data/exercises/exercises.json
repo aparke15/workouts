@@ -303,7 +303,7 @@
     {"name":"floor press","metric":"weight_reps","muscles":["chest","front delts","triceps"],"equipment":["barbell"]},
     {"name":"flutter kicks","metric":"reps_only","muscles":["abs"],"equipment":["bodyweight"]},
     {"name":"frog stretch","metric":"time","muscles":["adductors","glutes"],"equipment":["bodyweight"]},
-    {"name":"front lever","metric":"time","muscles":["lats","chest","front delts","biceps","lower back","abs"],"mains":2,"equipment":["pull-up bar"]},
+    {"name":"front lever","metric":"time","muscles":["lats","abs","rear delts","upper back","lower back","biceps"],"equipment":["pull-up bar"]},
     {"name":"front squat","metric":"weight_reps","muscles":["glutes","quads","lower back","hamstrings"],"mains":2,"equipment":["barbell"]},
     {"name":"front-to-back leg swing","metric":"time","muscles":["glutes","hamstrings","abs"],"equipment":["bodyweight"]},
     {"name":"garland pose","metric":"time","muscles":["adductors","glutes","quads","calves"],"mains":2,"equipment":["bodyweight"]},

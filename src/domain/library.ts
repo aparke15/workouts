@@ -305,15 +305,18 @@ export function parseSuggestion(raw: unknown): Suggestion | undefined {
 export function similarTo<E extends LibraryEntry>(name: string, entries: E[], limit = 5): E[] {
   const self = findInLibrary(name, entries);
   if (!self || self.muscles.length === 0) return [];
-  const main = mainMuscles(self);
+  // By muscle group, so "shoulders" and "side delts" match. Cardio has no group: it's itself.
+  const parts = (ms: Muscle[]): Muscle[] => [...new Set(ms.flatMap((m): Muscle[] => (m === 'cardio' ? [m] : groupsOf(m))))];
+  const main = parts(mainMuscles(self));
+  const all = parts(self.muscles);
   return entries
-    .filter((x) => x !== self && x.metric === self.metric && x.muscles.some((m) => main.includes(m)))
+    .filter((x) => x !== self && x.metric === self.metric && parts(x.muscles).some((m) => main.includes(m)))
     .map((x): [number, number, E] => {
-      const theirs = mainMuscles(x);
+      const theirs = parts(mainMuscles(x));
       return [
         theirs.filter((m) => main.includes(m)).length / Math.max(theirs.length, main.length),
         (COMMON.has(x) ? 2 : 0) +
-          x.muscles.filter((m) => self.muscles.includes(m)).length * 2 +
+          parts(x.muscles).filter((m) => all.includes(m)).length * 2 +
           x.equipment.filter((q) => self.equipment.includes(q)).length,
         x,
       ];

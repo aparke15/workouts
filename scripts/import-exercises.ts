@@ -74,6 +74,9 @@ const MUSCLE_WORDS: Record<string, string[]> = {
   'pectoralis major': ['chest'],
   'serratus anterior': ['chest'],
   shoulders: ['shoulders'],
+  'front delts': ['front delts'],
+  'side delts': ['side delts'],
+  'rear delts': ['rear delts'],
   shoulder: ['shoulders'],
   delts: ['shoulders'],
   deltoids: ['shoulders'],
@@ -223,6 +226,12 @@ const COLUMNS = {
 
 /** Fixes for particular files (by output name): rows to leave out, and muscles/equipment to use instead. */
 const FIXES: Record<string, { skip?: string[]; fix?: Record<string, { muscles?: string[]; mains?: number; equipment?: string[]; metric?: Metric }> }> = {
+  exercises: {
+    fix: {
+      // Listed with the chest and the front of the shoulder, but it's a straight-arm pull.
+      'front lever': { muscles: ['lats', 'abs', 'rear delts', 'upper back', 'lower back', 'biceps'] },
+    },
+  },
   'grid-view': {
     skip: [
       // vague, or not one exercise
@@ -425,6 +434,7 @@ export function convert(text: string, source: string, fixesFor = ''): { file: Ex
       metric = fix.metric ?? metric;
     }
     muscles = muscles.slice(0, 6);
+    mains = Math.min(mains, muscles.length);
     equipment = uniq(equipment).slice(0, 4);
     if (muscles.length === 0) {
       report.skipped.push({ name, why: 'no muscles we know' });

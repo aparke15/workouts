@@ -57,6 +57,15 @@ describe('import-exercises', () => {
     expect(of).toEqual({ 'upright row': ['side delts', 'traps', 'front delts'], 'reverse fly': ['rear delts', 'upper back', 'traps'], 'some press': ['shoulders'] });
   });
 
+  it("knows the app's own muscle names, and never has more main muscles than muscles", () => {
+    const csv = ['name,category,primary_muscles', ...MUSCLES.map((m) => `works ${m},strength,${m.replace(/ /g, '_')}`), 'everything,strength,chest|front_delts|side_delts|biceps|triceps|lats|abs'].join('\n');
+    const { file, report } = script.convert(csv, 'x.csv');
+    const of = Object.fromEntries(file.exercises.map((x) => [x.name, x]));
+    expect(report.unknownMuscles.size).toBe(0);
+    for (const m of MUSCLES) expect(of[`works ${m}`]!.muscles).toEqual([m]);
+    expect(of['everything']).toMatchObject({ mains: 6, muscles: { length: 6 } });
+  });
+
   it('keeps how many muscles are main ones', () => {
     const csv = [
       'name,category,primary_muscles,secondary_muscles',
