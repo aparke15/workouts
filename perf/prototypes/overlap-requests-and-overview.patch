@@ -1,0 +1,128 @@
+--- a/src/sync/replicator.ts
++++ b/src/sync/replicator.ts
+@@ -127,7 +127,7 @@
+ }
+ 
+ const PUSH_BATCH = 400;
+-const PULL_BATCH = 1000;
++export const PULL_BATCH = Number(import.meta.env?.VITE_PULL ?? 1000);
+ 
+ type Row = BaseRecord & SyncMark;
+ 
+@@ -236,14 +236,18 @@
+     saved = JSON.stringify(c);
+     await d.settings.put({ key: set.cursorKey, value: saved });
+   };
++  // The next page is asked for while this one is written.
++  let next = remote.pull(c.rev, PULL_BATCH, set.kinds);
+   for (;;) {
+-    const rows = await remote.pull(c.rev, PULL_BATCH, set.kinds);
++    const rows = await next;
+     if (!rows.length) {
+       // Done. A catch-up may not reach its `until` (that row has since changed again): it's over too.
+       delete c.catchUp;
+       if (JSON.stringify(c) !== saved) await d.syncWrite(save);
+       return;
+     }
++    next = remote.pull(Math.max(c.rev, ...rows.map((r) => r.rev)), PULL_BATCH, set.kinds);
++    next.catch(() => undefined); // thrown when it's awaited
+     await d.syncWrite(async () => {
+       const replaced = new Map<SyncKind, Set<ID>>();
+       const refused = c.catchUp ? new Set((await readRefused(d, set.refusedKey)).map((r) => `${r.kind}:${r.id}`)) : undefined;
+--- a/src/sync/runner.ts
++++ b/src/sync/runner.ts
+@@ -6,8 +6,9 @@
+ import { LIBRARY_FETCHED, readOutbox, storeShared, writeOutbox } from '../db/library';
+ import { parseSharedEntry, type SharedEntry } from '../domain/library';
+ import { syncConfigured } from './config';
+-import { CLIENT_WRITABLE, pendingCount, syncOnce } from './engine';
+-import { refusedRecords } from './replicator';
++import { CLIENT_WRITABLE, cursorKey, pendingCount, syncOnce } from './engine';
++import { PULL_BATCH, refusedRecords, type Remote } from './replicator';
++import { RECORD_KINDS, type RecordKind } from '../db/db';
+ import { assignToSpaces, type AssignResult } from './assign';
+ import { accountPendingCount, syncAccount } from './account';
+ import * as backup from './backup';
+@@ -55,6 +56,24 @@
+   return t;
+ }
+ 
++/** The space's remote, with its first pull already on the way. */
++async function firstPage(space: ID): Promise<Remote<RecordKind>> {
++  const remote = sb.supabaseRemote(space);
++  const raw = await getSetting(cursorKey(space));
++  const after = raw ? Number((JSON.parse(raw) as { rev?: number }).rev ?? 0) : 0;
++  const page = remote.pull(after, PULL_BATCH, RECORD_KINDS);
++  page.catch(() => undefined);
++  let used = false;
++  return {
++    push: remote.push,
++    pull: (from, limit, kinds) => {
++      if (used || from !== after) return remote.pull(from, limit, kinds);
++      used = true;
++      return page;
++    },
++  };
++}
++
+ async function run(): Promise<void> {
+   if (!syncConfigured()) {
+     setSyncStatus({ phase: 'unconfigured', message: 'sync is not set up in this build' });
+@@ -78,9 +97,10 @@
+   setSyncStatus({ phase: 'syncing', message: 'syncing' });
+   try {
+     await life.learnAccountType();
+-    const { space, spaces } = await life.refresh();
+-    // The account's own records (body weight, settings) sync whichever space is showing.
+-    await syncAccount(db, sb.accountRemote, user.id);
++    // Which spaces this account is in, its own records, and the first page of the space on show are
++    // asked for at once. The page is only stored after the server has said the space is still ours.
++    const early = known ? await firstPage(known.id) : undefined;
++    const [{ space, spaces }] = await Promise.all([life.refresh(), syncAccount(db, sb.accountRemote, user.id)]);
+     if (spaces.some((s) => s.role === 'client')) {
+       const [bodyShares, checkInShares] = await Promise.all([sb.myBodyShares(), sb.myCheckInShares()]);
+       setSyncStatus({ bodyShares, checkInShares });
+@@ -93,7 +113,7 @@
+     }
+     const writable = space.role === 'client' ? CLIENT_WRITABLE : undefined;
+     for (let round = 0; round < MAX_ROUNDS; round++) {
+-      const r = await syncOnce(db, sb.supabaseRemote(space.id), space.id, { writable });
++      const r = await syncOnce(db, round === 0 && early && space.id === known?.id ? early : sb.supabaseRemote(space.id), space.id, { writable });
+       // Remote edits to structure or logs move goals; regenerating is deterministic, so every
+       // device lands on the same plans.
+       for (const p of r.changedPrograms) await regenerate(p);
+@@ -238,8 +258,11 @@
+ 
+ /** Loads another space onto this phone, after this phone's changes are safely up. */
+ export async function switchSpace(space: SpaceInfo): Promise<void> {
+-  if ((await life.shown())?.id === space.id) return;
+-  await syncNow();
++  const from = await life.shown();
++  if (from?.id === space.id) return;
++  // Never under a sync that's still writing the old space; and one of its own only if something waits.
++  while (inFlight) await inFlight;
++  if (!from || (await unsyncedCount()) > 0) await syncNow();
+   await life.switchTo(space);
+   await syncNow();
+   await migrateActiveSetting();
+@@ -305,7 +328,8 @@
+  * that fails (offline) leaves the last known ones.
+  */
+ export async function clientOverview(now = Date.now()): Promise<ClientOverview[]> {
+-  await syncNow();
++  // PROTOTYPE: only who the clients are is needed, not a whole sync.
++  if (!offline()) setSyncStatus({ spaces: await sb.mySpaces() });
+   return trainer.overview(clientSpaces(), now);
+ }
+ 
+--- a/src/sync/trainerView.ts
++++ b/src/sync/trainerView.ts
+@@ -33,7 +33,7 @@
+ }
+ 
+ /** Spaces read at once for the overview. */
+-const AT_ONCE = 4;
++const AT_ONCE = 50;
+ 
+ interface ByKind {
+   programs: Program[];

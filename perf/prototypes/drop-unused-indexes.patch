@@ -1,0 +1,38 @@
+--- a/src/db/db.ts
++++ b/src/db/db.ts
+@@ -63,6 +63,12 @@
+     // v9: a trainer's replies to their clients' workout notes.
+     this.version(9).stores({ noteReplies: 'id, programId, exerciseId, updatedAt, dirty' });
+ 
++    // PROTOTYPE: without the indexes nothing looks records up by.
++    this.version(10).stores({
++      programs: 'id, dirty', days: 'id, programId, dirty', exercises: 'id, programId, dayId, dirty', setPlans: 'id, programId, exerciseId, dirty',
++      setLogs: 'id, programId, exerciseId, setPlanId, dirty', workouts: 'id, programId, dirty', programStates: 'id, dirty', exerciseNotes: 'id, programId, exerciseId, dirty', noteReplies: 'id, programId, exerciseId, dirty',
++    });
++
+     // A kind without a table here fails right away, at this.table().
+     for (const k of ALL_KINDS) {
+       const table = this.table<BaseRecord & SyncMark, string>(k);
+--- a/src/sync/runner.ts
++++ b/src/sync/runner.ts
+@@ -328,8 +328,7 @@
+  * that fails (offline) leaves the last known ones.
+  */
+ export async function clientOverview(now = Date.now()): Promise<ClientOverview[]> {
+-  // PROTOTYPE: only who the clients are is needed, not a whole sync.
+-  if (!offline()) setSyncStatus({ spaces: await sb.mySpaces() });
++  await syncNow();
+   return trainer.overview(clientSpaces(), now);
+ }
+ 
+--- a/src/sync/trainerView.ts
++++ b/src/sync/trainerView.ts
+@@ -33,7 +33,7 @@
+ }
+ 
+ /** Spaces read at once for the overview. */
+-const AT_ONCE = 50;
++const AT_ONCE = 4;
+ 
+ interface ByKind {
+   programs: Program[];

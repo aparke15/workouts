@@ -1,0 +1,51 @@
+import 'fake-indexeddb/auto';
+import { expect, it } from 'vitest';
+import { LiftDB, db, type RecordKind } from '../db/db';
+import { changeSetCount, logSet, setGoalOverride, regenerate } from '../db/repo';
+import { TEST_TEMPLATE } from '../db/testFixtures';
+import { createFromTemplate } from '../db/templates';
+import { syncOnce } from './engine';
+import { clearSpace } from './spaceLifecycle';
+import type { Remote } from './replicator';
+import { TestServer } from './testRemote';
+
+it('an edit on a half-pulled program', async () => {
+  const server = await TestServer.start();
+  const s = await server.newSpace();
+  const remote = server.remote(s.trainer, s.space);
+  const pid = await createFromTemplate(TEST_TEMPLATE, "t");
+  await syncOnce(db, remote, s.space); // structure and plans go up first, as when a trainer builds it
+  const ex = (await db.exercises.where('programId').equals(pid).toArray()).find((e) => e.name === 'overhead press')!;
+  // The trainer sets week 4's goal by hand; the client has logged week 1.
+  await setGoalOverride(`${ex.id}:w4:s1`, { weight: 80, reps: 5 }, 'week');
+  for (const n of [1, 2, 3]) await logSet(`${ex.id}:w1:s${n}`, { weight: 45, reps: 12 });
+  await syncOnce(db, remote, s.space);
+  await new Promise((r) => setTimeout(r, 20));
+  const before = await db.setPlans.get(`${ex.id}:w4:s1`);
+
+  await clearSpace(db); // the phone switches back to this space; the pull comes in pages
+  // Real pages are 1000 rows. 40 is enough for the program and its exercises to arrive before most goals.
+  let calls = 0;
+  const paged: Remote<RecordKind> = {
+    push: (r) => remote.push(r),
+    async pull(after, limit, kinds) {
+      calls++;
+      if (calls === 2) {
+        // Between pages someone adds a set to the exercise on screen.
+        expect(await db.setPlans.get(`${ex.id}:w4:s1`)).toBeUndefined();
+        await changeSetCount(ex.id, 1, 1, 'future');
+      }
+      return remote.pull(after, calls === 1 ? 40 : limit, kinds);
+    },
+  };
+  for (let i = 0; i < 3; i++) {
+    const r = await syncOnce(db, i === 0 ? paged : remote, s.space);
+    for (const c of r.changedPrograms) await regenerate(c);
+  }
+  const other = new LiftDB('other-phone');
+  await syncOnce(other, remote, s.space);
+  const after = await other.setPlans.get(`${ex.id}:w4:s1`);
+  console.log('before', JSON.stringify(before));
+  console.log('after, on another phone', JSON.stringify(after));
+  expect(after?.override).toEqual(before?.override);
+}, 60_000);

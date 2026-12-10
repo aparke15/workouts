@@ -1,0 +1,44 @@
+--- a/src/sync/replicator.ts
++++ b/src/sync/replicator.ts
+@@ -247,20 +247,32 @@
+     await d.syncWrite(async () => {
+       const replaced = new Map<SyncKind, Set<ID>>();
+       const refused = c.catchUp ? new Set((await readRefused(d, set.refusedKey)).map((r) => `${r.kind}:${r.id}`)) : undefined;
++      // Read this page's local copies at once, decide, then write at once: one at a time costs three
++      // trips to the database per row (the put reads the old row again, for the dirty hook).
++      const wanted = new Map<K, RemoteRow<K>[]>();
+       for (const row of rows) {
+         c.rev = Math.max(c.rev, row.rev);
+         if (!storable(set, row)) continue;
+         if (c.catchUp && row.rev <= c.catchUp.until && (c.catchUp.known?.includes(row.kind) || refused!.has(`${row.kind}:${row.id}`))) continue; // already here
+-        const table = d.recordTable(row.kind);
+-        const local = await table.get(row.id);
+-        if (local?.dirty === 1 && local.updatedAt >= row.updated_at) continue; // ours goes up next push
+-        if (local && local.dirty !== 1 && same(withoutSyncMark(local), row.data)) continue; // our own echo
+-        await table.put(withoutSyncMark(row.data as Row));
+-        out.pulled++;
+-        out.changed.push({ kind: row.kind, data: row.data });
+-        // A newer copy from the server replaces one it had refused.
+-        (replaced.get(row.kind) ?? replaced.set(row.kind, new Set()).get(row.kind)!).add(row.id);
++        (wanted.get(row.kind) ?? wanted.set(row.kind, []).get(row.kind)!).push(row);
+       }
++      await Promise.all(
++        [...wanted].map(async ([kind, list]) => {
++          const table = d.recordTable(kind);
++          const locals = await table.bulkGet(list.map((r) => r.id));
++          const puts: Row[] = [];
++          list.forEach((row, i) => {
++            const local = locals[i];
++            if (local?.dirty === 1 && local.updatedAt >= row.updated_at) return; // ours goes up next push
++            if (local && local.dirty !== 1 && same(withoutSyncMark(local), row.data)) return; // our own echo
++            puts.push(withoutSyncMark(row.data as Row));
++            out.pulled++;
++            out.changed.push({ kind, data: row.data });
++            (replaced.get(kind) ?? replaced.set(kind, new Set()).get(kind)!).add(row.id);
++          });
++          if (puts.length) await table.bulkPut(puts);
++        }),
++      );
+       if (replaced.size) await editRefused(d, set.refusedKey, (list) => [...replaced].reduce((l, [kind, ids]) => without(l, kind, ids), list));
+       if (c.catchUp && c.rev >= c.catchUp.until) delete c.catchUp;
+       await save();
