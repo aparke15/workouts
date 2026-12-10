@@ -225,7 +225,7 @@ describe('csv', () => {
 });
 
 describe('muscleWeek', () => {
-  it('counts sets for the main muscle in full and the others as half, this week only', () => {
+  it('counts sets for each main muscle in full and the others as half, this week only', () => {
     const i = input();
     i.exercises.push(exercise('curl', 'b', 'Bicep  Curl'), exercise('odd', 'b', 'my odd lift'), exercise('jj', 'b', 'jumping jacks', { metric: 'time' }));
     const wk = weekStart(T0);
@@ -244,7 +244,8 @@ describe('muscleWeek', () => {
     expect(m.exercises).toBe(4);
     const of = (muscle: string) => m.muscles.find((x) => x.muscle === muscle);
     expect(of('quads')).toMatchObject({ sets: 2, exercises: ['Back Squat'] });
-    expect(of('glutes')!.sets).toBe(1);
+    expect(of('glutes')!.sets).toBe(2); // a main muscle of the squat too
+    expect(of('adductors')!.sets).toBe(1);
     expect(of('biceps')).toMatchObject({ sets: 2, exercises: ['Bicep Curl'] });
     expect(of('forearms')!.sets).toBe(1);
     expect(of('cardio')).toBeUndefined();

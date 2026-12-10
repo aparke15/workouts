@@ -29,6 +29,10 @@ test('the exercise library: suggestions as you type, a new exercise shared for r
   await expect(share.getByRole('checkbox')).toBeChecked();
   await share.getByRole('button', { name: 'biceps' }).click();
   await share.getByRole('button', { name: 'forearms' }).click();
+  // With two muscles, it asks which are main ones: the first picked, until told otherwise.
+  const mains = share.getByRole('group', { name: 'main muscles' });
+  await expect(mains.getByRole('button', { name: 'biceps' })).toHaveAttribute('aria-pressed', 'true');
+  await mains.getByRole('button', { name: 'forearms' }).click();
   await share.getByRole('button', { name: 'dumbbell' }).click();
   await sheet.getByRole('button', { name: 'add to workout' }).click();
   await expect(lifter.getByRole('heading', { name })).toBeVisible();
@@ -46,7 +50,9 @@ test('the exercise library: suggestions as you type, a new exercise shared for r
   await admin.getByRole('button', { name: /review suggestions \(\d+ waiting\)/ }).click();
   const item = admin.getByRole('article', { name: `suggestion ${name}` });
   await expect(item).toContainText('suggested by 1 account');
-  await expect(item.getByRole('button', { name: 'biceps' })).toHaveAttribute('aria-pressed', 'true');
+  for (const m of ['biceps', 'forearms']) {
+    await expect(item.getByRole('group', { name: 'main muscles' }).getByRole('button', { name: m })).toHaveAttribute('aria-pressed', 'true');
+  }
   await item.getByLabel('exercise name').fill(name.replace('zottman', 'Zottman'));
   await item.getByRole('button', { name: 'approve' }).click();
   await expect(admin.getByRole('status')).toContainText('added to the library');

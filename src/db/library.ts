@@ -17,6 +17,8 @@ export interface Contribution {
   name: string;
   metric: LibraryMetric;
   muscles: Muscle[];
+  /** How many of `muscles` are main ones, from the front (see LibraryEntry). */
+  mains?: number;
   equipment: Equipment[];
 }
 
@@ -42,7 +44,7 @@ export async function storeShared(entries: SharedEntry[]): Promise<void> {
 
 const parseContribution = (x: unknown): Contribution | undefined => {
   const e = parseSharedEntry({ ...(x as object), id: 'outbox', status: 'pending' });
-  return e && { name: e.name, metric: e.metric, muscles: e.muscles, equipment: e.equipment };
+  return e && { name: e.name, metric: e.metric, muscles: e.muscles, ...(e.mains === undefined ? {} : { mains: e.mains }), equipment: e.equipment };
 };
 
 export const readOutbox = async (): Promise<Contribution[]> => parseList(await getSetting(OUTBOX), parseContribution);

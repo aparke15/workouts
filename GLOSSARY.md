@@ -120,11 +120,11 @@ _Avoid_: break, recovery
 ### Progress
 
 **Muscle group**:
-One of the fixed values in `MUSCLES` (`src/domain/library.ts`). The library tags each exercise with up to six, main first. `cardio` is a muscle group in the data but isn't on the body map.
+One of the fixed values in `MUSCLES` (`src/domain/library.ts`). The library tags each exercise with up to six, main ones first. `cardio` is a muscle group in the data but isn't on the body map.
 _Avoid_: body part
 
 **Main muscle**:
-The first muscle group of a library entry. A set counts in full for it and as half for the others.
+A muscle group an exercise mostly works. A library entry has one or more (`mains`, counted from the front of its muscles). A set counts in full for each of them and as half for the others.
 _Avoid_: primary, target
 
 **Body map**:

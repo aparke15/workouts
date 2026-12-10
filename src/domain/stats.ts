@@ -1,4 +1,4 @@
-import { historyKey, type LibraryEntry, type Muscle } from './library';
+import { historyKey, mainMuscles, type LibraryEntry, type Muscle } from './library';
 import { countsAsWork, SET_TYPE_LABELS } from './setTypes';
 import type { Day, Exercise, Metric, Program, SetLog, SetType, Unit, Workout } from './types';
 
@@ -247,7 +247,7 @@ export interface MuscleWeek {
 
 /**
  * Sets per muscle group in the week starting `start` (see weekStart). A set counts in full for
- * the exercise's main muscle and as half a set for each of the others it works.
+ * each of the exercise's main muscles and as half a set for each of the others it works.
  */
 export function muscleWeek(input: Pick<StatsInput, 'logs' | 'exercises'>, find: (name: string) => LibraryEntry | undefined, start: number): MuscleWeek {
   const exercises = new Map(input.exercises.map((e) => [e.id, e]));
@@ -269,10 +269,11 @@ export function muscleWeek(input: Pick<StatsInput, 'logs' | 'exercises'>, find: 
       unknown.add(name);
       continue;
     }
-    entry.muscles.forEach((m, i) => {
+    const mains = mainMuscles(entry);
+    entry.muscles.forEach((m) => {
       if (m === 'cardio') return;
       const cur = byMuscle.get(m) ?? { sets: 0, exercises: new Set<string>() };
-      cur.sets += i === 0 ? 1 : 0.5;
+      cur.sets += mains.includes(m) ? 1 : 0.5;
       cur.exercises.add(name);
       byMuscle.set(m, cur);
     });

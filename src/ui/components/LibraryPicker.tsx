@@ -2,15 +2,19 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { queueContribution, readShared } from '../../db/library';
 import {
   EQUIPMENT,
+  LIBRARY_LIMITS,
   MUSCLES,
   findInLibrary,
   libraryKey,
   isValidLibraryName,
+  mainMuscles,
   mergeLibrary,
+  pickMains,
+  pickMuscles,
   searchLibrary,
   type Equipment,
   type LibraryEntry,
-  type Muscle,
+  type MusclePick,
   type SharedEntry,
 } from '../../domain/library';
 import type { Metric } from '../../domain/types';
@@ -135,9 +139,29 @@ function Chips<T extends string>({ label, options, value, onChange, max }: { lab
   );
 }
 
-export interface ShareChoice {
+/** The muscles an exercise works and, once there are two, which of them are main ones. */
+export function MusclePicker({ value, onChange }: { value: MusclePick; onChange: (v: MusclePick) => void }) {
+  return (
+    <>
+      <Chips label="muscles" options={MUSCLES} value={value.muscles} max={LIBRARY_LIMITS.muscles} onChange={(muscles) => onChange(pickMuscles(value, muscles))} />
+      {value.muscles.length > 1 && (
+        <>
+          <span className="mt-1 text-sm font-semibold text-dim">main ones (a set counts in full for these, half for the rest)</span>
+          <Chips
+            label="main muscles"
+            options={MUSCLES.filter((m) => value.muscles.includes(m))}
+            value={mainMuscles(value)}
+            max={LIBRARY_LIMITS.muscles}
+            onChange={(main) => onChange(pickMains(value, main))}
+          />
+        </>
+      )}
+    </>
+  );
+}
+
+export interface ShareChoice extends MusclePick {
   share: boolean;
-  muscles: Muscle[];
   equipment: Equipment[];
 }
 
@@ -164,8 +188,8 @@ export function ShareToLibrary({ value, onChange }: { value: ShareChoice; onChan
       {value.share && (
         <>
           <div className="flex flex-col gap-1.5">
-            <span className="text-sm font-semibold text-dim">muscles worked (optional, main one first)</span>
-            <Chips label="muscles" options={MUSCLES} value={value.muscles} max={6} onChange={(muscles) => onChange({ ...value, muscles })} />
+            <span className="text-sm font-semibold text-dim">muscles worked (optional)</span>
+            <MusclePicker value={value} onChange={(muscles) => onChange({ ...value, ...muscles })} />
           </div>
           <div className="flex flex-col gap-1.5">
             <span className="text-sm font-semibold text-dim">equipment (optional)</span>
@@ -183,7 +207,7 @@ export { Chips };
 export function contribute(name: string, metric: Metric, choice: ShareChoice): void {
   // Timers aren't exercises: they never go to the shared library.
   if (!choice.share || metric === 'interval') return;
-  void queueContribution({ name, metric, muscles: choice.muscles, equipment: choice.equipment })
+  void queueContribution({ name, metric, muscles: choice.muscles, mains: choice.mains, equipment: choice.equipment })
     .then(() => import('../../sync/runner'))
     .then((m) => m.refreshLibrary())
     .catch((e: unknown) => console.warn('library suggestion not sent yet', e));

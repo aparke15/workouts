@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BUILTIN_TEMPLATES } from '../db/templates';
-import { BUILT_IN, EQUIPMENT, MUSCLES, findInLibrary, isValidLibraryName, libraryKey, mergeLibrary, parseSharedEntry, searchLibrary, similarTo, type SharedEntry } from './library';
+import { BUILT_IN, EQUIPMENT, MUSCLES, findInLibrary, isValidLibraryName, libraryKey, mainMuscles, mergeLibrary, parseSharedEntry, pickMains, pickMuscles, searchLibrary, similarTo, type Muscle, type MusclePick, type SharedEntry } from './library';
 
 const shared = (name: string, extra: Partial<SharedEntry> = {}): SharedEntry => ({
   id: name,
@@ -81,6 +81,40 @@ describe('parseSharedEntry', () => {
     const e = parseSharedEntry({ id: '1', name: 'sled push', metric: 'time', muscles: ['quads', 'spleen', 'glutes'], equipment: [], status: 'approved' });
     expect(e?.muscles).toEqual(['quads', 'glutes']);
   });
+
+  it('reads how many muscles are main ones, not counting ones it does not know', () => {
+    const mains = (n: unknown, muscles = ['quads', 'spleen', 'glutes', 'abs']) => {
+      const e = parseSharedEntry({ id: '1', name: 'sled push', metric: 'time', muscles, mains: n, equipment: [], status: 'approved' })!;
+      // Kept on the phone as JSON and read back the same.
+      expect(parseSharedEntry(JSON.parse(JSON.stringify(e)))).toEqual(e);
+      return mainMuscles(e);
+    };
+    expect(mains(undefined)).toEqual(['quads']); // a server from before mains
+    expect(mains(3)).toEqual(['quads', 'glutes']);
+    expect(mains(99)).toEqual(['quads', 'glutes', 'abs']);
+    expect(mains('2')).toEqual(['quads']);
+    expect(mains(-1)).toEqual(['quads']);
+    // The main muscle is one this version doesn't know: the others are still only others.
+    expect(mains(1, ['spleen', 'glutes'])).toEqual([]);
+  });
+});
+
+describe('picking muscles', () => {
+  it('keeps main ones first, and always at least one', () => {
+    let p: MusclePick = { muscles: [] };
+    p = pickMuscles(p, ['quads']);
+    p = pickMuscles(p, ['quads', 'abs']);
+    p = pickMuscles(p, ['quads', 'abs', 'glutes']);
+    expect(mainMuscles(p)).toEqual(['quads']);
+    p = pickMains(p, ['quads', 'glutes']);
+    expect(p).toEqual({ muscles: ['quads', 'glutes', 'abs'], mains: 2 });
+    p = pickMains(p, ['glutes']);
+    expect(p).toEqual({ muscles: ['glutes', 'quads', 'abs'], mains: 1 });
+    expect(pickMains(p, [])).toBe(p);
+    // Taking out the only main one makes the next muscle main.
+    expect(pickMuscles(p, ['quads', 'abs'])).toEqual({ muscles: ['quads', 'abs'], mains: 1 });
+    expect(pickMuscles(p, [])).toEqual({ muscles: [], mains: 1 });
+  });
 });
 
 describe('similarTo', () => {
@@ -91,5 +125,9 @@ describe('similarTo', () => {
     expect(names).not.toContain('push-up'); // reps only
     expect(names).not.toContain('bench press');
     expect(similarTo('no such thing', BUILT_IN)).toEqual([]);
+    // Any main muscle will do, not just the first listed; sharing all of them ranks first.
+    const e = (name: string, muscles: Muscle[], mains?: number) => ({ name, metric: 'weight_reps' as const, muscles, mains, equipment: [] });
+    const list = [e('a', ['glutes', 'quads'], 2), e('b', ['quads']), e('c', ['quads', 'glutes'], 2), e('d', ['abs'])];
+    expect(similarTo('a', list).map((x) => x.name)).toEqual(['c', 'b']);
   });
 });

@@ -16,11 +16,12 @@ describe('converted exercise lists', () => {
     const names = file.exercises.map((x) => x.name);
     expect(names).toEqual([...new Set(names)].sort((a, b) => a.localeCompare(b)));
     for (const x of file.exercises) {
-      expect(Object.keys(x).sort(), x.name).toEqual(['equipment', 'metric', 'muscles', 'name']);
+      expect(Object.keys(x).filter((k) => k !== 'mains').sort(), x.name).toEqual(['equipment', 'metric', 'muscles', 'name']);
       expect(isValidLibraryName(x.name) && x.name === x.name.toLowerCase(), x.name).toBe(true);
       expect(['weight_reps', 'reps_only', 'time'], x.name).toContain(x.metric);
       expect(x.muscles.length, x.name).toBeGreaterThan(0);
       expect(x.muscles.length, x.name).toBeLessThanOrEqual(6);
+      if (x.mains !== undefined) expect(x.mains > 1 && x.mains <= x.muscles.length, x.name).toBe(true);
       expect(x.equipment.length, x.name).toBeLessThanOrEqual(4);
       expect(
         x.muscles.every((m) => (MUSCLES as readonly string[]).includes(m)),
@@ -45,6 +46,18 @@ describe('converted exercise lists', () => {
 });
 
 describe('import-exercises', () => {
+  it('keeps how many muscles are main ones', () => {
+    const csv = [
+      'name,category,primary_muscles,secondary_muscles',
+      'squat,strength,gluteus_maximus|quadriceps,hamstrings',
+      'hammer curl,strength,biceps_brachii|brachialis,forearm_flexors', // both are biceps
+      'air bike,cardio,hamstrings|quadriceps,',
+      'step over,strength,legs,calves', // a region, not a main muscle
+    ].join('\n');
+    const of = Object.fromEntries(script.convert(csv, 'x.csv').file.exercises.map((x) => [x.name, x.mains]));
+    expect(of).toEqual({ squat: 2, 'hammer curl': undefined, 'air bike': undefined, 'step over': undefined });
+  });
+
   it('parses quoted fields, doubled quotes, newlines in quotes, CRLF and a byte-order mark', () => {
     expect(script.parseCsv('﻿a,b\r\n"x, y","say ""hi""\nthere"\r\n\r\nlast,\n')).toEqual([
       ['a', 'b'],
