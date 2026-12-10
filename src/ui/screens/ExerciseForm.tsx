@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { parseRepRange } from '../../domain/repRange';
-import type { Metric, ProgressionType, Unit } from '../../domain/types';
+import type { LastSetType, Metric, ProgressionType, Unit } from '../../domain/types';
+import { allowedLastSet, lastSetFor } from '../../domain/setTypes';
+import { SET_TYPE_NAMES } from '../format';
 import type { ExerciseInput } from '../../db/repo';
 import { LIMITS } from '../../domain/validate';
 import { defaultRange } from '../../domain/library';
@@ -72,6 +74,8 @@ export function ExerciseForm({
             setV({
               ...v,
               metric,
+              // A last-set type the new metric doesn't allow is cleared.
+              lastSet: lastSetFor(metric, v.lastSet),
               repRange: metric === v.metric ? v.repRange : defaultRange(metric),
               // A timer runs once a set; one set to start with.
               ...(metric === 'interval' && v.metric !== 'interval' ? { timer: v.timer ?? single(newBlock('tabata')), defaultSets: 1 } : {}),
@@ -155,6 +159,7 @@ export function ExerciseForm({
           </span>
         </Field>
       )}
+      {!interval && <LastSetField value={v.lastSet} metric={v.metric} onChange={(lastSet) => setV({ ...v, lastSet })} />}
       <Field label="rest (seconds)">
         <NumberInput label="rest seconds" className="h-12 text-lg" value={v.restSeconds} onChange={(n) => setV({ ...v, restSeconds: Math.min(3600, Math.max(0, Math.round(n ?? 0))) })} />
       </Field>
@@ -183,6 +188,7 @@ export function ExerciseForm({
             timer: interval ? v.timer : undefined,
             perSide: interval ? undefined : v.perSide,
             bar: weighted ? v.bar : undefined,
+            lastSet: lastSetFor(v.metric, v.lastSet),
             notes: v.notes?.trim() || undefined,
           });
           if (canShare) contribute(v.name, v.metric, share);
@@ -230,5 +236,28 @@ function BarField({ value, onChange }: { value: ExerciseInput; onChange: (b: Bar
         {value.bar === undefined && value.name.trim() ? 'guessed from the name. ' : ''}for the plates to load. none: dumbbells, machines…
       </span>
     </div>
+  );
+}
+
+const LAST_SET_HINTS: Record<LastSetType, string> = {
+  amrap: 'the last set each week is as many reps as possible (goal reps are the minimum)',
+  drop: 'the last set each week is a drop set: lighter, no rest before it',
+  failure: 'the last set each week goes to failure',
+};
+
+/** The trainer's plan for the last set of every week. */
+function LastSetField({ value, metric, onChange }: { value?: LastSetType; metric: Metric; onChange: (t: LastSetType | undefined) => void }) {
+  const options = allowedLastSet(metric);
+  if (options.length === 0) return null;
+  return (
+    <Field label="last set">
+      <Segmented<'normal' | LastSetType>
+        label="last set"
+        value={value ?? 'normal'}
+        onChange={(t) => onChange(t === 'normal' ? undefined : t)}
+        options={[{ value: 'normal', label: 'normal' }, ...options.map((t) => ({ value: t, label: t === 'failure' ? 'failure' : SET_TYPE_NAMES[t] }))]}
+      />
+      {value && <span className="text-sm text-dim">{LAST_SET_HINTS[value]}</span>}
+    </Field>
   );
 }

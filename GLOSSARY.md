@@ -114,7 +114,7 @@ One set of each of its exercises that still has a set left. The rest comes after
 _Avoid_: cycle, lap
 
 **Rest**:
-The countdown after a logged or skipped set, before the next one. A superset's rest is the longest any of its exercises asks for, once per round. There's no rest after the day's last set, and an exercise with no rest stops any rest still running. Editing a set that's already logged leaves the rest as it is.
+The countdown after a logged or skipped set, before the next one. A superset's rest is the longest any of its exercises asks for, once per round. There's no rest after the day's last set or, outside a superset, before a planned drop set, and an exercise with no rest stops any rest still running. Editing a set that's already logged leaves the rest as it is.
 _Avoid_: break, recovery
 
 ### Swaps

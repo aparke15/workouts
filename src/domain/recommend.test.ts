@@ -39,4 +39,14 @@ describe('normalizeName', () => {
   it('matches across spacing and case', () => {
     expect(normalizeName('Lat Pull Down')).toBe(normalizeName('lat pulldown'));
   });
+
+  it("leaves warm-ups out of the working weight", () => {
+    const warmups: LoggedSet[] = [50, 50, 50].map((weight) => ({ week: 6, weight, reps: 10, done: true, type: 'warmup' }));
+    expect(recommendStartWeight([...warmups, ...week(6, [100, 12], [100, 12])], r812, 5)).toMatchObject({ kind: 'bump', weight: 105 });
+  });
+
+  it("doesn't let drop sets pull the sets in range down", () => {
+    const drops: LoggedSet[] = [5, 5].map((reps) => ({ week: 6, weight: 100, reps, done: true, type: 'drop' }));
+    expect(recommendStartWeight([...week(6, [100, 9]), ...drops], r812, 5)).toMatchObject({ kind: 'repeat', weight: 100 });
+  });
 });

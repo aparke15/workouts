@@ -4,7 +4,7 @@ import { similarTo } from '../../domain/library';
 import { NameField, Suggestions, useLibrary } from '../components/LibraryPicker';
 import { effectiveGoal, isExerciseInWeek, isOverridden, lastActiveWeek } from '../../domain/goals';
 import { frozenWeeksFor } from '../../domain/progress';
-import type { Exercise, GoalValues, SetPlan } from '../../domain/types';
+import type { Exercise, GoalValues, SetPlan, SetType } from '../../domain/types';
 import {
   archiveExercise,
   changeSetCount,
@@ -19,7 +19,9 @@ import { swap } from '../../db/swap';
 import { withUndo } from '../toast';
 import { useCanEdit } from '../../sync/status';
 import { BottomSheet, Button, Empty, Field, Header, NumberInput } from '../components/ui';
-import { cx, fmtGoal, fmtProgression } from '../format';
+import { cx, fmtGoal, fmtProgression, SET_TYPE_NAMES } from '../format';
+import { lastSetFor, plannedType, typeOf } from '../../domain/setTypes';
+import { SetTypeBadge } from '../components/SetType';
 import { run, useProgram } from '../hooks';
 import { go } from '../router';
 import { ExerciseForm } from './ExerciseForm';
@@ -56,6 +58,7 @@ function Detail({ full, ex }: { full: FullProgram; ex: Exercise }) {
   const [history, setHistory] = useState(false);
   const canEdit = useCanEdit();
   const close = () => setSheet(null);
+  const lastSet = lastSetFor(ex.metric, ex.lastSet);
 
   const logs = full.logs.filter((l) => l.exerciseId === ex.id);
   const logged = new Set(logs.map((l) => l.setPlanId));
@@ -78,6 +81,7 @@ function Detail({ full, ex }: { full: FullProgram; ex: Exercise }) {
           </div>
           <div className="text-sm text-dim">
             {ex.metric === 'weight_reps' ? fmtProgression(ex.progression) : ex.metric === 'time' ? 'timed' : ex.metric === 'interval' ? 'interval timer' : 'reps only'} · rest {ex.restSeconds}s
+            {lastSet && ` · last set ${SET_TYPE_NAMES[lastSet]}`}
           </div>
           <InsteadOf full={full} ex={ex} />
           <SwappedWeeks full={full} ex={ex} />
@@ -137,6 +141,7 @@ function Detail({ full, ex }: { full: FullProgram; ex: Exercise }) {
           {plans.length === 0 && <Empty>no sets in week {week}.</Empty>}
           {plans.map((p) => {
             const isLogged = logged.has(p.id);
+            const type = typeOf(ex, p, plans, logs.find((l) => l.setPlanId === p.id));
             // Goals and set counts are for everyone (a client can adjust their own); the rest is the trainer's.
             // An interval set's "goal" is its timer: nothing to adjust per set.
             const editable = !pastWeek && !isLogged && ex.metric !== 'interval';
@@ -148,8 +153,11 @@ function Detail({ full, ex }: { full: FullProgram; ex: Exercise }) {
                 onClick={() => setSheet({ kind: 'goal', planId: p.id })}
                 className="flex items-center gap-3 rounded-2xl border border-line bg-panel p-4 text-left disabled:opacity-60"
               >
-                <span className="w-14 text-sm font-bold uppercase text-dim">set {p.setNumber}</span>
-                <span className="flex-1 text-xl font-bold">{fmtGoal(ex, effectiveGoal(p))}</span>
+                <span className="flex w-20 shrink-0 items-center gap-1.5 text-sm font-bold uppercase text-dim">
+                  set {p.setNumber}
+                  <SetTypeBadge type={type} />
+                </span>
+                <span className="flex-1 text-xl font-bold">{fmtGoal(ex, effectiveGoal(p), type === 'amrap')}</span>
                 {isOverridden(p) && <span className="rounded-full bg-miss/20 px-2 py-0.5 text-xs font-bold text-miss">{p.override?.propagate ? 'edited →' : 'edited'}</span>}
                 {isLogged && <span className="text-sm text-dim">logged</span>}
               </button>
@@ -170,7 +178,7 @@ function Detail({ full, ex }: { full: FullProgram; ex: Exercise }) {
       <BottomSheet open={sheet?.kind === 'defaults'} onClose={close} title={`edit ${ex.name}`}>
         <div className="text-sm text-dim">changes apply to week {full.program.isTemplate ? 1 : full.currentWeek} onward. past and logged weeks stay as they were.</div>
         <ExerciseForm
-          initial={{ name: ex.name, metric: ex.metric, repRange: ex.repRange, defaultSets: ex.defaultSets, startWeight: ex.startWeight, progression: ex.progression, restSeconds: ex.restSeconds, timer: ex.timer, perSide: ex.perSide, bar: ex.bar, notes: ex.notes }}
+          initial={{ name: ex.name, metric: ex.metric, repRange: ex.repRange, defaultSets: ex.defaultSets, startWeight: ex.startWeight, progression: ex.progression, restSeconds: ex.restSeconds, timer: ex.timer, perSide: ex.perSide, bar: ex.bar, notes: ex.notes, lastSet: ex.lastSet }}
           submitLabel="save"
           onSubmit={(v) => run(updateExercise(ex.id, v).then(close))}
         />
@@ -199,13 +207,13 @@ function Detail({ full, ex }: { full: FullProgram; ex: Exercise }) {
         ))}
       </BottomSheet>
 
-      {goalPlan && <GoalSheet ex={ex} plan={goalPlan} week={week} onClose={close} />}
+      {goalPlan && <GoalSheet ex={ex} plan={goalPlan} week={week} planned={plannedType(ex, goalPlan, plans)} onClose={close} />}
       <HistorySheet open={history} onClose={() => setHistory(false)} focus={{ name: ex.name, metric: ex.metric }} />
     </>
   );
 }
 
-function GoalSheet({ ex, plan, week, onClose }: { ex: Exercise; plan: SetPlan; week: number; onClose: () => void }) {
+function GoalSheet({ ex, plan, week, planned, onClose }: { ex: Exercise; plan: SetPlan; week: number; planned?: SetType; onClose: () => void }) {
   const [g, setG] = useState<GoalValues>(effectiveGoal(plan));
   const past = useHistories();
   const h = past && historyFor(past.histories, ex.name, ex.metric);
@@ -214,6 +222,7 @@ function GoalSheet({ ex, plan, week, onClose }: { ex: Exercise; plan: SetPlan; w
   return (
     <BottomSheet open onClose={onClose} title={`set ${plan.setNumber} goal · week ${week}`}>
       <div className="text-sm text-dim">generated: {fmtGoal(ex, { weight: plan.goalWeight, reps: plan.goalReps, time: plan.goalTime })}</div>
+      {planned === 'drop' && <div className="text-sm text-dim">a drop set: the logger fills ~80% of the set before.</div>}
       {past && <div className="text-sm text-dim">↺ {noteText(h)}</div>}
       {h && (
         <QuickFills
@@ -229,7 +238,7 @@ function GoalSheet({ ex, plan, week, onClose }: { ex: Exercise; plan: SetPlan; w
           </Field>
         )}
         {ex.metric !== 'time' && (
-          <Field label="reps">
+          <Field label={planned === 'amrap' ? 'reps (at least)' : 'reps'}>
             <NumberInput label="goal reps" className="h-14 text-2xl" value={g.reps} onChange={(reps) => setG({ ...g, reps })} />
           </Field>
         )}

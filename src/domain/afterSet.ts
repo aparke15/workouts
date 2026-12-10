@@ -1,3 +1,4 @@
+import { plannedType } from './setTypes';
 import { supersetOf, supersetRest } from './superset';
 import type { Exercise, ID, SetPlan } from './types';
 
@@ -73,5 +74,9 @@ export function afterSet(input: DayState & { exerciseId: ID; planId: ID; edit: b
     const nextRound = superset.find(left);
     if (nextRound) return { rest: resting(), ...(nextRound.id !== exerciseId && { next: nextRound.id }), cheer };
   }
+  // A planned drop set comes straight after the set before it: no rest.
+  const ex = day.find((e) => e.id === exerciseId);
+  const nextOpen = input.plans.filter((p) => p.exerciseId === exerciseId && !after.logged.has(p.id)).sort((a, b) => a.setNumber - b.setNumber)[0];
+  if (ex && nextOpen && plannedType(ex, nextOpen, input.plans) === 'drop') return { rest: 'stop', cheer };
   return { rest: day.some(left) ? resting() : 'stop', cheer };
 }

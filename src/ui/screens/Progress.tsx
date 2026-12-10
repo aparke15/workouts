@@ -13,7 +13,7 @@ import { Button, Empty, Header, Segmented } from '../components/ui';
 import { fmtNum } from '../format';
 import { run } from '../hooks';
 import { go } from '../router';
-import { latestLine, plural, recordRows, setText, shortDate } from '../history';
+import { latestLine, plural, recordRows, sessionSetsText, shortDate } from '../history';
 
 /*
  * Progress, from what's been logged in this space. A trainer looking at a client's space sees
@@ -306,7 +306,7 @@ export function ExerciseProgress({ exerciseKey }: { exerciseKey: string }) {
                     {s.programName} · wk {s.week}
                   </span>
                 </div>
-                <div className="text-sm tabular-nums text-dim">{s.sets.map((x) => setText(h, x)).join(', ')}</div>
+                <div className="text-sm tabular-nums text-dim">{sessionSetsText(h, s.sets)}</div>
               </li>
             ))}
           </ul>

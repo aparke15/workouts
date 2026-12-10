@@ -80,4 +80,11 @@ describe('record kinds', () => {
     expect(refsOf('setLogs')).toEqual({ exerciseId: 'exercises', setPlanId: 'setPlans' });
     expect(refsOf('programStates')).toEqual({ after: 'programs' });
   });
+
+  it("accepts a set log's type and an exercise's last set, and nothing else in them", () => {
+    for (const type of ['warmup', 'drop', 'failure', 'amrap']) expect(isValidRecord('setLogs', { ...VALID.setLogs, type }), type).toBe(true);
+    for (const lastSet of ['amrap', 'drop', 'failure']) expect(isValidRecord('exercises', { ...VALID.exercises, lastSet }), lastSet).toBe(true);
+    expect(isValidRecord('setLogs', { ...VALID.setLogs, type: 'cooldown' })).toBe(false);
+    expect(isValidRecord('exercises', { ...VALID.exercises, lastSet: 'warmup' })).toBe(false);
+  });
 });

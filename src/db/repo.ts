@@ -7,6 +7,7 @@ import { currentWeek, frozenWeeksFor, type ProgramSnapshot } from '../domain/pro
 import { activeOf, effectiveState, entriesOf, programType, resolved, transition, type ProgramAction, type ProgramEntry, type Transition } from '../domain/programState';
 import { normalizeName, recommendStartWeight, type LoggedSet, type Recommendation } from '../domain/recommend';
 import { parseRepRange } from '../domain/repRange';
+import { judgedAgainstGoal } from '../domain/setTypes';
 import { LIMITS } from '../domain/validate';
 import { linkToNext } from '../domain/superset';
 import type { PerSide } from '../domain/perSide';
@@ -14,6 +15,7 @@ import type { Bar } from '../domain/plates';
 import type { IntervalTimer } from '../domain/intervals';
 import type {
   Actuals,
+  LastSetType,
   Day,
   DayType,
   Exercise,
@@ -431,7 +433,7 @@ export async function recommendationsFor(sourceId: ID, finishedId: ID): Promise<
       const ids = new Set(matches.map((m) => m.id));
       const sets: LoggedSet[] = finished.logs
         .filter((l) => ids.has(l.exerciseId))
-        .map((l) => ({ week: l.week, weight: l.actualWeight, reps: l.actualReps, done: l.done }));
+        .map((l) => ({ week: l.week, weight: l.actualWeight, reps: l.actualReps, done: l.done, type: l.type }));
       const rec = recommendStartWeight(sets, parseRepRange(exercise.repRange), exercise.progression.increment);
       return { exercise, matched: matches[0], rec };
     });
@@ -495,6 +497,8 @@ export interface ExerciseInput {
   bar?: Bar;
   /** The trainer's notes on how to do it. */
   notes?: string;
+  /** The last set of every week is planned as this. Unset: normal. */
+  lastSet?: LastSetType;
 }
 
 /**
@@ -537,7 +541,7 @@ export async function updateExercise(id: ID, input: ExerciseInput): Promise<void
     if (input.defaultSets !== ex.defaultSets) {
       weekSetCounts = Object.fromEntries(Object.entries(ex.weekSetCounts).filter(([w]) => Number(w) < full.currentWeek));
     }
-    await db.exercises.update(id, { ...input, startWeight: input.startWeight, weekSetCounts, updatedAt: now() });
+    await db.exercises.update(id, { ...input, startWeight: input.startWeight, lastSet: input.lastSet, weekSetCounts, updatedAt: now() });
     await regenerate(ex.programId);
   });
 }
@@ -626,7 +630,8 @@ export async function logSet(planId: ID, actual: Actuals, done = true): Promise<
     if (!plan) return;
     const t = now();
     const existing = latestPerPlan(live(await db.setLogs.where('setPlanId').equals(planId).toArray()))[0];
-    const fields = { actualWeight: actual.weight, actualReps: actual.reps, actualTime: actual.time, actualRounds: actual.rounds, done, updatedAt: t };
+    // The type is written either way, so changing a logged AMRAP set back to normal clears it.
+    const fields = { actualWeight: actual.weight, actualReps: actual.reps, actualTime: actual.time, actualRounds: actual.rounds, type: actual.type, done, updatedAt: t };
     if (existing) {
       await db.setLogs.update(existing.id, fields);
     } else {
@@ -666,7 +671,8 @@ export async function finishDay(programId: ID, dayId: ID, week: number): Promise
 
 /** Most recent logged weight for an exercise name in a program (for prefilling sets with no goal weight). */
 export function lastWeightFor(full: FullProgram, exerciseId: ID): number | undefined {
-  const logs = full.logs.filter((l) => l.exerciseId === exerciseId && l.done && l.actualWeight !== undefined);
+  // Not a warm-up's or a drop set's weight: neither is the weight to work at.
+  const logs = full.logs.filter((l) => l.exerciseId === exerciseId && l.done && judgedAgainstGoal(l.type) && l.actualWeight !== undefined);
   logs.sort((a, b) => b.date - a.date);
   return logs[0]?.actualWeight;
 }

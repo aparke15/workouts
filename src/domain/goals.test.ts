@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actualsFor, generatePlans, effectiveGoal, goalResult, goalValues, hitGoal, matchesGoal, type PlanDraft } from './goals';
+import { actualsFor, generatePlans, effectiveGoal, goalResult, goalValues, hitGoal, matchesGoal, setStatus, type PlanDraft } from './goals';
 import { single, type IntervalTimer } from './intervals';
 import { parseRepRange } from './repRange';
 import type { Exercise, SetLog, SetPlan } from './types';
@@ -213,6 +213,83 @@ describe('generatePlans', () => {
   });
 });
 
+describe('set types in double progression (worked examples, 8–12, +5, from 100)', () => {
+  const ex100 = (over: Partial<Exercise> = {}) => exercise({ startWeight: 100, ...over });
+  const typed = (l: SetLog, type: SetLog['type']): SetLog => ({ ...l, type });
+  const week1 = (plans: SetPlan[]) => plans.filter((p) => p.week === 1).sort((a, b) => a.setNumber - b.setNumber);
+
+  it('1. a warm-up-tagged set 1 neither blocks the bump nor changes the plan', () => {
+    const ex = ex100();
+    let plans = run(ex, [], []);
+    const [s1, s2, s3] = week1(plans);
+    plans = run(ex, plans, [typed(log(s1!, 8, 60), 'warmup'), log(s2!, 12), log(s3!, 12)], [1]);
+    expect(weightsByWeek(plans)[2]).toEqual([105, 105, 105]);
+  });
+
+  it('2. an AMRAP last set must reach the top of the range too', () => {
+    const ex = ex100({ lastSet: 'amrap' });
+    const plans = run(ex, [], []);
+    const [s1, s2, s3] = week1(plans);
+    expect(weightsByWeek(run(ex, plans, [log(s1!, 12), log(s2!, 12), typed(log(s3!, 15), 'amrap')], [1]))[2]).toEqual([105, 105, 105]);
+    expect(weightsByWeek(run(ex, plans, [log(s1!, 12), log(s2!, 12), typed(log(s3!, 10), 'amrap')], [1]))[2]).toEqual([100, 100, 100]);
+  });
+
+  it('3. a planned drop set, logged or skipped, is ignored', () => {
+    const ex = ex100({ lastSet: 'drop', defaultSets: 4 });
+    const plans = run(ex, [], []);
+    const [s1, s2, s3, s4] = week1(plans);
+    const top = [log(s1!, 12), log(s2!, 12), log(s3!, 12)];
+    expect(weightsByWeek(run(ex, plans, [...top, typed(log(s4!, 9, 80), 'drop')], [1]))[2]).toEqual([105, 105, 105, 105]);
+    expect(weightsByWeek(run(ex, plans, [...top, log(s4!, 0, undefined, false)], [1]))[2]).toEqual([105, 105, 105, 105]);
+    // A planned drop set that was skipped isn't waived when it wasn't planned as one.
+    expect(weightsByWeek(run(ex100({ defaultSets: 4 }), plans, [...top, log(s4!, 0, undefined, false)], [1]))[2]).toEqual([100, 100, 100, 100]);
+  });
+
+  it('4. a drop set added after the last set is ignored, and later weeks keep their sets', () => {
+    let ex = ex100();
+    let plans = run(ex, [], []);
+    ex = { ...ex, weekSetCounts: { 1: 4 } };
+    plans = run(ex, plans, [], [1], 4, 1);
+    const [s1, s2, s3, s4] = week1(plans);
+    plans = run(ex, plans, [log(s1!, 12), log(s2!, 12), log(s3!, 12), typed(log(s4!, 10, 80), 'drop')], [1]);
+    expect(weightsByWeek(plans)[2]).toEqual([105, 105, 105]);
+  });
+
+  it('5. both AMRAP sets count once a set is added after a logged AMRAP set', () => {
+    let ex = ex100({ lastSet: 'amrap' });
+    let plans = run(ex, [], []);
+    ex = { ...ex, weekSetCounts: { 1: 4 } };
+    plans = run(ex, plans, [], [1], 4, 1);
+    const [s1, s2, s3, s4] = week1(plans);
+    expect(weightsByWeek(run(ex, plans, [log(s1!, 12), log(s2!, 12), typed(log(s3!, 13), 'amrap'), typed(log(s4!, 9), 'amrap')], [1]))[2]).toEqual([100, 100, 100]);
+  });
+
+  it('gives no bump when every set is a warm-up or drop', () => {
+    const ex = ex100({ defaultSets: 2 });
+    const plans = run(ex, [], []);
+    const [s1, s2] = week1(plans);
+    expect(weightsByWeek(run(ex, plans, [typed(log(s1!, 12), 'warmup'), typed(log(s2!, 12), 'drop')], [1]))[2]).toEqual([100, 100]);
+  });
+});
+
+describe('how a set shows', () => {
+  const goal = { weight: 100, reps: 12 };
+  const set = (reps: number, type?: SetLog['type'], done = true) => ({ done, actualWeight: 80, actualReps: reps, type });
+
+  it('is open, skipped, hit or missed', () => {
+    expect(setStatus('weight_reps', goal, undefined)).toBe('open');
+    expect(setStatus('weight_reps', goal, set(0, undefined, false))).toBe('skip');
+    expect(setStatus('weight_reps', goal, { ...set(12), actualWeight: 100 })).toBe('hit');
+    expect(setStatus('weight_reps', goal, set(12))).toBe('miss');
+    expect(setStatus('weight_reps', goal, set(12, 'failure'))).toBe('miss');
+  });
+
+  it('is neither hit nor missed for a warm-up or drop set', () => {
+    expect(setStatus('weight_reps', goal, set(12, 'drop'))).toBe('logged');
+    expect(setStatus('weight_reps', goal, set(5, 'warmup'))).toBe('logged');
+  });
+});
+
 describe('hitGoal', () => {
   const plan = materialize([{ week: 1, setNumber: 1, goalWeight: 65, goalReps: 12 }])[0]!;
   it('green when weight and reps meet the goal', () => {
@@ -242,6 +319,12 @@ describe('the set form', () => {
   describe('starts at the goal', () => {
     it('weight and reps', () => {
       expect(goalValues(exercise(), plan({ goalWeight: 100, goalReps: 8 }), 95)).toEqual({ weight: 100, reps: 8, time: 0, rounds: 0 });
+    });
+
+    it("a drop set's weight at 80% of the set before, with its own goal reps", () => {
+      expect(goalValues(exercise(), plan({ goalWeight: 185, goalReps: 10 }), 95, { type: 'drop', previous: 185 })).toEqual({ weight: 145, reps: 10, time: 0, rounds: 0 });
+      expect(goalValues(exercise(), plan({ goalWeight: 185, goalReps: 10 }), 95, { type: 'amrap', previous: 185 })).toEqual({ weight: 185, reps: 10, time: 0, rounds: 0 });
+      expect(goalValues(exercise(), plan({ goalWeight: 185, goalReps: 10 }), 95, { type: 'drop' })).toEqual({ weight: 185, reps: 10, time: 0, rounds: 0 });
     });
 
     it('weight and reps, a goal set by hand first', () => {

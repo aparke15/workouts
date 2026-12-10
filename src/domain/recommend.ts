@@ -1,6 +1,8 @@
 import { fmtNum } from './numbers';
 import type { RepRange } from './repRange';
 import { round } from './goals';
+import { judgedAgainstGoal } from './setTypes';
+import type { SetType } from './types';
 
 /** Exercise names match across programs ignoring case, spaces and punctuation ("Lat Pull Down" = "lat pulldown"). */
 export const normalizeName = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -10,6 +12,8 @@ export interface LoggedSet {
   weight?: number;
   reps?: number;
   done: boolean;
+  /** Warm-ups and drop sets aren't judged against the range, so they're left out. */
+  type?: SetType;
 }
 
 export interface Recommendation {
@@ -37,7 +41,7 @@ export function workingWeight(sets: LoggedSet[]): number | undefined {
  *  - otherwise → step back one increment
  */
 export function recommendStartWeight(sets: LoggedSet[], range: RepRange | null, increment: number): Recommendation {
-  const usable = sets.filter((s) => s.done && s.weight !== undefined && s.weight > 0 && s.reps !== undefined);
+  const usable = sets.filter((s) => s.done && judgedAgainstGoal(s.type) && s.weight !== undefined && s.weight > 0 && s.reps !== undefined);
   if (usable.length === 0 || !range) return { kind: 'none', reason: 'no weighted sets logged' };
   const lastWeekNum = Math.max(...usable.map((s) => s.week));
   const last = usable.filter((s) => s.week === lastWeekNum);

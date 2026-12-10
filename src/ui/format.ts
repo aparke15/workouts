@@ -1,5 +1,5 @@
 import { SIDE, perSideOf } from '../domain/perSide';
-import type { Exercise, GoalValues, Progression } from '../domain/types';
+import type { Exercise, GoalValues, Progression, SetType } from '../domain/types';
 import { formatSeconds } from '../domain/repRange';
 import { describeTimer, emomRounds, resultKind } from '../domain/intervals';
 
@@ -7,16 +7,20 @@ import { fmtNum } from '../domain/numbers';
 
 export { fmtNum };
 
-/** A goal or a logged set, with "/ side" on whatever is per side: "25 lb / side × 10 / side". */
-export function fmtGoal(ex: Pick<Exercise, 'name' | 'metric' | 'progression' | 'timer' | 'perSide'>, g: GoalValues): string {
+/**
+ * A goal or a logged set, with "/ side" on whatever is per side: "25 lb / side × 10 / side".
+ * `amrap`: the reps are a floor, "185 lb × 8+".
+ */
+export function fmtGoal(ex: Pick<Exercise, 'name' | 'metric' | 'progression' | 'timer' | 'perSide'>, g: GoalValues, amrap = false): string {
   const side = perSideOf(ex);
   const w = side.weight ? SIDE : '';
   const a = side.amount ? SIDE : '';
+  const plus = amrap ? '+' : '';
   switch (ex.metric) {
     case 'weight_reps':
-      return g.weight === undefined ? `${g.reps ?? '?'} reps${a}` : `${fmtNum(g.weight)} ${ex.progression.unit}${w} × ${g.reps ?? '?'}${a}`;
+      return g.weight === undefined ? `${g.reps ?? '?'} reps${plus}${a}` : `${fmtNum(g.weight)} ${ex.progression.unit}${w} × ${g.reps ?? '?'}${plus}${a}`;
     case 'reps_only':
-      return `${g.reps ?? '?'} reps${a}`;
+      return `${g.reps ?? '?'} reps${plus}${a}`;
     case 'time':
       return g.time === undefined ? '—' : `${formatSeconds(g.time)}${a}`;
     case 'interval':
@@ -49,6 +53,9 @@ export function fmtProgression(p: Progression): string {
       return `double progression, +${fmtNum(p.increment)} ${p.unit}`;
   }
 }
+
+/** A set type in words, as the type sheet and the set's label say it. */
+export const SET_TYPE_NAMES: Record<SetType, string> = { warmup: 'warm-up', drop: 'drop', failure: 'to failure', amrap: 'AMRAP' };
 
 /** Names a record for the person: "the weigh-in on 2026-12-03", "the program “block 1”". */
 export function describeRecord(kind: string, data?: object): string {

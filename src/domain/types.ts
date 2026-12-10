@@ -19,6 +19,13 @@ export type Metric = 'weight_reps' | 'time' | 'reps_only' | 'interval';
 /** Library entries are exercises, not timers. */
 export type LibraryMetric = Exclude<Metric, 'interval'>;
 export type Unit = 'lb' | 'kg';
+/** What kind of set a set was. Unset: a normal work set. See domain/setTypes.ts. */
+export const SET_TYPES = ['warmup', 'drop', 'failure', 'amrap'] as const;
+export type SetType = (typeof SET_TYPES)[number];
+/** What the last set of every week can be planned as. */
+export const LAST_SET_TYPES = ['amrap', 'drop', 'failure'] as const;
+export type LastSetType = (typeof LAST_SET_TYPES)[number];
+
 export type ProgressionType = 'none' | 'fixed_increment' | 'double_progression';
 
 export interface Progression {
@@ -114,6 +121,8 @@ export interface Exercise extends BaseRecord {
    * in its one week (activeFromWeek = activeUntilWeek).
    */
   swapOf?: ID;
+  /** The last set of every week is planned as this (see domain/setTypes.ts). Unset: normal. */
+  lastSet?: LastSetType;
 }
 
 export interface GoalValues {
@@ -150,6 +159,8 @@ export interface Actuals {
   time?: number;
   /** Interval sets: AMRAP or EMOM rounds. */
   rounds?: number;
+  /** Unset: a normal work set. */
+  type?: SetType;
 }
 
 export interface SetLog extends BaseRecord {
@@ -166,6 +177,8 @@ export interface SetLog extends BaseRecord {
   /** false = skipped. */
   done: boolean;
   note?: string;
+  /** As logged (the planned type unless the lifter changed it). Unset: normal. */
+  type?: SetType;
 }
 
 /**

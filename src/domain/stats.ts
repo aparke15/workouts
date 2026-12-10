@@ -1,5 +1,6 @@
 import { historyKey, type LibraryEntry, type Muscle } from './library';
-import type { Day, Exercise, Metric, Program, SetLog, Unit, Workout } from './types';
+import { countsAsWork, SET_TYPE_LABELS } from './setTypes';
+import type { Day, Exercise, Metric, Program, SetLog, SetType, Unit, Workout } from './types';
 
 /*
  * Progress across programs, built only from what's already logged. An exercise's history is
@@ -38,6 +39,8 @@ export interface LoggedSet {
   time?: number;
   /** Interval sets: AMRAP rounds (with `reps` as the extra reps), or EMOM rounds completed. */
   rounds?: number;
+  /** Unset: a normal work set. Warm-ups are listed but count toward nothing (see domain/setTypes.ts). */
+  type?: SetType;
 }
 
 /** One exercise on one day it was trained (one program week). */
@@ -82,6 +85,7 @@ const moreRounds = (a: { rounds: number; reps: number }, b: { rounds: number; re
 function summarize(sets: LoggedSet[]): Pick<Session, 'top' | 'best1rm' | 'mostReps' | 'longest' | 'mostRounds' | 'volume'> {
   const out: Pick<Session, 'top' | 'best1rm' | 'mostReps' | 'longest' | 'mostRounds' | 'volume'> = { volume: 0 };
   for (const s of sets) {
+    if (!countsAsWork(s.type)) continue;
     if (s.rounds !== undefined) {
       // Rounds (AMRAP's extra reps go with them, not toward "most reps").
       const score = { rounds: s.rounds, reps: s.reps ?? 0 };
@@ -143,6 +147,7 @@ export function buildHistories(input: StatsInput): Map<string, ExerciseHistory> 
         reps: l.actualReps,
         time: l.actualTime,
         rounds: l.actualRounds,
+        ...(l.type && { type: l.type }),
       }));
     const program = programs.get(ex.programId)!;
     h.sessions.push({ date: logs[0]!.date, programId: program.id, programName: program.name, week: logs[0]!.week, sets, ...summarize(sets) });
@@ -172,7 +177,7 @@ export type NewRecord = 'heaviest' | 'best1rm' | 'mostReps' | 'longest' | 'mostR
  */
 export function newRecords(metric: Metric, before: Records, set: LoggedSet): NewRecord[] {
   const hadAny = before.heaviest || before.best1rm || before.mostReps || before.longest || before.mostRounds;
-  if (!hadAny) return [];
+  if (!hadAny || !countsAsWork(set.type)) return [];
   const out: NewRecord[] = [];
   const w = set.weight ?? 0;
   const r = set.reps ?? 0;
@@ -223,7 +228,7 @@ export function weeklySummary(input: Pick<StatsInput, 'logs' | 'workouts'>, coun
     }
   }
   for (const l of input.logs) {
-    if (l.deletedAt !== undefined || !l.done) continue;
+    if (l.deletedAt !== undefined || !l.done || !countsAsWork(l.type)) continue;
     const s = at.get(weekStart(l.date));
     if (s) s.sets++;
   }
@@ -252,7 +257,7 @@ export function muscleWeek(input: Pick<StatsInput, 'logs' | 'exercises'>, find: 
   let sets = 0;
   let unknownSets = 0;
   for (const l of input.logs) {
-    if (l.deletedAt !== undefined || !l.done || weekStart(l.date) !== start) continue;
+    if (l.deletedAt !== undefined || !l.done || !countsAsWork(l.type) || weekStart(l.date) !== start) continue;
     const ex = exercises.get(l.exerciseId);
     if (!ex || typeof ex.name !== 'string') continue;
     const name = ex.name.trim().replace(/\s+/g, ' ');
@@ -318,12 +323,12 @@ const isoTime = (t: number) => {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
-/** Every logged set (skips included), oldest first, one row each. Weights in the unit they were logged in. */
+/** Every logged set (skips included), oldest first, one row each. Weights in the unit they were logged in. New columns go at the end, so sheets keep theirs. */
 export function setsCsv(input: StatsInput): string {
   const programs = new Map(input.programs.filter((p) => !p.isTemplate && p.deletedAt === undefined).map((p) => [p.id, p]));
   const days = new Map(input.days.map((d) => [d.id, d]));
   const exercises = new Map(input.exercises.map((e) => [e.id, e]));
-  const header = ['date', 'time', 'program', 'week', 'day', 'exercise', 'weight', 'unit', 'reps', 'seconds', 'rounds', 'skipped', 'note'];
+  const header = ['date', 'time', 'program', 'week', 'day', 'exercise', 'weight', 'unit', 'reps', 'seconds', 'rounds', 'skipped', 'note', 'type'];
   const rows = input.logs
     .filter((l) => l.deletedAt === undefined && programs.has(l.programId) && typeof exercises.get(l.exerciseId)?.name === 'string')
     .sort((a, b) => a.date - b.date)
@@ -343,6 +348,7 @@ export function setsCsv(input: StatsInput): string {
         l.done ? l.actualRounds : undefined,
         l.done ? undefined : 'yes',
         l.note,
+        l.done && l.type ? SET_TYPE_LABELS[l.type] : undefined,
       ];
     });
   return [header, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';

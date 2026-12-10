@@ -93,4 +93,17 @@ describe('after a set', () => {
     it('rest when the next round starts back at the top', () => expect(after('b', 'b2', 'a1', 'b1', 'c1', 'c2')).toEqual({ rest, next: 'a', cheer: true }));
     it('end when every set is done', () => expect(after('c', 'c2', 'a1', 'a2', 'b1', 'b2', 'c1')).toEqual({ rest: 'stop', cheer: true }));
   });
+
+  describe('before a planned drop set', () => {
+    const dropRow = { ...ex('row', undefined, 45), lastSet: 'drop' as const };
+    const after = (d: Exercise[], exerciseId: string, planId: string, ...done: string[]) => afterSet({ day: d, plans: plansFor(d), logged: logged(...done), exerciseId, planId, edit: false, done: true });
+
+    it("doesn't rest", () => expect(after([dropRow, ex('curl')], 'row', 'row1')).toEqual({ rest: 'stop', cheer: true }));
+    it('rests as usual when the set after is normal', () => expect(after([{ ...dropRow, lastSet: undefined }, ex('curl')], 'row', 'row1')).toEqual({ rest: { seconds: 45, label: 'row' }, cheer: true }));
+    it('rests as usual once the drop set is done', () => expect(after([dropRow, ex('curl')], 'row', 'row2', 'row1')).toEqual({ rest: { seconds: 45, label: 'row' }, cheer: true }));
+    it('leaves a superset to its round rule', () => {
+      const ss = [{ ...ex('a', 'x'), lastSet: 'drop' as const }, ex('b', 'x')];
+      expect(after(ss, 'b', 'b1', 'a1')).toEqual({ rest: { seconds: 60, label: 'a + b' }, next: 'a', cheer: true });
+    });
+  });
 });
