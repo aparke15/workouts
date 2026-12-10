@@ -4,7 +4,9 @@ import { downloadText } from '../../db/io';
 import { loadStatsInput } from '../../db/stats';
 import { findInLibrary } from '../../domain/library';
 import { formatSeconds } from '../../domain/repRange';
+import { bodySummary, emptyReason, heatOf, type Drawn } from '../../domain/bodyMap';
 import { buildHistories, muscleWeek, setsCsv, weekStart, weekStreak, weeklySummary, type ExerciseHistory, type Session, type StatsInput } from '../../domain/stats';
+import { BodyMap, MuscleCloseUp } from '../components/BodyMap';
 import { BarChart, LineChart, Sparkline, type Point } from '../components/Chart';
 import { useLibrary } from '../components/LibraryPicker';
 import { ClientBodyWeight, MyBodyWeight } from '../components/Body';
@@ -146,6 +148,13 @@ function BodySection() {
 
 // ---------- sets per muscle group ----------
 
+/** What the list says when no muscle has sets (see emptyReason). */
+const EMPTY_WEEK = {
+  none: (when: string) => `no sets ${when} yet.`,
+  unknown: () => "the library doesn't know what these exercises work yet.",
+  cardio: (when: string) => `only cardio ${when}, which doesn't count toward a muscle.`,
+};
+
 /** Sets per muscle group in one week (this week first, step back up to WEEKS), from the exercise library's muscles. */
 function Muscles({ stats, now }: { stats: StatsInput; now: number }) {
   const library = useLibrary();
@@ -153,6 +162,7 @@ function Muscles({ stats, now }: { stats: StatsInput; now: number }) {
   let start = weekStart(now);
   for (let i = 0; i < back; i++) start = weekStart(start - 86400_000);
   const m = muscleWeek(stats, (n) => findInLibrary(n, library), start);
+  const empty = emptyReason(m);
   const top = m.muscles[0]?.sets ?? 0;
   const sub = back === 0 ? 'this week' : back === 1 ? 'last week' : `week of ${shortDate(start)}`;
   const sets = (n: number) => `${fmtNum(n)} ${n === 1 ? 'set' : 'sets'}`;
@@ -177,26 +187,31 @@ function Muscles({ stats, now }: { stats: StatsInput; now: number }) {
         <Tile label="sets" value={String(m.sets)} sub={sub} />
         <Tile label="exercises" value={String(m.exercises)} sub={sub} />
       </div>
-      {m.muscles.length === 0 ? (
-        <Empty>{m.sets === 0 ? `no sets ${sub} yet.` : "the library doesn't know what these exercises work yet."}</Empty>
+      <BodyMap heat={heatOf(m)} label={bodySummary(m, sub)} />
+      {empty ? (
+        <Empty>{EMPTY_WEEK[empty](sub)}</Empty>
       ) : (
         <ul className="flex flex-col gap-3 rounded-2xl border border-line bg-panel p-4">
           {m.muscles.map((x) => (
-            <li key={x.muscle} aria-label={`${x.muscle}: ${sets(x.sets)}`}>
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="font-semibold">{x.muscle}</span>
-                <span className="text-sm text-dim">{sets(x.sets)}</span>
+            <li key={x.muscle} aria-label={`${x.muscle}: ${sets(x.sets)}`} className="flex items-center gap-3">
+              {/* muscleWeek leaves cardio out, so every muscle here has a place on the body. */}
+              <MuscleCloseUp muscle={x.muscle as Drawn} />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="font-semibold">{x.muscle}</span>
+                  <span className="text-sm text-dim">{sets(x.sets)}</span>
+                </div>
+                <div className="mt-1 h-2 overflow-hidden rounded-full bg-raised" aria-hidden>
+                  <div className="h-full rounded-full bg-hit" style={{ width: `${Math.max(4, (x.sets / top) * 100)}%` }} />
+                </div>
+                <div className="mt-1 truncate text-xs text-dim">{x.exercises.join(', ')}</div>
               </div>
-              <div className="mt-1 h-2 overflow-hidden rounded-full bg-raised" aria-hidden>
-                <div className="h-full rounded-full bg-hit" style={{ width: `${Math.max(4, (x.sets / top) * 100)}%` }} />
-              </div>
-              <div className="mt-1 truncate text-xs text-dim">{x.exercises.join(', ')}</div>
             </li>
           ))}
         </ul>
       )}
       <p className="text-xs text-dim">
-        a set counts in full for an exercise's main muscle and as half for the others it works.
+        a set counts in full for an exercise's main muscle and as half for the others it works. warm-ups don't count.
         {m.unknown.sets > 0 && ` ${sets(m.unknown.sets)} not counted, as the library doesn't know what ${m.unknown.names.join(', ')} ${m.unknown.names.length === 1 ? 'works' : 'work'}.`}
       </p>
     </section>
