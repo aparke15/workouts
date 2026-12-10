@@ -1,4 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
+import { useMemo } from 'react';
 import { queueContribution, readShared } from '../../db/library';
 import {
   EQUIPMENT,
@@ -26,7 +27,7 @@ import { inputCls } from './ui';
 /** Built-in and shared exercises, one per name. */
 export function useLibrary(): (LibraryEntry | SharedEntry)[] {
   const shared = useLiveQuery(readShared, []);
-  return mergeLibrary(shared ?? []);
+  return useMemo(() => mergeLibrary(shared ?? []), [shared]);
 }
 
 const METRIC_LABEL: Record<Metric, string> = { weight_reps: 'weight × reps', reps_only: 'reps', time: 'time', interval: 'timer' };

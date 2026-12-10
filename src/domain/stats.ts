@@ -247,40 +247,78 @@ export interface MuscleWeek {
   unknown: { sets: number; names: string[] };
 }
 
+type ClassifiedExercise =
+  | { kind: 'stretch' }
+  | { kind: 'unknown' }
+  | { kind: 'muscles'; credits: readonly [MuscleGroup, number][] };
+
+/** Look up an exercise name once and resolve its muscle-group set credits (1 main, 0.5 helping). */
+function classifyExercise(name: string, find: (name: string) => LibraryEntry | undefined, cache: Map<string, ClassifiedExercise>): ClassifiedExercise {
+  const cached = cache.get(name);
+  if (cached) return cached;
+  const entry = find(name);
+  let res: ClassifiedExercise;
+  if (entry?.stretch) {
+    res = { kind: 'stretch' };
+  } else if (!entry || entry.muscles.length === 0) {
+    res = { kind: 'unknown' };
+  } else {
+    const full = new Set(mainMuscles(entry).flatMap(groupsOf));
+    // A group once, however many of the entry's muscles stand for it ("shoulders" and "front delts").
+    const credits = [...new Set(entry.muscles.flatMap(groupsOf))].map((m): [MuscleGroup, number] => [m, full.has(m) ? 1 : 0.5]);
+    res = { kind: 'muscles', credits };
+  }
+  cache.set(name, res);
+  return res;
+}
+
+/**
+ * Every live, done work set whose exercise has a name, classified once per exercise name through
+ * the library. Shared by `muscleWeek` and `muscleLastTrained` so the two can never disagree on what counts.
+ */
+function* countedSets(
+  input: Pick<StatsInput, 'logs' | 'exercises'>,
+  find: (name: string) => LibraryEntry | undefined,
+  keep?: (log: SetLog) => boolean,
+): Generator<{ log: SetLog; ex: Exercise; name: string; entry: ClassifiedExercise }> {
+  const exercises = new Map(input.exercises.map((e) => [e.id, e]));
+  const cache = new Map<string, ClassifiedExercise>();
+  for (const log of input.logs) {
+    if (log.deletedAt !== undefined || !log.done || !countsAsWork(log.type)) continue;
+    if (keep && !keep(log)) continue;
+    const ex = exercises.get(log.exerciseId);
+    if (!ex || typeof ex.name !== 'string') continue;
+    const name = ex.name.trim().replace(/\s+/g, ' ');
+    yield { log, ex, name, entry: classifyExercise(name, find, cache) };
+  }
+}
+
 /**
  * Sets per muscle group in the week starting `start` (see weekStart). A set counts in full for
  * each of the exercise's main muscles and as half a set for each of the others it works.
  */
 export function muscleWeek(input: Pick<StatsInput, 'logs' | 'exercises'>, find: (name: string) => LibraryEntry | undefined, start: number): MuscleWeek {
-  const exercises = new Map(input.exercises.map((e) => [e.id, e]));
   const byMuscle = new Map<MuscleGroup, { sets: number; exercises: Set<string> }>();
   const names = new Set<string>();
   const unknown = new Set<string>();
   let sets = 0;
   let stretches = 0;
   let unknownSets = 0;
-  for (const l of input.logs) {
-    if (l.deletedAt !== undefined || !l.done || !countsAsWork(l.type) || weekStart(l.date) !== start) continue;
-    const ex = exercises.get(l.exerciseId);
-    if (!ex || typeof ex.name !== 'string') continue;
-    const name = ex.name.trim().replace(/\s+/g, ' ');
+  for (const { ex, name, entry } of countedSets(input, find, (l) => weekStart(l.date) === start)) {
     sets++;
     names.add(historyKey(name, ex.metric));
-    const entry = find(name);
-    if (entry?.stretch) {
+    if (entry.kind === 'stretch') {
       stretches++;
       continue;
     }
-    if (!entry || entry.muscles.length === 0) {
+    if (entry.kind === 'unknown') {
       unknownSets++;
       unknown.add(name);
       continue;
     }
-    const full = new Set(mainMuscles(entry).flatMap(groupsOf));
-    // A group once, however many of the entry's muscles stand for it ("shoulders" and "front delts").
-    for (const m of new Set(entry.muscles.flatMap(groupsOf))) {
+    for (const [m, credit] of entry.credits) {
       const cur = byMuscle.get(m) ?? { sets: 0, exercises: new Set<string>() };
-      cur.sets += full.has(m) ? 1 : 0.5;
+      cur.sets += credit;
       cur.exercises.add(name);
       byMuscle.set(m, cur);
     }
@@ -294,6 +332,23 @@ export function muscleWeek(input: Pick<StatsInput, 'logs' | 'exercises'>, find: 
     stretches,
     unknown: { sets: unknownSets, names: [...unknown] },
   };
+}
+
+/**
+ * Timestamp of the latest counted set for each muscle group across all of the space's logs.
+ * Shares `muscleWeek`'s counting rule (done, not deleted, not a warm-up, not a stretch, known to
+ * the library, including helping muscles that get half a set). Never-trained muscles are absent.
+ */
+export function muscleLastTrained(input: Pick<StatsInput, 'logs' | 'exercises'>, find: (name: string) => LibraryEntry | undefined): Map<MuscleGroup, number> {
+  const last = new Map<MuscleGroup, number>();
+  for (const { log, entry } of countedSets(input, find)) {
+    if (entry.kind !== 'muscles') continue;
+    for (const [m] of entry.credits) {
+      const prev = last.get(m);
+      if (prev === undefined || log.date > prev) last.set(m, log.date);
+    }
+  }
+  return last;
 }
 
 /**

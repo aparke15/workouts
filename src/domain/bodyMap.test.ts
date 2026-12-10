@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BAND_LABELS, BAND_OPACITY, bodySummary, emptyReason, heatOf, readout, setBand } from './bodyMap';
+import { BAND_LABELS, BAND_OPACITY, bodySummary, emptyReason, heatOf, lastTrainedText, readout, setBand } from './bodyMap';
 import { BUILT_IN, findInLibrary, MUSCLES } from './library';
 import { muscleWeek, weekStart, type MuscleWeek } from './stats';
 import type { Exercise, SetLog } from './types';
@@ -134,6 +134,53 @@ describe('readout', () => {
     expect(readout(week(), 'chest', 'last week')).toBe('chest · 0 sets');
     expect(readout(cardioWeek, 'quads', 'this week')).toBe('quads · 0 sets');
     expect(readout(stretchWeek, 'glutes', 'this week')).toBe('glutes · 0 sets');
+  });
+
+  it('adds when the picked muscle was last trained when given, and omits it on earlier weeks', () => {
+    expect(readout(week(['dumbbell back squat', 3]), 'quads', 'this week', 'today')).toBe('quads · 3 sets · today · dumbbell back squat');
+    expect(readout(week(['dumbbell back squat', 3]), 'hamstrings', 'this week', 'not yet')).toBe('hamstrings · 0 sets · not yet');
+    expect(readout(week(['dumbbell back squat', 3]), 'hamstrings', 'this week', '4 days ago')).toBe('hamstrings · 0 sets · 4 days ago');
+    expect(readout(week(['dumbbell back squat', 3]), 'quads', 'last week', undefined)).toBe('quads · 3 sets · dumbbell back squat');
+    expect(readout(week(['dumbbell back squat', 3]), null, 'this week', 'today')).toBe('most: glutes, quads · 3 sets');
+  });
+});
+
+describe('lastTrainedText', () => {
+  it('says today, yesterday, N days ago, or not yet in local calendar days', () => {
+    const now = new Date(2026, 0, 10, 9, 0).getTime();
+    expect(lastTrainedText(undefined, now)).toBe('not yet');
+    expect(lastTrainedText(new Date(2026, 0, 10, 0, 5).getTime(), now)).toBe('today');
+    expect(lastTrainedText(new Date(2026, 0, 10, 10, 0).getTime(), now)).toBe('today');
+    // A set from just before midnight is "yesterday" two minutes later.
+    expect(lastTrainedText(new Date(2026, 0, 9, 23, 59).getTime(), new Date(2026, 0, 10, 0, 1).getTime())).toBe('yesterday');
+    expect(lastTrainedText(new Date(2026, 0, 7, 20, 0).getTime(), now)).toBe('3 days ago');
+  });
+
+  it('counts calendar days across spring-forward and fall-back clock changes', () => {
+    const prevTz = process.env.TZ;
+    process.env.TZ = 'America/New_York';
+    try {
+      // Spring forward (2026-03-08 is 23 hours long): 22.5 hours apart is still yesterday.
+      const beforeSpring = new Date(2026, 2, 7, 23, 30).getTime();
+      const afterSpring = new Date(2026, 2, 8, 23, 0).getTime();
+      expect(afterSpring - beforeSpring).toBeLessThan(86400_000);
+      expect(lastTrainedText(beforeSpring, afterSpring)).toBe('yesterday');
+
+      // Fall back (2026-11-01 is 25 hours long): 24.5 hours apart on the same calendar day is still today.
+      const fallStart = new Date(2026, 10, 1, 0, 30).getTime();
+      const fallEnd = new Date(2026, 10, 1, 23, 59).getTime();
+      expect(fallEnd - fallStart).toBeGreaterThan(86400_000);
+      expect(lastTrainedText(fallStart, fallEnd)).toBe('today');
+
+      // Fall back across one calendar day: 25.5 hours apart is yesterday, not 2 days ago.
+      const beforeFall = new Date(2026, 9, 31, 23, 0).getTime();
+      const afterFall = new Date(2026, 10, 1, 23, 30).getTime();
+      expect(afterFall - beforeFall).toBeGreaterThan(86400_000);
+      expect(lastTrainedText(beforeFall, afterFall)).toBe('yesterday');
+    } finally {
+      if (prevTz === undefined) delete process.env.TZ;
+      else process.env.TZ = prevTz;
+    }
   });
 });
 

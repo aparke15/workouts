@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Day, Exercise, Program, SetLog, Workout } from './types';
 import { BUILT_IN, findInLibrary, type Muscle } from './library';
-import { buildHistories, csvCell, e1rm, muscleWeek, newRecords, recordsOf, setsCsv, weekStart, weekStreak, weeklySummary, type StatsInput } from './stats';
+import { buildHistories, csvCell, e1rm, muscleLastTrained, muscleWeek, newRecords, recordsOf, setsCsv, weekStart, weekStreak, weeklySummary, type StatsInput } from './stats';
 
 const T0 = new Date(2026, 0, 6, 9).getTime(); // a Tuesday morning
 const DAY = 86400_000;
@@ -298,6 +298,96 @@ describe('muscleWeek', () => {
     expect(m.muscles.find((x) => x.muscle === 'glutes')).toEqual({ muscle: 'glutes', sets: 2, exercises: ['Back Squat', 'custom move'] });
     expect(m.muscles.find((x) => x.muscle === 'hamstrings')).toBeUndefined();
     expect(weeklySummary(i, 1, T0)[0]!.sets).toBe(4);
+  });
+});
+
+describe('muscleLastTrained', () => {
+  it('finds the latest counted set per muscle across all weeks, including helping muscles', () => {
+    const older = T0 - 14 * DAY;
+    const recent = T0 - 2 * DAY;
+    const exercises = [
+      exercise('bp', 'a', 'Bench Press'),
+      exercise('tri', 'a', 'Tricep Pushdown'),
+      exercise('sq', 'b', 'Back Squat'),
+    ];
+    // Out-of-order dates: older after recent must not overwrite.
+    const logs = [
+      log('bp', 'a', 1, recent, { w: 135, r: 8 }),
+      log('bp', 'a', 1, older, { w: 125, r: 8 }),
+      log('tri', 'a', 1, older, { w: 50, r: 12 }),
+      log('sq', 'b', 1, older, { w: 185, r: 5 }),
+    ];
+    const last = muscleLastTrained({ exercises, logs }, (n) => findInLibrary(n, BUILT_IN));
+    expect(last.get('chest')).toBe(recent);
+    // Helping muscles of bench press (triceps, front delts) count as trained too.
+    expect(last.get('triceps')).toBe(recent);
+    expect(last.get('front delts')).toBe(recent);
+    expect(last.get('quads')).toBe(older);
+    expect(last.get('glutes')).toBe(older);
+    expect(last.get('adductors')).toBe(older);
+    // A muscle never trained is absent.
+    expect(last.has('calves')).toBe(false);
+    expect(last.has('biceps')).toBe(false);
+  });
+
+  it('ignores warm-ups, stretches, cardio, deleted and skipped sets, and unknown exercises', () => {
+    const earlier = T0 - 5 * DAY;
+    const exercises = [
+      exercise('bp', 'a', 'Bench Press'),
+      exercise('st', 'a', 'pigeon stretch', { metric: 'time' }),
+      exercise('run', 'a', 'treadmill', { metric: 'time' }),
+      exercise('jr', 'a', 'jump rope', { metric: 'time' }),
+      exercise('odd', 'a', 'my weird lift'),
+      exercise('empty', 'a', 'no muscles entry'),
+    ];
+    const logs = [
+      log('bp', 'a', 1, earlier, { w: 135, r: 8 }),
+      // Newer sets that must NOT count or advance the date:
+      log('bp', 'a', 1, T0, { w: 95, r: 10, type: 'warmup' }),
+      log('bp', 'a', 1, T0, { w: 135, r: 8, done: false }),
+      { ...log('bp', 'a', 1, T0, { w: 135, r: 8 }), deletedAt: T0 + 1000 },
+      log('st', 'a', 1, T0, { t: 60 }),
+      log('run', 'a', 1, T0, { t: 1200 }),
+      log('jr', 'a', 1, T0, { t: 120 }),
+      log('odd', 'a', 1, T0, { w: 50, r: 10 }),
+      log('empty', 'a', 1, T0, { w: 50, r: 10 }),
+    ];
+    const find = (name: string) => (name === 'no muscles entry' ? { name, metric: 'weight_reps' as const, muscles: [], equipment: [] } : findInLibrary(name, BUILT_IN));
+    const last = muscleLastTrained({ exercises, logs }, find);
+    expect(last.get('chest')).toBe(earlier);
+    expect(last.get('triceps')).toBe(earlier);
+    expect(last.get('front delts')).toBe(earlier);
+    // Stretch didn't train glutes; cardio-only treadmill trained nothing; jump rope has calves as a helping muscle.
+    expect(last.has('glutes')).toBe(false);
+    expect(last.get('calves')).toBe(T0);
+    expect([...last.keys()].sort()).toEqual(['calves', 'chest', 'front delts', 'triceps']);
+  });
+
+  it('counts undivided shoulders for all three delts', () => {
+    const exercises = [exercise('p', 'a', 'odd press')];
+    const logs = [log('p', 'a', 1, T0, { w: 40, r: 10 })];
+    const last = muscleLastTrained({ exercises, logs }, (name) => ({ name, metric: 'weight_reps', muscles: ['shoulders'], equipment: [] }));
+    expect(last.get('front delts')).toBe(T0);
+    expect(last.get('side delts')).toBe(T0);
+    expect(last.get('rear delts')).toBe(T0);
+    expect(last.size).toBe(3);
+  });
+
+  it('looks up each exercise name in the library once across many sets', () => {
+    const exercises = [exercise('bp', 'a', 'Bench Press'), exercise('sq', 'a', 'Back Squat')];
+    const logs = [
+      ...Array.from({ length: 10 }, (_, k) => log('bp', 'a', 1, T0 - k * DAY, { w: 135, r: 8 })),
+      ...Array.from({ length: 5 }, (_, k) => log('sq', 'a', 1, T0 - k * DAY, { w: 185, r: 5 })),
+    ];
+    let calls = 0;
+    const find = (n: string) => {
+      calls++;
+      return findInLibrary(n, BUILT_IN);
+    };
+    const last = muscleLastTrained({ exercises, logs }, find);
+    expect(calls).toBe(2);
+    expect(last.get('chest')).toBe(T0);
+    expect(last.get('quads')).toBe(T0);
   });
 });
 
