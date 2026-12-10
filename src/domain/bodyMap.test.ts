@@ -34,9 +34,9 @@ describe('setBand', () => {
 });
 
 describe('heatOf', () => {
-  it('lists every muscle but cardio, in order, with those that got nothing', () => {
+  it('lists every muscle group, in order, but cardio and the undivided shoulders, with those that got nothing', () => {
     const w = week(['back squat', 3], ['romanian deadlift', 3], ['bench press', 4]); // worked example 1
-    expect(heatOf(w).map((h) => h.muscle)).toEqual(MUSCLES.filter((m) => m !== 'cardio'));
+    expect(heatOf(w).map((h) => h.muscle)).toEqual(MUSCLES.filter((m) => m !== 'cardio' && m !== 'shoulders'));
     expect(of(w, 'chest')).toEqual({ muscle: 'chest', sets: 4, band: 2, exercises: ['bench press'] });
     expect(of(w, 'quads')).toMatchObject({ sets: 3, band: 1 });
     expect(of(w, 'triceps')).toMatchObject({ sets: 2, band: 1 });
@@ -109,7 +109,7 @@ describe('readout', () => {
 
 describe('bodySummary', () => {
   it('names the top three and counts the rest', () => {
-    expect(bodySummary(week(['bench press', 4]), 'this week')).toBe('body map, this week: most sets chest 4, then shoulders 2, triceps 2; 13 muscles have none');
+    expect(bodySummary(week(['bench press', 4]), 'this week')).toBe('body map, this week: most sets chest 4, then front delts 2, triceps 2; 16 muscles have none');
     expect(bodySummary(week(['my weird machine', 4]), 'last week')).toBe('body map, last week: no muscle has sets');
   });
 });

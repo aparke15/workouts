@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Day, Exercise, Program, SetLog, Workout } from './types';
-import { BUILT_IN, findInLibrary } from './library';
+import { BUILT_IN, findInLibrary, type Muscle } from './library';
 import { buildHistories, csvCell, e1rm, muscleWeek, newRecords, recordsOf, setsCsv, weekStart, weekStreak, weeklySummary, type StatsInput } from './stats';
 
 const T0 = new Date(2026, 0, 6, 9).getTime(); // a Tuesday morning
@@ -251,6 +251,18 @@ describe('muscleWeek', () => {
     expect(of('cardio')).toBeUndefined();
     expect(m.muscles[0]!.muscle).toBe('biceps'); // ties: alphabetical
     expect(m.unknown).toEqual({ sets: 1, names: ['my odd lift'] });
+  });
+
+  it('counts undivided shoulders for all three delts, each once', () => {
+    const of = (muscles: Muscle[], mains = 1) => {
+      const i = { logs: [log('p', 'a', 1, T0, { w: 20, r: 8 })], exercises: [exercise('p', 'a', 'odd press')] };
+      const m = muscleWeek(i, (name) => ({ name, metric: 'weight_reps', muscles, mains, equipment: [] }), weekStart(T0));
+      return Object.fromEntries(m.muscles.map((x) => [x.muscle, x.sets]));
+    };
+    expect(of(['shoulders', 'triceps'])).toEqual({ 'front delts': 1, 'side delts': 1, 'rear delts': 1, triceps: 0.5 });
+    // Full credit wins over half, and neither adds to the other.
+    expect(of(['side delts', 'shoulders'])).toEqual({ 'front delts': 0.5, 'side delts': 1, 'rear delts': 0.5 });
+    expect(of(['shoulders', 'side delts'], 2)).toEqual({ 'front delts': 1, 'side delts': 1, 'rear delts': 1 });
   });
 });
 

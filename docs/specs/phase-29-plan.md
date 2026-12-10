@@ -153,3 +153,5 @@ split (as a primary / secondary muscle):
 | neck | none | no column for it |
 
 Worth doing: the three delts, then traps. Not worth it: tibialis and neck.
+
+Done in #85: the three delts and the traps are their own groups.

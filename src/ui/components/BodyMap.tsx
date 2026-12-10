@@ -135,10 +135,13 @@ const THIGHS = '25 97 50 50';
 /** Where on the body each muscle shows best, up close. */
 const CLOSE_UP: Record<Drawn, [View, box: string]> = {
   chest: ['front', TORSO],
-  shoulders: ['front', TORSO],
+  'front delts': ['front', TORSO],
+  'side delts': ['front', TORSO],
+  'rear delts': ['back', TORSO],
   biceps: ['front', TORSO],
   triceps: ['back', TORSO],
   forearms: ['front', '54 64 44 44'],
+  traps: ['back', TORSO],
   'upper back': ['back', TORSO],
   lats: ['back', TORSO],
   'lower back': ['back', CORE],

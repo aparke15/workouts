@@ -24,9 +24,13 @@ export const FORMAT = 'workout-guy/exercises@1';
 export const MUSCLES = [
   'chest',
   'shoulders',
+  'front delts',
+  'side delts',
+  'rear delts',
   'biceps',
   'triceps',
   'forearms',
+  'traps',
   'upper back',
   'lats',
   'lower back',
@@ -73,10 +77,10 @@ const MUSCLE_WORDS: Record<string, string[]> = {
   shoulder: ['shoulders'],
   delts: ['shoulders'],
   deltoids: ['shoulders'],
-  'anterior deltoid': ['shoulders'],
-  'lateral deltoid': ['shoulders'],
-  'posterior deltoid': ['shoulders'],
-  supraspinatus: ['shoulders'],
+  'anterior deltoid': ['front delts'],
+  'lateral deltoid': ['side delts'],
+  'posterior deltoid': ['rear delts'],
+  supraspinatus: ['side delts'],
   biceps: ['biceps'],
   bicep: ['biceps'],
   'biceps brachii': ['biceps'],
@@ -92,11 +96,11 @@ const MUSCLE_WORDS: Record<string, string[]> = {
   'lower arms': ['forearms'],
   'upper back': ['upper back'],
   back: ['upper back'],
-  traps: ['upper back'],
-  trapezius: ['upper back'],
+  traps: ['traps'],
+  trapezius: ['traps'],
   rhomboids: ['upper back'],
   'infraspinatus teres minor': ['upper back'],
-  'levator scapulae': ['upper back'],
+  'levator scapulae': ['traps'],
   lats: ['lats'],
   'latissimus dorsi': ['lats'],
   'lower back': ['lower back'],
@@ -218,7 +222,7 @@ const COLUMNS = {
 // ---------- per-file fixes ----------
 
 /** Fixes for particular files (by output name): rows to leave out, and muscles/equipment to use instead. */
-const FIXES: Record<string, { skip?: string[]; fix?: Record<string, { muscles?: string[]; equipment?: string[]; metric?: Metric }> }> = {
+const FIXES: Record<string, { skip?: string[]; fix?: Record<string, { muscles?: string[]; mains?: number; equipment?: string[]; metric?: Metric }> }> = {
   'grid-view': {
     skip: [
       // vague, or not one exercise
@@ -240,17 +244,18 @@ const FIXES: Record<string, { skip?: string[]; fix?: Record<string, { muscles?: 
       'tricep overhead press', // overhead tricep extension
     ],
     fix: {
-      'chest press': { muscles: ['chest', 'triceps', 'shoulders'], equipment: ['dumbbell', 'machine'] },
-      'pushup walk': { muscles: ['chest', 'triceps', 'shoulders', 'abs'], equipment: ['bodyweight'] },
+      'chest press': { muscles: ['chest', 'triceps', 'front delts'], equipment: ['dumbbell', 'machine'] },
+      'shoulder press': { muscles: ['front delts', 'side delts', 'triceps', 'traps'], mains: 2 },
+      'pushup walk': { muscles: ['chest', 'triceps', 'front delts', 'abs'], equipment: ['bodyweight'] },
       'plank jack': { muscles: ['cardio', 'abs'], equipment: ['bodyweight'] },
       'plank row': { muscles: ['upper back', 'lats', 'abs'], equipment: ['dumbbell'] },
-      'military plank': { muscles: ['abs', 'shoulders', 'triceps', 'cardio'], equipment: ['bodyweight'] },
+      'military plank': { muscles: ['abs', 'front delts', 'triceps', 'cardio'], equipment: ['bodyweight'] },
       'burpee broad jump': { muscles: ['cardio', 'quads', 'glutes', 'chest'], equipment: ['bodyweight'] },
       'leg pull apart': { muscles: ['abductors', 'glutes'], equipment: ['band'] },
       halo: { muscles: ['shoulders', 'upper back', 'abs'], equipment: ['kettlebell', 'dumbbell'] },
       'deficit squat': { muscles: ['quads', 'glutes', 'adductors'], equipment: ['barbell', 'dumbbell'] },
       'donkey kick': { muscles: ['glutes', 'hamstrings'], equipment: ['bodyweight', 'band'] },
-      'single arm clean and press': { muscles: ['shoulders', 'glutes', 'hamstrings', 'triceps'], equipment: ['kettlebell', 'dumbbell'] },
+      'single arm clean and press': { muscles: ['front delts', 'glutes', 'hamstrings', 'triceps'], equipment: ['kettlebell', 'dumbbell'] },
       'situp and throw': { muscles: ['abs'], equipment: ['other'] },
       'squat jumps 180': { muscles: ['cardio', 'quads', 'glutes'] },
       'compass jump': { muscles: ['cardio', 'quads', 'glutes'] },
@@ -258,7 +263,7 @@ const FIXES: Record<string, { skip?: string[]; fix?: Record<string, { muscles?: 
       'tuck jump': { muscles: ['cardio', 'quads', 'glutes'] },
       'seal jacks': { muscles: ['cardio', 'chest', 'shoulders'] },
       'knee drive': { muscles: ['cardio', 'abs'] },
-      'crab crawl': { muscles: ['cardio', 'triceps', 'shoulders', 'glutes'] },
+      'crab crawl': { muscles: ['cardio', 'triceps', 'front delts', 'glutes'] },
     },
   },
 };
@@ -414,7 +419,7 @@ export function convert(text: string, source: string, fixesFor = ''): { file: Ex
     if (fix) {
       if (fix.muscles) {
         muscles = fix.muscles;
-        mains = 1;
+        mains = fix.mains ?? 1;
       }
       equipment = fix.equipment ?? equipment;
       metric = fix.metric ?? metric;

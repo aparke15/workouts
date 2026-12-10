@@ -13,9 +13,13 @@ import type { LibraryMetric, Metric } from './types';
 export const MUSCLES = [
   'chest',
   'shoulders',
+  'front delts',
+  'side delts',
+  'rear delts',
   'biceps',
   'triceps',
   'forearms',
+  'traps',
   'upper back',
   'lats',
   'lower back',
@@ -30,6 +34,15 @@ export const MUSCLES = [
   'cardio',
 ] as const;
 export type Muscle = (typeof MUSCLES)[number];
+
+/** The muscle groups sets count for, and the body map draws: not cardio, and not `shoulders`, which is all three delts. */
+export type MuscleGroup = Exclude<Muscle, 'cardio' | 'shoulders'>;
+
+/**
+ * The muscle groups a tag stands for. `shoulders` is for an exercise that doesn't say which part of
+ * the shoulder it works (from an older app or a vague list), so it counts for all of it.
+ */
+export const groupsOf = (m: Muscle): MuscleGroup[] => (m === 'cardio' ? [] : m === 'shoulders' ? ['front delts', 'side delts', 'rear delts'] : [m]);
 
 export const EQUIPMENT = ['barbell', 'dumbbell', 'kettlebell', 'cable', 'machine', 'bodyweight', 'band', 'bench', 'pull-up bar', 'cardio machine', 'other'] as const;
 export type Equipment = (typeof EQUIPMENT)[number];
@@ -115,7 +128,7 @@ const CURATED: LibraryEntry[] = [
   e('leg press', W, ['quads', 'glutes'], [], ['machine']),
   e('leg extension', W, ['quads'], [], ['machine']),
   e('leg curl', W, ['hamstrings'], [], ['machine'], ['hamstring curl'], ['lying leg curl', 'seated leg curl']),
-  e('deadlift', W, ['hamstrings', 'glutes', 'lower back'], ['upper back'], ['barbell'], ['conventional deadlift']),
+  e('deadlift', W, ['hamstrings', 'glutes', 'lower back'], ['traps', 'quads'], ['barbell'], ['conventional deadlift']),
   e('romanian deadlift', W, ['hamstrings', 'glutes'], ['lower back'], ['barbell', 'dumbbell'], ['rdl'], ['stiff leg deadlift']),
   e('hip thrust', W, ['glutes'], ['hamstrings'], ['barbell', 'bench'], ['barbell hip thrust']),
   e('glute bridge', W, ['glutes'], ['hamstrings'], ['bodyweight', 'barbell']),
@@ -125,15 +138,15 @@ const CURATED: LibraryEntry[] = [
   e('adduction machine', W, ['adductors'], [], ['machine'], ['hip adduction']),
   e('calf raise', W, ['calves'], [], ['machine', 'dumbbell'], undefined, ['standing calf raise', 'seated calf raise']),
   // push
-  e('bench press', W, ['chest'], ['triceps', 'shoulders'], ['barbell', 'bench'], ['barbell bench press', 'flat bench']),
-  e('dumbbell bench press', W, ['chest'], ['triceps', 'shoulders'], ['dumbbell', 'bench'], undefined, ['dumbbell press']),
-  e('incline dumbbell press', W, ['chest'], ['shoulders', 'triceps'], ['dumbbell', 'bench'], undefined, ['incline press', 'incline bench press']),
+  e('bench press', W, ['chest'], ['triceps', 'front delts'], ['barbell', 'bench'], ['barbell bench press', 'flat bench']),
+  e('dumbbell bench press', W, ['chest'], ['triceps', 'front delts'], ['dumbbell', 'bench'], undefined, ['dumbbell press']),
+  e('incline dumbbell press', W, ['chest'], ['front delts', 'triceps'], ['dumbbell', 'bench'], undefined, ['incline press', 'incline bench press']),
   e('chest fly', W, ['chest'], [], ['cable', 'dumbbell', 'machine'], ['pec fly'], ['cable fly', 'pec deck']),
-  e('push-up', R, ['chest'], ['triceps', 'shoulders'], ['bodyweight'], ['push up', 'pushup', 'pushups']),
-  e('dip', R, ['chest', 'triceps'], [], ['bodyweight'], ['dips'], ['tricep dip']),
-  e('overhead press', W, ['shoulders'], ['triceps'], ['barbell', 'dumbbell'], ['ohp', 'military press'], ['shoulder press']),
-  e('dumbbell shoulder press', W, ['shoulders'], ['triceps'], ['dumbbell'], ['seated dumbbell press']),
-  e('lateral raise', W, ['shoulders'], [], ['dumbbell', 'cable'], ['side raise', 'lateral raises']),
+  e('push-up', R, ['chest'], ['triceps', 'front delts'], ['bodyweight'], ['push up', 'pushup', 'pushups']),
+  e('dip', R, ['chest', 'triceps'], ['front delts'], ['bodyweight'], ['dips'], ['tricep dip']),
+  e('overhead press', W, ['front delts', 'side delts'], ['triceps', 'traps'], ['barbell', 'dumbbell'], ['ohp', 'military press'], ['shoulder press']),
+  e('dumbbell shoulder press', W, ['front delts', 'side delts'], ['triceps', 'traps'], ['dumbbell'], ['seated dumbbell press']),
+  e('lateral raise', W, ['side delts'], ['front delts', 'traps'], ['dumbbell', 'cable'], ['side raise', 'lateral raises']),
   e('tricep pushdown', W, ['triceps'], [], ['cable'], ['triceps pushdown', 'cable pushdown']),
   e('overhead tricep extension', W, ['triceps'], [], ['dumbbell', 'cable']),
   e('skull crusher', W, ['triceps'], [], ['barbell', 'dumbbell', 'bench'], ['lying tricep extension']),
@@ -142,11 +155,11 @@ const CURATED: LibraryEntry[] = [
   e('chin-up', R, ['lats', 'biceps'], ['upper back'], ['pull-up bar'], ['chin up', 'chinup']),
   e('pull-up negatives', W, ['lats'], ['upper back', 'biceps'], ['pull-up bar'], ['negative pull-up']),
   e('lat pulldown', W, ['lats'], ['upper back', 'biceps'], ['cable', 'machine'], ['pulldown']),
-  e('barbell row', W, ['upper back', 'lats'], ['biceps', 'lower back'], ['barbell'], ['bent over row', 'bent-over row']),
-  e('dumbbell row', W, ['upper back', 'lats'], ['biceps'], ['dumbbell', 'bench'], ['one arm row', 'single arm row']),
-  e('seated cable row', W, ['upper back', 'lats'], ['biceps'], ['cable'], ['cable row']),
-  e('face pull', W, ['shoulders', 'upper back'], [], ['cable', 'band']),
-  e('rear delt fly', W, ['shoulders', 'upper back'], [], ['dumbbell', 'cable', 'machine'], ['reverse fly']),
+  e('barbell row', W, ['upper back', 'lats'], ['biceps', 'rear delts', 'lower back'], ['barbell'], ['bent over row', 'bent-over row']),
+  e('dumbbell row', W, ['upper back', 'lats'], ['biceps', 'rear delts'], ['dumbbell', 'bench'], ['one arm row', 'single arm row']),
+  e('seated cable row', W, ['upper back', 'lats'], ['biceps', 'rear delts'], ['cable'], ['cable row']),
+  e('face pull', W, ['rear delts', 'upper back'], ['traps'], ['cable', 'band']),
+  e('rear delt fly', W, ['rear delts', 'upper back'], ['traps'], ['dumbbell', 'cable', 'machine'], ['reverse fly']),
   e('bicep curl', W, ['biceps'], ['forearms'], ['dumbbell', 'barbell', 'cable'], ['biceps curl', 'dumbbell curl'], ['curl']),
   e('hammer curl', W, ['biceps'], ['forearms'], ['dumbbell']),
   // core
@@ -158,12 +171,12 @@ const CURATED: LibraryEntry[] = [
   e('cable crunch', W, ['abs'], [], ['cable']),
   e('crunches', T, ['abs'], [], ['bodyweight'], ['crunch'], ['sit-up', 'sit up']),
   e('russian twists', T, ['obliques', 'abs'], [], ['bodyweight'], ['russian twist']),
-  e('mountain climbers', T, ['abs'], ['cardio', 'shoulders'], ['bodyweight'], ['mountain climber']),
-  e('high-plank shoulder taps', T, ['abs'], ['shoulders'], ['bodyweight'], ['shoulder taps']),
+  e('mountain climbers', T, ['abs'], ['cardio', 'front delts'], ['bodyweight'], ['mountain climber']),
+  e('high-plank shoulder taps', T, ['abs'], ['front delts'], ['bodyweight'], ['shoulder taps']),
   // conditioning
   e('bodyweight squats', T, ['quads', 'glutes'], [], ['bodyweight'], ['air squat', 'air squats', 'bodyweight squat']),
   e('jump squats', T, ['quads', 'glutes'], ['cardio'], ['bodyweight'], ['jump squat', 'squat jump', 'squat jumps']),
-  e('dumbbell thrusters', T, ['quads', 'shoulders'], ['cardio'], ['dumbbell'], ['thruster', 'thrusters']),
+  e('dumbbell thrusters', T, ['quads', 'front delts'], ['cardio'], ['dumbbell'], ['thruster', 'thrusters']),
   e('burpees', T, ['cardio'], ['chest', 'quads'], ['bodyweight'], ['burpee']),
   e('jumping jacks', T, ['cardio'], [], ['bodyweight']),
   e('high knees', T, ['cardio'], [], ['bodyweight']),
