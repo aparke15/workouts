@@ -282,6 +282,22 @@ export function parseSharedEntry(raw: unknown): SharedEntry | undefined {
   return { id, name: tidyName(name), metric, muscles: muscles.filter(known), ...(mains === 1 ? {} : { mains }), equipment: equipment as Equipment[], status, mine: mine === true };
 }
 
+/** A suggestion waiting for review, as a library admin sees it. Its name may still need fixing, so it's any text. */
+export interface Suggestion extends Omit<LibraryEntry, 'aliases' | 'related'> {
+  id: string;
+  suggestedBy: number;
+}
+
+export function parseSuggestion(raw: unknown): Suggestion | undefined {
+  const r = raw as Record<string, unknown> | null;
+  const e = parseSharedEntry({ ...r, status: 'pending', name: 'placeholder' });
+  if (!e || typeof r?.['name'] !== 'string') return undefined;
+  // Tagged with a muscle only a newer version knows: approving it here would lose that, so it waits for an update.
+  if ((r['muscles'] as unknown[]).length !== e.muscles.length) return undefined;
+  const { id, metric, muscles, mains, equipment } = e;
+  return { id, name: r['name'].slice(0, 200), metric, muscles, ...(mains === undefined ? {} : { mains }), equipment, suggestedBy: Number(r['suggested_by']) || 1 };
+}
+
 /**
  * Exercises that could stand in for `name`: logged the same way, working one of its main muscles,
  * ranked by how many main muscles they have in common, then how many muscles and pieces of equipment they share; common exercises first among equals.
