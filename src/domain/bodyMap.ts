@@ -43,12 +43,14 @@ export function heatOf(week: MuscleWeek): Heat[] {
 
 /**
  * Why no muscle has sets, or undefined when one does: nothing was logged, the library knows the
- * muscles of none of it, or all it knows is cardio.
+ * muscles of none of it, or all it knows is cardio, stretches, or both.
  */
-export function emptyReason(week: MuscleWeek): 'none' | 'unknown' | 'cardio' | undefined {
+export function emptyReason(week: MuscleWeek): 'none' | 'unknown' | 'cardio' | 'stretches' | 'cardio_stretches' | undefined {
   if (week.muscles.length > 0) return undefined;
   if (week.sets === 0) return 'none';
-  return week.unknown.sets > 0 ? 'unknown' : 'cardio';
+  if (week.unknown.sets > 0) return 'unknown';
+  if (week.stretches === 0) return 'cardio';
+  return week.stretches === week.sets ? 'stretches' : 'cardio_stretches';
 }
 
 /** "1 set", "4.5 sets". */
@@ -72,6 +74,8 @@ export function readout(week: MuscleWeek, picked: Drawn | null, when: string): s
     none: `no sets ${when} yet`,
     unknown: "the library doesn't know these exercises yet",
     cardio: `only cardio ${when}, which isn't on the body map`,
+    stretches: `only stretches ${when}, which don't count on the body map`,
+    cardio_stretches: `only cardio and stretches ${when}, which don't count on the body map`,
   }[emptyReason(week) ?? 'none'];
 }
 

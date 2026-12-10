@@ -16,12 +16,13 @@ describe('converted exercise lists', () => {
     const names = file.exercises.map((x) => x.name);
     expect(names).toEqual([...new Set(names)].sort((a, b) => a.localeCompare(b)));
     for (const x of file.exercises) {
-      expect(Object.keys(x).filter((k) => k !== 'mains').sort(), x.name).toEqual(['equipment', 'metric', 'muscles', 'name']);
+      expect(Object.keys(x).filter((k) => k !== 'mains' && k !== 'stretch').sort(), x.name).toEqual(['equipment', 'metric', 'muscles', 'name']);
       expect(isValidLibraryName(x.name) && x.name === x.name.toLowerCase(), x.name).toBe(true);
       expect(['weight_reps', 'reps_only', 'time'], x.name).toContain(x.metric);
       expect(x.muscles.length, x.name).toBeGreaterThan(0);
       expect(x.muscles.length, x.name).toBeLessThanOrEqual(6);
       if (x.mains !== undefined) expect(x.mains > 1 && x.mains <= x.muscles.length, x.name).toBe(true);
+      if (x.stretch !== undefined) expect(x.stretch, x.name).toBe(true);
       expect(x.equipment.length, x.name).toBeLessThanOrEqual(4);
       expect(
         x.muscles.every((m) => (MUSCLES as readonly string[]).includes(m)),
@@ -103,9 +104,10 @@ describe('import-exercises', () => {
     const by = Object.fromEntries(file.exercises.map((x) => [x.name, x]));
     expect(by['cable fly']).toEqual({ name: 'cable fly', metric: 'weight_reps', muscles: ['chest', 'front delts'], equipment: ['cable'] });
     expect(by['wall sit']).toMatchObject({ metric: 'time', muscles: ['quads', 'glutes'], equipment: ['bodyweight'] });
+    expect(by['wall sit']!.stretch).toBeUndefined();
     expect(by['pike push ups']).toMatchObject({ metric: 'reps_only', muscles: ['front delts', 'triceps'] });
     expect(by['weighted dips']!.metric).toBe('weight_reps');
-    expect(by['pigeon stretch']).toMatchObject({ metric: 'time', muscles: ['glutes'] });
+    expect(by['pigeon stretch']).toMatchObject({ metric: 'time', muscles: ['glutes'], stretch: true });
     expect(by['rowing']).toMatchObject({ metric: 'time', muscles: ['cardio', 'lats'], equipment: ['cardio machine'] });
     expect(by['incline bench sit-up']!.equipment).toEqual(['other', 'bench']);
     expect(report.skipped).toEqual([
@@ -128,6 +130,25 @@ describe('import-exercises', () => {
       { name: 'box jump', metric: 'reps_only', muscles: ['cardio'], equipment: ['other'] },
       { name: 'goblet squat', metric: 'weight_reps', muscles: ['quads', 'glutes', 'adductors'], equipment: ['kettlebell', 'dumbbell'] },
     ]);
+  });
+
+  it('marks stretching, mobility and yoga rows as stretches, not strength holds or cardio', () => {
+    const csv = [
+      'name,category,force_type,primary_muscles',
+      'Hip Opener,stretching,static,glutes',
+      'Spine Flow,mobility,dynamic,lower_back',
+      'Sun Bend,yoga,static,hamstrings',
+      'Static Hold,strength,static,quads',
+      'Easy Jog,cardio,dynamic,quads',
+    ].join('\n');
+    const of = Object.fromEntries(script.convert(csv, 'x.csv').file.exercises.map((x) => [x.name, x.stretch]));
+    expect(of).toEqual({
+      'hip opener': true,
+      'spine flow': true,
+      'sun bend': true,
+      'static hold': undefined,
+      'easy jog': undefined,
+    });
   });
 
   it('says which column it needs when there is no name', () => {
@@ -156,6 +177,19 @@ describe('importedEntries', () => {
       file('zercher squats', 'pistol squat'),
     ]).map((x) => x.name);
     expect(got).toEqual(['trap bar deadlift', 'zercher squat', 'pistol squat']);
+  });
+
+  it('keeps the stretch mark from imported files', () => {
+    const src: ExerciseFile = {
+      format: 'workout-guy/exercises@1',
+      source: 'x',
+      exercises: [
+        { name: 'hip stretch', metric: 'time', muscles: ['glutes'], equipment: ['bodyweight'], stretch: true },
+        { name: 'wall hold', metric: 'time', muscles: ['quads'], equipment: ['bodyweight'] },
+      ],
+    };
+    const got = Object.fromEntries(importedEntries([], [src]).map((x) => [x.name, x.stretch]));
+    expect(got).toEqual({ 'hip stretch': true, 'wall hold': undefined });
   });
 
   it('keys loosely', () => {

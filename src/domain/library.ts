@@ -61,6 +61,8 @@ export interface LibraryEntry {
   /** How many of `muscles` are main ones, counted from the front. 1 when left out. */
   mains?: number;
   equipment: Equipment[];
+  /** A stretch or mobility move: logged as usual, but doesn't count toward muscles on the body map. */
+  stretch?: boolean;
 }
 
 /** An exercise's muscles, and how many of them are main ones. */

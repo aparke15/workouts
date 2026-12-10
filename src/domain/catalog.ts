@@ -53,7 +53,14 @@ export function importedEntries(curated: LibraryEntry[], sources: ExerciseFile[]
       const k = looseKey(x.name);
       if (taken.has(k)) continue;
       taken.add(k);
-      out.push({ name: x.name, metric: x.metric, muscles: x.muscles, ...(x.mains ? { mains: x.mains } : {}), equipment: x.equipment });
+      out.push({
+        name: x.name,
+        metric: x.metric,
+        muscles: x.muscles,
+        ...(x.mains ? { mains: x.mains } : {}),
+        equipment: x.equipment,
+        ...(x.stretch ? { stretch: true } : {}),
+      });
     }
   }
   return out;

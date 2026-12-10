@@ -172,6 +172,8 @@ const EMPTY_WEEK = {
   none: (when: string) => `no sets ${when} yet.`,
   unknown: () => "the library doesn't know what these exercises work yet.",
   cardio: (when: string) => `only cardio ${when}, which doesn't count toward a muscle.`,
+  stretches: (when: string) => `only stretches ${when}, which don't count toward a muscle.`,
+  cardio_stretches: (when: string) => `only cardio and stretches ${when}, which don't count toward a muscle.`,
 };
 
 /** A picked row or chip. Ink, as the raised color is too faint against the card. */
@@ -270,7 +272,7 @@ function Muscles({ stats, now }: { stats: StatsInput; now: number }) {
         </div>
       )}
       <p className="text-xs text-dim">
-        a set counts in full for each of an exercise's main muscles and as half for the others it works. warm-ups don't count.
+        a set counts in full for each of an exercise's main muscles and as half for the others it works. warm-ups and stretches don't count.
         {m.unknown.sets > 0 && ` ${setsText(m.unknown.sets)} not counted, as the library doesn't know what ${m.unknown.names.join(', ')} ${m.unknown.names.length === 1 ? 'works' : 'work'}.`}
       </p>
     </section>

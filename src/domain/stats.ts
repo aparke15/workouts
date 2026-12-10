@@ -236,11 +236,13 @@ export function weeklySummary(input: Pick<StatsInput, 'logs' | 'workouts'>, coun
 }
 
 export interface MuscleWeek {
-  /** Most sets first. Cardio isn't on the body, so it's left out. */
+  /** Most sets first. Cardio and stretches aren't on the body, so they're left out. */
   muscles: { muscle: MuscleGroup; sets: number; exercises: string[] }[];
   /** Sets done this week, and the exercises they were for. */
   sets: number;
   exercises: number;
+  /** Stretch sets done this week (known exercises, counted in `sets` and `exercises`, not toward any muscle). */
+  stretches: number;
   /** Sets of exercises the library doesn't know the muscles of, so they count toward none. */
   unknown: { sets: number; names: string[] };
 }
@@ -255,6 +257,7 @@ export function muscleWeek(input: Pick<StatsInput, 'logs' | 'exercises'>, find: 
   const names = new Set<string>();
   const unknown = new Set<string>();
   let sets = 0;
+  let stretches = 0;
   let unknownSets = 0;
   for (const l of input.logs) {
     if (l.deletedAt !== undefined || !l.done || !countsAsWork(l.type) || weekStart(l.date) !== start) continue;
@@ -264,6 +267,10 @@ export function muscleWeek(input: Pick<StatsInput, 'logs' | 'exercises'>, find: 
     sets++;
     names.add(historyKey(name, ex.metric));
     const entry = find(name);
+    if (entry?.stretch) {
+      stretches++;
+      continue;
+    }
     if (!entry || entry.muscles.length === 0) {
       unknownSets++;
       unknown.add(name);
@@ -284,6 +291,7 @@ export function muscleWeek(input: Pick<StatsInput, 'logs' | 'exercises'>, find: 
       .sort((a, b) => b.sets - a.sets || a.muscle.localeCompare(b.muscle)),
     sets,
     exercises: names.size,
+    stretches,
     unknown: { sets: unknownSets, names: [...unknown] },
   };
 }

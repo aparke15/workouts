@@ -56,6 +56,8 @@ export interface ExerciseRow {
   /** How many of `muscles` are main ones; left out when it's 1. */
   mains?: number;
   equipment: string[];
+  /** Left out unless it's a stretch or mobility move (doesn't count toward muscles on the body map). */
+  stretch?: boolean;
 }
 
 export interface ExerciseFile {
@@ -225,7 +227,7 @@ const COLUMNS = {
 // ---------- per-file fixes ----------
 
 /** Fixes for particular files (by output name): rows to leave out, and muscles/equipment to use instead. */
-const FIXES: Record<string, { skip?: string[]; fix?: Record<string, { muscles?: string[]; mains?: number; equipment?: string[]; metric?: Metric }> }> = {
+const FIXES: Record<string, { skip?: string[]; fix?: Record<string, { muscles?: string[]; mains?: number; equipment?: string[]; metric?: Metric; stretch?: boolean }> }> = {
   exercises: {
     fix: {
       // Listed with the chest and the front of the shoulder, but it's a straight-arm pull.
@@ -397,6 +399,7 @@ export function convert(text: string, source: string, fixesFor = ''): { file: Ex
     const category = words(cell(r, at.category));
     const force = words(cell(r, at.force));
     const isCardio = category.includes('cardio');
+    let stretch = category.some((c) => c === 'stretching' || c === 'mobility' || c === 'yoga');
     let muscles = uniq([...(isCardio ? ['cardio'] : []), ...words(cell(r, at.muscles)).flatMap(muscleOf), ...words(cell(r, at.secondary)).flatMap(muscleOf)]);
     if (muscles.length === 0) muscles = uniq(words(cell(r, at.bodyPart)).flatMap(muscleOf));
     // "full body" jumps and the like: conditioning, at least.
@@ -417,7 +420,7 @@ export function convert(text: string, source: string, fixesFor = ''): { file: Ex
     const noLoad = equipment.every((q) => ['bodyweight', 'pull-up bar', 'bench', 'band'].includes(q)) || (flagged && rawEquipment.length === 0);
     const loadedOther = /medicine|wall ball|sled|plate|slam|wrist roller|sandbag|svend|rope/.test(name);
     let metric: Metric;
-    if (isCardio || category.some((c) => c === 'stretching' || c === 'mobility' || c === 'yoga') || force.includes('static')) metric = 'time';
+    if (isCardio || stretch || force.includes('static')) metric = 'time';
     else if (at.force < 0 && /\b(hold|stretch|pose|hang|carry)$/.test(name)) metric = 'time';
     else if (category.some((c) => c.startsWith('plyo'))) metric = 'reps_only';
     else if (/\bweighted\b/.test(name)) metric = 'weight_reps';
@@ -432,6 +435,7 @@ export function convert(text: string, source: string, fixesFor = ''): { file: Ex
       }
       equipment = fix.equipment ?? equipment;
       metric = fix.metric ?? metric;
+      if (fix.stretch !== undefined) stretch = fix.stretch;
     }
     muscles = muscles.slice(0, 6);
     mains = Math.min(mains, muscles.length);
@@ -441,7 +445,7 @@ export function convert(text: string, source: string, fixesFor = ''): { file: Ex
       continue;
     }
     seen.add(name);
-    out.push({ name, metric, muscles, ...(mains > 1 ? { mains } : {}), equipment });
+    out.push({ name, metric, muscles, ...(mains > 1 ? { mains } : {}), equipment, ...(stretch ? { stretch: true } : {}) });
   }
   out.sort((a, b) => a.name.localeCompare(b.name));
   report.kept = out.length;
