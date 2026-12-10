@@ -3,7 +3,7 @@
  * shape is a short list of control points below.
  *
  *   node scripts/body-art.ts                  writes src/ui/bodyPaths.ts
- *   node scripts/body-art.ts --sheet out.png  also renders every state in four themes, to look at
+ *   node scripts/body-art.ts --sheet out.png  also renders the component in four themes, to look at
  *   node scripts/body-art.ts --debug out.png  one large figure with ids, tap areas and tap points
  *
  * Points are [distance from the middle, y] on a grid 100 wide and 200 tall. A shape is the smooth
@@ -12,7 +12,11 @@
  * and a `middle` shape is drawn across the middle from its right half, top to bottom.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { createServer } from 'vite';
 
 type Pt = [number, number];
 type View = 'front' | 'back';
@@ -170,47 +174,50 @@ console.log(`${muscles.length} muscle shapes, ${drawn.reduce((n, s) => n + s.d.l
 
 // ---------- looking at it ----------
 
-const OPACITY = [0, 0.35, 0.65, 1]; // BAND_OPACITY
-const MIRROR = 'matrix(-1 0 0 1 100 0)';
-
-/** One view, drawn as BodyMap.tsx draws it. */
-function figure(view: View, band: (muscle: string, i: number) => number, picked?: string, debug = false): string {
-  const sides = (s: { kind: string }, body: string) => (s.kind === 'pair' ? `<g>${body}</g><g transform="${MIRROR}">${body}</g>` : body);
-  const shown = muscles.filter((s) => s.views[0] === view);
-  const groups = [...new Set(muscles.map((s) => s.muscle!))];
-  const shapes = shown.map((s) => {
-    const b = band(s.muscle!, groups.indexOf(s.muscle!));
-    const edge = b ? 'stroke="var(--color-panel)"' : 'stroke="var(--color-dim)" stroke-opacity=".5"';
-    return sides(s, `<path d="${s.d}" fill="var(--color-raised)"/><path d="${s.d}" fill="var(--color-hit)" fill-opacity="${OPACITY[b]}" ${edge}/>`);
-  });
-  const ring = shown.filter((s) => s.muscle === picked);
-  const rings = [['panel', 4], ['ink', 2]].map(([c, w]) => ring.map((s) => sides(s, `<path d="${s.d}" fill="none" stroke="var(--color-${c})" stroke-width="${w}"/>`)).join(''));
-  const marks = !debug ? '' : shown.map((s) => `<path d="${s.d}" fill="none" stroke="red" stroke-opacity=".25" stroke-width="10"/><circle cx="${s.at[0]}" cy="${s.at[1]}" r=".8" fill="red"/><text x="${s.at[0] + 1}" y="${s.at[1]}" font-size="2.6" fill="var(--color-ink)">${s.id}</text>`).join('');
-  return `<svg viewBox="0 0 100 200" fill="none">
-    ${drawn.filter((s) => !s.muscle && s.views.includes(view)).map((s) => sides(s, `<path d="${s.d}" fill="var(--color-raised)" stroke="var(--color-dim)" stroke-opacity=".5"/>`)).join('')}
-    ${shapes.join('')}${rings.join('')}${marks}</svg>`;
+/** The app's own component, as HTML, so the sheet shows what ships. */
+async function component() {
+  const server = await createServer({ configFile: false, root: fileURLToPath(new URL('..', import.meta.url)), server: { middlewareMode: true }, appType: 'custom', optimizeDeps: { noDiscovery: true }, logLevel: 'error' });
+  const { BodyMap } = await server.ssrLoadModule('/src/ui/components/BodyMap.tsx');
+  const { DRAWN, setBand } = await server.ssrLoadModule('/src/domain/bodyMap.ts');
+  await server.close();
+  return (sets: (muscle: string, i: number) => number): string => {
+    const heat = (DRAWN as string[]).map((muscle, i) => ({ muscle, sets: sets(muscle, i), band: setBand(sets(muscle, i)), exercises: [] }));
+    return renderToStaticMarkup(createElement(BodyMap, { heat, label: '' }));
+  };
 }
+
+/** Ids, 10px tap strokes and tap points, to lay over a view. */
+const marks = (view: View) =>
+  `<svg viewBox="0 0 100 200" class="marks">${muscles
+    .filter((s) => s.views[0] === view)
+    .map((s) => `<path d="${s.d}" fill="none" stroke="red" stroke-opacity=".25" stroke-width="10"/><circle cx="${s.at[0]}" cy="${s.at[1]}" r=".8" fill="red"/><text x="${s.at[0] + 1}" y="${s.at[1]}" font-size="2.6" fill="var(--color-ink)">${s.id}</text>`)
+    .join('')}</svg>`;
 
 async function render(out: string, debug: boolean) {
   const css = readFileSync(new URL('../src/index.css', import.meta.url), 'utf8');
   const tokens = (id: string) => (id === 'midnight' ? /@theme \{([^}]*)\}/ : new RegExp(`:root\\[data-theme='${id}'\\] \\{([^}]*)\\}`)).exec(css)![1]!;
-  const states: [string, (m: string, i: number) => number, string?][] = [
+  const draw = await component();
+  const mixed = (i: number) => [0, 2, 6, 12][(i * 7 + 1) % 4]!;
+  const states: [string, (m: string, i: number) => number][] = [
     ['no sets', () => 0],
-    ['a push day', (m) => ({ chest: 3, shoulders: 2, triceps: 2, abs: 1 })[m] ?? 0],
-    ['mixed', (_, i) => (i * 7 + 1) % 4],
-    ['everything', () => 3],
-    ['quads picked', (_, i) => (i * 7 + 1) % 4, 'quads'],
-    ['lats picked', (_, i) => (i * 5 + 2) % 4, 'lats'],
+    ['a push day', (m) => ({ chest: 12, shoulders: 6, triceps: 6, abs: 2 })[m] ?? 0],
+    ['mixed', (_, i) => mixed(i)],
+    ['everything', () => 12],
   ];
-  const card = (title: string, f: (v: View) => string) => `<div class="card"><p>${title}</p><div class="pair">${f('front')}${f('back')}</div></div>`;
-  const rows = debug
-    ? `<section style="${tokens('midnight')}">${card('debug', (v) => figure(v, (_, i) => i % 3, undefined, true))}</section>`
-    : ['midnight', 'paper', 'wheat', 'daylight'].map((t) => `<section style="${tokens(t)}">${states.map(([n, b, p]) => card(`${t}, ${n}`, (v) => figure(v, b, p))).join('')}</section>`).join('');
-  const html = `<style>body{margin:0;font:12px sans-serif}section{display:flex;gap:12px;padding:12px;background:var(--color-base)}
-    .card{background:var(--color-panel);border:1px solid var(--color-line);border-radius:16px;padding:16px;color:var(--color-dim)}p{margin:0 0 8px}
-    .pair{display:flex}svg{width:${debug ? 700 : 150}px;height:${debug ? 1400 : 300}px;display:block}svg path{vector-effect:non-scaling-stroke}</style>${rows}`;
+  const section = (theme: string, cards: string) => `<section style="${tokens(theme).replace(/"/g, "'")}">${cards}</section>`;
+  const card = (title: string, body: string) => `<div class="card"><p>${title}</p>${body}</div>`;
+  const body = debug
+    ? section('midnight', card('tap areas', draw((_, i) => mixed(i)) + marks('front') + marks('back')))
+    : ['midnight', 'paper', 'wheat', 'daylight'].map((t) => section(t, states.map(([n, sets]) => card(`${t}, ${n}`, draw(sets))).join(''))).join('');
+  const width = debug ? 700 : 150;
+  // Only the layout: the colors are the component's own.
+  const html = `<style>body{margin:0;font:12px sans-serif}section{display:flex;gap:12px;padding:12px;background:var(--color-base)}p{margin:0 0 8px}
+    .card{position:relative;background:var(--color-panel);border:1px solid var(--color-line);border-radius:16px;padding:16px;color:var(--color-dim);text-align:center}
+    [role=img]{display:grid;grid-template-columns:${width}px ${width}px;gap:8px}[role=img] svg{width:${width}px;height:${width * 2}px;display:block}
+    [role=img]+div{display:flex;justify-content:center;gap:12px;margin-top:12px}[role=img]+div svg{width:16px;height:16px}[role=img]+div span{display:flex;gap:6px}
+    .marks{position:absolute;top:38px;left:16px;width:${width}px;height:${width * 2}px}.marks path{vector-effect:non-scaling-stroke}.marks+.marks{left:${24 + width}px}</style>${body}`;
   const browser = await chromium.launch();
-  const page = await browser.newPage({ deviceScaleFactor: debug ? 1 : 2, viewport: { width: debug ? 1480 : 2110, height: 900 } });
+  const page = await browser.newPage({ deviceScaleFactor: debug ? 1 : 2, viewport: { width: 1480, height: 900 } });
   await page.setContent(html);
   await page.screenshot({ path: out, fullPage: true });
   await browser.close();

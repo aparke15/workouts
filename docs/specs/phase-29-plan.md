@@ -93,17 +93,16 @@ The main risk: a figure that looks wrong undoes the phase.
   `shoulders` for now) and an unshaded shin. The small ones are hard to tap on the full figure, so
   the list has a close-up of each muscle (`MuscleCloseUp`, a crop of the same shapes).
 - **Source:** `scripts/body-art.ts` holds one control polygon per shape on the 100×200 grid, one side
-  only. It writes `src/ui/bodyPaths.ts`: `{ id, view, muscle?, d, at, sided }[]`, where `at` is a
-  point inside the shape. Regions come from the artwork, so there is no `REGIONS` table in the domain.
-- **Encoding:** closed quadratic B-splines, `M m0 Q p1 m1 T m2 … Z`, 1 decimal (an 8-point shape is
-  about 75 bytes). Double a control point for a sharp corner.
-- **Symmetry:** `sided` shapes are mirrored at render with `matrix(-1 0 0 1 100 0)`. Abs, erectors,
-  rhomboids, head and neck are drawn whole. Neighbours share seam points.
-- **Starting proportions (y):** chin 24, shoulders 34, waist 82, crotch 104, knee 146, ankle 188.
-- **Check by eye:** `--sheet` renders a PNG through the repo's Playwright Chromium to a temp folder:
-  midnight, paper, wheat and daylight × all zero, mixed bands, all band 3, one picked; at 150×300 and
-  3×. A debug layer shows ids, control points and hit strokes. Edit, render, look, repeat until it
-  reads as a person at 150px, seams are even, and the small shapes can be tapped.
+  only. It writes `src/ui/bodyPaths.ts`: `SHAPES`, each `{ id, view, muscle, pair, at, d }`, where `at`
+  is a point inside the shape, and the unshaded `BODY`, `HEAD` and `SHIN`. Regions come from the artwork, so there is no `REGIONS` table in the domain.
+- **Encoding:** closed quadratic B-splines, `M m0 Q p1 m1 Q p2 m2 … Z`, 1 decimal. Double a control
+  point for a sharp corner.
+- **Symmetry:** a `pair` is mirrored at render with `matrix(-1 0 0 1 100 0)`. Only the traps, body and
+  head are drawn across the middle.
+- **Check by eye:** `--sheet` renders the app's own `BodyMap` to a PNG, at 150×300 and double
+  resolution: midnight, paper, wheat and daylight × no sets, a push day, mixed, everything. `--debug`
+  draws one large figure with ids, tap points and tap areas. Edit, render, look, repeat until it reads
+  as a person at 150px, seams are even, and the small shapes can be tapped.
 
 ## PR 1: the figure, read-only
 1. `bodyMap.ts` + tests; the cardio-only message in `Progress.tsx`.
@@ -116,8 +115,9 @@ Tests:
   warm-ups left out. Every `emptyReason`. Summary wording.
 - `theme.test.ts`: bands and outlines as above.
 - `bodyPaths.test.ts`: every `Drawn` muscle has a shape, path grammar, inside the viewBox, `at` inside
-  its shape, sided shapes stay on their side, paint order by size, ≤ 6,500 bytes of path data.
-- `BodyMap.tsx` has no color literals.
+  its shape, pairs stay on their side, paint order by size, ≤ 6,500 bytes of path data.
+- `BodyMap.test.ts`: every shape painted in its band's shade on both sides, one labelled image, no
+  color literals, close-ups in frame.
 - `e2e/sync.spec.ts`, after line 92: the trainer sees `quads` at band 1 in the client's space.
 
 ## PR 2: pick and read
