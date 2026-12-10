@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { EQUIPMENT, LIBRARY_LIMITS, MUSCLES, isValidLibraryName, parseSharedEntry, type Equipment, type Muscle } from '../../domain/library';
-import type { Metric } from '../../domain/types';
+import { EQUIPMENT, LIBRARY_LIMITS, isValidLibraryName, parseSuggestion, type Suggestion } from '../../domain/library';
+import type { LibraryMetric } from '../../domain/types';
 import * as sync from '../../sync/runner';
-import { Chips } from '../components/LibraryPicker';
+import { Chips, MusclePicker } from '../components/LibraryPicker';
 import { BottomSheet, Button, Segmented, inputCls } from '../components/ui';
 import { showToast } from '../toast';
 
@@ -11,31 +11,14 @@ import { showToast } from '../toast';
  * queue of suggested exercises. Fix a name, metric, muscles or equipment, then approve, or reject.
  */
 
-interface Pending {
-  id: string;
-  name: string;
-  metric: Metric;
-  muscles: Muscle[];
-  equipment: Equipment[];
-  suggestedBy: number;
-}
-
-function parsePending(raw: unknown): Pending | undefined {
-  const r = raw as Record<string, unknown> | null;
-  // Same checks as any shared entry, but a suggestion's name may still need fixing: keep it as text.
-  const e = parseSharedEntry({ ...r, status: 'pending', name: 'placeholder' });
-  if (!e || typeof r?.['name'] !== 'string') return undefined;
-  return { id: e.id, name: r['name'].slice(0, 200), metric: e.metric, muscles: e.muscles, equipment: e.equipment, suggestedBy: Number(r['suggested_by']) || 1 };
-}
-
 export function LibraryAdmin() {
   const [admin, setAdmin] = useState(false);
-  const [queue, setQueue] = useState<Pending[] | null>(null);
+  const [queue, setQueue] = useState<Suggestion[] | null>(null);
   const [open, setOpen] = useState(false);
   const load = () =>
     sync
       .libraryPending()
-      .then((rows) => setQueue((rows ?? []).map(parsePending).filter((x): x is Pending => x !== undefined)))
+      .then((rows) => setQueue((rows ?? []).map(parseSuggestion).filter((x): x is Suggestion => x !== undefined)))
       .catch((e: unknown) => showToast(e instanceof Error ? e.message : String(e)));
 
   useEffect(() => {
@@ -68,13 +51,13 @@ export function LibraryAdmin() {
   );
 }
 
-function ReviewItem({ item, onDone }: { item: Pending; onDone: () => void }) {
+function ReviewItem({ item, onDone }: { item: Suggestion; onDone: () => void }) {
   const [v, setV] = useState(item);
   const [busy, setBusy] = useState(false);
   const decide = async (approve: boolean) => {
     setBusy(true);
     try {
-      await sync.libraryReview(item.id, approve, approve ? { name: v.name, metric: v.metric, muscles: v.muscles, equipment: v.equipment } : {});
+      await sync.libraryReview(item.id, approve, approve ? { name: v.name, metric: v.metric, muscles: v.muscles, mains: v.mains, equipment: v.equipment } : {});
       showToast(approve ? `“${v.name}” added to the library` : `“${item.name}” rejected`);
       onDone();
     } catch (e) {
@@ -96,7 +79,7 @@ function ReviewItem({ item, onDone }: { item: Pending; onDone: () => void }) {
       <span className="text-sm text-dim">
         suggested by {item.suggestedBy} account{item.suggestedBy === 1 ? '' : 's'}
       </span>
-      <Segmented<Metric>
+      <Segmented<LibraryMetric>
         label="metric"
         value={v.metric}
         onChange={(metric) => setV({ ...v, metric })}
@@ -106,7 +89,9 @@ function ReviewItem({ item, onDone }: { item: Pending; onDone: () => void }) {
           { value: 'time', label: 'time' },
         ]}
       />
-      <Chips label="muscles" options={MUSCLES} value={v.muscles} max={LIBRARY_LIMITS.muscles} onChange={(muscles) => setV({ ...v, muscles })} />
+      <div className="flex flex-col gap-1.5">
+        <MusclePicker value={v} onChange={(muscles) => setV({ ...v, ...muscles })} />
+      </div>
       <Chips label="equipment" options={EQUIPMENT} value={v.equipment} max={LIBRARY_LIMITS.equipment} onChange={(equipment) => setV({ ...v, equipment })} />
       <div className="grid grid-cols-2 gap-2">
         <Button variant="danger" disabled={busy} onClick={() => void decide(false)}>

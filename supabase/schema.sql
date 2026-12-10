@@ -664,6 +664,8 @@ create table if not exists public.library_exercises (
   reviewed_at timestamptz
 );
 create unique index if not exists library_exercises_approved_key on public.library_exercises (key) where status = 'approved';
+-- How many of `muscles`, counted from the front, are main ones.
+alter table public.library_exercises add column if not exists mains integer not null default 1;
 create index if not exists library_exercises_by_user on public.library_exercises (created_by, created_at);
 create index if not exists library_exercises_pending on public.library_exercises (created_at) where status = 'pending';
 
@@ -696,15 +698,17 @@ as $$
 $$;
 
 -- Checks and tidies a suggestion; raises on anything outside the fixed lists or limits.
-create or replace function public.library_clean(p_name text, p_metric text, p_muscles text[], p_equipment text[])
-returns table (name text, metric text, muscles text[], equipment text[])
+drop function if exists public.library_clean(text, text, text[], text[]);
+create or replace function public.library_clean(p_name text, p_metric text, p_muscles text[], p_equipment text[], p_mains integer)
+returns table (name text, metric text, muscles text[], equipment text[], mains integer)
 language plpgsql
 immutable
 set search_path = ''
 as $$
 declare
   v_name text := regexp_replace(btrim(coalesce(p_name, '')), '\s+', ' ', 'g');
-  v_muscles text[] := array(select distinct unnest(coalesce(p_muscles, '{}')) order by 1);
+  -- Without repeats but in the order given: the first p_mains are the main muscles.
+  v_muscles text[] := array(select m from unnest(p_muscles) with ordinality as t (m, i) group by m order by min(i));
   v_equipment text[] := array(select distinct unnest(coalesce(p_equipment, '{}')) order by 1);
 begin
   if length(v_name) < 2 or length(v_name) > 60 or v_name !~ '^[[:alnum:] ''()/&.,+-]+$' then
@@ -721,20 +725,22 @@ begin
       'pull-up bar', 'cardio machine', 'other'] then
     raise exception 'unknown equipment' using errcode = '22023';
   end if;
-  return query select v_name, p_metric, v_muscles, v_equipment;
+  -- At least one main muscle, at most all of them; a repeated one counts once.
+  return query select v_name, p_metric, v_muscles, v_equipment,
+    greatest(1, (select count(distinct m)::integer from unnest(p_muscles) with ordinality as t (m, i) where i <= p_mains));
 end;
 $$;
 
 -- Approved entries and this account's own pending ones.
 drop function if exists public.library_list();
 create function public.library_list()
-returns table (id uuid, name text, metric text, muscles text[], equipment text[], status text, mine boolean)
+returns table (id uuid, name text, metric text, muscles text[], equipment text[], status text, mine boolean, mains integer)
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select l.id, l.name, l.metric, l.muscles, l.equipment, l.status, l.created_by is not distinct from auth.uid() and auth.uid() is not null
+  select l.id, l.name, l.metric, l.muscles, l.equipment, l.status, l.created_by is not distinct from auth.uid() and auth.uid() is not null, l.mains
   from public.library_exercises l
   where l.status = 'approved' or (l.status = 'pending' and l.created_by = auth.uid())
   order by l.name;
@@ -743,8 +749,9 @@ $$;
 -- Suggests an exercise. If it's already approved, or this account already suggested it, that
 -- entry comes back instead of a new one. Limits: 20 suggestions a day, 100 waiting at once.
 drop function if exists public.library_submit(text, text, text[], text[]);
-create function public.library_submit(p_name text, p_metric text, p_muscles text[] default '{}', p_equipment text[] default '{}')
-returns table (id uuid, name text, metric text, muscles text[], equipment text[], status text, mine boolean)
+drop function if exists public.library_submit(text, text, text[], text[], integer);
+create function public.library_submit(p_name text, p_metric text, p_muscles text[] default '{}', p_equipment text[] default '{}', p_mains integer default 1)
+returns table (id uuid, name text, metric text, muscles text[], equipment text[], status text, mine boolean, mains integer)
 language plpgsql
 security definer
 set search_path = ''
@@ -757,12 +764,12 @@ begin
   if auth.uid() is null then
     raise exception 'sign in first' using errcode = '28000';
   end if;
-  select * into c from public.library_clean(p_name, p_metric, p_muscles, p_equipment);
+  select * into c from public.library_clean(p_name, p_metric, p_muscles, p_equipment, p_mains);
   v_key := public.library_key(c.name);
   -- One at a time per account, so the limits can't be raced.
   perform pg_advisory_xact_lock(hashtextextended('library:' || auth.uid()::text, 0));
   return query
-    select l.id, l.name, l.metric, l.muscles, l.equipment, l.status, l.created_by is not distinct from auth.uid()
+    select l.id, l.name, l.metric, l.muscles, l.equipment, l.status, l.created_by is not distinct from auth.uid(), l.mains
     from public.library_exercises l
     where l.key = v_key and (l.status = 'approved' or (l.status = 'pending' and l.created_by = auth.uid()))
     order by l.status = 'approved' desc
@@ -777,9 +784,9 @@ begin
     raise exception 'too many exercises waiting for review' using errcode = '54000';
   end if;
   return query
-    insert into public.library_exercises as l (key, name, metric, muscles, equipment, created_by)
-    values (v_key, c.name, c.metric, c.muscles, c.equipment, auth.uid())
-    returning l.id, l.name, l.metric, l.muscles, l.equipment, l.status, true;
+    insert into public.library_exercises as l (key, name, metric, muscles, mains, equipment, created_by)
+    values (v_key, c.name, c.metric, c.muscles, c.mains, c.equipment, auth.uid())
+    returning l.id, l.name, l.metric, l.muscles, l.equipment, l.status, true, l.mains;
 end;
 $$;
 
@@ -787,7 +794,7 @@ $$;
 -- the same name. Nothing says who suggested them.
 drop function if exists public.library_pending();
 create function public.library_pending()
-returns table (id uuid, name text, metric text, muscles text[], equipment text[], suggested_by bigint, created_at timestamptz)
+returns table (id uuid, name text, metric text, muscles text[], equipment text[], suggested_by bigint, created_at timestamptz, mains integer)
 language plpgsql
 stable
 security definer
@@ -799,7 +806,7 @@ begin
   end if;
   return query
     select distinct on (l.key) l.id, l.name, l.metric, l.muscles, l.equipment,
-      count(*) over (partition by l.key), min(l.created_at) over (partition by l.key)
+      count(*) over (partition by l.key), min(l.created_at) over (partition by l.key), l.mains
     from public.library_exercises l
     where l.status = 'pending'
     order by l.key, l.created_at
@@ -811,7 +818,8 @@ $$;
 -- reject it. Works on approved entries too, to correct or withdraw them. Approving settles every
 -- pending suggestion of the same name; they're folded into the approved one.
 drop function if exists public.library_review(uuid, boolean, text, text, text[], text[]);
-create function public.library_review(p_id uuid, p_approve boolean, p_name text default null, p_metric text default null, p_muscles text[] default null, p_equipment text[] default null)
+drop function if exists public.library_review(uuid, boolean, text, text, text[], text[], integer);
+create function public.library_review(p_id uuid, p_approve boolean, p_name text default null, p_metric text default null, p_muscles text[] default null, p_equipment text[] default null, p_mains integer default null)
 returns void
 language plpgsql
 security definer
@@ -835,14 +843,16 @@ begin
     where x.id = p_id or (l.status = 'pending' and x.status = 'pending' and x.key = l.key);
     return;
   end if;
-  select * into c from public.library_clean(coalesce(p_name, l.name), coalesce(p_metric, l.metric), coalesce(p_muscles, l.muscles), coalesce(p_equipment, l.equipment));
+  select * into c from public.library_clean(coalesce(p_name, l.name), coalesce(p_metric, l.metric), coalesce(p_muscles, l.muscles), coalesce(p_equipment, l.equipment),
+    -- Older apps don't send p_mains: the count stands unless the muscles changed.
+    coalesce(p_mains, case when p_muscles is null or p_muscles = l.muscles then l.mains else 1 end));
   v_key := public.library_key(c.name);
   if exists (select 1 from public.library_exercises x where x.key = v_key and x.status = 'approved' and x.id <> p_id) then
     raise exception 'an approved exercise already has that name' using errcode = '23505';
   end if;
   update public.library_exercises x set status = 'rejected', reviewed_at = now()
   where x.status = 'pending' and x.id <> p_id and (x.key = l.key or x.key = v_key);
-  update public.library_exercises x set key = v_key, name = c.name, metric = c.metric, muscles = c.muscles, equipment = c.equipment,
+  update public.library_exercises x set key = v_key, name = c.name, metric = c.metric, muscles = c.muscles, mains = c.mains, equipment = c.equipment,
     status = 'approved', reviewed_at = now()
   where x.id = p_id;
 end;
@@ -1004,8 +1014,8 @@ begin
     'public.my_spaces()', 'public.create_space(text, boolean)', 'public.join_space(text)', 'public.new_invite_code(uuid)',
     'public.remove_client(uuid)', 'public.leave_space(uuid)', 'public.delete_space(uuid)', 'public.delete_account()',
     'public.push_records(uuid, jsonb)', 'public.library_is_admin()', 'public.library_list()',
-    'public.library_submit(text, text, text[], text[])', 'public.library_pending()',
-    'public.library_review(uuid, boolean, text, text, text[], text[])',
+    'public.library_submit(text, text, text[], text[], integer)', 'public.library_pending()',
+    'public.library_review(uuid, boolean, text, text, text[], text[], integer)',
     'public.push_account_records(jsonb)', 'public.my_body_shares()', 'public.set_body_share(uuid, boolean)',
     'public.shared_body_entries(uuid)', 'public.my_check_in_shares()', 'public.set_check_in_share(uuid, boolean)',
     'public.shared_check_ins(text)'
@@ -1017,6 +1027,6 @@ begin
   revoke execute on function public.now_ms() from public, anon, authenticated;
   revoke execute on function public.fresh_invite_code() from public, anon, authenticated;
   revoke execute on function public.library_key(text) from public, anon, authenticated;
-  revoke execute on function public.library_clean(text, text, text[], text[]) from public, anon, authenticated;
+  revoke execute on function public.library_clean(text, text, text[], text[], integer) from public, anon, authenticated;
   revoke execute on function public.set_share(uuid, text, boolean) from public, anon, authenticated;
 end $$;

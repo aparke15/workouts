@@ -55,7 +55,7 @@ export function emptyReason(week: MuscleWeek): 'none' | 'unknown' | 'cardio' | u
 export const setsText = (n: number): string => `${fmtNum(n)} ${n === 1 ? 'set' : 'sets'}`;
 
 /**
- * The line above the figures. With nothing picked, the week's top muscle, or why there is none;
+ * The line above the figures. With nothing picked, the week's top muscle (two when tied, and how many more), or why there is none;
  * with a muscle picked, its sets and the exercises that gave them. `when` is "this week"...
  */
 export function readout(week: MuscleWeek, picked: Drawn | null, when: string): string {
@@ -64,7 +64,10 @@ export function readout(week: MuscleWeek, picked: Drawn | null, when: string): s
     return [picked, setsText(h.sets), ...(h.exercises.length ? [h.exercises.join(', ')] : [])].join(' · ');
   }
   const top = week.muscles[0];
-  if (top) return `most: ${top.muscle} · ${setsText(top.sets)}`;
+  if (top) {
+    const tied = week.muscles.filter((m) => m.sets === top.sets).map((m) => m.muscle);
+    return `most: ${tied.slice(0, 2).join(', ')}${tied.length > 2 ? ` +${tied.length - 2}` : ''} · ${setsText(top.sets)}`;
+  }
   return {
     none: `no sets ${when} yet`,
     unknown: "the library doesn't know these exercises yet",

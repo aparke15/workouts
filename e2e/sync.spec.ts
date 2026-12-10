@@ -90,7 +90,7 @@ test('a trainer builds a client a program; the client logs a set and the trainer
   // ...and in her progress.
   await trainer.getByRole('button', { name: 'progress', exact: true }).click();
   await expect(trainer.getByRole('button', { name: /dumbbell back squat.*1 session/ })).toBeVisible();
-  await expect(trainer.getByRole('img', { name: /^body map, this week: most sets quads 1, then / })).toBeVisible();
+  await expect(trainer.getByRole('img', { name: /^body map, this week: most sets glutes 1, then quads 1/ })).toBeVisible();
   for (const [muscle, band] of [['quads', '1'], ['chest', '0']] as const) {
     await expect(trainer.locator(`[data-muscle="${muscle}"]`).first()).toHaveAttribute('data-band', band);
   }

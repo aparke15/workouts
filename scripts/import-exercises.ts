@@ -47,7 +47,10 @@ type Metric = 'weight_reps' | 'reps_only' | 'time';
 export interface ExerciseRow {
   name: string;
   metric: Metric;
+  /** Main ones first. */
   muscles: string[];
+  /** How many of `muscles` are main ones; left out when it's 1. */
+  mains?: number;
   equipment: string[];
 }
 
@@ -385,6 +388,11 @@ export function convert(text: string, source: string, fixesFor = ''): { file: Ex
     // "full body" jumps and the like: conditioning, at least.
     if (muscles.length === 0 && category.some((c) => c.startsWith('plyo'))) muscles = ['cardio'];
 
+    // The list's primary muscles are the main ones. A region ("legs") doesn't say which muscle is,
+    // and cardio's main muscle is always cardio.
+    const primary = words(cell(r, at.muscles)).map((w) => MUSCLE_WORDS[w] ?? []);
+    let mains = isCardio || primary.some((ms) => ms.length > 1) ? 1 : Math.max(1, uniq(primary.flat()).length);
+
     const rawEquipment = words(cell(r, at.equipment));
     const flagged = cell(r, at.bodyweight)?.trim().toLowerCase() === 'true';
     let equipment = uniq(rawEquipment.flatMap(equipmentOf));
@@ -404,7 +412,10 @@ export function convert(text: string, source: string, fixesFor = ''): { file: Ex
 
     const fix = fixes.fix?.[name];
     if (fix) {
-      muscles = fix.muscles ?? muscles;
+      if (fix.muscles) {
+        muscles = fix.muscles;
+        mains = 1;
+      }
       equipment = fix.equipment ?? equipment;
       metric = fix.metric ?? metric;
     }
@@ -415,7 +426,7 @@ export function convert(text: string, source: string, fixesFor = ''): { file: Ex
       continue;
     }
     seen.add(name);
-    out.push({ name, metric, muscles, equipment });
+    out.push({ name, metric, muscles, ...(mains > 1 ? { mains } : {}), equipment });
   }
   out.sort((a, b) => a.name.localeCompare(b.name));
   report.kept = out.length;

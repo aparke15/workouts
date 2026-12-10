@@ -43,8 +43,28 @@ export interface LibraryEntry {
   /** Search hints for variations that are logged apart ("seated calf raise" finds "calf raise"). */
   related?: string[];
   metric: LibraryMetric;
+  /** The muscles it works, main ones first. */
   muscles: Muscle[];
+  /** How many of `muscles` are main ones, counted from the front. 1 when left out. */
+  mains?: number;
   equipment: Equipment[];
+}
+
+/** An exercise's muscles, and how many of them are main ones. */
+export type MusclePick = Pick<LibraryEntry, 'muscles' | 'mains'>;
+
+export const mainMuscles = ({ muscles, mains = 1 }: MusclePick): Muscle[] => muscles.slice(0, mains);
+
+/** The muscles changed to `next` (one added at the end or taken out). The main ones that are left stay main. */
+export function pickMuscles(from: MusclePick, next: Muscle[]): MusclePick {
+  const main = mainMuscles(from).filter((m) => next.includes(m));
+  return { muscles: [...main, ...next.filter((m) => !main.includes(m))], mains: main.length || 1 };
+}
+
+/** The main muscles changed to `main`, which are put first. There's always at least one. */
+export function pickMains(from: MusclePick, main: Muscle[]): MusclePick {
+  if (main.length === 0) return from;
+  return { muscles: [...main, ...from.muscles.filter((m) => !main.includes(m))], mains: main.length };
 }
 
 /** From the shared library: approved, or added by this account and still waiting for review. */
@@ -72,86 +92,87 @@ const W = 'weight_reps' as const;
 const R = 'reps_only' as const;
 const T = 'time' as const;
 
-const e = (name: string, metric: LibraryMetric, muscles: Muscle[], equipment: Equipment[], aliases?: string[], related?: string[]): LibraryEntry => ({
+const e = (name: string, metric: LibraryMetric, main: Muscle[], others: Muscle[], equipment: Equipment[], aliases?: string[], related?: string[]): LibraryEntry => ({
   name,
   metric,
-  muscles,
+  muscles: [...main, ...others],
+  ...(main.length === 1 ? {} : { mains: main.length }),
   equipment,
   aliases,
   related,
 });
 
-/** Hand-written: the exercises the templates use and the most common lifts, with aliases. Muscles main ones first. */
+/** Hand-written: the exercises the templates use and the most common lifts, with aliases. Main muscles, then the others. */
 const CURATED: LibraryEntry[] = [
   // legs
-  e('back squat', W, ['quads', 'glutes', 'adductors', 'lower back'], ['barbell'], ['squat', 'barbell squat', 'barbell back squat']),
-  e('front squat', W, ['quads', 'glutes', 'abs'], ['barbell']),
-  e('dumbbell back squat', W, ['quads', 'glutes', 'adductors'], ['dumbbell'], ['dumbbell squat']),
-  e('goblet squat', W, ['quads', 'glutes', 'adductors'], ['dumbbell', 'kettlebell']),
-  e('bulgarian split squat', W, ['quads', 'glutes'], ['dumbbell', 'bench'], ['rear foot elevated split squat'], ['split squat']),
-  e('walking lunge', W, ['quads', 'glutes', 'hamstrings'], ['dumbbell'], undefined, ['lunge', 'lunges']),
-  e('step-up', W, ['quads', 'glutes'], ['dumbbell', 'bench'], ['step up']),
-  e('leg press', W, ['quads', 'glutes'], ['machine']),
-  e('leg extension', W, ['quads'], ['machine']),
-  e('leg curl', W, ['hamstrings'], ['machine'], ['hamstring curl'], ['lying leg curl', 'seated leg curl']),
-  e('deadlift', W, ['hamstrings', 'glutes', 'lower back', 'upper back'], ['barbell'], ['conventional deadlift']),
-  e('romanian deadlift', W, ['hamstrings', 'glutes', 'lower back'], ['barbell', 'dumbbell'], ['rdl'], ['stiff leg deadlift']),
-  e('hip thrust', W, ['glutes', 'hamstrings'], ['barbell', 'bench'], ['barbell hip thrust']),
-  e('glute bridge', W, ['glutes', 'hamstrings'], ['bodyweight', 'barbell']),
-  e('glute hyperextension', R, ['glutes', 'hamstrings', 'lower back'], ['bench'], undefined, ['back extension', 'hyperextension']),
-  e('kettlebell swing', W, ['glutes', 'hamstrings', 'lower back'], ['kettlebell']),
-  e('abduction machine', W, ['abductors', 'glutes'], ['machine'], ['hip abduction']),
-  e('adduction machine', W, ['adductors'], ['machine'], ['hip adduction']),
-  e('calf raise', W, ['calves'], ['machine', 'dumbbell'], undefined, ['standing calf raise', 'seated calf raise']),
+  e('back squat', W, ['quads', 'glutes'], ['adductors', 'lower back'], ['barbell'], ['squat', 'barbell squat', 'barbell back squat']),
+  e('front squat', W, ['quads', 'glutes'], ['abs'], ['barbell']),
+  e('dumbbell back squat', W, ['quads', 'glutes'], ['adductors'], ['dumbbell'], ['dumbbell squat']),
+  e('goblet squat', W, ['quads', 'glutes'], ['adductors'], ['dumbbell', 'kettlebell']),
+  e('bulgarian split squat', W, ['quads', 'glutes'], [], ['dumbbell', 'bench'], ['rear foot elevated split squat'], ['split squat']),
+  e('walking lunge', W, ['quads', 'glutes'], ['hamstrings'], ['dumbbell'], undefined, ['lunge', 'lunges']),
+  e('step-up', W, ['quads', 'glutes'], [], ['dumbbell', 'bench'], ['step up']),
+  e('leg press', W, ['quads', 'glutes'], [], ['machine']),
+  e('leg extension', W, ['quads'], [], ['machine']),
+  e('leg curl', W, ['hamstrings'], [], ['machine'], ['hamstring curl'], ['lying leg curl', 'seated leg curl']),
+  e('deadlift', W, ['hamstrings', 'glutes', 'lower back'], ['upper back'], ['barbell'], ['conventional deadlift']),
+  e('romanian deadlift', W, ['hamstrings', 'glutes'], ['lower back'], ['barbell', 'dumbbell'], ['rdl'], ['stiff leg deadlift']),
+  e('hip thrust', W, ['glutes'], ['hamstrings'], ['barbell', 'bench'], ['barbell hip thrust']),
+  e('glute bridge', W, ['glutes'], ['hamstrings'], ['bodyweight', 'barbell']),
+  e('glute hyperextension', R, ['glutes'], ['hamstrings', 'lower back'], ['bench'], undefined, ['back extension', 'hyperextension']),
+  e('kettlebell swing', W, ['glutes', 'hamstrings'], ['lower back'], ['kettlebell']),
+  e('abduction machine', W, ['abductors'], ['glutes'], ['machine'], ['hip abduction']),
+  e('adduction machine', W, ['adductors'], [], ['machine'], ['hip adduction']),
+  e('calf raise', W, ['calves'], [], ['machine', 'dumbbell'], undefined, ['standing calf raise', 'seated calf raise']),
   // push
-  e('bench press', W, ['chest', 'triceps', 'shoulders'], ['barbell', 'bench'], ['barbell bench press', 'flat bench']),
-  e('dumbbell bench press', W, ['chest', 'triceps', 'shoulders'], ['dumbbell', 'bench'], undefined, ['dumbbell press']),
-  e('incline dumbbell press', W, ['chest', 'shoulders', 'triceps'], ['dumbbell', 'bench'], undefined, ['incline press', 'incline bench press']),
-  e('chest fly', W, ['chest'], ['cable', 'dumbbell', 'machine'], ['pec fly'], ['cable fly', 'pec deck']),
-  e('push-up', R, ['chest', 'triceps', 'shoulders'], ['bodyweight'], ['push up', 'pushup', 'pushups']),
-  e('dip', R, ['chest', 'triceps'], ['bodyweight'], ['dips'], ['tricep dip']),
-  e('overhead press', W, ['shoulders', 'triceps'], ['barbell', 'dumbbell'], ['ohp', 'military press'], ['shoulder press']),
-  e('dumbbell shoulder press', W, ['shoulders', 'triceps'], ['dumbbell'], ['seated dumbbell press']),
-  e('lateral raise', W, ['shoulders'], ['dumbbell', 'cable'], ['side raise', 'lateral raises']),
-  e('tricep pushdown', W, ['triceps'], ['cable'], ['triceps pushdown', 'cable pushdown']),
-  e('overhead tricep extension', W, ['triceps'], ['dumbbell', 'cable']),
-  e('skull crusher', W, ['triceps'], ['barbell', 'dumbbell', 'bench'], ['lying tricep extension']),
+  e('bench press', W, ['chest'], ['triceps', 'shoulders'], ['barbell', 'bench'], ['barbell bench press', 'flat bench']),
+  e('dumbbell bench press', W, ['chest'], ['triceps', 'shoulders'], ['dumbbell', 'bench'], undefined, ['dumbbell press']),
+  e('incline dumbbell press', W, ['chest'], ['shoulders', 'triceps'], ['dumbbell', 'bench'], undefined, ['incline press', 'incline bench press']),
+  e('chest fly', W, ['chest'], [], ['cable', 'dumbbell', 'machine'], ['pec fly'], ['cable fly', 'pec deck']),
+  e('push-up', R, ['chest'], ['triceps', 'shoulders'], ['bodyweight'], ['push up', 'pushup', 'pushups']),
+  e('dip', R, ['chest', 'triceps'], [], ['bodyweight'], ['dips'], ['tricep dip']),
+  e('overhead press', W, ['shoulders'], ['triceps'], ['barbell', 'dumbbell'], ['ohp', 'military press'], ['shoulder press']),
+  e('dumbbell shoulder press', W, ['shoulders'], ['triceps'], ['dumbbell'], ['seated dumbbell press']),
+  e('lateral raise', W, ['shoulders'], [], ['dumbbell', 'cable'], ['side raise', 'lateral raises']),
+  e('tricep pushdown', W, ['triceps'], [], ['cable'], ['triceps pushdown', 'cable pushdown']),
+  e('overhead tricep extension', W, ['triceps'], [], ['dumbbell', 'cable']),
+  e('skull crusher', W, ['triceps'], [], ['barbell', 'dumbbell', 'bench'], ['lying tricep extension']),
   // pull
-  e('pull-up', R, ['lats', 'upper back', 'biceps'], ['pull-up bar'], ['pull up', 'pullup', 'pull-ups']),
-  e('chin-up', R, ['lats', 'biceps', 'upper back'], ['pull-up bar'], ['chin up', 'chinup']),
-  e('pull-up negatives', W, ['lats', 'upper back', 'biceps'], ['pull-up bar'], ['negative pull-up']),
-  e('lat pulldown', W, ['lats', 'upper back', 'biceps'], ['cable', 'machine'], ['pulldown']),
-  e('barbell row', W, ['upper back', 'lats', 'biceps', 'lower back'], ['barbell'], ['bent over row', 'bent-over row']),
-  e('dumbbell row', W, ['upper back', 'lats', 'biceps'], ['dumbbell', 'bench'], ['one arm row', 'single arm row']),
-  e('seated cable row', W, ['upper back', 'lats', 'biceps'], ['cable'], ['cable row']),
-  e('face pull', W, ['shoulders', 'upper back'], ['cable', 'band']),
-  e('rear delt fly', W, ['shoulders', 'upper back'], ['dumbbell', 'cable', 'machine'], ['reverse fly']),
-  e('bicep curl', W, ['biceps', 'forearms'], ['dumbbell', 'barbell', 'cable'], ['biceps curl', 'dumbbell curl'], ['curl']),
-  e('hammer curl', W, ['biceps', 'forearms'], ['dumbbell']),
+  e('pull-up', R, ['lats'], ['upper back', 'biceps'], ['pull-up bar'], ['pull up', 'pullup', 'pull-ups']),
+  e('chin-up', R, ['lats', 'biceps'], ['upper back'], ['pull-up bar'], ['chin up', 'chinup']),
+  e('pull-up negatives', W, ['lats'], ['upper back', 'biceps'], ['pull-up bar'], ['negative pull-up']),
+  e('lat pulldown', W, ['lats'], ['upper back', 'biceps'], ['cable', 'machine'], ['pulldown']),
+  e('barbell row', W, ['upper back', 'lats'], ['biceps', 'lower back'], ['barbell'], ['bent over row', 'bent-over row']),
+  e('dumbbell row', W, ['upper back', 'lats'], ['biceps'], ['dumbbell', 'bench'], ['one arm row', 'single arm row']),
+  e('seated cable row', W, ['upper back', 'lats'], ['biceps'], ['cable'], ['cable row']),
+  e('face pull', W, ['shoulders', 'upper back'], [], ['cable', 'band']),
+  e('rear delt fly', W, ['shoulders', 'upper back'], [], ['dumbbell', 'cable', 'machine'], ['reverse fly']),
+  e('bicep curl', W, ['biceps'], ['forearms'], ['dumbbell', 'barbell', 'cable'], ['biceps curl', 'dumbbell curl'], ['curl']),
+  e('hammer curl', W, ['biceps'], ['forearms'], ['dumbbell']),
   // core
-  e('plank', T, ['abs', 'obliques'], ['bodyweight'], ['front plank']),
-  e('side plank', T, ['obliques', 'abs'], ['bodyweight']),
-  e('hollow body hold', T, ['abs'], ['bodyweight'], ['hollow hold']),
-  e('dead bug', R, ['abs'], ['bodyweight']),
-  e('hanging leg raise', R, ['abs'], ['pull-up bar'], undefined, ['leg raise', 'hanging knee raise']),
-  e('cable crunch', W, ['abs'], ['cable']),
-  e('crunches', T, ['abs'], ['bodyweight'], ['crunch'], ['sit-up', 'sit up']),
-  e('russian twists', T, ['obliques', 'abs'], ['bodyweight'], ['russian twist']),
-  e('mountain climbers', T, ['abs', 'cardio', 'shoulders'], ['bodyweight'], ['mountain climber']),
-  e('high-plank shoulder taps', T, ['abs', 'shoulders'], ['bodyweight'], ['shoulder taps']),
+  e('plank', T, ['abs'], ['obliques'], ['bodyweight'], ['front plank']),
+  e('side plank', T, ['obliques'], ['abs'], ['bodyweight']),
+  e('hollow body hold', T, ['abs'], [], ['bodyweight'], ['hollow hold']),
+  e('dead bug', R, ['abs'], [], ['bodyweight']),
+  e('hanging leg raise', R, ['abs'], [], ['pull-up bar'], undefined, ['leg raise', 'hanging knee raise']),
+  e('cable crunch', W, ['abs'], [], ['cable']),
+  e('crunches', T, ['abs'], [], ['bodyweight'], ['crunch'], ['sit-up', 'sit up']),
+  e('russian twists', T, ['obliques', 'abs'], [], ['bodyweight'], ['russian twist']),
+  e('mountain climbers', T, ['abs'], ['cardio', 'shoulders'], ['bodyweight'], ['mountain climber']),
+  e('high-plank shoulder taps', T, ['abs'], ['shoulders'], ['bodyweight'], ['shoulder taps']),
   // conditioning
-  e('bodyweight squats', T, ['quads', 'glutes'], ['bodyweight'], ['air squat', 'air squats', 'bodyweight squat']),
-  e('jump squats', T, ['quads', 'glutes', 'cardio'], ['bodyweight'], ['jump squat', 'squat jump', 'squat jumps']),
-  e('dumbbell thrusters', T, ['quads', 'shoulders', 'cardio'], ['dumbbell'], ['thruster', 'thrusters']),
-  e('burpees', T, ['cardio', 'chest', 'quads'], ['bodyweight'], ['burpee']),
-  e('jumping jacks', T, ['cardio'], ['bodyweight']),
-  e('high knees', T, ['cardio'], ['bodyweight']),
-  e('jump rope', T, ['cardio', 'calves'], ['other'], ['skipping', 'skipping rope']),
-  e('treadmill', T, ['cardio'], ['cardio machine'], ['run', 'running', 'treadmill run']),
-  e('stationary bike', T, ['cardio'], ['cardio machine'], ['bike', 'cycling', 'exercise bike']),
-  e('rowing machine', T, ['cardio', 'upper back'], ['cardio machine'], ['rower', 'erg']),
-  e('stair climber', T, ['cardio', 'glutes'], ['cardio machine'], ['stairmaster']),
-  e('elliptical', T, ['cardio'], ['cardio machine']),
+  e('bodyweight squats', T, ['quads', 'glutes'], [], ['bodyweight'], ['air squat', 'air squats', 'bodyweight squat']),
+  e('jump squats', T, ['quads', 'glutes'], ['cardio'], ['bodyweight'], ['jump squat', 'squat jump', 'squat jumps']),
+  e('dumbbell thrusters', T, ['quads', 'shoulders'], ['cardio'], ['dumbbell'], ['thruster', 'thrusters']),
+  e('burpees', T, ['cardio'], ['chest', 'quads'], ['bodyweight'], ['burpee']),
+  e('jumping jacks', T, ['cardio'], [], ['bodyweight']),
+  e('high knees', T, ['cardio'], [], ['bodyweight']),
+  e('jump rope', T, ['cardio'], ['calves'], ['other'], ['skipping', 'skipping rope']),
+  e('treadmill', T, ['cardio'], [], ['cardio machine'], ['run', 'running', 'treadmill run']),
+  e('stationary bike', T, ['cardio'], [], ['cardio machine'], ['bike', 'cycling', 'exercise bike']),
+  e('rowing machine', T, ['cardio'], ['upper back'], ['cardio machine'], ['rower', 'erg']),
+  e('stair climber', T, ['cardio'], ['glutes'], ['cardio machine'], ['stairmaster']),
+  e('elliptical', T, ['cardio'], [], ['cardio machine']),
 ];
 
 /** Built into the app: the hand-written entries, then the imported lists (see catalog.ts). Names and aliases are unique by libraryKey. */
@@ -240,28 +261,51 @@ export function parseSharedEntry(raw: unknown): SharedEntry | undefined {
   if (metric !== 'weight_reps' && metric !== 'reps_only' && metric !== 'time') return undefined;
   if (status !== 'approved' && status !== 'pending') return undefined;
   if (!isArr(muscles) || !isArr(equipment) || muscles.length > LIBRARY_LIMITS.muscles || equipment.length > LIBRARY_LIMITS.equipment) return undefined;
-  if (!muscles.every((m) => (MUSCLES as readonly unknown[]).includes(m)) || !equipment.every((q) => (EQUIPMENT as readonly unknown[]).includes(q))) return undefined;
-  return { id, name: tidyName(name), metric, muscles: muscles as Muscle[], equipment: equipment as Equipment[], status, mine: mine === true };
+  if (!equipment.every((q) => (EQUIPMENT as readonly unknown[]).includes(q))) return undefined;
+  // A muscle this version doesn't know was added by a newer one: keep the entry without it.
+  const known = (m: unknown): m is Muscle => (MUSCLES as readonly unknown[]).includes(m);
+  const given = typeof r['mains'] === 'number' && Number.isInteger(r['mains']) && r['mains'] >= 0 ? r['mains'] : 1;
+  const mains = muscles.length === 0 ? 1 : muscles.slice(0, given).filter(known).length;
+  return { id, name: tidyName(name), metric, muscles: muscles.filter(known), ...(mains === 1 ? {} : { mains }), equipment: equipment as Equipment[], status, mine: mine === true };
+}
+
+/** A suggestion waiting for review, as a library admin sees it. Its name may still need fixing, so it's any text. */
+export interface Suggestion extends Omit<LibraryEntry, 'aliases' | 'related'> {
+  id: string;
+  suggestedBy: number;
+}
+
+export function parseSuggestion(raw: unknown): Suggestion | undefined {
+  const r = raw as Record<string, unknown> | null;
+  const e = parseSharedEntry({ ...r, status: 'pending', name: 'placeholder' });
+  if (!e || typeof r?.['name'] !== 'string') return undefined;
+  // Tagged with a muscle only a newer version knows: approving it here would lose that, so it waits for an update.
+  if ((r['muscles'] as unknown[]).length !== e.muscles.length) return undefined;
+  const { id, metric, muscles, mains, equipment } = e;
+  return { id, name: r['name'].slice(0, 200), metric, muscles, ...(mains === undefined ? {} : { mains }), equipment, suggestedBy: Number(r['suggested_by']) || 1 };
 }
 
 /**
- * Exercises that could stand in for `name`: logged the same way, working the same main muscle,
- * ranked by how many muscles and pieces of equipment they share; common exercises first among equals.
+ * Exercises that could stand in for `name`: logged the same way, working one of its main muscles,
+ * ranked by how many main muscles they have in common, then how many muscles and pieces of equipment they share; common exercises first among equals.
  */
 export function similarTo<E extends LibraryEntry>(name: string, entries: E[], limit = 5): E[] {
   const self = findInLibrary(name, entries);
   if (!self || self.muscles.length === 0) return [];
-  const main = self.muscles[0]!;
+  const main = mainMuscles(self);
   return entries
-    .filter((x) => x !== self && x.metric === self.metric && x.muscles.includes(main))
-    .map((x): [number, E] => [
-      (x.muscles[0] === main ? 4 : 0) +
+    .filter((x) => x !== self && x.metric === self.metric && x.muscles.some((m) => main.includes(m)))
+    .map((x): [number, number, E] => {
+      const theirs = mainMuscles(x);
+      return [
+        theirs.filter((m) => main.includes(m)).length / Math.max(theirs.length, main.length),
         (COMMON.has(x) ? 2 : 0) +
-        x.muscles.filter((m) => self.muscles.includes(m)).length * 2 +
-        x.equipment.filter((q) => self.equipment.includes(q)).length,
-      x,
-    ])
-    .sort((a, b) => b[0] - a[0] || a[1].name.localeCompare(b[1].name))
+          x.muscles.filter((m) => self.muscles.includes(m)).length * 2 +
+          x.equipment.filter((q) => self.equipment.includes(q)).length,
+        x,
+      ];
+    })
+    .sort((a, b) => b[0] - a[0] || b[1] - a[1] || a[2].name.localeCompare(b[2].name))
     .slice(0, limit)
-    .map(([, x]) => x);
+    .map(([, , x]) => x);
 }

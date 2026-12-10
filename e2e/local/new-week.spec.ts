@@ -23,5 +23,5 @@ test('when a new week starts with progress open, it shows the new week and drops
   await page.clock.fastForward('05:00:00');
   await expect(readout).toHaveText('no sets this week yet');
   await muscles.getByRole('button', { name: 'earlier week' }).click();
-  await expect(readout).toHaveText('most: quads · 1 set');
+  await expect(readout).toHaveText('most: glutes, quads · 1 set');
 });

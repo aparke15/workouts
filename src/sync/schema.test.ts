@@ -344,7 +344,7 @@ describe('shared exercise library', () => {
 
   it('keeps a suggestion to its author until an admin approves it', async () => {
     const mine = await submit(A, '  Cossack   Squat ', 'weight_reps', ['quads', 'adductors', 'quads'], ['dumbbell']);
-    expect(mine).toMatchObject({ name: 'Cossack Squat', status: 'pending', mine: true, muscles: ['adductors', 'quads'] });
+    expect(mine).toMatchObject({ name: 'Cossack Squat', status: 'pending', mine: true, muscles: ['quads', 'adductors'] }); // as given, main one first
     // The same name again (any case) is the same suggestion.
     expect((await submit(A, 'cossack squat')).id).toBe(mine.id);
     expect((await list(A)).map((e) => e.name)).toContain('Cossack Squat');
@@ -362,9 +362,29 @@ describe('shared exercise library', () => {
 
     await review(ADMIN, row.id, true, 'cossack squat');
     const seen = (await list(B)).filter((e) => e.name === 'cossack squat');
-    expect(seen).toEqual([expect.objectContaining({ status: 'approved', muscles: ['adductors', 'quads'] })]);
+    expect(seen).toEqual([expect.objectContaining({ status: 'approved', muscles: ['quads', 'adductors'] })]);
     // Suggesting an approved name hands back the approved entry.
     expect((await submit(B, 'Cossack squat')).status).toBe('approved');
+  });
+
+  it('keeps how many muscles are main ones, through review', async () => {
+    const send = (name: string, muscles: string[], mains: number | null) =>
+      as(A, () => pg.query<Entry & { mains: number }>('select * from public.library_submit($1, $2, $3, $4, $5)', [name, 'weight_reps', muscles, [], mains])).then((r) => r.rows[0]!);
+    const press = await send('sled press', ['quads', 'quads', 'glutes', 'abs'], 3); // the repeat counts once
+    expect(press).toMatchObject({ muscles: ['quads', 'glutes', 'abs'], mains: 2 });
+    expect((await submit(A, 'older app', 'weight_reps', ['quads', 'glutes'])) as Entry & { mains: number }).toMatchObject({ mains: 1 });
+    expect(await send('too many', ['quads'], 9)).toMatchObject({ mains: 1 });
+    expect(await send('none', [], 0)).toMatchObject({ mains: 1 });
+
+    // Approved as it is, then corrected.
+    const now = async () => (await list(B)).find((e) => e.name === 'sled press');
+    const pending = (await as(ADMIN, () => pg.query<{ name: string; mains: number }>('select * from public.library_pending()'))).rows;
+    expect(pending.find((e) => e.name === 'sled press')).toMatchObject({ mains: 2 });
+    // An older app sends the muscles back as they were, and knows nothing of main ones.
+    await as(ADMIN, () => pg.query('select public.library_review($1, true, p_muscles => $2)', [press.id, press.muscles]));
+    expect(await now()).toMatchObject({ muscles: ['quads', 'glutes', 'abs'], mains: 2 });
+    await as(ADMIN, () => pg.query('select public.library_review($1, true, p_muscles => $2, p_mains => 1)', [press.id, ['glutes', 'quads']]));
+    expect(await now()).toMatchObject({ muscles: ['glutes', 'quads'], mains: 1 });
   });
 
   it('accepts only the fixed muscle and equipment lists and sane names', async () => {

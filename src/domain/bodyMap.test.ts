@@ -77,15 +77,15 @@ describe('emptyReason', () => {
 
 describe('readout', () => {
   it('names the muscle with the most sets when none is picked', () => {
-    expect(readout(week(['dumbbell back squat', 3]), null, 'this week')).toBe('most: quads · 3 sets');
-    // Ties sort as the list does, so the readout names the list's first row.
-    const tie = week(['bench press', 2], ['dumbbell back squat', 2]);
-    expect(readout(tie, null, 'this week')).toBe(`most: ${tie.muscles[0]!.muscle} · 2 sets`);
+    expect(readout(week(['dumbbell back squat', 3]), null, 'this week')).toBe('most: glutes, quads · 3 sets');
+    expect(readout(week(['bench press', 3]), null, 'this week')).toBe('most: chest · 3 sets');
+    // Ties sort as the list does, so the readout names the list's first rows.
+    expect(readout(week(['bench press', 2], ['dumbbell back squat', 2]), null, 'this week')).toBe('most: chest, glutes +1 · 2 sets');
   });
 
   it('says a set in the singular, and half sets in numbers', () => {
-    expect(readout(week(['dumbbell back squat', 1]), null, 'this week')).toBe('most: quads · 1 set');
-    expect(readout(week(['dumbbell back squat', 1]), 'glutes', 'this week')).toMatch(/^glutes · 0\.5 sets · /);
+    expect(readout(week(['dumbbell back squat', 1]), null, 'this week')).toBe('most: glutes, quads · 1 set');
+    expect(readout(week(['dumbbell back squat', 1]), 'adductors', 'this week')).toMatch(/^adductors · 0\.5 sets · /);
     expect(readout(week(['bench press', 3]), 'chest', 'this week')).toBe('chest · 3 sets · bench press');
   });
 
