@@ -1,0 +1,110 @@
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { extname, join } from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+
+/*
+ * Updating the installed app. The build is served the way Cloudflare Pages does it, then replaced by
+ * a "new version": the same build with its main script renamed, as a change to it would.
+ */
+
+const TYPES: Record<string, string> = { '.js': 'application/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+
+let root: string;
+let server: Server;
+let url: string;
+/** The folder being served, and whether its main script hasn't arrived yet. */
+let site: string;
+let late: boolean;
+
+const mainScript = (dir: string) => /src="\/(assets\/index-[^"]+\.js)"/.exec(readFileSync(join(dir, 'index.html'), 'utf8'))![1]!;
+
+test.beforeEach(async () => {
+  root = mkdtempSync(join(tmpdir(), 'update-'));
+  const [v1, v2] = [join(root, 'v1'), join(root, 'v2')];
+  for (const v of [v1, v2]) cpSync('dist-local', v, { recursive: true });
+  const old = mainScript(v2).split('/')[1]!;
+  renameSync(join(v2, 'assets', old), join(v2, 'assets', 'index-version2.js'));
+  for (const f of ['index.html', 'sw.js', ...readdirSync(join(v2, 'assets')).map((a) => `assets/${a}`)]) {
+    if (/\.(js|html)$/.test(f)) writeFileSync(join(v2, f), readFileSync(join(v2, f), 'utf8').replaceAll(old, 'index-version2.js'));
+  }
+  // index.html changed, so its revision in the service worker does too.
+  writeFileSync(join(v2, 'sw.js'), readFileSync(join(v2, 'sw.js'), 'utf8').replace(/url:"index\.html",revision:"[^"]+"/, 'url:"index.html",revision:"version2"'));
+  [site, late] = [v1, false];
+
+  server = createServer((req, res) => {
+    const path = new URL(req.url!, 'http://x').pathname;
+    if (path === '/index.html') return void res.writeHead(308, { location: '/' }).end();
+    let file = join(site, path === '/' ? 'index.html' : path);
+    let status = 200;
+    if (!existsSync(file) || (late && path === `/${mainScript(site)}`)) {
+      // Pages answers with the home page, as if it were found, unless the site has a 404 page.
+      const notFound = join(site, '404.html');
+      [file, status] = existsSync(notFound) ? [notFound, 404] : [join(site, 'index.html'), 200];
+    }
+    res.writeHead(status, { 'content-type': TYPES[extname(file)] ?? 'text/plain', 'x-content-type-options': 'nosniff' }).end(readFileSync(file));
+  });
+  await new Promise<void>((done) => server.listen(0, done));
+  url = `http://localhost:${(server.address() as AddressInfo).port}/`;
+});
+
+test.afterEach(() => {
+  server.closeAllConnections();
+  server.close();
+  rmSync(root, { recursive: true, force: true });
+});
+
+const started = (page: Page) => expect(page.getByRole('button', { name: 'progress', exact: true })).toBeVisible();
+/** Installed, and opened again so the saved copy is what runs. */
+async function install(page: Page) {
+  await page.goto(url);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await started(page);
+}
+/** Looks for a new version, and waits until it's ready or has failed to install. */
+const checkForUpdate = (page: Page) =>
+  page.evaluate(async () => {
+    const reg = (await navigator.serviceWorker.getRegistration())!;
+    await reg.update().catch(() => undefined);
+    const sw = reg.installing;
+    if (sw) await new Promise<void>((done) => sw.addEventListener('statechange', () => done()));
+    return Boolean(reg.waiting);
+  });
+const running = (page: Page) => page.evaluate(() => document.querySelector<HTMLScriptElement>('script[type="module"]')!.src);
+
+test('an update with a file that has not arrived yet waits; once it has, reload starts the new version', async ({ page, context }) => {
+  await install(page);
+  site = join(root, 'v2');
+  late = true;
+  expect(await checkForUpdate(page)).toBe(false);
+  const again = await context.newPage();
+  await page.close();
+  await again.goto(url);
+  await started(again);
+  expect(await running(again)).not.toContain('version2');
+
+  late = false;
+  expect(await checkForUpdate(again)).toBe(true);
+  await again.getByRole('button', { name: 'reload' }).click();
+  await expect.poll(() => running(again).catch(() => '')).toContain('version2');
+  await started(again);
+});
+
+test('an app whose saved copy is broken says so, and repairs itself without losing what is on the phone', async ({ page }) => {
+  await install(page);
+  await page.evaluate(async () => {
+    localStorage.setItem('kept', 'yes');
+    for (const name of await caches.keys()) {
+      const cache = await caches.open(name);
+      for (const req of await cache.keys()) if (/assets\/index-.*\.js/.test(req.url)) await cache.put(req, new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } }));
+    }
+  });
+  await page.reload();
+  await expect(page.getByText("workout guy didn't start")).toBeVisible();
+  await page.getByRole('button', { name: 'repair' }).click();
+  await started(page);
+  expect(await page.evaluate(() => localStorage.getItem('kept'))).toBe('yes');
+});
