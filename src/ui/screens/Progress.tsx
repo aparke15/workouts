@@ -1,10 +1,10 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { downloadText } from '../../db/io';
 import { loadStatsInput } from '../../db/stats';
 import { findInLibrary } from '../../domain/library';
 import { formatSeconds } from '../../domain/repRange';
-import { bodySummary, emptyReason, heatOf, type Drawn } from '../../domain/bodyMap';
+import { bodySummary, emptyReason, heatOf, readout, setsText, type Drawn } from '../../domain/bodyMap';
 import { buildHistories, muscleWeek, setsCsv, weekStart, weekStreak, weeklySummary, type ExerciseHistory, type Session, type StatsInput } from '../../domain/stats';
 import { BodyMap, MuscleCloseUp } from '../components/BodyMap';
 import { BarChart, LineChart, Sparkline, type Point } from '../components/Chart';
@@ -28,6 +28,23 @@ function useStats(): StatsInput | undefined {
   return useLiveQuery(loadStatsInput, []);
 }
 
+/** Redraws when a new week starts: at midnight, or on coming back to an app left open since before it. */
+function useNewWeek(): void {
+  const [week, setWeek] = useState(() => weekStart(Date.now()));
+  useEffect(() => {
+    const check = () => setWeek(weekStart(Date.now()));
+    const next = new Date(week);
+    next.setDate(next.getDate() + 7);
+    // A second late, so a timer that's a little early doesn't still find the old week.
+    const timer = setTimeout(check, next.getTime() - Date.now() + 1000);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [week]);
+}
+
 /** Time trained, for totals: "0m", "45m", "1h 5m". */
 const fmtDuration = (ms: number): string => {
   const m = Math.round(ms / 60_000);
@@ -40,6 +57,8 @@ type WeekMeasure = 'workouts' | 'sets' | 'time';
 
 export function ProgressScreen() {
   const stats = useStats();
+  const spaceId = useSyncStatus().space?.id;
+  useNewWeek();
   const [measure, setMeasure] = useState<WeekMeasure>('workouts');
   if (!stats) return null;
   const now = Date.now();
@@ -88,7 +107,7 @@ export function ProgressScreen() {
           />
         </section>
 
-        <Muscles stats={stats} now={now} />
+        <Muscles key={spaceId} stats={stats} now={now} />
 
         <BodySection />
 
@@ -155,6 +174,9 @@ const EMPTY_WEEK = {
   cardio: (when: string) => `only cardio ${when}, which doesn't count toward a muscle.`,
 };
 
+/** A picked row or chip. Ink, as the raised color is too faint against the card. */
+const PICKED = 'ring-2 ring-ink';
+
 /** Sets per muscle group in one week (this week first, step back up to WEEKS), from the exercise library's muscles. */
 function Muscles({ stats, now }: { stats: StatsInput; now: number }) {
   const library = useLibrary();
@@ -165,20 +187,29 @@ function Muscles({ stats, now }: { stats: StatsInput; now: number }) {
   const empty = emptyReason(m);
   const top = m.muscles[0]?.sets ?? 0;
   const sub = back === 0 ? 'this week' : back === 1 ? 'last week' : `week of ${shortDate(start)}`;
-  const sets = (n: number) => `${fmtNum(n)} ${n === 1 ? 'set' : 'sets'}`;
+  const heat = heatOf(m);
+  // The pick belongs to the week it was made in: it also goes when a new week starts.
+  const [pick, setPick] = useState<{ start: number; muscle: Drawn } | null>(null);
+  const picked = pick?.start === start ? pick.muscle : null;
+  const toggle = (muscle: Drawn | null) => setPick(muscle === null || muscle === picked ? null : { start, muscle });
+  const none = heat.filter((h) => h.sets === 0);
+  const show = (weeksBack: number) => {
+    setBack(weeksBack);
+    setPick(null);
+  };
   const step = 'flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-panel text-xl disabled:opacity-30';
 
   return (
     <section aria-label="sets per muscle" className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
         <h2 className="flex-1 text-lg font-bold">muscles</h2>
-        <button type="button" className={step} aria-label="earlier week" disabled={back >= WEEKS - 1} onClick={() => setBack(back + 1)}>
+        <button type="button" className={step} aria-label="earlier week" disabled={back >= WEEKS - 1} onClick={() => show(back + 1)}>
           ‹
         </button>
         <span className="w-28 text-center text-sm text-dim" aria-live="polite">
           {sub}
         </span>
-        <button type="button" className={step} aria-label="later week" disabled={back === 0} onClick={() => setBack(back - 1)}>
+        <button type="button" className={step} aria-label="later week" disabled={back === 0} onClick={() => show(back - 1)}>
           ›
         </button>
       </div>
@@ -187,32 +218,60 @@ function Muscles({ stats, now }: { stats: StatsInput; now: number }) {
         <Tile label="sets" value={String(m.sets)} sub={sub} />
         <Tile label="exercises" value={String(m.exercises)} sub={sub} />
       </div>
-      <BodyMap heat={heatOf(m)} label={bodySummary(m, sub)} />
-      {empty ? (
-        <Empty>{EMPTY_WEEK[empty](sub)}</Empty>
-      ) : (
-        <ul className="flex flex-col gap-3 rounded-2xl border border-line bg-panel p-4">
+      <BodyMap heat={heat} picked={picked} onPick={toggle} label={bodySummary(m, sub)} readout={readout(m, picked, sub)} />
+      {empty && <Empty>{EMPTY_WEEK[empty](sub)}</Empty>}
+      {!empty && (
+        <ul className="flex flex-col gap-1 rounded-2xl border border-line bg-panel p-2">
           {m.muscles.map((x) => (
-            <li key={x.muscle} aria-label={`${x.muscle}: ${sets(x.sets)}`} className="flex items-center gap-3">
-              {/* muscleWeek leaves cardio out, so every muscle here has a place on the body. */}
-              <MuscleCloseUp muscle={x.muscle as Drawn} />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="font-semibold">{x.muscle}</span>
-                  <span className="text-sm text-dim">{sets(x.sets)}</span>
+            <li key={x.muscle}>
+              <button
+                type="button"
+                aria-pressed={picked === x.muscle}
+                aria-label={`${x.muscle}: ${setsText(x.sets)}`}
+                onClick={() => toggle(x.muscle as Drawn)}
+                className={`flex min-h-11 w-full items-center gap-3 rounded-xl p-2 text-left ${picked === x.muscle ? PICKED : ''}`}
+              >
+                {/* muscleWeek leaves cardio out, so every muscle here has a place on the body. */}
+                <MuscleCloseUp muscle={x.muscle as Drawn} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="font-semibold">{x.muscle}</span>
+                    <span className="text-sm text-dim">{setsText(x.sets)}</span>
+                  </div>
+                  <div className="mt-1 h-2 overflow-hidden rounded-full bg-raised" aria-hidden>
+                    <div className="h-full rounded-full bg-hit" style={{ width: `${Math.max(4, (x.sets / top) * 100)}%` }} />
+                  </div>
+                  <div className="mt-1 truncate text-xs text-dim">{x.exercises.join(', ')}</div>
                 </div>
-                <div className="mt-1 h-2 overflow-hidden rounded-full bg-raised" aria-hidden>
-                  <div className="h-full rounded-full bg-hit" style={{ width: `${Math.max(4, (x.sets / top) * 100)}%` }} />
-                </div>
-                <div className="mt-1 truncate text-xs text-dim">{x.exercises.join(', ')}</div>
-              </div>
+              </button>
             </li>
           ))}
         </ul>
       )}
+      {none.length > 0 && (
+        <div role="group" aria-label="no sets" className="flex flex-col gap-2">
+          <div aria-hidden className="text-xs font-semibold uppercase tracking-wide text-dim">
+            no sets
+          </div>
+          <ul className="flex flex-wrap gap-2">
+            {none.map((h) => (
+              <li key={h.muscle}>
+                <button
+                  type="button"
+                  aria-pressed={picked === h.muscle}
+                  onClick={() => toggle(h.muscle)}
+                  className={`min-h-11 rounded-full border border-line bg-panel px-4 text-sm ${picked === h.muscle ? PICKED : ''}`}
+                >
+                  {h.muscle}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <p className="text-xs text-dim">
         a set counts in full for an exercise's main muscle and as half for the others it works. warm-ups don't count.
-        {m.unknown.sets > 0 && ` ${sets(m.unknown.sets)} not counted, as the library doesn't know what ${m.unknown.names.join(', ')} ${m.unknown.names.length === 1 ? 'works' : 'work'}.`}
+        {m.unknown.sets > 0 && ` ${setsText(m.unknown.sets)} not counted, as the library doesn't know what ${m.unknown.names.join(', ')} ${m.unknown.names.length === 1 ? 'works' : 'work'}.`}
       </p>
     </section>
   );

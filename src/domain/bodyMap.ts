@@ -51,6 +51,27 @@ export function emptyReason(week: MuscleWeek): 'none' | 'unknown' | 'cardio' | u
   return week.unknown.sets > 0 ? 'unknown' : 'cardio';
 }
 
+/** "1 set", "4.5 sets". */
+export const setsText = (n: number): string => `${fmtNum(n)} ${n === 1 ? 'set' : 'sets'}`;
+
+/**
+ * The line above the figures. With nothing picked, the week's top muscle, or why there is none;
+ * with a muscle picked, its sets and the exercises that gave them. `when` is "this week"...
+ */
+export function readout(week: MuscleWeek, picked: Drawn | null, when: string): string {
+  if (picked) {
+    const h = heatOf(week).find((x) => x.muscle === picked)!;
+    return [picked, setsText(h.sets), ...(h.exercises.length ? [h.exercises.join(', ')] : [])].join(' · ');
+  }
+  const top = week.muscles[0];
+  if (top) return `most: ${top.muscle} · ${setsText(top.sets)}`;
+  return {
+    none: `no sets ${when} yet`,
+    unknown: "the library doesn't know these exercises yet",
+    cardio: `only cardio ${when}, which isn't on the body map`,
+  }[emptyReason(week) ?? 'none'];
+}
+
 /** The figure in words, for screen readers. `when` is "this week", "last week"... */
 export function bodySummary(week: MuscleWeek, when: string): string {
   const [first, ...rest] = week.muscles.slice(0, 3).map((m) => `${m.muscle} ${fmtNum(m.sets)}`);

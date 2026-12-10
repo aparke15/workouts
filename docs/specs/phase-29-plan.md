@@ -22,7 +22,7 @@ disagree, this wins.
 |---|---|---|
 | the list is the full fallback | it only has muscles with sets, and `Empty` replaces it when there are none (`Progress.tsx:180`) | add buttons for the zero-set muscles |
 | cardio needs no message | cardio sets count in `m.sets`, so a treadmill-only week says "the library doesn't know what these exercises work yet" | fix the message (PR 1) |
-| `pointer-events="stroke fill"` | not a valid value | `pointer-events="all"` on a separate hit path |
+| `pointer-events="stroke fill"` | not a valid value | `stroke` and `fill` on separate hit paths |
 | picked row gets `bg-raised` | 1.07–1.21:1 on `panel`, so invisible | `ring-2 ring-ink` |
 | legend "1–3", "4–9" | sets move in halves | `0` · `½–3½` · `4–9½` · `10+` |
 | `line` outline ≥ 1.5:1 on `panel` | 15 of 26 themes fail (wheat 1.25) | see contrast |
@@ -59,9 +59,9 @@ clears it with no effect. One `toggle(muscle)` serves the figure, the rows and t
 **`src/ui/components/BodyMap.tsx`** is controlled: `{ heat, picked, onPick, label }`.
 - Figures only inside `role="img"`, shapes `aria-hidden`. Legend and readout go outside it, since
   `role="img"` hides its children. Readout: `aria-live="polite"`, `min-h-6`.
-- One `<g data-muscle data-band onClick>` per shape and side, largest first so the smallest wins a
-  tap. In it: base (`raised`), shade (`hit` + `fill-opacity`, bands 1–3), hit path (`fill="none"
-  stroke="transparent" stroke-width="10" pointer-events="all"`, about 5px reach).
+- One click handler per figure; `data-pick` says which muscle was tapped. Two invisible layers above
+  the shapes: every shape's 10px stroke (about 5px reach), largest first so the smallest wins a near
+  miss, then every shape's own area, so a tap inside a muscle is never its neighbour's.
 - `vector-effect="non-scaling-stroke"` on every stroke. No `<defs>` ids: phase 30 may render it twice.
 - Picked: a last, untappable layer with a 4px `panel` halo under a 2px `ink` stroke on every shape
   of the muscle. `ink` on `hit` alone is only 1.27:1 in navy.
