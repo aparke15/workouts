@@ -63,67 +63,71 @@ test('the body map: tap a muscle on the figure, its row or its chip to read it',
   test.setTimeout(90_000);
   const muscles = await squatWeek(page);
   const readout = muscles.locator('p[aria-live="polite"]');
-  const row = (name: string) => muscles.getByRole('button', { name });
+  const row = (name: string) => muscles.getByRole('button', { name, exact: true });
   const chip = (name: string) => muscles.getByRole('group', { name: 'no sets' }).getByRole('button', { name, exact: true });
 
   // 3 sets of the squat: quads and glutes 3 and adductors 1.5, all band 1. The chest has none.
   for (const m of ['quads', 'glutes', 'adductors']) for (const g of await shapesOf(muscles, m).all()) await expect(g).toHaveAttribute('data-band', '1');
   for (const g of await shapesOf(muscles, 'chest').all()) await expect(g).toHaveAttribute('data-band', '0');
   await expect(readout).toHaveText('most: glutes, quads · 3 sets');
-  await expect(row('quads: 3 sets')).toHaveAttribute('aria-pressed', 'false');
-  await expect(chip('chest')).toHaveAttribute('aria-pressed', 'false');
+  await expect(row('quads: 3 sets, last trained today')).toHaveAttribute('aria-pressed', 'false');
+  await expect(chip('chest not yet')).toHaveAttribute('aria-pressed', 'false');
   await expect(outlines(muscles)).toHaveCount(0);
+  // Every "no sets" chip stays at least 44px tall at 390px wide.
+  for (const btn of await muscles.getByRole('group', { name: 'no sets' }).getByRole('button').all()) {
+    expect((await btn.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
 
   // A tap on a quad picks it, and the figure, the readout and the row say so. Tapping its row clears it.
   await tapShape(page, muscles, 'quads-outer');
-  await expect(readout).toHaveText('quads · 3 sets · dumbbell back squat');
-  await expect(row('quads: 3 sets')).toHaveAttribute('aria-pressed', 'true');
+  await expect(readout).toHaveText('quads · 3 sets · today · dumbbell back squat');
+  await expect(row('quads: 3 sets, last trained today')).toHaveAttribute('aria-pressed', 'true');
   await expect(outlines(muscles)).toHaveCount(4);
-  await row('quads: 3 sets').click();
+  await row('quads: 3 sets, last trained today').click();
   await expect(readout).toHaveText('most: glutes, quads · 3 sets');
-  await expect(row('quads: 3 sets')).toHaveAttribute('aria-pressed', 'false');
+  await expect(row('quads: 3 sets, last trained today')).toHaveAttribute('aria-pressed', 'false');
   await expect(outlines(muscles)).toHaveCount(0);
 
   // The other side of the same shape picks the same muscle, and tapping a picked muscle again clears it.
   await tapShape(page, muscles, 'quads-outer', true);
-  await expect(readout).toHaveText('quads · 3 sets · dumbbell back squat');
+  await expect(readout).toHaveText('quads · 3 sets · today · dumbbell back squat');
   await tapShape(page, muscles, 'quads-inner');
   await expect(readout).toHaveText('most: glutes, quads · 3 sets');
 
   // A muscle with no sets, from the back of the figure, mirrored: its chip is pressed.
   await tapShape(page, muscles, 'hamstrings-outer', true);
-  await expect(readout).toHaveText('hamstrings · 0 sets');
-  await expect(chip('hamstrings')).toHaveAttribute('aria-pressed', 'true');
-  await expect(row('quads: 3 sets')).toHaveAttribute('aria-pressed', 'false');
+  await expect(readout).toHaveText('hamstrings · 0 sets · not yet');
+  await expect(chip('hamstrings not yet')).toHaveAttribute('aria-pressed', 'true');
+  await expect(row('quads: 3 sets, last trained today')).toHaveAttribute('aria-pressed', 'false');
   await expect(outlines(muscles)).toHaveCount(4);
   // The empty space around the body clears it, and so does the head: nothing there is a muscle.
   await tapGrid(page, figures(muscles).locator('svg').nth(1), 5, 100);
   await expect(readout).toHaveText('most: glutes, quads · 3 sets');
   await tapShape(page, muscles, 'hamstrings-outer');
-  await expect(readout).toHaveText('hamstrings · 0 sets');
+  await expect(readout).toHaveText('hamstrings · 0 sets · not yet');
   await tapGrid(page, figures(muscles).locator('svg').nth(1), 50, 14);
   await expect(readout).toHaveText('most: glutes, quads · 3 sets');
-  await expect(chip('hamstrings')).toHaveAttribute('aria-pressed', 'false');
+  await expect(chip('hamstrings not yet')).toHaveAttribute('aria-pressed', 'false');
 
   // Without a pointer: a chip and a row pick by keyboard, and pressing again clears.
-  await chip('hamstrings').focus();
+  await chip('hamstrings not yet').focus();
   await page.keyboard.press('Enter');
-  await expect(readout).toHaveText('hamstrings · 0 sets');
-  await expect(chip('hamstrings')).toHaveAttribute('aria-pressed', 'true');
+  await expect(readout).toHaveText('hamstrings · 0 sets · not yet');
+  await expect(chip('hamstrings not yet')).toHaveAttribute('aria-pressed', 'true');
   await expect(outlines(muscles)).not.toHaveCount(0);
   await page.keyboard.press('Space');
   await expect(readout).toHaveText('most: glutes, quads · 3 sets');
-  await row('adductors: 1.5 sets').focus();
+  await row('adductors: 1.5 sets, last trained today').focus();
   await page.keyboard.press('Enter');
-  await expect(readout).toHaveText('adductors · 1.5 sets · dumbbell back squat');
-  await expect(row('adductors: 1.5 sets')).toHaveAttribute('aria-pressed', 'true');
+  await expect(readout).toHaveText('adductors · 1.5 sets · today · dumbbell back squat');
+  await expect(row('adductors: 1.5 sets, last trained today')).toHaveAttribute('aria-pressed', 'true');
   // Picking another moves the pick.
-  await chip('chest').click();
-  await expect(readout).toHaveText('chest · 0 sets');
-  await expect(row('adductors: 1.5 sets')).toHaveAttribute('aria-pressed', 'false');
-  await expect(chip('chest')).toHaveAttribute('aria-pressed', 'true');
+  await chip('chest not yet').click();
+  await expect(readout).toHaveText('chest · 0 sets · not yet');
+  await expect(row('adductors: 1.5 sets, last trained today')).toHaveAttribute('aria-pressed', 'false');
+  await expect(chip('chest not yet')).toHaveAttribute('aria-pressed', 'true');
 
-  // Another week has its own sets, and the pick doesn't follow.
+  // Another week has its own sets, the pick doesn't follow, and last-trained is hidden.
   await muscles.getByRole('button', { name: 'earlier week' }).click();
   await expect(readout).toHaveText('no sets last week yet');
   for (const g of await figures(muscles).locator('[data-muscle]').all()) await expect(g).toHaveAttribute('data-band', '0');
@@ -164,7 +168,7 @@ test('a tap inside any muscle picks it, and one just outside picks the small mus
 
   // The narrow hamstring beside the adductor, with a real tap.
   await tapShape(page, muscles, 'hamstrings-inner');
-  await expect(readout).toHaveText('hamstrings · 0 sets');
+  await expect(readout).toHaveText('hamstrings · 0 sets · not yet');
 });
 
 test('the body map keeps its shades in another theme', async ({ page }) => {
@@ -176,7 +180,7 @@ test('the body map keeps its shades in another theme', async ({ page }) => {
   await expect(figures(muscles)).toHaveAttribute('aria-label', /^body map, this week: most sets glutes 3, then quads 3/);
   expect(await bands()).toBe(dark);
   await tapShape(page, muscles, 'quads-outer');
-  await expect(muscles.locator('p[aria-live="polite"]')).toHaveText('quads · 3 sets · dumbbell back squat');
+  await expect(muscles.locator('p[aria-live="polite"]')).toHaveText('quads · 3 sets · today · dumbbell back squat');
   await useTheme(page, 'paper', 'dark', 'midnight');
   expect(await bands()).toBe(dark);
 });

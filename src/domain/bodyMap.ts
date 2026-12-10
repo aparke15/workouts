@@ -53,17 +53,33 @@ export function emptyReason(week: MuscleWeek): 'none' | 'unknown' | 'cardio' | '
   return week.stretches === week.sets ? 'stretches' : 'cardio_stretches';
 }
 
+const DAY = 86400_000;
+
+/** Calendar days from `then` to `now`, in local time (0 = the same day), immune to clock changes. */
+function calendarDays(then: number, now: number): number {
+  const a = new Date(then);
+  const b = new Date(now);
+  return Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / DAY);
+}
+
+/** When a muscle was last trained: "today", "yesterday", "3 days ago", or "not yet" if never. */
+export function lastTrainedText(at: number | undefined, now: number): string {
+  if (at === undefined) return 'not yet';
+  const days = Math.max(0, calendarDays(at, now));
+  return days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`;
+}
+
 /** "1 set", "4.5 sets". */
 export const setsText = (n: number): string => `${fmtNum(n)} ${n === 1 ? 'set' : 'sets'}`;
 
 /**
  * The line above the figures. With nothing picked, the week's top muscle (two when tied, and how many more), or why there is none;
- * with a muscle picked, its sets and the exercises that gave them. `when` is "this week"...
+ * with a muscle picked, its sets, when it was last trained (on this week), and the exercises that gave them. `when` is "this week"...
  */
-export function readout(week: MuscleWeek, picked: Drawn | null, when: string): string {
+export function readout(week: MuscleWeek, picked: Drawn | null, when: string, lastTrained?: string): string {
   if (picked) {
     const h = heatOf(week).find((x) => x.muscle === picked)!;
-    return [picked, setsText(h.sets), ...(h.exercises.length ? [h.exercises.join(', ')] : [])].join(' · ');
+    return [picked, setsText(h.sets), ...(lastTrained ? [lastTrained] : []), ...(h.exercises.length ? [h.exercises.join(', ')] : [])].join(' · ');
   }
   const top = week.muscles[0];
   if (top) {

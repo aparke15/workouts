@@ -134,6 +134,10 @@ _Avoid_: heatmap (in UI copy), muscle chart
 **Band**:
 One of the four shade levels on the body map, by a muscle group's sets in the week: none, 0.5 to 3.5, 4 to 9.5, and 10 or more.
 
+**Last trained**:
+How many local calendar days ago a muscle group had its latest counted set in this space (any set that counts on the body map, including as a helping muscle; no minimum number of sets): "today", "yesterday", "N days ago", or "not yet". Shown as text only while viewing this week.
+_Avoid_: recovered, ready, freshness, soreness
+
 ### Swaps
 
 **Swap**:
