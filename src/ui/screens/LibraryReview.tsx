@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { EQUIPMENT, LIBRARY_LIMITS, isValidLibraryName, parseSharedEntry, type Equipment, type Muscle } from '../../domain/library';
-import type { Metric } from '../../domain/types';
+import { EQUIPMENT, LIBRARY_LIMITS, isValidLibraryName, parseSuggestion, type Suggestion } from '../../domain/library';
+import type { LibraryMetric } from '../../domain/types';
 import * as sync from '../../sync/runner';
 import { Chips, MusclePicker } from '../components/LibraryPicker';
 import { BottomSheet, Button, Segmented, inputCls } from '../components/ui';
@@ -11,32 +11,14 @@ import { showToast } from '../toast';
  * queue of suggested exercises. Fix a name, metric, muscles or equipment, then approve, or reject.
  */
 
-interface Pending {
-  id: string;
-  name: string;
-  metric: Metric;
-  muscles: Muscle[];
-  mains?: number;
-  equipment: Equipment[];
-  suggestedBy: number;
-}
-
-function parsePending(raw: unknown): Pending | undefined {
-  const r = raw as Record<string, unknown> | null;
-  // Same checks as any shared entry, but a suggestion's name may still need fixing: keep it as text.
-  const e = parseSharedEntry({ ...r, status: 'pending', name: 'placeholder' });
-  if (!e || typeof r?.['name'] !== 'string') return undefined;
-  return { id: e.id, name: r['name'].slice(0, 200), metric: e.metric, muscles: e.muscles, mains: e.mains, equipment: e.equipment, suggestedBy: Number(r['suggested_by']) || 1 };
-}
-
 export function LibraryAdmin() {
   const [admin, setAdmin] = useState(false);
-  const [queue, setQueue] = useState<Pending[] | null>(null);
+  const [queue, setQueue] = useState<Suggestion[] | null>(null);
   const [open, setOpen] = useState(false);
   const load = () =>
     sync
       .libraryPending()
-      .then((rows) => setQueue((rows ?? []).map(parsePending).filter((x): x is Pending => x !== undefined)))
+      .then((rows) => setQueue((rows ?? []).map(parseSuggestion).filter((x): x is Suggestion => x !== undefined)))
       .catch((e: unknown) => showToast(e instanceof Error ? e.message : String(e)));
 
   useEffect(() => {
@@ -69,7 +51,7 @@ export function LibraryAdmin() {
   );
 }
 
-function ReviewItem({ item, onDone }: { item: Pending; onDone: () => void }) {
+function ReviewItem({ item, onDone }: { item: Suggestion; onDone: () => void }) {
   const [v, setV] = useState(item);
   const [busy, setBusy] = useState(false);
   const decide = async (approve: boolean) => {
@@ -97,7 +79,7 @@ function ReviewItem({ item, onDone }: { item: Pending; onDone: () => void }) {
       <span className="text-sm text-dim">
         suggested by {item.suggestedBy} account{item.suggestedBy === 1 ? '' : 's'}
       </span>
-      <Segmented<Metric>
+      <Segmented<LibraryMetric>
         label="metric"
         value={v.metric}
         onChange={(metric) => setV({ ...v, metric })}

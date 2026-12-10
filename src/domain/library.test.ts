@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BUILTIN_TEMPLATES } from '../db/templates';
-import { BUILT_IN, EQUIPMENT, MUSCLES, findInLibrary, isValidLibraryName, libraryKey, mainMuscles, mergeLibrary, parseSharedEntry, pickMains, pickMuscles, searchLibrary, similarTo, type Muscle, type MusclePick, type SharedEntry } from './library';
+import { BUILT_IN, EQUIPMENT, MUSCLES, findInLibrary, isValidLibraryName, libraryKey, mainMuscles, mergeLibrary, parseSharedEntry, parseSuggestion, pickMains, pickMuscles, searchLibrary, similarTo, type Muscle, type MusclePick, type SharedEntry } from './library';
 
 const shared = (name: string, extra: Partial<SharedEntry> = {}): SharedEntry => ({
   id: name,
@@ -96,6 +96,18 @@ describe('parseSharedEntry', () => {
     expect(mains(-1)).toEqual(['quads']);
     // The main muscle is one this version doesn't know: the others are still only others.
     expect(mains(1, ['spleen', 'glutes'])).toEqual([]);
+  });
+});
+
+describe('parseSuggestion', () => {
+  const row = { id: '1', name: '<sled> push', metric: 'time', muscles: ['quads', 'glutes'], mains: 2, equipment: [], suggested_by: '3' };
+  it('keeps a name that needs fixing, the main muscles and how many suggested it', () => {
+    expect(parseSuggestion(row)).toEqual({ id: '1', name: '<sled> push', metric: 'time', muscles: ['quads', 'glutes'], mains: 2, equipment: [], suggestedBy: 3 });
+    expect(parseSuggestion(null)).toBeUndefined();
+  });
+
+  it('leaves out one with a muscle this version does not know: approving it would lose the muscle', () => {
+    expect(parseSuggestion({ ...row, muscles: ['quads', 'spleen'] })).toBeUndefined();
   });
 });
 
