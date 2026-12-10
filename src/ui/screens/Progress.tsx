@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { downloadText } from '../../db/io';
 import { loadStatsInput } from '../../db/stats';
 import { findInLibrary } from '../../domain/library';
@@ -28,6 +28,23 @@ function useStats(): StatsInput | undefined {
   return useLiveQuery(loadStatsInput, []);
 }
 
+/** Redraws when a new week starts: at midnight, or on coming back to an app left open since before it. */
+function useNewWeek(): void {
+  const [week, setWeek] = useState(() => weekStart(Date.now()));
+  useEffect(() => {
+    const check = () => setWeek(weekStart(Date.now()));
+    const next = new Date(week);
+    next.setDate(next.getDate() + 7);
+    // A second late, so a timer that's a little early doesn't still find the old week.
+    const timer = setTimeout(check, next.getTime() - Date.now() + 1000);
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [week]);
+}
+
 /** Time trained, for totals: "0m", "45m", "1h 5m". */
 const fmtDuration = (ms: number): string => {
   const m = Math.round(ms / 60_000);
@@ -40,6 +57,8 @@ type WeekMeasure = 'workouts' | 'sets' | 'time';
 
 export function ProgressScreen() {
   const stats = useStats();
+  const spaceId = useSyncStatus().space?.id;
+  useNewWeek();
   const [measure, setMeasure] = useState<WeekMeasure>('workouts');
   if (!stats) return null;
   const now = Date.now();
@@ -88,7 +107,7 @@ export function ProgressScreen() {
           />
         </section>
 
-        <Muscles stats={stats} now={now} />
+        <Muscles key={spaceId} stats={stats} now={now} />
 
         <BodySection />
 
@@ -169,7 +188,7 @@ function Muscles({ stats, now }: { stats: StatsInput; now: number }) {
   const top = m.muscles[0]?.sets ?? 0;
   const sub = back === 0 ? 'this week' : back === 1 ? 'last week' : `week of ${shortDate(start)}`;
   const heat = heatOf(m);
-  // The pick belongs to the week it was made in: it also goes when a new week starts with the app open.
+  // The pick belongs to the week it was made in: it also goes when a new week starts.
   const [pick, setPick] = useState<{ start: number; muscle: Drawn } | null>(null);
   const picked = pick?.start === start ? pick.muscle : null;
   const toggle = (muscle: Drawn | null) => setPick(muscle === null || muscle === picked ? null : { start, muscle });
