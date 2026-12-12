@@ -1,7 +1,19 @@
+import { useSyncExternalStore } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
 import { getAccountSettings, type Settings } from '../db/account';
 import { getActiveProgramId, getActivePrograms, listPrograms, loadProgram, type FullProgram, type ProgramEntry } from '../db/repo';
+
+/**
+ * Whether the shown space is still coming down for the first time (SPACE_LOADING in db.ts). Its
+ * records aren't all here: screens that show them say so instead.
+ */
+export function useSpaceLoading(): boolean {
+  return useSyncExternalStore(
+    (l) => db.onLoadingChange(l),
+    () => db.loadingSpace,
+  );
+}
 
 /** undefined while loading, null when there is none. */
 export function useActiveProgramId(): string | null | undefined {

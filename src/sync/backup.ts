@@ -1,4 +1,4 @@
-import { ACCOUNT_KINDS, RECORD_KINDS, withoutSyncMark, type AccountKind, type LiftDB, type RecordKind } from '../db/db';
+import { ACCOUNT_KINDS, RECORD_KINDS, SpaceLoadingError, withoutSyncMark, type AccountKind, type LiftDB, type RecordKind } from '../db/db';
 import { PHONE_SPACE, buildBackup, rowCount, clientTraining, overlay, type Backup, type BackupSpaceInfo, type KindRows } from '../domain/backup';
 import type { ID } from '../domain/types';
 import { isValidAccountRecord, isValidRecord } from '../domain/validate';
@@ -76,6 +76,8 @@ const rank = (s: SpaceInfo) => (s.personal ? 0 : s.role === 'trainer' ? 1 : 2);
 /** A section's rows: a client space holds only the client's own training. */
 const section = (s: BackupSpaceInfo, rows: KindRows<RecordKind>) => ({ info: s, rows: s.role === 'client' ? clientTraining(rows) : rows });
 
+const PARTIAL = "this space is still loading, so a backup from this phone would miss some of it. try again once it's all here.";
+
 /** A backup from the server: every space in `spaces` and the account's records, with this phone's unpushed changes laid over the shown space and the account. */
 export async function serverSnapshot(
   d: LiftDB,
@@ -100,6 +102,7 @@ export async function serverSnapshot(
   }
   // Not in a space the server listed (not entered one yet, or just removed from it): what's here still goes in.
   if (!spaces.some((s) => s.id === src.shown?.id)) {
+    if (d.loadingSpace) throw new SpaceLoadingError(PARTIAL);
     const mine = await phoneRows(d, RECORD_KINDS);
     if (rowCount(mine.rows) > 0) sections.push(section(src.shown ? info(src.shown) : PHONE_SPACE, mine.rows));
   }
@@ -110,8 +113,12 @@ export async function serverSnapshot(
   return buildBackup({ source: 'server', at: Date.now(), spaces: sections, account });
 }
 
-/** A backup from this phone alone: the space it shows (or, without sync, its only one) and the account's records. */
+/**
+ * A backup from this phone alone: the space it shows (or, without sync, its only one) and the
+ * account's records. Not while the space is still loading: it would hold only part of it.
+ */
 export async function phoneSnapshot(d: LiftDB, shown?: SpaceInfo): Promise<Backup> {
+  if (d.loadingSpace) throw new SpaceLoadingError(PARTIAL);
   const space = await phoneRows(d, RECORD_KINDS);
   const account = await phoneRows(d, ACCOUNT_KINDS);
   return buildBackup({ source: 'phone', at: Date.now(), spaces: [section(shown ? info(shown) : PHONE_SPACE, space.rows)], account: account.rows });

@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { db } from '../db/db';
+import { SpaceLoadingError, db } from '../db/db';
 import { createFromTemplate } from '../db/templates';
 import { TEST_TEMPLATE } from '../db/testFixtures';
 import type { Backup } from '../domain/backup';
@@ -10,7 +10,7 @@ import { phoneSnapshot, serverSnapshot, type BackupProgress } from './backup';
 import { applyRestore, localLookup } from '../db/backup';
 import { withoutSyncMark } from '../db/db';
 import { parseBackup, planRestore, restoreTarget } from '../domain/backup';
-import { CLIENT_WRITABLE, pendingCount, syncOnce } from './engine';
+import { CLIENT_WRITABLE, pendingCount, syncSpace } from './engine';
 import { refusedRecords } from './replicator';
 import { clearSpace, spaceLifecycle, storedSpace } from './spaceLifecycle';
 import type { SpaceInfo } from './status';
@@ -40,8 +40,9 @@ const entry = (date: string, updatedAt = 1): BodyEntry => ({ id: `w-${date}`, da
 async function programIn(user: ID, space: SpaceInfo, name: string): Promise<ID> {
   const life = spaceLifecycle(db, server.spaces(user));
   await life.switchTo(space);
+  await syncSpace(db, server.remote(user, space.id), space.id);
   const id = await createFromTemplate(TEST_TEMPLATE, name);
-  await syncOnce(db, server.remote(user, space.id), space.id);
+  await syncSpace(db, server.remote(user, space.id), space.id);
   return id;
 }
 
@@ -116,7 +117,7 @@ describe('a backup from the server', () => {
   it("lays this phone's unpushed changes over the shown space when they're as new", async () => {
     const t = await trainer();
     await t.life.switchTo(t.personal);
-    await syncOnce(db, server.remote(t.user, t.personal.id), t.personal.id);
+    await syncSpace(db, server.remote(t.user, t.personal.id), t.personal.id);
     const [p] = await db.programs.toArray();
     const day = (await db.days.where('programId').equals(p!.id).first())!;
     await db.programs.update(p!.id, { name: 'renamed here', updatedAt: p!.updatedAt + 1000 });
@@ -179,7 +180,7 @@ describe('a backup from this phone', () => {
     await spaceLifecycle(db, server.spaces(t.user)).forget();
     const life = spaceLifecycle(db, server.spaces(t.client));
     await life.refresh();
-    await syncOnce(db, server.remote(t.client, t.sam.id), t.sam.id);
+    await syncSpace(db, server.remote(t.client, t.sam.id), t.sam.id);
     await syncAccount(db, server.accountRemote(t.client), t.client);
     const shown = (await life.shown())!;
     const b = await phoneSnapshot(db, shown);
@@ -208,11 +209,12 @@ describe('restoring, then syncing', () => {
     const life = spaceLifecycle(db, server.spaces(user));
     const mine = await life.personalSpace([]);
     await life.switchTo(mine);
+    await syncSpace(db, server.remote(user, mine.id), mine.id);
     const at = file.spaces.findIndex((s) => s.personal);
     expect(restoreTarget(file.spaces[at]!, { syncOn: true, shown: (await life.shown())! })).toEqual({ ok: true, asClient: false });
     const plan = await restoreInto(file, at);
     expect(plan.space.added).toBeGreaterThan(0);
-    await syncOnce(db, server.remote(user, mine.id), mine.id);
+    await syncSpace(db, server.remote(user, mine.id), mine.id);
     expect(await pendingCount(db)).toBe(0);
     expect(await refusedRecords(db)).toEqual([]);
     const again = await snapshot(user);
@@ -223,19 +225,21 @@ describe('restoring, then syncing', () => {
   it("a row newer on the server wins over the file's; a row too large never reaches the push", async () => {
     const t = await trainer();
     await t.life.switchTo(t.personal);
-    await syncOnce(db, server.remote(t.user, t.personal.id), t.personal.id);
+    await syncSpace(db, server.remote(t.user, t.personal.id), t.personal.id);
     const file = await snapshot(t.user);
     const program = (await db.programs.get(t.mine))!;
     // Renamed on another phone after the backup.
     await server.remote(t.user, t.personal.id).push([{ kind: 'programs', id: program.id, data: { ...withoutSyncMark(program), name: 'renamed elsewhere', updatedAt: program.updatedAt + 1000 } as BaseRecord, updated_at: program.updatedAt + 1000 }]);
     // A row too large for the server, slipped into the file.
     file.spaces[0]!.records.programs!.push({ ...withoutSyncMark(program), id: 'huge', notes: 'x'.repeat(99_990) } as BaseRecord);
-    // This phone is wiped and shows the space again, before its first pull.
+    // This phone is wiped and shows the space again. Nothing goes in until it has loaded.
     await clearSpace(db);
     await t.life.switchTo(t.personal);
+    await expect(restoreInto(file, 0)).rejects.toThrow(SpaceLoadingError);
+    await syncSpace(db, server.remote(t.user, t.personal.id), t.personal.id);
     const plan = await restoreInto(file, 0);
     expect(plan.put.some((p) => p.row.id === 'huge')).toBe(false);
-    await syncOnce(db, server.remote(t.user, t.personal.id), t.personal.id);
+    await syncSpace(db, server.remote(t.user, t.personal.id), t.personal.id);
     expect((await db.programs.get(t.mine))?.name).toBe('renamed elsewhere');
     expect(await db.programs.get('huge')).toBeUndefined();
     expect(await refusedRecords(db)).toEqual([]);
@@ -244,19 +248,27 @@ describe('restoring, then syncing', () => {
   it("a client's section goes back into their trainer's space with only what a client may push", async () => {
     const t = await trainer();
     const file = await snapshot(t.client);
-    // The client's phone, wiped, showing Sam's space before its first pull.
+    // The file has a set the server doesn't (logged on a phone that never synced), and the
+    // trainer's program under a newer name: the client may put back only the first.
+    const records = file.spaces[0]!.records;
+    records.setLogs!.push({ ...t.samLog, id: 'sam-log-2', updatedAt: t.samLog.updatedAt + 1000 } as BaseRecord);
+    const program = records.programs!.find((p) => p.id === t.samProgram)!;
+    Object.assign(program, { name: 'renamed in the file', updatedAt: program.updatedAt + 1000 });
+    // The client's phone, wiped, showing Sam's space once it has loaded.
     await t.life.forget();
     const life = spaceLifecycle(db, server.spaces(t.client));
     await life.refresh();
+    await syncSpace(db, server.remote(t.client, t.sam.id), t.sam.id, { writable: CLIENT_WRITABLE });
     const shown = (await life.shown())!;
     expect(restoreTarget(file.spaces[0]!, { syncOn: true, shown })).toEqual({ ok: true, asClient: true });
     const plan = await restoreInto(file, 0, true);
     expect(plan.space.trainers).toBeGreaterThan(0);
     expect(plan.put.some((p) => p.kind === 'programs' || p.kind === 'days' || p.kind === 'exercises')).toBe(false);
-    expect(plan.put.some((p) => p.row.id === 'sam-log-1')).toBe(true);
-    await syncOnce(db, server.remote(t.client, t.sam.id), t.sam.id, { writable: CLIENT_WRITABLE });
+    expect(plan.put.some((p) => p.row.id === 'sam-log-2')).toBe(true);
+    await syncSpace(db, server.remote(t.client, t.sam.id), t.sam.id, { writable: CLIENT_WRITABLE });
     expect(await pendingCount(db)).toBe(0);
     expect(await refusedRecords(db)).toEqual([]);
-    expect((await db.setLogs.get('sam-log-1'))?.done).toBe(true);
+    expect((await db.setLogs.get('sam-log-2'))?.done).toBe(true);
+    expect((await db.programs.get(t.samProgram))?.name).toBe('sam block');
   });
 });

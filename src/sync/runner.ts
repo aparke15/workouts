@@ -6,7 +6,7 @@ import type { BodyEntry, ID } from '../domain/types';
 import { LIBRARY_FETCHED, readOutbox, storeShared, writeOutbox } from '../db/library';
 import { parseSharedEntry, type SharedEntry } from '../domain/library';
 import { syncConfigured } from './config';
-import { CLIENT_WRITABLE, pendingCount, syncOnce } from './engine';
+import { CLIENT_WRITABLE, pendingCount, syncSpace } from './engine';
 import { refusedRecords } from './replicator';
 import { assignToSpaces, type AssignResult } from './assign';
 import { accountPendingCount, syncAccount } from './account';
@@ -25,7 +25,9 @@ import { LAST_SYNCED, assignableSpaces, getSyncStatus, setSyncStatus, type Accou
 
 const EDIT_DEBOUNCE_MS = 2000;
 const PERIODIC_MS = 5 * 60 * 1000;
-const MAX_ROUNDS = 3;
+/** A space's first load that failed with the phone still online tries again this soon, not at the next periodic run. */
+const LOADING_RETRY_MS = 15_000;
+let loadingRetry: ReturnType<typeof setTimeout> | undefined;
 
 let inFlight: Promise<void> | null = null;
 const offline = () => navigator.onLine === false;
@@ -91,22 +93,28 @@ async function run(): Promise<void> {
       await refreshLibrary().catch((e: unknown) => console.warn('library refresh failed', e));
       return;
     }
-    const writable = space.role === 'client' ? CLIENT_WRITABLE : undefined;
-    for (let round = 0; round < MAX_ROUNDS; round++) {
-      const r = await syncOnce(db, sb.supabaseRemote(space.id), space.id, { writable });
-      // Remote edits to structure or logs move goals; regenerating is deterministic, so every
-      // device lands on the same plans.
-      for (const p of r.changedPrograms) await regenerate(p);
-      // Which program is active is synced with the space, so nothing is picked here. A phone
-      // that still has the older per-phone setting turns it into the space's active program.
-      if (r.pulled) await migrateActiveSetting();
-      if ((await pendingCount(db)) === 0) break;
-    }
+    await syncSpace(db, sb.supabaseRemote(space.id), space.id, {
+      writable: space.role === 'client' ? CLIENT_WRITABLE : undefined,
+      async settle(r) {
+        // Remote edits to structure or logs move goals; regenerating is deterministic, so every
+        // device lands on the same plans.
+        for (const p of r.changedPrograms) await regenerate(p);
+        // Which program is active is synced with the space, so nothing is picked here. A phone
+        // that still has the older per-phone setting turns it into the space's active program.
+        if (r.pulled) await migrateActiveSetting();
+      },
+    });
     setSyncStatus({ phase: 'idle', message: 'up to date', lastSyncedAt: await synced() });
     await refreshLibrary().catch((e: unknown) => console.warn('library refresh failed', e));
   } catch (e) {
     console.error('sync failed', e);
     setSyncStatus({ phase: offline() ? 'offline' : 'error', message: describe(e) });
+    // Cut off partway through a first load: the space can't be used until it's done. Coming
+    // back online starts a run anyway; a failure while still online would otherwise wait.
+    if (db.loadingSpace && !offline()) {
+      clearTimeout(loadingRetry);
+      loadingRetry = setTimeout(() => void syncNow(), LOADING_RETRY_MS);
+    }
   }
 }
 
@@ -125,6 +133,28 @@ export function syncNow(): Promise<void> {
     }
   });
   return inFlight;
+}
+
+/**
+ * Runs `fn` between sync runs: none is in flight while it does, and one asked for meanwhile
+ * starts after it. For changing the shown space: a run already under way would otherwise
+ * settle the space it read before the change, and store that one over it.
+ */
+async function betweenRuns<T>(fn: () => Promise<T>): Promise<T> {
+  while (inFlight) await inFlight;
+  const p = fn();
+  inFlight = p.then(
+    () => undefined,
+    () => undefined,
+  );
+  void inFlight.then(() => {
+    inFlight = null;
+    if (again) {
+      again = false;
+      void syncNow();
+    }
+  });
+  return p;
 }
 
 /** Wires up the triggers. Returns a cleanup function. */
@@ -240,7 +270,7 @@ export async function chooseAccountType(type: AccountType): Promise<void> {
 export async function switchSpace(space: SpaceInfo): Promise<void> {
   if ((await life.shown())?.id === space.id) return;
   await syncNow();
-  await life.switchTo(space);
+  await betweenRuns(() => life.switchTo(space));
   await syncNow();
   await migrateActiveSetting();
 }

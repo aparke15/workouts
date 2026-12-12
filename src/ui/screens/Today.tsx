@@ -12,8 +12,8 @@ import { activeMs, discardWorkout, finishWorkout, startWorkout, type WorkoutSess
 import { pastOneOffs, startOneOff } from '../../db/oneOff';
 import { isOneOffs } from '../../domain/oneOff';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { spaceLabel, useCanEdit, useSyncStatus } from '../../sync/status';
-import { SpacesSheet } from '../components/Spaces';
+import { useCanEdit } from '../../sync/status';
+import { SpaceChip } from '../components/Spaces';
 import { SyncBadge } from '../components/SyncBadge';
 import { Accordion, BottomSheet, Button, Empty, Field, Header, Segmented, inputCls } from '../components/ui';
 import { WorkoutBar, fmtDuration, useWorkoutSession } from '../components/WorkoutBar';
@@ -127,29 +127,6 @@ export function Today({ programId: programParam, week: weekParam, dayId: dayPara
         <RecentlyDeleted />
         {(fulls.length > 0 || others > 0) && <AddProgram />}
       </main>
-    </>
-  );
-}
-
-/** Which space this is (yours, a client's, your trainer's), with a way to switch. */
-function SpaceChip() {
-  const s = useSyncStatus();
-  const [open, setOpen] = useState(false);
-  if (!s.email || !s.space) return null;
-  return (
-    <>
-      <button
-        type="button"
-        className="mt-1 inline-flex max-w-full items-center gap-1.5 rounded-full border border-line bg-panel py-1 pl-3 pr-2.5 text-sm font-semibold text-ink active:bg-pressed"
-        aria-label={`showing ${spaceLabel(s.space)}. switch`}
-        onClick={() => setOpen(true)}
-      >
-        <span className="truncate">{spaceLabel(s.space)}</span>
-        <span aria-hidden className="text-xs text-dim">
-          ▼
-        </span>
-      </button>
-      <SpacesSheet open={open} onClose={() => setOpen(false)} />
     </>
   );
 }
