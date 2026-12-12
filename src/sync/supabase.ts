@@ -8,14 +8,44 @@ import type { TrainerServer } from './trainerView';
 
 let client: SupabaseClient | null | undefined;
 
-/** Where the session is kept in localStorage: supabase-js's own default, named so it can be read here too. */
+/** Where the session is kept: supabase-js's own default key, named so it can be read here too. */
 const sessionKey = (url: string) => `sb-${new URL(url).hostname.split('.')[0]}-auth-token`;
+
+interface SessionStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+/**
+ * The storage the session lives in, chosen as supabase-js chooses it: localStorage if a write
+ * to it works now, else memory (localStorage full, or refused). Handed to the client and read by
+ * `storedUserId`, so both look in the same place.
+ */
+function sessionStorage(): SessionStorage {
+  try {
+    const probe = `lswt-${Math.random()}${Math.random()}`;
+    globalThis.localStorage.setItem(probe, probe);
+    globalThis.localStorage.removeItem(probe);
+    return globalThis.localStorage;
+  } catch {
+    const memory = new Map<string, string>();
+    return {
+      getItem: (key) => memory.get(key) ?? null,
+      setItem: (key, value) => void memory.set(key, value),
+      removeItem: (key) => void memory.delete(key),
+    };
+  }
+}
+
+let storage: SessionStorage | undefined;
+const store = () => (storage ??= sessionStorage());
 
 export function supabase(): SupabaseClient | null {
   if (client === undefined) {
     const url = import.meta.env.VITE_SUPABASE_URL?.trim();
     const key = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim();
-    client = url && key ? createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce', storageKey: sessionKey(url) } }) : null;
+    client = url && key ? createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce', storageKey: sessionKey(url), storage: store() } }) : null;
   }
   return client;
 }
@@ -81,7 +111,6 @@ export async function currentUser(): Promise<{ id: ID; email?: string } | null> 
   return u ? { id: u.id, email: u.email } : null;
 }
 
-/** Hears of sign-ins and sign-outs, this tab's and others', with who is signed in now. */
 /**
  * Who the stored session is for, without asking the server: `currentUser` renews an expired one
  * first, which offline takes many seconds of retries. Throws where that can't be told.
@@ -89,10 +118,11 @@ export async function currentUser(): Promise<{ id: ID; email?: string } | null> 
 export function storedUserId(): ID | undefined {
   const url = import.meta.env.VITE_SUPABASE_URL?.trim();
   if (!url) throw new SyncError('sync is not set up in this build');
-  const raw = localStorage.getItem(sessionKey(url));
+  const raw = store().getItem(sessionKey(url));
   return raw ? (JSON.parse(raw) as { user?: { id?: ID } }).user?.id : undefined;
 }
 
+/** Hears of sign-ins and sign-outs, this tab's and others', with who is signed in now. */
 export function onAuthChange(fn: (user: ID | undefined) => void): () => void {
   const { data } = must().auth.onAuthStateChange((_event, session) => fn(session?.user.id));
   return () => data.subscription.unsubscribe();
