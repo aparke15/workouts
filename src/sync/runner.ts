@@ -6,8 +6,8 @@ import type { BodyEntry, ID } from '../domain/types';
 import { LIBRARY_FETCHED, readOutbox, storeShared, writeOutbox } from '../db/library';
 import { parseSharedEntry, type SharedEntry } from '../domain/library';
 import { syncConfigured } from './config';
-import { CLIENT_WRITABLE, pendingCount, syncOnce } from './engine';
-import { refusedRecords } from './replicator';
+import { CLIENT_WRITABLE, pendingCount, spaceRecordSet, syncOnce } from './engine';
+import { refusedRecords, withFirstPage } from './replicator';
 import { assignToSpaces, type AssignResult } from './assign';
 import { accountPendingCount, syncAccount } from './account';
 import * as backup from './backup';
@@ -20,7 +20,8 @@ import { LAST_SYNCED, assignableSpaces, getSyncStatus, setSyncStatus, type Accou
 /*
  * When sync runs: on start, when the app comes back to the foreground or back online, every
  * 5 minutes while open, and 2 seconds after a local edit. One run at a time; a request during
- * a run queues exactly one more.
+ * a run queues exactly one more. A switch of the shown space takes a run's place while it
+ * clears the old space, so no run writes the old space under it.
  */
 
 const EDIT_DEBOUNCE_MS = 2000;
@@ -46,6 +47,14 @@ function describe(e: unknown): string {
 async function storedLastSynced(): Promise<number | undefined> {
   const n = Number(await getSetting(LAST_SYNCED));
   return Number.isFinite(n) && n > 0 ? n : undefined;
+}
+
+/** Runs both at once, and throws only once both are over, so neither outlives the sync run. */
+async function together<A, B>(a: Promise<A>, b: Promise<B>): Promise<[A, B]> {
+  const [x, y] = await Promise.allSettled([a, b]);
+  if (x.status === 'rejected') throw x.reason;
+  if (y.status === 'rejected') throw y.reason;
+  return [x.value, y.value];
 }
 
 /** Notes a finished sync; returns its time. */
@@ -78,9 +87,11 @@ async function run(): Promise<void> {
   setSyncStatus({ phase: 'syncing', message: 'syncing' });
   try {
     await life.learnAccountType();
-    const { space, spaces } = await life.refresh();
-    // The account's own records (body weight, settings) sync whichever space is showing.
-    await syncAccount(db, sb.accountRemote, user.id);
+    // Which spaces the account is in, its own records (body weight, settings: they sync whichever
+    // space is showing) and the shown space's first page are asked for at once. The page is used
+    // only if the server says the space is still the account's; else it's never stored.
+    const early = known ? await withFirstPage(db, spaceRecordSet(known.id), sb.supabaseRemote(known.id)) : undefined;
+    const [{ space, spaces }] = await together(life.refresh(), syncAccount(db, sb.accountRemote, user.id));
     if (spaces.some((s) => s.role === 'client')) {
       const [bodyShares, checkInShares] = await Promise.all([sb.myBodyShares(), sb.myCheckInShares()]);
       setSyncStatus({ bodyShares, checkInShares });
@@ -93,7 +104,8 @@ async function run(): Promise<void> {
     }
     const writable = space.role === 'client' ? CLIENT_WRITABLE : undefined;
     for (let round = 0; round < MAX_ROUNDS; round++) {
-      const r = await syncOnce(db, sb.supabaseRemote(space.id), space.id, { writable });
+      const remote = round === 0 && early && space.id === known?.id ? early : sb.supabaseRemote(space.id);
+      const r = await syncOnce(db, remote, space.id, { writable });
       // Remote edits to structure or logs move goals; regenerating is deterministic, so every
       // device lands on the same plans.
       for (const p of r.changedPrograms) await regenerate(p);
@@ -110,14 +122,9 @@ async function run(): Promise<void> {
   }
 }
 
-/** Runs a sync now, or queues one after the run in progress. */
-export function syncNow(): Promise<void> {
-  if (inFlight) {
-    again = true;
-    // Resolve after the queued run too, so callers see the result of their request.
-    return inFlight.then(() => inFlight ?? undefined);
-  }
-  inFlight = run().finally(() => {
+/** Holds the place of the one run at a time until `p` settles; a request meanwhile queues one run after it. */
+function occupy(p: Promise<void>): Promise<void> {
+  inFlight = p.finally(() => {
     inFlight = null;
     if (again) {
       again = false;
@@ -125,6 +132,24 @@ export function syncNow(): Promise<void> {
     }
   });
   return inFlight;
+}
+
+/** Runs a sync now, or queues one after the run in progress. */
+export function syncNow(): Promise<void> {
+  if (inFlight) {
+    again = true;
+    // Resolve after the queued run too, so callers see the result of their request.
+    return inFlight.then(() => inFlight ?? undefined);
+  }
+  return occupy(run());
+}
+
+/** Runs `fn` once no sync is running, in a run's place: none starts until it's done. */
+async function inPlaceOfARun<T>(fn: () => Promise<T>): Promise<T> {
+  while (inFlight) await inFlight;
+  const p = fn();
+  void occupy(p.then(() => undefined, () => undefined));
+  return p;
 }
 
 /** Wires up the triggers. Returns a cleanup function. */
@@ -236,11 +261,23 @@ export async function chooseAccountType(type: AccountType): Promise<void> {
   await syncNow();
 }
 
-/** Loads another space onto this phone, after this phone's changes are safely up. */
+/**
+ * Loads another space onto this phone, after this phone's changes are safely up. Not offline:
+ * the shown space would go and the other couldn't load.
+ */
 export async function switchSpace(space: SpaceInfo): Promise<void> {
   if ((await life.shown())?.id === space.id) return;
-  await syncNow();
-  await life.switchTo(space);
+  const online = () => {
+    if (offline()) throw new Error('you need to be online for that');
+  };
+  online();
+  await inPlaceOfARun(async () => {
+    // After any sync in progress, so an edit made meanwhile is counted. With nothing waiting to
+    // go up, the old space needn't sync first. switchTo still refuses if something is.
+    if (!(await life.shown()) || (await unsyncedCount()) > 0) await run();
+    online();
+    await life.switchTo(space);
+  });
   await syncNow();
   await migrateActiveSetting();
 }

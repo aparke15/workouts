@@ -236,14 +236,19 @@ async function pull<K extends SyncKind>(d: LiftDB, set: RecordSet<K>, remote: Re
     saved = JSON.stringify(c);
     await d.settings.put({ key: set.cursorKey, value: saved });
   };
+  let next = remote.pull(c.rev, PULL_BATCH, set.kinds);
   for (;;) {
-    const rows = await remote.pull(c.rev, PULL_BATCH, set.kinds);
+    const rows = await next;
     if (!rows.length) {
       // Done. A catch-up may not reach its `until` (that row has since changed again): it's over too.
       delete c.catchUp;
       if (JSON.stringify(c) !== saved) await d.syncWrite(save);
       return;
     }
+    // The next page is asked for while this one is written. If it fails, it's thrown when it's
+    // awaited; if this write fails first, it's dropped unheard.
+    next = remote.pull(rows.reduce((m, r) => Math.max(m, r.rev), c.rev), PULL_BATCH, set.kinds);
+    next.catch(() => undefined);
     await d.syncWrite(async () => {
       const replaced = new Map<SyncKind, Set<ID>>();
       const refused = c.catchUp ? new Set((await readRefused(d, set.refusedKey)).map((r) => `${r.kind}:${r.id}`)) : undefined;
@@ -276,4 +281,27 @@ export async function replicate<K extends SyncKind>(d: LiftDB, set: RecordSet<K>
   await push(d, set, remote, out);
   await pull(d, set, remote, out);
   return out;
+}
+
+/**
+ * `remote` with the set's first pull page already asked for, so it can come back while other
+ * requests are under way. The next replicate() uses it if its pull asks for that same page and
+ * nothing went up before it (the page could then hold older copies of what was pushed); else
+ * it's dropped and the pull asks again. A page that fails is thrown only to a pull that uses it.
+ */
+export async function withFirstPage<K extends SyncKind>(d: LiftDB, set: RecordSet<K>, remote: Remote<K>): Promise<Remote<K>> {
+  const after = startCursor(await getSetting(set.cursorKey, d), set.kinds).rev;
+  let page: Promise<RemoteRow<K>[]> | undefined = remote.pull(after, PULL_BATCH, set.kinds);
+  page.catch(() => undefined);
+  return {
+    push(rows) {
+      if (rows.length) page = undefined;
+      return remote.push(rows);
+    },
+    pull(from, limit, kinds) {
+      const early = page;
+      page = undefined;
+      return early && from === after && limit === PULL_BATCH && same(kinds, set.kinds) ? early : remote.pull(from, limit, kinds);
+    },
+  };
 }

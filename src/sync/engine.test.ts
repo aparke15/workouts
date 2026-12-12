@@ -7,7 +7,7 @@ import { createFromTemplate } from '../db/templates';
 import type { Day, NoteReply, Program } from '../domain/types';
 import { CLIENT_WRITABLE, pendingCount, spaceRecordSet, syncOnce } from './engine';
 import { clearSpace } from './spaceLifecycle';
-import { refusedRecords, replicate, type Remote } from './replicator';
+import { refusedRecords, replicate, withFirstPage, type Remote } from './replicator';
 import { SteeredRemote, TestServer } from './testRemote';
 import { START_TIMEOUT_MS } from './testServer';
 
@@ -400,5 +400,159 @@ describe('a kind added in an update', () => {
     remote.pulled.length = 0;
     await syncOnce(b, remote, SPACE);
     expect(remote.pulled.map((row) => row.id)).toEqual(['p1']); // its own push coming back
+  });
+});
+
+/** Runs `fn`, then fails if any promise was rejected with nobody to hear it. */
+async function noUnhandledRejection(fn: () => Promise<void>): Promise<void> {
+  const seen: unknown[] = [];
+  const hear = (e: unknown) => seen.push(e);
+  process.on('unhandledRejection', hear);
+  try {
+    await fn();
+    await new Promise((r) => setTimeout(r, 50));
+  } finally {
+    process.off('unhandledRejection', hear);
+  }
+  expect(seen).toEqual([]);
+}
+
+describe('asking for pages early', () => {
+  /** Seven days on the server, pulled three at a time. */
+  async function sevenDays(): Promise<SteeredRemote<RecordKind>> {
+    const a = fresh();
+    for (let i = 0; i < 7; i++) await a.days.add(day(`d${i}`, 'p1', `day ${i}`, 10));
+    await syncOnce(a, remote, SPACE);
+    const paged = new SteeredRemote(remote);
+    paged.pageSize = 3;
+    return paged;
+  }
+
+  it('asks for the next page while it writes this one', async () => {
+    const paged = await sevenDays();
+    const b = fresh();
+    const cursorWhenAsked: (string | undefined)[] = [];
+    const watching: Remote<RecordKind> = {
+      push: (rows) => paged.push(rows),
+      pull: async (after, limit, kinds) => {
+        cursorWhenAsked.push((await b.settings.get(`sync.cursor:${SPACE}`))?.value);
+        return paged.pull(after, limit, kinds);
+      },
+    };
+    await syncOnce(b, watching, SPACE);
+    expect(await b.days.count()).toBe(7);
+    // Page 2 was asked for before page 1 was stored.
+    expect(cursorWhenAsked[1]).toBeUndefined();
+  });
+
+  it('a next page that fails fails the sync, as one asked for later would', async () => {
+    const paged = await sevenDays();
+    const b = fresh();
+    let pages = 0;
+    const dropping: Remote<RecordKind> = {
+      push: (rows) => paged.push(rows),
+      pull: (after, limit, kinds) => (++pages > 1 ? Promise.reject(new Error('offline')) : paged.pull(after, limit, kinds)),
+    };
+    await noUnhandledRejection(async () => {
+      await expect(syncOnce(b, dropping, SPACE)).rejects.toThrow('offline');
+    });
+    // The page that came is stored, and the next sync goes on from it.
+    expect(await b.days.count()).toBe(3);
+    const r = await syncOnce(b, paged, SPACE);
+    expect(r.pulled).toBe(4);
+  });
+
+  it('a page that fails to be written fails the sync, and the next page failing too goes unheard', async () => {
+    const paged = await sevenDays();
+    const b = fresh();
+    let pages = 0;
+    const dropping: Remote<RecordKind> = {
+      push: (rows) => paged.push(rows),
+      pull: async (after, limit, kinds) => {
+        if (++pages === 1) return paged.pull(after, limit, kinds);
+        await new Promise((r) => setTimeout(r, 10));
+        throw new Error('offline');
+      },
+    };
+    const write = b.syncWrite.bind(b);
+    b.syncWrite = () => Promise.reject(new Error('disk full'));
+    await noUnhandledRejection(async () => {
+      await expect(syncOnce(b, dropping, SPACE)).rejects.toThrow('disk full');
+    });
+    b.syncWrite = write;
+    expect(await b.days.count()).toBe(0);
+  });
+
+  describe('the first page, asked for before the sync', () => {
+    /** Counts the pulls that reach the server. */
+    const counting = () => {
+      const r = new SteeredRemote(remote);
+      let asked = 0;
+      const counted: Remote<RecordKind> & { asked: () => number } = {
+        push: (rows) => r.push(rows),
+        pull: (after, limit, kinds) => {
+          asked++;
+          return r.pull(after, limit, kinds);
+        },
+        asked: () => asked,
+      };
+      return counted;
+    };
+
+    it('is the page the sync stores', async () => {
+      const a = fresh();
+      const b = fresh();
+      await a.programs.add(program('p1', 'block', 10));
+      await syncOnce(a, remote, SPACE);
+      await syncOnce(b, remote, SPACE);
+      await a.programs.add(program('p2', 'next block', 20));
+      await syncOnce(a, remote, SPACE);
+      const server = counting();
+      const early = await withFirstPage(b, spaceRecordSet(SPACE), server);
+      expect(server.asked()).toBe(1);
+      const r = await syncOnce(b, early, SPACE);
+      expect(r.pulled).toBe(1);
+      expect((await b.programs.get('p2'))?.name).toBe('next block');
+      // The early page, then the empty one that ends the pull.
+      expect(server.asked()).toBe(2);
+    });
+
+    it('is thrown away when something went up first: it may be older than what was pushed', async () => {
+      const a = fresh();
+      const b = fresh();
+      await a.programs.add(program('p1', 'v1', 10));
+      await syncOnce(a, remote, SPACE);
+      await syncOnce(b, remote, SPACE);
+      await a.programs.update('p1', { name: 'from a', updatedAt: 20 });
+      await syncOnce(a, remote, SPACE);
+      // Edited here, newer than a's: it goes up and wins, so a's copy in the early page is stale.
+      await b.programs.update('p1', { name: 'mine', updatedAt: 30 });
+      const early = await withFirstPage(b, spaceRecordSet(SPACE), remote);
+      const r = await syncOnce(b, early, SPACE);
+      expect(r.pulled).toBe(0);
+      expect(r.changedPrograms.size).toBe(0);
+      expect((await b.programs.get('p1'))?.name).toBe('mine');
+    });
+
+    it("is thrown away when the pull starts somewhere else (the space's records were cleared)", async () => {
+      const a = fresh();
+      const b = fresh();
+      await a.programs.add(program('p1', 'block', 10));
+      await syncOnce(a, remote, SPACE);
+      await syncOnce(b, remote, SPACE);
+      const early = await withFirstPage(b, spaceRecordSet(SPACE), remote);
+      await clearSpace(b);
+      await syncOnce(b, early, SPACE);
+      expect((await b.programs.get('p1'))?.name).toBe('block');
+    });
+
+    it('that fails fails the sync that uses it, and goes unheard if none does', async () => {
+      const b = fresh();
+      const down: Remote<RecordKind> = { push: () => Promise.reject(new Error('offline')), pull: () => Promise.reject(new Error('offline')) };
+      await noUnhandledRejection(async () => {
+        await expect(syncOnce(b, await withFirstPage(b, spaceRecordSet(SPACE), down), SPACE)).rejects.toThrow('offline');
+        await withFirstPage(b, spaceRecordSet(SPACE), down);
+      });
+    });
   });
 });
