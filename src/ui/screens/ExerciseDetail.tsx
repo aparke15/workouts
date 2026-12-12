@@ -29,6 +29,7 @@ import { SIDE, perSideOf } from '../../domain/perSide';
 import { HistoryButton, HistoryCard, HistorySheet, QuickFills, noteText, useHistories } from '../history';
 import { historyFor, quickFills } from '../../domain/history';
 import { ExerciseNotes, WorkoutNote } from '../notes';
+import { HowToBody, HowToCard } from '../howto';
 
 type Sheet = { kind: 'defaults' } | { kind: 'swap' } | { kind: 'goal'; planId: string } | { kind: 'sets'; delta: 1 | -1 } | null;
 
@@ -112,6 +113,7 @@ function Detail({ full, ex }: { full: FullProgram; ex: Exercise }) {
         </section>
 
         <ExerciseNotes ex={ex} />
+        {ex.metric !== 'interval' && <HowToCard name={ex.name} />}
 
         <div className="min-[1200px]:hidden">
           <HistoryCard focus={{ name: ex.name, metric: ex.metric }} onAll={() => setHistory(true)} />
@@ -278,34 +280,50 @@ function SimilarExercises({ name, onPick }: { name: string; onPick: (name: strin
 function SwapSheet({ open, onClose, ex }: { open: boolean; onClose: () => void; ex: Exercise }) {
   const [name, setName] = useState('');
   const [weight, setWeight] = useState<number | undefined>();
+  const [viewing, setViewing] = useState<string | null>(null);
+  const close = () => {
+    setViewing(null);
+    onClose();
+  };
   return (
-    <BottomSheet open={open} onClose={onClose} title={`swap ${ex.name}`}>
-      <div className="text-sm text-dim">the new exercise takes this slot from the next unlogged week. history stays under “{ex.name}”.</div>
-      <div className="flex flex-col gap-1">
-        <span className="text-sm font-semibold uppercase tracking-wide text-dim">new exercise</span>
-        <NameField label="new exercise" value={name} onChange={setName} metric={ex.metric} />
-      </div>
-      {!name.trim() && <SimilarExercises name={ex.name} onPick={setName} />}
-      {ex.metric === 'weight_reps' && (
-        <Field label={`start weight (${ex.progression.unit})`}>
-          <NumberInput label="swap start weight" className="h-12 text-lg" placeholder="none" value={weight} onChange={setWeight} />
-        </Field>
+    <BottomSheet open={open} onClose={close} title={viewing ? `how to · ${viewing}` : `swap ${ex.name}`}>
+      {viewing ? (
+        <>
+          <button type="button" onClick={() => setViewing(null)} className="flex min-h-11 items-center gap-1 self-start text-sm font-semibold text-dim">
+            ‹ back
+          </button>
+          <HowToBody name={viewing} />
+        </>
+      ) : (
+        <>
+          <div className="text-sm text-dim">the new exercise takes this slot from the next unlogged week. history stays under “{ex.name}”.</div>
+          <div className="flex flex-col gap-1">
+            <span className="text-sm font-semibold uppercase tracking-wide text-dim">new exercise</span>
+            <NameField label="new exercise" value={name} onChange={setName} metric={ex.metric} onHowTo={setViewing} />
+          </div>
+          {!name.trim() && <SimilarExercises name={ex.name} onPick={setName} />}
+          {ex.metric === 'weight_reps' && (
+            <Field label={`start weight (${ex.progression.unit})`}>
+              <NumberInput label="swap start weight" className="h-12 text-lg" placeholder="none" value={weight} onChange={setWeight} />
+            </Field>
+          )}
+          <Button
+            variant="primary"
+            size="lg"
+            disabled={!name.trim()}
+            onClick={() =>
+              run(
+                withUndo(`swapped to ${name.trim()}`, () => swap(ex.id, name, weight)).then((nid) => {
+                  go({ name: 'editExercise', programId: ex.programId, exerciseId: nid }, true);
+                  close();
+                }),
+              )
+            }
+          >
+            swap
+          </Button>
+        </>
       )}
-      <Button
-        variant="primary"
-        size="lg"
-        disabled={!name.trim()}
-        onClick={() =>
-          run(
-            withUndo(`swapped to ${name.trim()}`, () => swap(ex.id, name, weight)).then((nid) => {
-              go({ name: 'editExercise', programId: ex.programId, exerciseId: nid }, true);
-              onClose();
-            }),
-          )
-        }
-      >
-        swap
-      </Button>
     </BottomSheet>
   );
 }

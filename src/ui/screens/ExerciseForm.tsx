@@ -6,7 +6,9 @@ import { SET_TYPE_NAMES } from '../format';
 import type { ExerciseInput } from '../../db/repo';
 import { LIMITS } from '../../domain/validate';
 import { defaultRange } from '../../domain/library';
-import { NameField, ShareToLibrary, contribute, defaultShare, useCanShare, type ShareChoice } from '../components/LibraryPicker';
+import { NameField, ShareToLibrary, contribute, defaultShare, useCanShare, useLibrary, type ShareChoice } from '../components/LibraryPicker';
+import { cuesAsNotes } from '../../domain/howto';
+import { fetchHowTo, howToEntry } from '../howto';
 import { Button, Field, NumberInput, Segmented, inputCls } from '../components/ui';
 import { TimerEditor } from '../components/TimerEditor';
 import { describeTimer, isValidTimer, newBlock, single } from '../../domain/intervals';
@@ -40,6 +42,8 @@ export function ExerciseForm({
 }) {
   const [v, setV] = useState<ExerciseInput>(initial);
   const [share, setShare] = useState<ShareChoice>(defaultShare);
+  const library = useLibrary();
+  const hasHowTo = v.metric !== 'interval' && howToEntry(v.name, library) !== undefined;
   const canShare = useCanShare(v.name) && offerShare;
   const range = parseRepRange(v.repRange);
   const interval = v.metric === 'interval';
@@ -173,6 +177,22 @@ export function ExerciseForm({
           onChange={(e) => setV({ ...v, notes: e.target.value })}
         />
       </Field>
+      {hasHowTo && !v.notes?.trim() && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="-mt-2 self-start"
+          onClick={() => {
+            void fetchHowTo(v.name, library)
+              .then((h) => {
+                if (h) setV((cur) => (cur.notes?.trim() ? cur : { ...cur, notes: cuesAsNotes(h) }));
+              })
+              .catch(() => undefined);
+          }}
+        >
+          use the how-to&apos;s cues
+        </Button>
+      )}
       {canShare && <ShareToLibrary value={share} onChange={setShare} />}
       <Button
         variant="primary"

@@ -27,4 +27,27 @@ describe('library outbox', () => {
     await queueContribution({ name: '<b>', metric: 'time', muscles: [], equipment: [] });
     expect(await readOutbox()).toEqual([]);
   });
+
+  it('keeps a valid how-to through outbox and storeShared, and drops an invalid how-to without dropping the suggestion', async () => {
+    const howto = { setup: ['wedge bar in corner'], steps: ['press up and forward'], cues: ['ribs down'], mistakes: [] };
+    await queueContribution({ name: 'landmine press', metric: 'weight_reps', muscles: ['front delts'], equipment: ['barbell'], howto });
+    expect(await readOutbox()).toEqual([{ name: 'landmine press', metric: 'weight_reps', muscles: ['front delts'], equipment: ['barbell'], howto }]);
+    expect((await readShared())[0]?.howto).toEqual(howto);
+
+    await storeShared([]);
+    expect((await readShared())[0]?.howto).toEqual(howto);
+
+    // Invalid how-to (URL) is dropped, while the exercise suggestion itself is kept.
+    await queueContribution({
+      name: 'bad howto lift',
+      metric: 'weight_reps',
+      muscles: ['chest'],
+      equipment: ['dumbbell'],
+      howto: { setup: [], steps: ['visit https://example.com'], cues: [], mistakes: [] },
+    });
+    const outbox = await readOutbox();
+    const bad = outbox.find((c) => c.name === 'bad howto lift');
+    expect(bad).toBeDefined();
+    expect(bad?.howto).toBeUndefined();
+  });
 });

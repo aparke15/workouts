@@ -34,8 +34,19 @@ test('the exercise library: suggestions as you type, a new exercise shared for r
   await expect(mains.getByRole('button', { name: 'biceps' })).toHaveAttribute('aria-pressed', 'true');
   await mains.getByRole('button', { name: 'forearms' }).click();
   await share.getByRole('button', { name: 'dumbbell' }).click();
+  await share.getByRole('button', { name: 'add a how-to (optional)' }).click();
+  await share.getByLabel('how-to do it').fill('curl up palms facing up\nrotate palms down and lower slowly');
+  await share.getByLabel('how-to cues').fill('keep elbows tucked\ncontrol the lower');
   await sheet.getByRole('button', { name: 'add to workout' }).click();
   await expect(lifter.getByRole('heading', { name })).toBeVisible();
+
+  // Author sees their own pending how-to with "waiting for review".
+  const pendingHowTo = lifter.getByRole('region', { name: 'how to' });
+  await pendingHowTo.getByRole('button', { name: 'how to' }).click();
+  await expect(pendingHowTo).toContainText('waiting for review');
+  await expect(pendingHowTo).toContainText('keep elbows tucked');
+  // Shared entries never get the outbound demo link.
+  await expect(pendingHowTo.getByRole('link', { name: /search for a demo/ })).toHaveCount(0);
 
   // They see it right away, waiting for review.
   await lifter.getByRole('button', { name: 'back', exact: true }).click();
@@ -43,7 +54,7 @@ test('the exercise library: suggestions as you type, a new exercise shared for r
   await sheet.getByLabel('name').fill(name.slice(0, 10));
   await expect(sheet.getByRole('list', { name: 'suggestions' }).getByRole('button', { name: new RegExp(`${name}.*waiting for review`) })).toBeVisible();
 
-  // The library admin approves it, fixing the name's capitals.
+  // The library admin approves it, fixing the name's capitals and editing a cue.
   const admin = await phone();
   await signIn(admin, uniqueEmail('library-admin'));
   await admin.getByRole('button', { name: 'account', exact: true }).click();
@@ -53,12 +64,14 @@ test('the exercise library: suggestions as you type, a new exercise shared for r
   for (const m of ['biceps', 'forearms']) {
     await expect(item.getByRole('group', { name: 'main muscles' }).getByRole('button', { name: m })).toHaveAttribute('aria-pressed', 'true');
   }
+  await expect(item.getByLabel('how-to cues')).toHaveValue('keep elbows tucked\ncontrol the lower');
+  await item.getByLabel('how-to cues').fill('keep elbows pinned at your sides\nlower slowly with palms down');
   await item.getByLabel('exercise name').fill(name.replace('zottman', 'Zottman'));
   await item.getByRole('button', { name: 'approve' }).click();
   await expect(admin.getByRole('status')).toContainText('added to the library');
   await expect(item).toHaveCount(0);
 
-  // Anyone else now finds it, with its muscles, and never learns who added it.
+  // Anyone else now finds it, with its muscles and edited how-to, and never learns who added it.
   const other = await phone();
   await signIn(other, uniqueEmail('other'));
   await createFromTemplate(other);
@@ -78,4 +91,9 @@ test('the exercise library: suggestions as you type, a new exercise shared for r
     .getByRole('button', { name: new RegExp(name.replace('zottman', 'Zottman')) })
     .click();
   await expect(theirs.getByText('biceps, forearms · dumbbell')).toBeVisible();
+  await theirs.getByRole('button', { name: 'how to ›' }).click();
+  const sharedDialog = other.getByRole('dialog', { name: /how to ·/ });
+  await expect(sharedDialog).toContainText('keep elbows pinned at your sides');
+  await expect(sharedDialog).not.toContainText('waiting for review');
+  await expect(sharedDialog.getByRole('link', { name: /search for a demo/ })).toHaveCount(0);
 });

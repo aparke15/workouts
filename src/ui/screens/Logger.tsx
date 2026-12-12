@@ -26,6 +26,8 @@ import { PlateLine, WarmupRow } from '../components/Plates';
 import { InsteadOf, SwapTodaySheet, plannedName } from '../swap';
 import { sortedExercisesFor } from '../../domain/progress';
 import { ExerciseNotes, WorkoutNote } from '../notes';
+import { HowToDisclosure } from '../howto';
+import { historyKey } from '../../domain/library';
 import { supersetOf } from '../../domain/superset';
 import { afterSet, nextExercise, restFor, type DayState } from '../../domain/afterSet';
 
@@ -105,6 +107,7 @@ function ExerciseLogger({ full, ex, week }: { full: FullProgram; ex: Exercise; w
         )}
         {superset && <SupersetBar superset={superset} current={ex.id} week={week} />}
         <ExerciseNotes ex={ex} />
+        {ex.metric !== 'interval' && <HowToDisclosure name={ex.name} sessionKey={historyKey(ex.name, ex.metric)} />}
         {warmupFor !== undefined && session !== undefined && <WarmupRow ex={ex} work={warmupFor} tickKey={`${ex.id}|${week}|${session?.startedAt ?? ''}`} />}
         {plans.map((p) =>
           p.id === active?.id ? (

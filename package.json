@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test",
-    "import-exercises": "node scripts/import-exercises.ts"
+    "import-exercises": "node scripts/import-exercises.ts",
+    "howto-status": "node scripts/howto-status.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",

@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { ACCOUNT_KINDS, RECORD_KINDS, type AccountKind, type RecordKind } from '../db/db';
+import type { HowTo } from '../domain/howto';
 import type { BaseRecord, ID } from '../domain/types';
 import type { Remote, RemoteRow } from './replicator';
 import { asAccountType, toSpace, type SpaceRow, type SpaceServer } from './spaceServer';
@@ -299,11 +300,32 @@ async function libraryCall<T>(fn: string, args: Record<string, unknown> = {}): P
 
 /** Approved entries and this account's pending ones (unchecked: see parseSharedEntry). */
 export const libraryList = () => libraryCall<unknown[]>('library_list');
-export const librarySubmit = (c: { name: string; metric: string; muscles: string[]; mains?: number; equipment: string[] }) =>
-  libraryCall<unknown[]>('library_submit', { p_name: c.name, p_metric: c.metric, p_muscles: c.muscles, p_equipment: c.equipment, p_mains: c.mains ?? 1 });
+export const librarySubmit = (c: { name: string; metric: string; muscles: string[]; mains?: number; equipment: string[]; howto?: HowTo }) =>
+  libraryCall<unknown[]>('library_submit', {
+    p_name: c.name,
+    p_metric: c.metric,
+    p_muscles: c.muscles,
+    p_equipment: c.equipment,
+    p_mains: c.mains ?? 1,
+    p_howto: c.howto ?? null,
+  });
 export const libraryIsAdmin = () => libraryCall<boolean>('library_is_admin');
 export const libraryPending = () => libraryCall<unknown[]>('library_pending');
-export const libraryReview = (id: string, approve: boolean, fix: { name?: string; metric?: string; muscles?: string[]; mains?: number; equipment?: string[] } = {}) =>
-  libraryCall<null>('library_review', { p_id: id, p_approve: approve, p_name: fix.name ?? null, p_metric: fix.metric ?? null, p_muscles: fix.muscles ?? null, p_equipment: fix.equipment ?? null, p_mains: fix.muscles ? (fix.mains ?? 1) : null });
+export const libraryReview = (
+  id: string,
+  approve: boolean,
+  fix: { name?: string; metric?: string; muscles?: string[]; mains?: number; equipment?: string[]; howto?: HowTo | null; dropHowTo?: boolean } = {},
+) =>
+  libraryCall<null>('library_review', {
+    p_id: id,
+    p_approve: approve,
+    p_name: fix.name ?? null,
+    p_metric: fix.metric ?? null,
+    p_muscles: fix.muscles ?? null,
+    p_equipment: fix.equipment ?? null,
+    p_mains: fix.muscles ? (fix.mains ?? 1) : null,
+    p_howto: fix.dropHowTo ? null : (fix.howto ?? null),
+    p_drop_howto: fix.dropHowTo ?? false,
+  });
 
 export { SyncError };
