@@ -90,6 +90,26 @@ describe('parseSharedEntry', () => {
     expect(e?.muscles).toEqual(['quads', 'glutes']);
   });
 
+  it('keeps a valid how-to and drops an invalid one without dropping the entry', () => {
+    const howto = { setup: ['stand tall'], steps: ['press up'], cues: ['brace core'], mistakes: ['leaning back'] };
+    expect(parseSharedEntry({ id: '1', name: 'landmine press', metric: 'weight_reps', muscles: ['front delts'], equipment: ['barbell'], status: 'approved', mine: false, howto })).toMatchObject({
+      name: 'landmine press',
+      howto,
+    });
+    const bad = parseSharedEntry({
+      id: '2',
+      name: 'landmine press',
+      metric: 'weight_reps',
+      muscles: ['front delts'],
+      equipment: ['barbell'],
+      status: 'approved',
+      mine: false,
+      howto: { steps: ['see https://example.com'] },
+    });
+    expect(bad).toBeDefined();
+    expect(bad?.howto).toBeUndefined();
+  });
+
   it('reads how many muscles are main ones, not counting ones it does not know', () => {
     const mains = (n: unknown, muscles = ['quads', 'spleen', 'glutes', 'abs']) => {
       const e = parseSharedEntry({ id: '1', name: 'sled push', metric: 'time', muscles, mains: n, equipment: [], status: 'approved' })!;
@@ -116,6 +136,11 @@ describe('parseSuggestion', () => {
 
   it('leaves out one with a muscle this version does not know: approving it would lose the muscle', () => {
     expect(parseSuggestion({ ...row, muscles: ['quads', 'spleen'] })).toBeUndefined();
+  });
+
+  it('keeps a suggested how-to on a pending suggestion', () => {
+    const howto = { setup: [], steps: ['press up'], cues: ['brace'], mistakes: [] };
+    expect(parseSuggestion({ ...row, howto })).toMatchObject({ name: '<sled> push', howto });
   });
 });
 

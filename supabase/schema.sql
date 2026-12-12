@@ -666,6 +666,15 @@ create table if not exists public.library_exercises (
 create unique index if not exists library_exercises_approved_key on public.library_exercises (key) where status = 'approved';
 -- How many of `muscles`, counted from the front, are main ones.
 alter table public.library_exercises add column if not exists mains integer not null default 1;
+-- Optional how-to instructions: { setup, steps, cues, mistakes }, checked by library_clean_howto.
+alter table public.library_exercises add column if not exists howto jsonb;
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'library_exercises_howto_check') then
+    alter table public.library_exercises add constraint library_exercises_howto_check
+      check (howto is null or (jsonb_typeof(howto) = 'object' and octet_length(howto::text) <= 4000));
+  end if;
+end $$;
 create index if not exists library_exercises_by_user on public.library_exercises (created_by, created_at);
 create index if not exists library_exercises_pending on public.library_exercises (created_at) where status = 'pending';
 
@@ -697,10 +706,70 @@ as $$
   select exists (select 1 from public.library_admins a where a.user_id = auth.uid());
 $$;
 
+-- Checks and tidies a how-to object (setup/steps/cues/mistakes); empty returns null, anything bad raises 22023.
+create or replace function public.library_clean_howto(p_howto jsonb)
+returns jsonb
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_sec record;
+  v_raw jsonb;
+  v_elem jsonb;
+  v_line text;
+  v_arr jsonb;
+  v_out jsonb := '{}'::jsonb;
+  v_total integer := 0;
+begin
+  if p_howto is null or p_howto = 'null'::jsonb then
+    return null;
+  end if;
+  if jsonb_typeof(p_howto) <> 'object' then
+    raise exception 'how-to must be an object' using errcode = '22023';
+  end if;
+  if exists (select 1 from jsonb_object_keys(p_howto) k where k not in ('setup', 'steps', 'cues', 'mistakes')) then
+    raise exception 'unknown how-to section' using errcode = '22023';
+  end if;
+  for v_sec in select * from (values ('setup', 3), ('steps', 5), ('cues', 4), ('mistakes', 3)) as t (k, lim) loop
+    v_raw := p_howto -> v_sec.k;
+    v_arr := '[]'::jsonb;
+    if v_raw is not null and v_raw <> 'null'::jsonb then
+      if jsonb_typeof(v_raw) <> 'array' or jsonb_array_length(v_raw) > v_sec.lim then
+        raise exception 'invalid how-to section %', v_sec.k using errcode = '22023';
+      end if;
+      for v_elem in select * from jsonb_array_elements(v_raw) loop
+        if jsonb_typeof(v_elem) <> 'string' then
+          raise exception 'how-to lines must be text' using errcode = '22023';
+        end if;
+        v_line := btrim(v_elem #>> '{}');
+        if length(v_line) < 1 or length(v_line) > 120 or v_line ~ '[[:cntrl:]]' then
+          raise exception 'how-to lines are 1-120 characters of plain text' using errcode = '22023';
+        end if;
+        if v_line ~* '(://|\mwww\.)' then
+          raise exception 'how-tos cannot contain links' using errcode = '22023';
+        end if;
+        v_total := v_total + length(v_line);
+        v_arr := v_arr || to_jsonb(v_line);
+      end loop;
+    end if;
+    v_out := v_out || jsonb_build_object(v_sec.k, v_arr);
+  end loop;
+  if v_total = 0 then
+    return null;
+  end if;
+  if v_total > 1200 then
+    raise exception 'how-to is too long' using errcode = '22023';
+  end if;
+  return v_out;
+end;
+$$;
+
 -- Checks and tidies a suggestion; raises on anything outside the fixed lists or limits.
 drop function if exists public.library_clean(text, text, text[], text[]);
-create or replace function public.library_clean(p_name text, p_metric text, p_muscles text[], p_equipment text[], p_mains integer)
-returns table (name text, metric text, muscles text[], equipment text[], mains integer)
+drop function if exists public.library_clean(text, text, text[], text[], integer);
+create or replace function public.library_clean(p_name text, p_metric text, p_muscles text[], p_equipment text[], p_mains integer, p_howto jsonb default null)
+returns table (name text, metric text, muscles text[], equipment text[], mains integer, howto jsonb)
 language plpgsql
 immutable
 set search_path = ''
@@ -710,6 +779,7 @@ declare
   -- Without repeats but in the order given: the first p_mains are the main muscles.
   v_muscles text[] := array(select m from unnest(p_muscles) with ordinality as t (m, i) group by m order by min(i));
   v_equipment text[] := array(select distinct unnest(coalesce(p_equipment, '{}')) order by 1);
+  v_howto jsonb := public.library_clean_howto(p_howto);
 begin
   if length(v_name) < 2 or length(v_name) > 60 or v_name !~ '^[[:alnum:] ''()/&.,+-]+$' then
     raise exception 'exercise names are 2-60 letters, numbers, spaces and simple punctuation' using errcode = '22023';
@@ -727,31 +797,34 @@ begin
   end if;
   -- At least one main muscle, at most all of them; a repeated one counts once.
   return query select v_name, p_metric, v_muscles, v_equipment,
-    greatest(1, (select count(distinct m)::integer from unnest(p_muscles) with ordinality as t (m, i) where i <= p_mains));
+    greatest(1, (select count(distinct m)::integer from unnest(p_muscles) with ordinality as t (m, i) where i <= p_mains)),
+    v_howto;
 end;
 $$;
 
 -- Approved entries and this account's own pending ones.
 drop function if exists public.library_list();
 create function public.library_list()
-returns table (id uuid, name text, metric text, muscles text[], equipment text[], status text, mine boolean, mains integer)
+returns table (id uuid, name text, metric text, muscles text[], equipment text[], status text, mine boolean, mains integer, howto jsonb)
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select l.id, l.name, l.metric, l.muscles, l.equipment, l.status, l.created_by is not distinct from auth.uid() and auth.uid() is not null, l.mains
+  select l.id, l.name, l.metric, l.muscles, l.equipment, l.status, l.created_by is not distinct from auth.uid() and auth.uid() is not null, l.mains, l.howto
   from public.library_exercises l
   where l.status = 'approved' or (l.status = 'pending' and l.created_by = auth.uid())
   order by l.name;
 $$;
 
 -- Suggests an exercise. If it's already approved, or this account already suggested it, that
--- entry comes back instead of a new one. Limits: 20 suggestions a day, 100 waiting at once.
+-- entry comes back instead of a new one (re-submitting a pending entry with a how-to updates its
+-- how-to). Limits: 20 suggestions a day, 100 waiting at once.
 drop function if exists public.library_submit(text, text, text[], text[]);
 drop function if exists public.library_submit(text, text, text[], text[], integer);
-create function public.library_submit(p_name text, p_metric text, p_muscles text[] default '{}', p_equipment text[] default '{}', p_mains integer default 1)
-returns table (id uuid, name text, metric text, muscles text[], equipment text[], status text, mine boolean, mains integer)
+drop function if exists public.library_submit(text, text, text[], text[], integer, jsonb);
+create function public.library_submit(p_name text, p_metric text, p_muscles text[] default '{}', p_equipment text[] default '{}', p_mains integer default 1, p_howto jsonb default null)
+returns table (id uuid, name text, metric text, muscles text[], equipment text[], status text, mine boolean, mains integer, howto jsonb)
 language plpgsql
 security definer
 set search_path = ''
@@ -759,22 +832,28 @@ as $$
 #variable_conflict use_column
 declare
   c record;
+  existing public.library_exercises;
   v_key text;
 begin
   if auth.uid() is null then
     raise exception 'sign in first' using errcode = '28000';
   end if;
-  select * into c from public.library_clean(p_name, p_metric, p_muscles, p_equipment, p_mains);
+  select * into c from public.library_clean(p_name, p_metric, p_muscles, p_equipment, p_mains, p_howto);
   v_key := public.library_key(c.name);
   -- One at a time per account, so the limits can't be raced.
   perform pg_advisory_xact_lock(hashtextextended('library:' || auth.uid()::text, 0));
-  return query
-    select l.id, l.name, l.metric, l.muscles, l.equipment, l.status, l.created_by is not distinct from auth.uid(), l.mains
+  select * into existing
     from public.library_exercises l
     where l.key = v_key and (l.status = 'approved' or (l.status = 'pending' and l.created_by = auth.uid()))
     order by l.status = 'approved' desc
     limit 1;
   if found then
+    if existing.status = 'pending' and existing.created_by = auth.uid() and c.howto is not null then
+      update public.library_exercises x set howto = c.howto where x.id = existing.id;
+      existing.howto := c.howto;
+    end if;
+    return query select existing.id, existing.name, existing.metric, existing.muscles, existing.equipment, existing.status,
+      existing.created_by is not distinct from auth.uid(), existing.mains, existing.howto;
     return;
   end if;
   if (select count(*) from public.library_exercises l where l.created_by = auth.uid() and l.created_at > now() - interval '1 day') >= 20 then
@@ -784,9 +863,9 @@ begin
     raise exception 'too many exercises waiting for review' using errcode = '54000';
   end if;
   return query
-    insert into public.library_exercises as l (key, name, metric, muscles, mains, equipment, created_by)
-    values (v_key, c.name, c.metric, c.muscles, c.mains, c.equipment, auth.uid())
-    returning l.id, l.name, l.metric, l.muscles, l.equipment, l.status, true, l.mains;
+    insert into public.library_exercises as l (key, name, metric, muscles, mains, equipment, howto, created_by)
+    values (v_key, c.name, c.metric, c.muscles, c.mains, c.equipment, c.howto, auth.uid())
+    returning l.id, l.name, l.metric, l.muscles, l.equipment, l.status, true, l.mains, l.howto;
 end;
 $$;
 
@@ -794,7 +873,7 @@ $$;
 -- the same name. Nothing says who suggested them.
 drop function if exists public.library_pending();
 create function public.library_pending()
-returns table (id uuid, name text, metric text, muscles text[], equipment text[], suggested_by bigint, created_at timestamptz, mains integer)
+returns table (id uuid, name text, metric text, muscles text[], equipment text[], suggested_by bigint, created_at timestamptz, mains integer, howto jsonb)
 language plpgsql
 stable
 security definer
@@ -806,20 +885,31 @@ begin
   end if;
   return query
     select distinct on (l.key) l.id, l.name, l.metric, l.muscles, l.equipment,
-      count(*) over (partition by l.key), min(l.created_at) over (partition by l.key), l.mains
+      count(*) over (partition by l.key), min(l.created_at) over (partition by l.key), l.mains, l.howto
     from public.library_exercises l
     where l.status = 'pending'
-    order by l.key, l.created_at
+    order by l.key, (l.howto is null), l.created_at
     limit 200;
 end;
 $$;
 
--- For admins: approve a suggestion (optionally fixing its name, metric, muscles or equipment) or
--- reject it. Works on approved entries too, to correct or withdraw them. Approving settles every
--- pending suggestion of the same name; they're folded into the approved one.
+-- For admins: approve a suggestion (optionally fixing its name, metric, muscles, equipment or
+-- how-to) or reject it. Works on approved entries too, to correct or withdraw them. Approving
+-- settles every pending suggestion of the same name; they're folded into the approved one.
 drop function if exists public.library_review(uuid, boolean, text, text, text[], text[]);
 drop function if exists public.library_review(uuid, boolean, text, text, text[], text[], integer);
-create function public.library_review(p_id uuid, p_approve boolean, p_name text default null, p_metric text default null, p_muscles text[] default null, p_equipment text[] default null, p_mains integer default null)
+drop function if exists public.library_review(uuid, boolean, text, text, text[], text[], integer, jsonb, boolean);
+create function public.library_review(
+  p_id uuid,
+  p_approve boolean,
+  p_name text default null,
+  p_metric text default null,
+  p_muscles text[] default null,
+  p_equipment text[] default null,
+  p_mains integer default null,
+  p_howto jsonb default null,
+  p_drop_howto boolean default false
+)
 returns void
 language plpgsql
 security definer
@@ -829,6 +919,7 @@ declare
   l public.library_exercises;
   c record;
   v_key text;
+  v_howto jsonb;
 begin
   if not public.library_is_admin() then
     raise exception 'only library admins can review' using errcode = '42501';
@@ -843,9 +934,11 @@ begin
     where x.id = p_id or (l.status = 'pending' and x.status = 'pending' and x.key = l.key);
     return;
   end if;
+  v_howto := case when p_drop_howto then null when p_howto is not null then p_howto else l.howto end;
   select * into c from public.library_clean(coalesce(p_name, l.name), coalesce(p_metric, l.metric), coalesce(p_muscles, l.muscles), coalesce(p_equipment, l.equipment),
     -- Older apps don't send p_mains: the count stands unless the muscles changed.
-    coalesce(p_mains, case when p_muscles is null or p_muscles = l.muscles then l.mains else 1 end));
+    coalesce(p_mains, case when p_muscles is null or p_muscles = l.muscles then l.mains else 1 end),
+    v_howto);
   v_key := public.library_key(c.name);
   if exists (select 1 from public.library_exercises x where x.key = v_key and x.status = 'approved' and x.id <> p_id) then
     raise exception 'an approved exercise already has that name' using errcode = '23505';
@@ -853,7 +946,7 @@ begin
   update public.library_exercises x set status = 'rejected', reviewed_at = now()
   where x.status = 'pending' and x.id <> p_id and (x.key = l.key or x.key = v_key);
   update public.library_exercises x set key = v_key, name = c.name, metric = c.metric, muscles = c.muscles, mains = c.mains, equipment = c.equipment,
-    status = 'approved', reviewed_at = now()
+    howto = c.howto, status = 'approved', reviewed_at = now()
   where x.id = p_id;
 end;
 $$;
@@ -1014,8 +1107,8 @@ begin
     'public.my_spaces()', 'public.create_space(text, boolean)', 'public.join_space(text)', 'public.new_invite_code(uuid)',
     'public.remove_client(uuid)', 'public.leave_space(uuid)', 'public.delete_space(uuid)', 'public.delete_account()',
     'public.push_records(uuid, jsonb)', 'public.library_is_admin()', 'public.library_list()',
-    'public.library_submit(text, text, text[], text[], integer)', 'public.library_pending()',
-    'public.library_review(uuid, boolean, text, text, text[], text[], integer)',
+    'public.library_submit(text, text, text[], text[], integer, jsonb)', 'public.library_pending()',
+    'public.library_review(uuid, boolean, text, text, text[], text[], integer, jsonb, boolean)',
     'public.push_account_records(jsonb)', 'public.my_body_shares()', 'public.set_body_share(uuid, boolean)',
     'public.shared_body_entries(uuid)', 'public.my_check_in_shares()', 'public.set_check_in_share(uuid, boolean)',
     'public.shared_check_ins(text)'
@@ -1027,6 +1120,7 @@ begin
   revoke execute on function public.now_ms() from public, anon, authenticated;
   revoke execute on function public.fresh_invite_code() from public, anon, authenticated;
   revoke execute on function public.library_key(text) from public, anon, authenticated;
-  revoke execute on function public.library_clean(text, text, text[], text[], integer) from public, anon, authenticated;
+  revoke execute on function public.library_clean_howto(jsonb) from public, anon, authenticated;
+  revoke execute on function public.library_clean(text, text, text[], text[], integer, jsonb) from public, anon, authenticated;
   revoke execute on function public.set_share(uuid, text, boolean) from public, anon, authenticated;
 end $$;

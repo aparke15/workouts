@@ -120,6 +120,12 @@ checklist item), and nobody pastes from a source. If the owner can establish (b)
 `exercises.csv`, that changes the cost a lot: open question 2.
 
 ### media (videos are a non-goal)
+The [animation spike](phase-27-animation-spike.md) compares two original Blender prototypes
+and measures five muscle-map loops. The [implementation plan](phase-27-animation-plan.md)
+and [phase 40 spec](phase-40-animated-exercise-how-tos.md) propose a separate, opt-in pilot
+starting with the dumbbell curl. Phase 27 keeps the written instructions and outbound demo
+link while that scope decision is open.
+
 | option | bundle / hosting | offline | privacy / CSP | fit |
 |---|---|---|---|---|
 | text only | ~0 | yes | nothing new | covers setup and cues; weakest for "what does it look like" |

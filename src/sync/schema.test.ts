@@ -396,6 +396,64 @@ describe('shared exercise library', () => {
     await expect(submit(A, 'fine name', 'time', [], ['trampoline'])).rejects.toThrow(/unknown equipment/);
   });
 
+  it('validates, stores, updates, edits and drops shared how-tos', async () => {
+    const submitHowTo = (user: string, name: string, howto: unknown) =>
+      as(user, () =>
+        pg.query<Entry & { howto: unknown }>('select * from public.library_submit($1, $2, $3, $4, $5, $6)', [
+          name,
+          'weight_reps',
+          ['front delts'],
+          ['barbell'],
+          1,
+          howto === null ? null : JSON.stringify(howto),
+        ]),
+      ).then((r) => r.rows[0]!);
+
+    // Rejects links, control chars, unknown keys, too many lines, over-length lines, and > 1,200 total.
+    await expect(submitHowTo(A, 'bad link lift', { steps: ['watch https://example.com'] })).rejects.toThrow(/links/);
+    await expect(submitHowTo(A, 'bad www lift', { cues: ['check www.example.com'] })).rejects.toThrow(/links/);
+    await expect(submitHowTo(A, 'bad ctrl lift', { steps: ['line one\nline two'] })).rejects.toThrow(/plain text/);
+    await expect(submitHowTo(A, 'bad key lift', { extra: ['nope'] })).rejects.toThrow(/unknown how-to/);
+    await expect(submitHowTo(A, 'too many cues', { cues: ['1', '2', '3', '4', '5'] })).rejects.toThrow(/invalid how-to/);
+    await expect(submitHowTo(A, 'too long line', { steps: ['a'.repeat(121)] })).rejects.toThrow(/1-120/);
+    const l120 = 'a'.repeat(120);
+    await expect(
+      submitHowTo(A, 'too long total', { setup: [l120, l120, l120], steps: [l120, l120, l120, l120, l120], cues: [l120, l120], mistakes: ['x'] }),
+    ).rejects.toThrow(/too long/);
+
+    // Submits cleaned how-to; author sees it in library_list, others do not until approved.
+    const raw = { setup: ['  stand staggered  '], steps: ['  press up  ', '  lower slowly  '], cues: ['  brace ribs  '] };
+    const created = await submitHowTo(A, 'landmine jammer', raw);
+    expect(created.howto).toEqual({ setup: ['stand staggered'], steps: ['press up', 'lower slowly'], cues: ['brace ribs'], mistakes: [] });
+    expect((await list(A)).find((e) => e.name === 'landmine jammer')).toMatchObject({ howto: created.howto });
+    expect((await list(B)).find((e) => e.name === 'landmine jammer')).toBeUndefined();
+
+    // Re-submitting the same pending entry by the same person updates its how-to.
+    const updated = await submitHowTo(A, 'landmine jammer', { steps: ['press forward and up'], cues: ['keep ribs down'] });
+    expect(updated.id).toBe(created.id);
+    expect(updated.howto).toEqual({ setup: [], steps: ['press forward and up'], cues: ['keep ribs down'], mistakes: [] });
+
+    // Pending queue returns the how-to; non-admin still cannot review.
+    const pending = (await as(ADMIN, () => pg.query<{ id: string; name: string; howto: unknown }>('select * from public.library_pending()'))).rows;
+    expect(pending.find((r) => r.id === created.id)?.howto).toEqual(updated.howto);
+    await expect(
+      as(A, () => pg.query('select public.library_review($1, true, p_howto => $2)', [created.id, JSON.stringify({ cues: ['hack'] })])),
+    ).rejects.toThrow(/only library admins/);
+
+    // Admin edits the how-to on approve; everyone sees the edited version.
+    const edited = { setup: ['wedge barbell into corner'], steps: ['press up and forward'], cues: ['ribs stacked over pelvis'], mistakes: ['leaning back'] };
+    await as(ADMIN, () => pg.query('select public.library_review($1, true, p_howto => $2)', [created.id, JSON.stringify(edited)]));
+    expect((await list(B)).find((e) => e.name === 'landmine jammer')).toMatchObject({ status: 'approved', howto: edited });
+
+    // Admin can drop the how-to cleanly without rejecting the entry.
+    await as(ADMIN, () => pg.query('select public.library_review($1, true, p_drop_howto => true)', [created.id]));
+    expect((await list(B)).find((e) => e.name === 'landmine jammer')).toMatchObject({ status: 'approved', howto: null });
+
+    // Empty how-to normalizes to null.
+    const emptyHowTo = await submitHowTo(A, 'empty howto lift', { setup: [], steps: [], cues: [], mistakes: [] });
+    expect(emptyHowTo.howto).toBeNull();
+  });
+
   it('limits suggestions to 20 a day', async () => {
     const n = Number((await pg.query<{ n: string }>(`select count(*) n from public.library_exercises where created_by = $1`, [A])).rows[0]!.n);
     for (let i = n; i < 20; i++) await submit(A, `move ${i}`);

@@ -1,4 +1,5 @@
 import { importedEntries } from './catalog';
+import { parseHowTo, type HowTo } from './howto';
 import type { LibraryMetric, Metric } from './types';
 
 /*
@@ -87,6 +88,7 @@ export interface SharedEntry extends LibraryEntry {
   id: string;
   status: 'approved' | 'pending';
   mine: boolean;
+  howto?: HowTo;
 }
 
 /** Same exercise, whatever the capitalization or spacing (matches the server's library_key). */
@@ -281,13 +283,25 @@ export function parseSharedEntry(raw: unknown): SharedEntry | undefined {
   const known = (m: unknown): m is Muscle => (MUSCLES as readonly unknown[]).includes(m);
   const given = typeof r['mains'] === 'number' && Number.isInteger(r['mains']) && r['mains'] >= 0 ? r['mains'] : 1;
   const mains = muscles.length === 0 ? 1 : muscles.slice(0, given).filter(known).length;
-  return { id, name: tidyName(name), metric, muscles: muscles.filter(known), ...(mains === 1 ? {} : { mains }), equipment: equipment as Equipment[], status, mine: mine === true };
+  const howto = parseHowTo(r['howto']);
+  return {
+    id,
+    name: tidyName(name),
+    metric,
+    muscles: muscles.filter(known),
+    ...(mains === 1 ? {} : { mains }),
+    equipment: equipment as Equipment[],
+    status,
+    mine: mine === true,
+    ...(howto ? { howto } : {}),
+  };
 }
 
 /** A suggestion waiting for review, as a library admin sees it. Its name may still need fixing, so it's any text. */
 export interface Suggestion extends Omit<LibraryEntry, 'aliases' | 'related'> {
   id: string;
   suggestedBy: number;
+  howto?: HowTo;
 }
 
 export function parseSuggestion(raw: unknown): Suggestion | undefined {
@@ -296,8 +310,17 @@ export function parseSuggestion(raw: unknown): Suggestion | undefined {
   if (!e || typeof r?.['name'] !== 'string') return undefined;
   // Tagged with a muscle only a newer version knows: approving it here would lose that, so it waits for an update.
   if ((r['muscles'] as unknown[]).length !== e.muscles.length) return undefined;
-  const { id, metric, muscles, mains, equipment } = e;
-  return { id, name: r['name'].slice(0, 200), metric, muscles, ...(mains === undefined ? {} : { mains }), equipment, suggestedBy: Number(r['suggested_by']) || 1 };
+  const { id, metric, muscles, mains, equipment, howto } = e;
+  return {
+    id,
+    name: r['name'].slice(0, 200),
+    metric,
+    muscles,
+    ...(mains === undefined ? {} : { mains }),
+    equipment,
+    ...(howto ? { howto } : {}),
+    suggestedBy: Number(r['suggested_by']) || 1,
+  };
 }
 
 /**
