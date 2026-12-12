@@ -45,4 +45,5 @@ ready to merge. They were made on 0482793, and the first two must be applied in 
 3. Then either `drop-unused-indexes.patch` or `database-per-space.patch`.
 
 `half-pulled-edit.test.ts.txt` fails on 0482793: an edit made while a space is still loading
-overwrites a goal set by hand. Copy it to `src/sync/half-pulled-edit.test.ts` to run it.
+overwrites a goal set by hand. It became `src/sync/half-pulled-edit.test.ts` (#94), where such
+an edit is refused.

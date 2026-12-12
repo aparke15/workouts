@@ -1,13 +1,17 @@
 import 'fake-indexeddb/auto';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { ACTIVE_PROGRAM, db, setSetting } from '../db/db';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ACTIVE_PROGRAM, LiftDB, SPACE_LOADING, SpaceLoadingError, db, getSetting, setSetting, type RecordKind } from '../db/db';
+import { exportProgram } from '../db/io';
+import { regenerate } from '../db/repo';
 import { LAST_EXPORT, lastExportAt, setLastExportAt } from '../db/backup';
 import { createFromTemplate } from '../db/templates';
 import { TEST_TEMPLATE } from '../db/testFixtures';
 import { currentSession, startWorkout, storedSession } from '../db/workout';
 import type { BodyEntry, ID } from '../domain/types';
 import { syncAccount } from './account';
-import { pendingCount, syncOnce } from './engine';
+import { pendingCount, syncSpace } from './engine';
+import { phoneSnapshot } from './backup';
+import type { Remote } from './replicator';
 import { settingScope, spaceLifecycle, type SpaceLifecycle } from './spaceLifecycle';
 import { LAST_SYNCED, type SpaceInfo } from './status';
 import { TestServer } from './testRemote';
@@ -17,6 +21,9 @@ import { START_TIMEOUT_MS } from './testServer';
  * The space lifecycle on one phone (the app's own database, on fake-indexeddb) against the real
  * schema in PGlite. Each test makes its own accounts and spaces.
  */
+
+// Each test builds accounts, spaces and programs on the real schema: slower than most on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 let server: TestServer;
 beforeAll(async () => {
@@ -37,7 +44,7 @@ function phone(user: ID): SpaceLifecycle & { sync(): Promise<void> } {
     async sync() {
       const { space } = await life.refresh();
       await syncAccount(db, server.accountRemote(user), user);
-      if (space) await syncOnce(db, server.remote(user, space.id), space.id);
+      if (space) await syncSpace(db, server.remote(user, space.id), space.id);
     },
   });
 }
@@ -50,6 +57,7 @@ async function trainerWithTwoSpaces() {
   const client = await p.createClientSpace('alex');
   for (const space of [personal, client]) {
     await p.switchTo(space);
+    await p.sync();
     await createFromTemplate(TEST_TEMPLATE, `program in ${space.name}`);
     await p.sync();
   }
@@ -198,6 +206,7 @@ describe('space lifecycle', () => {
     expect((await settingKeys()).some((k) => k.startsWith('sync.refused'))).toBe(true);
     for (const key of await settingKeys()) expect([key, settingScope(key)]).not.toEqual([key, undefined]);
     expect(settingScope('sync.space')).toBe('space');
+    expect(settingScope(SPACE_LOADING)).toBe('space');
     expect(settingScope('workout.current')).toBe('phone');
     expect(settingScope('sync.refused.account:u')).toBe('account');
     expect(settingScope(LAST_SYNCED)).toBe('account');
@@ -267,5 +276,159 @@ describe('the workout in progress', () => {
     expect((await storedSession())?.spaceId).toBeUndefined();
     const { space } = await phone(user).refresh();
     expect((await currentSession())?.spaceId).toBe(space?.id);
+  });
+});
+
+describe('a space loading', () => {
+  /** `remote`, pulling `size` rows a page and calling `between` before each page after the first; with `failAt`, that page fails as if the connection dropped. */
+  function paged(remote: Remote<RecordKind>, opts: { size: number; between?: () => Promise<void>; failAt?: number }): Remote<RecordKind> & { pages: number; from?: number } {
+    const r = {
+      pages: 0,
+      /** Where the first page started. */
+      from: undefined as number | undefined,
+      push: (rows: Parameters<Remote<RecordKind>['push']>[0]) => remote.push(rows),
+      async pull(after: number, _limit: number, kinds: readonly RecordKind[]) {
+        r.pages++;
+        r.from ??= after;
+        if (r.pages === opts.failAt) throw new TypeError('Failed to fetch');
+        if (r.pages > 1) await opts.between?.();
+        return remote.pull(after, opts.size, kinds);
+      },
+    };
+    return r;
+  }
+
+  /** Whether an edit to the shown space's records goes through now. */
+  const canEdit = async () =>
+    createFromTemplate(TEST_TEMPLATE, 'an edit').then(
+      () => true,
+      (e: unknown) => {
+        if (e instanceof SpaceLoadingError) return false;
+        throw e;
+      },
+    );
+
+  it("after a switch, nothing changes the space until its first pull is done; the account's records still do", async () => {
+    const { trainer, p, personal } = await trainerWithTwoSpaces();
+    await p.switchTo(personal);
+    expect(db.loadingSpace).toBe(true);
+    expect(await canEdit()).toBe(false);
+    await db.bodyEntries.add(entry('2026-12-05'));
+    let midway: boolean | undefined;
+    await syncSpace(db, paged(server.remote(trainer, personal.id), { size: 20, between: async () => void (midway ??= await canEdit()) }), personal.id);
+    expect(midway).toBe(false);
+    expect(db.loadingSpace).toBe(false);
+    expect(await programNames()).toEqual(['program in my programs']);
+    expect(await canEdit()).toBe(true);
+  });
+
+  it("a new phone's first sync: loading from entering the space until it's all here", async () => {
+    const { trainer, client } = await trainerWithTwoSpaces();
+    // The trainer's new phone: nothing on it yet.
+    await db.delete();
+    await db.open();
+    const p = phone(trainer);
+    const { space } = await p.refresh();
+    expect(space?.id).not.toBe(client.id);
+    expect(db.loadingSpace).toBe(true);
+    await p.sync();
+    expect(db.loadingSpace).toBe(false);
+    expect(await programNames()).toEqual(['program in my programs']);
+  });
+
+  it('closed halfway through a first pull, it opens still loading and carries on from where it got to', async () => {
+    const { trainer, p, personal } = await trainerWithTwoSpaces();
+    await p.switchTo(personal);
+    const cut = paged(server.remote(trainer, personal.id), { size: 20, failAt: 3 });
+    await expect(syncSpace(db, cut, personal.id)).rejects.toThrow(/fetch/);
+    expect(await db.programs.count()).toBe(1);
+
+    // The app is closed and opened again.
+    db.close();
+    const reopened = new LiftDB(db.name);
+    await reopened.open();
+    expect(reopened.loadingSpace).toBe(true);
+    await expect(reopened.programs.update((await reopened.programs.toCollection().first())!.id, { name: 'x' })).rejects.toThrow(SpaceLoadingError);
+    reopened.close();
+    await db.open();
+    expect(db.loadingSpace).toBe(true);
+
+    // Back online: the pull goes on from its cursor, not from the start.
+    const rest = paged(server.remote(trainer, personal.id), { size: 1000 });
+    await syncSpace(db, rest, personal.id);
+    expect(rest.from).toBeGreaterThan(0);
+    expect(db.loadingSpace).toBe(false);
+    expect(await programNames()).toEqual(['program in my programs']);
+    expect(await canEdit()).toBe(true);
+  });
+
+  it('a phone from before this change, holding its whole space, opens and syncs as it always did', async () => {
+    const { trainer, p, client } = await trainerWithTwoSpaces();
+    // Such a phone has the space and its cursor, and no loading setting.
+    expect(await getSetting(SPACE_LOADING)).toBeUndefined();
+    db.close();
+    await db.open();
+    expect(db.loadingSpace).toBe(false);
+    expect(await canEdit()).toBe(true);
+    let midway: boolean | undefined;
+    await syncSpace(db, paged(server.remote(trainer, client.id), { size: 20, between: async () => void (midway ??= db.loadingSpace) }), client.id);
+    expect(midway ?? false).toBe(false);
+    await p.sync();
+    expect(await canEdit()).toBe(true);
+  });
+
+  it('programs made here before signing in stay usable while they go up to the personal space', async () => {
+    const user = await server.newUser('individual');
+    await createFromTemplate(TEST_TEMPLATE, 'mine');
+    const p = phone(user);
+    const { space } = await p.refresh();
+    expect(space?.personal).toBe(true);
+    expect(db.loadingSpace).toBe(false);
+    expect(await canEdit()).toBe(true);
+    await p.sync();
+    expect(db.loadingSpace).toBe(false);
+  });
+
+  it('a catch-up after an update starts from 0, but the space is here: not a first load', async () => {
+    const { trainer, client } = await trainerWithTwoSpaces();
+    // Saved by an app that didn't know note replies yet.
+    const key = `sync.cursor:${client.id}`;
+    const saved = JSON.parse((await getSetting(key))!) as { rev: number; kinds: string[] };
+    await setSetting(key, JSON.stringify({ rev: saved.rev, kinds: saved.kinds.filter((k) => k !== 'noteReplies') }));
+    let midway: boolean | undefined;
+    const remote = paged(server.remote(trainer, client.id), { size: 20, between: async () => void (midway ??= await canEdit()) });
+    await syncSpace(db, remote, client.id);
+    expect(remote.pages).toBeGreaterThan(2);
+    expect(midway).toBe(true);
+    expect(db.loadingSpace).toBe(false);
+  });
+
+  it("the sync run's own regenerating still works, and the space is loaded only after it", async () => {
+    const { trainer, p, personal } = await trainerWithTwoSpaces();
+    await p.switchTo(personal);
+    const seen: { loading: boolean; programs: number }[] = [];
+    await syncSpace(db, server.remote(trainer, personal.id), personal.id, {
+      async settle(r) {
+        seen.push({ loading: db.loadingSpace, programs: r.changedPrograms.size });
+        for (const c of r.changedPrograms) await regenerate(c);
+        // As if the sync had pulled a change that moves goals: it's written, and goes up.
+        const ex = (await db.exercises.toCollection().first())!;
+        if (seen.length === 1) await db.exercises.update(ex.id, { defaultSets: ex.defaultSets + 1 });
+      },
+    });
+    expect(seen[0]).toEqual({ loading: true, programs: 1 });
+    expect(db.loadingSpace).toBe(false);
+    expect(await pendingCount(db)).toBe(0);
+  });
+
+  it("no backup or program export from this phone while it's loading: they'd hold only part of the space", async () => {
+    const { p, personal } = await trainerWithTwoSpaces();
+    const pid = (await db.programs.toCollection().first())!.id;
+    await p.switchTo(personal);
+    await expect(phoneSnapshot(db, personal)).rejects.toThrow(/still loading/);
+    await expect(exportProgram(pid)).rejects.toThrow(/still loading/);
+    await p.sync();
+    expect((await phoneSnapshot(db, personal)).spaces[0]?.records.programs).toHaveLength(1);
+    await expect(exportProgram((await db.programs.toCollection().first())!.id)).resolves.toMatchObject({ program: { name: 'program in my programs' } });
   });
 });

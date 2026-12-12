@@ -20,6 +20,29 @@ async function attempt(p: Promise<unknown>, ok?: string): Promise<boolean> {
 
 type Mode = 'list' | 'join' | 'add';
 
+/** Which space this is (yours, a client's, your trainer's), with a way to switch. */
+export function SpaceChip() {
+  const s = useSyncStatus();
+  const [open, setOpen] = useState(false);
+  if (!s.email || !s.space) return null;
+  return (
+    <>
+      <button
+        type="button"
+        className="mt-1 inline-flex max-w-full items-center gap-1.5 rounded-full border border-line bg-panel py-1 pl-3 pr-2.5 text-sm font-semibold text-ink active:bg-pressed"
+        aria-label={`showing ${spaceLabel(s.space)}. switch`}
+        onClick={() => setOpen(true)}
+      >
+        <span className="truncate">{spaceLabel(s.space)}</span>
+        <span aria-hidden className="text-xs text-dim">
+          ▼
+        </span>
+      </button>
+      <SpacesSheet open={open} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+
 /** Switch between your own programs, your clients and your trainer; add a client; join a trainer. */
 export function SpacesSheet({ open, initial = 'list', onClose }: { open: boolean; initial?: Mode; onClose: () => void }) {
   const s = useSyncStatus();

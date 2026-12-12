@@ -1,15 +1,16 @@
 import { isBackupFile } from '../domain/backup';
 import { KINDS, type RecordKind } from '../domain/kinds';
 import { isValidRecord } from '../domain/validate';
-import { db, newId, now, withoutSyncMark } from './db';
+import { SpaceLoadingError, db, newId, now, withoutSyncMark } from './db';
 import { tx } from './repo';
 import { EXPORT_FORMAT, EXPORTED_KINDS, EXPORT_VERSION, NOT_EXPORTED, remapForImport, type ProgramExport } from '../domain/programImport';
 import type { ID } from '../domain/types';
 
 export { EXPORT_FORMAT, EXPORTED_KINDS, EXPORT_VERSION, NOT_EXPORTED, type ProgramExport };
 
-/** Everything about one program, including archived records and logs. */
+/** Everything about one program, including archived records and logs. Not while the space is still loading: part of it may not be here yet. */
 export async function exportProgram(programId: ID): Promise<ProgramExport> {
+  if (db.loadingSpace) throw new SpaceLoadingError("this space is still loading, so the file would miss some of the program. try again once it's all here.");
   const program = await db.programs.get(programId);
   if (!program) throw new Error('program not found');
   return {

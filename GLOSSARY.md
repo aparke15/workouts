@@ -178,6 +178,10 @@ _Avoid_: sync timestamp, last sync (it's a revision, not a time)
 That one pull from the start after an update adds a record kind: rows up to the old cursor come down again, but only those of the new kinds are stored. Records already here, unpushed edits and refused records are left as they are.
 _Avoid_: resync, full sync
 
+**First load**:
+The shown space's first pull, with none of it on the phone yet (after a switch, or a new phone's first sync). Until every page and the sync run's regenerating after them are done, the space is loading: screens that show its records say so, nothing changes them, and no backup or program export is made from the phone. Closing the app or losing the connection partway leaves it loading, and the next sync carries on from the pull cursor. A catch-up isn't one, and nor is a first sync of programs made on the phone before signing in.
+_Avoid_: initial sync, bootstrap
+
 **Trainer view**:
 The module that reads, for a trainer, a client's space and what the client shares, without loading that space: client overviews, a client's programs, their shared body weight.
 _Avoid_: trainer API, client reader
