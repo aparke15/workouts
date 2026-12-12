@@ -5,6 +5,7 @@ import { SESSION_KEY, saveSession, storedSession } from '../db/workout';
 import type { ID } from '../domain/types';
 import { markAllDirty, pendingCount } from './engine';
 import { REFUSED_PREFIX } from './replicator';
+import { spaceList, type SpaceList } from './spaceList';
 import type { SpaceServer } from './spaceServer';
 import { LAST_SYNCED, setSyncStatus, type AccountType, type SpaceInfo, type SpaceRole } from './status';
 
@@ -100,6 +101,13 @@ export interface SpaceLifecycle {
    */
   refresh(): Promise<{ space?: SpaceInfo; spaces: SpaceInfo[] }>;
   /**
+   * Whether `spaces` says something new about what this phone holds: the shown space is gone
+   * from it or has changed, or the space of the workout in progress is gone.
+   */
+  differs(spaces: SpaceInfo[]): Promise<boolean>;
+  /** The second half of `refresh`, for a list of spaces already in hand. Not under a sync run. */
+  settle(spaces: SpaceInfo[]): Promise<SpaceInfo | undefined>;
+  /**
    * Shows another space. This phone's changes must already be up (else it throws): the shown
    * space's records and settings go, and the new one's are pulled by the next sync. The workout
    * in progress stays, tagged with the space it belongs to.
@@ -123,7 +131,7 @@ export interface SpaceLifecycle {
   forget(): Promise<void>;
 }
 
-export function spaceLifecycle(d: LiftDB, server: SpaceServer): SpaceLifecycle {
+export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList = spaceList(async () => undefined)): SpaceLifecycle {
   async function store(space: SpaceInfo | undefined): Promise<void> {
     if (space) {
       await setSetting(SHOWN_SPACE, JSON.stringify(space), d);
@@ -200,8 +208,20 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer): SpaceLifecycle {
     },
 
     async refresh() {
-      const spaces = await server.mySpaces();
-      setSyncStatus({ spaces });
+      const { spaces } = await list.ask(() => server.mySpaces());
+      return { space: await life.settle(spaces), spaces };
+    },
+
+    async differs(spaces) {
+      const workout = (await storedSession(d))?.spaceId;
+      if (workout && !spaces.some((s) => s.id === workout)) return true;
+      const shown = await storedSpace(d);
+      if (!shown) return false; // entering a first space is left to a sync
+      const fresh = spaces.find((s) => s.id === shown.id);
+      return !fresh || (Object.keys(shown) as (keyof SpaceInfo)[]).some((k) => fresh[k] !== shown[k]);
+    },
+
+    async settle(spaces) {
       const workout = (await storedSession(d))?.spaceId;
       if (workout && !spaces.some((s) => s.id === workout)) await dropWorkout(workout);
       let space = await storedSpace(d);
@@ -212,7 +232,7 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer): SpaceLifecycle {
         space = fresh;
       }
       space ??= await enter(spaces);
-      return { space, spaces };
+      return space;
     },
 
     async switchTo(space) {

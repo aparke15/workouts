@@ -44,6 +44,8 @@ export interface SyncStatus {
   /** undefined: not known yet (offline before it was ever fetched). null: not chosen yet. */
   accountType?: AccountType | null;
   space?: SpaceInfo;
+  /** The account `spaces`, `bodyShares` and `checkInShares` are about (spaceList.ts). */
+  accountId?: string;
   /** Every space this account belongs to (as of the last time we were online). */
   spaces?: SpaceInfo[];
   /** Client spaces this account shares its body weight with (as of the last sync). */

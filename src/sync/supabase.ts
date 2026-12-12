@@ -9,11 +9,44 @@ import type { TrainerServer } from './trainerView';
 
 let client: SupabaseClient | null | undefined;
 
+/** Where the session is kept: supabase-js's own default key, named so it can be read here too. */
+const sessionKey = (url: string) => `sb-${new URL(url).hostname.split('.')[0]}-auth-token`;
+
+interface SessionStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+/**
+ * The storage the session lives in, chosen as supabase-js chooses it: localStorage if a write
+ * to it works now, else memory (localStorage full, or refused). Handed to the client and read by
+ * `storedUserId`, so both look in the same place.
+ */
+function sessionStorage(): SessionStorage {
+  try {
+    const probe = `lswt-${Math.random()}${Math.random()}`;
+    globalThis.localStorage.setItem(probe, probe);
+    globalThis.localStorage.removeItem(probe);
+    return globalThis.localStorage;
+  } catch {
+    const memory = new Map<string, string>();
+    return {
+      getItem: (key) => memory.get(key) ?? null,
+      setItem: (key, value) => void memory.set(key, value),
+      removeItem: (key) => void memory.delete(key),
+    };
+  }
+}
+
+let storage: SessionStorage | undefined;
+const store = () => (storage ??= sessionStorage());
+
 export function supabase(): SupabaseClient | null {
   if (client === undefined) {
     const url = import.meta.env.VITE_SUPABASE_URL?.trim();
     const key = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim();
-    client = url && key ? createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' } }) : null;
+    client = url && key ? createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce', storageKey: sessionKey(url), storage: store() } }) : null;
   }
   return client;
 }
@@ -79,8 +112,20 @@ export async function currentUser(): Promise<{ id: ID; email?: string } | null> 
   return u ? { id: u.id, email: u.email } : null;
 }
 
-export function onAuthChange(fn: () => void): () => void {
-  const { data } = must().auth.onAuthStateChange(() => fn());
+/**
+ * Who the stored session is for, without asking the server: `currentUser` renews an expired one
+ * first, which offline takes many seconds of retries. Throws where that can't be told.
+ */
+export function storedUserId(): ID | undefined {
+  const url = import.meta.env.VITE_SUPABASE_URL?.trim();
+  if (!url) throw new SyncError('sync is not set up in this build');
+  const raw = store().getItem(sessionKey(url));
+  return raw ? (JSON.parse(raw) as { user?: { id?: ID } }).user?.id : undefined;
+}
+
+/** Hears of sign-ins and sign-outs, this tab's and others', with who is signed in now. */
+export function onAuthChange(fn: (user: ID | undefined) => void): () => void {
+  const { data } = must().auth.onAuthStateChange((_event, session) => fn(session?.user.id));
   return () => data.subscription.unsubscribe();
 }
 
@@ -267,14 +312,28 @@ export async function sharedCheckIns(since: string): Promise<{ space_id: ID; id:
   return (data ?? []) as { space_id: ID; id: string | null; data: unknown }[];
 }
 
+/**
+ * The most rows one answer holds: Supabase's default "max rows", which cuts a longer one short
+ * without saying so. A project mustn't set it lower.
+ */
+const SPACE_PAGE = 1000;
+
 /** Records of these kinds in a space (for a trainer looking at a client's space without loading it). */
 export async function spaceRecords(space: ID, kinds: RecordKind[], since?: number): Promise<RemoteRow<RecordKind>[]> {
-  let q = must().from('records').select('kind, id, data, updated_at, rev').eq('space_id', space).in('kind', kinds);
-  // Only rows changed after `since` (e.g. recent logs: a set is written when it's logged).
-  if (since !== undefined) q = q.gt('updated_at', since);
-  const { data, error } = await q.limit(5000).returns<RecordRow[]>();
-  fail(error);
-  return data.map(toRemote).filter((r): r is RemoteRow<RecordKind> => r !== null);
+  // By id: a row changed between two pages gets a newer rev and comes again.
+  const rows = new Map<string, RecordRow>();
+  for (let after = 0; ; ) {
+    let q = must().from('records').select('kind, id, data, updated_at, rev').eq('space_id', space).in('kind', kinds).gt('rev', after);
+    // Only rows changed after `since` (e.g. recent logs: a set is written when it's logged).
+    if (since !== undefined) q = q.gt('updated_at', since);
+    const { data, error } = await q.order('rev').limit(SPACE_PAGE).returns<RecordRow[]>();
+    fail(error);
+    for (const r of data) rows.set(`${r.kind}:${r.id}`, r);
+    // Anything short of a full page was the last of them.
+    if (data.length < SPACE_PAGE) break;
+    after = Number(data.at(-1)!.rev);
+  }
+  return [...rows.values()].map(toRemote).filter((r): r is RemoteRow<RecordKind> => r !== null);
 }
 
 /** The trainer view's seam (trainerView.ts), as the signed-in account. */

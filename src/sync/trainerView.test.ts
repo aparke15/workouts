@@ -5,7 +5,7 @@ import type { BaseRecord, ID } from '../domain/types';
 import type { SpaceInfo } from './status';
 import { FailingTrainerServer, TestServer } from './testRemote';
 import { START_TIMEOUT_MS, asUser } from './testServer';
-import { trainerView } from './trainerView';
+import { trainerView, type ClientOverview } from './trainerView';
 
 /*
  * The trainer view against the real schema (ADR 0001): what a trainer reads of each client's
@@ -171,6 +171,41 @@ describe('the clients overview', () => {
     const out = await trainerView(failing).overview(t.spaces, NOW);
     expect(out.map((o) => o.summary?.active.map((a) => a.name))).toEqual([["ann's block"], undefined, ["cat's block"]]);
     expect(out.map((o) => o.checkIn)).toEqual(['not shared', 'none', 'not shared']);
+  });
+
+  it("tells of each card as soon as it's complete, not waiting for the others, a failed one too", async () => {
+    const t = await trainerWith('ann', 'bob', 'cat');
+    await t.writeSpace(t.spaces[2]!, program('p', "cat's block"), state('p', 'active'));
+    await t.clients[2]!.writeAccount(checkIn(thisWeek, 4));
+    await t.clients[2]!.shareCheckIns();
+    const inner = server.trainer(t.trainer);
+    const failing = new FailingTrainerServer(inner);
+    failing.spaceRecordsFails.add(t.spaces[1]!.id);
+    // Ann's space is slow to answer.
+    let answer = () => {};
+    const slow = new Promise<void>((r) => (answer = r));
+    const view = trainerView({
+      spaceRecords: async (space, kinds, since) => {
+        if (space === t.spaces[0]!.id) await slow;
+        return failing.spaceRecords(space, kinds, since);
+      },
+      sharedBodyEntries: (space) => inner.sharedBodyEntries(space),
+      sharedCheckIns: (since) => inner.sharedCheckIns(since),
+    });
+
+    const heard: ClientOverview[] = [];
+    const all = view.overview(t.spaces, NOW, (o) => heard.push(o));
+    await expect.poll(() => heard.map((o) => o.space.name).sort()).toEqual(['bob', 'cat']);
+    // Whole cards: the check-in is on them already.
+    const of = (name: string) => heard.find((o) => o.space.name === name)!;
+    expect(of('bob').summary).toBeUndefined();
+    expect(of('cat').checkIn).toMatchObject({ c: { sleep: 4 } });
+
+    answer();
+    const out = await all;
+    expect(out.map((o) => o.space.name)).toEqual(['ann', 'bob', 'cat']);
+    expect(heard).toHaveLength(3);
+    expect(out).toEqual(expect.arrayContaining(heard));
   });
 
   it("gives no check-in on any card when check-ins can't be read, rather than 'not shared'", async () => {
