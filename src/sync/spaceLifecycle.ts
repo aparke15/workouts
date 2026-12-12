@@ -62,6 +62,7 @@ export async function clearSpace(d: LiftDB, next?: ID): Promise<void> {
   try {
     await d.syncWrite(async () => {
       for (const k of RECORD_KINDS) await d.recordTable(k).clear();
+      await d.staged.clear();
       await deleteSettings(d, 'space');
       if (next) await d.settings.put({ key: SPACE_LOADING, value: JSON.stringify({ space: next } satisfies Loading) });
     });
@@ -216,7 +217,6 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer): SpaceLifecycle {
 
     async refresh() {
       const spaces = await server.mySpaces();
-      setSyncStatus({ spaces });
       const workout = (await storedSession(d))?.spaceId;
       if (workout && !spaces.some((s) => s.id === workout)) await dropWorkout(workout);
       let space = await storedSpace(d);
@@ -227,6 +227,8 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer): SpaceLifecycle {
         space = fresh;
       }
       space ??= await enter(spaces);
+      // Known once what to show is settled: a phone with nothing on it shows as loading till then.
+      setSyncStatus({ spaces });
       return { space, spaces };
     },
 

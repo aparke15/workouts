@@ -7,7 +7,7 @@ import { LAST_EXPORT, lastExportAt, setLastExportAt } from '../db/backup';
 import { createFromTemplate } from '../db/templates';
 import { TEST_TEMPLATE } from '../db/testFixtures';
 import { currentSession, startWorkout, storedSession } from '../db/workout';
-import type { BodyEntry, ID } from '../domain/types';
+import type { BodyEntry, ID, Program } from '../domain/types';
 import { syncAccount } from './account';
 import { pendingCount, syncSpace, type SyncResult } from './engine';
 import { phoneSnapshot } from './backup';
@@ -341,14 +341,17 @@ describe('a space loading', () => {
     await p.switchTo(personal);
     const cut = paged(server.remote(trainer, personal.id), { size: 20, failAt: 3 });
     await expect(syncSpace(db, cut, personal.id)).rejects.toThrow(/fetch/);
-    expect(await db.programs.count()).toBe(1);
+    // What came is kept aside: nothing of the space is in its tables yet.
+    expect(await db.programs.count()).toBe(0);
+    const program = (await db.staged.toArray()).find((r) => r.kind === 'programs')!;
+    expect(program).toBeDefined();
 
     // The app is closed and opened again.
     db.close();
     const reopened = new LiftDB(db.name);
     await reopened.open();
     expect(reopened.loadingSpace).toBe(true);
-    await expect(reopened.programs.update((await reopened.programs.toCollection().first())!.id, { name: 'x' })).rejects.toThrow(SpaceLoadingError);
+    await expect(reopened.programs.put({ ...(program.data as Program), name: 'x' })).rejects.toThrow(SpaceLoadingError);
     reopened.close();
     await db.open();
     expect(db.loadingSpace).toBe(true);
@@ -463,7 +466,8 @@ describe('a space loading', () => {
       },
     };
     await expect(syncSpace(db, cut, personal.id, { settle: regenerating })).rejects.toThrow(/fetch/);
-    expect(await db.exercises.get('added-on-the-server')).toBeDefined();
+    expect(await db.staged.get(['exercises', 'added-on-the-server'])).toBeDefined();
+    expect(await db.exercises.get('added-on-the-server')).toBeUndefined();
     db.close();
     await db.open();
     expect(db.loading).toBeDefined();

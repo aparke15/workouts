@@ -2,6 +2,7 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Loading } from '../db/db';
 import { getAccountSettings, type Settings } from '../db/account';
+import { useSyncStatus } from '../sync/status';
 import { getActiveProgramId, getActivePrograms, listPrograms, loadProgram, type FullProgram, type ProgramEntry } from '../db/repo';
 
 /**
@@ -26,11 +27,24 @@ export function useLoading(): Loading | undefined {
 
 /**
  * Whether the shown space is still coming down for the first time with nothing of it usable
- * yet: screens that show its records say so instead.
+ * yet, or, on a phone with nothing on it, which space to show isn't known yet: screens that show
+ * the space's records say it's loading instead.
  */
 export function useSpaceLoading(): boolean {
   const l = useLoading();
-  return l !== undefined && l.open === undefined;
+  const finding = useFindingSpace();
+  return finding || (l !== undefined && l.local === undefined);
+}
+
+/**
+ * Signed in on a phone with no programs, and the first look at the account's spaces hasn't
+ * answered yet: it may have programs to come (the space is then entered and loads), or none (the
+ * phone shows "no programs yet"). Offline or failed, the phone is usable as it is.
+ */
+function useFindingSpace(): boolean {
+  const s = useSyncStatus();
+  const empty = useLiveQuery(async () => (await db.programs.count()) === 0, []);
+  return !!s.email && !s.space && s.spaces === undefined && (s.phase === 'syncing' || s.phase === 'idle') && empty !== false;
 }
 
 /** undefined while loading, null when there is none. */

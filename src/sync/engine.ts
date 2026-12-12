@@ -1,9 +1,8 @@
 import { RECORD_KINDS, getSetting, type LiftDB, type RecordKind } from '../db/db';
 import { CLIENT_WRITABLE, programOf } from '../domain/kinds';
-import { ONE_OFFS_ID } from '../domain/oneOff';
 import type { ID } from '../domain/types';
 import { isValidRecord } from '../domain/validate';
-import { REFUSED_PREFIX, pendingIn, replicate, type Change, type RecordSet, type Remote } from './replicator';
+import { REFUSED_PREFIX, mergeRows, pendingIn, replicate, type Change, type RecordSet, type Remote, type RemoteRow } from './replicator';
 
 /*
  * Space records: the programs and logs of one space, synced by the replicator (replicator.ts)
@@ -29,8 +28,7 @@ export const spaceRecordSet = (space: ID): RecordSet<RecordKind> => ({
   cursorKey: cursorKey(space),
   refusedKey: refusedKey(space),
   isValid: isValidRecord,
-  // Mid first load, a program of this phone's own that the server has too closes until it's done.
-  arriving: (d, rows) => d.closePrograms(rows.map(({ kind, data }) => programOf(kind, data)).filter((p): p is ID => p !== undefined)),
+  stage: (d, rows) => d.stage(rows),
 });
 
 /** What a client may write to a trainer's space (the server refuses anything else); see domain/kinds.ts. */
@@ -53,7 +51,7 @@ export function changedPrograms(changes: Change<RecordKind>[]): Set<ID> {
 }
 
 /** Syncs one space. `remote` is bound to the same space. */
-export async function syncOnce(d: LiftDB, remote: Remote<RecordKind>, space: ID, opts: { writable?: readonly RecordKind[]; pullOnly?: boolean } = {}): Promise<SyncResult> {
+export async function syncOnce(d: LiftDB, remote: Remote<RecordKind>, space: ID, opts: { writable?: readonly RecordKind[]; pullOnly?: boolean; staged?: boolean } = {}): Promise<SyncResult> {
   const r = await replicate(d, spaceRecordSet(space), remote, opts);
   return { pushed: r.pushed, pulled: r.pulled, refused: r.refused, changedPrograms: changedPrograms(r.changed) };
 }
@@ -75,24 +73,24 @@ export interface SpaceSyncOptions {
  * nothing is waiting to go up (at most MAX_ROUNDS).
  *
  * A pull without a cursor is a first load (see Loading in db.ts), and comes first, on its own:
- * until it's done, every page and `settle` included, nothing but this run changes the space.
- * With programs here already (made before signing in), those stay usable, and so do new ones
- * made meanwhile; the one-off workouts don't, since the space may hold its own. Nothing goes up
- * until it's done, so it never waits on its own rows coming back, and "nothing waiting" means
- * it's over. Cut off partway, it stays loading and the next sync carries on from the cursor.
- * Its settling covers every program, not just those this pull changed: an earlier, cut-off run
- * may have pulled the rest. A catch-up starts again from 0 too, but has a cursor and the space
- * here: it isn't a first load.
+ * its pages are staged, then merged into the space in one go once the last is in (unstage), then
+ * settled, every program, and only then is it over. Nothing goes up until it's over, so "nothing
+ * waiting" means it is. Cut off partway, it stays loading with what's staged so far, and the next
+ * sync carries on from the cursor. A catch-up starts again from 0 too, but has a cursor and the
+ * space here: it isn't a first load.
  */
 export async function syncSpace(d: LiftDB, remote: Remote<RecordKind>, space: ID, opts: SpaceSyncOptions = {}): Promise<void> {
   const settle = opts.settle;
   await d.readLoading();
   if (!d.loading && (await getSetting(cursorKey(space), d)) === undefined) {
-    const here = (await d.programs.toCollection().primaryKeys()).filter((id) => id !== ONE_OFFS_ID);
+    const here = await d.programs.toCollection().primaryKeys();
     await d.startLoading(space, here.length ? here : undefined);
   }
   if (d.loading) {
-    const r = await syncOnce(d, remote, space, { pullOnly: true });
+    const r = await syncOnce(d, remote, space, { pullOnly: true, staged: true });
+    await unstage(d);
+    // Every program, not just those this run pulled: an earlier run may have pulled the rest,
+    // and the phone's own ones weren't regenerated meanwhile.
     for (const id of await d.programs.toCollection().primaryKeys()) r.changedPrograms.add(id);
     if (settle) await d.asSyncRun(() => settle(r));
     await d.finishLoading();
@@ -103,6 +101,26 @@ export async function syncSpace(d: LiftDB, remote: Remote<RecordKind>, space: ID
     if ((await pendingCount(d)) === 0) break;
   }
   await d.readLoading();
+}
+
+/**
+ * Merges a first load's staged rows into the space, all in one transaction, as a pull would have
+ * (mergeRows): the phone's own records stay where they're at least as new and not yet pushed.
+ */
+export async function unstage(d: LiftDB): Promise<void> {
+  await d.syncWrite(async () => {
+    const byKind = new Map<RecordKind, RemoteRow<RecordKind>[]>();
+    for (const row of await d.staged.toArray()) {
+      const list = byKind.get(row.kind);
+      if (list) list.push(row);
+      else byKind.set(row.kind, [row]);
+    }
+    for (const kind of RECORD_KINDS) {
+      const list = byKind.get(kind);
+      if (list) await mergeRows(d, kind, list);
+    }
+    await d.staged.clear();
+  });
 }
 
 /** Marks every local record as unpushed (joining a different space shares everything here). */

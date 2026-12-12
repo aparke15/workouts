@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures';
+import { expect, stubGoogle, test } from './fixtures';
 import { createFromTemplate, signIn, uniqueEmail } from './helpers';
 
 /** A synthetic export: eight weeks of one exercise, one set a week, weeks 1 to 5 logged. It's on week 6. */
@@ -197,4 +197,46 @@ test('another tab of the app shows the space loading too, while this one switche
   await other.getByRole('button', { name: 'workout', exact: true }).click();
   await expect(loading).toHaveCount(0);
   await expect(other.getByRole('list', { name: 'inactive' }).getByRole('button', { name: /^eli block/ })).toBeVisible();
+});
+
+test('a new phone signing in to an account that has programs shows them loading, never as none', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const email = uniqueEmail('lifter');
+  const first = await browser.newContext();
+  await stubGoogle(first);
+  const old = await first.newPage();
+  await signIn(old, email);
+  await createFromTemplate(old);
+  await expect(old.getByText('on week 1 of 6')).toBeVisible();
+  await old.goto('/#/sync');
+  await expect(old.getByText('nothing waiting')).toBeVisible();
+  await first.close();
+
+  // A new phone, whose first look at the account's spaces is slow.
+  const second = await browser.newContext();
+  await stubGoogle(second);
+  const page = await second.newPage();
+  await page.route(/\/rest\/v1\/rpc\/my_spaces/, async (route) => {
+    await new Promise((r) => setTimeout(r, 2000));
+    await route.continue();
+  });
+  await page.addInitScript((wrong) => {
+    const w = window as unknown as { shown: string[] };
+    w.shown = [];
+    const re = new RegExp(wrong);
+    const look = () => {
+      const m = re.exec(document.body.innerText);
+      if (m) w.shown.push(m[0]);
+    };
+    document.addEventListener('DOMContentLoaded', () => new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true }));
+  }, /no programs yet|create a program/.source);
+  await page.goto('/');
+  await page.getByLabel('email').fill(email);
+  await page.getByRole('button', { name: 'email me a code' }).click();
+  await page.getByLabel('code from the email').fill('123456');
+  await page.getByRole('button', { name: 'sign in' }).click();
+  await expect(page.getByRole('region', { name: 'loading space' })).toBeVisible();
+  await expect(page.getByText('on week 1 of 6')).toBeVisible({ timeout: 30_000 });
+  expect(await page.evaluate(() => (window as unknown as { shown: string[] }).shown)).toEqual([]);
+  await second.close();
 });

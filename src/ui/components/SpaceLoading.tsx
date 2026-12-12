@@ -17,8 +17,9 @@ async function storedSpaceInfo(): Promise<SpaceInfo | undefined> {
 
 /**
  * In place of a screen that shows the space's records while the shown space is still coming
- * down for the first time (SPACE_LOADING in db.ts): part of it would show as empty, or on the
- * wrong week, and nothing in it can be changed yet.
+ * down for the first time (SPACE_LOADING in db.ts), or, on a phone with nothing on it, while
+ * which space to show isn't known yet: part of it would show as empty, or on the wrong week, and
+ * nothing in it can be changed yet.
  */
 export function SpaceLoading() {
   const s = useSyncStatus();
@@ -31,7 +32,7 @@ export function SpaceLoading() {
       <Header title="loading" sub={<SpaceChip />} right={<SyncBadge />} />
       <main className="flex flex-col gap-5 p-4">
         <section aria-label="loading space" aria-busy={!stopped} className="flex flex-col gap-2 rounded-2xl border border-dashed border-line p-6 text-center">
-          <div className="text-lg font-bold">loading {space ? spaceLabel(space) : 'this space'}…</div>
+          <div className="text-lg font-bold">loading {space ? spaceLabel(space) : 'your programs'}…</div>
           {stopped ? (
             <>
               <div>it stopped partway. loading carries on when you're back online.</div>

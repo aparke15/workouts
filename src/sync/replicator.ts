@@ -58,8 +58,11 @@ export interface RecordSet<K extends SyncKind> {
   refusedKey: string;
   /** Whether a record from the server is sane enough to store (see validate.ts). */
   isValid(kind: K, data: unknown): boolean;
-  /** Told of each page from the server, in the transaction that writes it and before it does. */
-  arriving?(d: LiftDB, rows: readonly Change<K>[]): Promise<void>;
+  /**
+   * Keeps a page from the server aside instead of merging it (a staged pull, see
+   * ReplicateOptions.staged), in the transaction that saves the cursor past it.
+   */
+  stage?(d: LiftDB, rows: readonly RemoteRow<K>[]): Promise<void>;
 }
 
 /** A record the server changed here: a pushed record that lost, or a pulled one. */
@@ -84,6 +87,11 @@ export interface ReplicateOptions<K extends SyncKind> {
   writable?: readonly K[];
   /** Only pull: nothing goes up this time. */
   pullOnly?: boolean;
+  /**
+   * Pulled rows go to RecordSet.stage, not into the tables: nothing on the phone changes until
+   * they're merged all at once (mergeRows). The cursor moves on as usual.
+   */
+  staged?: boolean;
 }
 
 /** A record the server refused, kept on this phone and no longer sent until it changes. */
@@ -233,7 +241,24 @@ function startCursor(raw: string | undefined, kinds: readonly string[]): Cursor 
   return { rev: 0, kinds, catchUp: stored.catchUp ?? { until: rev, known: had } };
 }
 
-async function pull<K extends SyncKind>(d: LiftDB, set: RecordSet<K>, remote: Remote<K>, out: Replicated<K>): Promise<void> {
+/**
+ * Writes rows of one kind from the server, as a pull does: last write wins, but a record changed
+ * here and not yet pushed stays when it's at least as new (it goes up next), and our own echo
+ * isn't written again. Returns the rows written. Call inside syncWrite.
+ */
+export async function mergeRows<K extends SyncKind>(d: LiftDB, kind: K, list: readonly RemoteRow<K>[]): Promise<RemoteRow<K>[]> {
+  const table = d.recordTable(kind);
+  const locals = await table.bulkGet(list.map((r) => r.id));
+  const keep = list.filter((row, i) => {
+    const local = locals[i];
+    if (local?.dirty === 1 && local.updatedAt >= row.updated_at) return false; // ours goes up next push
+    return !(local && local.dirty !== 1 && same(withoutSyncMark(local), row.data)); // our own echo
+  });
+  if (keep.length) await table.bulkPut(keep.map((r) => withoutSyncMark(r.data as Row)));
+  return keep;
+}
+
+async function pull<K extends SyncKind>(d: LiftDB, set: RecordSet<K>, remote: Remote<K>, out: Replicated<K>, staged = false): Promise<void> {
   let saved = await getSetting(set.cursorKey, d);
   const c = startCursor(saved, set.kinds);
   const save = async () => {
@@ -248,13 +273,22 @@ async function pull<K extends SyncKind>(d: LiftDB, set: RecordSet<K>, remote: Re
       if (JSON.stringify(c) !== saved) await d.syncWrite(save);
       return;
     }
+    if (staged) {
+      await d.syncWrite(async () => {
+        for (const row of rows) c.rev = Math.max(c.rev, row.rev);
+        const keep = rows.filter((row) => storable(set, row));
+        await set.stage!(d, keep);
+        out.pulled += keep.length;
+        await save();
+      });
+      continue;
+    }
     await d.syncWrite(async () => {
       const replaced = new Map<SyncKind, Set<ID>>();
       const refused = c.catchUp ? new Set((await readRefused(d, set.refusedKey)).map((r) => `${r.kind}:${r.id}`)) : undefined;
       // A page is read and written a kind at a time. A row at a time costs three trips to the
       // database each, since a put reads the old row again for the dirty hooks (db.ts).
       const byKind = new Map<K, RemoteRow<K>[]>();
-      if (set.arriving) await set.arriving(d, rows.filter((row) => storable(set, row)).map((row) => ({ kind: row.kind, data: row.data as BaseRecord })));
       for (const row of rows) {
         c.rev = Math.max(c.rev, row.rev);
         if (!storable(set, row)) continue;
@@ -264,15 +298,8 @@ async function pull<K extends SyncKind>(d: LiftDB, set: RecordSet<K>, remote: Re
         else byKind.set(row.kind, [row]);
       }
       for (const [kind, list] of byKind) {
-        const table = d.recordTable(kind);
-        const locals = await table.bulkGet(list.map((r) => r.id));
-        const keep = list.filter((row, i) => {
-          const local = locals[i];
-          if (local?.dirty === 1 && local.updatedAt >= row.updated_at) return false; // ours goes up next push
-          return !(local && local.dirty !== 1 && same(withoutSyncMark(local), row.data)); // our own echo
-        });
+        const keep = await mergeRows(d, kind, list);
         if (!keep.length) continue;
-        await table.bulkPut(keep.map((r) => withoutSyncMark(r.data as Row)));
         out.pulled += keep.length;
         for (const { data } of keep) out.changed.push({ kind, data });
         // A newer copy from the server replaces one it had refused.
@@ -293,6 +320,6 @@ export async function replicate<K extends SyncKind>(d: LiftDB, set: RecordSet<K>
     if (opts.writable) await dropUnwritable(d, set, opts.writable);
     await push(d, set, remote, out);
   }
-  await pull(d, set, remote, out);
+  await pull(d, set, remote, out, opts.staged);
   return out;
 }

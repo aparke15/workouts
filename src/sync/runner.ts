@@ -1,6 +1,6 @@
 import { liveQuery } from 'dexie';
-import { TABLES, db, getSetting, newId, setSetting } from '../db/db';
-import { mustLoad, migrateActiveSetting, regenerate } from '../db/repo';
+import { db, getSetting, newId, setSetting } from '../db/db';
+import { loadProgram, migrateActiveSetting, regenerate } from '../db/repo';
 import { type AssignMode, type ProgramEntry } from '../domain/programState';
 import type { BodyEntry, ID } from '../domain/types';
 import { LIBRARY_FETCHED, readOutbox, storeShared, writeOutbox } from '../db/library';
@@ -363,8 +363,8 @@ export async function assignProgram(
   if (offline()) throw new Error("you're offline. assigning needs a connection.");
   const allowed = new Set(assignableSpaces(getSyncStatus()).map((s) => s.id));
   if (spaceIds.length === 0 || spaceIds.some((id) => !allowed.has(id))) throw new Error('pick one of your clients');
-  // Read whole, and only once it's all here: a copy of part of a program would stay that way.
-  const src = await db.transaction('r', [...TABLES], () => mustLoad(programId));
+  const src = await loadProgram(programId);
+  if (!src) throw new Error('program not found');
   return assignToSpaces(src, spaceIds, { ...opts, mode: opts.mode ?? 'inactive', now: Date.now, newId }, { remote: sb.supabaseRemote, programsOf: clientPrograms }, onDone);
 }
 

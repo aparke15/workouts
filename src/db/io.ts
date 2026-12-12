@@ -1,7 +1,7 @@
 import { isBackupFile } from '../domain/backup';
 import { KINDS, type RecordKind } from '../domain/kinds';
 import { isValidRecord } from '../domain/validate';
-import { SpaceLoadingError, TABLES, db, newId, now, withoutSyncMark } from './db';
+import { SpaceLoadingError, TABLES, db, isUsable, newId, now, withoutSyncMark } from './db';
 import { tx } from './repo';
 import { EXPORT_FORMAT, EXPORTED_KINDS, EXPORT_VERSION, NOT_EXPORTED, remapForImport, type ProgramExport } from '../domain/programImport';
 import type { ID } from '../domain/types';
@@ -15,7 +15,7 @@ export { EXPORT_FORMAT, EXPORTED_KINDS, EXPORT_VERSION, NOT_EXPORTED, type Progr
 export async function exportProgram(programId: ID): Promise<ProgramExport> {
   return db.transaction('r', [...TABLES], async () => {
     const loading = await db.loadingNow();
-    if (loading && !loading.open?.includes(programId)) throw new SpaceLoadingError("this space is still loading, so the file would miss some of the program. try again once it's all here.");
+    if (loading && !isUsable(loading, programId)) throw new SpaceLoadingError("this space is still loading, so the file would miss some of the program. try again once it's all here.");
     return readProgram(programId);
   });
 }

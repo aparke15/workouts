@@ -1,4 +1,4 @@
-import { db, newId, now, getSetting, ACTIVE_PROGRAM, TABLES, SpaceLoadingError } from './db';
+import { db, newId, now, getSetting, ACTIVE_PROGRAM, TABLES } from './db';
 import { generatePlans, setCountForWeek, isExerciseInWeek } from '../domain/goals';
 import { planIdFor } from '../domain/ids';
 import { copyProgram as copyRecords, staysInCopy } from '../domain/programCopy';
@@ -56,15 +56,9 @@ export interface FullProgram extends ProgramSnapshot {
 
 /**
  * Loads a program and its live records. Plans/logs are limited to live exercises on live days,
- * so archived things don't count toward progress. While the shown space loads, only a program
- * that's whole here loads (see Loading in db.ts): one still coming down isn't there yet.
+ * so archived things don't count toward progress.
  */
 export async function loadProgram(programId: ID): Promise<FullProgram | undefined> {
-  if (!(await db.isComplete(programId))) return undefined;
-  return readProgram(programId);
-}
-
-async function readProgram(programId: ID): Promise<FullProgram | undefined> {
   const stored = await db.programs.get(programId);
   if (!stored || stored.deletedAt !== undefined) return undefined;
   const program = withState(stored, await db.programStates.get(programId));
@@ -85,20 +79,21 @@ async function readProgram(programId: ID): Promise<FullProgram | undefined> {
   return { ...snap, program, archived, currentWeek: currentWeek(snap) };
 }
 
-/** loadProgram, or throws: SpaceLoadingError for a program still coming down. */
 export async function mustLoad(programId: ID): Promise<FullProgram> {
-  if (!(await db.isComplete(programId))) throw new SpaceLoadingError();
-  const p = await readProgram(programId);
+  const p = await loadProgram(programId);
   if (!p) throw new Error('program not found');
   return p;
 }
 
 /**
  * Brings every exercise's set plans in line with its defaults. Frozen weeks and overrides are
- * untouched. A deleted or ended program is left as it is.
+ * untouched. A deleted or ended program is left as it is, and so, while the shown space's first
+ * load is under way, is any program not made during it (db.regeneratesLater): it's regenerated
+ * when the load ends, with everything the server has for it.
  */
 export async function regenerate(programId: ID): Promise<void> {
   await tx(async () => {
+    if (await db.regeneratesLater(programId)) return;
     const program = await db.programs.get(programId);
     if (!program || program.deletedAt !== undefined || effectiveState(program, await db.programStates.get(programId)).status === 'ended') return;
     const full = await mustLoad(programId);
@@ -152,7 +147,7 @@ async function rawEntries(): Promise<ProgramEntry[]> {
 
 /** Programs in this space (not templates, drafts or deleted ones), with where they stand (see resolved). */
 export async function listPrograms(): Promise<ProgramEntry[]> {
-  return db.completeOnly(resolved(await rawEntries()), (e) => e.program.id);
+  return resolved(await rawEntries());
 }
 
 /** The active programs, at most one per type, in type order (see lineup). */
@@ -289,12 +284,12 @@ export async function finishDraft(id: ID, makeActive: boolean): Promise<void> {
 
 /** Programs still being set up in this space, newest first. */
 export async function listDrafts(): Promise<Program[]> {
-  return db.completeOnly((await db.programs.toArray()).filter((p) => p.draft && p.deletedAt === undefined).sort((a, b) => b.updatedAt - a.updatedAt), (p) => p.id);
+  return (await db.programs.toArray()).filter((p) => p.draft && p.deletedAt === undefined).sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
 /** Saved templates (see GLOSSARY.md): programs kept in this space to start new ones from. Drafts and deleted programs aren't. */
 export async function listSavedTemplates(): Promise<Program[]> {
-  return db.completeOnly((await db.programs.toArray()).filter((p) => p.isTemplate && !p.draft && p.deletedAt === undefined), (p) => p.id);
+  return (await db.programs.toArray()).filter((p) => p.isTemplate && !p.draft && p.deletedAt === undefined);
 }
 
 export async function updateProgram(id: ID, patch: Partial<Pick<Program, 'name' | 'notes'>>): Promise<void> {
