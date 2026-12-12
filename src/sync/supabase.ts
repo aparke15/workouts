@@ -266,14 +266,28 @@ export async function sharedCheckIns(since: string): Promise<{ space_id: ID; id:
   return (data ?? []) as { space_id: ID; id: string | null; data: unknown }[];
 }
 
+/**
+ * The most rows one answer holds: Supabase's default "max rows", which cuts a longer one short
+ * without saying so. A project mustn't set it lower.
+ */
+const SPACE_PAGE = 1000;
+
 /** Records of these kinds in a space (for a trainer looking at a client's space without loading it). */
 export async function spaceRecords(space: ID, kinds: RecordKind[], since?: number): Promise<RemoteRow<RecordKind>[]> {
-  let q = must().from('records').select('kind, id, data, updated_at, rev').eq('space_id', space).in('kind', kinds);
-  // Only rows changed after `since` (e.g. recent logs: a set is written when it's logged).
-  if (since !== undefined) q = q.gt('updated_at', since);
-  const { data, error } = await q.limit(5000).returns<RecordRow[]>();
-  fail(error);
-  return data.map(toRemote).filter((r): r is RemoteRow<RecordKind> => r !== null);
+  // By id: a row changed between two pages gets a newer rev and comes again.
+  const rows = new Map<string, RecordRow>();
+  for (let after = 0; ; ) {
+    let q = must().from('records').select('kind, id, data, updated_at, rev').eq('space_id', space).in('kind', kinds).gt('rev', after);
+    // Only rows changed after `since` (e.g. recent logs: a set is written when it's logged).
+    if (since !== undefined) q = q.gt('updated_at', since);
+    const { data, error } = await q.order('rev').limit(SPACE_PAGE).returns<RecordRow[]>();
+    fail(error);
+    for (const r of data) rows.set(`${r.kind}:${r.id}`, r);
+    // Anything short of a full page was the last of them.
+    if (data.length < SPACE_PAGE) break;
+    after = Number(data.at(-1)!.rev);
+  }
+  return [...rows.values()].map(toRemote).filter((r): r is RemoteRow<RecordKind> => r !== null);
 }
 
 /** The trainer view's seam (trainerView.ts), as the signed-in account. */

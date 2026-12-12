@@ -299,14 +299,31 @@ export type { ClientOverview };
 /** The spaces this trainer trains: every client, whichever space the phone is showing. */
 export const clientSpaces = (): SpaceInfo[] => (getSyncStatus().spaces ?? []).filter((x) => x.role === 'trainer' && !x.personal);
 
+/** What a caller of clientOverview hears before every card is in. */
+export interface OverviewProgress {
+  /** Who the clients are, once that's settled: the cards to come. */
+  clients(spaces: SpaceInfo[]): void;
+  card(card: ClientOverview): void;
+}
+
 /**
- * Every client at a glance (trainerView.ts), read without loading their spaces. Syncs first, so
- * the spaces (who has joined, new clients) are the server's now, not as of the last sync; a sync
- * that fails (offline) leaves the last known ones.
+ * Every client at a glance (trainerView.ts), read without loading their spaces. Asks only which
+ * spaces there are first, so who has joined and new clients are the server's now; offline, or if
+ * that fails, the last known ones. No whole sync, except that the cards are read from the server,
+ * so space records waiting on this phone go up before them.
  */
-export async function clientOverview(now = Date.now()): Promise<ClientOverview[]> {
-  await syncNow();
-  return trainer.overview(clientSpaces(), now);
+export async function clientOverview(now = Date.now(), progress?: OverviewProgress): Promise<ClientOverview[]> {
+  if (syncConfigured() && !offline()) {
+    if ((await pendingCount(db)) > 0) await syncNow();
+    try {
+      setSyncStatus({ spaces: await sb.mySpaces() });
+    } catch (e) {
+      console.warn('client list unavailable', e);
+    }
+  }
+  const spaces = clientSpaces();
+  progress?.clients(spaces);
+  return trainer.overview(spaces, now, progress?.card);
 }
 
 export type { AssignMode, AssignResult };
