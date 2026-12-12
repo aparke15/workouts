@@ -1,8 +1,8 @@
-import { RECORD_KINDS, getSetting, type LiftDB, type RecordKind } from '../db/db';
+import { RECORD_KINDS, SPACE_LOADING, TABLES, getSetting, stagesPages, type LiftDB, type RecordKind } from '../db/db';
 import { CLIENT_WRITABLE, programOf } from '../domain/kinds';
-import type { ID } from '../domain/types';
+import type { ID, SetPlan } from '../domain/types';
 import { isValidRecord } from '../domain/validate';
-import { REFUSED_PREFIX, mergeRows, pendingIn, replicate, type Change, type RecordSet, type Remote, type RemoteRow } from './replicator';
+import { REFUSED_PREFIX, mergeAll, pendingIn, replicate, type Change, type RecordSet, type Remote } from './replicator';
 
 /*
  * Space records: the programs and logs of one space, synced by the replicator (replicator.ts)
@@ -73,27 +73,33 @@ export interface SpaceSyncOptions {
  * nothing is waiting to go up (at most MAX_ROUNDS).
  *
  * A pull without a cursor is a first load (see Loading in db.ts), and comes first, on its own:
- * its pages are staged, then merged into the space in one go once the last is in (unstage), then
- * settled, every program, and only then is it over. Nothing goes up until it's over, so "nothing
- * waiting" means it is. Cut off partway, it stays loading with what's staged so far, and the next
- * sync carries on from the cursor. A catch-up starts again from 0 too, but has a cursor and the
- * space here: it isn't a first load.
+ * its pages are staged (or, with nothing of the phone's own in the space, written straight in,
+ * where nothing can show or change them), then in one transaction merged into the space, settled
+ * (every program) and marked loaded. Nothing goes up until it's over, so "nothing waiting" means
+ * it is. Cut off partway, or if settling fails, it stays loading with what has come so far, and
+ * the next sync carries on from the cursor. A catch-up starts again from 0 too, but has a cursor
+ * and the space here: it isn't a first load.
  */
 export async function syncSpace(d: LiftDB, remote: Remote<RecordKind>, space: ID, opts: SpaceSyncOptions = {}): Promise<void> {
   const settle = opts.settle;
-  await d.readLoading();
-  if (!d.loading && (await getSetting(cursorKey(space), d)) === undefined) {
+  let loading = await d.loadingNow();
+  // Another space's load (or one not yet given its space) isn't this one's to carry on.
+  if (loading && loading.space !== space) throw new Error("this phone is still loading another space. it'll carry on with that one first.");
+  if (!loading && (await getSetting(cursorKey(space), d)) === undefined) {
     const here = await d.programs.toCollection().primaryKeys();
     await d.startLoading(space, here.length ? here : undefined);
+    loading = await d.loadingNow();
   }
-  if (d.loading) {
-    const r = await syncOnce(d, remote, space, { pullOnly: true, staged: true });
-    await unstage(d);
-    // Every program, not just those this run pulled: an earlier run may have pulled the rest,
-    // and the phone's own ones weren't regenerated meanwhile.
-    for (const id of await d.programs.toCollection().primaryKeys()) r.changedPrograms.add(id);
-    if (settle) await d.asSyncRun(() => settle(r));
-    await d.finishLoading();
+  if (loading) {
+    const r = await syncOnce(d, remote, space, { pullOnly: true, staged: stagesPages(loading) });
+    await d.transaction('rw', [...TABLES], async () => {
+      await d.syncWrite(() => unstage(d, space));
+      // Every program, not just those this run pulled: an earlier run may have pulled the rest.
+      for (const id of await d.programs.toCollection().primaryKeys()) r.changedPrograms.add(id);
+      if (settle) await d.asSyncRun(() => settle(r));
+      await d.settings.delete(SPACE_LOADING);
+    });
+    await d.readLoading();
   }
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const r = await syncOnce(d, remote, space, { writable: opts.writable });
@@ -104,23 +110,17 @@ export async function syncSpace(d: LiftDB, remote: Remote<RecordKind>, space: ID
 }
 
 /**
- * Merges a first load's staged rows into the space, all in one transaction, as a pull would have
- * (mergeRows): the phone's own records stay where they're at least as new and not yet pushed.
+ * Merges a first load's staged rows into the space as a pull would have (mergeAll): the phone's
+ * own records stay where they're at least as new and not yet pushed, but not set plans only
+ * regenerated here meanwhile (Loading.generated), unless they hold a goal set here by hand.
+ * Call inside syncWrite, in the transaction that settles the load.
  */
-export async function unstage(d: LiftDB): Promise<void> {
-  await d.syncWrite(async () => {
-    const byKind = new Map<RecordKind, RemoteRow<RecordKind>[]>();
-    for (const row of await d.staged.toArray()) {
-      const list = byKind.get(row.kind);
-      if (list) list.push(row);
-      else byKind.set(row.kind, [row]);
-    }
-    for (const kind of RECORD_KINDS) {
-      const list = byKind.get(kind);
-      if (list) await mergeRows(d, kind, list);
-    }
-    await d.staged.clear();
-  });
+async function unstage(d: LiftDB, space: ID): Promise<void> {
+  const generated = new Set((await d.loadingNow())?.generated);
+  const derived = (kind: RecordKind, local: { id: ID }) => kind === 'setPlans' && generated.has(local.id) && (local as SetPlan).override === undefined;
+  const out = { pushed: 0, pulled: 0, refused: 0, changed: [] };
+  await mergeAll(d, spaceRecordSet(space), await d.staged.toArray(), out, derived);
+  await d.staged.clear();
 }
 
 /** Marks every local record as unpushed (joining a different space shares everything here). */

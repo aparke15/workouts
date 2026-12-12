@@ -111,6 +111,12 @@ export interface SpaceLifecycle {
    */
   refresh(): Promise<{ space?: SpaceInfo; spaces: SpaceInfo[] }>;
   /**
+   * Signed in with no space shown: until `refresh` says which (and its first load is done), it's
+   * loading (SPACE_LOADING, its space ''), so nothing made here meanwhile is built on less than
+   * the account has. With nothing on the phone, screens say it's loading.
+   */
+  findingSpace(): Promise<void>;
+  /**
    * Shows another space. This phone's changes must already be up (else it throws): the shown
    * space's records and settings go, and the new one's are pulled by the next sync. It's loading
    * until then (SPACE_LOADING). The workout in progress stays, tagged with the space it belongs to.
@@ -165,13 +171,16 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer): SpaceLifecycle {
   /**
    * Signed in but this phone isn't in a space yet. Programs made here go to the account's
    * personal space, and stay usable while it syncs. With nothing here, open the space the
-   * account already uses: a trainer's if it has one (it's being trained), else its own. That
-   * one's loading until its first pull is done (SPACE_LOADING).
+   * account already uses: a trainer's if it has one (it's being trained), else its own. Either
+   * way it's a first load (SPACE_LOADING), carrying on the one begun while the space wasn't known
+   * (findingSpace). With neither, there's nothing to load: the phone is usable as it is.
    */
   async function enter(spaces: SpaceInfo[]): Promise<SpaceInfo | undefined> {
     await dropLegacySample(d);
-    if ((await d.programs.count()) > 0) {
+    const here = await d.programs.toCollection().primaryKeys();
+    if (here.length > 0) {
       const personal = await life.personalSpace(spaces);
+      if (!(await d.settleLoading(personal.id))) await d.startLoading(personal.id, here);
       await markAllDirty(d);
       await store(personal);
       return personal;
@@ -179,9 +188,9 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer): SpaceLifecycle {
     const pick = spaces.find((s) => s.role === 'client') ?? spaces.find((s) => s.personal) ?? spaces[0];
     if (pick) {
       // Nothing here: it comes down from nothing (a new phone's first sync).
-      await d.startLoading(pick.id);
+      if (!(await d.settleLoading(pick.id))) await d.startLoading(pick.id);
       await store(pick);
-    }
+    } else if ((await d.loadingNow())?.space === '') await d.finishLoading();
     return pick;
   }
 
@@ -213,6 +222,12 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer): SpaceLifecycle {
       if (stored) await setSetting('account.type', stored, d);
       setSyncStatus({ accountType: stored });
       return stored;
+    },
+
+    async findingSpace() {
+      if ((await storedSpace(d)) || (await d.loadingNow())) return;
+      const here = await d.programs.toCollection().primaryKeys();
+      await d.startLoading('', here.length ? here : undefined);
     },
 
     async refresh() {

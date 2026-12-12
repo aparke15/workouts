@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Loading } from '../db/db';
 import { getAccountSettings, type Settings } from '../db/account';
 import { useSyncStatus } from '../sync/status';
-import { getActiveProgramId, getActivePrograms, listPrograms, loadProgram, type FullProgram, type ProgramEntry } from '../db/repo';
+import { getActiveProgramId, getActivePrograms, listPrograms, loadProgram, nothingToShow, type FullProgram, type ProgramEntry } from '../db/repo';
 
 /**
  * The shown space's first load, if one is under way (Loading in db.ts), as this tab and any
@@ -33,7 +33,8 @@ export function useLoading(): Loading | undefined {
 export function useSpaceLoading(): boolean {
   const l = useLoading();
   const finding = useFindingSpace();
-  return finding || (l !== undefined && l.local === undefined);
+  const nothing = useLiveQuery(nothingToShow, []);
+  return finding || (l !== undefined && (l.local === undefined || nothing !== false));
 }
 
 /**

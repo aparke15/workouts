@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable, type Table, type Transaction } from 'dexie';
 import { ALL_KINDS, RECORD_KINDS, programOf, type Kind, type RecordKind, type RowOf } from '../domain/kinds';
+import { ONE_OFFS_ID } from '../domain/oneOff';
 import type { BaseRecord, Setting } from '../domain/types';
 
 // The kinds live in domain/kinds.ts: one synced table here per kind.
@@ -26,38 +27,45 @@ const loaders = new WeakSet<object>();
 /**
  * Set while the shown space's first load hasn't finished (see Loading). Goes with the space
  * (sync/spaceLifecycle.ts SETTINGS.space), so closing the app halfway leaves it set. No setting
- * means loaded, which is how a phone from before it holds its space.
+ * means loaded. A phone that held its space before this existed is checked once (the v10
+ * upgrade): its pull may have been cut off, and nothing would show it.
  */
 export const SPACE_LOADING = 'sync.loading';
 
 /**
- * A first load under way (SPACE_LOADING, as JSON). Its pages are kept aside (Staged) and merged
- * into the space all at once when the last one is in, then settled (regenerated) before it ends:
- * until then nothing of it shows, and nothing here can be built on part of it.
+ * A first load under way (SPACE_LOADING, as JSON), of `space`; '' while signed in with the space
+ * to show not known yet (spaceLifecycle's enter settles it).
  *
- * `local`: the programs on this phone when it started (made before signing in, or restored from
- * a backup). They stay usable; with none, screens say the space is loading instead. Some may be
- * on the server too (a restored one): their records merge with the server's by the usual rules,
- * and they aren't regenerated until then, so nothing generated here wins over what's coming.
- * `made`: new programs made here meanwhile, regenerated as usual. `arrived`: programs that rows
- * have been staged for; a program can't be made with one of their ids, and a `made` one that
- * turns out to be among them stops changing.
+ * `local`: the programs on this phone when it started (made before signing in, restored from a
+ * backup, or held from before the upgrade). They stay usable while the rest comes, so what comes
+ * is kept aside (Staged) and merged into the space all at once when the last page is in, by the
+ * usual rules, then settled (regenerated) in the same transaction: until then nothing of it
+ * shows, and nothing here is built on part of it. Without `local` the phone has nothing of the
+ * space's to show, screens say it's loading, and nothing can write it: pages go straight into
+ * its tables, and the settling ends it as above.
+ *
+ * `made`: programs made here meanwhile. `arrived`: programs that rows have been staged for; a
+ * program can't be made with one of their ids. `generated`: set plans regenerated here meanwhile.
+ * They're derived, not chosen: at the merge, the server's copy of one wins (a goal set by hand
+ * elsewhere), and the settling regenerates it again.
  */
 export interface Loading {
   space: string;
   local?: string[];
   made?: string[];
   arrived?: string[];
+  generated?: string[];
 }
 
 const strings = (v: unknown) => (Array.isArray(v) ? v.map(String) : undefined);
+const LISTS = ['local', 'made', 'arrived', 'generated'] as const;
 
 function parseLoading(raw: string | undefined): Loading | undefined {
   if (raw === undefined) return undefined;
   try {
     const v = JSON.parse(raw) as Record<string, unknown>;
     const out: Loading = { space: String(v.space ?? '') };
-    for (const k of ['local', 'made', 'arrived'] as const) {
+    for (const k of LISTS) {
       const list = strings(v[k]);
       if (list) out[k] = list;
     }
@@ -67,9 +75,12 @@ function parseLoading(raw: string | undefined): Loading | undefined {
   }
 }
 
-/** Whether `programId` can change while `loading`: one of the phone's own, not on its way. */
+/** Whether `programId` can change while `loading`: one of the phone's own. */
 export const isUsable = (loading: Loading, programId: string | undefined) =>
   programId !== undefined && (!!loading.local?.includes(programId) || !!loading.made?.includes(programId));
+
+/** Whether a first load keeps its pages aside (see Loading). */
+export const stagesPages = (loading: Loading) => loading.local !== undefined;
 
 /** A first load's row from the server, kept aside until it's all in (see Loading). */
 export interface Staged {
@@ -148,8 +159,26 @@ export class LiftDB extends Dexie {
     this.version(8).stores({ checkIns: 'id, weekStart, updatedAt, dirty' });
     // v9: a trainer's replies to their clients' workout notes.
     this.version(9).stores({ noteReplies: 'id, programId, exerciseId, updatedAt, dirty' });
-    // v10: a first load's rows, kept aside until it's all in (see Loading).
-    this.version(10).stores({ staged: '[kind+id]' });
+    // v10: a first load's rows, kept aside until it's all in (see Loading). A space held from
+    // before may be one whose pull was cut off, with nothing to show it: it's pulled again from
+    // the start, as a first load with everything here its own (dirty records stay, and goals
+    // regenerated meanwhile give way to the server's).
+    this.version(10)
+      .stores({ staged: '[kind+id]' })
+      .upgrade(async (t) => {
+        const settings = t.table<Setting, string>('settings');
+        const shown = (await settings.get(SHOWN_SPACE))?.value;
+        let space: unknown;
+        try {
+          space = shown ? (JSON.parse(shown) as { id?: unknown }).id : undefined;
+        } catch {
+          space = undefined;
+        }
+        if (typeof space !== 'string' || (await settings.get(`sync.cursor:${space}`)) === undefined) return;
+        const local = (await t.table('programs').toCollection().primaryKeys()).map(String);
+        await settings.delete(`sync.cursor:${space}`);
+        await settings.put({ key: SPACE_LOADING, value: JSON.stringify({ space, local } satisfies Loading) });
+      });
 
     // Before anything else reads or writes: whether the shown space is still loading.
     this.on('ready', () => this.readLoading(), true);
@@ -165,13 +194,13 @@ export class LiftDB extends Dexie {
       name: 'spaceLoadingGuard',
       create: (down) => {
         const loadingIn = new WeakMap<object, Promise<Loading | undefined>>();
-        const settings = down.table('settings');
-        const staged = down.table('staged');
+        // Looked up when used: a database from before v10 opens (and upgrades) without `staged`.
+        const hasStaged = () => down.schema.tables.some((t) => t.name === 'staged');
         return {
           ...down,
           transaction(stores, mode, options) {
             // Writes to space records also read the setting and the staged rows: their transaction must cover them.
-            if (mode === 'readwrite' && stores.some((t) => SPACE_TABLES.has(t))) stores = [...new Set([...stores, 'settings', 'staged'])];
+            if (mode === 'readwrite' && stores.some((t) => SPACE_TABLES.has(t))) stores = [...new Set([...stores, 'settings', ...(hasStaged() ? ['staged'] : [])])];
             return down.transaction(stores, mode, options);
           },
           table(name) {
@@ -182,6 +211,7 @@ export class LiftDB extends Dexie {
               ...table,
               async mutate(req) {
                 if (loaders.has(req.trans)) return table.mutate(req);
+                const settings = down.table('settings');
                 let read = loadingIn.get(req.trans);
                 if (!read) loadingIn.set(req.trans, (read = settings.get({ trans: req.trans, key: SPACE_LOADING }).then((s: Setting | undefined) => parseLoading(s?.value))));
                 const loading = await read;
@@ -190,27 +220,30 @@ export class LiftDB extends Dexie {
                 const values = req.values as BaseRecord[];
                 const [old, incoming] = (await Promise.all([
                   table.getMany({ trans: req.trans, keys: values.map((v) => v.id) }),
-                  staged.getMany({ trans: req.trans, keys: values.map((v) => [kind, v.id]) }),
+                  hasStaged() ? down.table('staged').getMany({ trans: req.trans, keys: values.map((v) => [kind, v.id]) }) : values.map(() => undefined),
                 ])) as [(BaseRecord | undefined)[], (Staged | undefined)[]];
-                // A program made now, with an id nothing is on its way for. (Not while nothing
-                // of the space shows to make one in.)
-                const fresh = values.map((v, i) => kind === 'programs' && req.type === 'add' && loading.local !== undefined && old[i] === undefined && !loading.arrived?.includes(v.id));
+                // A program made now, with an id nothing is on its way for (not while nothing of
+                // the space shows to make one in). The one-off workouts' program has a fixed id:
+                // the space may have its own, and the two merge like any record.
+                const fresh = values.map(
+                  (v, i) => kind === 'programs' && req.type === 'add' && stagesPages(loading) && old[i] === undefined && (v.id === ONE_OFFS_ID || !loading.arrived?.includes(v.id)),
+                );
                 const allowed = values.every((v, i) => {
                   if (fresh[i]) return true;
                   const p = programOf(kind, v);
                   if (!isUsable(loading, p)) return false;
                   // Moving a record from one program to another.
                   if (old[i] !== undefined && programOf(kind, old[i]!) !== p) return false;
-                  // A staged record of the same program: the phone's own copy (a restored program), merged later.
+                  // A staged record of another program, reached by its id.
                   const s = incoming[i];
-                  return s === undefined || (programOf(kind, s.data) === p && !!loading.local?.includes(p!));
+                  return s === undefined || programOf(kind, s.data) === p;
                 });
                 if (!allowed) throw new SpaceLoadingError();
                 const res = await table.mutate(req);
                 // Made once it's in: rows of it may follow in this transaction.
                 const made = values.filter((_v, i) => fresh[i] && !res.failures[i]).map((v) => v.id);
                 if (made.length) {
-                  loading.made = [...(loading.made ?? []), ...made];
+                  loading.made = [...new Set([...(loading.made ?? []), ...made])];
                   await settings.mutate({ type: 'put', trans: req.trans, values: [{ key: SPACE_LOADING, value: JSON.stringify(loading) }] });
                 }
                 return res;
@@ -275,32 +308,47 @@ export class LiftDB extends Dexie {
     }
   }
 
+  /**
+   * The space to show is now known: a load started while it wasn't ('') becomes its, keeping
+   * what it had. Returns false if there was none.
+   */
+  async settleLoading(space: string): Promise<boolean> {
+    const loading = await this.loadingNow();
+    if (loading?.space !== '') return false;
+    await this.syncWrite(() => this.settings.put({ key: SPACE_LOADING, value: JSON.stringify({ ...loading, space } satisfies Loading) }));
+    await this.readLoading();
+    return true;
+  }
+
   /** Keeps a first load's page aside (see Loading). Call inside syncWrite. */
   async stage(rows: readonly Staged[]): Promise<void> {
     await this.staged.bulkPut(rows.map(({ kind, id, rev, updated_at, data }) => ({ kind, id, rev, updated_at, data })));
     const loading = await this.loadingNow();
     if (!loading) return;
     const arrived = new Set(loading.arrived);
+    const before = arrived.size;
     for (const r of rows) {
       const p = programOf(r.kind, r.data);
       if (p !== undefined) arrived.add(p);
     }
-    const made = loading.made?.filter((id) => !arrived.has(id));
-    await this.settings.put({ key: SPACE_LOADING, value: JSON.stringify({ ...loading, ...(made ? { made } : {}), arrived: [...arrived] } satisfies Loading) });
+    if (arrived.size !== before) await this.settings.put({ key: SPACE_LOADING, value: JSON.stringify({ ...loading, arrived: [...arrived] } satisfies Loading) });
   }
 
   /**
-   * Whether regenerating `programId` waits for the first load to end: unless it was made during
-   * it, the program may be on the server too, and plans made here now would win over what's
-   * coming (a goal set by hand). The sync run's own settling (asSyncRun) regenerates everything.
-   * Dexie's own promise: it's awaited inside transactions.
+   * Set plans `ids` were just regenerated here: while a first load is under way, they're noted
+   * as derived (Loading.generated). Call in the regenerating transaction. Dexie's own promise:
+   * it's awaited inside transactions.
    */
-  regeneratesLater(programId: string): Promise<boolean> {
+  noteGenerated(ids: readonly string[]): Promise<void> {
     const t = Dexie.currentTransaction;
-    if (t && loaders.has(t.idbtrans)) return Dexie.Promise.resolve(false);
-    return this.settings.get(SPACE_LOADING).then((s) => {
+    if (!ids.length || (t && loaders.has(t.idbtrans))) return Dexie.Promise.resolve();
+    return this.settings.get(SPACE_LOADING).then(async (s) => {
       const loading = parseLoading(s?.value);
-      return !!loading && !loading.made?.includes(programId);
+      if (!loading) return;
+      const generated = new Set(loading.generated);
+      const before = generated.size;
+      for (const id of ids) generated.add(id);
+      if (generated.size !== before) await this.settings.put({ key: SPACE_LOADING, value: JSON.stringify({ ...loading, generated: [...generated] } satisfies Loading) });
     });
   }
 

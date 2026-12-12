@@ -87,19 +87,19 @@ export async function mustLoad(programId: ID): Promise<FullProgram> {
 
 /**
  * Brings every exercise's set plans in line with its defaults. Frozen weeks and overrides are
- * untouched. A deleted or ended program is left as it is, and so, while the shown space's first
- * load is under way, is any program not made during it (db.regeneratesLater): it's regenerated
- * when the load ends, with everything the server has for it.
+ * untouched. A deleted or ended program is left as it is. While the shown space's first load is
+ * under way, the plans it writes are noted as derived (db.noteGenerated): the server's copy of
+ * one wins at the merge, and the load's settling regenerates them with everything here.
  */
 export async function regenerate(programId: ID): Promise<void> {
   await tx(async () => {
-    if (await db.regeneratesLater(programId)) return;
     const program = await db.programs.get(programId);
     if (!program || program.deletedAt !== undefined || effectiveState(program, await db.programStates.get(programId)).status === 'ended') return;
     const full = await mustLoad(programId);
     // Use all live plans of each exercise (not just in-window) so out-of-window ones get cleaned up.
     const allPlans = live(await db.setPlans.where('programId').equals(programId).toArray());
     const t = now();
+    const written: ID[] = [];
     for (const ex of full.exercises) {
       const logs = full.logs.filter((l) => l.exerciseId === ex.id);
       const r = generatePlans({
@@ -112,18 +112,23 @@ export async function regenerate(programId: ID): Promise<void> {
       });
       // Removes first: a slot can be removed and re-created in one pass, and both share its id.
       for (const id of r.remove) await db.setPlans.update(id, { deletedAt: t, updatedAt: t });
+      written.push(...r.remove);
       for (const d of r.create) {
         // A removed set keeps its soft-deleted record. Reuse the slot's id (put revives it) unless
         // that record still holds logs: then it stays archived and the new set gets its own id.
         const slot = planIdFor(ex.id, d.week, d.setNumber);
         const old = await db.setPlans.get(slot);
         const archived = old !== undefined && (await db.setLogs.where('setPlanId').equals(slot).filter((l) => l.deletedAt === undefined).count()) > 0;
-        await db.setPlans.put({ ...d, id: archived ? newId() : slot, programId, exerciseId: ex.id, createdAt: t, updatedAt: t });
+        const id = archived ? newId() : slot;
+        await db.setPlans.put({ ...d, id, programId, exerciseId: ex.id, createdAt: t, updatedAt: t });
+        written.push(id);
       }
       for (const u of r.update) {
         await db.setPlans.update(u.id, { goalWeight: u.goals.goalWeight, goalReps: u.goals.goalReps, goalTime: u.goals.goalTime, updatedAt: t });
+        written.push(u.id);
       }
     }
+    await db.noteGenerated(written);
   });
 }
 
@@ -148,6 +153,14 @@ async function rawEntries(): Promise<ProgramEntry[]> {
 /** Programs in this space (not templates, drafts or deleted ones), with where they stand (see resolved). */
 export async function listPrograms(): Promise<ProgramEntry[]> {
   return resolved(await rawEntries());
+}
+
+/**
+ * Whether the space has no program to show (only deleted ones, drafts, templates or the hidden
+ * one of one-off workouts, if any). While it loads, screens then say so rather than "no programs yet".
+ */
+export async function nothingToShow(): Promise<boolean> {
+  return (await listPrograms()).length === 0;
 }
 
 /** The active programs, at most one per type, in type order (see lineup). */
