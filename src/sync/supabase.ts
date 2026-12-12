@@ -78,8 +78,9 @@ export async function currentUser(): Promise<{ id: ID; email?: string } | null> 
   return u ? { id: u.id, email: u.email } : null;
 }
 
-export function onAuthChange(fn: () => void): () => void {
-  const { data } = must().auth.onAuthStateChange(() => fn());
+/** Hears of sign-ins and sign-outs, this tab's and others', with who is signed in now. */
+export function onAuthChange(fn: (user: ID | undefined) => void): () => void {
+  const { data } = must().auth.onAuthStateChange((_event, session) => fn(session?.user.id));
   return () => data.subscription.unsubscribe();
 }
 

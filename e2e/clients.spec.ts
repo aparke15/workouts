@@ -1,5 +1,5 @@
 import type { Page, Route } from '@playwright/test';
-import { expect, test } from './fixtures';
+import { expect, stubGoogle, test } from './fixtures';
 import { createFromTemplate, signIn, uniqueEmail } from './helpers';
 
 /*
@@ -18,19 +18,39 @@ async function call<T>(page: Page, url: string, data: object, token?: string): P
   return (await r.json()) as T;
 }
 
-/** Makes a client space on the server, unknown to the phone until it next asks; `joined`: with a client in it. */
-async function addElsewhere(page: Page, api: string, name: string, { joined = false } = {}): Promise<string> {
-  const token = await page.evaluate(() => {
+/** The signed-in account's token. */
+const tokenOf = (page: Page) =>
+  page.evaluate(() => {
     const key = Object.keys(localStorage).find((k) => k.endsWith('-auth-token'))!;
     return (JSON.parse(localStorage.getItem(key)!) as { access_token: string }).access_token;
   });
+
+/** Has someone join the space with `code` as its client, on the server. */
+async function join(page: Page, api: string, code: string) {
+  const email = uniqueEmail('client');
+  await call(page, `${api}/auth/v1/otp`, { email });
+  const client = await call<{ access_token: string }>(page, `${api}/auth/v1/verify`, { email, token: '123456', type: 'email' });
+  await call(page, `${api}/rest/v1/rpc/join_space`, { p_code: code }, client.access_token);
+}
+
+/** Adds a client on the phone, which then shows their space; gives the space as the server has it. */
+async function addClientHere(page: Page, api: string, name: string): Promise<{ id: string; invite_code: string }> {
+  await page.getByRole('button', { name: 'account', exact: true }).click();
+  await page.getByRole('button', { name: 'switch' }).click();
+  await page.getByRole('button', { name: '+ add a client' }).click();
+  await page.getByLabel("client's name").fill(name);
+  await page.getByRole('button', { name: 'add client' }).click();
+  await expect(page.getByRole('button', { name: new RegExp(`^showing ${name}`) })).toBeVisible();
+  await page.getByRole('button', { name: 'workout', exact: true }).click();
+  const spaces = await call<{ id: string; name: string; invite_code: string }[]>(page, `${api}/rest/v1/rpc/my_spaces`, {}, await tokenOf(page));
+  return spaces.find((s) => s.name === name)!;
+}
+
+/** Makes a client space on the server, unknown to the phone until it next asks; `joined`: with a client in it. */
+async function addElsewhere(page: Page, api: string, name: string, { joined = false } = {}): Promise<string> {
+  const token = await tokenOf(page);
   const [space] = await call<{ id: string; invite_code: string }[]>(page, `${api}/rest/v1/rpc/create_space`, { p_name: name }, token);
-  if (joined) {
-    const email = uniqueEmail(name);
-    await call(page, `${api}/auth/v1/otp`, { email });
-    const client = await call<{ access_token: string }>(page, `${api}/auth/v1/verify`, { email, token: '123456', type: 'email' });
-    await call(page, `${api}/rest/v1/rpc/join_space`, { p_code: space!.invite_code }, client.access_token);
-  }
+  if (joined) await join(page, api, space!.invite_code);
   return space!.id;
 }
 
@@ -190,4 +210,75 @@ test("cards fill in from the top, so one that can be tapped doesn't move; the ot
   expect((await ann.boundingBox())!.y).toBe(top);
   await page.getByRole('radio', { name: 'quietest' }).click();
   await expect(cards(page)).toHaveText([/^ann/, /^bob/, /^cat/]);
+});
+
+test('a shown space deleted elsewhere goes when the overview learns of it, so nothing more is made in it', async ({ page }) => {
+  const calls = server(page);
+  const api = await trainer(page);
+  const ann = await addClientHere(page, api, 'ann');
+  await calls.settled();
+  await call(page, `${api}/rest/v1/rpc/delete_space`, { p_space: ann.id }, await tokenOf(page));
+
+  await openClients(page);
+  await expect(page.getByText('no clients yet')).toBeVisible();
+  await leave(page);
+  await expect(page.getByRole('button', { name: 'create a program' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^showing ann/ })).toHaveCount(0);
+  // Made after that, it's the trainer's own, and the sync that follows the edit leaves it.
+  const sync = page.waitForResponse((r) => r.url().endsWith('/rpc/my_spaces'));
+  await createFromTemplate(page);
+  await sync;
+  await calls.settled();
+  await expect(page.getByText('on week 1 of 6')).toBeVisible();
+});
+
+test('a client who joins elsewhere shows as joined on the account tab too', async ({ page }) => {
+  const calls = server(page);
+  const api = await trainer(page);
+  const ann = await addClientHere(page, api, 'ann');
+  await calls.settled();
+  await join(page, api, ann.invite_code);
+
+  await openClients(page);
+  await expect(page.getByRole('button', { name: /^ann: nothing logged/ })).toBeVisible();
+  await page.evaluate(() => void (location.hash = '#/sync'));
+  await expect(page.getByRole('button', { name: 'remove client' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: /^invite code / })).toHaveCount(0);
+});
+
+test("a sign-in in another tab takes the last account's clients off this one", async ({ page, context }) => {
+  const calls = server(page);
+  const api = await trainer(page);
+  await addElsewhere(page, api, 'ann');
+  // A sync of this account's that's held partway.
+  const held: Route[] = [];
+  const accountRecords = `${api}/rest/v1/account_records?*`;
+  await page.route(accountRecords, (route) => void held.push(route));
+  await page.getByRole('button', { name: 'account', exact: true }).click();
+  await page.getByRole('button', { name: 'sync now' }).click();
+  await expect.poll(() => held.length).toBe(1);
+  await openClients(page);
+  await expect(page.getByRole('button', { name: /^ann: / })).toBeVisible();
+
+  const other = await context.newPage();
+  await stubGoogle(other);
+  await other.goto('/#/sync');
+  await other.getByRole('button', { name: 'sign out' }).click();
+  await expect(other.getByRole('button', { name: 'email me a code' })).toBeVisible();
+  // The next account's list can't be had here: nothing may stand in for it.
+  await page.route(`${api}/rest/v1/rpc/my_spaces`, (route) => route.abort());
+  await expect(page.getByRole('button', { name: /^ann/ })).toHaveCount(0);
+  const email = uniqueEmail('other');
+  await signIn(other, email, 'trainer');
+
+  await page.unroute(accountRecords);
+  for (const route of held) await route.continue();
+  await calls.settled();
+  await expect(page.getByRole('button', { name: /^ann/ })).toHaveCount(0);
+  await page.evaluate(() => void (location.hash = '#/sync'));
+  await expect(page.getByText(email)).toBeVisible();
+  await page.getByRole('button', { name: 'switch' }).click();
+  const sheet = page.getByRole('dialog', { name: 'switch' });
+  await expect(sheet.getByRole('button', { name: '+ add a client' })).toBeVisible();
+  await expect(sheet.getByRole('button', { name: /ann/ })).toHaveCount(0);
 });

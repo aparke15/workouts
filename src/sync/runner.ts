@@ -13,6 +13,7 @@ import { accountPendingCount, syncAccount } from './account';
 import * as backup from './backup';
 import type { Backup } from '../domain/backup';
 import { spaceLifecycle } from './spaceLifecycle';
+import { AccountChanged, spaceList } from './spaceList';
 import { trainerView, type ClientOverview } from './trainerView';
 import * as sb from './supabase';
 import { LAST_SYNCED, assignableSpaces, getSyncStatus, setSyncStatus, type AccountType, type SpaceInfo, type SpaceRole } from './status';
@@ -31,8 +32,11 @@ let inFlight: Promise<void> | null = null;
 const offline = () => navigator.onLine === false;
 let again = false;
 
+/** Whose list of spaces is held, and which answer sets it (spaceList.ts). */
+const listed = spaceList(async () => (await sb.currentUser())?.id);
+
 /** Which space this phone shows, and what it keeps when that changes (spaceLifecycle.ts). */
-const life = spaceLifecycle(db, sb.supabaseSpaces);
+const life = spaceLifecycle(db, sb.supabaseSpaces, listed);
 
 /** What a trainer reads of their clients' spaces (trainerView.ts). */
 const trainer = trainerView(sb.supabaseTrainer);
@@ -61,6 +65,7 @@ async function run(): Promise<void> {
     return;
   }
   const user = await sb.currentUser();
+  listed.signedIn(user?.id);
   if (!user) {
     setSyncStatus({ phase: 'signed-out', message: 'not signed in', email: undefined, accountType: undefined, space: undefined, spaces: undefined, lastSyncedAt: undefined });
     return;
@@ -105,6 +110,11 @@ async function run(): Promise<void> {
     setSyncStatus({ phase: 'idle', message: 'up to date', lastSyncedAt: await synced() });
     await refreshLibrary().catch((e: unknown) => console.warn('library refresh failed', e));
   } catch (e) {
+    // Nothing went wrong: this run was for an account that has gone. Another follows.
+    if (e instanceof AccountChanged) {
+      again = true;
+      return;
+    }
     console.error('sync failed', e);
     setSyncStatus({ phase: offline() ? 'offline' : 'error', message: describe(e) });
   }
@@ -127,6 +137,28 @@ export function syncNow(): Promise<void> {
   return inFlight;
 }
 
+/**
+ * Runs `fn` between sync runs: none is in flight while it does, and one asked for meanwhile
+ * starts after it. For changing the shown space: a run already under way would otherwise
+ * settle the space it read before the change, and store that one over it.
+ */
+async function betweenRuns<T>(fn: () => Promise<T>): Promise<T> {
+  while (inFlight) await inFlight;
+  const p = fn();
+  inFlight = p.then(
+    () => undefined,
+    () => undefined,
+  );
+  void inFlight.then(() => {
+    inFlight = null;
+    if (again) {
+      again = false;
+      void syncNow();
+    }
+  });
+  return p;
+}
+
 /** Wires up the triggers. Returns a cleanup function. */
 export function startSync(): () => void {
   if (!syncConfigured()) return () => {};
@@ -139,7 +171,10 @@ export function startSync(): () => void {
     }
   });
   const refused = liveQuery(() => refusedRecords(db)).subscribe((r) => setSyncStatus({ refused: r }));
-  const offAuth = sb.onAuthChange(() => void syncNow());
+  const offAuth = sb.onAuthChange((user) => {
+    listed.signedIn(user);
+    void syncNow();
+  });
   const onVisible = () => document.visibilityState === 'visible' && void syncNow();
   const onOnline = () => void syncNow();
   const timer = setInterval(() => document.visibilityState === 'visible' && void syncNow(), PERIODIC_MS);
@@ -307,16 +342,20 @@ export interface OverviewProgress {
 }
 
 /**
- * Asks which spaces there are and keeps the answer only if it's still wanted: the caller is still
- * there (`signal`), the account that asked is still the one signed in (or another would be shown
- * its clients), and nothing else has listed the spaces while it was on its way.
+ * Asks which spaces there are and settles what the phone shows against the answer, as a sync
+ * would: the shown space may have been deleted, or its client may have joined. Left to a later
+ * sync, whatever was made in a deleted space meanwhile would be erased with it.
  */
-async function listSpaces(signal?: AbortSignal): Promise<void> {
-  const asker = (await sb.currentUser())?.id;
-  const before = getSyncStatus().spaces;
-  const spaces = await sb.mySpaces();
-  const user = (await sb.currentUser())?.id;
-  if (!signal?.aborted && user === asker && getSyncStatus().spaces === before) setSyncStatus({ spaces });
+async function refreshClientList(signal?: AbortSignal): Promise<void> {
+  const shown = (await life.shown())?.id;
+  const answer = await listed.ask(() => sb.mySpaces(), signal);
+  if (!answer.newest() || !(await life.differs(answer.spaces))) return;
+  await betweenRuns(async () => {
+    // A run that asked since has settled a newer list; a switch since makes this one out of date.
+    if (answer.newest() && (await life.shown())?.id === shown) await life.settle(answer.spaces);
+  });
+  // A space entered in its place has yet to be pulled.
+  if ((await life.shown())?.id !== shown) void syncNow();
 }
 
 /**
@@ -324,9 +363,13 @@ async function listSpaces(signal?: AbortSignal): Promise<void> {
  * spaces there are first, so who has joined and new clients are the server's now; if that fails,
  * the last known ones. No whole sync, except that the cards are read from the server, so space
  * records waiting on this phone go up before them. Offline, the last known clients come back at
- * once, without summaries. Aborting `signal` drops what's still on its way.
+ * once, without summaries. Aborting `signal`, or a change of account, drops what's still on its
+ * way.
  */
 export async function clientOverview(now = Date.now(), progress?: OverviewProgress, signal?: AbortSignal): Promise<ClientOverview[]> {
+  await listed.check();
+  const session = listed.session();
+  const gone = () => !!signal?.aborted || listed.session() !== session;
   if (syncConfigured() && !offline()) {
     try {
       if ((await pendingCount(db)) > 0) await syncNow();
@@ -334,12 +377,12 @@ export async function clientOverview(now = Date.now(), progress?: OverviewProgre
       console.warn("waiting changes couldn't be sent first", e);
     }
     try {
-      await listSpaces(signal);
+      await refreshClientList(signal);
     } catch (e) {
       console.warn('client list unavailable', e);
     }
   }
-  if (signal?.aborted) return [];
+  if (gone()) return [];
   const spaces = clientSpaces();
   progress?.clients(spaces);
   // Offline nothing can be read, and trying takes seconds of retries.
@@ -349,7 +392,10 @@ export async function clientOverview(now = Date.now(), progress?: OverviewProgre
       return { space };
     });
   }
-  return trainer.overview(spaces, now, progress?.card);
+  const cards = await trainer.overview(spaces, now, (card) => {
+    if (!gone()) progress?.card(card);
+  });
+  return gone() ? [] : cards;
 }
 
 export type { AssignMode, AssignResult };

@@ -1,13 +1,17 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { SHOWN_SPACE, db, setSetting } from '../db/db';
+import type { Program } from '../domain/types';
 import { pendingCount } from './engine';
-import { clientOverview } from './runner';
+import { clientOverview, syncNow } from './runner';
+import { storedSpace } from './spaceLifecycle';
 import { getSyncStatus, setSyncStatus, type SpaceInfo } from './status';
 import * as sb from './supabase';
 
 /*
- * What the runner does around the clients overview: whose list of spaces it keeps, and what it
- * does when it can't ask. The server is stood in for, so its answers can be held back.
+ * What the runner does around the clients overview: whose list of spaces it keeps, what it does
+ * to the shown space on news of it, and what it does when it can't ask. The server is stood in
+ * for, so its answers can be held back.
  */
 
 vi.mock('./config', () => ({ syncConfigured: () => true }));
@@ -18,11 +22,15 @@ vi.mock('./engine', async (original) => {
 vi.mock('./supabase', () => ({
   currentUser: vi.fn(),
   mySpaces: vi.fn(),
-  supabaseSpaces: {},
+  supabaseSpaces: { mySpaces: vi.fn(async () => []), myAccountType: vi.fn(async () => 'trainer') },
+  accountRemote: { push: vi.fn(async () => []), pull: vi.fn(async () => []) },
+  supabaseRemote: () => ({ push: async () => [], pull: async () => [] }),
+  libraryList: vi.fn(async () => []),
   supabaseTrainer: { spaceRecords: vi.fn(async () => []), sharedCheckIns: vi.fn(async () => []), sharedBodyEntries: vi.fn(async () => []) },
 }));
 
 const client = (name: string): SpaceInfo => ({ id: name, name, role: 'trainer', personal: false, members: 2 });
+const program: Program = { id: 'p', createdAt: 1, updatedAt: 1, name: 'block', weeks: 6, notes: '', isTemplate: false };
 const names = () => (getSyncStatus().spaces ?? []).map((s) => s.name);
 const signedIn = (id?: string) => vi.mocked(sb.currentUser).mockResolvedValue(id ? { id } : null);
 
@@ -34,7 +42,11 @@ function heldList() {
   return { asked, answer: (spaces: SpaceInfo[]) => answer(spaces) };
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  // A sync the last test set off is over before the phone is emptied.
+  await syncNow();
+  await db.delete();
+  await db.open();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
   signedIn('a');
@@ -74,12 +86,13 @@ describe('the list of clients', () => {
   });
 
   it('is dropped if a newer one was set meanwhile', async () => {
-    const list = heldList();
-    const overview = clientOverview();
-    await list.asked();
-    setSyncStatus({ spaces: [client('ann'), client('bob')] });
-    list.answer([client('ann')]);
-    expect((await overview).map((o) => o.space.name)).toEqual(['ann', 'bob']);
+    const older = heldList();
+    const first = clientOverview();
+    await older.asked();
+    vi.mocked(sb.mySpaces).mockResolvedValueOnce([client('ann'), client('bob')]);
+    await clientOverview();
+    older.answer([client('ann')]);
+    expect((await first).map((o) => o.space.name)).toEqual(['ann', 'bob']);
     expect(names()).toEqual(['ann', 'bob']);
   });
 
@@ -99,5 +112,43 @@ describe('the list of clients', () => {
     expect(sb.mySpaces).not.toHaveBeenCalled();
     expect(sb.supabaseTrainer.spaceRecords).not.toHaveBeenCalled();
     expect(sb.supabaseTrainer.sharedCheckIns).not.toHaveBeenCalled();
+  });
+});
+
+describe('the shown space, when the list has news of it', () => {
+  const shown = async () => (await storedSpace(db))?.name;
+  const show = async (space: SpaceInfo) => {
+    await setSetting(SHOWN_SPACE, JSON.stringify(space));
+    setSyncStatus({ space });
+  };
+
+  it('goes, with its records, if this account is no longer in it', async () => {
+    await show(client('ann'));
+    await db.programs.put(program);
+    vi.mocked(sb.mySpaces).mockResolvedValue([]);
+    await clientOverview();
+    expect(await shown()).toBeUndefined();
+    expect(getSyncStatus().space).toBeUndefined();
+    expect(await db.programs.count()).toBe(0);
+  });
+
+  it('is brought up to date if it has changed', async () => {
+    await show({ ...client('ann'), members: 1, inviteCode: 'abc' });
+    vi.mocked(sb.mySpaces).mockResolvedValue([client('ann')]);
+    await clientOverview();
+    expect(getSyncStatus().space).toMatchObject({ members: 2 });
+    expect(getSyncStatus().space?.inviteCode).toBeUndefined();
+    expect((await storedSpace(db))?.members).toBe(2);
+  });
+
+  it('is left alone by a list asked for before the phone switched to it', async () => {
+    await show(client('ann'));
+    const list = heldList();
+    const overview = clientOverview();
+    await list.asked();
+    await show(client('bob'));
+    list.answer([client('ann')]);
+    await overview;
+    expect(await shown()).toBe('bob');
   });
 });

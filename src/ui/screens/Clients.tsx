@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ratingsLine } from '../../domain/checkIns';
 import { OVERVIEW_WEEKS, flagText, sinceLabel, sortNeedsAttention, type ClientSummary } from '../../domain/clients';
 import { clientOverview, clientSpaces, switchSpace, type ClientOverview } from '../../sync/runner';
-import { useSyncStatus, type SpaceInfo } from '../../sync/status';
+import { getSyncStatus, useSyncStatus, type SpaceInfo } from '../../sync/status';
 import { Button, Empty, Header, Segmented } from '../components/ui';
 import { cx } from '../format';
 import { go } from '../router';
@@ -22,6 +22,8 @@ import { showToast } from '../toast';
 type Sort = 'name' | 'quiet' | 'attention';
 
 interface Load {
+  /** Whose clients these are. */
+  account?: string;
   spaces: SpaceInfo[];
   cards: ReadonlyMap<string, ClientOverview>;
 }
@@ -37,10 +39,13 @@ const idsOf = (spaces: SpaceInfo[]) => spaces.map((x) => x.id).sort().join(',');
 export default function ClientsScreen() {
   const s = useSyncStatus();
   // undefined: finding out who the clients are. null: that failed.
-  const [load, setLoad] = useState<Load | null | undefined>(undefined);
+  const [loaded, setLoad] = useState<Load | null | undefined>(undefined);
   const [sort, setSort] = useState<Sort>('name');
   const [opening, setOpening] = useState<string>();
   const [now, setNow] = useState(() => Date.now());
+  const account = s.accountId;
+  // Another account's clients aren't drawn, even for the moment before they're read again.
+  const load = loaded && loaded.account !== account ? undefined : loaded;
 
   useEffect(() => {
     const gone = new AbortController();
@@ -57,7 +62,7 @@ export default function ClientsScreen() {
     clientOverview(
       now,
       {
-        clients: (spaces) => !gone.signal.aborted && setLoad({ spaces, cards: new Map() }),
+        clients: (spaces) => !gone.signal.aborted && setLoad({ account: getSyncStatus().accountId, spaces, cards: new Map() }),
         card: (c) => {
           arrived.push(c);
           timer ??= setTimeout(draw, DRAW_EVERY_MS);
@@ -69,7 +74,7 @@ export default function ClientsScreen() {
       gone.abort();
       clearTimeout(timer);
     };
-  }, [now]);
+  }, [now, account]);
 
   // A sync that finds other clients than the ones listed here reads them all again.
   const known = idsOf(clientSpaces());
