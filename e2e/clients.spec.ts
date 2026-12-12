@@ -11,21 +11,31 @@ import { createFromTemplate, signIn, uniqueEmail } from './helpers';
 // Requests that go through a service worker can't be held or failed by a route.
 test.use({ serviceWorkers: 'block' });
 
-/** Makes a client space on the server, unknown to the phone until it next asks. */
-async function addElsewhere(page: Page, api: string, name: string): Promise<string> {
-  return page.evaluate(
-    async ([api, name]) => {
-      const key = Object.keys(localStorage).find((k) => k.endsWith('-auth-token'))!;
-      const token = (JSON.parse(localStorage.getItem(key)!) as { access_token: string }).access_token;
-      const r = await fetch(`${api}/rest/v1/rpc/create_space`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ p_name: name }) });
-      return ((await r.json()) as { id: string }[])[0]!.id;
-    },
-    [api, name] as const,
-  );
+/** Calls the server as `token` (or signed out), from outside the app. */
+async function call<T>(page: Page, url: string, data: object, token?: string): Promise<T> {
+  const r = await page.request.post(url, { data, headers: token ? { authorization: `Bearer ${token}` } : {} });
+  expect(r.ok()).toBe(true);
+  return (await r.json()) as T;
 }
 
-/** A signed-in trainer, settled, with no clients; gives where its server is. */
-async function trainer(page: Page): Promise<string> {
+/** Makes a client space on the server, unknown to the phone until it next asks; `joined`: with a client in it. */
+async function addElsewhere(page: Page, api: string, name: string, { joined = false } = {}): Promise<string> {
+  const token = await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.endsWith('-auth-token'))!;
+    return (JSON.parse(localStorage.getItem(key)!) as { access_token: string }).access_token;
+  });
+  const [space] = await call<{ id: string; invite_code: string }[]>(page, `${api}/rest/v1/rpc/create_space`, { p_name: name }, token);
+  if (joined) {
+    const email = uniqueEmail(name);
+    await call(page, `${api}/auth/v1/otp`, { email });
+    const client = await call<{ access_token: string }>(page, `${api}/auth/v1/verify`, { email, token: '123456', type: 'email' });
+    await call(page, `${api}/rest/v1/rpc/join_space`, { p_code: space!.invite_code }, client.access_token);
+  }
+  return space!.id;
+}
+
+/** Follows the calls to the server: where it is, and `settled`, which waits until the syncs are over. */
+function server(page: Page) {
   let api = '';
   let last = Date.now();
   page.on('request', (r) => {
@@ -33,10 +43,20 @@ async function trainer(page: Page): Promise<string> {
     api = new URL(r.url()).origin;
     last = Date.now();
   });
+  return {
+    async settled(): Promise<string> {
+      // Over once the server hasn't been asked anything for a while.
+      await expect.poll(() => (api ? Date.now() - last : 0), { intervals: [100] }).toBeGreaterThan(1500);
+      return api;
+    },
+  };
+}
+
+/** A signed-in trainer, settled, with no clients; gives where its server is. */
+async function trainer(page: Page): Promise<string> {
+  const calls = server(page);
   await signIn(page, uniqueEmail('coach'), 'trainer');
-  // Settled: sign-in's syncs are over once the server hasn't been asked anything for a while.
-  await expect.poll(() => (api ? Date.now() - last : 0), { intervals: [100] }).toBeGreaterThan(1500);
-  return api;
+  return calls.settled();
 }
 
 /** Every call to the server from now on, by path. */
@@ -83,28 +103,61 @@ test('changes still waiting on the phone go up before the cards are read', async
 
 test("one client who can't be read shows without a summary; the others show as usual", async ({ page }) => {
   const api = await trainer(page);
-  await addElsewhere(page, api, 'ann');
-  const bob = await addElsewhere(page, api, 'bob');
-  await addElsewhere(page, api, 'cat');
+  await addElsewhere(page, api, 'ann', { joined: true });
+  const bob = await addElsewhere(page, api, 'bob', { joined: true });
+  await addElsewhere(page, api, 'cat', { joined: true });
   await page.route(recordsOf(bob), (route) => route.abort());
 
   await openClients(page);
-  // None has joined, so only the card that failed says anything else once it does.
-  await expect(cards(page)).toHaveText([/^ann.*hasn't joined yet/, /^bob/, /^cat.*hasn't joined yet/]);
+  await expect(cards(page)).toHaveText([/^ann.*nothing logged in 4 weeks.*no current program/, /^bob.*couldn't load$/, /^cat.*nothing logged in 4 weeks.*no current program/]);
   await expect(page.getByRole('button', { name: /^bob: / })).toBeEnabled();
 });
 
-test('offline, the last known clients are shown', async ({ page, context }) => {
+test('offline, the last known clients are shown at once, without summaries', async ({ page, context }) => {
   const api = await trainer(page);
-  await addElsewhere(page, api, 'ann');
+  await addElsewhere(page, api, 'ann', { joined: true });
   await openClients(page);
-  await expect(page.getByRole('button', { name: /^ann: / })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^ann: nothing logged/ })).toBeVisible();
   await leave(page);
 
   await context.setOffline(true);
+  const asked = watch(page, api);
   await openClients(page);
-  await expect(page.getByRole('button', { name: /^ann: / })).toBeEnabled();
+  // Well before a failing request would have given up.
+  await expect(page.getByRole('button', { name: /^ann: couldn't load/ })).toBeEnabled({ timeout: 2000 });
   await expect(cards(page)).toHaveCount(1);
+  expect(asked).toEqual([]);
+});
+
+test("a list of clients that arrives late isn't shown to the next account", async ({ page }) => {
+  const calls = server(page);
+  const api = await trainer(page);
+  await addElsewhere(page, api, 'ann');
+  const held: Route[] = [];
+  const mySpaces = `${api}/rest/v1/rpc/my_spaces`;
+  await page.route(mySpaces, (route) => (held.length ? route.continue() : void held.push(route)));
+
+  await openClients(page);
+  await expect.poll(() => held.length).toBe(1);
+  // Sign out and in as someone else without loading the page again, so the request lives on.
+  await page.getByRole('button', { name: 'account', exact: true }).click();
+  await page.getByRole('button', { name: 'sign out' }).click();
+  await page.getByLabel('email').fill(uniqueEmail('other'));
+  await page.getByRole('button', { name: 'email me a code' }).click();
+  await page.getByLabel('code from the email').fill('123456');
+  await page.getByRole('button', { name: 'sign in' }).click();
+  await page.getByRole('button', { name: /i'm a trainer/ }).click();
+  await expect(page.getByRole('button', { name: 'switch' })).toBeVisible();
+  // The new account's own syncs would put its list back over a late one.
+  await calls.settled();
+
+  const late = page.waitForResponse(mySpaces);
+  await held[0]!.continue();
+  await (await late).finished();
+  await page.getByRole('button', { name: 'switch' }).click();
+  const sheet = page.getByRole('dialog', { name: 'switch' });
+  await expect(sheet.getByRole('button', { name: '+ add a client' })).toBeVisible();
+  await expect(sheet.getByRole('button', { name: /ann/ })).toHaveCount(0);
 });
 
 test("cards fill in from the top, so one that can be tapped doesn't move; the other orders wait for all", async ({ page }) => {

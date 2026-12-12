@@ -43,7 +43,7 @@ export default function ClientsScreen() {
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
-    let live = true;
+    const gone = new AbortController();
     let arrived: ClientOverview[] = [];
     let timer: ReturnType<typeof setTimeout> | undefined;
     const draw = () => {
@@ -51,18 +51,22 @@ export default function ClientsScreen() {
       timer = undefined;
       const batch = arrived;
       arrived = [];
-      if (live && batch.length) setLoad((l) => l && { ...l, cards: new Map([...l.cards, ...batch.map((c) => [c.space.id, c] as const)]) });
+      if (!gone.signal.aborted && batch.length) setLoad((l) => l && { ...l, cards: new Map([...l.cards, ...batch.map((c) => [c.space.id, c] as const)]) });
     };
     setLoad(undefined);
-    clientOverview(now, {
-      clients: (spaces) => live && setLoad({ spaces, cards: new Map() }),
-      card: (c) => {
-        arrived.push(c);
-        timer ??= setTimeout(draw, DRAW_EVERY_MS);
+    clientOverview(
+      now,
+      {
+        clients: (spaces) => !gone.signal.aborted && setLoad({ spaces, cards: new Map() }),
+        card: (c) => {
+          arrived.push(c);
+          timer ??= setTimeout(draw, DRAW_EVERY_MS);
+        },
       },
-    }).then(draw, () => live && setLoad(null));
+      gone.signal,
+    ).then(draw, () => !gone.signal.aborted && setLoad(null));
     return () => {
-      live = false;
+      gone.abort();
       clearTimeout(timer);
     };
   }, [now]);

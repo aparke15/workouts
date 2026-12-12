@@ -13,21 +13,30 @@ interface Row {
   updated_at: number;
   rev: number;
 }
-const rows = (n: number): Row[] => Array.from({ length: n }, (_, i) => ({ kind: 'setLogs', id: `l${i}`, data: { id: `l${i}` }, updated_at: 1000 + i, rev: i + 1 }));
+/** `n` rows, ids and times in rev order, but not stored in it: a database answers in any order unless asked. */
+const rows = (n: number): Row[] => {
+  const sorted = Array.from({ length: n }, (_, i) => ({ kind: 'setLogs', id: `l${i}`, data: { id: `l${i}` }, updated_at: 1000 + i, rev: i + 1 }));
+  // 7919 is prime and larger than any n here, so this visits each row once.
+  return sorted.map((_, i) => sorted[(i * 7919) % n]!);
+};
 
 /** Supabase's default "max rows". */
 const MAX_ROWS = 1000;
 let table: Row[] = [];
 let requests = 0;
+/** The `order` each request asked for. */
+const orders = new Set<string | null>();
 /** Runs after an answer, before the next request. */
 let meanwhile = () => {};
 
-/** PostgREST, as far as `spaceRecords` asks of it: rev and updated_at filters, order by rev, limit and max rows. */
+/** PostgREST, as far as `spaceRecords` asks of it: rev and updated_at filters, order by rev if asked, limit and max rows. */
 async function postgrest(input: string | URL | Request): Promise<Response> {
   requests++;
   const q = new URL(input instanceof Request ? input.url : input).searchParams;
   const above = (name: string) => Number(q.get(name)?.replace('gt.', '') ?? -1);
-  const match = table.filter((r) => r.rev > above('rev') && r.updated_at > above('updated_at')).sort((a, b) => a.rev - b.rev);
+  const match = table.filter((r) => r.rev > above('rev') && r.updated_at > above('updated_at'));
+  orders.add(q.get('order'));
+  if (q.get('order') === 'rev.asc') match.sort((a, b) => a.rev - b.rev);
   const page = match.slice(0, Math.min(Number(q.get('limit')), MAX_ROWS));
   meanwhile();
   return new Response(JSON.stringify(page), { headers: { 'content-type': 'application/json' } });
@@ -55,9 +64,11 @@ describe("a client's records", () => {
     expect(requests).toBe(1);
   });
 
-  it('all come when there are more than one answer holds', async () => {
+  it('all come when there are more than one answer holds, asked for in rev order', async () => {
     holding(2500);
+    orders.clear();
     expect(new Set(await read()).size).toBe(2500);
+    expect([...orders]).toEqual(['rev.asc']);
     expect(requests).toBe(3);
     expect(await read(1000 + 999)).toHaveLength(1500);
     holding(1000);
@@ -67,7 +78,7 @@ describe("a client's records", () => {
   it('come once each when one changes between two pages', async () => {
     holding(1500);
     meanwhile = () => {
-      if (requests === 1) table[0]!.rev = 1501;
+      if (requests === 1) table.find((r) => r.id === 'l0')!.rev = 1501;
     };
     const got = await spaceRecords('s', ['setLogs']);
     expect(got).toHaveLength(1500);

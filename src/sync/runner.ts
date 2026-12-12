@@ -307,22 +307,48 @@ export interface OverviewProgress {
 }
 
 /**
- * Every client at a glance (trainerView.ts), read without loading their spaces. Asks only which
- * spaces there are first, so who has joined and new clients are the server's now; offline, or if
- * that fails, the last known ones. No whole sync, except that the cards are read from the server,
- * so space records waiting on this phone go up before them.
+ * Asks which spaces there are and keeps the answer only if it's still wanted: the caller is still
+ * there (`signal`), the account that asked is still the one signed in (or another would be shown
+ * its clients), and nothing else has listed the spaces while it was on its way.
  */
-export async function clientOverview(now = Date.now(), progress?: OverviewProgress): Promise<ClientOverview[]> {
+async function listSpaces(signal?: AbortSignal): Promise<void> {
+  const asker = (await sb.currentUser())?.id;
+  const before = getSyncStatus().spaces;
+  const spaces = await sb.mySpaces();
+  const user = (await sb.currentUser())?.id;
+  if (!signal?.aborted && user === asker && getSyncStatus().spaces === before) setSyncStatus({ spaces });
+}
+
+/**
+ * Every client at a glance (trainerView.ts), read without loading their spaces. Asks only which
+ * spaces there are first, so who has joined and new clients are the server's now; if that fails,
+ * the last known ones. No whole sync, except that the cards are read from the server, so space
+ * records waiting on this phone go up before them. Offline, the last known clients come back at
+ * once, without summaries. Aborting `signal` drops what's still on its way.
+ */
+export async function clientOverview(now = Date.now(), progress?: OverviewProgress, signal?: AbortSignal): Promise<ClientOverview[]> {
   if (syncConfigured() && !offline()) {
-    if ((await pendingCount(db)) > 0) await syncNow();
     try {
-      setSyncStatus({ spaces: await sb.mySpaces() });
+      if ((await pendingCount(db)) > 0) await syncNow();
+    } catch (e) {
+      console.warn("waiting changes couldn't be sent first", e);
+    }
+    try {
+      await listSpaces(signal);
     } catch (e) {
       console.warn('client list unavailable', e);
     }
   }
+  if (signal?.aborted) return [];
   const spaces = clientSpaces();
   progress?.clients(spaces);
+  // Offline nothing can be read, and trying takes seconds of retries.
+  if (offline()) {
+    return spaces.map((space) => {
+      progress?.card({ space });
+      return { space };
+    });
+  }
   return trainer.overview(spaces, now, progress?.card);
 }
 
