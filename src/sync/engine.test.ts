@@ -297,6 +297,150 @@ describe('sync engine', () => {
   });
 });
 
+describe('a page of mixed kinds', () => {
+  const note = (id: string, text: string, updatedAt: number): NoteReply => ({ id, programId: 'p1', exerciseId: 'e1', week: 1, text, createdAt: 1, updatedAt });
+  /** Two programs, three days and two note replies, on the server and on the phone returned. */
+  const seeded = async () => {
+    const a = fresh();
+    await a.programs.bulkAdd([program('p1', 'v1', 10), program('p2', 'v1', 10)]);
+    await a.days.bulkAdd([day('d1', 'p1', 'v1', 10), day('d2', 'p1', 'v1', 10), day('d3', 'p1', 'v1', 10)]);
+    await a.noteReplies.bulkAdd([note('n1', 'v1', 10), note('n2', 'v1', 10)]);
+    await syncOnce(a, remote, SPACE);
+    const b = fresh();
+    await syncOnce(b, remote, SPACE);
+    return { a, b };
+  };
+  const rename = async (d: LiftDB, ids: string[], name: string, updatedAt: number) => {
+    for (const id of ids) {
+      if (id.startsWith('p')) await d.programs.update(id, { name, updatedAt });
+      else if (id.startsWith('d')) await d.days.update(id, { name, updatedAt });
+      else await d.noteReplies.update(id, { text: name, updatedAt });
+    }
+  };
+  /** Each record's name (a reply's text), and `*` if it's waiting to be pushed. */
+  const names = async (d: LiftDB) =>
+    Object.fromEntries([
+      ...(await d.programs.toArray()).map((r) => [r.id, r.name + ('dirty' in r ? '*' : '')]),
+      ...(await d.days.toArray()).map((r) => [r.id, r.name + ('dirty' in r ? '*' : '')]),
+      ...(await d.noteReplies.toArray()).map((r) => [r.id, r.text + ('dirty' in r ? '*' : '')]),
+    ]) as Record<string, string>;
+  /** The pages pulled from here on, as sorted ids. */
+  const pages = () => {
+    const seen: string[][] = [];
+    remote.onPull = (rows) => void (rows.length && seen.push(rows.map((r) => r.id).sort()));
+    return seen;
+  };
+
+  it('stores new and changed records clean', async () => {
+    const { a, b } = await seeded();
+    expect(await pendingCount(b)).toBe(0); // all of them new here
+    await rename(a, ['p1', 'd1', 'n1'], 'v2', 20);
+    await a.days.add(day('d4', 'p1', 'v2', 20));
+    await syncOnce(a, remote, SPACE);
+    const seen = pages();
+    const r = await syncOnce(b, remote, SPACE);
+    expect(seen).toEqual([['d1', 'd4', 'n1', 'p1']]);
+    expect(r.pulled).toBe(4);
+    expect(await names(b)).toEqual({ p1: 'v2', p2: 'v1', d1: 'v2', d2: 'v1', d3: 'v1', d4: 'v2', n1: 'v2', n2: 'v1' });
+  });
+
+  it('keeps each unpushed edit at least as new, and replaces an older one', async () => {
+    const { a, b } = await seeded();
+    const all = ['p1', 'p2', 'd1', 'd2', 'd3', 'n1', 'n2'];
+    await rename(a, all, 'theirs', 20);
+    await syncOnce(a, remote, SPACE);
+    remote.onPull = async (rows) => {
+      remote.onPull = undefined;
+      expect(rows.map((r) => r.id).sort()).toEqual([...all].sort());
+      await rename(b, ['p1', 'n1'], 'mine, newer', 30);
+      await rename(b, ['d1'], 'mine, as new', 20);
+      await rename(b, ['p2', 'd2'], 'mine, older', 15);
+    };
+    const r = await syncOnce(b, remote, SPACE);
+    expect(r.pulled).toBe(4);
+    expect(await names(b)).toEqual({ p1: 'mine, newer*', n1: 'mine, newer*', d1: 'mine, as new*', p2: 'theirs', d2: 'theirs', d3: 'theirs', n2: 'theirs' });
+  });
+
+  it("skips this phone's own pushes coming back", async () => {
+    const { a, b } = await seeded();
+    await rename(a, ['d3'], 'theirs', 20);
+    await syncOnce(a, remote, SPACE);
+    await rename(b, ['p1', 'd1', 'd2', 'n1'], 'mine', 20);
+    const seen = pages();
+    const r = await syncOnce(b, remote, SPACE);
+    expect(seen).toEqual([['d1', 'd2', 'd3', 'n1', 'p1']]);
+    expect(r).toMatchObject({ pushed: 4, pulled: 1 });
+    expect([...r.changedPrograms]).toEqual(['p1']);
+    expect(await names(b)).toEqual({ p1: 'mine', p2: 'v1', d1: 'mine', d2: 'mine', d3: 'theirs', n1: 'mine', n2: 'v1' });
+  });
+
+  it('in a catch-up, passes over the known kinds already here and stores the rest', async () => {
+    const a = fresh();
+    await a.programs.bulkAdd([program('p1', 'v1', 10), program('p2', 'v1', 10)]);
+    await a.days.add(day('d1', 'p1', 'v1', 10));
+    await a.noteReplies.bulkAdd([note('n1', 'v1', 10), note('n2', 'v1', 10)]);
+    await syncOnce(a, remote, SPACE);
+    const b = fresh();
+    await replicate(b, { ...spaceRecordSet(SPACE), kinds: RECORD_KINDS.filter((k) => k !== 'noteReplies') }, remote);
+    // Differing from the server's without being edits, so only "already here" keeps them.
+    await b.syncWrite(async () => rename(b, ['p1', 'd1'], 'as it was here', 10));
+    // Changed since that sync, so past where its cursor was.
+    await rename(a, ['p2'], 'v2', 20);
+    await syncOnce(a, remote, SPACE);
+    const seen = pages();
+    const r = await syncOnce(b, remote, SPACE);
+    expect(seen).toEqual([['d1', 'n1', 'n2', 'p1', 'p2']]);
+    expect(r.pulled).toBe(3);
+    expect(await names(b)).toEqual({ p1: 'as it was here', d1: 'as it was here', p2: 'v2', n1: 'v1', n2: 'v1' });
+  });
+
+  it('a newer copy clears the refused records it replaces, and only those', async () => {
+    const { a, b } = await seeded();
+    const huge = { notes: 'x'.repeat(100_001), updatedAt: 20 };
+    for (const id of ['p1', 'p2']) await b.programs.update(id, huge);
+    for (const id of ['d1', 'd2']) await b.days.update(id, huge);
+    await syncOnce(b, remote, SPACE);
+    const refused = async () => (await refusedRecords(b)).map((x) => x.id).sort();
+    expect(await refused()).toEqual(['d1', 'd2', 'p1', 'p2']);
+    await rename(a, ['p1', 'd1', 'n1'], 'v3', 30);
+    await syncOnce(a, remote, SPACE);
+    const seen = pages();
+    await syncOnce(b, remote, SPACE);
+    expect(seen).toEqual([['d1', 'n1', 'p1']]);
+    expect(await refused()).toEqual(['d2', 'p2']);
+  });
+
+  it('saves a page and its cursor together, or neither', async () => {
+    const { a, b } = await seeded();
+    // Programs, days and replies in that order, so the failure is with one kind already written.
+    await rename(a, ['p1'], 'v2', 20);
+    await syncOnce(a, remote, SPACE);
+    await rename(a, ['d1'], 'v2', 20);
+    await syncOnce(a, remote, SPACE);
+    await rename(a, ['n1'], 'v2', 20);
+    await syncOnce(a, remote, SPACE);
+    const before = await names(b);
+    const cursor = () => b.settings.get(`sync.cursor:${SPACE}`);
+    const at = await cursor();
+    const fail = () => {
+      throw new Error('disk full');
+    };
+    b.days.hook('updating', fail);
+    await expect(syncOnce(b, remote, SPACE)).rejects.toThrow('disk full');
+    expect(await names(b)).toEqual(before);
+    expect(await cursor()).toEqual(at);
+    b.days.hook('updating').unsubscribe(fail);
+    // The cursor's own write failing takes the page with it.
+    b.settings.hook('updating', fail);
+    await expect(syncOnce(b, remote, SPACE)).rejects.toThrow('disk full');
+    expect(await names(b)).toEqual(before);
+    expect(await cursor()).toEqual(at);
+    b.settings.hook('updating').unsubscribe(fail);
+    expect((await syncOnce(b, remote, SPACE)).pulled).toBe(3);
+    expect(await names(b)).toMatchObject({ p1: 'v2', d1: 'v2', n1: 'v2' });
+  });
+});
+
 describe('a kind added in an update', () => {
   // Note replies, the newest kind (and the trainer's to write, as here).
   const note = (id: string, text: string, updatedAt: number): NoteReply => ({ id, programId: 'p1', exerciseId: 'e1', week: 1, text, createdAt: 1, updatedAt });

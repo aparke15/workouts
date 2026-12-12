@@ -170,6 +170,8 @@ export class SteeredRemote<K extends SyncKind = SyncKind> implements Remote<K> {
   pageSize = Infinity;
   /** Called at the start of each push, e.g. to simulate an edit while the request is in flight. */
   onPush?: (rows: PushRow<K>[]) => Promise<void> | void;
+  /** Called with each page before it's handed over, e.g. to simulate an edit while the request is in flight. */
+  onPull?: (rows: RemoteRow<K>[]) => Promise<void> | void;
   /** Every row pulls have returned. */
   readonly pulled: RemoteRow<K>[] = [];
 
@@ -183,6 +185,7 @@ export class SteeredRemote<K extends SyncKind = SyncKind> implements Remote<K> {
   async pull(after: number, limit: number, kinds: readonly K[]): Promise<RemoteRow<K>[]> {
     const rows = await this.inner.pull(after, Math.min(limit, this.pageSize), kinds);
     this.pulled.push(...rows);
+    await this.onPull?.(rows);
     return rows;
   }
 }
