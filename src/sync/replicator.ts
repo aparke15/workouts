@@ -247,19 +247,31 @@ async function pull<K extends SyncKind>(d: LiftDB, set: RecordSet<K>, remote: Re
     await d.syncWrite(async () => {
       const replaced = new Map<SyncKind, Set<ID>>();
       const refused = c.catchUp ? new Set((await readRefused(d, set.refusedKey)).map((r) => `${r.kind}:${r.id}`)) : undefined;
+      // A page is read and written a kind at a time. A row at a time costs three trips to the
+      // database each, since a put reads the old row again for the dirty hooks (db.ts).
+      const byKind = new Map<K, RemoteRow<K>[]>();
       for (const row of rows) {
         c.rev = Math.max(c.rev, row.rev);
         if (!storable(set, row)) continue;
         if (c.catchUp && row.rev <= c.catchUp.until && (c.catchUp.known?.includes(row.kind) || refused!.has(`${row.kind}:${row.id}`))) continue; // already here
-        const table = d.recordTable(row.kind);
-        const local = await table.get(row.id);
-        if (local?.dirty === 1 && local.updatedAt >= row.updated_at) continue; // ours goes up next push
-        if (local && local.dirty !== 1 && same(withoutSyncMark(local), row.data)) continue; // our own echo
-        await table.put(withoutSyncMark(row.data as Row));
-        out.pulled++;
-        out.changed.push({ kind: row.kind, data: row.data });
+        const list = byKind.get(row.kind);
+        if (list) list.push(row);
+        else byKind.set(row.kind, [row]);
+      }
+      for (const [kind, list] of byKind) {
+        const table = d.recordTable(kind);
+        const locals = await table.bulkGet(list.map((r) => r.id));
+        const keep = list.filter((row, i) => {
+          const local = locals[i];
+          if (local?.dirty === 1 && local.updatedAt >= row.updated_at) return false; // ours goes up next push
+          return !(local && local.dirty !== 1 && same(withoutSyncMark(local), row.data)); // our own echo
+        });
+        if (!keep.length) continue;
+        await table.bulkPut(keep.map((r) => withoutSyncMark(r.data as Row)));
+        out.pulled += keep.length;
+        for (const { data } of keep) out.changed.push({ kind, data });
         // A newer copy from the server replaces one it had refused.
-        (replaced.get(row.kind) ?? replaced.set(row.kind, new Set()).get(row.kind)!).add(row.id);
+        replaced.set(kind, new Set(keep.map((r) => r.id)));
       }
       if (replaced.size) await editRefused(d, set.refusedKey, (list) => [...replaced].reduce((l, [kind, ids]) => without(l, kind, ids), list));
       if (c.catchUp && c.rev >= c.catchUp.until) delete c.catchUp;
