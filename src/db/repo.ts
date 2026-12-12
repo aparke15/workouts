@@ -85,11 +85,14 @@ export async function mustLoad(programId: ID): Promise<FullProgram> {
   return p;
 }
 
-/** Brings every exercise's set plans in line with its defaults. Frozen weeks and overrides are untouched. */
+/**
+ * Brings every exercise's set plans in line with its defaults. Frozen weeks and overrides are
+ * untouched. A deleted or ended program is left as it is.
+ */
 export async function regenerate(programId: ID): Promise<void> {
   await tx(async () => {
     const program = await db.programs.get(programId);
-    if (!program || effectiveState(program, await db.programStates.get(programId)).status === 'ended') return;
+    if (!program || program.deletedAt !== undefined || effectiveState(program, await db.programStates.get(programId)).status === 'ended') return;
     const full = await mustLoad(programId);
     // Use all live plans of each exercise (not just in-window) so out-of-window ones get cleaned up.
     const allPlans = live(await db.setPlans.where('programId').equals(programId).toArray());

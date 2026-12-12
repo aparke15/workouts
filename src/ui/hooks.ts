@@ -1,18 +1,36 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from '../db/db';
+import { db, type Loading } from '../db/db';
 import { getAccountSettings, type Settings } from '../db/account';
 import { getActiveProgramId, getActivePrograms, listPrograms, loadProgram, type FullProgram, type ProgramEntry } from '../db/repo';
 
 /**
- * Whether the shown space is still coming down for the first time (SPACE_LOADING in db.ts). Its
- * records aren't all here: screens that show them say so instead.
+ * The shown space's first load, if one is under way (Loading in db.ts), as this tab and any
+ * other see it. This tab's own copy changes ahead of the records (see LiftDB.holdLoading); the
+ * setting itself shows another tab's switch, and brings this tab's copy up to date.
+ */
+export function useLoading(): Loading | undefined {
+  const here = useSyncExternalStore(
+    (l) => db.onLoadingChange(l),
+    () => db.loading,
+  );
+  const stored = useLiveQuery(async () => {
+    const l = await db.loadingNow();
+    return l ? JSON.stringify(l) : null;
+  }, []);
+  useEffect(() => {
+    if (stored !== undefined) void db.readLoading();
+  }, [stored]);
+  return useMemo(() => here ?? (stored ? (JSON.parse(stored) as Loading) : undefined), [here, stored]);
+}
+
+/**
+ * Whether the shown space is still coming down for the first time with nothing of it usable
+ * yet: screens that show its records say so instead.
  */
 export function useSpaceLoading(): boolean {
-  return useSyncExternalStore(
-    (l) => db.onLoadingChange(l),
-    () => db.loadingSpace,
-  );
+  const l = useLoading();
+  return l !== undefined && l.open === undefined;
 }
 
 /** undefined while loading, null when there is none. */

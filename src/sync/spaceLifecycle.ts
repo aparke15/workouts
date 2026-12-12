@@ -1,4 +1,4 @@
-import { ACCOUNT_KINDS, ACTIVE_PROGRAM, RECORD_KINDS, SHOWN_SPACE, SPACE_LOADING, getSetting, setSetting, type LiftDB } from '../db/db';
+import { ACCOUNT_KINDS, ACTIVE_PROGRAM, RECORD_KINDS, SHOWN_SPACE, SPACE_LOADING, getSetting, setSetting, type LiftDB, type Loading } from '../db/db';
 import { BACKUP_PREFIX } from '../db/backup';
 import { dropLegacySample } from '../db/legacy';
 import { SESSION_KEY, saveSession, storedSession } from '../db/workout';
@@ -58,12 +58,12 @@ async function deleteSettings(d: LiftDB, scope: SettingsScope): Promise<void> {
  * (SPACE_LOADING), so nothing shows or changes it until its first pull is done.
  */
 export async function clearSpace(d: LiftDB, next?: ID): Promise<void> {
-  if (next) d.holdLoading();
+  if (next) d.holdLoading(next);
   try {
     await d.syncWrite(async () => {
       for (const k of RECORD_KINDS) await d.recordTable(k).clear();
       await deleteSettings(d, 'space');
-      if (next) await d.settings.put({ key: SPACE_LOADING, value: next });
+      if (next) await d.settings.put({ key: SPACE_LOADING, value: JSON.stringify({ space: next } satisfies Loading) });
     });
   } finally {
     await d.readLoading();

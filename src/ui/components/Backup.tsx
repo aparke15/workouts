@@ -22,7 +22,9 @@ import type { BackupProgress } from '../../sync/backup';
 import { makeBackup } from '../../sync/runner';
 import { useSyncStatus } from '../../sync/status';
 import { go } from '../router';
-import { showToast, withUndo } from '../toast';
+import { showToast } from '../toast';
+import { undoable } from '../../db/undo';
+import { useLoading } from '../hooks';
 import { BottomSheet, Button } from './ui';
 
 /*
@@ -187,27 +189,36 @@ function RestoreSheet({ picked, onClose }: { picked: Picked; onClose: () => void
     return same >= 0 ? same : personal >= 0 ? personal : first;
   });
   const [plan, setPlan] = useState<RestorePlan>();
+  const [planError, setPlanError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const target = targets[at];
+  // A plan is made against what's here: made again when that changes under it.
+  const loading = useLoading() !== undefined;
+  const shownId = s.space?.id;
 
   useEffect(() => {
     if (!backup) return;
     let live = true;
     setPlan(undefined);
-    void localLookup().then((local) => {
-      // With no section it can restore here, the account's own records still can be.
-      const sec = target?.ok ? backup.spaces[at] : undefined;
-      if (live) setPlan(planRestore(local, sec, backup.account, { asClient: target?.ok === true && target.asClient }));
-    });
+    setPlanError(undefined);
+    localLookup().then(
+      (local) => {
+        // With no section it can restore here, the account's own records still can be.
+        const sec = target?.ok ? backup.spaces[at] : undefined;
+        if (live) setPlan(planRestore(local, sec, backup.account, { asClient: target?.ok === true && target.asClient }));
+      },
+      (e: unknown) => live && setPlanError(e instanceof Error ? e.message : String(e)),
+    );
     return () => {
       live = false;
     };
-  }, [backup, at, target?.ok]);
+  }, [backup, at, target?.ok, loading, shownId]);
 
   const restore = async (p: RestorePlan) => {
     setBusy(true);
     try {
-      await withUndo(`restored ${p.put.length.toLocaleString('en-US')} record${p.put.length === 1 ? '' : 's'}`, () => applyRestore(p));
+      const { value: n, undo } = await undoable(() => applyRestore(p));
+      showToast(`restored ${n.toLocaleString('en-US')} record${n === 1 ? '' : 's'}`, undo);
       onClose();
     } catch (e) {
       showToast(e instanceof Error ? e.message : String(e));
@@ -257,6 +268,10 @@ function RestoreSheet({ picked, onClose }: { picked: Picked; onClose: () => void
           <li>your account: {describeCounts(plan.account)}</li>
           {skipped && <li className="text-dim">{skipped}</li>}
         </ul>
+      ) : planError ? (
+        <p className="text-bad" role="alert">
+          {planError}
+        </p>
       ) : (
         <p className="text-dim">reading…</p>
       )}

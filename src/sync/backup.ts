@@ -1,4 +1,4 @@
-import { ACCOUNT_KINDS, RECORD_KINDS, SpaceLoadingError, withoutSyncMark, type AccountKind, type LiftDB, type RecordKind } from '../db/db';
+import { ACCOUNT_KINDS, RECORD_KINDS, SpaceLoadingError, TABLES, withoutSyncMark, type AccountKind, type LiftDB, type RecordKind } from '../db/db';
 import { PHONE_SPACE, buildBackup, rowCount, clientTraining, overlay, type Backup, type BackupSpaceInfo, type KindRows } from '../domain/backup';
 import type { ID } from '../domain/types';
 import { isValidAccountRecord, isValidRecord } from '../domain/validate';
@@ -102,7 +102,7 @@ export async function serverSnapshot(
   }
   // Not in a space the server listed (not entered one yet, or just removed from it): what's here still goes in.
   if (!spaces.some((s) => s.id === src.shown?.id)) {
-    if (d.loadingSpace) throw new SpaceLoadingError(PARTIAL);
+    if (await d.loadingNow()) throw new SpaceLoadingError(PARTIAL);
     const mine = await phoneRows(d, RECORD_KINDS);
     if (rowCount(mine.rows) > 0) sections.push(section(src.shown ? info(src.shown) : PHONE_SPACE, mine.rows));
   }
@@ -118,8 +118,10 @@ export async function serverSnapshot(
  * account's records. Not while the space is still loading: it would hold only part of it.
  */
 export async function phoneSnapshot(d: LiftDB, shown?: SpaceInfo): Promise<Backup> {
-  if (d.loadingSpace) throw new SpaceLoadingError(PARTIAL);
-  const space = await phoneRows(d, RECORD_KINDS);
-  const account = await phoneRows(d, ACCOUNT_KINDS);
+  // In one transaction, so a load can't start between the check and the reading.
+  const [space, account] = await d.transaction('r', [...TABLES], async () => {
+    if (await d.loadingNow()) throw new SpaceLoadingError(PARTIAL);
+    return [await phoneRows(d, RECORD_KINDS), await phoneRows(d, ACCOUNT_KINDS)] as const;
+  });
   return buildBackup({ source: 'phone', at: Date.now(), spaces: [section(shown ? info(shown) : PHONE_SPACE, space.rows)], account: account.rows });
 }

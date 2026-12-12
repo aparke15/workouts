@@ -111,7 +111,7 @@ async function run(): Promise<void> {
     setSyncStatus({ phase: offline() ? 'offline' : 'error', message: describe(e) });
     // Cut off partway through a first load: the space can't be used until it's done. Coming
     // back online starts a run anyway; a failure while still online would otherwise wait.
-    if (db.loadingSpace && !offline()) {
+    if (db.loading && !offline()) {
       clearTimeout(loadingRetry);
       loadingRetry = setTimeout(() => void syncNow(), LOADING_RETRY_MS);
     }

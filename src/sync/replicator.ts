@@ -80,6 +80,8 @@ export interface ReplicateOptions<K extends SyncKind> {
    * pulled again, since the server would refuse them and block sync forever.
    */
   writable?: readonly K[];
+  /** Only pull: nothing goes up this time. */
+  pullOnly?: boolean;
 }
 
 /** A record the server refused, kept on this phone and no longer sent until it changes. */
@@ -284,8 +286,10 @@ async function pull<K extends SyncKind>(d: LiftDB, set: RecordSet<K>, remote: Re
 /** Pushes this phone's changes to one record set, then pulls everything new. */
 export async function replicate<K extends SyncKind>(d: LiftDB, set: RecordSet<K>, remote: Remote<K>, opts: ReplicateOptions<K> = {}): Promise<Replicated<K>> {
   const out: Replicated<K> = { pushed: 0, pulled: 0, refused: 0, changed: [] };
-  if (opts.writable) await dropUnwritable(d, set, opts.writable);
-  await push(d, set, remote, out);
+  if (!opts.pullOnly) {
+    if (opts.writable) await dropUnwritable(d, set, opts.writable);
+    await push(d, set, remote, out);
+  }
   await pull(d, set, remote, out);
   return out;
 }

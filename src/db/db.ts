@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable, type Table, type Transaction } from 'dexie';
-import { ALL_KINDS, RECORD_KINDS, type Kind, type RowOf } from '../domain/kinds';
+import { ALL_KINDS, RECORD_KINDS, programOf, type Kind, type RecordKind, type RowOf } from '../domain/kinds';
+import { ONE_OFFS_ID } from '../domain/oneOff';
 import type { BaseRecord, Setting } from '../domain/types';
 
 // The kinds live in domain/kinds.ts: one synced table here per kind.
@@ -19,21 +20,54 @@ export interface SyncMark {
 
 // Transactions opened by sync to apply remote rows or clear dirty marks; writes in them stay clean.
 const syncTransactions = new WeakSet<Transaction>();
-// Transactions of the sync run's own follow-up (see asSyncRun): they may write a loading space.
-const runTransactions = new WeakSet<Transaction>();
-
-/** Whether `t`, or a transaction it's nested in, is in `set`. */
-function within(set: WeakSet<Transaction>, t: Transaction | null): boolean {
-  for (let x: (Transaction & { parent?: Transaction }) | null = t; x; x = x.parent ?? null) if (set.has(x)) return true;
-  return false;
-}
+// The IndexedDB transactions that may write a loading space: sync's own (syncWrite) and the sync
+// run's follow-up (asSyncRun). Nested transactions share their parent's, so they're covered too.
+const loaders = new WeakSet<object>();
 
 /**
- * Set while the shown space's first pull hasn't finished: its value is that space's id. Goes with
- * the space (sync/spaceLifecycle.ts SETTINGS.space), so closing the app halfway leaves it set. No
- * setting means loaded, which is how a phone from before it holds its space.
+ * Set while the shown space's first load hasn't finished (see Loading). Goes with the space
+ * (sync/spaceLifecycle.ts SETTINGS.space), so closing the app halfway leaves it set. No setting
+ * means loaded, which is how a phone from before it holds its space.
  */
 export const SPACE_LOADING = 'sync.loading';
+
+/**
+ * A first load under way (SPACE_LOADING, as JSON). Nothing of the space can change until it's
+ * done, but with `open`: the programs listed there, which were already whole on this phone before
+ * it started (made here before signing in) or were made here during it. Then the space shows as
+ * it comes; without `open`, screens say it's loading instead.
+ */
+export interface Loading {
+  space: string;
+  open?: string[];
+}
+
+function parseLoading(raw: string | undefined): Loading | undefined {
+  if (raw === undefined) return undefined;
+  try {
+    const v = JSON.parse(raw) as Partial<Loading>;
+    return { space: String(v.space ?? ''), ...(Array.isArray(v.open) ? { open: v.open.map(String) } : {}) };
+  } catch {
+    return { space: raw };
+  }
+}
+
+/** Whether a write of these rows of `kind` may go through while `loading`; a new program joins `open`. */
+function mayWrite(loading: Loading, kind: string, type: string, values: BaseRecord[] | undefined): boolean {
+  const open = loading.open;
+  if (!open || !values) return false;
+  return values.every((v) => {
+    const p = programOf(kind as RecordKind, v);
+    if (p !== undefined && open.includes(p)) return true;
+    // A program made here now, with a fresh id, can't be partly pulled. (The one-off workouts'
+    // program has a fixed id: the space may already hold its own.)
+    if (kind === 'programs' && type === 'add' && v.id !== ONE_OFFS_ID) {
+      open.push(v.id);
+      return true;
+    }
+    return false;
+  });
+}
 
 /** A write to the space records, or a copy of them, while the shown space is still loading (see SPACE_LOADING). */
 export class SpaceLoadingError extends Error {
@@ -43,6 +77,8 @@ export class SpaceLoadingError extends Error {
   }
 }
 
+const SPACE_TABLES = new Set<string>(RECORD_KINDS);
+
 type KindTables = { [K in Kind]: EntityTable<RowOf<K>, 'id'> };
 export interface LiftDB extends KindTables {}
 
@@ -50,16 +86,17 @@ export class LiftDB extends Dexie {
   settings!: EntityTable<Setting, 'key'>;
 
   /**
-   * SPACE_LOADING as the write guard sees it. Dexie's hooks can't read the database, so it's
-   * kept here: read when the database opens and after anything that may change it (readLoading),
-   * and set ahead of the setting when a load starts, so no write slips in between.
+   * SPACE_LOADING as screens see it, kept here so they can follow it without a query. Read when
+   * the database opens and after anything that may change it (readLoading), and set ahead of
+   * the setting when a switch starts (holdLoading), so a space being cleared never shows. Writes
+   * don't go by it: the guard reads the setting itself, in their own transaction.
    */
-  private spaceLoading = false;
+  private shownLoading: Loading | undefined;
   private loadingListeners = new Set<() => void>();
 
-  private setLoading(on: boolean): void {
-    if (on === this.spaceLoading) return;
-    this.spaceLoading = on;
+  private setLoading(next: Loading | undefined): void {
+    if (JSON.stringify(next) === JSON.stringify(this.shownLoading)) return;
+    this.shownLoading = next;
     for (const l of this.loadingListeners) l();
   }
 
@@ -103,62 +140,98 @@ export class LiftDB extends Dexie {
     // Before anything else reads or writes: whether the shown space is still loading.
     this.on('ready', () => this.readLoading(), true);
 
+    // Space records can't change while the shown space loads: an edit then works from part of a
+    // program and overwrites what hasn't arrived yet (a goal set by hand, say). Only sync's own
+    // writes and its follow-up (asSyncRun) may, and edits to programs that were already whole
+    // here (Loading.open). The setting is read in the write's own transaction, so another tab,
+    // or a load that starts while the write waits its turn, can't slip past it.
+    this.use({
+      stack: 'dbcore',
+      name: 'spaceLoadingGuard',
+      create: (down) => {
+        const loadingIn = new WeakMap<object, Promise<Loading | undefined>>();
+        const settings = down.table('settings');
+        return {
+          ...down,
+          transaction(stores, mode, options) {
+            // Writes to space records also read the setting: their transaction must cover it.
+            if (mode === 'readwrite' && !stores.includes('settings') && stores.some((t) => SPACE_TABLES.has(t))) stores = [...stores, 'settings'];
+            return down.transaction(stores, mode, options);
+          },
+          table(name) {
+            const table = down.table(name);
+            if (!SPACE_TABLES.has(name)) return table;
+            return {
+              ...table,
+              async mutate(req) {
+                if (!loaders.has(req.trans)) {
+                  let read = loadingIn.get(req.trans);
+                  if (!read) loadingIn.set(req.trans, (read = settings.get({ trans: req.trans, key: SPACE_LOADING }).then((s: Setting | undefined) => parseLoading(s?.value))));
+                  const loading = await read;
+                  if (loading) {
+                    const before = loading.open?.length;
+                    const values = req.type === 'add' || req.type === 'put' ? (req.values as BaseRecord[]) : undefined;
+                    if (!mayWrite(loading, name, req.type, values)) throw new SpaceLoadingError();
+                    if (loading.open?.length !== before) await settings.mutate({ type: 'put', trans: req.trans, values: [{ key: SPACE_LOADING, value: JSON.stringify(loading) }] });
+                  }
+                }
+                return table.mutate(req);
+              },
+            };
+          },
+        };
+      },
+    });
+
     // A kind without a table here fails right away, at this.table().
     for (const k of ALL_KINDS) {
       const table = this.table<BaseRecord & SyncMark, string>(k);
-      // Space records can't change while the shown space loads: an edit then works from part of
-      // a program and overwrites what hasn't arrived yet (a goal set by hand, say). Only sync's
-      // own writes and its follow-up (asSyncRun) may. Account records belong to no space. Edits
-      // delete by marking (deletedAt), which is an update; only sync and the space lifecycle
-      // remove rows, so there's no 'deleting' hook (it would make clearing a space read every row).
-      const guarded = (RECORD_KINDS as readonly string[]).includes(k);
-      const guard = (trans: Transaction) => {
-        if (guarded && this.spaceLoading && !within(syncTransactions, trans) && !within(runTransactions, trans)) throw new SpaceLoadingError();
-      };
       table.hook('creating', (_key, obj, trans) => {
-        guard(trans);
         if (!syncTransactions.has(trans)) obj.dirty = 1;
       });
-      table.hook('updating', (_mods, _key, _obj, trans) => {
-        guard(trans);
-        return syncTransactions.has(trans) ? undefined : { dirty: 1 };
-      });
+      table.hook('updating', (_mods, _key, _obj, trans) => (syncTransactions.has(trans) ? undefined : { dirty: 1 }));
     }
   }
 
-  /** Whether the shown space's first pull is still going (SPACE_LOADING): its records can't be edited until it's done. */
-  get loadingSpace(): boolean {
-    return this.spaceLoading;
+  /**
+   * The first load under way, as screens see it (see shownLoading): it can lag another tab's
+   * by a moment. To decide whether something can be read or written, use loadingNow.
+   */
+  get loading(): Loading | undefined {
+    return this.shownLoading;
   }
 
-  /**
-   * Calls `l` whenever loadingSpace changes; returns a function that stops it. Screens follow
-   * this rather than the setting itself: it changes before the records are cleared and after
-   * they've all arrived, so a half-loaded space never shows.
-   */
+  /** Whether the shown space is loading with nothing of it usable yet: screens show that instead of it. */
+  get loadingSpace(): boolean {
+    return this.shownLoading !== undefined && this.shownLoading.open === undefined;
+  }
+
+  /** The first load under way, read from the database (in the current transaction, if any). */
+  async loadingNow(): Promise<Loading | undefined> {
+    return parseLoading((await this.settings.get(SPACE_LOADING))?.value);
+  }
+
+  /** Calls `l` whenever `loading` changes; returns a function that stops it. */
   onLoadingChange(l: () => void): () => void {
     this.loadingListeners.add(l);
     return () => this.loadingListeners.delete(l);
   }
 
-  /** Reads SPACE_LOADING again for the write guard. Call after anything that may have changed it. */
+  /** Reads SPACE_LOADING again for screens. Call after anything that may have changed it. */
   async readLoading(): Promise<void> {
-    this.setLoading((await this.settings.get(SPACE_LOADING)) !== undefined);
+    this.setLoading(await this.loadingNow());
   }
 
-  /**
-   * Locks the space records now, ahead of a write that sets SPACE_LOADING, until the next
-   * readLoading. Call it before that write's transaction, so nothing gets in before it.
-   */
-  holdLoading(): void {
-    this.setLoading(true);
+  /** Screens show the space as loading from now, ahead of a write that sets SPACE_LOADING, until the next readLoading. */
+  holdLoading(space: string): void {
+    this.setLoading({ space });
   }
 
-  /** The shown space `space` is being pulled from nothing: its records can't be edited until finishLoading. */
-  async startLoading(space: string): Promise<void> {
-    this.holdLoading();
+  /** The shown space `space` is being pulled from nothing, but for the programs in `open`, if any: see Loading. */
+  async startLoading(space: string, open?: string[]): Promise<void> {
+    if (!open) this.holdLoading(space);
     try {
-      await this.syncWrite(() => this.settings.put({ key: SPACE_LOADING, value: space }));
+      await this.syncWrite(() => this.settings.put({ key: SPACE_LOADING, value: JSON.stringify({ space, ...(open ? { open } : {}) } satisfies Loading) }));
     } finally {
       await this.readLoading();
     }
@@ -178,7 +251,7 @@ export class LiftDB extends Dexie {
   asSyncRun<T>(fn: () => Promise<T>): Promise<T> {
     return this.transaction('rw', [...TABLES], async () => {
       const t = Dexie.currentTransaction;
-      if (t) runTransactions.add(t);
+      if (t) loaders.add(t.idbtrans);
       return fn();
     });
   }
@@ -191,7 +264,10 @@ export class LiftDB extends Dexie {
   syncWrite<T>(fn: () => Promise<T>): Promise<T> {
     return this.transaction('rw', [...TABLES], async () => {
       const t = Dexie.currentTransaction;
-      if (t) syncTransactions.add(t);
+      if (t) {
+        syncTransactions.add(t);
+        loaders.add(t.idbtrans);
+      }
       return fn();
     });
   }

@@ -147,3 +147,49 @@ test('a first load cut off by the connection says it carries on when back online
   await expect(loading).toHaveCount(0, { timeout: 30_000 });
   await expect(page.getByRole('list', { name: 'inactive' }).getByRole('button', { name: /^dev block/ })).toBeVisible();
 });
+
+test('another tab of the app shows the space loading too, while this one switches', async ({ page, context }) => {
+  test.setTimeout(90_000);
+  await signIn(page, uniqueEmail('coach'), 'trainer');
+  await page.getByRole('button', { name: 'account', exact: true }).click();
+  await page.getByRole('button', { name: 'switch' }).click();
+  await page.getByRole('button', { name: '+ add a client' }).click();
+  await page.getByLabel("client's name").fill('eli');
+  await page.getByRole('button', { name: 'add client' }).click();
+  await expect(page.getByRole('button', { name: /showing eli \(client\)/ })).toBeVisible();
+  await page.getByRole('button', { name: 'workout', exact: true }).click();
+  await page.getByLabel('import file').setInputFiles({ name: 'eli block.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ ...onWeekSix(Date.now()), program: { ...onWeekSix(Date.now()).program, name: 'eli block' } })) });
+  await expect(page.getByRole('status')).toContainText('imported “eli block”');
+  await page.goto('/#/sync');
+  await expect(page.getByText('nothing waiting')).toBeVisible();
+  await page.getByRole('button', { name: 'workout', exact: true }).click();
+  await page.getByRole('button', { name: /^showing eli \(client\)/ }).click();
+  await page.getByRole('dialog', { name: 'switch' }).getByRole('button', { name: /^my programs/ }).click();
+  await expect(page.getByRole('status')).toContainText('switched to my programs');
+
+  // A second tab, on the workout tab.
+  const other = await context.newPage();
+  await other.goto('/');
+  await expect(other.getByText('no programs yet')).toBeVisible();
+
+  // This tab switches back to eli, slowly.
+  await page.route(/\/rest\/v1\/records\?/, async (route) => {
+    await new Promise((r) => setTimeout(r, 300));
+    await route.continue({ url: route.request().url().replace(/limit=\d+/, 'limit=3') });
+  });
+  await page.getByRole('button', { name: /^showing my programs/ }).click();
+  await page.getByRole('dialog', { name: 'switch' }).getByRole('button', { name: /^eli/ }).click();
+
+  // The other tab says so, and its editor doesn't open either.
+  const loading = other.getByRole('region', { name: 'loading space' });
+  await expect(loading).toContainText('loading eli (client)');
+  await other.goto('/#/edit');
+  await expect(loading).toBeVisible();
+  await expect(other.getByRole('button', { name: '+ add day' })).toHaveCount(0);
+
+  // Once it's all here, both show it.
+  await expect(page.getByRole('list', { name: 'inactive' }).getByRole('button', { name: /^eli block/ })).toBeVisible({ timeout: 30_000 });
+  await other.getByRole('button', { name: 'workout', exact: true }).click();
+  await expect(loading).toHaveCount(0);
+  await expect(other.getByRole('list', { name: 'inactive' }).getByRole('button', { name: /^eli block/ })).toBeVisible();
+});

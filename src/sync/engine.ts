@@ -1,5 +1,6 @@
 import { RECORD_KINDS, getSetting, type LiftDB, type RecordKind } from '../db/db';
 import { CLIENT_WRITABLE, programOf } from '../domain/kinds';
+import { ONE_OFFS_ID } from '../domain/oneOff';
 import type { ID } from '../domain/types';
 import { isValidRecord } from '../domain/validate';
 import { REFUSED_PREFIX, pendingIn, replicate, type Change, type RecordSet, type Remote } from './replicator';
@@ -45,7 +46,7 @@ export function changedPrograms(changes: Change<RecordKind>[]): Set<ID> {
 }
 
 /** Syncs one space. `remote` is bound to the same space. */
-export async function syncOnce(d: LiftDB, remote: Remote<RecordKind>, space: ID, opts: { writable?: readonly RecordKind[] } = {}): Promise<SyncResult> {
+export async function syncOnce(d: LiftDB, remote: Remote<RecordKind>, space: ID, opts: { writable?: readonly RecordKind[]; pullOnly?: boolean } = {}): Promise<SyncResult> {
   const r = await replicate(d, spaceRecordSet(space), remote, opts);
   return { pushed: r.pushed, pulled: r.pulled, refused: r.refused, changedPrograms: changedPrograms(r.changed) };
 }
@@ -62,31 +63,39 @@ export interface SpaceSyncOptions {
   settle?: (r: SyncResult) => Promise<void>;
 }
 
-async function hasSpaceRecords(d: LiftDB): Promise<boolean> {
-  for (const k of RECORD_KINDS) if ((await d.recordTable(k).count()) > 0) return true;
-  return false;
-}
-
 /**
  * Brings the shown space up to date: rounds of syncOnce, each followed by `settle`, until
  * nothing is waiting to go up (at most MAX_ROUNDS).
  *
- * A pull from nothing (no cursor, no space records here) is a first load: the space is loading
- * (SPACE_LOADING, see db.ts) until the first round is done, every page and `settle` included.
- * Until then nothing but this run changes its records. Cut off halfway, it stays loading, and
- * the next sync carries on from the cursor. A catch-up starts again from 0 too, but has a cursor
- * and the space here: it isn't a first load.
+ * A pull without a cursor is a first load (see Loading in db.ts), and comes first, on its own:
+ * until it's done, every page and `settle` included, nothing but this run changes the space.
+ * With programs here already (made before signing in), those stay usable, and so do new ones
+ * made meanwhile; the one-off workouts don't, since the space may hold its own. Nothing goes up
+ * until it's done, so it never waits on its own rows coming back, and "nothing waiting" means
+ * it's over. Cut off partway, it stays loading and the next sync carries on from the cursor.
+ * Its settling covers every program, not just those this pull changed: an earlier, cut-off run
+ * may have pulled the rest. A catch-up starts again from 0 too, but has a cursor and the space
+ * here: it isn't a first load.
  */
 export async function syncSpace(d: LiftDB, remote: Remote<RecordKind>, space: ID, opts: SpaceSyncOptions = {}): Promise<void> {
+  const settle = opts.settle;
   await d.readLoading();
-  if (!d.loadingSpace && (await getSetting(cursorKey(space), d)) === undefined && !(await hasSpaceRecords(d))) await d.startLoading(space);
+  if (!d.loading && (await getSetting(cursorKey(space), d)) === undefined) {
+    const here = (await d.programs.toCollection().primaryKeys()).filter((id) => id !== ONE_OFFS_ID);
+    await d.startLoading(space, here.length ? here : undefined);
+  }
+  if (d.loading) {
+    const r = await syncOnce(d, remote, space, { pullOnly: true });
+    for (const id of await d.programs.toCollection().primaryKeys()) r.changedPrograms.add(id);
+    if (settle) await d.asSyncRun(() => settle(r));
+    await d.finishLoading();
+  }
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const r = await syncOnce(d, remote, space, { writable: opts.writable });
-    const settle = opts.settle;
     if (settle) await d.asSyncRun(() => settle(r));
-    if (round === 0 && d.loadingSpace) await d.finishLoading();
     if ((await pendingCount(d)) === 0) break;
   }
+  await d.readLoading();
 }
 
 /** Marks every local record as unpushed (joining a different space shares everything here). */
