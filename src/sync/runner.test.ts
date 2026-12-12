@@ -21,6 +21,7 @@ vi.mock('./engine', async (original) => {
 });
 vi.mock('./supabase', () => ({
   currentUser: vi.fn(),
+  storedUserId: vi.fn(),
   mySpaces: vi.fn(),
   supabaseSpaces: { mySpaces: vi.fn(async () => []), myAccountType: vi.fn(async () => 'trainer') },
   accountRemote: { push: vi.fn(async () => []), pull: vi.fn(async () => []) },
@@ -32,7 +33,10 @@ vi.mock('./supabase', () => ({
 const client = (name: string): SpaceInfo => ({ id: name, name, role: 'trainer', personal: false, members: 2 });
 const program: Program = { id: 'p', createdAt: 1, updatedAt: 1, name: 'block', weeks: 6, notes: '', isTemplate: false };
 const names = () => (getSyncStatus().spaces ?? []).map((s) => s.name);
-const signedIn = (id?: string) => vi.mocked(sb.currentUser).mockResolvedValue(id ? { id } : null);
+const signedIn = (id?: string) => {
+  vi.mocked(sb.currentUser).mockResolvedValue(id ? { id } : null);
+  vi.mocked(sb.storedUserId).mockReturnValue(id);
+};
 
 /** The next list of spaces, answered when the test says. */
 function heldList() {
@@ -43,13 +47,14 @@ function heldList() {
 }
 
 beforeEach(async () => {
+  // Before anything can sync: the last test's stand-ins would still answer.
+  vi.unstubAllGlobals();
+  signedIn('a');
   // A sync the last test set off is over before the phone is emptied.
   await syncNow();
   await db.delete();
   await db.open();
   vi.clearAllMocks();
-  vi.unstubAllGlobals();
-  signedIn('a');
   setSyncStatus({ spaces: undefined });
 });
 
@@ -71,7 +76,7 @@ describe('the list of clients', () => {
     expect(names()).toEqual([]);
   });
 
-  it('is dropped if the caller has gone, and no card is read', async () => {
+  it('is still kept if the caller has gone, but no card is read', async () => {
     const list = heldList();
     const gone = new AbortController();
     const heard = vi.fn();
@@ -80,7 +85,7 @@ describe('the list of clients', () => {
     gone.abort();
     list.answer([client('ann')]);
     expect(await overview).toEqual([]);
-    expect(names()).toEqual([]);
+    expect(names()).toEqual(['ann']);
     expect(heard).not.toHaveBeenCalled();
     expect(sb.supabaseTrainer.spaceRecords).not.toHaveBeenCalled();
   });
@@ -102,6 +107,24 @@ describe('the list of clients', () => {
     expect((await clientOverview()).map((o) => o.space.name)).toEqual(['ann']);
   });
 
+  it("comes at once offline, without waiting for an expired session to be renewed", async () => {
+    setSyncStatus({ spaces: [client('ann')] });
+    // What supabase-js does: retries for many seconds before it gives up.
+    vi.mocked(sb.currentUser).mockReturnValue(new Promise(() => {}));
+    vi.stubGlobal('navigator', { onLine: false });
+    expect((await clientOverview()).map((o) => o.space.name)).toEqual(['ann']);
+    expect(sb.currentUser).not.toHaveBeenCalled();
+  });
+
+  it("isn't shown offline to another account than the one it was listed for", async () => {
+    vi.mocked(sb.mySpaces).mockResolvedValue([client('ann')]);
+    await clientOverview();
+    vi.stubGlobal('navigator', { onLine: false });
+    signedIn('b');
+    expect(await clientOverview()).toEqual([]);
+    expect(names()).toEqual([]);
+  });
+
   it('is the last known one offline, with nothing read', async () => {
     vi.stubGlobal('navigator', { onLine: false });
     setSyncStatus({ spaces: [client('ann'), client('bob')] });
@@ -121,6 +144,20 @@ describe('the shown space, when the list has news of it', () => {
     await setSetting(SHOWN_SPACE, JSON.stringify(space));
     setSyncStatus({ space });
   };
+
+  it('goes even if the caller has gone by the time the list arrives', async () => {
+    await show(client('ann'));
+    await db.programs.put(program);
+    const list = heldList();
+    const gone = new AbortController();
+    const overview = clientOverview(Date.now(), undefined, gone.signal);
+    await list.asked();
+    gone.abort();
+    list.answer([]);
+    await overview;
+    expect(await shown()).toBeUndefined();
+    expect(await db.programs.count()).toBe(0);
+  });
 
   it('goes, with its records, if this account is no longer in it', async () => {
     await show(client('ann'));

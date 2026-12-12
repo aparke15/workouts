@@ -47,17 +47,18 @@ export function spaceList(account: () => Promise<ID | undefined>) {
     check,
     session: () => session,
     /**
-     * Asks for the list with `request` and sets it, unless a newer answer is set already or
-     * `signal` was aborted. Throws AccountChanged if the account changed on the way.
+     * Asks for the list with `request` and sets it, unless a newer answer is set already. Whoever
+     * asked may have stopped looking: what the list says still counts. Throws AccountChanged if
+     * the account changed on the way.
      */
-    async ask(request: () => Promise<SpaceInfo[]>, signal?: AbortSignal): Promise<Answer> {
+    async ask(request: () => Promise<SpaceInfo[]>): Promise<Answer> {
       await check();
       const from = session;
       const turn = ++asked;
       const spaces = await request();
       await check();
       if (session !== from) throw new AccountChanged();
-      if (turn > set && !signal?.aborted) {
+      if (turn > set) {
         set = turn;
         setSyncStatus({ spaces });
       }

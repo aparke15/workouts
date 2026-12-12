@@ -33,7 +33,7 @@ const offline = () => navigator.onLine === false;
 let again = false;
 
 /** Whose list of spaces is held, and which answer sets it (spaceList.ts). */
-const listed = spaceList(async () => (await sb.currentUser())?.id);
+const listed = spaceList(async () => (offline() ? sb.storedUserId() : (await sb.currentUser())?.id));
 
 /** Which space this phone shows, and what it keeps when that changes (spaceLifecycle.ts). */
 const life = spaceLifecycle(db, sb.supabaseSpaces, listed);
@@ -346,9 +346,9 @@ export interface OverviewProgress {
  * would: the shown space may have been deleted, or its client may have joined. Left to a later
  * sync, whatever was made in a deleted space meanwhile would be erased with it.
  */
-async function refreshClientList(signal?: AbortSignal): Promise<void> {
+async function refreshClientList(): Promise<void> {
   const shown = (await life.shown())?.id;
-  const answer = await listed.ask(() => sb.mySpaces(), signal);
+  const answer = await listed.ask(() => sb.mySpaces());
   if (!answer.newest() || !(await life.differs(answer.spaces))) return;
   await betweenRuns(async () => {
     // A run that asked since has settled a newer list; a switch since makes this one out of date.
@@ -363,8 +363,8 @@ async function refreshClientList(signal?: AbortSignal): Promise<void> {
  * spaces there are first, so who has joined and new clients are the server's now; if that fails,
  * the last known ones. No whole sync, except that the cards are read from the server, so space
  * records waiting on this phone go up before them. Offline, the last known clients come back at
- * once, without summaries. Aborting `signal`, or a change of account, drops what's still on its
- * way.
+ * once, without summaries. Aborting `signal` stops the cards, not the list: what that says about
+ * the shown space counts whether or not anyone is still looking. A change of account drops both.
  */
 export async function clientOverview(now = Date.now(), progress?: OverviewProgress, signal?: AbortSignal): Promise<ClientOverview[]> {
   await listed.check();
@@ -377,7 +377,7 @@ export async function clientOverview(now = Date.now(), progress?: OverviewProgre
       console.warn("waiting changes couldn't be sent first", e);
     }
     try {
-      await refreshClientList(signal);
+      await refreshClientList();
     } catch (e) {
       console.warn('client list unavailable', e);
     }

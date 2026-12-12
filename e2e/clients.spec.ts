@@ -282,3 +282,72 @@ test("a sign-in in another tab takes the last account's clients off this one", a
   await expect(sheet.getByRole('button', { name: '+ add a client' })).toBeVisible();
   await expect(sheet.getByRole('button', { name: /ann/ })).toHaveCount(0);
 });
+
+/** Opens the clients overview and leaves again with its list still on the way; gives the way to answer it. */
+async function openAndLeave(page: Page, api: string, goOn: () => Promise<unknown>) {
+  const mySpaces = `${api}/rest/v1/rpc/my_spaces`;
+  const held: Route[] = [];
+  await page.route(mySpaces, (route) => (held.length ? route.continue() : void held.push(route)));
+  await openClients(page);
+  await expect.poll(() => held.length).toBe(1);
+  await goOn();
+  return async () => {
+    const answered = page.waitForResponse(mySpaces);
+    await held[0]!.continue();
+    await (await answered).finished();
+  };
+}
+
+test('a shown space deleted elsewhere still goes if the overview is left before its list arrives', async ({ page }) => {
+  const calls = server(page);
+  const api = await trainer(page);
+  const ann = await addClientHere(page, api, 'ann');
+  await calls.settled();
+  await call(page, `${api}/rest/v1/rpc/delete_space`, { p_space: ann.id }, await tokenOf(page));
+
+  const answer = await openAndLeave(page, api, async () => {
+    await leave(page);
+    await expect(page.getByRole('button', { name: /^showing ann/ })).toBeVisible();
+  });
+  await answer();
+  await expect(page.getByRole('button', { name: /^showing ann/ })).toHaveCount(0);
+  const sync = page.waitForResponse((r) => r.url().endsWith('/rpc/my_spaces'));
+  await createFromTemplate(page);
+  await sync;
+  await calls.settled();
+  await expect(page.getByText('on week 1 of 6')).toBeVisible();
+});
+
+test('a client who joins elsewhere still shows as joined if the overview is left before its list arrives', async ({ page }) => {
+  const calls = server(page);
+  const api = await trainer(page);
+  const ann = await addClientHere(page, api, 'ann');
+  await calls.settled();
+  await join(page, api, ann.invite_code);
+
+  const answer = await openAndLeave(page, api, async () => {
+    await page.evaluate(() => void (location.hash = '#/sync'));
+    await expect(page.getByRole('button', { name: 'remove client' })).toBeDisabled();
+  });
+  await answer();
+  await expect(page.getByRole('button', { name: 'remove client' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: /^invite code / })).toHaveCount(0);
+});
+
+test('offline with an expired session, the last known clients are still shown at once', async ({ page, context }) => {
+  const api = await trainer(page);
+  await addElsewhere(page, api, 'ann', { joined: true });
+  await openClients(page);
+  await expect(page.getByRole('button', { name: /^ann: nothing logged/ })).toBeVisible();
+  await leave(page);
+
+  await context.setOffline(true);
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.endsWith('-auth-token'))!;
+    const session = JSON.parse(localStorage.getItem(key)!) as { expires_at: number };
+    localStorage.setItem(key, JSON.stringify({ ...session, expires_at: Math.floor(Date.now() / 1000) - 3600 }));
+  });
+  await openClients(page);
+  // Renewing the session would be retried for many seconds first.
+  await expect(page.getByRole('button', { name: /^ann: couldn't load/ })).toBeVisible({ timeout: 3000 });
+});

@@ -8,11 +8,14 @@ import type { TrainerServer } from './trainerView';
 
 let client: SupabaseClient | null | undefined;
 
+/** Where the session is kept in localStorage: supabase-js's own default, named so it can be read here too. */
+const sessionKey = (url: string) => `sb-${new URL(url).hostname.split('.')[0]}-auth-token`;
+
 export function supabase(): SupabaseClient | null {
   if (client === undefined) {
     const url = import.meta.env.VITE_SUPABASE_URL?.trim();
     const key = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim();
-    client = url && key ? createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' } }) : null;
+    client = url && key ? createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce', storageKey: sessionKey(url) } }) : null;
   }
   return client;
 }
@@ -79,6 +82,17 @@ export async function currentUser(): Promise<{ id: ID; email?: string } | null> 
 }
 
 /** Hears of sign-ins and sign-outs, this tab's and others', with who is signed in now. */
+/**
+ * Who the stored session is for, without asking the server: `currentUser` renews an expired one
+ * first, which offline takes many seconds of retries. Throws where that can't be told.
+ */
+export function storedUserId(): ID | undefined {
+  const url = import.meta.env.VITE_SUPABASE_URL?.trim();
+  if (!url) throw new SyncError('sync is not set up in this build');
+  const raw = localStorage.getItem(sessionKey(url));
+  return raw ? (JSON.parse(raw) as { user?: { id?: ID } }).user?.id : undefined;
+}
+
 export function onAuthChange(fn: (user: ID | undefined) => void): () => void {
   const { data } = must().auth.onAuthStateChange((_event, session) => fn(session?.user.id));
   return () => data.subscription.unsubscribe();
