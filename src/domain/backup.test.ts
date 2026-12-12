@@ -49,6 +49,11 @@ describe('the storage line', () => {
     expect(text({ syncOn: false, lastSyncedAt: NOW, waiting: 4, refused: 2, now: NOW })).toBe('kept on this phone only · backed up never');
   });
 
+  it("doesn't say nothing's waiting while the space is still coming down", () => {
+    expect(text({ syncOn: true, waiting: 0, refused: 0, loading: true, now: NOW })).toBe('still loading this space · backed up never');
+    expect(text({ syncOn: true, waiting: 2, refused: 0, loading: true, now: NOW })).toBe('still loading this space · 2 waiting · backed up never');
+  });
+
   it("marks the refused part as bad", () => {
     const parts = storageLine({ syncOn: true, waiting: 0, refused: 2, now: NOW });
     expect(parts.find((p) => p.bad)).toEqual({ text: "2 couldn't sync", bad: true, refused: true });

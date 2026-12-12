@@ -1,9 +1,9 @@
 import 'fake-indexeddb/auto';
 import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import { LiftDB, SpaceLoadingError, db, type RecordKind } from '../db/db';
+import { LiftDB, SpaceLoadingError, TABLES, db, type RecordKind } from '../db/db';
 import { applyRestore, localLookup } from '../db/backup';
 import { exportProgram } from '../db/io';
-import { changeSetCount, logSet, setGoalOverride, regenerate } from '../db/repo';
+import { changeSetCount, copyProgram, listPrograms, loadProgram, logSet, mustLoad, setGoalOverride, regenerate } from '../db/repo';
 import { TEST_TEMPLATE } from '../db/testFixtures';
 import { createFromTemplate } from '../db/templates';
 import { planRestore } from '../domain/backup';
@@ -185,4 +185,78 @@ it('a restore planned against part of the space puts nothing older back once it 
   expect(await applyRestore(stale)).toBe(0);
   await syncSpace(db, server.remote(s.trainer, s.space), s.space, { settle });
   expect((await goalOnAnotherPhone(s.trainer, s.space, goal.id))?.override).toEqual(goal.override);
+});
+
+it('a program restored before signing in closes once the account’s copy of it starts coming down', async () => {
+  const user = await server.newUser('individual');
+  const life = spaceLifecycle(db, server.spaces(user));
+  const personal = await life.personalSpace([]);
+  await life.switchTo(personal);
+  await syncSpace(db, server.remote(user, personal.id), personal.id);
+  // A backup from before another phone of the account set the goal by hand.
+  const pid = await createFromTemplate(TEST_TEMPLATE, 't');
+  await syncSpace(db, server.remote(user, personal.id), personal.id, { settle });
+  const file = await phoneSnapshot(db);
+  await new Promise((r) => setTimeout(r, 20));
+  const ex = (await db.exercises.where('programId').equals(pid).toArray()).find((e) => e.name === 'overhead press')!;
+  await setGoalOverride(`${ex.id}:w4:s1`, { weight: 80, reps: 5 }, 'week');
+  await syncSpace(db, server.remote(user, personal.id), personal.id, { settle });
+  const goal = (await db.setPlans.get(`${ex.id}:w4:s1`))!;
+
+  // A new phone: the backup restored before signing in, so the program is here, same ids.
+  await db.delete();
+  await db.open();
+  await applyRestore(planRestore(() => undefined, file.spaces[0], {}));
+  const other = (await db.exercises.where('programId').equals(pid).toArray()).find((e) => e.name !== 'overhead press')!;
+  await life.refresh();
+  const remote = paged(server.remote(user, personal.id), async () => {
+    // Part of the account's copy is here: the program is no longer this phone's alone.
+    expect(db.loading).toBeDefined();
+    await expect(changeSetCount(other.id, 1, 1, 'future')).rejects.toThrow(SpaceLoadingError);
+    expect((await listPrograms()).map((e) => e.program.id)).not.toContain(pid);
+  });
+  await syncSpace(db, remote, personal.id, { settle });
+  expect(remote.calls).toBeGreaterThan(2);
+  expect(db.loading).toBeUndefined();
+  expect((await db.setPlans.get(goal.id))?.override).toEqual(goal.override);
+  expect((await goalOnAnotherPhone(user, personal.id, goal.id))?.override).toEqual(goal.override);
+});
+
+it("a program still coming down doesn't show, and can't be copied, assigned or taken over by a write", async () => {
+  const user = await server.newUser('individual');
+  const life = spaceLifecycle(db, server.spaces(user));
+  const personal = await life.personalSpace([]);
+  await life.switchTo(personal);
+  await syncSpace(db, server.remote(user, personal.id), personal.id);
+  const { pid, ex, goal } = await programWithGoal(user, personal.id);
+
+  // A new phone, with a program made on it before signing in.
+  await db.delete();
+  await db.open();
+  const mine = await createFromTemplate(TEST_TEMPLATE, 'made here');
+  await life.refresh();
+  const remote = paged(server.remote(user, personal.id), async () => {
+    const program = (await db.programs.get(pid))!;
+    const incoming = (await db.exercises.where('programId').equals(pid).first())!;
+    expect(program).toBeDefined();
+    expect(incoming).toBeDefined();
+    // Not listed, loaded, copied or read for assigning (runner.assignProgram reads it with mustLoad).
+    expect((await listPrograms()).map((e) => e.program.id)).toEqual([mine]);
+    expect(await loadProgram(pid)).toBeUndefined();
+    await expect(mustLoad(pid)).rejects.toThrow(SpaceLoadingError);
+    await expect(copyProgram(pid, { name: 'copy', isTemplate: false })).rejects.toThrow(SpaceLoadingError);
+    // Its exercise can't be moved into an open program, nor its own program claimed with a
+    // second add whose failure is caught.
+    await expect(db.exercises.put({ ...incoming, programId: mine })).rejects.toThrow(SpaceLoadingError);
+    await db.transaction('rw', db.programs, () => db.programs.add({ ...program }).catch(() => undefined));
+    expect((await db.loadingNow())?.open).toEqual([mine]);
+    await expect(changeSetCount(ex.id, 1, 1, 'future')).rejects.toThrow(SpaceLoadingError);
+  });
+  await syncSpace(db, remote, personal.id, { settle });
+  expect(remote.calls).toBeGreaterThan(2);
+  expect(db.loading).toBeUndefined();
+  expect((await listPrograms()).map((e) => e.program.id).sort()).toEqual([mine, pid].sort());
+  // Read for assigning as runner.assignProgram does, all of it in one transaction.
+  await expect(db.transaction('r', [...TABLES], () => mustLoad(pid))).resolves.toMatchObject({ program: { id: pid } });
+  expect((await goalOnAnotherPhone(user, personal.id, goal.id))?.override).toEqual(goal.override);
 });

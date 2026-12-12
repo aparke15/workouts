@@ -11,6 +11,7 @@ import { SyncDot } from '../components/SyncBadge';
 import { describeRecord } from '../format';
 import { showToast } from '../toast';
 import { useRoute } from '../router';
+import { useLoading } from '../hooks';
 import { LibraryAdmin } from './LibraryReview';
 import { AccountSettingsCard } from '../components/AccountSettingsCard';
 import { CheckInShare } from '../checkIn';
@@ -229,7 +230,8 @@ function StorageLine() {
   const s = useSyncStatus();
   const lastExport = useLiveQuery(() => lastExportAt(), []);
   const kept = usePersisted();
-  const parts = storageLine({ syncOn: !!s.email, lastSyncedAt: s.lastSyncedAt, waiting: s.pending, refused: s.refused.length, lastExportAt: lastExport, now: Date.now() });
+  const loading = useLoading() !== undefined;
+  const parts = storageLine({ syncOn: !!s.email, lastSyncedAt: s.lastSyncedAt, waiting: s.pending, loading, refused: s.refused.length, lastExportAt: lastExport, now: Date.now() });
   return (
     <div className="text-sm text-dim" aria-label="storage">
       <div>

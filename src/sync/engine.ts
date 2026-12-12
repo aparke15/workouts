@@ -24,7 +24,14 @@ export const cursorKey = (space: ID) => `sync.cursor:${space}`;
 
 const refusedKey = (space: ID) => `${REFUSED_PREFIX}:${space}`;
 
-export const spaceRecordSet = (space: ID): RecordSet<RecordKind> => ({ kinds: RECORD_KINDS, cursorKey: cursorKey(space), refusedKey: refusedKey(space), isValid: isValidRecord });
+export const spaceRecordSet = (space: ID): RecordSet<RecordKind> => ({
+  kinds: RECORD_KINDS,
+  cursorKey: cursorKey(space),
+  refusedKey: refusedKey(space),
+  isValid: isValidRecord,
+  // Mid first load, a program of this phone's own that the server has too closes until it's done.
+  arriving: (d, rows) => d.closePrograms(rows.map(({ kind, data }) => programOf(kind, data)).filter((p): p is ID => p !== undefined)),
+});
 
 /** What a client may write to a trainer's space (the server refuses anything else); see domain/kinds.ts. */
 export { CLIENT_WRITABLE };

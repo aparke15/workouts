@@ -58,6 +58,8 @@ export interface RecordSet<K extends SyncKind> {
   refusedKey: string;
   /** Whether a record from the server is sane enough to store (see validate.ts). */
   isValid(kind: K, data: unknown): boolean;
+  /** Told of each page from the server, in the transaction that writes it and before it does. */
+  arriving?(d: LiftDB, rows: readonly Change<K>[]): Promise<void>;
 }
 
 /** A record the server changed here: a pushed record that lost, or a pulled one. */
@@ -252,6 +254,7 @@ async function pull<K extends SyncKind>(d: LiftDB, set: RecordSet<K>, remote: Re
       // A page is read and written a kind at a time. A row at a time costs three trips to the
       // database each, since a put reads the old row again for the dirty hooks (db.ts).
       const byKind = new Map<K, RemoteRow<K>[]>();
+      if (set.arriving) await set.arriving(d, rows.filter((row) => storable(set, row)).map((row) => ({ kind: row.kind, data: row.data as BaseRecord })));
       for (const row of rows) {
         c.rev = Math.max(c.rev, row.rev);
         if (!storable(set, row)) continue;

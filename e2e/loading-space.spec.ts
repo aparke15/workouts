@@ -140,6 +140,11 @@ test('a first load cut off by the connection says it carries on when back online
   // Closed and opened again while offline: still loading.
   await page.reload();
   await expect(loading).toContainText("carries on when you're back online");
+  // Nothing of this phone's is waiting to go up, but it isn't all synced either.
+  await page.goto('/#/sync');
+  await expect(page.getByLabel('storage')).toContainText('still loading this space');
+  await expect(page.getByLabel('storage')).not.toContainText('nothing waiting');
+  await page.getByRole('button', { name: 'workout', exact: true }).click();
 
   // Back online, it finishes on its own.
   await page.unroute(/\/rest\/v1\/records\?/);

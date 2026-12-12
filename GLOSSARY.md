@@ -179,7 +179,7 @@ That one pull from the start after an update adds a record kind: rows up to the 
 _Avoid_: resync, full sync
 
 **First load**:
-The shown space's first pull, with none of it on the phone yet (after a switch, or a new phone's first sync). Until every page and the sync run's regenerating after them are done, the space is loading: screens that show its records say so, nothing changes them, and no backup or program export is made from the phone. Closing the app or losing the connection partway leaves it loading, and the next sync carries on from the pull cursor. A catch-up isn't one, and nor is a first sync of programs made on the phone before signing in.
+The shown space's first pull (after a switch, or a new phone's first sync). It comes before anything goes up. Until every page and the sync run's regenerating after them are done, the space is loading: nothing changes its records, screens don't show them, and no backup, copy, assignment or program export is made from what's on the phone. The exception is programs of the phone's own that nothing is coming down for: ones made before signing in, until a record of theirs arrives (a restored program the server holds too), and new ones made during the load. Closing the app or losing the connection partway leaves it loading, and the next sync carries on from the pull cursor. A catch-up isn't one.
 _Avoid_: initial sync, bootstrap
 
 **Trainer view**:

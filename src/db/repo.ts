@@ -1,4 +1,4 @@
-import { db, newId, now, getSetting, ACTIVE_PROGRAM, TABLES } from './db';
+import { db, newId, now, getSetting, ACTIVE_PROGRAM, TABLES, SpaceLoadingError } from './db';
 import { generatePlans, setCountForWeek, isExerciseInWeek } from '../domain/goals';
 import { planIdFor } from '../domain/ids';
 import { copyProgram as copyRecords, staysInCopy } from '../domain/programCopy';
@@ -56,9 +56,15 @@ export interface FullProgram extends ProgramSnapshot {
 
 /**
  * Loads a program and its live records. Plans/logs are limited to live exercises on live days,
- * so archived things don't count toward progress.
+ * so archived things don't count toward progress. While the shown space loads, only a program
+ * that's whole here loads (see Loading in db.ts): one still coming down isn't there yet.
  */
 export async function loadProgram(programId: ID): Promise<FullProgram | undefined> {
+  if (!(await db.isComplete(programId))) return undefined;
+  return readProgram(programId);
+}
+
+async function readProgram(programId: ID): Promise<FullProgram | undefined> {
   const stored = await db.programs.get(programId);
   if (!stored || stored.deletedAt !== undefined) return undefined;
   const program = withState(stored, await db.programStates.get(programId));
@@ -79,8 +85,10 @@ export async function loadProgram(programId: ID): Promise<FullProgram | undefine
   return { ...snap, program, archived, currentWeek: currentWeek(snap) };
 }
 
+/** loadProgram, or throws: SpaceLoadingError for a program still coming down. */
 export async function mustLoad(programId: ID): Promise<FullProgram> {
-  const p = await loadProgram(programId);
+  if (!(await db.isComplete(programId))) throw new SpaceLoadingError();
+  const p = await readProgram(programId);
   if (!p) throw new Error('program not found');
   return p;
 }
@@ -144,7 +152,7 @@ async function rawEntries(): Promise<ProgramEntry[]> {
 
 /** Programs in this space (not templates, drafts or deleted ones), with where they stand (see resolved). */
 export async function listPrograms(): Promise<ProgramEntry[]> {
-  return resolved(await rawEntries());
+  return db.completeOnly(resolved(await rawEntries()), (e) => e.program.id);
 }
 
 /** The active programs, at most one per type, in type order (see lineup). */
@@ -281,12 +289,12 @@ export async function finishDraft(id: ID, makeActive: boolean): Promise<void> {
 
 /** Programs still being set up in this space, newest first. */
 export async function listDrafts(): Promise<Program[]> {
-  return (await db.programs.toArray()).filter((p) => p.draft && p.deletedAt === undefined).sort((a, b) => b.updatedAt - a.updatedAt);
+  return db.completeOnly((await db.programs.toArray()).filter((p) => p.draft && p.deletedAt === undefined).sort((a, b) => b.updatedAt - a.updatedAt), (p) => p.id);
 }
 
 /** Saved templates (see GLOSSARY.md): programs kept in this space to start new ones from. Drafts and deleted programs aren't. */
 export async function listSavedTemplates(): Promise<Program[]> {
-  return (await db.programs.toArray()).filter((p) => p.isTemplate && !p.draft && p.deletedAt === undefined);
+  return db.completeOnly((await db.programs.toArray()).filter((p) => p.isTemplate && !p.draft && p.deletedAt === undefined), (p) => p.id);
 }
 
 export async function updateProgram(id: ID, patch: Partial<Pick<Program, 'name' | 'notes'>>): Promise<void> {
