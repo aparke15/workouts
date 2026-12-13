@@ -18,7 +18,7 @@ import { SyncBadge } from '../components/SyncBadge';
 import { Accordion, BottomSheet, Button, Empty, Field, Header, Segmented, inputCls } from '../components/ui';
 import { WorkoutBar, fmtDuration, useWorkoutSession } from '../components/WorkoutBar';
 import { cx, fmtGoal } from '../format';
-import { run, useAccountSettings, useActivePrograms, useFullPrograms, useLoading, usePrograms } from '../hooks';
+import { run, useAccountSettings, useActivePrograms, useFullPrograms, usePrograms, useSaysLoading } from '../hooks';
 import { SpaceLoadingNote } from '../components/SpaceLoading';
 import { stopRest, unlockAudio } from '../restTimer';
 import { go } from '../router';
@@ -134,11 +134,12 @@ export function Today({ programId: programParam, week: weekParam, dayId: dayPara
 
 /**
  * No current program: the one that just ended, start one, or pick one from the lists below. While
- * the space loads, with the phone's own programs usable, its programs may be on their way: it says so.
+ * the space loads with the phone's own programs usable, or which space to show isn't known yet,
+ * its programs may be on their way: it says so.
  */
 function NoCurrent({ hasOthers, justEnded }: { hasOthers: boolean; justEnded?: ProgramEntry }) {
   const canEdit = useCanEdit();
-  const loading = useLoading();
+  const loading = useSaysLoading();
   // Ended in the last two weeks, with nothing queued after it: offer what comes next.
   if (justEnded?.endedAt && Date.now() - justEnded.endedAt < 14 * 86400_000) {
     return (

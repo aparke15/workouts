@@ -17,9 +17,8 @@ async function storedSpaceInfo(): Promise<SpaceInfo | undefined> {
 
 /**
  * In place of a screen that shows the space's records while the shown space is still coming
- * down for the first time with nothing of it usable (SPACE_LOADING in db.ts), or, on a phone with
- * nothing on it, while which space to show isn't known yet: part of it would show as empty, or on
- * the wrong week, and nothing in it can be changed yet.
+ * down for the first time with nothing of it usable (SPACE_LOADING in db.ts): part of it would
+ * show as empty, or on the wrong week, and nothing in it can be changed yet.
  */
 export function SpaceLoading() {
   return (
@@ -34,7 +33,7 @@ export function SpaceLoading() {
 
 /**
  * That the shown space is loading: on its own (SpaceLoading), or where a screen would otherwise
- * say there's nothing, while the phone's own programs stay usable.
+ * say there's nothing, while the phone's own programs stay usable or the space to show is being found.
  */
 export function SpaceLoadingNote() {
   const s = useSyncStatus();

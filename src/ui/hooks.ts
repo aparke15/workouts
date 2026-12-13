@@ -26,19 +26,28 @@ export function useLoading(): Loading | undefined {
 }
 
 /**
- * Whether the shown space is still coming down for the first time with nothing of it usable
- * yet, or, on a phone with nothing on it, which space to show isn't known yet: screens that show
- * the space's records say it's loading instead. While the phone's own programs stay usable (a
- * load with Loading.local), screens show them, and the workout running in one; where they'd say
- * there are none, they say the space is loading (SpaceLoadingNote).
+ * Whether the shown space is still coming down for the first time with nothing of it usable yet:
+ * screens that show the space's records say it's loading instead. While the phone's own programs
+ * stay usable (a load with Loading.local), screens show them, and the workout running in one.
+ * Nor does finding which space to show cover what's open (a program half made, say): where the
+ * workout tab would say there's nothing, it says loading meanwhile (useSaysLoading).
  */
 export function useSpaceLoading(): boolean {
-  return showsLoading(useLoading(), useFindingSpace());
+  return showsLoading(useLoading());
 }
 
-/** useSpaceLoading's answer, from the load under way (if any) and whether the space to show is still being found. */
-export function showsLoading(loading: Loading | undefined, finding: boolean): boolean {
-  return finding || (loading !== undefined && loading.local === undefined);
+/** useSpaceLoading's answer, from the load under way, if any ('' while the space to show is being found: not a load). */
+export function showsLoading(loading: Loading | undefined): boolean {
+  return loading !== undefined && loading.space !== '' && loading.local === undefined;
+}
+
+/**
+ * Whether a screen that would say there are no programs says the space is loading instead: a
+ * load is under way, or, on a phone with nothing on it, which space to show isn't known yet.
+ */
+export function useSaysLoading(): boolean {
+  const loading = useLoading();
+  return useFindingSpace() || loading !== undefined;
 }
 
 /**

@@ -299,3 +299,35 @@ test('a later look at an account with no space leaves a program half made as it 
   await expect(page.getByLabel('name')).toHaveValue('my first block');
   expect(await page.evaluate(() => (window as unknown as { loadingShown: boolean }).loadingShown)).toBe(false);
 });
+
+test('the first look at an account with no space, on coming back online, leaves a program half made as it is', async ({ page }) => {
+  test.setTimeout(60_000);
+  await signIn(page, uniqueEmail('lifter'));
+  await expect(page.getByText('no programs yet')).toBeVisible();
+
+  // The app opened again offline: nothing has looked at the account's spaces since.
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'onLine', { configurable: true, get: () => (window as unknown as { online?: boolean }).online ?? false });
+  });
+  await page.reload();
+  await expect(page.getByText('no programs yet')).toBeVisible();
+  await page.getByRole('button', { name: 'create a program' }).click();
+  await page.getByLabel('name').fill('my first block');
+  await page.evaluate(() => {
+    const w = window as unknown as { loadingShown: boolean };
+    w.loadingShown = false;
+    new MutationObserver(() => {
+      if (document.querySelector('[aria-label="loading space"]')) w.loadingShown = true;
+    }).observe(document.body, { subtree: true, childList: true });
+  });
+
+  // Back online: the first look happens now.
+  const looked = page.waitForResponse(/\/rest\/v1\/rpc\/my_spaces/);
+  await page.evaluate(() => {
+    (window as unknown as { online: boolean }).online = true;
+    window.dispatchEvent(new Event('online'));
+  });
+  await looked;
+  await expect(page.getByLabel('name')).toHaveValue('my first block');
+  expect(await page.evaluate(() => (window as unknown as { loadingShown: boolean }).loadingShown)).toBe(false);
+});

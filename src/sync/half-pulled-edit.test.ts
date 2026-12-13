@@ -449,7 +449,7 @@ describe('a phone from before this change (schema v9)', () => {
     expect(db.verno).toBe(10);
     expect(await db.loadingNow()).toBeUndefined();
     expect(db.loading).toBeUndefined();
-    expect(showsLoading(db.loading, false)).toBe(false);
+    expect(showsLoading(db.loading)).toBe(false);
     const pid = await createFromTemplate(TEST_TEMPLATE, 'made after the update');
     expect(ids(await listPrograms())).toEqual([pid]);
   });
@@ -605,12 +605,13 @@ describe('the phone’s own programs while the space loads', () => {
     await other.delete();
   });
 
-  it('the phone’s own programs show while the space loads (a one-off running in them too); with none, or the space not found yet, it says loading', () => {
-    expect(showsLoading({ space: 's', local: [ONE_OFFS_ID] }, false)).toBe(false);
-    expect(showsLoading({ space: 's', local: [ONE_OFFS_ID], made: ['p'] }, false)).toBe(false);
-    expect(showsLoading({ space: 's' }, false)).toBe(true);
-    expect(showsLoading(undefined, true)).toBe(true);
-    expect(showsLoading(undefined, false)).toBe(false);
+  it('the phone’s own programs show while the space loads (a one-off running in them too); with none of them, it says loading', () => {
+    expect(showsLoading({ space: 's', local: [ONE_OFFS_ID] })).toBe(false);
+    expect(showsLoading({ space: 's', local: [ONE_OFFS_ID], made: ['p'] })).toBe(false);
+    expect(showsLoading({ space: 's' })).toBe(true);
+    // Finding which space to show covers nothing: the workout tab says loading instead of none.
+    expect(showsLoading({ space: '' })).toBe(false);
+    expect(showsLoading(undefined)).toBe(false);
   });
 
   it('a program made just as the load starts is the phone’s own, and stays writable through it', async () => {
