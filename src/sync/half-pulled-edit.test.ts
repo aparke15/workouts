@@ -757,18 +757,24 @@ describe('the merge, settling and the end of a load, all at once', () => {
   it('an edit waiting on the load’s last transaction comes after it, and is regenerated as usual', async () => {
     const { personal, remote: real, mine } = await serverAddedExercise();
     const myEx = await exerciseOf(mine);
+    const goalWeight = async (week: number) => (await db.setPlans.get(`${myEx.id}:w${week}:s1`))?.goalWeight;
+    const start = await goalWeight(2);
+    // Two of week 1's three sets done above the top of the range; the third, which moves the
+    // goals on, is logged while the load settles, outside its transaction.
+    for (const n of [1, 2]) await logSet(`${myEx.id}:w1:s${n}`, { weight: 45, reps: 30 });
+    expect(await goalWeight(2)).toBe(start);
     let edit: Promise<unknown> | undefined;
     await syncSpace(db, real(), personal.id, {
       async settle(r) {
-        // Another write, outside the load's transaction, while it settles.
-        edit ??= Dexie.ignoreTransaction(() => logSet(`${myEx.id}:w1:s1`, { weight: 45, reps: 12 }));
+        edit ??= Dexie.ignoreTransaction(() => logSet(`${myEx.id}:w1:s3`, { weight: 45, reps: 30 }));
         await settle(r);
       },
     });
     await edit;
     expect(db.loading).toBeUndefined();
-    expect(await db.setLogs.where('setPlanId').equals(`${myEx.id}:w1:s1`).count()).toBe(1);
-    // Its plans are already what regenerating gives.
+    expect(await db.setLogs.where('programId').equals(mine).count()).toBe(3);
+    // The progression it made is there, and the plans are already what regenerating gives.
+    expect(await goalWeight(2)).toBeGreaterThan(start!);
     const before = JSON.stringify(await db.setPlans.where('programId').equals(mine).sortBy('id'));
     await regenerate(mine);
     expect(JSON.stringify(await db.setPlans.where('programId').equals(mine).sortBy('id'))).toBe(before);
@@ -842,13 +848,18 @@ describe('a load kept aside, like any pull', () => {
     const saved = JSON.parse((await getSetting(key))!) as { rev: number; kinds: string[] };
     await setSetting(key, JSON.stringify({ rev: saved.rev, kinds: saved.kinds.filter((k) => k !== 'noteReplies') }));
     const seen: number[] = [];
+    const stage = vi.spyOn(db, 'stage');
     await syncSpace(db, real(), personal.id, {
       async settle(res) {
         seen.push(res.pulled);
         await settle(res);
       },
     });
+    // Rows of the kinds it knew, up to where it was, are already kept aside: none again.
+    expect(stage.mock.calls.flatMap(([rows]) => rows)).toEqual([]);
+    stage.mockRestore();
     expect(seen[0]).toBe(0);
+    expect(await db.staged.count()).toBe(0);
     expect(db.loading).toBeUndefined();
     expect((await db.setPlans.get(goal.id))?.override).toEqual(goal.override);
   });
