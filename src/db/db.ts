@@ -184,11 +184,12 @@ export class LiftDB extends Dexie {
     this.on('ready', () => this.readLoading(), true);
 
     // While the shown space loads, its records change only by sync (syncWrite, asSyncRun) or in
-    // the phone's own programs (Loading.local, .made). Nothing of what's coming is in the tables
-    // yet (it's staged), so a write here can only reach it by id: a write to a staged record or
-    // to a program on its way, or one moving a record out of a program, is refused. The setting
-    // and the staged rows are read in the write's own transaction, so another tab, or a load that
-    // starts while the write waits its turn, can't slip past it.
+    // the phone's own programs (Loading.local, .made); with none of those, nothing else writes.
+    // With some, nothing of what's coming is in the tables yet (it's staged), so a write here can
+    // only reach it by id: a write to a staged record or to a program on its way, or one moving a
+    // record out of a program, is refused. The setting and the staged rows are read in the
+    // write's own transaction, so another tab, or a load that starts while the write waits its
+    // turn, can't slip past it.
     this.use({
       stack: 'dbcore',
       name: 'spaceLoadingGuard',
