@@ -19,7 +19,7 @@ import { phoneSnapshot } from './backup';
 import { cursorKey, pendingCount, syncOnce, syncSpace, type SyncResult } from './engine';
 import { clearSpace, spaceLifecycle, type SpaceLifecycle } from './spaceLifecycle';
 import type { Remote } from './replicator';
-import { TestServer } from './testRemote';
+import { TestServer, pageStored } from './testRemote';
 import { START_TIMEOUT_MS } from './testServer';
 
 /*
@@ -71,7 +71,10 @@ function paged(remote: Remote<RecordKind>, between: () => Promise<void>, first =
     push: (rows: Parameters<Remote<RecordKind>['push']>[0]) => remote.push(rows),
     async pull(after: number, limit: number, kinds: readonly RecordKind[]) {
       r.calls++;
-      if (r.calls === 2) await between();
+      if (r.calls === 2) {
+        await pageStored(db, after, kinds);
+        await between();
+      }
       return remote.pull(after, r.calls === 1 ? first : limit, kinds);
     },
   };

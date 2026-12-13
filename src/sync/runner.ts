@@ -6,8 +6,8 @@ import type { BodyEntry, ID } from '../domain/types';
 import { LIBRARY_FETCHED, readOutbox, storeShared, writeOutbox } from '../db/library';
 import { parseSharedEntry, type SharedEntry } from '../domain/library';
 import { syncConfigured } from './config';
-import { CLIENT_WRITABLE, pendingCount, syncSpace } from './engine';
-import { refusedRecords } from './replicator';
+import { CLIENT_WRITABLE, pendingCount, spaceRecordSet, syncSpace } from './engine';
+import { refusedRecords, withFirstPage } from './replicator';
 import { assignToSpaces, type AssignResult } from './assign';
 import { accountPendingCount, syncAccount } from './account';
 import * as backup from './backup';
@@ -54,6 +54,14 @@ async function storedLastSynced(): Promise<number | undefined> {
   return Number.isFinite(n) && n > 0 ? n : undefined;
 }
 
+/** Runs both at once, and throws only once both are over, so neither outlives the sync run. */
+async function together<A, B>(a: Promise<A>, b: Promise<B>): Promise<[A, B]> {
+  const [x, y] = await Promise.allSettled([a, b]);
+  if (x.status === 'rejected') throw x.reason;
+  if (y.status === 'rejected') throw y.reason;
+  return [x.value, y.value];
+}
+
 /** Notes a finished sync; returns its time. */
 async function synced(): Promise<number> {
   const t = Date.now();
@@ -85,9 +93,11 @@ async function run(): Promise<void> {
   setSyncStatus({ phase: 'syncing', message: 'syncing' });
   try {
     await life.learnAccountType();
-    const { space, spaces } = await life.refresh();
-    // The account's own records (body weight, settings) sync whichever space is showing.
-    await syncAccount(db, sb.accountRemote, user.id);
+    // Which spaces the account is in, its own records (body weight, settings: they sync whichever
+    // space is showing) and the shown space's first page are asked for at once. The page is used
+    // only if the server says the space is still the account's; else it's never stored.
+    const early = known ? await withFirstPage(db, spaceRecordSet(known.id), sb.supabaseRemote(known.id)) : undefined;
+    const [{ space, spaces }] = await together(life.refresh(), syncAccount(db, sb.accountRemote, user.id));
     if (spaces.some((s) => s.role === 'client')) {
       const [bodyShares, checkInShares] = await Promise.all([sb.myBodyShares(), sb.myCheckInShares()]);
       setSyncStatus({ bodyShares, checkInShares });
@@ -98,7 +108,7 @@ async function run(): Promise<void> {
       await refreshLibrary().catch((e: unknown) => console.warn('library refresh failed', e));
       return;
     }
-    await syncSpace(db, sb.supabaseRemote(space.id), space.id, {
+    await syncSpace(db, early && space.id === known?.id ? early : sb.supabaseRemote(space.id), space.id, {
       writable: space.role === 'client' ? CLIENT_WRITABLE : undefined,
       async settle(r) {
         // Remote edits to structure or logs move goals; regenerating is deterministic, so every
@@ -279,12 +289,27 @@ export async function chooseAccountType(type: AccountType): Promise<void> {
   await syncNow();
 }
 
-/** Loads another space onto this phone, after this phone's changes are safely up. */
+/**
+ * Loads another space onto this phone, after this phone's changes are safely up. Not offline:
+ * the shown space would go and the other couldn't load.
+ */
 export async function switchSpace(space: SpaceInfo): Promise<void> {
   if ((await life.shown())?.id === space.id) return;
-  await syncNow();
-  await betweenRuns(() => life.switchTo(space));
-  await syncNow();
+  const online = () => {
+    if (offline()) throw new Error('you need to be online for that');
+  };
+  online();
+  let loaded!: Promise<void>;
+  await betweenRuns(async () => {
+    // After any run in progress, so an edit made meanwhile is counted. With nothing waiting to go
+    // up, the old space needn't sync first; switchTo refuses if something is by the time it clears.
+    if (!(await life.shown()) || (await unsyncedCount()) > 0) await run();
+    online();
+    await life.switchTo(space);
+    // The new space's sync, as the one run after this: any asked for meanwhile is the same run.
+    loaded = syncNow();
+  });
+  await loaded;
   await migrateActiveSetting();
 }
 

@@ -1,9 +1,9 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { SHOWN_SPACE, db, setSetting } from '../db/db';
+import { RECORD_KINDS, SHOWN_SPACE, db, setSetting } from '../db/db';
 import type { Program } from '../domain/types';
-import { pendingCount } from './engine';
-import { clientOverview, syncNow } from './runner';
+import { cursorKey, pendingCount } from './engine';
+import { clientOverview, switchSpace, syncNow } from './runner';
 import { storedSpace } from './spaceLifecycle';
 import { getSyncStatus, setSyncStatus, type SpaceInfo } from './status';
 import * as sb from './supabase';
@@ -25,7 +25,7 @@ vi.mock('./supabase', () => ({
   mySpaces: vi.fn(),
   supabaseSpaces: { mySpaces: vi.fn(async () => []), myAccountType: vi.fn(async () => 'trainer') },
   accountRemote: { push: vi.fn(async () => []), pull: vi.fn(async () => []) },
-  supabaseRemote: () => ({ push: async () => [], pull: async () => [] }),
+  supabaseRemote: vi.fn(() => ({ push: async () => [], pull: async () => [] })),
   libraryList: vi.fn(async () => []),
   supabaseTrainer: { spaceRecords: vi.fn(async () => []), sharedCheckIns: vi.fn(async () => []), sharedBodyEntries: vi.fn(async () => []) },
 }));
@@ -187,5 +187,35 @@ describe('the shown space, when the list has news of it', () => {
     list.answer([client('ann')]);
     await overview;
     expect(await shown()).toBe('bob');
+  });
+});
+
+describe('a switch', () => {
+  it('syncs the new space once, though a sync was asked for while the old space sent what was waiting', async () => {
+    // Shown: ann's space, fully loaded, with a program not yet sent.
+    await setSetting(SHOWN_SPACE, JSON.stringify(client('ann')));
+    await setSetting(cursorKey('ann'), JSON.stringify({ rev: 0, kinds: RECORD_KINDS }));
+    await db.programs.put(program);
+    vi.mocked(sb.supabaseSpaces.mySpaces).mockResolvedValue([client('ann'), client('bob')]);
+    const remotes: string[] = [];
+    vi.mocked(sb.supabaseRemote).mockImplementation((space) => {
+      remotes.push(space);
+      return {
+        push: async (rows) => {
+          // Another edit's sync is asked for while this one is on its way.
+          if (rows.length) void syncNow();
+          return [];
+        },
+        pull: async () => [],
+      };
+    });
+    try {
+      await switchSpace(client('bob'));
+      expect(remotes.filter((s) => s === 'ann').length).toBeGreaterThan(0);
+      // One run of bob's space: the switch's own and the one asked for meanwhile are the same.
+      expect(remotes.filter((s) => s === 'bob')).toEqual(['bob']);
+    } finally {
+      vi.mocked(sb.supabaseRemote).mockImplementation(() => ({ push: async () => [], pull: async () => [] }));
+    }
   });
 });
