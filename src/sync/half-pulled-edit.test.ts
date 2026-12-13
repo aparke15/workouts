@@ -768,16 +768,28 @@ describe('the merge, settling and the end of a load, all at once', () => {
     for (const n of [1, 2]) await logSet(`${myEx.id}:w1:s${n}`, { weight: 45, reps: 30 });
     expect(await goalWeight(2)).toBe(start);
     let edit: Promise<unknown> | undefined;
-    await syncSpace(db, real(), personal.id, {
-      async settle(r) {
+    // As it goes up, before any later round could regenerate it again.
+    let atPush: number | undefined;
+    const r = real();
+    const remote: Remote<RecordKind> = {
+      async push(rows) {
+        await edit;
+        atPush ??= await goalWeight(2);
+        return r.push(rows);
+      },
+      pull: (after, limit, kinds) => r.pull(after, limit, kinds),
+    };
+    await syncSpace(db, remote, personal.id, {
+      async settle(res) {
         edit ??= Dexie.ignoreTransaction(() => logSet(`${myEx.id}:w1:s3`, { weight: 45, reps: 30 }));
-        await settle(r);
+        await settle(res);
       },
     });
     await edit;
     expect(db.loading).toBeUndefined();
     expect(await db.setLogs.where('programId').equals(mine).count()).toBe(3);
-    // The progression it made is there, and the plans are already what regenerating gives.
+    // The progression it made is there from the start, and the plans are what regenerating gives.
+    expect(atPush).toBeGreaterThan(start!);
     expect(await goalWeight(2)).toBeGreaterThan(start!);
     const before = JSON.stringify(await db.setPlans.where('programId').equals(mine).sortBy('id'));
     await regenerate(mine);
