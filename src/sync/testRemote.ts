@@ -164,16 +164,18 @@ export class TestServer {
   }
 }
 
-/** Wraps any `Remote` to steer a test: edit while a push is in flight, or force paged pulls. */
 /**
- * Resolves once a pull cursor on `d` has reached `rev`: the page that ended there is stored. A
- * pull asks for its next page before it writes this one, so the request alone doesn't say that
- * the page before it is in.
+ * Resolves once a pull cursor on `d` stands at exactly `rev` for exactly `kinds`: the page that
+ * ended there is stored. A pull asks for its next page before it writes this one, so the request
+ * alone doesn't say that the page before it is in. (`>=` would also match an older cursor that a
+ * catch-up is pulling below, before the page is in.)
  */
-export async function pageStored(d: LiftDB, rev: number): Promise<void> {
+export async function pageStored(d: LiftDB, rev: number, kinds: readonly string[]): Promise<void> {
+  const want = [...kinds].sort().join();
   const reached = (value: string) => {
     try {
-      return Number((JSON.parse(value) as { rev?: unknown }).rev) >= rev;
+      const c = JSON.parse(value) as { rev?: unknown; kinds?: unknown };
+      return Number(c.rev) === rev && Array.isArray(c.kinds) && [...(c.kinds as string[])].sort().join() === want;
     } catch {
       return false;
     }
@@ -181,6 +183,7 @@ export async function pageStored(d: LiftDB, rev: number): Promise<void> {
   while (!(await d.settings.where('key').startsWith('sync.cursor:').toArray()).some((s) => reached(s.value))) await new Promise((r) => setTimeout(r, 2));
 }
 
+/** Wraps any `Remote` to steer a test: edit while a push is in flight, or force paged pulls. */
 export class SteeredRemote<K extends SyncKind = SyncKind> implements Remote<K> {
   /** Caps a pull page, to exercise paging. */
   pageSize = Infinity;

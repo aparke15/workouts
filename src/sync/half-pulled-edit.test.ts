@@ -72,7 +72,7 @@ function paged(remote: Remote<RecordKind>, between: () => Promise<void>, first =
     async pull(after: number, limit: number, kinds: readonly RecordKind[]) {
       r.calls++;
       if (r.calls === 2) {
-        await pageStored(db, after);
+        await pageStored(db, after, kinds);
         await between();
       }
       return remote.pull(after, r.calls === 1 ? first : limit, kinds);

@@ -334,7 +334,7 @@ describe('a space loading', () => {
         r.from ??= after;
         if (r.pages === opts.failAt) throw new TypeError('Failed to fetch');
         if (r.pages > 1 && opts.between) {
-          await pageStored(db, after);
+          await pageStored(db, after, kinds);
           await opts.between();
         }
         return remote.pull(after, opts.size, kinds);
