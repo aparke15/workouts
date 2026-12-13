@@ -143,6 +143,12 @@ more get added as program structures are collected.
     you're the trainer, plus your own training from spaces where you're a client; restore by
     merging (newer copy wins, nothing deleted, undo); a nudge when nothing has left the phone
     for 30 days (snooze 7 days); persistent storage requested.
+27. exercise how-tos (`docs/specs/phase-27-exercise-how-tos.md`): short plain-text how-tos
+    (setup, steps, cues, mistakes) for all 742 built-in catalog exercises in a lazy offline-precached
+    chunk; shown in the logger (collapsed under exercise notes), exercise page, exercise form
+    ("use the how-to's cues"), library picker, swap sheet, and exercise progress; outbound
+    "search for a demo" link for built-ins; optional admin-reviewed how-tos on shared library
+    suggestions; unused `exercise-dataset.json` removed.
 
 ### next
 each phase ships with: schema changes that re-run cleanly, unit + e2e tests, a security
@@ -164,9 +170,6 @@ review of what changed, and a privacy policy update when it stores something new
 - chart per measurement on the progress tab; unit follows the account (cm/in).
 
 **smaller leftovers**
-- a short how-to per exercise in the catalog (phase 9): now specced as phase 27.
-- `src/data/exercises/exercise-dataset.json` is converted but not in the catalog's sources:
-  review it and add it, or drop it.
 - sets-per-muscle could filter by program type.
 - more built-in templates (upper/lower, push/pull/legs, full body 3x): now specced as
   phase 34.
@@ -195,8 +198,6 @@ none is scheduled yet. a spec's open questions need answers before it moves into
   (`docs/specs/phase-25-set-types.md`).
 - **26. 1RM calculator**: estimated max and a percentage table with plates
   (`docs/specs/phase-26-one-rep-max-calculator.md`).
-- **27. exercise how-tos**: instructions per catalog exercise
-  (`docs/specs/phase-27-exercise-how-tos.md`).
 - **28. import from other apps**: Strong and Hevy CSV history
   (`docs/specs/phase-28-import-from-other-apps.md`).
 - **29. muscle heatmap**: body diagram shaded by this week's training
@@ -215,6 +216,10 @@ none is scheduled yet. a spec's open questions need answers before it moves into
 - **37. coach-client messaging** (`docs/specs/phase-37-coach-client-messaging.md`).
 - **38. form-check videos** (`docs/specs/phase-38-form-check-videos.md`).
 - **39. habits and nutrition** (`docs/specs/phase-39-habits-and-nutrition.md`).
+- **40. animated exercise how-tos**: short, silent, original looping illustrations rendered from
+  the app's body-map contours, played on demand and cached offline
+  (`docs/specs/phase-40-animated-exercise-how-tos.md`; spike in
+  `docs/specs/phase-27-animation-spike.md`, plan in `docs/specs/phase-27-animation-plan.md`).
 
 ### possible in the future
 not specced; most go against a non-goal or the PWA platform, so revisit only if that changes.

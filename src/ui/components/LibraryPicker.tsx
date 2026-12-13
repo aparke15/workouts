@@ -1,6 +1,8 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { queueContribution, readShared } from '../../db/library';
+import { emptyHowToDraft, parseHowToDraft, type HowToDraft } from '../../domain/howto';
+import { HowToFields, HowToSheet, howToEntry } from '../howto';
 import {
   EQUIPMENT,
   LIBRARY_LIMITS,
@@ -47,6 +49,7 @@ export function NameField({
   metric,
   done,
   onPickDone,
+  onHowTo,
 }: {
   value: string;
   onChange: (name: string) => void;
@@ -58,12 +61,16 @@ export function NameField({
   /** Exercises done before in this space that match what's typed, offered first with a note. */
   done?: { name: string; metric: Metric; note: string }[];
   onPickDone?: (d: { name: string; metric: Metric }) => void;
+  /** When already inside a sheet, open the how-to in-place instead of stacking a second sheet. */
+  onHowTo?: (name: string) => void;
 }) {
+  const [showHowTo, setShowHowTo] = useState(false);
   const all = useLibrary();
   const library = metric ? all.filter((e) => e.metric === metric) : all;
   const match = findInLibrary(value, all);
   // Typing an alias ("rdl") still offers the proper name until it's picked.
   const exact = match && libraryKey(match.name) === libraryKey(value);
+  const matchHasHowTo = exact && howToEntry(match.name, all) !== undefined;
   const doneNow = (done ?? []).filter((d) => libraryKey(d.name) !== libraryKey(value)).slice(0, 3);
   const doneKeys = new Set(doneNow.map((d) => libraryKey(d.name)));
   const suggestions = exact ? [] : searchLibrary(value, library, 5).filter((e) => !doneKeys.has(libraryKey(e.name)));
@@ -79,11 +86,26 @@ export function NameField({
         placeholder="search or type a name"
       />
       {exact && (
-        <span className="text-sm text-dim">
-          {describeEntry(match) || 'in the exercise library'}
-          {'status' in match && match.status === 'pending' && ' · waiting for review'}
-        </span>
+        <div className="flex flex-wrap items-baseline gap-x-1 text-sm text-dim">
+          <span>
+            {describeEntry(match) || 'in the exercise library'}
+            {'status' in match && match.status === 'pending' && ' · waiting for review'}
+          </span>
+          {matchHasHowTo && (
+            <>
+              <span aria-hidden>·</span>
+              <button
+                type="button"
+                onClick={() => (onHowTo ? onHowTo(match.name) : setShowHowTo(true))}
+                className="font-semibold text-ink underline underline-offset-4"
+              >
+                how to ›
+              </button>
+            </>
+          )}
+        </div>
       )}
+      {matchHasHowTo && !onHowTo && <HowToSheet open={showHowTo} onClose={() => setShowHowTo(false)} name={match.name} />}
       {value.trim() && doneNow.length > 0 && (
         <ul aria-label="done before" className="divide-y divide-line overflow-hidden rounded-xl border border-line">
           {doneNow.map((d) => (
@@ -166,9 +188,10 @@ export function MusclePicker({ value, onChange }: { value: MusclePick; onChange:
 export interface ShareChoice extends MusclePick {
   share: boolean;
   equipment: Equipment[];
+  howtoDraft: HowToDraft;
 }
 
-export const defaultShare = (): ShareChoice => ({ share: true, muscles: [], equipment: [] });
+export const defaultShare = (): ShareChoice => ({ share: true, muscles: [], equipment: [], howtoDraft: emptyHowToDraft() });
 
 /** Whether a new name can be offered to the shared library: signed in, a sane name, not already in it. */
 export function useCanShare(name: string): boolean {
@@ -177,8 +200,9 @@ export function useCanShare(name: string): boolean {
   return syncConfigured() && Boolean(status.email) && isValidLibraryName(name) && !findInLibrary(name, library);
 }
 
-/** "Add to the shared exercise library" (on by default), with optional muscles and equipment. */
+/** "Add to the shared exercise library" (on by default), with optional muscles, equipment, and how-to. */
 export function ShareToLibrary({ value, onChange }: { value: ShareChoice; onChange: (v: ShareChoice) => void }) {
+  const [showHowTo, setShowHowTo] = useState(false);
   return (
     <section aria-label="shared exercise library" className="flex flex-col gap-3 rounded-xl border border-line p-3">
       <label className="flex items-center gap-3">
@@ -198,6 +222,24 @@ export function ShareToLibrary({ value, onChange }: { value: ShareChoice; onChan
             <span className="text-sm font-semibold text-dim">equipment (optional)</span>
             <Chips label="equipment" options={EQUIPMENT} value={value.equipment} max={4} onChange={(equipment) => onChange({ ...value, equipment })} />
           </div>
+          <div className="flex flex-col gap-2">
+            <button
+              type="button"
+              aria-expanded={showHowTo}
+              onClick={() => setShowHowTo((o) => !o)}
+              className="flex min-h-11 items-center justify-between text-left text-sm font-semibold text-dim"
+            >
+              <span>add a how-to (optional)</span>
+              <span aria-hidden>{showHowTo ? '⌄' : '›'}</span>
+            </button>
+            {showHowTo && (
+              <HowToFields
+                value={value.howtoDraft}
+                onChange={(howtoDraft) => onChange({ ...value, howtoDraft })}
+                help="everyone will see this once it's approved. write it in your own words."
+              />
+            )}
+          </div>
         </>
       )}
     </section>
@@ -210,7 +252,8 @@ export { Chips };
 export function contribute(name: string, metric: Metric, choice: ShareChoice): void {
   // Timers aren't exercises: they never go to the shared library.
   if (!choice.share || metric === 'interval') return;
-  void queueContribution({ name, metric, muscles: choice.muscles, mains: choice.mains, equipment: choice.equipment })
+  const { howto } = parseHowToDraft(choice.howtoDraft);
+  void queueContribution({ name, metric, muscles: choice.muscles, mains: choice.mains, equipment: choice.equipment, ...(howto ? { howto } : {}) })
     .then(() => import('../../sync/runner'))
     .then((m) => m.refreshLibrary())
     .catch((e: unknown) => console.warn('library suggestion not sent yet', e));

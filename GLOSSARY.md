@@ -69,6 +69,19 @@ _Avoid_: comment, log note (that's a set's note)
 A trainer's answer to a client's workout note: one per exercise and week, no thread (`noteReplies`). Only the trainer writes it; the client sees it as "coach: …" under the note.
 _Avoid_: comment, thread, feedback
 
+**Exercise notes**:
+The trainer's cues on one exercise in one program (`Exercise.notes`); shown above the how-to and win over it.
+
+**How-to**:
+The app's short, generic instructions for a library exercise (setup, steps, cues, mistakes). Not editable per program.
+_Avoid_: tutorial, guide, demo
+
+**Cue**:
+One short line telling you what to focus on during a rep; appears in how-tos and, typically, in exercise notes.
+
+**Demo link**:
+The outbound "search for a demo" link on a built-in how-to.
+
 **Workout in progress**:
 The workout a phone is timing right now. It belongs to the space shown when it started: a switch keeps it, and leaving that space, being removed from it or its deletion clears it.
 _Avoid_: session (except as `WorkoutSession` in code), current workout

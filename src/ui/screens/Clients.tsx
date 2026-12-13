@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { ratingsLine } from '../../domain/checkIns';
 import { OVERVIEW_WEEKS, flagText, sinceLabel, sortNeedsAttention, type ClientSummary } from '../../domain/clients';
-import { clientOverview, switchSpace, type ClientOverview } from '../../sync/runner';
-import { useSyncStatus, type SpaceInfo } from '../../sync/status';
+import { clientOverview, clientSpaces, switchSpace, type ClientOverview } from '../../sync/runner';
+import { getSyncStatus, useSyncStatus, type SpaceInfo } from '../../sync/status';
 import { Button, Empty, Header, Segmented } from '../components/ui';
 import { cx } from '../format';
 import { go } from '../router';
@@ -12,29 +12,76 @@ import { showToast } from '../toast';
  * A trainer's clients at a glance: when each last trained, days trained over the last four weeks,
  * last week's planned days done, their current programs, and flags for what needs attention
  * (domain/clients.ts). Read from each client's space; tapping one opens it.
+ *
+ * Cards are shown as they arrive, but one you can tap never moves. By name, every client is listed
+ * at once and the cards fill in from the top down: a card that's still loading can't be tapped, and
+ * only those below the last filled one shift. The other two orders depend on what's in the cards,
+ * so their list is shown once all are in.
  */
 
 type Sort = 'name' | 'quiet' | 'attention';
 
+interface Load {
+  /** Whose clients these are. */
+  account?: string;
+  spaces: SpaceInfo[];
+  cards: ReadonlyMap<string, ClientOverview>;
+}
+
+/**
+ * Cards that arrive within this of each other are drawn together: drawing the list again for each
+ * one made a long list noticeably slower to load.
+ */
+const DRAW_EVERY_MS = 200;
+
+const idsOf = (spaces: SpaceInfo[]) => spaces.map((x) => x.id).sort().join(',');
+
 export default function ClientsScreen() {
   const s = useSyncStatus();
-  const [rows, setRows] = useState<ClientOverview[] | null | undefined>(undefined);
+  // undefined: finding out who the clients are. null: that failed.
+  const [loaded, setLoad] = useState<Load | null | undefined>(undefined);
   const [sort, setSort] = useState<Sort>('name');
   const [opening, setOpening] = useState<string>();
   const [now, setNow] = useState(() => Date.now());
-  const ids = (s.spaces ?? []).map((x) => x.id).join(',');
+  const account = s.accountId;
+  // Another account's clients aren't drawn, even for the moment before they're read again.
+  const load = loaded && loaded.account !== account ? undefined : loaded;
 
   useEffect(() => {
-    let live = true;
-    setRows(undefined);
-    clientOverview(now).then(
-      (r) => live && setRows(r),
-      () => live && setRows(null),
-    );
-    return () => {
-      live = false;
+    const gone = new AbortController();
+    let arrived: ClientOverview[] = [];
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const draw = () => {
+      clearTimeout(timer);
+      timer = undefined;
+      const batch = arrived;
+      arrived = [];
+      if (!gone.signal.aborted && batch.length) setLoad((l) => l && { ...l, cards: new Map([...l.cards, ...batch.map((c) => [c.space.id, c] as const)]) });
     };
-  }, [ids, now]);
+    setLoad(undefined);
+    clientOverview(
+      now,
+      {
+        clients: (spaces) => !gone.signal.aborted && setLoad({ account: getSyncStatus().accountId, spaces, cards: new Map() }),
+        card: (c) => {
+          arrived.push(c);
+          timer ??= setTimeout(draw, DRAW_EVERY_MS);
+        },
+      },
+      gone.signal,
+    ).then(draw, () => !gone.signal.aborted && setLoad(null));
+    return () => {
+      gone.abort();
+      clearTimeout(timer);
+    };
+  }, [now, account]);
+
+  // A sync that finds other clients than the ones listed here reads them all again.
+  const known = idsOf(clientSpaces());
+  const listed = load && idsOf(load.spaces);
+  useEffect(() => {
+    if (typeof listed === 'string' && listed !== known) setNow(Date.now());
+  }, [known, listed]);
 
   const open = async (space: SpaceInfo) => {
     setOpening(space.id);
@@ -47,23 +94,31 @@ export default function ClientsScreen() {
     }
   };
 
+  const byName = [...(load?.spaces ?? [])].sort((a, b) => a.name.localeCompare(b.name));
+  // The cards that are in, by name.
+  const rows = byName.flatMap((x) => load?.cards.get(x.id) ?? []);
+  const complete = !!load && rows.length === byName.length;
+  // By name, a card shows once every one above it has, so filling it in moves nothing you can tap.
+  const firstWaiting = byName.findIndex((x) => !load?.cards.has(x.id));
+  const shown = firstWaiting < 0 ? rows : rows.slice(0, firstWaiting);
   // Clients who haven't joined have nothing to flag.
   const counted = (r: ClientOverview) => (r.space.members < 2 ? undefined : r.summary);
-  const sorted =
-    sort === 'attention'
-      ? sortNeedsAttention((rows ?? []).map((r) => ({ name: r.space.name, summary: counted(r), r }))).map((x) => x.r)
-      : [...(rows ?? [])].sort((a, b) =>
-          sort === 'name' ? a.space.name.localeCompare(b.space.name) : (a.summary?.lastTrained ?? 0) - (b.summary?.lastTrained ?? 0) || a.space.name.localeCompare(b.space.name),
-        );
+  const list: { space: SpaceInfo; row?: ClientOverview }[] =
+    sort === 'name'
+      ? byName.map((space, i) => ({ space, row: shown[i] }))
+      : (sort === 'attention'
+          ? sortNeedsAttention(rows.map((r) => ({ name: r.space.name, summary: counted(r), r }))).map((x) => x.r)
+          : [...rows].sort((a, b) => (a.summary?.lastTrained ?? 0) - (b.summary?.lastTrained ?? 0) || a.space.name.localeCompare(b.space.name))
+        ).map((r) => ({ space: r.space, row: r }));
 
   return (
     <>
       <Header
         title="clients"
         back={{ name: 'today' }}
-        sub={rows ? `${rows.length} client${rows.length === 1 ? '' : 's'}` : undefined}
+        sub={load ? `${load.spaces.length} client${load.spaces.length === 1 ? '' : 's'}` : undefined}
         right={
-          <Button size="sm" variant="ghost" label="refresh" disabled={rows === undefined} onClick={() => setNow(Date.now())}>
+          <Button size="sm" variant="ghost" label="refresh" disabled={load !== null && !complete} onClick={() => setNow(Date.now())}>
             ↻
           </Button>
         }
@@ -71,13 +126,13 @@ export default function ClientsScreen() {
       <main className="flex flex-col gap-3 p-4">
         {s.accountType !== 'trainer' ? (
           <Empty>this is for trainer accounts.</Empty>
-        ) : rows === undefined ? (
+        ) : load === undefined ? (
           <p className="text-dim" aria-live="polite">
             loading your clients…
           </p>
-        ) : rows === null ? (
+        ) : load === null ? (
           <Empty>couldn't load your clients. check your connection.</Empty>
-        ) : rows.length === 0 ? (
+        ) : load.spaces.length === 0 ? (
           <Empty>no clients yet. add one from the switch menu on the workout tab.</Empty>
         ) : (
           <>
@@ -91,20 +146,27 @@ export default function ClientsScreen() {
                 { value: 'attention', label: 'needs attention' },
               ]}
             />
-            <ul aria-label="clients" className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-              {sorted.map((r) => (
-                <li key={r.space.id}>
-                  <ClientCard
-                    row={r}
-                    now={now}
-                    current={r.space.id === s.space?.id}
-                    busy={opening !== undefined}
-                    opening={opening === r.space.id}
-                    onOpen={() => void open(r.space)}
-                  />
-                </li>
-              ))}
-            </ul>
+            {sort !== 'name' && !complete ? (
+              <p className="text-dim" aria-live="polite">
+                loading your clients… {rows.length} of {load.spaces.length}
+              </p>
+            ) : (
+              <ul aria-label="clients" className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+                {list.map(({ space, row }) => (
+                  <li key={space.id}>
+                    <ClientCard
+                      space={space}
+                      row={row}
+                      now={now}
+                      current={space.id === s.space?.id}
+                      busy={opening !== undefined}
+                      opening={opening === space.id}
+                      onOpen={() => void open(space)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
           </>
         )}
       </main>
@@ -112,19 +174,22 @@ export default function ClientsScreen() {
   );
 }
 
-function ClientCard({ row, now, current, busy, opening, onOpen }: { row: ClientOverview; now: number; current: boolean; busy: boolean; opening: boolean; onOpen: () => void }) {
-  const { space, summary } = row;
+/** One client's card; without `row` it's still loading, and can't be tapped. */
+function ClientCard({ space, row, now, current, busy, opening, onOpen }: { space: SpaceInfo; row?: ClientOverview; now: number; current: boolean; busy: boolean; opening: boolean; onOpen: () => void }) {
+  const summary = row?.summary;
   const waiting = space.members < 2;
-  const status = waiting
-    ? "hasn't joined yet"
-    : !summary
-      ? "couldn't load"
-      : summary.lastTrained !== undefined
-        ? `last trained ${sinceLabel(summary.lastTrained, now)}`
-        : `nothing logged in ${OVERVIEW_WEEKS} weeks`;
+  const status = !row
+    ? 'loading…'
+    : waiting
+      ? "hasn't joined yet"
+      : !summary
+        ? "couldn't load"
+        : summary.lastTrained !== undefined
+          ? `last trained ${sinceLabel(summary.lastTrained, now)}`
+          : `nothing logged in ${OVERVIEW_WEEKS} weeks`;
   const flags = summary && !waiting ? summary.flags.map(flagText) : [];
   const lastWeek = summary && !waiting ? summary.lastWeek : undefined;
-  const checkIn = summary && !waiting ? row.checkIn : undefined;
+  const checkIn = summary && !waiting ? row?.checkIn : undefined;
   const checkInText =
     checkIn === undefined
       ? undefined
@@ -137,9 +202,9 @@ function ClientCard({ row, now, current, busy, opening, onOpen }: { row: ClientO
   return (
     <button
       type="button"
-      disabled={busy}
+      disabled={busy || !row}
       onClick={onOpen}
-      aria-label={`${space.name}: ${said}. open`}
+      aria-label={row ? `${space.name}: ${said}. open` : `${space.name}, loading`}
       className={cx('flex h-full w-full flex-col gap-3 rounded-2xl border bg-panel p-4 text-left disabled:opacity-60', current ? 'border-ink' : 'border-line')}
     >
       <span className="flex items-baseline gap-2">
@@ -147,7 +212,7 @@ function ClientCard({ row, now, current, busy, opening, onOpen }: { row: ClientO
         {current && <span className="text-xs font-semibold uppercase tracking-wide text-dim">showing</span>}
         <span className="text-2xl leading-none text-dim">{opening ? '…' : '›'}</span>
       </span>
-      <span className={cx('text-sm', waiting || !summary ? 'text-miss' : 'text-dim')}>{status}</span>
+      <span className={cx('text-sm', row && (waiting || !summary) ? 'text-miss' : 'text-dim')}>{status}</span>
       {summary && !waiting && (
         <>
           <Weeks weeks={summary.weeks} />

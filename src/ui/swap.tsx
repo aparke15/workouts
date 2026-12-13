@@ -7,6 +7,7 @@ import type { FullProgram } from '../db/repo';
 import { quickSwap } from '../db/swap';
 import { NameField, useLibrary } from './components/LibraryPicker';
 import { BottomSheet, Button } from './components/ui';
+import { HowToBody, howToEntry } from './howto';
 import { useHistories } from './history';
 import { run } from './hooks';
 import { go } from './router';
@@ -52,6 +53,7 @@ export function SwappedWeeks({ full, ex }: { full: FullProgram; ex: Exercise }) 
  */
 export function SwapTodaySheet({ open, onClose, ex, week, plannedAs }: { open: boolean; onClose: () => void; ex: Exercise; week: number; plannedAs: string }) {
   const [name, setName] = useState('');
+  const [viewing, setViewing] = useState<string | null>(null);
   const library = useLibrary();
   const past = useHistories();
   const unit = ex.progression.unit;
@@ -64,6 +66,7 @@ export function SwapTodaySheet({ open, onClose, ex, week, plannedAs }: { open: b
     .slice(0, 5);
   const close = () => {
     setName('');
+    setViewing(null);
     onClose();
   };
   const swap = (to: string) => {
@@ -79,30 +82,64 @@ export function SwapTodaySheet({ open, onClose, ex, week, plannedAs }: { open: b
     );
   };
   return (
-    <BottomSheet open={open} onClose={close} title="swap for today">
-      <p className="text-sm text-dim">today only. logged as the new exercise; {plannedAs} stays in the program.</p>
-      {suggestions.length > 0 && (
-        <div role="group" aria-label="similar exercises" className="flex flex-col gap-2">
-          {suggestions.map((e) => {
-            const fill = last(e.name);
-            return (
-              <Button key={e.name} size="lg" onClick={() => swap(e.name)}>
-                <span className="flex w-full items-baseline justify-between gap-2">
-                  <span className="truncate">{e.name}</span>
-                  {fill && <span className="shrink-0 text-sm font-normal text-dim">{fill.label}</span>}
-                </span>
-              </Button>
-            );
-          })}
-        </div>
+    <BottomSheet open={open} onClose={close} title={viewing ? `how to · ${viewing}` : 'swap for today'}>
+      {viewing ? (
+        <>
+          <button type="button" onClick={() => setViewing(null)} className="flex min-h-11 items-center gap-1 self-start text-sm font-semibold text-dim">
+            ‹ back
+          </button>
+          <HowToBody name={viewing} />
+        </>
+      ) : (
+        <>
+          <p className="text-sm text-dim">today only. logged as the new exercise; {plannedAs} stays in the program.</p>
+          {suggestions.length > 0 && (
+            <div role="group" aria-label="similar exercises" className="flex flex-col gap-2">
+              {suggestions.map((e) => {
+                const fill = last(e.name);
+                const hasHowTo = howToEntry(e.name, library) !== undefined;
+                if (!hasHowTo) {
+                  return (
+                    <Button key={e.name} size="lg" onClick={() => swap(e.name)}>
+                      <span className="flex w-full items-baseline justify-between gap-2">
+                        <span className="truncate">{e.name}</span>
+                        {fill && <span className="shrink-0 text-sm font-normal text-dim">{fill.label}</span>}
+                      </span>
+                    </Button>
+                  );
+                }
+                return (
+                  <div key={e.name} className="flex items-stretch overflow-hidden rounded-xl border border-line bg-raised">
+                    <button
+                      type="button"
+                      onClick={() => swap(e.name)}
+                      className="flex min-h-16 min-w-0 flex-1 items-center justify-between gap-2 px-4 text-left text-xl font-semibold text-ink active:bg-pressed"
+                    >
+                      <span className="truncate">{e.name}</span>
+                      {fill && <span className="shrink-0 text-sm font-normal text-dim">{fill.label}</span>}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`how to: ${e.name}`}
+                      onClick={() => setViewing(e.name)}
+                      className="min-h-11 min-w-16 shrink-0 border-l border-line px-3 text-sm font-semibold text-dim active:bg-pressed"
+                    >
+                      how to
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          <div className="flex flex-col gap-1">
+            <span className="text-sm font-semibold uppercase tracking-wide text-dim">something else</span>
+            <NameField label="swap to" value={name} onChange={setName} metric={ex.metric === 'interval' ? undefined : ex.metric} onHowTo={setViewing} />
+          </div>
+          <Button variant="primary" size="lg" disabled={!name.trim()} onClick={() => swap(name)}>
+            swap
+          </Button>
+        </>
       )}
-      <div className="flex flex-col gap-1">
-        <span className="text-sm font-semibold uppercase tracking-wide text-dim">something else</span>
-        <NameField label="swap to" value={name} onChange={setName} metric={ex.metric === 'interval' ? undefined : ex.metric} />
-      </div>
-      <Button variant="primary" size="lg" disabled={!name.trim()} onClick={() => swap(name)}>
-        swap
-      </Button>
     </BottomSheet>
   );
 }

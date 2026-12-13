@@ -32,9 +32,6 @@ export interface ClientOverview {
   checkIn?: { c: CheckIn; thisWeek: boolean } | 'none' | 'not shared';
 }
 
-/** Spaces read at once for the overview. */
-const AT_ONCE = 4;
-
 interface ByKind {
   programs: Program[];
   programStates: ProgramState[];
@@ -89,23 +86,28 @@ export function trainerView(server: TrainerServer) {
 
   return {
     /**
-     * Each of these clients at a glance, read without loading their spaces, a few at a time.
-     * A client whose space can't be read comes back without a summary; if check-ins can't be
-     * read, every card goes without one.
+     * Each of these clients at a glance, read without loading their spaces, all at once (an
+     * account has at most 50). `onCard` hears of each as soon as it's complete; the result is in
+     * the order of `spaces`. A client whose space can't be read comes back without a summary; if
+     * check-ins can't be read, every card goes without one.
      */
-    async overview(spaces: SpaceInfo[], now: number): Promise<ClientOverview[]> {
+    async overview(spaces: SpaceInfo[], now: number, onCard?: (card: ClientOverview) => void): Promise<ClientOverview[]> {
       const checkIns = checkInsBySpace(now).catch((e: unknown) => {
         console.warn('check-ins unavailable', e);
         return undefined;
       });
-      const out: ClientOverview[] = [];
-      for (let i = 0; i < spaces.length; i += AT_ONCE) out.push(...(await Promise.all(spaces.slice(i, i + AT_ONCE).map((s) => card(s, now)))));
-      const shared = await checkIns;
-      if (!shared) return out;
-      return out.map((o) => {
+      const withCheckIn = (o: ClientOverview, shared: Map<ID, CheckIn[]>): ClientOverview => {
         const list = shared.get(o.space.id);
         return { ...o, checkIn: list === undefined ? 'not shared' : (latestCheckIn(list, now) ?? 'none') };
-      });
+      };
+      return Promise.all(
+        spaces.map(async (space) => {
+          const [summed, shared] = await Promise.all([card(space, now), checkIns]);
+          const whole = shared ? withCheckIn(summed, shared) : summed;
+          onCard?.(whole);
+          return whole;
+        }),
+      );
     },
 
     /** Every program in a client's space with its state (see entriesOf). */

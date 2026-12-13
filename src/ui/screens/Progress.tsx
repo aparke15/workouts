@@ -9,6 +9,7 @@ import { buildHistories, muscleLastTrained, muscleWeek, setsCsv, weekStart, week
 import { BodyMap, MuscleCloseUp } from '../components/BodyMap';
 import { BarChart, LineChart, Sparkline, type Point } from '../components/Chart';
 import { useLibrary } from '../components/LibraryPicker';
+import { HowToSheet, howToEntry } from '../howto';
 import { ClientBodyWeight, MyBodyWeight } from '../components/Body';
 import { useSyncStatus } from '../../sync/status';
 import { Button, Empty, Header, Segmented } from '../components/ui';
@@ -344,7 +345,9 @@ const trend = (h: ExerciseHistory) => points(h, seriesFor(h)[0]!);
 
 export function ExerciseProgress({ exerciseKey }: { exerciseKey: string }) {
   const stats = useStats();
+  const library = useLibrary();
   const [picked, setPicked] = useState<Series | null>(null);
+  const [showHowTo, setShowHowTo] = useState(false);
   if (!stats) return null;
   const h = buildHistories(stats).get(exerciseKey);
   if (!h) {
@@ -357,6 +360,7 @@ export function ExerciseProgress({ exerciseKey }: { exerciseKey: string }) {
       </>
     );
   }
+  const hasHowTo = h.metric !== 'interval' && howToEntry(h.name, library) !== undefined;
   const options = seriesFor(h);
   const series = picked && options.includes(picked) ? picked : options[0]!;
   const pts = points(h, series);
@@ -372,6 +376,18 @@ export function ExerciseProgress({ exerciseKey }: { exerciseKey: string }) {
           <LineChart label={`${h.name}: ${SERIES[series].label} per session`} points={pts} format={(v) => SERIES[series].fmt(h, v)} fallback={last && last.label} />
           {series === 'e1rm' && <p className="text-xs text-dim">estimated from sets of 12 reps or fewer (Epley formula).</p>}
         </section>
+
+        {hasHowTo && (
+          <button
+            type="button"
+            onClick={() => setShowHowTo(true)}
+            className="-mt-3 flex min-h-11 items-center justify-between rounded-2xl border border-line bg-panel px-4 text-left text-sm font-semibold text-dim active:bg-raised"
+          >
+            <span>how to</span>
+            <span aria-hidden>›</span>
+          </button>
+        )}
+        {hasHowTo && <HowToSheet open={showHowTo} onClose={() => setShowHowTo(false)} name={h.name} />}
 
         {records.length > 0 && (
           <section className="flex flex-col gap-2">

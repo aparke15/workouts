@@ -1,3 +1,4 @@
+import type { HowTo } from '../domain/howto';
 import { libraryKey, parseSharedEntry, tidyName, type Equipment, type Muscle, type SharedEntry } from '../domain/library';
 import type { LibraryMetric } from '../domain/types';
 import { db, getSetting, setSetting } from './db';
@@ -20,6 +21,7 @@ export interface Contribution {
   /** How many of `muscles` are main ones, from the front (see LibraryEntry). */
   mains?: number;
   equipment: Equipment[];
+  howto?: HowTo;
 }
 
 function parseList<T>(raw: string | undefined, each: (x: unknown) => T | undefined): T[] {
@@ -44,7 +46,16 @@ export async function storeShared(entries: SharedEntry[]): Promise<void> {
 
 const parseContribution = (x: unknown): Contribution | undefined => {
   const e = parseSharedEntry({ ...(x as object), id: 'outbox', status: 'pending' });
-  return e && { name: e.name, metric: e.metric, muscles: e.muscles, ...(e.mains === undefined ? {} : { mains: e.mains }), equipment: e.equipment };
+  return (
+    e && {
+      name: e.name,
+      metric: e.metric,
+      muscles: e.muscles,
+      ...(e.mains === undefined ? {} : { mains: e.mains }),
+      equipment: e.equipment,
+      ...(e.howto ? { howto: e.howto } : {}),
+    }
+  );
 };
 
 export const readOutbox = async (): Promise<Contribution[]> => parseList(await getSetting(OUTBOX), parseContribution);
@@ -58,8 +69,8 @@ const localEntry = (c: Contribution): SharedEntry => ({ ...c, id: `local:${libra
 
 /** Queues a suggestion for the shared library. It shows here right away as pending. */
 export async function queueContribution(c: Contribution): Promise<void> {
-  const item = { ...c, name: tidyName(c.name) };
-  if (!parseContribution(item)) return;
+  const item = parseContribution({ ...c, name: tidyName(c.name) });
+  if (!item) return;
   const k = libraryKey(item.name);
   await db.transaction('rw', db.settings, async () => {
     const outbox = (await readOutbox()).filter((x) => libraryKey(x.name) !== k);

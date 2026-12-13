@@ -5,6 +5,7 @@ import { SESSION_KEY, saveSession, storedSession } from '../db/workout';
 import type { ID } from '../domain/types';
 import { markAllDirty, pendingCount } from './engine';
 import { REFUSED_PREFIX } from './replicator';
+import { spaceList, type SpaceList } from './spaceList';
 import type { SpaceServer } from './spaceServer';
 import { LAST_SYNCED, setSyncStatus, type AccountType, type SpaceInfo, type SpaceRole } from './status';
 
@@ -111,6 +112,13 @@ export interface SpaceLifecycle {
    */
   refresh(): Promise<{ space?: SpaceInfo; spaces: SpaceInfo[] }>;
   /**
+   * Whether `spaces` says something new about what this phone holds: the shown space is gone
+   * from it or has changed, or the space of the workout in progress is gone.
+   */
+  differs(spaces: SpaceInfo[]): Promise<boolean>;
+  /** The second half of `refresh`, for a list of spaces already in hand. Not under a sync run. */
+  settle(spaces: SpaceInfo[]): Promise<SpaceInfo | undefined>;
+  /**
    * Signed in with no space shown, and programs on the phone: until `refresh` says which space
    * (and its first load is done), it's loading (SPACE_LOADING, its space ''), so nothing made here
    * meanwhile is built on less than the account has. With nothing on the phone it does nothing.
@@ -140,7 +148,7 @@ export interface SpaceLifecycle {
   forget(): Promise<void>;
 }
 
-export function spaceLifecycle(d: LiftDB, server: SpaceServer): SpaceLifecycle {
+export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList = spaceList(async () => undefined)): SpaceLifecycle {
   async function store(space: SpaceInfo | undefined): Promise<void> {
     if (space) {
       await setSetting(SHOWN_SPACE, JSON.stringify(space), d);
@@ -234,7 +242,28 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer): SpaceLifecycle {
     },
 
     async refresh() {
-      const spaces = await server.mySpaces();
+      // With nothing on the phone and no space shown, screens say it's loading until it's settled
+      // which space to show: the list of spaces is known (and shown) a moment before that.
+      const entering = !d.loading && !(await storedSpace(d)) && (await d.programs.count()) === 0;
+      if (entering) d.holdLoading('');
+      try {
+        const { spaces } = await list.ask(() => server.mySpaces());
+        return { space: await life.settle(spaces), spaces };
+      } finally {
+        if (entering) await d.readLoading();
+      }
+    },
+
+    async differs(spaces) {
+      const workout = (await storedSession(d))?.spaceId;
+      if (workout && !spaces.some((s) => s.id === workout)) return true;
+      const shown = await storedSpace(d);
+      if (!shown) return false; // entering a first space is left to a sync
+      const fresh = spaces.find((s) => s.id === shown.id);
+      return !fresh || (Object.keys(shown) as (keyof SpaceInfo)[]).some((k) => fresh[k] !== shown[k]);
+    },
+
+    async settle(spaces) {
       const workout = (await storedSession(d))?.spaceId;
       if (workout && !spaces.some((s) => s.id === workout)) await dropWorkout(workout);
       let space = await storedSpace(d);
@@ -245,9 +274,7 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer): SpaceLifecycle {
         space = fresh;
       }
       space ??= await enter(spaces);
-      // Known once what to show is settled: a phone with nothing on it shows as loading till then.
-      setSyncStatus({ spaces });
-      return { space, spaces };
+      return space;
     },
 
     async switchTo(space) {
