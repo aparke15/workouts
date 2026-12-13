@@ -612,7 +612,7 @@ describe('signing in with programs on the phone', () => {
 });
 
 describe('the phone’s own programs while the space loads', () => {
-  it('a quick swap plans the replacement, and it keeps its sets', async () => {
+  it('a quick swap plans the replacement, so its sets can be logged, and they stay', async () => {
     const { user, life, personal, remote: real } = await individual();
     await programWithGoal(user, personal.id);
     let mine = '';
@@ -622,17 +622,21 @@ describe('the phone’s own programs while the space loads', () => {
     expect(sets).toBeGreaterThan(0);
     let replacement = '';
     const remote = paged(real(), async () => {
+      // Mid-workout: the exercise swapped for today, and its first set done.
       replacement = await quickSwap(myEx.id, 1, 'landmine press');
       expect(await livePlans(db, replacement, 1)).toBe(sets);
+      await logSet(`${replacement}:w1:s1`, { weight: 45, reps: 10 });
     });
     await syncSpace(db, remote, personal.id, { settle });
     expect(remote.calls).toBeGreaterThan(2);
     expect(db.loading).toBeUndefined();
     expect(await livePlans(db, replacement, 1)).toBe(sets);
     expect(await livePlans(db, myEx.id, 1)).toBe(0);
+    expect(await db.setLogs.where('exerciseId').equals(replacement).count()).toBe(1);
     const other = new LiftDB(`other-${Math.random()}`);
     await syncOnce(other, real(), personal.id);
     expect(await livePlans(other, replacement, 1)).toBe(sets);
+    expect(await other.setLogs.where('exerciseId').equals(replacement).count()).toBe(1);
     await other.delete();
   });
 
