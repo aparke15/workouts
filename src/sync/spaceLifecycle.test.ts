@@ -13,6 +13,7 @@ import { pendingCount, syncSpace, type SyncResult } from './engine';
 import { phoneSnapshot } from './backup';
 import type { Remote } from './replicator';
 import { settingScope, spaceLifecycle, type SpaceLifecycle } from './spaceLifecycle';
+import { spaceList } from './spaceList';
 import { LAST_SYNCED, type SpaceInfo } from './status';
 import { TestServer } from './testRemote';
 import { START_TIMEOUT_MS } from './testServer';
@@ -334,6 +335,31 @@ describe('a space loading', () => {
     await p.sync();
     expect(db.loadingSpace).toBe(false);
     expect(await programNames()).toEqual(['program in my programs']);
+  });
+
+  it("a new phone says it's loading from the moment the list of spaces is known until one is entered", async () => {
+    const { trainer } = await trainerWithTwoSpaces();
+    const other = await server.newUser('individual');
+    for (const user of [trainer, other]) {
+      await db.delete();
+      await db.open();
+      // The list is published (SyncStatus.spaces) when it's in, before a space is entered.
+      const base = spaceList(async () => user);
+      let atAnswer: string | undefined;
+      const list = {
+        ...base,
+        async ask(request: Parameters<typeof base.ask>[0]) {
+          const a = await base.ask(request);
+          atAnswer = JSON.stringify(db.loading);
+          return a;
+        },
+      };
+      const { space } = await spaceLifecycle(db, server.spaces(user), list).refresh();
+      expect(atAnswer).toBe(JSON.stringify({ space: '' }));
+      if (user === trainer) expect(db.loading).toEqual({ space: space!.id });
+      // An account with no spaces: nothing to load, and the phone is usable as it is.
+      else expect([space, db.loading]).toEqual([undefined, undefined]);
+    }
   });
 
   it('closed halfway through a first pull, it opens still loading and carries on from where it got to', async () => {
