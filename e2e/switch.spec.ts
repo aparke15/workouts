@@ -32,6 +32,47 @@ async function renameProgram(page: Page, name: string) {
   await page.getByRole('button', { name: 'workout', exact: true }).click();
 }
 
+/** Starts a sync, or queues one after the sync under way (as coming back online does). */
+const syncSoon = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event('online')));
+
+/** Makes the library due for a refresh, so the next sync asks for it last of all. */
+const libraryDue = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((ok, fail) => {
+        const open = indexedDB.open('liftlog');
+        open.onerror = () => fail(open.error);
+        open.onsuccess = () => {
+          const tx = open.result.transaction('settings', 'readwrite');
+          tx.objectStore('settings').put({ key: 'library.fetchedAt', value: '0' });
+          tx.oncomplete = () => (open.result.close(), ok());
+          tx.onerror = () => fail(tx.error);
+        };
+      }),
+  );
+
+/** Whether any record on the phone (the database in db/db.ts, any table but settings, staged rows too) mentions `text`. */
+const onPhone = (page: Page, text: string) =>
+  page.evaluate(
+    (text) =>
+      new Promise<boolean>((ok, fail) => {
+        const open = indexedDB.open('liftlog');
+        open.onerror = () => fail(open.error);
+        open.onsuccess = () => {
+          const stores = [...open.result.objectStoreNames].filter((n) => n !== 'settings');
+          const tx = open.result.transaction(stores, 'readonly');
+          let found = false;
+          for (const n of stores) {
+            const all = tx.objectStore(n).getAll();
+            all.onsuccess = () => (found ||= JSON.stringify(all.result).includes(text));
+          }
+          tx.oncomplete = () => (open.result.close(), ok(found));
+          tx.onerror = () => fail(tx.error);
+        };
+      }),
+    text,
+  );
+
 const synced = (page: Page) => expect(page.getByRole('button', { name: 'sync: synced' })).toBeVisible();
 
 /** Opens the switch sheet from the workout tab and taps `to`. */
@@ -78,20 +119,21 @@ test('a change not yet synced goes up before the switch', async ({ page }) => {
 
 test('a switch waits out a sync already running, and an edit made meanwhile goes up first', async ({ page }) => {
   await trainerWithTwoSpaces(page);
-  // An edit starts a sync on its own; it's held while it asks for ann's records (as is any
-  // other sync that happens to start).
-  const pulls = gate();
-  await page.route('**/rest/v1/records?*', pulls.hold);
-  const pulling = page.waitForRequest('**/rest/v1/records?*');
-  await renameProgram(page, 'ann first');
-  await pulling;
-  await expect(page.getByRole('button', { name: 'sync: syncing' })).toBeVisible();
+  // A sync is held at its very end (the library, made due), after it last checked that nothing
+  // waits to go up: an edit made now doesn't ride along in another round of it.
+  await libraryDue(page);
+  const library = gate();
+  await page.route('**/rest/v1/rpc/library_list', library.hold);
+  const held = page.waitForRequest('**/rest/v1/rpc/library_list');
+  await syncSoon(page);
+  await held;
 
   await switchTo(page, /^my programs/);
-  // While it waits, the sheet is closed and ann's program renamed.
+  // While it waits, the sheet is closed and ann's program renamed. The sync is let go at once,
+  // well before the edit's own sync (2 s on) would send it: only the switch can.
   await page.keyboard.press('Escape');
   await renameProgram(page, 'ann meanwhile');
-  pulls.release();
+  library.release();
   await expect(page.getByRole('status')).toContainText('switched to my programs');
   await expect(program(page, 'my block')).toBeVisible();
   await expect(program(page, 'ann meanwhile')).toHaveCount(0);
@@ -158,14 +200,16 @@ test("a space the account was removed from is never stored, though its first pag
 
   // The client's next sync asks for the space's first page before the server has said whether
   // the client is still in it. Hold that answer, and remove the client meanwhile.
-  await client.getByRole('button', { name: 'sync: synced' }).click();
-  const syncNow = client.getByRole('button', { name: 'sync now' });
-  await expect(syncNow).toBeEnabled();
   const spaces = gate();
   await client.route('**/rest/v1/rpc/my_spaces', spaces.hold);
   const page = client.waitForResponse(async (r) => r.url().includes('/rest/v1/records?') && (await r.text()).includes('secret block'));
-  await syncNow.click();
+  await syncSoon(client);
   await page;
+  // Nothing of it is stored while the server hasn't said, not even for a moment.
+  for (let i = 0; i < 10; i++) {
+    expect(await onPhone(client, 'secret block')).toBe(false);
+    await client.waitForTimeout(100);
+  }
 
   await trainer.getByRole('button', { name: 'account', exact: true }).click();
   trainer.once('dialog', (d) => void d.accept());

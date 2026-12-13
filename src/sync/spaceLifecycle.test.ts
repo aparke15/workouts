@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto';
+import Dexie from 'dexie';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ACTIVE_PROGRAM, LiftDB, SPACE_LOADING, SpaceLoadingError, db, getSetting, setSetting, withoutSyncMark, type RecordKind } from '../db/db';
 import { exportProgram } from '../db/io';
@@ -9,19 +10,25 @@ import { TEST_TEMPLATE } from '../db/testFixtures';
 import { currentSession, startWorkout, storedSession } from '../db/workout';
 import type { BodyEntry, ID, Program } from '../domain/types';
 import { syncAccount } from './account';
-import { pendingCount, syncSpace, type SyncResult } from './engine';
+import { pendingCount, spaceRecordSet, syncSpace, type SyncResult } from './engine';
 import { phoneSnapshot } from './backup';
-import type { Remote } from './replicator';
-import { settingScope, spaceLifecycle, type SpaceLifecycle } from './spaceLifecycle';
+import { withFirstPage, type Remote } from './replicator';
+import { settingScope, spaceLifecycle, storedSpace, type SpaceLifecycle } from './spaceLifecycle';
 import { spaceList } from './spaceList';
 import { LAST_SYNCED, type SpaceInfo } from './status';
-import { TestServer } from './testRemote';
+import { TestServer, pageStored } from './testRemote';
 import { START_TIMEOUT_MS } from './testServer';
 
 /*
  * The space lifecycle on one phone (the app's own database, on fake-indexeddb) against the real
  * schema in PGlite. Each test makes its own accounts and spaces.
  */
+
+// Passed through, unless a test makes it do more.
+vi.mock('./engine', async (original) => {
+  const engine = await original<typeof import('./engine')>();
+  return { ...engine, pendingCount: vi.fn(engine.pendingCount) };
+});
 
 // Each test builds accounts, spaces and programs on the real schema: slower than most on a busy machine.
 vi.setConfig({ testTimeout: 30_000 });
@@ -117,6 +124,40 @@ describe('space lifecycle', () => {
     await createFromTemplate(TEST_TEMPLATE, 'not synced');
     await expect(p.switchTo(personal)).rejects.toThrow(/haven't synced/);
     expect(await programNames()).toContain('not synced');
+  });
+
+  it('an edit made just after the switch counts what waits is never cleared unpushed: the switch is refused, or the edit comes after the clear', async () => {
+    const { p, personal, client } = await trainerWithTwoSpaces();
+    const id = (await db.programs.toArray())[0]!.id;
+    let edit: Promise<number> | undefined;
+    const counted = (await vi.importActual<typeof import('./engine')>('./engine')).pendingCount;
+    vi.mocked(pendingCount).mockImplementationOnce(async (d) => {
+      const n = await counted(d);
+      // The person renames the program right then, in a transaction of its own.
+      edit = Dexie.ignoreTransaction(() => db.programs.update(id, { name: 'renamed meanwhile', updatedAt: Date.now() }));
+      edit.catch(() => undefined);
+      return n;
+    });
+    const switched = await p.switchTo(personal).then(
+      () => true,
+      () => false,
+    );
+    expect(edit).toBeDefined();
+    // Saved means it changed the program; after the switch there's none here to change.
+    const saved = await edit!.then(
+      (n) => n === 1,
+      (e: unknown) => {
+        if (e instanceof SpaceLoadingError) return false;
+        throw e;
+      },
+    );
+    if (saved) {
+      // It went through, so it must still be here, waiting to go up, with the client's space shown.
+      expect(switched).toBe(false);
+      expect((await storedSpace(db))?.id).toBe(client.id);
+      expect((await db.programs.get(id))?.name).toBe('renamed meanwhile');
+      expect(await pendingCount(db)).toBe(1);
+    } else expect(switched).toBe(true);
   });
 
   it("leave: the client's phone drops the trainer's space, the server drops the client", async () => {
@@ -292,7 +333,10 @@ describe('a space loading', () => {
         r.pages++;
         r.from ??= after;
         if (r.pages === opts.failAt) throw new TypeError('Failed to fetch');
-        if (r.pages > 1) await opts.between?.();
+        if (r.pages > 1 && opts.between) {
+          await pageStored(db, after);
+          await opts.between();
+        }
         return remote.pull(after, opts.size, kinds);
       },
     };
@@ -379,6 +423,66 @@ describe('a space loading', () => {
     await life.refresh();
     expect(seen).toEqual([{ space: '' }, undefined]);
     stop();
+  });
+
+  describe('with its first page asked for before the sync (as a sync run does)', () => {
+    /** `remote`, noting where each pull it's asked for starts. */
+    const noting = (remote: Remote<RecordKind>) => {
+      const from: number[] = [];
+      return { from, push: remote.push.bind(remote), pull: (after: number, limit: number, kinds: readonly RecordKind[]) => (from.push(after), remote.pull(after, limit, kinds)) };
+    };
+
+    it('after a switch, the page goes into the loading space like any other, and the load ends as usual', async () => {
+      const { trainer, p, personal } = await trainerWithTwoSpaces();
+      await p.switchTo(personal);
+      const remote = noting(paged(server.remote(trainer, personal.id), { size: 20 }));
+      const early = await withFirstPage(db, spaceRecordSet(personal.id), remote);
+      expect(remote.from).toEqual([0]);
+      await syncSpace(db, early, personal.id);
+      // The load used the page asked for early: nothing asked for the start again.
+      expect(remote.from.filter((x) => x === 0)).toEqual([0]);
+      expect(db.loadingSpace).toBe(false);
+      expect(await programNames()).toEqual(['program in my programs']);
+      expect(await canEdit()).toBe(true);
+    });
+
+    it("with programs of the phone's own, the page is staged, not shown, and merged when it's all in", async () => {
+      const { trainer } = await trainerWithTwoSpaces();
+      // The trainer's new phone, with a program made before signing in.
+      await db.delete();
+      await db.open();
+      await createFromTemplate(TEST_TEMPLATE, 'mine');
+      const p = phone(trainer);
+      const { space } = await p.refresh();
+      expect(space?.personal).toBe(true);
+      let midway: { staged: number; names: string[] } | undefined;
+      const remote = paged(server.remote(trainer, space!.id), { size: 20, between: async () => void (midway ??= { staged: await db.staged.count(), names: await programNames() }) });
+      const early = await withFirstPage(db, spaceRecordSet(space!.id), remote);
+      await syncSpace(db, early, space!.id);
+      // After the early page: kept aside, and only the phone's own program shows.
+      expect(midway?.staged).toBeGreaterThan(0);
+      expect(midway?.names).toEqual(['mine']);
+      expect(await db.staged.count()).toBe(0);
+      expect(db.loading).toBeUndefined();
+      expect((await programNames()).sort()).toEqual(['mine', 'program in my programs']);
+    });
+
+    it('closed halfway, the next run asks early for the page after the cursor, and the load carries on from there', async () => {
+      const { trainer, p, personal } = await trainerWithTwoSpaces();
+      await p.switchTo(personal);
+      await expect(syncSpace(db, paged(server.remote(trainer, personal.id), { size: 20, failAt: 3 }), personal.id)).rejects.toThrow(/fetch/);
+      db.close();
+      await db.open();
+      expect(db.loadingSpace).toBe(true);
+      const rest = noting(paged(server.remote(trainer, personal.id), { size: 1000 }));
+      const early = await withFirstPage(db, spaceRecordSet(personal.id), rest);
+      const resumeAt = rest.from[0]!;
+      expect(resumeAt).toBeGreaterThan(0);
+      await syncSpace(db, early, personal.id);
+      expect(rest.from.filter((x) => x === resumeAt)).toEqual([resumeAt]);
+      expect(db.loadingSpace).toBe(false);
+      expect(await programNames()).toEqual(['program in my programs']);
+    });
   });
 
   it('closed halfway through a first pull, it opens still loading and carries on from where it got to', async () => {

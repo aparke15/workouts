@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { PGlite } from '@electric-sql/pglite';
-import { ACCOUNT_KINDS, RECORD_KINDS, type AccountKind, type RecordKind } from '../db/db';
+import { ACCOUNT_KINDS, RECORD_KINDS, type AccountKind, type LiftDB, type RecordKind } from '../db/db';
 import type { BaseRecord, ID } from '../domain/types';
 import type { PushRow, Remote, RemoteRow, SyncKind } from './replicator';
 import { asAccountType, toSpace, type SpaceRow, type SpaceServer } from './spaceServer';
@@ -165,6 +165,22 @@ export class TestServer {
 }
 
 /** Wraps any `Remote` to steer a test: edit while a push is in flight, or force paged pulls. */
+/**
+ * Resolves once a pull cursor on `d` has reached `rev`: the page that ended there is stored. A
+ * pull asks for its next page before it writes this one, so the request alone doesn't say that
+ * the page before it is in.
+ */
+export async function pageStored(d: LiftDB, rev: number): Promise<void> {
+  const reached = (value: string) => {
+    try {
+      return Number((JSON.parse(value) as { rev?: unknown }).rev) >= rev;
+    } catch {
+      return false;
+    }
+  };
+  while (!(await d.settings.where('key').startsWith('sync.cursor:').toArray()).some((s) => reached(s.value))) await new Promise((r) => setTimeout(r, 2));
+}
+
 export class SteeredRemote<K extends SyncKind = SyncKind> implements Remote<K> {
   /** Caps a pull page, to exercise paging. */
   pageSize = Infinity;

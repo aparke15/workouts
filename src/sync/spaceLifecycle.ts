@@ -56,12 +56,14 @@ async function deleteSettings(d: LiftDB, scope: SettingsScope): Promise<void> {
 /**
  * Empties this phone's space records and the settings that go with the space shown. Account
  * records stay. With `next`, the space to be pulled in its place: it's loading from now on
- * (SPACE_LOADING), so nothing shows or changes it until its first pull is done.
+ * (SPACE_LOADING), so nothing shows or changes it until its first pull is done. `check` runs
+ * first in the same transaction, and nothing is cleared if it throws.
  */
-export async function clearSpace(d: LiftDB, next?: ID): Promise<void> {
+export async function clearSpace(d: LiftDB, next?: ID, check?: () => Promise<void>): Promise<void> {
   if (next) d.holdLoading(next);
   try {
     await d.syncWrite(async () => {
+      await check?.();
       for (const k of RECORD_KINDS) await d.recordTable(k).clear();
       await d.staged.clear();
       await deleteSettings(d, 'space');
@@ -277,12 +279,15 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList =
     async switchTo(space) {
       const from = await storedSpace(d);
       if (from?.id === space.id) return;
-      // Programs made here before this phone had a space go to the personal space on a sync.
-      if ((await pendingCount(d)) > 0 || (!from && (await d.programs.count()) > 0)) {
-        throw new Error("this phone has changes that haven't synced yet. try again when you're online.");
-      }
       if (from) await tagWorkout(from.id);
-      await clearSpace(d, space.id);
+      // Checked in the transaction that clears the space: an edit lands before it and is counted,
+      // or after it and is refused (the new space is loading), never in between to go unpushed.
+      await clearSpace(d, space.id, async () => {
+        // Programs made here before this phone had a space go to the personal space on a sync.
+        if ((await pendingCount(d)) > 0 || (!from && (await d.programs.count()) > 0)) {
+          throw new Error("this phone has changes that haven't synced yet. try again when you're online.");
+        }
+      });
       await store(space);
     },
 
