@@ -1,11 +1,11 @@
 import 'fake-indexeddb/auto';
-import Dexie from 'dexie';
+import Dexie, { type DBCore, type Middleware } from 'dexie';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LiftDB, SHOWN_SPACE, SPACE_LOADING, SpaceLoadingError, db, getSetting, setSetting, withoutSyncMark, type RecordKind } from '../db/db';
 import { applyRestore, localLookup } from '../db/backup';
 import { exportProgram } from '../db/io';
 import { startOneOff } from '../db/oneOff';
-import { changeSetCount, copyProgram, createProgram, deleteProgram, finishDraft, getActivePrograms, listPrograms, listRecentlyDeleted, loadProgram, logSet, nothingToShow, regenerate, setActiveProgram, setGoalOverride, updateProgram } from '../db/repo';
+import { changeSetCount, copyProgram, createProgram, deleteProgram, finishDraft, getActivePrograms, listPrograms, listRecentlyDeleted, loadProgram, logSet, regenerate, setActiveProgram, setGoalOverride, updateProgram } from '../db/repo';
 import { loadStatsInput } from '../db/stats';
 import { quickSwap } from '../db/swap';
 import { TEST_TEMPLATE } from '../db/testFixtures';
@@ -449,7 +449,7 @@ describe('a phone from before this change (schema v9)', () => {
     expect(db.verno).toBe(10);
     expect(await db.loadingNow()).toBeUndefined();
     expect(db.loading).toBeUndefined();
-    expect(showsLoading(db.loading, false, await nothingToShow())).toBe(false);
+    expect(showsLoading(db.loading, false)).toBe(false);
     const pid = await createFromTemplate(TEST_TEMPLATE, 'made after the update');
     expect(ids(await listPrograms())).toEqual([pid]);
   });
@@ -605,25 +605,66 @@ describe('the phone’s own programs while the space loads', () => {
     await other.delete();
   });
 
-  it('with only drafts, templates, deleted programs or one-offs here, screens say it’s loading, not "no programs yet"', async () => {
-    const draft = await createProgram({ name: 'draft', weeks: 4, isTemplate: false, draft: true });
-    const template = await createProgram({ name: 'template', weeks: 4, isTemplate: true });
-    const gone = await createFromTemplate(TEST_TEMPLATE, 'gone');
-    await deleteProgram(gone);
-    await startOneOff({ name: 'one-off' });
-    expect(await nothingToShow()).toBe(true);
-    const loading = { space: 's', local: [draft, template, gone, ONE_OFFS_ID] };
-    expect(showsLoading(loading, false, await nothingToShow())).toBe(true);
-    // Not yet known: loading too, rather than a flash of "no programs yet".
-    expect(showsLoading(loading, false, undefined)).toBe(true);
-    // A program to show: the phone's own stay usable.
-    await createFromTemplate(TEST_TEMPLATE, 'shown');
-    expect(await nothingToShow()).toBe(false);
-    expect(showsLoading(loading, false, await nothingToShow())).toBe(false);
-    // Nothing of the phone's own, or the space not found yet: loading.
-    expect(showsLoading({ space: 's' }, false, false)).toBe(true);
-    expect(showsLoading(undefined, true, false)).toBe(true);
-    expect(showsLoading(undefined, false, true)).toBe(false);
+  it('the phone’s own programs show while the space loads (a one-off running in them too); with none, or the space not found yet, it says loading', () => {
+    expect(showsLoading({ space: 's', local: [ONE_OFFS_ID] }, false)).toBe(false);
+    expect(showsLoading({ space: 's', local: [ONE_OFFS_ID], made: ['p'] }, false)).toBe(false);
+    expect(showsLoading({ space: 's' }, false)).toBe(true);
+    expect(showsLoading(undefined, true)).toBe(true);
+    expect(showsLoading(undefined, false)).toBe(false);
+  });
+
+  it('a program made just as the load starts is the phone’s own, and stays writable through it', async () => {
+    const s = await server.newSpace();
+    await createFromTemplate(TEST_TEMPLATE, 'mine');
+    // Right after the load reads which programs are here, another write makes one, in a
+    // transaction of its own (another tab's, say).
+    let made: Promise<ID> | undefined;
+    const race: Middleware<DBCore> = {
+      stack: 'dbcore',
+      name: 'made as the load starts',
+      create: (down) => ({
+        ...down,
+        table(name) {
+          const t = down.table(name);
+          if (name !== 'programs') return t;
+          const after = <T,>(res: T) => {
+            if (!made && db.loading === undefined) made = Dexie.ignoreTransaction(() => createProgram({ name: 'made', weeks: 4, isTemplate: false }));
+            return res;
+          };
+          return {
+            ...t,
+            query: (req) => t.query(req).then((r) => (req.values === false ? after(r) : r)),
+            openCursor: (req) => t.openCursor(req).then((r) => (req.values === false ? after(r) : r)),
+          };
+        },
+      }),
+    };
+    db.close();
+    db.use(race);
+    await db.open();
+    try {
+      let release!: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      const real = server.remote(s.trainer, s.space);
+      const remote: Remote<RecordKind> = {
+        push: (rows) => real.push(rows),
+        pull: async (after, limit, kinds) => {
+          await gate;
+          return real.pull(after, limit, kinds);
+        },
+      };
+      const load = syncSpace(db, remote, s.space, { settle });
+      while (!made || !(await db.loadingNow())) await sleep(1);
+      const id = await made;
+      await updateProgram(id, { name: 'renamed' });
+      release();
+      await load;
+      expect((await db.programs.get(id))?.name).toBe('renamed');
+    } finally {
+      db.close();
+      db.unuse({ stack: 'dbcore', name: 'made as the load starts' });
+      await db.open();
+    }
   });
 });
 

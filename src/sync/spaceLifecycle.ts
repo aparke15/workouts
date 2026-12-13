@@ -143,6 +143,8 @@ export interface SpaceLifecycle {
 }
 
 export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList = spaceList(async () => undefined)): SpaceLifecycle {
+  // Whether `refresh` has had the account's spaces since signing in (see refresh).
+  let looked = false;
   async function store(space: SpaceInfo | undefined): Promise<void> {
     if (space) {
       await setSetting(SHOWN_SPACE, JSON.stringify(space), d);
@@ -235,12 +237,14 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList =
     },
 
     async refresh() {
-      // With nothing on the phone and no space shown, screens say it's loading until it's settled
-      // which space to show: the list of spaces is known (and shown) a moment before that.
-      const entering = !d.loading && !(await storedSpace(d)) && (await d.programs.count()) === 0;
+      // The first time, with nothing on the phone and no space shown, screens say it's loading
+      // until it's settled which space to show: the list of spaces is known (and shown) a moment
+      // before that. Not again: an account with no space stays as it is (a program half made, say).
+      const entering = !looked && !d.loading && !(await storedSpace(d)) && (await d.programs.count()) === 0;
       if (entering) d.holdLoading('');
       try {
         const { spaces } = await list.ask(() => server.mySpaces());
+        looked = true;
         return { space: await life.settle(spaces), spaces };
       } finally {
         if (entering) await d.readLoading();
@@ -309,6 +313,7 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList =
     },
 
     async forget() {
+      looked = false;
       await clearSpace(d);
       await clearAccount(d);
       // Everything but this phone's own settings that outlive an account (see SETTINGS.phone).

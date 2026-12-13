@@ -1,4 +1,4 @@
-import { RECORD_KINDS, SPACE_LOADING, TABLES, getSetting, stagesPages, type LiftDB, type RecordKind } from '../db/db';
+import { RECORD_KINDS, SPACE_LOADING, TABLES, getSetting, stagesPages, type LiftDB, type Loading, type RecordKind } from '../db/db';
 import { CLIENT_WRITABLE, programOf } from '../domain/kinds';
 import type { ID } from '../domain/types';
 import { isValidRecord } from '../domain/validate';
@@ -85,10 +85,17 @@ export async function syncSpace(d: LiftDB, remote: Remote<RecordKind>, space: ID
   let loading = await d.loadingNow();
   // Another space's load (or one not yet given its space) isn't this one's to carry on.
   if (loading && loading.space !== space) throw new Error("this phone is still loading another space. it'll carry on with that one first.");
-  if (!loading && (await getSetting(cursorKey(space), d)) === undefined) {
-    const here = await d.programs.toCollection().primaryKeys();
-    await d.startLoading(space, here.length ? here : undefined);
+  if (!loading) {
+    // The programs here are read in the transaction that starts the load, so one made just then
+    // is either among them or made during the load, never neither (and unwritable till it ends).
+    await d.syncWrite(async () => {
+      if ((await d.loadingNow()) || (await getSetting(cursorKey(space), d)) !== undefined) return;
+      const here = (await d.programs.toCollection().primaryKeys()).map(String);
+      await d.settings.put({ key: SPACE_LOADING, value: JSON.stringify({ space, ...(here.length ? { local: here } : {}) } satisfies Loading) });
+    });
+    await d.readLoading();
     loading = await d.loadingNow();
+    if (loading && loading.space !== space) throw new Error("this phone is still loading another space. it'll carry on with that one first.");
   }
   if (loading) {
     const r = await syncOnce(d, remote, space, { pullOnly: true, staged: stagesPages(loading) });

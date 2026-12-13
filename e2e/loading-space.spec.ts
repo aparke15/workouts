@@ -240,3 +240,62 @@ test('a new phone signing in to an account that has programs shows them loading,
   expect(await page.evaluate(() => (window as unknown as { shown: string[] }).shown)).toEqual([]);
   await second.close();
 });
+
+test("a one-off running when the phone's first load stops stays on screen; with nothing else here, the workout tab says loading, not none", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page, uniqueEmail('lifter'));
+  await expect(page.getByText('no programs yet')).toBeVisible();
+
+  // The space's records don't come down: the connection drops during the first pull.
+  await page.route(/\/rest\/v1\/records\?/, (route) => route.abort('internetdisconnected'));
+  await page.getByRole('button', { name: '＋ one-off' }).click();
+  const sheet = page.getByRole('dialog', { name: 'one-off workout' });
+  await sheet.getByLabel('name').fill('hotel gym');
+  await sheet.getByRole('button', { name: '▶ start workout' }).click();
+  const timer = page.getByRole('timer', { name: 'workout timer' });
+  await expect(timer).toBeVisible();
+
+  // Its sync enters the personal space, whose first load stops partway.
+  await page.goto('/#/sync');
+  await expect(page.getByLabel('storage')).toContainText('still loading this space', { timeout: 30_000 });
+  await page.getByRole('button', { name: 'workout', exact: true }).click();
+  await expect(timer).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('hotel gym');
+  // Closed and opened again: still there.
+  await page.reload();
+  await expect(timer).toBeVisible();
+
+  // Done with it: nothing of the phone's own to show, and the space still loading.
+  await page.getByRole('button', { name: 'discard workout' }).click();
+  await expect(page.getByRole('status')).toContainText('workout discarded');
+  await expect(page.getByRole('region', { name: 'loading space' })).toContainText('loading my programs');
+  await expect(page.getByText('no programs yet')).toHaveCount(0);
+
+  // Back online, it finishes.
+  await page.unroute(/\/rest\/v1\/records\?/);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(page.getByText('no programs yet')).toBeVisible({ timeout: 30_000 });
+});
+
+test('a later look at an account with no space leaves a program half made as it is', async ({ page }) => {
+  test.setTimeout(60_000);
+  await signIn(page, uniqueEmail('lifter'));
+  await expect(page.getByText('no programs yet')).toBeVisible();
+  await page.getByRole('button', { name: 'create a program' }).click();
+  await page.getByLabel('name').fill('my first block');
+
+  await page.evaluate(() => {
+    const w = window as unknown as { loadingShown: boolean };
+    w.loadingShown = false;
+    new MutationObserver(() => {
+      if (document.querySelector('[aria-label="loading space"]')) w.loadingShown = true;
+    }).observe(document.body, { subtree: true, childList: true });
+  });
+
+  // Another sync run (coming back to the app, say) looks at the account's spaces again.
+  const looked = page.waitForResponse(/\/rest\/v1\/rpc\/my_spaces/);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await looked;
+  await expect(page.getByLabel('name')).toHaveValue('my first block');
+  expect(await page.evaluate(() => (window as unknown as { loadingShown: boolean }).loadingShown)).toBe(false);
+});

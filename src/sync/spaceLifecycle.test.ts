@@ -362,6 +362,25 @@ describe('a space loading', () => {
     }
   });
 
+  it('an account with no space says loading only the first time it looks: later refreshes leave the screen as it is', async () => {
+    const user = await server.newUser('individual');
+    const life = spaceLifecycle(db, server.spaces(user), spaceList(async () => user));
+    const seen: unknown[] = [];
+    const stop = db.onLoadingChange(() => seen.push(db.loading));
+    await life.refresh();
+    expect(seen).toEqual([{ space: '' }, undefined]);
+    seen.length = 0;
+    // Later runs (a program being made, say): nothing changes on screen.
+    await life.refresh();
+    await life.refresh();
+    expect(seen).toEqual([]);
+    // Signed out and in again: the first look again.
+    await life.forget();
+    await life.refresh();
+    expect(seen).toEqual([{ space: '' }, undefined]);
+    stop();
+  });
+
   it('closed halfway through a first pull, it opens still loading and carries on from where it got to', async () => {
     const { trainer, p, personal } = await trainerWithTwoSpaces();
     await p.switchTo(personal);

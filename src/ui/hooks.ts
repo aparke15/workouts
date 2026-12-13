@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Loading } from '../db/db';
 import { getAccountSettings, type Settings } from '../db/account';
 import { useSyncStatus } from '../sync/status';
-import { getActiveProgramId, getActivePrograms, listPrograms, loadProgram, nothingToShow, type FullProgram, type ProgramEntry } from '../db/repo';
+import { getActiveProgramId, getActivePrograms, listPrograms, loadProgram, type FullProgram, type ProgramEntry } from '../db/repo';
 
 /**
  * The shown space's first load, if one is under way (Loading in db.ts), as this tab and any
@@ -28,20 +28,17 @@ export function useLoading(): Loading | undefined {
 /**
  * Whether the shown space is still coming down for the first time with nothing of it usable
  * yet, or, on a phone with nothing on it, which space to show isn't known yet: screens that show
- * the space's records say it's loading instead.
+ * the space's records say it's loading instead. While the phone's own programs stay usable (a
+ * load with Loading.local), screens show them, and the workout running in one; where they'd say
+ * there are none, they say the space is loading (SpaceLoadingNote).
  */
 export function useSpaceLoading(): boolean {
-  return showsLoading(useLoading(), useFindingSpace(), useLiveQuery(nothingToShow, []));
+  return showsLoading(useLoading(), useFindingSpace());
 }
 
-/**
- * useSpaceLoading's answer, from the load under way (if any), whether the space to show is still
- * being found, and whether the phone has none of its own programs to show (nothingToShow;
- * undefined till known). The phone's own drafts, templates and deleted programs aren't something
- * to show: with only those, it says the space is loading, not "no programs yet".
- */
-export function showsLoading(loading: Loading | undefined, finding: boolean, nothing: boolean | undefined): boolean {
-  return finding || (loading !== undefined && (loading.local === undefined || nothing !== false));
+/** useSpaceLoading's answer, from the load under way (if any) and whether the space to show is still being found. */
+export function showsLoading(loading: Loading | undefined, finding: boolean): boolean {
+  return finding || (loading !== undefined && loading.local === undefined);
 }
 
 /**

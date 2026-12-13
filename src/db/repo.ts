@@ -147,14 +147,6 @@ export async function listPrograms(): Promise<ProgramEntry[]> {
   return resolved(await rawEntries());
 }
 
-/**
- * Whether the space has no program to show (only deleted ones, drafts, templates or the hidden
- * one of one-off workouts, if any). While it loads, screens then say so rather than "no programs yet".
- */
-export async function nothingToShow(): Promise<boolean> {
-  return (await listPrograms()).length === 0;
-}
-
 /** The active programs, at most one per type, in type order (see lineup). */
 export async function getActivePrograms(): Promise<ProgramEntry[]> {
   return activeOf(await listPrograms());

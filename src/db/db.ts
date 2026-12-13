@@ -301,12 +301,6 @@ export class LiftDB extends Dexie {
     if (arrived.size !== before) await this.settings.put({ key: SPACE_LOADING, value: JSON.stringify({ ...loading, arrived: [...arrived] } satisfies Loading) });
   }
 
-  /** The shown space has fully loaded: its first pull and the sync run's follow-up to it are done. */
-  async finishLoading(): Promise<void> {
-    await this.syncWrite(() => this.settings.delete(SPACE_LOADING));
-    await this.readLoading();
-  }
-
   /**
    * Runs `fn` in one transaction that may write the space records even while the shown space
    * loads: the sync run's own follow-up to a pull (regenerating the programs it changed). Unlike
