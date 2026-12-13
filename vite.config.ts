@@ -24,6 +24,7 @@ function securityHeaders(supabaseUrl: string | undefined, googleButton: boolean)
     // styles from loading or sending anything to other sites. (Hashes would break on Google's updates.)
     `style-src 'self'${gsi ? ` ${gsi}style 'unsafe-inline'` : ''}`,
     "img-src 'self' data: blob:",
+    "media-src 'self'",
     "font-src 'self'",
     `connect-src 'self'${supabase ? ` ${supabase} ${supabase.replace(/^http/, 'ws')}` : ''}${gsi ? ` ${gsi}` : ''}`,
     `frame-src ${turnstile}${gsi ? ` ${gsi}` : ''}`,
@@ -148,6 +149,18 @@ export default defineConfig(({ mode }) => ({
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         // The host may answer for this page with a 404, which would fail every install.
         globIgnores: ['404.html'],
+        runtimeCaching: [
+          {
+            // Serve cached complete MP4 demos offline with HTTP 206 range support for seeking.
+            urlPattern: ({ sameOrigin, url }) => sameOrigin && /^\/exercise-media\/[a-z0-9-]+\.[a-f0-9]{16}\.mp4$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'exercise-clips-v1',
+              cacheableResponse: { statuses: [200] },
+              rangeRequests: true,
+            },
+          },
+        ],
       },
     }),
   ],

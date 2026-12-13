@@ -1,0 +1,17 @@
+{
+  "format": "workout-guy/exercise-animations@1",
+  "clips": {
+    "bicep curl": {
+      "file": "bicep-curl.1cb6f83a60e77342.mp4",
+      "variant": "dumbbells",
+      "bytes": 71726,
+      "durationMs": 3600
+    },
+    "romanian deadlift": {
+      "file": "romanian-deadlift.d355c403042be6c0.mp4",
+      "variant": "barbell",
+      "bytes": 154114,
+      "durationMs": 3600
+    }
+  }
+}

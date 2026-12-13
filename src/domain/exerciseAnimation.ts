@@ -1,0 +1,90 @@
+import { isObj } from './checks';
+import { BUILT_IN, findInLibrary, libraryKey, type LibraryEntry, type SharedEntry } from './library';
+
+/*
+ * Animated how-to clips (phase 40): resolves optional, self-hosted hashed MP4 demos for built-in
+ * catalog exercises only. Shared library entries, related names, and free-text names never resolve
+ * to a clip. The manifest is lazily imported in the UI so it stays out of the main bundle.
+ */
+
+export const ANIMATION_FORMAT = 'workout-guy/exercise-animations@1';
+export const ANIMATION_MEDIA_DIR = '/exercise-media/';
+export const SAFE_CLIP_FILE = /^[a-z0-9-]+\.[a-f0-9]{16}\.mp4$/;
+export const MAX_CLIP_BYTES = 2_000_000;
+export const MAX_CLIP_DURATION_MS = 30_000;
+
+export interface ExerciseClip {
+  file: string;
+  /** Equipment or setup shown when the exercise admits multiple variants (e.g. "dumbbells"). */
+  variant?: string;
+  bytes: number;
+  durationMs: number;
+}
+
+export interface AnimationManifest {
+  format: typeof ANIMATION_FORMAT;
+  clips: Record<string, ExerciseClip>;
+}
+
+const CONTROL_CHAR = /[\x00-\x1f\x7f]/;
+
+/** Validates a single clip entry from animations.json; rejects unsafe paths or out-of-range metadata. */
+export function parseExerciseClip(raw: unknown): ExerciseClip | undefined {
+  if (!isObj(raw)) return undefined;
+  const { file, variant, bytes, durationMs } = raw;
+  if (typeof file !== 'string' || !SAFE_CLIP_FILE.test(file)) return undefined;
+  if (typeof bytes !== 'number' || !Number.isInteger(bytes) || bytes < 1 || bytes > MAX_CLIP_BYTES) return undefined;
+  if (typeof durationMs !== 'number' || !Number.isInteger(durationMs) || durationMs < 100 || durationMs > MAX_CLIP_DURATION_MS) return undefined;
+  if (variant !== undefined) {
+    if (typeof variant !== 'string') return undefined;
+    const trimmed = variant.trim();
+    if (trimmed.length === 0 || trimmed.length > 40 || CONTROL_CHAR.test(trimmed)) return undefined;
+    return { file, variant: trimmed, bytes, durationMs };
+  }
+  return { file, bytes, durationMs };
+}
+
+/** Validates an animation manifest and returns a null-prototype map of canonical key → clip. */
+export function parseAnimationManifest(raw: unknown): Record<string, ExerciseClip> {
+  const out: Record<string, ExerciseClip> = Object.create(null) as Record<string, ExerciseClip>;
+  if (!isObj(raw) || raw['format'] !== ANIMATION_FORMAT || !isObj(raw['clips'])) return out;
+  for (const [key, value] of Object.entries(raw['clips'])) {
+    const clip = parseExerciseClip(value);
+    if (clip) out[key] = clip;
+  }
+  return out;
+}
+
+/**
+ * Resolves the clip for a library entry. Rejects shared entries and uses an own-property lookup
+ * on `libraryKey(entry.name)` so prototype properties or user text can never match.
+ */
+export function clipForEntry(entry: LibraryEntry | SharedEntry, clips: Record<string, ExerciseClip>): ExerciseClip | undefined {
+  if ('status' in entry) return undefined;
+  const key = libraryKey(entry.name);
+  return Object.prototype.hasOwnProperty.call(clips, key) ? clips[key] : undefined;
+}
+
+/**
+ * Resolves a clip from a raw exercise name against built-ins (exact name or alias only;
+ * related names and free text return undefined).
+ */
+export function clipForName(name: string, clips: Record<string, ExerciseClip>): { entry: LibraryEntry; clip: ExerciseClip } | undefined {
+  const entry = findInLibrary(name, BUILT_IN);
+  if (!entry) return undefined;
+  const clip = clipForEntry(entry, clips);
+  return clip ? { entry, clip } : undefined;
+}
+
+/** Same-origin hashed path for a validated clip. */
+export function clipUrl(clip: ExerciseClip): string {
+  if (!SAFE_CLIP_FILE.test(clip.file)) throw new Error(`unsafe clip file: ${clip.file}`);
+  return `${ANIMATION_MEDIA_DIR}${clip.file}`;
+}
+
+/** Button copy for the opt-in play control inside HowTo. */
+export const playButtonLabel = (clip: ExerciseClip): string => (clip.variant ? `play demo · ${clip.variant}` : 'play demo');
+
+/** Accessible label naming the exercise and equipment shown. */
+export const clipLabel = (entryName: string, clip: ExerciseClip): string =>
+  clip.variant ? `${entryName} (${clip.variant}) demo` : `${entryName} demo`;
