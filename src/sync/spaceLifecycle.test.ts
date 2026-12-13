@@ -341,9 +341,10 @@ describe('a space loading', () => {
     await p.switchTo(personal);
     const cut = paged(server.remote(trainer, personal.id), { size: 20, failAt: 3 });
     await expect(syncSpace(db, cut, personal.id)).rejects.toThrow(/fetch/);
-    // What came is kept aside: nothing of the space is in its tables yet.
-    expect(await db.programs.count()).toBe(0);
-    const program = (await db.staged.toArray()).find((r) => r.kind === 'programs')!;
+    // Nothing here was the phone's own, so what came went straight into the space's tables,
+    // where nothing shows it or changes it till it's all here.
+    expect(await db.staged.count()).toBe(0);
+    const program = (await db.programs.toArray())[0];
     expect(program).toBeDefined();
 
     // The app is closed and opened again.
@@ -351,7 +352,7 @@ describe('a space loading', () => {
     const reopened = new LiftDB(db.name);
     await reopened.open();
     expect(reopened.loadingSpace).toBe(true);
-    await expect(reopened.programs.put({ ...(program.data as Program), name: 'x' })).rejects.toThrow(SpaceLoadingError);
+    await expect(reopened.programs.put({ ...withoutSyncMark(program as Program), name: 'x' })).rejects.toThrow(SpaceLoadingError);
     reopened.close();
     await db.open();
     expect(db.loadingSpace).toBe(true);
@@ -466,8 +467,9 @@ describe('a space loading', () => {
       },
     };
     await expect(syncSpace(db, cut, personal.id, { settle: regenerating })).rejects.toThrow(/fetch/);
-    expect(await db.staged.get(['exercises', 'added-on-the-server'])).toBeDefined();
-    expect(await db.exercises.get('added-on-the-server')).toBeUndefined();
+    // Here (nothing was the phone's own, so nothing was kept aside), but not settled.
+    expect(await db.exercises.get('added-on-the-server')).toBeDefined();
+    expect(await db.setPlans.where('exerciseId').equals('added-on-the-server').count()).toBe(0);
     db.close();
     await db.open();
     expect(db.loading).toBeDefined();

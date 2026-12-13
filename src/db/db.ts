@@ -177,7 +177,7 @@ export class LiftDB extends Dexie {
         if (typeof space !== 'string' || (await settings.get(`sync.cursor:${space}`)) === undefined) return;
         const local = (await t.table('programs').toCollection().primaryKeys()).map(String);
         await settings.delete(`sync.cursor:${space}`);
-        await settings.put({ key: SPACE_LOADING, value: JSON.stringify({ space, local } satisfies Loading) });
+        await settings.put({ key: SPACE_LOADING, value: JSON.stringify({ space, ...(local.length ? { local } : {}) } satisfies Loading) });
       });
 
     // Before anything else reads or writes: whether the shown space is still loading.
@@ -310,11 +310,13 @@ export class LiftDB extends Dexie {
 
   /**
    * The space to show is now known: a load started while it wasn't ('') becomes its, keeping
-   * what it had. Returns false if there was none.
+   * what it had (as does one already its, if the app closed right after settling it). Returns
+   * false if there was none.
    */
   async settleLoading(space: string): Promise<boolean> {
     const loading = await this.loadingNow();
-    if (loading?.space !== '') return false;
+    if (loading === undefined || (loading.space !== '' && loading.space !== space)) return false;
+    if (loading.space === space) return true;
     await this.syncWrite(() => this.settings.put({ key: SPACE_LOADING, value: JSON.stringify({ ...loading, space } satisfies Loading) }));
     await this.readLoading();
     return true;

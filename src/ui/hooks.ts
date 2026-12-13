@@ -31,10 +31,17 @@ export function useLoading(): Loading | undefined {
  * the space's records say it's loading instead.
  */
 export function useSpaceLoading(): boolean {
-  const l = useLoading();
-  const finding = useFindingSpace();
-  const nothing = useLiveQuery(nothingToShow, []);
-  return finding || (l !== undefined && (l.local === undefined || nothing !== false));
+  return showsLoading(useLoading(), useFindingSpace(), useLiveQuery(nothingToShow, []));
+}
+
+/**
+ * useSpaceLoading's answer, from the load under way (if any), whether the space to show is still
+ * being found, and whether the phone has none of its own programs to show (nothingToShow;
+ * undefined till known). The phone's own drafts, templates and deleted programs aren't something
+ * to show: with only those, it says the space is loading, not "no programs yet".
+ */
+export function showsLoading(loading: Loading | undefined, finding: boolean, nothing: boolean | undefined): boolean {
+  return finding || (loading !== undefined && (loading.local === undefined || nothing !== false));
 }
 
 /**

@@ -111,9 +111,9 @@ export interface SpaceLifecycle {
    */
   refresh(): Promise<{ space?: SpaceInfo; spaces: SpaceInfo[] }>;
   /**
-   * Signed in with no space shown: until `refresh` says which (and its first load is done), it's
-   * loading (SPACE_LOADING, its space ''), so nothing made here meanwhile is built on less than
-   * the account has. With nothing on the phone, screens say it's loading.
+   * Signed in with no space shown, and programs on the phone: until `refresh` says which space
+   * (and its first load is done), it's loading (SPACE_LOADING, its space ''), so nothing made here
+   * meanwhile is built on less than the account has. With nothing on the phone it does nothing.
    */
   findingSpace(): Promise<void>;
   /**
@@ -181,7 +181,8 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer): SpaceLifecycle {
     if (here.length > 0) {
       const personal = await life.personalSpace(spaces);
       if (!(await d.settleLoading(personal.id))) await d.startLoading(personal.id, here);
-      await markAllDirty(d);
+      // Part of entering, not an edit: it goes through while the space loads.
+      await d.asSyncRun(() => markAllDirty(d));
       await store(personal);
       return personal;
     }
@@ -226,8 +227,10 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer): SpaceLifecycle {
 
     async findingSpace() {
       if ((await storedSpace(d)) || (await d.loadingNow())) return;
+      // With nothing here there's nothing to build on: screens wait for the answer meanwhile
+      // (ui/hooks.ts), and offline the phone stays usable as it is.
       const here = await d.programs.toCollection().primaryKeys();
-      await d.startLoading('', here.length ? here : undefined);
+      if (here.length) await d.startLoading('', here);
     },
 
     async refresh() {

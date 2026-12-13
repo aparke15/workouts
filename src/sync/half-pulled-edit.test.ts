@@ -1,16 +1,21 @@
 import 'fake-indexeddb/auto';
-import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import { LiftDB, SpaceLoadingError, db, withoutSyncMark, type RecordKind } from '../db/db';
+import Dexie from 'dexie';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LiftDB, SHOWN_SPACE, SPACE_LOADING, SpaceLoadingError, db, getSetting, setSetting, withoutSyncMark, type RecordKind } from '../db/db';
 import { applyRestore, localLookup } from '../db/backup';
 import { exportProgram } from '../db/io';
-import { changeSetCount, copyProgram, createProgram, deleteProgram, finishDraft, getActivePrograms, listPrograms, listRecentlyDeleted, loadProgram, logSet, regenerate, setActiveProgram, setGoalOverride, updateProgram } from '../db/repo';
+import { startOneOff } from '../db/oneOff';
+import { changeSetCount, copyProgram, createProgram, deleteProgram, finishDraft, getActivePrograms, listPrograms, listRecentlyDeleted, loadProgram, logSet, nothingToShow, regenerate, setActiveProgram, setGoalOverride, updateProgram } from '../db/repo';
 import { loadStatsInput } from '../db/stats';
+import { quickSwap } from '../db/swap';
 import { TEST_TEMPLATE } from '../db/testFixtures';
 import { createFromTemplate } from '../db/templates';
 import { planRestore } from '../domain/backup';
-import type { Exercise, ID } from '../domain/types';
+import { ONE_OFFS_ID } from '../domain/oneOff';
+import type { Exercise, ID, Setting } from '../domain/types';
+import { showsLoading } from '../ui/hooks';
 import { phoneSnapshot } from './backup';
-import { pendingCount, syncOnce, syncSpace, type SyncResult } from './engine';
+import { cursorKey, pendingCount, syncOnce, syncSpace, type SyncResult } from './engine';
 import { clearSpace, spaceLifecycle, type SpaceLifecycle } from './spaceLifecycle';
 import type { Remote } from './replicator';
 import { TestServer } from './testRemote';
@@ -108,13 +113,15 @@ it('an edit on a half-pulled program is refused, and the goal set by hand surviv
 
   await clearSpace(db); // the phone switches back to this space; the pull comes in pages
   const remote = paged(server.remote(s.trainer, s.space), async () => {
-    // Between pages someone adds a set to the exercise on screen: it isn't on the phone yet,
-    // and writing it back from what the screen had is refused.
-    expect(await db.exercises.get(ex.id)).toBeUndefined();
+    // Between pages: the exercise is here, the goal set by hand isn't yet. Nothing of the space
+    // is the phone's own, so it shows as loading, and adding a set to the exercise (which would
+    // regenerate it from part of its plans) is refused, however it's reached.
+    expect(db.loadingSpace).toBe(true);
+    expect(await db.exercises.get(ex.id)).toBeDefined();
     expect(await db.setPlans.get(goal.id)).toBeUndefined();
-    await changeSetCount(ex.id, 1, 1, 'future'); // finds nothing to change
-    expect(await db.exercises.get(ex.id)).toBeUndefined();
+    await expect(changeSetCount(ex.id, 1, 1, 'future')).rejects.toThrow(SpaceLoadingError);
     await expect(db.exercises.put({ ...ex, weekSetCounts: { 1: ex.defaultSets + 1 } })).rejects.toThrow(SpaceLoadingError);
+    expect((await db.exercises.get(ex.id))?.weekSetCounts[1]).toBeUndefined();
   });
   await syncSpace(db, remote, s.space, { settle });
   expect(remote.calls).toBeGreaterThan(2);
@@ -263,10 +270,12 @@ it('a restored program isn’t regenerated over a goal still on its way, even be
     real(),
     async () => {
       expect((await db.loadingNow())?.arrived ?? []).not.toContain(pid);
-      // The third set, logged here: it stays, but the program isn't regenerated till it's all in.
-      const before = await db.setPlans.get(goal.id);
+      // The third set, logged here: it stays, and the program is regenerated from what's here.
+      // Those plans are only worked out here (noted as such), so the server's copy of each wins
+      // once it's all in: here the backup's goal, not the one set by hand.
       await logSet(`${ex.id}:w1:s3`, { weight: 45, reps: 12 });
-      expect(await db.setPlans.get(goal.id)).toEqual(before);
+      expect((await db.setPlans.get(goal.id))?.override).toBeUndefined();
+      expect((await db.loadingNow())?.generated).toContain(goal.id);
     },
     10,
   );
@@ -397,4 +406,465 @@ it('a newer active program on its way doesn’t move this phone’s own, nor sto
   expect(db.loading).toBeUndefined();
   // All in: the newest choice of active program wins, as between any two phones.
   expect(ids(await getActivePrograms())).toEqual([pid]);
+});
+
+// ---------- the fourth review ----------
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const livePlans = async (d: LiftDB, exerciseId: ID, week: number) => d.setPlans.where('exerciseId').equals(exerciseId).filter((p) => p.week === week && p.deletedAt === undefined).count();
+
+/** `remote`, `first` rows on the first page; every later pull fails as if the connection dropped. */
+function cutAfterFirst(remote: Remote<RecordKind>, first = 40): Remote<RecordKind> {
+  let pages = 0;
+  return {
+    push: (rows) => remote.push(rows),
+    async pull(after, _limit, kinds) {
+      if (++pages > 1) throw new TypeError('Failed to fetch');
+      return remote.pull(after, first, kinds);
+    },
+  };
+}
+
+/**
+ * The same database as the app before this change (schema v9, main at ff0397a) would hold it:
+ * every row and setting as they are now, but no loading setting (it didn't have one) and no
+ * staged rows (nor their table). The next `db.open()` upgrades it.
+ */
+async function asV9(): Promise<void> {
+  const rows: Record<string, unknown[]> = {};
+  for (const t of db.tables) if (t.name !== 'staged') rows[t.name] = await t.toArray();
+  rows.settings = (rows.settings as Setting[]).filter((s) => s.key !== SPACE_LOADING);
+  const name = db.name;
+  await db.delete();
+  const old = new Dexie(name);
+  old.version(1).stores({
+    programs: 'id, updatedAt',
+    days: 'id, programId, updatedAt',
+    exercises: 'id, programId, dayId, updatedAt',
+    setPlans: 'id, programId, exerciseId, [exerciseId+week], updatedAt',
+    setLogs: 'id, programId, exerciseId, setPlanId, updatedAt',
+    settings: 'key',
+  });
+  old.version(2).stores({
+    programs: 'id, updatedAt, dirty',
+    days: 'id, programId, updatedAt, dirty',
+    exercises: 'id, programId, dayId, updatedAt, dirty',
+    setPlans: 'id, programId, exerciseId, [exerciseId+week], updatedAt, dirty',
+    setLogs: 'id, programId, exerciseId, setPlanId, updatedAt, dirty',
+  });
+  old.version(3).stores({ workouts: 'id, programId, endedAt, updatedAt, dirty' });
+  old.version(4).stores({ programStates: 'id, programId, status, updatedAt, dirty' });
+  old.version(5).stores({ bodyEntries: 'id, date, updatedAt, dirty', accountSettings: 'id, updatedAt, dirty' });
+  old.version(6).stores({ timers: 'id, updatedAt, dirty' });
+  old.version(7).stores({ exerciseNotes: 'id, programId, exerciseId, updatedAt, dirty' });
+  old.version(8).stores({ checkIns: 'id, weekStart, updatedAt, dirty' });
+  old.version(9).stores({ noteReplies: 'id, programId, exerciseId, updatedAt, dirty' });
+  await old.open();
+  expect(old.verno).toBe(9);
+  expect(old.tables.map((t) => t.name)).not.toContain('staged');
+  await old.transaction('rw', old.tables, async () => {
+    for (const [table, list] of Object.entries(rows)) await old.table(table).bulkAdd(list);
+  });
+  old.close();
+}
+
+const showSpace = (space: ID) => setSetting(SHOWN_SPACE, JSON.stringify({ id: space, name: 'the space', role: 'trainer', personal: false, members: 1 }));
+
+describe('a phone from before this change (schema v9)', () => {
+  it('opens with no space shown, as it was', async () => {
+    const pid = await createFromTemplate(TEST_TEMPLATE, 'mine');
+    await asV9();
+    await db.open();
+    expect(db.verno).toBe(10);
+    expect(await db.loadingNow()).toBeUndefined();
+    expect(ids(await listPrograms())).toEqual([pid]);
+    await changeSetCount((await exerciseOf(pid)).id, 1, 1, 'future');
+  });
+
+  it('opens holding its whole space: still usable, checked again from the start, and nothing here is lost', async () => {
+    const s = await server.newSpace();
+    const { pid, ex, goal } = await programWithGoal(s.trainer, s.space);
+    await showSpace(s.space);
+    // An edit here not yet pushed when the app updates.
+    await changeSetCount(ex.id, 1, 1, 'future');
+    expect(await pendingCount(db)).toBeGreaterThan(0);
+
+    await asV9();
+    await db.open();
+    expect(db.verno).toBe(10);
+    // Its pull may have been cut off, and nothing would show it: it's a first load again, with
+    // everything here its own (usable meanwhile), from the start.
+    expect(await db.loadingNow()).toEqual({ space: s.space, local: [pid] });
+    expect(await getSetting(cursorKey(s.space))).toBeUndefined();
+    expect(db.loadingSpace).toBe(false);
+    expect(ids(await listPrograms())).toEqual([pid]);
+    await changeSetCount(ex.id, 2, 1, 'future');
+
+    await syncSpace(db, server.remote(s.trainer, s.space), s.space, { settle });
+    expect(db.loading).toBeUndefined();
+    expect(await getSetting(cursorKey(s.space))).toBeDefined();
+    expect(await pendingCount(db)).toBe(0);
+    expect((await db.setPlans.get(goal.id))?.override).toEqual(goal.override);
+    const other = new LiftDB(`other-${Math.random()}`);
+    await syncOnce(other, server.remote(s.trainer, s.space), s.space);
+    // Both edits: the one from before the update, and the one made while it was checked again.
+    expect((await other.exercises.get(ex.id))?.weekSetCounts).toMatchObject({ 1: ex.defaultSets + 1, 2: ex.defaultSets + 2 });
+    expect((await other.setPlans.get(goal.id))?.override).toEqual(goal.override);
+    await other.delete();
+  });
+
+  it('cut off partway through its first pull: loaded again before an edit can lose a goal set by hand', async () => {
+    const s = await server.newSpace();
+    const { pid, ex, goal } = await programWithGoal(s.trainer, s.space);
+    // That phone: its first pull cut off after one page, leaving the cursor and part of the
+    // space, and (before this change) nothing to say so.
+    await db.delete();
+    await db.open();
+    await showSpace(s.space);
+    await expect(syncSpace(db, cutAfterFirst(server.remote(s.trainer, s.space)), s.space)).rejects.toThrow(/fetch/);
+    expect(await db.programs.get(pid)).toBeDefined();
+    expect(await db.exercises.get(ex.id)).toBeDefined();
+    expect(await db.setPlans.get(goal.id)).toBeUndefined();
+    await asV9();
+    await db.open();
+    expect(await db.loadingNow()).toEqual({ space: s.space, local: [pid] });
+    expect(await getSetting(cursorKey(s.space))).toBeUndefined();
+
+    // The edit that used to lose the goal: it goes through (the program shows, as it did), but
+    // the plans it makes anew are only worked out here, and give way to the server's.
+    await changeSetCount(ex.id, 1, 1, 'future');
+    expect((await db.setPlans.get(goal.id))?.override).toBeUndefined();
+    expect((await db.loadingNow())?.generated).toContain(goal.id);
+    await syncSpace(db, server.remote(s.trainer, s.space), s.space, { settle });
+    expect(db.loading).toBeUndefined();
+    expect((await db.setPlans.get(goal.id))?.override).toEqual(goal.override);
+    expect((await goalOnAnotherPhone(s.trainer, s.space, goal.id))?.override).toEqual(goal.override);
+    const other = new LiftDB(`other-${Math.random()}`);
+    await syncOnce(other, server.remote(s.trainer, s.space), s.space);
+    expect((await other.exercises.get(ex.id))?.weekSetCounts[1]).toBe(ex.defaultSets + 1);
+    await other.delete();
+  });
+});
+
+describe('signing in with programs on the phone', () => {
+  /** An account whose program has week 4's goal set by hand, and a backup from before it was, with two sets of week 1 logged. */
+  async function backupBeforeGoal() {
+    const a = await individual();
+    const pid = await createFromTemplate(TEST_TEMPLATE, 't');
+    const ex = await exerciseOf(pid);
+    for (const n of [1, 2]) await logSet(`${ex.id}:w1:s${n}`, { weight: 45, reps: 12 });
+    await syncSpace(db, a.remote(), a.personal.id, { settle });
+    const file = await phoneSnapshot(db);
+    await sleep(20);
+    await setGoalOverride(`${ex.id}:w4:s1`, { weight: 80, reps: 5 }, 'week');
+    await syncSpace(db, a.remote(), a.personal.id, { settle });
+    const goal = (await db.setPlans.get(`${ex.id}:w4:s1`))!;
+    expect(goal.override).toBeDefined();
+    // A new phone, the backup restored before signing in.
+    await db.delete();
+    await db.open();
+    await applyRestore(planRestore(() => undefined, file.spaces[0], {}));
+    return { ...a, pid, ex, goal };
+  }
+
+  it('a set logged before the space to show is known builds on nothing the server would lose', async () => {
+    const { user, life, personal, remote: real, pid, ex, goal } = await backupBeforeGoal();
+    // The sync run's first step, signed in with no space shown.
+    await life.findingSpace();
+    expect(await db.loadingNow()).toEqual({ space: '', local: [pid] });
+    expect(db.loadingSpace).toBe(false);
+    await logSet(`${ex.id}:w1:s3`, { weight: 45, reps: 12 });
+    expect((await db.loadingNow())?.generated).toContain(goal.id);
+
+    const { space } = await life.refresh();
+    expect(space?.id).toBe(personal.id);
+    // The load begun meanwhile is now the personal space's, with what it noted.
+    expect(await db.loadingNow()).toMatchObject({ space: personal.id, local: [pid] });
+    expect((await db.loadingNow())?.generated).toContain(goal.id);
+    await syncSpace(db, real(), personal.id, { settle });
+    expect(db.loading).toBeUndefined();
+    expect((await db.setPlans.get(goal.id))?.override).toEqual(goal.override);
+    expect((await goalOnAnotherPhone(user, personal.id, goal.id))?.override).toEqual(goal.override);
+    expect(await db.setLogs.where('setPlanId').equals(`${ex.id}:w1:s3`).count()).toBe(1);
+  });
+
+  it('closed right after its space was settled, it carries on with what it had noted', async () => {
+    const { life, personal, pid, ex, goal } = await backupBeforeGoal();
+    await life.findingSpace();
+    await logSet(`${ex.id}:w1:s3`, { weight: 45, reps: 12 });
+    // enter settled the load as the personal space's, and the app closed before it stored that space.
+    expect(await db.settleLoading(personal.id)).toBe(true);
+    await life.refresh();
+    expect(await db.loadingNow()).toMatchObject({ space: personal.id, local: [pid] });
+    expect((await db.loadingNow())?.generated).toContain(goal.id);
+  });
+
+  it('with nothing on the phone, offline: nothing is loading, and a program can be made', async () => {
+    const user = await server.newUser('individual');
+    const life = spaceLifecycle(db, server.spaces(user));
+    await life.findingSpace();
+    expect(await db.loadingNow()).toBeUndefined();
+    await createFromTemplate(TEST_TEMPLATE, 'made offline');
+    // Then it goes to the personal space, as before.
+    const { space } = await life.refresh();
+    expect(space?.personal).toBe(true);
+  });
+});
+
+describe('the phone’s own programs while the space loads', () => {
+  it('a quick swap plans the replacement, and it keeps its sets', async () => {
+    const { user, life, personal, remote: real } = await individual();
+    await programWithGoal(user, personal.id);
+    let mine = '';
+    await newPhone(life, async () => void (mine = await createFromTemplate(TEST_TEMPLATE, 'made here')));
+    const myEx = await exerciseOf(mine);
+    const sets = await livePlans(db, myEx.id, 1);
+    expect(sets).toBeGreaterThan(0);
+    let replacement = '';
+    const remote = paged(real(), async () => {
+      replacement = await quickSwap(myEx.id, 1, 'landmine press');
+      expect(await livePlans(db, replacement, 1)).toBe(sets);
+    });
+    await syncSpace(db, remote, personal.id, { settle });
+    expect(remote.calls).toBeGreaterThan(2);
+    expect(db.loading).toBeUndefined();
+    expect(await livePlans(db, replacement, 1)).toBe(sets);
+    expect(await livePlans(db, myEx.id, 1)).toBe(0);
+    const other = new LiftDB(`other-${Math.random()}`);
+    await syncOnce(other, real(), personal.id);
+    expect(await livePlans(other, replacement, 1)).toBe(sets);
+    await other.delete();
+  });
+
+  it('a one-off started after the account’s one-offs began arriving goes through, and both are kept', async () => {
+    const { life, personal, remote: real } = await individual();
+    const earlier = await startOneOff({ name: 'earlier one-off' });
+    await syncSpace(db, real(), personal.id, { settle });
+    await newPhone(life, async () => void (await createFromTemplate(TEST_TEMPLATE, 'made here')));
+    let now = '';
+    const remote = paged(
+      real(),
+      async () => {
+        expect((await db.loadingNow())?.arrived).toContain(ONE_OFFS_ID);
+        expect(await db.programs.get(ONE_OFFS_ID)).toBeUndefined();
+        now = await startOneOff({ name: 'one-off now' });
+        expect((await db.loadingNow())?.made).toContain(ONE_OFFS_ID);
+        // It can still be written to: a day added to it.
+        await startOneOff({ name: 'another now' });
+      },
+      1000,
+    );
+    await syncSpace(db, remote, personal.id, { settle });
+    expect(db.loading).toBeUndefined();
+    const days = (await db.days.where('programId').equals(ONE_OFFS_ID).toArray()).map((d) => d.id);
+    expect(days).toEqual(expect.arrayContaining([earlier, now]));
+    expect((await db.programs.get(ONE_OFFS_ID))?.deletedAt).toBeUndefined();
+    const other = new LiftDB(`other-${Math.random()}`);
+    await syncOnce(other, real(), personal.id);
+    expect((await other.days.where('programId').equals(ONE_OFFS_ID).toArray()).map((d) => d.id)).toEqual(expect.arrayContaining([earlier, now]));
+    await other.delete();
+  });
+
+  it('with only drafts, templates, deleted programs or one-offs here, screens say it’s loading, not "no programs yet"', async () => {
+    const draft = await createProgram({ name: 'draft', weeks: 4, isTemplate: false, draft: true });
+    const template = await createProgram({ name: 'template', weeks: 4, isTemplate: true });
+    const gone = await createFromTemplate(TEST_TEMPLATE, 'gone');
+    await deleteProgram(gone);
+    await startOneOff({ name: 'one-off' });
+    expect(await nothingToShow()).toBe(true);
+    const loading = { space: 's', local: [draft, template, gone, ONE_OFFS_ID] };
+    expect(showsLoading(loading, false, await nothingToShow())).toBe(true);
+    // Not yet known: loading too, rather than a flash of "no programs yet".
+    expect(showsLoading(loading, false, undefined)).toBe(true);
+    // A program to show: the phone's own stay usable.
+    await createFromTemplate(TEST_TEMPLATE, 'shown');
+    expect(await nothingToShow()).toBe(false);
+    expect(showsLoading(loading, false, await nothingToShow())).toBe(false);
+    // Nothing of the phone's own, or the space not found yet: loading.
+    expect(showsLoading({ space: 's' }, false, false)).toBe(true);
+    expect(showsLoading(undefined, true, false)).toBe(true);
+    expect(showsLoading(undefined, false, true)).toBe(false);
+  });
+});
+
+describe('the merge, settling and the end of a load, all at once', () => {
+  /** The account's program, and an exercise added to it on the server that has no set plans yet (they come from settling). */
+  async function serverAddedExercise() {
+    const a = await individual();
+    const { pid, goal } = await programWithGoal(a.user, a.personal.id);
+    const ex = withoutSyncMark((await db.exercises.where('programId').equals(pid).first())!);
+    const at = Date.now();
+    await server.ownerWrite(a.personal.id, { kind: 'exercises', id: 'added-on-the-server', data: { ...ex, id: 'added-on-the-server', name: 'added on the server', order: 99, updatedAt: at }, updated_at: at });
+    let mine = '';
+    await newPhone(a.life, async () => void (mine = await createFromTemplate(TEST_TEMPLATE, 'made here')));
+    return { ...a, pid, goal, mine };
+  }
+
+  it('merged rows are the server’s (nothing to push), and what settling writes goes up', async () => {
+    const { user, personal, remote: real, pid, mine } = await serverAddedExercise();
+    const real_ = real();
+    let first: { programDirty?: 1; exercisesDirty: number; added: number; addedDirty: number; minePending: number } | undefined;
+    const remote: Remote<RecordKind> = {
+      async push(rows) {
+        first ??= {
+          programDirty: (await db.recordTable('programs').get(pid))?.dirty,
+          exercisesDirty: await db.recordTable('exercises').where('programId').equals(pid).filter((e) => e.dirty === 1).count(),
+          added: await db.setPlans.where('exerciseId').equals('added-on-the-server').count(),
+          addedDirty: await db.recordTable('setPlans').where('exerciseId').equals('added-on-the-server').filter((p) => p.dirty === 1).count(),
+          minePending: await db.recordTable('exercises').where('programId').equals(mine).filter((e) => e.dirty === 1).count(),
+        };
+        return real_.push(rows);
+      },
+      pull: (after, limit, kinds) => real_.pull(after, limit, kinds),
+    };
+    await syncSpace(db, remote, personal.id, { settle });
+    expect(db.loading).toBeUndefined();
+    // At the first push after the load (its merge in a sync transaction nested in the load's).
+    expect(first).toBeDefined();
+    expect(first!.programDirty).toBeUndefined();
+    expect(first!.exercisesDirty).toBe(0);
+    expect(first!.added).toBeGreaterThan(0);
+    expect(first!.addedDirty).toBe(first!.added);
+    expect(first!.minePending).toBeGreaterThan(0);
+    expect(await pendingCount(db)).toBe(0);
+    const other = new LiftDB(`other-${Math.random()}`);
+    await syncOnce(other, server.remote(user, personal.id), personal.id);
+    expect(await other.setPlans.where('exerciseId').equals('added-on-the-server').count()).toBe(first!.added);
+    await other.delete();
+  });
+
+  it('a settling that fails shows nothing of what came: it stays kept aside, and the next sync merges it', async () => {
+    const { personal, remote: real, pid, mine, goal } = await serverAddedExercise();
+    await expect(
+      syncSpace(db, real(), personal.id, {
+        async settle(r) {
+          await settle(r);
+          throw new Error('settling failed');
+        },
+      }),
+    ).rejects.toThrow('settling failed');
+    expect(await db.loadingNow()).toBeDefined();
+    expect(await db.programs.get(pid)).toBeUndefined();
+    expect(await db.exercises.get('added-on-the-server')).toBeUndefined();
+    expect(await db.staged.get(['programs', pid])).toBeDefined();
+    expect(ids(await listPrograms())).toEqual([mine]);
+    await syncSpace(db, real(), personal.id, { settle });
+    expect(db.loading).toBeUndefined();
+    expect(await db.setPlans.where('exerciseId').equals('added-on-the-server').count()).toBeGreaterThan(0);
+    expect((await db.setPlans.get(goal.id))?.override).toEqual(goal.override);
+  });
+
+  it('an edit waiting on the load’s last transaction comes after it, and is regenerated as usual', async () => {
+    const { personal, remote: real, mine } = await serverAddedExercise();
+    const myEx = await exerciseOf(mine);
+    let edit: Promise<unknown> | undefined;
+    await syncSpace(db, real(), personal.id, {
+      async settle(r) {
+        // Another write, outside the load's transaction, while it settles.
+        edit ??= Dexie.ignoreTransaction(() => logSet(`${myEx.id}:w1:s1`, { weight: 45, reps: 12 }));
+        await settle(r);
+      },
+    });
+    await edit;
+    expect(db.loading).toBeUndefined();
+    expect(await db.setLogs.where('setPlanId').equals(`${myEx.id}:w1:s1`).count()).toBe(1);
+    // Its plans are already what regenerating gives.
+    const before = JSON.stringify(await db.setPlans.where('programId').equals(mine).sortBy('id'));
+    await regenerate(mine);
+    expect(JSON.stringify(await db.setPlans.where('programId').equals(mine).sortBy('id'))).toBe(before);
+  });
+});
+
+describe('a load kept aside, like any pull', () => {
+  it('closed halfway, it opens with the phone’s own programs usable and carries on from its cursor', async () => {
+    const { user, life, personal, remote: real } = await individual();
+    const { pid, goal } = await programWithGoal(user, personal.id);
+    let mine = '';
+    await newPhone(life, async () => void (mine = await createFromTemplate(TEST_TEMPLATE, 'made here')));
+    await expect(syncSpace(db, cutAfterFirst(real()), personal.id, { settle })).rejects.toThrow(/fetch/);
+    const staged = await db.staged.count();
+    expect(staged).toBeGreaterThan(0);
+    db.close();
+    await db.open();
+    expect(await db.loadingNow()).toMatchObject({ space: personal.id, local: [mine] });
+    expect(db.loadingSpace).toBe(false);
+    expect(await db.staged.count()).toBe(staged);
+    expect(ids(await listPrograms())).toEqual([mine]);
+    let from: number | undefined;
+    const r = real();
+    await syncSpace(db, { push: (rows) => r.push(rows), pull: (after, limit, kinds) => ((from ??= after), r.pull(after, limit, kinds)) }, personal.id, { settle });
+    expect(from).toBeGreaterThan(0);
+    expect(db.loading).toBeUndefined();
+    expect(ids(await listPrograms())).toEqual([mine, pid].sort());
+    expect((await db.setPlans.get(goal.id))?.override).toEqual(goal.override);
+  });
+
+  it('a newer copy from the server takes a record off the refused list', async () => {
+    const { life, personal, remote: real } = await individual();
+    const pid = await createFromTemplate(TEST_TEMPLATE, 't');
+    await syncSpace(db, real(), personal.id, { settle });
+    const file = await phoneSnapshot(db);
+    await sleep(20);
+    const ex = await exerciseOf(pid);
+    await db.exercises.update(ex.id, { name: 'renamed elsewhere', updatedAt: Date.now() });
+    await syncSpace(db, real(), personal.id, { settle });
+
+    await newPhone(life, async () => void (await applyRestore(planRestore(() => undefined, file.spaces[0], {}))));
+    // The backup's copy here was refused by the server: kept, not sent again.
+    const key = `sync.refused:${personal.id}`;
+    await db.syncWrite(() => db.recordTable('exercises').update(ex.id, { dirty: undefined }));
+    await setSetting(key, JSON.stringify([{ kind: 'exercises', id: ex.id, reason: 'invalid' }]));
+    await syncSpace(db, real(), personal.id, { settle });
+    expect(db.loading).toBeUndefined();
+    expect((await db.exercises.get(ex.id))?.name).toBe('renamed elsewhere');
+    expect(await getSetting(key)).toBeUndefined();
+  });
+
+  it('resumed as a catch-up after an update, it doesn’t take again what it already has', async () => {
+    const { user, life, personal, remote: real } = await individual();
+    const { goal } = await programWithGoal(user, personal.id);
+    await newPhone(life, async () => void (await createFromTemplate(TEST_TEMPLATE, 'made here')));
+    // Every row comes; the last, empty page doesn't.
+    const r = real();
+    const cut: Remote<RecordKind> = {
+      push: (rows) => r.push(rows),
+      async pull(after, limit, kinds) {
+        const rows = await r.pull(after, limit, kinds);
+        if (!rows.length) throw new TypeError('Failed to fetch');
+        return rows;
+      },
+    };
+    await expect(syncSpace(db, cut, personal.id, { settle })).rejects.toThrow(/fetch/);
+    const staged = await db.staged.count();
+    expect(staged).toBeGreaterThan(0);
+    // Saved by an app that didn't know note replies yet: the pull starts again from 0, as a catch-up.
+    const key = cursorKey(personal.id);
+    const saved = JSON.parse((await getSetting(key))!) as { rev: number; kinds: string[] };
+    await setSetting(key, JSON.stringify({ rev: saved.rev, kinds: saved.kinds.filter((k) => k !== 'noteReplies') }));
+    const seen: number[] = [];
+    await syncSpace(db, real(), personal.id, {
+      async settle(res) {
+        seen.push(res.pulled);
+        await settle(res);
+      },
+    });
+    expect(seen[0]).toBe(0);
+    expect(db.loading).toBeUndefined();
+    expect((await db.setPlans.get(goal.id))?.override).toEqual(goal.override);
+  });
+
+  it('a sync of one space doesn’t carry on another’s load, nor one whose space isn’t known yet', async () => {
+    const s = await server.newSpace();
+    await createFromTemplate(TEST_TEMPLATE, 't');
+    await syncSpace(db, server.remote(s.trainer, s.space), s.space, { settle });
+    for (const other of ['another-space', '']) {
+      await clearSpace(db, other || 'x');
+      if (!other) await db.startLoading('', ['p']);
+      await expect(syncSpace(db, server.remote(s.trainer, s.space), s.space, { settle })).rejects.toThrow(/another space/);
+      expect(await getSetting(cursorKey(s.space))).toBeUndefined();
+      expect(await db.programs.count()).toBe(0);
+      expect(await db.staged.count()).toBe(0);
+      expect((await db.loadingNow())?.space).toBe(other);
+    }
+  });
 });
