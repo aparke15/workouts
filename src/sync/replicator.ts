@@ -243,16 +243,16 @@ function startCursor(raw: string | undefined, kinds: readonly string[]): Cursor 
 
 /**
  * Writes rows of one kind from the server, as a pull does: last write wins, but a record changed
- * here and not yet pushed stays when it's at least as new (it goes up next), unless `derived`
- * says it was only worked out here from other records; our own echo isn't written again.
+ * here and not yet pushed stays when it's at least as new (it goes up next); our own echo isn't
+ * written again.
  * Returns the rows written. Call inside syncWrite.
  */
-export async function mergeRows<K extends SyncKind>(d: LiftDB, kind: K, list: readonly RemoteRow<K>[], derived?: (local: Row) => boolean): Promise<RemoteRow<K>[]> {
+export async function mergeRows<K extends SyncKind>(d: LiftDB, kind: K, list: readonly RemoteRow<K>[]): Promise<RemoteRow<K>[]> {
   const table = d.recordTable(kind);
   const locals = await table.bulkGet(list.map((r) => r.id));
   const keep = list.filter((row, i) => {
     const local = locals[i];
-    if (local?.dirty === 1 && local.updatedAt >= row.updated_at && !derived?.(local)) return false; // ours goes up next push
+    if (local?.dirty === 1 && local.updatedAt >= row.updated_at) return false; // ours goes up next push
     return !(local && local.dirty !== 1 && same(withoutSyncMark(local), row.data)); // our own echo
   });
   if (keep.length) await table.bulkPut(keep.map((r) => withoutSyncMark(r.data as Row)));
@@ -263,7 +263,7 @@ export async function mergeRows<K extends SyncKind>(d: LiftDB, kind: K, list: re
  * Merges rows from the server into `set`'s tables (mergeRows, a kind at a time) and takes any it
  * replaced off the refused list. Call inside syncWrite.
  */
-export async function mergeAll<K extends SyncKind>(d: LiftDB, set: RecordSet<K>, rows: readonly RemoteRow<K>[], out: Replicated<K>, derived?: (kind: K, local: Row) => boolean): Promise<void> {
+export async function mergeAll<K extends SyncKind>(d: LiftDB, set: RecordSet<K>, rows: readonly RemoteRow<K>[], out: Replicated<K>): Promise<void> {
   // A page is read and written a kind at a time. A row at a time costs three trips to the
   // database each, since a put reads the old row again for the dirty hooks (db.ts).
   const byKind = new Map<K, RemoteRow<K>[]>();
@@ -276,7 +276,7 @@ export async function mergeAll<K extends SyncKind>(d: LiftDB, set: RecordSet<K>,
   for (const kind of set.kinds) {
     const list = byKind.get(kind);
     if (!list) continue;
-    const keep = await mergeRows(d, kind, list, derived && ((local) => derived(kind, local)));
+    const keep = await mergeRows(d, kind, list);
     if (!keep.length) continue;
     out.pulled += keep.length;
     for (const { data } of keep) out.changed.push({ kind, data });

@@ -73,9 +73,6 @@ async function run(): Promise<void> {
     return;
   }
   const known = await life.shown();
-  // Before anything else: which space to show isn't known, and the phone's own programs mustn't
-  // be built on meanwhile (see findingSpace).
-  if (!known) await life.findingSpace();
   setSyncStatus({ email: user.email, space: known, accountType: await life.accountType(), lastSyncedAt: getSyncStatus().lastSyncedAt ?? (await storedLastSynced()) });
   if (offline()) {
     setSyncStatus(

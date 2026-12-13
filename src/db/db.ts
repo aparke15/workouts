@@ -27,38 +27,33 @@ const loaders = new WeakSet<object>();
 /**
  * Set while the shown space's first load hasn't finished (see Loading). Goes with the space
  * (sync/spaceLifecycle.ts SETTINGS.space), so closing the app halfway leaves it set. No setting
- * means loaded. A phone that held its space before this existed is checked once (the v10
- * upgrade): its pull may have been cut off, and nothing would show it.
+ * means loaded, which is how a phone from before it holds its space. Never undone (db/undo.ts).
  */
 export const SPACE_LOADING = 'sync.loading';
 
 /**
- * A first load under way (SPACE_LOADING, as JSON), of `space`; '' while signed in with the space
- * to show not known yet (spaceLifecycle's enter settles it).
+ * A first load under way (SPACE_LOADING, as JSON), of `space`.
  *
- * `local`: the programs on this phone when it started (made before signing in, restored from a
- * backup, or held from before the upgrade). They stay usable while the rest comes, so what comes
- * is kept aside (Staged) and merged into the space all at once when the last page is in, by the
- * usual rules, then settled (regenerated) in the same transaction: until then nothing of it
- * shows, and nothing here is built on part of it. Without `local` the phone has nothing of the
- * space's to show, screens say it's loading, and nothing can write it: pages go straight into
- * its tables, and the settling ends it as above.
+ * `local`: the programs on this phone when it started (made before signing in, or restored from
+ * a backup). They stay usable while the rest comes, so what comes is kept aside (Staged) and
+ * merged into the space all at once when the last page is in, by the usual pull rule, then
+ * settled (regenerated) in the same transaction: until then nothing of it shows, and nothing here
+ * is built on part of it. Without `local` the phone has nothing of the space's to show, screens
+ * say it's loading, and nothing can write it: pages go straight into its tables, and the settling
+ * ends it as above.
  *
  * `made`: programs made here meanwhile. `arrived`: programs that rows have been staged for; a
- * program can't be made with one of their ids. `generated`: set plans regenerated here meanwhile.
- * They're derived, not chosen: at the merge, the server's copy of one wins (a goal set by hand
- * elsewhere), and the settling regenerates it again.
+ * program can't be made with one of their ids.
  */
 export interface Loading {
   space: string;
   local?: string[];
   made?: string[];
   arrived?: string[];
-  generated?: string[];
 }
 
 const strings = (v: unknown) => (Array.isArray(v) ? v.map(String) : undefined);
-const LISTS = ['local', 'made', 'arrived', 'generated'] as const;
+const LISTS = ['local', 'made', 'arrived'] as const;
 
 function parseLoading(raw: string | undefined): Loading | undefined {
   if (raw === undefined) return undefined;
@@ -160,25 +155,8 @@ export class LiftDB extends Dexie {
     // v9: a trainer's replies to their clients' workout notes.
     this.version(9).stores({ noteReplies: 'id, programId, exerciseId, updatedAt, dirty' });
     // v10: a first load's rows, kept aside until it's all in (see Loading). A space held from
-    // before may be one whose pull was cut off, with nothing to show it: it's pulled again from
-    // the start, as a first load with everything here its own (dirty records stay, and goals
-    // regenerated meanwhile give way to the server's).
-    this.version(10)
-      .stores({ staged: '[kind+id]' })
-      .upgrade(async (t) => {
-        const settings = t.table<Setting, string>('settings');
-        const shown = (await settings.get(SHOWN_SPACE))?.value;
-        let space: unknown;
-        try {
-          space = shown ? (JSON.parse(shown) as { id?: unknown }).id : undefined;
-        } catch {
-          space = undefined;
-        }
-        if (typeof space !== 'string' || (await settings.get(`sync.cursor:${space}`)) === undefined) return;
-        const local = (await t.table('programs').toCollection().primaryKeys()).map(String);
-        await settings.delete(`sync.cursor:${space}`);
-        await settings.put({ key: SPACE_LOADING, value: JSON.stringify({ space, ...(local.length ? { local } : {}) } satisfies Loading) });
-      });
+    // before counts as loaded (no SPACE_LOADING), as it did.
+    this.version(10).stores({ staged: '[kind+id]' });
 
     // Before anything else reads or writes: whether the shown space is still loading.
     this.on('ready', () => this.readLoading(), true);
@@ -309,20 +287,6 @@ export class LiftDB extends Dexie {
     }
   }
 
-  /**
-   * The space to show is now known: a load started while it wasn't ('') becomes its, keeping
-   * what it had (as does one already its, if the app closed right after settling it). Returns
-   * false if there was none.
-   */
-  async settleLoading(space: string): Promise<boolean> {
-    const loading = await this.loadingNow();
-    if (loading === undefined || (loading.space !== '' && loading.space !== space)) return false;
-    if (loading.space === space) return true;
-    await this.syncWrite(() => this.settings.put({ key: SPACE_LOADING, value: JSON.stringify({ ...loading, space } satisfies Loading) }));
-    await this.readLoading();
-    return true;
-  }
-
   /** Keeps a first load's page aside (see Loading). Call inside syncWrite. */
   async stage(rows: readonly Staged[]): Promise<void> {
     await this.staged.bulkPut(rows.map(({ kind, id, rev, updated_at, data }) => ({ kind, id, rev, updated_at, data })));
@@ -335,24 +299,6 @@ export class LiftDB extends Dexie {
       if (p !== undefined) arrived.add(p);
     }
     if (arrived.size !== before) await this.settings.put({ key: SPACE_LOADING, value: JSON.stringify({ ...loading, arrived: [...arrived] } satisfies Loading) });
-  }
-
-  /**
-   * Set plans `ids` were just regenerated here: while a first load is under way, they're noted
-   * as derived (Loading.generated). Call in the regenerating transaction. Dexie's own promise:
-   * it's awaited inside transactions.
-   */
-  noteGenerated(ids: readonly string[]): Promise<void> {
-    const t = Dexie.currentTransaction;
-    if (!ids.length || (t && loaders.has(t.idbtrans))) return Dexie.Promise.resolve();
-    return this.settings.get(SPACE_LOADING).then(async (s) => {
-      const loading = parseLoading(s?.value);
-      if (!loading) return;
-      const generated = new Set(loading.generated);
-      const before = generated.size;
-      for (const id of ids) generated.add(id);
-      if (generated.size !== before) await this.settings.put({ key: SPACE_LOADING, value: JSON.stringify({ ...loading, generated: [...generated] } satisfies Loading) });
-    });
   }
 
   /** The shown space has fully loaded: its first pull and the sync run's follow-up to it are done. */

@@ -1,6 +1,6 @@
 import { RECORD_KINDS, SPACE_LOADING, TABLES, getSetting, stagesPages, type LiftDB, type RecordKind } from '../db/db';
 import { CLIENT_WRITABLE, programOf } from '../domain/kinds';
-import type { ID, SetPlan } from '../domain/types';
+import type { ID } from '../domain/types';
 import { isValidRecord } from '../domain/validate';
 import { REFUSED_PREFIX, mergeAll, pendingIn, replicate, type Change, type RecordSet, type Remote } from './replicator';
 
@@ -111,15 +111,12 @@ export async function syncSpace(d: LiftDB, remote: Remote<RecordKind>, space: ID
 
 /**
  * Merges a first load's staged rows into the space as a pull would have (mergeAll): the phone's
- * own records stay where they're at least as new and not yet pushed, but not set plans only
- * regenerated here meanwhile (Loading.generated), unless they hold a goal set here by hand.
- * Call inside syncWrite, in the transaction that settles the load.
+ * own records stay where they're at least as new and not yet pushed, otherwise the server's copy
+ * wins. Call inside syncWrite, in the transaction that settles the load.
  */
 async function unstage(d: LiftDB, space: ID): Promise<void> {
-  const generated = new Set((await d.loadingNow())?.generated);
-  const derived = (kind: RecordKind, local: { id: ID }) => kind === 'setPlans' && generated.has(local.id) && (local as SetPlan).override === undefined;
   const out = { pushed: 0, pulled: 0, refused: 0, changed: [] };
-  await mergeAll(d, spaceRecordSet(space), await d.staged.toArray(), out, derived);
+  await mergeAll(d, spaceRecordSet(space), await d.staged.toArray(), out);
   await d.staged.clear();
 }
 

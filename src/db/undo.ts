@@ -1,5 +1,5 @@
 import Dexie, { type Table, type Transaction } from 'dexie';
-import { ACCOUNT_KINDS, RECORD_KINDS, db, now, type LiftDB } from './db';
+import { ACCOUNT_KINDS, RECORD_KINDS, SPACE_LOADING, db, now, type LiftDB } from './db';
 import { tx } from './repo';
 
 type Row = { [k: string]: unknown };
@@ -26,10 +26,17 @@ type Recording = Map<string, Touched>;
 const recordings = new WeakMap<IDBTransaction, Recording>();
 const hooked = new WeakSet<LiftDB>();
 
+/**
+ * Sync's own state, written alongside an action but not part of it: whether the shown space is
+ * still loading (SPACE_LOADING, which may note a program made by the action) and a first load's
+ * staged rows. Putting it back would undo a load, or start one again.
+ */
+const notRecorded = (table: string, key: unknown) => table === 'staged' || (table === 'settings' && String(key) === SPACE_LOADING);
+
 /** Notes a row's state before its first write in a recorded transaction; later writes keep the first. */
 function note(table: string, key: unknown, before: Row | undefined, trans: Transaction): void {
   const rec = recordings.get(trans.idbtrans);
-  if (!rec) return;
+  if (!rec || notRecorded(table, key)) return;
   let touched = rec.get(table);
   if (!touched) rec.set(table, (touched = new Map()));
   const k = String(key);

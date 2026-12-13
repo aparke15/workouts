@@ -119,12 +119,6 @@ export interface SpaceLifecycle {
   /** The second half of `refresh`, for a list of spaces already in hand. Not under a sync run. */
   settle(spaces: SpaceInfo[]): Promise<SpaceInfo | undefined>;
   /**
-   * Signed in with no space shown, and programs on the phone: until `refresh` says which space
-   * (and its first load is done), it's loading (SPACE_LOADING, its space ''), so nothing made here
-   * meanwhile is built on less than the account has. With nothing on the phone it does nothing.
-   */
-  findingSpace(): Promise<void>;
-  /**
    * Shows another space. This phone's changes must already be up (else it throws): the shown
    * space's records and settings go, and the new one's are pulled by the next sync. It's loading
    * until then (SPACE_LOADING). The workout in progress stays, tagged with the space it belongs to.
@@ -178,28 +172,35 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList =
 
   /**
    * Signed in but this phone isn't in a space yet. Programs made here go to the account's
-   * personal space, and stay usable while it syncs. With nothing here, open the space the
-   * account already uses: a trainer's if it has one (it's being trained), else its own. Either
-   * way it's a first load (SPACE_LOADING), carrying on the one begun while the space wasn't known
-   * (findingSpace). With neither, there's nothing to load: the phone is usable as it is.
+   * personal space, and stay usable while its first sync brings the rest (see syncSpace). With
+   * nothing here, open the space the account already uses: a trainer's if it has one (it's being
+   * trained), else its own. That comes down from nothing, so it's loading (SPACE_LOADING) from
+   * now. With neither, there's nothing to load: the phone is usable as it is.
    */
   async function enter(spaces: SpaceInfo[]): Promise<SpaceInfo | undefined> {
-    await dropLegacySample(d);
-    const here = await d.programs.toCollection().primaryKeys();
-    if (here.length > 0) {
+    // A load with no space shown is one whose switch was cut off before the space was stored
+    // (switchTo): its records went, and nothing has come. It starts again from here.
+    if (await d.loadingNow()) {
+      await d.syncWrite(async () => {
+        await d.staged.clear();
+        await d.settings.delete(SPACE_LOADING);
+      });
+      await d.readLoading();
+    }
+    // Tidying from before accounts, not an edit: nothing a load holds back.
+    await d.asSyncRun(() => dropLegacySample(d));
+    if ((await d.programs.count()) > 0) {
       const personal = await life.personalSpace(spaces);
-      if (!(await d.settleLoading(personal.id))) await d.startLoading(personal.id, here);
-      // Part of entering, not an edit: it goes through while the space loads.
-      await d.asSyncRun(() => markAllDirty(d));
+      await markAllDirty(d);
       await store(personal);
       return personal;
     }
     const pick = spaces.find((s) => s.role === 'client') ?? spaces.find((s) => s.personal) ?? spaces[0];
     if (pick) {
       // Nothing here: it comes down from nothing (a new phone's first sync).
-      if (!(await d.settleLoading(pick.id))) await d.startLoading(pick.id);
+      await d.startLoading(pick.id);
       await store(pick);
-    } else if ((await d.loadingNow())?.space === '') await d.finishLoading();
+    }
     return pick;
   }
 
@@ -231,14 +232,6 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList =
       if (stored) await setSetting('account.type', stored, d);
       setSyncStatus({ accountType: stored });
       return stored;
-    },
-
-    async findingSpace() {
-      if ((await storedSpace(d)) || (await d.loadingNow())) return;
-      // With nothing here there's nothing to build on: screens wait for the answer meanwhile
-      // (ui/hooks.ts), and offline the phone stays usable as it is.
-      const here = await d.programs.toCollection().primaryKeys();
-      if (here.length) await d.startLoading('', here);
     },
 
     async refresh() {

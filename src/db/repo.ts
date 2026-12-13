@@ -87,9 +87,7 @@ export async function mustLoad(programId: ID): Promise<FullProgram> {
 
 /**
  * Brings every exercise's set plans in line with its defaults. Frozen weeks and overrides are
- * untouched. A deleted or ended program is left as it is. While the shown space's first load is
- * under way, the plans it writes are noted as derived (db.noteGenerated): the server's copy of
- * one wins at the merge, and the load's settling regenerates them with everything here.
+ * untouched. A deleted or ended program is left as it is.
  */
 export async function regenerate(programId: ID): Promise<void> {
   await tx(async () => {
@@ -99,7 +97,6 @@ export async function regenerate(programId: ID): Promise<void> {
     // Use all live plans of each exercise (not just in-window) so out-of-window ones get cleaned up.
     const allPlans = live(await db.setPlans.where('programId').equals(programId).toArray());
     const t = now();
-    const written: ID[] = [];
     for (const ex of full.exercises) {
       const logs = full.logs.filter((l) => l.exerciseId === ex.id);
       const r = generatePlans({
@@ -112,23 +109,18 @@ export async function regenerate(programId: ID): Promise<void> {
       });
       // Removes first: a slot can be removed and re-created in one pass, and both share its id.
       for (const id of r.remove) await db.setPlans.update(id, { deletedAt: t, updatedAt: t });
-      written.push(...r.remove);
       for (const d of r.create) {
         // A removed set keeps its soft-deleted record. Reuse the slot's id (put revives it) unless
         // that record still holds logs: then it stays archived and the new set gets its own id.
         const slot = planIdFor(ex.id, d.week, d.setNumber);
         const old = await db.setPlans.get(slot);
         const archived = old !== undefined && (await db.setLogs.where('setPlanId').equals(slot).filter((l) => l.deletedAt === undefined).count()) > 0;
-        const id = archived ? newId() : slot;
-        await db.setPlans.put({ ...d, id, programId, exerciseId: ex.id, createdAt: t, updatedAt: t });
-        written.push(id);
+        await db.setPlans.put({ ...d, id: archived ? newId() : slot, programId, exerciseId: ex.id, createdAt: t, updatedAt: t });
       }
       for (const u of r.update) {
         await db.setPlans.update(u.id, { goalWeight: u.goals.goalWeight, goalReps: u.goals.goalReps, goalTime: u.goals.goalTime, updatedAt: t });
-        written.push(u.id);
       }
     }
-    await db.noteGenerated(written);
   });
 }
 
