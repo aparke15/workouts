@@ -1,7 +1,7 @@
 import type { RestorePlan } from '../domain/backup';
-import { ALL_KINDS, type Kind } from '../domain/kinds';
+import { ALL_KINDS, RECORD_KINDS, programOf, type Kind, type RecordKind } from '../domain/kinds';
 import type { BaseRecord, ID } from '../domain/types';
-import { db, getSetting, setSetting, type LiftDB } from './db';
+import { SpaceLoadingError, TABLES, db, getSetting, setSetting, type LiftDB } from './db';
 import { regenerate, tx } from './repo';
 
 /*
@@ -45,10 +45,15 @@ export async function firstDataAt(d: LiftDB = db): Promise<number | undefined> {
 export const setLastExportAt = (at: number, d: LiftDB = db): Promise<void> => setSetting(LAST_EXPORT, String(at), d);
 
 
-/** This phone's copy of every record, by `kind:id`, for planning a restore (planRestore's `local`). */
+/**
+ * This phone's copy of every record, by `kind:id`, for planning a restore (planRestore's `local`).
+ * Not while the shown space is still loading: a plan against part of it would put back records
+ * older than the ones still on their way.
+ */
 export async function localLookup(d: LiftDB = db): Promise<(kind: Kind, id: ID) => BaseRecord | undefined> {
   const all = new Map<string, BaseRecord>();
-  await d.transaction('r', [...ALL_KINDS], async () => {
+  await d.transaction('r', [...TABLES], async () => {
+    if (await d.loadingNow()) throw new SpaceLoadingError("this space is still loading. restore once it's all here.");
     for (const k of ALL_KINDS) for (const r of await d.recordTable(k).toArray()) all.set(`${k}:${r.id}`, r);
   });
   return (kind, id) => all.get(`${kind}:${id}`);
@@ -58,11 +63,24 @@ export async function localLookup(d: LiftDB = db): Promise<(kind: Kind, id: ID) 
  * Writes a restore plan in one transaction. Plain puts, so each row is marked as changed here
  * and sync pushes it with its own updatedAt, like any edit (the server applies its own rules).
  * Then the goals of every program it touched are worked out again. Run it inside `undoable`.
+ *
+ * The plan was made against the records here then; each row is checked again against them now,
+ * in the same transaction, and goes in only if it's still newer (a sync may have brought a
+ * newer copy since). Returns how many went in.
  */
 export async function applyRestore(plan: RestorePlan): Promise<number> {
-  await tx(async () => {
-    for (const { kind, row } of plan.put) await db.recordTable(kind).put({ ...row });
-    for (const p of plan.programs) await regenerate(p);
+  return tx(async () => {
+    let put = 0;
+    const programs = new Set<ID>();
+    for (const { kind, row } of plan.put) {
+      const here = await db.recordTable(kind).get(row.id);
+      if (here && here.updatedAt >= row.updatedAt) continue;
+      await db.recordTable(kind).put({ ...row });
+      put++;
+      const p = (RECORD_KINDS as readonly Kind[]).includes(kind) ? programOf(kind as RecordKind, row) : undefined;
+      if (p && plan.programs.has(p)) programs.add(p);
+    }
+    for (const p of programs) await regenerate(p);
+    return put;
   });
-  return plan.put.length;
 }

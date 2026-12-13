@@ -197,6 +197,8 @@ export interface StorageFacts {
   lastSyncedAt?: number;
   /** Records changed here and not yet pushed. */
   waiting: number;
+  /** The shown space's first load isn't done (see Loading in db/db.ts): something is still to come down. */
+  loading?: boolean;
   /** Records the server refused. */
   refused: number;
   lastExportAt?: number;
@@ -213,7 +215,7 @@ export interface StoragePart {
 
 /**
  * The account screen's storage line, in parts: `last synced today 2:14 pm · 3 waiting · 1
- * couldn't sync · backed up 12 days ago`. Parts that don't apply drop out; with no sync it's
+ * couldn't sync · backed up 12 days ago`, with `still loading this space` until its first load is done. Parts that don't apply drop out; with no sync it's
  * `kept on this phone only · backed up never`.
  */
 export function storageLine(f: StorageFacts): StoragePart[] {
@@ -221,7 +223,9 @@ export function storageLine(f: StorageFacts): StoragePart[] {
   if (!f.syncOn) return [{ text: 'kept on this phone only' }, backup];
   const out: StoragePart[] = [];
   if (f.lastSyncedAt) out.push({ text: `last synced ${whenSynced(f.lastSyncedAt, f.now)}` });
-  out.push({ text: f.waiting > 0 ? `${f.waiting} waiting` : 'nothing waiting' });
+  // "nothing waiting" means all synced: not while the space is still coming down.
+  if (f.loading) out.push({ text: 'still loading this space' });
+  if (f.waiting > 0 || !f.loading) out.push({ text: f.waiting > 0 ? `${f.waiting} waiting` : 'nothing waiting' });
   if (f.refused > 0) out.push({ text: `${f.refused} couldn't sync`, bad: true, refused: true });
   out.push(backup);
   return out;

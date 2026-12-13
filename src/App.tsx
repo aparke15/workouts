@@ -17,6 +17,9 @@ import { Today } from './ui/screens/Today';
 import { TimersScreen } from './ui/screens/Timers';
 import { useTheme } from './ui/theme';
 import { HistoryDock } from './ui/history';
+import { SpaceLoading } from './ui/components/SpaceLoading';
+import { useSpaceLoading } from './ui/hooks';
+import type { Route } from './ui/router';
 
 // Loaded on demand: they bring in the Supabase client.
 const AccountScreen = lazy(() => import('./ui/screens/Sync'));
@@ -49,8 +52,12 @@ export function App() {
   return <Main />;
 }
 
+/** Screens that don't show the shown space's records: they stay usable while it loads. */
+const APART_FROM_SPACE = new Set<Route['name']>(['account', 'timer', 'clients']);
+
 function Main() {
   const r = useRoute();
+  const loading = useSpaceLoading();
   let screen;
   switch (r.name) {
     case 'today':
@@ -107,10 +114,12 @@ function Main() {
       );
       break;
   }
+  // Until the shown space has fully loaded, nothing of it shows (and nothing in it can change).
+  if (loading && !APART_FROM_SPACE.has(r.name)) screen = <SpaceLoading />;
   return (
     <div className="mx-auto min-h-dvh max-w-md pb-44">
       {screen}
-      <HistoryDock />
+      {!loading && <HistoryDock />}
       <RestTimerBar />
       <Toaster />
       <TabBar />

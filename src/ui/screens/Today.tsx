@@ -12,13 +12,14 @@ import { activeMs, discardWorkout, finishWorkout, startWorkout, type WorkoutSess
 import { pastOneOffs, startOneOff } from '../../db/oneOff';
 import { isOneOffs } from '../../domain/oneOff';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { spaceLabel, useCanEdit, useSyncStatus } from '../../sync/status';
-import { SpacesSheet } from '../components/Spaces';
+import { useCanEdit } from '../../sync/status';
+import { SpaceChip } from '../components/Spaces';
 import { SyncBadge } from '../components/SyncBadge';
 import { Accordion, BottomSheet, Button, Empty, Field, Header, Segmented, inputCls } from '../components/ui';
 import { WorkoutBar, fmtDuration, useWorkoutSession } from '../components/WorkoutBar';
 import { cx, fmtGoal } from '../format';
-import { run, useAccountSettings, useActivePrograms, useFullPrograms, usePrograms } from '../hooks';
+import { run, useAccountSettings, useActivePrograms, useFullPrograms, usePrograms, useSaysLoading } from '../hooks';
+import { SpaceLoadingNote } from '../components/SpaceLoading';
 import { stopRest, unlockAudio } from '../restTimer';
 import { go } from '../router';
 import { WeekStrip } from './Calendar';
@@ -131,32 +132,14 @@ export function Today({ programId: programParam, week: weekParam, dayId: dayPara
   );
 }
 
-/** Which space this is (yours, a client's, your trainer's), with a way to switch. */
-function SpaceChip() {
-  const s = useSyncStatus();
-  const [open, setOpen] = useState(false);
-  if (!s.email || !s.space) return null;
-  return (
-    <>
-      <button
-        type="button"
-        className="mt-1 inline-flex max-w-full items-center gap-1.5 rounded-full border border-line bg-panel py-1 pl-3 pr-2.5 text-sm font-semibold text-ink active:bg-pressed"
-        aria-label={`showing ${spaceLabel(s.space)}. switch`}
-        onClick={() => setOpen(true)}
-      >
-        <span className="truncate">{spaceLabel(s.space)}</span>
-        <span aria-hidden className="text-xs text-dim">
-          ▼
-        </span>
-      </button>
-      <SpacesSheet open={open} onClose={() => setOpen(false)} />
-    </>
-  );
-}
-
-/** No current program: the one that just ended, start one, or pick one from the lists below. */
+/**
+ * No current program: the one that just ended, start one, or pick one from the lists below. While
+ * the space loads with the phone's own programs usable, or which space to show isn't known yet,
+ * its programs may be on their way: it says so.
+ */
 function NoCurrent({ hasOthers, justEnded }: { hasOthers: boolean; justEnded?: ProgramEntry }) {
   const canEdit = useCanEdit();
+  const loading = useSaysLoading();
   // Ended in the last two weeks, with nothing queued after it: offer what comes next.
   if (justEnded?.endedAt && Date.now() - justEnded.endedAt < 14 * 86400_000) {
     return (
@@ -176,6 +159,7 @@ function NoCurrent({ hasOthers, justEnded }: { hasOthers: boolean; justEnded?: P
       </section>
     );
   }
+  if (loading) return <SpaceLoadingNote />;
   if (hasOthers) return <Empty>no current program. open one below and make it current, or start a new one.</Empty>;
   if (!canEdit) return <Empty>your trainer hasn't added a program yet. it shows up here when they do.</Empty>;
   return (

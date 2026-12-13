@@ -1,4 +1,4 @@
-import { ACCOUNT_KINDS, ACTIVE_PROGRAM, RECORD_KINDS, SHOWN_SPACE, getSetting, setSetting, type LiftDB } from '../db/db';
+import { ACCOUNT_KINDS, ACTIVE_PROGRAM, RECORD_KINDS, SHOWN_SPACE, SPACE_LOADING, getSetting, setSetting, type LiftDB, type Loading } from '../db/db';
 import { BACKUP_PREFIX } from '../db/backup';
 import { dropLegacySample } from '../db/legacy';
 import { SESSION_KEY, saveSession, storedSession } from '../db/workout';
@@ -22,9 +22,9 @@ import { LAST_SYNCED, setSyncStatus, type AccountType, type SpaceInfo, type Spac
 export const SETTINGS = {
   /**
    * The space the phone shows. They go whenever it stops showing that space (switch, leave,
-   * removed, deleted), with its records.
+   * removed, deleted), with its records. SPACE_LOADING: its first pull hasn't finished.
    */
-  space: [SHOWN_SPACE, 'sync.cursor:', `${REFUSED_PREFIX}:`, ACTIVE_PROGRAM],
+  space: [SHOWN_SPACE, 'sync.cursor:', `${REFUSED_PREFIX}:`, ACTIVE_PROGRAM, SPACE_LOADING],
   /** The signed-in account, whichever space shows. They go when the phone forgets everything. */
   account: ['account.type', 'sync.account:', `${REFUSED_PREFIX}.account:`, 'library.', LAST_SYNCED],
   /**
@@ -53,12 +53,23 @@ async function deleteSettings(d: LiftDB, scope: SettingsScope): Promise<void> {
   }
 }
 
-/** Empties this phone's space records and the settings that go with the space shown. Account records stay. */
-export async function clearSpace(d: LiftDB): Promise<void> {
-  await d.syncWrite(async () => {
-    for (const k of RECORD_KINDS) await d.recordTable(k).clear();
-    await deleteSettings(d, 'space');
-  });
+/**
+ * Empties this phone's space records and the settings that go with the space shown. Account
+ * records stay. With `next`, the space to be pulled in its place: it's loading from now on
+ * (SPACE_LOADING), so nothing shows or changes it until its first pull is done.
+ */
+export async function clearSpace(d: LiftDB, next?: ID): Promise<void> {
+  if (next) d.holdLoading(next);
+  try {
+    await d.syncWrite(async () => {
+      for (const k of RECORD_KINDS) await d.recordTable(k).clear();
+      await d.staged.clear();
+      await deleteSettings(d, 'space');
+      if (next) await d.settings.put({ key: SPACE_LOADING, value: JSON.stringify({ space: next } satisfies Loading) });
+    });
+  } finally {
+    await d.readLoading();
+  }
 }
 
 /** Empties this phone's account records and the settings that go with the account. */
@@ -109,8 +120,8 @@ export interface SpaceLifecycle {
   settle(spaces: SpaceInfo[]): Promise<SpaceInfo | undefined>;
   /**
    * Shows another space. This phone's changes must already be up (else it throws): the shown
-   * space's records and settings go, and the new one's are pulled by the next sync. The workout
-   * in progress stays, tagged with the space it belongs to.
+   * space's records and settings go, and the new one's are pulled by the next sync. It's loading
+   * until then (SPACE_LOADING). The workout in progress stays, tagged with the space it belongs to.
    */
   switchTo(space: SpaceInfo): Promise<void>;
   /** The account's own space, made now if it has none (the server makes at most one). */
@@ -132,6 +143,8 @@ export interface SpaceLifecycle {
 }
 
 export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList = spaceList(async () => undefined)): SpaceLifecycle {
+  // Whether `refresh` has had the account's spaces since signing in (see refresh).
+  let looked = false;
   async function store(space: SpaceInfo | undefined): Promise<void> {
     if (space) {
       await setSetting(SHOWN_SPACE, JSON.stringify(space), d);
@@ -161,11 +174,23 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList =
 
   /**
    * Signed in but this phone isn't in a space yet. Programs made here go to the account's
-   * personal space. With nothing here, open the space the account already uses: a trainer's
-   * if it has one (it's being trained), else its own.
+   * personal space, and stay usable while its first sync brings the rest (see syncSpace). With
+   * nothing here, open the space the account already uses: a trainer's if it has one (it's being
+   * trained), else its own. That comes down from nothing, so it's loading (SPACE_LOADING) from
+   * now. With neither, there's nothing to load: the phone is usable as it is.
    */
   async function enter(spaces: SpaceInfo[]): Promise<SpaceInfo | undefined> {
-    await dropLegacySample(d);
+    // A load with no space shown is one whose switch was cut off before the space was stored
+    // (switchTo): its records went, and nothing has come. It starts again from here.
+    if (await d.loadingNow()) {
+      await d.syncWrite(async () => {
+        await d.staged.clear();
+        await d.settings.delete(SPACE_LOADING);
+      });
+      await d.readLoading();
+    }
+    // Tidying from before accounts, not an edit: nothing a load holds back.
+    await d.asSyncRun(() => dropLegacySample(d));
     if ((await d.programs.count()) > 0) {
       const personal = await life.personalSpace(spaces);
       await markAllDirty(d);
@@ -173,7 +198,11 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList =
       return personal;
     }
     const pick = spaces.find((s) => s.role === 'client') ?? spaces.find((s) => s.personal) ?? spaces[0];
-    if (pick) await store(pick);
+    if (pick) {
+      // Nothing here: it comes down from nothing (a new phone's first sync).
+      await d.startLoading(pick.id);
+      await store(pick);
+    }
     return pick;
   }
 
@@ -208,8 +237,18 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList =
     },
 
     async refresh() {
-      const { spaces } = await list.ask(() => server.mySpaces());
-      return { space: await life.settle(spaces), spaces };
+      // The first time, with nothing on the phone and no space shown, screens say it's loading
+      // until it's settled which space to show: the list of spaces is known (and shown) a moment
+      // before that. Not again: an account with no space stays as it is (a program half made, say).
+      const entering = !looked && !d.loading && !(await storedSpace(d)) && (await d.programs.count()) === 0;
+      if (entering) d.holdLoading('');
+      try {
+        const { spaces } = await list.ask(() => server.mySpaces());
+        looked = true;
+        return { space: await life.settle(spaces), spaces };
+      } finally {
+        if (entering) await d.readLoading();
+      }
     },
 
     async differs(spaces) {
@@ -243,7 +282,7 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList =
         throw new Error("this phone has changes that haven't synced yet. try again when you're online.");
       }
       if (from) await tagWorkout(from.id);
-      await clearSpace(d);
+      await clearSpace(d, space.id);
       await store(space);
     },
 
@@ -274,12 +313,14 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList =
     },
 
     async forget() {
+      looked = false;
       await clearSpace(d);
       await clearAccount(d);
       // Everything but this phone's own settings that outlive an account (see SETTINGS.phone).
       const keep = (await d.settings.toArray()).filter((s) => s.key.startsWith(BACKUP_PREFIX));
       await d.settings.clear();
       await d.settings.bulkPut(keep);
+      await d.readLoading();
       setSyncStatus({ space: undefined, spaces: undefined, accountType: undefined, bodyShares: undefined });
     },
   };
