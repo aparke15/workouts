@@ -40,24 +40,117 @@ The boot step waits for SpringBoard so it can accept the test runner launch
 on a cold simulator. For a clean check, run the script in two fresh clones.
 The package tests run on macOS and again against the simulator's SQLite.
 They use synthetic values and a separate temporary directory for each database.
-The UI test launches the app and checks the visible `home.title` heading.
+Two additional macOS tests launch a child XCTest process and verify SIGKILL
+before and after commit. Both reopen the store and check records, pending
+versions, the workout in progress, undo and the committed version. Before
+commit, the child has already spilled uncommitted pages into the WAL, and the
+test checks they are there for the reopen to discard.
+
+The UI tests check the visible `home.title` heading and launch with
+`-checkOfflineLaunch`. In Debug this installs a URLProtocol before the first
+scene and fails on HTTP(S) loads routed through it. The test checks that the
+guard is active when Home becomes usable. The simulator stays online.
+Custom networking stacks, background sessions and physical airplane mode
+are outside this check.
 The script prints the bundle path before Xcode starts. Retain failed bundles only
 when they contain synthetic data.
 
 ## Scope
 
 - `WorkoutDomain` takes a clock, calendar and ID source for deterministic workout starts.
-- `WorkoutStore` serializes writes with an actor and uses system SQLite3. Version 1
-  establishes the migration table. #118 chooses the final binding and workout schema.
+- `WorkoutStore` owns the SQLite database. The placeholder UI has no workout commands yet.
 - `WorkoutSync` declares a transport protocol only. No service is configured.
 
-## Deferred to #118
+## SQLite decision for #118
 
-- Choose SQLite pragmas and a busy timeout with the final binding.
-- Bind text and blobs with `SQLITE_TRANSIENT`.
-- Test process termination at transaction boundaries and run W1–W4 in airplane mode.
+Keep the system SQLite3 C API behind a small Swift wrapper. It exposes the
+transaction boundary, extended errors and online backup directly. The upgrade,
+cancellation and termination tests exercise these paths without another binding
+or a package dependency. We own statement lifetimes, migrations and observation.
+
+Use one `WorkoutStore` actor per file. Each connection enables foreign keys,
+a five-second busy timeout, `synchronous = FULL` and `fullfsync = ON`. Reads go
+through commands on the writer. WAL leaves room for a reader connection
+that sees the last commit while a command runs. FULL requests
+a WAL sync at each commit. On Apple platforms fullfsync requests a flush
+through the device cache. The tests check the settings and process termination.
+They cannot simulate a device losing power.
+
+On iOS each connection opens with SQLite's
+complete-until-first-user-authentication flag, which covers the database, the
+journal and WAL files it creates and the recovery copy. Statements take
+literal SQL and bind values separately, copying text and blobs with
+`SQLITE_TRANSIENT`.
+
+Version 1 contains only the migration ledger. Before upgrading a versioned
+store, the writer takes a SQLite backup under `BEGIN IMMEDIATE` using a
+separate reader so committed WAL pages are included. A completed copy sits
+beside the original as `<store>.v<version>.recovery` and opens standalone.
+Each attempt takes a fresh snapshot, including any writes since a failed
+upgrade. The writer removes only the backup's `.partial` file and its SQLite
+sidecars, without following links or removing directories. It closes the
+standalone backup and atomically renames it over the previous copy in the
+same directory. A backup or rename failure stops the upgrade and leaves any
+previous copy intact. If migration fails, the fresh copy remains available
+and the ordered migration steps and ledger writes roll back together.
+A newer schema, an empty ledger or a gap in it also stops opening.
+
+Version 2 seeds one shown space on creation or upgrade, defaulting to the
+anonymous local namespace. Reopening preserves that choice, and `shownSpace()`
+reads it back. Each switch updates that one row and bumps its generation, while
+the committed version carries on. Account records use a null space. Record
+kind determines the record set. The store validates the common JSON envelope
+(ID, nonnegative Int64 timestamps and optional deletion marker), rejects
+embedded replication marks and retains the original JSON including unknown
+fields. One parser checks the entire payload before writing or staging.
+It rejects malformed JSON, duplicate decoded keys,
+nesting deeper than 128 and numbers outside the finite Double range.
+Kind-specific rules belong to the domain slices.
+
+As in the web replicator, object order does not affect equality. Keys and
+string values compare by UTF-16 code unit, preserving lone surrogate escapes
+and distinguishing Unicode normalization forms. The record ID must round-trip
+through Swift String for SQLite lookups. An unpaired surrogate in the ID is
+rejected to avoid aliasing another record. JSON numbers compare as Double,
+so −0 equals 0 and large finite values such as 1e200 are accepted. The
+envelope timestamps also compare as exact Int64 milliseconds.
+
+A local edit clears a refusal and sets the pending version from which dirty
+is derived. Settling a stale version leaves a newer edit intact.
+A row is pending or refused, never both. The web keeps an edited refused record
+on its refused list until the next push settles it, so it can count in both
+there, but counts only as pending here.
+
+Each pull cursor holds the web's revision, known kinds and catch-up state
+(`src/sync/replicator.ts`). A catch-up with no known kinds is the web's older
+bare-number cursor.
+
+`command(in:)` checks the owner, shown space and generation inside the write
+transaction, so work started before a switch away and back is refused.
+Its synchronous body borrows a command that cannot escape. Check cancellation
+on entry and immediately before commit. A throw rolls back the whole command.
+Only a successful change publishes a committed version through `didCommit`.
+Store the workout in progress, undo, staged records, loading marker and pull
+cursors in the same transaction as related changes. A command can save one
+undo entry, keyed by its committed version. Staged rows are separate from
+ordinary reads. Loading a switched-to space and first-load merge rules remain
+in #120.
+
+## Remaining #118 work
+
+- Implement W1–W4, explicitly regenerate affected programs inside commands,
+  exercise disk failure and retry, and run the journeys in airplane mode.
 - Load the TypeScript fixtures from `fixtures/parity/` at the repository root
   once #117 lands. This build has no fixture dependency.
+
+## Deferred to the next slice
+
+- A clean write that adopts the server's winner without marking it pending
+- A reader connection
+- Taking the recovery backup off the main actor
+- A test that kills the process between the recovery rename and the migration
+  commit
+- An offline check that also catches requests made after launch
 
 ## Maintainer decisions
 
