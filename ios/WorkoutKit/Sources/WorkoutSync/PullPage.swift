@@ -1,6 +1,6 @@
+import Foundation
 import WorkoutDomain
 import WorkoutStore
-import Foundation
 
 extension SyncCursor {
     static func start(_ saved: SyncCursor?, kinds: [RecordKind]) -> SyncCursor {

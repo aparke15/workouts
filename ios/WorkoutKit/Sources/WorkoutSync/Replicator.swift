@@ -37,7 +37,8 @@ package struct Replicator: Sendable {
         supportedKinds: Set<RecordKind>? = nil, writable: Set<RecordKind>? = nil
     ) async throws -> Replicated {
         let kinds = set.kinds.filter { supportedKinds?.contains($0) ?? true }
-        guard !kinds.isEmpty else { throw ReplicationError.invalidScope }
+        guard !kinds.isEmpty, supportedKinds?.allSatisfy({ $0.set == set }) != false,
+              writable?.allSatisfy({ $0.set == set }) != false else { throw ReplicationError.invalidScope }
         return try await store.withReplication(in: space, set: set) { writer, pass in
             var result = Replicated()
             if !pullOnly {
@@ -46,7 +47,8 @@ package struct Replicator: Sendable {
                         try tx.dropUnwritable(set, kinds: kinds.filter { !writable.contains($0) })
                     }
                 }
-                for kind in kinds {
+                // Edits may arrive for a later kind while an earlier push is suspended.
+                for kind in kinds where writable?.contains(kind) != false {
                     try await push(kind, pass, writer, &result)
                 }
             }
@@ -81,19 +83,21 @@ package struct Replicator: Sendable {
         let keys = try writer.replicationCommand(pass) { try $0.pendingKeys(kind) }
         for start in stride(from: 0, to: keys.count, by: Self.pushLimit) {
             let batch = keys[start..<min(start + Self.pushLimit, keys.count)]
-            let sent = try writer.replicationCommand(pass) { tx in
-                try batch.compactMap { id -> Sent? in
+            let (sent, cursor) = try writer.replicationCommand(pass) { tx in
+                let rows = try batch.compactMap { id -> Sent? in
                     guard let row = try tx.record(kind, key: id), let pending = row.pending else { return nil }
                     let data = try RecordValue(json: Data(row.payload.utf8))
                     guard data.id == id else { throw StoreError.invalidRecord }
                     return Sent(data: data, pending: pending)
                 }
+                return try (rows, tx.cursor(pass.set))
             }
             guard !sent.isEmpty else { continue }
             let request: RecordValue = ["rpc": .string(pass.set.rpc), "rows": .array(sent.map { $0.request(kind) })]
             let reply = try await send(request, pass, writer, limit: sent.count)
             let decisions = try PushReply(reply, kind: kind, sent: sent)
             let changes = try writer.replicationCommand(pass) { tx in
+                guard try tx.cursor(pass.set) == cursor else { throw ReplicationError.staleCursor }
                 var changed = [Replicated.Change]()
                 for item in sent {
                     try Task.checkCancellation()
