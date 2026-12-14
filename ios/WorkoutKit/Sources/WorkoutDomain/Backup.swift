@@ -1,0 +1,194 @@
+import Foundation
+
+public struct BackupRules: Sendable {
+    public static let format = "liftlog-backup"
+    public static let version = 1
+    public static let maxFileBytes = 64 * 1024 * 1024
+    public static let spaceRows = 100_000, accountRows = 20_000
+    public static let spaceBytes = 100_000, accountBytes = 10_000
+    public static let maxAhead = 3_600_000
+    private static let invalidFile = "this isn't a workout guy backup"
+
+    let order: [String]
+    public init(kindOrder: [String] = RecordKind.allCases.map(\.rawValue)) { order = kindOrder }
+
+    /// Dictionaries have no insertion order in Swift. Reconstruct the web's
+    /// iteration order at each boundary, including unrecognized future kinds.
+    func ordered(_ rows: RecordValue) -> [(String, RecordValue)] {
+        guard let fields = rows.fields else { return [] }
+        let others = fields.keys.filter { !order.contains($0) }.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }
+        return (order + others).compactMap { key in fields[key].map { (key, $0) } }
+    }
+
+    public static func notABackup(_ raw: RecordValue) -> String {
+        raw["format"] == "liftlog" ? "that's one program's export: add it from programs → import file" : invalidFile
+    }
+
+    public func parse(_ raw: RecordValue, now: Int64) throws -> RecordValue {
+        guard raw["format"].text == Self.format else { throw DomainError(Self.notABackup(raw)) }
+        guard let version = raw["version"].int, version >= 1 else { throw DomainError(Self.invalidFile) }
+        guard version <= Self.version else {
+            throw DomainError("this file is from a newer version of the app: reopen it to update, then try again")
+        }
+        guard let spaces = raw["spaces"].elements, raw["account"].fields != nil else {
+            throw DomainError(Self.invalidFile)
+        }
+        var skipped = ["invalid": 0, "unknownKind": 0, "tooLarge": 0, "future": 0]
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .withoutEscapingSlashes
+        func parseRows(_ rows: RecordValue, space: Bool) throws -> RecordValue {
+            guard rows.fields != nil else { throw DomainError(Self.invalidFile) }
+            let limit = space ? Self.spaceRows : Self.accountRows
+            var total = 0
+            var result = [String: RecordValue]()
+            for (key, list) in ordered(rows) {
+                guard let items = list.elements else {
+                    throw DomainError("this backup is damaged: it has a list that isn't one")
+                }
+                total += items.count
+                if total > limit {
+                    throw DomainError(
+                        "this backup has more than \(grouped(limit)) records in one place, more than the app can store")
+                }
+                guard let kind = RecordKind(rawValue: key), (kind.role != nil) == space else {
+                    skipped["unknownKind", default: 0] += items.count
+                    continue
+                }
+                var seen = Set<RecordValue>()
+                var kept = [RecordValue]()
+                for row in items {
+                    if let id = row.fields?["id"], id.fields == nil, id.elements == nil, !seen.insert(id).inserted {
+                        throw DomainError("this backup is damaged: a record appears twice")
+                    }
+                    if !kind.isValid(row) {
+                        skipped["invalid", default: 0] += 1
+                    } else if try encoder.encode(row).count > (space ? Self.spaceBytes : Self.accountBytes) {
+                        skipped["tooLarge", default: 0] += 1
+                    } else if row["updatedAt"].number! > Double(now) + Double(Self.maxAhead) {
+                        skipped["future", default: 0] += 1
+                    } else {
+                        kept.append(row)
+                    }
+                }
+                result[key] = .array(kept)
+            }
+            return .object(result)
+        }
+        let sections = try spaces.map { s -> RecordValue in
+            guard s.has("id"), s["id"].optional(\.validID), s["name"].stringLength(200),
+                s["role"].oneOf(["trainer", "client"]), s["personal"].boolean, s.has("records")
+            else { throw DomainError(Self.invalidFile) }
+            var out = s.selecting(["id", "name", "role", "personal"])
+            out["records"] = try parseRows(s["records"], space: true)
+            return .object(out)
+        }
+        let file: RecordValue = [
+            "format": raw["format"], "version": raw["version"],
+            "exportedAt": .string(raw["exportedAt"].text ?? ""),
+            "source": raw["source"] == "server" ? "server" : "phone",
+            "spaces": .array(sections), "account": try parseRows(raw["account"], space: false),
+        ]
+        return ["backup": file, "skipped": .object(skipped.mapValues { .integer(Int64($0)) })]
+    }
+
+    public func overlay(server: RecordValue, phone: RecordValue, pending: Set<String>) -> RecordValue {
+        var result = [String: RecordValue]()
+        for (k, _) in ordered(server) + ordered(phone) where result[k] == nil {
+            var rows = [RecordValue]()
+            var indices = [String: Int]()
+            func put(_ row: RecordValue) {
+                if let i = indices[row.id] {
+                    rows[i] = row
+                } else {
+                    indices[row.id] = rows.count
+                    rows.append(row)
+                }
+            }
+            for row in server[k].elements ?? [] { put(row) }
+            for row in phone[k].elements ?? [] where pending.contains("\(k):\(row.id)") {
+                if let i = indices[row.id], (rows[i]["updatedAt"].number ?? 0) > (row["updatedAt"].number ?? 0) {
+                    continue
+                }
+                put(row)
+            }
+            result[k] = .array(rows)
+        }
+        return .object(result)
+    }
+
+    public func clientTraining(_ rows: RecordValue) -> RecordValue {
+        var trained: Set<String> = [SlotID.oneOffs]
+        for kind in RecordKind.allCases where kind.role == .log && kind.clientWritable {
+            trained.formUnion((rows[kind.rawValue].elements ?? []).compactMap(kind.program))
+        }
+        var result = [String: RecordValue]()
+        for (key, list) in ordered(rows) {
+            if let kind = RecordKind(rawValue: key), kind.role == .structure {
+                result[key] = .array((list.elements ?? []).filter { trained.contains(kind.program(of: $0) ?? "") })
+            } else {
+                result[key] = list
+            }
+        }
+        return .object(result)
+    }
+
+    public static func clientMayPush(_ kind: RecordKind, row: RecordValue) -> Bool {
+        kind.role == .structure ? kind.program(of: row) == SlotID.oneOffs : kind.clientWritable
+    }
+
+    public static func restoreTarget(section: RecordValue, context: RecordValue) -> RecordValue {
+        let own: RecordValue = ["ok": true, "asClient": false]
+        func deny(_ why: String) -> RecordValue { ["ok": false, "why": .string(why)] }
+        if context["syncOn"] != true { return own }
+        let shown = context["shown"]
+        if shown == .null {
+            return section["personal"] == true && section["role"] == "trainer"
+                ? own : deny("switch to it first: this phone isn’t showing any programs yet")
+        }
+        if section["role"] == "client" {
+            return shown["role"] == "client" && shown["id"] == section["id"]
+                ? ["ok": true, "asClient": true] : deny("switch to your trainer’s space to restore it")
+        }
+        if shown["role"] == "client" {
+            return deny("you’re the client here: switch to your own programs to restore it")
+        }
+        if shown["id"] == section["id"] || (section["personal"] == true && shown["personal"] == true) { return own }
+        return deny("switch to \(sectionLabel(section)) to restore it")
+    }
+
+    public func planRestore(
+        section: RecordValue, account: RecordValue, asClient: Bool = false,
+        local: (RecordKind, String) -> RecordValue?
+    ) -> RecordValue {
+        var put = [RecordValue]()
+        var programs = [String]()
+        var seen = Set<String>()
+        func merge(_ rows: RecordValue, space: Bool) -> RecordValue {
+            var counts = ["added": 0, "updated": 0, "keptNewer": 0, "same": 0, "deleted": 0, "trainers": 0]
+            for (key, list) in ordered(rows) {
+                guard let kind = RecordKind(rawValue: key) else { continue }
+                for row in list.elements ?? [] {
+                    if space && asClient && !Self.clientMayPush(kind, row: row) {
+                        counts["trainers", default: 0] += 1
+                        continue
+                    }
+                    let here = local(kind, row.id)
+                    if let at = here?["updatedAt"].number, let incoming = row["updatedAt"].number, at >= incoming {
+                        counts[at == incoming ? "same" : "keptNewer", default: 0] += 1
+                        continue
+                    }
+                    counts[here == nil ? "added" : "updated", default: 0] += 1
+                    if !row.live && here?.live != false { counts["deleted", default: 0] += 1 }
+                    put.append(["kind": .string(key), "row": row])
+                    if space, let id = kind.program(of: row), !id.isEmpty, seen.insert(id).inserted {
+                        programs.append(id)
+                    }
+                }
+            }
+            return .object(counts.mapValues { .integer(Int64($0)) })
+        }
+        let spaceCounts = merge(section["records"], space: true)
+        let accountCounts = merge(account, space: false)
+        return ["put": .array(put), "space": spaceCounts, "account": accountCounts, "programs": .strings(programs)]
+    }
+}
