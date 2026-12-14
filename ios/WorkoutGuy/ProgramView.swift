@@ -150,6 +150,7 @@ private struct ProgramEditor: View {
     let editor: Editor
     @State private var name = ""
     @State private var sets = 3
+    @State private var rest = "90"
     @State private var range = "8-12"
     @State private var weight = ""
     @State private var unit = "kg"
@@ -173,6 +174,10 @@ private struct ProgramEditor: View {
                 Stepper("\(sets) sets", value: $sets, in: 1...Limits.sets)
                 LabeledContent("Rep range") { TextField("Rep range", text: $range).multilineTextAlignment(.trailing) }
                 TextField("Starting weight", text: $weight).keyboardType(.decimalPad)
+                LabeledContent("Rest (seconds)") {
+                    TextField("0–3600", text: $rest).keyboardType(.numberPad)
+                        .multilineTextAlignment(.trailing).accessibilityIdentifier("exercise.rest")
+                }
                 Picker("Unit", selection: $unit) {
                     Text("kg").tag("kg")
                     Text("lb").tag("lb")
@@ -185,7 +190,7 @@ private struct ProgramEditor: View {
                     TextField("Increment", text: $increment).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                 }
                 Button("Save exercise") { saveExercise(day) }
-                    .disabled(!name.validName || !validRange || weight.weight == nil || (increment.weight ?? .infinity) > 1000)
+                    .disabled(!name.validName || !validRange || restSeconds == nil || weight.weight == nil || (increment.weight ?? .infinity) > 1000)
             case .goal(let exercise, let plans):
                 Text(exercise["name"].text ?? "").font(.headline)
                 Picker("Set", selection: $index) {
@@ -240,11 +245,16 @@ private struct ProgramEditor: View {
         return range.utf16.count <= 40
     }
 
+    private var restSeconds: Int64? {
+        guard let value = Int64(rest.trimmed), (0...3600).contains(value) else { return nil }
+        return value
+    }
+
     private func saveExercise(_ day: RecordKey) {
-        guard let start = weight.weight, let step = increment.weight else { return }
+        guard let start = weight.weight, let step = increment.weight, let restSeconds else { return }
         let input: RecordValue = [
             "name": .string(name.trimmed), "metric": "weight_reps", "defaultSets": .integer(Int64(sets)),
-            "repRange": .string(range), "startWeight": .numeric(start), "restSeconds": 90,
+            "repRange": .string(range), "startWeight": .numeric(start), "restSeconds": .integer(restSeconds),
             "progression": ["unit": .string(unit), "increment": .numeric(step), "type": .string(progression)],
         ]
         let id = program

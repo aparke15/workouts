@@ -40,3 +40,21 @@ final class RestTests: XCTestCase {
         XCTAssertNil(old.resumed(from: 50_000, at: 60_000))
     }
 }
+
+extension RestTests {
+    func testReconcileOneAlertOnRelaunchPauseDenialReplacementAndExpiry() {
+        let rest = WorkoutRest(sequence: 3, deadline: 90_000, label: "Row")
+        func action(_ rest: WorkoutRest?, _ now: Int64, _ pending: String?, allowed: Bool = true) -> RestAlertAction {
+            .reconcile(rest: rest, at: now, authorized: allowed, pending: pending)
+        }
+        XCTAssertEqual(action(rest, 10_000, nil), .schedule(key: "3-90000", afterMs: 80_000))
+        XCTAssertEqual(action(rest, 40_000, "3-90000"), .keep)
+        XCTAssertEqual(action(rest, 40_000, nil, allowed: false), .keep)
+        XCTAssertEqual(action(rest, 40_000, "3-90000", allowed: false), .cancel)
+        XCTAssertEqual(action(nil, 40_000, "3-90000"), .cancel)
+        let resumed = rest.resumed(from: 60_000, at: 180_000)
+        XCTAssertEqual(action(resumed, 180_000, "3-90000"), .schedule(key: "3-210000", afterMs: 30_000))
+        XCTAssertEqual(action(resumed, 210_000, "3-210000"), .cancel)
+        XCTAssertEqual(action(resumed, 220_000, nil), .keep)
+    }
+}

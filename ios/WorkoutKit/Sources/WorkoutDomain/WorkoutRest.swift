@@ -25,3 +25,21 @@ public struct WorkoutRest: Codable, Equatable, Sendable {
         return Self(sequence: sequence, deadline: now + Int64(seconds) * 1000, label: label)
     }
 }
+
+/// Reconcile one system request with the latest committed rest. Relaunching
+/// never adds a second request for the same deadline or replays an expired one.
+public enum RestAlertAction: Equatable, Sendable {
+    case keep
+    case cancel
+    case schedule(key: String, afterMs: Int64)
+
+    public static func reconcile(rest: WorkoutRest?, at now: Int64, authorized: Bool,
+                                 pending: String?) -> Self {
+        guard authorized, let rest, rest.deadline > now else {
+            return pending == nil ? .keep : .cancel
+        }
+        let key = "\(rest.sequence)-\(rest.deadline)"
+        if pending == key { return .keep }
+        return .schedule(key: key, afterMs: rest.remainingMs(at: now))
+    }
+}

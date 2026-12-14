@@ -5,6 +5,7 @@ import WorkoutStore
 @main
 struct WorkoutGuyApp: App {
     private var checkingLaunch = false
+    @Environment(\.scenePhase) private var phase
     @State private var model = TrainingModel()
 
     init() {
@@ -55,6 +56,9 @@ struct WorkoutGuyApp: App {
                 .task { await model.open() }
             }
             .environment(model)
+            .onChange(of: phase) {
+                if phase == .active { model.alerts.refresh() }
+            }
         }
     }
 }
@@ -84,6 +88,7 @@ private struct RandomIDs: IDSource {
 
 @MainActor @Observable
 final class TrainingModel {
+    let alerts = RestAlerts()
     private var store: WorkoutStore?
     private(set) var snapshot: TrainingSnapshot?
     private(set) var saving = false
@@ -94,8 +99,19 @@ final class TrainingModel {
     var correction: DurationCorrection?
     private(set) var blockingRepeatTap = false
     #if DEBUG
+    static var testing: Bool {
+        UUID(uuidString: ProcessInfo.processInfo.environment["WORKOUT_TEST_ID"] ?? "") != nil
+    }
+    private var failNextPause = ProcessInfo.processInfo.arguments.contains("-failFirstPause")
     private var failNextLog = ProcessInfo.processInfo.arguments.contains("-failFirstLog")
     #endif
+
+    static var now: Int64 {
+        #if DEBUG
+        if testing, let at = Int64(ProcessInfo.processInfo.environment["WORKOUT_TEST_NOW"] ?? "") { return at }
+        #endif
+        return Int64(Date.now.timeIntervalSince1970 * 1000)
+    }
 
     func open() async {
         guard snapshot == nil else { return }
@@ -114,6 +130,7 @@ final class TrainingModel {
             }.value
             snapshot = try await writer.command(in: .local) { try $0.trainingSnapshot() }
             store = writer
+            alerts.update(snapshot?.session)
         } catch {
             openFailed = true
         }
@@ -121,22 +138,16 @@ final class TrainingModel {
 
     typealias Mutation = @Sendable (borrowing StoreCommand, TrainingWrite) throws -> Void
 
-    func save(logging: Bool = false, _ mutation: @escaping Mutation) {
+    func save(logging: Bool = false, pausing: Bool = false, _ mutation: @escaping Mutation) {
         guard let store, !saving else { return }
         saving = true
         retry = nil
         #if DEBUG
-        let inject = logging && failNextLog
-        if inject { failNextLog = false }
+        let inject = (logging && failNextLog) || (pausing && failNextPause)
+        if logging { failNextLog = false }
+        if pausing { failNextPause = false }
         #endif
-        var now = Int64(Date.now.timeIntervalSince1970 * 1000)
-        #if DEBUG
-        let env = ProcessInfo.processInfo.environment
-        if UUID(uuidString: env["WORKOUT_TEST_ID"] ?? "") != nil, let at = Int64(env["WORKOUT_TEST_NOW"] ?? "") {
-            now = at
-        }
-        #endif
-        let stamp = TrainingWrite(at: now, ids: RandomIDs())
+        let stamp = TrainingWrite(at: Self.now, ids: RandomIDs())
         Task {
             defer { saving = false }
             do {
@@ -158,12 +169,13 @@ final class TrainingModel {
                     }
                 }
                 snapshot = committed
+                alerts.update(committed.session)
                 editor = nil
                 correction = nil
             } catch let request as DurationCorrection {
                 correction = request
             } catch {
-                retry = { [weak self] in self?.save(logging: logging, mutation) }
+                retry = { [weak self] in self?.save(logging: logging, pausing: pausing, mutation) }
                 showFailure = true
             }
         }

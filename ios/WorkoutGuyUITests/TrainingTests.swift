@@ -44,7 +44,8 @@ final class TrainingTests: XCTestCase {
         see("0 of 6 sets logged")
         tap("Retry")
         see("1 of 6 sets logged")
-        see("21.5 kg × 10 logged")
+        see("No rest")
+        seeLog("21.5 kg × 10 logged")
         see("A2 · Row")
         // Undo is already visible. The next Log set occupies the same position.
         let logButton = app.buttons["Log set"]
@@ -53,6 +54,7 @@ final class TrainingTests: XCTestCase {
         logButton.doubleTap()
         XCTAssertEqual(logButton.frame.midY, position, accuracy: 1)
         see("2 of 6 sets logged")
+        see("Press + Row")
         see("Set 2 · 20 kg × 12")
         app.terminate()
 
@@ -69,12 +71,12 @@ final class TrainingTests: XCTestCase {
         tap("Log set")
         see("2 of 6 sets logged")
         see("A1 · Press")
-        see("12.5 kg × 11 logged")
+        seeLog("12.5 kg × 11 logged")
         app.terminate()
         app.launch()
         checkGuard()
         see("2 of 6 sets logged")
-        see("12.5 kg × 11 logged")
+        seeLog("12.5 kg × 11 logged")
         see("Set 2 · 20 kg × 12")
         for count in 3...6 {
             XCTAssertTrue(logButton.wait(for: \.isEnabled, toEqual: true, timeout: 3))
@@ -83,6 +85,18 @@ final class TrainingTests: XCTestCase {
             if count < 6 { XCTAssertEqual(logButton.frame.midY, position, accuracy: 1) }
         }
         XCTAssertTrue(app.buttons["Finish workout"].waitForExistence(timeout: 3))
+    }
+
+    // The workout order follows the timer controls. Bring its lazy rows
+    // into view, then return to the same logging position for double taps.
+    private func seeLog(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
+        if !app.staticTexts[label].firstMatch.exists {
+            app.swipeUp(velocity: .slow)
+            see(label, file: file, line: line)
+            app.swipeDown()
+        } else {
+            see(label, file: file, line: line)
+        }
     }
 
     private func see(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
@@ -164,7 +178,7 @@ final class TrainingTests: XCTestCase {
         enter("actual.reps", "0")
         tap("Done")
         tap("Log set")
-        see("25 kg × 0 logged")
+        seeLog("25 kg × 0 logged")
         tap("Log set")
         see("2 of 3 sets logged")
         tap("Log set")
@@ -175,7 +189,7 @@ final class TrainingTests: XCTestCase {
         app.launchEnvironment["WORKOUT_TEST_NOW"] = "1800691200000"
         app.launch()
         checkGuard()
-        see("25 kg × 0 logged")
+        seeLog("25 kg × 0 logged")
         tap("Finish workout")
         enter("Active minutes", "10081")
         XCTAssertFalse(app.buttons["Save and finish"].isEnabled)
@@ -197,5 +211,94 @@ final class TrainingTests: XCTestCase {
         XCTAssertEqual(app.textFields["goal.weight"].value as? String, weight)
         XCTAssertEqual(app.textFields["goal.reps"].value as? String, reps)
         XCTAssertEqual(app.switches["Apply to future weeks"].value as? String, future ? "1" : "0")
+    }
+}
+
+extension TrainingTests {
+    func testPauseRestFailureBackgroundAndProcessRelaunch() {
+        continueAfterFailure = false
+        app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
+        let start: Int64 = 1_778_594_400_000
+        func launch(minutes: Int64, failPause: Bool = false) {
+            app.launchEnvironment["WORKOUT_TEST_NOW"] = String(start + minutes * 60_000)
+            app.launchArguments = ["-checkOfflineLaunch"] + (failPause ? ["-failFirstPause"] : [])
+            app.launch()
+            checkGuard()
+        }
+
+        launch(minutes: 0)
+        enter("Program name", "Timing")
+        tap("Create program")
+        tap("Add day")
+        enter("Day name", "Pull")
+        tap("Save day")
+        tap("Add exercise to Pull")
+        enter("Exercise name", "Row")
+        enter("Starting weight", "20")
+        tap("Done")
+        tap("Save exercise")
+        tap("Start Pull")
+        see("Active 0:00")
+        app.terminate()
+
+        launch(minutes: 2)
+        tap("Log set")
+        see("Rest 1:30")
+        tap("Enable rest alerts")
+        see("Rest alerts are off in Settings. The timer still works here.")
+        app.terminate()
+
+        launch(minutes: 3, failPause: true)
+        see("Active 3:00")
+        see("Rest 0:30")
+        tap("Pause workout")
+        XCTAssertTrue(app.alerts["Couldn’t save"].waitForExistence(timeout: 5))
+        see("Active 3:00")
+        tap("Retry")
+        see("Paused at 3:00")
+        XCTAssertFalse(app.buttons["Log set"].isEnabled)
+        XCTAssertFalse(app.buttons["Skip set"].isEnabled)
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        see("Paused at 3:00")
+        app.terminate()
+
+        launch(minutes: 5)
+        see("Paused at 3:00")
+        see("Rest 0:30")
+        tap("Resume workout")
+        see("Active 3:00")
+        see("Rest 0:30")
+        app.terminate()
+
+        launch(minutes: 10)
+        see("Active 8:00")
+        see("Rest complete")
+        see("1 of 3 sets logged")
+        XCTAssertFalse(app.buttons["Finish workout"].exists)
+        tap("Dismiss rest")
+        XCTAssertFalse(app.staticTexts["Rest complete"].exists)
+        tap("Skip set")
+        see("Rest 1:30")
+        tap("Undo last set")
+        see("1 of 3 sets logged")
+        XCTAssertFalse(app.buttons["Dismiss rest"].exists)
+        tap("Log set")
+        see("2 of 3 sets logged")
+        tap("Dismiss rest")
+        app.terminate()
+
+        launch(minutes: 10)
+        XCTAssertFalse(app.buttons["Dismiss rest"].exists)
+        tap("Log set")
+        see("3 of 3 sets logged")
+        see("Active 8:00")
+        XCTAssertFalse(app.buttons["Dismiss rest"].exists)
+        tap("Finish workout")
+        see("Week 2 of 4")
+        app.terminate()
+        launch(minutes: 10)
+        see("Week 2 of 4")
+        XCTAssertFalse(app.buttons["Resume workout"].exists)
     }
 }
