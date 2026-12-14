@@ -216,8 +216,9 @@ none is scheduled yet. a spec's open questions need answers before it moves into
 - **37. coach-client messaging** (`docs/specs/phase-37-coach-client-messaging.md`).
 - **38. form-check videos** (`docs/specs/phase-38-form-check-videos.md`).
 - **39. habits and nutrition** (`docs/specs/phase-39-habits-and-nutrition.md`).
-- **40. animated exercise how-tos**: short, silent, original looping illustrations rendered from
-  the app's body-map contours, played on demand and cached offline
+- **40. animated exercise how-tos**: short, silent, original looping 360° demos of a shared
+  mannequin wearing the app's body-map contours, rendered on demand in WebGL (MP4 fallback) and
+  cached offline
   (`docs/specs/phase-40-animated-exercise-how-tos.md`; spike in
   `docs/specs/phase-27-animation-spike.md`, plan in `docs/specs/phase-27-animation-plan.md`).
 

@@ -2,6 +2,15 @@
 
 Proposed follow-up to [Phase 27](phase-27-exercise-how-tos.md) · [Prototype results and reproduction](phase-27-animation-spike.md)
 
+> **Status (13 December 2026).** Steps 1, 3 and 4 shipped as phase 40 Slices 1–3 (#112).
+> Phase 40 has since adopted the **Shared-Rig WebGL 360°** architecture, which lifts this plan's
+> "no browser 3D engine" constraint. A lazily loaded viewer renders a shared quantized rig plus
+> per-exercise skeletal tracks, under the same strict CSP (no WASM, no `blob:` workers). The
+> MP4 clips described here remain as the fallback path. Steps 2 and 5 (review, verification and
+> expansion) carry over with device validation gates added. The current plan is
+> [phase 40's suggested slices](phase-40-animated-exercise-how-tos.md#suggested-slices). This
+> document is otherwise kept as written.
+
 **First deliverable.** Rebuild the curl from a clean checkout, fix the silhouette and grip,
 and show it behind a “play demo · dumbbells” button in the existing how-to. Prove it works
 offline after one play on an installed iPhone and Android PWA. Then add the other four studies.
