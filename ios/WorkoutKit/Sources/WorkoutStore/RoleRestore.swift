@@ -75,6 +75,7 @@ final class RestoreSession: Sendable {
 
 package struct RoleRestorePreview: Sendable {
     package let destination: ShownSpace
+    package var membership: RestoreMembership { session.membership }
     package let selection: RestoreSelection
     package let section: RecordValue?
     package let source, exportedAt, skipped: RecordValue
@@ -95,8 +96,9 @@ extension WorkoutStore {
     package func installRestoreSession(accountID: String, membership: RestoreMembership, in space: ShownSpace) throws {
         restoreSession = nil
         let session = RestoreSession(accountID: accountID, destination: space, membership: membership)
-        _ = try session.context(in: space)
-        try command(in: space) { _ in }
+        try command(in: space) { tx in
+            _ = try session.context(in: tx.space)
+        }
         restoreSession = session
     }
 

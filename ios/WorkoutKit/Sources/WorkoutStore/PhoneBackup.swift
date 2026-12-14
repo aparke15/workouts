@@ -163,16 +163,17 @@ extension StoreCommand {
                 return try RecordValue(json: Data(local.payload.utf8))
             }
             return try db.first("""
-                SELECT updated_at, deleted_at IS NOT NULL FROM records WHERE owner = ? AND record_set = ?
+                SELECT updated_at, deleted_at FROM records WHERE owner = ? AND record_set = ?
                     AND ifnull(space, '') = ifnull(?, '') AND kind = ? AND id = ?
                 """, space.key(kind, id)) { row -> RecordValue in
-                    let time: RecordValue
-                    switch row.timestamp(0) {
-                    case .integer(let value): time = .integer(value)
-                    case .real(let value): time = .fraction(value)
-                    case nil: throw StoreError.invalidRecord
+                    func timestamp(_ value: StoreTimestamp) -> RecordValue {
+                        switch value {
+                        case .integer(let n): .integer(n)
+                        case .real(let n): .fraction(n)
+                        }
                     }
-                    return ["updatedAt": time, "deletedAt": row.integer(1) == 0 ? .null : true]
+                    guard let updated = row.timestamp(0) else { throw StoreError.invalidRecord }
+                    return ["updatedAt": timestamp(updated), "deletedAt": row.timestamp(1).map(timestamp) ?? .null]
                 }
         }
     }
