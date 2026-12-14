@@ -2,7 +2,7 @@ import Foundation
 import WorkoutDomain
 
 public enum PhoneBackupError: Error, Equatable {
-    case loading, unsupportedDestination, fileTooLarge
+    case loading, workoutInProgress, unsupportedDestination, unsupportedSource, fileTooLarge, stalePreview
 }
 
 extension StoreCommand {
@@ -40,5 +40,92 @@ extension WorkoutStore {
         let data = try BackupRules.phoneSnapshot(rows, at: at).jsonData()
         guard data.count <= BackupRules.maxFileBytes else { throw PhoneBackupError.fileTooLarge }
         return data
+    }
+}
+
+/// The reviewed file and plan cannot be substituted at confirmation. Discard
+/// the preview to cancel. A new store instance always needs a new preview.
+public struct PhoneRestorePreview: Sendable {
+    public let destination: ShownSpace
+    public let includeAccount: Bool
+    public let source, exportedAt, skipped: RecordValue
+    public let summary: [String]
+    public var spaceCounts: RecordValue { plan["space"] }
+    public var accountCounts: RecordValue { plan["account"] }
+    fileprivate let store: WorkoutStore
+    fileprivate let revision: Int64
+    fileprivate let plan: RecordValue
+}
+
+extension WorkoutStore {
+    public func previewPhoneRestore(
+        _ data: Data, in space: ShownSpace, includeAccount: Bool, now: Int64
+    ) throws -> PhoneRestorePreview {
+        try Task.checkCancellation()
+        guard data.count <= BackupRules.maxFileBytes else { throw PhoneBackupError.fileTooLarge }
+        let rules = BackupRules()
+        let parsed = try rules.parse(RecordValue(json: data), now: now)
+        let file = parsed["backup"]
+        guard file["source"] == "phone", let sections = file["spaces"].elements, sections.count == 1,
+              let section = sections.first, section["id"] == .null, section["personal"] == true,
+              section["role"] == "trainer" else { throw PhoneBackupError.unsupportedSource }
+
+        return try command(in: space) { tx in
+            try tx.checkRestoreDestination()
+            let local = try tx.phoneRows().mapValues { rows in
+                Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
+            }
+            let plan = rules.planRestore(section: section, account: includeAccount ? file["account"] : [:]) {
+                local[$0]?[$1]
+            }
+            return PhoneRestorePreview(
+                destination: space, includeAccount: includeAccount, source: file["source"],
+                exportedAt: file["exportedAt"], skipped: parsed["skipped"], summary: rules.summarize(file),
+                store: self, revision: tx.version - 1, plan: plan)
+        }
+    }
+
+    /// Returns merged rows, excluding derived plan changes, like db.applyRestore.
+    public func confirmPhoneRestore(_ preview: PhoneRestorePreview, _ stamp: TrainingWrite) throws -> Int {
+        guard preview.store === self else { throw PhoneBackupError.stalePreview }
+        return try command(in: preview.destination) { tx in
+            try tx.checkRestoreDestination()
+            guard preview.revision == tx.version - 1 else { throw PhoneBackupError.stalePreview }
+            guard let puts = preview.plan["put"].elements, let programs = preview.plan["programs"].elements
+            else { throw StoreError.invalidRecord }
+            for put in puts {
+                try Task.checkCancellation()
+                guard let kind = put["kind"].text.flatMap(RecordKind.init(rawValue:)),
+                      var fields = put["row"].fields else { throw StoreError.invalidRecord }
+                // Replication state is always assigned by this transaction.
+                for key in ["dirty", "pending", "refused"] { fields[key] = nil }
+                try tx.write(kind, .object(fields))
+            }
+            for program in programs {
+                try Task.checkCancellation()
+                guard let id = program.key else { throw StoreError.invalidRecord }
+                try tx.regenerateRestoredProgram(id, stamp)
+            }
+            return puts.count
+        }
+    }
+}
+
+extension StoreCommand {
+    fileprivate func checkRestoreDestination() throws {
+        try checkPhoneDestination()
+        guard try activeSession() == nil else { throw PhoneBackupError.workoutInProgress }
+    }
+
+    // A backup may carry just a tombstone or a child of an absent program.
+    // A live state supersedes the legacy endedAt flag (web effectiveState).
+    fileprivate func regenerateRestoredProgram(_ id: RecordKey, _ stamp: TrainingWrite) throws {
+        guard let program = try liveRows(.programs, program: id).first else { return }
+        if let state = try record(.programStates, key: id), state.deletedAt == nil {
+            if try RecordValue(json: Data(state.payload.utf8))["status"] == "ended" { return }
+        } else if program.has("endedAt") {
+            return
+        }
+        try regenerate(id, stamp)
     }
 }
