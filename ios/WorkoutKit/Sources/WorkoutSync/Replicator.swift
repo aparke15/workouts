@@ -1,0 +1,180 @@
+import Foundation
+import WorkoutDomain
+import WorkoutStore
+
+package struct Replicated: Sendable {
+    package struct Change: Sendable {
+        package let kind: RecordKind
+        package let data: RecordValue
+    }
+
+    package fileprivate(set) var pushed = 0
+    package fileprivate(set) var pulled = 0
+    package fileprivate(set) var refused = 0
+    package fileprivate(set) var changed: [Change] = []
+}
+
+extension RecordSet {
+    package var kinds: [RecordKind] { RecordKind.allCases.filter { $0.set == self } }
+    fileprivate var rpc: String { self == .account ? "push_account_records" : "push_records" }
+    fileprivate var table: String { self == .account ? "account_records" : "records" }
+}
+
+/// One pass only. The coordinator owns retries, first load and regeneration.
+/// The package boundary keeps this unavailable to the offline app.
+package struct Replicator: Sendable {
+    private let store: WorkoutStore
+    private let transport: any SyncTransport
+    private static let pushLimit = 400, pullLimit = 1_000
+
+    package init(store: WorkoutStore, transport: any SyncTransport) {
+        self.store = store
+        self.transport = transport
+    }
+
+    package func replicate(
+        _ set: RecordSet, in space: ShownSpace, pullOnly: Bool = false,
+        supportedKinds: Set<RecordKind>? = nil, writable: Set<RecordKind>? = nil
+    ) async throws -> Replicated {
+        let kinds = set.kinds.filter { supportedKinds?.contains($0) ?? true }
+        guard !kinds.isEmpty else { throw ReplicationError.invalidScope }
+        return try await store.withReplication(in: space, set: set) { writer, pass in
+            var result = Replicated()
+            if !pullOnly {
+                if let writable {
+                    try writer.replicationCommand(pass) { tx in
+                        try tx.dropUnwritable(set, kinds: kinds.filter { !writable.contains($0) })
+                    }
+                }
+                for kind in kinds {
+                    try await push(kind, pass, writer, &result)
+                }
+            }
+            try await pull(kinds, pass, writer, &result)
+            return result
+        }
+    }
+
+    private func send(_ request: RecordValue, _ pass: ReplicationPass, _ writer: isolated WorkoutStore,
+                      limit: Int) async throws -> [RecordValue] {
+        let bytes = try request.jsonData()
+        // Check scope at dispatch too. No database transaction crosses the await.
+        try writer.replicationCommand(pass) { _ in }
+        let response = try await transport.send(bytes, in: pass.space, set: pass.set)
+        try Task.checkCancellation()
+        guard let rows = try RecordValue(json: response).elements, rows.count <= limit
+        else { throw ReplicationError.invalidResponse }
+        return rows
+    }
+
+    private struct Sent: Sendable {
+        let data: RecordValue
+        let pending: Int64
+
+        func request(_ kind: RecordKind) -> RecordValue {
+            ["kind": .string(kind.rawValue), "id": data["id"], "data": data, "updated_at": data["updatedAt"]]
+        }
+    }
+
+    private func push(_ kind: RecordKind, _ pass: ReplicationPass, _ writer: isolated WorkoutStore,
+                      _ result: inout Replicated) async throws {
+        let keys = try writer.replicationCommand(pass) { try $0.pendingKeys(kind) }
+        for start in stride(from: 0, to: keys.count, by: Self.pushLimit) {
+            let batch = keys[start..<min(start + Self.pushLimit, keys.count)]
+            let sent = try writer.replicationCommand(pass) { tx in
+                try batch.compactMap { id -> Sent? in
+                    guard let row = try tx.record(kind, key: id), let pending = row.pending else { return nil }
+                    let data = try RecordValue(json: Data(row.payload.utf8))
+                    guard data.id == id else { throw StoreError.invalidRecord }
+                    return Sent(data: data, pending: pending)
+                }
+            }
+            guard !sent.isEmpty else { continue }
+            let request: RecordValue = ["rpc": .string(pass.set.rpc), "rows": .array(sent.map { $0.request(kind) })]
+            let reply = try await send(request, pass, writer, limit: sent.count)
+            let decisions = try PushReply(reply, kind: kind, sent: sent)
+            let changes = try writer.replicationCommand(pass) { tx in
+                var changed = [Replicated.Change]()
+                for item in sent {
+                    try Task.checkCancellation()
+                    let id = item.data.id
+                    // Even an edit at the same millisecond gets a new pending version.
+                    guard let current = try tx.record(kind, key: id), current.pending == item.pending,
+                          try RecordValue(json: Data(current.payload.utf8)) == item.data else { continue }
+                    if let winner = decisions.winners[id] {
+                        try tx.acceptRemote(kind, data: winner)
+                        changed.append(.init(kind: kind, data: winner))
+                    } else {
+                        try tx.settle(kind, key: id, pending: item.pending, refused: decisions.refused[id])
+                    }
+                }
+                return changed
+            }
+            result.pushed += sent.count - decisions.winners.count - decisions.refused.count
+            result.refused += decisions.refused.count
+            result.changed += changes
+        }
+    }
+
+    private struct PushReply: Sendable {
+        var refused = [RecordKey: String]()
+        var winners = [RecordKey: RecordValue]()
+
+        init(_ rows: [RecordValue], kind: RecordKind, sent: [Sent]) throws {
+            var outstanding = Set(sent.map { $0.data.id })
+            for row in rows {
+                // A malformed or ambiguous push response cannot acknowledge a local edit.
+                guard row["kind"] == .string(kind.rawValue), let id = row["id"].key,
+                      outstanding.remove(id) != nil else { throw ReplicationError.invalidResponse }
+                if let reason = row["refused"].text, !reason.isEmpty {
+                    refused[id] = reason
+                } else {
+                    guard row["refused"] == .null, let data = row.storable(kind) else {
+                        throw ReplicationError.invalidResponse
+                    }
+                    winners[id] = data
+                }
+            }
+        }
+    }
+
+    private func pull(_ kinds: [RecordKind], _ pass: ReplicationPass, _ writer: isolated WorkoutStore,
+                      _ result: inout Replicated) async throws {
+        let set = pass.set
+        var saved = try writer.replicationCommand(pass) { try $0.cursor(set) }
+        var cursor = SyncCursor.start(saved, kinds: kinds)
+        while true {
+            let previous = saved, start = cursor
+            let request: RecordValue = [
+                "table": .string(set.table), "after": .integer(start.revision),
+                "limit": .integer(Int64(Self.pullLimit)), "kinds": .strings(kinds.map(\.rawValue)),
+            ]
+            let rows = try await send(request, pass, writer, limit: Self.pullLimit)
+            let page = try PullPage(rows, start: start)
+            let changes = try writer.replicationCommand(pass) { tx in
+                guard try tx.cursor(set) == previous else { throw ReplicationError.staleCursor }
+                let changes = try page.apply(tx, catchUp: start.catchUp)
+                if previous != page.cursor {
+                    try tx.setCursor(set, revision: page.cursor.revision, knownKinds: kinds, catchUp: page.cursor.catchUp)
+                }
+                return changes
+            }
+            result.pulled += changes.count
+            result.changed += changes
+            // A server cap may give us several short pages. Only an empty page ends a pass.
+            if rows.isEmpty { return }
+            saved = page.cursor
+            cursor = page.cursor
+        }
+    }
+}
+
+extension RecordValue {
+    func storable(_ kind: RecordKind) -> RecordValue? {
+        let data = self["data"]
+        guard data["id"] == self["id"], kind.isValid(data), data["updatedAt"] == self["updated_at"],
+              !data.has("pending"), !data.has("refused"), var fields = data.fields else { return nil }
+        fields["dirty"] = nil
+        return .object(fields)
+    }
+}

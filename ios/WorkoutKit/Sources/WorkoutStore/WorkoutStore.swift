@@ -7,6 +7,7 @@ public actor WorkoutStore {
     private let didCommit: @Sendable (Int64) -> Void
     // In-memory only. The writer serializes membership changes with restores.
     var restoreSession: RestoreSession?
+    var replicationPass: ReplicationPass?
 
     /// initialSpace seeds a new store at generation 0. Reopening never changes the shown space.
     public init(
@@ -46,6 +47,7 @@ public actor WorkoutStore {
             return (try shownSpace(), try database.integer("SELECT version FROM shown_space"))
         }
         restoreSession = nil
+        replicationPass = nil
         didCommit(version)
         return shown
     }
@@ -109,6 +111,12 @@ public struct StoreCommand: ~Copyable {
     public func put(_ kind: RecordKind, payload: String) throws -> Bool {
         let value = try Payload(payload)
         if let old = try record(kind, key: value.id), try value.matches(old.payload) { return false }
+        try replace(kind, payload: payload, value: value, pending: version)
+        return true
+    }
+
+    // Remote winners share all projections with local writes, but land clean.
+    func replace(_ kind: RecordKind, payload: String, value: Payload, pending: Int64?) throws {
         try db.execute("""
             INSERT INTO records(owner, record_set, space, kind, id, payload, updated_at, deleted_at, pending,
                                 program_id, day_id)
@@ -117,10 +125,9 @@ public struct StoreCommand: ~Copyable {
                 deleted_at = excluded.deleted_at, pending = excluded.pending, refused = NULL,
                 program_id = excluded.program_id, day_id = excluded.day_id
             """, space.key(kind, value.id) + [
-                .text(payload), value.updatedAt.binding, value.deletedAt?.binding ?? .null, .integer(version),
+                .text(payload), value.updatedAt.binding, value.deletedAt?.binding ?? .null, pending.map(Value.integer) ?? .null,
                 kind == .programs ? value.id.binding : value.reference("programId"), value.reference("dayId")
             ])
-        return true
     }
 
     /// A reply for an earlier version cannot clear a newer edit.

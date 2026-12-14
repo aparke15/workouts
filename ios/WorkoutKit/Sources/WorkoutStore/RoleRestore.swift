@@ -94,7 +94,7 @@ extension WorkoutStore {
     // The trusted coordinator must install a fresh membership after a switch
     // or sign-in, and revoke on sign-out or loss of access. No app caller yet.
     package func installRestoreSession(accountID: String, membership: RestoreMembership, in space: ShownSpace) throws {
-        restoreSession = nil
+        revokeRestoreSession()
         let session = RestoreSession(accountID: accountID, destination: space, membership: membership)
         try command(in: space) { tx in
             _ = try session.context(in: tx.space)
@@ -102,7 +102,10 @@ extension WorkoutStore {
         restoreSession = session
     }
 
-    package func revokeRestoreSession() { restoreSession = nil }
+    package func revokeRestoreSession() {
+        restoreSession = nil
+        replicationPass = nil
+    }
 
     package func previewRoleRestore(
         _ data: Data, in space: ShownSpace, selection: RestoreSelection, now: Int64
@@ -144,7 +147,7 @@ extension WorkoutStore {
         _ preview: RoleRestorePreview, confirmedOwner: String, selection: RestoreSelection, _ stamp: TrainingWrite
     ) throws -> Int {
         guard let current = restoreSession else { throw RoleRestoreError.noSession }
-        return try command(in: preview.destination) { tx in
+        let merged = try command(in: preview.destination) { tx in
             guard current === preview.session else { throw PhoneBackupError.stalePreview }
             guard RecordKey(confirmedOwner) == current.accountID else { throw RoleRestoreError.wrongAccount }
             guard selection == preview.selection else { throw RoleRestoreError.confirmationMismatch }
@@ -153,5 +156,7 @@ extension WorkoutStore {
             try tx.checkRestoreReady()
             return try tx.applyRestore(preview.plan, revision: preview.revision, asClient: client, stamp).merged
         }
+        replicationPass = nil
+        return merged
     }
 }
