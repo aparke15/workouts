@@ -38,6 +38,80 @@ private func startAndLog(_ store: WorkoutStore, in space: ShownSpace = .local, s
 }
 
 extension WorkoutStoreTests {
+    func testFractionalWeightEntryRoundTripsLocalizedSeparators() {
+        for identifier in ["ar_EG@numbers=arab", "de_DE", "en_US"] {
+            let locale = Locale(identifier: identifier)
+            let entry = WeightEntry.format(12.5, locale: locale)
+            XCTAssertEqual(WeightEntry.parse(entry, locale: locale), 12.5)
+            XCTAssertNil(WeightEntry.parse(entry + ".5", locale: locale))
+        }
+        XCTAssertEqual(WeightEntry.parse("12٫5", locale: Locale(identifier: "ar_EG@numbers=arab")), 12.5)
+    }
+
+    func testFinishRollbackAndRetryAfterReopenWithNormalLongAndReversedClocks() async throws {
+        for elapsed: Int64 in [3_600_000, 8 * 86_400_000, -3_600_000] {
+            let url = try temporaryStoreURL()
+            let initial = try await startAndLog(WorkoutStore(url: url))
+            let store = try WorkoutStore(url: url)
+            let finish = write("finish", after: elapsed)
+            let original = try await store.command(in: .local) { try $0.record(.setLogs, id: "one") }
+            let correction: DurationCorrection?
+            if elapsed < 0 || elapsed > WorkoutTimes.maxActive {
+                do {
+                    try await store.command(in: .local) { try $0.finishWorkout(finish) }
+                    XCTFail("Expected a correction before saving")
+                    return
+                } catch let request as DurationCorrection {
+                    XCTAssertEqual(request.needsNewStart, elapsed < 0)
+                    correction = request
+                }
+            } else {
+                correction = nil
+            }
+            let save = write("saved", after: elapsed + 30_000)
+            @Sendable func submit(_ tx: borrowing StoreCommand) throws {
+                if let correction {
+                    try tx.finishWorkout(save, correcting: correction, activeMs: 1_800_000)
+                } else {
+                    try tx.finishWorkout(finish)
+                }
+            }
+            try await store.withWriter { db in
+                try db.execute("""
+                    CREATE TEMP TRIGGER fail_finish BEFORE DELETE ON active_session
+                    WHEN EXISTS (SELECT 1 FROM records WHERE kind = 'workouts')
+                    BEGIN SELECT RAISE(ABORT, 'finish interrupted'); END
+                    """)
+            }
+            do {
+                try await store.command(in: .local, submit)
+                XCTFail("Session deletion should have failed")
+            } catch StoreError.sqlite(_, _, _) {}
+            let reopened = try WorkoutStore(url: url)
+            try await reopened.command(in: .local) { tx in
+                XCTAssertEqual(try tx.session(), initial)
+                XCTAssertEqual(try tx.record(.setLogs, id: "one"), original)
+                XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM undo"), 1)
+                XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM records WHERE kind = 'workouts'"), 0)
+                XCTAssertEqual(try tx.db.integer("SELECT version FROM shown_space"), 2)
+            }
+            try await reopened.command(in: .local, submit)
+            try await reopened.command(in: .local, submit)
+            try await reopened.command(in: .local) { tx in
+                XCTAssertNil(try tx.session())
+                XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM undo"), 0)
+                XCTAssertEqual(try tx.db.integer("SELECT version FROM shown_space"), 3)
+                XCTAssertEqual(try tx.record(.setLogs, id: "one"), original)
+                let rows = try tx.liveRows(.workouts, program: "program")
+                XCTAssertEqual(rows.count, 1)
+                let row = try XCTUnwrap(rows.first)
+                XCTAssertEqual(row["startedAt"], .integer(elapsed < 0 ? finish.at - 1_800_000 : start))
+                XCTAssertEqual(row["endedAt"], .integer(finish.at))
+                XCTAssertEqual(row["activeMs"], .integer(correction == nil ? elapsed : 1_800_000))
+            }
+        }
+    }
+
     func testOverlongFinishPreservesZeroRepsAndTimesAcrossCancelAndReopen() async throws {
         let url = try temporaryStoreURL()
         let initial = try await startAndLog(WorkoutStore(url: url))

@@ -19,9 +19,7 @@ extension String {
     var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
     var validName: Bool { !trimmed.isEmpty && trimmed.utf16.count <= Limits.name }
     var weight: Double? {
-        let text = trimmed.replacingOccurrences(of: ",", with: ".")
-        guard let value = Double(text), (0...Double(Limits.value)).contains(value) else { return nil }
-        return value
+        WeightEntry.parse(trimmed)
     }
     func repCount(allowZero: Bool = false) -> Int? {
         let minimum = allowZero ? 0 : 1
@@ -35,7 +33,7 @@ private extension RecordValue {
     var entryText: String {
         if let int { return String(int) }
         guard let number else { return "" }
-        return String(number).replacingOccurrences(of: ".", with: Locale.current.decimalSeparator ?? ".")
+        return WeightEntry.format(number)
     }
 }
 

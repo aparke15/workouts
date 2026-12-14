@@ -147,10 +147,18 @@ private struct CorrectDurationView: View {
     var body: some View {
         Form {
             Section {
-                Text("The timer ran for more than seven days. Enter the time you spent training to finish this workout.")
+                if request.needsNewStart {
+                    Text("The clock moved back before this workout started. Enter your training time to correct the start.")
+                } else {
+                    Text("The timer ran for more than seven days. Enter the time you spent training to finish this workout.")
+                }
                 TextField("Active minutes", text: $minutes).keyboardType(.numberPad)
             } footer: {
-                Text("Enter 0 to 10,080 whole minutes. Your start and finish times and logged sets will stay the same.")
+                if request.needsNewStart {
+                    Text("Enter 0 to 10,080 whole minutes. The workout will start that many minutes before you tapped Finish. Logged sets will stay unchanged.")
+                } else {
+                    Text("Enter 0 to 10,080 whole minutes. Your start and finish times and logged sets will stay the same.")
+                }
             }
             Button("Save and finish") {
                 guard let activeMs else { return }

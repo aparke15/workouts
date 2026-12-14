@@ -95,6 +95,10 @@ was tapped. Save and finish validates the corrected active duration with
 the logs. Cancel or termination drops the proposal, leaving the workout in
 progress and its undo intact. The next finish tap proposes a new end time.
 
+If a clock change puts the finish before the start, the correction sheet
+explains that confirming will set the start to the finish tap minus the
+entered duration. The original set logs keep their timestamps.
+
 Run `ios/scripts/verify.sh` for these synthetic tests on Gaius.
 
 - `TrainingStoreTests.testSupersetRoundUndoFailureAndRetry` drives the v2

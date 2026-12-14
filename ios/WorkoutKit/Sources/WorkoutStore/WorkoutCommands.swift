@@ -17,6 +17,7 @@ public struct DurationCorrection: Error, Sendable, Identifiable {
     fileprivate let space: ShownSpace
     fileprivate let session: WorkoutSession
     public let times: WorkoutTimes
+    public var needsNewStart: Bool { times.endedAt < times.startedAt }
     public var id: Int64 { session.startedAt }
 }
 
@@ -112,14 +113,17 @@ extension StoreCommand {
     public func finishWorkout(_ stamp: TrainingWrite, correcting request: DurationCorrection, activeMs: Int64) throws {
         guard let session = try session() else { return }
         guard request.space == space, request.session == session else { throw StoreError.invalidRecord }
-        try finish(session, request.times.retimed(active: Double(activeMs)), stamp)
+        let duration = Double(activeMs)
+        let start = request.needsNewStart ? request.times.endedAt - duration : request.times.startedAt
+        guard start >= 0 else { throw StoreError.invalidRecord }
+        try finish(session, request.times.retimed(start: start, active: duration), stamp)
     }
 
     private func finish(_ session: WorkoutSession, _ times: WorkoutTimes, _ stamp: TrainingWrite) throws {
         let day = try trainingProgram(RecordKey(session.programId)).day(RecordKey(session.dayId), week: session.week)
         guard day.next == nil else { throw StoreError.invalidRecord }
         if times.problem(at: Double(stamp.at)) != nil {
-            if times.activeMs > Double(WorkoutTimes.maxActive) {
+            if times.endedAt < times.startedAt || times.activeMs > Double(WorkoutTimes.maxActive) {
                 throw DurationCorrection(space: space, session: session, times: times)
             }
             throw StoreError.invalidRecord
