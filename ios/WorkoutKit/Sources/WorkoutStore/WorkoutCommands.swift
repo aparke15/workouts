@@ -91,7 +91,9 @@ extension StoreCommand {
     /// this transaction or its retry. Never re-evaluate it against a rewound
     /// clock, or apply it to a resumed, replaced or dismissed rest.
     public func expireRest(_ observed: WorkoutRest) throws {
-        guard var session = try session(), session.runningRest == observed else { return }
+        // Only the coordinator observes expiry. A matching delivery or an
+        // observation made before pause is still valid while frozen.
+        guard var session = try session(), !observed.isExpired, session.rest == observed else { return }
         session.rest = observed.completed()
         try setActiveSession(JSONEncoder().encode(session))
     }

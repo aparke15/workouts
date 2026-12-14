@@ -23,7 +23,13 @@ public final class RestAlerts {
     private let center: any RestNotificationCenter
     private let now: () -> Int64
     private var current: WorkoutRest?
+    private var pausedAt: Int64?
+    private var resuming = false
     private var revision = 0
+    // Refreshes invalidate scheduling decisions. A delivery remains evidence
+    // across those refreshes until this particular rest is retired.
+    private var identity = 0
+    private var delivery: Task<Void, Never>?
 
     public init(center: any RestNotificationCenter, now: @escaping () -> Int64) {
         self.center = center
@@ -42,21 +48,70 @@ public final class RestAlerts {
         }
     }
 
-    /// Pass only the running rest from a committed snapshot. Do not remove
-    /// evidence of delivery on a cold launch with a live rest.
+    /// Pass the rest even while paused. A committed expiry, replacement or
+    /// removal retires its evidence. A cold launch must first inspect delivery.
     @discardableResult
-    public func update(_ next: WorkoutRest?) -> Task<Void, Never> {
-        if next == nil || (current != nil && current != next) {
-            center.cancelPending()
-            center.clearDelivered()
+    public func update(_ rest: WorkoutRest?, pausedAt: Int64? = nil) -> Task<Void, Never> {
+        let next = rest?.isExpired == true ? nil : rest
+        let retired = next == nil || (current != nil && current != next)
+        if retired || pausedAt != nil { center.cancelPending() }
+        if retired { center.clearDelivered() }
+        if current != next {
+            identity += 1
+            delivery = nil
+            observed = nil
         }
-        if current != next { observed = nil }
         current = next
+        self.pausedAt = pausedAt
+        resuming = false
         return refresh()
     }
 
+    /// Invalidate callbacks from the previous visit without discarding
+    /// evidence its owner may still need when they return.
+    public func leaveSpace() {
+        identity += 1
+        revision += 1
+        current = nil
+        pausedAt = nil
+        observed = nil
+        delivery = nil
+        resuming = false
+        center.cancelPending()
+    }
+
+    /// Freeze at the tap, before awaiting the writer. A failed pause restores
+    /// the previous snapshot and reconciles the cancelled request.
+    public func beginPause(at instant: Int64) {
+        revision += 1
+        pausedAt = instant
+        center.cancelPending()
+        if let rest = current { tick(rest, at: instant) }
+    }
+
+    /// Drain any read which already captured a delivery, then check again
+    /// after cancellation. Do not start another read during the resume write.
+    public func beginResume() async {
+        revision += 1
+        resuming = true
+        if let rest = current { await checkDelivery(rest) }
+    }
+
+    private func checkDelivery(_ rest: WorkoutRest) async {
+        let prior = delivery
+        let token = identity
+        let read = Task {
+            await prior?.value
+            guard token == identity, observed == nil else { return }
+            let keys = await center.deliveredKeys()
+            if token == identity, keys.contains(rest.alertKey) { complete(rest) }
+        }
+        delivery = read
+        await read.value
+    }
+
     public func tick(_ rest: WorkoutRest, at instant: Int64) {
-        guard instant >= rest.deadline else { return }
+        guard (pausedAt ?? instant) >= rest.deadline else { return }
         complete(rest)
     }
 
@@ -78,14 +133,14 @@ public final class RestAlerts {
             let permission = await center.permission()
             guard revision == expected else { return }
             state = permission
-            guard let rest = current, observed == nil else { return }
+            guard let rest = current, observed == nil, !resuming else { return }
 
-            let pending = await center.pendingKey()
+            let pending = pausedAt == nil ? await center.pendingKey() : nil
             guard revision == expected, observed == nil else { return }
-            let delivered = await center.deliveredKeys()
-            guard revision == expected, observed == nil else { return }
+            await checkDelivery(rest)
+            guard revision == expected, observed == nil, pausedAt == nil else { return }
             let instant = now()
-            if delivered.contains(rest.alertKey) || instant >= rest.deadline {
+            if instant >= rest.deadline {
                 complete(rest)
                 return
             }

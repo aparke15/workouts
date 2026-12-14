@@ -417,13 +417,12 @@ extension WorkoutStoreTests {
         }
     }
 
-    func testLateExpiryDuringPauseAndAfterResumeIsIgnored() async throws {
+    func testStaleDeadlineAfterResumeIsIgnored() async throws {
         let store = try WorkoutStore(url: temporaryStoreURL())
         let initial = try await startAndLog(store, sets: 2)
         let rest = try XCTUnwrap(initial.runningRest)
         try await store.command(in: .local) { tx in
             try tx.pauseWorkout(write("pause", after: 31_000))
-            try tx.expireRest(rest)
             XCTAssertEqual(try tx.session()?.rest, rest)
             try tx.resumeWorkout(write("resume", after: 121_000))
             try tx.expireRest(rest)

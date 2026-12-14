@@ -1,5 +1,6 @@
 import XCTest
 @testable import WorkoutDomain
+@testable import WorkoutStore
 
 @MainActor
 private final class FakeCenter: RestNotificationCenter {
@@ -80,14 +81,14 @@ final class RestAlertTests: XCTestCase {
         let old = alerts.update(first)
         await gate.waitForRead()
         center.status = .available
-        await alerts.update(nil).value
+        await alerts.update(first, pausedAt: 1000).value
         XCTAssertEqual(alerts.state, .available)
         await alerts.enable()
         XCTAssertEqual(alerts.state, .denied)
         gate.resume()
         await old.value
         XCTAssertEqual(alerts.state, .denied)
-        XCTAssertEqual(center.calls, [.cancel, .clear])
+        XCTAssertEqual(center.calls, [.cancel])
         center.status = .enabled
         await alerts.refresh().value
         XCTAssertEqual(alerts.state, .enabled)
@@ -178,5 +179,185 @@ final class RestAlertTests: XCTestCase {
             XCTAssertEqual(events, [first])
             XCTAssertEqual(center.calls, [.add(first.alertKey, 1), .cancel])
         }
+    }
+}
+
+private enum Interrupted: Error { case write }
+
+private func fixtureStore() async throws -> (URL, WorkoutStore, WorkoutSession) {
+    let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    let file = url.appending(path: "timing.sqlite")
+    let store = try WorkoutStore(url: file)
+    let stamp = TrainingWrite(at: 1000, ids: Counter(offset: 0))
+    let session = try await store.command(in: .local) { tx in
+        let program = try tx.createProgram(name: "Training", weeks: 1, stamp)
+        try tx.activate(program, stamp)
+        let day = try tx.addDay(program: program, name: "Pull", stamp)
+        let ex = try tx.addExercise(program: program, day: day, input: [
+            "name": "Row", "metric": "weight_reps", "defaultSets": 2, "restSeconds": 60,
+            "repRange": "8-12", "startWeight": 20,
+            "progression": ["type": "double_progression", "unit": "kg", "increment": 2],
+        ], stamp)
+        try tx.startWorkout(program: program, day: day, week: 1, stamp)
+        try tx.logSet(plan: SlotID.plan(ex, week: 1, set: 1), weight: 20, reps: 10, stamp)
+        return try XCTUnwrap(tx.session())
+    }
+    return (file, store, session)
+}
+
+@MainActor
+private func change(_ action: PauseChange?, alerts: RestAlerts, store: WorkoutStore, previous: WorkoutSession,
+                    hold: Gate? = nil, fail: Bool = false) async throws -> WorkoutSession {
+    let stamp = TrainingWrite(at: action == .pause ? 31_000 : 151_000, ids: Counter(offset: 20))
+    let snapshot = try await alerts.commitChange(previous: previous, change: action, at: stamp.at) { observed in
+        if fail && action == .resume { XCTAssertNotNil(observed) }
+        if let hold {
+            XCTAssertNil(observed)
+            await hold.block()
+        }
+        return try await store.command(in: .local) { tx in
+            if let observed { try tx.expireRest(observed) }
+            switch action {
+            case .pause: try tx.pauseWorkout(stamp)
+            case .resume: try tx.resumeWorkout(stamp)
+            case nil: break
+            }
+            if fail { throw Interrupted.write }
+            return try tx.trainingSnapshot()
+        }
+    }
+    return try XCTUnwrap(snapshot.session)
+}
+
+extension RestAlertTests {
+    @MainActor
+    func testCapturedDeliverySurvivesPauseAndBlocksResumeThroughFailedWrite() async throws {
+        let (file, store, session) = try await fixtureStore()
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let rest = try XCTUnwrap(session.rest)
+        let center = FakeCenter()
+        let alerts = RestAlerts(center: center, now: { 31_000 })
+        let read = Gate()
+        center.delivered = [rest.alertKey]
+        center.deliveryGate = read
+        let old = alerts.update(rest)
+        await read.waitForRead()
+        let paused = try await change(.pause, alerts: alerts, store: store, previous: session)
+        XCTAssertEqual(paused.rest, rest)
+        XCTAssertEqual(center.delivered, [rest.alertKey])
+        XCTAssertNil(center.pending)
+        // Only the suspended response still knows about this delivery.
+        center.delivered.removeAll()
+        // This main-actor task cannot release the read until resume suspends.
+        Task { @MainActor in read.resume() }
+        do {
+            _ = try await change(.resume, alerts: alerts, store: store, previous: paused, fail: true)
+            XCTFail("Resume should roll back")
+        } catch Interrupted.write {}
+        await old.value
+        XCTAssertEqual(alerts.observed, rest)
+        let retry = try WorkoutStore(url: file)
+        let original = try await retry.command(in: .local) { try $0.session() }
+        XCTAssertEqual(original, paused)
+        _ = try await change(.resume, alerts: alerts, store: retry, previous: paused)
+        let reopened = try WorkoutStore(url: file)
+        let saved = try await reopened.command(in: .local) { try XCTUnwrap($0.session()) }
+        XCTAssertNil(saved.pausedAt)
+        XCTAssertEqual(saved.rest?.isExpired, true)
+        await alerts.update(saved.rest).value
+        XCTAssertFalse(center.calls.contains { if case .add = $0 { true } else { false } })
+    }
+
+    @MainActor
+    func testDeliveryAfterPauseCapturedInputsIsFlushedWhilePausedAndOnColdLaunch() async throws {
+        for coldLaunch in [false, true] {
+            let (file, store, session) = try await fixtureStore()
+            defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+            let rest = try XCTUnwrap(session.rest)
+            let center = FakeCenter()
+            let alerts = RestAlerts(center: center, now: { 31_000 })
+            let read = Gate(), write = Gate()
+            center.delivered = [rest.alertKey]
+            center.deliveryGate = read
+            let old = alerts.update(rest)
+            await read.waitForRead()
+            // The model is busy. The observation must survive the committed
+            // pause snapshot even though this write already captured nil.
+            let pause = Task { @MainActor in
+                try await change(.pause, alerts: alerts, store: store, previous: session, hold: write)
+            }
+            await write.waitForRead()
+            read.resume()
+            await old.value
+            XCTAssertEqual(alerts.observed, rest)
+            write.resume()
+            let paused = try await pause.value
+            XCTAssertEqual(alerts.observed, rest)
+            XCTAssertEqual(center.delivered, [rest.alertKey])
+            let writer = try WorkoutStore(url: file)
+            let recovered = coldLaunch ? RestAlerts(center: center, now: { 145_000 }) : alerts
+            let loaded = try await writer.command(in: .local) { try XCTUnwrap($0.session()) }
+            XCTAssertEqual(loaded, paused)
+            await recovered.update(loaded.rest, pausedAt: loaded.pausedAt).value
+            XCTAssertEqual(recovered.observed, rest)
+            do {
+                _ = try await change(nil, alerts: recovered, store: writer, previous: loaded, fail: true)
+                XCTFail("Expiry should roll back")
+            } catch Interrupted.write {}
+            XCTAssertEqual(center.delivered, [rest.alertKey])
+            let expired = try await change(nil, alerts: recovered, store: writer, previous: loaded)
+            XCTAssertEqual(expired.rest?.isExpired, true)
+            XCTAssertTrue(center.delivered.isEmpty)
+            let reopened = try WorkoutStore(url: file)
+            let resumed = try await change(.resume, alerts: recovered, store: reopened, previous: expired)
+            await recovered.refresh().value
+            XCTAssertEqual(resumed.rest?.isExpired, true)
+            XCTAssertFalse(center.calls.contains { if case .add = $0 { true } else { false } })
+        }
+    }
+
+    @MainActor
+    func testOldVisitDeliveryCannotExpireAnIdenticalRest() async {
+        let center = FakeCenter()
+        let alerts = RestAlerts(center: center, now: { 31_000 })
+        let gate = Gate()
+        center.deliveryGate = gate
+        center.delivered = [first.alertKey]
+        let old = alerts.update(first)
+        await gate.waitForRead()
+        alerts.leaveSpace()
+        XCTAssertEqual(center.delivered, [first.alertKey])
+        center.delivered.removeAll()
+        await alerts.update(first, pausedAt: 31_000).value
+        gate.resume()
+        await old.value
+        XCTAssertNil(alerts.observed)
+        XCTAssertNil(center.pending)
+    }
+
+    @MainActor
+    func testColdPausedRestIgnoresWallTimeAndSchedulesOnlyRemainingTime() async throws {
+        let (file, store, session) = try await fixtureStore()
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let center = FakeCenter()
+        center.pending = session.rest?.alertKey
+        let original = RestAlerts(center: center, now: { 31_000 })
+        await original.update(session.rest).value
+        _ = try await change(.pause, alerts: original, store: store, previous: session)
+        let reopened = try WorkoutStore(url: file)
+        let paused = try await reopened.command(in: .local) { try XCTUnwrap($0.session()) }
+        let alerts = RestAlerts(center: center, now: { 151_000 })
+        await alerts.update(paused.rest, pausedAt: paused.pausedAt).value
+        alerts.tick(try XCTUnwrap(paused.rest), at: 151_000)
+        XCTAssertNil(alerts.observed)
+        XCTAssertNil(center.pending)
+        let resumed = try await change(.resume, alerts: alerts, store: reopened, previous: paused)
+        await alerts.refresh().value
+        let rest = try XCTUnwrap(resumed.runningRest)
+        XCTAssertEqual(rest.deadline, 181_000)
+        XCTAssertEqual(center.pending, rest.alertKey)
+        XCTAssertEqual(center.calls.filter { if case .add = $0 { true } else { false } },
+                       [.add(rest.alertKey, 30_000)])
     }
 }

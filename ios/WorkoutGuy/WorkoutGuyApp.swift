@@ -61,8 +61,11 @@ struct WorkoutGuyApp: App {
             .onChange(of: phase) {
                 if phase == .active { model.activate() }
             }
-            // The timing row may be scrolled offscreen. Check the deadline
-            // independently while active, without writing on each tick.
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+                if phase == .active { model.activate() }
+            }
+            // The timing row may be scrolled offscreen. Sleep to the deadline,
+            // recalculating if the clock moved back before waking.
             .task(id: phase == .active ? model.snapshot?.session?.runningRest : nil) {
                 guard phase == .active, let rest = model.snapshot?.session?.runningRest else { return }
                 while !Task.isCancelled {
@@ -71,7 +74,7 @@ struct WorkoutGuyApp: App {
                         model.alerts.tick(rest, at: now)
                         return
                     }
-                    try? await Task.sleep(for: .milliseconds(min(rest.deadline - now, 1000)))
+                    try? await Task.sleep(for: .milliseconds(rest.deadline - now))
                 }
             }
         }
@@ -186,13 +189,13 @@ final class TrainingModel {
             store = writer
             #if DEBUG
             if Self.testing, ProcessInfo.processInfo.arguments.contains("-testDeliveredRest"),
-               let key = snapshot?.session?.runningRest?.alertKey {
+               let key = snapshot?.session?.rest?.alertKey {
                 testCenter?.delivered = [key]
             }
             #endif
-            alerts.update(snapshot?.session?.runningRest)
+            alerts.update(snapshot?.session?.rest, pausedAt: snapshot?.session?.pausedAt)
         } catch StoreError.wrongSpace {
-            alerts.update(nil)
+            alerts.leaveSpace()
             openFailed = true
         } catch {
             openFailed = true
@@ -202,30 +205,30 @@ final class TrainingModel {
     typealias Mutation = @Sendable (borrowing StoreCommand, TrainingWrite) throws -> Void
 
     /// An expiry may commit by itself or alongside the next user action.
-    func save(logging: Bool = false, pausing: Bool = false, _ mutation: Mutation? = nil) {
+    func save(logging: Bool = false, change: PauseChange? = nil, _ mutation: Mutation? = nil) {
         guard let store, let space, !saving, mutation != nil || alerts.observed != nil else { return }
         saving = true
         retry = nil
         #if DEBUG
-        let inject = (logging && failNextLog) || (pausing && failNextPause)
+        let inject = (logging && failNextLog) || (change == .pause && failNextPause)
             || (correction != nil && failNextCorrection)
         if correction != nil { failNextCorrection = false }
         if logging { failNextLog = false }
-        if pausing { failNextPause = false }
+        if change == .pause { failNextPause = false }
         #endif
         let stamp = TrainingWrite(at: Self.now, ids: RandomIDs())
-        // If a write failed and Retry was dismissed, preserve the observation
-        // with the next command before it can pause or resume the same rest.
-        let expired = alerts.observed
         Task {
             do {
-                let committed = try await store.command(in: space) { tx in
-                    if let expired { try tx.expireRest(expired) }
-                    try mutation?(tx, stamp)
-                    #if DEBUG
-                    if inject { throw CocoaError(.fileWriteOutOfSpace) }
-                    #endif
-                    return try tx.trainingSnapshot()
+                let committed = try await alerts.commitChange(previous: snapshot?.session, change: change,
+                                                              at: stamp.at) { expired in
+                    try await store.command(in: space) { tx in
+                        if let expired { try tx.expireRest(expired) }
+                        try mutation?(tx, stamp)
+                        #if DEBUG
+                        if inject { throw CocoaError(.fileWriteOutOfSpace) }
+                        #endif
+                        return try tx.trainingSnapshot()
+                    }
                 }
                 // The next button may appear under the same finger before
                 // the second tap arrives. Keep this gate outside SetEntry's
@@ -240,15 +243,22 @@ final class TrainingModel {
                 snapshot = committed
                 editor = nil
                 correction = nil
-                // The new deadline may already have passed during the write.
+                // A delivery may have arrived after the transaction captured
+                // its inputs. Drain it even when the result is a paused rest.
                 saving = false
-                alerts.update(committed.session?.runningRest)
+                persistExpiry()
+            } catch StoreError.wrongSpace {
+                saving = false
+                snapshot = nil
+                self.space = nil
+                self.store = nil
+                openFailed = true
             } catch let request as DurationCorrection {
                 saving = false
                 correction = request
             } catch {
                 saving = false
-                retry = { [weak self] in self?.save(logging: logging, pausing: pausing, mutation) }
+                retry = { [weak self] in self?.save(logging: logging, change: change, mutation) }
                 showFailure = true
             }
         }

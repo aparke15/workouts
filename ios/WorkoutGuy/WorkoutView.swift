@@ -124,7 +124,7 @@ private struct WorkoutTiming: View {
             .id(phase)
             Spacer()
             Button(paused ? "Resume workout" : "Pause workout") {
-                model.save(pausing: !paused) { tx, stamp in
+                model.save(change: paused ? .resume : .pause) { tx, stamp in
                     if paused { try tx.resumeWorkout(stamp) }
                     else { try tx.pauseWorkout(stamp) }
                 }

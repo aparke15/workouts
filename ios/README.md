@@ -165,7 +165,15 @@ without the flag still decodes. **Rest complete** survives a backward
 clock change and relaunch until dismissal, undo or another set.
 The store checks the owner, space, visit generation and running rest
 (including its sequence and deadline) before accepting an expiry.
-A late observation cannot expire a paused, rescheduled or newer rest.
+A pause cancels the pending request and freezes the clock at the tap.
+It retains the rest identity and any matching delivery, including on a
+cold launch. Paused wall time cannot cause expiry. A delivery captured
+before or during the pause write can still complete that exact rest.
+The app drains observations that arrived during a write after it commits.
+Resume waits for outstanding delivery reads and checks again before
+changing the deadline. It saves any observed expiry in the same transaction
+as resume. On rollback the old deadline and delivery evidence survive for
+retry. A stale response cannot affect another rest or owner.
 A failed expiry write retains the observation in memory and suppresses
 rescheduling. Retry, reactivation or the next workout action can commit
 it even if the clock has moved back. The offline app still exposes only
@@ -221,7 +229,14 @@ synthetic records and the same v2 reference revision as W1.
 - `WorkoutStoreTests.testLegacyW2RestExpirySurvivesFailureRewindReopenAndReplacement`
   checks the old session layout, SQLite rollback, retry, the single
   version bump and isolation from a newer rest.
-  `testLateExpiryDuringPauseAndAfterResumeIsIgnored` covers stale deadlines.
+  `testStaleDeadlineAfterResumeIsIgnored` covers stale deadlines.
+- The gated `RestAlertTests` use the production coordinator with SQLite.
+  One holds delivery across pause and into a failed resume. Another
+  delivers after the pause write captures its inputs. Both check retry,
+  reopen and zero duplicate submissions. A paused launch without delivery
+  waits through two minutes of simulated wall time and schedules only the
+  original 30 seconds left. A separate test invalidates an old visit
+  while its delivery response is suspended.
   `testRewoundPausedFinishCancelReopenFailedConfirmationAndRetry` checks
   exact times, log preservation and a single saved workout.
 - `TrainingTests.testForegroundExpiryThenRelaunchWithEarlierClock`
