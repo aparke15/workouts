@@ -101,7 +101,11 @@ test('only activation retires obsolete 3D demos, even when reloading offline', a
   const player = assets.find((f) => /^exerciseAnimation-.*\.js$/.test(f));
   expect(viewer).toBeTruthy();
   expect(player).toBeTruthy();
-  const media = new Set([rig.mannequin, ...Object.values(rig.demos).flatMap(({ prop, track }) => [prop, track])]);
+  const media = new Set([
+    rig.mannequin,
+    ...Object.values(rig.props).map(({ file }) => file),
+    ...Object.values(rig.demos).map(({ track }) => track),
+  ]);
   const current = [`/assets/${viewer}`, `/assets/${player}?viewer`, ...Array.from(media, (file) => '/exercise-media/' + file)];
   const previous = [
     '/assets/exerciseViewer-old.js', '/assets/exerciseAnimation-old.js?viewer',

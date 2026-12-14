@@ -1,15 +1,14 @@
-import rig from '../data/howtos/rig.json';
+import manifest from '../data/howtos/rig.json';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   clipForEntry,
   clipLabel,
   clipUrl,
-  demoForEntry,
+  demoKeyFor,
   parseAnimationManifest,
   playButtonLabel,
   type ExerciseClip,
 } from '../domain/exerciseAnimation';
-import { libraryKey } from '../domain/library';
 import type { LibraryEntry, SharedEntry } from '../domain/library';
 import { Button } from './components/ui';
 
@@ -253,11 +252,11 @@ export default function ExerciseAnimation({ entry }: { entry: LibraryEntry | Sha
     }
   }, [phase, clipKey]);
 
-  // A track can play before the optional fallback manifest arrives, or without a clip at all.
-  const files = demoForEntry(entry, rig.demos);
-  if (!videoOnly && files) {
-    return <RigDemo key={libraryKey(entry.name)} name={entry.name} clip={clip} files={files}
-      fallback={() => setVideoOnly(true)} />;
+  // The 3D demo never depends on an MP4. Offer "use video" only when a clip exists.
+  const key = demoKeyFor(entry, rig.demos);
+  if (key && !videoOnly) {
+    return <RigDemo key={key} name={entry.name} demo={rig.demos[key]!}
+      fallback={clip ? () => setVideoOnly(true) : undefined} />;
   }
   if (!clip) return null;
 
@@ -373,6 +372,21 @@ export default function ExerciseAnimation({ entry }: { entry: LibraryEntry | Sha
   );
 }
 
+interface RigFiles {
+  /** Equipment shown, for the button and caption. Bodyweight demos have none. */
+  variant?: string;
+  /** Keys into `props`: held equipment and furniture, possibly none. */
+  props: string[];
+  track: string;
+  trackBytes: number;
+}
+
+const rig = manifest as {
+  mannequin: string;
+  mannequinBytes: number;
+  props: Record<string, { file: string; bytes: number }>;
+  demos: Record<string, RigFiles>;
+};
 const RIG_CACHE = 'exercise-3d-v1';
 // This module's build hash changes with its dynamic imports. Only advertise offline
 // playback if the corresponding renderer is still cached for this build.
@@ -380,16 +394,15 @@ const VIEWER_KEY = import.meta.url + '?viewer';
 type Viewer = typeof import('./exerciseViewer');
 type Loaded = { Viewer: Viewer['ExerciseViewer']; demo: Awaited<ReturnType<Viewer['loadDemo']>> };
 
-function RigDemo({ name, clip, files, fallback }: {
-  name: string; clip?: ExerciseClip; files: { prop: string; track: string }; fallback: () => void;
-}) {
+function RigDemo({ name, demo: files, fallback }: { name: string; demo: RigFiles; fallback?: () => void }) {
   const [phase, setPhase] = useState<Phase>('idle');
   const [ready, setReady] = useState<Loaded>();
   const [saved, setSaved] = useState(false);
   const fail = useCallback(() => setPhase(navigator.onLine ? 'error' : 'offline'), []);
   useEffect(() => {
     const abort = new AbortController();
-    const urls = [rig.mannequin, files.prop, files.track].map((file) => '/exercise-media/' + file);
+    const urls = [rig.mannequin, files.track, ...files.props.map((prop) => rig.props[prop]!.file)]
+      .map((file) => '/exercise-media/' + file);
     async function load() {
       const cache = typeof caches === 'undefined' ? undefined : await caches.open(RIG_CACHE).catch(() => undefined);
       const hits = await Promise.all(urls.map((url) => cache?.match(url).catch(() => undefined)));
@@ -407,7 +420,8 @@ function RigDemo({ name, clip, files, fallback }: {
         Promise.all(urls.map((url, i) => hits[i] ?? fetch(url, { signal: abort.signal }))),
       ]);
       if (responses.some((res) => res.status !== 200)) throw new Error('Missing demo');
-      const demo = await module.loadDemo(await Promise.all(responses.map((res) => res.clone().arrayBuffer())));
+      const [body, motion, ...props] = await Promise.all(responses.map((res) => res.clone().arrayBuffer()));
+      const demo = await module.loadDemo(body!, motion!, Object.fromEntries(files.props.map((prop, i) => [prop, props[i]!])));
       // The first page can be uncontrolled until reload. Populate the same CacheFirst
       // cache then too, and keep online playback working when storage is unavailable.
       let cached = false;
@@ -433,15 +447,15 @@ function RigDemo({ name, clip, files, fallback }: {
   const start = () => setPhase('loading');
   if (phase === 'idle') return (
     <Button className="flex w-full items-center justify-between" onClick={start}>
-      <span>▶ {playButtonLabel(clip)}</span>
+      <span>▶ {playButtonLabel(files)}</span>
       {saved && <span className="text-xs font-normal text-dim">saved offline</span>}
     </Button>
   );
   if (phase === 'ready' && ready) return (
     <div className="flex flex-col gap-1.5">
-      <ready.Viewer demo={ready.demo} label={clipLabel(name, clip)} onError={fail} />
+      <ready.Viewer demo={ready.demo} label={clipLabel(name, files)} onError={fail} />
       <div className="flex justify-between text-xs text-dim">
-        <span>{clip?.variant ? `shown with ${clip.variant}` : 'illustrated demo'}</span>
+        <span>{files.variant ? `shown with ${files.variant}` : 'illustrated demo'}</span>
         {saved && <span>saved offline</span>}
       </div>
     </div>
@@ -451,7 +465,7 @@ function RigDemo({ name, clip, files, fallback }: {
     <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-dim">
       <span role="status">{phase === 'offline' ? 'demo unavailable offline' : 'couldn’t load 3D demo'}</span>
       <Button size="sm" onClick={start}>retry</Button>
-      {clip && <Button size="sm" variant="ghost" onClick={fallback}>use video</Button>}
+      {fallback && <Button size="sm" variant="ghost" onClick={fallback}>use video</Button>}
     </div>
   );
 }

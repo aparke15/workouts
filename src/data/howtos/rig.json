@@ -1,18 +1,103 @@
 {
   "mannequin": "mannequin.7baf44e6078bc9bf.glb",
   "mannequinBytes": 190308,
+  "props": {
+    "dumbbell": {
+      "file": "dumbbell.2e9d895aacc7db02.glb",
+      "bytes": 26604
+    },
+    "barbell": {
+      "file": "barbell.7c40514583f519fb.glb",
+      "bytes": 33104
+    },
+    "bench": {
+      "file": "bench.923b4dcaea465ec1.glb",
+      "bytes": 5444
+    },
+    "kettlebell": {
+      "file": "kettlebell.710be22f1368f607.glb",
+      "bytes": 13328
+    },
+    "lat-bar": {
+      "file": "lat-bar.2fd135a94a6cecc2.glb",
+      "bytes": 7796
+    },
+    "pulldown-seat": {
+      "file": "pulldown-seat.b0e5ee49544635fc.glb",
+      "bytes": 8188
+    }
+  },
   "demos": {
     "bicep curl": {
-      "prop": "dumbbell.2e9d895aacc7db02.glb",
-      "propBytes": 26604,
-      "track": "bicep-curl.478f46187be06472.track",
-      "trackBytes": 1372
+      "variant": "dumbbells",
+      "props": [
+        "dumbbell"
+      ],
+      "track": "bicep-curl.337e2ed5f1c27511.track",
+      "trackBytes": 1382
     },
     "romanian deadlift": {
-      "prop": "barbell.7c40514583f519fb.glb",
-      "propBytes": 33104,
-      "track": "romanian-deadlift.89bc93596e809af1.track",
-      "trackBytes": 1729
+      "variant": "barbell",
+      "props": [
+        "barbell"
+      ],
+      "track": "romanian-deadlift.15e4c8b9733402f0.track",
+      "trackBytes": 1738
+    },
+    "goblet squat": {
+      "variant": "dumbbell",
+      "props": [
+        "dumbbell"
+      ],
+      "track": "goblet-squat.6f2c9d3803929c8d.track",
+      "trackBytes": 4584
+    },
+    "bench press": {
+      "props": [
+        "bench",
+        "barbell"
+      ],
+      "track": "bench-press.f130981c3f58a91c.track",
+      "trackBytes": 3546
+    },
+    "push-up": {
+      "props": [],
+      "track": "push-up.16e25bbc97a4532c.track",
+      "trackBytes": 4347
+    },
+    "bulgarian split squat": {
+      "variant": "dumbbells",
+      "props": [
+        "bench",
+        "dumbbell"
+      ],
+      "track": "bulgarian-split-squat.73460c88891ac3f0.track",
+      "trackBytes": 5477
+    },
+    "lat pulldown": {
+      "props": [
+        "pulldown-seat",
+        "lat-bar"
+      ],
+      "track": "lat-pulldown.b16e1a9cd1984612.track",
+      "trackBytes": 3679
+    },
+    "kettlebell swing": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "kettlebell-swing.40976783145a1716.track",
+      "trackBytes": 3266
+    },
+    "dead bug": {
+      "props": [],
+      "track": "dead-bug.8663649aff00f4c2.track",
+      "trackBytes": 2389
+    },
+    "plank": {
+      "props": [],
+      "track": "plank.be8480135b2c5425.track",
+      "trackBytes": 2805
     }
   }
 }

@@ -79,15 +79,26 @@ export function clipForName(name: string, clips: Record<string, ExerciseClip>): 
   return match && { entry: match.entry, clip: match.demo };
 }
 
+/**
+ * Canonical key of a built-in entry that has a 3D demo in `rig.json`. Shared entries never
+ * resolve, and the own-property lookup keeps prototype names and user text out.
+ */
+export function demoKeyFor(entry: LibraryEntry | SharedEntry, demos: Record<string, unknown>): string | undefined {
+  if ('status' in entry) return undefined;
+  const key = libraryKey(entry.name);
+  return Object.prototype.hasOwnProperty.call(demos, key) ? key : undefined;
+}
+
 /** Same-origin hashed path for a validated clip. */
 export function clipUrl(clip: ExerciseClip): string {
   if (!SAFE_CLIP_FILE.test(clip.file)) throw new Error(`unsafe clip file: ${clip.file}`);
   return `${ANIMATION_MEDIA_DIR}${clip.file}`;
 }
 
-/** Button copy for the opt-in play control inside HowTo. */
-export const playButtonLabel = (clip?: ExerciseClip): string => (clip?.variant ? `play demo · ${clip.variant}` : 'play demo');
+/** Button copy for the opt-in play control inside HowTo, for a clip or a 3D demo. */
+export const playButtonLabel = (demo?: { variant?: string }): string =>
+  demo?.variant ? `play demo · ${demo.variant}` : 'play demo';
 
 /** Accessible label naming the exercise and equipment shown. */
-export const clipLabel = (entryName: string, clip?: ExerciseClip): string =>
-  clip?.variant ? `${entryName} (${clip.variant}) demo` : `${entryName} demo`;
+export const clipLabel = (entryName: string, demo?: { variant?: string }): string =>
+  demo?.variant ? `${entryName} (${demo.variant}) demo` : `${entryName} demo`;

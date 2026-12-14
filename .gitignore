@@ -8,3 +8,6 @@ playwright-report
 .claude/settings.local.json
 .env*.local
 dist-local
+
+# Exercise animation review renders and screenshots
+tools/exercise-animation/out
