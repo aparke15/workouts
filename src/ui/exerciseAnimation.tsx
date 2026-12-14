@@ -4,6 +4,7 @@ import {
   clipForEntry,
   clipLabel,
   clipUrl,
+  demoForEntry,
   parseAnimationManifest,
   playButtonLabel,
   type ExerciseClip,
@@ -252,13 +253,13 @@ export default function ExerciseAnimation({ entry }: { entry: LibraryEntry | Sha
     }
   }, [phase, clipKey]);
 
-  if (!clip) return null;
-
-  const key = libraryKey(entry.name);
-  if (!videoOnly && Object.hasOwn(rig.demos, key)) {
-    return <RigDemo key={key} name={entry.name} clip={clip} files={rig.demos[key as keyof typeof rig.demos]}
+  // A track can play before the optional fallback manifest arrives, or without a clip at all.
+  const files = demoForEntry(entry, rig.demos);
+  if (!videoOnly && files) {
+    return <RigDemo key={libraryKey(entry.name)} name={entry.name} clip={clip} files={files}
       fallback={() => setVideoOnly(true)} />;
   }
+  if (!clip) return null;
 
   const url = clipUrl(clip);
   const reducedMotion = prefersReducedMotion();
@@ -380,7 +381,7 @@ type Viewer = typeof import('./exerciseViewer');
 type Loaded = { Viewer: Viewer['ExerciseViewer']; demo: Awaited<ReturnType<Viewer['loadDemo']>> };
 
 function RigDemo({ name, clip, files, fallback }: {
-  name: string; clip: ExerciseClip; files: { prop: string; track: string }; fallback: () => void;
+  name: string; clip?: ExerciseClip; files: { prop: string; track: string }; fallback: () => void;
 }) {
   const [phase, setPhase] = useState<Phase>('idle');
   const [ready, setReady] = useState<Loaded>();
@@ -440,7 +441,7 @@ function RigDemo({ name, clip, files, fallback }: {
     <div className="flex flex-col gap-1.5">
       <ready.Viewer demo={ready.demo} label={clipLabel(name, clip)} onError={fail} />
       <div className="flex justify-between text-xs text-dim">
-        <span>shown with {clip.variant}</span>
+        <span>{clip?.variant ? `shown with ${clip.variant}` : 'illustrated demo'}</span>
         {saved && <span>saved offline</span>}
       </div>
     </div>
@@ -450,7 +451,7 @@ function RigDemo({ name, clip, files, fallback }: {
     <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-dim">
       <span role="status">{phase === 'offline' ? 'demo unavailable offline' : 'couldn’t load 3D demo'}</span>
       <Button size="sm" onClick={start}>retry</Button>
-      <Button size="sm" variant="ghost" onClick={fallback}>use video</Button>
+      {clip && <Button size="sm" variant="ghost" onClick={fallback}>use video</Button>}
     </div>
   );
 }

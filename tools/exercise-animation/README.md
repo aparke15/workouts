@@ -74,15 +74,6 @@ one byte per component. The UV atlas uses signed normalized shorts with
 offset and paints muscle paths at runtime. The web atlas compresses the lower
 trunk contours above the leg chart boundary.
 
-A version 1 track is UTF-8 JSON compressed with zlib DEFLATE. It uses glTF
-axes and evenly spaced samples over `durationMs`, wrapping to sample zero.
-`root` values are pelvis translation deltas in 0.1 mm units. `rotations` maps
-joint names to local xyzw quaternions scaled by 32767. Omitted joints stay
-at rest. Bone rest axes align with the model axes. Each entry in
-`attachments` places an instance of the manifest prop at a joint-local
-offset in metres. `muscles` names the highlighted groups from the body map.
-The tracks share the existing 20 fps motion curves.
-
 The viewer converts the 15 bone matrices to dual quaternions once per draw
 and blends them in the vertex shader. Keep the mesh transform at identity
 and animate rigid joints only. The shader removes the shared 2× position
@@ -91,7 +82,42 @@ Weights are stored strongest first, with at most two joints per vertex.
 Update the exporter, shader and asset tests together if those assumptions
 change. Check joint folds against the Blender reference when adding movements.
 
-From the project root, run `pnpm test` for asset hashes, budgets and track
+## Motion track format v1 (`.track`)
+
+Inflate the zlib-wrapped DEFLATE stream and decode one UTF-8 JSON object.
+All six fields are required. Coordinates use the right-handed glTF frame
+with +Y up and the mannequin facing +Z. Joint rest axes match the model axes.
+
+| Field | JSON type | Meaning |
+| --- | --- | --- |
+| `version` | integer | Exactly `1`. |
+| `durationMs` | positive integer | One complete cycle in milliseconds. If an MP4 exists for the same key, its duration must match. |
+| `muscles` | non-empty array of strings | Body-map highlights drawn from the canonical exercise's `muscles`. |
+| `attachments` | array of objects | Each `{"joint": string, "offset": [number, number, number]}` places one instance of the prop in `rig.json`. The offset is joint-local XYZ in metres from the joint origin to the grip or bar midpoint. The prop inherits the joint's motion. |
+| `root` | non-empty array of integer triples | Each `[x, y, z]` is an offset from the pelvis rest position in 0.1 mm units. Multiply by 0.0001 to get metres. |
+| `rotations` | object keyed by joint name | Each value is an array of integer quaternions `[x, y, z, w]` in parent-local space. Components are rounded after multiplying by 32767. Normalize each quaternion before sampling. |
+
+Use exact rig joint names in both `attachments` and `rotations`. The current
+rig has `pelvis`, `spine`, `head` and the paired `arm`, `forearm`, `hand`,
+`thigh`, `shin` and `foot` joints with suffixes `-1` and `1` (e.g. `hand-1`,
+`hand1`). Every rotation channel is optional. Omitted joints retain their
+rest rotation and follow their parent.
+
+Let `N = root.length`. Each included rotation channel has exactly `N` samples.
+Sample `i` occurs at `i * durationMs / N` milliseconds for `0 <= i < N`.
+Interpolate translation linearly and rotations with shortest-arc SLERP.
+The final interval wraps to sample zero without a duplicate closing sample.
+The two pilot tracks use 72 samples over 3600 ms (20 fps).
+
+Bump `version` for any format change. Readers must support the previous
+version for one release and reject unknown versions.
+
+## Verification
+
+Run `pnpm howto-status` from the project root for text, 3D and MP4 coverage.
+Use `pnpm howto-status --all` to include every text-only canonical key.
+
+Run `pnpm test` for asset hashes, budgets and track
 checks. Run `pnpm exec playwright test e2e/howto.spec.ts` for offline replay,
 context recovery and screenshots under `test-results`. Both themes show
 peak curl flexion and the deepest hinge at 50% of the cycle from the front,

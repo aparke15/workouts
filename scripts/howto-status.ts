@@ -4,7 +4,8 @@
  *   2. in templates (used in src/db/templates.ts)
  *   3. rest (imported from src/data/exercises/*.json)
  *
- * Also lists any keys in src/data/howtos/howtos.json that don't belong to a built-in entry.
+ * Shows text, 3D and MP4 coverage for exercises with media or missing text (--all for
+ * every canonical key). Reports orphan keys in any of the three manifests.
  * Runs on Node's built-in TypeScript support with Node built-ins only.
  */
 import { readFileSync } from 'node:fs';
@@ -14,11 +15,6 @@ interface CatalogRow {
   name: string;
   aliases?: string[];
   equipment: string[];
-}
-
-interface HowToFile {
-  format: string;
-  howtos: Record<string, unknown>;
 }
 
 const root = join(import.meta.dirname, '..');
@@ -89,6 +85,11 @@ function readTemplateNames(): Set<string> {
   return names;
 }
 
+function manifestKeys(file: string, field: string): Set<string> {
+  const manifest = JSON.parse(readFileSync(join(root, 'src/data/howtos', file), 'utf8'));
+  return new Set(Object.keys(manifest[field]));
+}
+
 function main() {
   const curated = readCurated();
   const imported = readImported(curated);
@@ -97,8 +98,9 @@ function main() {
   const curatedKeys = new Set(curated.map((e) => libraryKey(e.name)));
   const templateNames = readTemplateNames();
 
-  const howtoFile = JSON.parse(readFileSync(join(root, 'src/data/howtos/howtos.json'), 'utf8')) as HowToFile;
-  const have = new Set(Object.keys(howtoFile.howtos));
+  const text = manifestKeys('howtos.json', 'howtos');
+  const demos = manifestKeys('rig.json', 'demos');
+  const clips = manifestKeys('animations.json', 'clips');
 
   const missingCurated: string[] = [];
   const missingTemplates: string[] = [];
@@ -106,18 +108,40 @@ function main() {
 
   for (const entry of all) {
     const k = libraryKey(entry.name);
-    if (have.has(k)) continue;
+    if (text.has(k)) continue;
     if (curatedKeys.has(k)) missingCurated.push(entry.name);
     else if (templateNames.has(k)) missingTemplates.push(entry.name);
     else missingRest.push(entry.name);
   }
 
-  const orphanKeys = [...have].filter((k) => !allKeys.has(k)).sort();
-  const covered = all.length - missingCurated.length - missingTemplates.length - missingRest.length;
+  for (const [label, keys] of Object.entries({ 'how-to': text, '3D': demos, MP4: clips })) {
+    const covered = [...allKeys].filter((k) => keys.has(k));
+    const curatedCount = covered.filter((k) => curatedKeys.has(k)).length;
+    const percent = ((covered.length / allKeys.size) * 100).toFixed(1);
+    console.log(`${label} coverage: ${covered.length}/${allKeys.size} (${percent}%)`);
+    console.log(`  curated:   ${curatedCount}/${curated.length}`);
+    console.log(`  imported:  ${covered.length - curatedCount}/${imported.length}`);
 
-  console.log(`how-to coverage: ${covered}/${all.length} (${((covered / all.length) * 100).toFixed(1)}%)`);
-  console.log(`  curated:   ${curated.length - missingCurated.length}/${curated.length}`);
-  console.log(`  imported:  ${imported.length - missingTemplates.length - missingRest.length}/${imported.length}`);
+    const orphans = [...keys].filter((k) => !allKeys.has(k)).sort();
+    if (orphans.length) {
+      console.log(`  ${label} orphan keys not in catalog (${orphans.length}):`);
+      for (const k of orphans) console.log(`  ! ${k}`);
+      process.exitCode = 1;
+    }
+  }
+
+  const showAll = process.argv.includes('--all');
+  console.log('\ntext 3D   MP4   canonical key');
+  let omitted = 0;
+  for (const key of [...allKeys].sort()) {
+    if (!showAll && text.has(key) && !demos.has(key) && !clips.has(key)) {
+      omitted++;
+      continue;
+    }
+    const flags = [text, demos, clips].map((keys) => keys.has(key) ? 'yes' : ' - ');
+    console.log(`${flags.join('  ')}   ${key}`);
+  }
+  if (omitted) console.log(`  ... ${omitted} text-only keys (pnpm howto-status --all to list them)`);
 
   if (missingCurated.length > 0) {
     console.log(`\nmissing curated (${missingCurated.length}):`);
@@ -131,11 +155,6 @@ function main() {
     console.log(`\nmissing imported (${missingRest.length}, showing first 30):`);
     for (const n of missingRest.slice(0, 30)) console.log(`  - ${n}`);
     if (missingRest.length > 30) console.log(`  ... and ${missingRest.length - 30} more`);
-  }
-  if (orphanKeys.length > 0) {
-    console.log(`\norphan keys not in catalog (${orphanKeys.length}):`);
-    for (const k of orphanKeys) console.log(`  ! ${k}`);
-    process.exitCode = 1;
   }
 }
 

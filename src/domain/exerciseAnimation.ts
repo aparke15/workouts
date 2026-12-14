@@ -2,9 +2,8 @@ import { isObj } from './checks';
 import { BUILT_IN, findInLibrary, libraryKey, type LibraryEntry, type SharedEntry } from './library';
 
 /*
- * Animated how-to clips (phase 40): resolves optional, self-hosted hashed MP4 demos for built-in
- * catalog exercises only. Shared library entries, related names, and free-text names never resolve
- * to a clip. The manifest is lazily imported in the UI so it stays out of the main bundle.
+ * Animated how-tos (phase 40): 3D tracks and optional MP4 clips share the same built-in
+ * catalog lookup. The UI loads both manifests lazily to keep them out of the main bundle.
  */
 
 export const ANIMATION_FORMAT = 'workout-guy/exercise-animations@1';
@@ -56,24 +55,28 @@ export function parseAnimationManifest(raw: unknown): Record<string, ExerciseCli
 }
 
 /**
- * Resolves the clip for a library entry. Rejects shared entries and uses an own-property lookup
+ * Resolves a demo for a library entry. Rejects shared entries and uses an own-property lookup
  * on `libraryKey(entry.name)` so prototype properties or user text can never match.
  */
-export function clipForEntry(entry: LibraryEntry | SharedEntry, clips: Record<string, ExerciseClip>): ExerciseClip | undefined {
+export function demoForEntry<T>(entry: LibraryEntry | SharedEntry, demos: Record<string, T>): T | undefined {
   if ('status' in entry) return undefined;
   const key = libraryKey(entry.name);
-  return Object.prototype.hasOwnProperty.call(clips, key) ? clips[key] : undefined;
+  return Object.hasOwn(demos, key) ? demos[key] : undefined;
 }
 
-/**
- * Resolves a clip from a raw exercise name against built-ins (exact name or alias only;
- * related names and free text return undefined).
- */
-export function clipForName(name: string, clips: Record<string, ExerciseClip>): { entry: LibraryEntry; clip: ExerciseClip } | undefined {
+/** Only canonical built-in names and aliases resolve. Related names and free text do not. */
+export function demoForName<T>(name: string, demos: Record<string, T>) {
   const entry = findInLibrary(name, BUILT_IN);
   if (!entry) return undefined;
-  const clip = clipForEntry(entry, clips);
-  return clip ? { entry, clip } : undefined;
+  const demo = demoForEntry(entry, demos);
+  return demo ? { entry, demo } : undefined;
+}
+
+export const clipForEntry = demoForEntry<ExerciseClip>;
+
+export function clipForName(name: string, clips: Record<string, ExerciseClip>): { entry: LibraryEntry; clip: ExerciseClip } | undefined {
+  const match = demoForName(name, clips);
+  return match && { entry: match.entry, clip: match.demo };
 }
 
 /** Same-origin hashed path for a validated clip. */
@@ -83,8 +86,8 @@ export function clipUrl(clip: ExerciseClip): string {
 }
 
 /** Button copy for the opt-in play control inside HowTo. */
-export const playButtonLabel = (clip: ExerciseClip): string => (clip.variant ? `play demo · ${clip.variant}` : 'play demo');
+export const playButtonLabel = (clip?: ExerciseClip): string => (clip?.variant ? `play demo · ${clip.variant}` : 'play demo');
 
 /** Accessible label naming the exercise and equipment shown. */
-export const clipLabel = (entryName: string, clip: ExerciseClip): string =>
-  clip.variant ? `${entryName} (${clip.variant}) demo` : `${entryName} demo`;
+export const clipLabel = (entryName: string, clip?: ExerciseClip): string =>
+  clip?.variant ? `${entryName} (${clip.variant}) demo` : `${entryName} demo`;
