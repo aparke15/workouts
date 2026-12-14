@@ -1,0 +1,730 @@
+{
+  "version": 1,
+  "source": "b8ae2e6b2a55ef7921d081eaba47063f80431a9c",
+  "serverTime": 1736035200080,
+  "name": "refused-siblings",
+  "account": "user-1",
+  "space": "space-1",
+  "registry": {
+    "account": [
+      "bodyEntries",
+      "accountSettings",
+      "timers",
+      "checkIns"
+    ],
+    "space": [
+      "programs",
+      "days",
+      "exercises",
+      "setPlans",
+      "setLogs",
+      "exerciseNotes",
+      "noteReplies",
+      "workouts",
+      "programStates"
+    ]
+  },
+  "steps": [
+    {
+      "label": "The client can add a one-off day while two other days are refused",
+      "set": "space",
+      "writes": [
+        {
+          "kind": "days",
+          "data": {
+            "id": "retry",
+            "createdAt": 1736035199980,
+            "updatedAt": 1736035199990,
+            "name": "Local",
+            "programId": "p",
+            "order": 0,
+            "type": "strength"
+          }
+        },
+        {
+          "kind": "days",
+          "data": {
+            "id": "replace",
+            "createdAt": 1736035199980,
+            "updatedAt": 1736035199990,
+            "name": "Local",
+            "programId": "p",
+            "order": 0,
+            "type": "strength"
+          }
+        },
+        {
+          "kind": "days",
+          "data": {
+            "id": "valid",
+            "createdAt": 1736035199980,
+            "updatedAt": 1736035199990,
+            "name": "One-off",
+            "programId": "one-offs",
+            "order": 0,
+            "type": "strength"
+          }
+        }
+      ],
+      "exchanges": [
+        {
+          "request": {
+            "rpc": "push_records",
+            "rows": [
+              {
+                "kind": "days",
+                "id": "replace",
+                "data": {
+                  "id": "replace",
+                  "createdAt": 1736035199980,
+                  "updatedAt": 1736035199990,
+                  "name": "Local",
+                  "programId": "p",
+                  "order": 0,
+                  "type": "strength"
+                },
+                "updated_at": 1736035199990
+              },
+              {
+                "kind": "days",
+                "id": "retry",
+                "data": {
+                  "id": "retry",
+                  "createdAt": 1736035199980,
+                  "updatedAt": 1736035199990,
+                  "name": "Local",
+                  "programId": "p",
+                  "order": 0,
+                  "type": "strength"
+                },
+                "updated_at": 1736035199990
+              },
+              {
+                "kind": "days",
+                "id": "valid",
+                "data": {
+                  "id": "valid",
+                  "createdAt": 1736035199980,
+                  "updatedAt": 1736035199990,
+                  "name": "One-off",
+                  "programId": "one-offs",
+                  "order": 0,
+                  "type": "strength"
+                },
+                "updated_at": 1736035199990
+              }
+            ]
+          },
+          "response": [
+            {
+              "kind": "days",
+              "id": "replace",
+              "data": {
+                "id": "replace",
+                "name": "Local",
+                "type": "strength",
+                "order": 0,
+                "createdAt": 1736035199980,
+                "programId": "p",
+                "updatedAt": 1736035199990
+              },
+              "updated_at": 1736035199990,
+              "rev": 0,
+              "refused": "only the trainer can change programs"
+            },
+            {
+              "kind": "days",
+              "id": "retry",
+              "data": {
+                "id": "retry",
+                "name": "Local",
+                "type": "strength",
+                "order": 0,
+                "createdAt": 1736035199980,
+                "programId": "p",
+                "updatedAt": 1736035199990
+              },
+              "updated_at": 1736035199990,
+              "rev": 0,
+              "refused": "only the trainer can change programs"
+            }
+          ]
+        },
+        {
+          "request": {
+            "table": "records",
+            "after": 0,
+            "limit": 1000,
+            "kinds": [
+              "programs",
+              "days",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ]
+          },
+          "response": [
+            {
+              "kind": "days",
+              "id": "valid",
+              "data": {
+                "id": "valid",
+                "name": "One-off",
+                "type": "strength",
+                "order": 0,
+                "createdAt": 1736035199980,
+                "programId": "one-offs",
+                "updatedAt": 1736035199990
+              },
+              "updated_at": 1736035199990,
+              "rev": 1
+            }
+          ]
+        },
+        {
+          "request": {
+            "table": "records",
+            "after": 1,
+            "limit": 1000,
+            "kinds": [
+              "programs",
+              "days",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ]
+          },
+          "response": []
+        }
+      ],
+      "expected": {
+        "result": {
+          "pushed": 1,
+          "pulled": 0,
+          "refused": 2,
+          "changed": []
+        },
+        "rows": [
+          {
+            "kind": "days",
+            "data": {
+              "id": "replace",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "name": "Local",
+              "programId": "p",
+              "order": 0,
+              "type": "strength"
+            },
+            "dirty": false
+          },
+          {
+            "kind": "days",
+            "data": {
+              "id": "retry",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "name": "Local",
+              "programId": "p",
+              "order": 0,
+              "type": "strength"
+            },
+            "dirty": false
+          },
+          {
+            "kind": "days",
+            "data": {
+              "id": "valid",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "name": "One-off",
+              "programId": "one-offs",
+              "order": 0,
+              "type": "strength"
+            },
+            "dirty": false
+          }
+        ],
+        "settings": {
+          "sync.cursor:space-1": {
+            "rev": 1,
+            "kinds": [
+              "programs",
+              "days",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ]
+          },
+          "sync.refused:space-1": [
+            {
+              "kind": "days",
+              "id": "replace",
+              "reason": "only the trainer can change programs"
+            },
+            {
+              "kind": "days",
+              "id": "retry",
+              "reason": "only the trainer can change programs"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "label": "Do not retry or overwrite a refused day at equal time",
+      "set": "space",
+      "exchanges": [
+        {
+          "request": {
+            "table": "records",
+            "after": 1,
+            "limit": 1000,
+            "kinds": [
+              "programs",
+              "days",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ]
+          },
+          "response": [
+            {
+              "kind": "days",
+              "id": "replace",
+              "data": {
+                "id": "replace",
+                "name": "Equal time",
+                "type": "strength",
+                "order": 0,
+                "createdAt": 1736035199980,
+                "programId": "p",
+                "updatedAt": 1736035199990
+              },
+              "updated_at": 1736035199990,
+              "rev": 2
+            }
+          ]
+        },
+        {
+          "request": {
+            "table": "records",
+            "after": 2,
+            "limit": 1000,
+            "kinds": [
+              "programs",
+              "days",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ]
+          },
+          "response": []
+        }
+      ],
+      "expected": {
+        "result": {
+          "pushed": 0,
+          "pulled": 0,
+          "refused": 0,
+          "changed": []
+        },
+        "rows": [
+          {
+            "kind": "days",
+            "data": {
+              "id": "replace",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "name": "Local",
+              "programId": "p",
+              "order": 0,
+              "type": "strength"
+            },
+            "dirty": false
+          },
+          {
+            "kind": "days",
+            "data": {
+              "id": "retry",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "name": "Local",
+              "programId": "p",
+              "order": 0,
+              "type": "strength"
+            },
+            "dirty": false
+          },
+          {
+            "kind": "days",
+            "data": {
+              "id": "valid",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "name": "One-off",
+              "programId": "one-offs",
+              "order": 0,
+              "type": "strength"
+            },
+            "dirty": false
+          }
+        ],
+        "settings": {
+          "sync.cursor:space-1": {
+            "rev": 2,
+            "kinds": [
+              "programs",
+              "days",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ]
+          },
+          "sync.refused:space-1": [
+            {
+              "kind": "days",
+              "id": "replace",
+              "reason": "only the trainer can change programs"
+            },
+            {
+              "kind": "days",
+              "id": "retry",
+              "reason": "only the trainer can change programs"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "label": "A newer trainer day clears just its refusal",
+      "set": "space",
+      "exchanges": [
+        {
+          "request": {
+            "table": "records",
+            "after": 2,
+            "limit": 1000,
+            "kinds": [
+              "programs",
+              "days",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ]
+          },
+          "response": [
+            {
+              "kind": "days",
+              "id": "replace",
+              "data": {
+                "id": "replace",
+                "name": "Newer",
+                "type": "strength",
+                "order": 0,
+                "createdAt": 1736035199980,
+                "programId": "p",
+                "updatedAt": 1736035199991
+              },
+              "updated_at": 1736035199991,
+              "rev": 3
+            }
+          ]
+        },
+        {
+          "request": {
+            "table": "records",
+            "after": 3,
+            "limit": 1000,
+            "kinds": [
+              "programs",
+              "days",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ]
+          },
+          "response": []
+        }
+      ],
+      "expected": {
+        "result": {
+          "pushed": 0,
+          "pulled": 1,
+          "refused": 0,
+          "changed": [
+            {
+              "kind": "days",
+              "data": {
+                "id": "replace",
+                "name": "Newer",
+                "type": "strength",
+                "order": 0,
+                "createdAt": 1736035199980,
+                "programId": "p",
+                "updatedAt": 1736035199991
+              }
+            }
+          ]
+        },
+        "rows": [
+          {
+            "kind": "days",
+            "data": {
+              "id": "replace",
+              "name": "Newer",
+              "type": "strength",
+              "order": 0,
+              "createdAt": 1736035199980,
+              "programId": "p",
+              "updatedAt": 1736035199991
+            },
+            "dirty": false
+          },
+          {
+            "kind": "days",
+            "data": {
+              "id": "retry",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "name": "Local",
+              "programId": "p",
+              "order": 0,
+              "type": "strength"
+            },
+            "dirty": false
+          },
+          {
+            "kind": "days",
+            "data": {
+              "id": "valid",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "name": "One-off",
+              "programId": "one-offs",
+              "order": 0,
+              "type": "strength"
+            },
+            "dirty": false
+          }
+        ],
+        "settings": {
+          "sync.cursor:space-1": {
+            "rev": 3,
+            "kinds": [
+              "programs",
+              "days",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ]
+          },
+          "sync.refused:space-1": [
+            {
+              "kind": "days",
+              "id": "retry",
+              "reason": "only the trainer can change programs"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "label": "Retry just the edited day, now an allowed one-off",
+      "set": "space",
+      "writes": [
+        {
+          "kind": "days",
+          "data": {
+            "id": "retry",
+            "createdAt": 1736035199980,
+            "updatedAt": 1736035200020,
+            "name": "Edited",
+            "programId": "one-offs",
+            "order": 0,
+            "type": "strength"
+          }
+        }
+      ],
+      "exchanges": [
+        {
+          "request": {
+            "rpc": "push_records",
+            "rows": [
+              {
+                "kind": "days",
+                "id": "retry",
+                "data": {
+                  "id": "retry",
+                  "createdAt": 1736035199980,
+                  "updatedAt": 1736035200020,
+                  "name": "Edited",
+                  "programId": "one-offs",
+                  "order": 0,
+                  "type": "strength"
+                },
+                "updated_at": 1736035200020
+              }
+            ]
+          },
+          "response": []
+        },
+        {
+          "request": {
+            "table": "records",
+            "after": 3,
+            "limit": 1000,
+            "kinds": [
+              "programs",
+              "days",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ]
+          },
+          "response": [
+            {
+              "kind": "days",
+              "id": "retry",
+              "data": {
+                "id": "retry",
+                "name": "Edited",
+                "type": "strength",
+                "order": 0,
+                "createdAt": 1736035199980,
+                "programId": "one-offs",
+                "updatedAt": 1736035200020
+              },
+              "updated_at": 1736035200020,
+              "rev": 4
+            }
+          ]
+        },
+        {
+          "request": {
+            "table": "records",
+            "after": 4,
+            "limit": 1000,
+            "kinds": [
+              "programs",
+              "days",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ]
+          },
+          "response": []
+        }
+      ],
+      "expected": {
+        "result": {
+          "pushed": 1,
+          "pulled": 0,
+          "refused": 0,
+          "changed": []
+        },
+        "rows": [
+          {
+            "kind": "days",
+            "data": {
+              "id": "replace",
+              "name": "Newer",
+              "type": "strength",
+              "order": 0,
+              "createdAt": 1736035199980,
+              "programId": "p",
+              "updatedAt": 1736035199991
+            },
+            "dirty": false
+          },
+          {
+            "kind": "days",
+            "data": {
+              "id": "retry",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035200020,
+              "name": "Edited",
+              "programId": "one-offs",
+              "order": 0,
+              "type": "strength"
+            },
+            "dirty": false
+          },
+          {
+            "kind": "days",
+            "data": {
+              "id": "valid",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "name": "One-off",
+              "programId": "one-offs",
+              "order": 0,
+              "type": "strength"
+            },
+            "dirty": false
+          }
+        ],
+        "settings": {
+          "sync.cursor:space-1": {
+            "rev": 4,
+            "kinds": [
+              "programs",
+              "days",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

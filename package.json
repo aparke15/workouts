@@ -14,7 +14,9 @@
     "import-exercises": "node scripts/import-exercises.ts",
     "howto-status": "node scripts/howto-status.ts",
     "parity:fixtures": "vitest run --config scripts/parity/vitest.write.config.ts",
-    "parity:check": "vitest run scripts/parity"
+    "parity:check": "vitest run scripts/parity",
+    "replication:fixtures": "vitest run --config scripts/replication/vitest.write.config.ts",
+    "replication:check": "vitest run scripts/replication"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",

@@ -1,0 +1,248 @@
+{
+  "version": 1,
+  "source": "b8ae2e6b2a55ef7921d081eaba47063f80431a9c",
+  "serverTime": 1736035200080,
+  "name": "account-clock",
+  "account": "user-1",
+  "space": "space-1",
+  "registry": {
+    "account": [
+      "bodyEntries",
+      "accountSettings",
+      "timers",
+      "checkIns"
+    ],
+    "space": [
+      "programs",
+      "days",
+      "exercises",
+      "setPlans",
+      "setLogs",
+      "exerciseNotes",
+      "noteReplies",
+      "workouts",
+      "programStates"
+    ]
+  },
+  "steps": [
+    {
+      "label": "Adopt server time for an edit three hours ahead",
+      "set": "account",
+      "writes": [
+        {
+          "kind": "accountSettings",
+          "data": {
+            "id": "settings",
+            "createdAt": 1736035199980,
+            "updatedAt": 1736046000080,
+            "unit": "kg"
+          }
+        }
+      ],
+      "exchanges": [
+        {
+          "request": {
+            "rpc": "push_account_records",
+            "rows": [
+              {
+                "kind": "accountSettings",
+                "id": "settings",
+                "data": {
+                  "id": "settings",
+                  "createdAt": 1736035199980,
+                  "updatedAt": 1736046000080,
+                  "unit": "kg"
+                },
+                "updated_at": 1736046000080
+              }
+            ]
+          },
+          "response": [
+            {
+              "kind": "accountSettings",
+              "id": "settings",
+              "data": {
+                "id": "settings",
+                "unit": "kg",
+                "createdAt": 1736035199980,
+                "updatedAt": 1736035200080
+              },
+              "updated_at": 1736035200080,
+              "rev": 1
+            }
+          ]
+        },
+        {
+          "request": {
+            "table": "account_records",
+            "after": 0,
+            "limit": 1000,
+            "kinds": [
+              "bodyEntries",
+              "accountSettings",
+              "timers",
+              "checkIns"
+            ]
+          },
+          "response": [
+            {
+              "kind": "accountSettings",
+              "id": "settings",
+              "data": {
+                "id": "settings",
+                "unit": "kg",
+                "createdAt": 1736035199980,
+                "updatedAt": 1736035200080
+              },
+              "updated_at": 1736035200080,
+              "rev": 1
+            }
+          ]
+        },
+        {
+          "request": {
+            "table": "account_records",
+            "after": 1,
+            "limit": 1000,
+            "kinds": [
+              "bodyEntries",
+              "accountSettings",
+              "timers",
+              "checkIns"
+            ]
+          },
+          "response": []
+        }
+      ],
+      "expected": {
+        "result": {
+          "pushed": 0,
+          "pulled": 0,
+          "refused": 0,
+          "changed": [
+            {
+              "kind": "accountSettings",
+              "data": {
+                "id": "settings",
+                "unit": "kg",
+                "createdAt": 1736035199980,
+                "updatedAt": 1736035200080
+              }
+            }
+          ]
+        },
+        "rows": [
+          {
+            "kind": "accountSettings",
+            "data": {
+              "id": "settings",
+              "unit": "kg",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035200080
+            },
+            "dirty": false
+          }
+        ],
+        "settings": {
+          "sync.account:user-1": {
+            "rev": 1,
+            "kinds": [
+              "bodyEntries",
+              "accountSettings",
+              "timers",
+              "checkIns"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "label": "A peer one millisecond past server time can still win",
+      "set": "account",
+      "exchanges": [
+        {
+          "request": {
+            "table": "account_records",
+            "after": 1,
+            "limit": 1000,
+            "kinds": [
+              "bodyEntries",
+              "accountSettings",
+              "timers",
+              "checkIns"
+            ]
+          },
+          "response": [
+            {
+              "kind": "accountSettings",
+              "id": "settings",
+              "data": {
+                "id": "settings",
+                "unit": "lb",
+                "createdAt": 1736035199980,
+                "updatedAt": 1736035200081
+              },
+              "updated_at": 1736035200081,
+              "rev": 2
+            }
+          ]
+        },
+        {
+          "request": {
+            "table": "account_records",
+            "after": 2,
+            "limit": 1000,
+            "kinds": [
+              "bodyEntries",
+              "accountSettings",
+              "timers",
+              "checkIns"
+            ]
+          },
+          "response": []
+        }
+      ],
+      "expected": {
+        "result": {
+          "pushed": 0,
+          "pulled": 1,
+          "refused": 0,
+          "changed": [
+            {
+              "kind": "accountSettings",
+              "data": {
+                "id": "settings",
+                "unit": "lb",
+                "createdAt": 1736035199980,
+                "updatedAt": 1736035200081
+              }
+            }
+          ]
+        },
+        "rows": [
+          {
+            "kind": "accountSettings",
+            "data": {
+              "id": "settings",
+              "unit": "lb",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035200081
+            },
+            "dirty": false
+          }
+        ],
+        "settings": {
+          "sync.account:user-1": {
+            "rev": 2,
+            "kinds": [
+              "bodyEntries",
+              "accountSettings",
+              "timers",
+              "checkIns"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
