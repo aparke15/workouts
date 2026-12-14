@@ -82,7 +82,7 @@ public enum RecordValue: Sendable, Hashable {
     public subscript(key: String) -> Self { fields?[key] ?? .null }
     public func has(_ key: String) -> Bool { fields?[key] != nil }
     var live: Bool { self["deletedAt"] == .null }
-    var id: RecordKey { self["id"].key ?? "" }
+    public var id: RecordKey { self["id"].key ?? "" }
     func selecting(_ keys: [RecordKey]) -> Fields {
         (fields ?? [:]).filter { keys.contains($0.key) }
     }

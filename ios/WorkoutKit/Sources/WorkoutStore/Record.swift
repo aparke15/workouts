@@ -1,4 +1,5 @@
 import Foundation
+import WorkoutDomain
 
 public struct ShownSpace: Sendable, Equatable {
     public enum Owner: Sendable, Equatable {
@@ -51,10 +52,9 @@ public enum RecordSet: String, Sendable {
     case space, account
 }
 
-public enum RecordKind: String, Sendable {
-    case programs, days, exercises, setPlans, setLogs, exerciseNotes, noteReplies, workouts, programStates
-    case bodyEntries, accountSettings, timers, checkIns
+public typealias RecordKind = WorkoutDomain.RecordKind
 
+extension RecordKind {
     public var set: RecordSet {
         switch self {
         case .bodyEntries, .accountSettings, .timers, .checkIns: .account

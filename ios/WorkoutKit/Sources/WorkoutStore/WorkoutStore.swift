@@ -81,9 +81,9 @@ public actor WorkoutStore {
 /// The borrowed command cannot escape the transaction. Goal-changing callers
 /// will explicitly regenerate affected programs here before returning (ADR 0002).
 public struct StoreCommand: ~Copyable {
-    fileprivate let db: Database
-    fileprivate let space: ShownSpace
-    fileprivate let version: Int64
+    let db: Database
+    let space: ShownSpace
+    let version: Int64
 
     public func record(_ kind: RecordKind, id: String) throws -> StoredRecord? {
         try db.first("""

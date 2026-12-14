@@ -1,0 +1,70 @@
+/// A live program as seen by training commands. Keep primary key order for
+/// ties and for recommendation summaries, as in repo.loadProgram.
+public struct TrainingProgram: Sendable {
+    public let program: RecordValue
+    public let progress: ProgramProgress
+    public let allPlans: [RecordValue]
+
+    public init(program: RecordValue, days: [RecordValue], exercises: [RecordValue],
+                plans: [RecordValue], logs: [RecordValue]) {
+        self.program = program
+        let weeks = program["weeks"].int ?? 1
+        let days = days.sorted { $0.order < $1.order }
+        let dayIDs = Set(days.map(\.id))
+        let exercises = exercises.filter { dayIDs.contains($0["dayId"].key ?? "") }
+        let byID = Dictionary(uniqueKeysWithValues: exercises.map { ($0.id, $0) })
+        allPlans = plans
+        let visible = plans.filter { plan in
+            guard let exercise = byID[plan["exerciseId"].key ?? ""], let week = plan["week"].int else { return false }
+            return week >= (exercise["activeFromWeek"].int ?? 1) && week <= (exercise["activeUntilWeek"].int ?? weeks)
+        }
+        let live = logs.filter { byID[$0["exerciseId"].key ?? ""] != nil }
+        let latest = Dictionary(live.map { ($0["setPlanId"], $0) }, uniquingKeysWith: { a, b in
+            (a["updatedAt"].int ?? 0, a.id) > (b["updatedAt"].int ?? 0, b.id) ? a : b
+        })
+        progress = ProgramProgress(weeks: weeks, days: days, exercises: exercises, plans: visible,
+                                   logs: live.filter { latest[$0["setPlanId"]]?.id == $0.id })
+    }
+
+    public var recommendations: [RecordValue] {
+        Recommendations.forProgram(days: progress.days, source: progress.exercises,
+                                   finished: progress.exercises, logs: progress.logs)
+    }
+
+    public func day(_ id: RecordKey, week: Int) -> TrainingDay {
+        TrainingDay(progress: progress, day: id, week: week)
+    }
+}
+
+public struct TrainingDay: Sendable {
+    public let exercises, plans: [RecordValue]
+    public let labels: [RecordKey: String]
+    public let logs: [RecordKey: RecordValue]
+
+    init(progress: ProgramProgress, day: RecordKey, week: Int) {
+        exercises = progress.sortedExercises(day: day, week: week)
+        labels = Supersets.labels(exercises)
+        let sets = progress.plansFor(day: day, week: week).sorted {
+            ($0["setNumber"].int ?? 0) < ($1["setNumber"].int ?? 0)
+        }
+        let byExercise = Dictionary(grouping: sets) { $0["exerciseId"] }
+        // Interleave adjacent exercises, including a shorter final round.
+        plans = Supersets.groups(exercises).flatMap { group -> [RecordValue] in
+            let columns = group.map { byExercise[$0["id"]] ?? [] }
+            return (0..<(columns.map(\.count).max() ?? 0)).flatMap { i in
+                columns.compactMap { i < $0.count ? $0[i] : nil }
+            }
+        }
+        let ids = Set(sets.map(\.id))
+        logs = Dictionary(uniqueKeysWithValues: progress.logs.compactMap { log in
+            guard let id = log["setPlanId"].key, ids.contains(id) else { return nil }
+            return (id, log)
+        })
+    }
+
+    public var next: RecordValue? { plans.first { logs[$0.id] == nil } }
+
+    public func afterSet(_ plan: RecordValue) -> RecordValue {
+        Supersets.afterSet(day: exercises, plans: plans, logged: Set(logs.keys), plan: plan, done: true)
+    }
+}

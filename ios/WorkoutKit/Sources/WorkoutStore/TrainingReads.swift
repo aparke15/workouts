@@ -1,0 +1,23 @@
+import Foundation
+import WorkoutDomain
+
+extension StoreCommand {
+    func liveRows(_ kind: RecordKind, program: RecordKey) throws -> [RecordValue] {
+        try db.rows("""
+            SELECT payload FROM records
+            WHERE owner = ? AND space = ? AND program_id = ? AND kind = ? AND deleted_at IS NULL
+            """, space.bindings + [.text(try program.requireString()), .text(kind.rawValue)]) { row in
+                guard let payload = row.text(0) else { throw StoreError.invalidRecord }
+                let value = try RecordValue(json: Data(payload.utf8))
+                guard kind.isValid(value) else { throw StoreError.invalidRecord }
+                return value
+            }.sorted { $0.id < $1.id }
+    }
+
+    public func trainingProgram(_ id: RecordKey) throws -> TrainingProgram {
+        guard let program = try liveRows(.programs, program: id).first else { throw StoreError.invalidRecord }
+        return try TrainingProgram(program: program, days: liveRows(.days, program: id),
+                                   exercises: liveRows(.exercises, program: id),
+                                   plans: liveRows(.setPlans, program: id), logs: liveRows(.setLogs, program: id))
+    }
+}
