@@ -213,21 +213,33 @@ test('a 3D-only exercise can retry and play without offering a missing video', a
   await expect(region.getByRole('status')).toContainText('couldn’t load 3D demo');
   await expect(region.getByRole('button', { name: 'use video' })).toHaveCount(0);
   await region.getByRole('button', { name: 'retry' }).click();
-  await expect(region.getByRole('img', { name: 'romanian deadlift demo' })).toBeVisible();
+  await expect(region.getByRole('img', { name: 'romanian deadlift (barbell) demo' })).toBeVisible();
 });
 
-for (const exercise of ['bicep curl', 'romanian deadlift']) {
-  test(exercise + ' · inspect one pose across angles and live themes', async ({ page }, info) => {
-    const shaderErrors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error' && /shader|WebGLProgram/i.test(msg.text())) shaderErrors.push(msg.text());
-    });
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    await signIn(page, uniqueEmail('orbit'));
-    await createFromTemplate(page);
-    await startWorkout(page, 'strength a');
+// Slider position (of 1000) for each demo's key pose: the deepest bend unless noted.
+const keyPose: Record<string, number> = {
+  'kettlebell swing': 480, // backswing, bell between the thighs
+  'dead bug': 250, // one side fully extended
+  plank: 1000, // the held position at the end of the setup
+};
+const rig = JSON.parse(readFileSync(join(process.cwd(), 'src', 'data', 'howtos', 'rig.json'), 'utf8')) as {
+  demos: Record<string, unknown>;
+};
+
+test('every 3D demo renders cleanly across angles and live themes', async ({ page }, info) => {
+  test.setTimeout(120_000);
+  const shaderErrors: string[] = [];
+  page.on('console', (msg) => {
+    if (msg.type() === 'error' && /shader|WebGLProgram/i.test(msg.text())) shaderErrors.push(msg.text());
+  });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await signIn(page, uniqueEmail('orbit'));
+  await createFromTemplate(page);
+  await startWorkout(page, 'strength a');
+  for (const exercise of Object.keys(rig.demos)) {
     await page.getByRole('button', { name: '+ add exercise' }).click();
     const add = page.getByRole('dialog', { name: 'add exercise' });
+    await expect(add).toBeVisible();
     await add.getByLabel('name').fill(exercise);
     await add.getByRole('button', { name: 'how to ›' }).click();
     const sheet = page.getByRole('dialog', { name: 'how to · ' + exercise });
@@ -238,8 +250,7 @@ for (const exercise of ['bicep curl', 'romanian deadlift']) {
     await player.scrollIntoViewIfNeeded();
     await expect.poll(() => canvas.evaluate((el: HTMLCanvasElement) => el.width)).toBeGreaterThan(400);
     const slider = sheet.getByRole('slider', { name: 'demo position' });
-    // Both motions reach their deepest bend at sample 36 of 72.
-    await slider.fill('500');
+    await slider.fill(String(keyPose[exercise] ?? 500));
     let previous: Buffer | undefined;
     for (const theme of ['midnight', 'paper']) {
       await page.evaluate((value) => {
@@ -250,13 +261,15 @@ for (const exercise of ['bicep curl', 'romanian deadlift']) {
         const pill = sheet.getByRole('button', { name: angle, exact: true });
         await pill.click();
         await expect(pill).toHaveAttribute('aria-pressed', 'true');
-        const name = [exercise.replace(' ', '-'), theme, angle.replace('/', '-')].join('-');
+        const name = [exercise.replaceAll(' ', '-'), theme, angle.replace('/', '-')].join('-');
         await player.screenshot({ path: info.outputPath(name + '.png') });
         const shot = await canvas.screenshot();
-        expect(shot.equals(previous ?? Buffer.alloc(0))).toBe(false);
+        expect(shot.equals(previous ?? Buffer.alloc(0)), `${exercise} ${theme} ${angle}`).toBe(false);
         previous = shot;
       }
     }
-    expect(shaderErrors).toEqual([]);
-  });
-}
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+  }
+  expect(shaderErrors).toEqual([]);
+});

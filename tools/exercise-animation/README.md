@@ -66,13 +66,33 @@ manifest and assets.
 After decimation, long edges crossing the elbow bend are split before
 unwrapping and binding. Shoulder weights blend across the arm and trunk
 UV charts, tapering toward the armpit. Hands and shoes stay rigid.
-Each equipment GLB is centered at the grip or bar midpoint.
+Hand-held equipment GLBs (`dumbbell`, `barbell`, `kettlebell`, `lat-bar`) are
+centred at the grip or bar midpoint. Scene equipment (`bench`, `pulldown-seat`)
+is centred on the floor under its middle. `equipment.PROPS` builds the newer
+props; the exporter writes only the props some exercise uses, and a cable part
+is left out of the camera framing.
 Positions use signed normalized shorts at two metres per unit, decoded in
 the inverse bind matrices or prop node scale. Normals and weights occupy
 one byte per component. The UV atlas uses signed normalized shorts with
 0.5 subtracted from U to allow rear seam wrapping. The viewer restores this
 offset and paints muscle paths at runtime. The web atlas compresses the lower
 trunk contours above the leg chart boundary.
+
+### Authoring a movement
+
+Each module in `exercises/` sets `NAME` (the library key), optional
+`VARIANT`, `FRAMES`, `ACTIVE` muscles and optional `LOOP = False`, and its
+`animate(rig, frames)` keys the pose and returns the attachments as
+`(prop, joint or None, placement)`. `pose.py` holds the shared toolkit:
+world-space rotations about joints, pelvis placement by hip midpoint,
+two-bone IK with pole vectors (`reach`, `leg`), hand orientation by
+pointing direction and palm (`hold`, with half the twist carried by the
+forearm), prop placement in a joint's rest frame, eased reps and periodic
+Hermite curves, and a bisection `solve` for contact constraints. The
+exporter prints floor clearance, the lowest skin point and the framing for
+each track. Solve contacts (floor, bench, toes) from geometry rather than
+nudging per frame, and fix joint deformation in `rig.py` rather than
+around it in one movement.
 
 The viewer converts the 15 bone matrices to dual quaternions once per draw
 and blends them in the vertex shader. Keep the mesh transform at identity
@@ -82,20 +102,22 @@ Weights are stored strongest first, with at most two joints per vertex.
 Update the exporter, shader and asset tests together if those assumptions
 change. Check joint folds against the Blender reference when adding movements.
 
-## Motion track format v1 (`.track`)
+## Motion track format v2 (`.track`)
 
 Inflate the zlib-wrapped DEFLATE stream and decode one UTF-8 JSON object.
-All six fields are required. Coordinates use the right-handed glTF frame
-with +Y up and the mannequin facing +Z. Joint rest axes match the model axes.
+Coordinates use the right-handed glTF frame with +Y up and the mannequin
+facing +Z. Joint rest axes match the model axes.
 
 | Field | JSON type | Meaning |
 | --- | --- | --- |
-| `version` | integer | Exactly `1`. |
-| `durationMs` | positive integer | One complete cycle in milliseconds. If an MP4 exists for the same key, its duration must match. |
-| `muscles` | non-empty array of strings | Body-map highlights drawn from the canonical exercise's `muscles`. |
-| `attachments` | array of objects | Each `{"joint": string, "offset": [number, number, number]}` places one instance of the prop in `rig.json`. The offset is joint-local XYZ in metres from the joint origin to the grip or bar midpoint. The prop inherits the joint's motion. |
+| `version` | integer | `2` (readers keep supporting `1` for one release). |
+| `durationMs` | positive integer | Samples are 50 ms apart: `N * 50` for looping tracks, `(N - 1) * 50` when `loop` is `false`. If an MP4 exists for the same key, its duration must match. |
+| `loop` | boolean (optional) | Defaults to `true`. `false` plays once and holds the last sample (e.g. `plank`). |
+| `view` | 4-number array | `[x, y, z, half]`: orbit centre in metres and half-size of the square orthographic frustum, computed over all sampled poses with props. |
+| `muscles` | non-empty sorted array of strings | Body-map highlights drawn from the canonical exercise's `muscles`. |
+| `attachments` | array of objects | Each `{"prop": string, "joint"?: string, "offset": [x, y, z], "rotation"?: [x, y, z, w]}` places a prop from `rig.json`'s shared `props` table. With `joint`, `offset`/`rotation` are joint-local and follow the bone; without `joint`, it is a static scene prop in model space. Omit `rotation` when identity. |
 | `root` | non-empty array of integer triples | Each `[x, y, z]` is an offset from the pelvis rest position in 0.1 mm units. Multiply by 0.0001 to get metres. |
-| `rotations` | object keyed by joint name | Each value is an array of integer quaternions `[x, y, z, w]` in parent-local space. Components are rounded after multiplying by 32767. Normalize each quaternion before sampling. |
+| `rotations` | object keyed by joint name | Each value is an array of integer quaternions `[x, y, z, w]` in parent-local space, scaled by 32767 and kept in one hemisphere from sample to sample. Normalize each quaternion before sampling. |
 
 Use exact rig joint names in both `attachments` and `rotations`. The current
 rig has `pelvis`, `spine`, `head` and the paired `arm`, `forearm`, `hand`,
@@ -103,14 +125,19 @@ rig has `pelvis`, `spine`, `head` and the paired `arm`, `forearm`, `hand`,
 `hand1`). Every rotation channel is optional. Omitted joints retain their
 rest rotation and follow their parent.
 
+The manifest (`src/data/howtos/rig.json`) lists every prop once under `props`
+with its on-disk bytes, and each demo names the `props` it needs, its optional
+equipment `variant`, `track` and `trackBytes`. A demo with no props (`push-up`,
+`dead bug`, `plank`) shows the body alone over the floor contact patch.
+
 Let `N = root.length`. Each included rotation channel has exactly `N` samples.
-Sample `i` occurs at `i * durationMs / N` milliseconds for `0 <= i < N`.
 Interpolate translation linearly and rotations with shortest-arc SLERP.
-The final interval wraps to sample zero without a duplicate closing sample.
-The two pilot tracks use 72 samples over 3600 ms (20 fps).
+Looping tracks wrap from sample `N - 1` to sample `0` without a duplicate
+closing sample; `loop: false` tracks clamp at `N - 1`.
 
 Bump `version` for any format change. Readers must support the previous
-version for one release and reject unknown versions.
+version for one release (v1 attachments omit `prop` and use the demo's first
+prop) and reject unknown versions.
 
 ## Verification
 
@@ -121,6 +148,7 @@ Run `pnpm test` for asset hashes, budgets and track
 checks. Run `pnpm exec playwright test e2e/howto.spec.ts` for offline replay,
 context recovery and screenshots under `test-results`. Both themes show
 peak curl flexion and the deepest hinge at 50% of the cycle from the front,
-three-quarter, side and back views. Browser tests use mobile Chromium
+three-quarter, side and back views; every other demo is shot at its key
+pose (the backswing, one dead bug extension, the held plank). Browser tests use mobile Chromium
 emulation. Check scrolling, sustained playback and context recovery on
 physical iOS devices before rollout.

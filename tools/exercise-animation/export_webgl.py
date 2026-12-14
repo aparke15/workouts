@@ -14,12 +14,15 @@ from mathutils import Matrix, Vector
 import equipment
 import figure
 import rig
-from exercises import bicep_curl, romanian_deadlift
+from exercises import (bench_press, bicep_curl, bulgarian_split_squat, dead_bug, goblet_squat,
+                       kettlebell_swing, lat_pulldown, plank, push_up, romanian_deadlift)
 
 ROOT = Path(__file__).resolve().parents[2]
 MEDIA = ROOT / "public/exercise-media"
 UP = Matrix.Rotation(-np.pi / 2, 3, "X")  # glTF Y up, front +Z
 ZERO = Vector((0, 0, 0))
+EXERCISES = [bicep_curl, romanian_deadlift, goblet_squat, bench_press, push_up,
+             bulgarian_split_squat, lat_pulldown, kettlebell_swing, dead_bug, plank]
 
 
 def encode(value):
@@ -126,9 +129,12 @@ def mesh(objects, bones=None, origin=ZERO):
         metal = obj.active_material.name.startswith("Brushed")
         color = (210, 210, 210, 255) if metal else (65, 65, 65, 255)
         faces = []
-        for tri in data.loop_triangles:
+        # Copy the triangles before touching normals. Computing those on demand can
+        # rebuild the mesh's runtime caches under a live loop_triangles iterator.
+        triangles = [tuple(tri.loops) for tri in data.loop_triangles]
+        for loops in triangles:
             corners = []
-            for i in tri.loops:
+            for i in loops:
                 v = data.vertices[data.loops[i].vertex_index]
                 pos = quantize(UP @ (transform @ v.co - origin), 32767 / 2)
                 normal = v.normal if body else data.corner_normals[i].vector
@@ -166,31 +172,110 @@ def mesh(objects, bones=None, origin=ZERO):
     return list(vertices), indices
 
 
-def track(skeleton, exercise, barbell):
+def local(vertices):
+    """Prop vertex positions in glTF metres, relative to the prop origin."""
+    return np.array([v[0] for v in vertices], dtype=float) * (2 / 32767)
+
+
+def gltf(matrix):
+    """A Blender armature-space transform in glTF axes."""
+    up = UP.to_4x4()
+    return up @ matrix @ up.transposed()
+
+
+def apply(matrix, points):
+    m = np.array(matrix)
+    return points @ m[:3, :3].T + m[:3, 3]
+
+
+def quaternion(matrix):
+    q = matrix.to_quaternion()
+    return [round(v, 6) for v in (q.x, q.y, q.z, q.w)]
+
+
+def track(skeleton, body, exercise, props, rigid):
+    """Sample the keyed motion, place the props and frame the whole movement."""
     bones = skeleton.data.bones
-    exercise.animate(skeleton)
+    attachments = exercise.animate(skeleton)
+    loop = getattr(exercise, "LOOP", True)
     rotations = {b.name: [] for b in bones}
     root = []
+    clouds = []
+    skin = []
+    lowest = []
     for frame in range(1, exercise.FRAMES + 1):
         bpy.context.scene.frame_set(frame)
         for bone in skeleton.pose.bones:
             basis = UP @ bone.bone.matrix_local.to_3x3()
             matrix = basis @ bone.matrix_basis.to_3x3() @ basis.transposed()
             q = matrix.to_quaternion()
-            rotations[bone.name].append(quantize((q.x, q.y, q.z, q.w), 32767))
+            q = quantize((q.x, q.y, q.z, q.w), 32767)
+            samples = rotations[bone.name]
+            # Keep neighbouring samples in one hemisphere for linear readers.
+            if samples and sum(a * b for a, b in zip(samples[-1], q)) < 0:
+                q = tuple(-v for v in q)
+            samples.append(q)
             if not bone.parent:
                 root.append(quantize(basis @ bone.location, 10000))
-    attachments = []
-    for side in ([1] if barbell else [-1, 1]):
-        name = f"hand{side}"
-        offset = equipment.handle(skeleton, side) - bones[name].head_local
-        if barbell:
-            offset.x -= equipment.handle(skeleton, side).x
-        attachments.append(dict(joint=name, offset=list(UP @ offset)))
-    motion = dict(version=1, durationMs=exercise.FRAMES * 50, muscles=sorted(exercise.ACTIVE),
-                  attachments=attachments, root=root,
+        graph = bpy.context.evaluated_depsgraph_get()
+        evaluated = body.evaluated_get(graph)
+        data = evaluated.to_mesh()
+        coords = np.empty(len(data.vertices) * 3)
+        data.vertices.foreach_get("co", coords)
+        evaluated.to_mesh_clear()
+        posed = {b.name: gltf(b.matrix @ b.bone.matrix_local.inverted()) for b in skeleton.pose.bones}
+        clouds.append(coords.reshape(-1, 3) @ np.array(UP).T)
+        skin.append(clouds[-1][:, 1].min())
+        lowest.append(clouds[-1][clouds[-1][:, 1].argmin()])
+        for name, points in rigid.items():
+            clouds.append(apply(posed[name], points))
+        for prop, joint, placement in attachments:
+            world = gltf(placement)
+            if joint:
+                world = posed[joint] @ world
+            clouds.append(apply(world, props[prop]["points"]))
+    points = np.concatenate(clouds)
+    low, high = points.min(axis=0), points.max(axis=0)
+    center = (low + high) / 2
+    radius = np.hypot(points[:, 0] - center[0], points[:, 2] - center[2]).max()
+    pitch = np.arctan2(0.61, 4)  # the viewer's fixed camera elevation
+    half = max(1.1, 1.03 * max(radius, (high[1] - low[1]) / 2 * np.cos(pitch) + radius * np.sin(pitch)))
+    print(exercise.NAME, "floor clearance", round(float(low[1]), 4),
+          "skin", round(float(min(skin)), 4), "at sample", int(np.argmin(skin)),
+          np.round(lowest[int(np.argmin(skin))], 3).tolist(),
+          "view", [round(float(v), 3) for v in (*center, half)])
+    placed = []
+    for prop, joint, placement in attachments:
+        matrix = gltf(placement)
+        offset = matrix.translation - (UP @ bones[joint].head_local if joint else ZERO)
+        entry = dict(prop=prop)
+        if joint:
+            entry["joint"] = joint
+        entry["offset"] = [round(v, 5) + 0 for v in offset]
+        if matrix.to_quaternion().angle > 1e-6:
+            entry["rotation"] = quaternion(matrix)
+        placed.append(entry)
+    motion = dict(version=2, durationMs=(exercise.FRAMES - (0 if loop else 1)) * 50)
+    if not loop:
+        motion["loop"] = False
+    motion.update(view=[round(float(v), 3) for v in (*center, half)],
+                  muscles=sorted(exercise.ACTIVE), attachments=placed, root=root,
                   rotations={k: v for k, v in rotations.items() if any(q != (0, 0, 0, 32767) for q in v)})
-    return zlib.compress(encode(motion), 9)
+    used = list(dict.fromkeys(prop for prop, _, _ in attachments))
+    return zlib.compress(encode(motion), 9), used
+
+
+def rest_points(objects):
+    """Rest-pose vertices of the rigid hands and shoes, grouped by bone, in glTF metres."""
+    graph = bpy.context.evaluated_depsgraph_get()
+    groups = {}
+    for obj in objects:
+        evaluated = obj.evaluated_get(graph)
+        data = evaluated.to_mesh()
+        world = [UP @ (evaluated.matrix_world @ v.co) for v in data.vertices]
+        groups.setdefault(obj.parent_bone, []).extend(world)
+        evaluated.to_mesh_clear()
+    return {name: np.array(points) for name, points in groups.items()}
 
 
 def main():
@@ -200,42 +285,58 @@ def main():
     skeleton = rig.bind(body)
     bpy.context.view_layer.update()
     print("Shared body and rig setup seconds", round(time.perf_counter() - start, 4))
-    demos = {}
-    for exercise, barbell in [(bicep_curl, False), (romanian_deadlift, True)]:
-        exercise_start = time.perf_counter()
-        name = exercise.__name__.split(".")[-1].replace("_", "-")
+    props = {}
+    rigid = None
+    # The hands and shoes come from the first grip pass, the original props from both.
+    for name, barbell in (("dumbbell", False), ("barbell", True)):
         equipment.equip(skeleton, barbell=barbell, web=True)
         bpy.context.view_layer.update()
         objects = [o for o in bpy.context.scene.objects if o.parent == skeleton]
-        rigid = [o for o in objects if o.parent_bone.startswith("foot")
-                 or o.active_material.name.startswith("Hands")]
-        if not barbell:
+        held = [o for o in objects if o.parent_bone.startswith("foot")
+                or o.active_material.name.startswith("Hands")]
+        if rigid is None:
+            # Look the bones up after equipping. Blender may reallocate them.
             bones = skeleton.data.bones
-            data = Glb().build("Athlete", *mesh([body, *rigid], bones), bones)
+            data = Glb().build("Athlete", *mesh([body, *held], bones), bones)
             mannequin, mannequin_bytes = save("mannequin", "glb", data)
-        prop = "barbell" if barbell else "dumbbell"
-        parts = [o for o in objects if o not in rigid and o.parent_bone == "hand1"]
+            rigid = rest_points(held)
+        parts = [o for o in objects if o not in held and o.parent_bone == "hand1"]
         center = equipment.handle(skeleton, 1)
         if barbell:
             center.x = 0
-        data = Glb().build(prop, *mesh(parts, origin=center))
-        props, prop_bytes = save(prop, "glb", data)
+        vertices, indices = mesh(parts, origin=center)
+        file, size = save(name, "glb", Glb().build(name, vertices, indices))
+        props[name] = dict(file=file, bytes=size, points=local(vertices))
         for obj in objects:
             bpy.data.objects.remove(obj, do_unlink=True)
+    for name, build in equipment.PROPS.items():
+        parts = build()
+        bpy.context.view_layer.update()
+        vertices, indices = mesh(parts)
+        file, size = save(name, "glb", Glb().build(name, vertices, indices))
+        framed = [o for o in parts if not o.name.startswith("Cable")]
+        points = local(mesh(framed)[0] if len(framed) < len(parts) else vertices)
+        props[name] = dict(file=file, bytes=size, points=points)
+        for obj in parts:
+            bpy.data.objects.remove(obj, do_unlink=True)
+    demos = {}
+    for exercise in EXERCISES:
         tick = time.perf_counter()
-        motion, track_bytes = save(name, "track", track(skeleton, exercise, barbell))
-        finish = time.perf_counter()
-        print(name, "track seconds", round(finish - tick, 4),
-              "including geometry", round(finish - exercise_start, 4))
-        demos[name.replace("-", " ")] = dict(
-            prop=props, propBytes=prop_bytes, track=motion, trackBytes=track_bytes
-        )
+        name = exercise.NAME
+        data, used = track(skeleton, body, exercise, props, rigid)
+        motion, track_bytes = save(name.replace(" ", "-"), "track", data)
+        print(name, "track seconds", round(time.perf_counter() - tick, 4))
+        demo = dict(variant=exercise.VARIANT) if getattr(exercise, "VARIANT", None) else {}
+        demos[name] = dict(demo, props=used, track=motion, trackBytes=track_bytes)
         skeleton.animation_data_clear()
         for bone in skeleton.pose.bones:
             bone.matrix_basis = Matrix.Identity(4)
         bpy.context.view_layer.update()
+    used = {prop for demo in demos.values() for prop in demo["props"]}
     manifest = ROOT / "src/data/howtos/rig.json"
-    assets = dict(mannequin=mannequin, mannequinBytes=mannequin_bytes, demos=demos)
+    assets = dict(mannequin=mannequin, mannequinBytes=mannequin_bytes,
+                  props={k: dict(file=v["file"], bytes=v["bytes"]) for k, v in props.items() if k in used},
+                  demos=demos)
     manifest.write_text(json.dumps(assets, indent=2) + "\n", encoding="utf-8", newline="\n")
     print("Total seconds including geometry", round(time.perf_counter() - start, 3))
 

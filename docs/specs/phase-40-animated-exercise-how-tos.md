@@ -100,18 +100,27 @@ consume them unchanged.
   what makes DQS cheap). The mesh transform stays at identity, and only rigid joint rotations
   plus pelvis translation are animated (no joint scale). Rigid hands and shoes are part of the
   mesh. The exporter, the shader and the asset tests change together if any of these change.
-- **Props** (`<prop>.<hash>.glb`): unskinned, vertex-colored, centered at the grip or bar
-  midpoint, and scaled through the node transform.
-- **Track** (`<exercise>.<hash>.track`), format version 1: UTF-8 JSON compressed with zlib
-  DEFLATE. Fields: `version`, `durationMs`, `muscles` (body-map muscle groups to highlight),
-  `attachments` (`{ joint, offset }` prop instances in joint-local metres), `root` (pelvis
-  translation deltas in 0.1 mm units) and `rotations` (joint name → local xyzw quaternions scaled
-  by 32767). Samples are evenly spaced over `durationMs` and wrap to sample zero. Omitted joints
-  stay at rest. glTF axes throughout. The track names no Three.js type, so any skinning runtime
-  can consume it.
-- **Manifest** (`src/data/howtos/rig.json`): `mannequin` + `mannequinBytes`, plus
-  `demos[libraryKey] = { prop, propBytes, track, trackBytes }` (on-disk byte counts written by the
-  exporter, enabling exact "save offline" sizes).
+- **Props** (`<prop>.<hash>.glb`): unskinned, vertex-colored and scaled through the node
+  transform. Hand-held props (`dumbbell`, `barbell`, `kettlebell`, `lat-bar`) are centered at the
+  grip or bar midpoint; scene props (`bench`, `pulldown-seat`) are centered on the floor under
+  their middle. Props are shared across demos.
+- **Track** (`<exercise>.<hash>.track`), format version 2: UTF-8 JSON compressed with zlib
+  DEFLATE. Fields: `version`, `durationMs`, optional `loop: false`, `view` (`[x, y, z, half]`:
+  orbit centre and orthographic half-size covering every sampled pose and prop), `muscles`
+  (body-map muscle groups to highlight), `attachments` (`{ prop, joint?, offset, rotation? }`:
+  joint-local placement when `joint` is set, otherwise a static scene prop in model space;
+  `rotation` is xyzw and omitted at identity), `root` (pelvis translation deltas in 0.1 mm
+  units) and `rotations` (joint name → local xyzw quaternions scaled by 32767, hemisphere-
+  continuous). Samples are 50 ms apart. A looping track wraps to sample zero
+  (`durationMs = samples × 50`); a `loop: false` track plays once and holds its last sample
+  (`durationMs = (samples − 1) × 50`). Omitted joints stay at rest. glTF axes throughout. The
+  track names no Three.js type, so any skinning runtime can consume it. The viewer still reads
+  version 1 (`{ joint, offset }` attachments of the demo's only prop, default framing) for one
+  release.
+- **Manifest** (`src/data/howtos/rig.json`): `mannequin` + `mannequinBytes`, a shared
+  `props[name] = { file, bytes }` table, plus
+  `demos[libraryKey] = { variant?, props: [name…], track, trackBytes }` (on-disk byte counts
+  written by the exporter, enabling exact "save offline" sizes). Bodyweight demos list no props.
   It is keyed and resolved exactly like `animations.json`: built-ins only, own-property lookup,
   safe hashed basenames.
 - **Skinning.** The viewer uses **dual-quaternion skinning** to preserve volume at elbows,
@@ -261,20 +270,25 @@ All at 390px, thumb zone, theme tokens, no hover dependency.
 ## data model & caching
 No synced records, no Dexie tables, no migrations.
 
-`src/data/howtos/rig.json` (lazy, bundled into the `exerciseAnimation` chunk):
+`src/data/howtos/rig.json` (lazy, bundled into the `exerciseAnimation` chunk), abridged:
 ```json
 {
   "mannequin": "mannequin.7baf44e6078bc9bf.glb",
   "mannequinBytes": 190308,
+  "props": {
+    "dumbbell": { "file": "dumbbell.2e9d895aacc7db02.glb", "bytes": 26604 },
+    "bench": { "file": "bench.923b4dcaea465ec1.glb", "bytes": 5444 }
+  },
   "demos": {
     "bicep curl": {
-      "prop": "dumbbell.2e9d895aacc7db02.glb", "propBytes": 26604,
-      "track": "bicep-curl.478f46187be06472.track", "trackBytes": 1372
+      "variant": "dumbbells", "props": ["dumbbell"],
+      "track": "bicep-curl.337e2ed5f1c27511.track", "trackBytes": 1382
     },
-    "romanian deadlift": {
-      "prop": "barbell.7c40514583f519fb.glb", "propBytes": 33104,
-      "track": "romanian-deadlift.89bc93596e809af1.track", "trackBytes": 1729
-    }
+    "bulgarian split squat": {
+      "variant": "dumbbells", "props": ["bench", "dumbbell"],
+      "track": "bulgarian-split-squat.73460c88891ac3f0.track", "trackBytes": 5477
+    },
+    "plank": { "props": [], "track": "plank.be8480135b2c5425.track", "trackBytes": 2805 }
   }
 }
 ```
@@ -414,10 +428,18 @@ e2e (playwright, production build) + physical devices:
    vs the Blender reference;
    Android Chrome parity; trainer review of both movements. Ship default-on for the two pilot
    exercises only after this passes.
-6. **Ten-movement trial on the shared rig**: add tracks (and any new props) for `goblet squat`,
-   `bench press` (bench prop), `push-up`, then `bulgarian split squat`, `lat pulldown` (cable
-   prop/attachment), `kettlebell swing`, `dead bug` and `plank`, to test asymmetry, cables,
-   momentum, alternation and holds. Measure authoring time per new movement family vs variation.
+6. ✅ **Ten-movement trial on the shared rig**: tracks for `goblet squat`, `bench press`,
+   `push-up`, `bulgarian split squat`, `lat pulldown`, `kettlebell swing`, `dead bug` and
+   `plank` (a setup that settles into a hold, `loop: false`), plus `bench`, `kettlebell`,
+   `lat-bar` (with cable) and `pulldown-seat` props. Track v2 adds named props per attachment,
+   static scene props, per-track framing and holds; `pose.py` adds the shared FK/IK toolkit.
+   Measured: mannequin 190,308 B (113,948 gzip); six props 40,106 B gzip total; ten tracks
+   1.4–5.5 kB raw (mean 3.3 kB, all whole-body motion except curl/RDL). Projected 742-catalog
+   total ≈ 2.7 MB raw at the mean track (≈ 4.3 MB if every track were the largest), above the
+   earlier ~1.5–2 MB estimate but inside the 12 MB cache. Findings for Gate B: two-influence DQS
+   held at every fold in the ten (overhead shoulders, deep knees and hips, floor-loaded elbows)
+   with no rig change; the rigid closed hands cannot open a palm, so push-ups and planks are
+   shown on fists and forearms; the rest hand is supinated, so the RDL grip reads underhand.
 7. **Gate B → curated 64**: re-run Gate A on the current iOS, confirm the skinning verdict across
    the ten. Consider the ~8–14 kB custom WebGL2 DQS viewer here if the first-play budget matters
    more than expected (open question 3). Then author the curated 64 in trainer-reviewed batches.

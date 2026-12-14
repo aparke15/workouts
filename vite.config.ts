@@ -37,7 +37,11 @@ function exerciseCacheCleanup(): Plugin {
       const viewer = files.find((f) => /^assets\/exerciseViewer-[\w-]+\.js$/.test(f));
       const player = files.find((f) => /^assets\/exerciseAnimation-[\w-]+\.js$/.test(f));
       if (!viewer || !player) throw new Error('Missing exercise demo chunks');
-      const media = new Set([rig.mannequin, ...Object.values(rig.demos).flatMap(({ prop, track }) => [prop, track])]);
+      const media = new Set([
+        rig.mannequin,
+        ...Object.values(rig.props).map(({ file }) => file),
+        ...Object.values(rig.demos).map(({ track }) => track),
+      ]);
       const paths = ['/' + viewer, '/' + player + '?viewer', ...Array.from(media, (file) => '/exercise-media/' + file)];
       // Cache Storage failures must never block an app update.
       const source = `self.addEventListener('activate', event => {
