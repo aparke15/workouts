@@ -98,3 +98,47 @@ extension WorkoutTimes {
         ["startedAt": .numeric(startedAt), "endedAt": .numeric(endedAt), "activeMs": .numeric(activeMs)]
     }
 }
+
+/// The editor shows wall times to the minute. Preserve the original instants
+/// (including seconds and the second occurrence of a repeated hour) until
+/// either endpoint changes, then interpret both displayed values together.
+public struct WorkoutTimeDraft: Sendable {
+    private let original: WorkoutTimes
+    private let dates: LocalDates
+    public var start, end: String
+    public var minutes: String?
+
+    public init(_ times: WorkoutTimes, dates: LocalDates) {
+        self.original = times
+        self.dates = dates
+        start = dates.localInput(Int64(times.startedAt))
+        end = dates.localInput(Int64(times.endedAt))
+    }
+
+    private var moved: Bool {
+        start != dates.localInput(Int64(original.startedAt)) || end != dates.localInput(Int64(original.endedAt))
+    }
+
+    public var changed: Bool { moved || minutes != nil }
+
+    public var times: WorkoutTimes {
+        let duration = minutes.map {
+            let input = $0.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
+            return ((Double(input) ?? .nan) * 60_000).rounded()
+        }
+        guard moved else { return original.retimed(active: duration) }
+        guard let a = dates.fromLocalInput(start), let b = dates.fromLocalInput(end),
+              dates.localInput(a).prefix(10) == start.prefix(10), dates.localInput(b).prefix(10) == end.prefix(10),
+              start.count == 16, end.count == 16 else { return original.retimed(active: .nan) }
+        return original.retimed(start: Double(a), end: Double(b), active: duration)
+    }
+}
+
+extension WorkoutTimes {
+    public init?(workout: RecordValue) {
+        guard let a = workout["startedAt"].number, let b = workout["endedAt"].number,
+              let active = workout["activeMs"].number,
+              (0...8_640_000_000_000_000).contains(a), (0...8_640_000_000_000_000).contains(b) else { return nil }
+        self.init(startedAt: a, endedAt: b, activeMs: active)
+    }
+}
