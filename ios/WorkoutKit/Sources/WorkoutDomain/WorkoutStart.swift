@@ -1,16 +1,16 @@
 import Foundation
 
-public protocol WorkoutClock {
+public protocol WorkoutClock: Sendable {
     var now: Date { get }
 }
 
-public protocol WorkoutCalendar {
+public protocol WorkoutCalendar: Sendable {
     func startOfDay(for date: Date) -> Date
 }
 
 extension Calendar: WorkoutCalendar {}
 
-public protocol IDSource {
+public protocol IDSource: Sendable {
     func nextID() -> String
 }
 

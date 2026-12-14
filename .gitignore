@@ -13,6 +13,6 @@ dist-local
 /ios/**/.build/
 /ios/**/.swiftpm/
 /ios/**/xcuserdata/
-/ios/**/build/
+/ios/build/
 DerivedData/
 *.xcresult

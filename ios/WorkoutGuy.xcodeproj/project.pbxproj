@@ -20,6 +20,7 @@
 		};
 
 /* Begin PBXFileReference section */
+		A10000000000000000000015 /* WorkoutKit */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = WorkoutKit; sourceTree = "<group>"; };
 		A10000000000000000000006 /* WorkoutGuy.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = WorkoutGuy.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000007 /* WorkoutGuyUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = WorkoutGuyUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -44,6 +45,7 @@
 		A10000000000000000000004 = {
 			isa = PBXGroup;
 			children = (
+				A10000000000000000000015 /* WorkoutKit */,
 				A10000000000000000000008 /* WorkoutGuy */,
 				A10000000000000000000009 /* WorkoutGuyUITests */,
 				A10000000000000000000005 /* Products */,
