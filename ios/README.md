@@ -113,7 +113,9 @@ cannot be cancelled.
 1. Read `store.shownSpace()` and pass it to `exportPhoneBackup(in:at:)` for
    UTF-8 JSON. The committed snapshot contains all space and account kinds,
    including tombstones. Local replication marks, workout in progress, undo,
-   loading and staging data and cursors stay on the phone.
+   loading and staging data and cursors stay on the phone. Native backup
+   export and restore strip the top-level row keys `dirty`, `pending` and
+   `refused`, even when they carry opaque web data. Nested keys survive.
 2. Call `previewPhoneRestore(_:in:includeAccount:now:)` with the file bytes,
    current destination, explicit account choice and epoch milliseconds.
    Review the source, date, summary, destination, account selection, skipped
@@ -365,7 +367,9 @@ Use **Restore from Files** in Backups for a full `liftlog-backup` file.
   plans, set logs, exercise notes, note replies and workouts. Older files
   can omit the last three arrays. A supplied array must be well formed.
   Program states, account rows, local sync marks and the running workout
-  are excluded. Unknown fields inside individual records survive.
+  are excluded. As with full backups, native import and export strip
+  `dirty`, `pending` and `refused` from the top level of each record.
+  Other unknown fields, including nested uses of these names, survive.
 - The SQLite writer reads only the selected program in the shown anonymous
   local space, including deleted children. It orders IDs by UTF-16. Import
   uses the same field validation and reference registry as the web client.
@@ -468,13 +472,21 @@ the database on the offline error before continuing the same case.
 | Space catch-up | 4 | 7 |
 | **Total** | **19** | **54** |
 
-The six synthetic cases matched on macOS and iOS Simulator. Twelve focused
+The six synthetic cases matched on macOS and iOS Simulator. Sixteen focused
 tests also cover batch boundaries, UTF-16 ID order, exact clocks, reordered
 JSON, another registry upgrade during catch-up, invalid replies, cancellation,
 overlapping passes, owner and space isolation, stale cursors and edits
 during a request. SQLite triggers abort at the final push settlement and
 after inserting the pull cursor. Both tests reopen, verify that all writes
 and marks rolled back, and retry successfully.
+
+The focused cases also pull the web settings row with `pending: false` at
+revision 12, reopen, edit it, receive a conflicting winner, reopen and
+push a second edit. They check staging and both export formats against
+SQLite. A mixed batch test retries missing, null, zero, negative,
+fractional and wrong-type winner revisions. After each rejected reply
+the store reopens with every sibling still pending. A valid retry settles
+the winners, explicit refusal and omitted acceptance together.
 
 ### Pass boundaries and differences from web
 
@@ -490,6 +502,17 @@ and marks rolled back, and retry successfully.
   with a newer pending version survives even if its payload later returns
   to the sent value. Counts reflect the response, while the ordered change
   list includes only winners actually applied.
+- SQL returns positive integer revisions for winners and NULL for
+  refusals. The web adapter converts NULL to zero. Native accepts zero
+  only with a nonempty envelope `refused` reason. A missing, nonnumeric,
+  fractional or negative revision invalidates the entire push reply
+  before settlement. Omission of a sent row still means acceptance.
+- As in web `withoutSyncMark`, only the top-level `dirty` mark is stripped
+  from synced data. Payload fields named `pending` or `refused` survive
+  pulls, push winners, local edits, staging and subsequent pushes. SQLite
+  tracks pending versions and refusals in separate columns. Those columns
+  never enter the payload. The two native file formats deliberately
+  reserve all three top-level keys in both directions.
 - A pull asks for 1,000 records after the cursor, continuing through short
   pages until an empty response. Each page commits clean replacements,
   refusal removal and its cursor together. New kinds restart at zero and

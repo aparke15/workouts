@@ -446,3 +446,186 @@ extension WorkoutStoreTests {
         }
     }
 }
+
+extension WorkoutStoreTests {
+    func testReplicationOpaqueFieldsSurvivePullWinnerReopenAndLocalEdits() async throws {
+        struct UnusedIDs: IDSource { func nextID() -> String { XCTFail("Unexpected ID allocation"); return "" } }
+        let url = try temporaryStoreURL()
+        let settings: JSON = ["id": "settings", "updatedAt": 10, "unit": "kg", "pending": false]
+        let nested: JSON = ["pending": "opaque", "refused": true, "dirty": 1]
+        let winner: JSON = [
+            "id": "settings", "updatedAt": 20, "unit": "kg", "pending": 99,
+            "refused": "part of the payload", "nested": nested,
+        ]
+        do {
+            let store = try WorkoutStore(url: url, initialSpace: room)
+            let probe = Probe { call, index in
+                XCTAssertEqual(call["after"], index == 1 ? 0 : 12)
+                return index == 1 ? [remote(settings, 12, kind: .accountSettings)] : []
+            }
+            let result = try await Replicator(store: store, transport: probe).replicate(.account, in: room, pullOnly: true)
+            XCTAssertEqual(result.pulled, 1)
+            XCTAssertEqual(result.changed.map(\.data), [settings])
+        }
+
+        for (index, original) in [settings, winner].enumerated() {
+            let store = try WorkoutStore(url: url)
+            let at: Int64 = index == 0 ? 11 : 21
+            try await store.command(in: room) { tx in
+                XCTAssertEqual(try tx.cursor(.account)?.revision, index == 0 ? 12 : 13)
+                let record = try XCTUnwrap(tx.record(.accountSettings, id: "settings"))
+                XCTAssertNil(record.pending)
+                XCTAssertNil(record.refused)
+                let value = try JSON(json: Data(record.payload.utf8))
+                XCTAssertEqual(value, original)
+                try tx.revise(.accountSettings, value, TrainingWrite(at: at, ids: UnusedIDs())) { $0["unit"] = "lb" }
+                XCTAssertEqual(try tx.record(.accountSettings, id: "settings")?.pending, tx.version)
+                XCTAssertNil(try tx.record(.accountSettings, id: "settings")?.refused)
+            }
+            let probe = Probe { call, _ in
+                if call.has("rpc") {
+                    var expected = try XCTUnwrap(original.fields)
+                    expected["unit"] = "lb"
+                    expected["updatedAt"] = .integer(at)
+                    XCTAssertEqual(call["rows"].elements?.map { $0["data"] }, [.object(expected)])
+                    if index == 1 { return [] }
+                    var raw = try XCTUnwrap(winner.fields)
+                    raw["dirty"] = 1
+                    return [remote(.object(raw), 13, kind: .accountSettings)]
+                }
+                if call["after"] == 12 { return [remote(winner, 13, kind: .accountSettings)] }
+                XCTAssertEqual(call["after"], 13)
+                return []
+            }
+            let out = try await Replicator(store: store, transport: probe).replicate(.account, in: room)
+            XCTAssertEqual(out.changed.map(\.data), index == 0 ? [winner] : [])
+            XCTAssertEqual(out.pushed, index)
+            XCTAssertEqual(out.pulled, 0)
+            XCTAssertEqual(out.refused, 0)
+        }
+
+        let reopened = try WorkoutStore(url: url)
+        try await reopened.command(in: room) { tx in
+            let record = try XCTUnwrap(tx.record(.accountSettings, id: "settings"))
+            XCTAssertNil(record.pending)
+            XCTAssertNil(record.refused)
+            let data = try JSON(json: Data(record.payload.utf8))
+            XCTAssertEqual(data["pending"], 99)
+            XCTAssertEqual(data["refused"], "part of the payload")
+            XCTAssertEqual(data["nested"], nested)
+            XCTAssertEqual(data["unit"], "lb")
+        }
+    }
+
+    func testReplicationStagingPreservesOpaquePayloadAcrossReopen() async throws {
+        let url = try temporaryStoreURL()
+        let raw = #"{"id":"a","updatedAt":1,"pending":false,"refused":{"pending":true}}"#
+        do {
+            let store = try WorkoutStore(url: url, initialSpace: room)
+            try await store.command(in: room) { tx in
+                try tx.setLoadingMarker(Data([1]))
+                try tx.stage(.programs, payload: raw)
+                XCTAssertThrowsError(try tx.stage(.programs, payload: #"{"id":"a","updatedAt":1,"dirty":0}"#))
+            }
+        }
+        let reopened = try WorkoutStore(url: url)
+        try await reopened.command(in: room) { tx in
+            XCTAssertEqual(try tx.db.first("SELECT payload FROM staged") { $0.text(0) }, raw)
+            XCTAssertNil(try tx.record(.programs, id: "a"))
+            XCTAssertTrue(try tx.pendingKeys(.programs).isEmpty)
+        }
+    }
+
+    func testReplicationFileExportsStripOnlyTopLevelMarksWithoutEditingSQLite() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        let nested: JSON = ["pending": false, "refused": "opaque", "dirty": 1]
+        let block: JSON = ["id": "p", "updatedAt": 1, "name": "Block", "weeks": 2, "isTemplate": false,
+                           "pending": true, "refused": "payload", "nested": nested]
+        let settings: JSON = ["id": "settings", "updatedAt": 10, "pending": false, "refused": 3, "nested": nested]
+        try await store.command(in: .local) { tx in
+            try tx.write(.programs, block)
+            try tx.write(.accountSettings, settings)
+            try tx.settle(.programs, id: "p", pending: tx.version, refused: "real reason")
+        }
+        let backup = try JSON(json: await store.exportPhoneBackup(in: .local, at: 100))
+        let entries = try await store.programFiles(in: .local)
+        let file = try JSON(json: await store.exportProgram(XCTUnwrap(entries.first), at: 100))
+        let section = try XCTUnwrap(backup["spaces"].elements?.first)
+        for row in [file["program"], try XCTUnwrap(section["records"]["programs"].elements?.first),
+                    try XCTUnwrap(backup["account"]["accountSettings"].elements?.first)] {
+            XCTAssertEqual(row["nested"], nested)
+            for key in ["pending", "refused", "dirty"] { XCTAssertFalse(row.has(key)) }
+        }
+        try await store.command(in: .local) { tx in
+            let p = try XCTUnwrap(tx.record(.programs, id: "p"))
+            let s = try XCTUnwrap(tx.record(.accountSettings, id: "settings"))
+            XCTAssertEqual(try JSON(json: Data(p.payload.utf8)), block)
+            XCTAssertEqual(try JSON(json: Data(s.payload.utf8)), settings)
+            XCTAssertEqual(p.refused, "real reason")
+            XCTAssertNil(p.pending)
+            XCTAssertEqual(s.pending, 1)
+            XCTAssertNil(s.refused)
+        }
+    }
+
+    func testReplicationMalformedWinnerRevisionsKeepEntireBatchPendingUntilValidRetry() async throws {
+        let url = try temporaryStoreURL()
+        let ids = ["a", "b", "c", "d"]
+        do {
+            let store = try WorkoutStore(url: url, initialSpace: room)
+            try await store.command(in: room) { tx in
+                for id in ids { try tx.write(.programs, program(id, 1)) }
+            }
+        }
+        // A winner, an explicit refusal and an omitted acceptance precede the bad decision.
+        let siblings = [remote(program("a", 2), 1), remote(program("b", 1), 0, refusal: "denied")]
+        let winner = remote(program("d", 3), 2)
+        let invalid: [(JSON?, String?)] = [
+            (nil, nil), (.null, nil), (0, nil), (-1, nil), (.fraction(1.5), nil), ("2", nil), (true, nil),
+            (0, ""), (nil, "denied"), (-1, "denied"),
+        ]
+        for (revision, reason) in invalid {
+            var fields = try XCTUnwrap(winner.fields)
+            fields["rev"] = revision
+            fields["refused"] = reason.map(JSON.string)
+            let bad = JSON.object(fields)
+            let probe = Probe { call, _ in
+                if call.has("table") { return [] }
+                XCTAssertEqual(call["rows"].elements?.compactMap { $0["id"].text }, ids)
+                return siblings + [bad]
+            }
+            let store = try WorkoutStore(url: url)
+            await expectFailure(ReplicationError.invalidResponse) {
+                try await Replicator(store: store, transport: probe).replicate(.space, in: room)
+            }
+            let reopened = try WorkoutStore(url: url)
+            try await reopened.command(in: room) { tx in
+                XCTAssertEqual(tx.version - 1, 1)
+                XCTAssertNil(try tx.cursor(.space))
+                for id in ids {
+                    let row = try XCTUnwrap(tx.record(.programs, id: id))
+                    XCTAssertEqual(row.pending, 1)
+                    XCTAssertNil(row.refused)
+                    XCTAssertEqual(row.updatedAt, 1)
+                }
+            }
+        }
+        let valid = Probe { call, _ in
+            if call.has("table") { return [] }
+            XCTAssertEqual(call["rows"].elements?.compactMap { $0["id"].text }, ids)
+            return siblings + [winner]
+        }
+        let store = try WorkoutStore(url: url)
+        let out = try await Replicator(store: store, transport: valid).replicate(.space, in: room)
+        XCTAssertEqual(out.pushed, 1)
+        XCTAssertEqual(out.refused, 1)
+        XCTAssertEqual(out.changed.map(\.data), [program("a", 2), program("d", 3)])
+        try await store.command(in: room) { tx in
+            XCTAssertTrue(try tx.pendingKeys(.programs).isEmpty)
+            XCTAssertEqual(try tx.record(.programs, id: "a")?.updatedAt, 2)
+            XCTAssertEqual(try tx.record(.programs, id: "b")?.refused, "denied")
+            XCTAssertNil(try tx.record(.programs, id: "c")?.refused)
+            XCTAssertEqual(try tx.record(.programs, id: "d")?.updatedAt, 3)
+        }
+    }
+}

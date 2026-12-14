@@ -129,11 +129,13 @@ package struct Replicator: Sendable {
             for row in rows {
                 // A malformed or ambiguous push response cannot acknowledge a local edit.
                 guard row["kind"] == .string(kind.rawValue), let id = row["id"].key,
-                      outstanding.remove(id) != nil else { throw ReplicationError.invalidResponse }
+                      outstanding.remove(id) != nil,
+                      let revision = row["rev"].int, revision >= 0 else { throw ReplicationError.invalidResponse }
+                // The web adapter maps SQL's NULL refusal revision to zero.
                 if let reason = row["refused"].text, !reason.isEmpty {
                     refused[id] = reason
                 } else {
-                    guard row["refused"] == .null, let data = row.storable(kind) else {
+                    guard revision > 0, row["refused"] == .null, let data = row.storable(kind) else {
                         throw ReplicationError.invalidResponse
                     }
                     winners[id] = data
@@ -177,7 +179,7 @@ extension RecordValue {
     func storable(_ kind: RecordKind) -> RecordValue? {
         let data = self["data"]
         guard data["id"] == self["id"], kind.isValid(data), data["updatedAt"] == self["updated_at"],
-              !data.has("pending"), !data.has("refused"), var fields = data.fields else { return nil }
+              var fields = data.fields else { return nil }
         fields["dirty"] = nil
         return .object(fields)
     }
