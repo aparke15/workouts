@@ -412,6 +412,16 @@ extension RestAlertTests {
 extension RestAlertTests {
     @MainActor
     func testDiscardRetiresUndoAndRestOnlyAfterCommit() async throws {
+        try await checkRetirement(finishing: false)
+    }
+
+    @MainActor
+    func testEarlyFinishRetiresUndoAndRestOnlyAfterCommit() async throws {
+        try await checkRetirement(finishing: true)
+    }
+
+    @MainActor
+    private func checkRetirement(finishing: Bool) async throws {
         let (file, store, session) = try await fixtureStore()
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         let target = try await store.command(in: .local) { try XCTUnwrap($0.trainingSnapshot().target) }
@@ -427,7 +437,11 @@ extension RestAlertTests {
                 try await writer.command(in: .local) { tx in
                     XCTAssertEqual(try tx.session(), session)
                     XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM undo"), 1)
-                    try tx.discardWorkout(target, stamp)
+                    if finishing {
+                        try tx.finishWorkout(stamp, target: target, skippingOpen: true)
+                    } else {
+                        try tx.discardWorkout(target, stamp)
+                    }
                     if fail { throw Interrupted.write }
                     return try tx.trainingSnapshot()
                 }
@@ -449,10 +463,13 @@ extension RestAlertTests {
         try await reopened.command(in: .local) { tx in
             XCTAssertNil(try tx.session())
             XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM undo"), 0)
-            XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM records WHERE kind = 'workouts'"), 0)
+            XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM records WHERE kind = 'workouts'"), finishing ? 1 : 0)
+            XCTAssertEqual(try tx.db.integer("""
+                SELECT count(*) FROM records WHERE kind = 'setLogs' AND deleted_at IS NULL AND pending IS NOT NULL
+                """), finishing ? 2 : 0)
             XCTAssertEqual(try tx.db.integer("""
                 SELECT count(*) FROM records WHERE kind = 'setLogs' AND deleted_at = 2000 AND pending IS NOT NULL
-                """), 1)
+                """), finishing ? 0 : 1)
         }
     }
 }

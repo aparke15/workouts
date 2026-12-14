@@ -25,6 +25,7 @@ struct WorkoutView: View {
     let session: WorkoutSession
     let target: WorkoutTarget
     @State private var discard: WorkoutTarget?
+    @State private var finishEarly: WorkoutTarget?
 
     var body: some View {
         @Bindable var model = model
@@ -41,6 +42,10 @@ struct WorkoutView: View {
                                 model.editor = .workoutNote(target, ex, model.snapshot?.workoutNotes[ex.id] ?? "")
                             }
                             .disabled(session.pausedAt != nil)
+                        }
+                        if day.next != nil {
+                            Button("Finish early") { finishEarly = target }
+                                .disabled(model.blockingRepeatTap)
                         }
                         Button("Discard workout", role: .destructive) { discard = target }
                     } label: {
@@ -132,6 +137,19 @@ struct WorkoutView: View {
                     }
                 }
             }
+        }
+        .alert("Finish early?", isPresented: Binding(
+            get: { finishEarly != nil }, set: { if !$0 { finishEarly = nil } }
+        ), presenting: finishEarly) { confirmed in
+            Button("Keep training", role: .cancel) {}
+            Button("Finish and skip") {
+                model.save(edit: .finish) { tx, stamp in
+                    try tx.finishWorkout(stamp, target: confirmed, skippingOpen: true)
+                }
+            }
+        } message: { _ in
+            let open = day.plans.count - day.logs.count
+            Text("Skip the remaining \(open) \(open == 1 ? "set" : "sets") and save this workout? Logged sets will stay.")
         }
         .alert("Discard this workout?", isPresented: Binding(
             get: { discard != nil }, set: { if !$0 { discard = nil } }

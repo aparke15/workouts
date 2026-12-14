@@ -75,6 +75,7 @@ failed attempt at a weight. This counts as a logged set.
 Each saved set advances to the next exercise. Scroll down for workout
 order, suggested starting weights and next week's goals. Undo remains available
 after relaunch. Finish is available once all sets for that day are logged.
+For an unfinished day, see **Finish early** below.
 
 The first slice supports one active strength program, weight and reps, and one
 level of undo. The workout in progress carries a local undo sequence. The undo
@@ -206,8 +207,7 @@ synthetic records and the same v2 reference revision as W1.
   repeated taps, space isolation and expiry, then compares the first
   finished workout row. Start at 10:00, pause at 10:03, resume at 10:05
   and finish at 10:10 gives 480,000 active milliseconds. This test
-  explicitly skips open plans before finishing. The early finish UI
-  and the full calendar journey remain for W4.
+  explicitly skips open plans before finishing.
 - `RestTests` covers drop sets, uneven supersets, skip, edit, no rest,
   expiry and request decisions for denied, pending, replaced and expired
   alerts. The W1 fixture also checks the persisted first-round deadline.
@@ -319,8 +319,7 @@ Run `ios/scripts/verify.sh` for these synthetic checks.
   rows and pending lists (76 and 25). The two expected refusals check
   rejection, not localized error wording. Store replays supplement the
   domain-only counts below. They exercise permanent swap, loose logs,
-  selected sets and explicit early skips at the store layer. Those controls
-  remain outside the W3 UI.
+  selected sets and explicit early skips at the store layer.
 - `SupersetSwapTests` checks both positions, chained swaps, uneven rounds,
   skips, rest labels and deadlines, navigation after a selected set, undo,
   reopen, wrong pairs, rollback, later weeks and copied one-offs.
@@ -342,6 +341,80 @@ Run `ios/scripts/verify.sh` for these synthetic checks.
   workout. `testDiscardOneOffAfterRelaunch` discards a paused one-off and
   checks the chooser after relaunch. Debug-only `-failFirstSwap` and
   `-failFirstDiscard` throw before commit in UUID-scoped test databases.
+
+## W4 finish early and history
+
+In **Workout options**, choose **Finish early**. Check the open set count
+and choose **Finish and skip** or **Keep training**. You can finish during
+rest or a pause. A paused finish ends at the pause instant. Clock corrections
+follow W2. Confirmation writes one skip per open plan in primary key order,
+regenerates goals, saves the workout, retires undo and clears the workout
+in progress together. A repeat with no workout draws no IDs. An old
+confirmation cannot finish a new workout. Alerts retire only after commit.
+
+Open **History** from the home screen. Use the month arrows and select a
+marked day. The calendar counts workouts on their local end dates. Select a
+workout to change its start, end or active minutes. Editing minutes alone
+preserves seconds and the exact instant of a repeated hour. Moving either
+endpoint uses both displayed local times to the minute and resets active
+time to elapsed time unless you enter minutes yourself. A spring gap moves
+forward and a repeated hour uses its first occurrence. The editor validates
+the result again in the transaction.
+
+The editor keeps the time zone in effect when you opened it. If the phone
+changes zones while the sheet is open, both date pickers and conversions
+between local times and instants keep using the opening zone until you
+save or cancel. History groups the saved workouts in the new zone.
+Reopening the editor uses that zone too.
+
+**Delete workout** asks for confirmation and marks only that workout as
+deleted. All logs stay, including skips. When the last workout for a
+program, day and week is gone, completed work sets reappear on their own
+local dates, counted once per plan. These entries have no time editor.
+The phone uses confirmations for early finish and deletion. Web offers
+undo after these actions. The phone's undo covers the last set during
+training.
+
+The following synthetic checks supplement the domain-only replay below.
+
+- `WorkoutHistoryTests.testFinishTwiceMidnightEditDelete` runs all 15
+  actions in `w4-finish-early-twice-midnight-edit-delete`. One logged set
+  and five skips survive both finish calls, two edits, two validation
+  failures, deletion and an edit refused after deletion.
+- `testSpringGapAndFallFold` runs all 23 actions in
+  `w4-clocks-dst-and-midnight`. The New York transitions measure 60 and
+  90 elapsed minutes. Both replays seed the committed initial rows,
+  reopen SQLite between actions, resolve references from actual results,
+  and check ID draws, errors, projections, returned rows, persisted
+  payloads and pending keys separately. The final snapshots have 55 and
+  63 pending rows respectively. Dexie's returned dirty flag is checked
+  against SQLite metadata and stays out of the stored JSON.
+- `testDraftPreservesSecondsAndUsesLocalMinutesWhenMoved`,
+  `testPausedFinishCancellationRetryAndStaleActions`,
+  `testRewoundEarlyFinishWithRestExpiryDuringCorrection` and
+  `testEditDeleteRollbackRetrySameClockAndIsolation` cover the form,
+  pauses, rollback, cancellation, retries, stale taps and changes of
+  owner, space and visit. `RestAlertTests.testEarlyFinishRetiresUndoAndRestOnlyAfterCommit`
+  checks failed and committed finishes with an active alert.
+- `TrainingTests.testFinishEarlyEditAndDeleteAcrossMidnight` uses a real
+  SwiftUI workout, cancels and retries early finish, edits active minutes,
+  cancels and retries deletion and checks the remaining set after relaunch.
+  `testFinishEarlyThroughDaylightSavingChanges` checks both elapsed times
+  after relaunch. Debug-only `WORKOUT_TEST_ZONE`, `-failFirstFinish` and
+  `-failFirstHistory` require UUID-scoped test databases.
+- `TrainingTests.testHistoryPickerKeepsOpeningZoneAcrossMidnight` opens the
+  editor in New York, switches the surrounding SwiftUI environment to
+  Los Angeles with the sheet open and uses the native **Ended** date
+  picker to move October 31, 2026 at 00:15 back to October 30 at 00:15.
+  From an October 30 start at 00:10, the duration drops from 24 hours
+  and 5 minutes to 5 minutes. The test checks the calendar move from
+  October 30 to 29 in Los Angeles and from October 31 to 30 after a
+  New York relaunch. It verifies both stored instants after reopening.
+  Debug-only `-testPickerZone` requires a UUID-scoped test database.
+  Its button changes only the history environment and reports the
+  surrounding zone, picker zone and calendar, bound end instant and
+  stored endpoints. The simulator and host keep their system settings.
+  The test launches the picker in US English for its accessibility labels.
 
 ## Domain parity for #118
 
@@ -528,8 +601,7 @@ in #120.
 
 ## Remaining #118 work
 
-- Run W1 through W3 on a physical phone in airplane mode. Implement and
-  verify W4, including the early finish UI and history edits.
+- Run W1 through W4 on a physical phone in airplane mode.
 - Replay writes and queries against the store and compare complete row snapshots,
   pending marks, checkpoints and rollback behavior.
 

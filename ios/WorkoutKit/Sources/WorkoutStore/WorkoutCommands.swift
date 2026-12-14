@@ -251,28 +251,35 @@ extension StoreCommand {
         try setActiveSession(JSONEncoder().encode(session))
     }
 
-    public func finishWorkout(_ stamp: TrainingWrite, target: WorkoutTarget? = nil, skippingOpen: Bool = false) throws {
-        if let target { _ = try checkedSession(target, allowPaused: true) }
-        guard let session = try session() else { return }
+    @discardableResult
+    public func finishWorkout(_ stamp: TrainingWrite, target: WorkoutTarget? = nil,
+                              skippingOpen: Bool = false) throws -> RecordValue? {
+        if let target, target.space != space { throw StoreError.wrongSpace }
+        guard let session = try session() else { return nil }
+        if let target, target.revision != session.revision { throw StoreError.invalidRecord }
         if !skippingOpen {
             let day = try session.day(in: workoutProgram(session))
             guard day.next == nil, !day.plans.isEmpty else { throw StoreError.invalidRecord }
         }
         let times = session.stopwatch.finish(at: stamp.at)
-        try finish(session, times, stamp)
+        return try finish(session, times, stamp)
     }
 
     public func finishWorkout(_ stamp: TrainingWrite, correcting request: DurationCorrection, activeMs: Int64) throws {
         guard let session = try session() else { return }
-        guard request.space == space, request.session == session,
+        // Rest may expire while the correction sheet is open. It does not
+        // change the stopwatch, workout identity or reviewed open sets.
+        var reviewed = request.session
+        reviewed.rest = session.rest
+        guard request.space == space, reviewed == session,
               (0...WorkoutTimes.maxActive).contains(activeMs) else { throw StoreError.invalidRecord }
         let duration = Double(activeMs)
         let start = request.needsNewStart ? request.times.endedAt - duration : request.times.startedAt
         guard start >= 0 else { throw StoreError.invalidRecord }
-        try finish(session, request.times.retimed(start: start, active: duration), stamp)
+        _ = try finish(session, request.times.retimed(start: start, active: duration), stamp)
     }
 
-    private func finish(_ session: WorkoutSession, _ times: WorkoutTimes, _ stamp: TrainingWrite) throws {
+    private func finish(_ session: WorkoutSession, _ times: WorkoutTimes, _ stamp: TrainingWrite) throws -> RecordValue {
         if let pause = session.pausedAt, pause > stamp.at, times.endedAt == Double(pause) {
             // A pause in the future cannot supply an end time. Keep the
             // finish tap and ask for an explicit duration before changing start.
@@ -298,8 +305,10 @@ extension StoreCommand {
         fields["programId"] = .string(session.programId)
         fields["dayId"] = .string(session.dayId)
         fields["week"] = .integer(Int64(session.week))
-        try insert(.workouts, stamp.newRow(fields))
+        let workout = stamp.newRow(fields)
+        try insert(.workouts, workout)
         try removeUndo(session.undoSequence)
         try setActiveSession(nil)
+        return workout
     }
 }
