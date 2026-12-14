@@ -64,12 +64,41 @@ when they contain synthetic data.
 - `WorkoutStore` owns the SQLite database. Training commands return snapshots only after SQLite commits.
 - `WorkoutSync` declares a transport protocol only. No service is configured.
 
-## B1 offline phone backups (#119)
+## B1 and B2 offline phone backups (#119)
 
-The package accepts a single anonymous personal phone section of
-`liftlog-backup` v1. It has no Files UI yet. Server snapshots, other roles,
+The app accepts a single anonymous personal phone section of
+`liftlog-backup` v1. Server snapshots, other roles,
 program files and signed-in destinations remain outside this slice.
 Restore followed by sign-in stays disabled pending #109 and #111.
+
+### Using Files
+
+Finish or discard a running workout and wait for loading to finish. Open
+**Backups** beside History and check the pending and refused counts. Sync
+is off. The file contains personal data. Choose **Export to Files** and
+save the dated JSON somewhere private under **On My iPhone** for offline
+use. Keep the original installation until you verify your copy.
+
+Choose **Restore from Files**. Check the source, date, space, destination,
+limits and skipped records. If the file has valid account records, choose
+**Include account records** or **Skip account records**. Review the counts,
+turn on **This is my backup** and confirm **Restore records**. A file
+cannot authenticate its owner. Cancel at the picker, preview or confirmation
+to leave the database unchanged. A changed local revision or generation
+requires another review and owner confirmation. Retry a failed restore
+after addressing the error. The results show the merge counts and any
+skips. Close with **Done** to see the updated training screen.
+
+The importer coordinates the read off the main actor and releases any
+granted security scope after reading. It rejects an oversized file by
+metadata when possible, then enforces the limit in 64 KiB chunks with
+at most one extra byte. The review retains the selected bytes, so changing
+the file in Files cannot change a confirmed merge. Cancellation is
+cooperative. A provider may need to finish a read before it takes effect.
+The store checks cancellation before committing. A completed commit
+cannot be cancelled.
+
+### Package API
 
 1. Read `store.shownSpace()` and pass it to `exportPhoneBackup(in:at:)` for
    UTF-8 JSON. The committed snapshot contains all space and account kinds,
@@ -85,7 +114,9 @@ Restore followed by sign-in stays disabled pending #109 and #111.
 3. Discard the preview to cancel. After confirmation pass the same preview and
    a `TrainingWrite` to `confirmPhoneRestore(_:_:)`. A different store,
    generation or committed revision requires a fresh preview. Loading blocks
-   both backup and restore. Finish or discard a running workout before restore.
+   both backup and restore, as does a running workout. The app uses
+   `confirmPhoneRestoreWithSnapshot` to read the training screen inside
+   the transaction and publish it only after a successful commit.
 4. Only missing or strictly newer rows merge. Ties stay local. One transaction
    marks writes pending and regenerates each affected live, unended program.
    The returned count excludes derived plans. When the file clock leads the
@@ -151,6 +182,28 @@ zero puts on the second pass. Compare derived plans separately.
 `PhoneBackupTests` also exercises every record kind, deletion markers,
 cancellation, stale previews, SQLite disk full and interrupted regeneration.
 These checks run separately from the generic v2 replay totals below.
+
+### B2 acceptance checks
+
+- `BackupAcceptanceTests.swift` extends `PhoneBackupTests` with bounded
+  reads, cancellation, invalid UTF-8, truncated JSON, program and wrong
+  formats, old and future versions, loading and workout guards, skipped
+  rows and reopening SQLite. The synthetic reference case also ran through
+  web `parseBackup`. Both parsers kept a day with a well-formed absent
+  parent ID and a valid account row. Both skipped two invalid rows (empty
+  parent ID and a 201-character name), one unknown kind, one oversized
+  account row and one future update.
+- `testDiskFullDuringRestoreLeavesNoPartialMerge` forces SQLite to return
+  `SQLITE_FULL` and checks recovery and retry. Interrupted regeneration
+  and cancellation also roll back both record sets.
+- The simulator's `BackupTests` cancel both real Files pickers. The other
+  journeys use UUID-isolated Debug files and SQLite with the network guard.
+  They exercise damaged input, preview and final cancellation, both account
+  choices, ownership, stale review, a simulated storage error, retry,
+  training refresh, export and repeat import after relaunch. The test
+  export writes locally in the test directory. It bypasses the system save
+  dialog. Provider-specific save and read success, physical airplane mode
+  and a manual VoiceOver pass still need device testing.
 
 ## W1 offline workout
 

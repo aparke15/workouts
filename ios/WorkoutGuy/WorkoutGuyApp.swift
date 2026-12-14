@@ -8,6 +8,7 @@ struct WorkoutGuyApp: App {
     @Environment(\.scenePhase) private var phase
     @State private var model = TrainingModel()
     @State private var clockRevision = 0
+    @State private var showBackups = false
 
     private struct DeadlineTaskID: Equatable {
         let rest: WorkoutRest?
@@ -35,6 +36,13 @@ struct WorkoutGuyApp: App {
                         Spacer()
                         if model.saving { ProgressView() }
                         if let snapshot = model.snapshot, snapshot.session == nil {
+                            Button { showBackups = true } label: {
+                                Label("Backups", systemImage: "externaldrive")
+                                    .labelStyle(.iconOnly)
+                                    .frame(minWidth: 44, minHeight: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .accessibilityIdentifier("home.backups")
                             NavigationLink {
                                 HistoryView()
                                     #if DEBUG
@@ -73,6 +81,7 @@ struct WorkoutGuyApp: App {
                 // Sheets disable their own forms. Disabling their presenter
                 // would also disable Retry on the sheet's failure alert.
                 .disabled(model.saving && model.correction == nil && model.editor == nil)
+                .sheet(isPresented: $showBackups) { BackupView() }
                 .sheet(item: $model.editor) { editor in
                     NavigationStack {
                         ProgramEditor(program: model.snapshot?.program?.program.id ?? SlotID.oneOffs, editor: editor)
@@ -174,6 +183,49 @@ final class TrainingModel {
     var historyEditor: FinishedWorkout?
     private(set) var historyRevision = 0
 
+    func backupDestination() throws -> (WorkoutStore, ShownSpace) {
+        guard let store, let space, !saving else { throw StoreError.wrongSpace }
+        return (store, space)
+    }
+
+    // A change of generation needs a fresh preview. Never carry a preview
+    // across an owner or space change, even after a failed confirmation.
+    func refreshBackupDestination() async throws {
+        let (store, _) = try backupDestination()
+        let shown = try await store.shownSpace()
+        guard shown.owner == .anonymous, shown.id == ShownSpace.local.id else {
+            throw PhoneBackupError.unsupportedDestination
+        }
+        let latest = try await store.command(in: shown) { try $0.trainingSnapshot() }
+        space = shown
+        snapshot = latest
+        historyRevision += 1
+        alerts.update(latest.session?.rest, pausedAt: latest.session?.pausedAt)
+    }
+
+    func restore(_ preview: PhoneRestorePreview) async throws -> Int {
+        let (store, space) = try backupDestination()
+        guard preview.destination == space else { throw StoreError.wrongSpace }
+        saving = true
+        defer { saving = false }
+        #if DEBUG
+        if Self.testing && staleNextRestore {
+            staleNextRestore = false
+            try await store.command(in: space) { tx in
+                try tx.put(.accountSettings, payload: #"{"id":"test-change","updatedAt":1}"#)
+            }
+        } else if Self.testing && failNextRestore {
+            failNextRestore = false
+            throw CocoaError(.fileWriteOutOfSpace)
+        }
+        #endif
+        let result = try await store.confirmPhoneRestoreWithSnapshot(preview, TrainingWrite(at: Self.now, ids: RandomIDs()))
+        snapshot = result.snapshot
+        historyRevision += 1
+        alerts.update(nil, pausedAt: nil)
+        return result.merged
+    }
+
     func history(_ dates: LocalDates) async throws -> WorkoutHistory {
         guard let store, let space else { throw StoreError.wrongSpace }
         return try await store.command(in: space) { try $0.workoutHistory(dates) }
@@ -188,6 +240,8 @@ final class TrainingModel {
     }
     var testHistoryZone: TimeZone? = TrainingModel.testing
         ? ProcessInfo.processInfo.environment["WORKOUT_TEST_ZONE"].flatMap(TimeZone.init(identifier:)) : nil
+    private var staleNextRestore = ProcessInfo.processInfo.arguments.contains("-staleFirstRestore")
+    private var failNextRestore = ProcessInfo.processInfo.arguments.contains("-failFirstRestore")
     private var failNextCorrection = ProcessInfo.processInfo.arguments.contains("-failFirstCorrection")
     private var failNextPause = ProcessInfo.processInfo.arguments.contains("-failFirstPause")
     private var failNextSwap = ProcessInfo.processInfo.arguments.contains("-failFirstSwap")
