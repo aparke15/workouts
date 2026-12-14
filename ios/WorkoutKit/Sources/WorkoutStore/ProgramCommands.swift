@@ -75,25 +75,36 @@ extension StoreCommand {
     public func addExercise(program id: RecordKey, day: RecordKey, input: RecordValue,
                             _ stamp: TrainingWrite) throws -> RecordKey {
         let progress = try editable(id).progress
+        let result = try insertExercise(progress, program: id, day: day, input: input,
+                                        week: progress.currentWeek, onlyThisWeek: false, stamp)
+        try regenerate(id, stamp)
+        return result
+    }
+
+    func insertExercise(_ progress: ProgramProgress, program id: RecordKey, day: RecordKey, input: RecordValue,
+                        week: Int, onlyThisWeek: Bool, _ stamp: TrainingWrite) throws -> RecordKey {
         guard progress.days.contains(where: { $0.id == day }) else { throw StoreError.invalidRecord }
         let siblings = progress.exercises.filter { $0["dayId"].key == day }
         let order = (siblings.compactMap { $0["order"].number }.max() ?? -1) + 1
         var fields: RecordValue.Fields = [
             "programId": .stringUnits(id), "dayId": .stringUnits(day), "order": .numeric(order),
-            "weekSetCounts": [:], "activeFromWeek": .integer(Int64(progress.currentWeek)),
+            "weekSetCounts": [:], "activeFromWeek": .integer(Int64(week)),
         ]
+        if onlyThisWeek { fields["activeUntilWeek"] = .integer(Int64(week)) }
         for key in ["name", "metric", "repRange", "defaultSets", "startWeight", "progression",
                     "restSeconds", "perSide", "lastSet", "notes", "timer", "bar"] {
             fields[key] = input.fields?[key]
         }
         let row = stamp.newRow(fields)
         try insert(.exercises, row)
-        try regenerate(id, stamp)
         return row.id
     }
 
     public func linkToNext(program id: RecordKey, exercise: RecordKey, link: Bool, _ stamp: TrainingWrite) throws {
-        let exercises = try editable(id).progress.exercises
+        try linkToNext(in: editable(id).progress.exercises, exercise: exercise, link: link, stamp)
+    }
+
+    func linkToNext(in exercises: [RecordValue], exercise: RecordKey, link: Bool, _ stamp: TrainingWrite) throws {
         guard let ex = exercises.first(where: { $0.id == exercise }) else { throw StoreError.invalidRecord }
         let day = exercises.filter { $0["dayId"] == ex["dayId"] && !$0.has("replacedById") }
             .sorted { ($0["order"].number ?? 0) < ($1["order"].number ?? 0) }

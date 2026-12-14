@@ -61,7 +61,70 @@ extension StoreCommand {
         return replacement.id
     }
 
-    func renameExercise(_ ex: RecordValue, name: String, startWeight: Double?, _ stamp: TrainingWrite) throws {
+    /// Permanent changes are for the planned exercise, never a one-week replacement.
+    @discardableResult
+    public func swap(_ target: WorkoutTarget, exercise: RecordKey, name: String,
+                     startWeight: Double?, _ stamp: TrainingWrite) throws -> RecordKey {
+        let session = try checkedSession(target)
+        let full = try workoutProgram(session)
+        guard let ex = full.day(RecordKey(session.dayId), week: session.week).exercises.first(where: {
+            $0.id == exercise
+        }), !ex.has("swapOf"), !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { throw StoreError.invalidRecord }
+        let logs = full.progress.logs.filter { $0["exerciseId"].key == exercise }
+        if logs.isEmpty {
+            try renameExercise(ex, name: name, startWeight: startWeight, stamp)
+            try changedStructure(session, stamp)
+            return exercise
+        }
+        let current = full.progress.currentWeek
+        let logged = logs.contains { $0["week"].int == current }
+        let from = max(ex["activeFromWeek"].int ?? 1, current + (logged ? 1 : 0))
+        guard from <= full.progress.weeks,
+              var fields = Swaps.differentExercise(ex, name: name, startWeight: startWeight).fields
+        else { throw StoreError.invalidRecord }
+        fields["activeFromWeek"] = .integer(Int64(from))
+        fields["replacedById"] = nil
+        let replacement = stamp.newRow(fields)
+        try insert(.exercises, replacement)
+        try revise(.exercises, ex, stamp) {
+            $0["activeUntilWeek"] = .integer(Int64(from - 1))
+            $0["replacedById"] = replacement["id"]
+        }
+        try changedStructure(session, stamp)
+        return replacement.id
+    }
+
+    public func setWorkoutNote(_ target: WorkoutTarget, exercise: RecordKey, text: String,
+                               _ stamp: TrainingWrite) throws {
+        var session = try checkedSession(target)
+        let full = try workoutProgram(session)
+        guard let ex = full.day(RecordKey(session.dayId), week: session.week).exercises.first(where: {
+            $0.id == exercise
+        }) else { throw StoreError.invalidRecord }
+        let id = SlotID.exerciseNote(exercise, week: session.week)
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let stored = try record(.exerciseNotes, id: id.requireString()), stored.deletedAt == nil {
+            let note = try RecordValue(json: Data(stored.payload.utf8))
+            guard note["programId"] == ex["programId"], note["exerciseId"] == ex["id"],
+                  note["week"].int == session.week else { throw StoreError.invalidRecord }
+            if note["text"] == .string(trimmed) { return }
+            try revise(.exerciseNotes, note, stamp) {
+                $0["text"] = .string(trimmed)
+                if trimmed.isEmpty { $0["deletedAt"] = stamp.time }
+            }
+        } else {
+            if trimmed.isEmpty { return }
+            try write(.exerciseNotes, stamp.newRow([
+                "programId": ex["programId"], "exerciseId": ex["id"],
+                "week": .integer(Int64(session.week)), "text": .string(trimmed),
+            ], id: id))
+        }
+        session.revision = version
+        try setActiveSession(JSONEncoder().encode(session))
+    }
+
+    private func renameExercise(_ ex: RecordValue, name: String, startWeight: Double?, _ stamp: TrainingWrite) throws {
         let changed = Swaps.differentExercise(ex, name: name, startWeight: startWeight)
         try revise(.exercises, changed, stamp) { _ in }
     }

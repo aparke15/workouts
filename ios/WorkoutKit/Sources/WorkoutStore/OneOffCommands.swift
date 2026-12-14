@@ -1,0 +1,94 @@
+import Foundation
+import WorkoutDomain
+
+extension StoreCommand {
+    private func oneOffExercises(_ progress: ProgramProgress, day: RecordKey) -> [RecordValue] {
+        progress.exercises.filter {
+            $0["dayId"].key == day && !$0.has("replacedById") && $0.setCount(week: 1) > 0
+        }.sorted { ($0["order"].number ?? 0) < ($1["order"].number ?? 0) }
+    }
+
+    public func pastOneOffs() throws -> [RecordValue] {
+        let id = SlotID.oneOffs
+        guard let row = try record(.programs, id: id.requireString()), row.deletedAt == nil else { return [] }
+        let progress = try trainingProgram(id).progress
+        let ended = try Dictionary(liveRows(.workouts, program: id).map { ($0["dayId"], $0["endedAt"]) },
+                                   uniquingKeysWith: { _, last in last })
+        let past = progress.days.compactMap { day -> RecordValue? in
+            let names = oneOffExercises(progress, day: day.id).map { $0["name"] }
+            guard !names.isEmpty else { return nil }
+            return ["dayId": day["id"], "name": day["name"], "exercises": .array(names),
+                    "at": ended[day["id"]] ?? day["createdAt"]]
+        }
+        return Array(past.sorted { ($0["at"].number ?? 0) > ($1["at"].number ?? 0) }.prefix(5))
+    }
+
+    @discardableResult
+    public func startOneOff(name: String, from: RecordKey? = nil, _ stamp: TrainingWrite) throws -> RecordKey {
+        guard try session() == nil else { throw StoreError.invalidRecord }
+        let id = SlotID.oneOffs
+        if let stored = try record(.programs, id: id.requireString()) {
+            if stored.deletedAt != nil {
+                let program = try RecordValue(json: Data(stored.payload.utf8))
+                try revise(.programs, program, stamp) { $0["deletedAt"] = nil }
+            }
+        } else {
+            try insert(.programs, stamp.newRow(["name": "one-off", "weeks": 1, "isTemplate": false,
+                                                "notes": ""], id: id))
+        }
+        let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let day = try addDay(program: id, name: title.isEmpty ? "workout" : title, stamp)
+        if let from {
+            let progress = try trainingProgram(id).progress
+            let source = oneOffExercises(progress, day: from)
+            guard !source.isEmpty else { throw StoreError.invalidRecord }
+            var groups = [RecordKey: RecordValue]()
+            for (order, ex) in source.enumerated() {
+                var copy: RecordValue.Fields = [
+                    "programId": .stringUnits(id), "dayId": .stringUnits(day), "order": .integer(Int64(order)),
+                    "activeFromWeek": 1, "weekSetCounts": [:], "defaultSets": .integer(Int64(ex.setCount(week: 1))),
+                ]
+                for key in ["name", "metric", "repRange", "progression", "restSeconds", "startWeight",
+                            "timer", "perSide", "bar", "lastSet", "notes"] {
+                    copy[key] = ex.fields?[key]
+                }
+                if ex["metric"] == "weight_reps",
+                   let weight = progress.logs.filter({
+                       $0["exerciseId"] == ex["id"] && $0["done"] == true && $0["type"] != "warmup"
+                   }).compactMap({ $0["actualWeight"].number }).max() {
+                    copy["startWeight"] = .numeric(weight)
+                }
+                if let group = ex["supersetId"].key {
+                    if groups[group] == nil { groups[group] = .string(stamp.ids.nextID()) }
+                    copy["supersetId"] = groups[group]
+                }
+                try insert(.exercises, stamp.newRow(copy))
+            }
+            try regenerate(id, stamp)
+        }
+        let session = try WorkoutSession(programId: id.requireString(), dayId: day.requireString(),
+                                         week: 1, startedAt: stamp.at, revision: version)
+        try setActiveSession(JSONEncoder().encode(session))
+        return day
+    }
+
+    @discardableResult
+    public func addWorkoutExercise(_ target: WorkoutTarget, input: RecordValue, _ stamp: TrainingWrite) throws -> RecordKey {
+        let session = try checkedSession(target)
+        let full = try workoutProgram(session)
+        let id = full.program.id
+        let result = try insertExercise(full.progress, program: id, day: RecordKey(session.dayId), input: input,
+                                        week: session.week, onlyThisWeek: id != SlotID.oneOffs, stamp)
+        try changedStructure(session, stamp)
+        return result
+    }
+
+    public func linkOneOff(_ target: WorkoutTarget, exercise: RecordKey, link: Bool, _ stamp: TrainingWrite) throws {
+        let session = try checkedSession(target)
+        let full = try workoutProgram(session)
+        guard full.program.id == SlotID.oneOffs else { throw StoreError.invalidRecord }
+        let exercises = full.progress.exercises.filter { $0["dayId"].key == RecordKey(session.dayId) }
+        try linkToNext(in: exercises, exercise: exercise, link: link, stamp)
+        try changedStructure(session, stamp)
+    }
+}

@@ -225,12 +225,16 @@ private func log(_ tx: borrowing StoreCommand, _ args: JSON, _ stamp: TrainingWr
                   reps: args["actual"].requiredInt("reps"), stamp)
 }
 
-private func checkDay(_ full: TrainingProgram, _ args: JSON, _ result: JSON) throws {
+func checkDay(_ full: TrainingProgram, _ args: JSON, _ result: JSON) throws {
     let day = try full.day(args["dayId"].idKey, week: args.requiredInt("week"))
     XCTAssertEqual(full.progress.currentWeek, result["currentWeek"].int)
     let expected = try XCTUnwrap(result["exercises"].elements)
     XCTAssertEqual(day.exercises.map(\.id), expected.map(\.id))
     for exercise in expected {
+        let actual = try XCTUnwrap(day.exercises.first { $0.id == exercise.id })
+        XCTAssertEqual(actual["name"], exercise["name"])
+        XCTAssertEqual(actual["swapOf"], exercise["swapOf"])
+        XCTAssertEqual(Equipment.perSide(of: actual), exercise["perSide"])
         XCTAssertEqual(day.labels[exercise.id], exercise["superset"].text)
         let plans = day.plans.filter { $0["exerciseId"].key == exercise.id }
         let sets = try XCTUnwrap(exercise["sets"].elements)
@@ -240,12 +244,12 @@ private func checkDay(_ full: TrainingProgram, _ args: JSON, _ result: JSON) thr
             XCTAssertEqual(Goals.effective(plan), set["goal"])
             XCTAssertEqual(JSON.bool(Goals.overridden(plan)), set["overridden"])
             XCTAssertEqual(log?["id"].key, set["log"]["id"].key)
-            XCTAssertEqual(Goals.status(metric: "weight_reps", goal: Goals.effective(plan), log: log), set["status"].text)
+            XCTAssertEqual(Goals.status(metric: try actual.requiredString("metric"), goal: Goals.effective(plan), log: log), set["status"].text)
         }
     }
 }
 
-private func compareRows(_ store: WorkoutStore, _ expected: JSON) async throws {
+func compareRows(_ store: WorkoutStore, _ expected: JSON) async throws {
     try await store.command(in: .local) { tx in
         var count = 0
         var pending = [String]()
