@@ -206,8 +206,8 @@ synthetic records and the same v2 reference revision as W1.
   repeated taps, space isolation and expiry, then compares the first
   finished workout row. Start at 10:00, pause at 10:03, resume at 10:05
   and finish at 10:10 gives 480,000 active milliseconds. This test
-  explicitly skips open plans before finishing. Automatic early finish
-  and the full calendar replay remain for W4.
+  explicitly skips open plans before finishing. The early finish UI
+  and the full calendar journey remain for W4.
 - `RestTests` covers drop sets, uneven supersets, skip, edit, no rest,
   expiry and request decisions for denied, pending, replaced and expired
   alerts. The W1 fixture also checks the persisted first-round deadline.
@@ -254,6 +254,68 @@ and unlocking during rest and pause. Repeat across termination, grant
 and deny notifications, verify delivery once while locked and check
 cancellation near the deadline. Simulator tests do not establish sound,
 Focus behavior, actual lock-screen delivery or power-loss durability.
+
+## W3 quick swaps, one-off workouts and discard
+
+Choose **Swap for today** under the next set. Enter a replacement name
+and optionally a starting weight. The workout shows the planned name and
+open count. Only open sets in this week move. Logged sets keep their
+exercise, the replacement has its own logs, and recommendations still
+use the planned exercise's history by name. **Give back** returns the
+sets before the replacement has any logs, including skips. If its only
+log is still undoable, **Undo last set** makes Give back available again.
+Swapping an unlogged replacement renames it. Swapping after logging on
+it creates another replacement with the same planned identity.
+
+Use **Workout options** (ellipsis) to add an exercise just for today,
+write a workout note for the next exercise or choose **Discard workout**.
+**Keep workout** cancels. Confirming removes sets and notes created on
+this day and week since the start, including skipped sets. An older note
+keeps its latest text. Swaps unwind newest first and exercises added just
+for this workout disappear. As on web, this cutoff uses creation times,
+so a manual clock change can affect which records qualify. Discard saves
+no finished workout.
+
+**Start one-off workout** is available with or without an active program.
+Start blank, add exercises, or start like a recent one-off. Copies use new
+superset IDs and the heaviest completed non-warm-up weights. Discard removes
+the entire day and its exercises from the hidden one-offs program. The
+active program stays selected.
+
+The store checks the owner, space, visit and local workout revision when
+applying an edit or confirmation. Older sessions fall back to their undo
+sequence if present. A structural edit retires the old undo and preserves
+the rest deadline. Regeneration keeps the workout week editable while
+moving the last open sets, even if removing them briefly makes the day
+look complete. Discard clears undo and the workout in progress in the same
+transaction as tombstones, regenerated goals and pending marks. Set plans
+of removed exercises remain stored but hidden, as on web. The notification
+coordinator retires rest alerts after a successful discard.
+
+Run `ios/scripts/verify.sh` for these synthetic checks.
+
+- `WorkoutEditTests.testSwapGiveBackDiscard` and `testOneOffDays` load
+  the v2 initial rows and reopen SQLite for all 32 and 16 actions in
+  `w3-quick-swap-give-back-discard` and `one-off-days`. They check ID
+  draws, day views, logs, recent one-offs, calendar and the complete final
+  rows and pending lists (76 and 25). The two expected refusals check
+  rejection, not localized error wording. Store replays supplement the
+  domain-only counts below. They exercise permanent swap, loose logs,
+  selected sets and explicit early skips at the store layer. Those controls
+  remain outside the W3 UI.
+- `WorkoutEditTests.testLastOpenSetsChainRollbackRetryCancellationAndStaleActions`
+  covers a failed swap, retry, chained replacements, earlier logs and
+  notes, recommendations, cancellation before commit and stale actions
+  across workouts and spaces. `testUndoReplacementLogBeforeGivingBack`
+  reopens before undo and checks the restored next plan.
+- `RestAlertTests.testDiscardRetiresUndoAndRestOnlyAfterCommit` checks
+  rollback, retry, pending deletion marks and notification cancellation.
+- `TrainingTests.testSwapGiveBackRetryAndDiscard` enters the workout
+  through SwiftUI, cancels and retries a swap, gives back, logs on a new
+  replacement, finishes, then cancels and retries discard on a separate
+  workout. `testDiscardOneOffAfterRelaunch` discards a paused one-off and
+  checks the chooser after relaunch. Debug-only `-failFirstSwap` and
+  `-failFirstDiscard` throw before commit in UUID-scoped test databases.
 
 ## Domain parity for #118
 
@@ -440,8 +502,8 @@ in #120.
 
 ## Remaining #118 work
 
-- Run W1 and W2 on a physical phone in airplane mode. Implement and verify
-  W3 and W4, including swaps, discard, early finish and history edits.
+- Run W1 through W3 on a physical phone in airplane mode. Implement and
+  verify W4, including the early finish UI and history edits.
 - Replay writes and queries against the store and compare complete row snapshots,
   pending marks, checkpoints and rollback behavior.
 
