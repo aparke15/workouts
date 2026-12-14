@@ -133,9 +133,15 @@ is still needed.
 
 Use **Pause workout** to freeze both clocks. Logging and skipping are
 disabled until **Resume workout**. Finishing a fully logged day while
-paused uses the pause instant as its end. Rest counts as active time
-unless paused. **Dismiss rest** clears only the countdown. Neither expiry
-nor the last set finishes a workout.
+paused normally uses the pause instant as its end. If the clock moved
+back before that instant, Finish workout asks for active minutes. For
+example, after starting at 10:00 and pausing at 10:03, a finish tap at
+10:02 proposes 10:02 as the end. Confirming three active minutes sets
+the start to 09:59. Cancel keeps the paused workout. A retry of the
+confirmation keeps the original finish tap. Logged sets retain their
+timestamps. Rest counts as active time unless paused. **Dismiss rest**
+clears only the countdown. Neither expiry nor the last set finishes a
+workout.
 
 Set rest to 0–3,600 seconds when adding an exercise (default 90).
 Logging or skipping uses the pre-write day and the same after-set rules
@@ -149,23 +155,40 @@ The local session stores an optional rest label, sequence and absolute
 deadline in milliseconds. W1 sessions lack this field and decode with
 no rest. SQLite commits it with the log, regenerated plans and undo.
 Pause uses the saved pause instant to freeze the remaining time. Resume
-moves the deadline by the pause duration. A failed write leaves the
-old snapshot and alert intact. Retry uses the new tap time. The countdown
-rounds up to whole seconds, clamps at zero and shows **Rest complete**
-until dismissed or replaced. Returning to the app recomputes both clocks
-without replaying ticks. The store checks owner, space and visit generation
-inside the transaction. The offline app still exposes only the anonymous
-local space. Account switching belongs to #120.
+moves the deadline by the pause duration. The countdown rounds up to
+whole seconds and clamps at zero.
+
+When the foreground countdown reaches zero, or launch or activation
+finds a passed deadline, the app saves a completion flag once in the
+local session. There are no SQLite writes per tick. Older W2 JSON
+without the flag still decodes. **Rest complete** survives a backward
+clock change and relaunch until dismissal, undo or another set.
+The store checks the owner, space, visit generation and running rest
+(including its sequence and deadline) before accepting an expiry.
+A late observation cannot expire a paused, rescheduled or newer rest.
+A failed expiry write retains the observation in memory and suppresses
+rescheduling. Retry, reactivation or the next workout action can commit
+it even if the clock has moved back. The offline app still exposes only
+the anonymous local space. Account switching belongs to #120.
 
 **Enable rest alerts** requests local notification permission. A denial
 leaves the visible timer available. A single generic, nonrepeating request
 uses the rest sequence and deadline to detect an already pending alert.
-On launch, foreground entry and committed changes the app reconciles the
-request. Pausing, undoing, dismissing, replacing or finishing cancels the
-old request. In the foreground the completion cue is text. There is no
-second sound or modal. Notification Center runs outside SQLite. Termination
-between commit and scheduling or cancellation can miss an alert or leave
-a stale request until the next launch.
+On launch, foreground entry and committed changes the app reads permission
+even during pause. Only a running rest can schedule an alert. A matching
+notification still visible in Notification Center proves delivery even
+if the clock now precedes the deadline. The app completes that rest
+without scheduling it again. Pausing, undoing, dismissing, replacing or
+finishing cancels the old request. The foreground cue is text.
+
+Notification Center runs outside SQLite. Termination between commit and
+scheduling or cancellation may leave a missed or stale alert. iOS does
+not provide a complete delivery history. An alert already opened,
+dismissed or removed may be absent from both pending and delivered lists.
+If no expiry was saved and the clock was rewound before the next
+observation, the app cannot distinguish that case from a request never
+scheduled. Another alert is possible then. Termination before a failed
+expiry write can be retried also loses the in-memory observation.
 
 Run `ios/scripts/verify.sh` from the repository root. The tests use
 synthetic records and the same v2 reference revision as W1.
@@ -190,8 +213,26 @@ synthetic records and the same v2 reference revision as W1.
   the UUID-scoped Debug clock. It checks a simulated denial, injected
   pause failure and retry, Home and reactivation, process termination
   during rest and pause, expiry, dismissal, skip, undo and explicit finish.
-  UI tests bypass system notification requests. They exercise the app's
-  denied state without changing simulator permissions.
+  It rewinds the clock and reopens after expiry.
+- `RestAlertTests` uses the app's coordinator with a controllable
+  notification center. It suspends permission, pending and delivered
+  reads, reorders responses around pause, undo and replacement, and checks
+  request order, delivery, foreground expiry and late submission failures.
+- `WorkoutStoreTests.testLegacyW2RestExpirySurvivesFailureRewindReopenAndReplacement`
+  checks the old session layout, SQLite rollback, retry, the single
+  version bump and isolation from a newer rest.
+  `testLateExpiryDuringPauseAndAfterResumeIsIgnored` covers stale deadlines.
+  `testRewoundPausedFinishCancelReopenFailedConfirmationAndRetry` checks
+  exact times, log preservation and a single saved workout.
+- `TrainingTests.testForegroundExpiryThenRelaunchWithEarlierClock`
+  lets a three-second rest reach zero using the live simulator clock,
+  then reopens with a fixed time before the log.
+- `TrainingTests.testDeliveredRestAndRewoundPausedFinishAcrossRelaunch`
+  injects a matching delivered notification before the deadline, then
+  reopens without it. It cancels a corrected finish, reopens, fails the
+  confirmation once, retries and checks the next week after relaunch.
+  UI tests replace only the notification center, leaving simulator
+  permissions unchanged.
 
 On a physical iPhone with Wi-Fi off in airplane mode, still test locking
 and unlocking during rest and pause. Repeat across termination, grant

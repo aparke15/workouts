@@ -9,6 +9,11 @@ public struct WorkoutSession: Codable, Sendable, Equatable {
     public var pausedMs: Int64 = 0
     public var rest: WorkoutRest?
 
+    public var runningRest: WorkoutRest? {
+        guard pausedAt == nil, let rest, !rest.isExpired else { return nil }
+        return rest
+    }
+
     public var stopwatch: WorkoutStopwatch {
         WorkoutStopwatch(startedAt: startedAt, pausedAt: pausedAt, pausedMs: pausedMs)
     }
@@ -23,7 +28,11 @@ public struct DurationCorrection: Error, Sendable, Identifiable {
     fileprivate let space: ShownSpace
     fileprivate let session: WorkoutSession
     public let times: WorkoutTimes
-    public var needsNewStart: Bool { times.endedAt < times.startedAt }
+    public var rewoundDuringPause: Bool {
+        guard let pause = session.pausedAt else { return false }
+        return times.endedAt < Double(pause)
+    }
+    public var needsNewStart: Bool { rewoundDuringPause || times.endedAt < times.startedAt }
     public var id: Int64 { session.startedAt }
 }
 
@@ -60,6 +69,9 @@ extension StoreCommand {
     public func pauseWorkout(_ stamp: TrainingWrite) throws {
         guard var session = try session(), session.pausedAt == nil else { return }
         var clock = session.stopwatch
+        if let rest = session.runningRest, rest.deadline <= stamp.at {
+            session.rest = rest.completed()
+        }
         clock.pause(at: stamp.at)
         session.pausedAt = clock.pausedAt
         try setActiveSession(JSONEncoder().encode(session))
@@ -72,6 +84,15 @@ extension StoreCommand {
         session.pausedAt = clock.pausedAt
         session.pausedMs = clock.pausedMs
         session.rest = session.rest?.resumed(from: pause, at: stamp.at)
+        try setActiveSession(JSONEncoder().encode(session))
+    }
+
+    /// The observation (deadline reached or matching delivery) may predate
+    /// this transaction or its retry. Never re-evaluate it against a rewound
+    /// clock, or apply it to a resumed, replaced or dismissed rest.
+    public func expireRest(_ observed: WorkoutRest) throws {
+        guard var session = try session(), session.runningRest == observed else { return }
+        session.rest = observed.completed()
         try setActiveSession(JSONEncoder().encode(session))
     }
 
@@ -167,6 +188,13 @@ extension StoreCommand {
     private func finish(_ session: WorkoutSession, _ times: WorkoutTimes, _ stamp: TrainingWrite) throws {
         let day = try trainingProgram(RecordKey(session.programId)).day(RecordKey(session.dayId), week: session.week)
         guard day.next == nil else { throw StoreError.invalidRecord }
+        if let pause = session.pausedAt, pause > stamp.at, times.endedAt == Double(pause) {
+            // A pause in the future cannot supply an end time. Keep the
+            // finish tap and ask for an explicit duration before changing start.
+            let proposal = WorkoutTimes(startedAt: Double(session.startedAt), endedAt: Double(stamp.at),
+                                        activeMs: Double(session.stopwatch.activeMs(at: stamp.at)))
+            throw DurationCorrection(space: space, session: session, times: proposal)
+        }
         if times.problem(at: Double(stamp.at)) != nil {
             if times.endedAt < times.startedAt || times.activeMs > Double(WorkoutTimes.maxActive) {
                 throw DurationCorrection(space: space, session: session, times: times)

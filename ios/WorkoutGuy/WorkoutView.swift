@@ -110,7 +110,11 @@ private struct WorkoutTiming: View {
                     Text(paused ? "Paused at \(elapsed)" : "Active \(elapsed)")
                     if let rest = session.rest {
                         let left = (rest.remainingMs(at: now) + 999) / 1000
-                        Text(left == 0 ? "Rest complete" : "Rest \(clock(left))").bold()
+                        let complete = rest.isExpired || model.alerts.observed == rest
+                        Text(complete || left == 0 ? "Rest complete" : "Rest \(clock(left))").bold()
+                            .onChange(of: left == 0, initial: true) {
+                                if !paused, left == 0 { model.alerts.tick(rest, at: now) }
+                            }
                     } else {
                         Text("No rest").foregroundStyle(.secondary)
                     }
@@ -231,7 +235,9 @@ private struct CorrectDurationView: View {
     var body: some View {
         Form {
             Section {
-                if request.needsNewStart {
+                if request.rewoundDuringPause {
+                    Text("The clock moved back during your pause. Enter your training time to use the finish tap as the end.")
+                } else if request.needsNewStart {
                     Text("The clock moved back before this workout started. Enter your training time to correct the start.")
                 } else {
                     Text("The timer ran for more than seven days. Enter the time you spent training to finish this workout.")

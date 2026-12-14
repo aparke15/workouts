@@ -1,17 +1,33 @@
 /// Times are epoch milliseconds. While paused, the stopwatch's pause instant
-/// is also the reference for rest. No tick or lifecycle callback edits either.
+/// is also the reference for rest. Only the transition to zero is saved.
 public struct WorkoutRest: Codable, Equatable, Sendable {
     public let sequence: Int64
     public let deadline: Int64
     public let label: String
+    // Absent for a running rest, including sessions written by earlier W2 builds.
+    private var expired: Bool?
+    public var isExpired: Bool { expired == true }
+    public var alertKey: String { "\(sequence)-\(deadline)" }
 
-    public func remainingMs(at now: Int64) -> Int64 {
-        max(0, deadline - now)
+    init(sequence: Int64, deadline: Int64, label: String) {
+        self.sequence = sequence
+        self.deadline = deadline
+        self.label = label
     }
 
-    public func resumed(from pause: Int64, at now: Int64) -> Self? {
+    public func completed() -> Self {
+        var copy = self
+        copy.expired = true
+        return copy
+    }
+
+    public func remainingMs(at now: Int64) -> Int64 {
+        isExpired || now >= deadline ? 0 : deadline - now
+    }
+
+    public func resumed(from pause: Int64, at now: Int64) -> Self {
         let left = remainingMs(at: pause)
-        guard left > 0 else { return nil }
+        guard left > 0 else { return completed() }
         return Self(sequence: sequence, deadline: now + left, label: label)
     }
 
@@ -35,10 +51,10 @@ public enum RestAlertAction: Equatable, Sendable {
 
     public static func reconcile(rest: WorkoutRest?, at now: Int64, authorized: Bool,
                                  pending: String?) -> Self {
-        guard authorized, let rest, rest.deadline > now else {
+        guard authorized, let rest, rest.remainingMs(at: now) > 0 else {
             return pending == nil ? .keep : .cancel
         }
-        let key = "\(rest.sequence)-\(rest.deadline)"
+        let key = rest.alertKey
         if pending == key { return .keep }
         return .schedule(key: key, afterMs: rest.remainingMs(at: now))
     }

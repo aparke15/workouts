@@ -1,94 +1,76 @@
-import SwiftUI
 import UserNotifications
 import WorkoutDomain
-import WorkoutStore
 
-/// One generic, one-shot system request for the shown workout. In the
-/// foreground the countdown itself displays completion, with no second alarm.
-@MainActor @Observable
-final class RestAlerts {
-    enum State { case available, enabled, denied, failed }
-    private(set) var state: State = .available
+/// One generic request. The foreground completion cue is the visible timer.
+@MainActor
+final class SystemRestNotifications: RestNotificationCenter {
     private let identifier = "workout.rest"
     private let center = UNUserNotificationCenter.current()
-    private var current: WorkoutRest?
-    private var revision = 0
 
-    func enable() async {
-        #if DEBUG
-        if TrainingModel.testing {
-            state = .denied
-            return
-        }
-        #endif
-        do {
-            _ = try await center.requestAuthorization(options: [.alert, .sound])
-            refresh()
-        } catch {
-            state = .failed
+    func requestPermission() async throws {
+        _ = try await center.requestAuthorization(options: [.alert, .sound])
+    }
+
+    func permission() async -> RestAlerts.State {
+        switch await center.notificationSettings().authorizationStatus {
+        case .authorized, .provisional, .ephemeral: .enabled
+        case .notDetermined: .available
+        default: .denied
         }
     }
 
-    func update(_ session: WorkoutSession?) {
-        let next = session?.pausedAt == nil ? session?.rest : nil
-        let replaced = current != nil && current != next
-        current = next
-        #if DEBUG
-        if TrainingModel.testing { return }
-        #endif
-        if replaced || next == nil { cancel() }
-        refresh()
+    private func key(_ request: UNNotificationRequest) -> String? {
+        guard request.identifier == identifier else { return nil }
+        return request.content.userInfo["rest"] as? String
     }
 
-    private func cancel() {
+    func pendingKey() async -> String? {
+        let requests = await center.pendingNotificationRequests()
+        return requests.compactMap { key($0) }.first
+    }
+
+    func deliveredKeys() async -> Set<String> {
+        let delivered = await center.deliveredNotifications()
+        return Set(delivered.compactMap { key($0.request) })
+    }
+
+    func cancelPending() {
         center.removePendingNotificationRequests(withIdentifiers: [identifier])
+    }
+
+    func clearDelivered() {
         center.removeDeliveredNotifications(withIdentifiers: [identifier])
     }
 
-    func refresh() {
-        #if DEBUG
-        if TrainingModel.testing { return }
-        #endif
-        revision += 1
-        guard let rest = current else { return }
-        let expected = revision
-        Task {
-            let settings = await center.notificationSettings()
-            let pending = await center.pendingNotificationRequests()
-            // A pause, undo or newer log can commit while checking permission.
-            guard revision == expected else { return }
-            switch settings.authorizationStatus {
-            case .authorized, .provisional, .ephemeral: state = .enabled
-            case .notDetermined: state = .available
-            default: state = .denied
-            }
-            let existing = pending.first { $0.identifier == identifier }
-            let action = RestAlertAction.reconcile(rest: rest, at: TrainingModel.now,
-                                                   authorized: state == .enabled,
-                                                   pending: existing?.content.userInfo["rest"] as? String)
-            switch action {
-            case .keep: break
-            case .cancel: cancel()
-            case .schedule(let key, let remaining): schedule(key, after: remaining, revision: expected)
-            }
-        }
-    }
-
-    private func schedule(_ key: String, after remaining: Int64, revision expected: Int) {
+    func submit(key: String, afterMs: Int64, failed: @escaping @MainActor @Sendable () -> Void) {
         let content = UNMutableNotificationContent()
         content.title = "Rest complete"
         content.body = "Ready for your next set?"
         content.sound = .default
         content.userInfo = ["rest": key]
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: Double(remaining) / 1000, repeats: false)
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: Double(afterMs) / 1000, repeats: false)
         let request = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
-        // Submit synchronously on the main actor, so a later cancellation
-        // is always sent after this add, even if its completion is late.
         center.add(request) { error in
-            guard error != nil else { return }
-            Task { @MainActor in
-                if self.revision == expected { self.state = .failed }
-            }
+            if error != nil { Task { @MainActor in failed() } }
         }
     }
 }
+
+#if DEBUG
+/// UUID-scoped XCUITests replace only the OS boundary. They still use the
+/// production coordinator, including permission refresh and delivery checks.
+@MainActor
+final class TestRestNotifications: RestNotificationCenter {
+    var authorization = RestAlerts.State.available
+    var delivered: Set<String> = []
+    func requestPermission() async throws { authorization = .denied }
+    func permission() async -> RestAlerts.State { authorization }
+    func pendingKey() async -> String? { nil }
+    func deliveredKeys() async -> Set<String> { delivered }
+    func cancelPending() {}
+    func clearDelivered() { delivered.removeAll() }
+    func submit(key: String, afterMs: Int64, failed: @escaping @MainActor @Sendable () -> Void) {
+        preconditionFailure("Notifications not authorized in UI tests")
+    }
+}
+#endif

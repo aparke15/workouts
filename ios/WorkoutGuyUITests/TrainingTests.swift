@@ -215,18 +215,23 @@ final class TrainingTests: XCTestCase {
 }
 
 extension TrainingTests {
-    func testPauseRestFailureBackgroundAndProcessRelaunch() {
+    private func launch(minutes: Int64, flags: [String] = []) {
+        let start: Int64 = 1_778_594_400_000
+        app.launchEnvironment["WORKOUT_TEST_NOW"] = String(start + minutes * 60_000)
+        app.launchArguments = ["-checkOfflineLaunch"] + flags
+        app.launch()
+        checkGuard()
+    }
+
+    private func startTimedWorkout() {
         continueAfterFailure = false
         app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
-        let start: Int64 = 1_778_594_400_000
-        func launch(minutes: Int64, failPause: Bool = false) {
-            app.launchEnvironment["WORKOUT_TEST_NOW"] = String(start + minutes * 60_000)
-            app.launchArguments = ["-checkOfflineLaunch"] + (failPause ? ["-failFirstPause"] : [])
-            app.launch()
-            checkGuard()
-        }
-
         launch(minutes: 0)
+        createPullWorkout()
+        see("Active 0:00")
+    }
+
+    private func createPullWorkout(shortRest: Bool = false) {
         enter("Program name", "Timing")
         tap("Create program")
         tap("Add day")
@@ -236,9 +241,81 @@ extension TrainingTests {
         enter("Exercise name", "Row")
         enter("Starting weight", "20")
         tap("Done")
+        if shortRest {
+            replace("exercise.rest", from: "90", with: "3")
+            tap("Done")
+        }
         tap("Save exercise")
         tap("Start Pull")
-        see("Active 0:00")
+    }
+
+    func testForegroundExpiryThenRelaunchWithEarlierClock() {
+        continueAfterFailure = false
+        app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
+        app.launchArguments = ["-checkOfflineLaunch"]
+        app.launch()
+        checkGuard()
+        createPullWorkout(shortRest: true)
+        let earlier = Int64(Date.now.timeIntervalSince1970 * 1000) - 60_000
+        tap("Log set")
+        see("1 of 3 sets logged")
+        see("Rest complete")
+        XCTAssertTrue(app.buttons["Dismiss rest"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        app.terminate()
+        app.launchEnvironment["WORKOUT_TEST_NOW"] = String(earlier)
+        app.launch()
+        checkGuard()
+        see("Rest complete")
+        see("1 of 3 sets logged")
+        XCTAssertFalse(app.buttons["Finish workout"].exists)
+    }
+
+    func testDeliveredRestAndRewoundPausedFinishAcrossRelaunch() {
+        startTimedWorkout()
+        tap("Log set")
+        see("Rest 1:30")
+        app.terminate()
+
+        // The OS already delivered this rest, but the clock now shows
+        // a time 30 seconds before its deadline.
+        launch(minutes: 1, flags: ["-testDeliveredRest"])
+        see("Rest complete")
+        XCTAssertTrue(app.buttons["Dismiss rest"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        app.terminate()
+        launch(minutes: 1)
+        see("Rest complete")
+        tap("Log set")
+        see("Rest 1:30")
+        tap("Log set")
+        see("3 of 3 sets logged")
+        app.terminate()
+        launch(minutes: 3)
+        tap("Pause workout")
+        see("Paused at 3:00")
+        app.terminate()
+
+        launch(minutes: 2)
+        tap("Finish workout")
+        see("The clock moved back during your pause. Enter your training time to use the finish tap as the end.")
+        tap("Cancel")
+        see("Paused at 3:00")
+        app.terminate()
+        launch(minutes: 2, flags: ["-failFirstCorrection"])
+        see("3 of 3 sets logged")
+        tap("Finish workout")
+        enter("Active minutes", "3")
+        tap("Save and finish")
+        XCTAssertTrue(app.alerts["Couldn’t save"].waitForExistence(timeout: 5))
+        tap("Retry")
+        see("Week 2 of 4")
+        app.terminate()
+        launch(minutes: 3)
+        see("Week 2 of 4")
+        XCTAssertFalse(app.buttons["Finish workout"].exists)
+    }
+
+    func testPauseRestFailureBackgroundAndProcessRelaunch() {
+        startTimedWorkout()
         app.terminate()
 
         launch(minutes: 2)
@@ -248,7 +325,7 @@ extension TrainingTests {
         see("Rest alerts are off in Settings. The timer still works here.")
         app.terminate()
 
-        launch(minutes: 3, failPause: true)
+        launch(minutes: 3, flags: ["-failFirstPause"])
         see("Active 3:00")
         see("Rest 0:30")
         tap("Pause workout")
@@ -266,6 +343,8 @@ extension TrainingTests {
         launch(minutes: 5)
         see("Paused at 3:00")
         see("Rest 0:30")
+        tap("Enable rest alerts")
+        see("Rest alerts are off in Settings. The timer still works here.")
         tap("Resume workout")
         see("Active 3:00")
         see("Rest 0:30")
@@ -276,6 +355,12 @@ extension TrainingTests {
         see("Rest complete")
         see("1 of 3 sets logged")
         XCTAssertFalse(app.buttons["Finish workout"].exists)
+        app.terminate()
+        launch(minutes: 5)
+        see("Rest complete")
+        app.terminate()
+        launch(minutes: 10)
+        see("Rest complete")
         tap("Dismiss rest")
         XCTAssertFalse(app.staticTexts["Rest complete"].exists)
         tap("Skip set")

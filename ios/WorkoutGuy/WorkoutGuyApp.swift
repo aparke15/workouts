@@ -51,13 +51,28 @@ struct WorkoutGuyApp: App {
                         ProgressView("Opening workouts")
                     }
                 }
-                .disabled(model.saving)
+                // Sheets disable their own forms. Disabling their presenter
+                // would also disable Retry on the sheet's failure alert.
+                .disabled(model.saving && model.correction == nil && model.editor == nil)
                 .modifier(SaveFailureAlert(inEditor: false))
                 .task { await model.open() }
             }
             .environment(model)
             .onChange(of: phase) {
-                if phase == .active { model.alerts.refresh() }
+                if phase == .active { model.activate() }
+            }
+            // The timing row may be scrolled offscreen. Check the deadline
+            // independently while active, without writing on each tick.
+            .task(id: phase == .active ? model.snapshot?.session?.runningRest : nil) {
+                guard phase == .active, let rest = model.snapshot?.session?.runningRest else { return }
+                while !Task.isCancelled {
+                    let now = TrainingModel.now
+                    if now >= rest.deadline {
+                        model.alerts.tick(rest, at: now)
+                        return
+                    }
+                    try? await Task.sleep(for: .milliseconds(min(rest.deadline - now, 1000)))
+                }
             }
         }
     }
@@ -88,7 +103,36 @@ private struct RandomIDs: IDSource {
 
 @MainActor @Observable
 final class TrainingModel {
-    let alerts = RestAlerts()
+    let alerts: RestAlerts
+
+    init() {
+        let center: any RestNotificationCenter
+        #if DEBUG
+        if Self.testing {
+            let fake = TestRestNotifications()
+            testCenter = fake
+            center = fake
+        } else {
+            center = SystemRestNotifications()
+        }
+        #else
+        center = SystemRestNotifications()
+        #endif
+        alerts = RestAlerts(center: center, now: { TrainingModel.now })
+        alerts.onExpiry = { [weak self] _ in self?.persistExpiry() }
+    }
+
+    func activate() {
+        alerts.refresh()
+        persistExpiry()
+    }
+
+    private func persistExpiry() {
+        guard !saving, !showFailure, alerts.observed != nil else { return }
+        // As with Retry, use the original observation even after clock rollback.
+        save()
+    }
+
     private var store: WorkoutStore?
     private var space: ShownSpace?
     private(set) var snapshot: TrainingSnapshot?
@@ -100,9 +144,11 @@ final class TrainingModel {
     var correction: DurationCorrection?
     private(set) var blockingRepeatTap = false
     #if DEBUG
+    private var testCenter: TestRestNotifications?
     static var testing: Bool {
         UUID(uuidString: ProcessInfo.processInfo.environment["WORKOUT_TEST_ID"] ?? "") != nil
     }
+    private var failNextCorrection = ProcessInfo.processInfo.arguments.contains("-failFirstCorrection")
     private var failNextPause = ProcessInfo.processInfo.arguments.contains("-failFirstPause")
     private var failNextLog = ProcessInfo.processInfo.arguments.contains("-failFirstLog")
     #endif
@@ -138,7 +184,13 @@ final class TrainingModel {
             snapshot = try await writer.command(in: shown) { try $0.trainingSnapshot() }
             space = shown
             store = writer
-            alerts.update(snapshot?.session)
+            #if DEBUG
+            if Self.testing, ProcessInfo.processInfo.arguments.contains("-testDeliveredRest"),
+               let key = snapshot?.session?.runningRest?.alertKey {
+                testCenter?.delivered = [key]
+            }
+            #endif
+            alerts.update(snapshot?.session?.runningRest)
         } catch StoreError.wrongSpace {
             alerts.update(nil)
             openFailed = true
@@ -149,21 +201,27 @@ final class TrainingModel {
 
     typealias Mutation = @Sendable (borrowing StoreCommand, TrainingWrite) throws -> Void
 
-    func save(logging: Bool = false, pausing: Bool = false, _ mutation: @escaping Mutation) {
-        guard let store, let space, !saving else { return }
+    /// An expiry may commit by itself or alongside the next user action.
+    func save(logging: Bool = false, pausing: Bool = false, _ mutation: Mutation? = nil) {
+        guard let store, let space, !saving, mutation != nil || alerts.observed != nil else { return }
         saving = true
         retry = nil
         #if DEBUG
         let inject = (logging && failNextLog) || (pausing && failNextPause)
+            || (correction != nil && failNextCorrection)
+        if correction != nil { failNextCorrection = false }
         if logging { failNextLog = false }
         if pausing { failNextPause = false }
         #endif
         let stamp = TrainingWrite(at: Self.now, ids: RandomIDs())
+        // If a write failed and Retry was dismissed, preserve the observation
+        // with the next command before it can pause or resume the same rest.
+        let expired = alerts.observed
         Task {
-            defer { saving = false }
             do {
                 let committed = try await store.command(in: space) { tx in
-                    try mutation(tx, stamp)
+                    if let expired { try tx.expireRest(expired) }
+                    try mutation?(tx, stamp)
                     #if DEBUG
                     if inject { throw CocoaError(.fileWriteOutOfSpace) }
                     #endif
@@ -180,12 +238,16 @@ final class TrainingModel {
                     }
                 }
                 snapshot = committed
-                alerts.update(committed.session)
                 editor = nil
                 correction = nil
+                // The new deadline may already have passed during the write.
+                saving = false
+                alerts.update(committed.session?.runningRest)
             } catch let request as DurationCorrection {
+                saving = false
                 correction = request
             } catch {
+                saving = false
                 retry = { [weak self] in self?.save(logging: logging, pausing: pausing, mutation) }
                 showFailure = true
             }

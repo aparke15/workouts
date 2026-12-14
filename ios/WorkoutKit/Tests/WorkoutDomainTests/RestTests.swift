@@ -37,7 +37,7 @@ final class RestTests: XCTestCase {
         XCTAssertNil(rest(6))
         XCTAssertNil(rest(7))
         XCTAssertEqual(rest(7, edit: true), old)
-        XCTAssertNil(old.resumed(from: 50_000, at: 60_000))
+        XCTAssertTrue(old.resumed(from: 50_000, at: 60_000).isExpired)
     }
 }
 
