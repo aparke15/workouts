@@ -7,6 +7,12 @@ public struct WorkoutSession: Codable, Sendable, Equatable {
     public let startedAt: Int64
     public var pausedAt: Int64?
     public var pausedMs: Int64 = 0
+    public var rest: WorkoutRest?
+
+    public var stopwatch: WorkoutStopwatch {
+        WorkoutStopwatch(startedAt: startedAt, pausedAt: pausedAt, pausedMs: pausedMs)
+    }
+
     // A local reference, never exported. An old undo tap cannot undo another set.
     public var undoSequence: Int64?
 }
@@ -51,6 +57,30 @@ extension StoreCommand {
         try setActiveSession(JSONEncoder().encode(session))
     }
 
+    public func pauseWorkout(_ stamp: TrainingWrite) throws {
+        guard var session = try session(), session.pausedAt == nil else { return }
+        var clock = session.stopwatch
+        clock.pause(at: stamp.at)
+        session.pausedAt = clock.pausedAt
+        try setActiveSession(JSONEncoder().encode(session))
+    }
+
+    public func resumeWorkout(_ stamp: TrainingWrite) throws {
+        guard var session = try session(), let pause = session.pausedAt else { return }
+        var clock = session.stopwatch
+        clock.resume(at: stamp.at)
+        session.pausedAt = clock.pausedAt
+        session.pausedMs = clock.pausedMs
+        session.rest = session.rest?.resumed(from: pause, at: stamp.at)
+        try setActiveSession(JSONEncoder().encode(session))
+    }
+
+    public func cancelRest(sequence: Int64) throws {
+        guard var session = try session(), session.rest?.sequence == sequence else { return }
+        session.rest = nil
+        try setActiveSession(JSONEncoder().encode(session))
+    }
+
     private func removeUndo(_ sequence: Int64?) throws {
         if let sequence {
             try db.execute("DELETE FROM undo WHERE owner = ? AND space = ? AND sequence = ?",
@@ -59,22 +89,36 @@ extension StoreCommand {
     }
 
     public func logSet(plan: RecordKey, weight: Double, reps: Int, _ stamp: TrainingWrite) throws {
+        try recordSet(plan: plan, actual: (weight, reps), stamp)
+    }
+
+    public func skipSet(plan: RecordKey, _ stamp: TrainingWrite) throws {
+        try recordSet(plan: plan, actual: nil, stamp)
+    }
+
+    private func recordSet(plan: RecordKey, actual: (weight: Double, reps: Int)?, _ stamp: TrainingWrite) throws {
         guard var session = try session(), session.pausedAt == nil else { throw StoreError.invalidRecord }
         let id = RecordKey(session.programId)
         let day = try trainingProgram(id).day(RecordKey(session.dayId), week: session.week)
         // Bind the tap to the open set the user saw. A stale submission must
         // never log the next set or replace one already committed.
         guard let row = day.next, row.id == plan else { throw StoreError.invalidRecord }
-        let log = stamp.newRow([
+        var fields: RecordValue.Fields = [
             "programId": row["programId"], "exerciseId": row["exerciseId"], "setPlanId": row["id"],
-            "week": row["week"], "date": stamp.time, "done": true,
-            "actualWeight": .numeric(weight), "actualReps": .integer(Int64(reps)),
-        ])
+            "week": row["week"], "date": stamp.time, "done": .bool(actual != nil),
+        ]
+        if let actual {
+            fields["actualWeight"] = .numeric(actual.weight)
+            fields["actualReps"] = .integer(Int64(actual.reps))
+        }
+        let log = stamp.newRow(fields)
         try insert(.setLogs, log)
         let before = try regenerate(id, stamp)
         let undo: RecordValue = ["log": log, "plans": .array(before)]
         try removeUndo(session.undoSequence)
         try saveUndo(undo.jsonData())
+        session.rest = WorkoutRest.after(day.afterSet(row)["rest"], replacing: session.rest,
+                                         at: stamp.at, sequence: version)
         session.undoSequence = version
         try setActiveSession(JSONEncoder().encode(session))
     }
@@ -98,6 +142,7 @@ extension StoreCommand {
         }
         try regenerate(RecordKey(session.programId), stamp)
         try removeUndo(sequence)
+        session.rest = nil
         session.undoSequence = nil
         try setActiveSession(JSONEncoder().encode(session))
     }
@@ -105,8 +150,7 @@ extension StoreCommand {
     /// W1 ends a fully logged day. Finishing early will also need skip records.
     public func finishWorkout(_ stamp: TrainingWrite) throws {
         guard let session = try session() else { return }
-        let clock = WorkoutStopwatch(startedAt: session.startedAt, pausedAt: session.pausedAt, pausedMs: session.pausedMs)
-        let times = clock.finish(at: stamp.at)
+        let times = session.stopwatch.finish(at: stamp.at)
         try finish(session, times, stamp)
     }
 

@@ -181,7 +181,12 @@ private func compareRows(_ store: WorkoutStore, _ expected: JSON) async throws {
         XCTAssertEqual(JSON.strings(pending.sorted()), expected["pending"])
         if let session = try tx.session() {
             var fields = try XCTUnwrap(JSON(json: JSONEncoder().encode(session)).fields)
-            XCTAssertNotNil(fields.removeValue(forKey: "undoSequence"))
+            let sequence = try XCTUnwrap(fields.removeValue(forKey: "undoSequence"))
+            // Native-only recovery state at the first-round checkpoint.
+            XCTAssertEqual(fields.removeValue(forKey: "rest"), [
+                "sequence": sequence, "deadline": 1_780_315_305_000,
+                "label": "dumbbell bench press + cable fly",
+            ])
             XCTAssertEqual(JSON.object(fields), expected["local"]["settings"].elements?.first?["json"])
         } else {
             XCTAssertEqual(expected["local"]["settings"], .array([]))

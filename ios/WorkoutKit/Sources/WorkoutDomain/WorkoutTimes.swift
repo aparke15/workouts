@@ -14,7 +14,7 @@ public struct WorkoutStopwatch: Sendable {
     }
     public mutating func resume(at: Int64) {
         if let pausedAt {
-            pausedMs += at - pausedAt
+            pausedMs += max(0, at - pausedAt)
             self.pausedAt = nil
         }
     }
