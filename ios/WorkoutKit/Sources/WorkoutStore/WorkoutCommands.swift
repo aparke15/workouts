@@ -20,6 +20,8 @@ public struct WorkoutSession: Codable, Sendable, Equatable {
 
     // A local reference, never exported. An old undo tap cannot undo another set.
     public var undoSequence: Int64?
+    // Nil for workouts saved before W3. Timer expiry alone does not invalidate an editor.
+    var revision: Int64?
 }
 
 /// A proposed finish, never a persisted change. Keep the end at the original
@@ -36,7 +38,14 @@ public struct DurationCorrection: Error, Sendable, Identifiable {
     public var id: Int64 { session.startedAt }
 }
 
+/// Binds an edit or confirmation to the workout and space the person saw.
+public struct WorkoutTarget: Sendable, Equatable {
+    let space: ShownSpace
+    let revision: Int64?
+}
+
 public struct TrainingSnapshot: Sendable {
+    public let target: WorkoutTarget?
     public let program: TrainingProgram?
     public let session: WorkoutSession?
     public var workout: TrainingDay? {
@@ -53,7 +62,9 @@ extension StoreCommand {
     public func trainingSnapshot() throws -> TrainingSnapshot {
         let session = try session()
         let id = try session.map { RecordKey($0.programId) } ?? activeProgramID()
-        return try TrainingSnapshot(program: id.map { try trainingProgram($0) }, session: session)
+        return try TrainingSnapshot(
+            target: session.map { WorkoutTarget(space: space, revision: $0.revision) },
+            program: id.map { try trainingProgram($0) }, session: session)
     }
 
     public func startWorkout(program id: RecordKey, day: RecordKey, week: Int, _ stamp: TrainingWrite) throws {
@@ -62,7 +73,7 @@ extension StoreCommand {
             throw StoreError.invalidRecord
         }
         let session = try WorkoutSession(programId: id.requireString(), dayId: day.requireString(),
-                                         week: week, startedAt: stamp.at)
+                                         week: week, startedAt: stamp.at, revision: version)
         try setActiveSession(JSONEncoder().encode(session))
     }
 
@@ -73,6 +84,7 @@ extension StoreCommand {
             session.rest = rest.completed()
         }
         clock.pause(at: stamp.at)
+        session.revision = version
         session.pausedAt = clock.pausedAt
         try setActiveSession(JSONEncoder().encode(session))
     }
@@ -81,6 +93,7 @@ extension StoreCommand {
         guard var session = try session(), let pause = session.pausedAt else { return }
         var clock = session.stopwatch
         clock.resume(at: stamp.at)
+        session.revision = version
         session.pausedAt = clock.pausedAt
         session.pausedMs = clock.pausedMs
         session.rest = session.rest?.resumed(from: pause, at: stamp.at)
@@ -104,7 +117,7 @@ extension StoreCommand {
         try setActiveSession(JSONEncoder().encode(session))
     }
 
-    private func removeUndo(_ sequence: Int64?) throws {
+    func removeUndo(_ sequence: Int64?) throws {
         if let sequence {
             try db.execute("DELETE FROM undo WHERE owner = ? AND space = ? AND sequence = ?",
                            space.bindings + [.integer(sequence)])
@@ -142,6 +155,7 @@ extension StoreCommand {
         try saveUndo(undo.jsonData())
         session.rest = WorkoutRest.after(day.afterSet(row, done: actual != nil)["rest"],
                                          replacing: session.rest, at: stamp.at, sequence: version)
+        session.revision = version
         session.undoSequence = version
         try setActiveSession(JSONEncoder().encode(session))
     }
@@ -166,6 +180,7 @@ extension StoreCommand {
         try regenerate(RecordKey(session.programId), stamp)
         try removeUndo(sequence)
         session.rest = nil
+        session.revision = version
         session.undoSequence = nil
         try setActiveSession(JSONEncoder().encode(session))
     }

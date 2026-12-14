@@ -1,0 +1,137 @@
+import Foundation
+import WorkoutDomain
+
+extension StoreCommand {
+    func checkedSession(_ target: WorkoutTarget, allowPaused: Bool = false) throws -> WorkoutSession {
+        guard target.space == space else { throw StoreError.wrongSpace }
+        guard let current = try session(), current.revision == target.revision,
+              allowPaused || current.pausedAt == nil else { throw StoreError.invalidRecord }
+        return current
+    }
+
+    func workoutProgram(_ session: WorkoutSession) throws -> TrainingProgram {
+        let id = RecordKey(session.programId)
+        let full = try trainingProgram(id)
+        guard !full.program.has("endedAt"),
+              try liveRows(.programStates, program: id).first?["status"] != "ended",
+              full.progress.days.contains(where: { $0.id == RecordKey(session.dayId) })
+        else { throw StoreError.invalidRecord }
+        return full
+    }
+
+    // A saved undo contains pre-edit plans. Never replay those across a structure change.
+    // Rest belongs to the last logged set and keeps its original deadline.
+    func changedStructure(_ session: WorkoutSession, _ stamp: TrainingWrite) throws {
+        try regenerate(RecordKey(session.programId), stamp)
+        try removeUndo(session.undoSequence)
+        var updated = session
+        updated.undoSequence = nil
+        updated.revision = version
+        try setActiveSession(JSONEncoder().encode(updated))
+    }
+
+    @discardableResult
+    public func quickSwap(_ target: WorkoutTarget, exercise: RecordKey, name: String,
+                          startWeight: Double?, _ stamp: TrainingWrite) throws -> RecordKey {
+        let session = try checkedSession(target)
+        let full = try workoutProgram(session)
+        let week = session.week
+        let day = full.day(RecordKey(session.dayId), week: week)
+        guard week >= full.progress.currentWeek,
+              let ex = day.exercises.first(where: { $0.id == exercise }),
+              !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              ex["metric"] != "interval" else { throw StoreError.invalidRecord }
+        let sets = day.plans.filter { $0["exerciseId"].key == exercise }
+        let open = sets.filter { day.logs[$0.id] == nil }
+        guard !open.isEmpty else { throw StoreError.invalidRecord }
+        if ex.has("swapOf"), !full.progress.logs.contains(where: { $0["exerciseId"].key == exercise }) {
+            try renameExercise(ex, name: name, startWeight: startWeight, stamp)
+            try changedStructure(session, stamp)
+            return exercise
+        }
+        let draft = try Swaps.today(ex, week: week, open: open.count, name: name, startWeight: startWeight)
+        guard let fields = draft.fields else { throw StoreError.invalidRecord }
+        let replacement = stamp.newRow(fields)
+        try insert(.exercises, replacement)
+        try revise(.exercises, ex, stamp) {
+            $0["weekSetCounts"] = Swaps.withWeekCount(ex, week: week, count: sets.count - open.count)
+        }
+        for plan in open { try tombstone(.setPlans, plan, stamp) }
+        try changedStructure(session, stamp)
+        return replacement.id
+    }
+
+    func renameExercise(_ ex: RecordValue, name: String, startWeight: Double?, _ stamp: TrainingWrite) throws {
+        let changed = Swaps.differentExercise(ex, name: name, startWeight: startWeight)
+        try revise(.exercises, changed, stamp) { _ in }
+    }
+
+    private func tombstone(_ kind: RecordKind, _ row: RecordValue, _ stamp: TrainingWrite) throws {
+        try revise(kind, row, stamp) { $0["deletedAt"] = stamp.time }
+    }
+
+    // Read the giver's current count each time. A chain must pass the accumulated
+    // count on to the preceding replacement before any of them are deleted.
+    private func giveBack(_ replacement: RecordValue, in day: inout [RecordValue],
+                          _ stamp: TrainingWrite) throws -> RecordKey? {
+        guard let giver = Swaps.giver(of: replacement, in: day),
+              let index = day.firstIndex(of: giver), var fields = giver.fields else { return nil }
+        fields["weekSetCounts"] = Swaps.countsGivenBack(to: giver, from: replacement)
+        fields["updatedAt"] = stamp.time
+        day[index] = .object(fields)
+        try write(.exercises, day[index])
+        return giver.id
+    }
+
+    @discardableResult
+    public func unswap(_ target: WorkoutTarget, replacement: RecordKey, _ stamp: TrainingWrite) throws -> RecordKey? {
+        let session = try checkedSession(target)
+        let full = try workoutProgram(session)
+        var day = full.progress.exercises.filter { $0["dayId"].key == RecordKey(session.dayId) }
+        guard let ex = day.first(where: { $0.id == replacement }), ex.has("swapOf"),
+              ex["activeFromWeek"].int == session.week, ex["activeUntilWeek"].int == session.week,
+              !full.progress.logs.contains(where: { $0["exerciseId"].key == replacement })
+        else { throw StoreError.invalidRecord }
+        let giver = try giveBack(ex, in: &day, stamp)
+        try tombstone(.exercises, ex, stamp)
+        try changedStructure(session, stamp)
+        return giver
+    }
+
+    public func discardWorkout(_ target: WorkoutTarget, _ stamp: TrainingWrite) throws {
+        let session = try checkedSession(target, allowPaused: true)
+        let id = RecordKey(session.programId)
+        let day = RecordKey(session.dayId)
+        let wholeDay = id == SlotID.oneOffs
+        let full = try workoutProgram(session)
+        guard let row = full.progress.days.first(where: { $0.id == day }) else { throw StoreError.invalidRecord }
+        let all = try programRows(.exercises, program: id, includeDeleted: true).filter { $0["dayId"].key == day }
+        let ids = Set(all.map(\.id))
+        var live = all.filter { !$0.has("deletedAt") }
+        func added(_ item: RecordValue) -> Bool {
+            guard let created = item["createdAt"].int else { return false }
+            return created >= session.startedAt
+        }
+        let remove = live.indices.filter { i in
+            wholeDay || (live[i]["activeFromWeek"].int == session.week
+                && live[i]["activeUntilWeek"].int == session.week && added(live[i]))
+        }
+        if !wholeDay {
+            let newest = remove.sorted { (live[$0]["order"].number ?? 0) > (live[$1]["order"].number ?? 0) }
+            for i in newest where live[i].has("swapOf") {
+                _ = try giveBack(live[i], in: &live, stamp)
+            }
+        }
+        for i in remove { try tombstone(.exercises, live[i], stamp) }
+        if wholeDay { try tombstone(.days, row, stamp) }
+        for kind in [RecordKind.setLogs, .exerciseNotes] {
+            for item in try liveRows(kind, program: id)
+            where item["week"].int == session.week && ids.contains(item["exerciseId"].key ?? "") && added(item) {
+                try tombstone(kind, item, stamp)
+            }
+        }
+        try regenerate(id, stamp)
+        try removeUndo(session.undoSequence)
+        try setActiveSession(nil)
+    }
+}
