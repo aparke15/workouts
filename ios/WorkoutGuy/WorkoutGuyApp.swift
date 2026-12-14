@@ -7,6 +7,12 @@ struct WorkoutGuyApp: App {
     private var checkingLaunch = false
     @Environment(\.scenePhase) private var phase
     @State private var model = TrainingModel()
+    @State private var clockRevision = 0
+
+    private struct DeadlineTaskID: Equatable {
+        let rest: WorkoutRest?
+        let clockRevision: Int
+    }
 
     init() {
         #if DEBUG
@@ -62,11 +68,13 @@ struct WorkoutGuyApp: App {
                 if phase == .active { model.activate() }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+                clockRevision += 1
                 if phase == .active { model.activate() }
             }
             // The timing row may be scrolled offscreen. Sleep to the deadline,
             // recalculating if the clock moved back before waking.
-            .task(id: phase == .active ? model.snapshot?.session?.runningRest : nil) {
+            .task(id: DeadlineTaskID(rest: phase == .active ? model.snapshot?.session?.runningRest : nil,
+                                     clockRevision: clockRevision)) {
                 guard phase == .active, let rest = model.snapshot?.session?.runningRest else { return }
                 while !Task.isCancelled {
                     let now = TrainingModel.now
@@ -217,19 +225,19 @@ final class TrainingModel {
         if change == .pause { failNextPause = false }
         #endif
         let stamp = TrainingWrite(at: Self.now, ids: RandomIDs())
+        let pending = alerts.startChange(previous: snapshot?.session, change: change, at: stamp.at) { expired in
+            try await store.command(in: space) { tx in
+                if let expired { try tx.expireRest(expired) }
+                try mutation?(tx, stamp)
+                #if DEBUG
+                if inject { throw CocoaError(.fileWriteOutOfSpace) }
+                #endif
+                return try tx.trainingSnapshot()
+            }
+        }
         Task {
             do {
-                let committed = try await alerts.commitChange(previous: snapshot?.session, change: change,
-                                                              at: stamp.at) { expired in
-                    try await store.command(in: space) { tx in
-                        if let expired { try tx.expireRest(expired) }
-                        try mutation?(tx, stamp)
-                        #if DEBUG
-                        if inject { throw CocoaError(.fileWriteOutOfSpace) }
-                        #endif
-                        return try tx.trainingSnapshot()
-                    }
-                }
+                let committed = try await pending.value
                 // The next button may appear under the same finger before
                 // the second tap arrives. Keep this gate outside SetEntry's
                 // plan identity and leave numeric entry and retry available.

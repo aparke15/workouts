@@ -210,7 +210,7 @@ private func fixtureStore() async throws -> (URL, WorkoutStore, WorkoutSession) 
 private func change(_ action: PauseChange?, alerts: RestAlerts, store: WorkoutStore, previous: WorkoutSession,
                     hold: Gate? = nil, fail: Bool = false) async throws -> WorkoutSession {
     let stamp = TrainingWrite(at: action == .pause ? 31_000 : 151_000, ids: Counter(offset: 20))
-    let snapshot = try await alerts.commitChange(previous: previous, change: action, at: stamp.at) { observed in
+    let pending = alerts.startChange(previous: previous, change: action, at: stamp.at) { observed in
         if fail && action == .resume { XCTAssertNotNil(observed) }
         if let hold {
             XCTAssertNil(observed)
@@ -227,10 +227,37 @@ private func change(_ action: PauseChange?, alerts: RestAlerts, store: WorkoutSt
             return try tx.trainingSnapshot()
         }
     }
+    let snapshot = try await pending.value
     return try XCTUnwrap(snapshot.session)
 }
 
 extension RestAlertTests {
+    @MainActor
+    func testPauseFreezesBeforeWriterTaskCanStart() async throws {
+        let (_, store, session) = try await fixtureStore()
+        let rest = try XCTUnwrap(session.rest)
+        let alerts = RestAlerts(center: FakeCenter(), now: { 60_999 })
+        await alerts.update(rest).value
+        let stamp = TrainingWrite(at: 60_999, ids: Counter(offset: 20))
+        let pending = alerts.startChange(previous: session, change: .pause, at: stamp.at) { observed in
+            XCTAssertNil(observed)
+            return try await store.command(in: .local) { tx in
+                if let observed { try tx.expireRest(observed) }
+                try tx.pauseWorkout(stamp)
+                return try tx.trainingSnapshot()
+            }
+        }
+        // No await between the production tap handler and the deadline tick.
+        alerts.tick(rest, at: 61_000)
+        XCTAssertNil(alerts.observed)
+        let snapshot = try await pending.value
+        let paused = try XCTUnwrap(snapshot.session)
+        XCTAssertEqual(paused.pausedAt, stamp.at)
+        XCTAssertEqual(paused.rest?.remainingMs(at: stamp.at), 1)
+        let resumed = try await change(.resume, alerts: alerts, store: store, previous: paused)
+        XCTAssertEqual(resumed.rest?.deadline, 151_001)
+    }
+
     @MainActor
     func testCapturedDeliverySurvivesPauseAndBlocksResumeThroughFailedWrite() async throws {
         let (file, store, session) = try await fixtureStore()
