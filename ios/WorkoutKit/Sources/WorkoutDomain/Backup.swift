@@ -192,3 +192,25 @@ public struct BackupRules: Sendable {
         return ["put": .array(put), "space": spaceCounts, "account": accountCounts, "programs": .array(programs)]
     }
 }
+
+extension BackupRules {
+    /// Same single anonymous section as buildBackup with PHONE_SPACE.
+    public static func phoneSnapshot(_ rows: [RecordKind: [RecordValue]], at: Int64) -> RecordValue {
+        var space = RecordValue.Fields(), account = RecordValue.Fields()
+        for kind in RecordKind.allCases {
+            let list = RecordValue.array((rows[kind] ?? []).sorted { $0.id < $1.id })
+            if kind.role == nil { account[kind.rawValue] = list }
+            else { space[kind.rawValue] = list }
+        }
+        let date = Date(timeIntervalSince1970: Double(at) / 1000)
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let section: RecordValue = [
+            "id": .null, "name": "this phone", "role": "trainer", "personal": true, "records": .object(space),
+        ]
+        return [
+            "format": .string(format), "version": .integer(Int64(version)), "source": "phone",
+            "exportedAt": .string(formatter.string(from: date)), "spaces": .array([section]), "account": .object(account),
+        ]
+    }
+}
