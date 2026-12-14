@@ -57,9 +57,118 @@ when they contain synthetic data.
 
 ## Scope
 
-- `WorkoutDomain` takes a clock, calendar and ID source for deterministic workout starts.
+- `WorkoutDomain` contains Foundation-only workout rules, validation, import and backup planning.
+  Callers supply the time, calendar and ID source.
 - `WorkoutStore` owns the SQLite database. The placeholder UI has no workout commands yet.
 - `WorkoutSync` declares a transport protocol only. No service is configured.
+
+## Domain parity for #118
+
+Run `swift test --package-path ios/WorkoutKit --filter WorkoutDomainTests`
+for the macOS tests alone. The shared scheme also runs this target on iOS.
+The test target's `Fixtures` symlink points to the repository's
+[committed v2 files](../fixtures/parity/v2/manifest.json). SwiftPM processes the
+directory at build time, copying the uniquely named JSON files into the test
+resource bundle. Both platforms read `Bundle.module`. This works without a host
+path in the simulator, a second fixture tree in Git or resources in the app.
+
+`ParityTests.testReplayV2` reads all 20 cases from the manifest, including setup.
+The reference is web source `b8ae2e6b2a55ef7921d081eaba47063f80431a9c`,
+registry `sha256:8c34b6706e4cf9c8`. See the
+[format and value rules](../fixtures/parity/README.md). Each step supplies its
+epoch milliseconds and the case's Gregorian calendar and time zone. References
+use earlier committed results, including results of skipped steps. Kind-keyed
+rows are traversed in manifest order, with unknown keys last in UTF-16 order.
+The test compares exact Int64 and Double values, missing fields, nulls, ordered
+arrays, error names and messages, and the counted ID draws. Skipped steps advance
+the ID counter by the recorded count.
+
+Use `RecordValue(json:)` and `jsonData()` at the file boundary. A keyed
+Foundation decoder can collapse distinct JavaScript properties before validation.
+`RecordKey` compares UTF-16 units for field names, string values and ID indexes,
+including escaped lone surrogates. Raw records retain these IDs through restore
+planning and program remapping. Use `requireString()` for a Swift string lookup.
+It throws if conversion would replace a surrogate. The SQLite envelope still
+rejects such IDs and requires integer timestamps. #119 tracks portable storage.
+
+`ReviewRegressionTests` exercises these boundaries with synthetic JSON. It also
+checks missing versus null starting weights and superset IDs, plus fractional
+workout and log timestamps. Calendar grouping truncates only when converting to
+a local date. Sorting and earliest-log selection use the full numeric value.
+
+**48 of 127 operations replayed.** This covers all 39 checks independent of
+Dexie. The only deferred check is `db.verno`. Nine more operations exercise
+domain results with supplied inputs.
+
+- `backup.planRestore` uses initial rows, the prior rename timestamp and the
+  committed checkpoint after the first merge. `io.importProgram` checks the
+  returned ID, draws and all remapped records against the final rows.
+- `workout.activeMs` and `workout.updateWorkoutTimes` use earlier stopwatch
+  actions and finished workouts. `views.calendar` and `repo.recommendationsFor`
+  use initial records and training inputs from preceding steps.
+- `views.afterSet`, `views.typesOf` and `views.exercisePlates` use earlier
+  exercise inputs, day projections and logs.
+
+These checks cover calculations only. They do not establish persistence,
+transaction boundaries or correctness of the preceding store queries.
+`RuleTests` separately checks generated goals, progress, swaps, superset
+labels, plates, intervals, references and validation of final snapshots.
+Partial checks of skipped steps do not increase the replay count.
+
+The exception list in `ParityTests` is empty. A future exception needs a case,
+step, exact replacement outcome and reason approved on #118. Unknown operations,
+changed results, unexpected errors and ID differences fail the test. The output
+lists skipped operations and their counts for each case.
+
+| Case | Replayed | Skipped |
+| --- | ---: | ---: |
+| `registry-kinds-and-slot-ids` | 14 | 1 |
+| `every-kind-written-by-the-app` | 1 | 13 |
+| `malformed-records` | 280 | 0 |
+| `tombstones-and-deletions` | 0 | 30 |
+| `per-side-sets` | 17 | 13 |
+| `set-types` | 14 | 17 |
+| `w1-superset-round-undo-retry` | 4 | 24 |
+| `program-regeneration` | 0 | 27 |
+| `program-states` | 0 | 19 |
+| `recommendations-next-goals` | 1 | 22 |
+| `w2-workout-timing-pause-resume` | 3 | 19 |
+| `w3-quick-swap-give-back-discard` | 1 | 33 |
+| `w4-finish-early-twice-midnight-edit-delete` | 8 | 9 |
+| `w4-clocks-dst-and-midnight` | 19 | 6 |
+| `one-off-days` | 1 | 15 |
+| `backup-phone-v1` | 14 | 15 |
+| `backup-server-v1` | 2 | 11 |
+| `backup-merge-restore` | 32 | 10 |
+| `program-export-import` | 12 | 15 |
+| `malformed-backup-files` | 16 | 0 |
+| **Total** | **439** | **299** |
+
+<details>
+<summary>79 operations awaiting store or harness integration</summary>
+
+- `account` — `deleteBodyEntry`, `deleteTimer`, `logBody`, `saveTimer`, `updateAccountSettings`
+- `backup` — `applyRestore`, `firstDataAt`, `lastExportAt`, `phoneSnapshot`, `serverSnapshot`, `setLastExportAt`
+- `checkIns` — `setCheckIn`
+- `db` — `setSetting`, `verno`
+- `fixture` — `failAfter`, `markAllPushed`, `refuse`, `updateRow`
+- `io` — `exportProgram`
+- `notes` — `earlierNote`, `setExerciseNote`, `setNoteReply`
+- `oneOff` — `pastOneOffs`, `startOneOff`
+- `repo` — `addCycles`, `addDay`, `addExercise`, `addWeek`, `archiveExercise`, `changeSetCount`, `clearGoalOverride`, `clearLog`, `copyProgram`, `createProgram`, `deleteDay`, `deleteProgram`, `endProgram`, `finishDraft`, `getActivePrograms`, `lastWeightFor`, `listDrafts`, `listPrograms`, `listRecentlyDeleted`, `logSet`, `programHasTraining`, `queueNext`, `removeLastWeek`, `removeSet`, `reopenProgram`, `restoreExercise`, `restoreProgram`, `setActiveProgram`, `setGoalOverride`, `setInactive`, `setProgramType`, `setSupersetWithNext`, `updateExercise`, `updateProgram`
+- `stats` — `logSetWithOutcome`
+- `swap` — `quickSwap`, `swap`, `unswap`
+- `templates` — `createFromTemplate`
+- `undo` — `undo`, `undoable`
+- `views` — `dayView`, `histories`, `logsOf`, `programView`, `validateStoredRows`, `weeklySummary`
+- `workout` — `currentSession`, `deleteWorkout`, `discardWorkout`, `finishWorkout`, `pauseWorkout`, `resumeWorkout`, `startWorkout`, `storedSession`
+
+</details>
+
+The equipment index in `WorkoutDomain` uses the normalized names and aliases
+from `src/domain/library.ts` and its imported catalog. Refresh it when the
+built-in catalog changes. Include barbell-first entries and dumbbell-first
+entries that do not also list a barbell.
 
 ## SQLite decision for #118
 
@@ -140,8 +249,8 @@ in #120.
 
 - Implement W1–W4, explicitly regenerate affected programs inside commands,
   exercise disk failure and retry, and run the journeys in airplane mode.
-- Load the TypeScript fixtures from `fixtures/parity/` at the repository root
-  once #117 lands. This build has no fixture dependency.
+- Replay writes and queries against the store and compare complete row snapshots,
+  pending marks, checkpoints and rollback behavior.
 
 ## Deferred to the next slice
 

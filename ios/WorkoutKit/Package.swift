@@ -13,6 +13,11 @@ let package = Package(
         .target(name: "WorkoutDomain"),
         .target(name: "WorkoutStore", dependencies: ["WorkoutDomain"]),
         .target(name: "WorkoutSync", dependencies: ["WorkoutStore"]),
+        .testTarget(
+            name: "WorkoutDomainTests",
+            dependencies: ["WorkoutDomain"],
+            resources: [.process("Fixtures")]
+        ),
         .testTarget(name: "WorkoutKitTests", dependencies: ["WorkoutDomain", "WorkoutStore"]),
     ]
 )
