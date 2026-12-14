@@ -208,12 +208,15 @@ extension StoreCommand {
         try saveUndo(RecordValue.object(undo).jsonData())
         let decision = day.afterSet(row, done: actual != nil)
         session.nextExerciseId = decision["next"].text
-        // An omitted destination keeps the logger on the selected exercise,
-        // even when an earlier exercise still has open sets.
-        if session.nextExerciseId == nil, day.plans.contains(where: {
-            $0["exerciseId"] == row["exerciseId"] && $0.id != row.id && day.logs[$0.id] == nil
-        }) {
-            session.nextExerciseId = row["exerciseId"].text
+        if session.nextExerciseId == nil {
+            // Keep legacy round-order sessions free of a redundant destination.
+            // Only override the fallback when it would leave an open exercise.
+            let open = day.plans.lazy.filter { $0.id != row.id && day.logs[$0.id] == nil }
+            let current = row["exerciseId"]
+            if let first = open.first, first["exerciseId"] != current,
+               open.contains(where: { $0["exerciseId"] == current }) {
+                session.nextExerciseId = current.text
+            }
         }
         session.rest = WorkoutRest.after(decision["rest"],
                                          replacing: session.rest, at: stamp.at, sequence: version)
