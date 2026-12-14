@@ -234,7 +234,8 @@ private func change(_ action: PauseChange?, alerts: RestAlerts, store: WorkoutSt
 extension RestAlertTests {
     @MainActor
     func testPauseFreezesBeforeWriterTaskCanStart() async throws {
-        let (_, store, session) = try await fixtureStore()
+        let (file, store, session) = try await fixtureStore()
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         let rest = try XCTUnwrap(session.rest)
         let alerts = RestAlerts(center: FakeCenter(), now: { 60_999 })
         await alerts.update(rest).value
@@ -259,6 +260,25 @@ extension RestAlertTests {
     }
 
     @MainActor
+    func testResumeDrainsDeliveryAlreadyReadWhilePaused() async {
+        let center = FakeCenter()
+        let alerts = RestAlerts(center: center, now: { 31_000 })
+        let read = Gate()
+        center.delivered = [first.alertKey]
+        center.deliveryGate = read
+        let refresh = alerts.update(first, pausedAt: 31_000)
+        await read.waitForRead()
+        center.delivered.removeAll()
+        // Both calls are main-actor isolated. Enter beginResume directly so
+        // the release cannot run before it suspends on the delivery read.
+        Task { @MainActor in read.resume() }
+        await alerts.beginResume()
+        XCTAssertEqual(alerts.observed, first)
+        await refresh.value
+        XCTAssertNil(center.pending)
+    }
+
+    @MainActor
     func testCapturedDeliverySurvivesPauseAndBlocksResumeThroughFailedWrite() async throws {
         let (file, store, session) = try await fixtureStore()
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
@@ -276,7 +296,7 @@ extension RestAlertTests {
         XCTAssertNil(center.pending)
         // Only the suspended response still knows about this delivery.
         center.delivered.removeAll()
-        // This main-actor task cannot release the read until resume suspends.
+        // Delivery may reach the coordinator before or during the writer task.
         Task { @MainActor in read.resume() }
         do {
             _ = try await change(.resume, alerts: alerts, store: store, previous: paused, fail: true)
