@@ -30,15 +30,21 @@ Measured on the `feat/phase-40-webgl-360-*` prototype (commit "Prototype on-dema
 exercise demos with a shared quantized rig") for `bicep curl` and `romanian deadlift`. Sizes are
 gzip in decimal kB, as Node's `zlib.gzipSync` reports them (the budget tests use the same call).
 
-| Asset | Size | Loaded |
-| --- | ---: | --- |
-| Main entry chunk delta | **−7 B** gzip | always (no regression) |
-| Three.js viewer chunk (`exerciseViewer-*.js`) | **155.6 kB** gzip | once, on first play |
-| `fflate` inflate (shared chunk, already a dependency) | **2.8 kB** gzip | once, on first play |
-| Mannequin `.glb` (8,968 tris, 4,942 verts, 15 joints) | **111.6 kB** gzip | once, on first play |
-| Equipment `.glb` (dumbbell + barbell together) | **29.7 kB** gzip | once per prop |
-| Skeletal track per exercise (72 samples, 3.6 s) | **1.29–1.75 kB** gzip | per exercise |
-| Track export time | **~20 ms** per track | authoring only |
+| Asset | Prototype (LBS) | Current (DQS) | Loaded |
+| --- | ---: | ---: | --- |
+| Main entry chunk delta | **−7 B** gzip | ≈ 0 (201.68 kB total) | always (no regression) |
+| Three.js viewer chunk (`exerciseViewer-*.js`) | **155.6 kB** gzip | 157.3 kB | once, on first play |
+| `fflate` inflate (shared chunk, already a dependency) | **2.8 kB** gzip | unchanged | once, on first play |
+| Mannequin `.glb` (15 joints) | **111.6 kB** gzip, 8,968 tris | 121.1 kB, 9,724 tris | once, on first play |
+| Equipment `.glb` (dumbbell + barbell together) | **29.7 kB** gzip | unchanged | once per prop |
+| Skeletal track per exercise (72 samples, 3.6 s) | **1.29–1.75 kB** gzip | unchanged | per exercise |
+| Track export time | **~20 ms** per track | unchanged | authoring only |
+
+The "current" column follows the joint-volume follow-up ("Preserve joint volume in the shared
+WebGL rig…"). It adds dual-quaternion skinning to the Three.js viewer as a ~0.5 kB shader
+patch (`src/ui/exerciseSkinning.ts`). The exporter splits long edges across the elbow bend and
+blends shoulder weights across the arm and trunk charts. That raises the mannequin to
+9,724 triangles / 5,326 vertices (190,308 B raw). Tracks and props are unchanged.
 
 - **Per-exercise marginal cost** is the track alone: 1.29 kB (curl) and 1.75 kB (RDL), against
   70.5 kB and 153.0 kB for the same exercises as MP4. Tracks are already DEFLATE-compressed, so
@@ -47,15 +53,18 @@ gzip in decimal kB, as Node's `zlib.gzipSync` reports them (the budget tests use
   library come to **~1.5–2 MB** in total, against ~146 MB for 742 MP4s. This fits same-origin
   **Cloudflare Pages** and the existing **12 MB** on-device demo cache ceiling. No R2 bucket,
   object-storage origin or CSP expansion is needed.
-- **First-play cost** is ~300 kB gzip (viewer + mannequin + one prop + one track). After that,
-  each new exercise costs ~1.5 kB plus any prop not yet seen.
-- A production rebuild of the rebased branch reports 156.8 kB gzip for the viewer chunk under
-  Vite 8.4. Treat ±1–2 kB as build-to-build noise. Budgets are enforced in tests, not by
-  quoting these figures.
+- **First-play cost** is ~300 kB gzip (viewer 157 + `fflate` 3 + mannequin 121 + one prop
+  13–17 + one track ~1.5). After that, each new exercise costs ~1.5 kB plus any prop not yet
+  seen.
+- The prototype figures came from the original build. Rebuilding the same code on the rebased
+  branch under Vite 8.4 gave 156.8 kB for the viewer. Treat ±1–2 kB as build-to-build noise.
+  Budgets are enforced in tests, not by quoting these figures.
 - Budgets enforced by `src/domain/exerciseRig.test.ts`: mannequin ≤ 150 kB gzip and
   6,000–10,000 triangles, all props together ≤ 90 kB gzip, each track ≤ 15 kB raw, content
-  hashes match filenames, `KHR_mesh_quantization` is the only required extension, and every
-  track joint and attachment exists in the rig.
+  hashes match filenames, on-disk bytes match `rig.json`, `KHR_mesh_quantization` is the only
+  required extension, and every track joint and attachment exists in the rig. The DQS shader's
+  inputs are also checked: one or two ordered influences per vertex summing to 255, and a
+  uniform 2× scale in every inverse bind.
 
 ## architectural constraints
 These are hard requirements. A change that violates one needs its own spec revision.
@@ -75,8 +84,9 @@ The production CSP (`vite.config.ts`, `securityHeaders`) stays exactly as it is:
   demos.
 - **Same-origin only.** Every byte (viewer chunk, GLBs, tracks, MP4 fallback) is served from
   `/assets/` or `/exercise-media/` on the app's origin.
-- CI asserts this. The viewer chunk must contain no `WebAssembly` reference and no `new Worker`,
-  and no published GLB may list any `extensionsUsed` entry other than `KHR_mesh_quantization`.
+- CI must assert this (to be added in slice 4). The viewer chunk must contain no `WebAssembly`
+  reference and no `new Worker`, and no published GLB may list any `extensionsUsed` entry other
+  than `KHR_mesh_quantization`. The current production build was checked by hand and passes.
 
 ### 2. engine-agnostic rig and track format
 Three.js is the *current* viewer, not the format. Assets are written so a different runtime can
@@ -84,8 +94,12 @@ consume them unchanged.
 - **Rig** (`mannequin.<hash>.glb`): core glTF 2.0 + `KHR_mesh_quantization`, one skinned mesh
   named `Athlete`, 15 named joints (`pelvis`, `spine`, `head`, `arm±1`, `forearm±1`, `hand±1`,
   `thigh±1`, `shin±1`, `foot±1`). Joint rest axes align with model axes. Quantization scale
-  (2 m per unit) is folded into the inverse bind matrices, so no viewer-specific dequantization
-  is needed. Rigid hands and shoes are part of the mesh.
+  (2 m per unit) is folded into the inverse bind matrices as a uniform 2× scale plus
+  translation, so no viewer-specific dequantization is needed. **At most two joint influences
+  per vertex, strongest first**, so any runtime can blend a single adjacent bone pair (this is
+  what makes DQS cheap). The mesh transform stays at identity, and only rigid joint rotations
+  plus pelvis translation are animated (no joint scale). Rigid hands and shoes are part of the
+  mesh. The exporter, the shader and the asset tests change together if any of these change.
 - **Props** (`<prop>.<hash>.glb`): unskinned, vertex-colored, centered at the grip or bar
   midpoint, and scaled through the node transform.
 - **Track** (`<exercise>.<hash>.track`), format version 1: UTF-8 JSON compressed with zlib
@@ -95,13 +109,21 @@ consume them unchanged.
   by 32767). Samples are evenly spaced over `durationMs` and wrap to sample zero. Omitted joints
   stay at rest. glTF axes throughout. The track names no Three.js type, so any skinning runtime
   can consume it.
-- **Manifest** (`src/data/howtos/rig.json`): `mannequin` plus `demos[libraryKey] = { prop, track }`.
+- **Manifest** (`src/data/howtos/rig.json`): `mannequin` + `mannequinBytes`, plus
+  `demos[libraryKey] = { prop, propBytes, track, trackBytes }` (on-disk byte counts written by the
+  exporter, enabling exact "save offline" sizes).
   It is keyed and resolved exactly like `animations.json`: built-ins only, own-property lookup,
   safe hashed basenames.
-- **Future viewer swap.** Because rig and tracks are engine-agnostic, the 155.6 kB Three.js chunk
-  can later be replaced by a purpose-built **~8–14 kB WebGL2 dual-quaternion-skinning (DQS)
-  viewer** (GLB subset parser, one skinned shader, one prop shader, orthographic camera). It
-  would need no change to any published asset or manifest. Any format change bumps
+- **Skinning.** The viewer uses **dual-quaternion skinning** to preserve volume at elbows,
+  shoulders and hips. Today this is a patch of the Three.js `MeshStandardMaterial` vertex shader
+  (`src/ui/exerciseSkinning.ts`): once per draw it converts the 15 bone matrices to a 30-`vec4`
+  dual-quaternion palette and blends the two influences per vertex, aligned to the same
+  hemisphere. Linear blend skinning is kept only as a reference for comparison.
+- **Future viewer swap.** Because rig and tracks are engine-agnostic, the ~157 kB Three.js chunk
+  can later be replaced by a purpose-built **~8–14 kB WebGL2 DQS viewer** (GLB subset parser,
+  the same DQS vertex shader, one prop shader, orthographic camera, Canvas2D atlas). The DQS
+  maths already exists, so the swap is now motivated by first-play bytes, not deformation
+  quality. It would need no change to any published asset or manifest. Any format change bumps
   `version` and keeps the reader backward-compatible for one release.
 
 ### 3. live body-map theming via Canvas2D UV atlas
@@ -155,17 +177,21 @@ The prototype was validated in mobile Chromium emulation only. Two gates block e
   contexts; `forceContextLoss` on unmount), and a forced `webglcontextlost` →
   `webglcontextrestored` that shows "restoring demo…" and resumes with the texture repainted.
   Also check that scrolling the sheet over the canvas stays smooth.
-- **Joint skinning quality: DQS vs LBS.** Three.js uses linear blend skinning. Compare the curl at
-  full elbow flexion and the RDL at the deepest hinge against the Blender reference at front,
-  side and back. Look for candy-wrapper collapse and volume loss at elbows, shoulders and hips.
-  Record a pass, a "fix with extra joints / corrective weights", or a "requires DQS" verdict.
+- **Joint skinning quality: DQS vs LBS.** DQS is implemented, and the e2e run checks it in
+  emulation (no shader errors; peak curl flexion and deepest RDL hinge at 50% of the cycle, front,
+  3/4, side and back, in both themes). On physical iPhone (Apple GPU) and Android, confirm the
+  patched shader compiles and that the curl at full elbow flexion and the RDL at the deepest
+  hinge match the Blender reference. Look for candy-wrapper collapse, volume loss or bulging at
+  elbows, shoulders and hips, and compare once against LBS to record the improvement. Record a
+  pass, or a "fix with extra joints / corrective weights in the exporter" verdict.
 - Physical Android Chrome: the same lifecycle and offline replay checks.
 
 **Gate B: before the curated 64, and again before all 742:**
 - Gate A still passes on the current iOS release.
 - The skinning verdict holds across the ten trial movements (asymmetry, cables, momentum,
-  alternation, holds). If LBS fails on any, ship the DQS viewer swap (constraint 2) before
-  scaling. Do not author around artefacts per exercise.
+  alternation, holds). If DQS with two influences fails on any, fix it in the shared rig
+  (extra joints, corrective weights, edge splits) before scaling. Do not author around
+  artefacts per exercise.
 - Measured bytes per track stay within the 15 kB budget, and the projected catalog total stays
   under the 12 MB cache ceiling.
 
@@ -238,10 +264,17 @@ No synced records, no Dexie tables, no migrations.
 `src/data/howtos/rig.json` (lazy, bundled into the `exerciseAnimation` chunk):
 ```json
 {
-  "mannequin": "mannequin.ae6a608ebec47b9a.glb",
+  "mannequin": "mannequin.7baf44e6078bc9bf.glb",
+  "mannequinBytes": 190308,
   "demos": {
-    "bicep curl": { "prop": "dumbbell.2e9d895aacc7db02.glb", "track": "bicep-curl.478f46187be06472.track" },
-    "romanian deadlift": { "prop": "barbell.7c40514583f519fb.glb", "track": "romanian-deadlift.89bc93596e809af1.track" }
+    "bicep curl": {
+      "prop": "dumbbell.2e9d895aacc7db02.glb", "propBytes": 26604,
+      "track": "bicep-curl.478f46187be06472.track", "trackBytes": 1372
+    },
+    "romanian deadlift": {
+      "prop": "barbell.7c40514583f519fb.glb", "propBytes": 33104,
+      "track": "romanian-deadlift.89bc93596e809af1.track", "trackBytes": 1729
+    }
   }
 }
 ```
@@ -308,7 +341,8 @@ e2e (playwright, production build) + physical devices:
   reload offline, replay from `exercise-3d-v1`; unseen exercise offline says unavailable; forced
   context loss/restore; angle pills and horizontal drag change the view while vertical swipe
   scrolls; reduced motion; `use video` fallback; swap cancellation. Screenshots per theme scheme
-  at fixed cycle points (curl at 33%/50%, RDL at deepest hinge).
+  at 50% of the cycle (peak curl flexion, deepest RDL hinge) from all four angles, with zero
+  shader/`WebGLProgram` console errors.
 - Gate A / Gate B device runs on physical iOS Safari and Android Chrome, recorded in the review
   inventory.
 
@@ -338,8 +372,9 @@ e2e (playwright, production build) + physical devices:
 2. **MP4 fallback coverage at scale**: keep an MP4 for every exercise (~146 MB on Pages at
    742), only for the curated 64 (~13 MB), or drop MP4 once Gate B passes and fall back to text
    only? This is the only thing that could reintroduce an R2 question.
-3. **DQS viewer timing**: swap to the custom ~8–14 kB WebGL2 DQS viewer only if Gate A/B's
-   skinning verdict requires it, or proactively before the curated 64 to recover ~150 kB of
+3. **Custom viewer timing**: DQS already ships as a Three.js shader patch, so the custom
+   ~8–14 kB WebGL2 DQS viewer is purely a byte win. Do it only if first-play size or Three.js
+   upgrade churn becomes a problem, or proactively before the curated 64 to recover ~145 kB of
    first-play bytes?
 4. **Optional offline pack**: with the whole catalog at ~1.5–2 MB, offer "save all demos offline"
    (one tap, exact bytes, removable) instead of cache-on-play?
@@ -357,6 +392,7 @@ e2e (playwright, production build) + physical devices:
 - `src/ui/exerciseViewer.tsx` (new, lazy): Three.js scene, track sampling, orbit, snap pills,
   lifecycle and context-loss handling.
 - `src/ui/exerciseTexture.ts` (new): Canvas2D atlas painter from `bodyPaths.ts`.
+- `src/ui/exerciseSkinning.ts` (new): dual-quaternion skinning shader patch + per-draw palette.
 - `src/ui/howto.tsx`: `lazy` + `Suspense` demo slot after "do it" for built-ins.
 - `vite.config.ts`: `exercise-3d-v1` runtime route, viewer chunk precache exclusion; CSP untouched.
 - `e2e/howto.spec.ts`: offline replay, context recovery, orbit vs scroll, fallback, screenshots.
@@ -370,11 +406,12 @@ e2e (playwright, production build) + physical devices:
    40-clip / 12 MB LRU. This is now the fallback path.
 4. **Shared-rig WebGL 360° prototype → production** (this branch): `export_webgl.py`, quantized
    mannequin + props, v1 tracks, `rig.json`, lazy Three.js viewer with live atlas theming,
-   `touch-action: pan-y` orbit + angle pills, `exercise-3d-v1` caching, `use video` fallback.
-   Harden with the added unit/build checks (CSP, precache exclusion, manifest/muscle
+   `touch-action: pan-y` orbit + angle pills, `exercise-3d-v1` caching, `use video` fallback,
+   and ✅ dual-quaternion skinning with elbow/shoulder weight refinement. Harden with the added unit/build checks (CSP, precache exclusion, manifest/muscle
    consistency), obsolete-hash cleanup and a written track-format reference in the tool README.
 5. **Gate A: device validation**: physical iOS Safari (installed + browser) context lifecycle,
-   sustained playback, scroll over canvas; LBS-vs-DQS skinning comparison on curl and RDL;
+   sustained playback, scroll over canvas; DQS shader on Apple GPUs and curl/RDL joint folds
+   vs the Blender reference;
    Android Chrome parity; trainer review of both movements. Ship default-on for the two pilot
    exercises only after this passes.
 6. **Ten-movement trial on the shared rig**: add tracks (and any new props) for `goblet squat`,
@@ -382,8 +419,8 @@ e2e (playwright, production build) + physical devices:
    prop/attachment), `kettlebell swing`, `dead bug` and `plank`, to test asymmetry, cables,
    momentum, alternation and holds. Measure authoring time per new movement family vs variation.
 7. **Gate B → curated 64**: re-run Gate A on the current iOS, confirm the skinning verdict across
-   the ten. Ship the ~8–14 kB WebGL2 DQS viewer here if LBS falls short or the first-play budget
-   matters more than expected. Then author the curated 64 in trainer-reviewed batches.
+   the ten. Consider the ~8–14 kB custom WebGL2 DQS viewer here if the first-play budget matters
+   more than expected (open question 3). Then author the curated 64 in trainer-reviewed batches.
 8. **Full 742 catalog**: templates & swaps, then the long tail, tracking authored/reviewed
    coverage. Total stays ~1.5–2 MB on Cloudflare Pages inside the 12 MB cache. Settle the MP4
    fallback coverage (open question 2) and optional "save all demos offline" (open question 4).
