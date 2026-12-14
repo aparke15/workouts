@@ -1,0 +1,241 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A10000000000000000000031 /* WorkoutDomain in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000021 /* WorkoutDomain */; };
+		A10000000000000000000032 /* WorkoutStore in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000022 /* WorkoutStore */; };
+		A10000000000000000000033 /* WorkoutSync in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000023 /* WorkoutSync */; };
+/* End PBXBuildFile section */
+
+		A10000000000000000000014 /* App proxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A10000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A10000000000000000000002;
+			remoteInfo = WorkoutGuy;
+		};
+
+/* Begin PBXFileReference section */
+		A10000000000000000000015 /* WorkoutKit */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = WorkoutKit; sourceTree = "<group>"; };
+		A10000000000000000000006 /* WorkoutGuy.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = WorkoutGuy.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000007 /* WorkoutGuyUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = WorkoutGuyUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		A10000000000000000000008 /* WorkoutGuy */ = {isa = PBXFileSystemSynchronizedRootGroup; path = WorkoutGuy; sourceTree = "<group>"; };
+		A10000000000000000000009 /* WorkoutGuyUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = WorkoutGuyUITests; sourceTree = "<group>"; };
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+		A10000000000000000000010 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000031 /* WorkoutDomain in Frameworks */,
+				A10000000000000000000032 /* WorkoutStore in Frameworks */,
+				A10000000000000000000033 /* WorkoutSync in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+
+/* Begin PBXGroup section */
+		A10000000000000000000004 = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000015 /* WorkoutKit */,
+				A10000000000000000000008 /* WorkoutGuy */,
+				A10000000000000000000009 /* WorkoutGuyUITests */,
+				A10000000000000000000005 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A10000000000000000000005 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000006 /* WorkoutGuy.app */,
+				A10000000000000000000007 /* WorkoutGuyUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A10000000000000000000002 /* WorkoutGuy */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000000000000000000041 /* WorkoutGuy */;
+			buildPhases = (
+				A10000000000000000000011 /* Sources */,
+				A10000000000000000000010 /* Frameworks */,
+			);
+			dependencies = ();
+			fileSystemSynchronizedGroups = (A10000000000000000000008 /* WorkoutGuy */,);
+			name = WorkoutGuy;
+			packageProductDependencies = (
+				A10000000000000000000021 /* WorkoutDomain */,
+				A10000000000000000000022 /* WorkoutStore */,
+				A10000000000000000000023 /* WorkoutSync */,
+			);
+			productName = WorkoutGuy;
+			productReference = A10000000000000000000006 /* WorkoutGuy.app */;
+			productType = "com.apple.product-type.application";
+		};
+		A10000000000000000000003 /* WorkoutGuyUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10000000000000000000042 /* WorkoutGuyUITests */;
+			buildPhases = (A10000000000000000000012 /* Sources */,);
+			dependencies = (A10000000000000000000013 /* WorkoutGuy */,);
+			fileSystemSynchronizedGroups = (A10000000000000000000009 /* WorkoutGuyUITests */,);
+			name = WorkoutGuyUITests;
+			productName = WorkoutGuyUITests;
+			productReference = A10000000000000000000007 /* WorkoutGuyUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+		A10000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				TargetAttributes = {
+					A10000000000000000000003 = {TestTargetID = A10000000000000000000002; };
+				};
+			};
+			buildConfigurationList = A10000000000000000000040 /* Project */;
+			developmentRegion = en;
+			knownRegions = (en, Base,);
+			mainGroup = A10000000000000000000004;
+			packageReferences = (A10000000000000000000020 /* WorkoutKit */,);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = A10000000000000000000005 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A10000000000000000000002 /* WorkoutGuy */,
+				A10000000000000000000003 /* WorkoutGuyUITests */,
+			);
+		};
+
+/* Begin PBXSourcesBuildPhase section */
+		A10000000000000000000011 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A10000000000000000000012 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXSourcesBuildPhase section */
+
+		A10000000000000000000013 /* WorkoutGuy */ = {
+			isa = PBXTargetDependency;
+			target = A10000000000000000000002 /* WorkoutGuy */;
+			targetProxy = A10000000000000000000014 /* App proxy */;
+		};
+
+/* Begin XCBuildConfiguration section */
+		A10000000000000000000050 /* Project Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				COPY_PHASE_STRIP = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+			};
+			name = Debug;
+		};
+		A10000000000000000000051 /* Project Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		A10000000000000000000052 /* WorkoutGuy Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "workout guy";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				PRODUCT_BUNDLE_IDENTIFIER = com.aparke15.WorkoutGuy;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		A10000000000000000000053 /* WorkoutGuy Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "workout guy";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				PRODUCT_BUNDLE_IDENTIFIER = com.aparke15.WorkoutGuy;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+		A10000000000000000000054 /* WorkoutGuyUITests Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.aparke15.WorkoutGuyUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = WorkoutGuy;
+			};
+			name = Debug;
+		};
+		A10000000000000000000055 /* WorkoutGuyUITests Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.aparke15.WorkoutGuyUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = WorkoutGuy;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A10000000000000000000040 /* Project */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (A10000000000000000000050 /* Debug */, A10000000000000000000051 /* Release */,);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A10000000000000000000041 /* WorkoutGuy */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (A10000000000000000000052 /* Debug */, A10000000000000000000053 /* Release */,);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A10000000000000000000042 /* WorkoutGuyUITests */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (A10000000000000000000054 /* Debug */, A10000000000000000000055 /* Release */,);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+		A10000000000000000000020 /* WorkoutKit */ = {isa = XCLocalSwiftPackageReference; relativePath = WorkoutKit; };
+
+/* Begin XCSwiftPackageProductDependency section */
+		A10000000000000000000021 /* WorkoutDomain */ = {isa = XCSwiftPackageProductDependency; package = A10000000000000000000020 /* WorkoutKit */; productName = WorkoutDomain; };
+		A10000000000000000000022 /* WorkoutStore */ = {isa = XCSwiftPackageProductDependency; package = A10000000000000000000020 /* WorkoutKit */; productName = WorkoutStore; };
+		A10000000000000000000023 /* WorkoutSync */ = {isa = XCSwiftPackageProductDependency; package = A10000000000000000000020 /* WorkoutKit */; productName = WorkoutSync; };
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = A10000000000000000000001 /* Project object */;
+}

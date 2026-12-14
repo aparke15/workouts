@@ -8,3 +8,11 @@ playwright-report
 .claude/settings.local.json
 .env*.local
 dist-local
+
+# SwiftPM and Xcode
+/ios/**/.build/
+/ios/**/.swiftpm/
+/ios/**/xcuserdata/
+/ios/build/
+DerivedData/
+*.xcresult
