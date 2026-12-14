@@ -106,7 +106,9 @@ Keep the original data until a backup has been verified.
 - `PhoneBackupError.rowsWouldBeSkipped` carries the parser's skip counts.
   Use `BackupRules.describeSkipped` to explain them. A space row can use
   up to 100,000 UTF-8 bytes and an account row up to 10,000. Count the
-  complete JSON row including keys, escapes and other fields. A program
+  complete JSON row including keys, escapes and other fields. The size check
+  uses JavaScript number rounding while the file retains exact Int64 values.
+  A program
   with 100,000 ASCII characters in its notes alone exceeds the row limit.
   An update more than one hour ahead of the export time also blocks export.
   Check the clock and retry when the row is within that window.

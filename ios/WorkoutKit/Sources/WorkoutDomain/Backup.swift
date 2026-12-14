@@ -60,7 +60,7 @@ public struct BackupRules: Sendable {
                     }
                     if !kind.isValid(row) {
                         skipped["invalid", default: 0] += 1
-                    } else if try row.jsonData().count > (space ? Self.spaceBytes : Self.accountBytes) {
+                    } else if try row.webRowByteCount() > (space ? Self.spaceBytes : Self.accountBytes) {
                         skipped["tooLarge", default: 0] += 1
                     } else if row["updatedAt"].number! > Double(now) + Double(Self.maxAhead) {
                         skipped["future", default: 0] += 1

@@ -89,6 +89,26 @@ extension PhoneBackupTests {
 }
 
 extension PhoneBackupTests {
+    func testWebByteLimitRoundsUnsafeIntegersOnlyForMeasurement() async throws {
+        let store = try WorkoutStore(url: temporaryURL())
+        let timestamp = JSON.integer(9_999_999_999_999_999)
+        for length in [9_935, 9_936] {
+            let row: JSON = ["id": "a", "updatedAt": 1, "createdAt": timestamp,
+                             "extra": .string(String(repeating: "x", count: length))]
+            XCTAssertEqual(try row.jsonData().count, length + 64)
+            XCTAssertEqual(try row.webRowByteCount(), length + 65)
+            try await store.command(in: .local) { try $0.write(.accountSettings, row) }
+            if length == 9_935 {
+                let data = try await store.exportPhoneBackup(in: .local, at: 1)
+                XCTAssertTrue(String(decoding: data, as: UTF8.self).contains("9999999999999999"))
+            } else {
+                try await requireSkipError(store, at: 1, reason: "tooLarge")
+            }
+        }
+        let nested: JSON = ["extra": .array([timestamp, .integer(-9_999_999_999_999_999)])]
+        XCTAssertEqual(try nested.webRowByteCount(), try nested.jsonData().count + 2)
+    }
+
     func testWebByteLimitCountsExpandedLargeTimestamp() async throws {
         let store = try WorkoutStore(url: temporaryURL())
         let fixed = #"{"createdAt":100000000000000000000,"extra":"","id":"a","updatedAt":1}"#
