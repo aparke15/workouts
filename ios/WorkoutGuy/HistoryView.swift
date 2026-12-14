@@ -178,21 +178,22 @@ struct HistoryView: View {
 private struct WorkoutTimeEditor: View {
     @Environment(TrainingModel.self) private var model
     let target: FinishedWorkout
-    let dates: LocalDates
     @State private var draft: WorkoutTimeDraft
     @State private var deleting = false
 
     init(target: FinishedWorkout, times: WorkoutTimes, calendar: Calendar) {
         self.target = target
-        dates = LocalDates(calendar: calendar)
-        _draft = State(initialValue: WorkoutTimeDraft(times, dates: dates))
+        // Snapshot even an autoupdating system zone when opening the sheet.
+        var fixed = calendar
+        fixed.timeZone = TimeZone(identifier: calendar.timeZone.identifier) ?? calendar.timeZone
+        _draft = State(initialValue: WorkoutTimeDraft(times, dates: LocalDates(calendar: fixed)))
     }
 
     private func instant(_ field: Binding<String>) -> Binding<Date> {
         Binding {
-            Date(timeIntervalSince1970: Double(dates.fromLocalInput(field.wrappedValue) ?? 0) / 1000)
+            Date(timeIntervalSince1970: Double(draft.dates.fromLocalInput(field.wrappedValue) ?? 0) / 1000)
         } set: { date in
-            field.wrappedValue = dates.localInput(Int64((date.timeIntervalSince1970 * 1000).rounded()))
+            field.wrappedValue = draft.dates.localInput(Int64((date.timeIntervalSince1970 * 1000).rounded()))
         }
     }
 
@@ -226,6 +227,9 @@ private struct WorkoutTimeEditor: View {
                 Text("The workout leaves the calendar. Your logged sets stay.")
             }
         }
+        // SwiftUI retains the draft when the surrounding history changes zone.
+        .environment(\.calendar, draft.dates.calendar)
+        .environment(\.timeZone, draft.dates.calendar.timeZone)
         .navigationTitle("Edit workout")
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.immediately)

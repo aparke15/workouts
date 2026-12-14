@@ -51,7 +51,7 @@ public struct WorkoutTimes: Sendable, Equatable {
 }
 
 public struct LocalDates: Sendable {
-    let calendar: Calendar
+    public let calendar: Calendar
     public init(calendar: Calendar) { self.calendar = calendar }
     func date(_ ms: Int64) -> Date { Date(timeIntervalSince1970: Double(ms) / 1000) }
     func milliseconds(_ date: Date) -> Int64 { Int64((date.timeIntervalSince1970 * 1000).rounded()) }
@@ -105,7 +105,7 @@ extension WorkoutTimes {
 public struct WorkoutTimeDraft: Sendable {
     private let original: WorkoutTimes
     private let originalStart, originalEnd: String
-    private let dates: LocalDates
+    public let dates: LocalDates
     public var start, end: String
     public var minutes: String?
 
