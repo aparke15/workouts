@@ -29,14 +29,39 @@ extension StoreCommand {
 
 extension StoreCommand {
     func activeProgramID() throws -> RecordKey? {
-        try db.first("""
-            SELECT payload FROM records WHERE owner = ? AND space = ? AND kind = 'programStates'
-            AND deleted_at IS NULL AND json_extract(payload, '$.status') = 'active'
-            ORDER BY updated_at DESC, id DESC LIMIT 1
-            """, space.bindings) { row in
+        // Web deletion leaves the state behind. Rank only programs that
+        // entriesOf would show, and compare tied IDs as UTF-16, since SQLite
+        // orders every BLOB after every TEXT regardless of its contents.
+        try db.rows("""
+            SELECT payload FROM (
+                SELECT s.payload, rank() OVER (ORDER BY s.updated_at DESC) AS position
+                FROM records AS s JOIN records AS p
+                    ON p.owner = s.owner AND p.space = s.space AND p.id = s.program_id
+                WHERE s.owner = ? AND s.space = ? AND s.kind = 'programStates'
+                    AND s.deleted_at IS NULL AND json_extract(s.payload, '$.status') = 'active'
+                    AND p.kind = 'programs' AND p.deleted_at IS NULL AND p.id <> ?
+                    AND NOT json_extract(p.payload, '$.isTemplate')
+                    AND NOT ifnull(json_extract(p.payload, '$.draft'), 0)
+            ) WHERE position = 1
+            """, space.bindings + [SlotID.oneOffs.binding]) { row in
                 guard let text = row.text(0), let id = try RecordValue(json: Data(text.utf8))["programId"].key
                 else { throw StoreError.invalidRecord }
                 return id
+            }.max()
+    }
+
+    // Training progress omits logs of absent exercises and other programs.
+    // Every live reference in this space protects its original plan.
+    func liveLogPlanIDs() throws -> Set<RecordKey> {
+        let references = try db.rows("""
+            SELECT payload FROM records WHERE owner = ? AND space = ?
+                AND kind = 'setLogs' AND deleted_at IS NULL
+            """, space.bindings) { row -> RecordKey in
+                try Task.checkCancellation()
+                guard let text = row.text(0), let id = try RecordValue(json: Data(text.utf8))["setPlanId"].key
+                else { throw StoreError.invalidRecord }
+                return id
             }
+        return Set(references)
     }
 }

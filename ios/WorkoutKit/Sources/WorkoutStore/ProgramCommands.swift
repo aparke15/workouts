@@ -145,6 +145,14 @@ extension StoreCommand {
     /// undo, including a marker for a slot which did not exist before.
     @discardableResult
     func regenerate(_ id: RecordKey, _ stamp: TrainingWrite, editingWeek: Int? = nil) throws -> [RecordValue] {
+        var loggedSlots: Set<RecordKey>?
+        return try regenerate(id, stamp, editingWeek: editingWeek, loggedSlots: &loggedSlots)
+    }
+
+    // A restore can regenerate many programs after all logs have landed.
+    // Share the lazy reference set only for that fixed view of the logs.
+    func regenerate(_ id: RecordKey, _ stamp: TrainingWrite, editingWeek: Int? = nil,
+                    loggedSlots: inout Set<RecordKey>?) throws -> [RecordValue] {
         let full = try trainingProgram(id)
         let progress = full.progress
         // Moving the last open sets can briefly make this week look complete.
@@ -168,16 +176,19 @@ extension StoreCommand {
                 fields["programId"] = .stringUnits(id)
                 fields["exerciseId"] = ex["id"]
                 let slot = SlotID.plan(ex.id, week: week, set: number)
-                let archived = progress.logs.contains { $0["setPlanId"].key == slot }
-                let row = stamp.newRow(fields, id: archived ? nil : slot)
-                if before[row.id] == nil {
-                    if let old = try record(.setPlans, key: row.id) {
-                        before[row.id] = try RecordValue(json: Data(old.payload.utf8))
-                    } else {
-                        before[row.id] = ["id": row["id"]]
+                let old = try record(.setPlans, key: slot)
+                if old != nil, loggedSlots == nil { loggedSlots = try liveLogPlanIDs() }
+                if old != nil, loggedSlots?.contains(slot) == true {
+                    let fresh = stamp.newRow(fields)
+                    try insert(.setPlans, fresh)
+                    before[fresh.id] = ["id": fresh["id"]]
+                } else {
+                    let row = stamp.newRow(fields, id: slot)
+                    if before[slot] == nil {
+                        before[slot] = try old.map { try RecordValue(json: Data($0.payload.utf8)) } ?? ["id": row["id"]]
                     }
+                    try write(.setPlans, row)
                 }
-                try write(.setPlans, row)
             }
             for (key, goals) in changes.update {
                 guard let row = byID[key] else { throw StoreError.invalidRecord }

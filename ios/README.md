@@ -94,6 +94,32 @@ Restore followed by sign-in stays disabled pending #109 and #111.
    no effect on cloud conflict resolution. A failure rolls back the full
    command. Retry the preview if the destination and revision are unchanged.
 
+### Export limits and restored training
+
+Export checks the full encoded backup against the restore parser at the
+supplied export time. A failure returns no file and leaves the store intact.
+Keep the original data until a backup has been verified.
+
+- `PhoneBackupError.tooManyRows` identifies the set that exceeds the limit
+  across all kinds, including tombstones. The limits are 100,000 space rows
+  and 20,000 account rows.
+- `PhoneBackupError.rowsWouldBeSkipped` carries the parser's skip counts.
+  Use `BackupRules.describeSkipped` to explain them. A space row can use
+  up to 100,000 UTF-8 bytes and an account row up to 10,000. Count the
+  complete JSON row including keys, escapes and other fields. A program
+  with 100,000 ASCII characters in its notes alone exceeds the row limit.
+  An update more than one hour ahead of the export time also blocks export.
+  Check the clock and retry when the row is within that window.
+- `PhoneBackupError.fileTooLarge` means the encoded file exceeds 64 MiB.
+
+After restore, the workout tab ignores active states of missing, deleted,
+template, draft and hidden one-off programs. Among eligible programs the
+latest active state wins, with ties going to the greater UTF-16 program ID.
+A workout in progress still selects its own program. Regeneration keeps
+an archived set plan if any live log in this owner and space references
+its slot, even when the log's exercise is absent or belongs to another
+program. It draws a fresh ID for the replacement.
+
 ### Reproduce the Swift files for desktop web replay
 
 Run from the repository root on macOS. Each run needs a new output directory.

@@ -4,7 +4,7 @@ import XCTest
 @testable import WorkoutStore
 
 final class PhoneBackupTests: XCTestCase {
-    private func temporaryURL() throws -> URL {
+    func temporaryURL() throws -> URL {
         let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
         addTeardownBlock { try FileManager.default.removeItem(at: dir) }

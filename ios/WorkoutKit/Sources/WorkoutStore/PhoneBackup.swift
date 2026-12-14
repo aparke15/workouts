@@ -3,6 +3,7 @@ import WorkoutDomain
 
 public enum PhoneBackupError: Error, Equatable {
     case loading, workoutInProgress, unsupportedDestination, unsupportedSource, fileTooLarge, stalePreview
+    case tooManyRows(RecordSet), rowsWouldBeSkipped(RecordValue)
 }
 
 extension StoreCommand {
@@ -12,6 +13,16 @@ extension StoreCommand {
         }
         guard try db.integer("SELECT count(*) FROM loading WHERE owner = ? AND space = ?", space.bindings) == 0
         else { throw PhoneBackupError.loading }
+    }
+
+    // Reject an over-limit set before allocating and sorting its rows.
+    func checkBackupRowCounts() throws {
+        for (set, limit) in [(RecordSet.space, BackupRules.spaceRows), (.account, BackupRules.accountRows)] {
+            let count = try db.integer("""
+                SELECT count(*) FROM records WHERE owner = ? AND record_set = ? AND space IS ?
+                """, space.scope(set))
+            guard count <= limit else { throw PhoneBackupError.tooManyRows(set) }
+        }
     }
 
     /// One committed view of both record sets. Only payloads leave SQLite.
@@ -35,10 +46,18 @@ extension WorkoutStore {
     public func exportPhoneBackup(in space: ShownSpace, at: Int64) throws -> Data {
         let rows = try command(in: space) { tx in
             try tx.checkPhoneDestination()
+            try tx.checkBackupRowCounts()
             return try tx.phoneRows()
         }
         let data = try BackupRules.phoneSnapshot(rows, at: at).jsonData()
         guard data.count <= BackupRules.maxFileBytes else { throw PhoneBackupError.fileTooLarge }
+        // Check the exact bytes, including envelope nesting and the export
+        // clock. A successful backup must restore without any parser skips.
+        let parsed = try BackupRules().parse(RecordValue(json: data), now: at)
+        let skipped = parsed["skipped"]
+        guard skipped.fields?.values.allSatisfy({ $0.int == 0 }) == true else {
+            throw PhoneBackupError.rowsWouldBeSkipped(skipped)
+        }
         return data
     }
 }
@@ -101,10 +120,11 @@ extension WorkoutStore {
                 for key in ["dirty", "pending", "refused"] { fields[key] = nil }
                 try tx.write(kind, .object(fields))
             }
+            var loggedSlots: Set<RecordKey>?
             for program in programs {
                 try Task.checkCancellation()
                 guard let id = program.key else { throw StoreError.invalidRecord }
-                try tx.regenerateRestoredProgram(id, stamp)
+                try tx.regenerateRestoredProgram(id, stamp, loggedSlots: &loggedSlots)
             }
             return puts.count
         }
@@ -119,14 +139,16 @@ extension StoreCommand {
 
     // A backup may carry just a tombstone or a child of an absent program.
     // A live state supersedes the legacy endedAt flag (web effectiveState).
-    fileprivate func regenerateRestoredProgram(_ id: RecordKey, _ stamp: TrainingWrite) throws {
+    fileprivate func regenerateRestoredProgram(
+        _ id: RecordKey, _ stamp: TrainingWrite, loggedSlots: inout Set<RecordKey>?
+    ) throws {
         guard let program = try liveRows(.programs, program: id).first else { return }
         if let state = try record(.programStates, key: id), state.deletedAt == nil {
             if try RecordValue(json: Data(state.payload.utf8))["status"] == "ended" { return }
         } else if program.has("endedAt") {
             return
         }
-        for previous in try regenerate(id, stamp) {
+        for previous in try regenerate(id, stamp, loggedSlots: &loggedSlots) {
             // A deterministic slot must never replace another program's plan.
             if let owner = previous["programId"].key, owner != id { throw StoreError.invalidRecord }
             // The file clock may lead ours by up to an hour. Moving a changed

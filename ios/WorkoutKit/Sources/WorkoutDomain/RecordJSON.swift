@@ -27,7 +27,18 @@ extension RecordValue {
         case .null: data.append(contentsOf: "null".utf8)
         case .bool(let b): data.append(contentsOf: (b ? "true" : "false").utf8)
         case .integer(let n): data.append(contentsOf: String(n).utf8)
-        case .fraction(let n): data.append(try encoder.encode(n))
+        case .fraction(let n):
+            // Web row limits count JSON.stringify bytes. In its fixed-point
+            // range, 1e+20 alone needs 21 bytes. Expand the shortest spelling
+            // rather than converting the binary value directly to Decimal.
+            let token = try encoder.encode(n)
+            if token.contains(UInt8(ascii: "e")), (1e-6..<1e21).contains(abs(n)),
+               let decimal = Decimal(string: String(decoding: token, as: UTF8.self),
+                                     locale: Locale(identifier: "en_US_POSIX")) {
+                data.append(try encoder.encode(decimal))
+            } else {
+                data.append(token)
+            }
         case .stringUnits(let s): try s.write(to: &data, using: encoder)
         case .array(let values):
             data.append(UInt8(ascii: "["))
