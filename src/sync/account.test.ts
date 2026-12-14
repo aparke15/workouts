@@ -89,6 +89,23 @@ describe('account sync', () => {
     expect(await phone.settings.where('key').startsWith('sync.refused').count()).toBe(0);
   });
 
+  it('a refused check-in is not overwritten by a server copy the same age', async () => {
+    const phone = fresh();
+    const tablet = fresh();
+    const id = 'checkin-2026-12-06';
+    await phone.checkIns.add({ id, weekStart: '2026-12-06', text: 'ok', createdAt: 1, updatedAt: 10 });
+    await syncAccount(phone, remote, me);
+    await syncAccount(tablet, remote, me);
+    await tablet.checkIns.update(id, { text: 'theirs', updatedAt: 20 });
+    await syncAccount(tablet, remote, me);
+    const mine = 'x'.repeat(10_001);
+    await phone.checkIns.update(id, { text: mine, updatedAt: 20 });
+    expect(await syncAccount(phone, remote, me)).toBe(0);
+    expect((await phone.checkIns.get(id))?.text).toBe(mine);
+    expect((await refusedRecords(phone)).map((x) => [x.id, x.reason])).toEqual([[id, 'too large']]);
+    expect(await accountPendingCount(phone)).toBe(0);
+  });
+
   it('ignores rows it would refuse, keeps them through a space switch, and clears them on sign-out', async () => {
     const phone = fresh();
     await server.ownerWriteAccount(me, { kind: 'bodyEntries', id: 'bad', data: { id: 'bad', updatedAt: 1, date: 'yesterday', unit: 'lb' }, updated_at: 1 });

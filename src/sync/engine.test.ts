@@ -1,11 +1,11 @@
 import 'fake-indexeddb/auto';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { LiftDB, RECORD_KINDS, db as appDb, type RecordKind } from '../db/db';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LiftDB, RECORD_KINDS, db as appDb, withoutSyncMark, type RecordKind } from '../db/db';
 import { loadProgram, logSet, regenerate, updateExercise } from '../db/repo';
 import { TEST_TEMPLATE } from '../db/testFixtures';
 import { createFromTemplate } from '../db/templates';
 import type { Day, NoteReply, Program } from '../domain/types';
-import { CLIENT_WRITABLE, pendingCount, spaceRecordSet, syncOnce } from './engine';
+import { CLIENT_WRITABLE, pendingCount, spaceRecordSet, syncOnce, syncSpace } from './engine';
 import { clearSpace } from './spaceLifecycle';
 import { refusedRecords, replicate, withFirstPage, type Remote } from './replicator';
 import { SteeredRemote, TestServer } from './testRemote';
@@ -134,6 +134,61 @@ describe('sync engine', () => {
     expect(await refusedRecords(a)).toEqual([]);
     await syncOnce(b, remote, SPACE);
     expect((await b.days.get('big'))?.updatedAt).toBe(20);
+  });
+
+  const tooLarge = 'x'.repeat(100_001);
+  const refusedList = async (d: LiftDB) => (await refusedRecords(d)).map((x) => [x.id, x.reason]).sort();
+
+  it('a refused edit is not overwritten by a server copy that is older or the same age', async () => {
+    const a = fresh();
+    const b = fresh();
+    await a.days.bulkAdd([day('d1', 'p1', 'v1', 10), day('d2', 'p1', 'v1', 10)]);
+    await syncOnce(a, remote, SPACE);
+    await syncOnce(b, remote, SPACE);
+    await b.days.update('d1', { name: 'theirs', updatedAt: 15 });
+    await b.days.update('d2', { name: 'theirs', updatedAt: 20 });
+    await syncOnce(b, remote, SPACE);
+    for (const id of ['d1', 'd2']) await a.days.update(id, { name: 'mine', notes: tooLarge, updatedAt: 20 });
+    const mine = (await a.days.orderBy('id').toArray()).map(withoutSyncMark);
+
+    expect(await syncOnce(a, remote, SPACE)).toMatchObject({ refused: 2, pulled: 0 });
+    const stillMine = async () => {
+      expect(await a.days.orderBy('id').toArray()).toEqual(mine);
+      expect(await refusedList(a)).toEqual([['d1', 'too large'], ['d2', 'too large']]);
+      expect(await pendingCount(a)).toBe(0);
+    };
+    await stillMine();
+    expect(await syncOnce(a, remote, SPACE)).toMatchObject({ pushed: 0, refused: 0, pulled: 0 });
+    await stillMine();
+
+    // A strictly newer copy still replaces its record, and takes only that one off the list.
+    await b.days.update('d1', { name: 'theirs, newer', updatedAt: 30 });
+    await syncOnce(b, remote, SPACE);
+    expect((await syncOnce(a, remote, SPACE)).pulled).toBe(1);
+    expect((await a.days.get('d1'))?.name).toBe('theirs, newer');
+    expect((await a.days.get('d2'))?.name).toBe('mine');
+    expect(await refusedList(a)).toEqual([['d2', 'too large']]);
+  });
+
+  it('a refused edit survives a first load that kept its pages aside', async () => {
+    const a = fresh();
+    const b = fresh();
+    await a.programs.add(program('p1', 'block', 10));
+    await a.days.add(day('d1', 'p1', 'v1', 10));
+    await syncOnce(a, remote, SPACE);
+    await syncOnce(b, remote, SPACE);
+    await a.days.update('d1', { name: 'mine', notes: tooLarge, updatedAt: 20 });
+    await syncOnce(a, remote, SPACE);
+    await b.days.update('d1', { name: 'theirs', updatedAt: 20 });
+    await syncOnce(b, remote, SPACE);
+    // With no cursor the next sync is a first load, staged since this phone has a program.
+    await a.settings.delete(`sync.cursor:${SPACE}`);
+    const stage = vi.spyOn(a, 'stage');
+    await syncSpace(a, remote, SPACE);
+    expect(stage).toHaveBeenCalled();
+    expect(await a.loadingNow()).toBeUndefined();
+    expect((await a.days.get('d1'))?.name).toBe('mine');
+    expect(await refusedList(a)).toEqual([['d1', 'too large']]);
   });
 
   it('a change dated ahead (a phone clock running fast) takes the server time on both phones', async () => {
