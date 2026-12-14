@@ -1,7 +1,11 @@
 public enum Supersets {
     private static func linked(_ left: RecordValue, _ right: RecordValue) -> Bool {
         guard let id = left.fields?["supersetId"] else { return false }
-        return right.fields?["supersetId"] == id
+        // Separately decoded JS objects and arrays never share reference identity.
+        switch id {
+        case .object, .array: return false
+        default: return right.fields?["supersetId"] == id
+        }
     }
 
     public static func groups(_ day: [RecordValue]) -> [[RecordValue]] {

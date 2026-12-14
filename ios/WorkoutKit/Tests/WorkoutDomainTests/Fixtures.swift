@@ -103,6 +103,10 @@ extension JSON {
     func ms(_ key: String) throws -> Int64 { Int64(try requiredInt(key)) }
     static func count(_ n: Int) -> JSON { .integer(Int64(n)) }
     var times: WorkoutTimes {
-        get throws { try WorkoutTimes(startedAt: ms("startedAt"), endedAt: ms("endedAt"), activeMs: ms("activeMs")) }
+        get throws {
+            try WorkoutTimes(
+                startedAt: XCTUnwrap(self["startedAt"].number), endedAt: XCTUnwrap(self["endedAt"].number),
+                activeMs: XCTUnwrap(self["activeMs"].number))
+        }
     }
 }

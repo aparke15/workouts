@@ -94,7 +94,7 @@ struct TrainingInputs {
             throw DomainError("that workout is gone")
         }
         let times = try workouts[i].times.applying(args["change"])
-        if let problem = times.problem(at: at) { throw DomainError(problem) }
+        if let problem = times.problem(at: Double(at)) { throw DomainError(problem) }
         var fields = try XCTUnwrap(workouts[i].fields)
         fields.merge(times.fields) { _, new in new }
         fields["updatedAt"] = .integer(at)

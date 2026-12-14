@@ -200,7 +200,7 @@ struct Replay {
         case "workoutTimes.fromLocalInput":
             return try dates.fromLocalInput(a.requiredString("value")).map(JSON.integer) ?? "NaN"
         case "workoutTimes.toLocalInput": return try .string(dates.localInput(a.ms("t")))
-        case "workoutTimes.timesProblem": return try string(a["t"].times.problem(at: a.ms("at")))
+        case "workoutTimes.timesProblem": return try string(a["t"].times.problem(at: XCTUnwrap(a["at"].number)))
         case "workoutTimes.retime":
             return try .object(a["w"].times.applying(a["change"]).fields)
         case "workout.updateWorkoutTimes": return try training.edit(a, at: at)

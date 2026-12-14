@@ -15,8 +15,8 @@ public enum Goals {
     public static func result(metric: String, goal: RecordValue, log: RecordValue) -> String {
         guard log["done"] == true else { return "skipped" }
         var pairs = [(Double, Double)]()
-        if metric == "weight_reps", let weight = goal["weight"].number {
-            pairs.append((log["actualWeight"].number ?? 0, weight))
+        if metric == "weight_reps", goal.has("weight") {
+            pairs.append((log["actualWeight"].number ?? 0, goal["weight"].number ?? 0))
         }
         if metric == "weight_reps" || metric == "reps_only" {
             pairs.append((log["actualReps"].number ?? 0, goal["reps"].number ?? 0))

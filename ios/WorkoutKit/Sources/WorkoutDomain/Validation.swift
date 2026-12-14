@@ -12,6 +12,16 @@ extension RecordValue {
         guard case .stringUnits(let s) = self else { return false }
         return (min...max).contains(s.units.count)
     }
+    // ECMAScript trim whitespace and line terminators are all single UTF-16 units.
+    var hasNonblankText: Bool {
+        key?.units.contains { unit in
+            switch unit {
+            case 0x09...0x0d, 0x20, 0xa0, 0x1680, 0x2000...0x200a, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff:
+                return false
+            default: return true
+            }
+        } ?? false
+    }
     func within(_ min: Double = -.infinity, _ max: Double = .infinity) -> Bool {
         guard let n = number else { return false }
         return n.isFinite && min <= n && n <= max
@@ -132,8 +142,7 @@ extension RecordKind {
             let ratings = ["sleep", "soreness", "energy"].map { r[$0] }.filter { $0 != .null }
             return r["weekStart"].dateString && ratings.allSatisfy { $0.whole(1, 5) }
                 && r["text"].optional { $0.stringLength(Limits.checkIn) }
-                && (!ratings.isEmpty
-                    || r["text"].text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false)
+                && (!ratings.isEmpty || r["text"].hasNonblankText)
         }
     }
 }

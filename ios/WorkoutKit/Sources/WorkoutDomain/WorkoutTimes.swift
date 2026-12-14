@@ -20,30 +20,32 @@ public struct WorkoutStopwatch: Sendable {
     }
     public func activeMs(at: Int64) -> Int64 { max(0, (pausedAt ?? at) - startedAt - pausedMs) }
     public func finish(at: Int64) -> WorkoutTimes {
-        WorkoutTimes(startedAt: startedAt, endedAt: pausedAt ?? at, activeMs: activeMs(at: at))
+        WorkoutTimes(startedAt: Double(startedAt), endedAt: Double(pausedAt ?? at), activeMs: Double(activeMs(at: at)))
     }
 }
 
 public struct WorkoutTimes: Sendable, Equatable {
     public static let maxActive: Int64 = 7 * 86_400_000
-    public let startedAt, endedAt, activeMs: Int64
-    public init(startedAt: Int64, endedAt: Int64, activeMs: Int64) {
+    // Imported workouts and edits can contain fractional milliseconds.
+    public let startedAt, endedAt, activeMs: Double
+    public init(startedAt: Double, endedAt: Double, activeMs: Double) {
         self.startedAt = startedAt
         self.endedAt = endedAt
         self.activeMs = activeMs
     }
-    public func retimed(start: Int64? = nil, end: Int64? = nil, active: Int64? = nil) -> Self {
+    public func retimed(start: Double? = nil, end: Double? = nil, active: Double? = nil) -> Self {
         let a = start ?? startedAt
         let b = end ?? endedAt
         return Self(
             startedAt: a, endedAt: b, activeMs: active ?? (a != startedAt || b != endedAt ? max(0, b - a) : activeMs))
     }
-    public func problem(at: Int64) -> String? {
+    public func problem(at: Double) -> String? {
+        guard startedAt.isFinite, endedAt.isFinite, activeMs.isFinite else { return "enter a start, an end and a time" }
         if endedAt < startedAt { return "it has to end after it starts" }
         if endedAt > at { return "it can't end in the future" }
         if activeMs < 0 { return "the time can't be negative" }
         if activeMs > endedAt - startedAt { return "the time is longer than from start to end" }
-        if activeMs > Self.maxActive { return "a workout can be at most a week long" }
+        if activeMs > Double(Self.maxActive) { return "a workout can be at most a week long" }
         return nil
     }
 }
@@ -90,11 +92,9 @@ public struct LocalDates: Sendable {
 
 extension WorkoutTimes {
     public func applying(_ change: RecordValue) -> Self {
-        retimed(
-            start: change["startedAt"].int.map(Int64.init), end: change["endedAt"].int.map(Int64.init),
-            active: change["activeMs"].int.map(Int64.init))
+        retimed(start: change["startedAt"].number, end: change["endedAt"].number, active: change["activeMs"].number)
     }
     public var fields: RecordValue.Fields {
-        ["startedAt": .integer(startedAt), "endedAt": .integer(endedAt), "activeMs": .integer(activeMs)]
+        ["startedAt": .numeric(startedAt), "endedAt": .numeric(endedAt), "activeMs": .numeric(activeMs)]
     }
 }

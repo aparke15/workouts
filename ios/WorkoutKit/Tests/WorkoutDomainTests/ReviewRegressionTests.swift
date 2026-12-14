@@ -4,6 +4,44 @@ import XCTest
 @testable import WorkoutDomain
 
 final class ReviewRegressionTests: XCTestCase {
+    func testFractionalWorkoutEditsPreserveDurationAndFixtureInput() throws {
+        let original: JSON = ["startedAt": 10, "endedAt": 20, "activeMs": 7]
+        let moved = try original.times.applying(["endedAt": .fraction(20.5)])
+        XCTAssertEqual(moved.endedAt, 20.5)
+        XCTAssertEqual(moved.activeMs, 10.5)
+        XCTAssertNil(moved.problem(at: 20.5))
+        XCTAssertNotNil(moved.problem(at: 20.25))
+        let decoded = try JSON.object(moved.fields).times
+        XCTAssertEqual(decoded, moved)
+        let edited = decoded.applying(["startedAt": .fraction(10.25), "activeMs": .fraction(6.5)])
+        XCTAssertEqual(edited.startedAt, 10.25)
+        XCTAssertEqual(edited.activeMs, 6.5)
+        XCTAssertEqual(edited.applying(["endedAt": .null]), edited)
+    }
+
+    func testCheckInWithUnpairedSurrogateSurvivesBackup() throws {
+        let row = try JSON(json: Data(#"{"id":"x","updatedAt":1,"weekStart":"2026-01-04","text":"\ud800"}"#.utf8))
+        let file: JSON = [
+            "format": "liftlog-backup", "version": 1, "spaces": .array([]), "account": ["checkIns": .array([row])],
+        ]
+        let parsed = try BackupRules().parse(file, now: 2)
+        XCTAssertEqual(parsed["backup"]["account"]["checkIns"], .array([row]))
+        var blank = try XCTUnwrap(row.fields)
+        blank["text"] = " \u{feff}\n\u{a0}"
+        XCTAssertFalse(RecordKind.checkIns.isValid(.object(blank)))
+    }
+
+    func testNullGoalWeightIsComparedAsZeroOnlyWhenPresent() {
+        let log: JSON = ["done": true, "actualWeight": 10, "actualReps": 8]
+        XCTAssertEqual(Goals.result(metric: "weight_reps", goal: ["weight": .null, "reps": 8], log: log), "above")
+        XCTAssertEqual(Goals.result(metric: "weight_reps", goal: ["reps": 8], log: log), "at")
+    }
+
+    func testSeparateObjectAndArraySupersetIDsDoNotLink() throws {
+        let day = try JSON(json: Data(#"[{"supersetId":{}},{"supersetId":{}},{"supersetId":[]},{"supersetId":[]}]"#.utf8))
+        XCTAssertEqual(Supersets.groups(try XCTUnwrap(day.elements)).count, 4)
+    }
+
     private let composed = "\u{e9}"
     private let decomposed = "e\u{301}"
 
