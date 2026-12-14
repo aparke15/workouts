@@ -63,30 +63,98 @@ final class WorkoutStoreTests: XCTestCase {
         // Force a real DDL error partway through v2, after records was created.
         try old.execute("CREATE TABLE undo (original TEXT)")
         XCTAssertThrowsError(try WorkoutStore(url: url))
-        let first = try fileNumber(XCTUnwrap(recoveryCopies(url).first))
+        let recovery = try XCTUnwrap(recoveryCopies(url).first)
+        let first = try fileNumber(recovery)
+        let previous = try FileHandle(forReadingFrom: recovery)
+        defer { try? previous.close() }
+        let original = try Data(contentsOf: recovery)
+        try old.execute("UPDATE sentinel SET value = 73")
         XCTAssertThrowsError(try WorkoutStore(url: url))
         let copies = try recoveryCopies(url)
         XCTAssertEqual(copies.map(\.lastPathComponent), ["workout.sqlite.v1.recovery"])
-        XCTAssertEqual(try fileNumber(XCTUnwrap(copies.first)), first, "The retry made a new copy")
+        XCTAssertNotEqual(try fileNumber(recovery), first)
+        XCTAssertEqual(try previous.readToEnd(), original)
         XCTAssertTrue(try files(url, withExtension: "partial").isEmpty)
         for file in [url] + copies {
             let db = try Database(url: file, readOnly: true)
             XCTAssertEqual(try db.integer("SELECT MAX(version) FROM migrations"), 1)
-            XCTAssertEqual(try db.integer("SELECT value FROM sentinel"), 42)
+            XCTAssertEqual(try db.integer("SELECT value FROM sentinel"), 73)
             XCTAssertEqual(try db.integer("SELECT count(*) FROM sqlite_schema WHERE name = 'records'"), 0)
             XCTAssertEqual(try db.integer("SELECT count(*) FROM undo"), 0)
         }
+    }
+
+    func testRetryReplacesCorruptRecoveryAndCleansOnlyStaleBackupFiles() throws {
+        let url = try temporaryStoreURL()
+        let old = try versionOne(url)
+        let recovery = url.appendingPathExtension("v1.recovery")
+        let partial = recovery.appendingPathExtension("partial")
+        let unrelated = partial.appendingPathExtension("keep")
+        let marker = Data("leave me alone".utf8)
+        try marker.write(to: unrelated)
+        try marker.write(to: recovery)
+        try FileManager.default.createSymbolicLink(at: partial, withDestinationURL: unrelated)
+        let sidecars = ["-wal", "-shm", "-journal"].map { URL(fileURLWithPath: partial.path + $0) }
+        for file in sidecars { try marker.write(to: file) }
+
+        _ = try WorkoutStore(url: url)
+        XCTAssertEqual(try old.integer("SELECT MAX(version) FROM migrations"), 2)
+        XCTAssertEqual(try Data(contentsOf: unrelated), marker)
+        for file in [partial] + sidecars { XCTAssertFalse(FileManager.default.fileExists(atPath: file.path)) }
+        let copy = try Database(url: recovery, readOnly: true)
+        XCTAssertEqual(try copy.integer("SELECT value FROM sentinel"), 42)
+        XCTAssertEqual(try copy.integer("SELECT MAX(version) FROM migrations"), 1)
+        XCTAssertEqual(try copy.first("PRAGMA journal_mode") { $0.text(0) }, "delete")
+    }
+
+    func testFailedRetryPreservesPreviousBackupAndDirectoryContents() throws {
+        let url = try temporaryStoreURL()
+        let old = try versionOne(url)
+        try old.execute("CREATE TABLE undo (original TEXT)")
+        XCTAssertThrowsError(try WorkoutStore(url: url))
+        let recovery = try XCTUnwrap(recoveryCopies(url).first)
+        let previous = try Data(contentsOf: recovery)
+        try old.execute("DROP TABLE undo")
+        try old.execute("UPDATE sentinel SET value = 99")
+
+        let obstacle = recovery.appendingPathExtension("partial")
+        let files = FileManager.default
+        try files.createDirectory(at: obstacle, withIntermediateDirectories: false)
+        let child = obstacle.appendingPathComponent("keep")
+        try Data([1]).write(to: child)
+        XCTAssertThrowsError(try WorkoutStore(url: url))
+        XCTAssertEqual(try Data(contentsOf: child), Data([1]))
+        XCTAssertEqual(try Data(contentsOf: recovery), previous)
+        XCTAssertEqual(try old.integer("SELECT MAX(version) FROM migrations"), 1)
+
+        try files.removeItem(at: obstacle)
+        _ = try WorkoutStore(url: url)
+        let copy = try Database(url: recovery, readOnly: true)
+        XCTAssertEqual(try copy.integer("SELECT value FROM sentinel"), 99)
+        XCTAssertEqual(try copy.integer("SELECT MAX(version) FROM migrations"), 1)
+    }
+
+    func testFailedPublicationRemovesCompletedTemporaryBackup() throws {
+        let url = try temporaryStoreURL()
+        let old = try versionOne(url)
+        let recovery = url.appendingPathExtension("v1.recovery")
+        try FileManager.default.createDirectory(at: recovery, withIntermediateDirectories: false)
+        XCTAssertThrowsError(try WorkoutStore(url: url))
+        XCTAssertTrue(try files(url, withExtension: "partial").isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: recovery.path))
+        XCTAssertEqual(try old.integer("SELECT MAX(version) FROM migrations"), 1)
     }
 
     func testFailedBackupLeavesNoPartialFile() throws {
         let url = try temporaryStoreURL()
         let old = try versionOne(url)
         let partial = url.appendingPathExtension("v1.recovery.partial")
-        // A directory where the copy's journal belongs makes the backup itself fail.
+        // A directory at a sidecar path must stop the backup without being removed.
         let obstacle = URL(fileURLWithPath: partial.path + "-journal")
         try FileManager.default.createDirectory(at: obstacle, withIntermediateDirectories: false)
         XCTAssertThrowsError(try WorkoutStore(url: url))
         XCTAssertFalse(FileManager.default.fileExists(atPath: partial.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: obstacle.path))
         XCTAssertTrue(try recoveryCopies(url).isEmpty)
         XCTAssertEqual(try old.integer("SELECT MAX(version) FROM migrations"), 1)
 
@@ -104,6 +172,7 @@ final class WorkoutStoreTests: XCTestCase {
         try await store.withWriter { db in
             XCTAssertEqual(try db.first("PRAGMA journal_mode") { $0.text(0) }, "wal")
             XCTAssertEqual(try db.integer("PRAGMA synchronous"), 2)
+            XCTAssertEqual(try db.integer("PRAGMA fullfsync"), 1)
             XCTAssertEqual(try db.integer("PRAGMA foreign_keys"), 1)
             XCTAssertEqual(try db.integer("PRAGMA busy_timeout"), 5000)
         }

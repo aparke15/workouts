@@ -69,11 +69,14 @@ cancellation and termination tests exercise these paths without another binding
 or a package dependency. We own statement lifetimes, migrations and observation.
 
 Use one `WorkoutStore` actor per file. Each connection enables foreign keys,
-a five-second busy timeout and FULL synchronous writes. There is no separate
-reader connection yet, so reads go through commands on the writer. WAL leaves
-room to add one that sees the last commit while a command runs. FULL requests
-a WAL sync at each commit so acknowledging a logged set prioritizes durability
-over write latency. On iOS each connection opens with SQLite's
+a five-second busy timeout, `synchronous = FULL` and `fullfsync = ON`. Reads go
+through commands on the writer. WAL leaves room for a reader connection
+that sees the last commit while a command runs. FULL requests
+a WAL sync at each commit. On Apple platforms fullfsync requests a flush
+through the device cache. The tests check the settings and process termination.
+They cannot simulate a device losing power.
+
+On iOS each connection opens with SQLite's
 complete-until-first-user-authentication flag, which covers the database, the
 journal and WAL files it creates and the recovery copy. Statements take
 literal SQL and bind values separately, copying text and blobs with
@@ -83,23 +86,35 @@ Version 1 contains only the migration ledger. Before upgrading a versioned
 store, the writer takes a SQLite backup under `BEGIN IMMEDIATE` using a
 separate reader so committed WAL pages are included. A completed copy sits
 beside the original as `<store>.v<version>.recovery` and opens standalone.
-Keep that copy for recovery. A later attempt from the same version keeps the
-existing copy instead of writing another. If backup or migration fails, opening
-throws and no partial copy is left. The ordered migration steps and ledger
-writes roll back together. A newer schema, an empty ledger or a gap in it also
-stops opening.
+Each attempt takes a fresh snapshot, including any writes since a failed
+upgrade. The writer removes only the backup's `.partial` file and its SQLite
+sidecars, without following links or removing directories. It closes the
+standalone backup and atomically renames it over the previous copy in the
+same directory. A backup or rename failure stops the upgrade and leaves any
+previous copy intact. If migration fails, the fresh copy remains available
+and the ordered migration steps and ledger writes roll back together.
+A newer schema, an empty ledger or a gap in it also stops opening.
 
 Version 2 seeds one shown space on creation or upgrade, defaulting to the
 anonymous local namespace. Reopening preserves that choice, and `shownSpace()`
 reads it back. Each switch updates that one row and bumps its generation, while
-the committed version carries on. Account records use a null space. Record kind determines the record set. The store validates
-the common JSON envelope (ID, nonnegative Int64 timestamps and optional
-deletion marker), rejects embedded replication marks and retains the original
-JSON including unknown fields. It rejects duplicate object keys and nesting
-deeper than 128. Kind-specific rules belong to the domain slices.
-Compare decoded values, including nested objects, before replacing a row.
-Strings and keys compare by their UTF-8 bytes, so a change of Unicode
-normalization is an edit, as on the web.
+the committed version carries on. Account records use a null space. Record
+kind determines the record set. The store validates the common JSON envelope
+(ID, nonnegative Int64 timestamps and optional deletion marker), rejects
+embedded replication marks and retains the original JSON including unknown
+fields. One parser checks the entire payload before writing or staging.
+It rejects malformed JSON, duplicate decoded keys,
+nesting deeper than 128 and numbers outside the finite Double range.
+Kind-specific rules belong to the domain slices.
+
+As in the web replicator, object order does not affect equality. Keys and
+string values compare by UTF-16 code unit, preserving lone surrogate escapes
+and distinguishing Unicode normalization forms. The record ID must round-trip
+through Swift String for SQLite lookups. An unpaired surrogate in the ID is
+rejected to avoid aliasing another record. JSON numbers compare as Double,
+so −0 equals 0 and large finite values such as 1e200 are accepted. The
+envelope timestamps also compare as exact Int64 milliseconds.
+
 A local edit clears a refusal and sets the pending version from which dirty
 is derived. Settling a stale version leaves a newer edit intact.
 A row is pending or refused, never both. The web keeps an edited refused record

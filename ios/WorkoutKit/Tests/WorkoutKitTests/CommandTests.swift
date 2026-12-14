@@ -163,6 +163,88 @@ extension WorkoutStoreTests {
         }
     }
 
+    func testSurrogateKeysAndValuesSurviveStagingAndReopen() async throws {
+        let url = try temporaryStoreURL()
+        let source = #"{"id":"p","updatedAt":1,"\uD800":"\uDC00","nested":{"\uDFFF":["\uD834\uDD1E","\uD800!"]}}"#
+        do {
+            let store = try WorkoutStore(url: url)
+            try await store.command(in: .local) { command in
+                try command.setLoadingMarker(Data([1]))
+                try command.stage(.programs, payload: source)
+                XCTAssertTrue(try command.put(.programs, payload: source))
+            }
+        }
+        let store = try WorkoutStore(url: url)
+        try await store.withWriter { db in
+            XCTAssertEqual(try db.first("SELECT payload FROM staged") { $0.text(0) }, source)
+        }
+        try await store.command(in: .local) { command in
+            let equivalent = #"{"nested":{"\udfff":["𝄞","\ud800!"]},"\ud800":"\udc00","updatedAt":1,"id":"p"}"#
+            XCTAssertFalse(try command.put(.programs, payload: equivalent))
+            XCTAssertEqual(try command.record(.programs, id: "p")?.payload, source)
+            let valueEdit = source.replacingOccurrences(of: #"\uDC00"#, with: #"\uDC01"#)
+            XCTAssertTrue(try command.put(.programs, payload: valueEdit))
+            let keyEdit = valueEdit.replacingOccurrences(of: #""\uD800""#, with: #""\uD801""#)
+            XCTAssertTrue(try command.put(.programs, payload: keyEdit))
+            let distinct = #"{"id":"p","updatedAt":1,"\uD800":1,"\uD801":2,"�":3}"#
+            XCTAssertTrue(try command.put(.programs, payload: distinct))
+        }
+    }
+
+    func testJSONEscapesAndExactEnvelopeTimestamps() throws {
+        let escaped = #"{"\u0069d":"a\uD834\uDD1E","updated\u0041t":1.2e3,"createdAt":-0,"deletedAt":9223372036854775807,"v":"\"\\\/\b\f\n\r\t\u0000"}"#
+        let literal = #"{"id":"a𝄞","updatedAt":1200,"createdAt":0,"deletedAt":9223372036854775807,"v":"\u0022\u005c/\u0008\u000c\u000a\u000d\u0009\u0000"}"#
+        let payload = try Payload(escaped)
+        XCTAssertTrue(try payload.matches(literal))
+        XCTAssertEqual(payload.updatedAt, 1200)
+        XCTAssertEqual(payload.deletedAt, Int64.max)
+    }
+
+    func testJSONNumbersUseJavaScriptPrecisionAndSignedZeroEquality() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        try await store.command(in: .local) { command in
+            let original = #"{"id":"a","updatedAt":1,"future":[-0,1e200,9007199254740993,1e-200]}"#
+            let same = #"{"id":"a","updatedAt":1,"future":[0.0,10E+199,9007199254740992,0.1e-199]}"#
+            XCTAssertTrue(try command.put(.accountSettings, payload: original))
+            try command.settle(.accountSettings, id: "a", pending: 1)
+            XCTAssertFalse(try command.put(.accountSettings, payload: same))
+            let row = try XCTUnwrap(command.record(.accountSettings, id: "a"))
+            XCTAssertFalse(row.dirty)
+            XCTAssertEqual(row.payload, original)
+            let changed = same.replacingOccurrences(of: "10E+199", with: "1.0000000000000001e200")
+            XCTAssertTrue(try command.put(.accountSettings, payload: changed))
+        }
+    }
+
+    func testRejectsMalformedJSONBeforeSQLite() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL()) { _ in XCTFail("Unexpected commit") }
+        try await store.command(in: .local) { command in
+            let tokens = [
+                #""\x20""#, #""\U0000""#, #""\u+123""#, #""\u123""#, #""\u00g0""#, #""\0""#,
+                #""\uD800\q""#, "\"raw\nline\"", "\"\u{0}\"", "\"\u{1f}\"",
+                "", "-", "+1", "01", "-01", "1.", ".1", "-.1", "1.e1", "1e", "1E+", "1e-",
+                "1e 2", "1 2", "- 1", "1e999", "NaN", "Infinity", "0x1", "trueX", "[1,]", "[,]",
+                #"{"x":1,}"#, #"{"\q":1}"#, "{\"x\t\":1}", #"{"𝄞":1,"\ud834\udd1e":2}"#,
+                #"{"\ud800":1,"\uD800":2}"#
+            ]
+            let invalid = tokens.map { #"{"id":"a","updatedAt":1,"v":"# + $0 + "}" } + [
+                #"{"id":"a","updatedAt":1}{}"#, #"{"id":"a","updatedAt":1}x"#,
+                #"{"id":"a","updatedAt":1,"v":"abc\"#, #"{"id":"a","updatedAt":1,"v":"\u12"#,
+                #"{"id":"a","updatedAt":1,"\u0064irty":false}"#, #"{"id":"\ud800","updatedAt":1}"#,
+                #"{"id":"a","updatedAt":9223372036854775808}"#, #"{"id":"a","updatedAt":1.00000000000000001}"#,
+                #"{"id":"a","updatedAt":1,"createdAt":-1e-999}"#
+            ]
+            for text in invalid {
+                XCTAssertThrowsError(try command.put(.programs, payload: text)) {
+                    XCTAssertEqual($0 as? StoreError, .invalidRecord, text)
+                }
+                XCTAssertThrowsError(try command.stage(.programs, payload: text)) {
+                    XCTAssertEqual($0 as? StoreError, .invalidRecord, text)
+                }
+            }
+        }
+    }
+
     func testUnicodeNormalizationIsAnEdit() async throws {
         let store = try WorkoutStore(url: temporaryStoreURL())
         @Sendable func payload(_ key: String, _ value: String) -> String {

@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 extension Database {
@@ -101,21 +102,28 @@ extension Database {
         }
     }
 
-    /// One copy per starting version, so retrying a failing upgrade can't fill the disk.
+    /// BEGIN IMMEDIATE serializes attempts. Even a failed upgrade may be followed
+    /// by more writes from the old app before the next attempt.
     private func keepRecoveryCopy(of url: URL, version: Int) throws {
-        let files = FileManager.default
         let recovery = url.appendingPathExtension("v\(version).recovery")
-        // Only a finished backup is moved to this name.
-        if files.fileExists(atPath: recovery.path) { return }
         let temporary = recovery.appendingPathExtension("partial")
-        // A killed process can leave a partial copy behind.
-        if files.fileExists(atPath: temporary.path) { try files.removeItem(at: temporary) }
-        do {
-            try Database(url: url, readOnly: true).backup(to: temporary)
-            try files.moveItem(at: temporary, to: recovery)
-        } catch {
-            try? files.removeItem(at: temporary)
-            throw error
+
+        // A killed backup may leave SQLite sidecars. Unlink only these names:
+        // never follow a symlink or recursively remove a directory.
+        func removeTemporaryFiles() throws {
+            for suffix in ["", "-journal", "-wal", "-shm"] {
+                if unlink(temporary.path + suffix) != 0, errno != ENOENT {
+                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                }
+            }
+        }
+
+        try removeTemporaryFiles()
+        defer { try? removeTemporaryFiles() }
+        try Database(url: url, readOnly: true).backup(to: temporary)
+        // A same-directory rename publishes the complete standalone file atomically.
+        guard rename(temporary.path, recovery.path) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
         }
     }
 

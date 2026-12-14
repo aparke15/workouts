@@ -70,6 +70,7 @@ final class Database {
         try execute("PRAGMA busy_timeout = 5000")
         try execute("PRAGMA foreign_keys = ON")
         try execute("PRAGMA synchronous = FULL")
+        try execute("PRAGMA fullfsync = ON")
     }
 
     deinit { sqlite3_close_v2(handle) }
