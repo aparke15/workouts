@@ -43,9 +43,21 @@ extension StoreCommand {
 }
 
 extension WorkoutStore {
+    public func phoneBackupStatus(in space: ShownSpace) throws -> (pending: Int, refused: Int) {
+        try command(in: space) { tx in
+            try tx.checkBackupReady()
+            guard let counts = try tx.db.first("""
+                SELECT count(pending), count(refused) FROM records
+                WHERE owner = ? AND (space = ? OR record_set = 'account')
+                """, space.bindings, read: { (Int($0.integer(0)), Int($0.integer(1))) })
+            else { throw StoreError.unusable }
+            return counts
+        }
+    }
+
     public func exportPhoneBackup(in space: ShownSpace, at: Int64) throws -> Data {
         let rows = try command(in: space) { tx in
-            try tx.checkPhoneDestination()
+            try tx.checkBackupReady()
             try tx.checkBackupRowCounts()
             return try tx.phoneRows()
         }
@@ -69,6 +81,8 @@ public struct PhoneRestorePreview: Sendable {
     public let includeAccount: Bool
     public let source, exportedAt, skipped: RecordValue
     public let summary: [String]
+    public let availableAccountRows: Int
+    public var changes: Int { plan["put"].elements?.count ?? 0 }
     public var spaceCounts: RecordValue { plan["space"] }
     public var accountCounts: RecordValue { plan["account"] }
     fileprivate let store: WorkoutStore
@@ -90,7 +104,7 @@ extension WorkoutStore {
               section["role"] == "trainer" else { throw PhoneBackupError.unsupportedSource }
 
         return try command(in: space) { tx in
-            try tx.checkRestoreDestination()
+            try tx.checkBackupReady()
             let local = try tx.phoneRows().mapValues { rows in
                 Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
             }
@@ -100,15 +114,23 @@ extension WorkoutStore {
             return PhoneRestorePreview(
                 destination: space, includeAccount: includeAccount, source: file["source"],
                 exportedAt: file["exportedAt"], skipped: parsed["skipped"], summary: rules.summarize(file),
-                store: self, revision: tx.version - 1, plan: plan)
+                availableAccountRows: rules.rowCount(file["account"]), store: self, revision: tx.version - 1, plan: plan)
         }
     }
 
     /// Returns merged rows, excluding derived plan changes, like db.applyRestore.
     public func confirmPhoneRestore(_ preview: PhoneRestorePreview, _ stamp: TrainingWrite) throws -> Int {
+        try confirmPhoneRestoreWithSnapshot(preview, stamp).merged
+    }
+
+    /// Read the next screen inside the same transaction. Failure to load it
+    /// rolls back the merge. The caller sees the snapshot only after commit.
+    public func confirmPhoneRestoreWithSnapshot(
+        _ preview: PhoneRestorePreview, _ stamp: TrainingWrite
+    ) throws -> (merged: Int, snapshot: TrainingSnapshot) {
         guard preview.store === self else { throw PhoneBackupError.stalePreview }
         return try command(in: preview.destination) { tx in
-            try tx.checkRestoreDestination()
+            try tx.checkBackupReady()
             guard preview.revision == tx.version - 1 else { throw PhoneBackupError.stalePreview }
             guard let puts = preview.plan["put"].elements, let programs = preview.plan["programs"].elements
             else { throw StoreError.invalidRecord }
@@ -126,13 +148,13 @@ extension WorkoutStore {
                 guard let id = program.key else { throw StoreError.invalidRecord }
                 try tx.regenerateRestoredProgram(id, stamp, loggedSlots: &loggedSlots)
             }
-            return puts.count
+            return (puts.count, try tx.trainingSnapshot())
         }
     }
 }
 
 extension StoreCommand {
-    fileprivate func checkRestoreDestination() throws {
+    fileprivate func checkBackupReady() throws {
         try checkPhoneDestination()
         guard try activeSession() == nil else { throw PhoneBackupError.workoutInProgress }
     }

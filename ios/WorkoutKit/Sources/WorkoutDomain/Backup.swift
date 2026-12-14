@@ -55,6 +55,7 @@ public struct BackupRules: Sendable {
                 var seen = Set<RecordValue>()
                 var kept = [RecordValue]()
                 for row in items {
+                    try Task.checkCancellation()
                     if let id = row.fields?["id"], id.fields == nil, id.elements == nil, !seen.insert(id).inserted {
                         throw DomainError("this backup is damaged: a record appears twice")
                     }
