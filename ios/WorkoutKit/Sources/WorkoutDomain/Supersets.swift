@@ -1,5 +1,5 @@
 public enum Supersets {
-    private static func linked(_ left: RecordValue, _ right: RecordValue) -> Bool {
+    public static func linked(_ left: RecordValue, _ right: RecordValue) -> Bool {
         guard let id = left.fields?["supersetId"] else { return false }
         // Separately decoded JS objects and arrays never share reference identity.
         switch id {

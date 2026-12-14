@@ -125,10 +125,11 @@ private struct DaySection: View {
                 }
                 if let index = training.exercises.firstIndex(of: exercise), index + 1 < training.exercises.count {
                     let next = training.exercises[index + 1]
-                    let linked = exercise.has("supersetId") && exercise["supersetId"] == next["supersetId"]
+                    let linked = Supersets.linked(exercise, next)
                     Button(linked ? "Unlink superset" : "Superset with next", systemImage: linked ? "link.badge.plus" : "link") {
                         model.save { tx, stamp in
-                            try tx.linkToNext(program: id, exercise: exercise.id, link: !linked, stamp)
+                            try tx.linkToNext(program: id, day: day.id, week: week, exercise: exercise.id,
+                                              next: next.id, link: !linked, stamp)
                         }
                     }
                 }

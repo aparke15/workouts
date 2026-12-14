@@ -39,7 +39,12 @@ final class TrainingStoreTests: XCTestCase {
                         let id = try tx.addExercise(program: program, day: args["dayId"].idKey, input: args["input"], stamp)
                         XCTAssertEqual(id, result.idKey)
                     case "repo.setSupersetWithNext":
-                        try tx.linkToNext(program: program, exercise: args["exerciseId"].idKey, link: args["link"] == true, stamp)
+                        let full = try tx.trainingProgram(program)
+                        let day = try XCTUnwrap(full.progress.days.first)
+                        let pair = full.day(day.id, week: 1).exercises
+                        let next = try XCTUnwrap(pair.dropFirst().first)
+                        try tx.linkToNext(program: program, day: day.id, week: 1, exercise: args["exerciseId"].idKey,
+                                          next: next.id, link: args["link"] == true, stamp)
                     case "repo.setActiveProgram": try tx.activate(program, stamp)
                     case "repo.setGoalOverride":
                         try tx.setGoal(program: program, plan: args["planId"].idKey, weight: args["values"]["weight"].number,
@@ -274,6 +279,7 @@ func compareRows(_ store: WorkoutStore, _ expected: JSON) async throws {
         if let session = try tx.session() {
             var fields = try XCTUnwrap(JSON(json: JSONEncoder().encode(session)).fields)
             XCTAssertEqual(fields.removeValue(forKey: "revision"), fields["undoSequence"])
+            XCTAssertEqual(fields.removeValue(forKey: "nextExerciseId"), expected["space"]["exercises"].elements?.first?["id"])
             let sequence = try XCTUnwrap(fields.removeValue(forKey: "undoSequence"))
             // Native-only recovery state at the first-round checkpoint.
             XCTAssertEqual(fields.removeValue(forKey: "rest"), [

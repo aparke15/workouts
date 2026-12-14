@@ -21,11 +21,12 @@ extension StoreCommand {
 
     // A saved undo contains pre-edit plans. Never replay those across a structure change.
     // Rest belongs to the last logged set and keeps its original deadline.
-    func changedStructure(_ session: WorkoutSession, _ stamp: TrainingWrite) throws {
+    func changedStructure(_ session: WorkoutSession, _ stamp: TrainingWrite, focus: RecordKey? = nil) throws {
         try regenerate(RecordKey(session.programId), stamp, editingWeek: session.week)
         try removeUndo(session.undoSequence)
         var updated = session
         updated.undoSequence = nil
+        updated.nextExerciseId = focus?.string
         updated.revision = version
         try setActiveSession(JSONEncoder().encode(updated))
     }
@@ -46,7 +47,7 @@ extension StoreCommand {
         guard !open.isEmpty else { throw StoreError.invalidRecord }
         if ex.has("swapOf"), !full.progress.logs.contains(where: { $0["exerciseId"].key == exercise }) {
             try renameExercise(ex, name: name, startWeight: startWeight, stamp)
-            try changedStructure(session, stamp)
+            try changedStructure(session, stamp, focus: exercise)
             return exercise
         }
         let draft = try Swaps.today(ex, week: week, open: open.count, name: name, startWeight: startWeight)
@@ -57,7 +58,7 @@ extension StoreCommand {
             $0["weekSetCounts"] = Swaps.withWeekCount(ex, week: week, count: sets.count - open.count)
         }
         for plan in open { try tombstone(.setPlans, plan, stamp) }
-        try changedStructure(session, stamp)
+        try changedStructure(session, stamp, focus: replacement.id)
         return replacement.id
     }
 
@@ -157,7 +158,7 @@ extension StoreCommand {
         else { throw StoreError.invalidRecord }
         let giver = try giveBack(ex, in: &day, stamp)
         try tombstone(.exercises, ex, stamp)
-        try changedStructure(session, stamp)
+        try changedStructure(session, stamp, focus: giver)
         return giver
     }
 

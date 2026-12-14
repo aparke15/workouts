@@ -31,8 +31,8 @@ public struct TrainingProgram: Sendable {
                                    finished: progress.exercises, logs: progress.logs)
     }
 
-    public func day(_ id: RecordKey, week: Int) -> TrainingDay {
-        TrainingDay(progress: progress, day: id, week: week)
+    public func day(_ id: RecordKey, week: Int, nextExercise: RecordKey? = nil) -> TrainingDay {
+        TrainingDay(progress: progress, day: id, week: week, nextExercise: nextExercise)
     }
 }
 
@@ -41,28 +41,42 @@ public struct TrainingDay: Sendable {
     public let labels: [RecordKey: String]
     public let logs: [RecordKey: RecordValue]
 
-    init(progress: ProgramProgress, day: RecordKey, week: Int) {
+    public let next: RecordValue?
+
+    init(progress: ProgramProgress, day: RecordKey, week: Int, nextExercise: RecordKey?) {
         exercises = progress.sortedExercises(day: day, week: week)
         labels = Supersets.labels(exercises)
         let sets = progress.plansFor(day: day, week: week).sorted {
             ($0["setNumber"].int ?? 0) < ($1["setNumber"].int ?? 0)
         }
         let byExercise = Dictionary(grouping: sets) { $0["exerciseId"] }
-        // Interleave adjacent exercises, including a shorter final round.
+        // A replacement continues the planned exercise's column in later
+        // rounds. Keep each exercise and its own set numbers for afterSet,
+        // labels and history, including when a replacement is swapped again.
         plans = Supersets.groups(exercises).flatMap { group -> [RecordValue] in
-            let columns = group.map { byExercise[$0["id"]] ?? [] }
+            var columns = [[RecordValue]]()
+            var previous: RecordKey?
+            for exercise in group {
+                let planned = exercise["swapOf"].key ?? exercise.id
+                if previous != planned { columns.append([]) }
+                columns[columns.count - 1] += byExercise[exercise["id"]] ?? []
+                previous = planned
+            }
             return (0..<(columns.map(\.count).max() ?? 0)).flatMap { i in
                 columns.compactMap { i < $0.count ? $0[i] : nil }
             }
         }
         let ids = Set(sets.map(\.id))
-        logs = Dictionary(uniqueKeysWithValues: progress.logs.compactMap { log in
+        let logged = Dictionary(uniqueKeysWithValues: progress.logs.compactMap { log -> (RecordKey, RecordValue)? in
             guard let id = log["setPlanId"].key, ids.contains(id) else { return nil }
             return (id, log)
         })
+        logs = logged
+        // The logger follows the web decision even for out-of-order sets.
+        // Old sessions and a removed or exhausted destination use round order.
+        let open = plans.lazy.filter { logged[$0.id] == nil }
+        next = nextExercise.flatMap { id in open.first { $0["exerciseId"].key == id } } ?? open.first
     }
-
-    public var next: RecordValue? { plans.first { logs[$0.id] == nil } }
 
     public func afterSet(_ plan: RecordValue, done: Bool = true) -> RecordValue {
         Supersets.afterSet(day: exercises, plans: plans, logged: Set(logs.keys), plan: plan, done: done)

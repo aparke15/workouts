@@ -267,6 +267,24 @@ log is still undoable, **Undo last set** makes Give back available again.
 Swapping an unlogged replacement renames it. Swapping after logging on
 it creates another replacement with the same planned identity.
 
+A quick swap keeps the planned exercise’s turn in each superset round.
+For example, log A1 and B1, then swap A for X. The next sets are X1, B2,
+X2 and B3. There is no rest after X1 or X2. B2 starts the group’s longest
+rest and B3 ends the day without rest. The labels and rest names still
+include every visible exercise, as in the web logger. The local workout
+saves the next exercise from `afterSet` alongside rest and undo. Reopening
+follows that choice. Undo restores the previous choice. When a destination
+is absent or has no open sets, the logger uses the first open set in round
+order. The display never renumbers stored plans or logs.
+
+Superset buttons send both visible exercise IDs. The store rechecks the
+day, week, adjacency and link state inside the write. It applies the web
+`linkToNext` rule to `sortedExercisesFor` for that week. This deliberately
+narrows the web database helper’s all-week list to match what the phone
+shows. A fully swapped exercise or an earlier week’s replacement cannot
+intercept the tap. A repeated one-off copies the visible group with a
+fresh superset ID.
+
 Use **Workout options** (ellipsis) to add an exercise just for today,
 write a workout note for the next exercise or choose **Discard workout**.
 **Keep workout** cancels. Confirming removes sets and notes created on
@@ -303,6 +321,14 @@ Run `ios/scripts/verify.sh` for these synthetic checks.
   domain-only counts below. They exercise permanent swap, loose logs,
   selected sets and explicit early skips at the store layer. Those controls
   remain outside the W3 UI.
+- `SupersetSwapTests` checks both positions, chained swaps, uneven rounds,
+  skips, rest labels and deadlines, navigation after a selected set, undo,
+  reopen, wrong pairs, rollback, later weeks and copied one-offs.
+  `TrainingTests.testQuickSwapKeepsSupersetRounds` checks the next set and
+  rest through undo, relaunch and a later week’s unlink and relink.
+  `TrainingTests.testLinkVisibleOneOffPairAndRepeat` swaps all remaining
+  sets of the second exercise, links and unlinks its replacement, then
+  trains the copied superset after relaunch.
 - `WorkoutEditTests.testLastOpenSetsChainRollbackRetryCancellationAndStaleActions`
   covers a failed swap, retry, chained replacements, earlier logs and
   notes, recommendations, cancellation before commit and stale actions

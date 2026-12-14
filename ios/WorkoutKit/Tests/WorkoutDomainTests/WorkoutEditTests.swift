@@ -77,7 +77,9 @@ final class WorkoutEditTests: XCTestCase {
                         let id = try tx.addWorkoutExercise(XCTUnwrap(snapshot.target), input: input, stamp)
                         XCTAssertEqual(id, result.key)
                     case "repo.setSupersetWithNext":
-                        try tx.linkOneOff(XCTUnwrap(snapshot.target), exercise: exercise, link: args["link"] == true, stamp)
+                        let next = try XCTUnwrap(snapshot.workout?.exercises.dropFirst().first)
+                        try tx.linkOneOff(XCTUnwrap(snapshot.target), exercise: exercise, next: next.id,
+                                          link: args["link"] == true, stamp)
                     case "notes.setExerciseNote":
                         try tx.setWorkoutNote(XCTUnwrap(snapshot.target), exercise: exercise, text: args.requiredString("text"), stamp)
                     case "oneOff.startOneOff":

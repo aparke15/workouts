@@ -100,15 +100,21 @@ extension StoreCommand {
         return row.id
     }
 
-    public func linkToNext(program id: RecordKey, exercise: RecordKey, link: Bool, _ stamp: TrainingWrite) throws {
-        try linkToNext(in: editable(id).progress.exercises, exercise: exercise, link: link, stamp)
+    public func linkToNext(program id: RecordKey, day: RecordKey, week: Int, exercise: RecordKey,
+                           next: RecordKey, link: Bool, _ stamp: TrainingWrite) throws {
+        let full = try editable(id)
+        guard week == full.progress.currentWeek else { throw StoreError.invalidRecord }
+        try linkToNext(in: full.day(day, week: week), exercise: exercise, next: next, link: link, stamp)
     }
 
-    func linkToNext(in exercises: [RecordValue], exercise: RecordKey, link: Bool, _ stamp: TrainingWrite) throws {
-        guard let ex = exercises.first(where: { $0.id == exercise }) else { throw StoreError.invalidRecord }
-        let day = exercises.filter { $0["dayId"] == ex["dayId"] && !$0.has("replacedById") }
-            .sorted { ($0["order"].number ?? 0) < ($1["order"].number ?? 0) }
-        guard let i = day.firstIndex(of: ex), i + 1 < day.count else { throw StoreError.invalidRecord }
+    // Only the ordered exercises visible in this day and week can participate.
+    // Refuse a stale tap before allocating a superset ID or changing any row.
+    func linkToNext(in training: TrainingDay, exercise: RecordKey, next: RecordKey,
+                    link: Bool, _ stamp: TrainingWrite) throws {
+        let day = training.exercises
+        guard let i = day.firstIndex(where: { $0.id == exercise }), i + 1 < day.count,
+              day[i + 1].id == next, Supersets.linked(day[i], day[i + 1]) != link
+        else { throw StoreError.invalidRecord }
         for (key, group) in Supersets.linkToNext(day, at: i, link: link, ids: stamp.ids) {
             guard let row = day.first(where: { $0.id == key }) else { throw StoreError.invalidRecord }
             try revise(.exercises, row, stamp) { $0["supersetId"] = group.map(RecordValue.stringUnits) }

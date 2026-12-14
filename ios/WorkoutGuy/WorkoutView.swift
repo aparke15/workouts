@@ -87,10 +87,10 @@ struct WorkoutView: View {
                     ForEach(day.exercises.dropLast(), id: \.id) { exercise in
                         if let i = day.exercises.firstIndex(of: exercise) {
                             let next = day.exercises[i + 1]
-                            let linked = exercise.has("supersetId") && exercise["supersetId"] == next["supersetId"]
+                            let linked = Supersets.linked(exercise, next)
                             Button("\(linked ? "Unlink" : "Link") \(exercise["name"].text ?? "") and \(next["name"].text ?? "")") {
                                 model.save { tx, stamp in
-                                    try tx.linkOneOff(target, exercise: exercise.id, link: !linked, stamp)
+                                    try tx.linkOneOff(target, exercise: exercise.id, next: next.id, link: !linked, stamp)
                                 }
                             }
                         }

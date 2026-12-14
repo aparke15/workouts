@@ -83,12 +83,12 @@ extension StoreCommand {
         return result
     }
 
-    public func linkOneOff(_ target: WorkoutTarget, exercise: RecordKey, link: Bool, _ stamp: TrainingWrite) throws {
+    public func linkOneOff(_ target: WorkoutTarget, exercise: RecordKey, next: RecordKey,
+                           link: Bool, _ stamp: TrainingWrite) throws {
         let session = try checkedSession(target)
         let full = try workoutProgram(session)
         guard full.program.id == SlotID.oneOffs else { throw StoreError.invalidRecord }
-        let exercises = full.progress.exercises.filter { $0["dayId"].key == RecordKey(session.dayId) }
-        try linkToNext(in: exercises, exercise: exercise, link: link, stamp)
+        try linkToNext(in: session.day(in: full), exercise: exercise, next: next, link: link, stamp)
         try changedStructure(session, stamp)
     }
 }

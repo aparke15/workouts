@@ -513,3 +513,104 @@ extension TrainingTests {
         see("New program")
     }
 }
+
+extension TrainingTests {
+    private func addStrengthExercise(_ name: String, weight: String) {
+        enter("Exercise name", name)
+        enter("Starting weight", weight)
+        tap("Done")
+        tap("Save exercise")
+    }
+
+    func testQuickSwapKeepsSupersetRounds() {
+        continueAfterFailure = false
+        app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
+        launch(minutes: 0)
+        enter("Program name", "Strength")
+        tap("Create program")
+        tap("Add day")
+        enter("Day name", "Upper")
+        tap("Save day")
+        tap("Add exercise to Upper")
+        addStrengthExercise("Press", weight: "20")
+        tap("Add exercise to Upper")
+        addStrengthExercise("Row", weight: "10")
+        tap("Superset with next")
+        tap("Start Upper")
+        tap("Log set")
+        see("Set 1 · 10 kg × 12")
+        tap("Log set")
+        see("Rest 1:30")
+        openSwap()
+        see("For Press · 2 open")
+        see("Set 1 · 15 kg × 12")
+        tap("Log set")
+        see("Set 2 · 10 kg × 12")
+        see("No rest")
+        app.terminate()
+        launch(minutes: 1)
+        see("A3 · Row")
+        see("Set 2 · 10 kg × 12")
+        tap("Undo last set")
+        see("Set 1 · 15 kg × 12")
+        tap("Log set")
+        see("Set 2 · 10 kg × 12")
+        tap("Skip set")
+        see("Rest 1:30")
+        see("Set 2 · 15 kg × 12")
+        tap("Log set")
+        see("Set 3 · 10 kg × 12")
+        see("No rest")
+        tap("Log set")
+        see("6 of 6 sets logged")
+        see("No rest")
+        tap("Finish workout")
+        see("Week 2 of 4")
+        tap("Unlink superset")
+        see("Press")
+        see("Row")
+        tap("Superset with next")
+        see("A1 · Press")
+        see("A2 · Row")
+    }
+
+    func testLinkVisibleOneOffPairAndRepeat() {
+        continueAfterFailure = false
+        app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
+        launch(minutes: 0)
+        tap("Start one-off workout")
+        enter("Workout name (optional)", "Hotel")
+        tap("Start blank workout")
+        tap("Add exercise for today")
+        addStrengthExercise("Press", weight: "20")
+        tap("Workout options")
+        tap("Add exercise for today")
+        addStrengthExercise("Row", weight: "10")
+        see("0 of 6 sets logged")
+        for _ in 1...3 { tap("Log set") }
+        see("Set 1 · 10 kg × 12")
+        openSwap()
+        see("For Row · 3 open")
+        tap("Link Press and Pulldown")
+        let unlink = app.buttons["Unlink Press and Pulldown"]
+        XCTAssertTrue(unlink.waitForExistence(timeout: 5))
+        tap("Unlink Press and Pulldown")
+        tap("Link Press and Pulldown")
+        XCTAssertTrue(unlink.waitForExistence(timeout: 5))
+        app.terminate()
+        launch(minutes: 1)
+        see("A2 · Pulldown")
+        for _ in 1...3 { tap("Log set") }
+        tap("Finish workout")
+        tap("Start one-off workout")
+        let previous = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Hotel")).firstMatch
+        XCTAssertTrue(previous.waitForExistence(timeout: 5))
+        previous.tap()
+        see("0 of 6 sets logged")
+        see("A1 · Press")
+        tap("Log set")
+        see("No rest")
+        see("A2 · Pulldown")
+        see("Set 1 · 15 kg × 12")
+    }
+}
