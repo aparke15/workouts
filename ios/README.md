@@ -1,6 +1,7 @@
 # Workout Guy for iPhone
 
-This build opens a SwiftUI placeholder without a login or a network request.
+Build and log a strength program in SwiftUI without signing in. The anonymous
+workout lives in Application Support on this iPhone.
 The shared `WorkoutGuy` scheme links the local `WorkoutKit` package. All you
 need for the simulator is full Xcode with the runtime and device below.
 
@@ -46,10 +47,11 @@ versions, the workout in progress, undo and the committed version. Before
 commit, the child has already spilled uncommitted pages into the WAL, and the
 test checks they are there for the reopen to discard.
 
-The UI tests check the visible `home.title` heading and launch with
+The guarded UI tests check the visible `home.title` heading and launch with
 `-checkOfflineLaunch`. In Debug this installs a URLProtocol before the first
 scene and fails on HTTP(S) loads routed through it. The test checks that the
-guard is active when Home becomes usable. The simulator stays online.
+guard is active on launch and relaunch. It stays installed throughout training.
+The simulator stays online.
 Custom networking stacks, background sessions and physical airplane mode
 are outside this check.
 The script prints the bundle path before Xcode starts. Retain failed bundles only
@@ -59,8 +61,48 @@ when they contain synthetic data.
 
 - `WorkoutDomain` contains Foundation-only workout rules, validation, import and backup planning.
   Callers supply the time, calendar and ID source.
-- `WorkoutStore` owns the SQLite database. The placeholder UI has no workout commands yet.
+- `WorkoutStore` owns the SQLite database. Training commands return snapshots only after SQLite commits.
 - `WorkoutSync` declares a transport protocol only. No service is configured.
+
+## W1 offline workout
+
+Create a program, add days, then add weighted exercises to a day in the order
+you want to train. Choose **Superset with next** between adjacent exercises.
+**Set manual goal** changes one set for this week or propagates the entered
+values to future weeks. Start the day and enter actuals or accept the displayed
+goals. Each saved set advances to the next exercise. Scroll down for workout
+order, suggested starting weights and next week's goals. Undo remains available
+after relaunch. Finish is available once all sets for that day are logged.
+
+The first slice supports one active strength program, weight and reps, and one
+level of undo. The workout in progress carries a local undo sequence. The undo
+row saves the logged set and prior versions of the set plans that regeneration
+changed. Undo soft-deletes the log, restores those plans and regenerates in one
+transaction. A failed save preserves the previous snapshot and entered values.
+Retry uses the original plan ID. A late second submission for a completed set
+cannot advance another set.
+
+Run `ios/scripts/verify.sh` for these synthetic tests on Gaius.
+
+- `TrainingStoreTests.testSupersetRoundUndoFailureAndRetry` drives the v2
+  `w1-superset-round-undo-retry` actions through SQLite. It checks ordering,
+  goals, completion, after-set decisions, ID draws, the first-round checkpoint,
+  rollback and the final space records and pending keys after finishing.
+- `TrainingStoreTests.testRecommendationAndNextGoalsFromStoredSets` seeds
+  `recommendations-next-goals` from its initial rows, logs both weeks and
+  compares next goals and recommendations. It omits PR awards and program copies.
+- `WorkoutStoreTests.testSessionWriteFailureRollsBackBumpAndUndoThenRetryOnce`
+  uses a SQLite trigger on the final session write. The existing
+  `testDiskFullRollsBackRoundAndRetryCommitsOnce` separately exercises SQLITE_FULL.
+- `TrainingTests.testOfflineRoundRetryReopenAndUndo` creates a program through
+  the UI with a fresh UUID-scoped database. Debug-only `-failFirstLog` throws
+  inside the transaction after logging. The test retries, terminates, reopens,
+  undoes, logs different actuals and reopens again. This injection does not
+  fill the simulator disk.
+
+These store tests supplement the domain replay counts below. They use the same
+fixture files. A physical device run with airplane mode enabled and Wi-Fi off
+is still needed.
 
 ## Domain parity for #118
 
@@ -247,8 +289,8 @@ in #120.
 
 ## Remaining #118 work
 
-- Implement W1–W4, explicitly regenerate affected programs inside commands,
-  exercise disk failure and retry, and run the journeys in airplane mode.
+- Run W1 on a physical phone in airplane mode. Implement and verify W2–W4,
+  including rest, pause, swaps, discard, early finish and history edits.
 - Replay writes and queries against the store and compare complete row snapshots,
   pending marks, checkpoints and rollback behavior.
 
@@ -259,7 +301,7 @@ in #120.
 - Taking the recovery backup off the main actor
 - A test that kills the process between the recovery rename and the migration
   commit
-- An offline check that also catches requests made after launch
+- A device-level offline check beyond Foundation URL loading
 
 ## Maintainer decisions
 

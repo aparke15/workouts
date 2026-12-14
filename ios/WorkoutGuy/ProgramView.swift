@@ -152,7 +152,6 @@ private struct ProgramEditor: View {
     @State private var index = 0
 
     var body: some View {
-        @Bindable var model = model
         Form {
             switch editor {
             case .day:
@@ -207,10 +206,7 @@ private struct ProgramEditor: View {
             }
             ToolbarItem(placement: .keyboard) { DismissKeyboard() }
         }
-        .alert("Couldn’t save", isPresented: $model.showFailure, presenting: model.retry) { retry in
-            Button("Retry") { retry() }
-            Button("Cancel", role: .cancel) { model.retry = nil }
-        } message: { _ in Text("Your changes weren’t saved. Check your entries and free space.") }
+        .modifier(SaveFailureAlert(inEditor: true))
     }
 
     private var validRange: Bool {

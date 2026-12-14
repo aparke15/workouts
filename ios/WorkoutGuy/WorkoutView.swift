@@ -102,14 +102,16 @@ private struct SetEntry: View {
                     Text("Weight per side").foregroundStyle(.secondary)
                 }
             }
-            LabeledContent("Weight (\(exercise.unit))") {
+            HStack {
+                Text("Weight (\(exercise.unit))")
                 TextField(goal["weight"].formatted, text: $weight)
-                    .keyboardType(.decimalPad).accessibilityLabel("Actual weight")
+                    .keyboardType(.decimalPad).accessibilityLabel("Actual weight").accessibilityIdentifier("actual.weight")
             }
             .multilineTextAlignment(.trailing).focused($focused)
-            LabeledContent("Reps") {
+            HStack {
+                Text("Reps")
                 TextField(goal["reps"].formatted, text: $reps)
-                    .keyboardType(.numberPad).accessibilityLabel("Actual reps")
+                    .keyboardType(.numberPad).accessibilityLabel("Actual reps").accessibilityIdentifier("actual.reps")
             }
             .multilineTextAlignment(.trailing).focused($focused)
             Button("Log set") {
