@@ -1,3 +1,4 @@
+import SQLite3
 import XCTest
 @testable import WorkoutDomain
 @testable import WorkoutStore
@@ -176,5 +177,227 @@ extension PhoneBackupTests {
             XCTAssertNil(row.refused)
         }
         try saveForReplay(data, name: "portable-ids")
+    }
+}
+
+extension PhoneBackupTests {
+    func testPreviewGuardsStoreRevisionGenerationOwnerLoadingAndSession() async throws {
+        let store = try WorkoutStore(url: temporaryURL())
+        let other = try WorkoutStore(url: temporaryURL())
+        let step = try Fixture.load("backup-phone-v1").actions[0]
+        let bytes = try step["result"].jsonData()
+        let stamp = try TrainingWrite(at: step.ms("at"), ids: Counter(offset: 100))
+        let preview = try await store.previewPhoneRestore(bytes, in: .local, includeAccount: true, now: stamp.at)
+        do {
+            _ = try await other.confirmPhoneRestore(preview, stamp)
+            XCTFail("Accepted another database's preview")
+        } catch PhoneBackupError.stalePreview {}
+        try await store.command(in: .local) { tx in
+            try tx.put(.accountSettings, payload: #"{"id":"unrelated","updatedAt":1}"#)
+        }
+        do {
+            _ = try await store.confirmPhoneRestore(preview, stamp)
+            XCTFail("Accepted a stale preview")
+        } catch PhoneBackupError.stalePreview {}
+        let fresh = try await store.previewPhoneRestore(bytes, in: .local, includeAccount: true, now: stamp.at)
+        let account = try await store.switchShownSpace(owner: .account("synthetic"), id: "local")
+        do {
+            _ = try await store.previewPhoneRestore(bytes, in: account, includeAccount: true, now: stamp.at)
+            XCTFail("Accepted a signed-in destination")
+        } catch PhoneBackupError.unsupportedDestination {}
+        do {
+            _ = try await store.exportPhoneBackup(in: account, at: stamp.at)
+            XCTFail("Exported a signed-in space")
+        } catch PhoneBackupError.unsupportedDestination {}
+        let local = try await store.switchShownSpace(owner: .anonymous, id: "local")
+        do {
+            _ = try await store.confirmPhoneRestore(fresh, stamp)
+            XCTFail("Accepted an earlier generation")
+        } catch StoreError.wrongSpace {}
+        try await store.command(in: local) { try $0.setLoadingMarker(Data([1])) }
+        do {
+            _ = try await store.exportPhoneBackup(in: local, at: stamp.at)
+            XCTFail("Exported partial rows")
+        } catch PhoneBackupError.loading {}
+        do {
+            _ = try await store.previewPhoneRestore(bytes, in: local, includeAccount: true, now: stamp.at)
+            XCTFail("Previewed partial rows")
+        } catch PhoneBackupError.loading {}
+        try await store.command(in: local) { tx in
+            try tx.setLoadingMarker(nil)
+            try tx.setActiveSession(Data([1]))
+        }
+        do {
+            _ = try await store.previewPhoneRestore(bytes, in: local, includeAccount: true, now: stamp.at)
+            XCTFail("Accepted a running workout")
+        } catch PhoneBackupError.workoutInProgress {}
+        try await store.withWriter { db in
+            XCTAssertEqual(try db.integer("SELECT count(*) FROM records"), 1)
+        }
+    }
+
+    func testBadFilesSkipsAndLocalWinners() async throws {
+        let store = try WorkoutStore(url: temporaryURL())
+        let fixture = try Fixture.load("backup-phone-v1")
+        let files = [
+            Data("{".utf8), Data(#"{"format":"liftlog","version":1}"#.utf8),
+            Data(#"{"format":"liftlog-backup","version":2}"#.utf8),
+            try fixture.actions[10]["result"].jsonData(),
+            try Fixture.load("backup-server-v1").actions[5]["result"].jsonData(),
+        ]
+        for bytes in files {
+            do {
+                _ = try await store.previewPhoneRestore(bytes, in: .local, includeAccount: true, now: 100)
+                XCTFail("Unexpected preview")
+            } catch is DomainError {} catch is DecodingError {} catch PhoneBackupError.unsupportedSource {}
+        }
+        try await store.command(in: .local) { tx in
+            try tx.put(.accountSettings, payload: #"{"id":"tie","updatedAt":2.5,"unit":"kg"}"#)
+            try tx.settle(.accountSettings, id: "tie", pending: 1, refused: "keep")
+            try tx.put(.accountSettings, payload: #"{"id":"gone","updatedAt":2.5,"deletedAt":2.5}"#)
+        }
+        let bytes = Data(#"""
+        {"format":"liftlog-backup","version":1,"source":"phone","spaces":[
+          {"name":"this phone","role":"trainer","id":null,"personal":true,"records":{"unknown":[{}]}}],
+         "account":{"accountSettings":[{"id":"tie","updatedAt":2.5,"unit":"lb"},
+             {"id":"gone","updatedAt":2.25,"unit":"lb"},{"id":"bad","updatedAt":-1},
+             {"id":"future","updatedAt":4000000}]}}
+        """#.utf8)
+        let preview = try await store.previewPhoneRestore(bytes, in: .local, includeAccount: true, now: 100)
+        XCTAssertEqual(preview.skipped, ["unknownKind": 1, "invalid": 1, "future": 1, "tooLarge": 0])
+        XCTAssertEqual(preview.accountCounts["same"], 1)
+        XCTAssertEqual(preview.accountCounts["keptNewer"], 1)
+        let merged = try await store.confirmPhoneRestore(preview, TrainingWrite(at: 100, ids: Counter(offset: 0)))
+        XCTAssertEqual(merged, 0)
+        try await store.command(in: .local) { tx in
+            let row = try XCTUnwrap(tx.record(.accountSettings, id: "tie"))
+            XCTAssertEqual(row.refused, "keep")
+            XCTAssertEqual(try JSON(json: Data(row.payload.utf8))["unit"], "kg")
+            XCTAssertEqual(try tx.record(.accountSettings, id: "gone")?.deletedAt, .real(2.5))
+        }
+    }
+
+    func testCancelledAndFailedRegenerationRollBackBothSetsThenRetry() async throws {
+        let url = try temporaryURL()
+        let published = expectation(description: "Only successful retry commits")
+        published.assertForOverFulfill = true
+        let store = try WorkoutStore(url: url) { version in
+            XCTAssertEqual(version, 1)
+            published.fulfill()
+        }
+        let step = try Fixture.load("backup-phone-v1").actions[0]
+        let stamp = try TrainingWrite(at: step.ms("at"), ids: Counter(offset: 100))
+        let file = step["result"]
+        var rows = try XCTUnwrap(file["spaces"].elements?.first?["records"].fields)
+        let plans = try XCTUnwrap(rows["setPlans"]?.elements)
+        let missing = try XCTUnwrap(plans.last)
+        rows["setPlans"] = .array(Array(plans.dropLast()))
+        var section = try XCTUnwrap(file["spaces"].elements?.first?.fields)
+        section["records"] = .object(rows)
+        var raw = try XCTUnwrap(file.fields)
+        raw["spaces"] = .array([.object(section)])
+        let bytes = try JSON.object(raw).jsonData()
+        let preview = try await store.previewPhoneRestore(bytes, in: .local, includeAccount: true, now: stamp.at)
+        let cancelled = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await store.confirmPhoneRestore(preview, stamp)
+        }
+        do {
+            _ = try await cancelled.value
+            XCTFail("Committed a cancelled restore")
+        } catch is CancellationError {}
+        try await store.withWriter { db in
+            try db.execute("""
+                CREATE TEMP TRIGGER fail_regeneration BEFORE INSERT ON records
+                WHEN NEW.kind = 'setPlans' AND EXISTS (SELECT 1 FROM records WHERE record_set = 'account')
+                BEGIN SELECT RAISE(ABORT, 'regeneration interrupted'); END
+                """)
+        }
+        do {
+            _ = try await store.confirmPhoneRestore(preview, stamp)
+            XCTFail("Expected regeneration to fail")
+        } catch StoreError.sqlite(let code, _, let message) {
+            XCTAssertEqual(code, SQLITE_CONSTRAINT)
+            XCTAssertEqual(message, "regeneration interrupted")
+        }
+        let reader = try Database(url: url, readOnly: true)
+        XCTAssertEqual(try reader.integer("SELECT version FROM shown_space"), 0)
+        XCTAssertEqual(try reader.integer("SELECT count(*) FROM records"), 0)
+        try await store.withWriter { try $0.execute("DROP TRIGGER fail_regeneration") }
+        let count = try await store.confirmPhoneRestore(preview, stamp)
+        XCTAssertEqual(count, 57)
+        await fulfillment(of: [published], timeout: 1)
+        XCTAssertEqual(try reader.integer("SELECT count(*) FROM records WHERE pending = 1"), 58)
+        try await store.command(in: .local) { tx in
+            let row = try XCTUnwrap(tx.record(.setPlans, key: missing.id))
+            var expected = try XCTUnwrap(missing.fields)
+            expected["createdAt"] = step["at"]
+            expected["updatedAt"] = step["at"]
+            XCTAssertEqual(try JSON(json: Data(row.payload.utf8)), .object(expected))
+        }
+    }
+}
+
+extension PhoneBackupTests {
+    func testDiskFullDuringRestoreLeavesNoPartialMerge() async throws {
+        let url = try temporaryURL()
+        let store = try WorkoutStore(url: url)
+        let at: Int64 = 1234
+        let stamp = TrainingWrite(at: at, ids: Counter(offset: 0))
+        let rows: [JSON] = (0..<16).map { i in
+            ["id": .string("p\(i)"), "updatedAt": 1, "name": "test", "isTemplate": false, "weeks": 1,
+             "notes": .string(String(repeating: "x", count: i == 0 ? 0 : 32_000))]
+        }
+        let bytes = try BackupRules.phoneSnapshot([.programs: rows], at: at).jsonData()
+        let preview = try await store.previewPhoneRestore(bytes, in: .local, includeAccount: true, now: at)
+        try await store.withWriter { db in
+            _ = try db.integer("PRAGMA max_page_count = 1")
+        }
+        do {
+            _ = try await store.confirmPhoneRestore(preview, stamp)
+            XCTFail("Expected SQLITE_FULL")
+        } catch StoreError.sqlite(let code, _, _) {
+            XCTAssertEqual(code, SQLITE_FULL)
+        }
+        let reader = try Database(url: url, readOnly: true)
+        XCTAssertEqual(try reader.integer("SELECT count(*) FROM records"), 0)
+        XCTAssertEqual(try reader.integer("SELECT version FROM shown_space"), 0)
+        try await store.withWriter { db in
+            _ = try db.integer("PRAGMA max_page_count = 10000")
+        }
+        let count = try await store.confirmPhoneRestore(preview, stamp)
+        XCTAssertEqual(count, 16)
+        XCTAssertEqual(try reader.integer("SELECT count(*) FROM records WHERE pending = 1"), 16)
+    }
+}
+
+extension PhoneBackupTests {
+    func testRegenerationDoesNotReopenAConflictWithAFastFileClock() async throws {
+        let step = try Fixture.load("backup-phone-v1").actions[0]
+        let stamp = try TrainingWrite(at: step.ms("at"), ids: Counter(offset: 100))
+        let store = try WorkoutStore(url: temporaryURL())
+        var file = try XCTUnwrap(step["result"].fields)
+        var section = try XCTUnwrap(file["spaces"]?.elements?.first?.fields)
+        var rows = try XCTUnwrap(section["records"]?.fields)
+        var plans = try XCTUnwrap(rows["setPlans"]?.elements)
+        var plan = try XCTUnwrap(plans.removeLast().fields)
+        let original = plan["goalTime"]
+        plan["goalTime"] = 123
+        plan["updatedAt"] = .fraction(Double(stamp.at) + 0.5)
+        plan["future"] = "preserved"
+        rows["setPlans"] = .array(plans + [.object(plan)])
+        section["records"] = .object(rows)
+        file["spaces"] = .array([.object(section)])
+        let data = try JSON.object(file).jsonData()
+        for expected in [58, 0] {
+            let preview = try await store.previewPhoneRestore(data, in: .local, includeAccount: true, now: stamp.at)
+            let count = try await store.confirmPhoneRestore(preview, stamp)
+            XCTAssertEqual(count, expected)
+        }
+        let exported = try await store.exportPhoneBackup(in: .local, at: stamp.at)
+        let last = try XCTUnwrap(JSON(json: exported)["spaces"].elements?.first?["records"]["setPlans"].elements?.last)
+        XCTAssertEqual(last["goalTime"], original)
+        XCTAssertEqual(last["updatedAt"], plan["updatedAt"])
+        XCTAssertEqual(last["future"], "preserved")
     }
 }

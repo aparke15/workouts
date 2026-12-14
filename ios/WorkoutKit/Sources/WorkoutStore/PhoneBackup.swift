@@ -6,7 +6,7 @@ public enum PhoneBackupError: Error, Equatable {
 }
 
 extension StoreCommand {
-    func checkPhoneDestination() throws {
+    fileprivate func checkPhoneDestination() throws {
         guard space.owner == .anonymous, space.id == ShownSpace.local.id else {
             throw PhoneBackupError.unsupportedDestination
         }
@@ -15,7 +15,7 @@ extension StoreCommand {
     }
 
     /// One committed view of both record sets. Only payloads leave SQLite.
-    func phoneRows() throws -> [RecordKind: [RecordValue]] {
+    fileprivate func phoneRows() throws -> [RecordKind: [RecordValue]] {
         let rows = try db.rows("""
             SELECT kind, payload FROM records WHERE owner = ? AND
                 ((record_set = 'space' AND space = ?) OR record_set = 'account')
@@ -126,6 +126,17 @@ extension StoreCommand {
         } else if program.has("endedAt") {
             return
         }
-        try regenerate(id, stamp)
+        for previous in try regenerate(id, stamp) {
+            // A deterministic slot must never replace another program's plan.
+            if let owner = previous["programId"].key, owner != id { throw StoreError.invalidRecord }
+            // The file clock may lead ours by up to an hour. Moving a changed
+            // plan backwards makes the same file win again on every restore.
+            guard let time = previous["updatedAt"].number, time > Double(stamp.at) else { continue }
+            guard let stored = try record(.setPlans, key: previous.id),
+                  var fields = try RecordValue(json: Data(stored.payload.utf8)).fields
+            else { throw StoreError.invalidRecord }
+            fields["updatedAt"] = previous["updatedAt"]
+            try write(.setPlans, .object(fields))
+        }
     }
 }

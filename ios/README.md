@@ -64,6 +64,66 @@ when they contain synthetic data.
 - `WorkoutStore` owns the SQLite database. Training commands return snapshots only after SQLite commits.
 - `WorkoutSync` declares a transport protocol only. No service is configured.
 
+## B1 offline phone backups (#119)
+
+The package accepts a single anonymous personal phone section of
+`liftlog-backup` v1. It has no Files UI yet. Server snapshots, other roles,
+program files and signed-in destinations remain outside this slice.
+Restore followed by sign-in stays disabled pending #109 and #111.
+
+1. Read `store.shownSpace()` and pass it to `exportPhoneBackup(in:at:)` for
+   UTF-8 JSON. The committed snapshot contains all space and account kinds,
+   including tombstones. Local replication marks, workout in progress, undo,
+   loading and staging data and cursors stay on the phone.
+2. Call `previewPhoneRestore(_:in:includeAccount:now:)` with the file bytes,
+   current destination, explicit account choice and epoch milliseconds.
+   Review the source, date, summary, destination, account selection, skipped
+   counts and both merge counts. Files contain personal data and cannot
+   authenticate their creator. Check the intended owner before confirmation.
+   The 64 MiB limit applies before parsing. Unknown kinds, invalid, too large
+   and future rows appear in the skip counts.
+3. Discard the preview to cancel. After confirmation pass the same preview and
+   a `TrainingWrite` to `confirmPhoneRestore(_:_:)`. A different store,
+   generation or committed revision requires a fresh preview. Loading blocks
+   both backup and restore. Finish or discard a running workout before restore.
+4. Only missing or strictly newer rows merge. Ties stay local. One transaction
+   marks writes pending and regenerates each affected live, unended program.
+   The returned count excludes derived plans. When the file clock leads the
+   phone, a regenerated plan keeps its later update time to prevent a repeat
+   import from applying the same stale goal. This local clock safeguard has
+   no effect on cloud conflict resolution. A failure rolls back the full
+   command. Retry the preview if the destination and revision are unchanged.
+
+### Reproduce the Swift files for desktop web replay
+
+Run from the repository root on macOS. Each run needs a new output directory.
+Only synthetic fixtures are used. The output is outside the checkout.
+
+```sh
+out=$(mktemp -d)
+B1_REPLAY_DIR="$out" swift test --package-path ios/WorkoutKit --filter PhoneBackupTests
+shasum -a 256 "$out"/*.json
+```
+
+Use the [v2 manifest](../fixtures/parity/v2/manifest.json) and web reference
+`b8ae2e6b2a55ef7921d081eaba47063f80431a9c`. In a fresh synthetic web
+database for each file, run `parseBackup`, `planRestore` and `applyRestore`
+twice with the account included and a fresh lookup before each plan. Compare
+records by kind and UTF-16 ID, ignoring key order and export time. Expect
+zero puts on the second pass. Compare derived plans separately.
+
+- `backup-phone-v1.json` matches the first phone snapshot after two fresh
+  SQLite restores. Expect 56 space rows and two account rows.
+- `backup-merge-restore.json` matches the step 32 checkpoint after the local
+  rename, four merged rows and a zero-write repeat. Check both record sets.
+- `portable-ids.json` includes distinct escaped D800 and U+FFFD program IDs,
+  a generated slot referencing an unpaired surrogate, nested unknown fields,
+  fractional creation, update and deletion dates, and a creation date of 1e20.
+
+`PhoneBackupTests` also exercises every record kind, deletion markers,
+cancellation, stale previews, SQLite disk full and interrupted regeneration.
+These checks run separately from the generic v2 replay totals below.
+
 ## W1 offline workout
 
 Create a program, add days, then add weighted exercises to a day in the order
@@ -442,8 +502,8 @@ Foundation decoder can collapse distinct JavaScript properties before validation
 `RecordKey` compares UTF-16 units for field names, string values and ID indexes,
 including escaped lone surrogates. Raw records retain these IDs through restore
 planning and program remapping. Use `requireString()` for a Swift string lookup.
-It throws if conversion would replace a surrogate. The SQLite envelope still
-rejects such IDs and requires integer timestamps. #119 tracks portable storage.
+It throws if conversion would replace a surrogate. Use the store's
+`record(_:key:)` and `settle(_:key:pending:refused:)` for arbitrary file IDs.
 
 `ReviewRegressionTests` exercises these boundaries with synthetic JSON. It also
 checks missing versus null starting weights and superset IDs, plus fractional
@@ -563,7 +623,7 @@ anonymous local namespace. Reopening preserves that choice, and `shownSpace()`
 reads it back. Each switch updates that one row and bumps its generation, while
 the committed version carries on. Account records use a null space. Record
 kind determines the record set. The store validates the common JSON envelope
-(ID, nonnegative Int64 timestamps and optional deletion marker), rejects
+(ID, nonnegative timestamps and optional deletion marker), rejects
 embedded replication marks and retains the original JSON including unknown
 fields. One parser checks the entire payload before writing or staging.
 It rejects malformed JSON, duplicate decoded keys,
@@ -572,11 +632,17 @@ Kind-specific rules belong to the domain slices.
 
 As in the web replicator, object order does not affect equality. Keys and
 string values compare by UTF-16 code unit, preserving lone surrogate escapes
-and distinguishing Unicode normalization forms. The record ID must round-trip
-through Swift String for SQLite lookups. An unpaired surrogate in the ID is
-rejected to avoid aliasing another record. JSON numbers compare as Double,
-so −0 equals 0 and large finite values such as 1e200 are accepted. The
-envelope timestamps also compare as exact Int64 milliseconds.
+and distinguishing Unicode normalization forms. JSON numbers compare as
+Double, so −0 equals 0 and large finite values such as 1e200 are accepted.
+
+Version 3 rebuilds records and staged rows under the migration transaction.
+SQLite STRICT ANY keeps ordinary IDs as TEXT and stores IDs that contain
+unpaired surrogates as big-endian UTF-16 BLOBs. The storage classes are
+distinct. Program and day references use the same encoding, derived from
+the original JSON. `StoreTimestamp` retains exact Int64 envelope timestamps
+and supports fractional or larger finite values as REAL. The cloud bigint
+contract is unchanged. `PortableRecordTests` covers put, stage, reopening,
+v2 recovery and a failed upgrade followed by retry.
 
 A local edit clears a refusal and sets the pending version from which dirty
 is derived. Settling a stale version leaves a newer edit intact.
