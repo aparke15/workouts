@@ -246,6 +246,29 @@ extension PhoneBackupTests {
 }
 
 extension PhoneBackupTests {
+    func testProgramFilePreservesDanglingWorkoutDayOnCollisionAndRetry() async throws {
+        let file = try programFile()
+        let at: Int64 = 1_800_000_000_000
+        let mapped = ProgramImport.remap(file, now: at, ids: Counter(offset: 400))
+        let day = try XCTUnwrap(mapped["days"].elements?.first).id
+        let store = try WorkoutStore(url: temporaryURL())
+        let workout: JSON = ["id": "old", "programId": "previous", "dayId": .stringUnits(day),
+                             "week": 1, "startedAt": 1, "endedAt": 2, "activeMs": 1, "updatedAt": 2]
+        try await store.command(in: .local) { try $0.write(.workouts, workout) }
+        let preview = try await store.previewProgramImport(file.jsonData(), in: .local)
+        await expectProgramError(ProgramFileError.collision) {
+            _ = try await store.confirmProgramImport(preview, TrainingWrite(at: at, ids: Counter(offset: 400)))
+        }
+        let result = try await store.confirmProgramImport(preview, TrainingWrite(at: at, ids: Counter(offset: 600)))
+        XCTAssertEqual(result.entries.count, 1)
+        try await store.command(in: .local) { tx in
+            XCTAssertNil(try tx.record(.days, key: day))
+            let retained = try XCTUnwrap(tx.record(.workouts, id: "old"))
+            XCTAssertEqual(try JSON(json: Data(retained.payload.utf8)), workout)
+            XCTAssertEqual(retained.pending, 1)
+        }
+    }
+
     func testProgramFileRejectsOccupiedIDsAndOrphanStatesThenRetries() async throws {
         struct SameID: IDSource { func nextID() -> String { "same" } }
         let file = try programFile()

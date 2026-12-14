@@ -205,6 +205,26 @@ private extension StoreCommand {
         let fresh = Set(keys.values)
         guard fresh.count == keys.count, fresh.isDisjoint(with: keys.keys) else { throw ProgramFileError.collision }
 
+        // A vacant ID can still be referenced by an older workout, log or
+        // queued program. Import must not silently repair those missing links.
+        let incoming = Dictionary(uniqueKeysWithValues: ProgramImport.exported.map {
+            ($0, Set(mapped.rows($0).map(\.id)))
+        })
+        let _: [Void] = try db.rows("""
+            SELECT kind, payload FROM records WHERE owner = ? AND space = ? AND record_set = 'space'
+            """, space.bindings) { row in
+                try Task.checkCancellation()
+                guard let kind = row.text(0).flatMap(RecordKind.init(rawValue:)) else { throw StoreError.invalidRecord }
+                let references = kind.references
+                guard !references.isEmpty else { return }
+                let value = try RecordValue(json: row.blob(1))
+                for (field, destination) in references {
+                    if let key = value[field].key, incoming[destination]?.contains(key) == true {
+                        throw ProgramFileError.collision
+                    }
+                }
+            }
+
         // Insert exactly the mapped history. Regeneration would change archived
         // plans and manual goals. No program state or account rows are written.
         for kind in ProgramImport.exported {

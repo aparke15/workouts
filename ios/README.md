@@ -377,7 +377,9 @@ Use **Restore from Files** in Backups for a full `liftlog-backup` file.
   use the new exercise and week. Imports preserve saved goals without
   regeneration. Missing targets stay missing under new IDs. Collisions,
   including an orphan state or child that could attach to a new program,
-  abort the transaction. Retry draws new IDs.
+  abort the transaction. Existing references to missing records also reserve
+  their target IDs, so an old workout cannot acquire an imported day's name.
+  Retry draws new IDs.
 - The file picker shares the bounded, security-scoped B2 reader. Both
   directions require a loaded space and no running workout. Export
   selections and previews expire after a commit, a space switch or a
