@@ -257,7 +257,7 @@ Focus behavior, actual lock-screen delivery or power-loss durability.
 
 ## W3 quick swaps, one-off workouts and discard
 
-Choose **Swap for today** under the next set. Enter a replacement name
+Choose **Swap for today** beside the next exercise. Enter a replacement name
 and optionally a starting weight. The workout shows the planned name and
 open count. Only open sets in this week move. Logged sets keep their
 exercise, the replacement has its own logs, and recommendations still

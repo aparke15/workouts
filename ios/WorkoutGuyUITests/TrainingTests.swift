@@ -445,6 +445,12 @@ extension TrainingTests {
         see("Week 2 of 4")
         tap("Start Pull")
         see("0 of 3 sets logged")
+        see("Set 1 · 22.5 kg × 12")
+        tap("Workout options")
+        tap("Workout note")
+        enter("Workout note", "New note")
+        tap("Save note")
+        see("New note")
         tap("Workout options")
         tap("Add exercise for today")
         enter("Exercise name", "Curl")
@@ -469,7 +475,9 @@ extension TrainingTests {
         XCTAssertFalse(app.staticTexts["Curl"].exists)
         tap("Start Pull")
         see("0 of 3 sets logged")
+        see("Set 1 · 22.5 kg × 12")
         see("No rest")
+        XCTAssertFalse(app.staticTexts["New note"].exists)
         XCTAssertFalse(app.buttons["Undo last set"].exists)
     }
 
@@ -499,8 +507,8 @@ extension TrainingTests {
         launch(minutes: 2)
         tap("Start one-off workout")
         XCTAssertTrue(app.buttons["Start blank workout"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.staticTexts["Hotel gym"].exists)
-        XCTAssertFalse(app.staticTexts["Start like an earlier workout"].exists)
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Hotel gym")).firstMatch.exists)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Start like an earlier workout")).firstMatch.exists)
         tap("Cancel")
         see("New program")
     }

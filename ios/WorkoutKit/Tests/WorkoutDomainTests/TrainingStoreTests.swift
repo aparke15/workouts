@@ -233,6 +233,7 @@ func checkDay(_ full: TrainingProgram, _ args: JSON, _ result: JSON) throws {
     for exercise in expected {
         let actual = try XCTUnwrap(day.exercises.first { $0.id == exercise.id })
         XCTAssertEqual(actual["name"], exercise["name"])
+        XCTAssertEqual(actual["restSeconds"], exercise["restSeconds"])
         XCTAssertEqual(actual["swapOf"], exercise["swapOf"])
         XCTAssertEqual(Equipment.perSide(of: actual), exercise["perSide"])
         XCTAssertEqual(day.labels[exercise.id], exercise["superset"].text)
@@ -243,7 +244,13 @@ func checkDay(_ full: TrainingProgram, _ args: JSON, _ result: JSON) throws {
             let log = day.logs[plan.id]
             XCTAssertEqual(Goals.effective(plan), set["goal"])
             XCTAssertEqual(JSON.bool(Goals.overridden(plan)), set["overridden"])
+            XCTAssertEqual(plan["setNumber"], set["setNumber"])
             XCTAssertEqual(log?["id"].key, set["log"]["id"].key)
+            if let log {
+                XCTAssertEqual(log["done"], set["log"]["done"])
+                XCTAssertEqual(log["actualWeight"], set["log"]["weight"])
+                XCTAssertEqual(log["actualReps"], set["log"]["reps"])
+            }
             XCTAssertEqual(Goals.status(metric: try actual.requiredString("metric"), goal: Goals.effective(plan), log: log), set["status"].text)
         }
     }

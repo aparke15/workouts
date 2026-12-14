@@ -48,6 +48,7 @@ struct WorkoutView: View {
                             .font(.title2).frame(minWidth: 44, minHeight: 44)
                     }
                 }
+                .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 12))
                 if !day.plans.isEmpty {
                     ProgressView(value: Double(day.logs.count), total: Double(day.plans.count))
                 }
@@ -62,11 +63,16 @@ struct WorkoutView: View {
                 Text("\(name) · Week \(session.week)").textCase(nil)
             }
             if let plan = day.next, let exercise = day.exercises.first(where: { $0["id"] == plan["exerciseId"] }) {
-                SetEntry(title: day.title(exercise), plan: plan, exercise: exercise, target: target)
+                let sets = day.plans.filter { $0["exerciseId"].key == exercise.id }
+                let open = sets.filter { day.logs[$0.id] == nil }.count
+                SetEntry(title: day.title(exercise), plan: plan, exercise: exercise, target: target, open: open)
                     .id([plan, exercise])
                     .disabled(session.pausedAt != nil)
-                SwapControls(program: program, day: day, exercise: exercise, target: target)
-                    .disabled(session.pausedAt != nil)
+                if exercise.has("swapOf") {
+                    ReplacementControls(program: program, exercise: exercise, target: target,
+                                        open: open, unlogged: open == sets.count)
+                        .disabled(session.pausedAt != nil)
+                }
                 if let rest = session.rest { RestControls(rest: rest) }
             } else if day.plans.isEmpty {
                 Button("Add exercise for today", systemImage: "plus") { model.editor = .workoutExercise(target) }
@@ -150,34 +156,28 @@ struct WorkoutView: View {
     }
 }
 
-private struct SwapControls: View {
+private struct ReplacementControls: View {
     @Environment(TrainingModel.self) private var model
     let program: TrainingProgram
-    let day: TrainingDay
     let exercise: RecordValue
     let target: WorkoutTarget
+    let open: Int
+    let unlogged: Bool
 
     var body: some View {
-        let sets = day.plans.filter { $0["exerciseId"].key == exercise.id }
-        let open = sets.filter { day.logs[$0.id] == nil }.count
         let siblings = program.progress.exercises.filter { $0["dayId"] == exercise["dayId"] }
-        VStack(alignment: .leading, spacing: 8) {
-            if let note = model.snapshot?.workoutNotes[exercise.id] {
-                Label(note, systemImage: "note.text")
-            }
+        HStack {
             if let planned = siblings.first(where: { $0["id"] == exercise["swapOf"] }) {
                 Text("For \(planned["name"].text ?? "") · \(open) open").font(.subheadline)
             }
-            HStack {
-                Button("Swap for today") { model.editor = .swap(target, exercise, open) }
-                if open == sets.count, let giver = Swaps.giver(of: exercise, in: siblings) {
-                    Spacer()
-                    Button("Give back") {
-                        model.save { tx, stamp in try tx.unswap(target, replacement: exercise.id, stamp) }
-                    }
-                    .accessibilityHint("Return open sets to \(giver["name"].text ?? "")")
+            if unlogged, let giver = Swaps.giver(of: exercise, in: siblings) {
+                Spacer()
+                Button("Give back") {
+                    model.save { tx, stamp in try tx.unswap(target, replacement: exercise.id, stamp) }
                 }
-            }.buttonStyle(.borderless)
+                .buttonStyle(.borderless)
+                .accessibilityHint("Return open sets to \(giver["name"].text ?? "")")
+            }
         }
     }
 }
@@ -257,6 +257,7 @@ private struct SetEntry: View {
     let title: String
     let plan, exercise: RecordValue
     let target: WorkoutTarget
+    let open: Int
     @State private var weight = ""
     @State private var reps = ""
     @FocusState private var focused: Bool
@@ -267,8 +268,16 @@ private struct SetEntry: View {
         let r = reps.isEmpty ? goal["reps"].int : reps.repCount(allowZero: true)
         Section {
             VStack(alignment: .leading, spacing: 8) {
-                Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                HStack {
+                    Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Button("Swap for today") { model.editor = .swap(target, exercise, open) }
+                        .buttonStyle(.borderless)
+                }
                 Text(plan.summary(unit: exercise.unit))
+                if let note = model.snapshot?.workoutNotes[exercise.id] {
+                    Label(note, systemImage: "note.text")
+                }
                 if Equipment.perSide(of: exercise)["weight"] == true {
                     Text("Weight per side").foregroundStyle(.secondary)
                 }
