@@ -1,0 +1,6899 @@
+{
+  "actions": [
+    {
+      "args": {
+        "kind": "programs",
+        "row": {
+          "createdAt": 1,
+          "id": "p-1",
+          "isTemplate": false,
+          "name": "block",
+          "notes": "",
+          "updatedAt": 2,
+          "weeks": 4
+        }
+      },
+      "at": 1796083200000,
+      "atLocal": "2026-12-01T00:00:00+00:00",
+      "atUtc": "2026-12-01T00:00:00.000Z",
+      "ids": [],
+      "note": "valid as is",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 1,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programs",
+        "row": {
+          "createdAt": 1,
+          "extra": {
+            "nested": [
+              1,
+              2
+            ]
+          },
+          "id": "p-1",
+          "isTemplate": false,
+          "name": "block",
+          "notes": "",
+          "updatedAt": 2,
+          "weeks": 4
+        }
+      },
+      "at": 1796083201000,
+      "atLocal": "2026-12-01T00:00:01+00:00",
+      "atUtc": "2026-12-01T00:00:01.000Z",
+      "ids": [],
+      "note": "an unknown extra field is kept and allowed",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 2,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programs",
+        "row": {
+          "createdAt": 1,
+          "isTemplate": false,
+          "name": "block",
+          "notes": "",
+          "updatedAt": 2,
+          "weeks": 4
+        }
+      },
+      "at": 1796083202000,
+      "atLocal": "2026-12-01T00:00:02+00:00",
+      "atUtc": "2026-12-01T00:00:02.000Z",
+      "ids": [],
+      "note": "no id",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 3,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programs",
+        "row": {
+          "createdAt": 1,
+          "id": "",
+          "isTemplate": false,
+          "name": "block",
+          "notes": "",
+          "updatedAt": 2,
+          "weeks": 4
+        }
+      },
+      "at": 1796083203000,
+      "atLocal": "2026-12-01T00:00:03+00:00",
+      "atUtc": "2026-12-01T00:00:03.000Z",
+      "ids": [],
+      "note": "empty id",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 4,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programs",
+        "row": {
+          "createdAt": 1,
+          "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "isTemplate": false,
+          "name": "block",
+          "notes": "",
+          "updatedAt": 2,
+          "weeks": 4
+        }
+      },
+      "at": 1796083204000,
+      "atLocal": "2026-12-01T00:00:04+00:00",
+      "atUtc": "2026-12-01T00:00:04.000Z",
+      "ids": [],
+      "note": "id of 101 characters",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 5,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programs",
+        "row": {
+          "createdAt": 1,
+          "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "isTemplate": false,
+          "name": "block",
+          "notes": "",
+          "updatedAt": 2,
+          "weeks": 4
+        }
+      },
+      "at": 1796083205000,
+      "atLocal": "2026-12-01T00:00:05+00:00",
+      "atUtc": "2026-12-01T00:00:05.000Z",
+      "ids": [],
+      "note": "id of 100 characters",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 6,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programs",
+        "row": {
+          "createdAt": 1,
+          "id": 7,
+          "isTemplate": false,
+          "name": "block",
+          "notes": "",
+          "updatedAt": 2,
+          "weeks": 4
+        }
+      },
+      "at": 1796083206000,
+      "atLocal": "2026-12-01T00:00:06+00:00",
+      "atUtc": "2026-12-01T00:00:06.000Z",
+      "ids": [],
+      "note": "numeric id",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 7,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programs",
+        "row": {
+          "createdAt": 1,
+          "id": "p-1",
+          "isTemplate": false,
+          "name": "block",
+          "notes": "",
+          "weeks": 4
+        }
+      },
+      "at": 1796083207000,
+      "atLocal": "2026-12-01T00:00:07+00:00",
+      "atUtc": "2026-12-01T00:00:07.000Z",
+      "ids": [],
+      "note": "no updatedAt",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 8,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programs",
+        "row": {
+          "createdAt": 1,
+          "id": "p-1",
+          "isTemplate": false,
+          "name": "block",
+          "notes": "",
+          "updatedAt": -1,
+          "weeks": 4
+        }
+      },
+      "at": 1796083208000,
+      "atLocal": "2026-12-01T00:00:08+00:00",
+      "atUtc": "2026-12-01T00:00:08.000Z",
+      "ids": [],
+      "note": "negative updatedAt",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 9,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programs",
+        "row": {
+          "createdAt": 1,
+          "id": "p-1",
+          "isTemplate": false,
+          "name": "block",
+          "notes": "",
+          "updatedAt": "2",
+          "weeks": 4
+        }
+      },
+      "at": 1796083209000,
+      "atLocal": "2026-12-01T00:00:09+00:00",
+      "atUtc": "2026-12-01T00:00:09.000Z",
+      "ids": [],
+      "note": "updatedAt as a string",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 10,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programs",
+        "row": {
+          "createdAt": "1",
+          "id": "p-1",
+          "isTemplate": false,
+          "name": "block",
+          "notes": "",
+          "updatedAt": 2,
+          "weeks": 4
+        }
+      },
+      "at": 1796083210000,
+      "atLocal": "2026-12-01T00:00:10+00:00",
+      "atUtc": "2026-12-01T00:00:10.000Z",
+      "ids": [],
+      "note": "createdAt as a string",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 11,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programs",
+        "row": {
+          "createdAt": null,
+          "id": "p-1",
+          "isTemplate": false,
+          "name": "block",
+          "notes": "",
+          "updatedAt": 2,
+          "weeks": 4
+        }
+      },
+      "at": 1796083211000,
+      "atLocal": "2026-12-01T00:00:11+00:00",
+      "atUtc": "2026-12-01T00:00:11.000Z",
+      "ids": [],
+      "note": "createdAt null",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 12,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programs",
+        "row": {
+          "deletedAt": 3,
+          "id": "p-1",
+          "updatedAt": 3
+        }
+      },
+      "at": 1796083212000,
+      "atLocal": "2026-12-01T00:00:12+00:00",
+      "atUtc": "2026-12-01T00:00:12.000Z",
+      "ids": [],
+      "note": "deletion marker with only id and times",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 13,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programs",
+        "row": {
+          "createdAt": 1,
+          "deletedAt": "yes",
+          "id": "p-1",
+          "isTemplate": false,
+          "name": "block",
+          "notes": "",
+          "updatedAt": 2,
+          "weeks": 4
+        }
+      },
+      "at": 1796083213000,
+      "atLocal": "2026-12-01T00:00:13+00:00",
+      "atUtc": "2026-12-01T00:00:13.000Z",
+      "ids": [],
+      "note": "deletion marker with a string deletedAt",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 14,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programs",
+        "row": {
+          "createdAt": 1,
+          "deletedAt": null,
+          "id": "p-1",
+          "isTemplate": false,
+          "name": "block",
+          "notes": "",
+          "updatedAt": 2,
+          "weeks": 4
+        }
+      },
+      "at": 1796083214000,
+      "atLocal": "2026-12-01T00:00:14+00:00",
+      "atUtc": "2026-12-01T00:00:14.000Z",
+      "ids": [],
+      "note": "deletedAt null is a live row (checked in full)",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 15,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programs",
+        "row": [
+          {
+            "createdAt": 1,
+            "id": "p-1",
+            "isTemplate": false,
+            "name": "block",
+            "notes": "",
+            "updatedAt": 2,
+            "weeks": 4
+          }
+        ]
+      },
+      "at": 1796083215000,
+      "atLocal": "2026-12-01T00:00:15+00:00",
+      "atUtc": "2026-12-01T00:00:15.000Z",
+      "ids": [],
+      "note": "not an object (an array)",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 16,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programs",
+        "row": null
+      },
+      "at": 1796083216000,
+      "atLocal": "2026-12-01T00:00:16+00:00",
+      "atUtc": "2026-12-01T00:00:16.000Z",
+      "ids": [],
+      "note": "null",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 17,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programs",
+        "row": {
+          "createdAt": 1,
+          "id": "p-1",
+          "isTemplate": false,
+          "name": "block",
+          "notes": "",
+          "updatedAt": 2,
+          "weeks": 0
+        }
+      },
+      "at": 1796083217000,
+      "atLocal": "2026-12-01T00:00:17+00:00",
+      "atUtc": "2026-12-01T00:00:17.000Z",
+      "ids": [],
+      "note": "0 weeks",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 18,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programs",
+        "row": {
+          "createdAt": 1,
+          "id": "p-1",
+          "isTemplate": false,
+          "name": "block",
+          "notes": "",
+          "updatedAt": 2,
+          "weeks": 105
+        }
+      },
+      "at": 1796083218000,
+      "atLocal": "2026-12-01T00:00:18+00:00",
+      "atUtc": "2026-12-01T00:00:18.000Z",
+      "ids": [],
+      "note": "105 weeks",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 19,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programs",
+        "row": {
+          "createdAt": 1,
+          "id": "p-1",
+          "isTemplate": false,
+          "name": "block",
+          "notes": "",
+          "updatedAt": 2,
+          "weeks": 2.5
+        }
+      },
+      "at": 1796083219000,
+      "atLocal": "2026-12-01T00:00:19+00:00",
+      "atUtc": "2026-12-01T00:00:19.000Z",
+      "ids": [],
+      "note": "2.5 weeks",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 20,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programs",
+        "row": {
+          "createdAt": 1,
+          "id": "p-1",
+          "isTemplate": false,
+          "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+          "notes": "",
+          "updatedAt": 2,
+          "weeks": 4
+        }
+      },
+      "at": 1796083220000,
+      "atLocal": "2026-12-01T00:00:20+00:00",
+      "atUtc": "2026-12-01T00:00:20.000Z",
+      "ids": [],
+      "note": "name of 201 characters",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 21,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programs",
+        "row": {
+          "createdAt": 1,
+          "id": "p-1",
+          "name": "block",
+          "notes": "",
+          "updatedAt": 2,
+          "weeks": 4
+        }
+      },
+      "at": 1796083221000,
+      "atLocal": "2026-12-01T00:00:21+00:00",
+      "atUtc": "2026-12-01T00:00:21.000Z",
+      "ids": [],
+      "note": "isTemplate missing",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 22,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programs",
+        "row": {
+          "createdAt": 1,
+          "id": "p-1",
+          "isTemplate": false,
+          "name": "block",
+          "notes": "",
+          "type": "yoga",
+          "updatedAt": 2,
+          "weeks": 4
+        }
+      },
+      "at": 1796083222000,
+      "atLocal": "2026-12-01T00:00:22+00:00",
+      "atUtc": "2026-12-01T00:00:22.000Z",
+      "ids": [],
+      "note": "type yoga",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 23,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programs",
+        "row": {
+          "createdAt": 1,
+          "id": "p-1",
+          "isTemplate": false,
+          "name": "block",
+          "notes": "",
+          "type": "mobility",
+          "updatedAt": 2,
+          "weeks": 4
+        }
+      },
+      "at": 1796083223000,
+      "atLocal": "2026-12-01T00:00:23+00:00",
+      "atUtc": "2026-12-01T00:00:23.000Z",
+      "ids": [],
+      "note": "type mobility",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 24,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programs",
+        "row": {
+          "createdAt": 1,
+          "id": "p-1",
+          "isTemplate": false,
+          "name": "block",
+          "notes": "",
+          "tags": [
+            "t0",
+            "t1",
+            "t2",
+            "t3",
+            "t4",
+            "t5",
+            "t6",
+            "t7",
+            "t8",
+            "t9",
+            "t10"
+          ],
+          "updatedAt": 2,
+          "weeks": 4
+        }
+      },
+      "at": 1796083224000,
+      "atLocal": "2026-12-01T00:00:24+00:00",
+      "atUtc": "2026-12-01T00:00:24.000Z",
+      "ids": [],
+      "note": "11 tags",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 25,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programs",
+        "row": {
+          "createdAt": 1,
+          "id": "p-1",
+          "isTemplate": false,
+          "name": "block",
+          "notes": "",
+          "tags": [
+            ""
+          ],
+          "updatedAt": 2,
+          "weeks": 4
+        }
+      },
+      "at": 1796083225000,
+      "atLocal": "2026-12-01T00:00:25+00:00",
+      "atUtc": "2026-12-01T00:00:25.000Z",
+      "ids": [],
+      "note": "an empty tag",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 26,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "days",
+        "row": {
+          "id": "d-1",
+          "name": "upper",
+          "order": 0,
+          "programId": "p-1",
+          "type": "strength",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083226000,
+      "atLocal": "2026-12-01T00:00:26+00:00",
+      "atUtc": "2026-12-01T00:00:26.000Z",
+      "ids": [],
+      "note": "valid as is",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 27,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "days",
+        "row": {
+          "extra": {
+            "nested": [
+              1,
+              2
+            ]
+          },
+          "id": "d-1",
+          "name": "upper",
+          "order": 0,
+          "programId": "p-1",
+          "type": "strength",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083227000,
+      "atLocal": "2026-12-01T00:00:27+00:00",
+      "atUtc": "2026-12-01T00:00:27.000Z",
+      "ids": [],
+      "note": "an unknown extra field is kept and allowed",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 28,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "days",
+        "row": {
+          "name": "upper",
+          "order": 0,
+          "programId": "p-1",
+          "type": "strength",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083228000,
+      "atLocal": "2026-12-01T00:00:28+00:00",
+      "atUtc": "2026-12-01T00:00:28.000Z",
+      "ids": [],
+      "note": "no id",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 29,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "days",
+        "row": {
+          "id": "",
+          "name": "upper",
+          "order": 0,
+          "programId": "p-1",
+          "type": "strength",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083229000,
+      "atLocal": "2026-12-01T00:00:29+00:00",
+      "atUtc": "2026-12-01T00:00:29.000Z",
+      "ids": [],
+      "note": "empty id",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 30,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "days",
+        "row": {
+          "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "name": "upper",
+          "order": 0,
+          "programId": "p-1",
+          "type": "strength",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083230000,
+      "atLocal": "2026-12-01T00:00:30+00:00",
+      "atUtc": "2026-12-01T00:00:30.000Z",
+      "ids": [],
+      "note": "id of 101 characters",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 31,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "days",
+        "row": {
+          "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "name": "upper",
+          "order": 0,
+          "programId": "p-1",
+          "type": "strength",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083231000,
+      "atLocal": "2026-12-01T00:00:31+00:00",
+      "atUtc": "2026-12-01T00:00:31.000Z",
+      "ids": [],
+      "note": "id of 100 characters",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 32,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "days",
+        "row": {
+          "id": 7,
+          "name": "upper",
+          "order": 0,
+          "programId": "p-1",
+          "type": "strength",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083232000,
+      "atLocal": "2026-12-01T00:00:32+00:00",
+      "atUtc": "2026-12-01T00:00:32.000Z",
+      "ids": [],
+      "note": "numeric id",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 33,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "days",
+        "row": {
+          "id": "d-1",
+          "name": "upper",
+          "order": 0,
+          "programId": "p-1",
+          "type": "strength"
+        }
+      },
+      "at": 1796083233000,
+      "atLocal": "2026-12-01T00:00:33+00:00",
+      "atUtc": "2026-12-01T00:00:33.000Z",
+      "ids": [],
+      "note": "no updatedAt",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 34,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "days",
+        "row": {
+          "id": "d-1",
+          "name": "upper",
+          "order": 0,
+          "programId": "p-1",
+          "type": "strength",
+          "updatedAt": -1
+        }
+      },
+      "at": 1796083234000,
+      "atLocal": "2026-12-01T00:00:34+00:00",
+      "atUtc": "2026-12-01T00:00:34.000Z",
+      "ids": [],
+      "note": "negative updatedAt",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 35,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "days",
+        "row": {
+          "id": "d-1",
+          "name": "upper",
+          "order": 0,
+          "programId": "p-1",
+          "type": "strength",
+          "updatedAt": "2"
+        }
+      },
+      "at": 1796083235000,
+      "atLocal": "2026-12-01T00:00:35+00:00",
+      "atUtc": "2026-12-01T00:00:35.000Z",
+      "ids": [],
+      "note": "updatedAt as a string",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 36,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "days",
+        "row": {
+          "createdAt": "1",
+          "id": "d-1",
+          "name": "upper",
+          "order": 0,
+          "programId": "p-1",
+          "type": "strength",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083236000,
+      "atLocal": "2026-12-01T00:00:36+00:00",
+      "atUtc": "2026-12-01T00:00:36.000Z",
+      "ids": [],
+      "note": "createdAt as a string",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 37,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "days",
+        "row": {
+          "createdAt": null,
+          "id": "d-1",
+          "name": "upper",
+          "order": 0,
+          "programId": "p-1",
+          "type": "strength",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083237000,
+      "atLocal": "2026-12-01T00:00:37+00:00",
+      "atUtc": "2026-12-01T00:00:37.000Z",
+      "ids": [],
+      "note": "createdAt null",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 38,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "days",
+        "row": {
+          "deletedAt": 3,
+          "id": "d-1",
+          "updatedAt": 3
+        }
+      },
+      "at": 1796083238000,
+      "atLocal": "2026-12-01T00:00:38+00:00",
+      "atUtc": "2026-12-01T00:00:38.000Z",
+      "ids": [],
+      "note": "deletion marker with only id and times",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 39,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "days",
+        "row": {
+          "deletedAt": "yes",
+          "id": "d-1",
+          "name": "upper",
+          "order": 0,
+          "programId": "p-1",
+          "type": "strength",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083239000,
+      "atLocal": "2026-12-01T00:00:39+00:00",
+      "atUtc": "2026-12-01T00:00:39.000Z",
+      "ids": [],
+      "note": "deletion marker with a string deletedAt",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 40,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "days",
+        "row": {
+          "deletedAt": null,
+          "id": "d-1",
+          "name": "upper",
+          "order": 0,
+          "programId": "p-1",
+          "type": "strength",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083240000,
+      "atLocal": "2026-12-01T00:00:40+00:00",
+      "atUtc": "2026-12-01T00:00:40.000Z",
+      "ids": [],
+      "note": "deletedAt null is a live row (checked in full)",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 41,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "days",
+        "row": [
+          {
+            "id": "d-1",
+            "name": "upper",
+            "order": 0,
+            "programId": "p-1",
+            "type": "strength",
+            "updatedAt": 2
+          }
+        ]
+      },
+      "at": 1796083241000,
+      "atLocal": "2026-12-01T00:00:41+00:00",
+      "atUtc": "2026-12-01T00:00:41.000Z",
+      "ids": [],
+      "note": "not an object (an array)",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 42,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "days",
+        "row": null
+      },
+      "at": 1796083242000,
+      "atLocal": "2026-12-01T00:00:42+00:00",
+      "atUtc": "2026-12-01T00:00:42.000Z",
+      "ids": [],
+      "note": "null",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 43,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "days",
+        "row": {
+          "id": "d-1",
+          "name": "upper",
+          "order": 0,
+          "programId": "p-1",
+          "type": "rest",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083243000,
+      "atLocal": "2026-12-01T00:00:43+00:00",
+      "atUtc": "2026-12-01T00:00:43.000Z",
+      "ids": [],
+      "note": "type rest",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 44,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "days",
+        "row": {
+          "id": "d-1",
+          "name": "upper",
+          "order": 1.5,
+          "programId": "p-1",
+          "type": "strength",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083244000,
+      "atLocal": "2026-12-01T00:00:44+00:00",
+      "atUtc": "2026-12-01T00:00:44.000Z",
+      "ids": [],
+      "note": "order as a fraction",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 45,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "days",
+        "row": {
+          "id": "d-1",
+          "name": "upper",
+          "order": 0,
+          "type": "strength",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083245000,
+      "atLocal": "2026-12-01T00:00:45+00:00",
+      "atUtc": "2026-12-01T00:00:45.000Z",
+      "ids": [],
+      "note": "no programId",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 46,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exercises",
+        "row": {
+          "activeFromWeek": 1,
+          "dayId": "d-1",
+          "defaultSets": 3,
+          "id": "e-1",
+          "metric": "weight_reps",
+          "name": "bench",
+          "order": 0,
+          "programId": "p-1",
+          "progression": {
+            "increment": 2.5,
+            "type": "double_progression",
+            "unit": "kg"
+          },
+          "repRange": "8-12",
+          "restSeconds": 90,
+          "startWeight": 22.5,
+          "updatedAt": 2,
+          "weekSetCounts": {
+            "10": 2,
+            "2": 4
+          }
+        }
+      },
+      "at": 1796083246000,
+      "atLocal": "2026-12-01T00:00:46+00:00",
+      "atUtc": "2026-12-01T00:00:46.000Z",
+      "ids": [],
+      "note": "valid as is",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 47,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exercises",
+        "row": {
+          "activeFromWeek": 1,
+          "dayId": "d-1",
+          "defaultSets": 3,
+          "extra": {
+            "nested": [
+              1,
+              2
+            ]
+          },
+          "id": "e-1",
+          "metric": "weight_reps",
+          "name": "bench",
+          "order": 0,
+          "programId": "p-1",
+          "progression": {
+            "increment": 2.5,
+            "type": "double_progression",
+            "unit": "kg"
+          },
+          "repRange": "8-12",
+          "restSeconds": 90,
+          "startWeight": 22.5,
+          "updatedAt": 2,
+          "weekSetCounts": {
+            "10": 2,
+            "2": 4
+          }
+        }
+      },
+      "at": 1796083247000,
+      "atLocal": "2026-12-01T00:00:47+00:00",
+      "atUtc": "2026-12-01T00:00:47.000Z",
+      "ids": [],
+      "note": "an unknown extra field is kept and allowed",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 48,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exercises",
+        "row": {
+          "activeFromWeek": 1,
+          "dayId": "d-1",
+          "defaultSets": 3,
+          "metric": "weight_reps",
+          "name": "bench",
+          "order": 0,
+          "programId": "p-1",
+          "progression": {
+            "increment": 2.5,
+            "type": "double_progression",
+            "unit": "kg"
+          },
+          "repRange": "8-12",
+          "restSeconds": 90,
+          "startWeight": 22.5,
+          "updatedAt": 2,
+          "weekSetCounts": {
+            "10": 2,
+            "2": 4
+          }
+        }
+      },
+      "at": 1796083248000,
+      "atLocal": "2026-12-01T00:00:48+00:00",
+      "atUtc": "2026-12-01T00:00:48.000Z",
+      "ids": [],
+      "note": "no id",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 49,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exercises",
+        "row": {
+          "activeFromWeek": 1,
+          "dayId": "d-1",
+          "defaultSets": 3,
+          "id": "",
+          "metric": "weight_reps",
+          "name": "bench",
+          "order": 0,
+          "programId": "p-1",
+          "progression": {
+            "increment": 2.5,
+            "type": "double_progression",
+            "unit": "kg"
+          },
+          "repRange": "8-12",
+          "restSeconds": 90,
+          "startWeight": 22.5,
+          "updatedAt": 2,
+          "weekSetCounts": {
+            "10": 2,
+            "2": 4
+          }
+        }
+      },
+      "at": 1796083249000,
+      "atLocal": "2026-12-01T00:00:49+00:00",
+      "atUtc": "2026-12-01T00:00:49.000Z",
+      "ids": [],
+      "note": "empty id",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 50,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exercises",
+        "row": {
+          "activeFromWeek": 1,
+          "dayId": "d-1",
+          "defaultSets": 3,
+          "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "metric": "weight_reps",
+          "name": "bench",
+          "order": 0,
+          "programId": "p-1",
+          "progression": {
+            "increment": 2.5,
+            "type": "double_progression",
+            "unit": "kg"
+          },
+          "repRange": "8-12",
+          "restSeconds": 90,
+          "startWeight": 22.5,
+          "updatedAt": 2,
+          "weekSetCounts": {
+            "10": 2,
+            "2": 4
+          }
+        }
+      },
+      "at": 1796083250000,
+      "atLocal": "2026-12-01T00:00:50+00:00",
+      "atUtc": "2026-12-01T00:00:50.000Z",
+      "ids": [],
+      "note": "id of 101 characters",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 51,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exercises",
+        "row": {
+          "activeFromWeek": 1,
+          "dayId": "d-1",
+          "defaultSets": 3,
+          "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "metric": "weight_reps",
+          "name": "bench",
+          "order": 0,
+          "programId": "p-1",
+          "progression": {
+            "increment": 2.5,
+            "type": "double_progression",
+            "unit": "kg"
+          },
+          "repRange": "8-12",
+          "restSeconds": 90,
+          "startWeight": 22.5,
+          "updatedAt": 2,
+          "weekSetCounts": {
+            "10": 2,
+            "2": 4
+          }
+        }
+      },
+      "at": 1796083251000,
+      "atLocal": "2026-12-01T00:00:51+00:00",
+      "atUtc": "2026-12-01T00:00:51.000Z",
+      "ids": [],
+      "note": "id of 100 characters",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 52,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exercises",
+        "row": {
+          "activeFromWeek": 1,
+          "dayId": "d-1",
+          "defaultSets": 3,
+          "id": 7,
+          "metric": "weight_reps",
+          "name": "bench",
+          "order": 0,
+          "programId": "p-1",
+          "progression": {
+            "increment": 2.5,
+            "type": "double_progression",
+            "unit": "kg"
+          },
+          "repRange": "8-12",
+          "restSeconds": 90,
+          "startWeight": 22.5,
+          "updatedAt": 2,
+          "weekSetCounts": {
+            "10": 2,
+            "2": 4
+          }
+        }
+      },
+      "at": 1796083252000,
+      "atLocal": "2026-12-01T00:00:52+00:00",
+      "atUtc": "2026-12-01T00:00:52.000Z",
+      "ids": [],
+      "note": "numeric id",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 53,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exercises",
+        "row": {
+          "activeFromWeek": 1,
+          "dayId": "d-1",
+          "defaultSets": 3,
+          "id": "e-1",
+          "metric": "weight_reps",
+          "name": "bench",
+          "order": 0,
+          "programId": "p-1",
+          "progression": {
+            "increment": 2.5,
+            "type": "double_progression",
+            "unit": "kg"
+          },
+          "repRange": "8-12",
+          "restSeconds": 90,
+          "startWeight": 22.5,
+          "weekSetCounts": {
+            "10": 2,
+            "2": 4
+          }
+        }
+      },
+      "at": 1796083253000,
+      "atLocal": "2026-12-01T00:00:53+00:00",
+      "atUtc": "2026-12-01T00:00:53.000Z",
+      "ids": [],
+      "note": "no updatedAt",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 54,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exercises",
+        "row": {
+          "activeFromWeek": 1,
+          "dayId": "d-1",
+          "defaultSets": 3,
+          "id": "e-1",
+          "metric": "weight_reps",
+          "name": "bench",
+          "order": 0,
+          "programId": "p-1",
+          "progression": {
+            "increment": 2.5,
+            "type": "double_progression",
+            "unit": "kg"
+          },
+          "repRange": "8-12",
+          "restSeconds": 90,
+          "startWeight": 22.5,
+          "updatedAt": -1,
+          "weekSetCounts": {
+            "10": 2,
+            "2": 4
+          }
+        }
+      },
+      "at": 1796083254000,
+      "atLocal": "2026-12-01T00:00:54+00:00",
+      "atUtc": "2026-12-01T00:00:54.000Z",
+      "ids": [],
+      "note": "negative updatedAt",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 55,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exercises",
+        "row": {
+          "activeFromWeek": 1,
+          "dayId": "d-1",
+          "defaultSets": 3,
+          "id": "e-1",
+          "metric": "weight_reps",
+          "name": "bench",
+          "order": 0,
+          "programId": "p-1",
+          "progression": {
+            "increment": 2.5,
+            "type": "double_progression",
+            "unit": "kg"
+          },
+          "repRange": "8-12",
+          "restSeconds": 90,
+          "startWeight": 22.5,
+          "updatedAt": "2",
+          "weekSetCounts": {
+            "10": 2,
+            "2": 4
+          }
+        }
+      },
+      "at": 1796083255000,
+      "atLocal": "2026-12-01T00:00:55+00:00",
+      "atUtc": "2026-12-01T00:00:55.000Z",
+      "ids": [],
+      "note": "updatedAt as a string",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 56,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exercises",
+        "row": {
+          "activeFromWeek": 1,
+          "createdAt": "1",
+          "dayId": "d-1",
+          "defaultSets": 3,
+          "id": "e-1",
+          "metric": "weight_reps",
+          "name": "bench",
+          "order": 0,
+          "programId": "p-1",
+          "progression": {
+            "increment": 2.5,
+            "type": "double_progression",
+            "unit": "kg"
+          },
+          "repRange": "8-12",
+          "restSeconds": 90,
+          "startWeight": 22.5,
+          "updatedAt": 2,
+          "weekSetCounts": {
+            "10": 2,
+            "2": 4
+          }
+        }
+      },
+      "at": 1796083256000,
+      "atLocal": "2026-12-01T00:00:56+00:00",
+      "atUtc": "2026-12-01T00:00:56.000Z",
+      "ids": [],
+      "note": "createdAt as a string",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 57,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exercises",
+        "row": {
+          "activeFromWeek": 1,
+          "createdAt": null,
+          "dayId": "d-1",
+          "defaultSets": 3,
+          "id": "e-1",
+          "metric": "weight_reps",
+          "name": "bench",
+          "order": 0,
+          "programId": "p-1",
+          "progression": {
+            "increment": 2.5,
+            "type": "double_progression",
+            "unit": "kg"
+          },
+          "repRange": "8-12",
+          "restSeconds": 90,
+          "startWeight": 22.5,
+          "updatedAt": 2,
+          "weekSetCounts": {
+            "10": 2,
+            "2": 4
+          }
+        }
+      },
+      "at": 1796083257000,
+      "atLocal": "2026-12-01T00:00:57+00:00",
+      "atUtc": "2026-12-01T00:00:57.000Z",
+      "ids": [],
+      "note": "createdAt null",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 58,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exercises",
+        "row": {
+          "deletedAt": 3,
+          "id": "e-1",
+          "updatedAt": 3
+        }
+      },
+      "at": 1796083258000,
+      "atLocal": "2026-12-01T00:00:58+00:00",
+      "atUtc": "2026-12-01T00:00:58.000Z",
+      "ids": [],
+      "note": "deletion marker with only id and times",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 59,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exercises",
+        "row": {
+          "activeFromWeek": 1,
+          "dayId": "d-1",
+          "defaultSets": 3,
+          "deletedAt": "yes",
+          "id": "e-1",
+          "metric": "weight_reps",
+          "name": "bench",
+          "order": 0,
+          "programId": "p-1",
+          "progression": {
+            "increment": 2.5,
+            "type": "double_progression",
+            "unit": "kg"
+          },
+          "repRange": "8-12",
+          "restSeconds": 90,
+          "startWeight": 22.5,
+          "updatedAt": 2,
+          "weekSetCounts": {
+            "10": 2,
+            "2": 4
+          }
+        }
+      },
+      "at": 1796083259000,
+      "atLocal": "2026-12-01T00:00:59+00:00",
+      "atUtc": "2026-12-01T00:00:59.000Z",
+      "ids": [],
+      "note": "deletion marker with a string deletedAt",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 60,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exercises",
+        "row": {
+          "activeFromWeek": 1,
+          "dayId": "d-1",
+          "defaultSets": 3,
+          "deletedAt": null,
+          "id": "e-1",
+          "metric": "weight_reps",
+          "name": "bench",
+          "order": 0,
+          "programId": "p-1",
+          "progression": {
+            "increment": 2.5,
+            "type": "double_progression",
+            "unit": "kg"
+          },
+          "repRange": "8-12",
+          "restSeconds": 90,
+          "startWeight": 22.5,
+          "updatedAt": 2,
+          "weekSetCounts": {
+            "10": 2,
+            "2": 4
+          }
+        }
+      },
+      "at": 1796083260000,
+      "atLocal": "2026-12-01T00:01:00+00:00",
+      "atUtc": "2026-12-01T00:01:00.000Z",
+      "ids": [],
+      "note": "deletedAt null is a live row (checked in full)",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 61,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exercises",
+        "row": [
+          {
+            "activeFromWeek": 1,
+            "dayId": "d-1",
+            "defaultSets": 3,
+            "id": "e-1",
+            "metric": "weight_reps",
+            "name": "bench",
+            "order": 0,
+            "programId": "p-1",
+            "progression": {
+              "increment": 2.5,
+              "type": "double_progression",
+              "unit": "kg"
+            },
+            "repRange": "8-12",
+            "restSeconds": 90,
+            "startWeight": 22.5,
+            "updatedAt": 2,
+            "weekSetCounts": {
+              "10": 2,
+              "2": 4
+            }
+          }
+        ]
+      },
+      "at": 1796083261000,
+      "atLocal": "2026-12-01T00:01:01+00:00",
+      "atUtc": "2026-12-01T00:01:01.000Z",
+      "ids": [],
+      "note": "not an object (an array)",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 62,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exercises",
+        "row": null
+      },
+      "at": 1796083262000,
+      "atLocal": "2026-12-01T00:01:02+00:00",
+      "atUtc": "2026-12-01T00:01:02.000Z",
+      "ids": [],
+      "note": "null",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 63,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exercises",
+        "row": {
+          "activeFromWeek": 1,
+          "dayId": "d-1",
+          "defaultSets": 3,
+          "id": "e-1",
+          "metric": "interval",
+          "name": "bench",
+          "order": 0,
+          "programId": "p-1",
+          "progression": {
+            "increment": 2.5,
+            "type": "double_progression",
+            "unit": "kg"
+          },
+          "repRange": "8-12",
+          "restSeconds": 90,
+          "startWeight": 22.5,
+          "updatedAt": 2,
+          "weekSetCounts": {
+            "10": 2,
+            "2": 4
+          }
+        }
+      },
+      "at": 1796083263000,
+      "atLocal": "2026-12-01T00:01:03+00:00",
+      "atUtc": "2026-12-01T00:01:03.000Z",
+      "ids": [],
+      "note": "interval metric without a timer",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 64,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exercises",
+        "row": {
+          "activeFromWeek": 1,
+          "dayId": "d-1",
+          "defaultSets": 3,
+          "id": "e-1",
+          "metric": "weight_reps",
+          "name": "bench",
+          "order": 0,
+          "programId": "p-1",
+          "progression": {
+            "increment": 2.5,
+            "type": "double_progression",
+            "unit": "kg"
+          },
+          "repRange": "8-12",
+          "restSeconds": 90,
+          "startWeight": 22.5,
+          "timer": {
+            "blocks": [
+              {
+                "kind": "work",
+                "time": 30
+              }
+            ],
+            "repeat": 1,
+            "restBetween": 0
+          },
+          "updatedAt": 2,
+          "weekSetCounts": {
+            "10": 2,
+            "2": 4
+          }
+        }
+      },
+      "at": 1796083264000,
+      "atLocal": "2026-12-01T00:01:04+00:00",
+      "atUtc": "2026-12-01T00:01:04.000Z",
+      "ids": [],
+      "note": "a timer on a weight_reps exercise",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 65,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exercises",
+        "row": {
+          "activeFromWeek": 1,
+          "dayId": "d-1",
+          "defaultSets": 51,
+          "id": "e-1",
+          "metric": "weight_reps",
+          "name": "bench",
+          "order": 0,
+          "programId": "p-1",
+          "progression": {
+            "increment": 2.5,
+            "type": "double_progression",
+            "unit": "kg"
+          },
+          "repRange": "8-12",
+          "restSeconds": 90,
+          "startWeight": 22.5,
+          "updatedAt": 2,
+          "weekSetCounts": {
+            "10": 2,
+            "2": 4
+          }
+        }
+      },
+      "at": 1796083265000,
+      "atLocal": "2026-12-01T00:01:05+00:00",
+      "atUtc": "2026-12-01T00:01:05.000Z",
+      "ids": [],
+      "note": "51 default sets",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 66,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exercises",
+        "row": {
+          "activeFromWeek": 1,
+          "dayId": "d-1",
+          "defaultSets": 3,
+          "id": "e-1",
+          "metric": "weight_reps",
+          "name": "bench",
+          "order": 0,
+          "programId": "p-1",
+          "progression": {
+            "increment": 2.5,
+            "type": "double_progression",
+            "unit": "kg"
+          },
+          "repRange": "8-12",
+          "restSeconds": 3601,
+          "startWeight": 22.5,
+          "updatedAt": 2,
+          "weekSetCounts": {
+            "10": 2,
+            "2": 4
+          }
+        }
+      },
+      "at": 1796083266000,
+      "atLocal": "2026-12-01T00:01:06+00:00",
+      "atUtc": "2026-12-01T00:01:06.000Z",
+      "ids": [],
+      "note": "rest of 3601 seconds",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 67,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exercises",
+        "row": {
+          "activeFromWeek": 1,
+          "dayId": "d-1",
+          "defaultSets": 3,
+          "id": "e-1",
+          "metric": "weight_reps",
+          "name": "bench",
+          "order": 0,
+          "programId": "p-1",
+          "progression": {
+            "increment": 2.5,
+            "type": "double_progression",
+            "unit": "kg"
+          },
+          "repRange": "8-12",
+          "restSeconds": 90,
+          "startWeight": 22.5,
+          "updatedAt": 2,
+          "weekSetCounts": {
+            "0": 3
+          }
+        }
+      },
+      "at": 1796083267000,
+      "atLocal": "2026-12-01T00:01:07+00:00",
+      "atUtc": "2026-12-01T00:01:07.000Z",
+      "ids": [],
+      "note": "week 0 in weekSetCounts",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 68,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exercises",
+        "row": {
+          "activeFromWeek": 1,
+          "dayId": "d-1",
+          "defaultSets": 3,
+          "id": "e-1",
+          "metric": "weight_reps",
+          "name": "bench",
+          "order": 0,
+          "programId": "p-1",
+          "progression": {
+            "increment": 2.5,
+            "type": "double_progression",
+            "unit": "kg"
+          },
+          "repRange": "8-12",
+          "restSeconds": 90,
+          "startWeight": 22.5,
+          "updatedAt": 2,
+          "weekSetCounts": {
+            "1": 51
+          }
+        }
+      },
+      "at": 1796083268000,
+      "atLocal": "2026-12-01T00:01:08+00:00",
+      "atUtc": "2026-12-01T00:01:08.000Z",
+      "ids": [],
+      "note": "51 sets in a week",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 69,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exercises",
+        "row": {
+          "activeFromWeek": 1,
+          "dayId": "d-1",
+          "defaultSets": 3,
+          "id": "e-1",
+          "metric": "weight_reps",
+          "name": "bench",
+          "order": 0,
+          "programId": "p-1",
+          "progression": {
+            "increment": 1000.5,
+            "type": "fixed_increment",
+            "unit": "kg"
+          },
+          "repRange": "8-12",
+          "restSeconds": 90,
+          "startWeight": 22.5,
+          "updatedAt": 2,
+          "weekSetCounts": {
+            "10": 2,
+            "2": 4
+          }
+        }
+      },
+      "at": 1796083269000,
+      "atLocal": "2026-12-01T00:01:09+00:00",
+      "atUtc": "2026-12-01T00:01:09.000Z",
+      "ids": [],
+      "note": "increment of 1000.5",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 70,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exercises",
+        "row": {
+          "activeFromWeek": 1,
+          "dayId": "d-1",
+          "defaultSets": 3,
+          "id": "e-1",
+          "metric": "weight_reps",
+          "name": "bench",
+          "order": 0,
+          "programId": "p-1",
+          "progression": {
+            "increment": 0,
+            "type": "none",
+            "unit": "st"
+          },
+          "repRange": "8-12",
+          "restSeconds": 90,
+          "startWeight": 22.5,
+          "updatedAt": 2,
+          "weekSetCounts": {
+            "10": 2,
+            "2": 4
+          }
+        }
+      },
+      "at": 1796083270000,
+      "atLocal": "2026-12-01T00:01:10+00:00",
+      "atUtc": "2026-12-01T00:01:10.000Z",
+      "ids": [],
+      "note": "progression unit stone",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 71,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exercises",
+        "row": {
+          "activeFromWeek": 1,
+          "bar": "safety",
+          "dayId": "d-1",
+          "defaultSets": 3,
+          "id": "e-1",
+          "metric": "weight_reps",
+          "name": "bench",
+          "order": 0,
+          "programId": "p-1",
+          "progression": {
+            "increment": 2.5,
+            "type": "double_progression",
+            "unit": "kg"
+          },
+          "repRange": "8-12",
+          "restSeconds": 90,
+          "startWeight": 22.5,
+          "updatedAt": 2,
+          "weekSetCounts": {
+            "10": 2,
+            "2": 4
+          }
+        }
+      },
+      "at": 1796083271000,
+      "atLocal": "2026-12-01T00:01:11+00:00",
+      "atUtc": "2026-12-01T00:01:11.000Z",
+      "ids": [],
+      "note": "bar unknown",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 72,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exercises",
+        "row": {
+          "activeFromWeek": 1,
+          "bar": "ez",
+          "dayId": "d-1",
+          "defaultSets": 3,
+          "id": "e-1",
+          "metric": "weight_reps",
+          "name": "bench",
+          "order": 0,
+          "programId": "p-1",
+          "progression": {
+            "increment": 2.5,
+            "type": "double_progression",
+            "unit": "kg"
+          },
+          "repRange": "8-12",
+          "restSeconds": 90,
+          "startWeight": 22.5,
+          "updatedAt": 2,
+          "weekSetCounts": {
+            "10": 2,
+            "2": 4
+          }
+        }
+      },
+      "at": 1796083272000,
+      "atLocal": "2026-12-01T00:01:12+00:00",
+      "atUtc": "2026-12-01T00:01:12.000Z",
+      "ids": [],
+      "note": "bar ez",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 73,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exercises",
+        "row": {
+          "activeFromWeek": 1,
+          "dayId": "d-1",
+          "defaultSets": 3,
+          "id": "e-1",
+          "lastSet": "warmup",
+          "metric": "weight_reps",
+          "name": "bench",
+          "order": 0,
+          "programId": "p-1",
+          "progression": {
+            "increment": 2.5,
+            "type": "double_progression",
+            "unit": "kg"
+          },
+          "repRange": "8-12",
+          "restSeconds": 90,
+          "startWeight": 22.5,
+          "updatedAt": 2,
+          "weekSetCounts": {
+            "10": 2,
+            "2": 4
+          }
+        }
+      },
+      "at": 1796083273000,
+      "atLocal": "2026-12-01T00:01:13+00:00",
+      "atUtc": "2026-12-01T00:01:13.000Z",
+      "ids": [],
+      "note": "lastSet warmup",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 74,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exercises",
+        "row": {
+          "activeFromWeek": 1,
+          "dayId": "d-1",
+          "defaultSets": 3,
+          "id": "e-1",
+          "metric": "weight_reps",
+          "name": "bench",
+          "order": 0,
+          "perSide": {
+            "weight": "yes"
+          },
+          "programId": "p-1",
+          "progression": {
+            "increment": 2.5,
+            "type": "double_progression",
+            "unit": "kg"
+          },
+          "repRange": "8-12",
+          "restSeconds": 90,
+          "startWeight": 22.5,
+          "updatedAt": 2,
+          "weekSetCounts": {
+            "10": 2,
+            "2": 4
+          }
+        }
+      },
+      "at": 1796083274000,
+      "atLocal": "2026-12-01T00:01:14+00:00",
+      "atUtc": "2026-12-01T00:01:14.000Z",
+      "ids": [],
+      "note": "perSide weight not a boolean",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 75,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exercises",
+        "row": {
+          "activeFromWeek": 1,
+          "dayId": "d-1",
+          "defaultSets": 3,
+          "id": "e-1",
+          "metric": "weight_reps",
+          "name": "bench",
+          "order": 0,
+          "programId": "p-1",
+          "progression": {
+            "increment": 2.5,
+            "type": "double_progression",
+            "unit": "kg"
+          },
+          "repRange": "8-12",
+          "restSeconds": 90,
+          "startWeight": 0.25,
+          "updatedAt": 2,
+          "weekSetCounts": {
+            "10": 2,
+            "2": 4
+          }
+        }
+      },
+      "at": 1796083275000,
+      "atLocal": "2026-12-01T00:01:15+00:00",
+      "atUtc": "2026-12-01T00:01:15.000Z",
+      "ids": [],
+      "note": "fractional start weight 0.25",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 76,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exercises",
+        "row": {
+          "activeFromWeek": 1,
+          "dayId": "d-1",
+          "defaultSets": 3,
+          "id": "e-1",
+          "metric": "weight_reps",
+          "name": "bench",
+          "order": 0,
+          "programId": "p-1",
+          "progression": {
+            "increment": 2.5,
+            "type": "double_progression",
+            "unit": "kg"
+          },
+          "repRange": "8-12",
+          "restSeconds": 90,
+          "startWeight": 100000.5,
+          "updatedAt": 2,
+          "weekSetCounts": {
+            "10": 2,
+            "2": 4
+          }
+        }
+      },
+      "at": 1796083276000,
+      "atLocal": "2026-12-01T00:01:16+00:00",
+      "atUtc": "2026-12-01T00:01:16.000Z",
+      "ids": [],
+      "note": "start weight above 100000",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 77,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setPlans",
+        "row": {
+          "exerciseId": "e-1",
+          "goalReps": 8,
+          "goalWeight": 22.5,
+          "id": "e-1:w1:s1",
+          "programId": "p-1",
+          "setNumber": 1,
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083277000,
+      "atLocal": "2026-12-01T00:01:17+00:00",
+      "atUtc": "2026-12-01T00:01:17.000Z",
+      "ids": [],
+      "note": "valid as is",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 78,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setPlans",
+        "row": {
+          "exerciseId": "e-1",
+          "extra": {
+            "nested": [
+              1,
+              2
+            ]
+          },
+          "goalReps": 8,
+          "goalWeight": 22.5,
+          "id": "e-1:w1:s1",
+          "programId": "p-1",
+          "setNumber": 1,
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083278000,
+      "atLocal": "2026-12-01T00:01:18+00:00",
+      "atUtc": "2026-12-01T00:01:18.000Z",
+      "ids": [],
+      "note": "an unknown extra field is kept and allowed",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 79,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setPlans",
+        "row": {
+          "exerciseId": "e-1",
+          "goalReps": 8,
+          "goalWeight": 22.5,
+          "programId": "p-1",
+          "setNumber": 1,
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083279000,
+      "atLocal": "2026-12-01T00:01:19+00:00",
+      "atUtc": "2026-12-01T00:01:19.000Z",
+      "ids": [],
+      "note": "no id",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 80,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setPlans",
+        "row": {
+          "exerciseId": "e-1",
+          "goalReps": 8,
+          "goalWeight": 22.5,
+          "id": "",
+          "programId": "p-1",
+          "setNumber": 1,
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083280000,
+      "atLocal": "2026-12-01T00:01:20+00:00",
+      "atUtc": "2026-12-01T00:01:20.000Z",
+      "ids": [],
+      "note": "empty id",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 81,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setPlans",
+        "row": {
+          "exerciseId": "e-1",
+          "goalReps": 8,
+          "goalWeight": 22.5,
+          "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "programId": "p-1",
+          "setNumber": 1,
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083281000,
+      "atLocal": "2026-12-01T00:01:21+00:00",
+      "atUtc": "2026-12-01T00:01:21.000Z",
+      "ids": [],
+      "note": "id of 101 characters",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 82,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setPlans",
+        "row": {
+          "exerciseId": "e-1",
+          "goalReps": 8,
+          "goalWeight": 22.5,
+          "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "programId": "p-1",
+          "setNumber": 1,
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083282000,
+      "atLocal": "2026-12-01T00:01:22+00:00",
+      "atUtc": "2026-12-01T00:01:22.000Z",
+      "ids": [],
+      "note": "id of 100 characters",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 83,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setPlans",
+        "row": {
+          "exerciseId": "e-1",
+          "goalReps": 8,
+          "goalWeight": 22.5,
+          "id": 7,
+          "programId": "p-1",
+          "setNumber": 1,
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083283000,
+      "atLocal": "2026-12-01T00:01:23+00:00",
+      "atUtc": "2026-12-01T00:01:23.000Z",
+      "ids": [],
+      "note": "numeric id",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 84,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setPlans",
+        "row": {
+          "exerciseId": "e-1",
+          "goalReps": 8,
+          "goalWeight": 22.5,
+          "id": "e-1:w1:s1",
+          "programId": "p-1",
+          "setNumber": 1,
+          "week": 1
+        }
+      },
+      "at": 1796083284000,
+      "atLocal": "2026-12-01T00:01:24+00:00",
+      "atUtc": "2026-12-01T00:01:24.000Z",
+      "ids": [],
+      "note": "no updatedAt",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 85,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setPlans",
+        "row": {
+          "exerciseId": "e-1",
+          "goalReps": 8,
+          "goalWeight": 22.5,
+          "id": "e-1:w1:s1",
+          "programId": "p-1",
+          "setNumber": 1,
+          "updatedAt": -1,
+          "week": 1
+        }
+      },
+      "at": 1796083285000,
+      "atLocal": "2026-12-01T00:01:25+00:00",
+      "atUtc": "2026-12-01T00:01:25.000Z",
+      "ids": [],
+      "note": "negative updatedAt",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 86,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setPlans",
+        "row": {
+          "exerciseId": "e-1",
+          "goalReps": 8,
+          "goalWeight": 22.5,
+          "id": "e-1:w1:s1",
+          "programId": "p-1",
+          "setNumber": 1,
+          "updatedAt": "2",
+          "week": 1
+        }
+      },
+      "at": 1796083286000,
+      "atLocal": "2026-12-01T00:01:26+00:00",
+      "atUtc": "2026-12-01T00:01:26.000Z",
+      "ids": [],
+      "note": "updatedAt as a string",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 87,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setPlans",
+        "row": {
+          "createdAt": "1",
+          "exerciseId": "e-1",
+          "goalReps": 8,
+          "goalWeight": 22.5,
+          "id": "e-1:w1:s1",
+          "programId": "p-1",
+          "setNumber": 1,
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083287000,
+      "atLocal": "2026-12-01T00:01:27+00:00",
+      "atUtc": "2026-12-01T00:01:27.000Z",
+      "ids": [],
+      "note": "createdAt as a string",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 88,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setPlans",
+        "row": {
+          "createdAt": null,
+          "exerciseId": "e-1",
+          "goalReps": 8,
+          "goalWeight": 22.5,
+          "id": "e-1:w1:s1",
+          "programId": "p-1",
+          "setNumber": 1,
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083288000,
+      "atLocal": "2026-12-01T00:01:28+00:00",
+      "atUtc": "2026-12-01T00:01:28.000Z",
+      "ids": [],
+      "note": "createdAt null",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 89,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setPlans",
+        "row": {
+          "deletedAt": 3,
+          "id": "e-1:w1:s1",
+          "updatedAt": 3
+        }
+      },
+      "at": 1796083289000,
+      "atLocal": "2026-12-01T00:01:29+00:00",
+      "atUtc": "2026-12-01T00:01:29.000Z",
+      "ids": [],
+      "note": "deletion marker with only id and times",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 90,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setPlans",
+        "row": {
+          "deletedAt": "yes",
+          "exerciseId": "e-1",
+          "goalReps": 8,
+          "goalWeight": 22.5,
+          "id": "e-1:w1:s1",
+          "programId": "p-1",
+          "setNumber": 1,
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083290000,
+      "atLocal": "2026-12-01T00:01:30+00:00",
+      "atUtc": "2026-12-01T00:01:30.000Z",
+      "ids": [],
+      "note": "deletion marker with a string deletedAt",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 91,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setPlans",
+        "row": {
+          "deletedAt": null,
+          "exerciseId": "e-1",
+          "goalReps": 8,
+          "goalWeight": 22.5,
+          "id": "e-1:w1:s1",
+          "programId": "p-1",
+          "setNumber": 1,
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083291000,
+      "atLocal": "2026-12-01T00:01:31+00:00",
+      "atUtc": "2026-12-01T00:01:31.000Z",
+      "ids": [],
+      "note": "deletedAt null is a live row (checked in full)",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 92,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setPlans",
+        "row": [
+          {
+            "exerciseId": "e-1",
+            "goalReps": 8,
+            "goalWeight": 22.5,
+            "id": "e-1:w1:s1",
+            "programId": "p-1",
+            "setNumber": 1,
+            "updatedAt": 2,
+            "week": 1
+          }
+        ]
+      },
+      "at": 1796083292000,
+      "atLocal": "2026-12-01T00:01:32+00:00",
+      "atUtc": "2026-12-01T00:01:32.000Z",
+      "ids": [],
+      "note": "not an object (an array)",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 93,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setPlans",
+        "row": null
+      },
+      "at": 1796083293000,
+      "atLocal": "2026-12-01T00:01:33+00:00",
+      "atUtc": "2026-12-01T00:01:33.000Z",
+      "ids": [],
+      "note": "null",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 94,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setPlans",
+        "row": {
+          "exerciseId": "e-1",
+          "goalReps": 8,
+          "goalWeight": 22.5,
+          "id": "e-1:w1:s1",
+          "programId": "p-1",
+          "setNumber": 0,
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083294000,
+      "atLocal": "2026-12-01T00:01:34+00:00",
+      "atUtc": "2026-12-01T00:01:34.000Z",
+      "ids": [],
+      "note": "set number 0",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 95,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setPlans",
+        "row": {
+          "exerciseId": "e-1",
+          "goalReps": 8,
+          "goalWeight": 22.5,
+          "id": "e-1:w1:s1",
+          "programId": "p-1",
+          "setNumber": 51,
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083295000,
+      "atLocal": "2026-12-01T00:01:35+00:00",
+      "atUtc": "2026-12-01T00:01:35.000Z",
+      "ids": [],
+      "note": "set number 51",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 96,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setPlans",
+        "row": {
+          "exerciseId": "e-1",
+          "goalReps": 8,
+          "goalWeight": -2.5,
+          "id": "e-1:w1:s1",
+          "programId": "p-1",
+          "setNumber": 1,
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083296000,
+      "atLocal": "2026-12-01T00:01:36+00:00",
+      "atUtc": "2026-12-01T00:01:36.000Z",
+      "ids": [],
+      "note": "negative goal weight",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 97,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setPlans",
+        "row": {
+          "exerciseId": "e-1",
+          "goalReps": 8,
+          "goalWeight": 22.5,
+          "id": "e-1:w1:s1",
+          "override": {
+            "weight": 25
+          },
+          "programId": "p-1",
+          "setNumber": 1,
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083297000,
+      "atLocal": "2026-12-01T00:01:37+00:00",
+      "atUtc": "2026-12-01T00:01:37.000Z",
+      "ids": [],
+      "note": "override without propagate",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 98,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setPlans",
+        "row": {
+          "exerciseId": "e-1",
+          "goalReps": 8,
+          "goalWeight": 22.5,
+          "id": "e-1:w1:s1",
+          "override": {
+            "propagate": true,
+            "weight": 25
+          },
+          "programId": "p-1",
+          "setNumber": 1,
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083298000,
+      "atLocal": "2026-12-01T00:01:38+00:00",
+      "atUtc": "2026-12-01T00:01:38.000Z",
+      "ids": [],
+      "note": "override that propagates",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 99,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setLogs",
+        "row": {
+          "actualReps": 9,
+          "actualWeight": 22.5,
+          "date": 1764547200000,
+          "done": true,
+          "exerciseId": "e-1",
+          "id": "l-1",
+          "programId": "p-1",
+          "setPlanId": "e-1:w1:s1",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083299000,
+      "atLocal": "2026-12-01T00:01:39+00:00",
+      "atUtc": "2026-12-01T00:01:39.000Z",
+      "ids": [],
+      "note": "valid as is",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 100,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setLogs",
+        "row": {
+          "actualReps": 9,
+          "actualWeight": 22.5,
+          "date": 1764547200000,
+          "done": true,
+          "exerciseId": "e-1",
+          "extra": {
+            "nested": [
+              1,
+              2
+            ]
+          },
+          "id": "l-1",
+          "programId": "p-1",
+          "setPlanId": "e-1:w1:s1",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083300000,
+      "atLocal": "2026-12-01T00:01:40+00:00",
+      "atUtc": "2026-12-01T00:01:40.000Z",
+      "ids": [],
+      "note": "an unknown extra field is kept and allowed",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 101,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setLogs",
+        "row": {
+          "actualReps": 9,
+          "actualWeight": 22.5,
+          "date": 1764547200000,
+          "done": true,
+          "exerciseId": "e-1",
+          "programId": "p-1",
+          "setPlanId": "e-1:w1:s1",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083301000,
+      "atLocal": "2026-12-01T00:01:41+00:00",
+      "atUtc": "2026-12-01T00:01:41.000Z",
+      "ids": [],
+      "note": "no id",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 102,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setLogs",
+        "row": {
+          "actualReps": 9,
+          "actualWeight": 22.5,
+          "date": 1764547200000,
+          "done": true,
+          "exerciseId": "e-1",
+          "id": "",
+          "programId": "p-1",
+          "setPlanId": "e-1:w1:s1",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083302000,
+      "atLocal": "2026-12-01T00:01:42+00:00",
+      "atUtc": "2026-12-01T00:01:42.000Z",
+      "ids": [],
+      "note": "empty id",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 103,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setLogs",
+        "row": {
+          "actualReps": 9,
+          "actualWeight": 22.5,
+          "date": 1764547200000,
+          "done": true,
+          "exerciseId": "e-1",
+          "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "programId": "p-1",
+          "setPlanId": "e-1:w1:s1",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083303000,
+      "atLocal": "2026-12-01T00:01:43+00:00",
+      "atUtc": "2026-12-01T00:01:43.000Z",
+      "ids": [],
+      "note": "id of 101 characters",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 104,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setLogs",
+        "row": {
+          "actualReps": 9,
+          "actualWeight": 22.5,
+          "date": 1764547200000,
+          "done": true,
+          "exerciseId": "e-1",
+          "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "programId": "p-1",
+          "setPlanId": "e-1:w1:s1",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083304000,
+      "atLocal": "2026-12-01T00:01:44+00:00",
+      "atUtc": "2026-12-01T00:01:44.000Z",
+      "ids": [],
+      "note": "id of 100 characters",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 105,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setLogs",
+        "row": {
+          "actualReps": 9,
+          "actualWeight": 22.5,
+          "date": 1764547200000,
+          "done": true,
+          "exerciseId": "e-1",
+          "id": 7,
+          "programId": "p-1",
+          "setPlanId": "e-1:w1:s1",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083305000,
+      "atLocal": "2026-12-01T00:01:45+00:00",
+      "atUtc": "2026-12-01T00:01:45.000Z",
+      "ids": [],
+      "note": "numeric id",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 106,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setLogs",
+        "row": {
+          "actualReps": 9,
+          "actualWeight": 22.5,
+          "date": 1764547200000,
+          "done": true,
+          "exerciseId": "e-1",
+          "id": "l-1",
+          "programId": "p-1",
+          "setPlanId": "e-1:w1:s1",
+          "week": 1
+        }
+      },
+      "at": 1796083306000,
+      "atLocal": "2026-12-01T00:01:46+00:00",
+      "atUtc": "2026-12-01T00:01:46.000Z",
+      "ids": [],
+      "note": "no updatedAt",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 107,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setLogs",
+        "row": {
+          "actualReps": 9,
+          "actualWeight": 22.5,
+          "date": 1764547200000,
+          "done": true,
+          "exerciseId": "e-1",
+          "id": "l-1",
+          "programId": "p-1",
+          "setPlanId": "e-1:w1:s1",
+          "updatedAt": -1,
+          "week": 1
+        }
+      },
+      "at": 1796083307000,
+      "atLocal": "2026-12-01T00:01:47+00:00",
+      "atUtc": "2026-12-01T00:01:47.000Z",
+      "ids": [],
+      "note": "negative updatedAt",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 108,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setLogs",
+        "row": {
+          "actualReps": 9,
+          "actualWeight": 22.5,
+          "date": 1764547200000,
+          "done": true,
+          "exerciseId": "e-1",
+          "id": "l-1",
+          "programId": "p-1",
+          "setPlanId": "e-1:w1:s1",
+          "updatedAt": "2",
+          "week": 1
+        }
+      },
+      "at": 1796083308000,
+      "atLocal": "2026-12-01T00:01:48+00:00",
+      "atUtc": "2026-12-01T00:01:48.000Z",
+      "ids": [],
+      "note": "updatedAt as a string",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 109,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setLogs",
+        "row": {
+          "actualReps": 9,
+          "actualWeight": 22.5,
+          "createdAt": "1",
+          "date": 1764547200000,
+          "done": true,
+          "exerciseId": "e-1",
+          "id": "l-1",
+          "programId": "p-1",
+          "setPlanId": "e-1:w1:s1",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083309000,
+      "atLocal": "2026-12-01T00:01:49+00:00",
+      "atUtc": "2026-12-01T00:01:49.000Z",
+      "ids": [],
+      "note": "createdAt as a string",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 110,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setLogs",
+        "row": {
+          "actualReps": 9,
+          "actualWeight": 22.5,
+          "createdAt": null,
+          "date": 1764547200000,
+          "done": true,
+          "exerciseId": "e-1",
+          "id": "l-1",
+          "programId": "p-1",
+          "setPlanId": "e-1:w1:s1",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083310000,
+      "atLocal": "2026-12-01T00:01:50+00:00",
+      "atUtc": "2026-12-01T00:01:50.000Z",
+      "ids": [],
+      "note": "createdAt null",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 111,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setLogs",
+        "row": {
+          "deletedAt": 3,
+          "id": "l-1",
+          "updatedAt": 3
+        }
+      },
+      "at": 1796083311000,
+      "atLocal": "2026-12-01T00:01:51+00:00",
+      "atUtc": "2026-12-01T00:01:51.000Z",
+      "ids": [],
+      "note": "deletion marker with only id and times",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 112,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setLogs",
+        "row": {
+          "actualReps": 9,
+          "actualWeight": 22.5,
+          "date": 1764547200000,
+          "deletedAt": "yes",
+          "done": true,
+          "exerciseId": "e-1",
+          "id": "l-1",
+          "programId": "p-1",
+          "setPlanId": "e-1:w1:s1",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083312000,
+      "atLocal": "2026-12-01T00:01:52+00:00",
+      "atUtc": "2026-12-01T00:01:52.000Z",
+      "ids": [],
+      "note": "deletion marker with a string deletedAt",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 113,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setLogs",
+        "row": {
+          "actualReps": 9,
+          "actualWeight": 22.5,
+          "date": 1764547200000,
+          "deletedAt": null,
+          "done": true,
+          "exerciseId": "e-1",
+          "id": "l-1",
+          "programId": "p-1",
+          "setPlanId": "e-1:w1:s1",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083313000,
+      "atLocal": "2026-12-01T00:01:53+00:00",
+      "atUtc": "2026-12-01T00:01:53.000Z",
+      "ids": [],
+      "note": "deletedAt null is a live row (checked in full)",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 114,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setLogs",
+        "row": [
+          {
+            "actualReps": 9,
+            "actualWeight": 22.5,
+            "date": 1764547200000,
+            "done": true,
+            "exerciseId": "e-1",
+            "id": "l-1",
+            "programId": "p-1",
+            "setPlanId": "e-1:w1:s1",
+            "updatedAt": 2,
+            "week": 1
+          }
+        ]
+      },
+      "at": 1796083314000,
+      "atLocal": "2026-12-01T00:01:54+00:00",
+      "atUtc": "2026-12-01T00:01:54.000Z",
+      "ids": [],
+      "note": "not an object (an array)",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 115,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setLogs",
+        "row": null
+      },
+      "at": 1796083315000,
+      "atLocal": "2026-12-01T00:01:55+00:00",
+      "atUtc": "2026-12-01T00:01:55.000Z",
+      "ids": [],
+      "note": "null",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 116,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setLogs",
+        "row": {
+          "actualReps": 9,
+          "actualWeight": 22.5,
+          "date": -1,
+          "done": true,
+          "exerciseId": "e-1",
+          "id": "l-1",
+          "programId": "p-1",
+          "setPlanId": "e-1:w1:s1",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083316000,
+      "atLocal": "2026-12-01T00:01:56+00:00",
+      "atUtc": "2026-12-01T00:01:56.000Z",
+      "ids": [],
+      "note": "negative date",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 117,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setLogs",
+        "row": {
+          "actualReps": 9,
+          "actualWeight": 22.5,
+          "date": 1764547200000,
+          "exerciseId": "e-1",
+          "id": "l-1",
+          "programId": "p-1",
+          "setPlanId": "e-1:w1:s1",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083317000,
+      "atLocal": "2026-12-01T00:01:57+00:00",
+      "atUtc": "2026-12-01T00:01:57.000Z",
+      "ids": [],
+      "note": "done missing",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 118,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setLogs",
+        "row": {
+          "actualReps": 9,
+          "actualWeight": 22.5,
+          "date": 1764547200000,
+          "done": true,
+          "exerciseId": "e-1",
+          "id": "l-1",
+          "programId": "p-1",
+          "setPlanId": "e-1:w1:s1",
+          "type": "superset",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083318000,
+      "atLocal": "2026-12-01T00:01:58+00:00",
+      "atUtc": "2026-12-01T00:01:58.000Z",
+      "ids": [],
+      "note": "type superset",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 119,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setLogs",
+        "row": {
+          "actualReps": 9,
+          "actualWeight": 22.5,
+          "date": 1764547200000,
+          "done": true,
+          "exerciseId": "e-1",
+          "id": "l-1",
+          "programId": "p-1",
+          "setPlanId": "e-1:w1:s1",
+          "type": "drop",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083319000,
+      "atLocal": "2026-12-01T00:01:59+00:00",
+      "atUtc": "2026-12-01T00:01:59.000Z",
+      "ids": [],
+      "note": "type drop",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 120,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setLogs",
+        "row": {
+          "actualReps": 9,
+          "actualWeight": 22.5,
+          "date": 1764547200000,
+          "done": true,
+          "exerciseId": "e-1",
+          "id": "l-1",
+          "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+          "programId": "p-1",
+          "setPlanId": "e-1:w1:s1",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083320000,
+      "atLocal": "2026-12-01T00:02:00+00:00",
+      "atUtc": "2026-12-01T00:02:00.000Z",
+      "ids": [],
+      "note": "note of 1001 characters",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 121,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setLogs",
+        "row": {
+          "actualReps": 7.5,
+          "actualWeight": 22.5,
+          "date": 1764547200000,
+          "done": true,
+          "exerciseId": "e-1",
+          "id": "l-1",
+          "programId": "p-1",
+          "setPlanId": "e-1:w1:s1",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083321000,
+      "atLocal": "2026-12-01T00:02:01+00:00",
+      "atUtc": "2026-12-01T00:02:01.000Z",
+      "ids": [],
+      "note": "fractional reps",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 122,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exerciseNotes",
+        "row": {
+          "exerciseId": "e-1",
+          "id": "e-1:w1:note",
+          "programId": "p-1",
+          "text": "note",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083322000,
+      "atLocal": "2026-12-01T00:02:02+00:00",
+      "atUtc": "2026-12-01T00:02:02.000Z",
+      "ids": [],
+      "note": "valid as is",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 123,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exerciseNotes",
+        "row": {
+          "exerciseId": "e-1",
+          "extra": {
+            "nested": [
+              1,
+              2
+            ]
+          },
+          "id": "e-1:w1:note",
+          "programId": "p-1",
+          "text": "note",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083323000,
+      "atLocal": "2026-12-01T00:02:03+00:00",
+      "atUtc": "2026-12-01T00:02:03.000Z",
+      "ids": [],
+      "note": "an unknown extra field is kept and allowed",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 124,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exerciseNotes",
+        "row": {
+          "exerciseId": "e-1",
+          "programId": "p-1",
+          "text": "note",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083324000,
+      "atLocal": "2026-12-01T00:02:04+00:00",
+      "atUtc": "2026-12-01T00:02:04.000Z",
+      "ids": [],
+      "note": "no id",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 125,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exerciseNotes",
+        "row": {
+          "exerciseId": "e-1",
+          "id": "",
+          "programId": "p-1",
+          "text": "note",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083325000,
+      "atLocal": "2026-12-01T00:02:05+00:00",
+      "atUtc": "2026-12-01T00:02:05.000Z",
+      "ids": [],
+      "note": "empty id",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 126,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exerciseNotes",
+        "row": {
+          "exerciseId": "e-1",
+          "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "programId": "p-1",
+          "text": "note",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083326000,
+      "atLocal": "2026-12-01T00:02:06+00:00",
+      "atUtc": "2026-12-01T00:02:06.000Z",
+      "ids": [],
+      "note": "id of 101 characters",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 127,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exerciseNotes",
+        "row": {
+          "exerciseId": "e-1",
+          "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "programId": "p-1",
+          "text": "note",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083327000,
+      "atLocal": "2026-12-01T00:02:07+00:00",
+      "atUtc": "2026-12-01T00:02:07.000Z",
+      "ids": [],
+      "note": "id of 100 characters",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 128,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exerciseNotes",
+        "row": {
+          "exerciseId": "e-1",
+          "id": 7,
+          "programId": "p-1",
+          "text": "note",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083328000,
+      "atLocal": "2026-12-01T00:02:08+00:00",
+      "atUtc": "2026-12-01T00:02:08.000Z",
+      "ids": [],
+      "note": "numeric id",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 129,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exerciseNotes",
+        "row": {
+          "exerciseId": "e-1",
+          "id": "e-1:w1:note",
+          "programId": "p-1",
+          "text": "note",
+          "week": 1
+        }
+      },
+      "at": 1796083329000,
+      "atLocal": "2026-12-01T00:02:09+00:00",
+      "atUtc": "2026-12-01T00:02:09.000Z",
+      "ids": [],
+      "note": "no updatedAt",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 130,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exerciseNotes",
+        "row": {
+          "exerciseId": "e-1",
+          "id": "e-1:w1:note",
+          "programId": "p-1",
+          "text": "note",
+          "updatedAt": -1,
+          "week": 1
+        }
+      },
+      "at": 1796083330000,
+      "atLocal": "2026-12-01T00:02:10+00:00",
+      "atUtc": "2026-12-01T00:02:10.000Z",
+      "ids": [],
+      "note": "negative updatedAt",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 131,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exerciseNotes",
+        "row": {
+          "exerciseId": "e-1",
+          "id": "e-1:w1:note",
+          "programId": "p-1",
+          "text": "note",
+          "updatedAt": "2",
+          "week": 1
+        }
+      },
+      "at": 1796083331000,
+      "atLocal": "2026-12-01T00:02:11+00:00",
+      "atUtc": "2026-12-01T00:02:11.000Z",
+      "ids": [],
+      "note": "updatedAt as a string",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 132,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exerciseNotes",
+        "row": {
+          "createdAt": "1",
+          "exerciseId": "e-1",
+          "id": "e-1:w1:note",
+          "programId": "p-1",
+          "text": "note",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083332000,
+      "atLocal": "2026-12-01T00:02:12+00:00",
+      "atUtc": "2026-12-01T00:02:12.000Z",
+      "ids": [],
+      "note": "createdAt as a string",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 133,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exerciseNotes",
+        "row": {
+          "createdAt": null,
+          "exerciseId": "e-1",
+          "id": "e-1:w1:note",
+          "programId": "p-1",
+          "text": "note",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083333000,
+      "atLocal": "2026-12-01T00:02:13+00:00",
+      "atUtc": "2026-12-01T00:02:13.000Z",
+      "ids": [],
+      "note": "createdAt null",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 134,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exerciseNotes",
+        "row": {
+          "deletedAt": 3,
+          "id": "e-1:w1:note",
+          "updatedAt": 3
+        }
+      },
+      "at": 1796083334000,
+      "atLocal": "2026-12-01T00:02:14+00:00",
+      "atUtc": "2026-12-01T00:02:14.000Z",
+      "ids": [],
+      "note": "deletion marker with only id and times",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 135,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exerciseNotes",
+        "row": {
+          "deletedAt": "yes",
+          "exerciseId": "e-1",
+          "id": "e-1:w1:note",
+          "programId": "p-1",
+          "text": "note",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083335000,
+      "atLocal": "2026-12-01T00:02:15+00:00",
+      "atUtc": "2026-12-01T00:02:15.000Z",
+      "ids": [],
+      "note": "deletion marker with a string deletedAt",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 136,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exerciseNotes",
+        "row": {
+          "deletedAt": null,
+          "exerciseId": "e-1",
+          "id": "e-1:w1:note",
+          "programId": "p-1",
+          "text": "note",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083336000,
+      "atLocal": "2026-12-01T00:02:16+00:00",
+      "atUtc": "2026-12-01T00:02:16.000Z",
+      "ids": [],
+      "note": "deletedAt null is a live row (checked in full)",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 137,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exerciseNotes",
+        "row": [
+          {
+            "exerciseId": "e-1",
+            "id": "e-1:w1:note",
+            "programId": "p-1",
+            "text": "note",
+            "updatedAt": 2,
+            "week": 1
+          }
+        ]
+      },
+      "at": 1796083337000,
+      "atLocal": "2026-12-01T00:02:17+00:00",
+      "atUtc": "2026-12-01T00:02:17.000Z",
+      "ids": [],
+      "note": "not an object (an array)",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 138,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exerciseNotes",
+        "row": null
+      },
+      "at": 1796083338000,
+      "atLocal": "2026-12-01T00:02:18+00:00",
+      "atUtc": "2026-12-01T00:02:18.000Z",
+      "ids": [],
+      "note": "null",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 139,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exerciseNotes",
+        "row": {
+          "exerciseId": "e-1",
+          "id": "e-1:w1:note",
+          "programId": "p-1",
+          "text": "ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083339000,
+      "atLocal": "2026-12-01T00:02:19+00:00",
+      "atUtc": "2026-12-01T00:02:19.000Z",
+      "ids": [],
+      "note": "text of 2001 characters",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 140,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exerciseNotes",
+        "row": {
+          "exerciseId": "e-1",
+          "id": "e-1:w1:note",
+          "programId": "p-1",
+          "text": "note",
+          "updatedAt": 2,
+          "week": 105
+        }
+      },
+      "at": 1796083340000,
+      "atLocal": "2026-12-01T00:02:20+00:00",
+      "atUtc": "2026-12-01T00:02:20.000Z",
+      "ids": [],
+      "note": "week 105",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 141,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "noteReplies",
+        "row": {
+          "exerciseId": "e-1",
+          "id": "e-1:w1:reply",
+          "programId": "p-1",
+          "text": "reply",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083341000,
+      "atLocal": "2026-12-01T00:02:21+00:00",
+      "atUtc": "2026-12-01T00:02:21.000Z",
+      "ids": [],
+      "note": "valid as is",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 142,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "noteReplies",
+        "row": {
+          "exerciseId": "e-1",
+          "extra": {
+            "nested": [
+              1,
+              2
+            ]
+          },
+          "id": "e-1:w1:reply",
+          "programId": "p-1",
+          "text": "reply",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083342000,
+      "atLocal": "2026-12-01T00:02:22+00:00",
+      "atUtc": "2026-12-01T00:02:22.000Z",
+      "ids": [],
+      "note": "an unknown extra field is kept and allowed",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 143,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "noteReplies",
+        "row": {
+          "exerciseId": "e-1",
+          "programId": "p-1",
+          "text": "reply",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083343000,
+      "atLocal": "2026-12-01T00:02:23+00:00",
+      "atUtc": "2026-12-01T00:02:23.000Z",
+      "ids": [],
+      "note": "no id",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 144,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "noteReplies",
+        "row": {
+          "exerciseId": "e-1",
+          "id": "",
+          "programId": "p-1",
+          "text": "reply",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083344000,
+      "atLocal": "2026-12-01T00:02:24+00:00",
+      "atUtc": "2026-12-01T00:02:24.000Z",
+      "ids": [],
+      "note": "empty id",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 145,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "noteReplies",
+        "row": {
+          "exerciseId": "e-1",
+          "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "programId": "p-1",
+          "text": "reply",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083345000,
+      "atLocal": "2026-12-01T00:02:25+00:00",
+      "atUtc": "2026-12-01T00:02:25.000Z",
+      "ids": [],
+      "note": "id of 101 characters",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 146,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "noteReplies",
+        "row": {
+          "exerciseId": "e-1",
+          "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "programId": "p-1",
+          "text": "reply",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083346000,
+      "atLocal": "2026-12-01T00:02:26+00:00",
+      "atUtc": "2026-12-01T00:02:26.000Z",
+      "ids": [],
+      "note": "id of 100 characters",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 147,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "noteReplies",
+        "row": {
+          "exerciseId": "e-1",
+          "id": 7,
+          "programId": "p-1",
+          "text": "reply",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083347000,
+      "atLocal": "2026-12-01T00:02:27+00:00",
+      "atUtc": "2026-12-01T00:02:27.000Z",
+      "ids": [],
+      "note": "numeric id",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 148,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "noteReplies",
+        "row": {
+          "exerciseId": "e-1",
+          "id": "e-1:w1:reply",
+          "programId": "p-1",
+          "text": "reply",
+          "week": 1
+        }
+      },
+      "at": 1796083348000,
+      "atLocal": "2026-12-01T00:02:28+00:00",
+      "atUtc": "2026-12-01T00:02:28.000Z",
+      "ids": [],
+      "note": "no updatedAt",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 149,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "noteReplies",
+        "row": {
+          "exerciseId": "e-1",
+          "id": "e-1:w1:reply",
+          "programId": "p-1",
+          "text": "reply",
+          "updatedAt": -1,
+          "week": 1
+        }
+      },
+      "at": 1796083349000,
+      "atLocal": "2026-12-01T00:02:29+00:00",
+      "atUtc": "2026-12-01T00:02:29.000Z",
+      "ids": [],
+      "note": "negative updatedAt",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 150,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "noteReplies",
+        "row": {
+          "exerciseId": "e-1",
+          "id": "e-1:w1:reply",
+          "programId": "p-1",
+          "text": "reply",
+          "updatedAt": "2",
+          "week": 1
+        }
+      },
+      "at": 1796083350000,
+      "atLocal": "2026-12-01T00:02:30+00:00",
+      "atUtc": "2026-12-01T00:02:30.000Z",
+      "ids": [],
+      "note": "updatedAt as a string",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 151,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "noteReplies",
+        "row": {
+          "createdAt": "1",
+          "exerciseId": "e-1",
+          "id": "e-1:w1:reply",
+          "programId": "p-1",
+          "text": "reply",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083351000,
+      "atLocal": "2026-12-01T00:02:31+00:00",
+      "atUtc": "2026-12-01T00:02:31.000Z",
+      "ids": [],
+      "note": "createdAt as a string",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 152,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "noteReplies",
+        "row": {
+          "createdAt": null,
+          "exerciseId": "e-1",
+          "id": "e-1:w1:reply",
+          "programId": "p-1",
+          "text": "reply",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083352000,
+      "atLocal": "2026-12-01T00:02:32+00:00",
+      "atUtc": "2026-12-01T00:02:32.000Z",
+      "ids": [],
+      "note": "createdAt null",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 153,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "noteReplies",
+        "row": {
+          "deletedAt": 3,
+          "id": "e-1:w1:reply",
+          "updatedAt": 3
+        }
+      },
+      "at": 1796083353000,
+      "atLocal": "2026-12-01T00:02:33+00:00",
+      "atUtc": "2026-12-01T00:02:33.000Z",
+      "ids": [],
+      "note": "deletion marker with only id and times",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 154,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "noteReplies",
+        "row": {
+          "deletedAt": "yes",
+          "exerciseId": "e-1",
+          "id": "e-1:w1:reply",
+          "programId": "p-1",
+          "text": "reply",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083354000,
+      "atLocal": "2026-12-01T00:02:34+00:00",
+      "atUtc": "2026-12-01T00:02:34.000Z",
+      "ids": [],
+      "note": "deletion marker with a string deletedAt",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 155,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "noteReplies",
+        "row": {
+          "deletedAt": null,
+          "exerciseId": "e-1",
+          "id": "e-1:w1:reply",
+          "programId": "p-1",
+          "text": "reply",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083355000,
+      "atLocal": "2026-12-01T00:02:35+00:00",
+      "atUtc": "2026-12-01T00:02:35.000Z",
+      "ids": [],
+      "note": "deletedAt null is a live row (checked in full)",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 156,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "noteReplies",
+        "row": [
+          {
+            "exerciseId": "e-1",
+            "id": "e-1:w1:reply",
+            "programId": "p-1",
+            "text": "reply",
+            "updatedAt": 2,
+            "week": 1
+          }
+        ]
+      },
+      "at": 1796083356000,
+      "atLocal": "2026-12-01T00:02:36+00:00",
+      "atUtc": "2026-12-01T00:02:36.000Z",
+      "ids": [],
+      "note": "not an object (an array)",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 157,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "noteReplies",
+        "row": null
+      },
+      "at": 1796083357000,
+      "atLocal": "2026-12-01T00:02:37+00:00",
+      "atUtc": "2026-12-01T00:02:37.000Z",
+      "ids": [],
+      "note": "null",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 158,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "noteReplies",
+        "row": {
+          "exerciseId": "e-1",
+          "id": "e-1:w1:reply",
+          "programId": "p-1",
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083358000,
+      "atLocal": "2026-12-01T00:02:38+00:00",
+      "atUtc": "2026-12-01T00:02:38.000Z",
+      "ids": [],
+      "note": "text missing",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 159,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "workouts",
+        "row": {
+          "activeMs": 480000,
+          "dayId": "d-1",
+          "endedAt": 481000,
+          "id": "w-1",
+          "programId": "p-1",
+          "startedAt": 1000,
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083359000,
+      "atLocal": "2026-12-01T00:02:39+00:00",
+      "atUtc": "2026-12-01T00:02:39.000Z",
+      "ids": [],
+      "note": "valid as is",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 160,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "workouts",
+        "row": {
+          "activeMs": 480000,
+          "dayId": "d-1",
+          "endedAt": 481000,
+          "extra": {
+            "nested": [
+              1,
+              2
+            ]
+          },
+          "id": "w-1",
+          "programId": "p-1",
+          "startedAt": 1000,
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083360000,
+      "atLocal": "2026-12-01T00:02:40+00:00",
+      "atUtc": "2026-12-01T00:02:40.000Z",
+      "ids": [],
+      "note": "an unknown extra field is kept and allowed",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 161,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "workouts",
+        "row": {
+          "activeMs": 480000,
+          "dayId": "d-1",
+          "endedAt": 481000,
+          "programId": "p-1",
+          "startedAt": 1000,
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083361000,
+      "atLocal": "2026-12-01T00:02:41+00:00",
+      "atUtc": "2026-12-01T00:02:41.000Z",
+      "ids": [],
+      "note": "no id",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 162,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "workouts",
+        "row": {
+          "activeMs": 480000,
+          "dayId": "d-1",
+          "endedAt": 481000,
+          "id": "",
+          "programId": "p-1",
+          "startedAt": 1000,
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083362000,
+      "atLocal": "2026-12-01T00:02:42+00:00",
+      "atUtc": "2026-12-01T00:02:42.000Z",
+      "ids": [],
+      "note": "empty id",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 163,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "workouts",
+        "row": {
+          "activeMs": 480000,
+          "dayId": "d-1",
+          "endedAt": 481000,
+          "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "programId": "p-1",
+          "startedAt": 1000,
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083363000,
+      "atLocal": "2026-12-01T00:02:43+00:00",
+      "atUtc": "2026-12-01T00:02:43.000Z",
+      "ids": [],
+      "note": "id of 101 characters",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 164,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "workouts",
+        "row": {
+          "activeMs": 480000,
+          "dayId": "d-1",
+          "endedAt": 481000,
+          "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "programId": "p-1",
+          "startedAt": 1000,
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083364000,
+      "atLocal": "2026-12-01T00:02:44+00:00",
+      "atUtc": "2026-12-01T00:02:44.000Z",
+      "ids": [],
+      "note": "id of 100 characters",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 165,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "workouts",
+        "row": {
+          "activeMs": 480000,
+          "dayId": "d-1",
+          "endedAt": 481000,
+          "id": 7,
+          "programId": "p-1",
+          "startedAt": 1000,
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083365000,
+      "atLocal": "2026-12-01T00:02:45+00:00",
+      "atUtc": "2026-12-01T00:02:45.000Z",
+      "ids": [],
+      "note": "numeric id",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 166,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "workouts",
+        "row": {
+          "activeMs": 480000,
+          "dayId": "d-1",
+          "endedAt": 481000,
+          "id": "w-1",
+          "programId": "p-1",
+          "startedAt": 1000,
+          "week": 1
+        }
+      },
+      "at": 1796083366000,
+      "atLocal": "2026-12-01T00:02:46+00:00",
+      "atUtc": "2026-12-01T00:02:46.000Z",
+      "ids": [],
+      "note": "no updatedAt",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 167,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "workouts",
+        "row": {
+          "activeMs": 480000,
+          "dayId": "d-1",
+          "endedAt": 481000,
+          "id": "w-1",
+          "programId": "p-1",
+          "startedAt": 1000,
+          "updatedAt": -1,
+          "week": 1
+        }
+      },
+      "at": 1796083367000,
+      "atLocal": "2026-12-01T00:02:47+00:00",
+      "atUtc": "2026-12-01T00:02:47.000Z",
+      "ids": [],
+      "note": "negative updatedAt",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 168,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "workouts",
+        "row": {
+          "activeMs": 480000,
+          "dayId": "d-1",
+          "endedAt": 481000,
+          "id": "w-1",
+          "programId": "p-1",
+          "startedAt": 1000,
+          "updatedAt": "2",
+          "week": 1
+        }
+      },
+      "at": 1796083368000,
+      "atLocal": "2026-12-01T00:02:48+00:00",
+      "atUtc": "2026-12-01T00:02:48.000Z",
+      "ids": [],
+      "note": "updatedAt as a string",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 169,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "workouts",
+        "row": {
+          "activeMs": 480000,
+          "createdAt": "1",
+          "dayId": "d-1",
+          "endedAt": 481000,
+          "id": "w-1",
+          "programId": "p-1",
+          "startedAt": 1000,
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083369000,
+      "atLocal": "2026-12-01T00:02:49+00:00",
+      "atUtc": "2026-12-01T00:02:49.000Z",
+      "ids": [],
+      "note": "createdAt as a string",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 170,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "workouts",
+        "row": {
+          "activeMs": 480000,
+          "createdAt": null,
+          "dayId": "d-1",
+          "endedAt": 481000,
+          "id": "w-1",
+          "programId": "p-1",
+          "startedAt": 1000,
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083370000,
+      "atLocal": "2026-12-01T00:02:50+00:00",
+      "atUtc": "2026-12-01T00:02:50.000Z",
+      "ids": [],
+      "note": "createdAt null",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 171,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "workouts",
+        "row": {
+          "deletedAt": 3,
+          "id": "w-1",
+          "updatedAt": 3
+        }
+      },
+      "at": 1796083371000,
+      "atLocal": "2026-12-01T00:02:51+00:00",
+      "atUtc": "2026-12-01T00:02:51.000Z",
+      "ids": [],
+      "note": "deletion marker with only id and times",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 172,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "workouts",
+        "row": {
+          "activeMs": 480000,
+          "dayId": "d-1",
+          "deletedAt": "yes",
+          "endedAt": 481000,
+          "id": "w-1",
+          "programId": "p-1",
+          "startedAt": 1000,
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083372000,
+      "atLocal": "2026-12-01T00:02:52+00:00",
+      "atUtc": "2026-12-01T00:02:52.000Z",
+      "ids": [],
+      "note": "deletion marker with a string deletedAt",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 173,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "workouts",
+        "row": {
+          "activeMs": 480000,
+          "dayId": "d-1",
+          "deletedAt": null,
+          "endedAt": 481000,
+          "id": "w-1",
+          "programId": "p-1",
+          "startedAt": 1000,
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083373000,
+      "atLocal": "2026-12-01T00:02:53+00:00",
+      "atUtc": "2026-12-01T00:02:53.000Z",
+      "ids": [],
+      "note": "deletedAt null is a live row (checked in full)",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 174,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "workouts",
+        "row": [
+          {
+            "activeMs": 480000,
+            "dayId": "d-1",
+            "endedAt": 481000,
+            "id": "w-1",
+            "programId": "p-1",
+            "startedAt": 1000,
+            "updatedAt": 2,
+            "week": 1
+          }
+        ]
+      },
+      "at": 1796083374000,
+      "atLocal": "2026-12-01T00:02:54+00:00",
+      "atUtc": "2026-12-01T00:02:54.000Z",
+      "ids": [],
+      "note": "not an object (an array)",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 175,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "workouts",
+        "row": null
+      },
+      "at": 1796083375000,
+      "atLocal": "2026-12-01T00:02:55+00:00",
+      "atUtc": "2026-12-01T00:02:55.000Z",
+      "ids": [],
+      "note": "null",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 176,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "workouts",
+        "row": {
+          "activeMs": 604800001,
+          "dayId": "d-1",
+          "endedAt": 481000,
+          "id": "w-1",
+          "programId": "p-1",
+          "startedAt": 1000,
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083376000,
+      "atLocal": "2026-12-01T00:02:56+00:00",
+      "atUtc": "2026-12-01T00:02:56.000Z",
+      "ids": [],
+      "note": "active time over a week",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 177,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "workouts",
+        "row": {
+          "activeMs": 480000,
+          "dayId": "d-1",
+          "endedAt": 481000,
+          "id": "w-1",
+          "programId": "p-1",
+          "startedAt": -5,
+          "updatedAt": 2,
+          "week": 1
+        }
+      },
+      "at": 1796083377000,
+      "atLocal": "2026-12-01T00:02:57+00:00",
+      "atUtc": "2026-12-01T00:02:57.000Z",
+      "ids": [],
+      "note": "negative start",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 178,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programStates",
+        "row": {
+          "id": "p-1",
+          "programId": "p-1",
+          "status": "active",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083378000,
+      "atLocal": "2026-12-01T00:02:58+00:00",
+      "atUtc": "2026-12-01T00:02:58.000Z",
+      "ids": [],
+      "note": "valid as is",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 179,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programStates",
+        "row": {
+          "extra": {
+            "nested": [
+              1,
+              2
+            ]
+          },
+          "id": "p-1",
+          "programId": "p-1",
+          "status": "active",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083379000,
+      "atLocal": "2026-12-01T00:02:59+00:00",
+      "atUtc": "2026-12-01T00:02:59.000Z",
+      "ids": [],
+      "note": "an unknown extra field is kept and allowed",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 180,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programStates",
+        "row": {
+          "programId": "p-1",
+          "status": "active",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083380000,
+      "atLocal": "2026-12-01T00:03:00+00:00",
+      "atUtc": "2026-12-01T00:03:00.000Z",
+      "ids": [],
+      "note": "no id",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 181,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programStates",
+        "row": {
+          "id": "",
+          "programId": "p-1",
+          "status": "active",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083381000,
+      "atLocal": "2026-12-01T00:03:01+00:00",
+      "atUtc": "2026-12-01T00:03:01.000Z",
+      "ids": [],
+      "note": "empty id",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 182,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programStates",
+        "row": {
+          "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "programId": "p-1",
+          "status": "active",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083382000,
+      "atLocal": "2026-12-01T00:03:02+00:00",
+      "atUtc": "2026-12-01T00:03:02.000Z",
+      "ids": [],
+      "note": "id of 101 characters",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 183,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programStates",
+        "row": {
+          "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "programId": "p-1",
+          "status": "active",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083383000,
+      "atLocal": "2026-12-01T00:03:03+00:00",
+      "atUtc": "2026-12-01T00:03:03.000Z",
+      "ids": [],
+      "note": "id of 100 characters",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 184,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programStates",
+        "row": {
+          "id": 7,
+          "programId": "p-1",
+          "status": "active",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083384000,
+      "atLocal": "2026-12-01T00:03:04+00:00",
+      "atUtc": "2026-12-01T00:03:04.000Z",
+      "ids": [],
+      "note": "numeric id",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 185,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programStates",
+        "row": {
+          "id": "p-1",
+          "programId": "p-1",
+          "status": "active"
+        }
+      },
+      "at": 1796083385000,
+      "atLocal": "2026-12-01T00:03:05+00:00",
+      "atUtc": "2026-12-01T00:03:05.000Z",
+      "ids": [],
+      "note": "no updatedAt",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 186,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programStates",
+        "row": {
+          "id": "p-1",
+          "programId": "p-1",
+          "status": "active",
+          "updatedAt": -1
+        }
+      },
+      "at": 1796083386000,
+      "atLocal": "2026-12-01T00:03:06+00:00",
+      "atUtc": "2026-12-01T00:03:06.000Z",
+      "ids": [],
+      "note": "negative updatedAt",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 187,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programStates",
+        "row": {
+          "id": "p-1",
+          "programId": "p-1",
+          "status": "active",
+          "updatedAt": "2"
+        }
+      },
+      "at": 1796083387000,
+      "atLocal": "2026-12-01T00:03:07+00:00",
+      "atUtc": "2026-12-01T00:03:07.000Z",
+      "ids": [],
+      "note": "updatedAt as a string",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 188,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programStates",
+        "row": {
+          "createdAt": "1",
+          "id": "p-1",
+          "programId": "p-1",
+          "status": "active",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083388000,
+      "atLocal": "2026-12-01T00:03:08+00:00",
+      "atUtc": "2026-12-01T00:03:08.000Z",
+      "ids": [],
+      "note": "createdAt as a string",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 189,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programStates",
+        "row": {
+          "createdAt": null,
+          "id": "p-1",
+          "programId": "p-1",
+          "status": "active",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083389000,
+      "atLocal": "2026-12-01T00:03:09+00:00",
+      "atUtc": "2026-12-01T00:03:09.000Z",
+      "ids": [],
+      "note": "createdAt null",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 190,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programStates",
+        "row": {
+          "deletedAt": 3,
+          "id": "p-1",
+          "updatedAt": 3
+        }
+      },
+      "at": 1796083390000,
+      "atLocal": "2026-12-01T00:03:10+00:00",
+      "atUtc": "2026-12-01T00:03:10.000Z",
+      "ids": [],
+      "note": "deletion marker with only id and times",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 191,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programStates",
+        "row": {
+          "deletedAt": "yes",
+          "id": "p-1",
+          "programId": "p-1",
+          "status": "active",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083391000,
+      "atLocal": "2026-12-01T00:03:11+00:00",
+      "atUtc": "2026-12-01T00:03:11.000Z",
+      "ids": [],
+      "note": "deletion marker with a string deletedAt",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 192,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programStates",
+        "row": {
+          "deletedAt": null,
+          "id": "p-1",
+          "programId": "p-1",
+          "status": "active",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083392000,
+      "atLocal": "2026-12-01T00:03:12+00:00",
+      "atUtc": "2026-12-01T00:03:12.000Z",
+      "ids": [],
+      "note": "deletedAt null is a live row (checked in full)",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 193,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programStates",
+        "row": [
+          {
+            "id": "p-1",
+            "programId": "p-1",
+            "status": "active",
+            "updatedAt": 2
+          }
+        ]
+      },
+      "at": 1796083393000,
+      "atLocal": "2026-12-01T00:03:13+00:00",
+      "atUtc": "2026-12-01T00:03:13.000Z",
+      "ids": [],
+      "note": "not an object (an array)",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 194,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programStates",
+        "row": null
+      },
+      "at": 1796083394000,
+      "atLocal": "2026-12-01T00:03:14+00:00",
+      "atUtc": "2026-12-01T00:03:14.000Z",
+      "ids": [],
+      "note": "null",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 195,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programStates",
+        "row": {
+          "id": "p-1",
+          "programId": "p-1",
+          "status": "paused",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083395000,
+      "atLocal": "2026-12-01T00:03:15+00:00",
+      "atUtc": "2026-12-01T00:03:15.000Z",
+      "ids": [],
+      "note": "status paused",
+      "op": "validate.isValidRecord",
+      "result": false,
+      "step": 196,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programStates",
+        "row": {
+          "endedAt": 5,
+          "id": "p-1",
+          "programId": "p-1",
+          "status": "ended",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083396000,
+      "atLocal": "2026-12-01T00:03:16+00:00",
+      "atUtc": "2026-12-01T00:03:16.000Z",
+      "ids": [],
+      "note": "status ended with endedAt",
+      "op": "validate.isValidRecord",
+      "result": true,
+      "step": 197,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "bodyEntries",
+        "row": {
+          "date": "2026-12-01",
+          "id": "w-2026-12-01",
+          "unit": "kg",
+          "updatedAt": 2,
+          "weight": 80.5
+        }
+      },
+      "at": 1796083397000,
+      "atLocal": "2026-12-01T00:03:17+00:00",
+      "atUtc": "2026-12-01T00:03:17.000Z",
+      "ids": [],
+      "note": "valid as is",
+      "op": "validate.isValidAccountRecord",
+      "result": true,
+      "step": 198,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "bodyEntries",
+        "row": {
+          "date": "2026-12-01",
+          "extra": {
+            "nested": [
+              1,
+              2
+            ]
+          },
+          "id": "w-2026-12-01",
+          "unit": "kg",
+          "updatedAt": 2,
+          "weight": 80.5
+        }
+      },
+      "at": 1796083398000,
+      "atLocal": "2026-12-01T00:03:18+00:00",
+      "atUtc": "2026-12-01T00:03:18.000Z",
+      "ids": [],
+      "note": "an unknown extra field is kept and allowed",
+      "op": "validate.isValidAccountRecord",
+      "result": true,
+      "step": 199,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "bodyEntries",
+        "row": {
+          "date": "2026-12-01",
+          "unit": "kg",
+          "updatedAt": 2,
+          "weight": 80.5
+        }
+      },
+      "at": 1796083399000,
+      "atLocal": "2026-12-01T00:03:19+00:00",
+      "atUtc": "2026-12-01T00:03:19.000Z",
+      "ids": [],
+      "note": "no id",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 200,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "bodyEntries",
+        "row": {
+          "date": "2026-12-01",
+          "id": "",
+          "unit": "kg",
+          "updatedAt": 2,
+          "weight": 80.5
+        }
+      },
+      "at": 1796083400000,
+      "atLocal": "2026-12-01T00:03:20+00:00",
+      "atUtc": "2026-12-01T00:03:20.000Z",
+      "ids": [],
+      "note": "empty id",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 201,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "bodyEntries",
+        "row": {
+          "date": "2026-12-01",
+          "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "unit": "kg",
+          "updatedAt": 2,
+          "weight": 80.5
+        }
+      },
+      "at": 1796083401000,
+      "atLocal": "2026-12-01T00:03:21+00:00",
+      "atUtc": "2026-12-01T00:03:21.000Z",
+      "ids": [],
+      "note": "id of 101 characters",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 202,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "bodyEntries",
+        "row": {
+          "date": "2026-12-01",
+          "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "unit": "kg",
+          "updatedAt": 2,
+          "weight": 80.5
+        }
+      },
+      "at": 1796083402000,
+      "atLocal": "2026-12-01T00:03:22+00:00",
+      "atUtc": "2026-12-01T00:03:22.000Z",
+      "ids": [],
+      "note": "id of 100 characters",
+      "op": "validate.isValidAccountRecord",
+      "result": true,
+      "step": 203,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "bodyEntries",
+        "row": {
+          "date": "2026-12-01",
+          "id": 7,
+          "unit": "kg",
+          "updatedAt": 2,
+          "weight": 80.5
+        }
+      },
+      "at": 1796083403000,
+      "atLocal": "2026-12-01T00:03:23+00:00",
+      "atUtc": "2026-12-01T00:03:23.000Z",
+      "ids": [],
+      "note": "numeric id",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 204,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "bodyEntries",
+        "row": {
+          "date": "2026-12-01",
+          "id": "w-2026-12-01",
+          "unit": "kg",
+          "weight": 80.5
+        }
+      },
+      "at": 1796083404000,
+      "atLocal": "2026-12-01T00:03:24+00:00",
+      "atUtc": "2026-12-01T00:03:24.000Z",
+      "ids": [],
+      "note": "no updatedAt",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 205,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "bodyEntries",
+        "row": {
+          "date": "2026-12-01",
+          "id": "w-2026-12-01",
+          "unit": "kg",
+          "updatedAt": -1,
+          "weight": 80.5
+        }
+      },
+      "at": 1796083405000,
+      "atLocal": "2026-12-01T00:03:25+00:00",
+      "atUtc": "2026-12-01T00:03:25.000Z",
+      "ids": [],
+      "note": "negative updatedAt",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 206,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "bodyEntries",
+        "row": {
+          "date": "2026-12-01",
+          "id": "w-2026-12-01",
+          "unit": "kg",
+          "updatedAt": "2",
+          "weight": 80.5
+        }
+      },
+      "at": 1796083406000,
+      "atLocal": "2026-12-01T00:03:26+00:00",
+      "atUtc": "2026-12-01T00:03:26.000Z",
+      "ids": [],
+      "note": "updatedAt as a string",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 207,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "bodyEntries",
+        "row": {
+          "createdAt": "1",
+          "date": "2026-12-01",
+          "id": "w-2026-12-01",
+          "unit": "kg",
+          "updatedAt": 2,
+          "weight": 80.5
+        }
+      },
+      "at": 1796083407000,
+      "atLocal": "2026-12-01T00:03:27+00:00",
+      "atUtc": "2026-12-01T00:03:27.000Z",
+      "ids": [],
+      "note": "createdAt as a string",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 208,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "bodyEntries",
+        "row": {
+          "createdAt": null,
+          "date": "2026-12-01",
+          "id": "w-2026-12-01",
+          "unit": "kg",
+          "updatedAt": 2,
+          "weight": 80.5
+        }
+      },
+      "at": 1796083408000,
+      "atLocal": "2026-12-01T00:03:28+00:00",
+      "atUtc": "2026-12-01T00:03:28.000Z",
+      "ids": [],
+      "note": "createdAt null",
+      "op": "validate.isValidAccountRecord",
+      "result": true,
+      "step": 209,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "bodyEntries",
+        "row": {
+          "deletedAt": 3,
+          "id": "w-2026-12-01",
+          "updatedAt": 3
+        }
+      },
+      "at": 1796083409000,
+      "atLocal": "2026-12-01T00:03:29+00:00",
+      "atUtc": "2026-12-01T00:03:29.000Z",
+      "ids": [],
+      "note": "deletion marker with only id and times",
+      "op": "validate.isValidAccountRecord",
+      "result": true,
+      "step": 210,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "bodyEntries",
+        "row": {
+          "date": "2026-12-01",
+          "deletedAt": "yes",
+          "id": "w-2026-12-01",
+          "unit": "kg",
+          "updatedAt": 2,
+          "weight": 80.5
+        }
+      },
+      "at": 1796083410000,
+      "atLocal": "2026-12-01T00:03:30+00:00",
+      "atUtc": "2026-12-01T00:03:30.000Z",
+      "ids": [],
+      "note": "deletion marker with a string deletedAt",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 211,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "bodyEntries",
+        "row": {
+          "date": "2026-12-01",
+          "deletedAt": null,
+          "id": "w-2026-12-01",
+          "unit": "kg",
+          "updatedAt": 2,
+          "weight": 80.5
+        }
+      },
+      "at": 1796083411000,
+      "atLocal": "2026-12-01T00:03:31+00:00",
+      "atUtc": "2026-12-01T00:03:31.000Z",
+      "ids": [],
+      "note": "deletedAt null is a live row (checked in full)",
+      "op": "validate.isValidAccountRecord",
+      "result": true,
+      "step": 212,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "bodyEntries",
+        "row": [
+          {
+            "date": "2026-12-01",
+            "id": "w-2026-12-01",
+            "unit": "kg",
+            "updatedAt": 2,
+            "weight": 80.5
+          }
+        ]
+      },
+      "at": 1796083412000,
+      "atLocal": "2026-12-01T00:03:32+00:00",
+      "atUtc": "2026-12-01T00:03:32.000Z",
+      "ids": [],
+      "note": "not an object (an array)",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 213,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "bodyEntries",
+        "row": null
+      },
+      "at": 1796083413000,
+      "atLocal": "2026-12-01T00:03:33+00:00",
+      "atUtc": "2026-12-01T00:03:33.000Z",
+      "ids": [],
+      "note": "null",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 214,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "bodyEntries",
+        "row": {
+          "date": "2026-1-1",
+          "id": "w-2026-12-01",
+          "unit": "kg",
+          "updatedAt": 2,
+          "weight": 80.5
+        }
+      },
+      "at": 1796083414000,
+      "atLocal": "2026-12-01T00:03:34+00:00",
+      "atUtc": "2026-12-01T00:03:34.000Z",
+      "ids": [],
+      "note": "date 2026-1-1",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 215,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "bodyEntries",
+        "row": {
+          "date": "2026-12-01",
+          "id": "w-2026-12-01",
+          "unit": "kg",
+          "updatedAt": 2,
+          "weight": 0.5
+        }
+      },
+      "at": 1796083415000,
+      "atLocal": "2026-12-01T00:03:35+00:00",
+      "atUtc": "2026-12-01T00:03:35.000Z",
+      "ids": [],
+      "note": "weight 0.5",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 216,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "bodyEntries",
+        "row": {
+          "bodyFat": 81,
+          "date": "2026-12-01",
+          "id": "w-2026-12-01",
+          "unit": "kg",
+          "updatedAt": 2,
+          "weight": 80.5
+        }
+      },
+      "at": 1796083416000,
+      "atLocal": "2026-12-01T00:03:36+00:00",
+      "atUtc": "2026-12-01T00:03:36.000Z",
+      "ids": [],
+      "note": "body fat 81",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 217,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "bodyEntries",
+        "row": {
+          "date": "2026-12-01",
+          "id": "w-2026-12-01",
+          "unit": "kg",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083417000,
+      "atLocal": "2026-12-01T00:03:37+00:00",
+      "atUtc": "2026-12-01T00:03:37.000Z",
+      "ids": [],
+      "note": "no weight and no body fat",
+      "op": "validate.isValidAccountRecord",
+      "result": true,
+      "step": 218,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "accountSettings",
+        "row": {
+          "id": "settings",
+          "unit": "kg",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083418000,
+      "atLocal": "2026-12-01T00:03:38+00:00",
+      "atUtc": "2026-12-01T00:03:38.000Z",
+      "ids": [],
+      "note": "valid as is",
+      "op": "validate.isValidAccountRecord",
+      "result": true,
+      "step": 219,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "accountSettings",
+        "row": {
+          "extra": {
+            "nested": [
+              1,
+              2
+            ]
+          },
+          "id": "settings",
+          "unit": "kg",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083419000,
+      "atLocal": "2026-12-01T00:03:39+00:00",
+      "atUtc": "2026-12-01T00:03:39.000Z",
+      "ids": [],
+      "note": "an unknown extra field is kept and allowed",
+      "op": "validate.isValidAccountRecord",
+      "result": true,
+      "step": 220,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "accountSettings",
+        "row": {
+          "unit": "kg",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083420000,
+      "atLocal": "2026-12-01T00:03:40+00:00",
+      "atUtc": "2026-12-01T00:03:40.000Z",
+      "ids": [],
+      "note": "no id",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 221,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "accountSettings",
+        "row": {
+          "id": "",
+          "unit": "kg",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083421000,
+      "atLocal": "2026-12-01T00:03:41+00:00",
+      "atUtc": "2026-12-01T00:03:41.000Z",
+      "ids": [],
+      "note": "empty id",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 222,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "accountSettings",
+        "row": {
+          "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "unit": "kg",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083422000,
+      "atLocal": "2026-12-01T00:03:42+00:00",
+      "atUtc": "2026-12-01T00:03:42.000Z",
+      "ids": [],
+      "note": "id of 101 characters",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 223,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "accountSettings",
+        "row": {
+          "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "unit": "kg",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083423000,
+      "atLocal": "2026-12-01T00:03:43+00:00",
+      "atUtc": "2026-12-01T00:03:43.000Z",
+      "ids": [],
+      "note": "id of 100 characters",
+      "op": "validate.isValidAccountRecord",
+      "result": true,
+      "step": 224,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "accountSettings",
+        "row": {
+          "id": 7,
+          "unit": "kg",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083424000,
+      "atLocal": "2026-12-01T00:03:44+00:00",
+      "atUtc": "2026-12-01T00:03:44.000Z",
+      "ids": [],
+      "note": "numeric id",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 225,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "accountSettings",
+        "row": {
+          "id": "settings",
+          "unit": "kg"
+        }
+      },
+      "at": 1796083425000,
+      "atLocal": "2026-12-01T00:03:45+00:00",
+      "atUtc": "2026-12-01T00:03:45.000Z",
+      "ids": [],
+      "note": "no updatedAt",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 226,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "accountSettings",
+        "row": {
+          "id": "settings",
+          "unit": "kg",
+          "updatedAt": -1
+        }
+      },
+      "at": 1796083426000,
+      "atLocal": "2026-12-01T00:03:46+00:00",
+      "atUtc": "2026-12-01T00:03:46.000Z",
+      "ids": [],
+      "note": "negative updatedAt",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 227,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "accountSettings",
+        "row": {
+          "id": "settings",
+          "unit": "kg",
+          "updatedAt": "2"
+        }
+      },
+      "at": 1796083427000,
+      "atLocal": "2026-12-01T00:03:47+00:00",
+      "atUtc": "2026-12-01T00:03:47.000Z",
+      "ids": [],
+      "note": "updatedAt as a string",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 228,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "accountSettings",
+        "row": {
+          "createdAt": "1",
+          "id": "settings",
+          "unit": "kg",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083428000,
+      "atLocal": "2026-12-01T00:03:48+00:00",
+      "atUtc": "2026-12-01T00:03:48.000Z",
+      "ids": [],
+      "note": "createdAt as a string",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 229,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "accountSettings",
+        "row": {
+          "createdAt": null,
+          "id": "settings",
+          "unit": "kg",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083429000,
+      "atLocal": "2026-12-01T00:03:49+00:00",
+      "atUtc": "2026-12-01T00:03:49.000Z",
+      "ids": [],
+      "note": "createdAt null",
+      "op": "validate.isValidAccountRecord",
+      "result": true,
+      "step": 230,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "accountSettings",
+        "row": {
+          "deletedAt": 3,
+          "id": "settings",
+          "updatedAt": 3
+        }
+      },
+      "at": 1796083430000,
+      "atLocal": "2026-12-01T00:03:50+00:00",
+      "atUtc": "2026-12-01T00:03:50.000Z",
+      "ids": [],
+      "note": "deletion marker with only id and times",
+      "op": "validate.isValidAccountRecord",
+      "result": true,
+      "step": 231,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "accountSettings",
+        "row": {
+          "deletedAt": "yes",
+          "id": "settings",
+          "unit": "kg",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083431000,
+      "atLocal": "2026-12-01T00:03:51+00:00",
+      "atUtc": "2026-12-01T00:03:51.000Z",
+      "ids": [],
+      "note": "deletion marker with a string deletedAt",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 232,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "accountSettings",
+        "row": {
+          "deletedAt": null,
+          "id": "settings",
+          "unit": "kg",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083432000,
+      "atLocal": "2026-12-01T00:03:52+00:00",
+      "atUtc": "2026-12-01T00:03:52.000Z",
+      "ids": [],
+      "note": "deletedAt null is a live row (checked in full)",
+      "op": "validate.isValidAccountRecord",
+      "result": true,
+      "step": 233,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "accountSettings",
+        "row": [
+          {
+            "id": "settings",
+            "unit": "kg",
+            "updatedAt": 2
+          }
+        ]
+      },
+      "at": 1796083433000,
+      "atLocal": "2026-12-01T00:03:53+00:00",
+      "atUtc": "2026-12-01T00:03:53.000Z",
+      "ids": [],
+      "note": "not an object (an array)",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 234,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "accountSettings",
+        "row": null
+      },
+      "at": 1796083434000,
+      "atLocal": "2026-12-01T00:03:54+00:00",
+      "atUtc": "2026-12-01T00:03:54.000Z",
+      "ids": [],
+      "note": "null",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 235,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "accountSettings",
+        "row": {
+          "countdown": 4,
+          "id": "settings",
+          "unit": "kg",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083435000,
+      "atLocal": "2026-12-01T00:03:55+00:00",
+      "atUtc": "2026-12-01T00:03:55.000Z",
+      "ids": [],
+      "note": "countdown 4",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 236,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "accountSettings",
+        "row": {
+          "id": "settings",
+          "mark": {
+            "emoji": "🔥🔥",
+            "kind": "emoji"
+          },
+          "unit": "kg",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083436000,
+      "atLocal": "2026-12-01T00:03:56+00:00",
+      "atUtc": "2026-12-01T00:03:56.000Z",
+      "ids": [],
+      "note": "two emoji as a mark",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 237,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "accountSettings",
+        "row": {
+          "id": "settings",
+          "mark": {
+            "color": "teal",
+            "kind": "color"
+          },
+          "unit": "kg",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083437000,
+      "atLocal": "2026-12-01T00:03:57+00:00",
+      "atUtc": "2026-12-01T00:03:57.000Z",
+      "ids": [],
+      "note": "color mark",
+      "op": "validate.isValidAccountRecord",
+      "result": true,
+      "step": 238,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "accountSettings",
+        "row": {
+          "id": "settings",
+          "plates": {
+            "st": {
+              "bar": 1,
+              "plates": [
+                1
+              ]
+            }
+          },
+          "unit": "kg",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083438000,
+      "atLocal": "2026-12-01T00:03:58+00:00",
+      "atUtc": "2026-12-01T00:03:58.000Z",
+      "ids": [],
+      "note": "plates for stone",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 239,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "accountSettings",
+        "row": {
+          "id": "settings",
+          "theme": "neon",
+          "unit": "kg",
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083439000,
+      "atLocal": "2026-12-01T00:03:59+00:00",
+      "atUtc": "2026-12-01T00:03:59.000Z",
+      "ids": [],
+      "note": "theme unknown",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 240,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "timers",
+        "row": {
+          "id": "t-1",
+          "name": "emom",
+          "timer": {
+            "blocks": [
+              {
+                "every": 60,
+                "kind": "emom",
+                "rounds": 10
+              }
+            ],
+            "repeat": 1,
+            "restBetween": 0
+          },
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083440000,
+      "atLocal": "2026-12-01T00:04:00+00:00",
+      "atUtc": "2026-12-01T00:04:00.000Z",
+      "ids": [],
+      "note": "valid as is",
+      "op": "validate.isValidAccountRecord",
+      "result": true,
+      "step": 241,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "timers",
+        "row": {
+          "extra": {
+            "nested": [
+              1,
+              2
+            ]
+          },
+          "id": "t-1",
+          "name": "emom",
+          "timer": {
+            "blocks": [
+              {
+                "every": 60,
+                "kind": "emom",
+                "rounds": 10
+              }
+            ],
+            "repeat": 1,
+            "restBetween": 0
+          },
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083441000,
+      "atLocal": "2026-12-01T00:04:01+00:00",
+      "atUtc": "2026-12-01T00:04:01.000Z",
+      "ids": [],
+      "note": "an unknown extra field is kept and allowed",
+      "op": "validate.isValidAccountRecord",
+      "result": true,
+      "step": 242,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "timers",
+        "row": {
+          "name": "emom",
+          "timer": {
+            "blocks": [
+              {
+                "every": 60,
+                "kind": "emom",
+                "rounds": 10
+              }
+            ],
+            "repeat": 1,
+            "restBetween": 0
+          },
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083442000,
+      "atLocal": "2026-12-01T00:04:02+00:00",
+      "atUtc": "2026-12-01T00:04:02.000Z",
+      "ids": [],
+      "note": "no id",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 243,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "timers",
+        "row": {
+          "id": "",
+          "name": "emom",
+          "timer": {
+            "blocks": [
+              {
+                "every": 60,
+                "kind": "emom",
+                "rounds": 10
+              }
+            ],
+            "repeat": 1,
+            "restBetween": 0
+          },
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083443000,
+      "atLocal": "2026-12-01T00:04:03+00:00",
+      "atUtc": "2026-12-01T00:04:03.000Z",
+      "ids": [],
+      "note": "empty id",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 244,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "timers",
+        "row": {
+          "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "name": "emom",
+          "timer": {
+            "blocks": [
+              {
+                "every": 60,
+                "kind": "emom",
+                "rounds": 10
+              }
+            ],
+            "repeat": 1,
+            "restBetween": 0
+          },
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083444000,
+      "atLocal": "2026-12-01T00:04:04+00:00",
+      "atUtc": "2026-12-01T00:04:04.000Z",
+      "ids": [],
+      "note": "id of 101 characters",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 245,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "timers",
+        "row": {
+          "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "name": "emom",
+          "timer": {
+            "blocks": [
+              {
+                "every": 60,
+                "kind": "emom",
+                "rounds": 10
+              }
+            ],
+            "repeat": 1,
+            "restBetween": 0
+          },
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083445000,
+      "atLocal": "2026-12-01T00:04:05+00:00",
+      "atUtc": "2026-12-01T00:04:05.000Z",
+      "ids": [],
+      "note": "id of 100 characters",
+      "op": "validate.isValidAccountRecord",
+      "result": true,
+      "step": 246,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "timers",
+        "row": {
+          "id": 7,
+          "name": "emom",
+          "timer": {
+            "blocks": [
+              {
+                "every": 60,
+                "kind": "emom",
+                "rounds": 10
+              }
+            ],
+            "repeat": 1,
+            "restBetween": 0
+          },
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083446000,
+      "atLocal": "2026-12-01T00:04:06+00:00",
+      "atUtc": "2026-12-01T00:04:06.000Z",
+      "ids": [],
+      "note": "numeric id",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 247,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "timers",
+        "row": {
+          "id": "t-1",
+          "name": "emom",
+          "timer": {
+            "blocks": [
+              {
+                "every": 60,
+                "kind": "emom",
+                "rounds": 10
+              }
+            ],
+            "repeat": 1,
+            "restBetween": 0
+          }
+        }
+      },
+      "at": 1796083447000,
+      "atLocal": "2026-12-01T00:04:07+00:00",
+      "atUtc": "2026-12-01T00:04:07.000Z",
+      "ids": [],
+      "note": "no updatedAt",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 248,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "timers",
+        "row": {
+          "id": "t-1",
+          "name": "emom",
+          "timer": {
+            "blocks": [
+              {
+                "every": 60,
+                "kind": "emom",
+                "rounds": 10
+              }
+            ],
+            "repeat": 1,
+            "restBetween": 0
+          },
+          "updatedAt": -1
+        }
+      },
+      "at": 1796083448000,
+      "atLocal": "2026-12-01T00:04:08+00:00",
+      "atUtc": "2026-12-01T00:04:08.000Z",
+      "ids": [],
+      "note": "negative updatedAt",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 249,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "timers",
+        "row": {
+          "id": "t-1",
+          "name": "emom",
+          "timer": {
+            "blocks": [
+              {
+                "every": 60,
+                "kind": "emom",
+                "rounds": 10
+              }
+            ],
+            "repeat": 1,
+            "restBetween": 0
+          },
+          "updatedAt": "2"
+        }
+      },
+      "at": 1796083449000,
+      "atLocal": "2026-12-01T00:04:09+00:00",
+      "atUtc": "2026-12-01T00:04:09.000Z",
+      "ids": [],
+      "note": "updatedAt as a string",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 250,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "timers",
+        "row": {
+          "createdAt": "1",
+          "id": "t-1",
+          "name": "emom",
+          "timer": {
+            "blocks": [
+              {
+                "every": 60,
+                "kind": "emom",
+                "rounds": 10
+              }
+            ],
+            "repeat": 1,
+            "restBetween": 0
+          },
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083450000,
+      "atLocal": "2026-12-01T00:04:10+00:00",
+      "atUtc": "2026-12-01T00:04:10.000Z",
+      "ids": [],
+      "note": "createdAt as a string",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 251,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "timers",
+        "row": {
+          "createdAt": null,
+          "id": "t-1",
+          "name": "emom",
+          "timer": {
+            "blocks": [
+              {
+                "every": 60,
+                "kind": "emom",
+                "rounds": 10
+              }
+            ],
+            "repeat": 1,
+            "restBetween": 0
+          },
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083451000,
+      "atLocal": "2026-12-01T00:04:11+00:00",
+      "atUtc": "2026-12-01T00:04:11.000Z",
+      "ids": [],
+      "note": "createdAt null",
+      "op": "validate.isValidAccountRecord",
+      "result": true,
+      "step": 252,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "timers",
+        "row": {
+          "deletedAt": 3,
+          "id": "t-1",
+          "updatedAt": 3
+        }
+      },
+      "at": 1796083452000,
+      "atLocal": "2026-12-01T00:04:12+00:00",
+      "atUtc": "2026-12-01T00:04:12.000Z",
+      "ids": [],
+      "note": "deletion marker with only id and times",
+      "op": "validate.isValidAccountRecord",
+      "result": true,
+      "step": 253,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "timers",
+        "row": {
+          "deletedAt": "yes",
+          "id": "t-1",
+          "name": "emom",
+          "timer": {
+            "blocks": [
+              {
+                "every": 60,
+                "kind": "emom",
+                "rounds": 10
+              }
+            ],
+            "repeat": 1,
+            "restBetween": 0
+          },
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083453000,
+      "atLocal": "2026-12-01T00:04:13+00:00",
+      "atUtc": "2026-12-01T00:04:13.000Z",
+      "ids": [],
+      "note": "deletion marker with a string deletedAt",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 254,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "timers",
+        "row": {
+          "deletedAt": null,
+          "id": "t-1",
+          "name": "emom",
+          "timer": {
+            "blocks": [
+              {
+                "every": 60,
+                "kind": "emom",
+                "rounds": 10
+              }
+            ],
+            "repeat": 1,
+            "restBetween": 0
+          },
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083454000,
+      "atLocal": "2026-12-01T00:04:14+00:00",
+      "atUtc": "2026-12-01T00:04:14.000Z",
+      "ids": [],
+      "note": "deletedAt null is a live row (checked in full)",
+      "op": "validate.isValidAccountRecord",
+      "result": true,
+      "step": 255,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "timers",
+        "row": [
+          {
+            "id": "t-1",
+            "name": "emom",
+            "timer": {
+              "blocks": [
+                {
+                  "every": 60,
+                  "kind": "emom",
+                  "rounds": 10
+                }
+              ],
+              "repeat": 1,
+              "restBetween": 0
+            },
+            "updatedAt": 2
+          }
+        ]
+      },
+      "at": 1796083455000,
+      "atLocal": "2026-12-01T00:04:15+00:00",
+      "atUtc": "2026-12-01T00:04:15.000Z",
+      "ids": [],
+      "note": "not an object (an array)",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 256,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "timers",
+        "row": null
+      },
+      "at": 1796083456000,
+      "atLocal": "2026-12-01T00:04:16+00:00",
+      "atUtc": "2026-12-01T00:04:16.000Z",
+      "ids": [],
+      "note": "null",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 257,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "timers",
+        "row": {
+          "id": "t-1",
+          "name": "emom",
+          "timer": {
+            "blocks": [],
+            "repeat": 1,
+            "restBetween": 0
+          },
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083457000,
+      "atLocal": "2026-12-01T00:04:17+00:00",
+      "atUtc": "2026-12-01T00:04:17.000Z",
+      "ids": [],
+      "note": "no blocks",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 258,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "timers",
+        "row": {
+          "id": "t-1",
+          "timer": {
+            "blocks": [
+              {
+                "every": 60,
+                "kind": "emom",
+                "rounds": 10
+              }
+            ],
+            "repeat": 1,
+            "restBetween": 0
+          },
+          "updatedAt": 2
+        }
+      },
+      "at": 1796083458000,
+      "atLocal": "2026-12-01T00:04:18+00:00",
+      "atUtc": "2026-12-01T00:04:18.000Z",
+      "ids": [],
+      "note": "name missing",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 259,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "checkIns",
+        "row": {
+          "id": "checkin-2026-11-29",
+          "sleep": 4,
+          "updatedAt": 2,
+          "weekStart": "2026-11-29"
+        }
+      },
+      "at": 1796083459000,
+      "atLocal": "2026-12-01T00:04:19+00:00",
+      "atUtc": "2026-12-01T00:04:19.000Z",
+      "ids": [],
+      "note": "valid as is",
+      "op": "validate.isValidAccountRecord",
+      "result": true,
+      "step": 260,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "checkIns",
+        "row": {
+          "extra": {
+            "nested": [
+              1,
+              2
+            ]
+          },
+          "id": "checkin-2026-11-29",
+          "sleep": 4,
+          "updatedAt": 2,
+          "weekStart": "2026-11-29"
+        }
+      },
+      "at": 1796083460000,
+      "atLocal": "2026-12-01T00:04:20+00:00",
+      "atUtc": "2026-12-01T00:04:20.000Z",
+      "ids": [],
+      "note": "an unknown extra field is kept and allowed",
+      "op": "validate.isValidAccountRecord",
+      "result": true,
+      "step": 261,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "checkIns",
+        "row": {
+          "sleep": 4,
+          "updatedAt": 2,
+          "weekStart": "2026-11-29"
+        }
+      },
+      "at": 1796083461000,
+      "atLocal": "2026-12-01T00:04:21+00:00",
+      "atUtc": "2026-12-01T00:04:21.000Z",
+      "ids": [],
+      "note": "no id",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 262,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "checkIns",
+        "row": {
+          "id": "",
+          "sleep": 4,
+          "updatedAt": 2,
+          "weekStart": "2026-11-29"
+        }
+      },
+      "at": 1796083462000,
+      "atLocal": "2026-12-01T00:04:22+00:00",
+      "atUtc": "2026-12-01T00:04:22.000Z",
+      "ids": [],
+      "note": "empty id",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 263,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "checkIns",
+        "row": {
+          "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "sleep": 4,
+          "updatedAt": 2,
+          "weekStart": "2026-11-29"
+        }
+      },
+      "at": 1796083463000,
+      "atLocal": "2026-12-01T00:04:23+00:00",
+      "atUtc": "2026-12-01T00:04:23.000Z",
+      "ids": [],
+      "note": "id of 101 characters",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 264,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "checkIns",
+        "row": {
+          "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "sleep": 4,
+          "updatedAt": 2,
+          "weekStart": "2026-11-29"
+        }
+      },
+      "at": 1796083464000,
+      "atLocal": "2026-12-01T00:04:24+00:00",
+      "atUtc": "2026-12-01T00:04:24.000Z",
+      "ids": [],
+      "note": "id of 100 characters",
+      "op": "validate.isValidAccountRecord",
+      "result": true,
+      "step": 265,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "checkIns",
+        "row": {
+          "id": 7,
+          "sleep": 4,
+          "updatedAt": 2,
+          "weekStart": "2026-11-29"
+        }
+      },
+      "at": 1796083465000,
+      "atLocal": "2026-12-01T00:04:25+00:00",
+      "atUtc": "2026-12-01T00:04:25.000Z",
+      "ids": [],
+      "note": "numeric id",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 266,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "checkIns",
+        "row": {
+          "id": "checkin-2026-11-29",
+          "sleep": 4,
+          "weekStart": "2026-11-29"
+        }
+      },
+      "at": 1796083466000,
+      "atLocal": "2026-12-01T00:04:26+00:00",
+      "atUtc": "2026-12-01T00:04:26.000Z",
+      "ids": [],
+      "note": "no updatedAt",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 267,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "checkIns",
+        "row": {
+          "id": "checkin-2026-11-29",
+          "sleep": 4,
+          "updatedAt": -1,
+          "weekStart": "2026-11-29"
+        }
+      },
+      "at": 1796083467000,
+      "atLocal": "2026-12-01T00:04:27+00:00",
+      "atUtc": "2026-12-01T00:04:27.000Z",
+      "ids": [],
+      "note": "negative updatedAt",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 268,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "checkIns",
+        "row": {
+          "id": "checkin-2026-11-29",
+          "sleep": 4,
+          "updatedAt": "2",
+          "weekStart": "2026-11-29"
+        }
+      },
+      "at": 1796083468000,
+      "atLocal": "2026-12-01T00:04:28+00:00",
+      "atUtc": "2026-12-01T00:04:28.000Z",
+      "ids": [],
+      "note": "updatedAt as a string",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 269,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "checkIns",
+        "row": {
+          "createdAt": "1",
+          "id": "checkin-2026-11-29",
+          "sleep": 4,
+          "updatedAt": 2,
+          "weekStart": "2026-11-29"
+        }
+      },
+      "at": 1796083469000,
+      "atLocal": "2026-12-01T00:04:29+00:00",
+      "atUtc": "2026-12-01T00:04:29.000Z",
+      "ids": [],
+      "note": "createdAt as a string",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 270,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "checkIns",
+        "row": {
+          "createdAt": null,
+          "id": "checkin-2026-11-29",
+          "sleep": 4,
+          "updatedAt": 2,
+          "weekStart": "2026-11-29"
+        }
+      },
+      "at": 1796083470000,
+      "atLocal": "2026-12-01T00:04:30+00:00",
+      "atUtc": "2026-12-01T00:04:30.000Z",
+      "ids": [],
+      "note": "createdAt null",
+      "op": "validate.isValidAccountRecord",
+      "result": true,
+      "step": 271,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "checkIns",
+        "row": {
+          "deletedAt": 3,
+          "id": "checkin-2026-11-29",
+          "updatedAt": 3
+        }
+      },
+      "at": 1796083471000,
+      "atLocal": "2026-12-01T00:04:31+00:00",
+      "atUtc": "2026-12-01T00:04:31.000Z",
+      "ids": [],
+      "note": "deletion marker with only id and times",
+      "op": "validate.isValidAccountRecord",
+      "result": true,
+      "step": 272,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "checkIns",
+        "row": {
+          "deletedAt": "yes",
+          "id": "checkin-2026-11-29",
+          "sleep": 4,
+          "updatedAt": 2,
+          "weekStart": "2026-11-29"
+        }
+      },
+      "at": 1796083472000,
+      "atLocal": "2026-12-01T00:04:32+00:00",
+      "atUtc": "2026-12-01T00:04:32.000Z",
+      "ids": [],
+      "note": "deletion marker with a string deletedAt",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 273,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "checkIns",
+        "row": {
+          "deletedAt": null,
+          "id": "checkin-2026-11-29",
+          "sleep": 4,
+          "updatedAt": 2,
+          "weekStart": "2026-11-29"
+        }
+      },
+      "at": 1796083473000,
+      "atLocal": "2026-12-01T00:04:33+00:00",
+      "atUtc": "2026-12-01T00:04:33.000Z",
+      "ids": [],
+      "note": "deletedAt null is a live row (checked in full)",
+      "op": "validate.isValidAccountRecord",
+      "result": true,
+      "step": 274,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "checkIns",
+        "row": [
+          {
+            "id": "checkin-2026-11-29",
+            "sleep": 4,
+            "updatedAt": 2,
+            "weekStart": "2026-11-29"
+          }
+        ]
+      },
+      "at": 1796083474000,
+      "atLocal": "2026-12-01T00:04:34+00:00",
+      "atUtc": "2026-12-01T00:04:34.000Z",
+      "ids": [],
+      "note": "not an object (an array)",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 275,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "checkIns",
+        "row": null
+      },
+      "at": 1796083475000,
+      "atLocal": "2026-12-01T00:04:35+00:00",
+      "atUtc": "2026-12-01T00:04:35.000Z",
+      "ids": [],
+      "note": "null",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 276,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "checkIns",
+        "row": {
+          "id": "checkin-2026-11-29",
+          "updatedAt": 2,
+          "weekStart": "2026-11-29"
+        }
+      },
+      "at": 1796083476000,
+      "atLocal": "2026-12-01T00:04:36+00:00",
+      "atUtc": "2026-12-01T00:04:36.000Z",
+      "ids": [],
+      "note": "nothing in it",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 277,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "checkIns",
+        "row": {
+          "id": "checkin-2026-11-29",
+          "text": "   ",
+          "updatedAt": 2,
+          "weekStart": "2026-11-29"
+        }
+      },
+      "at": 1796083477000,
+      "atLocal": "2026-12-01T00:04:37+00:00",
+      "atUtc": "2026-12-01T00:04:37.000Z",
+      "ids": [],
+      "note": "only blank text",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 278,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "checkIns",
+        "row": {
+          "id": "checkin-2026-11-29",
+          "sleep": 6,
+          "updatedAt": 2,
+          "weekStart": "2026-11-29"
+        }
+      },
+      "at": 1796083478000,
+      "atLocal": "2026-12-01T00:04:38+00:00",
+      "atUtc": "2026-12-01T00:04:38.000Z",
+      "ids": [],
+      "note": "sleep 6",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 279,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "checkIns",
+        "row": {
+          "id": "checkin-2026-11-29",
+          "sleep": 4,
+          "updatedAt": 2,
+          "weekStart": "2026-11-29T00:00"
+        }
+      },
+      "at": 1796083479000,
+      "atLocal": "2026-12-01T00:04:39+00:00",
+      "atUtc": "2026-12-01T00:04:39.000Z",
+      "ids": [],
+      "note": "week start 2026-11-29T00:00",
+      "op": "validate.isValidAccountRecord",
+      "result": false,
+      "step": 280,
+      "type": "check"
+    }
+  ],
+  "checkpoints": [],
+  "clock": {
+    "start": {
+      "local": "2026-12-01T00:00:00+00:00",
+      "ms": 1796083200000,
+      "utc": "2026-12-01T00:00:00.000Z"
+    },
+    "tickMs": 1000
+  },
+  "diagnostics": [],
+  "expected": {
+    "account": {
+      "accountSettings": [],
+      "bodyEntries": [],
+      "checkIns": [],
+      "timers": []
+    },
+    "local": {
+      "settings": [],
+      "staged": []
+    },
+    "pending": [],
+    "space": {
+      "days": [],
+      "exerciseNotes": [],
+      "exercises": [],
+      "noteReplies": [],
+      "programStates": [],
+      "programs": [],
+      "setLogs": [],
+      "setPlans": [],
+      "workouts": []
+    }
+  },
+  "format": "workout-guy-parity-case",
+  "formatVersion": 2,
+  "ids": {
+    "actions": [],
+    "scheme": "00000000-0000-4000-8000-{12-digit counter from 1}",
+    "setup": []
+  },
+  "initial": {
+    "account": {
+      "accountSettings": [],
+      "bodyEntries": [],
+      "checkIns": [],
+      "timers": []
+    },
+    "local": {
+      "settings": [],
+      "staged": []
+    },
+    "pending": [],
+    "space": {
+      "days": [],
+      "exerciseNotes": [],
+      "exercises": [],
+      "noteReplies": [],
+      "programStates": [],
+      "programs": [],
+      "setLogs": [],
+      "setPlans": [],
+      "workouts": []
+    }
+  },
+  "journeys": [
+    "B2",
+    "S2",
+    "refused"
+  ],
+  "name": "malformed-records",
+  "notes": [
+    "Each check’s note names the change made to the kind’s valid base row; the result is the validator’s answer. The case author’s intended answer is kept in scripts/parity/cases/records.ts and the generator fails if the validator disagrees, so a change in a rule shows as a failure, not silent drift.",
+    "A field set to undefined in the base row is absent in the row checked (JSON has no undefined)."
+  ],
+  "registry": {
+    "dbVersion": 10,
+    "version": "sha256:8c34b6706e4cf9c8"
+  },
+  "setup": [],
+  "source": {
+    "commit": "b8ae2e6b2a55ef7921d081eaba47063f80431a9c",
+    "tree": "950b9c3fda514a812a3558c6bcc1bcea4a3cef50"
+  },
+  "title": "The validator every synced, restored or imported row goes through (src/domain/validate.ts): common and per-kind malformed rows",
+  "zone": "UTC"
+}

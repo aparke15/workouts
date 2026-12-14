@@ -1,0 +1,902 @@
+{
+  "actions": [
+    {
+      "args": {
+        "input": {
+          "name": "hotel gym"
+        }
+      },
+      "at": 1768869000000,
+      "atLocal": "2026-01-20T06:00:00+05:30",
+      "atUtc": "2026-01-20T00:30:00.000Z",
+      "ids": [
+        "00000000-0000-4000-8000-000000000001"
+      ],
+      "op": "oneOff.startOneOff",
+      "result": "00000000-0000-4000-8000-000000000001",
+      "step": 1,
+      "type": "command"
+    },
+    {
+      "args": {
+        "dayId": "00000000-0000-4000-8000-000000000001",
+        "input": {
+          "defaultSets": 2,
+          "metric": "weight_reps",
+          "name": "goblet squat",
+          "progression": {
+            "increment": 0,
+            "type": "none",
+            "unit": "kg"
+          },
+          "repRange": "10-12",
+          "restSeconds": 75,
+          "startWeight": 16
+        }
+      },
+      "at": 1768869001000,
+      "atLocal": "2026-01-20T06:00:01+05:30",
+      "atUtc": "2026-01-20T00:30:01.000Z",
+      "ids": [
+        "00000000-0000-4000-8000-000000000002"
+      ],
+      "op": "repo.addExercise",
+      "result": "00000000-0000-4000-8000-000000000002",
+      "step": 2,
+      "type": "command"
+    },
+    {
+      "args": {
+        "dayId": "00000000-0000-4000-8000-000000000001",
+        "input": {
+          "defaultSets": 2,
+          "metric": "weight_reps",
+          "name": "dumbbell shoulder press",
+          "progression": {
+            "increment": 0,
+            "type": "none",
+            "unit": "kg"
+          },
+          "repRange": "8-10",
+          "restSeconds": 90,
+          "startWeight": 12.5
+        }
+      },
+      "at": 1768869002000,
+      "atLocal": "2026-01-20T06:00:02+05:30",
+      "atUtc": "2026-01-20T00:30:02.000Z",
+      "ids": [
+        "00000000-0000-4000-8000-000000000003"
+      ],
+      "op": "repo.addExercise",
+      "result": "00000000-0000-4000-8000-000000000003",
+      "step": 3,
+      "type": "command"
+    },
+    {
+      "args": {
+        "exerciseId": "00000000-0000-4000-8000-000000000002",
+        "link": true
+      },
+      "at": 1768869003000,
+      "atLocal": "2026-01-20T06:00:03+05:30",
+      "atUtc": "2026-01-20T00:30:03.000Z",
+      "ids": [
+        "00000000-0000-4000-8000-000000000004"
+      ],
+      "op": "repo.setSupersetWithNext",
+      "result": null,
+      "step": 4,
+      "type": "command"
+    },
+    {
+      "args": {
+        "actual": {
+          "reps": 12,
+          "weight": 16
+        },
+        "done": true,
+        "planId": "00000000-0000-4000-8000-000000000002:w1:s1"
+      },
+      "at": 1768869004000,
+      "atLocal": "2026-01-20T06:00:04+05:30",
+      "atUtc": "2026-01-20T00:30:04.000Z",
+      "ids": [
+        "00000000-0000-4000-8000-000000000005"
+      ],
+      "op": "repo.logSet",
+      "result": null,
+      "step": 5,
+      "type": "command"
+    },
+    {
+      "args": {
+        "actual": {
+          "reps": 10,
+          "weight": 12.5
+        },
+        "done": true,
+        "planId": "00000000-0000-4000-8000-000000000003:w1:s1"
+      },
+      "at": 1768869005000,
+      "atLocal": "2026-01-20T06:00:05+05:30",
+      "atUtc": "2026-01-20T00:30:05.000Z",
+      "ids": [
+        "00000000-0000-4000-8000-000000000006"
+      ],
+      "op": "repo.logSet",
+      "result": null,
+      "step": 6,
+      "type": "command"
+    },
+    {
+      "args": {
+        "actual": {
+          "reps": 10,
+          "weight": 17.5
+        },
+        "done": true,
+        "planId": "00000000-0000-4000-8000-000000000002:w1:s2"
+      },
+      "at": 1768869006000,
+      "atLocal": "2026-01-20T06:00:06+05:30",
+      "atUtc": "2026-01-20T00:30:06.000Z",
+      "ids": [
+        "00000000-0000-4000-8000-000000000007"
+      ],
+      "op": "repo.logSet",
+      "result": null,
+      "step": 7,
+      "type": "command"
+    },
+    {
+      "args": {
+        "actual": {
+          "reps": 8,
+          "weight": 13.75
+        },
+        "done": true,
+        "planId": "00000000-0000-4000-8000-000000000003:w1:s2"
+      },
+      "at": 1768869007000,
+      "atLocal": "2026-01-20T06:00:07+05:30",
+      "atUtc": "2026-01-20T00:30:07.000Z",
+      "ids": [
+        "00000000-0000-4000-8000-000000000008"
+      ],
+      "op": "repo.logSet",
+      "result": null,
+      "step": 8,
+      "type": "command"
+    },
+    {
+      "args": {},
+      "at": 1768872000000,
+      "atLocal": "2026-01-20T06:50:00+05:30",
+      "atUtc": "2026-01-20T01:20:00.000Z",
+      "ids": [
+        "00000000-0000-4000-8000-000000000009"
+      ],
+      "op": "workout.finishWorkout",
+      "result": {
+        "activeMs": 3000000,
+        "createdAt": 1768872000000,
+        "dayId": "00000000-0000-4000-8000-000000000001",
+        "dirty": 1,
+        "endedAt": 1768872000000,
+        "id": "00000000-0000-4000-8000-000000000009",
+        "programId": "one-offs",
+        "startedAt": 1768869000000,
+        "updatedAt": 1768872000000,
+        "week": 1
+      },
+      "step": 9,
+      "type": "command"
+    },
+    {
+      "args": {},
+      "at": 1769041800000,
+      "atLocal": "2026-01-22T06:00:00+05:30",
+      "atUtc": "2026-01-22T00:30:00.000Z",
+      "ids": [],
+      "op": "oneOff.pastOneOffs",
+      "result": [
+        {
+          "at": 1768872000000,
+          "dayId": "00000000-0000-4000-8000-000000000001",
+          "exercises": [
+            "goblet squat",
+            "dumbbell shoulder press"
+          ],
+          "name": "hotel gym"
+        }
+      ],
+      "step": 10,
+      "type": "query"
+    },
+    {
+      "args": {
+        "input": {
+          "from": "00000000-0000-4000-8000-000000000001",
+          "name": "  "
+        }
+      },
+      "at": 1769041801000,
+      "atLocal": "2026-01-22T06:00:01+05:30",
+      "atUtc": "2026-01-22T00:30:01.000Z",
+      "ids": [
+        "00000000-0000-4000-8000-000000000010",
+        "00000000-0000-4000-8000-000000000011",
+        "00000000-0000-4000-8000-000000000012",
+        "00000000-0000-4000-8000-000000000013"
+      ],
+      "op": "oneOff.startOneOff",
+      "result": "00000000-0000-4000-8000-000000000010",
+      "step": 11,
+      "type": "command"
+    },
+    {
+      "args": {
+        "dayId": "00000000-0000-4000-8000-000000000010",
+        "programId": "one-offs",
+        "week": 1
+      },
+      "at": 1769041802000,
+      "atLocal": "2026-01-22T06:00:02+05:30",
+      "atUtc": "2026-01-22T00:30:02.000Z",
+      "ids": [],
+      "op": "views.dayView",
+      "projection": true,
+      "result": {
+        "currentWeek": 1,
+        "exercises": [
+          {
+            "id": "00000000-0000-4000-8000-000000000012",
+            "name": "goblet squat",
+            "perSide": {},
+            "restSeconds": 75,
+            "sets": [
+              {
+                "goal": {
+                  "reps": 12,
+                  "weight": 17.5
+                },
+                "overridden": false,
+                "planId": "00000000-0000-4000-8000-000000000012:w1:s1",
+                "setNumber": 1,
+                "status": "open"
+              },
+              {
+                "goal": {
+                  "reps": 12,
+                  "weight": 17.5
+                },
+                "overridden": false,
+                "planId": "00000000-0000-4000-8000-000000000012:w1:s2",
+                "setNumber": 2,
+                "status": "open"
+              }
+            ],
+            "superset": "A1"
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000013",
+            "name": "dumbbell shoulder press",
+            "perSide": {
+              "weight": true
+            },
+            "restSeconds": 90,
+            "sets": [
+              {
+                "goal": {
+                  "reps": 10,
+                  "weight": 13.75
+                },
+                "overridden": false,
+                "planId": "00000000-0000-4000-8000-000000000013:w1:s1",
+                "setNumber": 1,
+                "status": "open"
+              },
+              {
+                "goal": {
+                  "reps": 10,
+                  "weight": 13.75
+                },
+                "overridden": false,
+                "planId": "00000000-0000-4000-8000-000000000013:w1:s2",
+                "setNumber": 2,
+                "status": "open"
+              }
+            ],
+            "superset": "A2"
+          }
+        ]
+      },
+      "step": 12,
+      "type": "query"
+    },
+    {
+      "args": {
+        "actual": {
+          "reps": 12,
+          "weight": 17.5
+        },
+        "done": true,
+        "planId": "00000000-0000-4000-8000-000000000012:w1:s1"
+      },
+      "at": 1769041803000,
+      "atLocal": "2026-01-22T06:00:03+05:30",
+      "atUtc": "2026-01-22T00:30:03.000Z",
+      "ids": [
+        "00000000-0000-4000-8000-000000000014"
+      ],
+      "op": "repo.logSet",
+      "result": null,
+      "step": 13,
+      "type": "command"
+    },
+    {
+      "args": {},
+      "at": 1769043000000,
+      "atLocal": "2026-01-22T06:20:00+05:30",
+      "atUtc": "2026-01-22T00:50:00.000Z",
+      "ids": [
+        "00000000-0000-4000-8000-000000000015",
+        "00000000-0000-4000-8000-000000000016",
+        "00000000-0000-4000-8000-000000000017",
+        "00000000-0000-4000-8000-000000000018"
+      ],
+      "note": "early: open sets are skipped",
+      "op": "workout.finishWorkout",
+      "result": {
+        "activeMs": 1199000,
+        "createdAt": 1769043000000,
+        "dayId": "00000000-0000-4000-8000-000000000010",
+        "dirty": 1,
+        "endedAt": 1769043000000,
+        "id": "00000000-0000-4000-8000-000000000018",
+        "programId": "one-offs",
+        "startedAt": 1769041801000,
+        "updatedAt": 1769043000000,
+        "week": 1
+      },
+      "step": 14,
+      "type": "command"
+    },
+    {
+      "args": {},
+      "at": 1769043001000,
+      "atLocal": "2026-01-22T06:20:01+05:30",
+      "atUtc": "2026-01-22T00:50:01.000Z",
+      "ids": [],
+      "op": "oneOff.pastOneOffs",
+      "result": [
+        {
+          "at": 1769043000000,
+          "dayId": "00000000-0000-4000-8000-000000000010",
+          "exercises": [
+            "goblet squat",
+            "dumbbell shoulder press"
+          ],
+          "name": "workout"
+        },
+        {
+          "at": 1768872000000,
+          "dayId": "00000000-0000-4000-8000-000000000001",
+          "exercises": [
+            "goblet squat",
+            "dumbbell shoulder press"
+          ],
+          "name": "hotel gym"
+        }
+      ],
+      "step": 15,
+      "type": "query"
+    },
+    {
+      "args": {},
+      "at": 1769043002000,
+      "atLocal": "2026-01-22T06:20:02+05:30",
+      "atUtc": "2026-01-22T00:50:02.000Z",
+      "ids": [],
+      "op": "views.calendar",
+      "projection": true,
+      "result": [
+        [
+          "2026-1-20",
+          [
+            {
+              "activeMs": 3000000,
+              "dayId": "00000000-0000-4000-8000-000000000001",
+              "dayName": "hotel gym",
+              "id": "00000000-0000-4000-8000-000000000009",
+              "oneOff": true,
+              "programId": "one-offs",
+              "programName": "one-off",
+              "week": 1,
+              "workoutId": "00000000-0000-4000-8000-000000000009"
+            }
+          ]
+        ],
+        [
+          "2026-1-22",
+          [
+            {
+              "activeMs": 1199000,
+              "dayId": "00000000-0000-4000-8000-000000000010",
+              "dayName": "workout",
+              "id": "00000000-0000-4000-8000-000000000018",
+              "oneOff": true,
+              "programId": "one-offs",
+              "programName": "one-off",
+              "week": 1,
+              "workoutId": "00000000-0000-4000-8000-000000000018"
+            }
+          ]
+        ]
+      ],
+      "step": 16,
+      "type": "query"
+    }
+  ],
+  "checkpoints": [],
+  "clock": {
+    "start": {
+      "local": "2026-01-20T06:00:00+05:30",
+      "ms": 1768869000000,
+      "utc": "2026-01-20T00:30:00.000Z"
+    },
+    "tickMs": 1000
+  },
+  "diagnostics": [],
+  "expected": {
+    "account": {
+      "accountSettings": [],
+      "bodyEntries": [],
+      "checkIns": [],
+      "timers": []
+    },
+    "local": {
+      "settings": [],
+      "staged": []
+    },
+    "pending": [
+      "days:00000000-0000-4000-8000-000000000001",
+      "days:00000000-0000-4000-8000-000000000010",
+      "exercises:00000000-0000-4000-8000-000000000002",
+      "exercises:00000000-0000-4000-8000-000000000003",
+      "exercises:00000000-0000-4000-8000-000000000012",
+      "exercises:00000000-0000-4000-8000-000000000013",
+      "programs:one-offs",
+      "setLogs:00000000-0000-4000-8000-000000000005",
+      "setLogs:00000000-0000-4000-8000-000000000006",
+      "setLogs:00000000-0000-4000-8000-000000000007",
+      "setLogs:00000000-0000-4000-8000-000000000008",
+      "setLogs:00000000-0000-4000-8000-000000000014",
+      "setLogs:00000000-0000-4000-8000-000000000015",
+      "setLogs:00000000-0000-4000-8000-000000000016",
+      "setLogs:00000000-0000-4000-8000-000000000017",
+      "setPlans:00000000-0000-4000-8000-000000000002:w1:s1",
+      "setPlans:00000000-0000-4000-8000-000000000002:w1:s2",
+      "setPlans:00000000-0000-4000-8000-000000000003:w1:s1",
+      "setPlans:00000000-0000-4000-8000-000000000003:w1:s2",
+      "setPlans:00000000-0000-4000-8000-000000000012:w1:s1",
+      "setPlans:00000000-0000-4000-8000-000000000012:w1:s2",
+      "setPlans:00000000-0000-4000-8000-000000000013:w1:s1",
+      "setPlans:00000000-0000-4000-8000-000000000013:w1:s2",
+      "workouts:00000000-0000-4000-8000-000000000009",
+      "workouts:00000000-0000-4000-8000-000000000018"
+    ],
+    "space": {
+      "days": [
+        {
+          "createdAt": 1768869000000,
+          "id": "00000000-0000-4000-8000-000000000001",
+          "name": "hotel gym",
+          "order": 0,
+          "programId": "one-offs",
+          "type": "strength",
+          "updatedAt": 1768869000000
+        },
+        {
+          "createdAt": 1769041801000,
+          "id": "00000000-0000-4000-8000-000000000010",
+          "name": "workout",
+          "order": 1,
+          "programId": "one-offs",
+          "type": "strength",
+          "updatedAt": 1769041801000
+        }
+      ],
+      "exerciseNotes": [],
+      "exercises": [
+        {
+          "activeFromWeek": 1,
+          "createdAt": 1768869001000,
+          "dayId": "00000000-0000-4000-8000-000000000001",
+          "defaultSets": 2,
+          "id": "00000000-0000-4000-8000-000000000002",
+          "metric": "weight_reps",
+          "name": "goblet squat",
+          "order": 0,
+          "programId": "one-offs",
+          "progression": {
+            "increment": 0,
+            "type": "none",
+            "unit": "kg"
+          },
+          "repRange": "10-12",
+          "restSeconds": 75,
+          "startWeight": 16,
+          "supersetId": "00000000-0000-4000-8000-000000000004",
+          "updatedAt": 1768869003000,
+          "weekSetCounts": {}
+        },
+        {
+          "activeFromWeek": 1,
+          "createdAt": 1768869002000,
+          "dayId": "00000000-0000-4000-8000-000000000001",
+          "defaultSets": 2,
+          "id": "00000000-0000-4000-8000-000000000003",
+          "metric": "weight_reps",
+          "name": "dumbbell shoulder press",
+          "order": 1,
+          "programId": "one-offs",
+          "progression": {
+            "increment": 0,
+            "type": "none",
+            "unit": "kg"
+          },
+          "repRange": "8-10",
+          "restSeconds": 90,
+          "startWeight": 12.5,
+          "supersetId": "00000000-0000-4000-8000-000000000004",
+          "updatedAt": 1768869003000,
+          "weekSetCounts": {}
+        },
+        {
+          "activeFromWeek": 1,
+          "createdAt": 1769041801000,
+          "dayId": "00000000-0000-4000-8000-000000000010",
+          "defaultSets": 2,
+          "id": "00000000-0000-4000-8000-000000000012",
+          "metric": "weight_reps",
+          "name": "goblet squat",
+          "order": 0,
+          "programId": "one-offs",
+          "progression": {
+            "increment": 0,
+            "type": "none",
+            "unit": "kg"
+          },
+          "repRange": "10-12",
+          "restSeconds": 75,
+          "startWeight": 17.5,
+          "supersetId": "00000000-0000-4000-8000-000000000011",
+          "updatedAt": 1769041801000,
+          "weekSetCounts": {}
+        },
+        {
+          "activeFromWeek": 1,
+          "createdAt": 1769041801000,
+          "dayId": "00000000-0000-4000-8000-000000000010",
+          "defaultSets": 2,
+          "id": "00000000-0000-4000-8000-000000000013",
+          "metric": "weight_reps",
+          "name": "dumbbell shoulder press",
+          "order": 1,
+          "programId": "one-offs",
+          "progression": {
+            "increment": 0,
+            "type": "none",
+            "unit": "kg"
+          },
+          "repRange": "8-10",
+          "restSeconds": 90,
+          "startWeight": 13.75,
+          "supersetId": "00000000-0000-4000-8000-000000000011",
+          "updatedAt": 1769041801000,
+          "weekSetCounts": {}
+        }
+      ],
+      "noteReplies": [],
+      "programStates": [],
+      "programs": [
+        {
+          "createdAt": 1768869000000,
+          "id": "one-offs",
+          "isTemplate": false,
+          "name": "one-off",
+          "notes": "",
+          "updatedAt": 1768869000000,
+          "weeks": 1
+        }
+      ],
+      "setLogs": [
+        {
+          "actualReps": 12,
+          "actualWeight": 16,
+          "createdAt": 1768869004000,
+          "date": 1768869004000,
+          "done": true,
+          "exerciseId": "00000000-0000-4000-8000-000000000002",
+          "id": "00000000-0000-4000-8000-000000000005",
+          "programId": "one-offs",
+          "setPlanId": "00000000-0000-4000-8000-000000000002:w1:s1",
+          "updatedAt": 1768869004000,
+          "week": 1
+        },
+        {
+          "actualReps": 10,
+          "actualWeight": 12.5,
+          "createdAt": 1768869005000,
+          "date": 1768869005000,
+          "done": true,
+          "exerciseId": "00000000-0000-4000-8000-000000000003",
+          "id": "00000000-0000-4000-8000-000000000006",
+          "programId": "one-offs",
+          "setPlanId": "00000000-0000-4000-8000-000000000003:w1:s1",
+          "updatedAt": 1768869005000,
+          "week": 1
+        },
+        {
+          "actualReps": 10,
+          "actualWeight": 17.5,
+          "createdAt": 1768869006000,
+          "date": 1768869006000,
+          "done": true,
+          "exerciseId": "00000000-0000-4000-8000-000000000002",
+          "id": "00000000-0000-4000-8000-000000000007",
+          "programId": "one-offs",
+          "setPlanId": "00000000-0000-4000-8000-000000000002:w1:s2",
+          "updatedAt": 1768869006000,
+          "week": 1
+        },
+        {
+          "actualReps": 8,
+          "actualWeight": 13.75,
+          "createdAt": 1768869007000,
+          "date": 1768869007000,
+          "done": true,
+          "exerciseId": "00000000-0000-4000-8000-000000000003",
+          "id": "00000000-0000-4000-8000-000000000008",
+          "programId": "one-offs",
+          "setPlanId": "00000000-0000-4000-8000-000000000003:w1:s2",
+          "updatedAt": 1768869007000,
+          "week": 1
+        },
+        {
+          "actualReps": 12,
+          "actualWeight": 17.5,
+          "createdAt": 1769041803000,
+          "date": 1769041803000,
+          "done": true,
+          "exerciseId": "00000000-0000-4000-8000-000000000012",
+          "id": "00000000-0000-4000-8000-000000000014",
+          "programId": "one-offs",
+          "setPlanId": "00000000-0000-4000-8000-000000000012:w1:s1",
+          "updatedAt": 1769041803000,
+          "week": 1
+        },
+        {
+          "createdAt": 1769043000000,
+          "date": 1769043000000,
+          "done": false,
+          "exerciseId": "00000000-0000-4000-8000-000000000012",
+          "id": "00000000-0000-4000-8000-000000000015",
+          "programId": "one-offs",
+          "setPlanId": "00000000-0000-4000-8000-000000000012:w1:s2",
+          "updatedAt": 1769043000000,
+          "week": 1
+        },
+        {
+          "createdAt": 1769043000000,
+          "date": 1769043000000,
+          "done": false,
+          "exerciseId": "00000000-0000-4000-8000-000000000013",
+          "id": "00000000-0000-4000-8000-000000000016",
+          "programId": "one-offs",
+          "setPlanId": "00000000-0000-4000-8000-000000000013:w1:s1",
+          "updatedAt": 1769043000000,
+          "week": 1
+        },
+        {
+          "createdAt": 1769043000000,
+          "date": 1769043000000,
+          "done": false,
+          "exerciseId": "00000000-0000-4000-8000-000000000013",
+          "id": "00000000-0000-4000-8000-000000000017",
+          "programId": "one-offs",
+          "setPlanId": "00000000-0000-4000-8000-000000000013:w1:s2",
+          "updatedAt": 1769043000000,
+          "week": 1
+        }
+      ],
+      "setPlans": [
+        {
+          "createdAt": 1768869001000,
+          "exerciseId": "00000000-0000-4000-8000-000000000002",
+          "goalReps": 12,
+          "goalWeight": 16,
+          "id": "00000000-0000-4000-8000-000000000002:w1:s1",
+          "programId": "one-offs",
+          "setNumber": 1,
+          "updatedAt": 1768869001000,
+          "week": 1
+        },
+        {
+          "createdAt": 1768869001000,
+          "exerciseId": "00000000-0000-4000-8000-000000000002",
+          "goalReps": 12,
+          "goalWeight": 16,
+          "id": "00000000-0000-4000-8000-000000000002:w1:s2",
+          "programId": "one-offs",
+          "setNumber": 2,
+          "updatedAt": 1768869001000,
+          "week": 1
+        },
+        {
+          "createdAt": 1768869002000,
+          "exerciseId": "00000000-0000-4000-8000-000000000003",
+          "goalReps": 10,
+          "goalWeight": 12.5,
+          "id": "00000000-0000-4000-8000-000000000003:w1:s1",
+          "programId": "one-offs",
+          "setNumber": 1,
+          "updatedAt": 1768869002000,
+          "week": 1
+        },
+        {
+          "createdAt": 1768869002000,
+          "exerciseId": "00000000-0000-4000-8000-000000000003",
+          "goalReps": 10,
+          "goalWeight": 12.5,
+          "id": "00000000-0000-4000-8000-000000000003:w1:s2",
+          "programId": "one-offs",
+          "setNumber": 2,
+          "updatedAt": 1768869002000,
+          "week": 1
+        },
+        {
+          "createdAt": 1769041801000,
+          "exerciseId": "00000000-0000-4000-8000-000000000012",
+          "goalReps": 12,
+          "goalWeight": 17.5,
+          "id": "00000000-0000-4000-8000-000000000012:w1:s1",
+          "programId": "one-offs",
+          "setNumber": 1,
+          "updatedAt": 1769041801000,
+          "week": 1
+        },
+        {
+          "createdAt": 1769041801000,
+          "exerciseId": "00000000-0000-4000-8000-000000000012",
+          "goalReps": 12,
+          "goalWeight": 17.5,
+          "id": "00000000-0000-4000-8000-000000000012:w1:s2",
+          "programId": "one-offs",
+          "setNumber": 2,
+          "updatedAt": 1769041801000,
+          "week": 1
+        },
+        {
+          "createdAt": 1769041801000,
+          "exerciseId": "00000000-0000-4000-8000-000000000013",
+          "goalReps": 10,
+          "goalWeight": 13.75,
+          "id": "00000000-0000-4000-8000-000000000013:w1:s1",
+          "programId": "one-offs",
+          "setNumber": 1,
+          "updatedAt": 1769041801000,
+          "week": 1
+        },
+        {
+          "createdAt": 1769041801000,
+          "exerciseId": "00000000-0000-4000-8000-000000000013",
+          "goalReps": 10,
+          "goalWeight": 13.75,
+          "id": "00000000-0000-4000-8000-000000000013:w1:s2",
+          "programId": "one-offs",
+          "setNumber": 2,
+          "updatedAt": 1769041801000,
+          "week": 1
+        }
+      ],
+      "workouts": [
+        {
+          "activeMs": 3000000,
+          "createdAt": 1768872000000,
+          "dayId": "00000000-0000-4000-8000-000000000001",
+          "endedAt": 1768872000000,
+          "id": "00000000-0000-4000-8000-000000000009",
+          "programId": "one-offs",
+          "startedAt": 1768869000000,
+          "updatedAt": 1768872000000,
+          "week": 1
+        },
+        {
+          "activeMs": 1199000,
+          "createdAt": 1769043000000,
+          "dayId": "00000000-0000-4000-8000-000000000010",
+          "endedAt": 1769043000000,
+          "id": "00000000-0000-4000-8000-000000000018",
+          "programId": "one-offs",
+          "startedAt": 1769041801000,
+          "updatedAt": 1769043000000,
+          "week": 1
+        }
+      ]
+    }
+  },
+  "format": "workout-guy-parity-case",
+  "formatVersion": 2,
+  "ids": {
+    "actions": [
+      "00000000-0000-4000-8000-000000000001",
+      "00000000-0000-4000-8000-000000000002",
+      "00000000-0000-4000-8000-000000000003",
+      "00000000-0000-4000-8000-000000000004",
+      "00000000-0000-4000-8000-000000000005",
+      "00000000-0000-4000-8000-000000000006",
+      "00000000-0000-4000-8000-000000000007",
+      "00000000-0000-4000-8000-000000000008",
+      "00000000-0000-4000-8000-000000000009",
+      "00000000-0000-4000-8000-000000000010",
+      "00000000-0000-4000-8000-000000000011",
+      "00000000-0000-4000-8000-000000000012",
+      "00000000-0000-4000-8000-000000000013",
+      "00000000-0000-4000-8000-000000000014",
+      "00000000-0000-4000-8000-000000000015",
+      "00000000-0000-4000-8000-000000000016",
+      "00000000-0000-4000-8000-000000000017",
+      "00000000-0000-4000-8000-000000000018"
+    ],
+    "scheme": "00000000-0000-4000-8000-{12-digit counter from 1}",
+    "setup": []
+  },
+  "initial": {
+    "account": {
+      "accountSettings": [],
+      "bodyEntries": [],
+      "checkIns": [],
+      "timers": []
+    },
+    "local": {
+      "settings": [],
+      "staged": []
+    },
+    "pending": [],
+    "space": {
+      "days": [],
+      "exerciseNotes": [],
+      "exercises": [],
+      "noteReplies": [],
+      "programStates": [],
+      "programs": [],
+      "setLogs": [],
+      "setPlans": [],
+      "workouts": []
+    }
+  },
+  "journeys": [
+    "one-off",
+    "superset",
+    "W3",
+    "log-workout"
+  ],
+  "name": "one-off-days",
+  "notes": [
+    "The one-offs program has the fixed id \"one-offs\" and a single week (1); each one-off is a day of it (src/domain/oneOff.ts)."
+  ],
+  "registry": {
+    "dbVersion": 10,
+    "version": "sha256:8c34b6706e4cf9c8"
+  },
+  "setup": [],
+  "source": {
+    "commit": "b8ae2e6b2a55ef7921d081eaba47063f80431a9c",
+    "tree": "950b9c3fda514a812a3558c6bcc1bcea4a3cef50"
+  },
+  "title": "One-off workouts: a blank one with a superset, finished; another started from it (heaviest weights, new superset id), ended early",
+  "zone": "Asia/Kolkata"
+}
