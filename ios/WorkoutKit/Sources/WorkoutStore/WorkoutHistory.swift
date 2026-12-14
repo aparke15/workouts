@@ -1,8 +1,7 @@
 import Foundation
 import WorkoutDomain
 
-/// Retain the reviewed row, not just its timestamp. Two edits can have
-/// identical clock readings. Never let a stale form overwrite another edit.
+/// Compare the whole reviewed row because two edits can share a timestamp.
 public struct FinishedWorkout: Sendable, Identifiable {
     fileprivate let space: ShownSpace
     public let row: RecordValue
@@ -50,8 +49,9 @@ extension StoreCommand {
         else { throw HistoryError.gone }
         let current = try RecordValue(json: Data(stored.payload.utf8))
         guard current == target.row else { throw HistoryError.changed }
-        guard let program = try record(.programs, id: current["programId"].key?.requireString() ?? ""),
-              program.deletedAt == nil else { throw HistoryError.gone }
+        guard let programID = current["programId"].text,
+              let program = try record(.programs, id: programID), program.deletedAt == nil
+        else { throw HistoryError.gone }
         return current
     }
 
@@ -60,7 +60,8 @@ extension StoreCommand {
                                    _ stamp: TrainingWrite) throws -> RecordValue {
         let row = try checkedWorkout(target)
         guard let original = WorkoutTimes(workout: row), var fields = row.fields,
-              let changes = change.fields, changes.values.allSatisfy({ $0.number != nil })
+              let changes = change.fields, !changes.isEmpty,
+              changes.allSatisfy({ original.fields[$0.key] != nil && $0.value.number != nil })
         else { throw StoreError.invalidRecord }
         let times = original.applying(change)
         if let problem = times.problem(at: Double(stamp.at)) { throw HistoryError.invalidTimes(problem) }

@@ -34,6 +34,13 @@ struct WorkoutGuyApp: App {
                             .accessibilityValue(checkingLaunch ? "Network guard active" : "")
                         Spacer()
                         if model.saving { ProgressView() }
+                        if let snapshot = model.snapshot, snapshot.session == nil {
+                            NavigationLink {
+                                HistoryView()
+                            } label: {
+                                Label("History", systemImage: "calendar")
+                            }
+                        }
                     }
                     .padding()
                     if let snapshot = model.snapshot {
@@ -103,7 +110,7 @@ struct SaveFailureAlert: ViewModifier {
 
     func body(content: Content) -> some View {
         let presented = Binding(
-            get: { model.showFailure && (model.editor != nil || model.correction != nil) == inEditor },
+            get: { model.showFailure && (model.editor != nil || model.correction != nil || model.historyEditor != nil) == inEditor },
             set: { model.showFailure = $0 }
         )
         content.alert("Couldn’t save", isPresented: presented, presenting: model.retry) { retry in
@@ -159,6 +166,14 @@ final class TrainingModel {
     var showFailure = false
     var retry: (() -> Void)?
     var editor: Editor?
+    var historyEditor: FinishedWorkout?
+    private(set) var historyRevision = 0
+
+    func history(_ dates: LocalDates) async throws -> WorkoutHistory {
+        guard let store, let space else { throw StoreError.wrongSpace }
+        return try await store.command(in: space) { try $0.workoutHistory(dates) }
+    }
+
     var correction: DurationCorrection?
     private(set) var blockingRepeatTap = false
     #if DEBUG
@@ -170,6 +185,8 @@ final class TrainingModel {
     private var failNextPause = ProcessInfo.processInfo.arguments.contains("-failFirstPause")
     private var failNextSwap = ProcessInfo.processInfo.arguments.contains("-failFirstSwap")
     private var failNextDiscard = ProcessInfo.processInfo.arguments.contains("-failFirstDiscard")
+    private var failNextFinish = ProcessInfo.processInfo.arguments.contains("-failFirstFinish")
+    private var failNextHistory = ProcessInfo.processInfo.arguments.contains("-failFirstHistory")
     private var failNextLog = ProcessInfo.processInfo.arguments.contains("-failFirstLog")
     #endif
 
@@ -222,7 +239,7 @@ final class TrainingModel {
     typealias Mutation = @Sendable (borrowing StoreCommand, TrainingWrite) throws -> Void
 
     /// An expiry may commit by itself or alongside the next user action.
-    enum Edit { case swap, discard }
+    enum Edit { case swap, discard, finish, history }
 
     func save(logging: Bool = false, change: PauseChange? = nil, edit: Edit? = nil, _ mutation: Mutation? = nil) {
         guard let store, let space, !saving, mutation != nil || alerts.observed != nil else { return }
@@ -232,6 +249,9 @@ final class TrainingModel {
         let inject = (logging && failNextLog) || (change == .pause && failNextPause)
             || (correction != nil && failNextCorrection)
             || (Self.testing && ((edit == .swap && failNextSwap) || (edit == .discard && failNextDiscard)))
+            || (Self.testing && ((edit == .finish && failNextFinish) || (edit == .history && failNextHistory)))
+        if edit == .finish { failNextFinish = false }
+        if edit == .history { failNextHistory = false }
         if edit == .swap { failNextSwap = false }
         if edit == .discard { failNextDiscard = false }
         if correction != nil { failNextCorrection = false }
@@ -263,6 +283,10 @@ final class TrainingModel {
                     }
                 }
                 snapshot = committed
+                if edit == .history {
+                    historyEditor = nil
+                    historyRevision += 1
+                }
                 // A rest can expire while the person is typing in a sheet.
                 if mutation != nil {
                     editor = nil
@@ -276,6 +300,7 @@ final class TrainingModel {
                 saving = false
                 editor = nil
                 correction = nil
+                historyEditor = nil
                 snapshot = nil
                 self.space = nil
                 self.store = nil

@@ -104,6 +104,7 @@ extension WorkoutTimes {
 /// either endpoint changes, then interpret both displayed values together.
 public struct WorkoutTimeDraft: Sendable {
     private let original: WorkoutTimes
+    private let originalStart, originalEnd: String
     private let dates: LocalDates
     public var start, end: String
     public var minutes: String?
@@ -111,13 +112,17 @@ public struct WorkoutTimeDraft: Sendable {
     public init(_ times: WorkoutTimes, dates: LocalDates) {
         self.original = times
         self.dates = dates
-        start = dates.localInput(Int64(times.startedAt))
-        end = dates.localInput(Int64(times.endedAt))
+        func input(_ value: Double) -> String {
+            guard abs(value) <= 8_640_000_000_000_000 else { return "" }
+            return dates.localInput(Int64(value))
+        }
+        originalStart = input(times.startedAt)
+        originalEnd = input(times.endedAt)
+        start = originalStart
+        end = originalEnd
     }
 
-    private var moved: Bool {
-        start != dates.localInput(Int64(original.startedAt)) || end != dates.localInput(Int64(original.endedAt))
-    }
+    private var moved: Bool { start != originalStart || end != originalEnd }
 
     public var changed: Bool { moved || minutes != nil }
 

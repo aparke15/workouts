@@ -614,3 +614,115 @@ extension TrainingTests {
         see("Set 1 · 15 kg × 12")
     }
 }
+
+extension TrainingTests {
+    private func launchHistory(at instant: Int64, flags: [String] = []) {
+        app.launchEnvironment["WORKOUT_TEST_ZONE"] = "America/New_York"
+        app.launchEnvironment["WORKOUT_TEST_NOW"] = String(instant)
+        app.launchArguments = ["-checkOfflineLaunch"] + flags
+        app.launch()
+        checkGuard()
+    }
+
+    private func finishEarly() {
+        tap("Workout options")
+        tap("Finish early")
+        XCTAssertTrue(app.alerts["Finish early?"].waitForExistence(timeout: 4))
+    }
+
+    private func checkWorkout(_ duration: String) {
+        let edit = app.buttons["Edit Pull"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 5))
+        let label = NSPredicate(format: "label == %@ AND value == %@", "Edit Pull", "Timing · Week 1, \(duration)")
+        XCTAssertTrue(app.buttons.matching(label).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons.matching(identifier: "Edit Pull").count, 1)
+    }
+
+    func testFinishEarlyEditAndDeleteAcrossMidnight() {
+        continueAfterFailure = false
+        app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
+        let end: Int64 = 1_793_420_100_000
+        launchHistory(at: 1_793_418_000_000)
+        createPullWorkout()
+        tap("Log set")
+        see("Rest 1:30")
+        finishEarly()
+        tap("Keep training")
+        see("1 of 3 sets logged")
+        app.terminate()
+
+        launchHistory(at: end, flags: ["-failFirstFinish"])
+        see("Rest complete")
+        finishEarly()
+        tap("Finish and skip")
+        XCTAssertTrue(app.alerts["Couldn’t save"].waitForExistence(timeout: 5))
+        see("1 of 3 sets logged")
+        tap("Retry")
+        see("Week 2 of 4")
+        app.terminate()
+
+        launchHistory(at: end, flags: ["-failFirstHistory"])
+        tap("History")
+        see("1 workout this month")
+        checkWorkout("35:00")
+        tap("Edit Pull")
+        XCTAssertFalse(app.buttons["Save"].isEnabled)
+        replace("history.minutes", from: "35", with: "36")
+        XCTAssertFalse(app.buttons["Save"].isEnabled)
+        tap("Cancel")
+        checkWorkout("35:00")
+        tap("Edit Pull")
+        replace("history.minutes", from: "35", with: "20")
+        tap("Done")
+        tap("Save")
+        XCTAssertTrue(app.alerts["Couldn’t save"].waitForExistence(timeout: 5))
+        tap("Retry")
+        checkWorkout("20:00")
+        app.terminate()
+
+        launchHistory(at: end, flags: ["-failFirstHistory"])
+        tap("History")
+        checkWorkout("20:00")
+        tap("Edit Pull")
+        tap("Delete workout")
+        tap("Keep workout")
+        tap("Delete workout")
+        tap("Delete")
+        XCTAssertTrue(app.alerts["Couldn’t save"].waitForExistence(timeout: 5))
+        tap("Retry")
+        see("No workouts")
+        app.terminate()
+
+        launchHistory(at: end)
+        see("Week 2 of 4")
+        tap("History")
+        see("No workouts")
+        tap("calendar.2026-10-30")
+        see("1 set logged")
+        XCTAssertFalse(app.buttons["Edit Pull"].exists)
+    }
+
+    func testFinishEarlyThroughDaylightSavingChanges() {
+        continueAfterFailure = false
+        for (start, end, day, time) in [
+            (1_772_951_400_000 as Int64, 1_772_955_000_000 as Int64, "2026-3-8", "1:00:00"),
+            (1_793_508_600_000, 1_793_514_000_000, "2026-11-1", "1:30:00")
+        ] {
+            app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
+            launchHistory(at: start)
+            createPullWorkout()
+            see("0 of 3 sets logged")
+            app.terminate()
+            launchHistory(at: end)
+            finishEarly()
+            tap("Finish and skip")
+            see("Week 2 of 4")
+            app.terminate()
+            launchHistory(at: end)
+            tap("History")
+            tap("calendar.\(day)")
+            checkWorkout(time)
+            app.terminate()
+        }
+    }
+}
