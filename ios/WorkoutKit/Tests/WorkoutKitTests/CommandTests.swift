@@ -75,6 +75,130 @@ extension WorkoutStoreTests {
         XCTAssertEqual(try db.integer("SELECT version FROM shown_space"), 0)
     }
 
+    func testSwitchingBackRejectsEarlierGeneration() async throws {
+        let url = try temporaryStoreURL()
+        let published = expectation(description: "Two switches and one command publish")
+        published.expectedFulfillmentCount = 3
+        published.assertForOverFulfill = true
+        let store = try WorkoutStore(url: url) { _ in published.fulfill() }
+        let first = try await store.shownSpace()
+        XCTAssertEqual(first, .local)
+
+        let other = try await store.switchShownSpace(owner: .account("u"), id: "b")
+        XCTAssertEqual(other, ShownSpace(owner: .account("u"), id: "b", generation: 1))
+        let back = try await store.switchShownSpace(owner: .anonymous, id: "local")
+        XCTAssertEqual(back, ShownSpace(owner: .anonymous, id: "local", generation: 2))
+
+        for stale in [first, other] {
+            do {
+                try await store.command(in: stale) { command in
+                    XCTFail("Stale generation entered")
+                    try command.put(.programs, payload: program)
+                }
+                XCTFail("Expected a space error")
+            } catch StoreError.wrongSpace {}
+        }
+        try await store.command(in: back) { try $0.put(.programs, payload: program) }
+
+        let reopened = try WorkoutStore(url: url)
+        let shown = try await reopened.shownSpace()
+        XCTAssertEqual(shown, back)
+        let db = try Database(url: url)
+        XCTAssertEqual(try db.integer("SELECT count(*) FROM shown_space"), 1)
+        XCTAssertEqual(try db.integer("SELECT version FROM shown_space"), 3)
+        XCTAssertEqual(try db.integer("SELECT pending FROM records"), 3)
+        await fulfillment(of: [published], timeout: 1)
+    }
+
+    func testCursorCatchUpStateRoundTrips() async throws {
+        let url = try temporaryStoreURL()
+        let midCatchUp = SyncCursor(
+            revision: 4, knownKinds: [.programs, .days],
+            catchUp: .init(until: 9_007_199_254_740_993, known: [.programs])
+        )
+        let legacy = SyncCursor(revision: 0, knownKinds: [.timers], catchUp: .init(until: 12, known: nil))
+        do {
+            let store = try WorkoutStore(url: url)
+            try await store.command(in: .local) { command in
+                XCTAssertNil(try command.cursor(.space))
+                for (set, cursor) in [(RecordSet.space, midCatchUp), (.account, legacy)] {
+                    try command.setCursor(set, revision: cursor.revision, knownKinds: cursor.knownKinds,
+                                          catchUp: cursor.catchUp)
+                }
+                XCTAssertThrowsError(try command.setCursor(
+                    .space, revision: 1, knownKinds: [.programs], catchUp: .init(until: 2, known: [.timers])
+                ))
+            }
+        }
+        let store = try WorkoutStore(url: url)
+        try await store.command(in: .local) { command in
+            XCTAssertEqual(try command.cursor(.space), midCatchUp)
+            XCTAssertEqual(try command.cursor(.account), legacy)
+            // An empty known list is not the legacy null.
+            let empty = SyncCursor(revision: 1, knownKinds: [.timers], catchUp: .init(until: 2, known: []))
+            try command.setCursor(.account, revision: 1, knownKinds: [.timers], catchUp: empty.catchUp)
+            XCTAssertEqual(try command.cursor(.account), empty)
+            try command.setCursor(.account, revision: 2, knownKinds: [.timers])
+            XCTAssertEqual(try command.cursor(.account), SyncCursor(revision: 2, knownKinds: [.timers]))
+        }
+    }
+
+    func testRejectsDuplicateKeys() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL()) { _ in XCTFail("Unexpected commit") }
+        try await store.command(in: .local) { command in
+            for bad in [
+                #"{"id":"a","updatedAt":1,"updatedAt":2}"#,
+                #"{"id":"a","updatedAt":1,"future":{"x":1,"x":1}}"#,
+                #"{"id":"a","updatedAt":1,"future":[{"x":1,"\u0078":2}]}"#
+            ] {
+                for write in [false, true] {
+                    XCTAssertThrowsError(try {
+                        if write { try command.stage(.programs, payload: bad) }
+                        else { try command.put(.accountSettings, payload: bad) }
+                    }()) { error in
+                        XCTAssertEqual(error as? StoreError, .invalidRecord, bad)
+                    }
+                }
+            }
+        }
+    }
+
+    func testUnicodeNormalizationIsAnEdit() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        @Sendable func payload(_ key: String, _ value: String) -> String {
+            #"{"id":"a","updatedAt":1,""# + key + #"":""# + value + #""}"#
+        }
+        let composed = "\u{E9}", decomposed = "e\u{301}"
+        try await store.command(in: .local) { command in
+            XCTAssertTrue(try command.put(.accountSettings, payload: payload("k", composed)))
+            XCTAssertFalse(try command.put(.accountSettings, payload: payload("k", #"\u00e9"#)))
+            XCTAssertTrue(try command.put(.accountSettings, payload: payload("k", decomposed)))
+            XCTAssertTrue(try command.put(.accountSettings, payload: payload(composed, "v")))
+            XCTAssertTrue(try command.put(.accountSettings, payload: payload(decomposed, "v")))
+            // Two different keys to the web, so not duplicates.
+            let both = #"{"id":"a","updatedAt":1,""# + composed + #"":1,""# + decomposed + #"":2}"#
+            XCTAssertTrue(try command.put(.accountSettings, payload: both))
+            XCTAssertFalse(try command.put(.accountSettings, payload: both))
+        }
+    }
+
+    func testLimitsNestingInsteadOfOverflowingTheStack() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        @Sendable func payload(_ depth: Int) -> String {
+            #"{"id":"a","updatedAt":1,"future":"# + String(repeating: "[", count: depth)
+                + String(repeating: "]", count: depth) + "}"
+        }
+        try await store.command(in: .local) { command in
+            XCTAssertTrue(try command.put(.accountSettings, payload: payload(128)))
+            XCTAssertFalse(try command.put(.accountSettings, payload: payload(128)))
+            for depth in [129, 500, 100_000] {
+                XCTAssertThrowsError(try command.put(.accountSettings, payload: payload(depth))) { error in
+                    XCTAssertEqual(error as? StoreError, .invalidRecord, "depth \(depth)")
+                }
+            }
+        }
+    }
+
     func testReorderedKeysLeaveCleanAccountRowAndVersionAlone() async throws {
         let url = try temporaryStoreURL()
         let store = try WorkoutStore(url: url)

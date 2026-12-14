@@ -14,15 +14,22 @@ extension WorkoutStoreTests {
 
     private func checkTermination(afterCommit: Bool) async throws {
         let environmentKey = "WORKOUTKIT_CHILD_STORE"
+        // Far more pages than the child's cache holds, so SQLite spills them into the WAL.
+        let session = Data(repeating: 2, count: 1 << 20)
         if let path = ProcessInfo.processInfo.environment[environmentKey] {
             let store = try WorkoutStore(url: URL(fileURLWithPath: path)) { _ in
                 if afterCommit { kill(getpid(), SIGKILL) }
+            }
+            try await store.withWriter { db in
+                try db.execute("PRAGMA cache_size = 1")
+                // Apple's SQLite otherwise holds pages back until the cache has 20,000.
+                try db.execute("PRAGMA cache_spill = 1")
             }
             try await store.command(in: .local) { command in
                 try command.put(.programs, payload: #"{"id":"p","updatedAt":1,"deletedAt":1}"#)
                 try command.put(.accountSettings, payload: #"{"id":"a","updatedAt":2}"#)
                 try command.saveUndo(Data([1]))
-                try command.setActiveSession(Data([2]))
+                try command.setActiveSession(session)
                 if !afterCommit { kill(getpid(), SIGKILL) }
             }
             return XCTFail("Child survived SIGKILL")
@@ -36,7 +43,10 @@ extension WorkoutStoreTests {
         let test = afterCommit ? "testKillAfterCommit" : "testKillBeforeCommit"
         child.arguments = ["xctest", "-XCTest", "WorkoutKitTests.WorkoutStoreTests/" + test,
                            Bundle(for: WorkoutStoreTests.self).bundlePath]
-        var environment = ProcessInfo.processInfo.environment
+        // Under xcodebuild or Xcode these would attach the child to the parent's test session.
+        var environment = ProcessInfo.processInfo.environment.filter {
+            !$0.key.hasPrefix("XCTest") && $0.key != "DYLD_INSERT_LIBRARIES"
+        }
         environment[environmentKey] = url.path
         child.environment = environment
         try child.run()
@@ -44,9 +54,15 @@ extension WorkoutStoreTests {
         XCTAssertEqual(child.terminationReason, .uncaughtSignal)
         XCTAssertEqual(child.terminationStatus, SIGKILL)
 
+        if !afterCommit {
+            // Uncommitted frames reached the file, so reopening has something to discard.
+            let wal = try FileManager.default.attributesOfItem(atPath: url.path + "-wal")
+            XCTAssertGreaterThan(try XCTUnwrap(wal[.size] as? Int), session.count / 2)
+        }
+
         let reopened = try WorkoutStore(url: url)
         try await reopened.command(in: .local) { command in
-            XCTAssertEqual(try command.activeSession(), afterCommit ? Data([2]) : nil)
+            XCTAssertEqual(try command.activeSession(), afterCommit ? session : nil)
             XCTAssertEqual(try command.record(.programs, id: "p")?.deletedAt, afterCommit ? 1 : nil)
             XCTAssertEqual(try command.record(.accountSettings, id: "a")?.updatedAt, afterCommit ? 2 : nil)
         }

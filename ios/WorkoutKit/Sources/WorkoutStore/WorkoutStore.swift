@@ -5,7 +5,7 @@ public actor WorkoutStore {
     private let database: Database
     private let didCommit: @Sendable (Int64) -> Void
 
-    /// initialSpace seeds a new store. Reopening never changes the shown space.
+    /// initialSpace seeds a new store at generation 0. Reopening never changes the shown space.
     public init(
         url: URL, initialSpace: ShownSpace = .local,
         didCommit: @escaping @Sendable (Int64) -> Void = { _ in }
@@ -17,6 +17,40 @@ public actor WorkoutStore {
         self.didCommit = didCommit
     }
 
+    /// The shown space and its generation, which commands must name.
+    public func shownSpace() throws -> ShownSpace {
+        let shown = try database.first(
+            "SELECT owner, space, generation FROM shown_space WHERE singleton = 1"
+        ) { row -> ShownSpace? in
+            guard let owner = row.text(0).flatMap(ShownSpace.Owner.init(namespace:)),
+                  let id = row.text(1) else { return nil }
+            return ShownSpace(owner: owner, id: id, generation: row.integer(2))
+        }
+        guard let shown = shown ?? nil else { throw StoreError.unrecognizedDatabase }
+        return shown
+    }
+
+    /// Bumps the generation, so work from an earlier visit to the same space is refused.
+    /// The committed version carries on. Loading and merge rules belong to #120.
+    @discardableResult
+    public func switchShownSpace(owner: ShownSpace.Owner, id: String) throws -> ShownSpace {
+        try Task.checkCancellation()
+        let (shown, version) = try database.transaction {
+            try database.execute("""
+                UPDATE shown_space SET owner = ?, space = ?, generation = generation + 1, version = version + 1
+                WHERE singleton = 1
+                """, [.text(owner.namespace), .text(id)])
+            return (try shownSpace(), try database.integer("SELECT version FROM shown_space"))
+        }
+        didCommit(version)
+        return shown
+    }
+
+    /// For tests: pragmas belong to a connection, so a second one can't show the writer's.
+    func withWriter<T: Sendable>(_ body: @Sendable (Database) throws -> T) rethrows -> T {
+        try body(database)
+    }
+
     @discardableResult
     public func command<T: Sendable>(
         in space: ShownSpace, _ body: @Sendable (borrowing StoreCommand) throws -> T
@@ -25,8 +59,10 @@ public actor WorkoutStore {
         var committedVersion: Int64?
         let result = try database.transaction {
             guard let version = try database.first("""
-                SELECT version FROM shown_space WHERE owner = ? AND space = ?
-                """, space.bindings, read: { $0.integer(0) }) else { throw StoreError.wrongSpace }
+                SELECT version FROM shown_space WHERE owner = ? AND space = ? AND generation = ?
+                """, space.bindings + [.integer(space.generation)], read: { $0.integer(0) }) else {
+                throw StoreError.wrongSpace
+            }
 
             guard version < Int64.max else { throw StoreError.unusable }
             let before = database.changes
@@ -121,10 +157,44 @@ public struct StoreCommand: ~Copyable {
                        space.bindings + [.text(kind.rawValue), .text(value.id), .text(payload)])
     }
 
-    public func setCursor(_ set: RecordSet, revision: Int64, knownKinds: [RecordKind]) throws {
-        guard knownKinds.allSatisfy({ $0.set == set }) else { throw StoreError.invalidRecord }
-        let kinds = try JSONEncoder().encode(knownKinds.map(\.rawValue))
-        try db.execute("INSERT OR REPLACE INTO cursors VALUES (?, ?, ?, ?, ?)",
-                       space.scope(set) + [.integer(revision), .text(String(decoding: kinds, as: UTF8.self))])
+    public func cursor(_ set: RecordSet) throws -> SyncCursor? {
+        try db.first("""
+            SELECT revision, known_kinds, catch_up_until, catch_up_known FROM cursors
+            WHERE owner = ? AND record_set = ? AND ifnull(space, '') = ifnull(?, '')
+            """, space.scope(set)) { row in
+                var catchUp: SyncCursor.CatchUp?
+                if let until = row.optionalInteger(2) {
+                    let known = row.text(3)
+                    catchUp = SyncCursor.CatchUp(until: until, known: try known.map(Self.kinds))
+                }
+                guard let known = row.text(1) else { throw StoreError.invalidRecord }
+                return SyncCursor(revision: row.integer(0), knownKinds: try Self.kinds(known), catchUp: catchUp)
+            }
+    }
+
+    public func setCursor(
+        _ set: RecordSet, revision: Int64, knownKinds: [RecordKind], catchUp: SyncCursor.CatchUp? = nil
+    ) throws {
+        guard (knownKinds + (catchUp?.known ?? [])).allSatisfy({ $0.set == set }) else {
+            throw StoreError.invalidRecord
+        }
+        try db.execute("""
+            INSERT OR REPLACE INTO cursors(
+                owner, record_set, space, revision, known_kinds, catch_up_until, catch_up_known
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, space.scope(set) + [
+                .integer(revision), .text(try Self.json(knownKinds)),
+                catchUp.map { .integer($0.until) } ?? .null,
+                try catchUp?.known.map { .text(try Self.json($0)) } ?? .null
+            ])
+    }
+
+    private static func json(_ kinds: [RecordKind]) throws -> String {
+        String(decoding: try JSONEncoder().encode(kinds.map(\.rawValue)), as: UTF8.self)
+    }
+
+    /// A kind this build doesn't know counts as not stored, so it would be caught up again.
+    private static func kinds(_ json: String) throws -> [RecordKind] {
+        try JSONDecoder().decode([String].self, from: Data(json.utf8)).compactMap(RecordKind.init(rawValue:))
     }
 }

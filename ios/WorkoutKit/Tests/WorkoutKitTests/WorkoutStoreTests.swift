@@ -21,10 +21,18 @@ final class WorkoutStoreTests: XCTestCase {
         XCTAssertTrue(try recoveryCopies(url).isEmpty)
     }
 
-    private func recoveryCopies(_ url: URL) throws -> [URL] {
+    private func files(_ url: URL, withExtension pathExtension: String) throws -> [URL] {
         try FileManager.default.contentsOfDirectory(
             at: url.deletingLastPathComponent(), includingPropertiesForKeys: nil
-        ).filter { $0.pathExtension == "recovery" }
+        ).filter { $0.pathExtension == pathExtension }
+    }
+
+    private func recoveryCopies(_ url: URL) throws -> [URL] {
+        try files(url, withExtension: "recovery")
+    }
+
+    private func fileNumber(_ url: URL) throws -> Int {
+        try XCTUnwrap(FileManager.default.attributesOfItem(atPath: url.path)[.systemFileNumber] as? Int)
     }
 
     // #116 shipped only the ledger. Add a sentinel table to detect data loss.
@@ -55,8 +63,12 @@ final class WorkoutStoreTests: XCTestCase {
         // Force a real DDL error partway through v2, after records was created.
         try old.execute("CREATE TABLE undo (original TEXT)")
         XCTAssertThrowsError(try WorkoutStore(url: url))
+        let first = try fileNumber(XCTUnwrap(recoveryCopies(url).first))
+        XCTAssertThrowsError(try WorkoutStore(url: url))
         let copies = try recoveryCopies(url)
-        XCTAssertEqual(copies.count, 1)
+        XCTAssertEqual(copies.map(\.lastPathComponent), ["workout.sqlite.v1.recovery"])
+        XCTAssertEqual(try fileNumber(XCTUnwrap(copies.first)), first, "The retry made a new copy")
+        XCTAssertTrue(try files(url, withExtension: "partial").isEmpty)
         for file in [url] + copies {
             let db = try Database(url: file, readOnly: true)
             XCTAssertEqual(try db.integer("SELECT MAX(version) FROM migrations"), 1)
@@ -66,14 +78,35 @@ final class WorkoutStoreTests: XCTestCase {
         }
     }
 
-    func testWriterConfiguration() throws {
+    func testFailedBackupLeavesNoPartialFile() throws {
         let url = try temporaryStoreURL()
+        let old = try versionOne(url)
+        let partial = url.appendingPathExtension("v1.recovery.partial")
+        // A directory where the copy's journal belongs makes the backup itself fail.
+        let obstacle = URL(fileURLWithPath: partial.path + "-journal")
+        try FileManager.default.createDirectory(at: obstacle, withIntermediateDirectories: false)
+        XCTAssertThrowsError(try WorkoutStore(url: url))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: partial.path))
+        XCTAssertTrue(try recoveryCopies(url).isEmpty)
+        XCTAssertEqual(try old.integer("SELECT MAX(version) FROM migrations"), 1)
+
+        // A killed process's leftover copy doesn't block the next attempt.
+        try FileManager.default.removeItem(at: obstacle)
+        try Data("not a database".utf8).write(to: partial)
         _ = try WorkoutStore(url: url)
-        let db = try Database(url: url)
-        XCTAssertEqual(try db.first("PRAGMA journal_mode") { $0.text(0) }, "wal")
-        XCTAssertEqual(try db.integer("PRAGMA synchronous"), 2)
-        XCTAssertEqual(try db.integer("PRAGMA foreign_keys"), 1)
-        XCTAssertEqual(try db.integer("PRAGMA busy_timeout"), 5000)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: partial.path))
+        let copy = try Database(url: XCTUnwrap(recoveryCopies(url).first), readOnly: true)
+        XCTAssertEqual(try copy.integer("SELECT value FROM sentinel"), 42)
+    }
+
+    func testWriterConfiguration() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        try await store.withWriter { db in
+            XCTAssertEqual(try db.first("PRAGMA journal_mode") { $0.text(0) }, "wal")
+            XCTAssertEqual(try db.integer("PRAGMA synchronous"), 2)
+            XCTAssertEqual(try db.integer("PRAGMA foreign_keys"), 1)
+            XCTAssertEqual(try db.integer("PRAGMA busy_timeout"), 5000)
+        }
     }
 
     func testRejectsUnversionedDatabaseWithoutAddingLedger() throws {
@@ -133,6 +166,16 @@ final class WorkoutStoreTests: XCTestCase {
             XCTAssertEqual(error as? StoreError, .unrecognizedDatabase)
         }
         XCTAssertEqual(try db.integer("SELECT count(*) FROM migrations"), 1)
+    }
+
+    func testRejectsEmptyLedger() throws {
+        let url = try temporaryStoreURL()
+        let db = try Database(url: url)
+        try db.execute("CREATE TABLE migrations (version INTEGER PRIMARY KEY)")
+        XCTAssertThrowsError(try WorkoutStore(url: url)) { error in
+            XCTAssertEqual(error as? StoreError, .unrecognizedDatabase)
+        }
+        XCTAssertEqual(try db.integer("SELECT count(*) FROM sqlite_schema"), 1)
     }
 
     func testCaughtAutomaticRollbackCannotLeakAutocommitWrites() throws {

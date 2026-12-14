@@ -41,9 +41,9 @@ struct Row: ~Copyable {
     }
 
     func blob(_ column: Int32) -> Data {
-        let count = Int(sqlite3_column_bytes(statement, column))
+        // column_blob can convert the value, so ask for its length afterwards.
         guard let bytes = sqlite3_column_blob(statement, column) else { return Data() }
-        return Data(bytes: bytes, count: count)
+        return Data(bytes: bytes, count: Int(sqlite3_column_bytes(statement, column)))
     }
 }
 
@@ -55,7 +55,11 @@ final class Database {
 
     init(url: URL, readOnly: Bool = false) throws {
         var connection: OpaquePointer?
-        let flags = readOnly ? SQLITE_OPEN_READONLY : SQLITE_OPEN_CREATE | SQLITE_OPEN_READWRITE
+        var flags = readOnly ? SQLITE_OPEN_READONLY : SQLITE_OPEN_CREATE | SQLITE_OPEN_READWRITE
+        #if os(iOS)
+        // Apple's SQLite protects the database and the sidecar files it creates.
+        flags |= SQLITE_OPEN_FILEPROTECTION_COMPLETEUNTILFIRSTUSERAUTHENTICATION
+        #endif
         let code = sqlite3_open_v2(url.path, &connection, flags, nil)
         guard code == SQLITE_OK, let connection else {
             let error = StoreError.failure(connection, code: code)
@@ -63,20 +67,12 @@ final class Database {
             throw error
         }
         handle = connection
-        #if os(iOS)
-        if !readOnly {
-            try FileManager.default.setAttributes(
-                [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
-                ofItemAtPath: url.path
-            )
-        }
-        #endif
         try execute("PRAGMA busy_timeout = 5000")
         try execute("PRAGMA foreign_keys = ON")
         try execute("PRAGMA synchronous = FULL")
     }
 
-    deinit { sqlite3_close(handle) }
+    deinit { sqlite3_close_v2(handle) }
 
     var changes: Int64 { sqlite3_total_changes64(handle) }
 
@@ -159,7 +155,7 @@ final class Database {
             throw StoreError.failure(handle, code: code)
         }
         defer { sqlite3_finalize(statement) }
-        guard sqlite3_bind_parameter_count(statement) == values.count else { throw StoreError.unusable }
+        precondition(sqlite3_bind_parameter_count(statement) == values.count, "Wrong number of bound values")
 
         // SQLITE_TRANSIENT asks SQLite to copy bytes before Swift ends the buffer's lifetime.
         let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)

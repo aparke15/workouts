@@ -42,7 +42,9 @@ The package tests run on macOS and again against the simulator's SQLite.
 They use synthetic values and a separate temporary directory for each database.
 Two additional macOS tests launch a child XCTest process and verify SIGKILL
 before and after commit. Both reopen the store and check records, pending
-versions, the workout in progress, undo and the committed version.
+versions, the workout in progress, undo and the committed version. Before
+commit, the child has already spilled uncommitted pages into the WAL, and the
+test checks they are there for the reopen to discard.
 
 The UI tests check the visible `home.title` heading and launch with
 `-checkOfflineLaunch`. In Debug this installs a URLProtocol before the first
@@ -67,38 +69,57 @@ cancellation and termination tests exercise these paths without another binding
 or a package dependency. We own statement lifetimes, migrations and observation.
 
 Use one `WorkoutStore` actor per file. Each connection enables foreign keys,
-a five-second busy timeout and FULL synchronous writes. WAL lets readers see
-the last commit while a command runs. FULL requests a WAL sync at each commit
-so acknowledging a logged set prioritizes durability over write latency. On
-iOS the store and recovery files use complete-until-first-user-authentication
-protection. Statements take literal SQL and bind values separately, copying
-text and blobs with `SQLITE_TRANSIENT`.
+a five-second busy timeout and FULL synchronous writes. There is no separate
+reader connection yet, so reads go through commands on the writer. WAL leaves
+room to add one that sees the last commit while a command runs. FULL requests
+a WAL sync at each commit so acknowledging a logged set prioritizes durability
+over write latency. On iOS each connection opens with SQLite's
+complete-until-first-user-authentication flag, which covers the database, the
+journal and WAL files it creates and the recovery copy. Statements take
+literal SQL and bind values separately, copying text and blobs with
+`SQLITE_TRANSIENT`.
 
 Version 1 contains only the migration ledger. Before upgrading a versioned
 store, the writer takes a SQLite backup under `BEGIN IMMEDIATE` using a
 separate reader so committed WAL pages are included. A completed copy sits
-beside the original as `<store>.v<version>-<UUID>.recovery` and opens standalone.
-Keep that copy for recovery. If backup or migration fails, opening throws.
-The ordered migration steps and ledger writes roll back together. A newer
-schema or a gap in the ledger also stops opening.
+beside the original as `<store>.v<version>.recovery` and opens standalone.
+Keep that copy for recovery. A later attempt from the same version keeps the
+existing copy instead of writing another. If backup or migration fails, opening
+throws and no partial copy is left. The ordered migration steps and ledger
+writes roll back together. A newer schema, an empty ledger or a gap in it also
+stops opening.
 
 Version 2 seeds one shown space on creation or upgrade, defaulting to the
-anonymous local namespace. Reopening preserves that choice. Account records
-use a null space. Record kind determines the record set. The store validates
+anonymous local namespace. Reopening preserves that choice, and `shownSpace()`
+reads it back. Each switch updates that one row and bumps its generation, while
+the committed version carries on. Account records use a null space. Record kind determines the record set. The store validates
 the common JSON envelope (ID, nonnegative Int64 timestamps and optional
 deletion marker), rejects embedded replication marks and retains the original
-JSON including unknown fields. Kind-specific rules belong to the domain slices.
+JSON including unknown fields. It rejects duplicate object keys and nesting
+deeper than 128. Kind-specific rules belong to the domain slices.
 Compare decoded values, including nested objects, before replacing a row.
+Strings and keys compare by their UTF-8 bytes, so a change of Unicode
+normalization is an edit, as on the web.
 A local edit clears a refusal and sets the pending version from which dirty
 is derived. Settling a stale version leaves a newer edit intact.
+A row is pending or refused, never both. The web keeps an edited refused record
+on its refused list until the next push settles it, so it can count in both
+there, but counts only as pending here.
 
-`command(in:)` checks the owner and shown space inside the write transaction.
+Each pull cursor holds the web's revision, known kinds and catch-up state
+(`src/sync/replicator.ts`). A catch-up with no known kinds is the web's older
+bare-number cursor.
+
+`command(in:)` checks the owner, shown space and generation inside the write
+transaction, so work started before a switch away and back is refused.
 Its synchronous body borrows a command that cannot escape. Check cancellation
 on entry and immediately before commit. A throw rolls back the whole command.
 Only a successful change publishes a committed version through `didCommit`.
 Store the workout in progress, undo, staged records, loading marker and pull
-cursors in the same transaction as related changes. Staged rows are separate
-from ordinary reads. Space switching and first-load merge rules remain in #120.
+cursors in the same transaction as related changes. A command can save one
+undo entry, keyed by its committed version. Staged rows are separate from
+ordinary reads. Loading a switched-to space and first-load merge rules remain
+in #120.
 
 ## Remaining #118 work
 
@@ -106,6 +127,15 @@ from ordinary reads. Space switching and first-load merge rules remain in #120.
   exercise disk failure and retry, and run the journeys in airplane mode.
 - Load the TypeScript fixtures from `fixtures/parity/` at the repository root
   once #117 lands. This build has no fixture dependency.
+
+## Deferred to the next slice
+
+- A clean write that adopts the server's winner without marking it pending
+- A reader connection
+- Taking the recovery backup off the main actor
+- A test that kills the process between the recovery rename and the migration
+  commit
+- An offline check that also catches requests made after launch
 
 ## Maintainer decisions
 

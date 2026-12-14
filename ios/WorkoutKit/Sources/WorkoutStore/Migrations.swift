@@ -11,7 +11,8 @@ extension Database {
                 CREATE TABLE shown_space (
                     singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
                     owner TEXT NOT NULL, space TEXT NOT NULL CHECK (space <> ''),
-                    version INTEGER NOT NULL DEFAULT 0 CHECK (version >= 0)
+                    version INTEGER NOT NULL DEFAULT 0 CHECK (version >= 0),
+                    generation INTEGER NOT NULL DEFAULT 0 CHECK (generation >= 0)
                 ) STRICT
                 """)
             try db.execute("INSERT INTO shown_space(singleton, owner, space) VALUES (1, ?, ?)",
@@ -71,6 +72,8 @@ extension Database {
                 CREATE TABLE cursors (
                     owner TEXT NOT NULL, record_set TEXT NOT NULL, space TEXT,
                     revision INTEGER NOT NULL CHECK (revision >= 0), known_kinds TEXT NOT NULL,
+                    catch_up_until INTEGER CHECK (catch_up_until >= 0), catch_up_known TEXT,
+                    CHECK (catch_up_known IS NULL OR catch_up_until IS NOT NULL),
                     CHECK ((record_set = 'account' AND space IS NULL) OR
                            (record_set = 'space' AND space IS NOT NULL AND space <> ''))
                 ) STRICT
@@ -83,10 +86,7 @@ extension Database {
         try transaction {
             let version = try schemaVersion()
             if version > 0, version < Self.migrations.count {
-                let recovery = url.appendingPathExtension("v\(version)-\(UUID().uuidString).recovery")
-                let temporary = recovery.appendingPathExtension("partial")
-                try Database(url: url, readOnly: true).backup(to: temporary)
-                try FileManager.default.moveItem(at: temporary, to: recovery)
+                try keepRecoveryCopy(of: url, version: version)
             }
             for index in version..<Self.migrations.count {
                 try Self.migrations[index](self, initialSpace)
@@ -101,6 +101,24 @@ extension Database {
         }
     }
 
+    /// One copy per starting version, so retrying a failing upgrade can't fill the disk.
+    private func keepRecoveryCopy(of url: URL, version: Int) throws {
+        let files = FileManager.default
+        let recovery = url.appendingPathExtension("v\(version).recovery")
+        // Only a finished backup is moved to this name.
+        if files.fileExists(atPath: recovery.path) { return }
+        let temporary = recovery.appendingPathExtension("partial")
+        // A killed process can leave a partial copy behind.
+        if files.fileExists(atPath: temporary.path) { try files.removeItem(at: temporary) }
+        do {
+            try Database(url: url, readOnly: true).backup(to: temporary)
+            try files.moveItem(at: temporary, to: recovery)
+        } catch {
+            try? files.removeItem(at: temporary)
+            throw error
+        }
+    }
+
     private func schemaVersion() throws -> Int {
         if try integer("SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'migrations'") == 0 {
             guard try integer("SELECT count(*) FROM sqlite_schema") == 0 else {
@@ -108,7 +126,10 @@ extension Database {
             }
             return 0
         }
-        let version = try integer("SELECT coalesce(max(version), 0) FROM migrations")
+        guard try integer("SELECT count(*) FROM migrations") > 0 else {
+            throw StoreError.unrecognizedDatabase
+        }
+        let version = try integer("SELECT max(version) FROM migrations")
         guard (1...Int64(Self.migrations.count)).contains(version) else {
             throw StoreError.unsupportedVersion(version)
         }
