@@ -1,0 +1,616 @@
+{
+  "version": 1,
+  "source": "b8ae2e6b2a55ef7921d081eaba47063f80431a9c",
+  "serverTime": 1736035200080,
+  "name": "in-flight",
+  "account": "user-1",
+  "space": "space-1",
+  "registry": {
+    "account": [
+      "bodyEntries",
+      "accountSettings",
+      "timers",
+      "checkIns"
+    ],
+    "space": [
+      "programs",
+      "days",
+      "exercises",
+      "setPlans",
+      "setLogs",
+      "exerciseNotes",
+      "noteReplies",
+      "workouts",
+      "programStates"
+    ]
+  },
+  "steps": [
+    {
+      "label": "Edit during push before both a stale winner and a successful acknowledgement",
+      "set": "space",
+      "writes": [
+        {
+          "kind": "programs",
+          "data": {
+            "id": "a",
+            "createdAt": 1736035199980,
+            "updatedAt": 1736035199990,
+            "name": "Sent",
+            "weeks": 4,
+            "notes": "",
+            "isTemplate": false
+          }
+        },
+        {
+          "kind": "programs",
+          "data": {
+            "id": "b",
+            "createdAt": 1736035199980,
+            "updatedAt": 1736035199990,
+            "name": "Sent",
+            "weeks": 4,
+            "notes": "",
+            "isTemplate": false
+          }
+        },
+        {
+          "kind": "programs",
+          "data": {
+            "id": "c",
+            "createdAt": 1736035199980,
+            "updatedAt": 1736035199990,
+            "name": "Slow clock",
+            "weeks": 4,
+            "notes": "",
+            "isTemplate": false
+          }
+        }
+      ],
+      "exchanges": [
+        {
+          "request": {
+            "rpc": "push_records",
+            "rows": [
+              {
+                "kind": "programs",
+                "id": "a",
+                "data": {
+                  "id": "a",
+                  "createdAt": 1736035199980,
+                  "updatedAt": 1736035199990,
+                  "name": "Sent",
+                  "weeks": 4,
+                  "notes": "",
+                  "isTemplate": false
+                },
+                "updated_at": 1736035199990
+              },
+              {
+                "kind": "programs",
+                "id": "b",
+                "data": {
+                  "id": "b",
+                  "createdAt": 1736035199980,
+                  "updatedAt": 1736035199990,
+                  "name": "Sent",
+                  "weeks": 4,
+                  "notes": "",
+                  "isTemplate": false
+                },
+                "updated_at": 1736035199990
+              },
+              {
+                "kind": "programs",
+                "id": "c",
+                "data": {
+                  "id": "c",
+                  "createdAt": 1736035199980,
+                  "updatedAt": 1736035199990,
+                  "name": "Slow clock",
+                  "weeks": 4,
+                  "notes": "",
+                  "isTemplate": false
+                },
+                "updated_at": 1736035199990
+              }
+            ]
+          },
+          "beforeReply": [
+            {
+              "kind": "programs",
+              "data": {
+                "id": "a",
+                "createdAt": 1736035199980,
+                "updatedAt": 1736035200010,
+                "name": "Edited again",
+                "weeks": 4,
+                "notes": "",
+                "isTemplate": false
+              }
+            },
+            {
+              "kind": "programs",
+              "data": {
+                "id": "b",
+                "createdAt": 1736035199980,
+                "updatedAt": 1736035199990,
+                "name": "Different in the same millisecond",
+                "weeks": 4,
+                "notes": "",
+                "isTemplate": false
+              }
+            }
+          ],
+          "response": [
+            {
+              "kind": "programs",
+              "id": "a",
+              "data": {
+                "id": "a",
+                "name": "Stale winner",
+                "notes": "",
+                "weeks": 4,
+                "createdAt": 1736035199980,
+                "updatedAt": 1736035200000,
+                "isTemplate": false
+              },
+              "updated_at": 1736035200000,
+              "rev": 1
+            },
+            {
+              "kind": "programs",
+              "id": "c",
+              "data": {
+                "id": "c",
+                "name": "Take this winner",
+                "notes": "",
+                "weeks": 4,
+                "createdAt": 1736035199980,
+                "updatedAt": 1736035200010,
+                "isTemplate": false
+              },
+              "updated_at": 1736035200010,
+              "rev": 2
+            }
+          ]
+        },
+        {
+          "request": {
+            "table": "records",
+            "after": 0,
+            "limit": 1000,
+            "kinds": [
+              "programs",
+              "days",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ]
+          },
+          "response": [
+            {
+              "kind": "programs",
+              "id": "a",
+              "data": {
+                "id": "a",
+                "name": "Stale winner",
+                "notes": "",
+                "weeks": 4,
+                "createdAt": 1736035199980,
+                "updatedAt": 1736035200000,
+                "isTemplate": false
+              },
+              "updated_at": 1736035200000,
+              "rev": 1
+            },
+            {
+              "kind": "programs",
+              "id": "c",
+              "data": {
+                "id": "c",
+                "name": "Take this winner",
+                "notes": "",
+                "weeks": 4,
+                "createdAt": 1736035199980,
+                "updatedAt": 1736035200010,
+                "isTemplate": false
+              },
+              "updated_at": 1736035200010,
+              "rev": 2
+            },
+            {
+              "kind": "programs",
+              "id": "b",
+              "data": {
+                "id": "b",
+                "name": "Sent",
+                "notes": "",
+                "weeks": 4,
+                "createdAt": 1736035199980,
+                "updatedAt": 1736035199990,
+                "isTemplate": false
+              },
+              "updated_at": 1736035199990,
+              "rev": 4
+            }
+          ]
+        },
+        {
+          "request": {
+            "table": "records",
+            "after": 4,
+            "limit": 1000,
+            "kinds": [
+              "programs",
+              "days",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ]
+          },
+          "response": []
+        }
+      ],
+      "expected": {
+        "result": {
+          "pushed": 1,
+          "pulled": 0,
+          "refused": 0,
+          "changed": [
+            {
+              "kind": "programs",
+              "data": {
+                "id": "c",
+                "name": "Take this winner",
+                "notes": "",
+                "weeks": 4,
+                "createdAt": 1736035199980,
+                "updatedAt": 1736035200010,
+                "isTemplate": false
+              }
+            }
+          ]
+        },
+        "rows": [
+          {
+            "kind": "programs",
+            "data": {
+              "id": "a",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035200010,
+              "name": "Edited again",
+              "weeks": 4,
+              "notes": "",
+              "isTemplate": false
+            },
+            "dirty": true
+          },
+          {
+            "kind": "programs",
+            "data": {
+              "id": "b",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "name": "Different in the same millisecond",
+              "weeks": 4,
+              "notes": "",
+              "isTemplate": false
+            },
+            "dirty": true
+          },
+          {
+            "kind": "programs",
+            "data": {
+              "id": "c",
+              "name": "Take this winner",
+              "notes": "",
+              "weeks": 4,
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035200010,
+              "isTemplate": false
+            },
+            "dirty": false
+          }
+        ],
+        "settings": {
+          "sync.cursor:space-1": {
+            "rev": 4,
+            "kinds": [
+              "programs",
+              "days",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "label": "A strictly newer deletion replaces the dirty equal-time survivor",
+      "set": "space",
+      "pullOnly": true,
+      "exchanges": [
+        {
+          "request": {
+            "table": "records",
+            "after": 4,
+            "limit": 1000,
+            "kinds": [
+              "programs",
+              "days",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ]
+          },
+          "response": [
+            {
+              "kind": "programs",
+              "id": "b",
+              "data": {
+                "id": "b",
+                "createdAt": 1736035199980,
+                "deletedAt": 1736035199991,
+                "updatedAt": 1736035199991
+              },
+              "updated_at": 1736035199991,
+              "rev": 6
+            }
+          ]
+        },
+        {
+          "request": {
+            "table": "records",
+            "after": 6,
+            "limit": 1000,
+            "kinds": [
+              "programs",
+              "days",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ]
+          },
+          "response": []
+        }
+      ],
+      "expected": {
+        "result": {
+          "pushed": 0,
+          "pulled": 1,
+          "refused": 0,
+          "changed": [
+            {
+              "kind": "programs",
+              "data": {
+                "id": "b",
+                "createdAt": 1736035199980,
+                "deletedAt": 1736035199991,
+                "updatedAt": 1736035199991
+              }
+            }
+          ]
+        },
+        "rows": [
+          {
+            "kind": "programs",
+            "data": {
+              "id": "a",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035200010,
+              "name": "Edited again",
+              "weeks": 4,
+              "notes": "",
+              "isTemplate": false
+            },
+            "dirty": true
+          },
+          {
+            "kind": "programs",
+            "data": {
+              "id": "b",
+              "createdAt": 1736035199980,
+              "deletedAt": 1736035199991,
+              "updatedAt": 1736035199991
+            },
+            "dirty": false
+          },
+          {
+            "kind": "programs",
+            "data": {
+              "id": "c",
+              "name": "Take this winner",
+              "notes": "",
+              "weeks": 4,
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035200010,
+              "isTemplate": false
+            },
+            "dirty": false
+          }
+        ],
+        "settings": {
+          "sync.cursor:space-1": {
+            "rev": 6,
+            "kinds": [
+              "programs",
+              "days",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "label": "Only the outstanding edit goes up again",
+      "set": "space",
+      "exchanges": [
+        {
+          "request": {
+            "rpc": "push_records",
+            "rows": [
+              {
+                "kind": "programs",
+                "id": "a",
+                "data": {
+                  "id": "a",
+                  "createdAt": 1736035199980,
+                  "updatedAt": 1736035200010,
+                  "name": "Edited again",
+                  "weeks": 4,
+                  "notes": "",
+                  "isTemplate": false
+                },
+                "updated_at": 1736035200010
+              }
+            ]
+          },
+          "response": []
+        },
+        {
+          "request": {
+            "table": "records",
+            "after": 6,
+            "limit": 1000,
+            "kinds": [
+              "programs",
+              "days",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ]
+          },
+          "response": [
+            {
+              "kind": "programs",
+              "id": "a",
+              "data": {
+                "id": "a",
+                "name": "Edited again",
+                "notes": "",
+                "weeks": 4,
+                "createdAt": 1736035199980,
+                "updatedAt": 1736035200010,
+                "isTemplate": false
+              },
+              "updated_at": 1736035200010,
+              "rev": 7
+            }
+          ]
+        },
+        {
+          "request": {
+            "table": "records",
+            "after": 7,
+            "limit": 1000,
+            "kinds": [
+              "programs",
+              "days",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ]
+          },
+          "response": []
+        }
+      ],
+      "expected": {
+        "result": {
+          "pushed": 1,
+          "pulled": 0,
+          "refused": 0,
+          "changed": []
+        },
+        "rows": [
+          {
+            "kind": "programs",
+            "data": {
+              "id": "a",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035200010,
+              "name": "Edited again",
+              "weeks": 4,
+              "notes": "",
+              "isTemplate": false
+            },
+            "dirty": false
+          },
+          {
+            "kind": "programs",
+            "data": {
+              "id": "b",
+              "createdAt": 1736035199980,
+              "deletedAt": 1736035199991,
+              "updatedAt": 1736035199991
+            },
+            "dirty": false
+          },
+          {
+            "kind": "programs",
+            "data": {
+              "id": "c",
+              "name": "Take this winner",
+              "notes": "",
+              "weeks": 4,
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035200010,
+              "isTemplate": false
+            },
+            "dirty": false
+          }
+        ],
+        "settings": {
+          "sync.cursor:space-1": {
+            "rev": 7,
+            "kinds": [
+              "programs",
+              "days",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

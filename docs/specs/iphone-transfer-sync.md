@@ -20,6 +20,8 @@ Use src/domain/backup.ts, src/db/backup.ts, src/sync/backup.ts and src/domain/pr
 
 ## Replication acceptance cases
 
+The [desktop S1–S2 transcripts](../../fixtures/replication/README.md) capture synthetic web requests, replies and committed state for offline native replay.
+
 - S1. Reproduce src/sync/replicator.ts for each record set. Push in registry order through push_records or push_account_records. Persist revision and known kinds with each applied page. Add a new kind and replay from zero for missing kinds without overwriting known ones. Compare server winners and refused counts.
 - S2. Pause a push, edit locally, then deliver its old response. Preserve the newer edit. Replay equal timestamps, skewed clocks and nested JSON with reordered keys. A dirty or refused edit survives a pull at equal time. A strictly newer remote replaces it. A refused row stops retrying until edited while valid siblings land.
 - S3. Kill after each first-load page and immediately before final commit. Without local programs, hide and lock incoming rows. With local programs, stage arrivals and permit only eligible local or newly made programs. Resume from durable cursor. Merge, regenerate and clear loading together before push. Reproduce half-pulled-edit.test.ts and the shared one-off ID case.
