@@ -90,6 +90,7 @@ private struct RandomIDs: IDSource {
 final class TrainingModel {
     let alerts = RestAlerts()
     private var store: WorkoutStore?
+    private var space: ShownSpace?
     private(set) var snapshot: TrainingSnapshot?
     private(set) var saving = false
     private(set) var openFailed = false
@@ -128,9 +129,19 @@ final class TrainingModel {
                 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
                 return try WorkoutStore(url: directory.appending(path: "workouts.sqlite"))
             }.value
-            snapshot = try await writer.command(in: .local) { try $0.trainingSnapshot() }
+            // A return to the local space can have a newer generation.
+            // This offline app cannot authorize access to an account.
+            let shown = try await writer.shownSpace()
+            guard shown.owner == .anonymous, shown.id == ShownSpace.local.id else {
+                throw StoreError.wrongSpace
+            }
+            snapshot = try await writer.command(in: shown) { try $0.trainingSnapshot() }
+            space = shown
             store = writer
             alerts.update(snapshot?.session)
+        } catch StoreError.wrongSpace {
+            alerts.update(nil)
+            openFailed = true
         } catch {
             openFailed = true
         }
@@ -139,7 +150,7 @@ final class TrainingModel {
     typealias Mutation = @Sendable (borrowing StoreCommand, TrainingWrite) throws -> Void
 
     func save(logging: Bool = false, pausing: Bool = false, _ mutation: @escaping Mutation) {
-        guard let store, !saving else { return }
+        guard let store, let space, !saving else { return }
         saving = true
         retry = nil
         #if DEBUG
@@ -151,7 +162,7 @@ final class TrainingModel {
         Task {
             defer { saving = false }
             do {
-                let committed = try await store.command(in: .local) { tx in
+                let committed = try await store.command(in: space) { tx in
                     try mutation(tx, stamp)
                     #if DEBUG
                     if inject { throw CocoaError(.fileWriteOutOfSpace) }

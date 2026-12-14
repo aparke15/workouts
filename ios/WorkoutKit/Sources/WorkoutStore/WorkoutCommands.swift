@@ -117,8 +117,8 @@ extension StoreCommand {
         let undo: RecordValue = ["log": log, "plans": .array(before)]
         try removeUndo(session.undoSequence)
         try saveUndo(undo.jsonData())
-        session.rest = WorkoutRest.after(day.afterSet(row)["rest"], replacing: session.rest,
-                                         at: stamp.at, sequence: version)
+        session.rest = WorkoutRest.after(day.afterSet(row, done: actual != nil)["rest"],
+                                         replacing: session.rest, at: stamp.at, sequence: version)
         session.undoSequence = version
         try setActiveSession(JSONEncoder().encode(session))
     }

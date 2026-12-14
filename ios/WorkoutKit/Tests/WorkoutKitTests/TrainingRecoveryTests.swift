@@ -341,3 +341,29 @@ extension WorkoutStoreTests {
         }
     }
 }
+
+extension WorkoutStoreTests {
+    func testPausedRestBelongsToTheOriginalOwnerAndSpace() async throws {
+        let url = try temporaryStoreURL()
+        let store = try WorkoutStore(url: url)
+        let a = try await store.switchShownSpace(owner: .account("one"), id: "shared")
+        _ = try await startAndLog(store, in: a, sets: 2)
+        let frozen = try await store.command(in: a) { tx in
+            try tx.pauseWorkout(write("pause", after: 21_000))
+            return try XCTUnwrap(tx.session())
+        }
+        let other = try await store.switchShownSpace(owner: .account("two"), id: a.id)
+        let reopened = try WorkoutStore(url: url)
+        try await reopened.command(in: other) { tx in
+            XCTAssertNil(try tx.trainingSnapshot().session)
+            try tx.resumeWorkout(write("wrong", after: 120_000))
+            try tx.cancelRest(sequence: XCTUnwrap(frozen.rest?.sequence))
+        }
+        let returned = try await reopened.switchShownSpace(owner: a.owner, id: a.id)
+        try await reopened.command(in: returned) { tx in
+            XCTAssertEqual(try tx.session(), frozen)
+            try tx.resumeWorkout(write("resume", after: 121_000))
+            XCTAssertEqual(try tx.session()?.rest?.remainingMs(at: start + 121_000), 40_000)
+        }
+    }
+}

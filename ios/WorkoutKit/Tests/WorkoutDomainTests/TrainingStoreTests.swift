@@ -147,16 +147,21 @@ final class TrainingStoreTests: XCTestCase {
             try await reopened.command(in: a) { try $0.pauseWorkout(write(12)) }
             XCTFail("Stale visit accepted")
         } catch StoreError.wrongSpace {}
-        try await reopened.command(in: returned) { tx in
+        let open = try await reopened.command(in: returned) { tx in
             let session = try XCTUnwrap(tx.session())
             XCTAssertEqual(session.rest?.remainingMs(at: try write(12).at), 0)
             XCTAssertEqual(session.pausedMs, 120_000)
             XCTAssertTrue(try tx.liveRows(.workouts, program: args["programId"].idKey).isEmpty)
-            // W4 will add early finish. Explicitly skip open plans at the
-            // fixture's finish instant to compare the actual W2 workout row.
-            let finish = try write(13)
-            let open = try XCTUnwrap(tx.trainingSnapshot().workout).plans.dropFirst()
-            for plan in open { try tx.skipSet(plan: plan.id, finish) }
+            let day = try XCTUnwrap(tx.trainingSnapshot().workout)
+            return day.plans.filter { day.logs[$0.id] == nil }
+        }
+        // W4 will add early finish. Explicitly skip open plans at the
+        // fixture's finish instant to compare the actual W2 workout row.
+        let finish = try write(13)
+        for plan in open {
+            try await reopened.command(in: returned) { try $0.skipSet(plan: plan.id, finish) }
+        }
+        try await reopened.command(in: returned) { tx in
             XCTAssertNil(try tx.session()?.rest)
             try tx.finishWorkout(finish)
             XCTAssertNil(try tx.session())
