@@ -1,0 +1,196 @@
+import Foundation
+import WorkoutDomain
+
+public enum ProgramFileError: Error, Equatable {
+    case fullBackup, wrongFormat, unsupportedVersion, deletedProgram, unknownRecords, collision
+}
+
+/// Entries and previews are capabilities for one reviewed version of a local store.
+fileprivate struct ProgramFileContext: Sendable {
+    let store: WorkoutStore
+    let space: ShownSpace
+    let revision: Int64
+}
+
+public struct ProgramFileEntry: Identifiable, Sendable {
+    public let id: RecordKey
+    public let name: String
+    public let active: Bool
+    public let createdAt: Double?
+    fileprivate let context: ProgramFileContext
+}
+
+public struct ProgramFilePreview: Sendable {
+    public var destination: ShownSpace { context.space }
+    public var name: String { file["program"].displayName }
+    public var exportedAt: RecordValue { file["exportedAt"] }
+    public let count: Int
+    public func count(_ kind: RecordKind) -> Int { file.rows(kind).count }
+    fileprivate let file: RecordValue
+    fileprivate let context: ProgramFileContext
+}
+
+public struct ProgramImportResult: Sendable {
+    public let id: RecordKey
+    public let entries: [ProgramFileEntry]
+    public let snapshot: TrainingSnapshot
+}
+
+private extension RecordValue {
+    var displayName: String {
+        guard let name = self["name"].text, !name.isEmpty else { return "Untitled program" }
+        return name
+    }
+
+    func rows(_ kind: RecordKind) -> [RecordValue] {
+        kind == .programs ? [self["program"]] : self[kind.rawValue].elements ?? []
+    }
+}
+
+extension WorkoutStore {
+    public func programFiles(in space: ShownSpace) throws -> [ProgramFileEntry] {
+        try command(in: space) { tx in
+            try tx.checkBackupReady()
+            return try tx.programEntries(.init(store: self, space: space, revision: tx.version - 1))
+        }
+    }
+
+    public func exportProgram(_ entry: ProgramFileEntry, at: Int64) throws -> Data {
+        guard entry.context.store === self else { throw PhoneBackupError.stalePreview }
+        return try command(in: entry.context.space) { tx in
+            try tx.checkBackupReady()
+            guard entry.context.revision == tx.version - 1 else { throw PhoneBackupError.stalePreview }
+            return try tx.encodeProgram(entry.id, at: at)
+        }
+    }
+
+    public func previewProgramImport(_ data: Data, in space: ShownSpace) throws -> ProgramFilePreview {
+        try Task.checkCancellation()
+        guard data.count <= BackupRules.maxFileBytes else { throw PhoneBackupError.fileTooLarge }
+        let raw = try RecordValue(json: data)
+        if raw["format"] == .string(BackupRules.format) { throw ProgramFileError.fullBackup }
+        guard raw["format"] == .string(ProgramImport.format) else { throw ProgramFileError.wrongFormat }
+        guard raw["version"].int == ProgramImport.version else { throw ProgramFileError.unsupportedVersion }
+        let known = Set(["format", "version", "exportedAt", "program"] +
+                        ProgramImport.exported.dropFirst().map(\.rawValue))
+        guard raw.fields?.keys.allSatisfy({ key in key.string.map(known.contains) == true }) == true
+        else { throw ProgramFileError.unknownRecords }
+        let count = ProgramImport.exported.reduce(0) { $0 + raw.rows($1).count }
+        guard count <= BackupRules.spaceRows else { throw PhoneBackupError.tooManyRows(.space) }
+        let file = try ProgramImport.parse(raw)
+        guard file["program"]["deletedAt"] == .null else { throw ProgramFileError.deletedProgram }
+        return try command(in: space) { tx in
+            try tx.checkBackupReady()
+            guard try tx.checkBackupRowCounts() >= count else { throw PhoneBackupError.tooManyRows(.space) }
+            return ProgramFilePreview(count: count, file: file,
+                                      context: .init(store: self, space: space, revision: tx.version - 1))
+        }
+    }
+
+    public func confirmProgramImport(_ preview: ProgramFilePreview, _ stamp: TrainingWrite) throws -> ProgramImportResult {
+        guard preview.context.store === self else { throw PhoneBackupError.stalePreview }
+        return try command(in: preview.destination) { tx in
+            try tx.checkBackupReady()
+            guard preview.context.revision == tx.version - 1 else { throw PhoneBackupError.stalePreview }
+            let id = try tx.importProgram(preview.file, stamp)
+            // A successful import must still fit in a complete B2 phone backup.
+            _ = try tx.checkedPhoneBackup(at: stamp.at)
+            let context = ProgramFileContext(store: self, space: preview.destination, revision: tx.version)
+            return try ProgramImportResult(id: id, entries: tx.programEntries(context), snapshot: tx.trainingSnapshot())
+        }
+    }
+}
+
+private extension StoreCommand {
+    func programEntries(_ context: ProgramFileContext) throws -> [ProgramFileEntry] {
+        let active = try activeProgramID()
+        return try db.rows("""
+            SELECT payload FROM records WHERE owner = ? AND space = ? AND record_set = 'space'
+                AND kind = 'programs' AND deleted_at IS NULL AND id <> ?
+            """, space.bindings + [SlotID.oneOffs.binding]) { row in
+                try Task.checkCancellation()
+                let program = try RecordValue(json: row.blob(0))
+                guard RecordKind.programs.isValid(program) else { throw StoreError.invalidRecord }
+                return ProgramFileEntry(id: program.id, name: program.displayName, active: program.id == active,
+                                        createdAt: program["createdAt"].number, context: context)
+            }.sorted {
+                let l = $0.createdAt ?? 0, r = $1.createdAt ?? 0
+                return l == r ? $0.id < $1.id : l > r
+            }
+    }
+
+    func encodeProgram(_ id: RecordKey, at: Int64) throws -> Data {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        var fields: RecordValue.Fields = [
+            "format": .string(ProgramImport.format), "version": .integer(Int64(ProgramImport.version)),
+            "exportedAt": .string(formatter.string(from: Date(timeIntervalSince1970: Double(at) / 1000))),
+        ]
+        var remaining = BackupRules.maxFileBytes
+        var available = BackupRules.spaceRows
+        for kind in ProgramImport.exported {
+            let rows = try db.rows("""
+                SELECT payload, length(CAST(payload AS BLOB)) FROM records
+                WHERE owner = ? AND space = ? AND record_set = 'space' AND program_id = ? AND kind = ?
+                """, space.bindings + [id.binding, .text(kind.rawValue)]) { row -> RecordValue in
+                    try Task.checkCancellation()
+                    guard available > 0 else { throw PhoneBackupError.tooManyRows(.space) }
+                    available -= 1
+                    guard row.integer(1) <= BackupRules.maxFileBytes else { throw PhoneBackupError.fileTooLarge }
+                    let value = try RecordValue(json: row.blob(0))
+                    guard kind.program(of: value) == id else { throw StoreError.invalidRecord }
+                    remaining -= try value.jsonData().count
+                    guard remaining >= 0 else { throw PhoneBackupError.fileTooLarge }
+                    return value
+                }.sorted { $0.id < $1.id }
+            if kind == .programs {
+                guard let program = rows.first, program["deletedAt"] == .null else { throw StoreError.invalidRecord }
+                fields["program"] = program
+            } else {
+                fields[kind.rawValue] = .array(rows)
+            }
+        }
+        let data = try ProgramImport.parse(.object(fields)).jsonData()
+        guard data.count <= BackupRules.maxFileBytes else { throw PhoneBackupError.fileTooLarge }
+        return data
+    }
+
+    func importProgram(_ file: RecordValue, _ stamp: TrainingWrite) throws -> RecordKey {
+        let mapped = ProgramImport.remap(file, now: stamp.at, ids: stamp.ids, freshUnscopedMarkers: true)
+        let id = mapped["program"].id
+        // Orphan states or children could otherwise silently attach to the new program.
+        guard id != SlotID.oneOffs, try db.integer("""
+            SELECT count(*) FROM records WHERE owner = ? AND space = ? AND program_id = ?
+            """, space.bindings + [id.binding]) == 0, try record(.programStates, key: id) == nil
+        else { throw ProgramFileError.collision }
+
+        // Require a one-to-one mapping, including dangling references. A missing
+        // target may stay missing, but it must never resolve to an unrelated row.
+        var keys = [RecordKey: RecordKey]()
+        for kind in ProgramImport.exported {
+            for (source, target) in zip(file.rows(kind), mapped.rows(kind)) {
+                try Task.checkCancellation()
+                for (field, destination) in [("id", kind)] + kind.references {
+                    guard let old = source[field].key, let new = target[field].key else { continue }
+                    if let prior = keys[old], prior != new { throw ProgramFileError.collision }
+                    keys[old] = new
+                    guard try record(destination, key: new) == nil else { throw ProgramFileError.collision }
+                }
+            }
+        }
+        let fresh = Set(keys.values)
+        guard fresh.count == keys.count, fresh.isDisjoint(with: keys.keys) else { throw ProgramFileError.collision }
+
+        // Insert exactly the mapped history. Regeneration would change archived
+        // plans and manual goals. No program state or account rows are written.
+        for kind in ProgramImport.exported {
+            for row in mapped.rows(kind) {
+                try Task.checkCancellation()
+                guard var fields = row.fields else { throw StoreError.invalidRecord }
+                for key in ["dirty", "refused", "pending"] { fields[key] = nil }
+                try insert(kind, .object(fields))
+            }
+        }
+        return id
+    }
+}

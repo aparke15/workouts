@@ -38,6 +38,11 @@ public enum ProgramImport {
     /// Reserve slots before rewriting references. A live plan gets its slot
     /// first even when a tombstone for the same set precedes it in the file.
     public static func remap(_ file: RecordValue, now: Int64, ids: some IDSource) -> RecordValue {
+        remap(file, now: now, ids: ids, freshUnscopedMarkers: false)
+    }
+
+    package static func remap(_ file: RecordValue, now: Int64, ids: some IDSource,
+                              freshUnscopedMarkers: Bool) -> RecordValue {
         var mapping = [RecordKey: RecordKey]()
         func map(_ old: RecordKey) -> RecordKey {
             if let id = mapping[old] { return id }
@@ -58,6 +63,12 @@ public enum ProgramImport {
             let rows = file[kind.rawValue].elements ?? []
             for row in rows.sorted(by: { $0.live && !$1.live }) {
                 let rewritten = RecordValue.object(withRefs(kind, row))
+                // With no exercise, the web fallback is constant across imports.
+                // Keep such tombstones independent in a persistent store.
+                if freshUnscopedMarkers && !row.live && rewritten["exerciseId"].key == nil {
+                    mapping[row.id] = RecordKey(ids.nextID())
+                    continue
+                }
                 // Deletion markers can lack slot fields. JS interpolates a
                 // missing field as "undefined", without drawing a new ID.
                 func field(_ key: String) -> RecordKey { rewritten.fields?[key]?.jsString ?? "undefined" }
