@@ -18,7 +18,13 @@ struct JSONNumber: Equatable {
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.value == rhs.value }
 
     // Only envelope timestamps need the exact integer, including spellings like 1.2e3.
-    func milliseconds() throws -> Int64 {
+    func milliseconds() throws -> StoreTimestamp {
+        if let i = try? exactInteger() { return .integer(i) }
+        guard !token.hasPrefix("-") else { throw StoreError.invalidRecord }
+        return Int64(exactly: value).map(StoreTimestamp.integer) ?? .real(value)
+    }
+
+    private func exactInteger() throws -> Int64 {
         if let whole = Int64(token), whole >= 0 { return whole }
         let parts = token.split(whereSeparator: { $0 == "e" || $0 == "E" })
         let digits = parts[0].filter { $0.isNumber }

@@ -43,8 +43,8 @@ public struct ShownSpace: Sendable, Equatable {
         [.text(owner.namespace), .text(set.rawValue), set == .space ? .text(id) : .null]
     }
 
-    func key(_ kind: RecordKind, _ id: String) -> [Value] {
-        scope(kind.set) + [.text(kind.rawValue), .text(id)]
+    func key(_ kind: RecordKind, _ id: RecordKey) -> [Value] {
+        scope(kind.set) + [.text(kind.rawValue), id.binding]
     }
 }
 
@@ -64,10 +64,33 @@ extension RecordKind {
     }
 }
 
+extension RecordKey {
+    // STRICT ANY preserves the storage class. Ordinary IDs keep their v2 TEXT
+    // keys. No TEXT value can alias a BLOB of big-endian UTF-16 code units.
+    var binding: Value {
+        if let string { return .text(string) }
+        return .blob(Data(units.flatMap { [UInt8($0 >> 8), UInt8(truncatingIfNeeded: $0)] }))
+    }
+}
+
+/// File timestamps follow JS numbers. Preserve existing exact Int64 values,
+/// including those beyond the range of consecutive integers in a Double.
+public enum StoreTimestamp: Sendable, Equatable, ExpressibleByIntegerLiteral {
+    case integer(Int64), real(Double)
+    public init(integerLiteral value: Int64) { self = .integer(value) }
+
+    var binding: Value {
+        switch self {
+        case .integer(let i): .integer(i)
+        case .real(let n): .real(n)
+        }
+    }
+}
+
 public struct StoredRecord: Sendable, Equatable {
     public let payload: String
-    public let updatedAt: Int64
-    public let deletedAt: Int64?
+    public let updatedAt: StoreTimestamp
+    public let deletedAt: StoreTimestamp?
     public let pending: Int64?
     public let refused: String?
     public var dirty: Bool { pending != nil }
@@ -99,10 +122,10 @@ public struct SyncCursor: Sendable, Equatable {
 
 /// Validate the common envelope. Keep the source text, including fields unknown to this build.
 struct Payload: Equatable {
-    let id: String
-    let updatedAt: Int64
-    private let createdAt: Int64?
-    let deletedAt: Int64?
+    let id: RecordKey
+    let updatedAt: StoreTimestamp
+    private let createdAt: StoreTimestamp?
+    let deletedAt: StoreTimestamp?
     private let fields: [[UInt16]: JSONValue]
 
     init(_ text: String) throws {
@@ -113,12 +136,7 @@ struct Payload: Equatable {
             throw StoreError.invalidRecord
         }
 
-        // IDs cross the public String API and SQLite TEXT boundary. Never let
-        // replacement characters turn two different IDs into the same row.
-        let id = String(decoding: units, as: UTF16.self)
-        guard id.utf16.elementsEqual(units) else { throw StoreError.invalidRecord }
-
-        func timestamp(_ key: String) throws -> Int64? {
+        func timestamp(_ key: String) throws -> StoreTimestamp? {
             switch fields[Array(key.utf16)] {
             case nil, .null: return nil
             case .number(let number): return try number.milliseconds()
@@ -127,11 +145,16 @@ struct Payload: Equatable {
         }
 
         guard let updatedAt = try timestamp("updatedAt") else { throw StoreError.invalidRecord }
-        self.id = id
+        self.id = RecordKey(utf16: units)
         self.updatedAt = updatedAt
         createdAt = try timestamp("createdAt")
         deletedAt = try timestamp("deletedAt")
         self.fields = fields
+    }
+
+    func reference(_ key: String) -> Value {
+        guard case .string(let units) = fields[Array(key.utf16)] else { return .null }
+        return RecordKey(utf16: units).binding
     }
 
     func matches(_ stored: String) throws -> Bool {

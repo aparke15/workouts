@@ -3,7 +3,7 @@ import Foundation
 
 extension Database {
     // Version n is the result of applying the first n steps. Append in release order.
-    private static let migrations: [@Sendable (Database, ShownSpace) throws -> Void] = [
+    static let migrations: [@Sendable (Database, ShownSpace) throws -> Void] = [
         { db, _ in
             try db.execute("CREATE TABLE migrations (version INTEGER PRIMARY KEY)")
         },
@@ -80,6 +80,59 @@ extension Database {
                 ) STRICT
                 """)
             try db.execute("CREATE UNIQUE INDEX cursor_key ON cursors(owner, record_set, ifnull(space, ''))")
+        },
+        { db, _ in
+            // SQLite STRICT INTEGER cannot hold the web's fractional dates.
+            // ANY avoids converting exact Int64 values to REAL on upgrade.
+            try db.execute("ALTER TABLE records RENAME TO records_v2")
+            try db.execute("""
+                CREATE TABLE records (
+                    owner TEXT NOT NULL, record_set TEXT NOT NULL, space TEXT,
+                    kind TEXT NOT NULL, id ANY NOT NULL CHECK (typeof(id) IN ('text','blob')),
+                    payload TEXT NOT NULL CHECK (json_valid(payload) AND json_type(payload) = 'object'),
+                    updated_at ANY NOT NULL CHECK (typeof(updated_at) IN ('integer','real')),
+                    deleted_at ANY CHECK (typeof(deleted_at) IN ('integer','real','null')),
+                    pending INTEGER, refused TEXT,
+                    dirty INTEGER GENERATED ALWAYS AS (pending IS NOT NULL) VIRTUAL,
+                    program_id ANY, day_id ANY,
+                    history_at ANY AS (CASE kind
+                        WHEN 'workouts' THEN json_extract(payload, '$.startedAt')
+                        WHEN 'setLogs' THEN json_extract(payload, '$.date') END),
+                    CHECK (pending IS NULL OR refused IS NULL),
+                    CHECK ((record_set = 'account' AND space IS NULL) OR
+                           (record_set = 'space' AND space IS NOT NULL AND space <> ''))
+                ) STRICT
+                """)
+            // Derive references from the original JSON, including escaped
+            // surrogates and embedded NULs that json_extract may repair.
+            let _: [Void] = try db.rows("SELECT rowid, kind, payload FROM records_v2", []) { row in
+                guard let kind = row.text(1), let text = row.text(2) else { throw StoreError.invalidRecord }
+                let payload = try Payload(text)
+                try db.execute("""
+                    INSERT INTO records(owner, record_set, space, kind, id, payload, updated_at, deleted_at,
+                                        pending, refused, program_id, day_id)
+                    SELECT owner, record_set, space, kind, id, payload, updated_at, deleted_at, pending, refused, ?, ?
+                    FROM records_v2 WHERE rowid = ?
+                    """, [kind == "programs" ? payload.id.binding : payload.reference("programId"),
+                          payload.reference("dayId"), .integer(row.integer(0))])
+            }
+            try db.execute("DROP TABLE records_v2")
+            try db.execute("CREATE UNIQUE INDEX record_key ON records(owner, record_set, ifnull(space, ''), kind, id)")
+            try db.execute("CREATE INDEX program_records ON records(owner, space, program_id, kind)")
+            try db.execute("CREATE INDEX day_records ON records(owner, space, day_id, kind)")
+            try db.execute("CREATE INDEX history ON records(owner, space, kind, history_at)")
+            try db.execute("ALTER TABLE staged RENAME TO staged_v2")
+            try db.execute("""
+                CREATE TABLE staged (
+                    owner TEXT NOT NULL, space TEXT NOT NULL, kind TEXT NOT NULL,
+                    id ANY NOT NULL CHECK (typeof(id) IN ('text','blob')),
+                    payload TEXT NOT NULL CHECK (json_valid(payload)),
+                    PRIMARY KEY(owner, space, kind, id),
+                    FOREIGN KEY(owner, space) REFERENCES loading(owner, space) ON DELETE CASCADE
+                ) STRICT
+                """)
+            try db.execute("INSERT INTO staged SELECT * FROM staged_v2")
+            try db.execute("DROP TABLE staged_v2")
         }
     ]
 

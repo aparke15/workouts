@@ -28,7 +28,7 @@ extension StoreCommand {
     }
 
     func insert(_ kind: RecordKind, _ row: RecordValue) throws {
-        guard try record(kind, id: row.id.requireString()) == nil else { throw StoreError.invalidRecord }
+        guard try record(kind, key: row.id) == nil else { throw StoreError.invalidRecord }
         try write(kind, row)
     }
 
@@ -171,7 +171,7 @@ extension StoreCommand {
                 let archived = progress.logs.contains { $0["setPlanId"].key == slot }
                 let row = stamp.newRow(fields, id: archived ? nil : slot)
                 if before[row.id] == nil {
-                    if let old = try record(.setPlans, id: row.id.requireString()) {
+                    if let old = try record(.setPlans, key: row.id) {
                         before[row.id] = try RecordValue(json: Data(old.payload.utf8))
                     } else {
                         before[row.id] = ["id": row["id"]]

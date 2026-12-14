@@ -1,4 +1,5 @@
 import Foundation
+import WorkoutDomain
 
 /// Own one writer per store. Only the synchronous body runs between BEGIN and COMMIT.
 public actor WorkoutStore {
@@ -86,13 +87,17 @@ public struct StoreCommand: ~Copyable {
     let version: Int64
 
     public func record(_ kind: RecordKind, id: String) throws -> StoredRecord? {
+        try record(kind, key: RecordKey(id))
+    }
+
+    public func record(_ kind: RecordKind, key id: RecordKey) throws -> StoredRecord? {
         try db.first("""
             SELECT payload, updated_at, deleted_at, pending, refused FROM records
             WHERE owner = ? AND record_set = ? AND ifnull(space, '') = ifnull(?, '') AND kind = ? AND id = ?
             """, space.key(kind, id)) { row in
-                guard let payload = row.text(0) else { throw StoreError.invalidRecord }
-                return StoredRecord(payload: payload, updatedAt: row.integer(1),
-                                    deletedAt: row.optionalInteger(2), pending: row.optionalInteger(3),
+                guard let payload = row.text(0), let updated = row.timestamp(1) else { throw StoreError.invalidRecord }
+                return StoredRecord(payload: payload, updatedAt: updated,
+                                    deletedAt: row.timestamp(2), pending: row.optionalInteger(3),
                                     refused: row.text(4))
             }
     }
@@ -100,21 +105,27 @@ public struct StoreCommand: ~Copyable {
     @discardableResult
     public func put(_ kind: RecordKind, payload: String) throws -> Bool {
         let value = try Payload(payload)
-        if let old = try record(kind, id: value.id), try value.matches(old.payload) { return false }
+        if let old = try record(kind, key: value.id), try value.matches(old.payload) { return false }
         try db.execute("""
-            INSERT INTO records(owner, record_set, space, kind, id, payload, updated_at, deleted_at, pending)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO records(owner, record_set, space, kind, id, payload, updated_at, deleted_at, pending,
+                                program_id, day_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT DO UPDATE SET payload = excluded.payload, updated_at = excluded.updated_at,
-                deleted_at = excluded.deleted_at, pending = excluded.pending, refused = NULL
+                deleted_at = excluded.deleted_at, pending = excluded.pending, refused = NULL,
+                program_id = excluded.program_id, day_id = excluded.day_id
             """, space.key(kind, value.id) + [
-                .text(payload), .integer(value.updatedAt), value.deletedAt.map(Value.integer) ?? .null,
-                .integer(version)
+                .text(payload), value.updatedAt.binding, value.deletedAt?.binding ?? .null, .integer(version),
+                kind == .programs ? value.id.binding : value.reference("programId"), value.reference("dayId")
             ])
         return true
     }
 
     /// A reply for an earlier version cannot clear a newer edit.
     public func settle(_ kind: RecordKind, id: String, pending: Int64, refused: String? = nil) throws {
+        try settle(kind, key: RecordKey(id), pending: pending, refused: refused)
+    }
+
+    public func settle(_ kind: RecordKind, key id: RecordKey, pending: Int64, refused: String? = nil) throws {
         try db.execute("""
             UPDATE records SET pending = NULL, refused = ?
             WHERE owner = ? AND record_set = ? AND ifnull(space, '') = ifnull(?, '')
@@ -154,7 +165,7 @@ public struct StoreCommand: ~Copyable {
         guard kind.set == .space else { throw StoreError.invalidRecord }
         let value = try Payload(payload)
         try db.execute("INSERT OR REPLACE INTO staged VALUES (?, ?, ?, ?, ?)",
-                       space.bindings + [.text(kind.rawValue), .text(value.id), .text(payload)])
+                       space.bindings + [.text(kind.rawValue), value.id.binding, .text(payload)])
     }
 
     public func cursor(_ set: RecordSet) throws -> SyncCursor? {

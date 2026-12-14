@@ -12,19 +12,22 @@ extension WorkoutStoreTests {
         let before = Data("before round".utf8)
         let after = Data("resting".utf8)
 
-        let pageSize: Int64
+        let overflowBytes: Int
         do {
             let store = try WorkoutStore(url: url)
-            pageSize = try await store.withWriter { try $0.integer("PRAGMA page_size") }
             try await store.command(in: .local) { command in
                 try command.put(.setPlans, payload: original)
                 try command.settle(.setPlans, id: "next", pending: 1)
                 try command.setActiveSession(before)
                 try command.saveUndo(Data([1]))
             }
+            // A table rebuild can leave reusable pages even at max_page_count.
+            overflowBytes = try await store.withWriter { db in
+                Int(try db.integer("PRAGMA page_size") * (db.integer("PRAGMA freelist_count") + 2))
+            }
         }
 
-        let note = String(repeating: "x", count: 2 * Int(pageSize))
+        let note = String(repeating: "x", count: overflowBytes)
         let second = #"{"id":"b","setPlanId":"two","done":true,"note":"\#(note)","updatedAt":2}"#
 
         @Sendable func logRound(_ command: borrowing StoreCommand) throws {
@@ -68,7 +71,6 @@ extension WorkoutStoreTests {
                 // SQLite clamps a smaller limit to the current size of this connection's database.
                 let pages = try db.integer("PRAGMA page_count")
                 XCTAssertEqual(try db.integer("PRAGMA max_page_count = 1"), pages)
-                XCTAssertEqual(try db.integer("PRAGMA freelist_count"), 0)
             }
             do {
                 try await store.command(in: .local) { command in

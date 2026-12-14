@@ -6,7 +6,7 @@ extension StoreCommand {
         try db.rows("""
             SELECT payload FROM records
             WHERE owner = ? AND space = ? AND program_id = ? AND kind = ? AND (? OR deleted_at IS NULL)
-            """, space.bindings + [.text(try program.requireString()), .text(kind.rawValue),
+            """, space.bindings + [program.binding, .text(kind.rawValue),
                                    .integer(includeDeleted ? 1 : 0)]) { row in
                 guard let payload = row.text(0) else { throw StoreError.invalidRecord }
                 let value = try RecordValue(json: Data(payload.utf8))
@@ -30,12 +30,13 @@ extension StoreCommand {
 extension StoreCommand {
     func activeProgramID() throws -> RecordKey? {
         try db.first("""
-            SELECT program_id FROM records WHERE owner = ? AND space = ? AND kind = 'programStates'
+            SELECT payload FROM records WHERE owner = ? AND space = ? AND kind = 'programStates'
             AND deleted_at IS NULL AND json_extract(payload, '$.status') = 'active'
             ORDER BY updated_at DESC, id DESC LIMIT 1
             """, space.bindings) { row in
-                guard let id = row.text(0) else { throw StoreError.invalidRecord }
-                return RecordKey(id)
+                guard let text = row.text(0), let id = try RecordValue(json: Data(text.utf8))["programId"].key
+                else { throw StoreError.invalidRecord }
+                return id
             }
     }
 }
