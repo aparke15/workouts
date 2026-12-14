@@ -40,22 +40,70 @@ The boot step waits for SpringBoard so it can accept the test runner launch
 on a cold simulator. For a clean check, run the script in two fresh clones.
 The package tests run on macOS and again against the simulator's SQLite.
 They use synthetic values and a separate temporary directory for each database.
-The UI test launches the app and checks the visible `home.title` heading.
+Two additional macOS tests launch a child XCTest process and verify SIGKILL
+before and after commit. Both reopen the store and check records, pending
+versions, the workout in progress, undo and the committed version.
+
+The UI tests check the visible `home.title` heading and launch with
+`-checkOfflineLaunch`. In Debug this installs a URLProtocol before the first
+scene and fails on HTTP(S) loads routed through it. The test checks that the
+guard is active when Home becomes usable. The simulator stays online.
+Custom networking stacks, background sessions and physical airplane mode
+are outside this check.
 The script prints the bundle path before Xcode starts. Retain failed bundles only
 when they contain synthetic data.
 
 ## Scope
 
 - `WorkoutDomain` takes a clock, calendar and ID source for deterministic workout starts.
-- `WorkoutStore` serializes writes with an actor and uses system SQLite3. Version 1
-  establishes the migration table. #118 chooses the final binding and workout schema.
+- `WorkoutStore` owns the SQLite database. The placeholder UI has no workout commands yet.
 - `WorkoutSync` declares a transport protocol only. No service is configured.
 
-## Deferred to #118
+## SQLite decision for #118
 
-- Choose SQLite pragmas and a busy timeout with the final binding.
-- Bind text and blobs with `SQLITE_TRANSIENT`.
-- Test process termination at transaction boundaries and run W1–W4 in airplane mode.
+Keep the system SQLite3 C API behind a small Swift wrapper. It exposes the
+transaction boundary, extended errors and online backup directly. The upgrade,
+cancellation and termination tests exercise these paths without another binding
+or a package dependency. We own statement lifetimes, migrations and observation.
+
+Use one `WorkoutStore` actor per file. Each connection enables foreign keys,
+a five-second busy timeout and FULL synchronous writes. WAL lets readers see
+the last commit while a command runs. FULL requests a WAL sync at each commit
+so acknowledging a logged set prioritizes durability over write latency. On
+iOS the store and recovery files use complete-until-first-user-authentication
+protection. Statements take literal SQL and bind values separately, copying
+text and blobs with `SQLITE_TRANSIENT`.
+
+Version 1 contains only the migration ledger. Before upgrading a versioned
+store, the writer takes a SQLite backup under `BEGIN IMMEDIATE` using a
+separate reader so committed WAL pages are included. A completed copy sits
+beside the original as `<store>.v<version>-<UUID>.recovery` and opens standalone.
+Keep that copy for recovery. If backup or migration fails, opening throws.
+The ordered migration steps and ledger writes roll back together. A newer
+schema or a gap in the ledger also stops opening.
+
+Version 2 seeds one shown space on creation or upgrade, defaulting to the
+anonymous local namespace. Reopening preserves that choice. Account records
+use a null space. Record kind determines the record set. The store validates
+the common JSON envelope (ID, nonnegative Int64 timestamps and optional
+deletion marker), rejects embedded replication marks and retains the original
+JSON including unknown fields. Kind-specific rules belong to the domain slices.
+Compare decoded values, including nested objects, before replacing a row.
+A local edit clears a refusal and sets the pending version from which dirty
+is derived. Settling a stale version leaves a newer edit intact.
+
+`command(in:)` checks the owner and shown space inside the write transaction.
+Its synchronous body borrows a command that cannot escape. Check cancellation
+on entry and immediately before commit. A throw rolls back the whole command.
+Only a successful change publishes a committed version through `didCommit`.
+Store the workout in progress, undo, staged records, loading marker and pull
+cursors in the same transaction as related changes. Staged rows are separate
+from ordinary reads. Space switching and first-load merge rules remain in #120.
+
+## Remaining #118 work
+
+- Implement W1–W4, explicitly regenerate affected programs inside commands,
+  exercise disk failure and retry, and run the journeys in airplane mode.
 - Load the TypeScript fixtures from `fixtures/parity/` at the repository root
   once #117 lands. This build has no fixture dependency.
 

@@ -1,117 +1,130 @@
 import Foundation
-import SQLite3
 
-public enum StoreError: Error, Equatable {
-    case sqlite(code: Int32, extendedCode: Int32, message: String)
-    case unusable
-    case unrecognizedDatabase
-    case unsupportedVersion(Int64)
-
-    fileprivate static func failure(_ handle: OpaquePointer?, code: Int32) -> StoreError {
-        guard let handle else {
-            return .sqlite(code: code, extendedCode: code, message: String(cString: sqlite3_errstr(code)))
-        }
-        return .sqlite(
-            code: code,
-            extendedCode: sqlite3_extended_errcode(handle),
-            message: String(cString: sqlite3_errmsg(handle))
-        )
-    }
-}
-
-/// Keep one writer per store. A transaction cannot suspend between statements.
+/// Own one writer per store. Only the synchronous body runs between BEGIN and COMMIT.
 public actor WorkoutStore {
     private let database: Database
+    private let didCommit: @Sendable (Int64) -> Void
 
-    // Each step upgrades version n to n + 1. Append new steps in release order.
-    private static let migrations: [@Sendable (Database) throws -> Void] = [
-        { db in
-            // v1 establishes only the ledger. Never claim an unrelated database.
-            let otherTables = try db.integer("""
-                SELECT COUNT(*) FROM sqlite_schema WHERE type = 'table' AND name != 'migrations'
-                """)
-            guard otherTables == 0 else { throw StoreError.unrecognizedDatabase }
-        }
-    ]
-
-    public init(url: URL) throws {
+    /// initialSpace seeds a new store. Reopening never changes the shown space.
+    public init(
+        url: URL, initialSpace: ShownSpace = .local,
+        didCommit: @escaping @Sendable (Int64) -> Void = { _ in }
+    ) throws {
         let database = try Database(url: url)
-        try database.transaction {
-            try database.execute("""
-                CREATE TABLE IF NOT EXISTS migrations (version INTEGER PRIMARY KEY)
-                """)
-            var version = try database.integer("SELECT COALESCE(MAX(version), 0) FROM migrations")
-            let target = Int64(Self.migrations.count)
-            guard (0...target).contains(version) else {
-                throw StoreError.unsupportedVersion(version)
-            }
-            while version < target {
-                try Self.migrations[Int(version)](database)
-                version += 1
-                try database.execute("INSERT INTO migrations (version) VALUES (\(version))")
-            }
-        }
+        try database.migrate(url: url, initialSpace: initialSpace)
+        try database.enableWAL()
         self.database = database
+        self.didCommit = didCommit
     }
 
-    func transaction<T: Sendable>(_ body: @Sendable (Database) throws -> T) throws -> T {
-        try database.transaction { try body(database) }
+    @discardableResult
+    public func command<T: Sendable>(
+        in space: ShownSpace, _ body: @Sendable (borrowing StoreCommand) throws -> T
+    ) throws -> T {
+        try Task.checkCancellation()
+        var committedVersion: Int64?
+        let result = try database.transaction {
+            guard let version = try database.first("""
+                SELECT version FROM shown_space WHERE owner = ? AND space = ?
+                """, space.bindings, read: { $0.integer(0) }) else { throw StoreError.wrongSpace }
+
+            guard version < Int64.max else { throw StoreError.unusable }
+            let before = database.changes
+            let result = try body(StoreCommand(db: database, space: space, version: version + 1))
+            if database.changes != before {
+                try database.execute("UPDATE shown_space SET version = version + 1")
+                committedVersion = version + 1
+            }
+            return result
+        }
+        if let committedVersion { didCommit(committedVersion) }
+        return result
     }
 }
 
-final class Database {
-    private let handle: OpaquePointer
-    private var isUsable = true
+/// The borrowed command cannot escape the transaction. Goal-changing callers
+/// will explicitly regenerate affected programs here before returning (ADR 0002).
+public struct StoreCommand: ~Copyable {
+    fileprivate let db: Database
+    fileprivate let space: ShownSpace
+    fileprivate let version: Int64
 
-    init(url: URL) throws {
-        var connection: OpaquePointer?
-        let code = sqlite3_open(url.path, &connection)
-        guard code == SQLITE_OK, let connection else {
-            let error = StoreError.failure(connection, code: code)
-            sqlite3_close(connection)
-            throw error
-        }
-        handle = connection
-    }
-
-    deinit {
-        sqlite3_close(handle)
-    }
-
-    func transaction<T>(_ body: () throws -> T) throws -> T {
-        try execute("BEGIN IMMEDIATE")
-        do {
-            let result = try body()
-            try execute("COMMIT")
-            return result
-        } catch {
-            do {
-                try execute("ROLLBACK")
-            } catch {
-                // SQLite may have already rolled back the failed statement's transaction.
-                if sqlite3_get_autocommit(handle) == 0 {
-                    isUsable = false
-                    throw error
-                }
+    public func record(_ kind: RecordKind, id: String) throws -> StoredRecord? {
+        try db.first("""
+            SELECT payload, updated_at, deleted_at, pending, refused FROM records
+            WHERE owner = ? AND record_set = ? AND ifnull(space, '') = ifnull(?, '') AND kind = ? AND id = ?
+            """, space.key(kind, id)) { row in
+                guard let payload = row.text(0) else { throw StoreError.invalidRecord }
+                return StoredRecord(payload: payload, updatedAt: row.integer(1),
+                                    deletedAt: row.optionalInteger(2), pending: row.optionalInteger(3),
+                                    refused: row.text(4))
             }
-            throw error
+    }
+
+    @discardableResult
+    public func put(_ kind: RecordKind, payload: String) throws -> Bool {
+        let value = try Payload(payload)
+        if let old = try record(kind, id: value.id), try value.matches(old.payload) { return false }
+        try db.execute("""
+            INSERT INTO records(owner, record_set, space, kind, id, payload, updated_at, deleted_at, pending)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT DO UPDATE SET payload = excluded.payload, updated_at = excluded.updated_at,
+                deleted_at = excluded.deleted_at, pending = excluded.pending, refused = NULL
+            """, space.key(kind, value.id) + [
+                .text(payload), .integer(value.updatedAt), value.deletedAt.map(Value.integer) ?? .null,
+                .integer(version)
+            ])
+        return true
+    }
+
+    /// A reply for an earlier version cannot clear a newer edit.
+    public func settle(_ kind: RecordKind, id: String, pending: Int64, refused: String? = nil) throws {
+        try db.execute("""
+            UPDATE records SET pending = NULL, refused = ?
+            WHERE owner = ? AND record_set = ? AND ifnull(space, '') = ifnull(?, '')
+                AND kind = ? AND id = ? AND pending = ?
+            """, [refused.map(Value.text) ?? .null] + space.key(kind, id) + [.integer(pending)])
+    }
+
+    public func activeSession() throws -> Data? {
+        try db.first("SELECT data FROM active_session WHERE owner = ? AND space = ?", space.bindings) {
+            $0.blob(0)
         }
     }
 
-    func execute(_ sql: String) throws {
-        guard isUsable else { throw StoreError.unusable }
-        let code = sqlite3_exec(handle, sql, nil, nil, nil)
-        guard code == SQLITE_OK else { throw StoreError.failure(handle, code: code) }
+    public func setActiveSession(_ data: Data?) throws {
+        if let data {
+            try db.execute("INSERT OR REPLACE INTO active_session VALUES (?, ?, ?)", space.bindings + [.blob(data)])
+        } else {
+            try db.execute("DELETE FROM active_session WHERE owner = ? AND space = ?", space.bindings)
+        }
     }
 
-    func integer(_ sql: String) throws -> Int64 {
-        guard isUsable else { throw StoreError.unusable }
-        var statement: OpaquePointer?
-        let code = sqlite3_prepare_v2(handle, sql, -1, &statement, nil)
-        guard code == SQLITE_OK else { throw StoreError.failure(handle, code: code) }
-        defer { sqlite3_finalize(statement) }
-        let step = sqlite3_step(statement)
-        guard step == SQLITE_ROW else { throw StoreError.failure(handle, code: step) }
-        return sqlite3_column_int64(statement, 0)
+    public func saveUndo(_ data: Data) throws {
+        try db.execute("INSERT INTO undo VALUES (?, ?, ?, ?)", space.bindings + [.integer(version), .blob(data)])
+    }
+
+    public func setLoadingMarker(_ marker: Data?) throws {
+        if let marker {
+            try db.execute("""
+                INSERT INTO loading VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET marker = excluded.marker
+                """, space.bindings + [.blob(marker)])
+        } else {
+            try db.execute("DELETE FROM loading WHERE owner = ? AND space = ?", space.bindings)
+        }
+    }
+
+    public func stage(_ kind: RecordKind, payload: String) throws {
+        guard kind.set == .space else { throw StoreError.invalidRecord }
+        let value = try Payload(payload)
+        try db.execute("INSERT OR REPLACE INTO staged VALUES (?, ?, ?, ?, ?)",
+                       space.bindings + [.text(kind.rawValue), .text(value.id), .text(payload)])
+    }
+
+    public func setCursor(_ set: RecordSet, revision: Int64, knownKinds: [RecordKind]) throws {
+        guard knownKinds.allSatisfy({ $0.set == set }) else { throw StoreError.invalidRecord }
+        let kinds = try JSONEncoder().encode(knownKinds.map(\.rawValue))
+        try db.execute("INSERT OR REPLACE INTO cursors VALUES (?, ?, ?, ?, ?)",
+                       space.scope(set) + [.integer(revision), .text(String(decoding: kinds, as: UTF8.self))])
     }
 }

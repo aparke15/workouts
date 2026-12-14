@@ -4,21 +4,76 @@ import XCTest
 @testable import WorkoutStore
 
 final class WorkoutStoreTests: XCTestCase {
-    private func temporaryStoreURL() throws -> URL {
+    func temporaryStoreURL() throws -> URL {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         addTeardownBlock { try FileManager.default.removeItem(at: directory) }
         return directory.appending(path: "workout.sqlite")
     }
 
-    func testMigratesEmptyStoreToVersionOneExactlyOnce() async throws {
+    func testMigratesEmptyStoreExactlyOnce() throws {
         let url = try temporaryStoreURL()
         _ = try WorkoutStore(url: url)
-        let reopened = try WorkoutStore(url: url)
-        try await reopened.transaction { db in
-            XCTAssertEqual(try db.integer("SELECT COUNT(*) FROM migrations"), 1)
+        _ = try WorkoutStore(url: url)
+        let db = try Database(url: url)
+        XCTAssertEqual(try db.integer("SELECT COUNT(*) FROM migrations"), 2)
+        XCTAssertEqual(try db.integer("SELECT MAX(version) FROM migrations"), 2)
+        XCTAssertTrue(try recoveryCopies(url).isEmpty)
+    }
+
+    private func recoveryCopies(_ url: URL) throws -> [URL] {
+        try FileManager.default.contentsOfDirectory(
+            at: url.deletingLastPathComponent(), includingPropertiesForKeys: nil
+        ).filter { $0.pathExtension == "recovery" }
+    }
+
+    // #116 shipped only the ledger. Add a sentinel table to detect data loss.
+    private func versionOne(_ url: URL) throws -> Database {
+        let db = try Database(url: url)
+        try db.execute("CREATE TABLE migrations (version INTEGER PRIMARY KEY)")
+        try db.execute("INSERT INTO migrations VALUES (1)")
+        try db.execute("CREATE TABLE sentinel (value INTEGER)")
+        try db.enableWAL()
+        try db.execute("INSERT INTO sentinel VALUES (42)")
+        return db
+    }
+
+    func testUpgradePreservesVersionOneDataIncludingUncheckpointedWAL() throws {
+        let url = try temporaryStoreURL()
+        let old = try versionOne(url)
+        _ = try WorkoutStore(url: url)
+        XCTAssertEqual(try old.integer("SELECT MAX(version) FROM migrations"), 2)
+        XCTAssertEqual(try old.integer("SELECT value FROM sentinel"), 42)
+        let copy = try Database(url: XCTUnwrap(recoveryCopies(url).first), readOnly: true)
+        XCTAssertEqual(try copy.integer("SELECT MAX(version) FROM migrations"), 1)
+        XCTAssertEqual(try copy.integer("SELECT value FROM sentinel"), 42)
+    }
+
+    func testFailedUpgradeRollsBackAndKeepsRecoverableOriginal() throws {
+        let url = try temporaryStoreURL()
+        let old = try versionOne(url)
+        // Force a real DDL error partway through v2, after records was created.
+        try old.execute("CREATE TABLE undo (original TEXT)")
+        XCTAssertThrowsError(try WorkoutStore(url: url))
+        let copies = try recoveryCopies(url)
+        XCTAssertEqual(copies.count, 1)
+        for file in [url] + copies {
+            let db = try Database(url: file, readOnly: true)
             XCTAssertEqual(try db.integer("SELECT MAX(version) FROM migrations"), 1)
+            XCTAssertEqual(try db.integer("SELECT value FROM sentinel"), 42)
+            XCTAssertEqual(try db.integer("SELECT count(*) FROM sqlite_schema WHERE name = 'records'"), 0)
+            XCTAssertEqual(try db.integer("SELECT count(*) FROM undo"), 0)
         }
+    }
+
+    func testWriterConfiguration() throws {
+        let url = try temporaryStoreURL()
+        _ = try WorkoutStore(url: url)
+        let db = try Database(url: url)
+        XCTAssertEqual(try db.first("PRAGMA journal_mode") { $0.text(0) }, "wal")
+        XCTAssertEqual(try db.integer("PRAGMA synchronous"), 2)
+        XCTAssertEqual(try db.integer("PRAGMA foreign_keys"), 1)
+        XCTAssertEqual(try db.integer("PRAGMA busy_timeout"), 5000)
     }
 
     func testRejectsUnversionedDatabaseWithoutAddingLedger() throws {
@@ -54,53 +109,41 @@ final class WorkoutStoreTests: XCTestCase {
         }
     }
 
-    func testThrownErrorRollsBackAndReleasesWriter() async throws {
-        enum Failure: Error { case injected }
-        let store = try WorkoutStore(url: temporaryStoreURL())
-        try await store.transaction { db in
-            try db.execute("CREATE TABLE sample (value INTEGER)")
-        }
-        do {
-            try await store.transaction { db in
-                try db.execute("INSERT INTO sample VALUES (42)")
-                throw Failure.injected
-            }
-            XCTFail("Expected the injected error")
-        } catch Failure.injected {}
-        let count = try await store.transaction { db in
-            try db.integer("SELECT COUNT(*) FROM sample")
-        }
-        XCTAssertEqual(count, 0)
-    }
-
-    func testCommitPersistsAfterReopen() async throws {
-        let url = try temporaryStoreURL()
-        do {
-            let store = try WorkoutStore(url: url)
-            try await store.transaction { db in
-                try db.execute("CREATE TABLE sample (value INTEGER)")
-                try db.execute("INSERT INTO sample VALUES (42)")
-            }
-        }
-        let reopened = try WorkoutStore(url: url)
-        let value = try await reopened.transaction { db in
-            try db.integer("SELECT value FROM sample")
-        }
-        XCTAssertEqual(value, 42)
-    }
-
     func testRejectsNewerStoreWithoutChangingIt() throws {
         let url = try temporaryStoreURL()
         do {
             let db = try Database(url: url)
             try db.execute("CREATE TABLE migrations (version INTEGER PRIMARY KEY)")
-            try db.execute("INSERT INTO migrations VALUES (2)")
+            try db.execute("INSERT INTO migrations VALUES (3)")
         }
         XCTAssertThrowsError(try WorkoutStore(url: url)) { error in
-            XCTAssertEqual(error as? StoreError, .unsupportedVersion(2))
+            XCTAssertEqual(error as? StoreError, .unsupportedVersion(3))
         }
         let db = try Database(url: url)
         XCTAssertEqual(try db.integer("SELECT COUNT(*) FROM migrations"), 1)
-        XCTAssertEqual(try db.integer("SELECT MAX(version) FROM migrations"), 2)
+        XCTAssertEqual(try db.integer("SELECT MAX(version) FROM migrations"), 3)
+    }
+
+    func testRejectsIncompleteLedger() throws {
+        let url = try temporaryStoreURL()
+        let db = try Database(url: url)
+        try db.execute("CREATE TABLE migrations (version INTEGER PRIMARY KEY)")
+        try db.execute("INSERT INTO migrations VALUES (2)")
+        XCTAssertThrowsError(try WorkoutStore(url: url)) { error in
+            XCTAssertEqual(error as? StoreError, .unrecognizedDatabase)
+        }
+        XCTAssertEqual(try db.integer("SELECT count(*) FROM migrations"), 1)
+    }
+
+    func testCaughtAutomaticRollbackCannotLeakAutocommitWrites() throws {
+        let db = try Database(url: temporaryStoreURL())
+        try db.execute("CREATE TABLE sample (value INTEGER PRIMARY KEY)")
+        XCTAssertThrowsError(try db.transaction {
+            XCTAssertThrowsError(try db.execute("INSERT OR ROLLBACK INTO sample VALUES (1), (1)"))
+            try db.execute("INSERT INTO sample VALUES (2)")
+        }) { error in
+            XCTAssertEqual(error as? StoreError, .unusable)
+        }
+        XCTAssertEqual(try db.integer("SELECT count(*) FROM sample"), 0)
     }
 }
