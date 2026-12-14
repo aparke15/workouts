@@ -129,6 +129,132 @@ These store tests supplement the domain replay counts below. They use the same
 fixture files. A physical device run with airplane mode enabled and Wi-Fi off
 is still needed.
 
+## W2 pause and rest recovery
+
+Use **Pause workout** to freeze both clocks. Logging and skipping are
+disabled until **Resume workout**. Finishing a fully logged day while
+paused normally uses the pause instant as its end. If the clock moved
+back before that instant, Finish workout asks for active minutes. For
+example, after starting at 10:00 and pausing at 10:03, a finish tap at
+10:02 proposes 10:02 as the end. Confirming three active minutes sets
+the start to 09:59. Cancel keeps the paused workout. A retry of the
+confirmation keeps the original finish tap. Logged sets retain their
+timestamps. Rest counts as active time unless paused. **Dismiss rest**
+clears only the countdown. Neither expiry nor the last set finishes a
+workout.
+
+Set rest to 0–3,600 seconds when adding an exercise (default 90).
+Logging or skipping uses the pre-write day and the same after-set rules
+as web. Adjacent superset members share the longest rest, once per round,
+including uneven rounds. No rest starts mid-round, before a planned drop
+outside a superset, after the last set of the day or for a zero-rest
+exercise. The domain preserves rest on an edit. Editing logged sets is
+outside this UI slice. Undo cancels the rest from the undone set.
+
+The local session stores an optional rest label, sequence and absolute
+deadline in milliseconds. W1 sessions lack this field and decode with
+no rest. SQLite commits it with the log, regenerated plans and undo.
+Pause uses the saved pause instant to freeze the remaining time. Resume
+moves the deadline by the pause duration. The countdown rounds up to
+whole seconds and clamps at zero.
+
+When the foreground countdown reaches zero, or launch or activation
+finds a passed deadline, the app saves a completion flag once in the
+local session. There are no SQLite writes per tick. Older W2 JSON
+without the flag still decodes. **Rest complete** survives a backward
+clock change and relaunch until dismissal, undo or another set.
+The store checks the owner, space, visit generation and running rest
+(including its sequence and deadline) before accepting an expiry.
+A pause cancels the pending request and freezes the clock at the tap.
+It retains the rest identity and any matching delivery, including on a
+cold launch. Paused wall time cannot cause expiry. A delivery captured
+before or during the pause write can still complete that exact rest.
+The app drains observations that arrived during a write after it commits.
+Resume waits for outstanding delivery reads and checks again before
+changing the deadline. It saves any observed expiry in the same transaction
+as resume. On rollback the old deadline and delivery evidence survive for
+retry. A stale response cannot affect another rest or owner.
+A failed expiry write retains the observation in memory and suppresses
+rescheduling. Retry, reactivation or the next workout action can commit
+it even if the clock has moved back. The offline app still exposes only
+the anonymous local space. Account switching belongs to #120.
+
+**Enable rest alerts** requests local notification permission. A denial
+leaves the visible timer available. A single generic, nonrepeating request
+uses the rest sequence and deadline to detect an already pending alert.
+On launch, foreground entry and committed changes the app reads permission
+even during pause. Only a running rest can schedule an alert. A matching
+notification still visible in Notification Center proves delivery even
+if the clock now precedes the deadline. The app completes that rest
+without scheduling it again. Pausing, undoing, dismissing, replacing or
+finishing cancels the old request. The foreground cue is text.
+
+Notification Center runs outside SQLite. Termination between commit and
+scheduling or cancellation may leave a missed or stale alert. iOS does
+not provide a complete delivery history. An alert already opened,
+dismissed or removed may be absent from both pending and delivered lists.
+If no expiry was saved and the clock was rewound before the next
+observation, the app cannot distinguish that case from a request never
+scheduled. Another alert is possible then. Termination before a failed
+expiry write can be retried also loses the in-memory observation.
+
+Run `ios/scripts/verify.sh` from the repository root. The tests use
+synthetic records and the same v2 reference revision as W1.
+
+- `TrainingStoreTests.testW2PauseRestAndFinishAcrossSpaces` seeds
+  `w2-workout-timing-pause-resume`, reopens during rest and pause, checks
+  repeated taps, space isolation and expiry, then compares the first
+  finished workout row. Start at 10:00, pause at 10:03, resume at 10:05
+  and finish at 10:10 gives 480,000 active milliseconds. This test
+  explicitly skips open plans before finishing. Automatic early finish
+  and the full calendar replay remain for W4.
+- `RestTests` covers drop sets, uneven supersets, skip, edit, no rest,
+  expiry and request decisions for denied, pending, replaced and expired
+  alerts. The W1 fixture also checks the persisted first-round deadline.
+- `WorkoutStoreTests.testRestMutationRollbackRetryAndStaleCancel` aborts
+  the SQLite session write during pause, resume, dismissal, skip and undo,
+  then reopens and retries. `testW1SessionDecodesAndFinishesWhilePaused`
+  checks older JSON and the paused finish timestamps.
+  `testPausedRestBelongsToTheOriginalOwnerAndSpace` reopens the same
+  space ID under a second owner before returning to the first.
+- `TrainingTests.testPauseRestFailureBackgroundAndProcessRelaunch` uses
+  the UUID-scoped Debug clock. It checks a simulated denial, injected
+  pause failure and retry, Home and reactivation, process termination
+  during rest and pause, expiry, dismissal, skip, undo and explicit finish.
+  It rewinds the clock and reopens after expiry.
+- `RestAlertTests` uses the app's coordinator with a controllable
+  notification center. It suspends permission, pending and delivered
+  reads, reorders responses around pause, undo and replacement, and checks
+  request order, delivery, foreground expiry and late submission failures.
+- `WorkoutStoreTests.testLegacyW2RestExpirySurvivesFailureRewindReopenAndReplacement`
+  checks the old session layout, SQLite rollback, retry, the single
+  version bump and isolation from a newer rest.
+  `testStaleDeadlineAfterResumeIsIgnored` covers stale deadlines.
+- The gated `RestAlertTests` use the production coordinator with SQLite.
+  One holds delivery across pause and into a failed resume. Another
+  delivers after the pause write captures its inputs. Both check retry,
+  reopen and zero duplicate submissions. A paused launch without delivery
+  waits through two minutes of simulated wall time and schedules only the
+  original 30 seconds left. A separate test invalidates an old visit
+  while its delivery response is suspended.
+  `testRewoundPausedFinishCancelReopenFailedConfirmationAndRetry` checks
+  exact times, log preservation and a single saved workout.
+- `TrainingTests.testForegroundExpiryThenRelaunchWithEarlierClock`
+  lets a three-second rest reach zero using the live simulator clock,
+  then reopens with a fixed time before the log.
+- `TrainingTests.testDeliveredRestAndRewoundPausedFinishAcrossRelaunch`
+  injects a matching delivered notification before the deadline, then
+  reopens without it. It cancels a corrected finish, reopens, fails the
+  confirmation once, retries and checks the next week after relaunch.
+  UI tests replace only the notification center, leaving simulator
+  permissions unchanged.
+
+On a physical iPhone with Wi-Fi off in airplane mode, still test locking
+and unlocking during rest and pause. Repeat across termination, grant
+and deny notifications, verify delivery once while locked and check
+cancellation near the deadline. Simulator tests do not establish sound,
+Focus behavior, actual lock-screen delivery or power-loss durability.
+
 ## Domain parity for #118
 
 Run `swift test --package-path ios/WorkoutKit --filter WorkoutDomainTests`
@@ -314,8 +440,8 @@ in #120.
 
 ## Remaining #118 work
 
-- Run W1 on a physical phone in airplane mode. Implement and verify W2–W4,
-  including rest, pause, swaps, discard, early finish and history edits.
+- Run W1 and W2 on a physical phone in airplane mode. Implement and verify
+  W3 and W4, including swaps, discard, early finish and history edits.
 - Replay writes and queries against the store and compare complete row snapshots,
   pending marks, checkpoints and rollback behavior.
 

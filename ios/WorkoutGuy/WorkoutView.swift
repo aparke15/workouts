@@ -31,6 +31,7 @@ struct WorkoutView: View {
                 Text("\(day.logs.count) of \(day.plans.count) sets logged")
                     .font(.headline)
                 ProgressView(value: Double(day.logs.count), total: Double(day.plans.count))
+                WorkoutTiming(session: session)
                 if let sequence = session.undoSequence {
                     Button("Undo last set", systemImage: "arrow.uturn.backward") {
                         model.save { tx, stamp in try tx.undoLastSet(sequence: sequence, stamp) }
@@ -42,6 +43,8 @@ struct WorkoutView: View {
             }
             if let plan = day.next, let exercise = day.exercises.first(where: { $0["id"] == plan["exerciseId"] }) {
                 SetEntry(title: day.title(exercise), plan: plan, exercise: exercise).id(plan.id)
+                    .disabled(session.pausedAt != nil)
+                if let rest = session.rest { RestControls(rest: rest) }
             } else {
                 Button("Finish workout") { model.save { tx, stamp in try tx.finishWorkout(stamp) } }
                     .buttonStyle(.borderedProminent)
@@ -53,8 +56,12 @@ struct WorkoutView: View {
                         VStack(alignment: .leading) {
                             Text("\(day.title(ex)) · Set \(plan["setNumber"].formatted)")
                             if let log = day.logs[plan.id] {
-                                Label("\(log["actualWeight"].formatted) \(ex.unit) × \(log["actualReps"].formatted) logged",
-                                      systemImage: "checkmark.circle.fill")
+                                if log["done"] == false {
+                                    Label("Skipped", systemImage: "forward.end")
+                                } else {
+                                    Label("\(log["actualWeight"].formatted) \(ex.unit) × \(log["actualReps"].formatted) logged",
+                                          systemImage: "checkmark.circle.fill")
+                                }
                             } else {
                                 Text(plan.id == day.next?.id ? "Up next" : "Open").foregroundStyle(.secondary)
                             }
@@ -85,6 +92,76 @@ struct WorkoutView: View {
         }
         .scrollDismissesKeyboard(.immediately)
         .toolbar { ToolbarItem(placement: .keyboard) { DismissKeyboard() } }
+    }
+}
+
+private struct WorkoutTiming: View {
+    @Environment(TrainingModel.self) private var model
+    @Environment(\.scenePhase) private var phase
+    let session: WorkoutSession
+
+    var body: some View {
+        let paused = session.pausedAt != nil
+        HStack {
+            TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+                let now = session.pausedAt ?? TrainingModel.now
+                let elapsed = clock(session.stopwatch.activeMs(at: now) / 1000)
+                VStack(alignment: .leading) {
+                    Text(paused ? "Paused at \(elapsed)" : "Active \(elapsed)")
+                    if let rest = session.rest {
+                        let left = (rest.remainingMs(at: now) + 999) / 1000
+                        let complete = rest.isExpired || model.alerts.observed == rest
+                        Text(complete || left == 0 ? "Rest complete" : "Rest \(clock(left))").bold()
+                            .onChange(of: left == 0, initial: true) {
+                                if !paused, left == 0 { model.alerts.tick(rest, at: now) }
+                            }
+                    } else {
+                        Text("No rest").foregroundStyle(.secondary)
+                    }
+                }
+                .monospacedDigit()
+            }
+            .id(phase)
+            Spacer()
+            Button(paused ? "Resume workout" : "Pause workout") {
+                model.save(change: paused ? .resume : .pause) { tx, stamp in
+                    if paused { try tx.resumeWorkout(stamp) }
+                    else { try tx.pauseWorkout(stamp) }
+                }
+            }
+            .buttonStyle(.bordered)
+        }
+    }
+
+    private func clock(_ seconds: Int64) -> String {
+        String(format: "%lld:%02lld", seconds / 60, seconds % 60)
+    }
+}
+
+private struct RestControls: View {
+    @Environment(TrainingModel.self) private var model
+    let rest: WorkoutRest
+
+    var body: some View {
+        Section {
+            Text(rest.label).font(.headline)
+            Button("Dismiss rest") {
+                let sequence = rest.sequence
+                model.save { tx, _ in try tx.cancelRest(sequence: sequence) }
+            }
+            switch model.alerts.state {
+            case .available:
+                Button("Enable rest alerts") { Task { await model.alerts.enable() } }
+            case .enabled:
+                Label("Rest alerts enabled", systemImage: "bell")
+            case .denied:
+                Text("Rest alerts are off in Settings. The timer still works here.")
+            case .failed:
+                Button("Retry rest alerts") { Task { await model.alerts.enable() } }
+            }
+        } header: {
+            Text("Rest")
+        }
     }
 }
 
@@ -120,14 +197,25 @@ private struct SetEntry: View {
                     .keyboardType(.numberPad).accessibilityLabel("Actual reps").accessibilityIdentifier("actual.reps")
             }
             .multilineTextAlignment(.trailing).focused($focused)
-            Button("Log set") {
-                guard let w, let r else { return }
-                focused = false
-                let id = plan.id
-                model.save(logging: true) { tx, stamp in try tx.logSet(plan: id, weight: w, reps: r, stamp) }
+            HStack {
+                Button("Log set") {
+                    guard let w, let r else { return }
+                    focused = false
+                    let id = plan.id
+                    model.save(logging: true) { tx, stamp in try tx.logSet(plan: id, weight: w, reps: r, stamp) }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(w == nil || r == nil)
+                Spacer()
+                Button("Skip set") {
+                    focused = false
+                    let id = plan.id
+                    model.save(logging: true) { tx, stamp in try tx.skipSet(plan: id, stamp) }
+                }
+                .buttonStyle(.bordered)
             }
-            .buttonStyle(.borderedProminent).controlSize(.large)
-            .disabled(model.blockingRepeatTap || w == nil || r == nil)
+            .controlSize(.large)
+            .disabled(model.blockingRepeatTap)
         }
     }
 }
@@ -147,7 +235,9 @@ private struct CorrectDurationView: View {
     var body: some View {
         Form {
             Section {
-                if request.needsNewStart {
+                if request.rewoundDuringPause {
+                    Text("The clock moved back during your pause. Enter your training time to use the finish tap as the end.")
+                } else if request.needsNewStart {
                     Text("The clock moved back before this workout started. Enter your training time to correct the start.")
                 } else {
                     Text("The timer ran for more than seven days. Enter the time you spent training to finish this workout.")

@@ -90,6 +90,87 @@ final class TrainingStoreTests: XCTestCase {
         try await compareRows(WorkoutStore(url: url), fixture.expected)
     }
 
+    func testW2PauseRestAndFinishAcrossSpaces() async throws {
+        let fixture = try Fixture.load("w2-workout-timing-pause-resume")
+        let steps = fixture.actions
+        let ids = Counter(offset: try XCTUnwrap(fixture.ids["setup"].elements).count)
+        @Sendable func write(_ i: Int) throws -> TrainingWrite {
+            try TrainingWrite(at: steps[i].ms("at"), ids: ids)
+        }
+        let url = temporaryURL()
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let store = try WorkoutStore(url: url)
+        let a = try await store.switchShownSpace(owner: .account("synthetic"), id: "space-a")
+        let initial = fixture.initial["space"]
+        let args = steps[0]["args"]
+        try await store.command(in: a) { tx in
+            for kind in RecordKind.allCases {
+                for row in initial[kind.rawValue].elements ?? [] { try tx.insert(kind, row) }
+            }
+            try tx.startWorkout(program: args["programId"].idKey, day: args["dayId"].idKey, week: 1, write(0))
+        }
+        try await store.command(in: a) { tx in try log(tx, steps[1]["args"], write(1)) }
+
+        let resting = try WorkoutStore(url: url)
+        try await resting.command(in: a) { tx in
+            let rest = try XCTUnwrap(tx.session()?.rest)
+            XCTAssertEqual(rest.remainingMs(at: try write(2).at), 30_000)
+            try tx.pauseWorkout(write(2))
+        }
+        let paused = try WorkoutStore(url: url)
+        try await paused.command(in: a) { tx in
+            try tx.pauseWorkout(write(4))
+            let session = try XCTUnwrap(tx.session())
+            XCTAssertEqual(session.stopwatch.activeMs(at: try write(3).at), 180_000)
+            XCTAssertEqual(session.pausedAt, try write(2).at)
+            XCTAssertThrowsError(try tx.skipSet(plan: XCTUnwrap(tx.trainingSnapshot().workout?.next?.id), write(4)))
+            try tx.resumeWorkout(write(5))
+            try tx.resumeWorkout(write(6))
+            let resumed = try XCTUnwrap(tx.session())
+            XCTAssertEqual(resumed.pausedMs, 120_000)
+            XCTAssertEqual(resumed.stopwatch.activeMs(at: try write(6).at), 300_000)
+            let rest = try XCTUnwrap(resumed.rest)
+            XCTAssertEqual(rest.remainingMs(at: try write(5).at), 30_000)
+            XCTAssertEqual(rest.remainingMs(at: rest.deadline - 1), 1)
+            XCTAssertEqual(rest.remainingMs(at: rest.deadline), 0)
+            XCTAssertEqual(rest.remainingMs(at: try write(6).at), 0)
+        }
+        let b = try await paused.switchShownSpace(owner: a.owner, id: "space-b")
+        let reopened = try WorkoutStore(url: url)
+        try await reopened.command(in: b) { tx in
+            XCTAssertNil(try tx.trainingSnapshot().session)
+            try tx.finishWorkout(write(10))
+            XCTAssertNil(try tx.activeSession())
+        }
+        let returned = try await reopened.switchShownSpace(owner: a.owner, id: a.id)
+        do {
+            try await reopened.command(in: a) { try $0.pauseWorkout(write(12)) }
+            XCTFail("Stale visit accepted")
+        } catch StoreError.wrongSpace {}
+        let open = try await reopened.command(in: returned) { tx in
+            let session = try XCTUnwrap(tx.session())
+            XCTAssertEqual(session.rest?.remainingMs(at: try write(12).at), 0)
+            XCTAssertEqual(session.pausedMs, 120_000)
+            XCTAssertTrue(try tx.liveRows(.workouts, program: args["programId"].idKey).isEmpty)
+            let day = try XCTUnwrap(tx.trainingSnapshot().workout)
+            return day.plans.filter { day.logs[$0.id] == nil }
+        }
+        // W4 will add early finish. Explicitly skip open plans at the
+        // fixture's finish instant to compare the actual W2 workout row.
+        let finish = try write(13)
+        for plan in open {
+            try await reopened.command(in: returned) { try $0.skipSet(plan: plan.id, finish) }
+        }
+        try await reopened.command(in: returned) { tx in
+            XCTAssertNil(try tx.session()?.rest)
+            try tx.finishWorkout(finish)
+            XCTAssertNil(try tx.session())
+            let row = try XCTUnwrap(tx.liveRows(.workouts, program: args["programId"].idKey).first)
+            XCTAssertEqual(row["activeMs"], 480_000)
+            XCTAssertEqual(row, fixture.expected["space"]["workouts"].elements?.first)
+        }
+    }
+
     func testRecommendationAndNextGoalsFromStoredSets() async throws {
         let fixture = try Fixture.load("recommendations-next-goals")
         let url = temporaryURL()
@@ -181,7 +262,12 @@ private func compareRows(_ store: WorkoutStore, _ expected: JSON) async throws {
         XCTAssertEqual(JSON.strings(pending.sorted()), expected["pending"])
         if let session = try tx.session() {
             var fields = try XCTUnwrap(JSON(json: JSONEncoder().encode(session)).fields)
-            XCTAssertNotNil(fields.removeValue(forKey: "undoSequence"))
+            let sequence = try XCTUnwrap(fields.removeValue(forKey: "undoSequence"))
+            // Native-only recovery state at the first-round checkpoint.
+            XCTAssertEqual(fields.removeValue(forKey: "rest"), [
+                "sequence": sequence, "deadline": 1_780_315_305_000,
+                "label": "dumbbell bench press + cable fly",
+            ])
             XCTAssertEqual(JSON.object(fields), expected["local"]["settings"].elements?.first?["json"])
         } else {
             XCTAssertEqual(expected["local"]["settings"], .array([]))

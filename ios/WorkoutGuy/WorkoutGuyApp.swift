@@ -5,7 +5,14 @@ import WorkoutStore
 @main
 struct WorkoutGuyApp: App {
     private var checkingLaunch = false
+    @Environment(\.scenePhase) private var phase
     @State private var model = TrainingModel()
+    @State private var clockRevision = 0
+
+    private struct DeadlineTaskID: Equatable {
+        let rest: WorkoutRest?
+        let clockRevision: Int
+    }
 
     init() {
         #if DEBUG
@@ -50,11 +57,34 @@ struct WorkoutGuyApp: App {
                         ProgressView("Opening workouts")
                     }
                 }
-                .disabled(model.saving)
+                // Sheets disable their own forms. Disabling their presenter
+                // would also disable Retry on the sheet's failure alert.
+                .disabled(model.saving && model.correction == nil && model.editor == nil)
                 .modifier(SaveFailureAlert(inEditor: false))
                 .task { await model.open() }
             }
             .environment(model)
+            .onChange(of: phase) {
+                if phase == .active { model.activate() }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+                clockRevision += 1
+                if phase == .active { model.activate() }
+            }
+            // The timing row may be scrolled offscreen. Sleep to the deadline,
+            // recalculating if the clock moved back before waking.
+            .task(id: DeadlineTaskID(rest: phase == .active ? model.snapshot?.session?.runningRest : nil,
+                                     clockRevision: clockRevision)) {
+                guard phase == .active, let rest = model.snapshot?.session?.runningRest else { return }
+                while !Task.isCancelled {
+                    let now = TrainingModel.now
+                    if now >= rest.deadline {
+                        model.alerts.tick(rest, at: now)
+                        return
+                    }
+                    try? await Task.sleep(for: .milliseconds(rest.deadline - now))
+                }
+            }
         }
     }
 }
@@ -84,7 +114,38 @@ private struct RandomIDs: IDSource {
 
 @MainActor @Observable
 final class TrainingModel {
+    let alerts: RestAlerts
+
+    init() {
+        let center: any RestNotificationCenter
+        #if DEBUG
+        if Self.testing {
+            let fake = TestRestNotifications()
+            testCenter = fake
+            center = fake
+        } else {
+            center = SystemRestNotifications()
+        }
+        #else
+        center = SystemRestNotifications()
+        #endif
+        alerts = RestAlerts(center: center, now: { TrainingModel.now })
+        alerts.onExpiry = { [weak self] _ in self?.persistExpiry() }
+    }
+
+    func activate() {
+        alerts.refresh()
+        persistExpiry()
+    }
+
+    private func persistExpiry() {
+        guard !saving, !showFailure, alerts.observed != nil else { return }
+        // As with Retry, use the original observation even after clock rollback.
+        save()
+    }
+
     private var store: WorkoutStore?
+    private var space: ShownSpace?
     private(set) var snapshot: TrainingSnapshot?
     private(set) var saving = false
     private(set) var openFailed = false
@@ -94,8 +155,21 @@ final class TrainingModel {
     var correction: DurationCorrection?
     private(set) var blockingRepeatTap = false
     #if DEBUG
+    private var testCenter: TestRestNotifications?
+    static var testing: Bool {
+        UUID(uuidString: ProcessInfo.processInfo.environment["WORKOUT_TEST_ID"] ?? "") != nil
+    }
+    private var failNextCorrection = ProcessInfo.processInfo.arguments.contains("-failFirstCorrection")
+    private var failNextPause = ProcessInfo.processInfo.arguments.contains("-failFirstPause")
     private var failNextLog = ProcessInfo.processInfo.arguments.contains("-failFirstLog")
     #endif
+
+    static var now: Int64 {
+        #if DEBUG
+        if testing, let at = Int64(ProcessInfo.processInfo.environment["WORKOUT_TEST_NOW"] ?? "") { return at }
+        #endif
+        return Int64(Date.now.timeIntervalSince1970 * 1000)
+    }
 
     func open() async {
         guard snapshot == nil else { return }
@@ -112,8 +186,25 @@ final class TrainingModel {
                 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
                 return try WorkoutStore(url: directory.appending(path: "workouts.sqlite"))
             }.value
-            snapshot = try await writer.command(in: .local) { try $0.trainingSnapshot() }
+            // A return to the local space can have a newer generation.
+            // This offline app cannot authorize access to an account.
+            let shown = try await writer.shownSpace()
+            guard shown.owner == .anonymous, shown.id == ShownSpace.local.id else {
+                throw StoreError.wrongSpace
+            }
+            snapshot = try await writer.command(in: shown) { try $0.trainingSnapshot() }
+            space = shown
             store = writer
+            #if DEBUG
+            if Self.testing, ProcessInfo.processInfo.arguments.contains("-testDeliveredRest"),
+               let key = snapshot?.session?.rest?.alertKey {
+                testCenter?.delivered = [key]
+            }
+            #endif
+            alerts.update(snapshot?.session?.rest, pausedAt: snapshot?.session?.pausedAt)
+        } catch StoreError.wrongSpace {
+            alerts.leaveSpace()
+            openFailed = true
         } catch {
             openFailed = true
         }
@@ -121,32 +212,32 @@ final class TrainingModel {
 
     typealias Mutation = @Sendable (borrowing StoreCommand, TrainingWrite) throws -> Void
 
-    func save(logging: Bool = false, _ mutation: @escaping Mutation) {
-        guard let store, !saving else { return }
+    /// An expiry may commit by itself or alongside the next user action.
+    func save(logging: Bool = false, change: PauseChange? = nil, _ mutation: Mutation? = nil) {
+        guard let store, let space, !saving, mutation != nil || alerts.observed != nil else { return }
         saving = true
         retry = nil
         #if DEBUG
-        let inject = logging && failNextLog
-        if inject { failNextLog = false }
+        let inject = (logging && failNextLog) || (change == .pause && failNextPause)
+            || (correction != nil && failNextCorrection)
+        if correction != nil { failNextCorrection = false }
+        if logging { failNextLog = false }
+        if change == .pause { failNextPause = false }
         #endif
-        var now = Int64(Date.now.timeIntervalSince1970 * 1000)
-        #if DEBUG
-        let env = ProcessInfo.processInfo.environment
-        if UUID(uuidString: env["WORKOUT_TEST_ID"] ?? "") != nil, let at = Int64(env["WORKOUT_TEST_NOW"] ?? "") {
-            now = at
+        let stamp = TrainingWrite(at: Self.now, ids: RandomIDs())
+        let pending = alerts.startChange(previous: snapshot?.session, change: change, at: stamp.at) { expired in
+            try await store.command(in: space) { tx in
+                if let expired { try tx.expireRest(expired) }
+                try mutation?(tx, stamp)
+                #if DEBUG
+                if inject { throw CocoaError(.fileWriteOutOfSpace) }
+                #endif
+                return try tx.trainingSnapshot()
+            }
         }
-        #endif
-        let stamp = TrainingWrite(at: now, ids: RandomIDs())
         Task {
-            defer { saving = false }
             do {
-                let committed = try await store.command(in: .local) { tx in
-                    try mutation(tx, stamp)
-                    #if DEBUG
-                    if inject { throw CocoaError(.fileWriteOutOfSpace) }
-                    #endif
-                    return try tx.trainingSnapshot()
-                }
+                let committed = try await pending.value
                 // The next button may appear under the same finger before
                 // the second tap arrives. Keep this gate outside SetEntry's
                 // plan identity and leave numeric entry and retry available.
@@ -160,10 +251,22 @@ final class TrainingModel {
                 snapshot = committed
                 editor = nil
                 correction = nil
+                // A delivery may have arrived after the transaction captured
+                // its inputs. Drain it even when the result is a paused rest.
+                saving = false
+                persistExpiry()
+            } catch StoreError.wrongSpace {
+                saving = false
+                snapshot = nil
+                self.space = nil
+                self.store = nil
+                openFailed = true
             } catch let request as DurationCorrection {
+                saving = false
                 correction = request
             } catch {
-                retry = { [weak self] in self?.save(logging: logging, mutation) }
+                saving = false
+                retry = { [weak self] in self?.save(logging: logging, change: change, mutation) }
                 showFailure = true
             }
         }

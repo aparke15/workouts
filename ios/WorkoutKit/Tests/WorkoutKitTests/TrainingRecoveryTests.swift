@@ -261,3 +261,228 @@ extension WorkoutStoreTests {
         }
     }
 }
+
+extension WorkoutStoreTests {
+    func testW1SessionDecodesAndFinishesWhilePaused() async throws {
+        let url = try temporaryStoreURL()
+        let original = try await startAndLog(WorkoutStore(url: url))
+        let store = try WorkoutStore(url: url)
+        try await store.command(in: .local) { tx in
+            let legacy = """
+                {"programId":"program","dayId":"day","week":1,"startedAt":\(start),"pausedMs":0,"undoSequence":2}
+                """
+            try tx.setActiveSession(Data(legacy.utf8))
+            XCTAssertEqual(try tx.session(), original)
+            try tx.pauseWorkout(write("pause", after: 180_000))
+        }
+        let reopened = try WorkoutStore(url: url)
+        try await reopened.command(in: .local) { tx in
+            try tx.finishWorkout(write("finish", after: 600_000))
+            let row = try XCTUnwrap(tx.liveRows(.workouts, program: "program").first)
+            XCTAssertEqual(row["endedAt"], .integer(start + 180_000))
+            XCTAssertEqual(row["activeMs"], 180_000)
+            XCTAssertEqual(row["createdAt"], .integer(start + 600_000))
+        }
+    }
+
+    func testRestMutationRollbackRetryAndStaleCancel() async throws {
+        let url = try temporaryStoreURL()
+        let initial = try await startAndLog(WorkoutStore(url: url), sets: 3)
+        let firstRest = try XCTUnwrap(initial.rest)
+        let commands: [@Sendable (borrowing StoreCommand) throws -> Void] = [
+            { try $0.pauseWorkout(write("pause", after: 11_000)) },
+            { try $0.resumeWorkout(write("resume", after: 131_000)) },
+            { try $0.cancelRest(sequence: firstRest.sequence) },
+            { try $0.skipSet(plan: second, write("skip", after: 140_000)) },
+            { tx in
+                try tx.cancelRest(sequence: firstRest.sequence)
+                let rest = try XCTUnwrap(tx.session()?.rest)
+                XCTAssertNotEqual(rest.sequence, firstRest.sequence)
+                XCTAssertEqual(rest.deadline, start + 200_000)
+                let skipped = try XCTUnwrap(tx.trainingSnapshot().workout?.logs[second])
+                XCTAssertEqual(skipped["done"], false)
+                XCTAssertFalse(skipped.has("actualReps"))
+                try tx.undoLastSet(sequence: rest.sequence, write("undo", after: 141_000))
+            },
+        ]
+        for (index, change) in commands.enumerated() {
+            let writer = try WorkoutStore(url: url)
+            let before = try await writer.command(in: .local) { try $0.trainingSnapshot() }
+            try await writer.withWriter { db in
+                try db.execute("""
+                    CREATE TEMP TRIGGER fail_rest BEFORE INSERT ON active_session
+                    BEGIN SELECT RAISE(ABORT, 'rest interrupted'); END
+                    """)
+            }
+            do {
+                try await writer.command(in: .local, change)
+                XCTFail("Session write should fail")
+            } catch StoreError.sqlite(let code, _, _) { XCTAssertEqual(code, SQLITE_CONSTRAINT) }
+            let retry = try WorkoutStore(url: url)
+            try await retry.command(in: .local) { tx in
+                let after = try tx.trainingSnapshot()
+                XCTAssertEqual(after.session, before.session)
+                XCTAssertEqual(after.workout?.logs, before.workout?.logs)
+                XCTAssertEqual(try tx.db.integer("SELECT version FROM shown_space"), Int64(index + 2))
+                XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM undo"), 1)
+                try change(tx)
+                let session = try XCTUnwrap(tx.session())
+                switch index {
+                case 0: XCTAssertEqual(session.pausedAt, start + 11_000)
+                case 1: XCTAssertEqual(session.rest?.deadline, start + 181_000)
+                case 2: XCTAssertNil(session.rest)
+                case 3: XCTAssertEqual(session.rest?.deadline, start + 200_000)
+                default:
+                    XCTAssertNil(session.rest)
+                    XCTAssertNil(session.undoSequence)
+                    XCTAssertEqual(try tx.trainingSnapshot().workout?.next?.id, second)
+                }
+            }
+        }
+    }
+}
+
+extension WorkoutStoreTests {
+    func testPausedRestBelongsToTheOriginalOwnerAndSpace() async throws {
+        let url = try temporaryStoreURL()
+        let store = try WorkoutStore(url: url)
+        let a = try await store.switchShownSpace(owner: .account("one"), id: "shared")
+        _ = try await startAndLog(store, in: a, sets: 2)
+        let frozen = try await store.command(in: a) { tx in
+            try tx.pauseWorkout(write("pause", after: 21_000))
+            return try XCTUnwrap(tx.session())
+        }
+        let other = try await store.switchShownSpace(owner: .account("two"), id: a.id)
+        let reopened = try WorkoutStore(url: url)
+        try await reopened.command(in: other) { tx in
+            XCTAssertNil(try tx.trainingSnapshot().session)
+            try tx.resumeWorkout(write("wrong", after: 120_000))
+            try tx.cancelRest(sequence: XCTUnwrap(frozen.rest?.sequence))
+        }
+        let returned = try await reopened.switchShownSpace(owner: a.owner, id: a.id)
+        try await reopened.command(in: returned) { tx in
+            XCTAssertEqual(try tx.session(), frozen)
+            try tx.resumeWorkout(write("resume", after: 121_000))
+            XCTAssertEqual(try tx.session()?.rest?.remainingMs(at: start + 121_000), 40_000)
+        }
+    }
+}
+
+extension WorkoutStoreTests {
+    func testLegacyW2RestExpirySurvivesFailureRewindReopenAndReplacement() async throws {
+        let url = try temporaryStoreURL()
+        let store = try WorkoutStore(url: url)
+        let initial = try await startAndLog(store, sets: 3)
+        let rest = try XCTUnwrap(initial.runningRest)
+        try await store.command(in: .local) { tx in
+            let legacy = """
+                {"programId":"program","dayId":"day","week":1,"startedAt":\(start),"pausedMs":0,
+                 "undoSequence":2,"rest":{"sequence":2,"label":"Row","deadline":\(start + 61_000)}}
+                """
+            try tx.setActiveSession(Data(legacy.utf8))
+            XCTAssertEqual(try tx.session(), initial)
+        }
+        try await store.withWriter { db in
+            try db.execute("""
+                CREATE TEMP TRIGGER fail_expiry BEFORE INSERT ON active_session
+                BEGIN SELECT RAISE(ABORT, 'expiry interrupted'); END
+                """)
+        }
+        do {
+            try await store.command(in: .local) { try $0.expireRest(rest) }
+            XCTFail("Expiry should roll back")
+        } catch StoreError.sqlite(let code, _, _) { XCTAssertEqual(code, SQLITE_CONSTRAINT) }
+        let retry = try WorkoutStore(url: url)
+        try await retry.command(in: .local) { tx in
+            XCTAssertEqual(try tx.session(), initial)
+            try tx.expireRest(rest)
+        }
+        let reopened = try WorkoutStore(url: url)
+        try await reopened.command(in: .local) { tx in
+            let session = try XCTUnwrap(tx.session())
+            XCTAssertNil(session.runningRest)
+            XCTAssertEqual(session.rest?.remainingMs(at: start + 10_000), 0)
+            XCTAssertEqual(session.undoSequence, initial.undoSequence)
+            XCTAssertTrue(try tx.liveRows(.workouts, program: "program").isEmpty)
+            try tx.expireRest(rest)
+        }
+        try await reopened.command(in: .local) { tx in
+            XCTAssertEqual(try tx.db.integer("SELECT version FROM shown_space"), 4)
+            try tx.pauseWorkout(write("pause", after: 10_000))
+            try tx.resumeWorkout(write("resume", after: 20_000))
+            XCTAssertEqual(try tx.session()?.rest?.isExpired, true)
+            try tx.logSet(plan: second, weight: 20, reps: 10, write("second", after: 21_000))
+            try tx.expireRest(rest)
+            XCTAssertEqual(try tx.session()?.runningRest?.deadline, start + 81_000)
+        }
+    }
+
+    func testStaleDeadlineAfterResumeIsIgnored() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        let initial = try await startAndLog(store, sets: 2)
+        let rest = try XCTUnwrap(initial.runningRest)
+        try await store.command(in: .local) { tx in
+            try tx.pauseWorkout(write("pause", after: 31_000))
+            XCTAssertEqual(try tx.session()?.rest, rest)
+            try tx.resumeWorkout(write("resume", after: 121_000))
+            try tx.expireRest(rest)
+            XCTAssertEqual(try tx.session()?.runningRest?.deadline, start + 151_000)
+            try tx.pauseWorkout(write("pause", after: 151_000))
+            XCTAssertEqual(try tx.session()?.rest?.isExpired, true)
+        }
+    }
+
+    func testRewoundPausedFinishCancelReopenFailedConfirmationAndRetry() async throws {
+        let url = try temporaryStoreURL()
+        let store = try WorkoutStore(url: url)
+        _ = try await startAndLog(store)
+        let original = try await store.command(in: .local) { tx in
+            try tx.pauseWorkout(write("pause", after: 180_000))
+            return try tx.record(.setLogs, id: "one")
+        }
+        func proposal(_ writer: WorkoutStore) async throws -> DurationCorrection {
+            do {
+                try await writer.command(in: .local) { try $0.finishWorkout(write("finish", after: 120_000)) }
+                throw StoreError.invalidRecord
+            } catch let request as DurationCorrection { return request }
+        }
+        _ = try await proposal(store) // cancel
+        let reopened = try WorkoutStore(url: url)
+        let request = try await proposal(reopened)
+        XCTAssertTrue(request.rewoundDuringPause)
+        XCTAssertTrue(request.needsNewStart)
+        XCTAssertEqual(request.times.endedAt, Double(start + 120_000))
+        try await reopened.withWriter { db in
+            try db.execute("""
+                CREATE TEMP TRIGGER fail_confirmation BEFORE DELETE ON active_session
+                BEGIN SELECT RAISE(ABORT, 'finish interrupted'); END
+                """)
+        }
+        @Sendable func confirm(_ tx: borrowing StoreCommand) throws {
+            try tx.finishWorkout(write("save", after: 130_000), correcting: request, activeMs: 180_000)
+        }
+        do {
+            try await reopened.command(in: .local, confirm)
+            XCTFail("Expected rollback")
+        } catch StoreError.sqlite(let code, _, _) { XCTAssertEqual(code, SQLITE_CONSTRAINT) }
+        let retry = try WorkoutStore(url: url)
+        try await retry.command(in: .local) { tx in
+            XCTAssertEqual(try tx.session()?.pausedAt, start + 180_000)
+            XCTAssertEqual(try tx.record(.setLogs, id: "one"), original)
+            XCTAssertTrue(try tx.liveRows(.workouts, program: "program").isEmpty)
+        }
+        try await retry.command(in: .local, confirm)
+        try await retry.command(in: .local, confirm)
+        try await retry.command(in: .local) { tx in
+            XCTAssertNil(try tx.session())
+            XCTAssertEqual(try tx.record(.setLogs, id: "one"), original)
+            let rows = try tx.liveRows(.workouts, program: "program")
+            XCTAssertEqual(rows.count, 1)
+            let row = try XCTUnwrap(rows.first)
+            XCTAssertEqual(row["startedAt"], .integer(start - 60_000))
+            XCTAssertEqual(row["endedAt"], .integer(start + 120_000))
+            XCTAssertEqual(row["activeMs"], 180_000)
+            XCTAssertEqual(row["createdAt"], .integer(start + 130_000))
+        }
+    }
+}

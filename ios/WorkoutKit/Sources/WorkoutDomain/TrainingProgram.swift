@@ -64,7 +64,7 @@ public struct TrainingDay: Sendable {
 
     public var next: RecordValue? { plans.first { logs[$0.id] == nil } }
 
-    public func afterSet(_ plan: RecordValue) -> RecordValue {
-        Supersets.afterSet(day: exercises, plans: plans, logged: Set(logs.keys), plan: plan, done: true)
+    public func afterSet(_ plan: RecordValue, done: Bool = true) -> RecordValue {
+        Supersets.afterSet(day: exercises, plans: plans, logged: Set(logs.keys), plan: plan, done: done)
     }
 }
