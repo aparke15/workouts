@@ -151,7 +151,12 @@ extension StoreCommand {
 
     // Do not overwrite another row if the ID source collides. Bound retries
     // so a broken source cannot hold the writer indefinitely.
-    private func insertFreshPlan(_ fields: RecordValue.Fields, _ stamp: TrainingWrite) throws -> RecordKey {
+    private func insertFreshPlan(_ fields: RecordValue.Fields, _ stamp: TrainingWrite, asClient: Bool) throws -> RecordKey {
+        if !asClient {
+            let row = stamp.newRow(fields)
+            try insert(.setPlans, row)
+            return row.id
+        }
         for _ in 0..<8 {
             try Task.checkCancellation()
             let row = stamp.newRow(fields)
@@ -198,7 +203,7 @@ extension StoreCommand {
                     if !protected, loggedSlots == nil { loggedSlots = try liveLogPlanIDs() }
                     if protected || loggedSlots?.contains(slot) == true {
                         try willInsert()
-                        let fresh = try insertFreshPlan(fields, stamp)
+                        let fresh = try insertFreshPlan(fields, stamp, asClient: asClient)
                         before[fresh] = ["id": .stringUnits(fresh)]
                         continue
                     }

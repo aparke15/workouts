@@ -325,8 +325,10 @@ nothing and leaves payloads, pending and refusal marks and revision unchanged.
 Vitest runs the real web parser, planner, apply and phone snapshot functions
 twice with fake IndexedDB. Each pass compares skips, space and account counts,
 merge count and every stored and exported payload against the corresponding
-Swift pass. Local sync marks and revisions are checked for Swift stability
-only. The write counts below exclude derived plans.
+Swift pass. Each pass also compares web dirty IDs with Swift pending IDs
+and checks refused IDs and reasons. Numeric pending versions and database
+revisions are checked for Swift stability. The write counts below exclude
+derived plans.
 
 | Case | First writes | Repeat writes | Final rows |
 | --- | ---: | ---: | ---: |

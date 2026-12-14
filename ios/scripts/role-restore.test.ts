@@ -11,6 +11,7 @@ import {
 import { ALL_KINDS, KINDS, type Kind, type RecordKind } from '../../src/domain/kinds';
 import type { BaseRecord } from '../../src/domain/types';
 import { phoneSnapshot } from '../../src/sync/backup';
+import { REFUSED_PREFIX, refusedRecords } from '../../src/sync/replicator';
 import type { SpaceInfo } from '../../src/sync/status';
 
 // Run explicitly with --dir ios after the synthetic Swift SQLite tests.
@@ -55,6 +56,16 @@ for (const name of ['client', 'personal', 'one-offs', 'regenerate']) {
     await db.delete();
     await db.open();
     for (const k of ALL_KINDS) for (const row of s.initial[k] ?? []) await db.recordTable(k).put(row);
+    // Mirror the Swift fixture's pre-restore settlement independently of its results.
+    if (name === 'regenerate') {
+      await db.syncWrite(async () => {
+        expect(await db.recordTable('programs').update('p', { dirty: undefined })).toBe(1);
+        await db.settings.put({
+          key: REFUSED_PREFIX + ':' + s.shown.id,
+          value: JSON.stringify([{ kind: 'programs', id: 'p', reason: 'keep' }]),
+        });
+      });
+    }
     expect(s.passes).toHaveLength(2);
     expect(s.passes[1].merged).toBe(0);
     expect(s.passes[1].revision).toBe(s.passes[0].revision);
@@ -80,10 +91,16 @@ for (const name of ['client', 'personal', 'one-offs', 'regenerate']) {
       expect(snapshot.spaces[0]).toMatchObject(s.shown);
       // Only trained or one-off client structure occurs in these cases.
       const exported = { ...snapshot.spaces[0]!.records, ...snapshot.account };
+      const refused = await refusedRecords(db);
       for (const kind of ALL_KINDS) {
-        const expected = pass.rows.filter((r) => r.kind === kind).map((r) => r.row);
-        const actual = (await db.recordTable(kind).toArray()).map(withoutSyncMark);
-        expect(actual, kind).toEqual(expected);
+        const rows = pass.rows.filter((r) => r.kind === kind);
+        const expected = rows.map((r) => r.row);
+        const actual = await db.recordTable(kind).toArray();
+        expect(actual.filter((r) => r.dirty === 1).map((r) => r.id), kind)
+          .toEqual(rows.filter((r) => r.pending !== null).map((r) => r.row.id));
+        expect(refused.filter((r) => r.kind === kind).map((r) => [r.id, r.reason]), kind)
+          .toEqual(rows.filter((r) => r.refused !== null).map((r) => [r.row.id, r.refused]));
+        expect(actual.map(withoutSyncMark), kind).toEqual(expected);
         expect(exported[kind], kind).toEqual(expected);
       }
     }
