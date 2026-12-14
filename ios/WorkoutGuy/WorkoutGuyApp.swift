@@ -240,6 +240,28 @@ final class TrainingModel {
         return result.merged
     }
 
+    func importProgram(_ preview: ProgramFilePreview) async throws -> ProgramImportResult {
+        let (store, space) = try backupDestination()
+        guard preview.destination == space else { throw StoreError.wrongSpace }
+        saving = true
+        defer { saving = false }
+        #if DEBUG
+        if Self.testing && staleNextImport {
+            staleNextImport = false
+            try await store.command(in: space) { tx in
+                try tx.put(.accountSettings, payload: #"{"id":"test-change","updatedAt":1}"#)
+            }
+        } else if Self.testing && failNextImport {
+            failNextImport = false
+            throw CocoaError(.fileWriteOutOfSpace)
+        }
+        #endif
+        let result = try await store.confirmProgramImport(preview, TrainingWrite(at: Self.now, ids: RandomIDs()))
+        snapshot = result.snapshot
+        historyRevision += 1
+        return result
+    }
+
     func history(_ dates: LocalDates) async throws -> WorkoutHistory {
         guard let store, let space else { throw StoreError.wrongSpace }
         return try await store.command(in: space) { try $0.workoutHistory(dates) }
@@ -257,6 +279,8 @@ final class TrainingModel {
     private var rewoundBackupClock = false
     private var rewindNextRestore = ProcessInfo.processInfo.arguments.contains("-rewindFirstRestore")
     private var staleNextRestore = ProcessInfo.processInfo.arguments.contains("-staleFirstRestore")
+    private var staleNextImport = ProcessInfo.processInfo.arguments.contains("-staleFirstImport")
+    private var failNextImport = ProcessInfo.processInfo.arguments.contains("-failFirstImport")
     private var failNextRestore = ProcessInfo.processInfo.arguments.contains("-failFirstRestore")
     private var failNextCorrection = ProcessInfo.processInfo.arguments.contains("-failFirstCorrection")
     private var failNextPause = ProcessInfo.processInfo.arguments.contains("-failFirstPause")

@@ -1,0 +1,255 @@
+import SwiftUI
+import WorkoutDomain
+import WorkoutStore
+
+struct ProgramFilesView: View {
+    @Environment(TrainingModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var entries: [ProgramFileEntry]?
+    @State private var latest: RecordKey?
+    @State private var review: ProgramFilePreview?
+    @State private var importing = false
+    @State private var exporting = false
+    @State private var document: BackupExport?
+    @State private var operation: Task<Void, Never>?
+    @State private var notice: Notice?
+
+    private struct Notice: Identifiable {
+        let title, message: String
+        var retry = false
+        var id: String { title }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let review {
+                    preview(review)
+                } else if let entries {
+                    library(entries)
+                } else if operation == nil {
+                    Button("Reload programs", action: load)
+                }
+            }
+            .disabled(operation != nil)
+            .navigationTitle(review == nil ? "Program files" : "Review program")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    if let operation {
+                        Button("Cancel") { operation.cancel() }
+                    } else if review != nil {
+                        Button("Cancel") { review = nil }
+                    } else {
+                        Button("Done") { dismiss() }
+                    }
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                if operation != nil {
+                    ProgressView("Working…").padding().frame(maxWidth: .infinity).background(.bar)
+                } else if let review {
+                    Button("Import as inactive") { confirm(review) }
+                        .buttonStyle(.borderedProminent).controlSize(.large)
+                        .padding().frame(maxWidth: .infinity).background(.bar)
+                }
+            }
+            .alert(item: $notice) { notice in
+                if notice.retry, let review {
+                    return Alert(title: Text(notice.title), message: Text(notice.message),
+                                 primaryButton: .default(Text("Retry")) { confirm(review) },
+                                 secondaryButton: .cancel())
+                }
+                return Alert(title: Text(notice.title), message: Text(notice.message), dismissButton: .default(Text("OK")))
+            }
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.json], allowsMultipleSelection: false) { result in
+                start("Couldn’t open program") {
+                    if let url = try result.get().first { try await read(url) }
+                }
+            } onCancellation: { importing = false }
+            .fileExporter(isPresented: $exporting, item: document, contentTypes: [.json],
+                          defaultFilename: document?.filename) { result in
+                document = nil
+                switch result {
+                case .success: saved()
+                case .failure(let error): report(error, title: "Couldn’t save program")
+                }
+            } onCancellation: { document = nil }
+            .onAppear { if entries == nil { load() } }
+        }
+        .interactiveDismissDisabled(operation != nil)
+        .onDisappear { operation?.cancel() }
+    }
+
+    @ViewBuilder private func library(_ entries: [ProgramFileEntry]) -> some View {
+        Section {
+            Button("Import from Files", systemImage: "square.and.arrow.down", action: chooseFile)
+        } footer: {
+            Text("Choose one liftlog v1 program in JSON format, up to 64 MiB. Each import adds a separate inactive program.")
+        }
+        Section {
+            if entries.isEmpty {
+                Text("No programs yet").foregroundStyle(.secondary)
+            }
+            ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                Button {
+                    export(entry)
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(verbatim: entry.name).font(.headline)
+                            Text(verbatim: detail(entry, number: index + 1))
+                                .font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "square.and.arrow.up").accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Export \(entry.name)")
+                .accessibilityValue(detail(entry, number: index + 1))
+                .accessibilityIdentifier("program.export.\(index)")
+            }
+        } header: {
+            Text("Export to Files · \(entries.count)")
+        } footer: {
+            Text("Each file includes training history, notes and replies. Save it somewhere private. Account records and active selection stay on this iPhone.")
+        }
+    }
+
+    private func detail(_ entry: ProgramFileEntry, number: Int) -> String {
+        var parts = ["#\(number)", entry.active ? "Active" : "Inactive"]
+        if entry.id == latest { parts.append("Just imported") }
+        if let ms = entry.createdAt, (0...253_402_300_799_999).contains(ms) {
+            parts.append(Date(timeIntervalSince1970: ms / 1000).formatted(date: .abbreviated, time: .shortened))
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    @ViewBuilder private func preview(_ file: ProgramFilePreview) -> some View {
+        Section("Program") {
+            Text(verbatim: file.name).font(.headline)
+            LabeledContent("Exported", value: BackupFiles.formattedDate(file.exportedAt))
+            LabeledContent("Destination", value: "This iPhone · signed out")
+            Text("Your active program won’t change. Importing again adds another program with its own history.")
+        }
+        Section("Included records · \(file.count)") {
+            LabeledContent("Days", value: file.count(.days).formatted())
+            LabeledContent("Exercises", value: file.count(.exercises).formatted())
+            LabeledContent("Planned sets", value: file.count(.setPlans).formatted())
+            LabeledContent("Logged sets", value: file.count(.setLogs).formatted())
+            LabeledContent("Notes", value: file.count(.exerciseNotes).formatted())
+            LabeledContent("Replies", value: file.count(.noteReplies).formatted())
+            LabeledContent("Workouts", value: file.count(.workouts).formatted())
+            Text("These counts include archived records. Only import files you trust.")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    private func start(_ failure: String, work: @escaping @MainActor () async throws -> Void) {
+        guard operation == nil else { return }
+        operation = Task {
+            defer { operation = nil }
+            do { try await work() }
+            catch { report(error, title: failure) }
+        }
+    }
+
+    private func load() {
+        start("Programs unavailable") {
+            let (store, space) = try model.backupDestination()
+            do {
+                entries = try await store.programFiles(in: space)
+            } catch StoreError.wrongSpace {
+                try await model.refreshBackupDestination()
+                let (current, shown) = try model.backupDestination()
+                entries = try await current.programFiles(in: shown)
+            }
+        }
+    }
+
+    private func chooseFile() {
+        #if DEBUG
+        if let dir = BackupTestFiles.directory {
+            start("Couldn’t open program") {
+                if ProcessInfo.processInfo.arguments.contains("-useBackupAsProgram") {
+                    try await read(BackupTestFiles.source(in: dir))
+                } else {
+                    try await read(dir.appending(path: "program.json"))
+                }
+            }
+            return
+        }
+        #endif
+        importing = true
+    }
+
+    private func read(_ url: URL) async throws {
+        let (store, space) = try model.backupDestination()
+        let data = try await BackupFiles.read(url)
+        review = try await store.previewProgramImport(data, in: space)
+    }
+
+    private func confirm(_ file: ProgramFilePreview) {
+        start("Couldn’t import program") {
+            let result = try await model.importProgram(file)
+            entries = result.entries
+            latest = result.id
+            review = nil
+            notice = Notice(title: "Program imported", message: "Added as inactive. Your active program hasn’t changed.")
+        }
+    }
+
+    private func export(_ entry: ProgramFileEntry) {
+        start("Couldn’t save program") {
+            let (store, _) = try model.backupDestination()
+            let at = TrainingModel.now
+            let bytes = try await store.exportProgram(entry, at: at)
+            try Task.checkCancellation()
+            #if DEBUG
+            if let dir = BackupTestFiles.directory {
+                try bytes.write(to: dir.appending(path: "program.json"), options: .atomic)
+                saved()
+                return
+            }
+            #endif
+            document = BackupExport(data: bytes, filename: "liftlog-program-\(at).json")
+            exporting = true
+        }
+    }
+
+    private func saved() {
+        notice = Notice(title: "Program saved", message: "Keep the file somewhere private.")
+    }
+
+    private func report(_ error: Error, title: String) {
+        guard !(error is CancellationError), (error as? CocoaError)?.code != .userCancelled else { return }
+        let confirming = review != nil
+        let retry = confirming && (BackupFiles.canRetryRestore(error) || error as? ProgramFileError == .collision)
+        if !retry { review = nil }
+        let message: String
+        switch error {
+        case PhoneBackupError.stalePreview, StoreError.wrongSpace:
+            entries = nil
+            latest = nil
+            message = "Records on this iPhone changed. Reload programs and choose the file again."
+        case ProgramFileError.fullBackup:
+            message = "This is a full backup. Go back to Backups and choose Restore from Files."
+        case ProgramFileError.wrongFormat, ProgramFileError.unsupportedVersion:
+            message = "Choose a liftlog version 1 program file."
+        case ProgramFileError.deletedProgram:
+            message = "This program has been deleted. Choose a file with a program you can open."
+        case ProgramFileError.unknownRecords:
+            message = "This version can’t import all the contents. Keep the file and check for an app update."
+        case ProgramFileError.collision:
+            message = "Nothing changed. A new identifier was already in use. Retry to generate new identifiers."
+        case PhoneBackupError.rowsWouldBeSkipped where confirming, PhoneBackupError.fileTooLarge where confirming:
+            message = "Nothing changed. A complete phone backup would no longer fit or include every record. Check the clock and choose a smaller program."
+        case is DomainError:
+            message = "The program has missing, repeated or invalid records. Choose another file."
+        default: message = BackupFiles.message(error)
+        }
+        notice = Notice(title: title, message: message, retry: retry)
+    }
+}

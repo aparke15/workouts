@@ -206,3 +206,86 @@ final class BackupTests: XCTestCase {
         XCTAssertTrue(app.textFields["Program name"].waitForExistence(timeout: 4))
     }
 }
+
+extension BackupTests {
+    private func createAndShowPrograms() {
+        let field = app.textFields["Program name"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("Strength")
+        tap("Create program")
+        XCTAssertTrue(app.staticTexts["Strength"].waitForExistence(timeout: 5))
+        tap("home.backups")
+        tap("backup.programFiles")
+    }
+
+    func testProgramFileExportCancelStaleRetryRepeatAndReopen() {
+        launch(["-staleFirstImport", "-failFirstImport"])
+        createAndShowPrograms()
+        tap("program.export.0")
+        message("Program saved")
+        tap("Import from Files")
+        XCTAssertTrue(app.buttons["Import as inactive"].waitForExistence(timeout: 5))
+        tap("Cancel")
+        XCTAssertFalse(app.buttons["program.export.1"].exists)
+        tap("Import from Files")
+        tap("Import as inactive")
+        message("Couldn’t import program")
+        tap("Reload programs")
+        tap("Import from Files")
+        tap("Import as inactive")
+        let failure = app.alerts["Couldn’t import program"]
+        XCTAssertTrue(failure.waitForExistence(timeout: 5))
+        XCTAssertTrue(failure.staticTexts["Storage is full. Free up space and try again."].exists)
+        failure.buttons["Retry"].tap()
+        message("Program imported")
+        XCTAssertTrue((app.buttons["program.export.0"].value as? String)?.contains("Just imported") == true)
+        tap("Import from Files")
+        tap("Import as inactive")
+        message("Program imported")
+        tap("Done")
+        tap("Done")
+        XCTAssertTrue(app.staticTexts["Strength"].waitForExistence(timeout: 5))
+        app.terminate()
+        launch()
+        tap("Program files")
+        for i in 0...2 {
+            let row = app.buttons["program.export.\(i)"]
+            XCTAssertTrue(row.waitForExistence(timeout: 5))
+            XCTAssertTrue((row.value as? String)?.contains(i < 2 ? "Inactive" : "Active") == true)
+        }
+        XCTAssertFalse(app.buttons["program.export.3"].exists)
+        tap("program.export.1")
+        message("Program saved")
+        tap("Import from Files")
+        XCTAssertTrue(app.staticTexts["Strength"].waitForExistence(timeout: 5))
+        tap("Cancel")
+    }
+
+    func testProgramFileRejectsFullBackup() {
+        launch(["-useBackupAsProgram"])
+        tap("Program files")
+        tap("Import from Files")
+        let alert = app.alerts["Couldn’t open program"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        XCTAssertTrue(alert.staticTexts["This is a full backup. Go back to Backups and choose Restore from Files."].exists)
+        XCTAssertFalse(alert.buttons["Retry"].exists)
+        alert.buttons["OK"].tap()
+        XCTAssertTrue(app.staticTexts["No programs yet"].waitForExistence(timeout: 5))
+    }
+
+    func testProgramFilePickerCancellation() {
+        launch(substituteFiles: false)
+        createAndShowPrograms()
+        for action in ["program.export.0", "Import from Files"] {
+            tap(action)
+            let bar = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"].firstMatch
+            XCTAssertTrue(bar.waitForExistence(timeout: 10))
+            let cancel = app.buttons["Cancel"].firstMatch
+            if cancel.exists && cancel.isHittable { cancel.tap() }
+            else { bar.swipeDown(velocity: .fast) }
+            XCTAssertTrue(app.buttons[action].wait(for: \.isHittable, toEqual: true, timeout: 5))
+            XCTAssertFalse(app.alerts.firstMatch.exists)
+        }
+    }
+}

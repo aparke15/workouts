@@ -6,6 +6,7 @@ struct BackupView: View {
     @Environment(TrainingModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var status: (pending: Int, refused: Int)?
+    @State private var programs = false
     @State private var importing = false
     @State private var exporting = false
     @State private var document: BackupExport?
@@ -84,6 +85,9 @@ struct BackupView: View {
                 case .failure(let error): report(error, title: "Couldn’t save backup")
                 }
             } onCancellation: { document = nil }
+            .sheet(isPresented: $programs, onDismiss: { Task { await loadStatus() } }) {
+                ProgramFilesView()
+            }
             .task { await loadStatus() }
         }
         .interactiveDismissDisabled(operation != nil)
@@ -109,7 +113,14 @@ struct BackupView: View {
             Text("Backups contain personal data. Save a copy somewhere private before restoring. Choose On My iPhone for offline access.")
         }
         .disabled(status == nil)
-        Section("Accepted files") {
+        Section {
+            Button("Program files", systemImage: "doc", action: { programs = true })
+                .accessibilityIdentifier("backup.programFiles")
+        } footer: {
+            Text("Import or export a single program with its training history.")
+        }
+        .disabled(status == nil)
+        Section("Accepted backups") {
             Text("Personal phone backups in JSON format, version 1. Maximum file size 64 MiB.")
             limits
         }
@@ -131,7 +142,7 @@ struct BackupView: View {
         } else {
             Section("File details") {
                 LabeledContent("Source", value: "Personal phone backup")
-                LabeledContent("Exported", value: formattedDate(preview.exportedAt))
+                LabeledContent("Exported", value: BackupFiles.formattedDate(preview.exportedAt))
                 LabeledContent("Destination", value: "This iPhone · signed out")
                 ForEach(preview.summary.indices, id: \.self) { i in
                     Text(verbatim: preview.summary[i])
@@ -209,14 +220,6 @@ struct BackupView: View {
             } message: {
                 Text("Merge \(preview.changes) \(preview.changes == 1 ? "record" : "records"), including any deletions. \(preview.includeAccount ? "Account records included." : "Account records excluded.") This can’t be undone.")
             }
-    }
-
-    private func formattedDate(_ value: RecordValue) -> String {
-        guard let text = value.text, text.utf8.count <= 64 else { return "Unknown date" }
-        let parser = ISO8601DateFormatter()
-        parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let date = parser.date(from: text) ?? ISO8601DateFormatter().date(from: text)
-        return date?.formatted(date: .abbreviated, time: .shortened) ?? "Unknown date"
     }
 
     private func start(_ failure: String, restoring: Bool = false, work: @escaping @MainActor () async throws -> Void) {

@@ -7,7 +7,7 @@ public enum PhoneBackupError: Error, Equatable {
 }
 
 extension StoreCommand {
-    fileprivate func checkBackupReady() throws {
+    func checkBackupReady() throws {
         guard space.owner == .anonymous, space.id == ShownSpace.local.id else {
             throw PhoneBackupError.unsupportedDestination
         }
@@ -59,7 +59,7 @@ extension StoreCommand {
     }
 
     // The same check runs on the uncommitted merge and on actual exports.
-    fileprivate func checkedPhoneBackup(at: Int64) throws -> Data {
+    func checkedPhoneBackup(at: Int64) throws -> Data {
         let data = try encodePhoneBackup(at: at)
         try Task.checkCancellation()
         guard data.count <= BackupRules.maxFileBytes else { throw PhoneBackupError.fileTooLarge }
