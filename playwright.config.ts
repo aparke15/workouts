@@ -34,7 +34,7 @@ export default defineConfig({
       url: 'http://localhost:4173',
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
-      env: { VITE_SUPABASE_URL: FAKE_SUPABASE, VITE_SUPABASE_ANON_KEY: 'fake-anon-key', VITE_GOOGLE_SIGN_IN: 'true', VITE_GOOGLE_CLIENT_ID: 'fake-client-id.apps.googleusercontent.com', VITE_CONTACT_EMAIL: 'privacy@example.test' },
+      env: { VITE_TURNSTILE_SITE_KEY: '', VITE_SUPABASE_URL: FAKE_SUPABASE, VITE_SUPABASE_ANON_KEY: 'fake-anon-key', VITE_GOOGLE_SIGN_IN: 'true', VITE_GOOGLE_CLIENT_ID: 'fake-client-id.apps.googleusercontent.com', VITE_CONTACT_EMAIL: 'privacy@example.test' },
     },
     {
       // Built into its own folder, so the two builds don't overwrite each other. --bypass-lock: Vite

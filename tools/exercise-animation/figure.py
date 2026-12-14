@@ -146,7 +146,7 @@ def unwrap(mesh):
                     coord.x += 1
 
 
-def mannequin(material):
+def mannequin(material, triangles=None):
     vertices, faces = [], []
     for profile in (TORSO, HEAD):
         loft(vertices, faces, profile)
@@ -161,6 +161,12 @@ def mannequin(material):
     smooth.factor = 0.85
     smooth.iterations = 6
     bpy.ops.object.modifier_apply(modifier=smooth.name)
+    if triangles:
+        # Collapse before UV seams or bone weights exist, then check the result.
+        decimate = body.modifiers.new("Web mesh", "DECIMATE")
+        decimate.ratio = triangles / len(body.data.loop_triangles)
+        decimate.use_collapse_triangulate = True
+        bpy.ops.object.modifier_apply(modifier=decimate.name)
     mesh = body.data
     check = bmesh.new()
     check.from_mesh(mesh)

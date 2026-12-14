@@ -50,3 +50,42 @@ require all 72 frames. The render log includes elapsed seconds before resizing a
 
 Before reusing the rig, check the atlas from the intended camera angle and inspect
 joint folds and equipment clearance throughout the new motion.
+
+## Shared-rig WebGL prototype
+
+The WebGL export uses the same pinned Python environment as the offline renderer.
+With the virtual environment active, run `python export_webgl.py` in this directory.
+On Windows the equivalent command is `.venv\Scripts\python.exe export_webgl.py`.
+It uses headless Blender through bpy. It needs neither FFmpeg nor rendered frames.
+Run from a clean checkout to see which hashes change. The exporter writes
+content-addressed files to `public/exercise-media` and updates
+`src/data/howtos/rig.json`. It leaves previous assets alone. Review obsolete
+hashes before committing the updated manifest and assets.
+
+The mannequin is decimated before unwrapping and binding. It includes rigid
+hands and shoes. Each equipment GLB is centered at the grip or bar midpoint.
+Positions use signed normalized shorts at two metres per unit, decoded in
+the inverse bind matrices or prop node scale. Normals and weights occupy
+one byte per component. The UV atlas uses signed normalized shorts with
+0.5 subtracted from U to allow rear seam wrapping. The viewer restores this
+offset and paints muscle paths at runtime. The web atlas compresses the lower
+trunk contours above the leg chart boundary.
+
+A version 1 track is UTF-8 JSON compressed with zlib DEFLATE. It uses glTF
+axes and evenly spaced samples over `durationMs`, wrapping to sample zero.
+`root` values are pelvis translation deltas in 0.1 mm units. `rotations` maps
+joint names to local xyzw quaternions scaled by 32767. Omitted joints stay
+at rest. Bone rest axes align with the model axes. Each entry in
+`attachments` places an instance of the manifest prop at a joint-local
+offset in metres. `muscles` names the highlighted groups from the body map.
+The tracks share the existing 20 fps motion curves. Three.js uses linear
+blend skinning, so check joint folds against the Blender reference when
+adding movements.
+
+From the project root, run `pnpm test` for asset hashes, budgets and track
+checks. Run `pnpm exec playwright test e2e/howto.spec.ts` for offline replay,
+context recovery and screenshots under `test-results`. The curl screenshots
+show 33% of the cycle in midnight and 50% in paper. Deadlift screenshots
+show the deepest hinge in both themes. Browser tests use mobile Chromium
+emulation. Check scrolling, sustained playback and context recovery on
+physical iOS devices before rollout.

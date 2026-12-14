@@ -14,9 +14,13 @@ def attach(obj, rig, bone, transform):
     obj.matrix_world = transform
 
 
-def grip(rig, side, skin, rubber, steel, barbell):
+def handle(rig, side):
+    return rig.data.bones[f"hand{side}"].head_local + Vector((side * 0.006, -0.003, -0.085))
+
+
+def grip(rig, side, skin, rubber, steel, barbell, web=False):
     bone = f"hand{side}"
-    center = rig.data.bones[bone].head_local + Vector((side * 0.006, -0.003, -0.085))
+    center = handle(rig, side)
 
     def place(obj, offset, rotation=None):
         if rotation is None:
@@ -25,14 +29,14 @@ def grip(rig, side, skin, rubber, steel, barbell):
 
     def disc(label, x, radius, length, material, segments=48):
         bpy.ops.mesh.primitive_cylinder_add(
-            vertices=segments, radius=radius, depth=length
+            vertices=min(segments, 32) if web else segments, radius=radius, depth=length
         )
         obj = bpy.context.object
         obj.name = label
         obj.data.materials.append(material)
         bevel = obj.modifiers.new("Chamfer", "BEVEL")
         bevel.width = min(0.008, length * 0.24)
-        bevel.segments = 3
+        bevel.segments = 1 if web else 3
         obj.modifiers.new("Face normals", "WEIGHTED_NORMAL")
         place(obj, (x, 0, 0), Matrix.Rotation(math.pi / 2, 4, "Y"))
 
@@ -46,27 +50,30 @@ def grip(rig, side, skin, rubber, steel, barbell):
                 disc("Plate", end * 0.704 - center.x, 0.205, 0.08, rubber, 96)
                 disc("Hub", end * 0.746 - center.x, 0.063, 0.01, steel)
     else:
-        # Stagger alternate rings for the cross-cut texture on the shaft.
-        vertices, faces = [], []
-        for row in range(81):
-            for column in range(40):
-                angle = math.tau * column / 40
-                radius = 0.016 if (column + row) % 2 else 0.01545
-                vertices.append(
-                    (
-                        (row - 40) * 0.002,
-                        radius * math.cos(angle),
-                        radius * math.sin(angle),
+        if web:
+            disc("Shaft", 0, 0.016, 0.16, steel, 12)
+        else:
+            # Stagger alternate rings for the cross-cut texture on the shaft.
+            vertices, faces = [], []
+            for row in range(81):
+                for column in range(40):
+                    angle = math.tau * column / 40
+                    radius = 0.016 if (column + row) % 2 else 0.01545
+                    vertices.append(
+                        (
+                            (row - 40) * 0.002,
+                            radius * math.cos(angle),
+                            radius * math.sin(angle),
+                        )
                     )
-                )
-                if row:
-                    current = row * 40 + column
-                    following = row * 40 + (column + 1) % 40
-                    faces.append((current - 40, following - 40, following, current))
-        shaft = surface("Knurled steel", vertices, faces, steel)
-        for face in shaft.data.polygons:
-            face.use_smooth = False
-        place(shaft, (0, 0, 0))
+                    if row:
+                        current = row * 40 + column
+                        following = row * 40 + (column + 1) % 40
+                        faces.append((current - 40, following - 40, following, current))
+            shaft = surface("Knurled steel", vertices, faces, steel)
+            for face in shaft.data.polygons:
+                face.use_smooth = False
+            place(shaft, (0, 0, 0))
         for end in (-1, 1):
             disc("Collar", end * 0.079, 0.028, 0.022, steel)
             disc("Rubber", end * 0.111, 0.074, 0.054, rubber, 8)
@@ -82,6 +89,7 @@ def grip(rig, side, skin, rubber, steel, barbell):
             (0.043, 0, 0.017, 0.048, 0.022),
             (0.084, 0, 0.003, 0.034, 0.031),
         ],
+        count=12 if web else 40,
     )
     palm = surface("Palm", vertices, faces, skin)
     place(palm, (0, 0, 0))
@@ -90,7 +98,9 @@ def grip(rig, side, skin, rubber, steel, barbell):
         curve = bpy.data.curves.new("Finger", "CURVE")
         curve.dimensions = "3D"
         curve.bevel_depth = 0.0118
-        curve.bevel_resolution = 3
+        curve.bevel_resolution = 0 if web else 3
+        if web:
+            curve.resolution_u = 2
         curve.use_fill_caps = True
         spline = curve.splines.new("BEZIER")
         points = [
@@ -108,7 +118,7 @@ def grip(rig, side, skin, rubber, steel, barbell):
         bpy.context.collection.objects.link(finger)
         curve.materials.append(skin)
         place(finger, (0, 0, 0))
-    bpy.ops.mesh.primitive_uv_sphere_add(radius=1)
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=1, segments=10 if web else 32, ring_count=6 if web else 16)
     thumb = bpy.context.object
     thumb.data.materials.append(skin)
     place(thumb, (side * 0.031, -0.016, 0.027), Matrix.Rotation(-0.86, 4, "X"))
@@ -116,12 +126,12 @@ def grip(rig, side, skin, rubber, steel, barbell):
     bpy.ops.object.shade_smooth()
 
 
-def equip(rig, barbell=False):
+def equip(rig, barbell=False, web=False):
     skin = matte("Hands", (0.026, 0.026, 0.032, 1))
     rubber = matte("Rubber", (0.055, 0.056, 0.065, 1), rim=0.23)
     steel = matte("Brushed steel", (0.235, 0.245, 0.265, 1))
     for side in (-1, 1):
-        grip(rig, side, skin, rubber, steel, barbell)
+        grip(rig, side, skin, rubber, steel, barbell, web)
         vertices, faces = [], []
         loft(
             vertices,
@@ -135,6 +145,7 @@ def equip(rig, barbell=False):
                 (0.098, 0, -0.004, 0.047, 0.071),
                 (0.112, 0, 0.007, 0.042, 0.052),
             ],
+            count=16 if web else 40,
         )
         shoe = surface("Trainer", vertices, faces, rubber)
         attach(

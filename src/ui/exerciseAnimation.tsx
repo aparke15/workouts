@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import rig from '../data/howtos/rig.json';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   clipForEntry,
   clipLabel,
@@ -7,6 +8,7 @@ import {
   playButtonLabel,
   type ExerciseClip,
 } from '../domain/exerciseAnimation';
+import { libraryKey } from '../domain/library';
 import type { LibraryEntry, SharedEntry } from '../domain/library';
 import { Button } from './components/ui';
 
@@ -183,13 +185,14 @@ function prefersReducedMotion(): boolean {
 }
 
 /** Opt-in demo player rendered inside a built-in HowTo after the "do it" steps. */
-export function ExerciseAnimation({ entry }: { entry: LibraryEntry | SharedEntry }) {
+export default function ExerciseAnimation({ entry }: { entry: LibraryEntry | SharedEntry }) {
   const [clips, setClips] = useState<Record<string, ExerciseClip> | null>(() => loadedManifest);
   const clip = clips ? clipForEntry(entry, clips) : undefined;
   const clipKey = clip ? `${entry.name}:${clip.file}` : '';
 
   const [phase, setPhase] = useState<Phase>('idle');
   const [savedOffline, setSavedOffline] = useState(false);
+  const [videoOnly, setVideoOnly] = useState(false);
   const [needsReplay, setNeedsReplay] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const activeKeyRef = useRef(clipKey);
@@ -208,6 +211,7 @@ export function ExerciseAnimation({ entry }: { entry: LibraryEntry | SharedEntry
 
   // Reset player state whenever the exercise or clip changes (prevents stale clips after swap).
   useEffect(() => {
+    setVideoOnly(false);
     setPhase('idle');
     setNeedsReplay(false);
     setSavedOffline(false);
@@ -249,6 +253,12 @@ export function ExerciseAnimation({ entry }: { entry: LibraryEntry | SharedEntry
   }, [phase, clipKey]);
 
   if (!clip) return null;
+
+  const key = libraryKey(entry.name);
+  if (!videoOnly && Object.hasOwn(rig.demos, key)) {
+    return <RigDemo key={key} name={entry.name} clip={clip} files={rig.demos[key as keyof typeof rig.demos]}
+      fallback={() => setVideoOnly(true)} />;
+  }
 
   const url = clipUrl(clip);
   const reducedMotion = prefersReducedMotion();
@@ -358,6 +368,89 @@ export function ExerciseAnimation({ entry }: { entry: LibraryEntry | SharedEntry
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+const RIG_CACHE = 'exercise-3d-v1';
+// This module's build hash changes with its dynamic imports. Only advertise offline
+// playback if the corresponding renderer is still cached for this build.
+const VIEWER_KEY = import.meta.url + '?viewer';
+type Viewer = typeof import('./exerciseViewer');
+type Loaded = { Viewer: Viewer['ExerciseViewer']; demo: Awaited<ReturnType<Viewer['loadDemo']>> };
+
+function RigDemo({ name, clip, files, fallback }: {
+  name: string; clip: ExerciseClip; files: { prop: string; track: string }; fallback: () => void;
+}) {
+  const [phase, setPhase] = useState<Phase>('idle');
+  const [ready, setReady] = useState<Loaded>();
+  const [saved, setSaved] = useState(false);
+  const fail = useCallback(() => setPhase(navigator.onLine ? 'error' : 'offline'), []);
+  useEffect(() => {
+    const abort = new AbortController();
+    const urls = [rig.mannequin, files.prop, files.track].map((file) => '/exercise-media/' + file);
+    async function load() {
+      const cache = typeof caches === 'undefined' ? undefined : await caches.open(RIG_CACHE).catch(() => undefined);
+      const hits = await Promise.all(urls.map((url) => cache?.match(url).catch(() => undefined)));
+      if (abort.signal.aborted) return;
+      if (phase === 'idle') {
+        const marker = await cache?.match(VIEWER_KEY).catch(() => undefined);
+        const viewer = await marker?.text();
+        const script = viewer && await cache?.match(viewer, { ignoreVary: true }).catch(() => undefined);
+        if (!abort.signal.aborted) setSaved(Boolean(script) && hits.every((hit) => hit?.status === 200));
+        return;
+      }
+      if (!navigator.onLine && hits.some((hit) => !hit)) return fail();
+      const [module, responses] = await Promise.all([
+        import('./exerciseViewer'),
+        Promise.all(urls.map((url, i) => hits[i] ?? fetch(url, { signal: abort.signal }))),
+      ]);
+      if (responses.some((res) => res.status !== 200)) throw new Error('Missing demo');
+      const demo = await module.loadDemo(await Promise.all(responses.map((res) => res.clone().arrayBuffer())));
+      // The first page can be uncontrolled until reload. Populate the same CacheFirst
+      // cache then too, and keep online playback working when storage is unavailable.
+      let cached = false;
+      if (cache) {
+        try {
+          await Promise.all(responses.map((res, i) => hits[i] ? undefined : cache.put(urls[i]!, res)));
+          if (!(await cache.match(module.viewerUrl, { ignoreVary: true }))) await cache.add(module.viewerUrl);
+          await cache.put(VIEWER_KEY, new Response(module.viewerUrl));
+          cached = true;
+        } catch { /* private browsing or quota */ }
+      }
+      if (abort.signal.aborted) return;
+      setSaved(cached);
+      setReady({ Viewer: module.ExerciseViewer, demo });
+      setPhase('ready');
+    }
+    if (phase === 'idle' || phase === 'loading') void load().catch(() => {
+      if (!abort.signal.aborted) fail();
+    });
+    return () => abort.abort();
+  }, [files, phase, fail]);
+
+  const start = () => setPhase('loading');
+  if (phase === 'idle') return (
+    <Button className="flex w-full items-center justify-between" onClick={start}>
+      <span>▶ {playButtonLabel(clip)}</span>
+      {saved && <span className="text-xs font-normal text-dim">saved offline</span>}
+    </Button>
+  );
+  if (phase === 'ready' && ready) return (
+    <div className="flex flex-col gap-1.5">
+      <ready.Viewer demo={ready.demo} label={clipLabel(name, clip)} onError={fail} />
+      <div className="flex justify-between text-xs text-dim">
+        <span>shown with {clip.variant}</span>
+        {saved && <span>saved offline</span>}
+      </div>
+    </div>
+  );
+  if (phase === 'loading') return <p className="py-3 text-dim" role="status">loading demo…</p>;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-dim">
+      <span role="status">{phase === 'offline' ? 'demo unavailable offline' : 'couldn’t load 3D demo'}</span>
+      <Button size="sm" onClick={start}>retry</Button>
+      <Button size="sm" variant="ghost" onClick={fallback}>use video</Button>
     </div>
   );
 }
