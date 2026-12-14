@@ -134,6 +134,18 @@ final class Database {
         return value
     }
 
+    func rows<T>(_ sql: StaticString, _ values: [Value], read: (borrowing Row) throws -> T) throws -> [T] {
+        try prepared(sql, values) { statement in
+            var result = [T]()
+            while true {
+                let code = sqlite3_step(statement)
+                if code == SQLITE_DONE { return result }
+                guard code == SQLITE_ROW else { throw StoreError.failure(handle, code: code) }
+                result.append(try read(Row(statement: statement)))
+            }
+        }
+    }
+
     func first<T>(_ sql: StaticString, _ values: [Value] = [], read: (borrowing Row) throws -> T) throws -> T? {
         try prepared(sql, values) { statement in
             let code = sqlite3_step(statement)

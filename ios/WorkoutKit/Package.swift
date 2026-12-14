@@ -15,7 +15,7 @@ let package = Package(
         .target(name: "WorkoutSync", dependencies: ["WorkoutStore"]),
         .testTarget(
             name: "WorkoutDomainTests",
-            dependencies: ["WorkoutDomain"],
+            dependencies: ["WorkoutDomain", "WorkoutStore"],
             resources: [.process("Fixtures")]
         ),
         .testTarget(name: "WorkoutKitTests", dependencies: ["WorkoutDomain", "WorkoutStore"]),
