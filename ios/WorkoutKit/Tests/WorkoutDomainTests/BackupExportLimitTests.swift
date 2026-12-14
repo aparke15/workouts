@@ -67,14 +67,7 @@ extension PhoneBackupTests {
             let first: RecordKind = set == .space ? .programs : .accountSettings
             let second: RecordKind = set == .space ? .days : .timers
             try await store.command(in: .local) { tx in
-                try tx.db.execute("""
-                    WITH RECURSIVE numbers(i) AS (
-                        SELECT 1 UNION ALL SELECT i+1 FROM numbers WHERE i < ?
-                    )
-                    INSERT INTO records(owner, record_set, space, kind, id, payload, updated_at, deleted_at)
-                    SELECT ?, ?, ?, ?, CAST(i AS TEXT),
-                        json_object('id', CAST(i AS TEXT), 'updatedAt', 1, 'deletedAt', 1), 1, 1 FROM numbers
-                    """, [.integer(Int64(limit))] + tx.space.scope(set) + [.text(first.rawValue)])
+                try tx.seedTombstones(first, count: limit)
                 try tx.checkBackupRowCounts()
                 try tx.write(second, ["id": "extra", "updatedAt": 1, "deletedAt": 1])
             }
@@ -120,5 +113,18 @@ extension PhoneBackupTests {
         let encoded = try numbers.jsonData()
         XCTAssertEqual(String(decoding: encoded, as: UTF8.self), "[100000000000000000000,0.000001,0.000012345678901234568]")
         XCTAssertEqual(try JSON(json: encoded), numbers)
+    }
+}
+
+extension StoreCommand {
+    func seedTombstones(_ kind: RecordKind, count: Int) throws {
+        try db.execute("""
+            WITH RECURSIVE numbers(i) AS (
+                SELECT 1 UNION ALL SELECT i+1 FROM numbers WHERE i < ?
+            )
+            INSERT INTO records(owner, record_set, space, kind, id, payload, updated_at, deleted_at)
+            SELECT ?, ?, ?, ?, CAST(i AS TEXT),
+                json_object('id', CAST(i AS TEXT), 'updatedAt', 1, 'deletedAt', 1), 1, 1 FROM numbers
+            """, [.integer(Int64(count))] + space.scope(kind.set) + [.text(kind.rawValue)])
     }
 }

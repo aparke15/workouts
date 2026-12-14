@@ -139,6 +139,7 @@ private struct RecordParser {
     mutating func value(depth: Int) throws -> RecordValue {
         // Records are a few levels deep. Much deeper input would overflow the stack.
         guard depth <= 128 else { throw invalid }
+        try Task.checkCancellation()
         skipSpace()
         if consume("{") {
             var object = RecordValue.Fields()

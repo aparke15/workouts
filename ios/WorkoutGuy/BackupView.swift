@@ -1,0 +1,329 @@
+import SwiftUI
+import WorkoutDomain
+import WorkoutStore
+
+struct BackupView: View {
+    @Environment(TrainingModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var status: (pending: Int, refused: Int)?
+    @State private var importing = false
+    @State private var exporting = false
+    @State private var document: BackupExport?
+    @State private var review: Review?
+    @State private var ownerConfirmed = false
+    @State private var confirming = false
+    @State private var restored: Int?
+    @State private var operation: Task<Void, Never>?
+    @State private var notice: Notice?
+
+    private struct Review {
+        let data: Data
+        // Keep the explicit choice even if a clock change temporarily
+        // leaves no eligible account rows. The plan owns the effective choice.
+        let accountChoice: Bool?
+        let preview: PhoneRestorePreview
+        var needsChoice: Bool { preview.availableAccountRows > 0 && accountChoice == nil }
+    }
+
+    private struct Notice: Identifiable {
+        let title, message: String
+        var retryRestore = false
+        var id: String { title }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let review {
+                    reviewSections(review)
+                } else {
+                    backupSections
+                }
+            }
+            .disabled(operation != nil)
+            .navigationTitle(restored != nil ? "Restore complete" : review == nil ? "Backups" : "Review backup")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    if operation != nil {
+                        Button("Cancel") { operation?.cancel() }
+                    } else if review != nil && restored == nil {
+                        Button("Cancel") { clearReview() }
+                    } else {
+                        Button("Done") { dismiss() }
+                    }
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                if operation != nil {
+                    ProgressView("Working…").padding().frame(maxWidth: .infinity).background(.bar)
+                } else if let review, restored == nil {
+                    restoreButton(review)
+                }
+            }
+            .alert(item: $notice) { notice in
+                if notice.retryRestore, let review {
+                    return Alert(title: Text(notice.title), message: Text(notice.message),
+                                 primaryButton: .default(Text("Retry")) { confirm(review) },
+                                 secondaryButton: .cancel())
+                }
+                return Alert(title: Text(notice.title), message: Text(notice.message), dismissButton: .default(Text("OK")))
+            }
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.json], allowsMultipleSelection: false) {
+                result in
+                start("Couldn’t open backup") {
+                    guard let url = try result.get().first else { return }
+                    try await read(url)
+                }
+            } onCancellation: { importing = false }
+            .fileExporter(isPresented: $exporting, item: document, contentTypes: [.json],
+                          defaultFilename: document?.filename) { result in
+                document = nil
+                switch result {
+                case .success: saved()
+                case .failure(let error): report(error, title: "Couldn’t save backup")
+                }
+            } onCancellation: { document = nil }
+            .task { await loadStatus() }
+        }
+        .interactiveDismissDisabled(operation != nil)
+        .onDisappear { operation?.cancel() }
+    }
+
+    @ViewBuilder private var backupSections: some View {
+        Section {
+            Label("Personal space on this iPhone", systemImage: "iphone")
+            if let status {
+                LabeledContent("Pending records", value: status.pending.formatted())
+                LabeledContent("Refused records", value: status.refused.formatted())
+            } else {
+                Button("Check availability") { Task { await loadStatus() } }
+            }
+        } footer: {
+            Text("Sync is off. A backup includes your programs, training history and account records. The live stopwatch stays on this iPhone.")
+        }
+        Section {
+            Button("Export to Files", systemImage: "square.and.arrow.up", action: export)
+            Button("Restore from Files", systemImage: "square.and.arrow.down", action: chooseFile)
+        } footer: {
+            Text("Backups contain personal data. Save a copy somewhere private before restoring. Choose On My iPhone for offline access.")
+        }
+        .disabled(status == nil)
+        Section("Accepted files") {
+            Text("Personal phone backups in JSON format, version 1. Maximum file size 64 MiB.")
+            limits
+        }
+    }
+
+    private var limits: some View {
+        Text("Up to 100,000 space records of 100,000 bytes each and 20,000 account records of 10,000 bytes each. Updates over one hour ahead are skipped.")
+            .font(.footnote).foregroundStyle(.secondary)
+    }
+
+    @ViewBuilder private func reviewSections(_ review: Review) -> some View {
+        let preview = review.preview
+        if let restored {
+            Section {
+                Label(restored == 1 ? "Restored 1 record" : "Restored \(restored) records", systemImage: "checkmark.circle")
+                    .font(.headline).accessibilityIdentifier("backup.restored")
+                Text("Keep the original until you’ve checked your programs and history.")
+            }
+        } else {
+            Section("File details") {
+                LabeledContent("Source", value: "Personal phone backup")
+                LabeledContent("Exported", value: formattedDate(preview.exportedAt))
+                LabeledContent("Destination", value: "This iPhone · signed out")
+                ForEach(preview.summary.indices, id: \.self) { i in
+                    Text(verbatim: preview.summary[i])
+                }
+            }
+            if preview.availableAccountRows > 0 {
+                Section {
+                    accountOption(false, review: review)
+                    accountOption(true, review: review)
+                } header: {
+                    Text("Account records · \(preview.availableAccountRows)")
+                } footer: {
+                    Text("These can include body measurements, timers, check-ins and settings. Choose whether to merge them.")
+                }
+            }
+        }
+        Section(restored == nil ? "Proposed changes" : "Merge results") {
+            Text("Programs and training").font(.headline)
+            Text(BackupRules.describeCounts(preview.spaceCounts)).accessibilityIdentifier("backup.space")
+            if preview.includeAccount {
+                Text("Account records").font(.headline)
+                Text(BackupRules.describeCounts(preview.accountCounts)).accessibilityIdentifier("backup.account")
+            } else if !review.needsChoice {
+                Text("Account records excluded")
+            }
+            if let skipped = BackupRules.describeSkipped(preview.skipped) {
+                Label(skipped, systemImage: "exclamationmark.triangle")
+                    .accessibilityIdentifier("backup.skipped")
+                Text("Keep this file to recover skipped records later.")
+            }
+            if restored == nil {
+                Text("Only newer records replace yours. Deletions are included. Equal times keep this phone’s copy. Goals are recalculated after merging.")
+                limits
+            }
+        }
+        if restored == nil && preview.changes > 0 {
+            Section {
+                Toggle("This is my backup", isOn: $ownerConfirmed)
+                    .accessibilityIdentifier("backup.owner")
+                    .disabled(review.needsChoice)
+            } footer: {
+                Text("A file can’t verify its owner. Only restore your own records.")
+            }
+        }
+    }
+
+    private func accountOption(_ include: Bool, review: Review) -> some View {
+        let selected = review.accountChoice == include
+        return Button {
+            guard !selected else { return }
+            ownerConfirmed = false
+            start("Couldn’t update preview") { try await prepare(review.data, account: include) }
+        } label: {
+            HStack {
+                Text(include ? "Include account records" : "Skip account records")
+                Spacer()
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle").accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+        }
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func restoreButton(_ review: Review) -> some View {
+        let preview = review.preview
+        let title = review.needsChoice ? "Choose account records" :
+            preview.changes == 0 ? "Nothing to restore" : "Restore records"
+        return Button(title) { confirming = true }
+            .buttonStyle(.borderedProminent).controlSize(.large)
+            .disabled(review.needsChoice || !ownerConfirmed || preview.changes == 0)
+            .padding().frame(maxWidth: .infinity).background(.bar)
+            .alert("Restore to this iPhone?", isPresented: $confirming) {
+                Button("Cancel", role: .cancel) {}
+                Button("Restore", role: .destructive) { confirm(review) }
+            } message: {
+                Text("Merge \(preview.changes) \(preview.changes == 1 ? "record" : "records"), including any deletions. \(preview.includeAccount ? "Account records included." : "Account records excluded.") This can’t be undone.")
+            }
+    }
+
+    private func formattedDate(_ value: RecordValue) -> String {
+        guard let text = value.text, text.utf8.count <= 64 else { return "Unknown date" }
+        let parser = ISO8601DateFormatter()
+        parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let date = parser.date(from: text) ?? ISO8601DateFormatter().date(from: text)
+        return date?.formatted(date: .abbreviated, time: .shortened) ?? "Unknown date"
+    }
+
+    private func start(_ failure: String, restoring: Bool = false, work: @escaping @MainActor () async throws -> Void) {
+        guard operation == nil else { return }
+        operation = Task {
+            defer { operation = nil }
+            do { try await work() }
+            catch { report(error, title: failure, restoring: restoring) }
+        }
+    }
+
+    private func report(_ error: Error, title: String, restoring: Bool = false) {
+        guard !(error is CancellationError), (error as? CocoaError)?.code != .userCancelled else { return }
+        let retry = restoring && BackupFiles.canRetryRestore(error)
+        if restoring && !retry {
+            ownerConfirmed = false
+            // Let the owner change the account selection if that could help.
+            // For an incompatible file, return to the picker entry point.
+            switch error {
+            case PhoneBackupError.tooManyRows(.account), PhoneBackupError.fileTooLarge:
+                if review?.preview.includeAccount != true { clearReview() }
+            default: clearReview()
+            }
+        }
+        notice = Notice(title: title, message: BackupFiles.message(error, restoring: restoring), retryRestore: retry)
+    }
+
+    private func loadStatus() async {
+        do {
+            let (store, space) = try model.backupDestination()
+            status = try await store.phoneBackupStatus(in: space)
+        } catch {
+            status = nil
+            report(error, title: "Backups unavailable")
+        }
+    }
+
+    private func export() {
+        start("Couldn’t save backup") {
+            let (store, space) = try model.backupDestination()
+            let at = TrainingModel.now
+            let data = try await store.exportPhoneBackup(in: space, at: at)
+            try Task.checkCancellation()
+            #if DEBUG
+            if let dir = BackupTestFiles.directory {
+                try data.write(to: dir.appending(path: "export.json"), options: .atomic)
+                saved()
+                return
+            }
+            #endif
+            let name = LocalDates(calendar: Calendar(identifier: .gregorian)).backupFileName(at: at)
+            document = BackupExport(data: data, filename: name)
+            exporting = true
+        }
+    }
+
+    private func saved() {
+        notice = Notice(title: "Backup saved", message: "Check the file before removing the original data.")
+    }
+
+    private func chooseFile() {
+        #if DEBUG
+        if let dir = BackupTestFiles.directory {
+            start("Couldn’t open backup") { try await read(BackupTestFiles.source(in: dir)) }
+            return
+        }
+        #endif
+        importing = true
+    }
+
+    private func read(_ url: URL) async throws {
+        let bytes = try await BackupFiles.read(url)
+        try await prepare(bytes, account: nil)
+    }
+
+    private func prepare(_ bytes: Data, account: Bool?) async throws {
+        let (store, space) = try model.backupDestination()
+        let preview = try await store.previewPhoneRestore(
+            bytes, in: space, includeAccount: account == true, now: model.backupNow)
+        try Task.checkCancellation()
+        ownerConfirmed = false
+        review = Review(data: bytes, accountChoice: account, preview: preview)
+    }
+
+    private func clearReview() {
+        review = nil
+        ownerConfirmed = false
+    }
+
+    private func confirm(_ current: Review) {
+        guard ownerConfirmed, !current.needsChoice, current.preview.changes > 0 else { return }
+        start("Couldn’t restore backup", restoring: true) {
+            do {
+                restored = try await model.restore(current.preview)
+            } catch PhoneBackupError.stalePreview {
+                try await refresh(current)
+            } catch StoreError.wrongSpace {
+                try await refresh(current)
+            }
+        }
+    }
+
+    private func refresh(_ current: Review) async throws {
+        clearReview()
+        try await model.refreshBackupDestination()
+        await loadStatus()
+        try await prepare(current.data, account: current.accountChoice)
+        notice = Notice(title: "Preview updated", message: "Records on this iPhone changed. Check the new counts and confirm ownership again.")
+    }
+}
