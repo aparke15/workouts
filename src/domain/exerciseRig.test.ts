@@ -1,14 +1,18 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { strFromU8, unzlibSync } from 'fflate';
 import { expect, test } from 'vitest';
 import rig from '../data/howtos/rig.json';
 import clips from '../data/howtos/animations.json';
+import { BUILT_IN, libraryKey } from './library';
+
+const mediaDir = new URL('../../public/exercise-media/', import.meta.url);
+const catalog = new Map(BUILT_IN.map((entry) => [libraryKey(entry.name), entry]));
 
 function media(file: string) {
   expect(file).toMatch(/^[a-z0-9-]+\.[\da-f]{16}\.(glb|track)$/);
-  const data = readFileSync(new URL('../../public/exercise-media/' + file, import.meta.url));
+  const data = readFileSync(new URL(file, mediaDir));
   expect(createHash('sha256').update(data).digest('hex').slice(0, 16)).toBe(file.split('.')[1]);
   return data;
 }
@@ -18,21 +22,39 @@ function glb(file: string) {
   expect(data.toString('ascii', 0, 4)).toBe('glTF');
   expect(data.readUInt32LE(8)).toBe(data.length);
   const doc = JSON.parse(data.toString('utf8', 20, 20 + data.readUInt32LE(12)));
-  expect(doc.extensionsRequired).toEqual(['KHR_mesh_quantization']);
   expect(doc.buffers).toHaveLength(1);
   expect(doc.buffers[0].uri).toBeUndefined();
-  return { doc, data, gzip: gzipSync(data).length };
+  return { doc, data };
 }
 
+test('every published GLB uses only mesh quantization, even outside the current manifest', () => {
+  for (const file of readdirSync(mediaDir).filter((name) => name.endsWith('.glb'))) {
+    const { doc } = glb(file);
+    expect(doc.extensionsRequired, file).toEqual(['KHR_mesh_quantization']);
+    expect(doc.extensionsUsed, file).toEqual(['KHR_mesh_quantization']);
+  }
+});
+
 test('shared geometry stays within the mobile budgets', () => {
-  const { doc, data, gzip } = glb(rig.mannequin);
+  const { doc, data } = glb(rig.mannequin);
   expect(data.length).toBe(rig.mannequinBytes);
-  expect(gzip).toBeLessThanOrEqual(150_000);
+  expect(gzipSync(data).length).toBeLessThanOrEqual(150_000);
   const triangles = doc.accessors[doc.meshes[0].primitives[0].indices].count / 3;
   expect(triangles).toBeGreaterThanOrEqual(6000);
   expect(triangles).toBeLessThanOrEqual(10000);
   const props = new Set(Object.values(rig.demos).map((demo) => demo.prop));
-  expect([...props].reduce((bytes, prop) => bytes + glb(prop).gzip, 0)).toBeLessThanOrEqual(90_000);
+  expect([...props].reduce((bytes, prop) => bytes + gzipSync(glb(prop).data).length, 0)).toBeLessThanOrEqual(90_000);
+});
+
+test('projected catalog assets leave at least half the 12 MB cache free', () => {
+  const demos = Object.values(rig.demos);
+  expect(demos.length).toBeGreaterThan(0);
+  const props = new Map(demos.map(({ prop, propBytes }) => [prop, propBytes]));
+  const propBytes = [...props.values()].reduce((sum, bytes) => sum + bytes, 0);
+  const averageTrack = demos.reduce((sum, demo) => sum + demo.trackBytes, 0) / demos.length;
+  // Cache Storage holds decoded responses. Count each shared asset once, then one track per built-in.
+  const projected = rig.mannequinBytes + propBytes + BUILT_IN.length * averageTrack;
+  expect(projected).toBeLessThan(12_000_000 / 2);
 });
 
 test('shared rig matches the dual quaternion shader inputs', () => {
@@ -56,21 +78,34 @@ test('shared rig matches the dual quaternion shader inputs', () => {
   }
 });
 
+const pilotAttachments: Record<string, number> = { 'bicep curl': 2, 'romanian deadlift': 1 };
+
 for (const [name, demo] of Object.entries(rig.demos)) {
   test(name + ' track matches the rig and how-to', () => {
+    const entry = catalog.get(name);
+    expect.assert(entry, `not a canonical built-in key: ${name}`);
     const data = media(demo.track);
     expect(data.length).toBe(demo.trackBytes);
     expect(media(demo.prop).length).toBe(demo.propBytes);
     expect(data.length).toBeLessThanOrEqual(15_000);
     const motion = JSON.parse(strFromU8(unzlibSync(data)));
     expect(motion.version).toBe(1);
-    expect(motion.durationMs).toEqual(clips.clips[name as keyof typeof clips.clips].durationMs);
-    expect(motion.muscles).toEqual(name === 'bicep curl' ? ['biceps'] : ['glutes', 'hamstrings']);
-    expect(motion.attachments).toHaveLength(name === 'bicep curl' ? 2 : 1);
+    expect(motion.durationMs).toBeGreaterThan(0);
+    if (Object.hasOwn(clips.clips, name)) {
+      expect(motion.durationMs).toBe(clips.clips[name as keyof typeof clips.clips].durationMs);
+    }
+    expect(Array.isArray(motion.muscles)).toBe(true);
+    expect(motion.muscles.length).toBeGreaterThan(0);
+    for (const muscle of motion.muscles) expect(entry.muscles).toContain(muscle);
+    expect(motion.root.length).toBeGreaterThan(0);
+    const count = pilotAttachments[name];
+    if (count !== undefined) {
+      expect(motion.attachments).toHaveLength(count);
+      expect(motion.root).toHaveLength(72);
+    }
     const { doc } = glb(rig.mannequin);
     const joints = doc.skins[0].joints.map((index: number) => doc.nodes[index].name);
     for (const { joint } of motion.attachments) expect(joints).toContain(joint);
-    expect(motion.root).toHaveLength(72);
     for (const [joint, samples] of Object.entries<number[][]>(motion.rotations)) {
       expect(joints).toContain(joint);
       expect(samples).toHaveLength(motion.root.length);

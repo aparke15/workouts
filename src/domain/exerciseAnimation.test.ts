@@ -1,12 +1,15 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import rig from '../data/howtos/rig.json';
 import {
   ANIMATION_FORMAT,
   clipForEntry,
   clipForName,
   clipLabel,
   clipUrl,
+  demoForEntry,
+  demoForName,
   parseAnimationManifest,
   parseExerciseClip,
   playButtonLabel,
@@ -68,8 +71,31 @@ describe('exerciseAnimation domain', () => {
     expect(clipUrl(curl)).toBe(`/exercise-media/${curl.file}`);
     expect(playButtonLabel(curl)).toBe('play demo · dumbbells');
     expect(clipLabel('bicep curl', curl)).toBe('bicep curl (dumbbells) demo');
+    expect(playButtonLabel()).toBe('play demo');
+    expect(clipLabel('bicep curl')).toBe('bicep curl demo');
     expect(() => clipUrl({ file: '../escape.mp4', bytes: 1, durationMs: 1000 })).toThrow(/unsafe clip file/);
   });
+});
+
+describe('published 3D demos', () => {
+  for (const [key, demo] of Object.entries(rig.demos)) {
+    it(`resolves only the built-in name and aliases for ${key}`, () => {
+      const entry = BUILT_IN.find((item) => libraryKey(item.name) === key);
+      expect.assert(entry);
+      expect(demoForEntry(entry, rig.demos)).toBe(demo);
+      for (const name of [key, ...(entry.aliases ?? [])]) {
+        expect(demoForName(`  ${name.toUpperCase()}  `, rig.demos)?.demo, name).toBe(demo);
+      }
+      // A related name may have a demo of its own. It must never select this one.
+      const onlyThisDemo = { [key]: demo };
+      for (const name of [...(entry.related ?? []), 'custom mystery lift', 'toString']) {
+        expect(demoForName(name, onlyThisDemo), name).toBeUndefined();
+      }
+      const shared: SharedEntry = { ...entry, id: 's1', status: 'approved', mine: false };
+      expect(demoForEntry(shared, rig.demos)).toBeUndefined();
+      expect(demoForEntry(entry, Object.create(onlyThisDemo))).toBeUndefined();
+    });
+  }
 });
 
 describe('published animations.json manifest', () => {

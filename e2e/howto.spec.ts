@@ -1,36 +1,51 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { expect, test } from './fixtures';
 import { createFromTemplate, signIn, startWorkout, uniqueEmail } from './helpers';
 
-test('how-tos stay out of the main bundle and are precached for offline', () => {
+test('text how-tos are precached, while the 3D viewer stays lazy and works under the production CSP', () => {
   const assetsDir = join(process.cwd(), 'dist', 'assets');
   const files = readdirSync(assetsDir);
   const mainJs = files.find((f) => /^index-.*\.js$/.test(f));
   const howtosJs = files.find((f) => /^howtos-.*\.js$/.test(f));
+  const viewer = files.find((f) => /^exerciseViewer-.*\.js$/.test(f));
   expect(mainJs).toBeTruthy();
   expect(howtosJs).toBeTruthy();
-  // Main chunk must not include how-to body copy.
+  expect(viewer).toBeTruthy();
+
+  // The entry is ~202 kB gzip. Leave room for build variation without absorbing Three.js.
   const mainText = readFileSync(join(assetsDir, mainJs!), 'utf8');
+  expect(gzipSync(mainText).length).toBeLessThanOrEqual(210_000);
   expect(mainText).not.toContain('elbows track inside your knees');
+  expect(mainText).not.toContain('WebGLRenderer');
+  const viewerText = readFileSync(join(assetsDir, viewer!), 'utf8');
+  expect(viewerText).not.toContain('WebAssembly');
+  expect(viewerText).not.toMatch(/\bnew\s+Worker\b/);
+
   // How-to chunk stays under the 600 KB raw budget and is precached by the service worker.
   expect(statSync(join(assetsDir, howtosJs!)).size).toBeLessThan(600_000);
   const sw = readFileSync(join(process.cwd(), 'dist', 'sw.js'), 'utf8');
-  expect(sw).toContain(howtosJs!);
-  // MP4 demos are never precached at install, and the SW includes the range-enabled CacheFirst route.
-  expect(sw).not.toMatch(/exercise-media\/[^"']+\.mp4/);
+  // Only the precache list controls installation. Activation cleanup may name current assets.
+  const precache = sw.match(/precacheAndRoute\(\s*(\[[^\]]*\])/)?.[1];
+  expect(precache).toContain(howtosJs!);
+  expect(precache).not.toContain('exerciseViewer-');
+  expect(precache).not.toContain('exercise-media/');
+  const demoRoute = sw.split('.registerRoute(').slice(1)
+    .find((route) => /cacheName:\s*["']exercise-3d-v1["']/.test(route));
+  expect(demoRoute).toContain('CacheFirst');
+  expect(demoRoute).toContain('exercise-media');
+  expect(demoRoute).toContain('exerciseViewer-');
   expect(sw).toContain('exercise-clips-v1');
   expect(sw).toContain('RangeRequestsPlugin');
-  const viewer = files.find((f) => /^exerciseViewer-.*\.js$/.test(f));
-  expect(viewer).toBeTruthy();
-  expect(sw).not.toContain(viewer!);
-  expect(sw).not.toMatch(/exercise-media\/[^"']+\.(glb|track)/);
-  expect(sw).toContain('exercise-3d-v1');
-  expect(mainText).not.toContain('WebGLRenderer');
+
   const headers = readFileSync(join(process.cwd(), 'dist', '_headers'), 'utf8');
-  expect(headers).toContain("media-src 'self'");
-  expect(headers).toContain("worker-src 'self'");
-  expect(headers).not.toContain('wasm-unsafe-eval');
+  const csp = headers.match(/Content-Security-Policy: (.+)/)?.[1]?.split(/;\s*/);
+  expect(csp).toContain("media-src 'self'");
+  expect(csp).toContain("worker-src 'self'");
+  // Existing sign-in providers also appear in script-src.
+  expect(csp?.find((directive) => directive.startsWith('script-src '))).toMatch(/^script-src 'self'(?: |$)/);
+  expect(headers).not.toMatch(/'(?:wasm-)?unsafe-eval'/);
 });
 
 test('exercise how-tos: lazy in logger, works offline, fills cues in form, opens in swap sheet', async ({ context, page }) => {
@@ -180,6 +195,25 @@ test('exercise how-tos: lazy in logger, works offline, fills cues in form, opens
   await curlSheet.getByRole('button', { name: 'retry' }).click();
   await expect(curlSheet.getByRole('img', { name: 'bicep curl (dumbbells) demo' })).toBeVisible();
   await expect(curlSheet.getByRole('button', { name: 'resume demo' })).toBeVisible();
+});
+
+test('a 3D-only exercise can retry and play without offering a missing video', async ({ page }) => {
+  await page.route('**/assets/animations-*.js', (route) => route.fulfill({
+    contentType: 'application/javascript',
+    body: 'export default {format: "workout-guy/exercise-animations@1", clips: {}}',
+  }));
+  await page.route('**/exercise-media/*.track', (route) => route.abort(), { times: 1 });
+  await signIn(page, uniqueEmail('track-only'));
+  await createFromTemplate(page);
+  await startWorkout(page, 'strength a');
+  await page.getByRole('button', { name: /romanian deadlift/ }).click();
+  const region = page.getByRole('region', { name: 'how to' });
+  await region.getByRole('button', { name: 'how to' }).click();
+  await region.getByRole('button', { name: /play demo/ }).click();
+  await expect(region.getByRole('status')).toContainText('couldn’t load 3D demo');
+  await expect(region.getByRole('button', { name: 'use video' })).toHaveCount(0);
+  await region.getByRole('button', { name: 'retry' }).click();
+  await expect(region.getByRole('img', { name: 'romanian deadlift demo' })).toBeVisible();
 });
 
 for (const exercise of ['bicep curl', 'romanian deadlift']) {

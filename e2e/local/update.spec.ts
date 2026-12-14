@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import rig from '../../src/data/howtos/rig.json' with { type: 'json' };
 
 /*
  * Updating the installed app. The build is served the way Cloudflare Pages does it, then replaced by
@@ -91,6 +92,42 @@ test('an update with a file that has not arrived yet waits; once it has, reload 
   await again.getByRole('button', { name: 'reload' }).click();
   await expect.poll(() => running(again).catch(() => '')).toContain('version2');
   await started(again);
+});
+
+test('only activation retires obsolete 3D demos, even when reloading offline', async ({ page, context }) => {
+  await install(page);
+  const assets = readdirSync(join(root, 'v2', 'assets'));
+  const viewer = assets.find((f) => /^exerciseViewer-.*\.js$/.test(f));
+  const player = assets.find((f) => /^exerciseAnimation-.*\.js$/.test(f));
+  expect(viewer).toBeTruthy();
+  expect(player).toBeTruthy();
+  const media = new Set([rig.mannequin, ...Object.values(rig.demos).flatMap(({ prop, track }) => [prop, track])]);
+  const current = [`/assets/${viewer}`, `/assets/${player}?viewer`, ...Array.from(media, (file) => '/exercise-media/' + file)];
+  const previous = [
+    '/assets/exerciseViewer-old.js', '/assets/exerciseAnimation-old.js?viewer',
+    '/exercise-media/mannequin.0123456789abcdef.glb', '/exercise-media/barbell.0123456789abcdef.glb',
+    '/exercise-media/romanian-deadlift.0123456789abcdef.track',
+  ];
+  const all = [...current, ...previous];
+  await page.evaluate(async (paths) => {
+    const cache = await caches.open('exercise-3d-v1');
+    for (const path of paths) await cache.put(path, new Response(path));
+  }, all);
+  const cached = () => page.evaluate(async () => {
+    const cache = await caches.open('exercise-3d-v1');
+    return (await cache.keys()).map((req) => req.url.slice(location.origin.length)).sort();
+  });
+
+  site = join(root, 'v2');
+  expect(await checkForUpdate(page)).toBe(true);
+  const reload = page.getByRole('button', { name: 'reload' });
+  await expect(reload).toBeVisible();
+  expect(await cached()).toEqual(all.sort());
+  await context.setOffline(true);
+  await reload.click();
+  await expect.poll(() => running(page).catch(() => '')).toContain('version2');
+  await started(page);
+  expect(await cached()).toEqual(current.sort());
 });
 
 test('an app whose saved copy is broken says so, and repairs itself without losing what is on the phone', async ({ page }) => {
