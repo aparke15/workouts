@@ -23,9 +23,19 @@ extension String {
         guard let value = Double(text), (0...Double(Limits.value)).contains(value) else { return nil }
         return value
     }
-    var reps: Int? {
-        guard let n = Int(trimmed), (1...Limits.value).contains(n) else { return nil }
+    func repCount(allowZero: Bool = false) -> Int? {
+        let minimum = allowZero ? 0 : 1
+        guard let n = Int(trimmed), (minimum...Limits.value).contains(n) else { return nil }
         return n
+    }
+}
+
+private extension RecordValue {
+    // Display summaries round and group numbers. Keep editable values lossless.
+    var entryText: String {
+        if let int { return String(int) }
+        guard let number else { return "" }
+        return String(number).replacingOccurrences(of: ".", with: Locale.current.decimalSeparator ?? ".")
     }
 }
 
@@ -185,17 +195,34 @@ private struct ProgramEditor: View {
                         Text(plans[i].summary(unit: exercise.unit)).tag(i)
                     }
                 }
-                TextField("Goal weight (\(exercise.unit))", text: $weight).keyboardType(.decimalPad)
-                TextField("Goal reps", text: $reps).keyboardType(.numberPad)
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("goal.set")
+                .onChange(of: plans[index].id, initial: true) {
+                    let plan = plans[index]
+                    let goal = Goals.effective(plan)
+                    weight = goal["weight"].entryText
+                    reps = goal["reps"].entryText
+                    future = plan["override"]["propagate"] == true
+                }
+                HStack {
+                    Text("Goal weight (\(exercise.unit))")
+                    TextField("Weight", text: $weight).keyboardType(.decimalPad)
+                        .accessibilityLabel("Goal weight").accessibilityIdentifier("goal.weight")
+                }.multilineTextAlignment(.trailing)
+                HStack {
+                    Text("Goal reps")
+                    TextField("Reps", text: $reps).keyboardType(.numberPad)
+                        .accessibilityLabel("Goal reps").accessibilityIdentifier("goal.reps")
+                }.multilineTextAlignment(.trailing)
                 Toggle("Apply to future weeks", isOn: $future)
                 Button("Save goal") {
-                    let plan = plans[index].id, id = program, w = weight.weight, r = reps.reps, propagate = future
+                    let plan = plans[index].id, id = program, w = weight.weight, r = reps.repCount(), propagate = future
                     model.save { tx, stamp in
                         try tx.setGoal(program: id, plan: plan, weight: w, reps: r, future: propagate, stamp)
                     }
                 }
                 .disabled((weight.isEmpty && reps.isEmpty) || (!weight.isEmpty && weight.weight == nil)
-                          || (!reps.isEmpty && reps.reps == nil))
+                          || (!reps.isEmpty && reps.repCount() == nil))
             }
         }
         .disabled(model.saving)

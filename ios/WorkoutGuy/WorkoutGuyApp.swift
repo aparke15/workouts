@@ -66,7 +66,7 @@ struct SaveFailureAlert: ViewModifier {
 
     func body(content: Content) -> some View {
         let presented = Binding(
-            get: { model.showFailure && (model.editor != nil) == inEditor },
+            get: { model.showFailure && (model.editor != nil || model.correction != nil) == inEditor },
             set: { model.showFailure = $0 }
         )
         content.alert("Couldn’t save", isPresented: presented, presenting: model.retry) { retry in
@@ -91,6 +91,8 @@ final class TrainingModel {
     var showFailure = false
     var retry: (() -> Void)?
     var editor: Editor?
+    var correction: DurationCorrection?
+    private(set) var blockingRepeatTap = false
     #if DEBUG
     private var failNextLog = ProcessInfo.processInfo.arguments.contains("-failFirstLog")
     #endif
@@ -127,7 +129,14 @@ final class TrainingModel {
         let inject = logging && failNextLog
         if inject { failNextLog = false }
         #endif
-        let stamp = TrainingWrite(at: Int64(Date.now.timeIntervalSince1970 * 1000), ids: RandomIDs())
+        var now = Int64(Date.now.timeIntervalSince1970 * 1000)
+        #if DEBUG
+        let env = ProcessInfo.processInfo.environment
+        if UUID(uuidString: env["WORKOUT_TEST_ID"] ?? "") != nil, let at = Int64(env["WORKOUT_TEST_NOW"] ?? "") {
+            now = at
+        }
+        #endif
+        let stamp = TrainingWrite(at: now, ids: RandomIDs())
         Task {
             defer { saving = false }
             do {
@@ -138,8 +147,21 @@ final class TrainingModel {
                     #endif
                     return try tx.trainingSnapshot()
                 }
+                // The next button may appear under the same finger before
+                // the second tap arrives. Keep this gate outside SetEntry's
+                // plan identity and leave numeric entry and retry available.
+                if logging {
+                    blockingRepeatTap = true
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(500))
+                        blockingRepeatTap = false
+                    }
+                }
                 snapshot = committed
                 editor = nil
+                correction = nil
+            } catch let request as DurationCorrection {
+                correction = request
             } catch {
                 retry = { [weak self] in self?.save(logging: logging, mutation) }
                 showFailure = true

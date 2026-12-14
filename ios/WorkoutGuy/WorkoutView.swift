@@ -25,6 +25,7 @@ struct WorkoutView: View {
     let session: WorkoutSession
 
     var body: some View {
+        @Bindable var model = model
         List {
             Section {
                 Text("\(day.logs.count) of \(day.plans.count) sets logged")
@@ -44,6 +45,7 @@ struct WorkoutView: View {
             } else {
                 Button("Finish workout") { model.save { tx, stamp in try tx.finishWorkout(stamp) } }
                     .buttonStyle(.borderedProminent)
+                    .disabled(model.blockingRepeatTap)
             }
             Section("Workout order") {
                 ForEach(day.plans, id: \.id) { plan in
@@ -77,6 +79,10 @@ struct WorkoutView: View {
                 }
             }
         }
+        .sheet(item: $model.correction) { request in
+            NavigationStack { CorrectDurationView(request: request) }
+                .interactiveDismissDisabled(model.saving)
+        }
         .scrollDismissesKeyboard(.immediately)
         .toolbar { ToolbarItem(placement: .keyboard) { DismissKeyboard() } }
     }
@@ -93,7 +99,7 @@ private struct SetEntry: View {
     var body: some View {
         let goal = Goals.effective(plan)
         let w = weight.isEmpty ? goal["weight"].number : weight.weight
-        let r = reps.isEmpty ? goal["reps"].int : reps.reps
+        let r = reps.isEmpty ? goal["reps"].int : reps.repCount(allowZero: true)
         Section {
             VStack(alignment: .leading, spacing: 8) {
                 Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
@@ -121,7 +127,49 @@ private struct SetEntry: View {
                 model.save(logging: true) { tx, stamp in try tx.logSet(plan: id, weight: w, reps: r, stamp) }
             }
             .buttonStyle(.borderedProminent).controlSize(.large)
-            .disabled(w == nil || r == nil)
+            .disabled(model.blockingRepeatTap || w == nil || r == nil)
         }
+    }
+}
+
+private struct CorrectDurationView: View {
+    @Environment(TrainingModel.self) private var model
+    let request: DurationCorrection
+    @State private var minutes = ""
+
+    private var activeMs: Int64? {
+        guard let value = Int64(minutes.trimmed), (0...WorkoutTimes.maxActive / 60_000).contains(value) else {
+            return nil
+        }
+        return value * 60_000
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                Text("The timer ran for more than seven days. Enter the time you spent training to finish this workout.")
+                TextField("Active minutes", text: $minutes).keyboardType(.numberPad)
+            } footer: {
+                Text("Enter 0 to 10,080 whole minutes. Your start and finish times and logged sets will stay the same.")
+            }
+            Button("Save and finish") {
+                guard let activeMs else { return }
+                let correction = request
+                model.save { tx, stamp in
+                    try tx.finishWorkout(stamp, correcting: correction, activeMs: activeMs)
+                }
+            }
+            .disabled(activeMs == nil)
+        }
+        .disabled(model.saving)
+        .navigationTitle("Correct active time")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Cancel") { model.correction = nil }.disabled(model.saving)
+            }
+            ToolbarItem(placement: .keyboard) { DismissKeyboard() }
+        }
+        .modifier(SaveFailureAlert(inEditor: true))
     }
 }

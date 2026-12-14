@@ -11,6 +11,15 @@ public struct WorkoutSession: Codable, Sendable, Equatable {
     public var undoSequence: Int64?
 }
 
+/// A proposed finish, never a persisted change. Keep the end at the original
+/// tap even if the user spends time correcting the active duration.
+public struct DurationCorrection: Error, Sendable, Identifiable {
+    fileprivate let space: ShownSpace
+    fileprivate let session: WorkoutSession
+    public let times: WorkoutTimes
+    public var id: Int64 { session.startedAt }
+}
+
 public struct TrainingSnapshot: Sendable {
     public let program: TrainingProgram?
     public let session: WorkoutSession?
@@ -95,10 +104,27 @@ extension StoreCommand {
     /// W1 ends a fully logged day. Finishing early will also need skip records.
     public func finishWorkout(_ stamp: TrainingWrite) throws {
         guard let session = try session() else { return }
+        let clock = WorkoutStopwatch(startedAt: session.startedAt, pausedAt: session.pausedAt, pausedMs: session.pausedMs)
+        let times = clock.finish(at: stamp.at)
+        try finish(session, times, stamp)
+    }
+
+    public func finishWorkout(_ stamp: TrainingWrite, correcting request: DurationCorrection, activeMs: Int64) throws {
+        guard let session = try session() else { return }
+        guard request.space == space, request.session == session else { throw StoreError.invalidRecord }
+        try finish(session, request.times.retimed(active: Double(activeMs)), stamp)
+    }
+
+    private func finish(_ session: WorkoutSession, _ times: WorkoutTimes, _ stamp: TrainingWrite) throws {
         let day = try trainingProgram(RecordKey(session.programId)).day(RecordKey(session.dayId), week: session.week)
         guard day.next == nil else { throw StoreError.invalidRecord }
-        let clock = WorkoutStopwatch(startedAt: session.startedAt, pausedAt: session.pausedAt, pausedMs: session.pausedMs)
-        var fields = clock.finish(at: stamp.at).fields
+        if times.problem(at: Double(stamp.at)) != nil {
+            if times.activeMs > Double(WorkoutTimes.maxActive) {
+                throw DurationCorrection(space: space, session: session, times: times)
+            }
+            throw StoreError.invalidRecord
+        }
+        var fields = times.fields
         fields["programId"] = .string(session.programId)
         fields["dayId"] = .string(session.dayId)
         fields["week"] = .integer(Int64(session.week))

@@ -68,9 +68,11 @@ when they contain synthetic data.
 
 Create a program, add days, then add weighted exercises to a day in the order
 you want to train. Choose **Superset with next** between adjacent exercises.
-**Set manual goal** changes one set for this week or propagates the entered
-values to future weeks. Start the day and enter actuals or accept the displayed
-goals. Each saved set advances to the next exercise. Scroll down for workout
+**Set manual goal** opens with the effective weight, reps and propagation
+choice for the selected set. Switching sets loads that set’s values. A goal
+requires positive reps when specified. Enter zero actual reps to record a
+failed attempt at a weight. This counts as a logged set.
+Each saved set advances to the next exercise. Scroll down for workout
 order, suggested starting weights and next week's goals. Undo remains available
 after relaunch. Finish is available once all sets for that day are logged.
 
@@ -80,7 +82,18 @@ row saves the logged set and prior versions of the set plans that regeneration
 changed. Undo soft-deletes the log, restores those plans and regenerates in one
 transaction. A failed save preserves the previous snapshot and entered values.
 Retry uses the original plan ID. A late second submission for a completed set
-cannot advance another set.
+cannot advance another set. After a successful log, the next Log set or
+Finish workout button is disabled for half a second so a double tap cannot
+submit a new plan in the same position. The input fields remain editable.
+
+**Finishing after a long interruption.** Exactly seven active days is valid.
+If the timer exceeds seven days, Finish workout asks how many whole minutes
+were spent training (0–10,080). No duration is suggested or silently capped.
+The proposed finish keeps the original start and the time Finish workout
+was tapped. Save and finish validates the corrected active duration with
+`WorkoutTimes` and records the edit time at confirmation. It never rewrites
+the logs. Cancel or termination drops the proposal, leaving the workout in
+progress and its undo intact. The next finish tap proposes a new end time.
 
 Run `ios/scripts/verify.sh` for these synthetic tests on Gaius.
 
@@ -98,7 +111,15 @@ Run `ios/scripts/verify.sh` for these synthetic tests on Gaius.
   the UI with a fresh UUID-scoped database. Debug-only `-failFirstLog` throws
   inside the transaction after logging. The test retries, terminates, reopens,
   undoes, logs different actuals and reopens again. This injection does not
-  fill the simulator disk.
+  fill the simulator disk. It also double-taps Log set with the undo row
+  already visible, checks the button position, and repeats through the last set.
+- `TrainingTests.testGoalPickerZeroRepsAndCorrectedFinish` edits a propagated
+  goal, switches sets, records zero reps and reopens eight days later. It
+  cancels a correction, confirms another and checks the next week on relaunch.
+  The Debug clock override requires a UUID-scoped UI test database.
+- `TrainingRecoveryTests.swift` covers the seven-day boundary, correction
+  validation, timestamps and exactly-once finish, zero reps, undo after a
+  rolled-back log, stale undo and matching record IDs in different spaces.
 
 These store tests supplement the domain replay counts below. They use the same
 fixture files. A physical device run with airplane mode enabled and Wi-Fi off

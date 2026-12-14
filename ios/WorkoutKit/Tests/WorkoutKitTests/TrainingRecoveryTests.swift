@@ -1,0 +1,181 @@
+import Foundation
+import WorkoutDomain
+import XCTest
+@testable import WorkoutStore
+
+private struct FixedID: IDSource {
+    let value: String
+    func nextID() -> String { value }
+}
+
+private let start: Int64 = 1_800_000_000_000
+private let first = SlotID.plan("row", week: 1, set: 1)
+private let second = SlotID.plan("row", week: 1, set: 2)
+
+private func write(_ id: String, after elapsed: Int64 = 0) -> TrainingWrite {
+    TrainingWrite(at: start + elapsed, ids: FixedID(value: id))
+}
+
+/// Use the same program, day, exercise, plan and log IDs even across spaces.
+private func startAndLog(_ store: WorkoutStore, in space: ShownSpace = .local, sets: Int = 1, reps: Int = 0) async throws
+    -> WorkoutSession
+{
+    try await store.command(in: space) { tx in
+        let program = try tx.createProgram(name: "Strength", weeks: 2, write("program"))
+        try tx.activate(program, write("active"))
+        let day = try tx.addDay(program: program, name: "Pull", write("day"))
+        try tx.addExercise(program: program, day: day, input: [
+            "name": "Row", "metric": "weight_reps", "defaultSets": .integer(Int64(sets)),
+            "repRange": "8-12", "startWeight": 20, "restSeconds": 60,
+            "progression": ["type": "double_progression", "unit": "kg", "increment": 2],
+        ], write("row"))
+        try tx.startWorkout(program: program, day: day, week: 1, write("start"))
+    }
+    return try await store.command(in: space) { tx in
+        try tx.logSet(plan: first, weight: 20, reps: reps, write("one", after: 1000))
+        return try XCTUnwrap(tx.session())
+    }
+}
+
+extension WorkoutStoreTests {
+    func testOverlongFinishPreservesZeroRepsAndTimesAcrossCancelAndReopen() async throws {
+        let url = try temporaryStoreURL()
+        let initial = try await startAndLog(WorkoutStore(url: url))
+        let store = try WorkoutStore(url: url)
+        let elapsed: Int64 = 8 * 86_400_000
+        let finish = write("finish", after: elapsed)
+        let before = try await store.command(in: .local) { tx in
+            let logged = try XCTUnwrap(tx.trainingSnapshot().workout?.logs[first])
+            XCTAssertEqual(logged["actualReps"], 0)
+            XCTAssertEqual(logged["done"], true)
+            return try XCTUnwrap(tx.record(.setLogs, id: "one"))
+        }
+        func requestCorrection(_ writer: WorkoutStore) async throws -> DurationCorrection {
+            do {
+                try await writer.command(in: .local) { try $0.finishWorkout(finish) }
+                throw StoreError.invalidRecord
+            } catch let request as DurationCorrection { return request }
+        }
+
+        // Cancel by dropping the proposal. No additional write should be necessary.
+        _ = try await requestCorrection(store)
+        let reopened = try WorkoutStore(url: url)
+        let proposal = try await requestCorrection(reopened)
+        let save = write("saved", after: elapsed + 30_000)
+        for invalid in [-1, WorkoutTimes.maxActive + 1] {
+            do {
+                try await reopened.command(in: .local) { try $0.finishWorkout(save, correcting: proposal, activeMs: invalid) }
+                XCTFail("Invalid correction committed")
+            } catch StoreError.invalidRecord {
+                XCTAssertLessThan(invalid, 0)
+            } catch is DurationCorrection {
+                XCTAssertGreaterThan(invalid, WorkoutTimes.maxActive)
+            }
+        }
+        try await reopened.command(in: .local) { tx in
+            XCTAssertEqual(try tx.session(), initial)
+            XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM undo"), 1)
+            XCTAssertEqual(try tx.db.integer("SELECT version FROM shown_space"), 2)
+            XCTAssertTrue(try tx.liveRows(.workouts, program: "program").isEmpty)
+        }
+        try await reopened.command(in: .local) { try $0.finishWorkout(save, correcting: proposal, activeMs: 2_700_000) }
+        let completed = try WorkoutStore(url: url)
+        try await completed.command(in: .local) { tx in
+            try tx.finishWorkout(write("duplicate"), correcting: proposal, activeMs: 2_700_000)
+            try tx.finishWorkout(finish)
+        }
+        try await completed.command(in: .local) { tx in
+            XCTAssertNil(try tx.session())
+            XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM undo"), 0)
+            XCTAssertEqual(try tx.db.integer("SELECT version FROM shown_space"), 3)
+            XCTAssertEqual(try tx.record(.setLogs, id: "one"), before)
+            let rows = try tx.liveRows(.workouts, program: "program")
+            XCTAssertEqual(rows.count, 1)
+            let row = try XCTUnwrap(rows.first)
+            XCTAssertEqual(row["startedAt"], .integer(start))
+            XCTAssertEqual(row["endedAt"], .integer(finish.at))
+            XCTAssertEqual(row["activeMs"], 2_700_000)
+            XCTAssertEqual(row["updatedAt"], .integer(save.at))
+            XCTAssertEqual(try tx.record(.workouts, id: "saved")?.pending, 3)
+        }
+    }
+
+    func testExactlySevenDaysFinishesWithoutCorrection() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        _ = try await startAndLog(store)
+        try await store.command(in: .local) { tx in
+            try tx.finishWorkout(write("finished", after: WorkoutTimes.maxActive))
+            XCTAssertNil(try tx.session())
+            let row = try XCTUnwrap(tx.liveRows(.workouts, program: "program").first)
+            XCTAssertEqual(row["activeMs"], .integer(WorkoutTimes.maxActive))
+            XCTAssertEqual(row["endedAt"], .integer(start + WorkoutTimes.maxActive))
+        }
+    }
+
+    func testUndoStillWorksAfterLaterLogRollsBack() async throws {
+        enum Failure: Error { case afterLog }
+        let url = try temporaryStoreURL()
+        let store = try WorkoutStore(url: url)
+        let original = try await startAndLog(store, sets: 2)
+        do {
+            try await store.command(in: .local) { tx in
+                try tx.logSet(plan: second, weight: 21, reps: 9, write("two", after: 2000))
+                throw Failure.afterLog
+            }
+            XCTFail("Expected a rollback")
+        } catch Failure.afterLog {}
+        let reopened = try WorkoutStore(url: url)
+        try await reopened.command(in: .local) { tx in
+            XCTAssertEqual(try tx.session(), original)
+            XCTAssertNil(try tx.record(.setLogs, id: "two"))
+            try tx.undoLastSet(sequence: XCTUnwrap(original.undoSequence), write("undo", after: 3000))
+            XCTAssertEqual(try tx.record(.setLogs, id: "one")?.deletedAt, start + 3000)
+            XCTAssertEqual(try tx.trainingSnapshot().workout?.next?.id, first)
+        }
+    }
+
+    func testStaleUndoCannotReplaceNewerLogOrItsUndo() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        let original = try await startAndLog(store, sets: 2)
+        let latest = try await store.command(in: .local) { tx in
+            try tx.logSet(plan: second, weight: 21, reps: 9, write("two", after: 2000))
+            return try XCTUnwrap(tx.session()?.undoSequence)
+        }
+        try await store.command(in: .local) { tx in
+            try tx.undoLastSet(sequence: XCTUnwrap(original.undoSequence), write("stale", after: 3000))
+        }
+        try await store.command(in: .local) { tx in
+            XCTAssertEqual(try tx.db.integer("SELECT version FROM shown_space"), latest)
+            XCTAssertEqual(try tx.session()?.undoSequence, latest)
+            XCTAssertEqual(try tx.trainingSnapshot().workout?.logs.count, 2)
+            try tx.undoLastSet(sequence: latest, write("undo", after: 4000))
+            XCTAssertEqual(try tx.trainingSnapshot().workout?.next?.id, second)
+        }
+    }
+
+    func testIdenticalIDsKeepTrainingAndUndoInTheirOwnSpace() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        let a = try await store.switchShownSpace(owner: .account("test"), id: "a")
+        let sessionA = try await startAndLog(store, in: a, reps: 12)
+        let b = try await store.switchShownSpace(owner: a.owner, id: "b")
+        let sessionB = try await startAndLog(store, in: b, reps: 5)
+        try await store.command(in: b) { tx in
+            try tx.undoLastSet(sequence: XCTUnwrap(sessionA.undoSequence), write("wrong", after: 2000))
+            XCTAssertEqual(try tx.session(), sessionB)
+            XCTAssertEqual(try tx.trainingSnapshot().workout?.logs[first]?["actualReps"], 5)
+            try tx.undoLastSet(sequence: XCTUnwrap(sessionB.undoSequence), write("undo", after: 3000))
+        }
+        let returned = try await store.switchShownSpace(owner: a.owner, id: a.id)
+        try await store.command(in: returned) { tx in
+            XCTAssertEqual(try tx.session(), sessionA)
+            XCTAssertEqual(try tx.trainingSnapshot().workout?.logs[first]?["actualReps"], 12)
+            try tx.undoLastSet(sequence: XCTUnwrap(sessionA.undoSequence), write("undo", after: 4000))
+            XCTAssertEqual(try tx.record(.setLogs, id: "one")?.deletedAt, start + 4000)
+        }
+        let revisit = try await store.switchShownSpace(owner: b.owner, id: b.id)
+        try await store.command(in: revisit) { tx in
+            XCTAssertEqual(try tx.record(.setLogs, id: "one")?.deletedAt, start + 3000)
+            XCTAssertEqual(try tx.trainingSnapshot().workout?.next?.id, first)
+        }
+    }
+}
