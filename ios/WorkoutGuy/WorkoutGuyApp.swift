@@ -1,36 +1,135 @@
 import SwiftUI
+import WorkoutDomain
+import WorkoutStore
 
 @main
 struct WorkoutGuyApp: App {
-    #if DEBUG
-    private let checkingLaunch = ProcessInfo.processInfo.arguments.contains("-checkOfflineLaunch")
+    private var checkingLaunch = false
+    @State private var model = TrainingModel()
 
     init() {
-        if checkingLaunch {
-            precondition(URLProtocol.registerClass(LaunchNetworkGuard.self))
-        }
+        #if DEBUG
+        checkingLaunch = ProcessInfo.processInfo.arguments.contains("-checkOfflineLaunch")
+        if checkingLaunch { precondition(URLProtocol.registerClass(LaunchNetworkGuard.self)) }
+        #endif
     }
-    #endif
 
     var body: some Scene {
         WindowGroup {
-            VStack(spacing: 12) {
-                Image(systemName: "dumbbell.fill")
-                    .font(.largeTitle)
-                    .foregroundStyle(.tint)
-                    .accessibilityHidden(true)
-                Text("workout guy")
-                    .font(.largeTitle.bold())
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("home.title")
-                    #if DEBUG
-                    .accessibilityValue(checkingLaunch ? "Network guard active" : "")
-                    #endif
-                Text("No workouts yet")
-                    .foregroundStyle(.secondary)
+            NavigationStack {
+                VStack(spacing: 0) {
+                    HStack {
+                        Image(systemName: "dumbbell.fill").foregroundStyle(.tint).accessibilityHidden(true)
+                        Text("workout guy")
+                            .font(.headline).accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("home.title")
+                            .accessibilityValue(checkingLaunch ? "Network guard active" : "")
+                        Spacer()
+                        if model.saving { ProgressView() }
+                    }
+                    .padding()
+                    if let snapshot = model.snapshot {
+                        if let program = snapshot.program {
+                            if let session = snapshot.session, let day = snapshot.workout {
+                                WorkoutView(program: program, day: day, session: session)
+                            } else {
+                                ProgramView(program: program)
+                            }
+                        } else {
+                            NewProgramView()
+                        }
+                    } else if model.openFailed {
+                        ContentUnavailableView {
+                            Label("Couldn’t open workouts", systemImage: "externaldrive.badge.exclamationmark")
+                        } description: {
+                            Text("Your local data is still on this phone.")
+                        } actions: {
+                            Button("Try again") { Task { await model.open() } }
+                        }
+                    } else {
+                        ProgressView("Opening workouts")
+                    }
+                }
+                .disabled(model.saving)
+                .alert("Couldn’t save", isPresented: $model.showFailure, presenting: model.retry) { retry in
+                    Button("Retry") { retry() }
+                    Button("Cancel", role: .cancel) { model.retry = nil }
+                } message: { _ in
+                    Text("Nothing changed. Check your entries and free space, then try again.")
+                }
+                .task { await model.open() }
             }
-            .multilineTextAlignment(.center)
-            .padding()
+            .environment(model)
+        }
+    }
+}
+
+private struct RandomIDs: IDSource {
+    func nextID() -> String { UUID().uuidString.lowercased() }
+}
+
+@MainActor @Observable
+final class TrainingModel {
+    private var store: WorkoutStore?
+    private(set) var snapshot: TrainingSnapshot?
+    private(set) var saving = false
+    private(set) var openFailed = false
+    var showFailure = false
+    var retry: (() -> Void)?
+    var editor: Editor?
+    #if DEBUG
+    private var failNextLog = ProcessInfo.processInfo.arguments.contains("-failFirstLog")
+    #endif
+
+    func open() async {
+        guard snapshot == nil else { return }
+        openFailed = false
+        do {
+            var folder = URL.applicationSupportDirectory
+            #if DEBUG
+            if let name = ProcessInfo.processInfo.environment["WORKOUT_TEST_ID"], let id = UUID(uuidString: name) {
+                folder.append(path: "UITests/\(id.uuidString)")
+            }
+            #endif
+            let directory = folder
+            let writer = try await Task.detached {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                return try WorkoutStore(url: directory.appending(path: "workouts.sqlite"))
+            }.value
+            snapshot = try await writer.command(in: .local) { try $0.trainingSnapshot() }
+            store = writer
+        } catch {
+            openFailed = true
+        }
+    }
+
+    typealias Mutation = @Sendable (borrowing StoreCommand, TrainingWrite) throws -> Void
+
+    func save(logging: Bool = false, _ mutation: @escaping Mutation) {
+        guard let store, !saving else { return }
+        saving = true
+        retry = nil
+        #if DEBUG
+        let inject = logging && failNextLog
+        if inject { failNextLog = false }
+        #endif
+        let stamp = TrainingWrite(at: Int64(Date.now.timeIntervalSince1970 * 1000), ids: RandomIDs())
+        Task {
+            defer { saving = false }
+            do {
+                let committed = try await store.command(in: .local) { tx in
+                    try mutation(tx, stamp)
+                    #if DEBUG
+                    if inject { throw CocoaError(.fileWriteOutOfSpace) }
+                    #endif
+                    return try tx.trainingSnapshot()
+                }
+                snapshot = committed
+                editor = nil
+            } catch {
+                retry = { [weak self] in self?.save(logging: logging, mutation) }
+                showFailure = true
+            }
         }
     }
 }

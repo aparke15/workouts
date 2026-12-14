@@ -1,0 +1,125 @@
+import SwiftUI
+import WorkoutDomain
+import WorkoutStore
+
+extension TrainingDay {
+    func title(_ exercise: RecordValue) -> String {
+        [labels[exercise.id], exercise["name"].text].compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
+extension RecordValue {
+    var unit: String { self["progression"]["unit"].text ?? "" }
+    var formatted: String { number?.formatted(.number.precision(.fractionLength(0...4))) ?? "–" }
+    func summary(unit: String) -> String {
+        let goal = Goals.effective(self)
+        let manual = Goals.overridden(self) ? " · Manual" : ""
+        return "Set \(self["setNumber"].formatted) · \(goal["weight"].formatted) \(unit) × \(goal["reps"].formatted)\(manual)"
+    }
+}
+
+struct WorkoutView: View {
+    @Environment(TrainingModel.self) private var model
+    let program: TrainingProgram
+    let day: TrainingDay
+    let session: WorkoutSession
+
+    var body: some View {
+        List {
+            Section {
+                Text("\(day.logs.count) of \(day.plans.count) sets logged")
+                    .font(.headline)
+                ProgressView(value: Double(day.logs.count), total: Double(day.plans.count))
+                if let sequence = session.undoSequence {
+                    Button("Undo last set", systemImage: "arrow.uturn.backward") {
+                        model.save { tx, stamp in try tx.undoLastSet(sequence: sequence, stamp) }
+                    }
+                }
+            } header: {
+                let name = program.progress.days.first { $0.id == RecordKey(session.dayId) }?["name"].text ?? ""
+                Text("\(name) · Week \(session.week)").textCase(nil)
+            }
+            if let plan = day.next, let exercise = day.exercises.first(where: { $0["id"] == plan["exerciseId"] }) {
+                SetEntry(title: day.title(exercise), plan: plan, exercise: exercise).id(plan.id)
+            } else {
+                Button("Finish workout") { model.save { tx, stamp in try tx.finishWorkout(stamp) } }
+                    .buttonStyle(.borderedProminent)
+            }
+            Section("Workout order") {
+                ForEach(day.plans, id: \.id) { plan in
+                    if let ex = day.exercises.first(where: { $0["id"] == plan["exerciseId"] }) {
+                        VStack(alignment: .leading) {
+                            Text("\(day.title(ex)) · Set \(plan["setNumber"].formatted)")
+                            if let log = day.logs[plan.id] {
+                                Label("\(log["actualWeight"].formatted) \(ex.unit) × \(log["actualReps"].formatted) logged",
+                                      systemImage: "checkmark.circle.fill")
+                            } else {
+                                Text(plan.id == day.next?.id ? "Up next" : "Open").foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            }
+            ForEach(program.recommendations.filter { item in day.exercises.contains(item["exercise"]) }, id: \.self) { item in
+                let ex = item["exercise"], rec = item["rec"]
+                Section(ex["name"].text ?? "") {
+                    if let weight = rec["weight"].number {
+                        Text("Suggested start · \(weight.formatted()) \(ex.unit)")
+                        Text(rec["reason"].text ?? "").foregroundStyle(.secondary)
+                    }
+                    let next = program.progress.plans.filter {
+                        $0["exerciseId"].key == ex.id && $0["week"].int == session.week + 1
+                    }.sorted { ($0["setNumber"].int ?? 0) < ($1["setNumber"].int ?? 0) }
+                    if !next.isEmpty {
+                        Text("Week \(session.week + 1) goals").font(.headline)
+                        ForEach(next, id: \.id) { Text($0.summary(unit: ex.unit)) }
+                    }
+                }
+            }
+        }
+        .scrollDismissesKeyboard(.immediately)
+        .toolbar { ToolbarItem(placement: .keyboard) { DismissKeyboard() } }
+    }
+}
+
+private struct SetEntry: View {
+    @Environment(TrainingModel.self) private var model
+    let title: String
+    let plan, exercise: RecordValue
+    @State private var weight = ""
+    @State private var reps = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        let goal = Goals.effective(plan)
+        let w = weight.isEmpty ? goal["weight"].number : weight.weight
+        let r = reps.isEmpty ? goal["reps"].int : reps.reps
+        Section {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                Text(plan.summary(unit: exercise.unit))
+                if Equipment.perSide(of: exercise)["weight"] == true {
+                    Text("Weight per side").foregroundStyle(.secondary)
+                }
+            }
+            LabeledContent("Weight (\(exercise.unit))") {
+                TextField(goal["weight"].formatted, text: $weight)
+                    .keyboardType(.decimalPad).accessibilityLabel("Actual weight")
+            }
+            .multilineTextAlignment(.trailing).focused($focused)
+            LabeledContent("Reps") {
+                TextField(goal["reps"].formatted, text: $reps)
+                    .keyboardType(.numberPad).accessibilityLabel("Actual reps")
+            }
+            .multilineTextAlignment(.trailing).focused($focused)
+            Button("Log set") {
+                guard let w, let r else { return }
+                focused = false
+                let id = plan.id
+                model.save(logging: true) { tx, stamp in try tx.logSet(plan: id, weight: w, reps: r, stamp) }
+            }
+            .buttonStyle(.borderedProminent).controlSize(.large)
+            .disabled(w == nil || r == nil)
+        }
+    }
+}
