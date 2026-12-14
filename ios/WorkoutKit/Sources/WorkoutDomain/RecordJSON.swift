@@ -15,25 +15,48 @@ extension RecordValue {
     }
 
     public func jsonData() throws -> Data {
+        try jsonData(webNumbers: false)
+    }
+
+    // Web measures JSON.stringify after parsing every number as binary64.
+    // Keep the original Int64 in storage and in the exported file.
+    func webRowByteCount() throws -> Int {
+        try jsonData(webNumbers: true).count
+    }
+
+    private func jsonData(webNumbers: Bool) throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .withoutEscapingSlashes
         var data = Data()
-        try write(to: &data, using: encoder)
+        try write(to: &data, using: encoder, webNumbers: webNumbers)
         return data
     }
 
-    private func write(to data: inout Data, using encoder: JSONEncoder) throws {
+    private func write(to data: inout Data, using encoder: JSONEncoder, webNumbers: Bool) throws {
         switch self {
         case .null: data.append(contentsOf: "null".utf8)
         case .bool(let b): data.append(contentsOf: (b ? "true" : "false").utf8)
+        case .integer(let n) where webNumbers && n.magnitude > 9_007_199_254_740_991:
+            try RecordValue.fraction(Double(n)).write(to: &data, using: encoder, webNumbers: true)
         case .integer(let n): data.append(contentsOf: String(n).utf8)
-        case .fraction(let n): data.append(try encoder.encode(n))
+        case .fraction(let n):
+            // Web row limits count JSON.stringify bytes. In its fixed-point
+            // range, 1e+20 alone needs 21 bytes. Expand the shortest spelling
+            // rather than converting the binary value directly to Decimal.
+            let token = try encoder.encode(n)
+            if token.contains(UInt8(ascii: "e")), (1e-6..<1e21).contains(abs(n)),
+               let decimal = Decimal(string: String(decoding: token, as: UTF8.self),
+                                     locale: Locale(identifier: "en_US_POSIX")) {
+                data.append(try encoder.encode(decimal))
+            } else {
+                data.append(token)
+            }
         case .stringUnits(let s): try s.write(to: &data, using: encoder)
         case .array(let values):
             data.append(UInt8(ascii: "["))
             for (i, value) in values.enumerated() {
                 if i > 0 { data.append(UInt8(ascii: ",")) }
-                try value.write(to: &data, using: encoder)
+                try value.write(to: &data, using: encoder, webNumbers: webNumbers)
             }
             data.append(UInt8(ascii: "]"))
         case .object(let fields):
@@ -42,7 +65,7 @@ extension RecordValue {
                 if i > 0 { data.append(UInt8(ascii: ",")) }
                 try key.write(to: &data, using: encoder)
                 data.append(UInt8(ascii: ":"))
-                try fields[key]?.write(to: &data, using: encoder)
+                try fields[key]?.write(to: &data, using: encoder, webNumbers: webNumbers)
             }
             data.append(UInt8(ascii: "}"))
         }

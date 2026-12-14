@@ -22,13 +22,21 @@ public enum StoreError: Error, Equatable {
 }
 
 enum Value {
-    case text(String), integer(Int64), blob(Data), null
+    case text(String), integer(Int64), real(Double), blob(Data), null
 }
 
 struct Row: ~Copyable {
     fileprivate let statement: OpaquePointer
 
     func integer(_ column: Int32) -> Int64 { sqlite3_column_int64(statement, column) }
+
+    func timestamp(_ column: Int32) -> StoreTimestamp? {
+        switch sqlite3_column_type(statement, column) {
+        case SQLITE_INTEGER: .integer(integer(column))
+        case SQLITE_FLOAT: .real(sqlite3_column_double(statement, column))
+        default: nil
+        }
+    }
 
     func optionalInteger(_ column: Int32) -> Int64? {
         sqlite3_column_type(statement, column) == SQLITE_NULL ? nil : integer(column)
@@ -182,6 +190,8 @@ final class Database {
                 }
             case .integer(let number):
                 result = sqlite3_bind_int64(statement, index, number)
+            case .real(let number):
+                result = sqlite3_bind_double(statement, index, number)
             case .blob(let data) where data.isEmpty:
                 result = sqlite3_bind_zeroblob(statement, index, 0)
             case .blob(let data):

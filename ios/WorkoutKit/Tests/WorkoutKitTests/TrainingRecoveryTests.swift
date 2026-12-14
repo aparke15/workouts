@@ -211,7 +211,7 @@ extension WorkoutStoreTests {
             XCTAssertEqual(try tx.session(), original)
             XCTAssertNil(try tx.record(.setLogs, id: "two"))
             try tx.undoLastSet(sequence: XCTUnwrap(original.undoSequence), write("undo", after: 3000))
-            XCTAssertEqual(try tx.record(.setLogs, id: "one")?.deletedAt, start + 3000)
+            XCTAssertEqual(try tx.record(.setLogs, id: "one")?.deletedAt, .integer(start + 3000))
             XCTAssertEqual(try tx.trainingSnapshot().workout?.next?.id, first)
         }
     }
@@ -252,11 +252,11 @@ extension WorkoutStoreTests {
             XCTAssertEqual(try tx.session(), sessionA)
             XCTAssertEqual(try tx.trainingSnapshot().workout?.logs[first]?["actualReps"], 12)
             try tx.undoLastSet(sequence: XCTUnwrap(sessionA.undoSequence), write("undo", after: 4000))
-            XCTAssertEqual(try tx.record(.setLogs, id: "one")?.deletedAt, start + 4000)
+            XCTAssertEqual(try tx.record(.setLogs, id: "one")?.deletedAt, .integer(start + 4000))
         }
         let revisit = try await store.switchShownSpace(owner: b.owner, id: b.id)
         try await store.command(in: revisit) { tx in
-            XCTAssertEqual(try tx.record(.setLogs, id: "one")?.deletedAt, start + 3000)
+            XCTAssertEqual(try tx.record(.setLogs, id: "one")?.deletedAt, .integer(start + 3000))
             XCTAssertEqual(try tx.trainingSnapshot().workout?.next?.id, first)
         }
     }

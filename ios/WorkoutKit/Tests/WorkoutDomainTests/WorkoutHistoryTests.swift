@@ -316,7 +316,7 @@ extension WorkoutHistoryTests {
         }
         try await WorkoutStore(url: url).command(in: home) { tx in
             let deleted = try XCTUnwrap(tx.record(.workouts, id: id))
-            XCTAssertEqual(deleted.deletedAt, stamp.at)
+            XCTAssertEqual(deleted.deletedAt, .integer(stamp.at))
             XCTAssertNotNil(deleted.pending)
             XCTAssertNotEqual(deleted.pending, prior.pending)
             XCTAssertEqual(try tx.liveRows(.setLogs, program: program), logs)

@@ -60,7 +60,7 @@ public struct BackupRules: Sendable {
                     }
                     if !kind.isValid(row) {
                         skipped["invalid", default: 0] += 1
-                    } else if try row.jsonData().count > (space ? Self.spaceBytes : Self.accountBytes) {
+                    } else if try row.webRowByteCount() > (space ? Self.spaceBytes : Self.accountBytes) {
                         skipped["tooLarge", default: 0] += 1
                     } else if row["updatedAt"].number! > Double(now) + Double(Self.maxAhead) {
                         skipped["future", default: 0] += 1
@@ -190,5 +190,27 @@ public struct BackupRules: Sendable {
         let spaceCounts = merge(section["records"], space: true)
         let accountCounts = merge(account, space: false)
         return ["put": .array(put), "space": spaceCounts, "account": accountCounts, "programs": .array(programs)]
+    }
+}
+
+extension BackupRules {
+    /// Same single anonymous section as buildBackup with PHONE_SPACE.
+    public static func phoneSnapshot(_ rows: [RecordKind: [RecordValue]], at: Int64) -> RecordValue {
+        var space = RecordValue.Fields(), account = RecordValue.Fields()
+        for kind in RecordKind.allCases {
+            let list = RecordValue.array((rows[kind] ?? []).sorted { $0.id < $1.id })
+            if kind.role == nil { account[kind.rawValue] = list }
+            else { space[kind.rawValue] = list }
+        }
+        let date = Date(timeIntervalSince1970: Double(at) / 1000)
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let section: RecordValue = [
+            "id": .null, "name": "this phone", "role": "trainer", "personal": true, "records": .object(space),
+        ]
+        return [
+            "format": .string(format), "version": .integer(Int64(version)), "source": "phone",
+            "exportedAt": .string(formatter.string(from: date)), "spaces": .array([section]), "account": .object(account),
+        ]
     }
 }

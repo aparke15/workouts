@@ -20,7 +20,7 @@ public struct TrainingProgram: Sendable {
         }
         let live = logs.filter { byID[$0["exerciseId"].key ?? ""] != nil }
         let latest = Dictionary(live.map { ($0["setPlanId"], $0) }, uniquingKeysWith: { a, b in
-            (a["updatedAt"].int ?? 0, a.id) > (b["updatedAt"].int ?? 0, b.id) ? a : b
+            (a["updatedAt"].number ?? 0, a.id) > (b["updatedAt"].number ?? 0, b.id) ? a : b
         })
         progress = ProgramProgress(weeks: weeks, days: days, exercises: exercises, plans: visible,
                                    logs: live.filter { latest[$0["setPlanId"]]?.id == $0.id })
