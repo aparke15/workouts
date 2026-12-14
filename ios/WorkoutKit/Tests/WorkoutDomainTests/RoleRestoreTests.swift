@@ -91,7 +91,7 @@ extension PhoneBackupTests {
             XCTAssertEqual(preview.changes, changes)
             let n = try await store.confirmRoleRestore(preview, confirmedOwner: "alex", selection: choice, stamp)
             XCTAssertEqual(n, changes)
-            if !account { try await replay("client", store, data, preview) }
+            if !account { try await checkRepeatAndSaveReplay("client", store, data, preview, merged: n) }
             try await store.command(in: space) { tx in
                 XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM records WHERE record_set = 'space'"), 2)
                 XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM records WHERE record_set = 'account'"), account ? 2 : 0)
@@ -126,7 +126,7 @@ extension PhoneBackupTests {
         XCTAssertEqual(preview.changes, 3)
         let n = try await store.confirmRoleRestore(preview, confirmedOwner: "alex", selection: choice, stamp)
         XCTAssertEqual(n, 3)
-        try await replay("one-offs", store, bytes, preview)
+        try await checkRepeatAndSaveReplay("one-offs", store, bytes, preview, merged: n)
         try await store.command(in: coach) { tx in
             for put in try XCTUnwrap(expected["put"].elements) {
                 let kind = try XCTUnwrap(RecordKind(rawValue: put.requiredString("kind")))
@@ -156,9 +156,7 @@ extension PhoneBackupTests {
         XCTAssertFalse(own.asClient)
         let n = try await store.confirmRoleRestore(own, confirmedOwner: "alex", selection: choice, stamp)
         XCTAssertEqual(n, 49)
-        try await replay("personal", store, data, own, initial: raw["account"])
-        let again = try await store.previewRoleRestore(data, in: space, selection: choice, now: stamp.at)
-        XCTAssertEqual(again.changes, 0)
+        try await checkRepeatAndSaveReplay("personal", store, data, own, merged: n, initial: raw["account"])
         let other = try await store.switchShownSpace(owner: .account("alex"), id: "studio")
         try await store.installRestoreSession(accountID: "alex", membership: .trainer(spaceID: "studio", personal: false), in: other)
         let rows: JSON = ["programs": .array([["id": "studio-program", "name": "A", "weeks": 1, "isTemplate": false, "updatedAt": 5]])]
@@ -443,7 +441,7 @@ extension PhoneBackupTests {
         ]
         let data = try file(records, account: ["accountSettings": .array([["id": "a", "updatedAt": 8]])])
         let selection = RestoreSelection.section(0, includeAccount: true)
-        let review = try await store.previewRoleRestore(data, in: coach, selection: selection, now: stamp.at)
+        let review = try await store.previewRoleRestore(data, in: coach, selection: selection, now: 100)
         XCTAssertEqual(review.spaceCounts["trainers"], 2)
         XCTAssertEqual(review.changes, 2)
         let reader = try Database(url: url, readOnly: true)
@@ -485,10 +483,8 @@ extension PhoneBackupTests {
         let n = try await store.confirmRoleRestore(review, confirmedOwner: "alex", selection: selection, TrainingWrite(at: 100, ids: ids))
         XCTAssertEqual(n, 2)
         let initial = JSON.object(Dictionary(uniqueKeysWithValues: local.map { (RecordKey($0.key.rawValue), JSON.array($0.value)) }))
-        try await replay("regenerate", store, data, review, initial: initial, at: 100, generated: ids.drawn.first)
-        let again = try await store.previewRoleRestore(data, in: coach, selection: selection, now: stamp.at)
-        let repeated = try await store.confirmRoleRestore(again, confirmedOwner: "alex", selection: selection, stamp)
-        XCTAssertEqual(repeated, 0)
+        try await checkRepeatAndSaveReplay("regenerate", store, data, review, merged: n,
+                                           initial: initial, at: 100, generated: ids.drawn.first)
         XCTAssertEqual(try reader.integer("SELECT version FROM shown_space"), 2)
         XCTAssertEqual(try reader.integer("SELECT count(*) FROM records WHERE pending = 2"), 3)
         try await store.command(in: coach) { tx in
@@ -531,18 +527,44 @@ extension PhoneBackupTests {
 }
 
 extension PhoneBackupTests {
-    // Optional synthetic web comparison. This is a test transcript, never an
-    // export API for a signed-in user. Each call uses a fresh single-owner DB.
-    private func replay(_ name: String, _ store: WorkoutStore, _ bytes: Data, _ preview: RoleRestorePreview,
-                        initial: JSON = [:], at: Int64 = 1_800_000_000_000, generated: String? = nil) async throws {
+    // Each synthetic replay has a fresh single-owner database. Include local
+    // marks in the snapshot so a no-op cannot dirty or settle a row unnoticed.
+    private func capturePass(_ store: WorkoutStore, _ preview: RoleRestorePreview, merged: Int) async throws -> JSON {
+        try await store.command(in: preview.destination) { tx -> JSON in
+            let rows = try tx.db.rows("SELECT kind, payload, pending, refused FROM records ORDER BY kind, id", []) { row -> JSON in
+                ["kind": .string(try XCTUnwrap(row.text(0))), "row": try JSON(json: row.blob(1)),
+                 "pending": row.optionalInteger(2).map(JSON.integer) ?? .null,
+                 "refused": row.text(3).map(JSON.string) ?? .null]
+            }
+            return [
+                "space": preview.spaceCounts, "account": preview.accountCounts, "skipped": preview.skipped,
+                "merged": .integer(Int64(merged)), "revision": .integer(tx.version - 1), "rows": .array(rows),
+            ]
+        }
+    }
+
+    private func checkRepeatAndSaveReplay(_ name: String, _ store: WorkoutStore, _ bytes: Data,
+                                          _ preview: RoleRestorePreview, merged: Int, initial: JSON = [:],
+                                          at: Int64 = 1_800_000_000_000, generated: String? = nil) async throws {
+        XCTAssertEqual(merged, preview.changes)
+        let first = try await capturePass(store, preview, merged: merged)
+        let again = try await store.previewRoleRestore(bytes, in: preview.destination, selection: preview.selection, now: at)
+        XCTAssertEqual(again.changes, 0)
+        XCTAssertEqual(again.asClient, preview.asClient)
+        let ids = Counter(offset: 100)
+        let repeated = try await store.confirmRoleRestore(again, confirmedOwner: "alex", selection: again.selection,
+                                                          TrainingWrite(at: at, ids: ids))
+        XCTAssertEqual(repeated, 0)
+        XCTAssertTrue(ids.drawn.isEmpty)
+        let second = try await capturePass(store, again, merged: repeated)
+        XCTAssertEqual(second["rows"], first["rows"])
+        XCTAssertEqual(second["revision"], first["revision"])
+        XCTAssertEqual(second["skipped"], first["skipped"])
+
+        // Only writing a transcript for the web comparison is optional.
         #if os(macOS)
         guard let path = ProcessInfo.processInfo.environment["B3_REPLAY_DIR"],
               case .section(let index, let account) = preview.selection else { return }
-        let rows = try await store.command(in: preview.destination) { tx in
-            try tx.db.rows("SELECT kind, payload FROM records ORDER BY kind, id", []) { row -> JSON in
-                ["kind": .string(try XCTUnwrap(row.text(0))), "row": try JSON(json: row.blob(1))]
-            }
-        }
         let shown: JSON
         switch preview.membership {
         case .trainer(let id, let personal):
@@ -556,8 +578,7 @@ extension PhoneBackupTests {
             "file": try JSON(json: bytes), "index": .integer(Int64(index)), "includeAccount": .bool(account),
             "initial": initial, "now": .integer(at), "generated": generated.map(JSON.string) ?? .null,
             "shown": shown, "asClient": .bool(preview.asClient),
-            "space": preview.spaceCounts, "account": preview.accountCounts, "skipped": preview.skipped,
-            "rows": .array(rows),
+            "passes": .array([first, second]),
         ]
         try transcript.jsonData().write(to: URL(fileURLWithPath: path).appending(path: name + ".json"), options: .withoutOverwriting)
         #endif
@@ -586,5 +607,132 @@ extension PhoneBackupTests {
         }
         let count = try await store.confirmRoleRestore(preview, confirmedOwner: "alex", selection: choice, stamp)
         XCTAssertEqual(count, 2)
+    }
+}
+
+extension PhoneBackupTests {
+    private func oneOffWithoutPlan() throws -> Data {
+        var records = JSON.Fields()
+        for (kind, rows) in slotRows("e") where kind != .setPlans {
+            var fields = try XCTUnwrap(rows.first?.fields)
+            fields[kind == .programs ? "id" : "programId"] = "one-offs"
+            records[kind.rawValue] = .array([.object(fields)])
+        }
+        return try file(.object(records))
+    }
+
+    func testRoleClientOneOffRegenerationChecksSlotOwnershipBeforeReuse() async throws {
+        let bytes = try oneOffWithoutPlan()
+        let choice = RestoreSelection.section(0, includeAccount: false)
+        let slot = "e:w1:s1"
+        let unknown: JSON = ["id": .string(slot), "updatedAt": 7, "deletedAt": 7, "extra": "keep"]
+        let trainer: JSON = ["id": .string(slot), "programId": "p", "updatedAt": 7, "deletedAt": 7]
+        let owned: JSON = ["id": .string(slot), "programId": "one-offs", "updatedAt": 7, "deletedAt": 7]
+        let cases: [(JSON?, Bool)] = [(unknown, true), (trainer, true), (owned, false), (nil, false)]
+        for (previous, needsFreshID) in cases {
+            let store = try WorkoutStore(url: temporaryURL(), initialSpace: coach)
+            try await store.installRestoreSession(accountID: "alex", membership: client, in: coach)
+            if let previous {
+                try await store.command(in: coach) { try $0.write(.setPlans, previous) }
+            }
+            let ids = Counter(offset: 0)
+            let version: Int64 = previous == nil ? 1 : 2
+            for expected in [3, 0] {
+                let review = try await store.previewRoleRestore(bytes, in: coach, selection: choice, now: 100)
+                XCTAssertEqual(review.changes, expected)
+                let n = try await store.confirmRoleRestore(review, confirmedOwner: "alex", selection: choice,
+                                                           TrainingWrite(at: 100, ids: ids))
+                XCTAssertEqual(n, expected)
+                XCTAssertEqual(ids.drawn.count, needsFreshID ? 1 : 0)
+                try await store.command(in: coach) { tx in
+                    XCTAssertEqual(tx.version - 1, version)
+                    let plans = try tx.trainingProgram("one-offs").allPlans
+                    XCTAssertEqual(plans.count, 1)
+                    let plan = try XCTUnwrap(plans.first)
+                    XCTAssertEqual(plan.id, RecordKey(ids.drawn.first ?? slot))
+                    XCTAssertEqual(plan["goalReps"], 8)
+                    XCTAssertEqual(try tx.record(.setPlans, key: plan.id)?.pending, version)
+                    if needsFreshID {
+                        let preserved = try XCTUnwrap(tx.record(.setPlans, id: slot))
+                        XCTAssertEqual(try JSON(json: Data(preserved.payload.utf8)), previous)
+                        XCTAssertEqual(preserved.pending, 1)
+                    }
+                }
+            }
+        }
+    }
+
+    func testRoleClientProtectedSlotNeedsRowBudgetAndRollsBackOnOverflow() async throws {
+        let store = try WorkoutStore(url: temporaryURL(), initialSpace: coach)
+        try await store.installRestoreSession(accountID: "alex", membership: client, in: coach)
+        try await store.command(in: coach) { tx in
+            try tx.seedTombstones(.days, count: BackupRules.spaceRows - 4)
+            try tx.write(.setPlans, ["id": "e:w1:s1", "updatedAt": 1, "deletedAt": 1])
+        }
+        let choice = RestoreSelection.section(0, includeAccount: false)
+        let preview = try await store.previewRoleRestore(oneOffWithoutPlan(), in: coach, selection: choice, now: 100)
+        let ids = Counter(offset: 0)
+        await expect(PhoneBackupError.tooManyRows(.space)) {
+            _ = try await store.confirmRoleRestore(preview, confirmedOwner: "alex", selection: choice,
+                                                   TrainingWrite(at: 100, ids: ids))
+        }
+        XCTAssertTrue(ids.drawn.isEmpty)
+        try await store.command(in: coach) { tx in
+            XCTAssertEqual(tx.version - 1, 1)
+            XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM records"), Int64(BackupRules.spaceRows - 3))
+            XCTAssertEqual(try tx.db.integer("SELECT count(pending) FROM records"), 1)
+            let old = try XCTUnwrap(tx.record(.setPlans, id: "e:w1:s1"))
+            XCTAssertEqual(old.pending, 1)
+            XCTAssertEqual(old.deletedAt, 1)
+            XCTAssertNil(try tx.record(.programs, id: "one-offs"))
+        }
+    }
+
+    func testRoleClientProtectedSlotSkipsCollisionAndRollsBackThenRetries() async throws {
+        let store = try WorkoutStore(url: temporaryURL(), initialSpace: coach)
+        try await store.installRestoreSession(accountID: "alex", membership: client, in: coach)
+        let collision = Counter(offset: 0).nextID()
+        try await store.command(in: coach) { tx in
+            try tx.write(.setPlans, ["id": "e:w1:s1", "updatedAt": 1, "deletedAt": 1])
+            try tx.write(.setPlans, ["id": .string(collision), "programId": "p", "updatedAt": 2, "deletedAt": 2])
+        }
+        let choice = RestoreSelection.section(0, includeAccount: false)
+        let preview = try await store.previewRoleRestore(oneOffWithoutPlan(), in: coach, selection: choice, now: 100)
+        try await store.withWriter { db in
+            try db.execute("""
+                CREATE TEMP TRIGGER fail_fresh AFTER INSERT ON records WHEN NEW.kind = 'setPlans'
+                BEGIN SELECT RAISE(ABORT, 'fresh interrupted'); END
+                """)
+        }
+        let ids = Counter(offset: 0)
+        do {
+            _ = try await store.confirmRoleRestore(preview, confirmedOwner: "alex", selection: choice,
+                                                   TrainingWrite(at: 100, ids: ids))
+            XCTFail("Expected rollback after the replacement insert")
+        } catch StoreError.sqlite(_, _, let reason) {
+            XCTAssertEqual(reason, "fresh interrupted")
+        }
+        XCTAssertEqual(ids.drawn.count, 2)
+        try await store.command(in: coach) { tx in
+            XCTAssertEqual(tx.version - 1, 1)
+            XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM records"), 2)
+            XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM records WHERE pending = 1"), 2)
+            XCTAssertNil(try tx.record(.programs, id: "one-offs"))
+        }
+        try await store.withWriter { try $0.execute("DROP TRIGGER fail_fresh") }
+        let retry = Counter(offset: 0)
+        let n = try await store.confirmRoleRestore(preview, confirmedOwner: "alex", selection: choice,
+                                                   TrainingWrite(at: 100, ids: retry))
+        XCTAssertEqual(n, 3)
+        XCTAssertEqual(retry.drawn, ids.drawn)
+        let fresh = try XCTUnwrap(retry.drawn.last)
+        try await store.command(in: coach) { tx in
+            XCTAssertEqual(tx.version - 1, 2)
+            XCTAssertEqual(try tx.record(.setPlans, id: "e:w1:s1")?.pending, 1)
+            XCTAssertEqual(try tx.record(.setPlans, id: collision)?.pending, 1)
+            XCTAssertEqual(try tx.record(.setPlans, id: collision)?.deletedAt, 2)
+            XCTAssertEqual(try tx.record(.setPlans, id: fresh)?.pending, 2)
+            XCTAssertEqual(try tx.trainingProgram("one-offs").allPlans.map(\.id), [RecordKey(fresh)])
+        }
     }
 }

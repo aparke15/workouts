@@ -282,6 +282,15 @@ imports remain separate (B4).
 - Swift additionally protects a trainer row when an incoming one-off
   reuses its kind and ID with a different parent. The web planner checks
   only the incoming parent. Swift counts this collision as disallowed.
+- During client regeneration Swift uses the deterministic slot ID when
+  the slot is absent or belongs to this program and has no live logs.
+  A parentless tombstone is an existing record. For that case, another
+  program's slot or a logged slot, Swift preserves the original payload
+  and sync marks and budgets one extra row for a fresh ID. It checks up
+  to eight candidate IDs and rolls back if all are occupied or the row
+  limit would be exceeded. Web regeneration can reuse an unlogged slot
+  without checking its parent. The ownership safeguards are tested in
+  SQLite separately from the shared web cases.
 - Web checks timestamps again at apply time. Swift rejects the whole
   preview on any intervening local commit. The writer also checks the
   combined rows against B2 phone backup limits before committing. This
@@ -291,8 +300,9 @@ imports remain separate (B4).
 
 From the repository root with Xcode and the web dependencies installed,
 use a fresh temporary directory. The optional JSON transcripts contain
-synthetic input, fixed clocks and generated IDs, counts and committed
-SQLite payloads. They are test data for the comparison.
+synthetic input, fixed clocks and generated IDs. Each pass records preview
+counts, the confirmed merge count, revision, committed SQLite payloads and
+local sync marks. These transcripts are test data for the comparison.
 
 ```sh
 nvm use
@@ -302,13 +312,21 @@ pnpm exec vitest run --dir ios ios/scripts/role-restore.test.ts
 pnpm exec vitest run src/domain/backup.test.ts src/db/backup.test.ts
 ```
 
-The 12 Swift tests include all 15 synced v2 target decisions, multi-section
+The 15 Swift tests include all 15 synced v2 target decisions, multi-section
 selection, no shown space, account and space isolation, revoked and replaced
 memberships, pending marks, cancellation during regeneration, SQLite trigger
-failure, clock rollback, retry and repeat restore. The separate Vitest
-comparison uses the real web parser, planner, apply and phone snapshot
-functions with fake IndexedDB. It compares every payload by kind and ID
-after both passes. The synthetic cases gave these results.
+failure, clock rollback, retry and repeat restore. Slot tests include an
+unlogged parentless tombstone, another program's tombstone, an owned
+tombstone, an absent slot, a generated ID collision and row exhaustion.
+
+Each of the four cases below runs two independent previews and confirmations
+in Swift, even without transcript output. The second confirmation writes
+nothing and leaves payloads, pending and refusal marks and revision unchanged.
+Vitest runs the real web parser, planner, apply and phone snapshot functions
+twice with fake IndexedDB. Each pass compares skips, space and account counts,
+merge count and every stored and exported payload against the corresponding
+Swift pass. Local sync marks and revisions are checked for Swift stability
+only. The write counts below exclude derived plans.
 
 | Case | First writes | Repeat writes | Final rows |
 | --- | ---: | ---: | ---: |

@@ -24,10 +24,16 @@ interface Transcript {
   generated: ReturnType<typeof crypto.randomUUID> | null;
   shown: Pick<SpaceInfo, 'id' | 'role' | 'personal'>;
   asClient: boolean;
+  passes: [RestorePass, RestorePass];
+}
+
+interface RestorePass {
+  merged: number;
+  revision: number;
   space: RestoreCounts;
   account: RestoreCounts;
   skipped: SkipCounts;
-  rows: { kind: Kind; row: BaseRecord }[];
+  rows: { kind: Kind; row: BaseRecord; pending: number | null; refused: string | null }[];
 }
 
 afterEach(() => { vi.restoreAllMocks(); });
@@ -49,37 +55,37 @@ for (const name of ['client', 'personal', 'one-offs', 'regenerate']) {
     await db.delete();
     await db.open();
     for (const k of ALL_KINDS) for (const row of s.initial[k] ?? []) await db.recordTable(k).put(row);
-    const { backup, skipped } = parseBackup(s.file, s.now);
-    expect(skipped).toEqual(s.skipped);
-    const section = backup.spaces[s.index]!;
+    expect(s.passes).toHaveLength(2);
+    expect(s.passes[1].merged).toBe(0);
+    expect(s.passes[1].revision).toBe(s.passes[0].revision);
+    expect(s.passes[1].rows).toEqual(s.passes[0].rows);
     const shown = { ...s.shown, name: 'test', members: 1 };
-    const target = restoreTarget(section, { syncOn: true, shown });
-    expect(target).toEqual({ ok: true, asClient: s.asClient });
     vi.spyOn(Date, 'now').mockReturnValue(s.now);
     if (s.generated) vi.spyOn(crypto, 'randomUUID').mockReturnValue(s.generated);
-    for (const pass of [1, 2]) {
+    for (const pass of s.passes) {
+      const { backup, skipped } = parseBackup(s.file, s.now);
+      expect(skipped).toEqual(pass.skipped);
+      const section = backup.spaces[s.index]!;
+      const target = restoreTarget(section, { syncOn: true, shown });
+      expect(target).toEqual({ ok: true, asClient: s.asClient });
       const plan = planRestore(await localLookup(), section, s.includeAccount ? backup.account : {}, { asClient: s.asClient });
-      if (pass === 1) {
-        expect(plan.space).toEqual(s.space);
-        expect(plan.account).toEqual(s.account);
-        for (const { kind, row } of plan.put) {
-          if (s.asClient && KINDS[kind].set === 'space') expect(clientMayPush(kind as RecordKind, row)).toBe(true);
-        }
+      expect(plan.space).toEqual(pass.space);
+      expect(plan.account).toEqual(pass.account);
+      expect(plan.put).toHaveLength(pass.merged);
+      for (const { kind, row } of plan.put) {
+        if (s.asClient && KINDS[kind].set === 'space') expect(clientMayPush(kind as RecordKind, row)).toBe(true);
       }
-      const merged = await applyRestore(plan);
-      expect(merged).toBe(pass === 1 ? s.space.added + s.space.updated + s.account.added + s.account.updated : 0);
+      expect(await applyRestore(plan)).toBe(pass.merged);
+      const snapshot = await phoneSnapshot(db, shown);
+      expect(snapshot.spaces[0]).toMatchObject(s.shown);
+      // Only trained or one-off client structure occurs in these cases.
+      const exported = { ...snapshot.spaces[0]!.records, ...snapshot.account };
       for (const kind of ALL_KINDS) {
+        const expected = pass.rows.filter((r) => r.kind === kind).map((r) => r.row);
         const actual = (await db.recordTable(kind).toArray()).map(withoutSyncMark);
-        expect(actual, kind).toEqual(s.rows.filter((r) => r.kind === kind).map((r) => r.row));
+        expect(actual, kind).toEqual(expected);
+        expect(exported[kind], kind).toEqual(expected);
       }
-    }
-    const snapshot = await phoneSnapshot(db, shown);
-    expect(snapshot.spaces[0]).toMatchObject(s.shown);
-    // These transcripts contain only trained or one-off client structure.
-    // All of it should survive the web phone snapshot filter.
-    const exported = { ...snapshot.spaces[0]!.records, ...snapshot.account };
-    for (const kind of ALL_KINDS) {
-      expect(exported[kind], kind).toEqual(s.rows.filter((r) => r.kind === kind).map((r) => r.row));
     }
   });
 }
