@@ -5,6 +5,8 @@ import WorkoutDomain
 public actor WorkoutStore {
     private let database: Database
     private let didCommit: @Sendable (Int64) -> Void
+    // In-memory only. The writer serializes membership changes with restores.
+    var restoreSession: RestoreSession?
 
     /// initialSpace seeds a new store at generation 0. Reopening never changes the shown space.
     public init(
@@ -43,6 +45,7 @@ public actor WorkoutStore {
                 """, [.text(owner.namespace), .text(id)])
             return (try shownSpace(), try database.integer("SELECT version FROM shown_space"))
         }
+        restoreSession = nil
         didCommit(version)
         return shown
     }

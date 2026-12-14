@@ -174,6 +174,12 @@ public struct BackupRules: Sendable {
                         continue
                     }
                     let here = try local(kind, row.id)
+                    // A file cannot turn an existing trainer row into a
+                    // client one-off by changing only its parent program.
+                    if space && asClient && kind.role == .structure, let here, !Self.clientMayPush(kind, row: here) {
+                        counts["trainers", default: 0] += 1
+                        continue
+                    }
                     if let at = here?["updatedAt"].number, let incoming = row["updatedAt"].number, at >= incoming {
                         counts[at == incoming ? "same" : "keptNewer", default: 0] += 1
                         continue
