@@ -208,6 +208,13 @@ extension StoreCommand {
         try saveUndo(RecordValue.object(undo).jsonData())
         let decision = day.afterSet(row, done: actual != nil)
         session.nextExerciseId = decision["next"].text
+        // An omitted destination keeps the logger on the selected exercise,
+        // even when an earlier exercise still has open sets.
+        if session.nextExerciseId == nil, day.plans.contains(where: {
+            $0["exerciseId"] == row["exerciseId"] && $0.id != row.id && day.logs[$0.id] == nil
+        }) {
+            session.nextExerciseId = row["exerciseId"].text
+        }
         session.rest = WorkoutRest.after(decision["rest"],
                                          replacing: session.rest, at: stamp.at, sequence: version)
         session.revision = version

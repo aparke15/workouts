@@ -145,6 +145,24 @@ final class SupersetSwapTests: XCTestCase {
         try await p.log(p.b, 1, rest: "A + B")
     }
 
+    func testSelectedSetStaysOnUnlinkedExerciseAcrossReopenAndUndo() async throws {
+        let p = try await makePair(1, 2, oneOff: true)
+        try await p.open().command(in: .local) { tx in
+            try tx.logSelectedSet(XCTUnwrap(tx.trainingSnapshot().target), plan: p.set(p.b, 2),
+                                  weight: 15, reps: 12, p.write)
+        }
+        // B2 was selected out of order. Stay on B1 until B is exhausted.
+        try await p.log(p.b, 1, rest: "B")
+        try await p.open().command(in: .local) { tx in
+            XCTAssertEqual(try tx.trainingSnapshot().workout?.next?.id, p.set(p.a, 1))
+            try tx.undoLastSet(sequence: XCTUnwrap(tx.session()?.undoSequence), p.write)
+        }
+        let reopened = try await p.snapshot()
+        XCTAssertEqual(reopened.workout?.next?.id, p.set(p.b, 1))
+        XCTAssertNotNil(reopened.workout?.logs[p.set(p.b, 2)])
+        XCTAssertNil(reopened.workout?.logs[p.set(p.a, 1)])
+    }
+
     private enum Failure: Error { case afterLink }
 
     func testOneOffVisiblePairRollbackUnlinkAndCopy() async throws {
