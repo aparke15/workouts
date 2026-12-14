@@ -21,3 +21,16 @@ extension StoreCommand {
                                    plans: liveRows(.setPlans, program: id), logs: liveRows(.setLogs, program: id))
     }
 }
+
+extension StoreCommand {
+    func activeProgramID() throws -> RecordKey? {
+        try db.first("""
+            SELECT program_id FROM records WHERE owner = ? AND space = ? AND kind = 'programStates'
+            AND deleted_at IS NULL AND json_extract(payload, '$.status') = 'active'
+            ORDER BY updated_at DESC, id DESC LIMIT 1
+            """, space.bindings) { row in
+                guard let id = row.text(0) else { throw StoreError.invalidRecord }
+                return RecordKey(id)
+            }
+    }
+}

@@ -1,0 +1,173 @@
+import Foundation
+import WorkoutDomain
+
+public struct TrainingWrite: Sendable {
+    public let at: Int64
+    let ids: any IDSource
+
+    public init(at: Int64, ids: some IDSource) {
+        self.at = at
+        self.ids = ids
+    }
+
+    var time: RecordValue { .integer(at) }
+
+    func newRow(_ fields: RecordValue.Fields, id: RecordKey? = nil) -> RecordValue {
+        var row = fields
+        row["id"] = .stringUnits(id ?? RecordKey(ids.nextID()))
+        row["createdAt"] = time
+        row["updatedAt"] = time
+        return .object(row)
+    }
+}
+
+extension StoreCommand {
+    func write(_ kind: RecordKind, _ row: RecordValue) throws {
+        guard kind.isValid(row) else { throw StoreError.invalidRecord }
+        try put(kind, payload: String(decoding: row.jsonData(), as: UTF8.self))
+    }
+
+    func insert(_ kind: RecordKind, _ row: RecordValue) throws {
+        guard try record(kind, id: row.id.requireString()) == nil else { throw StoreError.invalidRecord }
+        try write(kind, row)
+    }
+
+    func revise(_ kind: RecordKind, _ row: RecordValue, _ stamp: TrainingWrite,
+                _ change: (inout RecordValue.Fields) -> Void) throws {
+        guard var fields = row.fields else { throw StoreError.invalidRecord }
+        change(&fields)
+        fields["updatedAt"] = stamp.time
+        try write(kind, .object(fields))
+    }
+
+    func editable(_ id: RecordKey) throws -> TrainingProgram {
+        guard try activeSession() == nil,
+              try liveRows(.programStates, program: id).first?["status"] != "ended"
+        else { throw StoreError.invalidRecord }
+        return try trainingProgram(id)
+    }
+
+    public func createProgram(name: String, weeks: Int, _ stamp: TrainingWrite) throws -> RecordKey {
+        let row = stamp.newRow(["name": .string(name), "weeks": .integer(Int64(weeks)),
+                                "isTemplate": false, "notes": ""])
+        try insert(.programs, row)
+        return row.id
+    }
+
+    public func activate(_ id: RecordKey, _ stamp: TrainingWrite) throws {
+        _ = try editable(id)
+        // W1 creates a single active strength program. Do not silently replace it.
+        guard try activeProgramID() == nil else { throw StoreError.invalidRecord }
+        try insert(.programStates, stamp.newRow(["programId": .stringUnits(id), "status": "active"], id: id))
+    }
+
+    @discardableResult
+    public func addDay(program id: RecordKey, name: String, _ stamp: TrainingWrite) throws -> RecordKey {
+        let days = try editable(id).progress.days
+        let order = (days.compactMap { $0["order"].number }.max() ?? -1) + 1
+        let row = stamp.newRow(["programId": .stringUnits(id), "name": .string(name),
+                                "type": "strength", "order": .numeric(order)])
+        try insert(.days, row)
+        return row.id
+    }
+
+    @discardableResult
+    public func addExercise(program id: RecordKey, day: RecordKey, input: RecordValue,
+                            _ stamp: TrainingWrite) throws -> RecordKey {
+        let progress = try editable(id).progress
+        guard progress.days.contains(where: { $0.id == day }) else { throw StoreError.invalidRecord }
+        let siblings = progress.exercises.filter { $0["dayId"].key == day }
+        let order = (siblings.compactMap { $0["order"].number }.max() ?? -1) + 1
+        var fields: RecordValue.Fields = [
+            "programId": .stringUnits(id), "dayId": .stringUnits(day), "order": .numeric(order),
+            "weekSetCounts": [:], "activeFromWeek": .integer(Int64(progress.currentWeek)),
+        ]
+        for key in ["name", "metric", "repRange", "defaultSets", "startWeight", "progression",
+                    "restSeconds", "perSide", "lastSet", "notes", "timer", "bar"] {
+            fields[key] = input.fields?[key]
+        }
+        let row = stamp.newRow(fields)
+        try insert(.exercises, row)
+        try regenerate(id, stamp)
+        return row.id
+    }
+
+    public func linkToNext(program id: RecordKey, exercise: RecordKey, link: Bool, _ stamp: TrainingWrite) throws {
+        let exercises = try editable(id).progress.exercises
+        guard let ex = exercises.first(where: { $0.id == exercise }) else { throw StoreError.invalidRecord }
+        let day = exercises.filter { $0["dayId"] == ex["dayId"] && !$0.has("replacedById") }
+            .sorted { ($0["order"].number ?? 0) < ($1["order"].number ?? 0) }
+        guard let i = day.firstIndex(of: ex), i + 1 < day.count else { throw StoreError.invalidRecord }
+        for (key, group) in Supersets.linkToNext(day, at: i, link: link, ids: stamp.ids) {
+            guard let row = day.first(where: { $0.id == key }) else { throw StoreError.invalidRecord }
+            try revise(.exercises, row, stamp) { $0["supersetId"] = group.map(RecordValue.stringUnits) }
+        }
+    }
+
+    public func setGoal(program id: RecordKey, plan: RecordKey, weight: Double?, reps: Int?,
+                        future: Bool, _ stamp: TrainingWrite) throws {
+        let progress = try editable(id).progress
+        let logged = Set(progress.logs.map { $0["setPlanId"] })
+        guard let row = progress.plans.first(where: { $0.id == plan }), !logged.contains(row["id"]),
+              weight != nil || reps != nil else { throw StoreError.invalidRecord }
+        var goal: RecordValue.Fields = ["propagate": .bool(future)]
+        goal["weight"] = weight.map(RecordValue.numeric)
+        goal["reps"] = reps.map { .integer(Int64($0)) }
+        try revise(.setPlans, row, stamp) { $0["override"] = .object(goal) }
+        if future {
+            for later in progress.plans where later["exerciseId"] == row["exerciseId"]
+                && later["setNumber"] == row["setNumber"] && (later["week"].int ?? 0) > (row["week"].int ?? 0)
+                && later.has("override") && !logged.contains(later["id"]) {
+                try revise(.setPlans, later, stamp) { $0["override"] = nil }
+            }
+        }
+        try regenerate(id, stamp)
+    }
+
+    /// Run explicitly inside goal-changing commands. Return prior rows for
+    /// undo, including a marker for a slot which did not exist before.
+    @discardableResult
+    func regenerate(_ id: RecordKey, _ stamp: TrainingWrite) throws -> [RecordValue] {
+        let full = try trainingProgram(id)
+        let progress = full.progress
+        let current = progress.currentWeek
+        let byID = Dictionary(uniqueKeysWithValues: full.allPlans.map { ($0.id, $0) })
+        var before = [RecordKey: RecordValue]()
+        for ex in progress.exercises {
+            let changes = Goals.generate(
+                exercise: ex, weeks: progress.weeks, plans: full.allPlans.filter { $0["exerciseId"].key == ex.id },
+                logs: progress.logs.filter { $0["exerciseId"].key == ex.id },
+                frozen: progress.frozenWeeks(for: ex.id, current: current), current: current)
+            for key in changes.remove {
+                guard let row = byID[key] else { throw StoreError.invalidRecord }
+                before[key] = row
+                try revise(.setPlans, row, stamp) { $0["deletedAt"] = stamp.time }
+            }
+            for draft in changes.create {
+                guard let week = draft["week"].int, let number = draft["setNumber"].int,
+                      var fields = draft.fields else { throw StoreError.invalidRecord }
+                fields["programId"] = .stringUnits(id)
+                fields["exerciseId"] = ex["id"]
+                let slot = SlotID.plan(ex.id, week: week, set: number)
+                let archived = progress.logs.contains { $0["setPlanId"].key == slot }
+                let row = stamp.newRow(fields, id: archived ? nil : slot)
+                if before[row.id] == nil {
+                    if let old = try record(.setPlans, id: row.id.requireString()) {
+                        before[row.id] = try RecordValue(json: Data(old.payload.utf8))
+                    } else {
+                        before[row.id] = ["id": row["id"]]
+                    }
+                }
+                try write(.setPlans, row)
+            }
+            for (key, goals) in changes.update {
+                guard let row = byID[key] else { throw StoreError.invalidRecord }
+                before[key] = row
+                try revise(.setPlans, row, stamp) { fields in
+                    for name in ["goalWeight", "goalReps", "goalTime"] { fields[name] = goals.fields?[name] }
+                }
+            }
+        }
+        return Array(before.values)
+    }
+}
