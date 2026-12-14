@@ -202,7 +202,7 @@
     },
     {
       "file": "v2/cases/recommendations-next-goals.json",
-      "ids": 28,
+      "ids": 36,
       "journeys": [
         "W1",
         "history",
@@ -210,16 +210,16 @@
         "log-workout"
       ],
       "kinds": {
-        "days": 4,
-        "exercises": 10,
+        "days": 6,
+        "exercises": 15,
         "programStates": 1,
-        "programs": 2,
+        "programs": 3,
         "setLogs": 12,
-        "setPlans": 78
+        "setPlans": 117
       },
       "name": "recommendations-next-goals",
-      "sha256": "78f1f5f8cb9eaef91516ae17f7918de4345b3ef446e1b7d6a953cabfc83354f7",
-      "steps": 21,
+      "sha256": "4f1fcc36f8e2dee25d031969e9c53aa232b7d6e4f3a78b57ccd6b5fbe971144a",
+      "steps": 23,
       "title": "Next goals after logging (double progression, fixed increment, amrap last set), records from earlier days, and start-weight recommendations for the next program",
       "zone": "Australia/Sydney"
     },
@@ -847,7 +847,7 @@
         "program-export-import"
       ],
       "invalidRowChecks": 13,
-      "rows": 44
+      "rows": 46
     },
     "exerciseNotes": {
       "casesWithRows": [
@@ -880,7 +880,7 @@
         "program-export-import"
       ],
       "invalidRowChecks": 23,
-      "rows": 110
+      "rows": 115
     },
     "noteReplies": {
       "casesWithRows": [
@@ -931,7 +931,7 @@
         "program-export-import"
       ],
       "invalidRowChecks": 19,
-      "rows": 27
+      "rows": 28
     },
     "setLogs": {
       "casesWithRows": [
@@ -976,7 +976,7 @@
         "program-export-import"
       ],
       "invalidRowChecks": 15,
-      "rows": 812
+      "rows": 851
     },
     "timers": {
       "casesWithRows": [
@@ -1513,7 +1513,7 @@
       "op": "repo.copyProgram",
       "ref": "src/db/repo.ts copyProgram",
       "result": "ID",
-      "steps": 1,
+      "steps": 2,
       "type": "command"
     },
     {
@@ -1872,7 +1872,7 @@
       "projection": "the workout screen’s day (views.ts dayView)",
       "ref": "src/db/repo.ts loadProgram + src/domain progress, goals, setTypes, perSide, superset",
       "result": "{ currentWeek, exercises: { id, name, superset?, swapOf?, perSide, restSeconds, sets: { planId, setNumber, goal, overridden, plannedType?, status, log? }[] }[] }",
-      "steps": 23,
+      "steps": 24,
       "type": "query"
     },
     {

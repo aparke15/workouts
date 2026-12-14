@@ -230,7 +230,7 @@ Every operation is in `scripts/parity/ops.ts`; the table below is generated from
 | `repo.changeSetCount` | command | src/db/repo.ts changeSetCount | `{ exerciseId: ID, week: number, delta: number, scope: 'week' \| 'future' }` | null | 4 |
 | `repo.clearGoalOverride` | command | src/db/repo.ts clearGoalOverride | `{ planId: ID }` | null | 1 |
 | `repo.clearLog` | command | src/db/repo.ts clearLog | `{ planId: ID }` | null | 1 |
-| `repo.copyProgram` | command | src/db/repo.ts copyProgram | `{ sourceId: ID, opts: CopyOptions } (a startWeights value of null is the web’s undefined: in the map, no weight)` | ID | 1 |
+| `repo.copyProgram` | command | src/db/repo.ts copyProgram | `{ sourceId: ID, opts: CopyOptions } (a startWeights value of null is the web’s undefined: in the map, no weight)` | ID | 2 |
 | `repo.createProgram` | command | src/db/repo.ts createProgram | `{ input: { name, weeks, isTemplate, notes?, draft?, type? } }` | ID | 6 |
 | `repo.deleteDay` | command | src/db/repo.ts deleteDay | `{ id: ID }` | null | 1 |
 | `repo.deleteProgram` | command | src/db/repo.ts deleteProgram | `{ id: ID }` | null | 2 |
@@ -274,7 +274,7 @@ Every operation is in `scripts/parity/ops.ts`; the table below is generated from
 | `validate.isValidRecord` | check | src/domain/validate.ts isValidRecord | `{ kind: RecordKind, row: unknown }` | boolean | 197 |
 | `views.afterSet` | query | src/domain/afterSet.ts afterSet | `{ programId: ID, dayId: ID, week: number, planId: ID, done?: boolean }` | **projection:** afterSet over the day as stored before the set is logged (views.ts afterSetView). AfterSet | 4 |
 | `views.calendar` | query | src/domain/calendar.ts trainingByDay | `{}` | **projection:** trainingByDay over every stored workout, day, program, exercise and log, as src/ui/screens/Calendar.tsx reads them. [dayKey, Done[]][] (a Map) | 9 |
-| `views.dayView` | query | src/db/repo.ts loadProgram + src/domain progress, goals, setTypes, perSide, superset | `{ programId: ID, dayId: ID, week: number }` | **projection:** the workout screen’s day (views.ts dayView). { currentWeek, exercises: { id, name, superset?, swapOf?, perSide, restSeconds, sets: { planId, setNumber, goal, overridden, plannedType?, status, log? }[] }[] } | 23 |
+| `views.dayView` | query | src/db/repo.ts loadProgram + src/domain progress, goals, setTypes, perSide, superset | `{ programId: ID, dayId: ID, week: number }` | **projection:** the workout screen’s day (views.ts dayView). { currentWeek, exercises: { id, name, superset?, swapOf?, perSide, restSeconds, sets: { planId, setNumber, goal, overridden, plannedType?, status, log? }[] }[] } | 24 |
 | `views.exercisePlates` | query | src/domain/plates.ts usesBar, src/domain/perSide.ts perSideOf | `{ exerciseId: ID }` | **projection:** usesBar and perSideOf of the stored exercise. { usesBar: boolean, perSide: PerSide } | 5 |
 | `views.histories` | query | src/domain/stats.ts buildHistories(src/db/stats.ts loadStatsInput()) | `{}` | [historyKey, ExerciseHistory][] (a Map) | 1 |
 | `views.logsOf` | query | src/db/repo.ts latestPerPlan | `{ programId: ID }` | **projection:** live logs, one per plan (views.ts logsOf). { id, setPlanId, week, done, weight?, reps?, time?, type? }[] (by setPlanId) | 5 |
@@ -387,7 +387,7 @@ Deliberately out of scope (see the deferred journeys below and `notes` in each c
 | [w1-superset-round-undo-retry](v2/cases/w1-superset-round-undo-retry.json) | America/Chicago | 28 | 14 | programs 1, days 2, exercises 3, setPlans 14, setLogs 5, workouts 1, programStates 1 |
 | [program-regeneration](v2/cases/program-regeneration.json) | Europe/Berlin | 27 | 14 | programs 1, days 2, exercises 6, setPlans 95, setLogs 4, programStates 1 |
 | [program-states](v2/cases/program-states.json) | America/Los_Angeles | 19 | 18 | programs 4, days 4, exercises 10, setPlans 78, programStates 4 |
-| [recommendations-next-goals](v2/cases/recommendations-next-goals.json) | Australia/Sydney | 21 | 28 | programs 2, days 4, exercises 10, setPlans 78, setLogs 12, programStates 1 |
+| [recommendations-next-goals](v2/cases/recommendations-next-goals.json) | Australia/Sydney | 23 | 36 | programs 3, days 6, exercises 15, setPlans 117, setLogs 12, programStates 1 |
 | [w2-workout-timing-pause-resume](v2/cases/w2-workout-timing-pause-resume.json) | America/New_York | 22 | 23 | programs 1, days 2, exercises 5, setPlans 39, setLogs 13, workouts 2, programStates 1 |
 | [w3-quick-swap-give-back-discard](v2/cases/w3-quick-swap-give-back-discard.json) | Europe/London | 34 | 25 | programs 2, days 3, exercises 10, setPlans 48, setLogs 10, exerciseNotes 1, workouts 1, programStates 1 |
 | [w4-finish-early-twice-midnight-edit-delete](v2/cases/w4-finish-early-twice-midnight-edit-delete.json) | America/New_York | 17 | 15 | programs 1, days 2, exercises 5, setPlans 39, setLogs 6, workouts 1, programStates 1 |
