@@ -9,6 +9,8 @@ pnpm replication:fixtures    # rewrite v1 after reviewing a behavior change
 
 Both checks run under `pnpm test`. Recording requires committed web and schema sources. Each file names their last touching commit in `source`. Checks reuse that revision so unrelated commits leave the files unchanged. Each file carries the ordered kind lists for its registry. A new kind needs a typed sample in [cases.ts](../../scripts/replication/cases.ts).
 
+Use the [v1 manifest](v1-manifest.json) for independent replay. Require every listed file, its exact step count and the same source revision. Before recording intentional changes, review and update the manifest against the scenario definitions and `git log -1 --format=%H -- src supabase/schema.sql`. With full Git history the generation check also verifies that the source is an ancestor that touched the reference files. Shallow clones and source archives still check the pinned revision and fixture bytes.
+
 [Generation](../../scripts/replication/generate.test.ts) runs [replicate](../../src/sync/replicator.ts) with the web record sets, validators and dirty hooks in a fresh LiftDB on fake-indexeddb. The [test adapter](../../src/sync/testRemote.ts) calls the real SQL in disposable PGlite per [ADR 0001](../../docs/adr/0001-sync-tests-run-the-real-schema.md). Only the server clock is fixed and the revision sequence restarts for each isolated case. Accounts and spaces have synthetic aliases. Peer writes produce the recorded replies. No credentials, hosted service or private data are used.
 
 ## Cases

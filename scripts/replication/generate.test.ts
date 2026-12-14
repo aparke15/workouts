@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { ACCOUNT_KINDS, RECORD_KINDS } from '../../src/domain/kinds';
@@ -8,7 +8,7 @@ import type { SavedTimer } from '../../src/domain/types';
 import type { Remote } from '../../src/sync/replicator';
 import { TestServer } from '../../src/sync/testRemote';
 import { scenarios, serverTime } from './cases';
-import { DIR, runStep, withPhone, type Fixture, type Reply, type Step } from './harness';
+import { DIR, manifest, runStep, withPhone, type Fixture, type Reply, type Step } from './harness';
 
 // Guard the cases even when deliberately replacing the committed expectations.
 function checkCoverage({ name, registry, space, steps }: Fixture) {
@@ -122,14 +122,16 @@ const write = process.env['REPLICATION_WRITE'] === '1';
 const git = (...args: string[]) => execFileSync('git', args, { encoding: 'utf8' }).trim();
 
 it('generates identical replication fixtures twice and checks every committed byte', async () => {
-  let source: string;
+  const { source } = manifest;
+  expect(source).toMatch(/^(?!0{40}$)[0-9a-f]{40}$/);
+  expect(manifest.steps).toEqual(Object.fromEntries(scenarios.map(({ name, steps }) => [name, steps.length])));
   if (write) {
     expect(git('status', '--porcelain', '--', 'src', 'supabase/schema.sql'), 'commit reference changes before recording').toBe('');
-    source = git('log', '-1', '--format=%H', '--', 'src', 'supabase/schema.sql');
-  } else {
-    source = (JSON.parse(readFileSync(join(DIR, 'registry.json'), 'utf8')) as Fixture).source;
+    expect(source, 'update v1-manifest.json before recording').toBe(git('log', '-1', '--format=%H', '--', 'src', 'supabase/schema.sql'));
+  } else if (existsSync('.git') && git('rev-parse', '--is-shallow-repository') === 'false') {
+    git('merge-base', '--is-ancestor', source, 'HEAD');
+    expect(git('log', '-1', '--format=%H', source, '--', 'src', 'supabase/schema.sql')).toBe(source);
   }
-  expect(source).toMatch(/^[0-9a-f]{40}$/);
   const first = await generate(source);
   const second = await generate(source);
   expect(first.size).toBe(scenarios.length);

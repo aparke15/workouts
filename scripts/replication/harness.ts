@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { LiftDB, withoutSyncMark } from '../../src/db/db';
 import { ALL_KINDS, type Kind, type RecordSetName } from '../../src/domain/kinds';
@@ -8,6 +9,11 @@ import { spaceRecordSet } from '../../src/sync/engine';
 import { replicate, type PushRow, type RecordSet, type Remote, type RemoteRow, type Replicated } from '../../src/sync/replicator';
 
 export const DIR = resolve(import.meta.dirname, '../../fixtures/replication/v1');
+export const manifest = JSON.parse(readFileSync(resolve(DIR, '../v1-manifest.json'), 'utf8')) as {
+  version: number;
+  source: string;
+  steps: Record<string, number>;
+};
 
 export interface Write {
   kind: Kind;
