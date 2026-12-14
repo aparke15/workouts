@@ -261,3 +261,83 @@ extension WorkoutStoreTests {
         }
     }
 }
+
+extension WorkoutStoreTests {
+    func testW1SessionDecodesAndFinishesWhilePaused() async throws {
+        let url = try temporaryStoreURL()
+        let original = try await startAndLog(WorkoutStore(url: url))
+        let store = try WorkoutStore(url: url)
+        try await store.command(in: .local) { tx in
+            let legacy = """
+                {"programId":"program","dayId":"day","week":1,"startedAt":\(start),"pausedMs":0,"undoSequence":2}
+                """
+            try tx.setActiveSession(Data(legacy.utf8))
+            XCTAssertEqual(try tx.session(), original)
+            try tx.pauseWorkout(write("pause", after: 180_000))
+        }
+        let reopened = try WorkoutStore(url: url)
+        try await reopened.command(in: .local) { tx in
+            try tx.finishWorkout(write("finish", after: 600_000))
+            let row = try XCTUnwrap(tx.liveRows(.workouts, program: "program").first)
+            XCTAssertEqual(row["endedAt"], .integer(start + 180_000))
+            XCTAssertEqual(row["activeMs"], 180_000)
+            XCTAssertEqual(row["createdAt"], .integer(start + 600_000))
+        }
+    }
+
+    func testRestMutationRollbackRetryAndStaleCancel() async throws {
+        let url = try temporaryStoreURL()
+        let initial = try await startAndLog(WorkoutStore(url: url), sets: 3)
+        let firstRest = try XCTUnwrap(initial.rest)
+        let commands: [@Sendable (borrowing StoreCommand) throws -> Void] = [
+            { try $0.pauseWorkout(write("pause", after: 11_000)) },
+            { try $0.resumeWorkout(write("resume", after: 131_000)) },
+            { try $0.cancelRest(sequence: firstRest.sequence) },
+            { try $0.skipSet(plan: second, write("skip", after: 140_000)) },
+            { tx in
+                try tx.cancelRest(sequence: firstRest.sequence)
+                let rest = try XCTUnwrap(tx.session()?.rest)
+                XCTAssertNotEqual(rest.sequence, firstRest.sequence)
+                XCTAssertEqual(rest.deadline, start + 200_000)
+                let skipped = try XCTUnwrap(tx.trainingSnapshot().workout?.logs[second])
+                XCTAssertEqual(skipped["done"], false)
+                XCTAssertFalse(skipped.has("actualReps"))
+                try tx.undoLastSet(sequence: rest.sequence, write("undo", after: 141_000))
+            },
+        ]
+        for (index, change) in commands.enumerated() {
+            let writer = try WorkoutStore(url: url)
+            let before = try await writer.command(in: .local) { try $0.trainingSnapshot() }
+            try await writer.withWriter { db in
+                try db.execute("""
+                    CREATE TEMP TRIGGER fail_rest BEFORE INSERT ON active_session
+                    BEGIN SELECT RAISE(ABORT, 'rest interrupted'); END
+                    """)
+            }
+            do {
+                try await writer.command(in: .local, change)
+                XCTFail("Session write should fail")
+            } catch StoreError.sqlite(let code, _, _) { XCTAssertEqual(code, SQLITE_CONSTRAINT) }
+            let retry = try WorkoutStore(url: url)
+            try await retry.command(in: .local) { tx in
+                let after = try tx.trainingSnapshot()
+                XCTAssertEqual(after.session, before.session)
+                XCTAssertEqual(after.workout?.logs, before.workout?.logs)
+                XCTAssertEqual(try tx.db.integer("SELECT version FROM shown_space"), Int64(index + 2))
+                XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM undo"), 1)
+                try change(tx)
+                let session = try XCTUnwrap(tx.session())
+                switch index {
+                case 0: XCTAssertEqual(session.pausedAt, start + 11_000)
+                case 1: XCTAssertEqual(session.rest?.deadline, start + 181_000)
+                case 2: XCTAssertNil(session.rest)
+                case 3: XCTAssertEqual(session.rest?.deadline, start + 200_000)
+                default:
+                    XCTAssertNil(session.rest)
+                    XCTAssertNil(session.undoSequence)
+                    XCTAssertEqual(try tx.trainingSnapshot().workout?.next?.id, second)
+                }
+            }
+        }
+    }
+}
