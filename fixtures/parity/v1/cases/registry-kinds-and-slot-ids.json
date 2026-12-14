@@ -1,0 +1,517 @@
+{
+  "actions": [
+    {
+      "args": {},
+      "at": 1796083200000,
+      "atLocal": "2026-12-01T00:00:00+00:00",
+      "atUtc": "2026-12-01T00:00:00.000Z",
+      "ids": [],
+      "op": "kinds.KINDS",
+      "result": {
+        "ACCOUNT_KINDS": [
+          "bodyEntries",
+          "accountSettings",
+          "timers",
+          "checkIns"
+        ],
+        "ALL_KINDS": [
+          "programs",
+          "days",
+          "exercises",
+          "setPlans",
+          "setLogs",
+          "exerciseNotes",
+          "noteReplies",
+          "workouts",
+          "programStates",
+          "bodyEntries",
+          "accountSettings",
+          "timers",
+          "checkIns"
+        ],
+        "CLIENT_WRITABLE": [
+          "programs",
+          "days",
+          "exercises",
+          "setPlans",
+          "setLogs",
+          "exerciseNotes",
+          "workouts",
+          "programStates"
+        ],
+        "RECORD_KINDS": [
+          "programs",
+          "days",
+          "exercises",
+          "setPlans",
+          "setLogs",
+          "exerciseNotes",
+          "noteReplies",
+          "workouts",
+          "programStates"
+        ],
+        "STRUCTURE_KINDS": [
+          "programs",
+          "days",
+          "exercises",
+          "setPlans"
+        ],
+        "TRAINED_KINDS": [
+          "setLogs",
+          "exerciseNotes",
+          "workouts"
+        ],
+        "TRAINER_UNWRITABLE": [
+          "exerciseNotes"
+        ],
+        "kinds": {
+          "accountSettings": {
+            "clientWritable": false,
+            "noun": "account settings",
+            "set": "account",
+            "slotId": false,
+            "trainerWritable": true
+          },
+          "bodyEntries": {
+            "clientWritable": false,
+            "noun": "a body weight entry",
+            "set": "account",
+            "slotId": false,
+            "trainerWritable": true
+          },
+          "checkIns": {
+            "clientWritable": false,
+            "noun": "a check-in",
+            "set": "account",
+            "slotId": false,
+            "trainerWritable": true
+          },
+          "days": {
+            "clientWritable": true,
+            "noun": "a day",
+            "refs": {},
+            "role": "structure",
+            "set": "space",
+            "slotId": false,
+            "trainerWritable": true
+          },
+          "exerciseNotes": {
+            "clientWritable": true,
+            "noun": "an exercise note",
+            "refs": {
+              "exerciseId": "exercises"
+            },
+            "role": "log",
+            "set": "space",
+            "slotId": true,
+            "trainerWritable": false
+          },
+          "exercises": {
+            "clientWritable": true,
+            "noun": "an exercise",
+            "refs": {
+              "dayId": "days",
+              "replacedById": "exercises",
+              "swapOf": "exercises"
+            },
+            "role": "structure",
+            "set": "space",
+            "slotId": false,
+            "trainerWritable": true
+          },
+          "noteReplies": {
+            "clientWritable": false,
+            "noun": "a note reply",
+            "refs": {
+              "exerciseId": "exercises"
+            },
+            "role": "log",
+            "set": "space",
+            "slotId": true,
+            "trainerWritable": true
+          },
+          "programStates": {
+            "clientWritable": true,
+            "noun": "a program state",
+            "refs": {
+              "after": "programs"
+            },
+            "role": "state",
+            "set": "space",
+            "slotId": false,
+            "trainerWritable": true
+          },
+          "programs": {
+            "clientWritable": true,
+            "noun": "a program",
+            "refs": {},
+            "role": "structure",
+            "set": "space",
+            "slotId": false,
+            "trainerWritable": true
+          },
+          "setLogs": {
+            "clientWritable": true,
+            "noun": "a set log",
+            "refs": {
+              "exerciseId": "exercises",
+              "setPlanId": "setPlans"
+            },
+            "role": "log",
+            "set": "space",
+            "slotId": false,
+            "trainerWritable": true
+          },
+          "setPlans": {
+            "clientWritable": true,
+            "noun": "a set plan",
+            "refs": {
+              "exerciseId": "exercises"
+            },
+            "role": "structure",
+            "set": "space",
+            "slotId": true,
+            "trainerWritable": true
+          },
+          "timers": {
+            "clientWritable": false,
+            "noun": "a timer",
+            "set": "account",
+            "slotId": false,
+            "trainerWritable": true
+          },
+          "workouts": {
+            "clientWritable": true,
+            "noun": "a workout",
+            "refs": {
+              "dayId": "days"
+            },
+            "role": "log",
+            "set": "space",
+            "slotId": false,
+            "trainerWritable": true
+          }
+        }
+      },
+      "step": 1,
+      "type": "check"
+    },
+    {
+      "args": {},
+      "at": 1796083201000,
+      "atLocal": "2026-12-01T00:00:01+00:00",
+      "atUtc": "2026-12-01T00:00:01.000Z",
+      "ids": [],
+      "op": "programImport.EXPORTED_KINDS",
+      "result": {
+        "EXPORTED_KINDS": [
+          "programs",
+          "days",
+          "exercises",
+          "setPlans",
+          "setLogs",
+          "exerciseNotes",
+          "noteReplies",
+          "workouts"
+        ],
+        "EXPORT_FORMAT": "liftlog",
+        "EXPORT_VERSION": 1,
+        "NOT_EXPORTED": {
+          "programStates": "an imported program starts inactive"
+        }
+      },
+      "step": 2,
+      "type": "check"
+    },
+    {
+      "args": {},
+      "at": 1796083202000,
+      "atLocal": "2026-12-01T00:00:02+00:00",
+      "atUtc": "2026-12-01T00:00:02.000Z",
+      "ids": [],
+      "op": "backup.BACKUP_FORMAT",
+      "result": {
+        "BACKUP_FORMAT": "liftlog-backup",
+        "BACKUP_VERSION": 1
+      },
+      "step": 3,
+      "type": "check"
+    },
+    {
+      "args": {},
+      "at": 1796083203000,
+      "atLocal": "2026-12-01T00:00:03+00:00",
+      "atUtc": "2026-12-01T00:00:03.000Z",
+      "ids": [],
+      "op": "validate.LIMITS",
+      "result": {
+        "checkIn": 1000,
+        "exerciseNote": 2000,
+        "id": 100,
+        "name": 200,
+        "notes": 100000,
+        "sets": 50,
+        "tag": 30,
+        "tags": 10,
+        "value": 100000,
+        "weeks": 104
+      },
+      "step": 4,
+      "type": "check"
+    },
+    {
+      "args": {},
+      "at": 1796083204000,
+      "atLocal": "2026-12-01T00:00:04+00:00",
+      "atUtc": "2026-12-01T00:00:04.000Z",
+      "ids": [],
+      "op": "db.verno",
+      "result": 10,
+      "step": 5,
+      "type": "check"
+    },
+    {
+      "args": {},
+      "at": 1796083205000,
+      "atLocal": "2026-12-01T00:00:05+00:00",
+      "atUtc": "2026-12-01T00:00:05.000Z",
+      "ids": [],
+      "op": "oneOff.ONE_OFFS_ID",
+      "result": "one-offs",
+      "step": 6,
+      "type": "check"
+    },
+    {
+      "args": {
+        "exerciseId": "ex-1",
+        "setNumber": 12,
+        "week": 3
+      },
+      "at": 1796083206000,
+      "atLocal": "2026-12-01T00:00:06+00:00",
+      "atUtc": "2026-12-01T00:00:06.000Z",
+      "ids": [],
+      "op": "ids.planIdFor",
+      "result": "ex-1:w3:s12",
+      "step": 7,
+      "type": "check"
+    },
+    {
+      "args": {
+        "exerciseId": "ex-1",
+        "week": 3
+      },
+      "at": 1796083207000,
+      "atLocal": "2026-12-01T00:00:07+00:00",
+      "atUtc": "2026-12-01T00:00:07.000Z",
+      "ids": [],
+      "op": "ids.exerciseNoteIdFor",
+      "result": "ex-1:w3:note",
+      "step": 8,
+      "type": "check"
+    },
+    {
+      "args": {
+        "exerciseId": "ex-1",
+        "week": 3
+      },
+      "at": 1796083208000,
+      "atLocal": "2026-12-01T00:00:08+00:00",
+      "atUtc": "2026-12-01T00:00:08.000Z",
+      "ids": [],
+      "op": "ids.noteReplyIdFor",
+      "result": "ex-1:w3:reply",
+      "step": 9,
+      "type": "check"
+    },
+    {
+      "args": {
+        "weekStart": "2026-11-29"
+      },
+      "at": 1796083209000,
+      "atLocal": "2026-12-01T00:00:09+00:00",
+      "atUtc": "2026-12-01T00:00:09.000Z",
+      "ids": [],
+      "op": "ids.checkInIdFor",
+      "result": "checkin-2026-11-29",
+      "step": 10,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setPlans",
+        "row": {
+          "exerciseId": "ex-9",
+          "id": "x",
+          "programId": "p",
+          "setNumber": 4,
+          "updatedAt": 1,
+          "week": 2
+        }
+      },
+      "at": 1796083210000,
+      "atLocal": "2026-12-01T00:00:10+00:00",
+      "atUtc": "2026-12-01T00:00:10.000Z",
+      "ids": [],
+      "op": "kinds.slotIdOf",
+      "result": "ex-9:w2:s4",
+      "step": 11,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "exerciseNotes",
+        "row": {
+          "exerciseId": "ex-9",
+          "id": "x",
+          "programId": "p",
+          "updatedAt": 1,
+          "week": 2
+        }
+      },
+      "at": 1796083211000,
+      "atLocal": "2026-12-01T00:00:11+00:00",
+      "atUtc": "2026-12-01T00:00:11.000Z",
+      "ids": [],
+      "op": "kinds.slotIdOf",
+      "result": "ex-9:w2:note",
+      "step": 12,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "noteReplies",
+        "row": {
+          "exerciseId": "ex-9",
+          "id": "x",
+          "programId": "p",
+          "updatedAt": 1,
+          "week": 2
+        }
+      },
+      "at": 1796083212000,
+      "atLocal": "2026-12-01T00:00:12+00:00",
+      "atUtc": "2026-12-01T00:00:12.000Z",
+      "ids": [],
+      "op": "kinds.slotIdOf",
+      "result": "ex-9:w2:reply",
+      "step": 13,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "programs",
+        "row": {
+          "id": "p-1"
+        }
+      },
+      "at": 1796083213000,
+      "atLocal": "2026-12-01T00:00:13+00:00",
+      "atUtc": "2026-12-01T00:00:13.000Z",
+      "ids": [],
+      "op": "kinds.programOf",
+      "result": "p-1",
+      "step": 14,
+      "type": "check"
+    },
+    {
+      "args": {
+        "kind": "setLogs",
+        "row": {
+          "id": "l-1",
+          "programId": "p-2"
+        }
+      },
+      "at": 1796083214000,
+      "atLocal": "2026-12-01T00:00:14+00:00",
+      "atUtc": "2026-12-01T00:00:14.000Z",
+      "ids": [],
+      "op": "kinds.programOf",
+      "result": "p-2",
+      "step": 15,
+      "type": "check"
+    }
+  ],
+  "checkpoints": [],
+  "clock": {
+    "start": {
+      "local": "2026-12-01T00:00:00+00:00",
+      "ms": 1796083200000,
+      "utc": "2026-12-01T00:00:00.000Z"
+    },
+    "tickMs": 1000
+  },
+  "diagnostics": [],
+  "expected": {
+    "account": {
+      "accountSettings": [],
+      "bodyEntries": [],
+      "checkIns": [],
+      "timers": []
+    },
+    "local": {
+      "settings": [],
+      "staged": []
+    },
+    "pending": [],
+    "space": {
+      "days": [],
+      "exerciseNotes": [],
+      "exercises": [],
+      "noteReplies": [],
+      "programStates": [],
+      "programs": [],
+      "setLogs": [],
+      "setPlans": [],
+      "workouts": []
+    }
+  },
+  "format": "workout-guy-parity-case",
+  "formatVersion": 1,
+  "ids": {
+    "actions": [],
+    "scheme": "00000000-0000-4000-8000-{12-digit counter from 1}",
+    "setup": []
+  },
+  "initial": {
+    "account": {
+      "accountSettings": [],
+      "bodyEntries": [],
+      "checkIns": [],
+      "timers": []
+    },
+    "local": {
+      "settings": [],
+      "staged": []
+    },
+    "pending": [],
+    "space": {
+      "days": [],
+      "exerciseNotes": [],
+      "exercises": [],
+      "noteReplies": [],
+      "programStates": [],
+      "programs": [],
+      "setLogs": [],
+      "setPlans": [],
+      "workouts": []
+    }
+  },
+  "journeys": [
+    "B4",
+    "S1"
+  ],
+  "name": "registry-kinds-and-slot-ids",
+  "notes": [],
+  "registry": {
+    "dbVersion": 10,
+    "version": "sha256:8c34b6706e4cf9c8"
+  },
+  "setup": [],
+  "source": {
+    "commit": "b8ae2e6b2a55ef7921d081eaba47063f80431a9c",
+    "tree": "950b9c3fda514a812a3558c6bcc1bcea4a3cef50"
+  },
+  "title": "The record-kind registry (src/domain/kinds.ts), program export kinds and deterministic slot ids",
+  "zone": "UTC"
+}

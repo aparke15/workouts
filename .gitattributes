@@ -1,0 +1,2 @@
+# The parity fixtures are compared byte for byte (scripts/parity/parity.test.ts).
+fixtures/parity/** text eol=lf

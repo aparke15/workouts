@@ -12,7 +12,9 @@
     "test:watch": "vitest",
     "e2e": "playwright test",
     "import-exercises": "node scripts/import-exercises.ts",
-    "howto-status": "node scripts/howto-status.ts"
+    "howto-status": "node scripts/howto-status.ts",
+    "parity:fixtures": "vitest run --config scripts/parity/vitest.write.config.ts",
+    "parity:check": "vitest run scripts/parity"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",

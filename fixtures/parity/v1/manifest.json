@@ -1,0 +1,1958 @@
+{
+  "cases": [
+    {
+      "file": "v1/cases/registry-kinds-and-slot-ids.json",
+      "ids": 0,
+      "journeys": [
+        "B4",
+        "S1"
+      ],
+      "kinds": {},
+      "name": "registry-kinds-and-slot-ids",
+      "sha256": "7a61be464a812632dc38e0a6a781f325c71971ca5e807de757c8d4cd1704a432",
+      "steps": 15,
+      "title": "The record-kind registry (src/domain/kinds.ts), program export kinds and deterministic slot ids",
+      "zone": "UTC"
+    },
+    {
+      "file": "v1/cases/every-kind-written-by-the-app.json",
+      "ids": 16,
+      "journeys": [
+        "W1",
+        "notes",
+        "body",
+        "timers",
+        "B1"
+      ],
+      "kinds": {
+        "accountSettings": 1,
+        "bodyEntries": 1,
+        "checkIns": 1,
+        "days": 2,
+        "exerciseNotes": 1,
+        "exercises": 5,
+        "noteReplies": 1,
+        "programStates": 1,
+        "programs": 1,
+        "setLogs": 6,
+        "setPlans": 39,
+        "timers": 1,
+        "workouts": 1
+      },
+      "name": "every-kind-written-by-the-app",
+      "sha256": "524bcbaf52943fb189c653b2e355035703332a4502f1f7a5d399a0e6cdfacbfe",
+      "steps": 13,
+      "title": "One case that writes every record kind through the app’s own functions; every stored row passes the validator",
+      "zone": "Pacific/Auckland"
+    },
+    {
+      "file": "v1/cases/malformed-records.json",
+      "ids": 0,
+      "journeys": [
+        "B2",
+        "S2",
+        "refused"
+      ],
+      "kinds": {},
+      "name": "malformed-records",
+      "sha256": "bd648275e970be58ff4194de3204dbc0788827b6515a7fb24f197a2530fbb248",
+      "steps": 280,
+      "title": "The validator every synced, restored or imported row goes through (src/domain/validate.ts): common and per-kind malformed rows",
+      "zone": "UTC"
+    },
+    {
+      "file": "v1/cases/tombstones-and-deletions.json",
+      "ids": 17,
+      "journeys": [
+        "delete-program",
+        "restore-program",
+        "W4",
+        "body",
+        "timers",
+        "notes"
+      ],
+      "kinds": {
+        "bodyEntries": 2,
+        "checkIns": 1,
+        "days": 3,
+        "exerciseNotes": 1,
+        "exercises": 5,
+        "programStates": 1,
+        "programs": 1,
+        "setLogs": 6,
+        "setPlans": 39,
+        "timers": 1,
+        "workouts": 1
+      },
+      "name": "tombstones-and-deletions",
+      "sha256": "3c532c10a7e8cd3751edc8ed87d056ed2b3d29dbaf5328cea48565d0df18eafd",
+      "steps": 30,
+      "title": "Deleting is a deletion marker (deletedAt), never an erase: programs, days, exercises, logs, notes, workouts and account records; undoing a create leaves a marker",
+      "zone": "Europe/Madrid"
+    },
+    {
+      "file": "v1/cases/per-side-sets.json",
+      "ids": 10,
+      "journeys": [
+        "per-side",
+        "gym-floor",
+        "history"
+      ],
+      "kinds": {
+        "days": 1,
+        "exercises": 5,
+        "programs": 1,
+        "setLogs": 3,
+        "setPlans": 7
+      },
+      "name": "per-side-sets",
+      "sha256": "6f6ac69daee960e793f385259206f049abdcb71d6242c6aa6e55a10153a2972a",
+      "steps": 30,
+      "title": "Per-side exercises: guessed from the name or chosen; weights logged per hand and reps per side; whether plates show",
+      "zone": "UTC"
+    },
+    {
+      "file": "v1/cases/set-types.json",
+      "ids": 10,
+      "journeys": [
+        "set-types",
+        "log-workout",
+        "history"
+      ],
+      "kinds": {
+        "days": 1,
+        "exercises": 2,
+        "programs": 1,
+        "setLogs": 6,
+        "setPlans": 12
+      },
+      "name": "set-types",
+      "sha256": "00163ce37d9177b195b42240b12e08376d4c1e1abf1b6ed10fb547a62633ef2a",
+      "steps": 31,
+      "title": "Set types: planned last sets (amrap, drop), warm-ups and drops left out of goals, records and the calendar; a logged amrap set changed back to normal",
+      "zone": "Europe/Paris"
+    },
+    {
+      "file": "v1/cases/w1-superset-round-undo-retry.json",
+      "ids": 14,
+      "journeys": [
+        "W1",
+        "log-workout",
+        "superset",
+        "new-program"
+      ],
+      "kinds": {
+        "days": 2,
+        "exercises": 3,
+        "programStates": 1,
+        "programs": 1,
+        "setLogs": 5,
+        "setPlans": 14,
+        "workouts": 1
+      },
+      "name": "w1-superset-round-undo-retry",
+      "sha256": "c814193e3289cec647eb20b768283fbe92b641632b6651159599c5ee36a69a6d",
+      "steps": 28,
+      "title": "W1: two-day program with a superset and a manual goal; log a round, undo the last set and record it again; a failed write changes nothing and the retry lands",
+      "zone": "America/Chicago"
+    },
+    {
+      "file": "v1/cases/program-regeneration.json",
+      "ids": 14,
+      "journeys": [
+        "edit-workout",
+        "new-program",
+        "local/new-week",
+        "W1"
+      ],
+      "kinds": {
+        "days": 2,
+        "exercises": 6,
+        "programStates": 1,
+        "programs": 1,
+        "setLogs": 4,
+        "setPlans": 95
+      },
+      "name": "program-regeneration",
+      "sha256": "a2cdea7c490ce8e2b5f4d77c39caa3df62311e642c4ce8e37f4b1207f1aafcf5",
+      "steps": 27,
+      "title": "ADR 0002: every write that moves goals regenerates set plans; slot ids are reused unless a slot still holds a log",
+      "zone": "Europe/Berlin"
+    },
+    {
+      "file": "v1/cases/program-states.json",
+      "ids": 18,
+      "journeys": [
+        "several-programs",
+        "new-program",
+        "delete-program"
+      ],
+      "kinds": {
+        "days": 4,
+        "exercises": 10,
+        "programStates": 4,
+        "programs": 4,
+        "setPlans": 78
+      },
+      "name": "program-states",
+      "sha256": "c886ba322fd10c61d3d97d7313e92bf93cce2e667b84aa278adf163c259111e6",
+      "steps": 19,
+      "title": "Program states: active per type, up next, ended, reopened, inactive, type change, drafts",
+      "zone": "America/Los_Angeles"
+    },
+    {
+      "file": "v1/cases/recommendations-next-goals.json",
+      "ids": 28,
+      "journeys": [
+        "W1",
+        "history",
+        "new-program",
+        "log-workout"
+      ],
+      "kinds": {
+        "days": 4,
+        "exercises": 10,
+        "programStates": 1,
+        "programs": 2,
+        "setLogs": 12,
+        "setPlans": 78
+      },
+      "name": "recommendations-next-goals",
+      "sha256": "d32a3e04a7eb8b5156b1d3aeb43844e90d17dcc9bb4f010a140f4448dcb7429f",
+      "steps": 21,
+      "title": "Next goals after logging (double progression, fixed increment, amrap last set), records from earlier days, and start-weight recommendations for the next program",
+      "zone": "Australia/Sydney"
+    },
+    {
+      "file": "v1/cases/w2-workout-timing-pause-resume.json",
+      "ids": 23,
+      "journeys": [
+        "W2",
+        "timers",
+        "log-workout",
+        "switch"
+      ],
+      "kinds": {
+        "days": 2,
+        "exercises": 5,
+        "programStates": 1,
+        "programs": 1,
+        "setLogs": 13,
+        "setPlans": 39,
+        "workouts": 2
+      },
+      "name": "w2-workout-timing-pause-resume",
+      "sha256": "5eb2c676a766a29533702b838ab927583eb33458cc480c6ee430dcf54293a240",
+      "steps": 22,
+      "title": "W2: start 10:00, pause 10:03, resume 10:05, finish 10:10 is eight active minutes; a session shows only in the space it started in; finishing while paused ends at the pause",
+      "zone": "America/New_York"
+    },
+    {
+      "file": "v1/cases/w3-quick-swap-give-back-discard.json",
+      "ids": 25,
+      "journeys": [
+        "W3",
+        "log-workout",
+        "one-off",
+        "notes"
+      ],
+      "kinds": {
+        "days": 3,
+        "exerciseNotes": 1,
+        "exercises": 10,
+        "programStates": 1,
+        "programs": 2,
+        "setLogs": 10,
+        "setPlans": 48,
+        "workouts": 1
+      },
+      "name": "w3-quick-swap-give-back-discard",
+      "sha256": "551eab97d2f1ffbbf0690f1c6a969d346dbd0dcc12a4cad0212e883392a2bb4c",
+      "steps": 34,
+      "title": "W3: quick swap midway, give it back, swap again and log on the replacement; permanent swap; discard a separate session and a one-off",
+      "zone": "Europe/London"
+    },
+    {
+      "file": "v1/cases/w4-finish-early-twice-midnight-edit-delete.json",
+      "ids": 15,
+      "journeys": [
+        "W4",
+        "edit-workout",
+        "history",
+        "log-workout"
+      ],
+      "kinds": {
+        "days": 2,
+        "exercises": 5,
+        "programStates": 1,
+        "programs": 1,
+        "setLogs": 6,
+        "setPlans": 39,
+        "workouts": 1
+      },
+      "name": "w4-finish-early-twice-midnight-edit-delete",
+      "sha256": "523922c215ca5410704460ed455aec8aebb058b446a7e79bbf459c6ca91543a9",
+      "steps": 17,
+      "title": "W4: end a workout early twice (one workout, open sets skipped) after midnight, edit its times back across midnight, refuse bad times, delete it and keep its sets",
+      "zone": "America/New_York"
+    },
+    {
+      "file": "v1/cases/w4-clocks-dst-and-midnight.json",
+      "ids": 23,
+      "journeys": [
+        "W4",
+        "W2",
+        "edit-workout",
+        "history"
+      ],
+      "kinds": {
+        "days": 2,
+        "exercises": 5,
+        "programStates": 1,
+        "programs": 1,
+        "setLogs": 13,
+        "setPlans": 39,
+        "workouts": 2
+      },
+      "name": "w4-clocks-dst-and-midnight",
+      "sha256": "fae1a060ec9204c43171c97451b9f1e88c6675ba50ed8579ea69c285fc881418",
+      "steps": 25,
+      "title": "Workout clocks across daylight-saving changes (spring forward, fall back) and midnight: active time is real elapsed time, calendar days and inputs are local",
+      "zone": "America/New_York"
+    },
+    {
+      "file": "v1/cases/one-off-days.json",
+      "ids": 18,
+      "journeys": [
+        "one-off",
+        "superset",
+        "W3",
+        "log-workout"
+      ],
+      "kinds": {
+        "days": 2,
+        "exercises": 4,
+        "programs": 1,
+        "setLogs": 8,
+        "setPlans": 8,
+        "workouts": 2
+      },
+      "name": "one-off-days",
+      "sha256": "5438ace5d7fe5ce16620cc7d3623ceeeff68ea8a23a026a784f95c0119a013e5",
+      "steps": 16,
+      "title": "One-off workouts: a blank one with a superset, finished; another started from it (heaviest weights, new superset id), ended early",
+      "zone": "Asia/Kolkata"
+    },
+    {
+      "file": "v1/cases/backup-phone-v1.json",
+      "ids": 16,
+      "journeys": [
+        "B1",
+        "backup",
+        "local/nudge"
+      ],
+      "kinds": {
+        "accountSettings": 1,
+        "bodyEntries": 1,
+        "days": 2,
+        "exercises": 5,
+        "programStates": 1,
+        "programs": 2,
+        "setLogs": 6,
+        "setPlans": 39,
+        "workouts": 1
+      },
+      "name": "backup-phone-v1",
+      "sha256": "e891183cb1b64b86e1907d9e93bdafc28e7d00e73121746b413d65981e1949ea",
+      "steps": 28,
+      "title": "B1: a liftlog-backup v1 file from this phone alone, with deletion markers and account rows, no sync bookkeeping; read back, summarized, nudge and storage line",
+      "zone": "America/Denver"
+    },
+    {
+      "file": "v1/cases/backup-server-v1.json",
+      "ids": 9,
+      "journeys": [
+        "B1",
+        "B3",
+        "backup",
+        "S2"
+      ],
+      "kinds": {
+        "accountSettings": 1,
+        "days": 2,
+        "exercises": 5,
+        "programStates": 1,
+        "programs": 1,
+        "setLogs": 1,
+        "setPlans": 39
+      },
+      "name": "backup-server-v1",
+      "sha256": "ab5c899ea7d2ffa0d435df0ec9cde6af2f68922ff23a64f4c8c87dcf88b8dde4",
+      "steps": 13,
+      "title": "B1/B3: a liftlog-backup v1 file from the server: every space (personal first), a client’s section holding only their training, this phone’s pending and refused rows laid over the shown space and the account",
+      "zone": "Europe/Dublin"
+    },
+    {
+      "file": "v1/cases/backup-merge-restore.json",
+      "ids": 10,
+      "journeys": [
+        "B1",
+        "B3",
+        "restore",
+        "backup"
+      ],
+      "kinds": {
+        "bodyEntries": 2,
+        "days": 2,
+        "exercises": 5,
+        "programStates": 1,
+        "programs": 2,
+        "setLogs": 2,
+        "setPlans": 39
+      },
+      "name": "backup-merge-restore",
+      "sha256": "5e47d23aa786c7a189629d9f07900b8c11a3db7894995e01de81e46127091257",
+      "steps": 42,
+      "title": "B1/B3: restoring a backup merges record by record: newer local wins, ties stay local, a newer incoming deletion applies, rows only in the file are added; a repeat restore adds nothing; restore targets and a client’s restore",
+      "zone": "America/Toronto"
+    },
+    {
+      "file": "v1/cases/program-export-import.json",
+      "ids": 67,
+      "journeys": [
+        "B4",
+        "new-program",
+        "restore-program"
+      ],
+      "kinds": {
+        "days": 8,
+        "exerciseNotes": 3,
+        "exercises": 20,
+        "noteReplies": 3,
+        "programStates": 1,
+        "programs": 4,
+        "setLogs": 28,
+        "setPlans": 160,
+        "workouts": 3
+      },
+      "name": "program-export-import",
+      "sha256": "6d31fe6177be2ba5019906f04e354b6e2f702e5424eea8217ea5b2924dac25a5",
+      "steps": 26,
+      "title": "B4: a liftlog v1 program export holds the program with its history; importing it twice makes two independent copies with every id remapped and slot ids rebuilt",
+      "zone": "Asia/Tokyo"
+    },
+    {
+      "file": "v1/cases/malformed-backup-files.json",
+      "ids": 0,
+      "journeys": [
+        "B2",
+        "restore"
+      ],
+      "kinds": {},
+      "name": "malformed-backup-files",
+      "sha256": "8b2ecf558c1205edcd2e68d0c00f2c6c0beea7e84ae0044767fb6870853c44dd",
+      "steps": 16,
+      "title": "B2: backup files refused outright (wrong format or version, damaged) and rows left out with counts (unknown kind, invalid, too large, dated ahead)",
+      "zone": "UTC"
+    }
+  ],
+  "format": "workout-guy-parity-manifest",
+  "formatVersion": 1,
+  "idScheme": "00000000-0000-4000-8000-{12-digit counter from 1}",
+  "journeys": [
+    {
+      "cases": [
+        "every-kind-written-by-the-app",
+        "w1-superset-round-undo-retry",
+        "program-regeneration",
+        "recommendations-next-goals"
+      ],
+      "id": "W1",
+      "source": "docs/specs/iphone-workout.md"
+    },
+    {
+      "cases": [
+        "w2-workout-timing-pause-resume",
+        "w4-clocks-dst-and-midnight"
+      ],
+      "id": "W2",
+      "source": "docs/specs/iphone-workout.md"
+    },
+    {
+      "cases": [
+        "w3-quick-swap-give-back-discard",
+        "one-off-days"
+      ],
+      "id": "W3",
+      "source": "docs/specs/iphone-workout.md"
+    },
+    {
+      "cases": [
+        "tombstones-and-deletions",
+        "w4-finish-early-twice-midnight-edit-delete",
+        "w4-clocks-dst-and-midnight"
+      ],
+      "id": "W4",
+      "source": "docs/specs/iphone-workout.md"
+    },
+    {
+      "cases": [
+        "every-kind-written-by-the-app",
+        "backup-phone-v1",
+        "backup-server-v1",
+        "backup-merge-restore"
+      ],
+      "id": "B1",
+      "source": "docs/specs/iphone-transfer-sync.md"
+    },
+    {
+      "cases": [
+        "malformed-records",
+        "malformed-backup-files"
+      ],
+      "id": "B2",
+      "source": "docs/specs/iphone-transfer-sync.md"
+    },
+    {
+      "cases": [
+        "backup-server-v1",
+        "backup-merge-restore"
+      ],
+      "id": "B3",
+      "source": "docs/specs/iphone-transfer-sync.md"
+    },
+    {
+      "cases": [
+        "registry-kinds-and-slot-ids",
+        "program-export-import"
+      ],
+      "id": "B4",
+      "source": "docs/specs/iphone-transfer-sync.md"
+    },
+    {
+      "cases": [
+        "registry-kinds-and-slot-ids"
+      ],
+      "id": "S1",
+      "source": "docs/specs/iphone-transfer-sync.md"
+    },
+    {
+      "cases": [
+        "malformed-records",
+        "backup-server-v1"
+      ],
+      "id": "S2",
+      "source": "docs/specs/iphone-transfer-sync.md"
+    },
+    {
+      "cases": [],
+      "deferred": "first-load staging and resume: needs a server and two clients; covered by src/sync/*.test.ts against the real schema in PGlite and by #120",
+      "id": "S3",
+      "source": "docs/specs/iphone-transfer-sync.md"
+    },
+    {
+      "cases": [],
+      "deferred": "suspended network steps across space switches: needs a server and two clients; covered by src/sync/*.test.ts against the real schema in PGlite and by #120",
+      "id": "S4",
+      "source": "docs/specs/iphone-transfer-sync.md"
+    },
+    {
+      "cases": [],
+      "deferred": "authentication and revocation: needs real test identities (#120, #122)",
+      "id": "S5",
+      "source": "docs/specs/iphone-transfer-sync.md"
+    },
+    {
+      "cases": [],
+      "deferred": "trainer assignment: needs a server and two clients; covered by src/sync/*.test.ts against the real schema in PGlite and by #120 (#122)",
+      "id": "assign",
+      "source": "e2e/assign.spec.ts"
+    },
+    {
+      "cases": [
+        "backup-phone-v1",
+        "backup-server-v1",
+        "backup-merge-restore"
+      ],
+      "id": "backup",
+      "source": "e2e/backup.spec.ts"
+    },
+    {
+      "cases": [],
+      "deferred": "screen behaviour only (no rule in src/domain or src/db to freeze); #121 covers it with XCUITest",
+      "id": "body-map",
+      "source": "e2e/body-map.spec.ts"
+    },
+    {
+      "cases": [
+        "every-kind-written-by-the-app",
+        "tombstones-and-deletions"
+      ],
+      "id": "body",
+      "source": "e2e/body.spec.ts"
+    },
+    {
+      "cases": [],
+      "deferred": "client overview: needs a server and two clients; covered by src/sync/*.test.ts against the real schema in PGlite and by #120 (#122)",
+      "id": "clients",
+      "source": "e2e/clients.spec.ts"
+    },
+    {
+      "cases": [
+        "tombstones-and-deletions",
+        "program-states"
+      ],
+      "id": "delete-program",
+      "source": "e2e/delete-program.spec.ts"
+    },
+    {
+      "cases": [
+        "program-regeneration",
+        "w4-finish-early-twice-midnight-edit-delete",
+        "w4-clocks-dst-and-midnight"
+      ],
+      "id": "edit-workout",
+      "source": "e2e/edit-workout.spec.ts"
+    },
+    {
+      "cases": [],
+      "deferred": "Google sign-in: authentication only (#120)",
+      "id": "google",
+      "source": "e2e/google.spec.ts"
+    },
+    {
+      "cases": [
+        "per-side-sets"
+      ],
+      "id": "gym-floor",
+      "source": "e2e/gym-floor.spec.ts"
+    },
+    {
+      "cases": [
+        "per-side-sets",
+        "set-types",
+        "recommendations-next-goals",
+        "w4-finish-early-twice-midnight-edit-delete",
+        "w4-clocks-dst-and-midnight"
+      ],
+      "id": "history",
+      "source": "e2e/history.spec.ts"
+    },
+    {
+      "cases": [],
+      "deferred": "exercise how-tos and demos: screen behaviour only (no rule in src/domain or src/db to freeze); #121 covers it with XCUITest",
+      "id": "howto",
+      "source": "e2e/howto.spec.ts"
+    },
+    {
+      "cases": [],
+      "deferred": "exercise library search: screen behaviour only (no rule in src/domain or src/db to freeze); #121 covers it with XCUITest",
+      "id": "library",
+      "source": "e2e/library.spec.ts"
+    },
+    {
+      "cases": [],
+      "deferred": "first load: needs a server and two clients; covered by src/sync/*.test.ts against the real schema in PGlite and by #120 (S3)",
+      "id": "loading-space",
+      "source": "e2e/loading-space.spec.ts"
+    },
+    {
+      "cases": [
+        "set-types",
+        "w1-superset-round-undo-retry",
+        "recommendations-next-goals",
+        "w2-workout-timing-pause-resume",
+        "w3-quick-swap-give-back-discard",
+        "w4-finish-early-twice-midnight-edit-delete",
+        "one-off-days"
+      ],
+      "id": "log-workout",
+      "source": "e2e/log-workout.spec.ts"
+    },
+    {
+      "cases": [
+        "w1-superset-round-undo-retry",
+        "program-regeneration",
+        "program-states",
+        "recommendations-next-goals",
+        "program-export-import"
+      ],
+      "id": "new-program",
+      "source": "e2e/new-program.spec.ts"
+    },
+    {
+      "cases": [
+        "every-kind-written-by-the-app",
+        "tombstones-and-deletions",
+        "w3-quick-swap-give-back-discard"
+      ],
+      "id": "notes",
+      "source": "e2e/notes.spec.ts"
+    },
+    {
+      "cases": [
+        "w3-quick-swap-give-back-discard",
+        "one-off-days"
+      ],
+      "id": "one-off",
+      "source": "e2e/one-off.spec.ts"
+    },
+    {
+      "cases": [
+        "per-side-sets"
+      ],
+      "id": "per-side",
+      "source": "e2e/per-side.spec.ts"
+    },
+    {
+      "cases": [
+        "malformed-records"
+      ],
+      "id": "refused",
+      "source": "e2e/refused.spec.ts"
+    },
+    {
+      "cases": [
+        "tombstones-and-deletions",
+        "program-export-import"
+      ],
+      "id": "restore-program",
+      "source": "e2e/restore-program.spec.ts"
+    },
+    {
+      "cases": [
+        "backup-merge-restore",
+        "malformed-backup-files"
+      ],
+      "id": "restore",
+      "source": "e2e/restore.spec.ts"
+    },
+    {
+      "cases": [
+        "set-types"
+      ],
+      "id": "set-types",
+      "source": "e2e/set-types.spec.ts"
+    },
+    {
+      "cases": [
+        "program-states"
+      ],
+      "id": "several-programs",
+      "source": "e2e/several-programs.spec.ts"
+    },
+    {
+      "cases": [
+        "w1-superset-round-undo-retry",
+        "one-off-days"
+      ],
+      "id": "superset",
+      "source": "e2e/superset.spec.ts"
+    },
+    {
+      "cases": [
+        "w2-workout-timing-pause-resume"
+      ],
+      "id": "switch",
+      "source": "e2e/switch.spec.ts"
+    },
+    {
+      "cases": [],
+      "deferred": "live sync: needs a server and two clients; covered by src/sync/*.test.ts against the real schema in PGlite and by #120",
+      "id": "sync",
+      "source": "e2e/sync.spec.ts"
+    },
+    {
+      "cases": [
+        "every-kind-written-by-the-app",
+        "tombstones-and-deletions",
+        "w2-workout-timing-pause-resume"
+      ],
+      "id": "timers",
+      "source": "e2e/timers.spec.ts"
+    },
+    {
+      "cases": [],
+      "deferred": "trainer workflow: needs a server and two clients; covered by src/sync/*.test.ts against the real schema in PGlite and by #120 (#122)",
+      "id": "trainer",
+      "source": "e2e/trainer.spec.ts"
+    },
+    {
+      "cases": [
+        "program-regeneration"
+      ],
+      "id": "local/new-week",
+      "source": "e2e/local/new-week.spec.ts"
+    },
+    {
+      "cases": [
+        "backup-phone-v1"
+      ],
+      "id": "local/nudge",
+      "source": "e2e/local/nudge.spec.ts"
+    },
+    {
+      "cases": [],
+      "deferred": "service-worker update: replaced by an installed-app upgrade on iPhone (#123)",
+      "id": "local/update",
+      "source": "e2e/local/update.spec.ts"
+    }
+  ],
+  "kindCoverage": {
+    "accountSettings": {
+      "casesWithRows": [
+        "every-kind-written-by-the-app",
+        "backup-phone-v1",
+        "backup-server-v1"
+      ],
+      "invalidRowChecks": 15,
+      "rows": 3
+    },
+    "bodyEntries": {
+      "casesWithRows": [
+        "every-kind-written-by-the-app",
+        "tombstones-and-deletions",
+        "backup-phone-v1",
+        "backup-merge-restore"
+      ],
+      "invalidRowChecks": 14,
+      "rows": 6
+    },
+    "checkIns": {
+      "casesWithRows": [
+        "every-kind-written-by-the-app",
+        "tombstones-and-deletions"
+      ],
+      "invalidRowChecks": 15,
+      "rows": 2
+    },
+    "days": {
+      "casesWithRows": [
+        "every-kind-written-by-the-app",
+        "tombstones-and-deletions",
+        "per-side-sets",
+        "set-types",
+        "w1-superset-round-undo-retry",
+        "program-regeneration",
+        "program-states",
+        "recommendations-next-goals",
+        "w2-workout-timing-pause-resume",
+        "w3-quick-swap-give-back-discard",
+        "w4-finish-early-twice-midnight-edit-delete",
+        "w4-clocks-dst-and-midnight",
+        "one-off-days",
+        "backup-phone-v1",
+        "backup-server-v1",
+        "backup-merge-restore",
+        "program-export-import"
+      ],
+      "invalidRowChecks": 13,
+      "rows": 44
+    },
+    "exerciseNotes": {
+      "casesWithRows": [
+        "every-kind-written-by-the-app",
+        "tombstones-and-deletions",
+        "w3-quick-swap-give-back-discard",
+        "program-export-import"
+      ],
+      "invalidRowChecks": 13,
+      "rows": 6
+    },
+    "exercises": {
+      "casesWithRows": [
+        "every-kind-written-by-the-app",
+        "tombstones-and-deletions",
+        "per-side-sets",
+        "set-types",
+        "w1-superset-round-undo-retry",
+        "program-regeneration",
+        "program-states",
+        "recommendations-next-goals",
+        "w2-workout-timing-pause-resume",
+        "w3-quick-swap-give-back-discard",
+        "w4-finish-early-twice-midnight-edit-delete",
+        "w4-clocks-dst-and-midnight",
+        "one-off-days",
+        "backup-phone-v1",
+        "backup-server-v1",
+        "backup-merge-restore",
+        "program-export-import"
+      ],
+      "invalidRowChecks": 23,
+      "rows": 110
+    },
+    "noteReplies": {
+      "casesWithRows": [
+        "every-kind-written-by-the-app",
+        "program-export-import"
+      ],
+      "invalidRowChecks": 12,
+      "rows": 4
+    },
+    "programStates": {
+      "casesWithRows": [
+        "every-kind-written-by-the-app",
+        "tombstones-and-deletions",
+        "w1-superset-round-undo-retry",
+        "program-regeneration",
+        "program-states",
+        "recommendations-next-goals",
+        "w2-workout-timing-pause-resume",
+        "w3-quick-swap-give-back-discard",
+        "w4-finish-early-twice-midnight-edit-delete",
+        "w4-clocks-dst-and-midnight",
+        "backup-phone-v1",
+        "backup-server-v1",
+        "backup-merge-restore",
+        "program-export-import"
+      ],
+      "invalidRowChecks": 12,
+      "rows": 17
+    },
+    "programs": {
+      "casesWithRows": [
+        "every-kind-written-by-the-app",
+        "tombstones-and-deletions",
+        "per-side-sets",
+        "set-types",
+        "w1-superset-round-undo-retry",
+        "program-regeneration",
+        "program-states",
+        "recommendations-next-goals",
+        "w2-workout-timing-pause-resume",
+        "w3-quick-swap-give-back-discard",
+        "w4-finish-early-twice-midnight-edit-delete",
+        "w4-clocks-dst-and-midnight",
+        "one-off-days",
+        "backup-phone-v1",
+        "backup-server-v1",
+        "backup-merge-restore",
+        "program-export-import"
+      ],
+      "invalidRowChecks": 19,
+      "rows": 27
+    },
+    "setLogs": {
+      "casesWithRows": [
+        "every-kind-written-by-the-app",
+        "tombstones-and-deletions",
+        "per-side-sets",
+        "set-types",
+        "w1-superset-round-undo-retry",
+        "program-regeneration",
+        "recommendations-next-goals",
+        "w2-workout-timing-pause-resume",
+        "w3-quick-swap-give-back-discard",
+        "w4-finish-early-twice-midnight-edit-delete",
+        "w4-clocks-dst-and-midnight",
+        "one-off-days",
+        "backup-phone-v1",
+        "backup-server-v1",
+        "backup-merge-restore",
+        "program-export-import"
+      ],
+      "invalidRowChecks": 15,
+      "rows": 129
+    },
+    "setPlans": {
+      "casesWithRows": [
+        "every-kind-written-by-the-app",
+        "tombstones-and-deletions",
+        "per-side-sets",
+        "set-types",
+        "w1-superset-round-undo-retry",
+        "program-regeneration",
+        "program-states",
+        "recommendations-next-goals",
+        "w2-workout-timing-pause-resume",
+        "w3-quick-swap-give-back-discard",
+        "w4-finish-early-twice-midnight-edit-delete",
+        "w4-clocks-dst-and-midnight",
+        "one-off-days",
+        "backup-phone-v1",
+        "backup-server-v1",
+        "backup-merge-restore",
+        "program-export-import"
+      ],
+      "invalidRowChecks": 15,
+      "rows": 812
+    },
+    "timers": {
+      "casesWithRows": [
+        "every-kind-written-by-the-app",
+        "tombstones-and-deletions"
+      ],
+      "invalidRowChecks": 13,
+      "rows": 2
+    },
+    "workouts": {
+      "casesWithRows": [
+        "every-kind-written-by-the-app",
+        "tombstones-and-deletions",
+        "w1-superset-round-undo-retry",
+        "w2-workout-timing-pause-resume",
+        "w3-quick-swap-give-back-discard",
+        "w4-finish-early-twice-midnight-edit-delete",
+        "w4-clocks-dst-and-midnight",
+        "one-off-days",
+        "backup-phone-v1",
+        "program-export-import"
+      ],
+      "invalidRowChecks": 13,
+      "rows": 15
+    }
+  },
+  "operations": [
+    {
+      "op": "account.deleteBodyEntry",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "account.deleteTimer",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "account.logBody",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "account.saveTimer",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "account.updateAccountSettings",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "afterSet.afterSet",
+      "types": [
+        "query"
+      ]
+    },
+    {
+      "op": "backup.BACKUP_FORMAT",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "backup.applyRestore",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "backup.backupFileName",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "backup.backupNudge",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "backup.clientMayPush",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "backup.clientTraining",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "backup.describeCounts",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "backup.describeSkipped",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "backup.firstDataAt",
+      "types": [
+        "query"
+      ]
+    },
+    {
+      "op": "backup.lastExportAt",
+      "types": [
+        "query"
+      ]
+    },
+    {
+      "op": "backup.notABackup",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "backup.overlay",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "backup.parseBackup",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "backup.phoneSnapshot",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "backup.planRestore",
+      "types": [
+        "query"
+      ]
+    },
+    {
+      "op": "backup.restoreTarget",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "backup.rowCount",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "backup.serverSnapshot",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "backup.setLastExportAt",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "backup.storageLine",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "backup.summarize",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "calendar.dayKey",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "calendar.trainingByDay",
+      "types": [
+        "query"
+      ]
+    },
+    {
+      "op": "checkIns.setCheckIn",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "db.setSetting",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "db.verno",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "fixture.markAllPushed",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "fixture.refuse",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "fixture.updateRow",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "ids.checkInIdFor",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "ids.exerciseNoteIdFor",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "ids.noteReplyIdFor",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "ids.planIdFor",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "io.exportProgram",
+      "types": [
+        "query"
+      ]
+    },
+    {
+      "op": "io.importProgram",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "io.parseExport",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "kinds.KINDS",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "kinds.programOf",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "kinds.slotIdOf",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "notes.earlierNote",
+      "types": [
+        "query"
+      ]
+    },
+    {
+      "op": "notes.setExerciseNote",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "notes.setNoteReply",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "oneOff.ONE_OFFS_ID",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "oneOff.pastOneOffs",
+      "types": [
+        "query"
+      ]
+    },
+    {
+      "op": "oneOff.startOneOff",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "perSide.guessPerSide",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "plates.usesBar",
+      "types": [
+        "query"
+      ]
+    },
+    {
+      "op": "programImport.EXPORTED_KINDS",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "repo.addCycles",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "repo.addDay",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "repo.addExercise",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "repo.addWeek",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "repo.archiveExercise",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "repo.changeSetCount",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "repo.clearGoalOverride",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "repo.clearLog",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "repo.copyProgram",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "repo.createProgram",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "repo.deleteDay",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "repo.deleteProgram",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "repo.endProgram",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "repo.finishDraft",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "repo.getActivePrograms",
+      "types": [
+        "query"
+      ]
+    },
+    {
+      "op": "repo.lastWeightFor",
+      "types": [
+        "query"
+      ]
+    },
+    {
+      "op": "repo.listDrafts",
+      "types": [
+        "query"
+      ]
+    },
+    {
+      "op": "repo.listPrograms",
+      "types": [
+        "query"
+      ]
+    },
+    {
+      "op": "repo.listRecentlyDeleted",
+      "types": [
+        "query"
+      ]
+    },
+    {
+      "op": "repo.logSet",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "repo.programHasTraining",
+      "types": [
+        "query"
+      ]
+    },
+    {
+      "op": "repo.queueNext",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "repo.recommendationsFor",
+      "types": [
+        "query"
+      ]
+    },
+    {
+      "op": "repo.removeLastWeek",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "repo.removeSet",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "repo.reopenProgram",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "repo.restoreExercise",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "repo.restoreProgram",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "repo.setActiveProgram",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "repo.setGoalOverride",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "repo.setInactive",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "repo.setProgramType",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "repo.setSupersetWithNext",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "repo.tx(repo.logSet + injected failure)",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "repo.updateExercise",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "repo.updateProgram",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "setTypes.allowedLastSet",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "setTypes.allowedTypes",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "setTypes.dropWeight",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "setTypes.lastSetFor",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "setTypes.typeOf",
+      "types": [
+        "query"
+      ]
+    },
+    {
+      "op": "stats.buildHistories",
+      "types": [
+        "query"
+      ]
+    },
+    {
+      "op": "stats.logSetWithOutcome",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "stats.weekStart",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "stats.weeklySummary",
+      "types": [
+        "query"
+      ]
+    },
+    {
+      "op": "swap.quickSwap",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "swap.swap",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "swap.unswap",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "templates.createFromTemplate",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "undo.undo",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "undo.undoable(backup.applyRestore)",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "undo.undoable(repo.addDay)",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "undo.undoable(repo.logSet)",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "validate.LIMITS",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "validate.isValidAccountRecord",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "validate.isValidRecord",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "validate.isValidRecord/isValidAccountRecord",
+      "types": [
+        "query"
+      ]
+    },
+    {
+      "op": "views.dayView",
+      "types": [
+        "query"
+      ]
+    },
+    {
+      "op": "views.logsOf",
+      "types": [
+        "query"
+      ]
+    },
+    {
+      "op": "views.programView",
+      "types": [
+        "query"
+      ]
+    },
+    {
+      "op": "workout.activeMs",
+      "types": [
+        "query"
+      ]
+    },
+    {
+      "op": "workout.currentSession",
+      "types": [
+        "query"
+      ]
+    },
+    {
+      "op": "workout.deleteWorkout",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "workout.discardWorkout",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "workout.finishWorkout",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "workout.pauseWorkout",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "workout.resumeWorkout",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "workout.startWorkout",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "workout.storedSession",
+      "types": [
+        "query"
+      ]
+    },
+    {
+      "op": "workout.updateWorkoutTimes",
+      "types": [
+        "command"
+      ]
+    },
+    {
+      "op": "workoutTimes.fromLocalInput",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "workoutTimes.retime",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "workoutTimes.timesProblem",
+      "types": [
+        "check"
+      ]
+    },
+    {
+      "op": "workoutTimes.toLocalInput",
+      "types": [
+        "check"
+      ]
+    }
+  ],
+  "registry": {
+    "dbVersion": 10,
+    "descriptor": {
+      "accountKinds": [
+        "bodyEntries",
+        "accountSettings",
+        "timers",
+        "checkIns"
+      ],
+      "backup": {
+        "format": "liftlog-backup",
+        "version": 1
+      },
+      "dbVersion": 10,
+      "kinds": [
+        {
+          "clientWritable": true,
+          "kind": "programs",
+          "refs": {},
+          "role": "structure",
+          "set": "space",
+          "slotId": false,
+          "trainerWritable": true
+        },
+        {
+          "clientWritable": true,
+          "kind": "days",
+          "refs": {},
+          "role": "structure",
+          "set": "space",
+          "slotId": false,
+          "trainerWritable": true
+        },
+        {
+          "clientWritable": true,
+          "kind": "exercises",
+          "refs": {
+            "dayId": "days",
+            "replacedById": "exercises",
+            "swapOf": "exercises"
+          },
+          "role": "structure",
+          "set": "space",
+          "slotId": false,
+          "trainerWritable": true
+        },
+        {
+          "clientWritable": true,
+          "kind": "setPlans",
+          "refs": {
+            "exerciseId": "exercises"
+          },
+          "role": "structure",
+          "set": "space",
+          "slotId": true,
+          "trainerWritable": true
+        },
+        {
+          "clientWritable": true,
+          "kind": "setLogs",
+          "refs": {
+            "exerciseId": "exercises",
+            "setPlanId": "setPlans"
+          },
+          "role": "log",
+          "set": "space",
+          "slotId": false,
+          "trainerWritable": true
+        },
+        {
+          "clientWritable": true,
+          "kind": "exerciseNotes",
+          "refs": {
+            "exerciseId": "exercises"
+          },
+          "role": "log",
+          "set": "space",
+          "slotId": true,
+          "trainerWritable": false
+        },
+        {
+          "clientWritable": false,
+          "kind": "noteReplies",
+          "refs": {
+            "exerciseId": "exercises"
+          },
+          "role": "log",
+          "set": "space",
+          "slotId": true,
+          "trainerWritable": true
+        },
+        {
+          "clientWritable": true,
+          "kind": "workouts",
+          "refs": {
+            "dayId": "days"
+          },
+          "role": "log",
+          "set": "space",
+          "slotId": false,
+          "trainerWritable": true
+        },
+        {
+          "clientWritable": true,
+          "kind": "programStates",
+          "refs": {
+            "after": "programs"
+          },
+          "role": "state",
+          "set": "space",
+          "slotId": false,
+          "trainerWritable": true
+        },
+        {
+          "clientWritable": false,
+          "kind": "bodyEntries",
+          "refs": {},
+          "set": "account",
+          "slotId": false,
+          "trainerWritable": true
+        },
+        {
+          "clientWritable": false,
+          "kind": "accountSettings",
+          "refs": {},
+          "set": "account",
+          "slotId": false,
+          "trainerWritable": true
+        },
+        {
+          "clientWritable": false,
+          "kind": "timers",
+          "refs": {},
+          "set": "account",
+          "slotId": false,
+          "trainerWritable": true
+        },
+        {
+          "clientWritable": false,
+          "kind": "checkIns",
+          "refs": {},
+          "set": "account",
+          "slotId": false,
+          "trainerWritable": true
+        }
+      ],
+      "programExport": {
+        "format": "liftlog",
+        "kinds": [
+          "programs",
+          "days",
+          "exercises",
+          "setPlans",
+          "setLogs",
+          "exerciseNotes",
+          "noteReplies",
+          "workouts"
+        ],
+        "notExported": {
+          "programStates": "an imported program starts inactive"
+        },
+        "version": 1
+      },
+      "pushOrder": [
+        "programs",
+        "days",
+        "exercises",
+        "setPlans",
+        "setLogs",
+        "exerciseNotes",
+        "noteReplies",
+        "workouts",
+        "programStates"
+      ]
+    },
+    "version": "sha256:8c34b6706e4cf9c8"
+  },
+  "source": {
+    "commit": "b8ae2e6b2a55ef7921d081eaba47063f80431a9c",
+    "tree": "950b9c3fda514a812a3558c6bcc1bcea4a3cef50"
+  },
+  "tickMs": 1000
+}
