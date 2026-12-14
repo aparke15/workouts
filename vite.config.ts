@@ -148,8 +148,22 @@ export default defineConfig(({ mode }) => ({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         // The host may answer for this page with a 404, which would fail every install.
-        globIgnores: ['404.html'],
+        globIgnores: ['404.html', '**/exerciseViewer-*.js'],
         runtimeCaching: [
+          {
+            // Only fetch the renderer, geometry and motion on explicit play.
+            urlPattern: ({ sameOrigin, url }) => sameOrigin && (
+              /^\/exercise-media\/[a-z0-9-]+\.[a-f0-9]{16}\.(glb|track)$/.test(url.pathname) ||
+              /^\/assets\/exerciseViewer-[\w-]+\.js$/.test(url.pathname)
+            ),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'exercise-3d-v1',
+              // Module and fetch requests can vary by Origin. These immutable URLs are same-origin only.
+              matchOptions: { ignoreVary: true },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
           {
             // Serve cached complete MP4 demos offline with HTTP 206 range support for seeking.
             urlPattern: ({ sameOrigin, url }) => sameOrigin && /^\/exercise-media\/[a-z0-9-]+\.[a-f0-9]{16}\.mp4$/.test(url.pathname),

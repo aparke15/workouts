@@ -50,3 +50,51 @@ require all 72 frames. The render log includes elapsed seconds before resizing a
 
 Before reusing the rig, check the atlas from the intended camera angle and inspect
 joint folds and equipment clearance throughout the new motion.
+
+## Shared-rig WebGL prototype
+
+The WebGL export uses the same pinned Python environment as the offline renderer.
+With the virtual environment active, run `python export_webgl.py` in this directory.
+On Windows the equivalent command is `.venv\Scripts\python.exe export_webgl.py`.
+It uses headless Blender through bpy. It needs neither FFmpeg nor rendered frames.
+Run from a clean checkout to see which hashes change. The exporter writes
+content-addressed files to `public/exercise-media` and updates the filenames
+and on-disk byte counts in `src/data/howtos/rig.json`. It leaves previous
+assets alone. Review obsolete hashes before committing the updated
+manifest and assets.
+
+After decimation, long edges crossing the elbow bend are split before
+unwrapping and binding. Shoulder weights blend across the arm and trunk
+UV charts, tapering toward the armpit. Hands and shoes stay rigid.
+Each equipment GLB is centered at the grip or bar midpoint.
+Positions use signed normalized shorts at two metres per unit, decoded in
+the inverse bind matrices or prop node scale. Normals and weights occupy
+one byte per component. The UV atlas uses signed normalized shorts with
+0.5 subtracted from U to allow rear seam wrapping. The viewer restores this
+offset and paints muscle paths at runtime. The web atlas compresses the lower
+trunk contours above the leg chart boundary.
+
+A version 1 track is UTF-8 JSON compressed with zlib DEFLATE. It uses glTF
+axes and evenly spaced samples over `durationMs`, wrapping to sample zero.
+`root` values are pelvis translation deltas in 0.1 mm units. `rotations` maps
+joint names to local xyzw quaternions scaled by 32767. Omitted joints stay
+at rest. Bone rest axes align with the model axes. Each entry in
+`attachments` places an instance of the manifest prop at a joint-local
+offset in metres. `muscles` names the highlighted groups from the body map.
+The tracks share the existing 20 fps motion curves.
+
+The viewer converts the 15 bone matrices to dual quaternions once per draw
+and blends them in the vertex shader. Keep the mesh transform at identity
+and animate rigid joints only. The shader removes the shared 2× position
+scale before extracting rotations and restores it on positions only.
+Weights are stored strongest first, with at most two joints per vertex.
+Update the exporter, shader and asset tests together if those assumptions
+change. Check joint folds against the Blender reference when adding movements.
+
+From the project root, run `pnpm test` for asset hashes, budgets and track
+checks. Run `pnpm exec playwright test e2e/howto.spec.ts` for offline replay,
+context recovery and screenshots under `test-results`. Both themes show
+peak curl flexion and the deepest hinge at 50% of the cycle from the front,
+three-quarter, side and back views. Browser tests use mobile Chromium
+emulation. Check scrolling, sustained playback and context recovery on
+physical iOS devices before rollout.

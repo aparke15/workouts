@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentType } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import {
   HOWTO_LIMITS,
   demoUrl,
@@ -13,41 +13,9 @@ import { findInLibrary, libraryKey, mainMuscles, type LibraryEntry, type SharedE
 import { useLibrary } from './components/LibraryPicker';
 import { BottomSheet, Button, inputCls } from './components/ui';
 
-type ExerciseAnimationComponent = ComponentType<{ entry: LibraryEntry | SharedEntry }>;
-let animComponentPromise: Promise<ExerciseAnimationComponent | null> | null = null;
-let loadedAnimComponent: ExerciseAnimationComponent | null = null;
-
-function loadAnimComponent(): Promise<ExerciseAnimationComponent | null> {
-  if (loadedAnimComponent) return Promise.resolve(loadedAnimComponent);
-  if (!animComponentPromise) {
-    animComponentPromise = import('./exerciseAnimation')
-      .then((m) => {
-        loadedAnimComponent = m.ExerciseAnimation;
-        return loadedAnimComponent;
-      })
-      .catch(() => {
-        animComponentPromise = null;
-        return null;
-      });
-  }
-  return animComponentPromise;
-}
-
-/** Loads the opt-in demo player lazily; isolated from text how-tos so any load error is invisible. */
-function LazyExerciseAnimation({ entry }: { entry: LibraryEntry }) {
-  const [Comp, setComp] = useState<ExerciseAnimationComponent | null>(() => loadedAnimComponent);
-  useEffect(() => {
-    if (Comp) return;
-    let cancelled = false;
-    void loadAnimComponent().then((c) => {
-      if (!cancelled && c) setComp(() => c);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [Comp]);
-  return Comp ? <Comp entry={entry} /> : null;
-}
+// A failed optional chunk must leave the written instructions usable.
+const LazyExerciseAnimation = lazy(() => import('./exerciseAnimation')
+  .catch(() => ({ default: () => null })));
 
 /*
  * Exercise how-tos on screen: lazily imports src/data/howtos/howtos.json into its own chunk
@@ -60,7 +28,6 @@ let loadedHowTos: Record<string, HowToData> | null = null;
 
 /** Lazily loads the built-in how-tos chunk, caching the resolved map for the session. */
 export function loadBuiltInHowTos(): Promise<Record<string, HowToData>> {
-  if (loadedHowTos) return Promise.resolve(loadedHowTos);
   if (!chunkPromise) {
     chunkPromise = import('../data/howtos/howtos.json')
       .then((mod) => {
@@ -92,8 +59,7 @@ export function howToEntry(name: string, entries: (LibraryEntry | SharedEntry)[]
 
 /** True when `name` resolves to a library entry that has a how-to, without loading the chunk. */
 export function useHasHowTo(name: string): boolean {
-  const library = useLibrary();
-  return howToEntry(name, library) !== undefined;
+  return Boolean(howToEntry(name, useLibrary()));
 }
 
 /** Loads the how-to for `name` on demand (e.g. when tapping "use the how-to's cues"). */
@@ -124,7 +90,7 @@ export function useHowTo(name: string, active = true): HowToState {
   const sharedHowTo = entry && 'howto' in entry ? entry.howto : undefined;
 
   const [attempt, setAttempt] = useState(0);
-  const [map, setMap] = useState<Record<string, HowToData> | null>(() => loadedHowTos);
+  const [map, setMap] = useState(loadedHowTos);
   const [error, setError] = useState(false);
 
   const needsBuiltIn = active && Boolean(key && !sharedHowTo);
@@ -195,7 +161,7 @@ export function HowTo({ entry, howto }: { entry: LibraryEntry | SharedEntry; how
           </ol>
         </div>
       )}
-      {isBuiltIn && <LazyExerciseAnimation entry={entry} />}
+      {isBuiltIn && <Suspense fallback={null}><LazyExerciseAnimation entry={entry} /></Suspense>}
       {howto.cues.length > 0 && (
         <div className="flex flex-col gap-1">
           <span className={headingCls}>cues</span>

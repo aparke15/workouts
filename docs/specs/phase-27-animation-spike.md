@@ -2,6 +2,13 @@
 
 12 December 2026 · Prototype complete · [Implementation plan](phase-27-animation-plan.md)
 
+> **Superseded direction (13 December 2026).** This spike records the pre-rendered MP4 study
+> and is kept as historical context. Its MP4 pipeline shipped as phase 40 Slices 1–3 and now
+> serves as the fallback. A follow-up prototype moved phase 40 to a **Shared-Rig WebGL 360°**
+> architecture: one quantized mannequin and ~1.3–1.8 kB skeletal tracks per exercise, ~1.5–2 MB
+> projected for all 742 instead of ~146 MB. That revisits the "Browser 3D" row below under a
+> strict no-WASM CSP. See [phase 40](phase-40-animated-exercise-how-tos.md#measured-prototype-results).
+
 **Recommendation.** Refine the original Blender figure and trial five self-hosted MP4s in the
 existing how-to. Start with the dumbbell curl to settle the look, then use the other four
 movements to test whether the same rig holds up under load, contact and occlusion. Keep the

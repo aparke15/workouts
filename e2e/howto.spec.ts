@@ -21,15 +21,25 @@ test('how-tos stay out of the main bundle and are precached for offline', () => 
   expect(sw).not.toMatch(/exercise-media\/[^"']+\.mp4/);
   expect(sw).toContain('exercise-clips-v1');
   expect(sw).toContain('RangeRequestsPlugin');
+  const viewer = files.find((f) => /^exerciseViewer-.*\.js$/.test(f));
+  expect(viewer).toBeTruthy();
+  expect(sw).not.toContain(viewer!);
+  expect(sw).not.toMatch(/exercise-media\/[^"']+\.(glb|track)/);
+  expect(sw).toContain('exercise-3d-v1');
+  expect(mainText).not.toContain('WebGLRenderer');
   const headers = readFileSync(join(process.cwd(), 'dist', '_headers'), 'utf8');
   expect(headers).toContain("media-src 'self'");
+  expect(headers).toContain("worker-src 'self'");
+  expect(headers).not.toContain('wasm-unsafe-eval');
 });
 
 test('exercise how-tos: lazy in logger, works offline, fills cues in form, opens in swap sheet', async ({ context, page }) => {
   // Track network requests for the lazy howtos chunk and on-demand MP4 demos.
   const howtoChunkRequests: string[] = [];
   const mp4Requests: string[] = [];
+  const viewerRequests: string[] = [];
   page.on('request', (req) => {
+    if (/exerciseViewer-|\.glb$|\.track$/.test(req.url())) viewerRequests.push(req.url());
     if (/howtos-[^/]+\.js/i.test(req.url())) howtoChunkRequests.push(req.url());
     if (/\/exercise-media\/[^/]+\.mp4/i.test(req.url())) mp4Requests.push(req.url());
   });
@@ -76,7 +86,7 @@ test('exercise how-tos: lazy in logger, works offline, fills cues in form, opens
   await expect(page.getByRole('dialog', { name: 'swap for today' })).toHaveCount(0);
 
   // Exercise form: typing "goblet squat" shows "how to ›" and "use the how-to's cues" fills empty notes.
-  await page.getByRole('button', { name: 'back', exact: true }).click();
+  await page.getByRole('banner').getByRole('button', { name: 'back', exact: true }).click();
   await page.getByRole('button', { name: '+ add exercise' }).click();
   const addSheet = page.getByRole('dialog', { name: 'add exercise' });
   await addSheet.getByLabel('name').fill('goblet squat');
@@ -89,7 +99,7 @@ test('exercise how-tos: lazy in logger, works offline, fills cues in form, opens
   await page.keyboard.press('Escape');
   await expect(addSheet).toHaveCount(0);
 
-  // Offline: after service worker activates, test both online play -> offline replay/seek AND unseen offline fallback.
+  // Exercise cold offline replay and the unseen-exercise fallback.
   await page.evaluate(async () => {
     if ('serviceWorker' in navigator) await navigator.serviceWorker.ready;
   });
@@ -105,14 +115,44 @@ test('exercise how-tos: lazy in logger, works offline, fills cues in form, opens
   await expect(playBtn).toBeVisible();
   expect(mp4Requests).toHaveLength(0);
 
-  // Tap play: fetches MP4, caches full 200 response in exercise-clips-v1, and shows video.
+  expect(viewerRequests).toHaveLength(0);
   await playBtn.click();
-  const video = rdlRegion.locator('video[aria-label="romanian deadlift (barbell) demo"]');
-  await expect(video).toBeVisible();
+  const canvas = rdlRegion.getByRole('img', { name: 'romanian deadlift (barbell) demo' });
+  await expect(canvas).toBeVisible();
   await expect(rdlRegion).toContainText('saved offline');
-  expect(mp4Requests.length).toBeGreaterThanOrEqual(1);
+  for (const part of ['exerciseViewer-', 'mannequin.', 'barbell.', 'romanian-deadlift.']) {
+    expect(viewerRequests.some((url) => url.includes(part))).toBeTruthy();
+  }
+  expect(mp4Requests).toHaveLength(0);
+  await expect(canvas).toHaveCSS('touch-action', 'pan-y');
+  await canvas.scrollIntoViewIfNeeded();
+  await rdlRegion.getByRole('button', { name: 'pause demo' }).click();
+  const slider = rdlRegion.getByRole('slider', { name: 'demo position' });
+  const paused = await slider.inputValue();
+  await canvas.hover();
+  await page.mouse.down();
+  await page.mouse.move(42, 421, { steps: 5 });
+  await page.mouse.up();
+  await expect(rdlRegion.getByRole('button', { name: '3/4' })).toHaveAttribute('aria-pressed', 'false');
+  await expect(slider).toHaveValue(paused);
+  await rdlRegion.getByRole('button', { name: 'resume demo' }).click();
+  await expect(slider).not.toHaveValue(paused);
 
-  // Go offline and reload: RDL how-to and cached demo still replay and seek cleanly without network.
+  const loss = await canvas.evaluateHandle((el: HTMLCanvasElement) => el.getContext('webgl2')!.getExtension('WEBGL_lose_context')!);
+  await loss.evaluate((ext) => ext.loseContext());
+  await expect(rdlRegion.getByRole('status')).toContainText('restoring demo');
+  await loss.evaluate((ext) => ext.restoreContext());
+  await loss.dispose();
+  await expect(rdlRegion.getByRole('status')).toHaveCount(0);
+  const restored = await slider.inputValue();
+  await expect(slider).not.toHaveValue(restored);
+
+  const gl = await canvas.evaluateHandle((el: HTMLCanvasElement) => el.getContext('webgl2')!);
+  await rdlRegion.getByRole('button', { name: 'how to' }).click();
+  await expect(canvas).toHaveCount(0);
+  await expect.poll(() => gl.evaluate((ctx) => ctx.isContextLost())).toBe(true);
+  await gl.dispose();
+
   await context.setOffline(true);
   await page.reload();
   await expect(page.getByRole('heading', { name: 'romanian deadlift' })).toBeVisible();
@@ -122,17 +162,11 @@ test('exercise how-tos: lazy in logger, works offline, fills cues in form, opens
   const offlinePlay = rdlOffline.getByRole('button', { name: /play demo · barbell/ });
   await expect(offlinePlay).toContainText('saved offline');
   await offlinePlay.click();
-  const offlineVideo = rdlOffline.locator('video[aria-label="romanian deadlift (barbell) demo"]');
-  await expect(offlineVideo).toBeVisible();
-  await expect.poll(() => offlineVideo.evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(1);
-  // Seek within the cached MP4 (exercises HTTP 206 range handling via Workbox).
-  await offlineVideo.evaluate((v: HTMLVideoElement) => {
-    v.currentTime = 1.5;
-  });
-  await expect.poll(() => offlineVideo.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThanOrEqual(1.0);
+  await expect(canvas).toBeVisible();
+  await expect(rdlOffline.getByRole('button', { name: 'pause demo' })).toBeVisible();
 
   // Unseen animated exercise offline ("bicep curl" via add-exercise picker): text still loads, demo says unavailable offline.
-  await page.getByRole('button', { name: 'back', exact: true }).click();
+  await page.getByRole('banner').getByRole('button', { name: 'back', exact: true }).click();
   await page.getByRole('button', { name: '+ add exercise' }).click();
   const offlineAdd = page.getByRole('dialog', { name: 'add exercise' });
   await offlineAdd.getByLabel('name').fill('bicep curl');
@@ -142,4 +176,53 @@ test('exercise how-tos: lazy in logger, works offline, fills cues in form, opens
   await curlSheet.getByRole('button', { name: /play demo · dumbbells/ }).click();
   await expect(curlSheet).toContainText('demo unavailable offline');
   await context.setOffline(false);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await curlSheet.getByRole('button', { name: 'retry' }).click();
+  await expect(curlSheet.getByRole('img', { name: 'bicep curl (dumbbells) demo' })).toBeVisible();
+  await expect(curlSheet.getByRole('button', { name: 'resume demo' })).toBeVisible();
 });
+
+for (const exercise of ['bicep curl', 'romanian deadlift']) {
+  test(exercise + ' · inspect one pose across angles and live themes', async ({ page }, info) => {
+    const shaderErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error' && /shader|WebGLProgram/i.test(msg.text())) shaderErrors.push(msg.text());
+    });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await signIn(page, uniqueEmail('orbit'));
+    await createFromTemplate(page);
+    await startWorkout(page, 'strength a');
+    await page.getByRole('button', { name: '+ add exercise' }).click();
+    const add = page.getByRole('dialog', { name: 'add exercise' });
+    await add.getByLabel('name').fill(exercise);
+    await add.getByRole('button', { name: 'how to ›' }).click();
+    const sheet = page.getByRole('dialog', { name: 'how to · ' + exercise });
+    await sheet.getByRole('button', { name: /play demo/ }).click();
+    const canvas = sheet.locator('canvas');
+    await expect(canvas).toBeVisible();
+    const player = canvas.locator('../..');
+    await player.scrollIntoViewIfNeeded();
+    await expect.poll(() => canvas.evaluate((el: HTMLCanvasElement) => el.width)).toBeGreaterThan(400);
+    const slider = sheet.getByRole('slider', { name: 'demo position' });
+    // Both motions reach their deepest bend at sample 36 of 72.
+    await slider.fill('500');
+    let previous: Buffer | undefined;
+    for (const theme of ['midnight', 'paper']) {
+      await page.evaluate((value) => {
+        document.documentElement.dataset.theme = value;
+        document.documentElement.dataset.scheme = value === 'paper' ? 'light' : 'dark';
+      }, theme);
+      for (const angle of ['front', '3/4', 'side', 'back']) {
+        const pill = sheet.getByRole('button', { name: angle, exact: true });
+        await pill.click();
+        await expect(pill).toHaveAttribute('aria-pressed', 'true');
+        const name = [exercise.replace(' ', '-'), theme, angle.replace('/', '-')].join('-');
+        await player.screenshot({ path: info.outputPath(name + '.png') });
+        const shot = await canvas.screenshot();
+        expect(shot.equals(previous ?? Buffer.alloc(0))).toBe(false);
+        previous = shot;
+      }
+    }
+    expect(shaderErrors).toEqual([]);
+  });
+}

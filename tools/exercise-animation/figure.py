@@ -146,7 +146,7 @@ def unwrap(mesh):
                     coord.x += 1
 
 
-def mannequin(material):
+def mannequin(material, triangles=None):
     vertices, faces = [], []
     for profile in (TORSO, HEAD):
         loft(vertices, faces, profile)
@@ -161,9 +161,27 @@ def mannequin(material):
     smooth.factor = 0.85
     smooth.iterations = 6
     bpy.ops.object.modifier_apply(modifier=smooth.name)
+    if triangles:
+        # Collapse before UV seams or bone weights exist, then check the result.
+        decimate = body.modifiers.new("Web mesh", "DECIMATE")
+        decimate.ratio = triangles / len(body.data.loop_triangles)
+        decimate.use_collapse_triangulate = True
+        bpy.ops.object.modifier_apply(modifier=decimate.name)
     mesh = body.data
     check = bmesh.new()
     check.from_mesh(mesh)
+    if triangles:
+        # Long edges surviving collapse skip over the bend. Sample the
+        # elbow falloff again at their midpoints before binding and UVs.
+        edges = []
+        for edge in check.edges:
+            a, b = (v.co for v in edge.verts)
+            mid = (a + b) / 2
+            if abs(mid.x) > 0.2 and abs(mid.z - 1.17) < 0.067 and abs(a.z - b.z) > 0.012:
+                edges.append(edge)
+        bmesh.ops.subdivide_edges(check, edges=edges, cuts=1)
+        bmesh.ops.triangulate(check, faces=[face for face in check.faces if len(face.verts) > 3])
+        check.to_mesh(mesh)
     assert all(edge.is_manifold for edge in check.edges)
     check.verts.ensure_lookup_table()
     pending = [check.verts[0]]

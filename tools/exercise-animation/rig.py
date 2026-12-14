@@ -47,10 +47,17 @@ def bind(body):
         point = vertex.co
         side = 1 if point.x > 0 else -1
         region = chart_for(point)
-        if region == "arm":
-            names = ["spine", f"arm{side}", f"forearm{side}", f"hand{side}"]
+        if 1.25 < point.z < 1.59 and abs(point.x) > 0.16:
+            # Blend across the UV boundary. The narrow gap at the armpit
+            # widens into the deltoid cap, with the inner arm free below it.
+            cap = smoothstep((point.z - 1.26) / 0.2)
+            center = 0.19 + 0.05 * cap
+            width = 0.04 + 0.12 * cap
+            names = ["spine", f"arm{side}"]
+            transitions = [smoothstep(0.5 + (abs(point.x) - center) / width)]
+        elif region == "arm":
+            names = [f"arm{side}", f"forearm{side}", f"hand{side}"]
             transitions = [
-                smoothstep((abs(point.x) - 0.207) / 0.09 + (1.48 - point.z) * 3),
                 smoothstep((1.237 - point.z) / 0.134),
                 smoothstep((0.932 - point.z) / 0.074),
             ]
