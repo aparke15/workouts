@@ -68,7 +68,18 @@ struct NewProgramView: View {
             }
             .disabled(!name.validName)
             OneOffButton()
+            ProgramFilesButton()
         }
+    }
+}
+
+private struct ProgramFilesButton: View {
+    @State private var showing = false
+
+    var body: some View {
+        Button("Program files", systemImage: "doc") { showing = true }
+            .accessibilityHint("Import a program or export one from this iPhone")
+            .sheet(isPresented: $showing) { ProgramFilesView() }
     }
 }
 
@@ -96,6 +107,7 @@ struct ProgramView: View {
                 DaySection(program: program, day: day, week: week)
             }
             OneOffButton()
+            ProgramFilesButton()
         }
     }
 }

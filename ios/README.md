@@ -67,8 +67,8 @@ when they contain synthetic data.
 ## B1 and B2 offline phone backups (#119)
 
 The app accepts a single anonymous personal phone section of
-`liftlog-backup` v1. The Files UI does not accept server snapshots, other
-roles, program files or signed-in destinations. Signed-in restore and
+`liftlog-backup` v1. The backup picker rejects server snapshots, other
+roles, program files and signed-in destinations. Signed-in restore and
 restore followed by sign-in stay disabled pending #109 and #111.
 
 ### Using Files
@@ -341,6 +341,88 @@ The last case restores a log and account row. A new plan retains the
 locally calculated goal of eight reps and leaves the archived slot intact.
 The web comparison covers local file behavior. Server authorization, live
 revocation timing and cross-device convergence remain unverified.
+
+## B4 offline program files (#119)
+
+Open **Program files** below the one-off workout button or from **Backups**.
+The list includes active and inactive programs, ordered by creation time.
+Each row shows its position and status so programs with the same name can be
+distinguished. Select a row to export a dated JSON file. Save it somewhere
+private such as **On My iPhone**. It can contain personal training notes,
+replies and history. The hidden one-off container and deleted programs are
+excluded from the list.
+
+Choose **Import from Files**, check the program, destination and counts,
+then choose **Import as inactive**. Cancel discards the review. Importing
+the same file again adds another independent program. The current selection
+stays unchanged, even with no active program. Imported programs are listed
+for export after reopening. Switching the active program is outside B4.
+Use **Restore from Files** in Backups for a full `liftlog-backup` file.
+
+### Format and safety
+
+- The `liftlog` v1 file contains one program plus days, exercises, set
+  plans, set logs, exercise notes, note replies and workouts. Older files
+  can omit the last three arrays. A supplied array must be well formed.
+  Program states, account rows, local sync marks and the running workout
+  are excluded. Unknown fields inside individual records survive.
+- The SQLite writer reads only the selected program in the shown anonymous
+  local space, including deleted children. It orders IDs by UTF-16. Import
+  uses the same field validation and reference registry as the web client.
+  The program loses its draft flag and gets new creation and update times.
+  Child creation times, deleted markers and history remain intact. Updates
+  use the import time. Each inserted record becomes pending in one revision.
+- Live plans get deterministic slot IDs before archived siblings. Logs
+  follow the original plan, including an archived one. Notes and replies
+  use the new exercise and week. Imports preserve saved goals without
+  regeneration. Missing targets stay missing under new IDs. Collisions,
+  including an orphan state or child that could attach to a new program,
+  abort the transaction. Retry draws new IDs.
+- The file picker shares the bounded, security-scoped B2 reader. Both
+  directions require a loaded space and no running workout. Export
+  selections and previews expire after a commit, a space switch or a
+  store replacement. Reload and select again. The writer checks cancellation
+  before commit. A full disk or failed write rolls back every row. Retry
+  can reuse the preview if the store is unchanged.
+- Native limits are stricter than web. The file must fit in 64 MiB and
+  100,000 records. The combined store must still pass the B2 backup checks.
+  This can reject a valid program with very large notes or a local record
+  dated too far ahead. Native rejects unknown top-level fields, deleted
+  program roots and ambiguous reuse of a slot ID for a different kind.
+  For a deleted slot missing its exercise ID, native draws a fresh ID to
+  avoid sharing a constant web fallback across repeated imports.
+  Signed-in transfer remains disabled pending #109 and #111.
+
+### Reproduce B4
+
+From the repository root after installing web dependencies, start with a
+fresh directory. The first web run uses fake IndexedDB to write synthetic
+inputs. Swift imports and exports each twice through real SQLite. The
+second web run compares both passes and imports the second native file.
+
+```sh
+nvm use
+export B4_REPLAY_DIR="$(mktemp -d)"
+B4_STAGE=seed pnpm exec vitest run --dir ios ios/scripts/program-files.test.ts
+swift test --package-path ios/WorkoutKit --filter testProgramFile
+pnpm exec vitest run --dir ios ios/scripts/program-files.test.ts
+pnpm exec vitest run src/domain/programImport.test.ts src/db/{io,repo,bar,notes,swap}.test.ts src/domain/backup.test.ts src/db/backup.test.ts
+```
+
+The v2 `program-export-import` fixture produced two 58-record imports
+and one 55-record legacy import. The active original remained unchanged
+after reopening. The shared web cases add a live and archived pair with
+logs, swap and replacement references, a draft flag and extra fields.
+Complete and legacy files matched on both passes with fixed clocks and
+IDs. The test suite also covers malformed files, distinct escaped UTF-16
+IDs, isolation, stale actions, cancellation, SQLite full disk, failure
+after the final insert, retry and backup limits.
+
+Three simulator journeys cover the real Files picker cancellation in both
+directions, full backup rejection, export, review cancellation, stale
+selection, retry, repeat import, relaunch and exporting an inactive program.
+Successful transfers use a Debug-only URL inside the UUID-scoped test
+directory. Physical devices and third-party file providers remain untested.
 
 ## W1 offline workout
 

@@ -5,7 +5,7 @@ public enum ProgramFileError: Error, Equatable {
     case fullBackup, wrongFormat, unsupportedVersion, deletedProgram, unknownRecords, collision
 }
 
-/// Entries and previews are capabilities for one reviewed version of a local store.
+/// Bind each export selection and import preview to one version of a local store.
 fileprivate struct ProgramFileContext: Sendable {
     let store: WorkoutStore
     let space: ShownSpace
@@ -45,6 +45,27 @@ private extension RecordValue {
     func rows(_ kind: RecordKind) -> [RecordValue] {
         kind == .programs ? [self["program"]] : self[kind.rawValue].elements ?? []
     }
+
+    // The v1 remapper shares one ID map. A slot ID also used as an
+    // exercise ID, for example, would rewrite its own parent during remap.
+    func checkSlotReferences() throws {
+        var slots = [RecordKey: RecordKind]()
+        for kind in ProgramImport.exported where kind.hasSlot {
+            for row in rows(kind) {
+                try Task.checkCancellation()
+                guard slots.updateValue(kind, forKey: row.id) == nil else { throw StoreError.invalidRecord }
+            }
+        }
+        for kind in ProgramImport.exported {
+            for row in rows(kind) {
+                try Task.checkCancellation()
+                if let slot = slots[row.id], slot != kind { throw StoreError.invalidRecord }
+                for (field, target) in kind.references {
+                    if let key = row[field].key, let slot = slots[key], slot != target { throw StoreError.invalidRecord }
+                }
+            }
+        }
+    }
 }
 
 extension WorkoutStore {
@@ -71,14 +92,15 @@ extension WorkoutStore {
         if raw["format"] == .string(BackupRules.format) { throw ProgramFileError.fullBackup }
         guard raw["format"] == .string(ProgramImport.format) else { throw ProgramFileError.wrongFormat }
         guard raw["version"].int == ProgramImport.version else { throw ProgramFileError.unsupportedVersion }
-        let known = Set(["format", "version", "exportedAt", "program"] +
-                        ProgramImport.exported.dropFirst().map(\.rawValue))
-        guard raw.fields?.keys.allSatisfy({ key in key.string.map(known.contains) == true }) == true
+        let known: Set<RecordKey> = ["format", "version", "exportedAt", "program"]
+        let arrays = ProgramImport.exported.filter { $0 != .programs }.map { RecordKey($0.rawValue) }
+        guard let keys = raw.fields?.keys, known.union(arrays).isSuperset(of: keys)
         else { throw ProgramFileError.unknownRecords }
         let count = ProgramImport.exported.reduce(0) { $0 + raw.rows($1).count }
         guard count <= BackupRules.spaceRows else { throw PhoneBackupError.tooManyRows(.space) }
         let file = try ProgramImport.parse(raw)
         guard file["program"]["deletedAt"] == .null else { throw ProgramFileError.deletedProgram }
+        try file.checkSlotReferences()
         return try command(in: space) { tx in
             try tx.checkBackupReady()
             guard try tx.checkBackupRowCounts() >= count else { throw PhoneBackupError.tooManyRows(.space) }
@@ -150,7 +172,9 @@ private extension StoreCommand {
                 fields[kind.rawValue] = .array(rows)
             }
         }
-        let data = try ProgramImport.parse(.object(fields)).jsonData()
+        let file = try ProgramImport.parse(.object(fields))
+        try file.checkSlotReferences()
+        let data = try file.jsonData()
         guard data.count <= BackupRules.maxFileBytes else { throw PhoneBackupError.fileTooLarge }
         return data
     }

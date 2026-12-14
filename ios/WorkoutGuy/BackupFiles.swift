@@ -15,6 +15,14 @@ struct BackupExport: Transferable {
 }
 
 enum BackupFiles {
+    static func formattedDate(_ value: RecordValue) -> String {
+        guard let text = value.text, text.utf8.count <= 64 else { return "Unknown date" }
+        let parser = ISO8601DateFormatter()
+        parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let date = parser.date(from: text) ?? ISO8601DateFormatter().date(from: text)
+        return date?.formatted(date: .abbreviated, time: .shortened) ?? "Unknown date"
+    }
+
     // Run file provider coordination and blocking reads off the main actor.
     // Some URLs inside our container are readable without a security scope.
     static func read(_ url: URL) async throws -> Data {
@@ -84,7 +92,7 @@ enum BackupFiles {
         case PhoneBackupError.rowsWouldBeSkipped(let skipped):
             "A complete backup couldn’t be made. " + (BackupRules.describeSkipped(skipped) ?? "Check the records.")
         case let problem as DomainError where problem.message == BackupRules.notABackup(["format": "liftlog"]):
-            "This file contains one program. Choose a full phone backup."
+            "This file contains one program. Open Program files to import it."
         case let problem as DomainError: problem.message
         case is DecodingError: "The JSON file is damaged or incomplete. Choose another copy."
         case CocoaError.fileWriteOutOfSpace, StoreError.sqlite(code: SQLITE_FULL, extendedCode: _, message: _):
