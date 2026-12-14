@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ComponentType } from 'react';
 import {
   HOWTO_LIMITS,
   demoUrl,
@@ -12,6 +12,42 @@ import {
 import { findInLibrary, libraryKey, mainMuscles, type LibraryEntry, type SharedEntry } from '../domain/library';
 import { useLibrary } from './components/LibraryPicker';
 import { BottomSheet, Button, inputCls } from './components/ui';
+
+type ExerciseAnimationComponent = ComponentType<{ entry: LibraryEntry | SharedEntry }>;
+let animComponentPromise: Promise<ExerciseAnimationComponent | null> | null = null;
+let loadedAnimComponent: ExerciseAnimationComponent | null = null;
+
+function loadAnimComponent(): Promise<ExerciseAnimationComponent | null> {
+  if (loadedAnimComponent) return Promise.resolve(loadedAnimComponent);
+  if (!animComponentPromise) {
+    animComponentPromise = import('./exerciseAnimation')
+      .then((m) => {
+        loadedAnimComponent = m.ExerciseAnimation;
+        return loadedAnimComponent;
+      })
+      .catch(() => {
+        animComponentPromise = null;
+        return null;
+      });
+  }
+  return animComponentPromise;
+}
+
+/** Loads the opt-in demo player lazily; isolated from text how-tos so any load error is invisible. */
+function LazyExerciseAnimation({ entry }: { entry: LibraryEntry }) {
+  const [Comp, setComp] = useState<ExerciseAnimationComponent | null>(() => loadedAnimComponent);
+  useEffect(() => {
+    if (Comp) return;
+    let cancelled = false;
+    void loadAnimComponent().then((c) => {
+      if (!cancelled && c) setComp(() => c);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [Comp]);
+  return Comp ? <Comp entry={entry} /> : null;
+}
 
 /*
  * Exercise how-tos on screen: lazily imports src/data/howtos/howtos.json into its own chunk
@@ -159,6 +195,7 @@ export function HowTo({ entry, howto }: { entry: LibraryEntry | SharedEntry; how
           </ol>
         </div>
       )}
+      {isBuiltIn && <LazyExerciseAnimation entry={entry} />}
       {howto.cues.length > 0 && (
         <div className="flex flex-col gap-1">
           <span className={headingCls}>cues</span>
