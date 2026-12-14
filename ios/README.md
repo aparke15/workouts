@@ -83,6 +83,19 @@ The test compares exact Int64 and Double values, missing fields, nulls, ordered
 arrays, error names and messages, and the counted ID draws. Skipped steps advance
 the ID counter by the recorded count.
 
+Use `RecordValue(json:)` and `jsonData()` at the file boundary. A keyed
+Foundation decoder can collapse distinct JavaScript properties before validation.
+`RecordKey` compares UTF-16 units for field names, string values and ID indexes,
+including escaped lone surrogates. Raw records retain these IDs through restore
+planning and program remapping. Use `requireString()` for a Swift string lookup.
+It throws if conversion would replace a surrogate. The SQLite envelope still
+rejects such IDs and requires integer timestamps. #119 tracks portable storage.
+
+`ReviewRegressionTests` exercises these boundaries with synthetic JSON. It also
+checks missing versus null starting weights and superset IDs, plus fractional
+workout and log timestamps. Calendar grouping truncates only when converting to
+a local date. Sorting and earliest-log selection use the full numeric value.
+
 **48 of 127 operations replayed.** This covers all 39 checks independent of
 Dexie. The only deferred check is `db.verno`. Nine more operations exercise
 domain results with supplied inputs.

@@ -84,11 +84,11 @@ extension Recommendations {
         let sorted = lasting.sorted { (order[$0["dayId"]] ?? 0, $0.order) < (order[$1["dayId"]] ?? 0, $1.order) }
         return sorted.map { exercise in
             let matches = byName[key(exercise)] ?? []
-            let ids = Set(matches.map(\.id))
-            let sets = logs.filter { ids.contains($0["exerciseId"].text ?? "") }
+            let ids = Set(matches.map { $0["id"] })
+            let sets = logs.filter { ids.contains($0["exerciseId"]) }
             let range = RepRange(exercise["repRange"].text ?? "")
             let rec = startWeight(logs: sets, range: range, increment: exercise["progression"]["increment"].number ?? 0)
-            var item = ["exercise": exercise, "rec": rec]
+            var item: RecordValue.Fields = ["exercise": exercise, "rec": rec]
             item["matched"] = matches.first
             return .object(item)
         }

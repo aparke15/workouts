@@ -16,7 +16,9 @@ public enum ProgramImport {
         }
         guard raw["format"].text == format else { throw invalid("not a workout guy export") }
         guard raw["version"].int == version else {
-            throw invalid("unsupported version " + (raw.has("version") ? raw["version"].jsString : "undefined"))
+            throw invalid(
+                "unsupported version "
+                    + (raw.has("version") ? try raw["version"].jsString.requireString() : "undefined"))
         }
         guard raw["program"].fields != nil else { throw invalid("program") }
         for kind in exported {
@@ -36,46 +38,47 @@ public enum ProgramImport {
     /// Reserve slots before rewriting references. A live plan gets its slot
     /// first even when a tombstone for the same set precedes it in the file.
     public static func remap(_ file: RecordValue, now: Int64, ids: some IDSource) -> RecordValue {
-        var mapping = [String: String]()
-        func map(_ old: String) -> String {
+        var mapping = [RecordKey: RecordKey]()
+        func map(_ old: RecordKey) -> RecordKey {
             if let id = mapping[old] { return id }
-            let id = ids.nextID()
+            let id = RecordKey(ids.nextID())
             mapping[old] = id
             return id
         }
         let programID = map(file["program"].id)
-        func withRefs(_ kind: RecordKind, _ row: RecordValue) -> [String: RecordValue] {
+        func withRefs(_ kind: RecordKind, _ row: RecordValue) -> RecordValue.Fields {
             var out = row.fields ?? [:]
             for (field, _) in kind.references {
-                if let old = row[field].text { out[field] = .string(map(old)) }
+                if let old = row[field].key { out[field] = .stringUnits(map(old)) }
             }
             return out
         }
         for kind in exported where kind.hasSlot {
-            var taken = Set<String>()
+            var taken = Set<RecordKey>()
             let rows = file[kind.rawValue].elements ?? []
             for row in rows.sorted(by: { $0.live && !$1.live }) {
                 let rewritten = RecordValue.object(withRefs(kind, row))
                 // Deletion markers can lack slot fields. JS interpolates a
                 // missing field as "undefined", without drawing a new ID.
-                func field(_ key: String) -> String { rewritten.fields?[key]?.jsString ?? "undefined" }
-                let suffix = kind == .setPlans ? "s\(field("setNumber"))" : kind == .exerciseNotes ? "note" : "reply"
-                let slot = kind.slotID(of: rewritten) ?? "\(field("exerciseId")):w\(field("week")):\(suffix)"
-                mapping[row.id] = taken.insert(slot).inserted ? slot : ids.nextID()
+                func field(_ key: String) -> RecordKey { rewritten.fields?[key]?.jsString ?? "undefined" }
+                let suffix: RecordKey =
+                    kind == .setPlans ? "s" + field("setNumber") : kind == .exerciseNotes ? "note" : "reply"
+                let slot = kind.slotID(of: rewritten) ?? field("exerciseId") + ":w" + field("week") + ":" + suffix
+                mapping[row.id] = taken.insert(slot).inserted ? slot : RecordKey(ids.nextID())
             }
         }
         var program = file["program"].fields ?? [:]
         program["draft"] = nil
-        program["id"] = .string(programID)
+        program["id"] = .stringUnits(programID)
         program["createdAt"] = .integer(now)
         program["updatedAt"] = .integer(now)
-        var out: [String: RecordValue] = ["program": .object(program)]
+        var out: RecordValue.Fields = ["program": .object(program)]
         for kind in exported where kind != .programs {
             out[kind.rawValue] = .array(
                 (file[kind.rawValue].elements ?? []).map { row in
                     var result = withRefs(kind, row)
-                    result["id"] = .string(map(row.id))
-                    result["programId"] = .string(programID)
+                    result["id"] = .stringUnits(map(row.id))
+                    result["programId"] = .stringUnits(programID)
                     result["updatedAt"] = .integer(now)
                     return .object(result)
                 })
@@ -85,15 +88,16 @@ public enum ProgramImport {
 }
 
 extension RecordValue {
-    fileprivate var jsString: String {
+    fileprivate var jsString: RecordKey {
         switch self {
         case .null: "null"
-        case .bool(let b): String(b)
-        case .string(let s): s
-        case .integer(let n): String(n)
-        case .fraction(let n): String(n)
+        case .bool(let b): RecordKey(String(b))
+        case .stringUnits(let s): s
+        case .integer(let n): RecordKey(String(n))
+        case .fraction(let n): RecordKey(String(n))
         case .object: "[object Object]"
-        case .array(let a): a.map { $0 == .null ? "" : $0.jsString }.joined(separator: ",")
+        case .array(let a):
+            RecordKey(utf16: Array(a.map { $0 == .null ? [] : $0.jsString.units }.joined(separator: ",".utf16)))
         }
     }
 }

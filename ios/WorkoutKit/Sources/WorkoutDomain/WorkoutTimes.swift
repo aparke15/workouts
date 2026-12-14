@@ -94,7 +94,7 @@ extension WorkoutTimes {
             start: change["startedAt"].int.map(Int64.init), end: change["endedAt"].int.map(Int64.init),
             active: change["activeMs"].int.map(Int64.init))
     }
-    public var fields: [String: RecordValue] {
+    public var fields: RecordValue.Fields {
         ["startedAt": .integer(startedAt), "endedAt": .integer(endedAt), "activeMs": .integer(activeMs)]
     }
 }

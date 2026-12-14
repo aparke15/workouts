@@ -1,6 +1,6 @@
 public enum Goals {
     public static func effective(_ plan: RecordValue) -> RecordValue {
-        var goal = [String: RecordValue]()
+        var goal = RecordValue.Fields()
         for (key, field) in [("weight", "goalWeight"), ("reps", "goalReps"), ("time", "goalTime")] {
             let override = plan["override"][key]
             goal[key] = override == .null ? plan.fields?[field] : override
@@ -47,21 +47,24 @@ public enum Goals {
 
     public struct Changes: Sendable {
         public fileprivate(set) var create = [RecordValue]()
-        public fileprivate(set) var update = [(id: String, goals: RecordValue)]()
-        public fileprivate(set) var remove = [String]()
+        public fileprivate(set) var update = [(id: RecordKey, goals: RecordValue)]()
+        public fileprivate(set) var remove = [RecordKey]()
     }
 
     private struct Chain {
-        var weight, reps, time: Double?
+        // Only undefined stops propagation. JavaScript coerces an explicit
+        // null to zero when adding the increment, even when it is zero.
+        var weight: RecordValue?
+        var reps, time: Double?
         func next(_ plan: RecordValue) -> Chain {
             let o = plan["override"]["propagate"] == true ? plan["override"] : .null
             return Chain(
-                weight: o["weight"].number ?? plan["goalWeight"].number,
+                weight: o["weight"] == .null ? plan.fields?["goalWeight"] : o["weight"],
                 reps: o["reps"].number ?? reps, time: o["time"].number ?? time)
         }
-        func goals(_ metric: String, _ range: RepRange?) -> [String: RecordValue] {
-            var fields = [String: RecordValue]()
-            if metric == "weight_reps" { fields["goalWeight"] = weight.map(RecordValue.numeric) }
+        func goals(_ metric: String, _ range: RepRange?) -> RecordValue.Fields {
+            var fields = RecordValue.Fields()
+            if metric == "weight_reps" { fields["goalWeight"] = weight }
             if metric == "weight_reps" || metric == "reps_only" {
                 fields["goalReps"] = (reps ?? range?.maximum).map(RecordValue.numeric)
             }
@@ -100,7 +103,7 @@ public enum Goals {
             changes.remove += (order[w] ?? []).compactMap { byWeek[w]?[$0]?.id }
         }
         guard from <= until else { return changes }
-        let initial = Chain(weight: ex["startWeight"].number)
+        let initial = Chain(weight: ex.fields?["startWeight"])
         func inherited(_ chains: [Int: Chain], _ n: Int) -> Chain {
             let closest = chains.keys.filter { $0 <= n }.max() ?? chains.keys.min()
             return closest.flatMap { chains[$0] } ?? initial
@@ -152,7 +155,7 @@ public enum Goals {
                 }
                 for n in 1..<(count + 1) {
                     var chain = week == from ? initial : inherited(previous, n)
-                    chain.weight = chain.weight.map { SetRules.round($0 + bump) }
+                    chain.weight = chain.weight.map { .numeric(SetRules.round(($0.number ?? 0) + bump)) }
                     if let plan = existing[n] {
                         var goals = chain.goals(metric, range)
                         if goals != plan.selecting(["goalWeight", "goalReps", "goalTime"]) {

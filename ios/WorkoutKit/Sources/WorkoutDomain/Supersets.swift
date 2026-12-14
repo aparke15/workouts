@@ -1,8 +1,13 @@
 public enum Supersets {
+    private static func linked(_ left: RecordValue, _ right: RecordValue) -> Bool {
+        guard let id = left.fields?["supersetId"] else { return false }
+        return right.fields?["supersetId"] == id
+    }
+
     public static func groups(_ day: [RecordValue]) -> [[RecordValue]] {
         var groups = [[RecordValue]]()
         for ex in day {
-            if ex.has("supersetId"), groups.last?.last?["supersetId"] == ex["supersetId"] {
+            if let previous = groups.last?.last, linked(previous, ex) {
                 groups[groups.count - 1].append(ex)
             } else {
                 groups.append([ex])
@@ -11,8 +16,8 @@ public enum Supersets {
         return groups
     }
 
-    public static func labels(_ day: [RecordValue]) -> [String: String] {
-        var labels = [String: String]()
+    public static func labels(_ day: [RecordValue]) -> [RecordKey: String] {
+        var labels = [RecordKey: String]()
         for (i, group) in groups(day).enumerated() where group.count > 1 {
             for (j, e) in group.enumerated() { labels[e.id] = "\(UnicodeScalar(65+i%26)!)\(j+1)" }
         }
@@ -20,39 +25,40 @@ public enum Supersets {
     }
 
     public static func linkToNext(_ day: [RecordValue], at index: Int, link: Bool, ids: some IDSource) -> [(
-        String, String?
+        RecordKey, RecordKey?
     )] {
-        var changes = [(String, String?)]()
-        var used = Set<String>()
+        var changes = [(RecordKey, RecordKey?)]()
+        var used = Set<RecordValue>()
         var start = 0
         for i in day.indices {
             if i + 1 < day.count
-                && (i == index ? link : day[i].has("supersetId") && day[i]["supersetId"] == day[i + 1]["supersetId"])
+                && (i == index ? link : linked(day[i], day[i + 1]))
             {
                 continue
             }
             let run = day[start...i]
-            var id: String?
+            var id: RecordValue?
             if run.count > 1 {
-                let chosen = run.compactMap { $0["supersetId"].text }.first { !used.contains($0) } ?? ids.nextID()
+                let existing = run.compactMap { $0.fields?["supersetId"] }.first { !used.contains($0) }
+                let chosen = existing?.key.map(RecordValue.stringUnits) ?? .string(ids.nextID())
                 used.insert(chosen)
                 id = chosen
             }
-            for ex in run where ex["supersetId"].text != id { changes.append((ex.id, id)) }
+            for ex in run where ex.fields?["supersetId"] != id { changes.append((ex.id, id?.key)) }
             start = i + 1
         }
         return changes
     }
 
     public static func afterSet(
-        day: [RecordValue], plans: [RecordValue], logged: Set<String>, plan: RecordValue, done: Bool
+        day: [RecordValue], plans: [RecordValue], logged: Set<RecordKey>, plan: RecordValue, done: Bool
     ) -> RecordValue {
         if logged.contains(plan.id) { return ["rest": "keep", "cheer": false] }
         let open = plans.filter { !logged.contains($0.id) && $0.id != plan.id }
         func left(_ e: RecordValue) -> Bool { open.contains { $0["exerciseId"] == e["id"] } }
         let group = groups(day).first { $0.contains { $0["id"] == plan["exerciseId"] } } ?? []
         func result(rest: Bool, next: RecordValue? = nil) -> RecordValue {
-            var out: [String: RecordValue] = ["cheer": .bool(done), "rest": "stop"]
+            var out: RecordValue.Fields = ["cheer": .bool(done), "rest": "stop"]
             if rest, let seconds = group.compactMap({ $0["restSeconds"].int }).max(), seconds > 0 {
                 out["rest"] = [
                     "seconds": .integer(Int64(seconds)),

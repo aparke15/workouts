@@ -50,7 +50,7 @@ public enum Equipment {
         let unilateral = name.matches(
             #"\b(single|one)[- ]?(arm|leg|hand|side)(ed)?\b|\bunilateral\b|\blunges?\b|\bsplit squats?\b|\bstep[- ]?ups?\b|\bside[- ]?planks?\b|\bpistol\b|\bbulgarian\b|\bcossack\b|\bcopenhagen\b|\bconcentration curl|\bside[- ]lying\b"#
         )
-        var out = [String: RecordValue]()
+        var out = RecordValue.Fields()
         if metric == "weight_reps" && (pair || library) && !single { out["weight"] = true }
         if unilateral && !(metric == "time" && name.matches(#"\b(jump|jumping|plyo)\b"#)) { out["amount"] = true }
         return .object(out)

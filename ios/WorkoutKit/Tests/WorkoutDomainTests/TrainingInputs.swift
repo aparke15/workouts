@@ -14,7 +14,7 @@ struct TrainingInputs {
         days = space["days"].elements ?? []
         let pending = Set(initial["pending"].elements ?? [])
         exercises = (space["exercises"].elements ?? []).map { row in
-            guard pending.contains(.string("exercises:" + row.id)), var fields = row.fields else { return row }
+            guard pending.contains(.stringUnits("exercises:" + row.id)), var fields = row.fields else { return row }
             fields["dirty"] = 1
             return .object(fields)
         }
@@ -31,11 +31,12 @@ struct TrainingInputs {
             days.append(["id": result, "name": a["name"], "programId": a["programId"]])
         case "oneOff.startOneOff":
             if !programs.contains(where: { $0.id == SlotID.oneOffs }) {
-                programs.append(["id": .string(SlotID.oneOffs), "name": "one-off"])
+                programs.append(["id": .stringUnits(SlotID.oneOffs), "name": "one-off"])
             }
             let name = try a["input"].requiredString("name").trimmingCharacters(in: .whitespacesAndNewlines)
             days.append([
-                "id": result, "name": .string(name.isEmpty ? "workout" : name), "programId": .string(SlotID.oneOffs),
+                "id": result, "name": .string(name.isEmpty ? "workout" : name),
+                "programId": .stringUnits(SlotID.oneOffs),
             ])
             session = (result, 1, at)
         case "repo.addExercise":
@@ -68,14 +69,14 @@ struct TrainingInputs {
             let id = try a.requiredString("planId")
             // Existing plans may have non-slot IDs. Newly added exercises in
             // these projections use the deterministic week/set slot.
-            let plan = plans.first { $0.id == id }
+            let plan = plans.first { $0["id"] == .string(id) }
             let slot = id.wholeMatch(of: /(.+):w([0-9]+):s[0-9]+/)
-            let exID = plan?["exerciseId"].text ?? slot.map { String($0.1) }
-            guard let ex = exercises.first(where: { $0.id == exID }),
+            let exID = plan?["exerciseId"] ?? slot.map { JSON.string(String($0.1)) }
+            guard let exID, let ex = exercises.first(where: { $0["id"] == exID }),
                 let week = plan?["week"].int ?? slot.flatMap({ Int($0.2) })
             else { return }
             let previous = logs.firstIndex { $0["setPlanId"] == a["planId"] }
-            var fields: [String: JSON] = [
+            var fields: JSON.Fields = [
                 "exerciseId": ex["id"], "programId": ex["programId"], "week": .count(week),
                 "setPlanId": a["planId"], "date": previous.map { logs[$0]["date"] } ?? .integer(at),
                 "done": a.fields?["done"] ?? true,

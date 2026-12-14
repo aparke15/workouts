@@ -13,7 +13,7 @@ final class ParityTests: XCTestCase {
     private let exceptions: [String: (outcome: JSON, reason: String)] = [:]
 
     func testReplayV2() throws {
-        let manifest = try Fixture.load(Manifest.self, "manifest")
+        let manifest = try Fixture.manifest()
         XCTAssertEqual(manifest.format, "workout-guy-parity-manifest")
         XCTAssertEqual(manifest.formatVersion, 2)
         XCTAssertEqual(manifest.kindOrder, RecordKind.allCases.map(\.rawValue))
@@ -27,7 +27,7 @@ final class ParityTests: XCTestCase {
         var used = Set<String>()
         for entry in manifest.cases {
             XCTAssertEqual(entry.file, "v2/cases/\(entry.name).json")
-            let fixture = try Fixture.load(Fixture.self, entry.name)
+            let fixture = try Fixture.load(entry.name)
             XCTAssertEqual(fixture.name, entry.name)
             XCTAssertEqual(fixture.format, "workout-guy-parity-case")
             XCTAssertEqual(fixture.formatVersion, 2)
@@ -87,7 +87,7 @@ final class ParityTests: XCTestCase {
                 let pid = records["program"]["id"]
                 for kind in ProgramImport.exported {
                     let stored = try XCTUnwrap(fixture.expected["space"][kind.rawValue].elements).filter {
-                        kind.program(of: $0) == pid.text
+                        kind.program(of: $0).map(JSON.stringUnits) == pid
                     }
                     let mapped =
                         kind == .programs ? [records["program"]] : try XCTUnwrap(records[kind.rawValue].elements)

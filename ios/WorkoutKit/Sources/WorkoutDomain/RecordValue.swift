@@ -1,49 +1,54 @@
 import Foundation
 
+/// JS compares property names and IDs by UTF-16 code unit. Swift String
+/// equality instead treats canonically equivalent spellings as interchangeable.
+public struct RecordKey: Hashable, Comparable, Sendable, ExpressibleByStringLiteral {
+    public let units: [UInt16]
+
+    public init(utf16: [UInt16]) { units = utf16 }
+    public init(_ value: String) { units = Array(value.utf16) }
+    public init(stringLiteral value: String) { self.init(value) }
+
+    /// Nil when crossing a String boundary would repair a lone surrogate.
+    public var string: String? {
+        let value = String(decoding: units, as: UTF16.self)
+        return value.utf16.elementsEqual(units) ? value : nil
+    }
+
+    public func requireString() throws -> String {
+        guard let string else { throw DomainError("ID contains an unpaired UTF-16 surrogate") }
+        return string
+    }
+
+    static func + (lhs: Self, rhs: Self) -> Self { Self(utf16: lhs.units + rhs.units) }
+
+    public static func < (lhs: Self, rhs: Self) -> Bool {
+        lhs.units.lexicographicallyPrecedes(rhs.units)
+    }
+}
+
+extension Dictionary where Key == RecordKey {
+    public subscript(_ field: String) -> Value? {
+        get { self[RecordKey(field)] }
+        set { self[RecordKey(field)] = newValue }
+    }
+}
+
 /// JSON at the sync and file boundaries. Preserve unknown fields and distinguish
 /// missing keys from explicit nulls when comparing or rewriting records.
-public enum RecordValue: Sendable, Hashable, Codable {
+public enum RecordValue: Sendable, Hashable {
     case null
     case bool(Bool)
     case integer(Int64)
     case fraction(Double)
-    case string(String)
+    case stringUnits(RecordKey)
     case array([Self])
-    case object([String: Self])
+    case object(Fields)
+    public typealias Fields = [RecordKey: RecordValue]
 
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.singleValueContainer()
-        if c.decodeNil() {
-            self = .null
-        } else if let b = try? c.decode(Bool.self) {
-            self = .bool(b)
-        } else if let i = try? c.decode(Int64.self) {
-            self = .integer(i)
-        } else if let n = try? c.decode(Double.self) {
-            self = .fraction(n)
-        } else if let s = try? c.decode(String.self) {
-            self = .string(s)
-        } else if let a = try? c.decode([Self].self) {
-            self = .array(a)
-        } else {
-            self = .object(try c.decode([String: Self].self))
-        }
-    }
+    public static func string(_ value: String) -> Self { .stringUnits(RecordKey(value)) }
 
-    public func encode(to encoder: Encoder) throws {
-        var c = encoder.singleValueContainer()
-        switch self {
-        case .null: try c.encodeNil()
-        case .bool(let b): try c.encode(b)
-        case .integer(let i): try c.encode(i)
-        case .fraction(let n): try c.encode(n)
-        case .string(let s): try c.encode(s)
-        case .array(let a): try c.encode(a)
-        case .object(let o): try c.encode(o)
-        }
-    }
-
-    public var fields: [String: Self]? {
+    public var fields: Fields? {
         if case .object(let o) = self { return o }
         return nil
     }
@@ -51,10 +56,11 @@ public enum RecordValue: Sendable, Hashable, Codable {
         if case .array(let a) = self { return a }
         return nil
     }
-    public var text: String? {
-        if case .string(let s) = self { return s }
+    public var key: RecordKey? {
+        if case .stringUnits(let s) = self { return s }
         return nil
     }
+    public var text: String? { key?.string }
     public var number: Double? {
         switch self {
         case .integer(let i): return Double(i)
@@ -76,8 +82,8 @@ public enum RecordValue: Sendable, Hashable, Codable {
     public subscript(key: String) -> Self { fields?[key] ?? .null }
     public func has(_ key: String) -> Bool { fields?[key] != nil }
     var live: Bool { self["deletedAt"] == .null }
-    var id: String { self["id"].text ?? "" }
-    func selecting(_ keys: [String]) -> [String: Self] {
+    var id: RecordKey { self["id"].key ?? "" }
+    func selecting(_ keys: [RecordKey]) -> Fields {
         (fields ?? [:]).filter { keys.contains($0.key) }
     }
 }
@@ -88,8 +94,8 @@ extension RecordValue: ExpressibleByStringLiteral, ExpressibleByIntegerLiteral, 
     public init(stringLiteral value: String) { self = .string(value) }
     public init(integerLiteral value: Int64) { self = .integer(value) }
     public init(booleanLiteral value: Bool) { self = .bool(value) }
-    public init(dictionaryLiteral elements: (String, Self)...) {
-        self = .object(Dictionary(uniqueKeysWithValues: elements))
+    public init(dictionaryLiteral elements: (RecordKey, Self)...) {
+        self = .object(Dictionary(elements, uniquingKeysWith: { _, last in last }))
     }
 }
 

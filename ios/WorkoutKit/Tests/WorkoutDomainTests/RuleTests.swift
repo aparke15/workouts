@@ -5,7 +5,7 @@ import XCTest
 final class RuleTests: XCTestCase {
     func testNumbersMissingNullAndNestedReferences() throws {
         let raw = Data(#"{"n":9007199254740991,"v":81.35,"a":[{"keep":null,"drop":true}]}"#.utf8)
-        let value = try JSONDecoder().decode(JSON.self, from: raw)
+        let value = try JSON(json: raw)
         XCTAssertEqual(value["n"], .integer(9_007_199_254_740_991))
         XCTAssertEqual(value["v"], .fraction(81.35))
         XCTAssertNotEqual(JSON.null, false)
@@ -24,7 +24,7 @@ final class RuleTests: XCTestCase {
     }
 
     func testGeneratedGoalsAgainstRecommendationJourney() throws {
-        let fixture = try Fixture.load(Fixture.self, "recommendations-next-goals")
+        let fixture = try Fixture.load("recommendations-next-goals")
         var inputs = TrainingInputs(initial: fixture.initial)
         let program = try XCTUnwrap(inputs.programs.first)
         var checked = 0
@@ -32,7 +32,7 @@ final class RuleTests: XCTestCase {
             let a = action["args"]
             if action["op"] == "views.dayView", a["programId"] == program["id"] {
                 let week = try a.requiredInt("week")
-                let day = try a.requiredString("dayId")
+                let day = try XCTUnwrap(a["dayId"].key)
                 let progress = ProgramProgress(
                     weeks: try program.requiredInt("weeks"), days: inputs.days, exercises: inputs.exercises,
                     plans: inputs.plans, logs: inputs.logs)
@@ -91,7 +91,7 @@ final class RuleTests: XCTestCase {
     }
 
     func testSupersetGoalsAndProgressAtCheckpoint() throws {
-        let fixture = try Fixture.load(Fixture.self, "w1-superset-round-undo-retry")
+        let fixture = try Fixture.load("w1-superset-round-undo-retry")
         let space = try XCTUnwrap(fixture.checkpoints.first).rows["space"]
         let p = ProgramProgress(
             weeks: 2, days: try XCTUnwrap(space["days"].elements),
@@ -115,7 +115,7 @@ final class RuleTests: XCTestCase {
     }
 
     func testQuickSwapAndGiveBackFromW3() throws {
-        let fixture = try Fixture.load(Fixture.self, "w3-quick-swap-give-back-discard")
+        let fixture = try Fixture.load("w3-quick-swap-give-back-discard")
         let swap = try XCTUnwrap(fixture.actions.first { $0["op"] == "swap.quickSwap" })
         let a = swap["args"]
         let planned = try XCTUnwrap(
@@ -167,10 +167,10 @@ final class RuleTests: XCTestCase {
 
     func testStoredRowValidationAtEndOfCases() throws {
         for name in ["every-kind-written-by-the-app", "tombstones-and-deletions"] {
-            let fixture = try Fixture.load(Fixture.self, name)
+            let fixture = try Fixture.load(name)
             let step = try XCTUnwrap(fixture.actions.last)
             XCTAssertEqual(step["op"], "views.validateStoredRows")
-            var counts = [String: JSON]()
+            var counts = JSON.Fields()
             for kind in RecordKind.allCases {
                 let rows = try XCTUnwrap(
                     fixture.expected[kind.role == nil ? "account" : "space"][kind.rawValue].elements)

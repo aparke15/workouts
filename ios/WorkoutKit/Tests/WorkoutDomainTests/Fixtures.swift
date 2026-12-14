@@ -21,8 +21,8 @@ struct Manifest: Decodable {
     let operations: [Operation]
 }
 
-struct Fixture: Decodable {
-    struct Checkpoint: Decodable {
+struct Fixture {
+    struct Checkpoint {
         let afterStep: Int
         let rows: JSON
     }
@@ -32,9 +32,24 @@ struct Fixture: Decodable {
     let setup, actions: [JSON]
     let checkpoints: [Checkpoint]
 
-    static func load<T: Decodable>(_ type: T.Type, _ name: String) throws -> T {
+    private static func data(_ name: String) throws -> Data {
         let url = try XCTUnwrap(Bundle.module.url(forResource: name, withExtension: "json"), name)
-        return try JSONDecoder().decode(type, from: Data(contentsOf: url))
+        return try Data(contentsOf: url)
+    }
+
+    static func manifest() throws -> Manifest {
+        try JSONDecoder().decode(Manifest.self, from: data("manifest"))
+    }
+
+    static func load(_ name: String) throws -> Fixture {
+        let root = try JSON(json: data(name))
+        return try Fixture(
+            name: root.requiredString("name"), zone: root.requiredString("zone"), format: root.requiredString("format"),
+            formatVersion: root.requiredInt("formatVersion"), initial: root["initial"], expected: root["expected"],
+            ids: root["ids"], setup: XCTUnwrap(root["setup"].elements), actions: XCTUnwrap(root["actions"].elements),
+            checkpoints: XCTUnwrap(root["checkpoints"].elements).map {
+                try Checkpoint(afterStep: $0.requiredInt("afterStep"), rows: $0["rows"])
+            })
     }
 
     func localDates() throws -> LocalDates {
@@ -60,7 +75,7 @@ struct References {
             }
         }
         guard var fields = x.fields else { return x }
-        for key in value["$without"].elements ?? [] { fields[try XCTUnwrap(key.text)] = nil }
+        for key in value["$without"].elements ?? [] { fields[try XCTUnwrap(key.key)] = nil }
         if let merge = try resolve(value["$merge"]).fields { fields.merge(merge) { _, new in new } }
         return .object(fields)
     }

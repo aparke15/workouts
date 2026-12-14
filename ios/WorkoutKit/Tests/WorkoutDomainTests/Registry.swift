@@ -89,9 +89,9 @@ enum Registry {
     static var descriptor: JSON {
         let all = RecordKind.allCases
         func names(_ predicate: (RecordKind) -> Bool) -> JSON { .strings(all.filter(predicate).map(\.rawValue)) }
-        var kinds = [String: JSON]()
+        var kinds = JSON.Fields()
         for kind in all {
-            var d: [String: JSON] = [
+            var d: JSON.Fields = [
                 "set": kind.role == nil ? "account" : "space", "noun": .string(kind.noun),
                 "clientWritable": .bool(kind.clientWritable), "trainerWritable": .bool(kind.trainerWritable),
                 "slotId": .bool(kind.hasSlot),
@@ -99,7 +99,7 @@ enum Registry {
             if let role = kind.role {
                 d["role"] = .string(role.rawValue)
                 d["refs"] = .object(
-                    Dictionary(uniqueKeysWithValues: kind.references.map { ($0.0, .string($0.1.rawValue)) }))
+                    Dictionary(uniqueKeysWithValues: kind.references.map { (RecordKey($0.0), .string($0.1.rawValue)) }))
             }
             kinds[kind.rawValue] = .object(d)
         }
@@ -135,7 +135,7 @@ struct Replay {
     var timer: WorkoutStopwatch?
     var day = [JSON]()
     var plans = [JSON]()
-    var logs = [String: JSON]()
+    var logs = JSON.Fields()
     var imports = [JSON]()
 
     /// Supply pure projections from preceding inputs and committed snapshots.
@@ -174,9 +174,9 @@ struct Replay {
                 if let label = item["superset"].text { ex["supersetId"] = .string(String(label.prefix(1))) }
                 day.append(.object(ex))
                 for set in try XCTUnwrap(item["sets"].elements) {
-                    let id = try set.requiredString("planId")
+                    let id = try XCTUnwrap(set["planId"].key)
                     plans.append([
-                        "id": .string(id), "exerciseId": item["id"], "week": a["week"], "setNumber": set["setNumber"],
+                        "id": .stringUnits(id), "exerciseId": item["id"], "week": a["week"], "setNumber": set["setNumber"],
                     ])
                     logs[id] = set.fields?["log"]
                 }
@@ -184,7 +184,7 @@ struct Replay {
         case "repo.logSet", "stats.logSetWithOutcome":
             var log = a["actual"].fields ?? [:]
             log["done"] = a.fields?["done"] ?? true
-            logs[try a.requiredString("planId")] = .object(log)
+            logs[try XCTUnwrap(a["planId"].key)] = .object(log)
         default: break
         }
     }
@@ -208,17 +208,17 @@ struct Replay {
         case "repo.recommendationsFor": return training.recommendations(a)
         case "ids.checkInIdFor": return try .string(SlotID.checkIn(a.requiredString("weekStart")))
         case "ids.exerciseNoteIdFor":
-            return try .string(SlotID.exerciseNote(a.requiredString("exerciseId"), week: a.requiredInt("week")))
+            return try .stringUnits(SlotID.exerciseNote(XCTUnwrap(a["exerciseId"].key), week: a.requiredInt("week")))
         case "ids.noteReplyIdFor":
-            return try .string(SlotID.noteReply(a.requiredString("exerciseId"), week: a.requiredInt("week")))
+            return try .stringUnits(SlotID.noteReply(XCTUnwrap(a["exerciseId"].key), week: a.requiredInt("week")))
         case "ids.planIdFor":
-            return try .string(
+            return try .stringUnits(
                 SlotID.plan(
-                    a.requiredString("exerciseId"), week: a.requiredInt("week"), set: a.requiredInt("setNumber")))
-        case "oneOff.ONE_OFFS_ID": return .string(SlotID.oneOffs)
+                    XCTUnwrap(a["exerciseId"].key), week: a.requiredInt("week"), set: a.requiredInt("setNumber")))
+        case "oneOff.ONE_OFFS_ID": return .stringUnits(SlotID.oneOffs)
         case "kinds.descriptor": return Registry.descriptor
-        case "kinds.programOf": return try string(kind().program(of: a["row"]))
-        case "kinds.slotIdOf": return try string(kind().slotID(of: a["row"]))
+        case "kinds.programOf": return try kind().program(of: a["row"]).map(JSON.stringUnits) ?? .null
+        case "kinds.slotIdOf": return try kind().slotID(of: a["row"]).map(JSON.stringUnits) ?? .null
         case "validate.LIMITS": return Registry.limits
         case "validate.isValidAccountRecord", "validate.isValidRecord":
             let k = try kind()
@@ -269,7 +269,7 @@ struct Replay {
         case "backup.overlay":
             return backup.overlay(
                 server: a["server"], phone: a["phone"],
-                pending: Set(try XCTUnwrap(a["pending"].elements).compactMap(\.text)))
+                pending: Set(try XCTUnwrap(a["pending"].elements).map { try XCTUnwrap($0.key) }))
         case "backup.parseBackup": return try backup.parse(a["raw"], now: a.ms("now"))
         case "backup.planRestore":
             return backup.planRestore(section: a["section"], account: a["account"], asClient: a["asClient"] == true) {

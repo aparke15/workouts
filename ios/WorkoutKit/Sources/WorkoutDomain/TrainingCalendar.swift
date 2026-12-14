@@ -7,11 +7,11 @@ extension LocalDates {
         programs: [RecordValue], days: [RecordValue], exercises: [RecordValue],
         workouts: [RecordValue], logs: [RecordValue]
     ) -> [(String, [RecordValue])] {
-        let live = Set(programs.filter { !$0.has("deletedAt") }.map(\.id))
+        let live = Set(programs.filter { !$0.has("deletedAt") }.map { $0["id"] })
         func counts(_ row: RecordValue) -> Bool {
-            !row.has("deletedAt") && live.contains(row["programId"].text ?? "")
+            !row.has("deletedAt") && live.contains(row["programId"])
         }
-        func lookup(_ list: [RecordValue], _ key: String) -> [String: RecordValue] {
+        func lookup(_ list: [RecordValue], _ key: String) -> RecordValue.Fields {
             Dictionary(list.map { ($0.id, $0[key]) }, uniquingKeysWith: { _, last in last })
         }
         let dayNames = lookup(days, "name")
@@ -19,49 +19,56 @@ extension LocalDates {
         let dayOf = lookup(exercises, "dayId")
         var order = [String]()
         var result = [String: [RecordValue]]()
-        var covered = Set<String>()
-        func add(_ key: String, _ fields: [String: RecordValue]) {
+        var covered = Set<RecordKey>()
+        // Date applies TimeClip only at conversion. Group ordering and the
+        // earliest log in each group still use the original number.
+        func dateKeyForTraining(_ milliseconds: Double) -> String {
+            guard abs(milliseconds) <= 8_640_000_000_000_000 else { return "NaN-NaN-NaN" }
+            return dayKey(Int64(milliseconds))
+        }
+        func add(_ key: String, _ fields: RecordValue.Fields) {
             if result[key] == nil { order.append(key) }
             var row = fields
-            let pid = row["programId"]?.text ?? ""
+            let pid = row["programId"]?.key ?? ""
             row["programName"] = programNames[pid] ?? ""
-            row["dayName"] = dayNames[row["dayId"]?.text ?? ""] ?? "workout"
+            row["dayName"] = dayNames[row["dayId"]?.key ?? ""] ?? "workout"
             if pid == SlotID.oneOffs { row["oneOff"] = true }
             result[key, default: []].append(.object(row))
         }
-        func slot(_ row: RecordValue, _ day: String) -> String {
-            "\(row["programId"].text ?? "")|\(day)|\(row["week"].int ?? 0)"
+        func slot(_ row: RecordValue, _ day: RecordKey) -> RecordKey {
+            (row["programId"].key ?? "") + "|" + day + RecordKey("|\(row["week"].int ?? 0)")
         }
         let finished = workouts.filter(counts).sorted { ($0["endedAt"].number ?? 0) < ($1["endedAt"].number ?? 0) }
         for w in finished {
-            guard let end = w["endedAt"].int, let day = w["dayId"].text else { continue }
+            guard let end = w["endedAt"].number, let day = w["dayId"].key else { continue }
             covered.insert(slot(w, day))
             var d = w.selecting(["id", "programId", "dayId", "week", "activeMs"])
             d["workoutId"] = w["id"]
-            add(dayKey(Int64(end)), d)
+            add(dateKeyForTraining(end), d)
         }
 
         struct Loose {
             let key: String
-            var row: [String: RecordValue]
-            var at: Int
-            var plans: Set<String>
+            var row: RecordValue.Fields
+            var at: Double
+            var plans: Set<RecordKey>
         }
-        var loose = [String: Loose]()
-        var keys = [String]()
+        var loose = [RecordKey: Loose]()
+        var keys = [RecordKey]()
         for log in logs where counts(log) && log["done"] == true && log["type"] != "warmup" {
-            guard let day = dayOf[log["exerciseId"].text ?? ""]?.text, !day.isEmpty,
-                !covered.contains(slot(log, day)), let at = log["date"].int, let plan = log["setPlanId"].text
+            guard let day = dayOf[log["exerciseId"].key ?? ""]?.key, !day.units.isEmpty,
+                !covered.contains(slot(log, day)), let at = log["date"].number, let plan = log["setPlanId"].key
             else { continue }
-            let key = dayKey(Int64(at))
-            let id = "\(key)|\(slot(log,day))"
+            let key = dateKeyForTraining(at)
+            let id = RecordKey(key) + "|" + slot(log, day)
             if let old = loose[id]?.at {
                 loose[id]?.at = min(old, at)
                 loose[id]?.plans.insert(plan)
             } else {
                 keys.append(id)
-                let row: [String: RecordValue] = [
-                    "id": .string(id), "programId": log["programId"], "dayId": .string(day), "week": log["week"],
+                let row: RecordValue.Fields = [
+                    "id": .stringUnits(id), "programId": log["programId"], "dayId": .stringUnits(day),
+                    "week": log["week"],
                 ]
                 loose[id] = Loose(key: key, row: row, at: at, plans: [plan])
             }

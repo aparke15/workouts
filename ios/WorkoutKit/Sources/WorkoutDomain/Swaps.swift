@@ -15,7 +15,8 @@ public enum Swaps {
         if planned["metric"] == "interval" { throw DomainError("a timer can't be swapped for today") }
         if open <= 0 { throw DomainError("no sets left to swap") }
         var ex = planned.selecting(["programId", "dayId", "metric", "repRange", "restSeconds", "supersetId"])
-        ex["order"] = .numeric((planned["order"].number ?? 0) + (planned["swapOf"].text?.isEmpty == false ? 0.01 : 0.5))
+        ex["order"] = .numeric(
+            (planned["order"].number ?? 0) + (planned["swapOf"].key?.units.isEmpty == false ? 0.01 : 0.5))
         ex["defaultSets"] = .integer(Int64(open))
         let p = planned["progression"]
         ex["progression"] = ["type": "none", "increment": p["increment"], "unit": p["unit"]]
@@ -26,20 +27,21 @@ public enum Swaps {
         return differentExercise(.object(ex), name: name, startWeight: startWeight)
     }
 
-    public static func replacements(_ exercises: [RecordValue], for planned: String) -> [Int: RecordValue] {
+    public static func replacements(_ exercises: [RecordValue], for planned: RecordKey) -> [Int: RecordValue] {
         var result = [Int: RecordValue]()
-        for e in exercises.sorted(by: { $0.order < $1.order }) where e["swapOf"].text == planned && !e.has("deletedAt")
-        {
+        for e in exercises.sorted(by: { $0.order < $1.order })
+        where e["swapOf"] == .stringUnits(planned) && !e.has("deletedAt") {
             if let w = e["activeFromWeek"].int { result[w] = e }
         }
         return result
     }
 
     public static func giver(of replacement: RecordValue, in exercises: [RecordValue]) -> RecordValue? {
-        guard let id = replacement["swapOf"].text, !id.isEmpty else { return nil }
+        guard let id = replacement["swapOf"].key, !id.units.isEmpty else { return nil }
         return exercises.filter { e in
             !e.has("deletedAt") && e.id != replacement.id && e.order < replacement.order
-                && (e.id == id || (e["swapOf"].text == id && e["activeFromWeek"] == replacement["activeFromWeek"]))
+                && (e["id"] == .stringUnits(id)
+                    || (e["swapOf"] == .stringUnits(id) && e["activeFromWeek"] == replacement["activeFromWeek"]))
         }.sorted { $0.order > $1.order }.first
     }
 

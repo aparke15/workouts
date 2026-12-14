@@ -1,8 +1,14 @@
 public enum SlotID {
-    public static let oneOffs = "one-offs"
-    public static func plan(_ exercise: String, week: Int, set: Int) -> String { "\(exercise):w\(week):s\(set)" }
-    public static func exerciseNote(_ exercise: String, week: Int) -> String { "\(exercise):w\(week):note" }
-    public static func noteReply(_ exercise: String, week: Int) -> String { "\(exercise):w\(week):reply" }
+    public static let oneOffs: RecordKey = "one-offs"
+    public static func plan(_ exercise: RecordKey, week: Int, set: Int) -> RecordKey {
+        exercise + RecordKey(":w\(week):s\(set)")
+    }
+    public static func exerciseNote(_ exercise: RecordKey, week: Int) -> RecordKey {
+        exercise + RecordKey(":w\(week):note")
+    }
+    public static func noteReply(_ exercise: RecordKey, week: Int) -> RecordKey {
+        exercise + RecordKey(":w\(week):reply")
+    }
     public static func checkIn(_ weekStart: String) -> String { "checkin-\(weekStart)" }
 }
 
@@ -52,13 +58,13 @@ public enum RecordKind: String, CaseIterable, Sendable {
         }
     }
 
-    public func program(of row: RecordValue) -> String? {
-        row[self == .programs ? "id" : "programId"].text
+    public func program(of row: RecordValue) -> RecordKey? {
+        row[self == .programs ? "id" : "programId"].key
     }
 
     public var hasSlot: Bool { self == .setPlans || self == .exerciseNotes || self == .noteReplies }
-    public func slotID(of row: RecordValue) -> String? {
-        guard let ex = row["exerciseId"].text, let week = row["week"].int else { return nil }
+    public func slotID(of row: RecordValue) -> RecordKey? {
+        guard let ex = row["exerciseId"].key, let week = row["week"].int else { return nil }
         switch self {
         case .setPlans: return row["setNumber"].int.map { SlotID.plan(ex, week: week, set: $0) }
         case .exerciseNotes: return SlotID.exerciseNote(ex, week: week)

@@ -9,7 +9,8 @@ extension RecordValue {
     func optional(_ check: (Self) -> Bool) -> Bool { self == .null || check(self) }
     func oneOf(_ options: [String]) -> Bool { text.map(options.contains) ?? false }
     func stringLength(_ max: Int, min: Int = 0) -> Bool {
-        text.map { (min...max).contains($0.utf16.count) } ?? false
+        guard case .stringUnits(let s) = self else { return false }
+        return (min...max).contains(s.units.count)
     }
     func within(_ min: Double = -.infinity, _ max: Double = .infinity) -> Bool {
         guard let n = number else { return false }
@@ -25,7 +26,9 @@ extension RecordValue {
     var validCounts: Bool {
         guard let fields, fields.count <= Limits.weeks else { return false }
         return fields.allSatisfy { key, v in
-            guard let n = Double(key.trimmingCharacters(in: .whitespacesAndNewlines)) else { return false }
+            guard let name = key.string, let n = Double(name.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+                return false
+            }
             return Self.numeric(n).week && v.whole(0, Limits.sets)
         }
     }
