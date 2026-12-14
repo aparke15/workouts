@@ -20,12 +20,15 @@ to the build log, then runs these commands in order. Each must exit successfully
 
 ```sh
 swift test --package-path ios/WorkoutKit
+xcrun simctl bootstatus 'iPhone 17' -b
 xcodebuild test -project ios/WorkoutGuy.xcodeproj -scheme WorkoutGuy \
     -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.3.1' \
     CODE_SIGNING_ALLOWED=NO
 ```
 
-For a clean check, run the script in two fresh clones. The package tests
+The boot step waits for SpringBoard so it can accept the test runner launch
+on a cold simulator. For a clean check, run the script in two fresh clones.
+The package tests
 use synthetic values and a separate temporary directory for each database.
 The UI test launches the app and checks the visible `home.title` heading.
 Xcode prints the result bundle path. Retain failed `.xcresult` bundles only
