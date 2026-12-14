@@ -195,6 +195,9 @@ const recommendations: CaseDef = {
     const next = await h.do<ID>('repo.copyProgram', { sourceId: pid, opts: { name: 'block 2', isTemplate: false, startWeights } }, { note: 'startWeights as NextProgram.tsx sends them: rec.weight ?? exercise.startWeight, by exercise id; null is undefined (no weight)' });
     await view(h, next, await dayNamed(next, 'upper a'), 1);
     await h.do('views.logsOf', { programId: pid });
+    // null clears a weight the source had; a missing key keeps it (programCopy.ts).
+    const cleared = await h.do<ID>('repo.copyProgram', { sourceId: pid, opts: { name: 'block 2 cleared', isTemplate: false, startWeights: { [bench]: null } } }, { note: 'null in startWeights clears the source weight (undefined in the web); exercises not in the map keep theirs' });
+    await view(h, cleared, await dayNamed(cleared, 'upper a'), 1);
   },
 };
 

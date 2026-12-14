@@ -316,6 +316,8 @@ export function useZone(zone: string): void {
  */
 export async function withCaseEnvironment<T>(zone: string, drawId: () => string, fn: () => Promise<T>): Promise<T> {
   const previousTz = process.env.TZ;
+  // Deleting TZ doesn't make Node re-read the host zone, so remember the zone actually in effect.
+  const previousZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   let ids: { mockRestore(): void } | undefined;
   try {
     useZone(zone);
@@ -328,8 +330,10 @@ export async function withCaseEnvironment<T>(zone: string, drawId: () => string,
     ids?.mockRestore();
     vi.useRealTimers();
     db.close();
-    if (previousTz === undefined) delete process.env.TZ;
-    else process.env.TZ = previousTz;
+    if (previousTz === undefined) {
+      process.env.TZ = previousZone;
+      delete process.env.TZ;
+    } else process.env.TZ = previousTz;
   }
 }
 

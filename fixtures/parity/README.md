@@ -63,7 +63,7 @@ Canonical JSON:
 
 Value rules:
 
-- A field that's `undefined` in JavaScript is absent.
+- A field that's `undefined` in JavaScript is absent. One exception: a value inside `copyProgram`'s `startWeights` map that is `undefined` in JavaScript is written as `null`. There `null` (clear the weight) differs from a missing key (keep the source weight).
 - An operation that returns nothing has `"result": null`.
 - Integers are exact (all under 2^53).
 - Fractional numbers are written as JavaScript's shortest round-trip form (`22.5`, `81.35`, `13.75`).
@@ -312,7 +312,7 @@ Every operation is in `scripts/parity/ops.ts`; the table below is generated from
 
 How to compare:
 
-- Compare decoded JSON values, not bytes, and not object key order. A missing field equals an absent one.
+- Compare decoded JSON values, not bytes, and not object key order. `undefined` and a missing field are the same; `null` is a distinct value.
 - Numbers compare exactly: integers as `Int64`, and fractions as `Double` parsed from the same text.
 - Error messages are the web's user-facing text. A native difference in wording, or in id draw order, is an approved difference only once it's recorded on #118.
 - `atLocal` and `atUtc` are for reading; `at` is the input.
