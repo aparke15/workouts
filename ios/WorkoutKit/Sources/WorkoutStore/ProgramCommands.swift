@@ -138,10 +138,12 @@ extension StoreCommand {
     /// Run explicitly inside goal-changing commands. Return prior rows for
     /// undo, including a marker for a slot which did not exist before.
     @discardableResult
-    func regenerate(_ id: RecordKey, _ stamp: TrainingWrite) throws -> [RecordValue] {
+    func regenerate(_ id: RecordKey, _ stamp: TrainingWrite, editingWeek: Int? = nil) throws -> [RecordValue] {
         let full = try trainingProgram(id)
         let progress = full.progress
-        let current = progress.currentWeek
+        // Moving the last open sets can briefly make this week look complete.
+        // Keep it editable until the giver or replacement has its plans again.
+        let current = min(progress.currentWeek, editingWeek ?? progress.weeks)
         let byID = Dictionary(uniqueKeysWithValues: full.allPlans.map { ($0.id, $0) })
         var before = [RecordKey: RecordValue]()
         for ex in progress.exercises {

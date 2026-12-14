@@ -408,3 +408,51 @@ extension RestAlertTests {
                        [.add(rest.alertKey, 30_000)])
     }
 }
+
+extension RestAlertTests {
+    @MainActor
+    func testDiscardRetiresUndoAndRestOnlyAfterCommit() async throws {
+        let (file, store, session) = try await fixtureStore()
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let target = try await store.command(in: .local) { try XCTUnwrap($0.trainingSnapshot().target) }
+        let center = FakeCenter()
+        let alerts = RestAlerts(center: center, now: { 2_000 })
+        await alerts.update(session.rest).value
+        let key = try XCTUnwrap(session.rest?.alertKey)
+        XCTAssertEqual(center.pending, key)
+        let stamp = TrainingWrite(at: 2_000, ids: Counter(offset: 50))
+        for fail in [true, false] {
+            let writer = try WorkoutStore(url: file)
+            let pending = alerts.startChange(previous: session, change: nil, at: stamp.at) { _ in
+                try await writer.command(in: .local) { tx in
+                    XCTAssertEqual(try tx.session(), session)
+                    XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM undo"), 1)
+                    try tx.discardWorkout(target, stamp)
+                    if fail { throw Interrupted.write }
+                    return try tx.trainingSnapshot()
+                }
+            }
+            do {
+                let snapshot = try await pending.value
+                XCTAssertFalse(fail)
+                XCTAssertNil(snapshot.session)
+            } catch Interrupted.write {
+                XCTAssertTrue(fail)
+                XCTAssertEqual(center.pending, key)
+                XCTAssertFalse(center.calls.contains(.cancel))
+            }
+        }
+        XCTAssertNil(center.pending)
+        XCTAssertNil(alerts.observed)
+        XCTAssertEqual(center.calls.suffix(2), [.cancel, .clear])
+        let reopened = try WorkoutStore(url: file)
+        try await reopened.command(in: .local) { tx in
+            XCTAssertNil(try tx.session())
+            XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM undo"), 0)
+            XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM records WHERE kind = 'workouts'"), 0)
+            XCTAssertEqual(try tx.db.integer("""
+                SELECT count(*) FROM records WHERE kind = 'setLogs' AND deleted_at = 2000 AND pending IS NOT NULL
+                """), 1)
+        }
+    }
+}

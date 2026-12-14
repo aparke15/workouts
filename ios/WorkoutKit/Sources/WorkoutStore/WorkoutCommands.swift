@@ -47,6 +47,7 @@ public struct WorkoutTarget: Sendable, Equatable {
 public struct TrainingSnapshot: Sendable {
     public let target: WorkoutTarget?
     public let pastOneOffs: [RecordValue]
+    public let workoutNotes: [RecordKey: String]
     public let program: TrainingProgram?
     public let session: WorkoutSession?
     public var workout: TrainingDay? {
@@ -68,9 +69,15 @@ extension StoreCommand {
     public func trainingSnapshot() throws -> TrainingSnapshot {
         let session = try session()
         let id = try session.map { RecordKey($0.programId) } ?? activeProgramID()
+        var notes = [RecordKey: String]()
+        if let id, let session {
+            for note in try liveRows(.exerciseNotes, program: id) where note["week"].int == session.week {
+                if let exercise = note["exerciseId"].key { notes[exercise] = note["text"].text }
+            }
+        }
         return try TrainingSnapshot(
             target: session.map { WorkoutTarget(space: space, revision: $0.revision) },
-            pastOneOffs: session == nil ? pastOneOffs() : [],
+            pastOneOffs: session == nil ? pastOneOffs() : [], workoutNotes: notes,
             program: id.map { try trainingProgram($0) }, session: session)
     }
 
@@ -131,11 +138,13 @@ extension StoreCommand {
         }
     }
 
-    public func logSet(plan: RecordKey, weight: Double, reps: Int, _ stamp: TrainingWrite) throws {
+    public func logSet(target: WorkoutTarget? = nil, plan: RecordKey, weight: Double, reps: Int, _ stamp: TrainingWrite) throws {
+        if let target { _ = try checkedSession(target) }
         try recordSet(plan: plan, actual: (weight, reps), stamp)
     }
 
-    public func skipSet(plan: RecordKey, _ stamp: TrainingWrite) throws {
+    public func skipSet(target: WorkoutTarget? = nil, plan: RecordKey, _ stamp: TrainingWrite) throws {
+        if let target { _ = try checkedSession(target) }
         try recordSet(plan: plan, actual: nil, stamp)
     }
 
@@ -222,8 +231,13 @@ extension StoreCommand {
         try setActiveSession(JSONEncoder().encode(session))
     }
 
-    public func finishWorkout(_ stamp: TrainingWrite) throws {
+    public func finishWorkout(_ stamp: TrainingWrite, target: WorkoutTarget? = nil, skippingOpen: Bool = false) throws {
+        if let target { _ = try checkedSession(target, allowPaused: true) }
         guard let session = try session() else { return }
+        if !skippingOpen {
+            let day = try workoutProgram(session).day(RecordKey(session.dayId), week: session.week)
+            guard day.next == nil, !day.plans.isEmpty else { throw StoreError.invalidRecord }
+        }
         let times = session.stopwatch.finish(at: stamp.at)
         try finish(session, times, stamp)
     }

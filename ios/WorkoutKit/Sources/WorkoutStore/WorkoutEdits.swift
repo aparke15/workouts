@@ -22,7 +22,7 @@ extension StoreCommand {
     // A saved undo contains pre-edit plans. Never replay those across a structure change.
     // Rest belongs to the last logged set and keeps its original deadline.
     func changedStructure(_ session: WorkoutSession, _ stamp: TrainingWrite) throws {
-        try regenerate(RecordKey(session.programId), stamp)
+        try regenerate(RecordKey(session.programId), stamp, editingWeek: session.week)
         try removeUndo(session.undoSequence)
         var updated = session
         updated.undoSequence = nil
@@ -193,7 +193,7 @@ extension StoreCommand {
                 try tombstone(kind, item, stamp)
             }
         }
-        try regenerate(id, stamp)
+        try regenerate(id, stamp, editingWeek: session.week)
         try removeUndo(session.undoSequence)
         try setActiveSession(nil)
     }
