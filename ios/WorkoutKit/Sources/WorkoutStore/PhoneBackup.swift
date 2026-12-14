@@ -7,12 +7,17 @@ public enum PhoneBackupError: Error, Equatable {
 }
 
 extension StoreCommand {
-    fileprivate func checkPhoneDestination() throws {
+    fileprivate func checkBackupReady() throws {
         guard space.owner == .anonymous, space.id == ShownSpace.local.id else {
             throw PhoneBackupError.unsupportedDestination
         }
+        try checkRestoreReady()
+    }
+
+    func checkRestoreReady() throws {
         guard try db.integer("SELECT count(*) FROM loading WHERE owner = ? AND space = ?", space.bindings) == 0
         else { throw PhoneBackupError.loading }
+        guard try activeSession() == nil else { throw PhoneBackupError.workoutInProgress }
     }
 
     // Reject an over-limit set before allocating and sorting its rows.
@@ -119,24 +124,9 @@ extension WorkoutStore {
 
         return try command(in: space) { tx in
             try tx.checkBackupReady()
-            // The plan only compares timestamps. Look up incoming IDs without
-            // loading every local payload or repairing unpaired UTF-16 units.
             let available = rules.rowCount(file["account"])
             let include = includeAccount && available > 0
-            let plan = try rules.planRestore(section: section, account: include ? file["account"] : [:]) { kind, id in
-                try Task.checkCancellation()
-                return try tx.db.first("""
-                    SELECT updated_at FROM records WHERE owner = ? AND record_set = ?
-                        AND ifnull(space, '') = ifnull(?, '')
-                        AND kind = ? AND id = ?
-                    """, space.key(kind, id)) { row -> RecordValue in
-                        switch row.timestamp(0) {
-                        case .integer(let value): return ["updatedAt": .integer(value)]
-                        case .real(let value): return ["updatedAt": .fraction(value)]
-                        case nil: throw StoreError.invalidRecord
-                        }
-                    }
-            }
+            let plan = try tx.planRestore(section: section, account: include ? file["account"] : [:], asClient: false)
             return PhoneRestorePreview(
                 destination: space, includeAccount: include, source: file["source"],
                 exportedAt: file["exportedAt"], skipped: parsed["skipped"], summary: rules.summarize(file),
@@ -157,42 +147,71 @@ extension WorkoutStore {
         guard preview.store === self else { throw PhoneBackupError.stalePreview }
         return try command(in: preview.destination) { tx in
             try tx.checkBackupReady()
-            guard preview.revision == tx.version - 1 else { throw PhoneBackupError.stalePreview }
-            guard let puts = preview.plan["put"].elements, let programs = preview.plan["programs"].elements
-            else { throw StoreError.invalidRecord }
-            for put in puts {
-                try Task.checkCancellation()
-                guard let kind = put["kind"].text.flatMap(RecordKind.init(rawValue:)),
-                      var fields = put["row"].fields else { throw StoreError.invalidRecord }
-                // Replication state is always assigned by this transaction.
-                for key in ["dirty", "pending", "refused"] { fields[key] = nil }
-                try tx.write(kind, .object(fields))
-            }
-            // Tombstones still count. Bound plan expansion before a large
-            // program can generate more slots than a phone backup can hold.
-            var remaining = try tx.checkBackupRowCounts()
-            var loggedSlots: Set<RecordKey>?
-            for program in programs {
-                try Task.checkCancellation()
-                guard let id = program.key else { throw StoreError.invalidRecord }
-                try tx.regenerateRestoredProgram(id, stamp, loggedSlots: &loggedSlots, remaining: &remaining)
-            }
-            _ = try tx.checkedPhoneBackup(at: stamp.at)
-            return (puts.count, try tx.trainingSnapshot())
+            return try tx.applyRestore(preview.plan, revision: preview.revision, asClient: false, stamp)
         }
     }
 }
 
 extension StoreCommand {
-    fileprivate func checkBackupReady() throws {
-        try checkPhoneDestination()
-        guard try activeSession() == nil else { throw PhoneBackupError.workoutInProgress }
+    // Read only the indexed comparison fields unless a one-off could
+    // overwrite trainer structure. Preserve typed IDs in the lookup.
+    func planRestore(section: RecordValue, account: RecordValue, asClient: Bool) throws -> RecordValue {
+        try BackupRules().planRestore(section: section, account: account, asClient: asClient) { kind, id in
+            try Task.checkCancellation()
+            if asClient && kind.role == .structure {
+                guard let local = try record(kind, key: id) else { return nil }
+                return try RecordValue(json: Data(local.payload.utf8))
+            }
+            return try db.first("""
+                SELECT updated_at, deleted_at FROM records WHERE owner = ? AND record_set = ?
+                    AND ifnull(space, '') = ifnull(?, '') AND kind = ? AND id = ?
+                """, space.key(kind, id)) { row -> RecordValue in
+                    func timestamp(_ value: StoreTimestamp) -> RecordValue {
+                        switch value {
+                        case .integer(let n): .integer(n)
+                        case .real(let n): .fraction(n)
+                        }
+                    }
+                    guard let updated = row.timestamp(0) else { throw StoreError.invalidRecord }
+                    return ["updatedAt": timestamp(updated), "deletedAt": row.timestamp(1).map(timestamp) ?? .null]
+                }
+        }
+    }
+
+    func applyRestore(_ plan: RecordValue, revision: Int64, asClient: Bool, _ stamp: TrainingWrite)
+        throws -> (merged: Int, snapshot: TrainingSnapshot) {
+        guard revision == version - 1 else { throw PhoneBackupError.stalePreview }
+        guard let puts = plan["put"].elements, let programs = plan["programs"].elements
+        else { throw StoreError.invalidRecord }
+        for put in puts {
+            try Task.checkCancellation()
+            guard let kind = put["kind"].text.flatMap(RecordKind.init(rawValue:)),
+                  var fields = put["row"].fields else { throw StoreError.invalidRecord }
+            if asClient && kind.set == .space && !BackupRules.clientMayPush(kind, row: put["row"]) {
+                throw StoreError.invalidRecord
+            }
+            // Replication state is always assigned by this transaction.
+            for key in ["dirty", "pending", "refused"] { fields[key] = nil }
+            try write(kind, .object(fields))
+        }
+        // Tombstones still count. Bound plan expansion before a large
+        // program can generate more slots than a phone backup can hold.
+        var remaining = try checkBackupRowCounts()
+        var loggedSlots: Set<RecordKey>?
+        for program in programs {
+            try Task.checkCancellation()
+            guard let id = program.key else { throw StoreError.invalidRecord }
+            try regenerateRestoredProgram(id, stamp, asClient: asClient, loggedSlots: &loggedSlots, remaining: &remaining)
+        }
+        _ = try checkedPhoneBackup(at: stamp.at)
+        return (puts.count, try trainingSnapshot())
     }
 
     // A backup may carry just a tombstone or a child of an absent program.
     // A live state supersedes the legacy endedAt flag (web effectiveState).
     fileprivate func regenerateRestoredProgram(
-        _ id: RecordKey, _ stamp: TrainingWrite, loggedSlots: inout Set<RecordKey>?, remaining: inout Int
+        _ id: RecordKey, _ stamp: TrainingWrite, asClient: Bool,
+        loggedSlots: inout Set<RecordKey>?, remaining: inout Int
     ) throws {
         guard let program = try liveRows(.programs, program: id).first else { return }
         if let state = try record(.programStates, key: id), state.deletedAt == nil {
@@ -200,7 +219,7 @@ extension StoreCommand {
         } else if program.has("endedAt") {
             return
         }
-        let prior = try regenerate(id, stamp, loggedSlots: &loggedSlots) {
+        let prior = try regenerate(id, stamp, asClient: asClient, loggedSlots: &loggedSlots) {
             guard remaining > 0 else { throw PhoneBackupError.tooManyRows(.space) }
             remaining -= 1
         }

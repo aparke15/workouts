@@ -67,9 +67,9 @@ when they contain synthetic data.
 ## B1 and B2 offline phone backups (#119)
 
 The app accepts a single anonymous personal phone section of
-`liftlog-backup` v1. Server snapshots, other roles,
-program files and signed-in destinations remain outside this slice.
-Restore followed by sign-in stays disabled pending #109 and #111.
+`liftlog-backup` v1. The Files UI does not accept server snapshots, other
+roles, program files or signed-in destinations. Signed-in restore and
+restore followed by sign-in stay disabled pending #109 and #111.
 
 ### Using Files
 
@@ -231,6 +231,116 @@ These checks run separately from the generic v2 replay totals below.
   directory. It bypasses the system save dialog. Provider-specific saves
   and reads, physical airplane mode and a manual VoiceOver pass still need
   device testing.
+
+## B3 role-aware restore in WorkoutKit (#119)
+
+**Package tests only.** The app has no way to install a trusted restore
+session. The tests supply synthetic membership to a single SQLite writer.
+No authentication, remote membership lookup, push or signed-in export is
+implemented. Keep the signed-in paths closed until #109 and #111 resolve
+restored plan conflicts and the sync coordinator can supply current
+membership, serialize revocations and verify server winners. Program
+imports remain separate (B4).
+
+### Reviewing and confirming a section
+
+1. The trusted coordinator installs an account and current membership with
+   `installRestoreSession`. Each installation invalidates older reviews.
+   Space switches and revocation clear the session. Reopening starts with
+   no authority. In these tests `awaitingFirstSpace` uses the account's own
+   `local` namespace before a first space is shown. It cannot target an
+   existing remote space or anonymous rows. Moving those records into a
+   first sync is outside this slice.
+2. `previewRoleRestore` parses the whole file and takes a zero-based
+   section index and an explicit account choice. It reports file-wide
+   parser skips, a summary for each section, the selected source, destination,
+   membership and merge counts. A denied or invalid selection fails.
+   `accountOnly` is a separate explicit selection that never writes a space.
+3. `confirmRoleRestore` requires the intended account ID and the same
+   selection. A portable file cannot verify its creator. The writer checks
+   the current session identity, owner, membership, target, shown generation,
+   loading and workout guards and local revision in the same transaction
+   as the writes. Discard a preview to cancel. A stale review needs a fresh
+   preview and confirmation. A failed transaction leaves the previous
+   revision usable for retry if membership and data are unchanged.
+4. The transaction shares the offline merge, goal regeneration, pending
+   marks, exportability checks and training snapshot read. Account rows
+   stay scoped to their owner. A newer tombstone over a local tombstone
+   counts as an update without another deletion.
+
+### Permissions and differences from web
+
+- `BackupRules.restoreTarget` accepts a trainer section in the matching
+  trainer space, or between personal spaces. Before the first shown space,
+  only personal trainer sections are eligible.
+- Client sections require the same shown client space. `clientMayPush`
+  accepts sets, workouts, exercise notes, program states and the hidden
+  `one-offs` structure. Trainer programs, days, exercises, plans and note
+  replies count under `trainers`. As in the executable web rules, restored
+  training can regenerate goals from local structure. Importing a trainer's
+  set plan is disallowed even though an older phase-24 description lists it.
+- Swift additionally protects a trainer row when an incoming one-off
+  reuses its kind and ID with a different parent. The web planner checks
+  only the incoming parent. Swift counts this collision as disallowed.
+- During client regeneration Swift uses the deterministic slot ID when
+  the slot is absent or belongs to this program and has no live logs.
+  A parentless tombstone is an existing record. For that case, another
+  program's slot or a logged slot, Swift preserves the original payload
+  and sync marks and budgets one extra row for a fresh ID. It checks up
+  to eight candidate IDs and rolls back if all are occupied or the row
+  limit would be exceeded. Web regeneration can reuse an unlogged slot
+  without checking its parent. The ownership safeguards are tested in
+  SQLite separately from the shared web cases.
+- Web checks timestamps again at apply time. Swift rejects the whole
+  preview on any intervening local commit. The writer also checks the
+  combined rows against B2 phone backup limits before committing. This
+  check does not produce a signed-in or server backup.
+
+### Reproduce the comparison
+
+From the repository root with Xcode and the web dependencies installed,
+use a fresh temporary directory. The optional JSON transcripts contain
+synthetic input, fixed clocks and generated IDs. Each pass records preview
+counts, the confirmed merge count, revision, committed SQLite payloads and
+local sync marks. These transcripts are test data for the comparison.
+
+```sh
+nvm use
+export B3_REPLAY_DIR="$(mktemp -d)"
+swift test --package-path ios/WorkoutKit --filter testRole
+pnpm exec vitest run --dir ios ios/scripts/role-restore.test.ts
+pnpm exec vitest run src/domain/backup.test.ts src/db/backup.test.ts
+```
+
+The 15 Swift tests include all 15 synced v2 target decisions, multi-section
+selection, no shown space, account and space isolation, revoked and replaced
+memberships, pending marks, cancellation during regeneration, SQLite trigger
+failure, clock rollback, retry and repeat restore. Slot tests include an
+unlogged parentless tombstone, another program's tombstone, an owned
+tombstone, an absent slot, a generated ID collision and row exhaustion.
+
+Each of the four cases below runs two independent previews and confirmations
+in Swift, even without transcript output. The second confirmation writes
+nothing and leaves payloads, pending and refusal marks and revision unchanged.
+Vitest runs the real web parser, planner, apply and phone snapshot functions
+twice with fake IndexedDB. Each pass compares skips, space and account counts,
+merge count and every stored and exported payload against the corresponding
+Swift pass. Each pass also compares web dirty IDs with Swift pending IDs
+and checks refused IDs and reasons. Numeric pending versions and database
+revisions are checked for Swift stability. The write counts below exclude
+derived plans.
+
+| Case | First writes | Repeat writes | Final rows |
+| --- | ---: | ---: | ---: |
+| Client section of `backup-server-v1` | 2 | 0 | 2 |
+| Personal transfer with two existing account records | 49 | 0 | 51 |
+| One-offs and training from `backup-merge-restore` | 3 | 0 | 3 |
+| Archived slot and regenerated goal with four local records | 2 | 0 | 7 |
+
+The last case restores a log and account row. A new plan retains the
+locally calculated goal of eight reps and leaves the archived slot intact.
+The web comparison covers local file behavior. Server authorization, live
+revocation timing and cross-device convergence remain unverified.
 
 ## W1 offline workout
 

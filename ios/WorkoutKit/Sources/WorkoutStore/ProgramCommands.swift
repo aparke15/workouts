@@ -146,12 +146,30 @@ extension StoreCommand {
     @discardableResult
     func regenerate(_ id: RecordKey, _ stamp: TrainingWrite, editingWeek: Int? = nil) throws -> [RecordValue] {
         var loggedSlots: Set<RecordKey>?
-        return try regenerate(id, stamp, editingWeek: editingWeek, loggedSlots: &loggedSlots)
+        return try regenerate(id, stamp, editingWeek: editingWeek, asClient: false, loggedSlots: &loggedSlots)
+    }
+
+    // Do not overwrite another row if the ID source collides. Bound retries
+    // so a broken source cannot hold the writer indefinitely.
+    private func insertFreshPlan(_ fields: RecordValue.Fields, _ stamp: TrainingWrite, asClient: Bool) throws -> RecordKey {
+        if !asClient {
+            let row = stamp.newRow(fields)
+            try insert(.setPlans, row)
+            return row.id
+        }
+        for _ in 0..<8 {
+            try Task.checkCancellation()
+            let row = stamp.newRow(fields)
+            guard try record(.setPlans, key: row.id) == nil else { continue }
+            try write(.setPlans, row)
+            return row.id
+        }
+        throw StoreError.invalidRecord
     }
 
     // A restore can regenerate many programs after all logs have landed.
     // Share the lazy reference set only for that fixed view of the logs.
-    func regenerate(_ id: RecordKey, _ stamp: TrainingWrite, editingWeek: Int? = nil,
+    func regenerate(_ id: RecordKey, _ stamp: TrainingWrite, editingWeek: Int? = nil, asClient: Bool,
                     loggedSlots: inout Set<RecordKey>?, willInsert: () throws -> Void = {}) throws -> [RecordValue] {
         let full = try trainingProgram(id)
         let progress = full.progress
@@ -177,21 +195,24 @@ extension StoreCommand {
                 fields["programId"] = .stringUnits(id)
                 fields["exerciseId"] = ex["id"]
                 let slot = SlotID.plan(ex.id, week: week, set: number)
-                let old = try record(.setPlans, key: slot)
-                if old != nil, loggedSlots == nil { loggedSlots = try liveLogPlanIDs() }
-                if old != nil, loggedSlots?.contains(slot) == true {
-                    try willInsert()
-                    let fresh = stamp.newRow(fields)
-                    try insert(.setPlans, fresh)
-                    before[fresh.id] = ["id": fresh["id"]]
-                } else {
-                    if old == nil { try willInsert() }
-                    let row = stamp.newRow(fields, id: slot)
-                    if before[slot] == nil {
-                        before[slot] = try old.map { try RecordValue(json: Data($0.payload.utf8)) } ?? ["id": row["id"]]
+                let old = try record(.setPlans, key: slot).map { try RecordValue(json: Data($0.payload.utf8)) }
+                // An existing deletion marker without a parent is not an empty
+                // slot. A client may only reuse a slot owned by this program.
+                if let old {
+                    let protected = asClient && old["programId"].key != id
+                    if !protected, loggedSlots == nil { loggedSlots = try liveLogPlanIDs() }
+                    if protected || loggedSlots?.contains(slot) == true {
+                        try willInsert()
+                        let fresh = try insertFreshPlan(fields, stamp, asClient: asClient)
+                        before[fresh] = ["id": .stringUnits(fresh)]
+                        continue
                     }
-                    try write(.setPlans, row)
+                } else {
+                    try willInsert()
                 }
+                let row = stamp.newRow(fields, id: slot)
+                if before[slot] == nil { before[slot] = old ?? ["id": row["id"]] }
+                try write(.setPlans, row)
             }
             for (key, goals) in changes.update {
                 guard let row = byID[key] else { throw StoreError.invalidRecord }
