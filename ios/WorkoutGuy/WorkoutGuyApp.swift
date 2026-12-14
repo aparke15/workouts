@@ -37,6 +37,11 @@ struct WorkoutGuyApp: App {
                         if let snapshot = model.snapshot, snapshot.session == nil {
                             NavigationLink {
                                 HistoryView()
+                                    #if DEBUG
+                                    .transformEnvironment(\.timeZone) { [zone = model.testHistoryZone] value in
+                                        if let zone { value = zone }
+                                    }
+                                    #endif
                             } label: {
                                 Label("History", systemImage: "calendar")
                             }
@@ -181,6 +186,8 @@ final class TrainingModel {
     static var testing: Bool {
         UUID(uuidString: ProcessInfo.processInfo.environment["WORKOUT_TEST_ID"] ?? "") != nil
     }
+    var testHistoryZone: TimeZone? = TrainingModel.testing
+        ? ProcessInfo.processInfo.environment["WORKOUT_TEST_ZONE"].flatMap(TimeZone.init(identifier:)) : nil
     private var failNextCorrection = ProcessInfo.processInfo.arguments.contains("-failFirstCorrection")
     private var failNextPause = ProcessInfo.processInfo.arguments.contains("-failFirstPause")
     private var failNextSwap = ProcessInfo.processInfo.arguments.contains("-failFirstSwap")

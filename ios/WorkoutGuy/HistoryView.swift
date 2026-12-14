@@ -20,10 +20,6 @@ struct HistoryView: View {
     private var calendar: Calendar {
         var value = Calendar(identifier: .gregorian)
         value.timeZone = zone
-        #if DEBUG
-        if TrainingModel.testing, let name = ProcessInfo.processInfo.environment["WORKOUT_TEST_ZONE"],
-           let testZone = TimeZone(identifier: name) { value.timeZone = testZone }
-        #endif
         return value
     }
 
@@ -180,6 +176,9 @@ private struct WorkoutTimeEditor: View {
     let target: FinishedWorkout
     @State private var draft: WorkoutTimeDraft
     @State private var deleting = false
+    #if DEBUG
+    @Environment(\.timeZone) private var historyZone
+    #endif
 
     init(target: FinishedWorkout, times: WorkoutTimes, calendar: Calendar) {
         self.target = target
@@ -221,6 +220,11 @@ private struct WorkoutTimeEditor: View {
                     Text("Time working out · \(duration(times.activeMs))")
                 }
             }
+            #if DEBUG
+            if TrainingModel.testing && ProcessInfo.processInfo.arguments.contains("-testPickerZone") {
+                PickerZoneProbe(historyZone: historyZone, end: instant($draft.end).wrappedValue, row: target.row)
+            }
+            #endif
             Section {
                 Button("Delete workout", role: .destructive) { deleting = true }
             } footer: {
@@ -261,3 +265,26 @@ private struct WorkoutTimeEditor: View {
         .modifier(SaveFailureAlert(inEditor: true))
     }
 }
+
+#if DEBUG
+/// Share the pickers' environment and read the actual binding. Only the
+/// surrounding zone is mutable here. The test edits dates through DatePicker.
+private struct PickerZoneProbe: View {
+    @Environment(TrainingModel.self) private var model
+    @Environment(\.calendar) private var calendar
+    @Environment(\.timeZone) private var zone
+    let historyZone: TimeZone
+    let end: Date
+    let row: RecordValue
+
+    var body: some View {
+        let ms = Int64((end.timeIntervalSince1970 * 1000).rounded())
+        let saved = "\(row["startedAt"].int ?? -1) \(row["endedAt"].int ?? -1)"
+        Button("Switch to Los Angeles") {
+            model.testHistoryZone = TimeZone(identifier: "America/Los_Angeles")
+        }
+        .accessibilityIdentifier("history.zone")
+        .accessibilityValue(Text(verbatim: "\(historyZone.identifier) \(zone.identifier) \(calendar.timeZone.identifier) \(ms) \(saved)"))
+    }
+}
+#endif

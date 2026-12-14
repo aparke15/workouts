@@ -726,3 +726,76 @@ extension TrainingTests {
         }
     }
 }
+
+extension TrainingTests {
+    func testHistoryPickerKeepsOpeningZoneAcrossMidnight() {
+        continueAfterFailure = false
+        app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
+        let start: Int64 = 1_793_333_400_000 // Oct 30, 00:10 in New York
+        let end: Int64 = 1_793_420_100_000   // Oct 31, 00:15
+        let moved: Int64 = 1_793_333_700_000 // Oct 30, 00:15
+        let east = "America/New_York", west = "America/Los_Angeles"
+        let flags = ["-testPickerZone", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        let probe = app.buttons["history.zone"]
+        let picker = app.cells.containing(.staticText, identifier: "Ended").datePickers.firstMatch
+
+        func checkZone(_ history: String, binding: Int64, saved: Int64, line: UInt = #line) {
+            let expected = "\(history) \(east) \(east) \(binding) \(start) \(saved)"
+            XCTAssertTrue(probe.waitForExistence(timeout: 5), line: line)
+            XCTAssertEqual(probe.value as? String, expected, line: line)
+        }
+
+        func checkMove(from: Int, to: Int, line: UInt = #line) {
+            let old = app.buttons["calendar.2026-10-\(from)"]
+            let new = app.buttons["calendar.2026-10-\(to)"]
+            let moved = NSPredicate(format: "identifier == %@ AND value == '1 workout'", "calendar.2026-10-\(to)")
+            XCTAssertTrue(app.buttons.matching(moved).firstMatch.waitForExistence(timeout: 5), line: line)
+            XCTAssertEqual(old.value as? String, "0 workouts", line: line)
+            old.tap()
+            see("No workouts")
+            new.tap()
+        }
+
+        launchHistory(at: start)
+        createPullWorkout()
+        see("0 of 3 sets logged")
+        app.terminate()
+        launchHistory(at: end, flags: flags)
+        finishEarly()
+        tap("Finish and skip")
+        see("Week 2 of 4")
+        tap("History")
+        checkWorkout("24:05:00")
+        XCTAssertEqual(app.buttons["calendar.2026-10-31"].value as? String, "1 workout")
+        XCTAssertEqual(app.buttons["calendar.2026-10-30"].value as? String, "0 workouts")
+        tap("Edit Pull")
+        checkZone(east, binding: end, saved: end)
+        probe.tap()
+        checkZone(west, binding: end, saved: end)
+
+        // Select a real date in the compact Ended picker's popover.
+        picker.buttons["Oct 31, 2026"].tap()
+        let friday = app.datePickers.buttons["Friday, October 30"]
+        XCTAssertTrue(friday.waitForExistence(timeout: 5))
+        friday.tap()
+        if app.buttons["PopoverDismissRegion"].exists { app.buttons["PopoverDismissRegion"].tap() }
+        checkZone(west, binding: moved, saved: end)
+        XCTAssertTrue(picker.buttons["Oct 30, 2026"].exists)
+        XCTAssertEqual(app.textFields["history.minutes"].value as? String, "5")
+        tap("Save")
+
+        // History follows Los Angeles immediately. The same instants there
+        // are Oct 29, 21:10–21:15. Reopen in New York to check both dates.
+        checkMove(from: 30, to: 29)
+        checkWorkout("5:00")
+        app.terminate()
+        launchHistory(at: end, flags: flags)
+        tap("History")
+        checkMove(from: 31, to: 30)
+        checkWorkout("5:00")
+        tap("Edit Pull")
+        checkZone(east, binding: moved, saved: moved)
+        XCTAssertTrue(picker.buttons["Oct 30, 2026"].exists)
+        XCTAssertEqual(app.textFields["history.minutes"].value as? String, "5")
+    }
+}

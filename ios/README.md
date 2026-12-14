@@ -361,6 +361,12 @@ time to elapsed time unless you enter minutes yourself. A spring gap moves
 forward and a repeated hour uses its first occurrence. The editor validates
 the result again in the transaction.
 
+The editor keeps the time zone in effect when you opened it. If the phone
+changes zones while the sheet is open, both date pickers and conversions
+between local times and instants keep using the opening zone until you
+save or cancel. History groups the saved workouts in the new zone.
+Reopening the editor uses that zone too.
+
 **Delete workout** asks for confirmation and marks only that workout as
 deleted. All logs stay, including skips. When the last workout for a
 program, day and week is gone, completed work sets reappear on their own
@@ -396,6 +402,19 @@ The following synthetic checks supplement the domain-only replay below.
   `testFinishEarlyThroughDaylightSavingChanges` checks both elapsed times
   after relaunch. Debug-only `WORKOUT_TEST_ZONE`, `-failFirstFinish` and
   `-failFirstHistory` require UUID-scoped test databases.
+- `TrainingTests.testHistoryPickerKeepsOpeningZoneAcrossMidnight` opens the
+  editor in New York, switches the surrounding SwiftUI environment to
+  Los Angeles with the sheet open and uses the native **Ended** date
+  picker to move October 31, 2026 at 00:15 back to October 30 at 00:15.
+  From an October 30 start at 00:10, the duration drops from 24 hours
+  and 5 minutes to 5 minutes. The test checks the calendar move from
+  October 30 to 29 in Los Angeles and from October 31 to 30 after a
+  New York relaunch. It verifies both stored instants after reopening.
+  Debug-only `-testPickerZone` requires a UUID-scoped test database.
+  Its button changes only the history environment and reports the
+  surrounding zone, picker zone and calendar, bound end instant and
+  stored endpoints. The simulator and host keep their system settings.
+  The test launches the picker in US English for its accessibility labels.
 
 ## Domain parity for #118
 
