@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 import WorkoutDomain
 import XCTest
 @testable import WorkoutStore
@@ -69,6 +70,14 @@ extension WorkoutStoreTests {
                 correction = nil
             }
             let save = write("saved", after: elapsed + 30_000)
+            if let correction, correction.needsNewStart {
+                do {
+                    try await store.command(in: .local) {
+                        try $0.finishWorkout(save, correcting: correction, activeMs: WorkoutTimes.maxActive + 1)
+                    }
+                    XCTFail("Oversized correction committed")
+                } catch StoreError.invalidRecord {}
+            }
             @Sendable func submit(_ tx: borrowing StoreCommand) throws {
                 if let correction {
                     try tx.finishWorkout(save, correcting: correction, activeMs: 1_800_000)
@@ -86,7 +95,10 @@ extension WorkoutStoreTests {
             do {
                 try await store.command(in: .local, submit)
                 XCTFail("Session deletion should have failed")
-            } catch StoreError.sqlite(_, _, _) {}
+            } catch StoreError.sqlite(let code, _, let message) {
+                XCTAssertEqual(code, SQLITE_CONSTRAINT)
+                XCTAssertEqual(message, "finish interrupted")
+            }
             let reopened = try WorkoutStore(url: url)
             try await reopened.command(in: .local) { tx in
                 XCTAssertEqual(try tx.session(), initial)
@@ -140,11 +152,7 @@ extension WorkoutStoreTests {
             do {
                 try await reopened.command(in: .local) { try $0.finishWorkout(save, correcting: proposal, activeMs: invalid) }
                 XCTFail("Invalid correction committed")
-            } catch StoreError.invalidRecord {
-                XCTAssertLessThan(invalid, 0)
-            } catch is DurationCorrection {
-                XCTAssertGreaterThan(invalid, WorkoutTimes.maxActive)
-            }
+            } catch StoreError.invalidRecord {}
         }
         try await reopened.command(in: .local) { tx in
             XCTAssertEqual(try tx.session(), initial)

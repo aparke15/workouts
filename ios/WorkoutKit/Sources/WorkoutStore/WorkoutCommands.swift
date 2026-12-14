@@ -112,7 +112,8 @@ extension StoreCommand {
 
     public func finishWorkout(_ stamp: TrainingWrite, correcting request: DurationCorrection, activeMs: Int64) throws {
         guard let session = try session() else { return }
-        guard request.space == space, request.session == session else { throw StoreError.invalidRecord }
+        guard request.space == space, request.session == session,
+              (0...WorkoutTimes.maxActive).contains(activeMs) else { throw StoreError.invalidRecord }
         let duration = Double(activeMs)
         let start = request.needsNewStart ? request.times.endedAt - duration : request.times.startedAt
         guard start >= 0 else { throw StoreError.invalidRecord }
