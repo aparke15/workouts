@@ -31,7 +31,7 @@ def save(name, ext, data):
     filename = f"{name}.{digest}.{ext}"
     (MEDIA / filename).write_bytes(data)
     print(filename, len(data), "bytes")
-    return filename
+    return filename, len(data)
 
 
 class Glb:
@@ -143,8 +143,10 @@ def mesh(objects, bones=None, origin=ZERO):
                 elif bones:
                     influences = [(bones.find(obj.parent_bone), 1)]
                 if bones:
-                    assert 1 <= len(influences) <= 4
+                    # The viewer blends one adjacent bone pair per vertex.
+                    assert 1 <= len(influences) <= 2
                     assert abs(sum(w for _, w in influences) - 1) < 1e-5
+                    influences.sort(key=lambda pair: -pair[1])
                 influences += [(0, 0)] * (4 - len(influences))
                 joints, weights = zip(*influences)
                 weights = list(quantize(weights, 255))
@@ -210,29 +212,31 @@ def main():
         if not barbell:
             bones = skeleton.data.bones
             data = Glb().build("Athlete", *mesh([body, *rigid], bones), bones)
-            mannequin = save("mannequin", "glb", data)
+            mannequin, mannequin_bytes = save("mannequin", "glb", data)
         prop = "barbell" if barbell else "dumbbell"
         parts = [o for o in objects if o not in rigid and o.parent_bone == "hand1"]
         center = equipment.handle(skeleton, 1)
         if barbell:
             center.x = 0
         data = Glb().build(prop, *mesh(parts, origin=center))
-        props = save(prop, "glb", data)
+        props, prop_bytes = save(prop, "glb", data)
         for obj in objects:
             bpy.data.objects.remove(obj, do_unlink=True)
         tick = time.perf_counter()
-        motion = save(name, "track", track(skeleton, exercise, barbell))
+        motion, track_bytes = save(name, "track", track(skeleton, exercise, barbell))
         finish = time.perf_counter()
         print(name, "track seconds", round(finish - tick, 4),
               "including geometry", round(finish - exercise_start, 4))
-        demos[name.replace("-", " ")] = dict(prop=props, track=motion)
+        demos[name.replace("-", " ")] = dict(
+            prop=props, propBytes=prop_bytes, track=motion, trackBytes=track_bytes
+        )
         skeleton.animation_data_clear()
         for bone in skeleton.pose.bones:
             bone.matrix_basis = Matrix.Identity(4)
         bpy.context.view_layer.update()
     manifest = ROOT / "src/data/howtos/rig.json"
-    manifest.write_text(json.dumps(dict(mannequin=mannequin, demos=demos), indent=2) + "\n",
-                        encoding="utf-8", newline="\n")
+    assets = dict(mannequin=mannequin, mannequinBytes=mannequin_bytes, demos=demos)
+    manifest.write_text(json.dumps(assets, indent=2) + "\n", encoding="utf-8", newline="\n")
     print("Total seconds including geometry", round(time.perf_counter() - start, 3))
 
 

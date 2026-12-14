@@ -58,12 +58,15 @@ With the virtual environment active, run `python export_webgl.py` in this direct
 On Windows the equivalent command is `.venv\Scripts\python.exe export_webgl.py`.
 It uses headless Blender through bpy. It needs neither FFmpeg nor rendered frames.
 Run from a clean checkout to see which hashes change. The exporter writes
-content-addressed files to `public/exercise-media` and updates
-`src/data/howtos/rig.json`. It leaves previous assets alone. Review obsolete
-hashes before committing the updated manifest and assets.
+content-addressed files to `public/exercise-media` and updates the filenames
+and on-disk byte counts in `src/data/howtos/rig.json`. It leaves previous
+assets alone. Review obsolete hashes before committing the updated
+manifest and assets.
 
-The mannequin is decimated before unwrapping and binding. It includes rigid
-hands and shoes. Each equipment GLB is centered at the grip or bar midpoint.
+After decimation, long edges crossing the elbow bend are split before
+unwrapping and binding. Shoulder weights blend across the arm and trunk
+UV charts, tapering toward the armpit. Hands and shoes stay rigid.
+Each equipment GLB is centered at the grip or bar midpoint.
 Positions use signed normalized shorts at two metres per unit, decoded in
 the inverse bind matrices or prop node scale. Normals and weights occupy
 one byte per component. The UV atlas uses signed normalized shorts with
@@ -78,14 +81,20 @@ joint names to local xyzw quaternions scaled by 32767. Omitted joints stay
 at rest. Bone rest axes align with the model axes. Each entry in
 `attachments` places an instance of the manifest prop at a joint-local
 offset in metres. `muscles` names the highlighted groups from the body map.
-The tracks share the existing 20 fps motion curves. Three.js uses linear
-blend skinning, so check joint folds against the Blender reference when
-adding movements.
+The tracks share the existing 20 fps motion curves.
+
+The viewer converts the 15 bone matrices to dual quaternions once per draw
+and blends them in the vertex shader. Keep the mesh transform at identity
+and animate rigid joints only. The shader removes the shared 2× position
+scale before extracting rotations and restores it on positions only.
+Weights are stored strongest first, with at most two joints per vertex.
+Update the exporter, shader and asset tests together if those assumptions
+change. Check joint folds against the Blender reference when adding movements.
 
 From the project root, run `pnpm test` for asset hashes, budgets and track
 checks. Run `pnpm exec playwright test e2e/howto.spec.ts` for offline replay,
-context recovery and screenshots under `test-results`. The curl screenshots
-show 33% of the cycle in midnight and 50% in paper. Deadlift screenshots
-show the deepest hinge in both themes. Browser tests use mobile Chromium
+context recovery and screenshots under `test-results`. Both themes show
+peak curl flexion and the deepest hinge at 50% of the cycle from the front,
+three-quarter, side and back views. Browser tests use mobile Chromium
 emulation. Check scrolling, sustained playback and context recovery on
 physical iOS devices before rollout.

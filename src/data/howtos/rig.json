@@ -1,13 +1,18 @@
 {
-  "mannequin": "mannequin.ae6a608ebec47b9a.glb",
+  "mannequin": "mannequin.7baf44e6078bc9bf.glb",
+  "mannequinBytes": 190308,
   "demos": {
     "bicep curl": {
       "prop": "dumbbell.2e9d895aacc7db02.glb",
-      "track": "bicep-curl.478f46187be06472.track"
+      "propBytes": 26604,
+      "track": "bicep-curl.478f46187be06472.track",
+      "trackBytes": 1372
     },
     "romanian deadlift": {
       "prop": "barbell.7c40514583f519fb.glb",
-      "track": "romanian-deadlift.89bc93596e809af1.track"
+      "propBytes": 33104,
+      "track": "romanian-deadlift.89bc93596e809af1.track",
+      "trackBytes": 1729
     }
   }
 }

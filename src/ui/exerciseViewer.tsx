@@ -5,6 +5,7 @@ import {
   Quaternion, RepeatWrapping, Scene, SkinnedMesh, SRGBColorSpace, Vector3, WebGLRenderer,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { preserveVolume } from './exerciseSkinning';
 import { paintAtlas } from './exerciseTexture';
 
 interface Track {
@@ -43,6 +44,7 @@ export async function loadDemo([body, prop, motion]: ArrayBuffer[]) {
   // The static bounds of the quantized mesh don't include the full range of motion.
   athlete.frustumCulled = false;
   const skin = athlete.material as MeshStandardMaterial;
+  preserveVolume(athlete, skin);
   skin.metalness = 0;
   skin.roughness = 0.85;
   const atlas = document.createElement('canvas');

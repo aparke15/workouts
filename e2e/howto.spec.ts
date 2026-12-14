@@ -184,6 +184,10 @@ test('exercise how-tos: lazy in logger, works offline, fills cues in form, opens
 
 for (const exercise of ['bicep curl', 'romanian deadlift']) {
   test(exercise + ' · inspect one pose across angles and live themes', async ({ page }, info) => {
+    const shaderErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error' && /shader|WebGLProgram/i.test(msg.text())) shaderErrors.push(msg.text());
+    });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await signIn(page, uniqueEmail('orbit'));
     await createFromTemplate(page);
@@ -200,9 +204,10 @@ for (const exercise of ['bicep curl', 'romanian deadlift']) {
     await player.scrollIntoViewIfNeeded();
     await expect.poll(() => canvas.evaluate((el: HTMLCanvasElement) => el.width)).toBeGreaterThan(400);
     const slider = sheet.getByRole('slider', { name: 'demo position' });
+    // Both motions reach their deepest bend at sample 36 of 72.
+    await slider.fill('500');
     let previous: Buffer | undefined;
     for (const theme of ['midnight', 'paper']) {
-      await slider.fill(exercise === 'bicep curl' && theme === 'midnight' ? '330' : '500');
       await page.evaluate((value) => {
         document.documentElement.dataset.theme = value;
         document.documentElement.dataset.scheme = value === 'paper' ? 'light' : 'dark';
@@ -218,5 +223,6 @@ for (const exercise of ['bicep curl', 'romanian deadlift']) {
         previous = shot;
       }
     }
+    expect(shaderErrors).toEqual([]);
   });
 }
