@@ -20,6 +20,14 @@ public struct WorkoutSession: Codable, Sendable, Equatable {
 
     // A local reference, never exported. An old undo tap cannot undo another set.
     public var undoSequence: Int64?
+    // Nil for workouts saved before W3. Timer expiry alone does not invalidate an editor.
+    var revision: Int64?
+    // Local navigation only. Optional for sessions saved before this field.
+    var nextExerciseId: String?
+
+    func day(in program: TrainingProgram) -> TrainingDay {
+        program.day(RecordKey(dayId), week: week, nextExercise: nextExerciseId.map { RecordKey($0) })
+    }
 }
 
 /// A proposed finish, never a persisted change. Keep the end at the original
@@ -36,24 +44,47 @@ public struct DurationCorrection: Error, Sendable, Identifiable {
     public var id: Int64 { session.startedAt }
 }
 
+/// Binds an edit or confirmation to the workout and space the person saw.
+public struct WorkoutTarget: Sendable, Equatable {
+    let space: ShownSpace
+    let revision: Int64?
+}
+
 public struct TrainingSnapshot: Sendable {
+    public let target: WorkoutTarget?
+    public let pastOneOffs: [RecordValue]
+    public let workoutNotes: [RecordKey: String]
     public let program: TrainingProgram?
     public let session: WorkoutSession?
     public var workout: TrainingDay? {
-        guard let session else { return nil }
-        return program?.day(RecordKey(session.dayId), week: session.week)
+        guard let session, let program else { return nil }
+        return session.day(in: program)
     }
 }
 
 extension StoreCommand {
     func session() throws -> WorkoutSession? {
-        try activeSession().map { try JSONDecoder().decode(WorkoutSession.self, from: $0) }
+        try activeSession().map {
+            var session = try JSONDecoder().decode(WorkoutSession.self, from: $0)
+            // Legacy workouts already used the log's commit version for undo.
+            if session.revision == nil { session.revision = session.undoSequence }
+            return session
+        }
     }
 
     public func trainingSnapshot() throws -> TrainingSnapshot {
         let session = try session()
         let id = try session.map { RecordKey($0.programId) } ?? activeProgramID()
-        return try TrainingSnapshot(program: id.map { try trainingProgram($0) }, session: session)
+        var notes = [RecordKey: String]()
+        if let id, let session {
+            for note in try liveRows(.exerciseNotes, program: id) where note["week"].int == session.week {
+                if let exercise = note["exerciseId"].key { notes[exercise] = note["text"].text }
+            }
+        }
+        return try TrainingSnapshot(
+            target: session.map { WorkoutTarget(space: space, revision: $0.revision) },
+            pastOneOffs: session == nil ? pastOneOffs() : [], workoutNotes: notes,
+            program: id.map { try trainingProgram($0) }, session: session)
     }
 
     public func startWorkout(program id: RecordKey, day: RecordKey, week: Int, _ stamp: TrainingWrite) throws {
@@ -62,7 +93,7 @@ extension StoreCommand {
             throw StoreError.invalidRecord
         }
         let session = try WorkoutSession(programId: id.requireString(), dayId: day.requireString(),
-                                         week: week, startedAt: stamp.at)
+                                         week: week, startedAt: stamp.at, revision: version)
         try setActiveSession(JSONEncoder().encode(session))
     }
 
@@ -73,6 +104,7 @@ extension StoreCommand {
             session.rest = rest.completed()
         }
         clock.pause(at: stamp.at)
+        session.revision = version
         session.pausedAt = clock.pausedAt
         try setActiveSession(JSONEncoder().encode(session))
     }
@@ -81,6 +113,7 @@ extension StoreCommand {
         guard var session = try session(), let pause = session.pausedAt else { return }
         var clock = session.stopwatch
         clock.resume(at: stamp.at)
+        session.revision = version
         session.pausedAt = clock.pausedAt
         session.pausedMs = clock.pausedMs
         session.rest = session.rest?.resumed(from: pause, at: stamp.at)
@@ -104,28 +137,34 @@ extension StoreCommand {
         try setActiveSession(JSONEncoder().encode(session))
     }
 
-    private func removeUndo(_ sequence: Int64?) throws {
+    func removeUndo(_ sequence: Int64?) throws {
         if let sequence {
             try db.execute("DELETE FROM undo WHERE owner = ? AND space = ? AND sequence = ?",
                            space.bindings + [.integer(sequence)])
         }
     }
 
-    public func logSet(plan: RecordKey, weight: Double, reps: Int, _ stamp: TrainingWrite) throws {
+    public func logSet(target: WorkoutTarget? = nil, plan: RecordKey, weight: Double, reps: Int, _ stamp: TrainingWrite) throws {
+        if let target { _ = try checkedSession(target) }
         try recordSet(plan: plan, actual: (weight, reps), stamp)
     }
 
-    public func skipSet(plan: RecordKey, _ stamp: TrainingWrite) throws {
+    public func skipSet(target: WorkoutTarget? = nil, plan: RecordKey, _ stamp: TrainingWrite) throws {
+        if let target { _ = try checkedSession(target) }
         try recordSet(plan: plan, actual: nil, stamp)
     }
 
     private func recordSet(plan: RecordKey, actual: (weight: Double, reps: Int)?, _ stamp: TrainingWrite) throws {
         guard var session = try session(), session.pausedAt == nil else { throw StoreError.invalidRecord }
         let id = RecordKey(session.programId)
-        let day = try trainingProgram(id).day(RecordKey(session.dayId), week: session.week)
+        let day = try session.day(in: trainingProgram(id))
         // Bind the tap to the open set the user saw. A stale submission must
         // never log the next set or replace one already committed.
         guard let row = day.next, row.id == plan else { throw StoreError.invalidRecord }
+        try recordSet(row, day: day, session: &session, actual: actual, stamp)
+    }
+
+    private func insertLog(_ row: RecordValue, actual: (weight: Double, reps: Int)?, _ stamp: TrainingWrite) throws -> RecordValue {
         var fields: RecordValue.Fields = [
             "programId": row["programId"], "exerciseId": row["exerciseId"], "setPlanId": row["id"],
             "week": row["week"], "date": stamp.time, "done": .bool(actual != nil),
@@ -136,12 +175,52 @@ extension StoreCommand {
         }
         let log = stamp.newRow(fields)
         try insert(.setLogs, log)
-        let before = try regenerate(id, stamp)
-        let undo: RecordValue = ["log": log, "plans": .array(before)]
+        return log
+    }
+
+    // Explicit selection in a workout can address an open set out of order.
+    // The normal Log set button still requires the exact next set.
+    public func logSelectedSet(_ target: WorkoutTarget, plan: RecordKey, weight: Double, reps: Int,
+                               _ stamp: TrainingWrite) throws {
+        var session = try checkedSession(target)
+        let day = try session.day(in: workoutProgram(session))
+        guard let row = day.plans.first(where: { $0.id == plan }), day.logs[plan] == nil
+        else { throw StoreError.invalidRecord }
+        try recordSet(row, day: day, session: &session, actual: (weight, reps), stamp)
+    }
+
+    func logOutsideWorkout(program: RecordKey, plan: RecordKey, weight: Double, reps: Int,
+                           _ stamp: TrainingWrite) throws {
+        let progress = try editable(program).progress
+        guard let row = progress.plans.first(where: { $0.id == plan }),
+              !progress.logs.contains(where: { $0["setPlanId"].key == plan }) else { throw StoreError.invalidRecord }
+        _ = try insertLog(row, actual: (weight, reps), stamp)
+        try regenerate(program, stamp)
+    }
+
+    private func recordSet(_ row: RecordValue, day: TrainingDay, session: inout WorkoutSession,
+                           actual: (weight: Double, reps: Int)?, _ stamp: TrainingWrite) throws {
+        let log = try insertLog(row, actual: actual, stamp)
+        let before = try regenerate(RecordKey(session.programId), stamp)
+        var undo: RecordValue.Fields = ["log": log, "plans": .array(before)]
+        undo["nextExerciseId"] = session.nextExerciseId.map(RecordValue.string)
         try removeUndo(session.undoSequence)
-        try saveUndo(undo.jsonData())
-        session.rest = WorkoutRest.after(day.afterSet(row, done: actual != nil)["rest"],
+        try saveUndo(RecordValue.object(undo).jsonData())
+        let decision = day.afterSet(row, done: actual != nil)
+        session.nextExerciseId = decision["next"].text
+        if session.nextExerciseId == nil {
+            // Keep legacy round-order sessions free of a redundant destination.
+            // Only override the fallback when it would leave an open exercise.
+            let open = day.plans.lazy.filter { $0.id != row.id && day.logs[$0.id] == nil }
+            let current = row["exerciseId"]
+            if let first = open.first, first["exerciseId"] != current,
+               open.contains(where: { $0["exerciseId"] == current }) {
+                session.nextExerciseId = current.text
+            }
+        }
+        session.rest = WorkoutRest.after(decision["rest"],
                                          replacing: session.rest, at: stamp.at, sequence: version)
+        session.revision = version
         session.undoSequence = version
         try setActiveSession(JSONEncoder().encode(session))
     }
@@ -166,13 +245,19 @@ extension StoreCommand {
         try regenerate(RecordKey(session.programId), stamp)
         try removeUndo(sequence)
         session.rest = nil
+        session.nextExerciseId = undo["nextExerciseId"].text
+        session.revision = version
         session.undoSequence = nil
         try setActiveSession(JSONEncoder().encode(session))
     }
 
-    /// W1 ends a fully logged day. Finishing early will also need skip records.
-    public func finishWorkout(_ stamp: TrainingWrite) throws {
+    public func finishWorkout(_ stamp: TrainingWrite, target: WorkoutTarget? = nil, skippingOpen: Bool = false) throws {
+        if let target { _ = try checkedSession(target, allowPaused: true) }
         guard let session = try session() else { return }
+        if !skippingOpen {
+            let day = try session.day(in: workoutProgram(session))
+            guard day.next == nil, !day.plans.isEmpty else { throw StoreError.invalidRecord }
+        }
         let times = session.stopwatch.finish(at: stamp.at)
         try finish(session, times, stamp)
     }
@@ -188,8 +273,6 @@ extension StoreCommand {
     }
 
     private func finish(_ session: WorkoutSession, _ times: WorkoutTimes, _ stamp: TrainingWrite) throws {
-        let day = try trainingProgram(RecordKey(session.programId)).day(RecordKey(session.dayId), week: session.week)
-        guard day.next == nil else { throw StoreError.invalidRecord }
         if let pause = session.pausedAt, pause > stamp.at, times.endedAt == Double(pause) {
             // A pause in the future cannot supply an end time. Keep the
             // finish tap and ask for an explicit duration before changing start.
@@ -203,6 +286,14 @@ extension StoreCommand {
             }
             throw StoreError.invalidRecord
         }
+        // finishDay writes skips in primary key order, even in a superset.
+        let full = try workoutProgram(session)
+        let logged = Set(full.progress.logs.map { $0["setPlanId"] })
+        for plan in full.progress.plansFor(day: RecordKey(session.dayId), week: session.week)
+        where !logged.contains(plan["id"]) {
+            _ = try insertLog(plan, actual: nil, stamp)
+        }
+        try regenerate(full.program.id, stamp)
         var fields = times.fields
         fields["programId"] = .string(session.programId)
         fields["dayId"] = .string(session.dayId)

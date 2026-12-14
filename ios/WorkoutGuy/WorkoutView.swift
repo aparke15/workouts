@@ -23,14 +23,35 @@ struct WorkoutView: View {
     let program: TrainingProgram
     let day: TrainingDay
     let session: WorkoutSession
+    let target: WorkoutTarget
+    @State private var discard: WorkoutTarget?
 
     var body: some View {
         @Bindable var model = model
         List {
             Section {
-                Text("\(day.logs.count) of \(day.plans.count) sets logged")
-                    .font(.headline)
-                ProgressView(value: Double(day.logs.count), total: Double(day.plans.count))
+                HStack {
+                    Text("\(day.logs.count) of \(day.plans.count) sets logged").font(.headline)
+                    Spacer()
+                    Menu {
+                        Button("Add exercise for today") { model.editor = .workoutExercise(target) }
+                            .disabled(session.pausedAt != nil)
+                        if let next = day.next, let ex = day.exercises.first(where: { $0["id"] == next["exerciseId"] }) {
+                            Button("Workout note") {
+                                model.editor = .workoutNote(target, ex, model.snapshot?.workoutNotes[ex.id] ?? "")
+                            }
+                            .disabled(session.pausedAt != nil)
+                        }
+                        Button("Discard workout", role: .destructive) { discard = target }
+                    } label: {
+                        Label("Workout options", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
+                            .font(.title2).frame(minWidth: 44, minHeight: 44)
+                    }
+                }
+                .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 12))
+                if !day.plans.isEmpty {
+                    ProgressView(value: Double(day.logs.count), total: Double(day.plans.count))
+                }
                 WorkoutTiming(session: session)
                 if let sequence = session.undoSequence {
                     Button("Undo last set", systemImage: "arrow.uturn.backward") {
@@ -42,13 +63,39 @@ struct WorkoutView: View {
                 Text("\(name) · Week \(session.week)").textCase(nil)
             }
             if let plan = day.next, let exercise = day.exercises.first(where: { $0["id"] == plan["exerciseId"] }) {
-                SetEntry(title: day.title(exercise), plan: plan, exercise: exercise).id(plan.id)
+                let sets = day.plans.filter { $0["exerciseId"].key == exercise.id }
+                let open = sets.filter { day.logs[$0.id] == nil }.count
+                SetEntry(title: day.title(exercise), plan: plan, exercise: exercise, target: target, open: open)
+                    .id([plan, exercise])
                     .disabled(session.pausedAt != nil)
+                if exercise.has("swapOf") {
+                    ReplacementControls(program: program, exercise: exercise, target: target,
+                                        open: open, unlogged: open == sets.count)
+                        .disabled(session.pausedAt != nil)
+                }
                 if let rest = session.rest { RestControls(rest: rest) }
+            } else if day.plans.isEmpty {
+                Button("Add exercise for today", systemImage: "plus") { model.editor = .workoutExercise(target) }
+                    .disabled(session.pausedAt != nil)
             } else {
-                Button("Finish workout") { model.save { tx, stamp in try tx.finishWorkout(stamp) } }
+                Button("Finish workout") { model.save { tx, stamp in try tx.finishWorkout(stamp, target: target) } }
                     .buttonStyle(.borderedProminent)
                     .disabled(model.blockingRepeatTap)
+            }
+            if program.program.id == SlotID.oneOffs, day.exercises.count > 1 {
+                Section("Supersets") {
+                    ForEach(day.exercises.dropLast(), id: \.id) { exercise in
+                        if let i = day.exercises.firstIndex(of: exercise) {
+                            let next = day.exercises[i + 1]
+                            let linked = Supersets.linked(exercise, next)
+                            Button("\(linked ? "Unlink" : "Link") \(exercise["name"].text ?? "") and \(next["name"].text ?? "")") {
+                                model.save { tx, stamp in
+                                    try tx.linkOneOff(target, exercise: exercise.id, next: next.id, link: !linked, stamp)
+                                }
+                            }
+                        }
+                    }
+                }.disabled(session.pausedAt != nil)
             }
             Section("Workout order") {
                 ForEach(day.plans, id: \.id) { plan in
@@ -69,7 +116,7 @@ struct WorkoutView: View {
                     }
                 }
             }
-            ForEach(program.recommendations.filter { item in day.exercises.contains(item["exercise"]) }, id: \.self) { item in
+            ForEach(program.recommendations.filter { item in item["exercise"]["dayId"].key == RecordKey(session.dayId) }, id: \.self) { item in
                 let ex = item["exercise"], rec = item["rec"]
                 Section(ex["name"].text ?? "") {
                     if let weight = rec["weight"].number {
@@ -86,12 +133,52 @@ struct WorkoutView: View {
                 }
             }
         }
+        .alert("Discard this workout?", isPresented: Binding(
+            get: { discard != nil }, set: { if !$0 { discard = nil } }
+        ), presenting: discard) { confirmed in
+            Button("Keep workout", role: .cancel) {}
+            Button("Discard", role: .destructive) {
+                model.save(edit: .discard) { tx, stamp in try tx.discardWorkout(confirmed, stamp) }
+            }
+        } message: { _ in
+            if program.program.id == SlotID.oneOffs {
+                Text("This one-off day, its exercises and sets will be removed.")
+            } else {
+                Text("Sets and notes added since you started will be removed, along with today’s new exercises and swaps. Earlier logs will stay.")
+            }
+        }
         .sheet(item: $model.correction) { request in
             NavigationStack { CorrectDurationView(request: request) }
                 .interactiveDismissDisabled(model.saving)
         }
         .scrollDismissesKeyboard(.immediately)
         .toolbar { ToolbarItem(placement: .keyboard) { DismissKeyboard() } }
+    }
+}
+
+private struct ReplacementControls: View {
+    @Environment(TrainingModel.self) private var model
+    let program: TrainingProgram
+    let exercise: RecordValue
+    let target: WorkoutTarget
+    let open: Int
+    let unlogged: Bool
+
+    var body: some View {
+        let siblings = program.progress.exercises.filter { $0["dayId"] == exercise["dayId"] }
+        HStack {
+            if let planned = siblings.first(where: { $0["id"] == exercise["swapOf"] }) {
+                Text("For \(planned["name"].text ?? "") · \(open) open").font(.subheadline)
+            }
+            if unlogged, let giver = Swaps.giver(of: exercise, in: siblings) {
+                Spacer()
+                Button("Give back") {
+                    model.save { tx, stamp in try tx.unswap(target, replacement: exercise.id, stamp) }
+                }
+                .buttonStyle(.borderless)
+                .accessibilityHint("Return open sets to \(giver["name"].text ?? "")")
+            }
+        }
     }
 }
 
@@ -169,6 +256,8 @@ private struct SetEntry: View {
     @Environment(TrainingModel.self) private var model
     let title: String
     let plan, exercise: RecordValue
+    let target: WorkoutTarget
+    let open: Int
     @State private var weight = ""
     @State private var reps = ""
     @FocusState private var focused: Bool
@@ -179,8 +268,16 @@ private struct SetEntry: View {
         let r = reps.isEmpty ? goal["reps"].int : reps.repCount(allowZero: true)
         Section {
             VStack(alignment: .leading, spacing: 8) {
-                Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                HStack {
+                    Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Button("Swap for today") { model.editor = .swap(target, exercise, open) }
+                        .buttonStyle(.borderless)
+                }
                 Text(plan.summary(unit: exercise.unit))
+                if let note = model.snapshot?.workoutNotes[exercise.id] {
+                    Label(note, systemImage: "note.text")
+                }
                 if Equipment.perSide(of: exercise)["weight"] == true {
                     Text("Weight per side").foregroundStyle(.secondary)
                 }
@@ -202,7 +299,7 @@ private struct SetEntry: View {
                     guard let w, let r else { return }
                     focused = false
                     let id = plan.id
-                    model.save(logging: true) { tx, stamp in try tx.logSet(plan: id, weight: w, reps: r, stamp) }
+                    model.save(logging: true) { tx, stamp in try tx.logSet(target: target, plan: id, weight: w, reps: r, stamp) }
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(w == nil || r == nil)
@@ -210,7 +307,7 @@ private struct SetEntry: View {
                 Button("Skip set") {
                     focused = false
                     let id = plan.id
-                    model.save(logging: true) { tx, stamp in try tx.skipSet(plan: id, stamp) }
+                    model.save(logging: true) { tx, stamp in try tx.skipSet(target: target, plan: id, stamp) }
                 }
                 .buttonStyle(.bordered)
             }

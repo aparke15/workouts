@@ -4,11 +4,19 @@ import WorkoutStore
 
 enum Editor: Identifiable {
     case day
+    case oneOff
+    case swap(WorkoutTarget, RecordValue, Int)
+    case workoutExercise(WorkoutTarget)
+    case workoutNote(WorkoutTarget, RecordValue, String)
     case exercise(RecordKey)
     case goal(RecordValue, [RecordValue])
     var id: String {
         switch self {
         case .day: "day"
+        case .oneOff: "oneOff"
+        case .swap: "swap"
+        case .workoutExercise: "workoutExercise"
+        case .workoutNote: "workoutNote"
         case .exercise: "exercise"
         case .goal: "goal"
         }
@@ -59,7 +67,15 @@ struct NewProgramView: View {
                 }
             }
             .disabled(!name.validName)
+            OneOffButton()
         }
+    }
+}
+
+private struct OneOffButton: View {
+    @Environment(TrainingModel.self) private var model
+    var body: some View {
+        Button("Start one-off workout", systemImage: "bolt") { model.editor = .oneOff }
     }
 }
 
@@ -68,10 +84,8 @@ struct ProgramView: View {
     let program: TrainingProgram
 
     var body: some View {
-        @Bindable var model = model
         let progress = program.progress
         let week = progress.currentWeek
-        let id = program.program.id
         List {
             Section {
                 Text(program.program["name"].text ?? "").font(.title.bold())
@@ -81,12 +95,7 @@ struct ProgramView: View {
             ForEach(progress.days, id: \.id) { day in
                 DaySection(program: program, day: day, week: week)
             }
-        }
-        .sheet(item: $model.editor) { editor in
-            NavigationStack {
-                ProgramEditor(program: id, editor: editor)
-            }
-            .interactiveDismissDisabled(model.saving)
+            OneOffButton()
         }
     }
 }
@@ -116,10 +125,11 @@ private struct DaySection: View {
                 }
                 if let index = training.exercises.firstIndex(of: exercise), index + 1 < training.exercises.count {
                     let next = training.exercises[index + 1]
-                    let linked = exercise.has("supersetId") && exercise["supersetId"] == next["supersetId"]
+                    let linked = Supersets.linked(exercise, next)
                     Button(linked ? "Unlink superset" : "Superset with next", systemImage: linked ? "link.badge.plus" : "link") {
                         model.save { tx, stamp in
-                            try tx.linkToNext(program: id, exercise: exercise.id, link: !linked, stamp)
+                            try tx.linkToNext(program: id, day: day.id, week: week, exercise: exercise.id,
+                                              next: next.id, link: !linked, stamp)
                         }
                     }
                 }
@@ -144,13 +154,14 @@ private struct DaySection: View {
     }
 }
 
-private struct ProgramEditor: View {
+struct ProgramEditor: View {
     @Environment(TrainingModel.self) private var model
     let program: RecordKey
     let editor: Editor
     @State private var name = ""
     @State private var sets = 3
     @State private var rest = "90"
+    @State private var note = ""
     @State private var range = "8-12"
     @State private var weight = ""
     @State private var unit = "kg"
@@ -169,7 +180,58 @@ private struct ProgramEditor: View {
                     let title = name.trimmed, id = program
                     model.save { tx, stamp in try tx.addDay(program: id, name: title, stamp) }
                 }.disabled(!name.validName)
-            case .exercise(let day):
+            case .oneOff:
+                Section("One-off workout") {
+                    TextField("Workout name (optional)", text: $name)
+                    Button("Start blank workout") { startOneOff() }
+                        .disabled(name.trimmed.utf16.count > Limits.name)
+                }
+                if let past = model.snapshot?.pastOneOffs, !past.isEmpty {
+                    Section("Start like an earlier workout") {
+                        ForEach(past, id: \.self) { item in
+                            Button {
+                                startOneOff(from: item["dayId"].key)
+                            } label: {
+                                VStack(alignment: .leading) {
+                                    Text(item["name"].text ?? "")
+                                    Text(item["exercises"].elements?.compactMap(\.text).joined(separator: ", ") ?? "")
+                                        .font(.subheadline).foregroundStyle(.secondary)
+                                }
+                            }
+                            .disabled(name.trimmed.utf16.count > Limits.name)
+                        }
+                    }
+                }
+            case .workoutNote(let target, let exercise, let current):
+                Section(exercise["name"].text ?? "") {
+                    TextField("Workout note", text: $note, axis: .vertical)
+                        .lineLimit(3...8)
+                        .onChange(of: exercise.id, initial: true) { note = current }
+                    Button("Save note") {
+                        let text = note.trimmed
+                        model.save { tx, stamp in
+                            try tx.setWorkoutNote(target, exercise: exercise.id, text: text, stamp)
+                        }
+                    }
+                    .disabled(note.trimmed.utf16.count > Limits.exerciseNote || note.trimmed == current)
+                }
+            case .swap(let target, let exercise, let count):
+                Section("Swap for today") {
+                    Text("\(exercise["name"].text ?? "") · \(count) open sets")
+                    TextField("Replacement name", text: $name)
+                    TextField("Starting weight (\(exercise.unit))", text: $weight)
+                        .keyboardType(.decimalPad).accessibilityIdentifier("swap.weight")
+                    Button("Save swap") {
+                        let title = name.trimmed, start = weight.weight
+                        model.save(edit: .swap) { tx, stamp in
+                            try tx.quickSwap(target, exercise: exercise.id, name: title, startWeight: start, stamp)
+                        }
+                    }
+                    .disabled(!name.validName || (!weight.trimmed.isEmpty && weight.weight == nil))
+                }
+                Text("Logged sets stay where they are. You can give the open sets back until you log or skip a set on the replacement.")
+                    .foregroundStyle(.secondary)
+            case .exercise, .workoutExercise:
                 TextField("Exercise name", text: $name)
                 Stepper("\(sets) sets", value: $sets, in: 1...Limits.sets)
                 LabeledContent("Rep range") { TextField("Rep range", text: $range).multilineTextAlignment(.trailing) }
@@ -189,7 +251,7 @@ private struct ProgramEditor: View {
                 LabeledContent("Increment") {
                     TextField("Increment", text: $increment).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                 }
-                Button("Save exercise") { saveExercise(day) }
+                Button("Save exercise") { saveExercise() }
                     .disabled(!name.validName || !validRange || restSeconds == nil || weight.weight == nil || (increment.weight ?? .infinity) > 1000)
             case .goal(let exercise, let plans):
                 Text(exercise["name"].text ?? "").font(.headline)
@@ -250,7 +312,12 @@ private struct ProgramEditor: View {
         return value
     }
 
-    private func saveExercise(_ day: RecordKey) {
+    private func startOneOff(from day: RecordKey? = nil) {
+        let title = name.trimmed
+        model.save { tx, stamp in try tx.startOneOff(name: title, from: day, stamp) }
+    }
+
+    private func saveExercise() {
         guard let start = weight.weight, let step = increment.weight, let restSeconds else { return }
         let input: RecordValue = [
             "name": .string(name.trimmed), "metric": "weight_reps", "defaultSets": .integer(Int64(sets)),
@@ -258,7 +325,13 @@ private struct ProgramEditor: View {
             "progression": ["unit": .string(unit), "increment": .numeric(step), "type": .string(progression)],
         ]
         let id = program
-        model.save { tx, stamp in try tx.addExercise(program: id, day: day, input: input, stamp) }
+        switch editor {
+        case .exercise(let day):
+            model.save { tx, stamp in try tx.addExercise(program: id, day: day, input: input, stamp) }
+        case .workoutExercise(let target):
+            model.save { tx, stamp in try tx.addWorkoutExercise(target, input: input, stamp) }
+        default: break
+        }
     }
 }
 

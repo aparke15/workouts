@@ -39,7 +39,12 @@ final class TrainingStoreTests: XCTestCase {
                         let id = try tx.addExercise(program: program, day: args["dayId"].idKey, input: args["input"], stamp)
                         XCTAssertEqual(id, result.idKey)
                     case "repo.setSupersetWithNext":
-                        try tx.linkToNext(program: program, exercise: args["exerciseId"].idKey, link: args["link"] == true, stamp)
+                        let full = try tx.trainingProgram(program)
+                        let day = try XCTUnwrap(full.progress.days.first)
+                        let pair = full.day(day.id, week: 1).exercises
+                        let next = try XCTUnwrap(pair.dropFirst().first)
+                        try tx.linkToNext(program: program, day: day.id, week: 1, exercise: args["exerciseId"].idKey,
+                                          next: next.id, link: args["link"] == true, stamp)
                     case "repo.setActiveProgram": try tx.activate(program, stamp)
                     case "repo.setGoalOverride":
                         try tx.setGoal(program: program, plan: args["planId"].idKey, weight: args["values"]["weight"].number,
@@ -225,12 +230,17 @@ private func log(_ tx: borrowing StoreCommand, _ args: JSON, _ stamp: TrainingWr
                   reps: args["actual"].requiredInt("reps"), stamp)
 }
 
-private func checkDay(_ full: TrainingProgram, _ args: JSON, _ result: JSON) throws {
+func checkDay(_ full: TrainingProgram, _ args: JSON, _ result: JSON) throws {
     let day = try full.day(args["dayId"].idKey, week: args.requiredInt("week"))
     XCTAssertEqual(full.progress.currentWeek, result["currentWeek"].int)
     let expected = try XCTUnwrap(result["exercises"].elements)
     XCTAssertEqual(day.exercises.map(\.id), expected.map(\.id))
     for exercise in expected {
+        let actual = try XCTUnwrap(day.exercises.first { $0.id == exercise.id })
+        XCTAssertEqual(actual["name"], exercise["name"])
+        XCTAssertEqual(actual["restSeconds"], exercise["restSeconds"])
+        XCTAssertEqual(actual["swapOf"], exercise["swapOf"])
+        XCTAssertEqual(Equipment.perSide(of: actual), exercise["perSide"])
         XCTAssertEqual(day.labels[exercise.id], exercise["superset"].text)
         let plans = day.plans.filter { $0["exerciseId"].key == exercise.id }
         let sets = try XCTUnwrap(exercise["sets"].elements)
@@ -239,13 +249,19 @@ private func checkDay(_ full: TrainingProgram, _ args: JSON, _ result: JSON) thr
             let log = day.logs[plan.id]
             XCTAssertEqual(Goals.effective(plan), set["goal"])
             XCTAssertEqual(JSON.bool(Goals.overridden(plan)), set["overridden"])
+            XCTAssertEqual(plan["setNumber"], set["setNumber"])
             XCTAssertEqual(log?["id"].key, set["log"]["id"].key)
-            XCTAssertEqual(Goals.status(metric: "weight_reps", goal: Goals.effective(plan), log: log), set["status"].text)
+            if let log {
+                XCTAssertEqual(log["done"], set["log"]["done"])
+                XCTAssertEqual(log["actualWeight"], set["log"]["weight"])
+                XCTAssertEqual(log["actualReps"], set["log"]["reps"])
+            }
+            XCTAssertEqual(Goals.status(metric: try actual.requiredString("metric"), goal: Goals.effective(plan), log: log), set["status"].text)
         }
     }
 }
 
-private func compareRows(_ store: WorkoutStore, _ expected: JSON) async throws {
+func compareRows(_ store: WorkoutStore, _ expected: JSON) async throws {
     try await store.command(in: .local) { tx in
         var count = 0
         var pending = [String]()
@@ -262,6 +278,8 @@ private func compareRows(_ store: WorkoutStore, _ expected: JSON) async throws {
         XCTAssertEqual(JSON.strings(pending.sorted()), expected["pending"])
         if let session = try tx.session() {
             var fields = try XCTUnwrap(JSON(json: JSONEncoder().encode(session)).fields)
+            XCTAssertEqual(fields.removeValue(forKey: "revision"), fields["undoSequence"])
+            XCTAssertEqual(fields.removeValue(forKey: "nextExerciseId"), expected["space"]["exercises"].elements?.first?["id"])
             let sequence = try XCTUnwrap(fields.removeValue(forKey: "undoSequence"))
             // Native-only recovery state at the first-round checkpoint.
             XCTAssertEqual(fields.removeValue(forKey: "rest"), [

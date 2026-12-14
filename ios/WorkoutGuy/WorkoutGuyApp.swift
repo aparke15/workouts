@@ -22,6 +22,7 @@ struct WorkoutGuyApp: App {
     }
 
     var body: some Scene {
+        @Bindable var model = model
         WindowGroup {
             NavigationStack {
                 VStack(spacing: 0) {
@@ -37,8 +38,8 @@ struct WorkoutGuyApp: App {
                     .padding()
                     if let snapshot = model.snapshot {
                         if let program = snapshot.program {
-                            if let session = snapshot.session, let day = snapshot.workout {
-                                WorkoutView(program: program, day: day, session: session)
+                            if let session = snapshot.session, let day = snapshot.workout, let target = snapshot.target {
+                                WorkoutView(program: program, day: day, session: session, target: target)
                             } else {
                                 ProgramView(program: program)
                             }
@@ -60,6 +61,12 @@ struct WorkoutGuyApp: App {
                 // Sheets disable their own forms. Disabling their presenter
                 // would also disable Retry on the sheet's failure alert.
                 .disabled(model.saving && model.correction == nil && model.editor == nil)
+                .sheet(item: $model.editor) { editor in
+                    NavigationStack {
+                        ProgramEditor(program: model.snapshot?.program?.program.id ?? SlotID.oneOffs, editor: editor)
+                    }
+                    .interactiveDismissDisabled(model.saving)
+                }
                 .modifier(SaveFailureAlert(inEditor: false))
                 .task { await model.open() }
             }
@@ -161,6 +168,8 @@ final class TrainingModel {
     }
     private var failNextCorrection = ProcessInfo.processInfo.arguments.contains("-failFirstCorrection")
     private var failNextPause = ProcessInfo.processInfo.arguments.contains("-failFirstPause")
+    private var failNextSwap = ProcessInfo.processInfo.arguments.contains("-failFirstSwap")
+    private var failNextDiscard = ProcessInfo.processInfo.arguments.contains("-failFirstDiscard")
     private var failNextLog = ProcessInfo.processInfo.arguments.contains("-failFirstLog")
     #endif
 
@@ -213,13 +222,18 @@ final class TrainingModel {
     typealias Mutation = @Sendable (borrowing StoreCommand, TrainingWrite) throws -> Void
 
     /// An expiry may commit by itself or alongside the next user action.
-    func save(logging: Bool = false, change: PauseChange? = nil, _ mutation: Mutation? = nil) {
+    enum Edit { case swap, discard }
+
+    func save(logging: Bool = false, change: PauseChange? = nil, edit: Edit? = nil, _ mutation: Mutation? = nil) {
         guard let store, let space, !saving, mutation != nil || alerts.observed != nil else { return }
         saving = true
         retry = nil
         #if DEBUG
         let inject = (logging && failNextLog) || (change == .pause && failNextPause)
             || (correction != nil && failNextCorrection)
+            || (Self.testing && ((edit == .swap && failNextSwap) || (edit == .discard && failNextDiscard)))
+        if edit == .swap { failNextSwap = false }
+        if edit == .discard { failNextDiscard = false }
         if correction != nil { failNextCorrection = false }
         if logging { failNextLog = false }
         if change == .pause { failNextPause = false }
@@ -249,14 +263,19 @@ final class TrainingModel {
                     }
                 }
                 snapshot = committed
-                editor = nil
-                correction = nil
+                // A rest can expire while the person is typing in a sheet.
+                if mutation != nil {
+                    editor = nil
+                    correction = nil
+                }
                 // A delivery may have arrived after the transaction captured
                 // its inputs. Drain it even when the result is a paused rest.
                 saving = false
                 persistExpiry()
             } catch StoreError.wrongSpace {
                 saving = false
+                editor = nil
+                correction = nil
                 snapshot = nil
                 self.space = nil
                 self.store = nil
@@ -266,7 +285,7 @@ final class TrainingModel {
                 correction = request
             } catch {
                 saving = false
-                retry = { [weak self] in self?.save(logging: logging, change: change, mutation) }
+                retry = { [weak self] in self?.save(logging: logging, change: change, edit: edit, mutation) }
                 showFailure = true
             }
         }
