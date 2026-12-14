@@ -51,6 +51,17 @@ describe('sync engine', () => {
     expect(await pendingCount(b)).toBe(1);
   });
 
+  it('does not count records made here as changes when they come back with their keys reordered', async () => {
+    const a = fresh();
+    await a.programs.add(program('p1', 'block 1', 10));
+    await a.days.add({ ...day('d1', 'p1', 'strength a', 10), notes: undefined } as Day);
+    const r = await syncOnce(a, remote, SPACE);
+    expect(remote.pulled.map((row) => row.id).sort()).toEqual(['d1', 'p1']);
+    expect(r).toMatchObject({ pushed: 2, pulled: 0 });
+    expect([...r.changedPrograms]).toEqual([]);
+    expect(await pendingCount(a)).toBe(0);
+  });
+
   it('last write wins per record, on both devices', async () => {
     const a = fresh();
     const b = fresh();
@@ -421,12 +432,14 @@ describe('a page of mixed kinds', () => {
     await rename(a, ['d3'], 'theirs', 20);
     await syncOnce(a, remote, SPACE);
     await rename(b, ['p1', 'd1', 'd2', 'n1'], 'mine', 20);
+    // New here, so its keys are still in the order they were written; p2 has nothing else going on.
+    await b.days.add(day('d4', 'p2', 'mine', 20));
     const seen = pages();
     const r = await syncOnce(b, remote, SPACE);
-    expect(seen).toEqual([['d1', 'd2', 'd3', 'n1', 'p1']]);
-    expect(r).toMatchObject({ pushed: 4, pulled: 1 });
+    expect(seen).toEqual([['d1', 'd2', 'd3', 'd4', 'n1', 'p1']]);
+    expect(r).toMatchObject({ pushed: 5, pulled: 1 });
     expect([...r.changedPrograms]).toEqual(['p1']);
-    expect(await names(b)).toEqual({ p1: 'mine', p2: 'v1', d1: 'mine', d2: 'mine', d3: 'theirs', n1: 'mine', n2: 'v1' });
+    expect(await names(b)).toEqual({ p1: 'mine', p2: 'v1', d1: 'mine', d2: 'mine', d3: 'theirs', d4: 'mine', n1: 'mine', n2: 'v1' });
   });
 
   it('in a catch-up, passes over the known kinds already here and stores the rest', async () => {

@@ -58,6 +58,30 @@ describe('account sync', () => {
     expect((await phone.checkIns.get('checkin-2026-12-06'))?.deletedAt).toBe(20);
   });
 
+  it("compares a saved timer's nested objects whatever their key order, but keeps array order and null", async () => {
+    const work = { time: 45, kind: 'work' as const };
+    const rest = { time: 15, kind: 'rest' as const };
+    const saved = { id: 't1', name: 'intervals', timer: { blocks: [work, rest], repeat: 1, restBetween: 0 }, createdAt: 1, updatedAt: 10 };
+    const phone = fresh();
+    await phone.timers.add({ ...saved }); // the dirty mark is set on the object added
+    const watched = new SteeredRemote(remote);
+    expect(await syncAccount(phone, watched, me)).toBe(0);
+    // The echo did come, with the block's keys the other way round.
+    expect(watched.pulled.map((row) => JSON.stringify((row.data as typeof saved).timer.blocks[0]))).toEqual(['{"kind":"work","time":45}']);
+
+    // A clean copy that differs only in the order of its blocks takes the server's.
+    const tablet = fresh();
+    await tablet.syncWrite(() => tablet.timers.put({ ...saved, timer: { ...saved.timer, blocks: [rest, work] } }));
+    expect(await syncAccount(tablet, remote, me)).toBe(1);
+    expect((await tablet.timers.get('t1'))?.timer.blocks).toEqual([work, rest]);
+
+    // So does one with a null where the server's has no property.
+    const other = fresh();
+    await other.syncWrite(() => other.timers.put({ ...saved, deletedAt: null } as never));
+    expect(await syncAccount(other, remote, me)).toBe(1);
+    expect(await other.timers.get('t1')).not.toHaveProperty('deletedAt');
+  });
+
   it("a phone already in use keeps its cursor (the old settings key) and doesn't pull everything again", async () => {
     const phone = fresh();
     await phone.bodyEntries.add(entry('2026-12-03', 182, 40));

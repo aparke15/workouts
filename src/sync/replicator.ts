@@ -143,7 +143,12 @@ const PULL_BATCH = 1000;
 
 type Row = BaseRecord & SyncMark;
 
-const same = (a: object, b: object) => JSON.stringify(a) === JSON.stringify(b);
+/** A JSON.stringify replacer that writes every object's keys in sorted order. */
+const sortKeys = (_key: string, v: unknown) =>
+  v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, (v as Record<string, unknown>)[k]])) : v;
+
+/** Whether two values send the same JSON, whatever their key order (the server's jsonb keeps its own). */
+const same = (a: object, b: object) => JSON.stringify(a, sortKeys) === JSON.stringify(b, sortKeys);
 
 /** A remote row we'll store: a known kind, its own id, and sane values. */
 function storable<K extends SyncKind>(set: RecordSet<K>, row: RemoteRow<K>): boolean {
