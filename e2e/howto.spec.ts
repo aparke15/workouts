@@ -226,18 +226,20 @@ const rig = JSON.parse(readFileSync(join(process.cwd(), 'src', 'data', 'howtos',
   demos: Record<string, unknown>;
 };
 
-for (const exercise of Object.keys(rig.demos)) {
-  test(exercise + ' · inspect one pose across angles and live themes', async ({ page }, info) => {
-    const shaderErrors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error' && /shader|WebGLProgram/i.test(msg.text())) shaderErrors.push(msg.text());
-    });
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    await signIn(page, uniqueEmail('orbit'));
-    await createFromTemplate(page);
-    await startWorkout(page, 'strength a');
+test('every 3D demo renders cleanly across angles and live themes', async ({ page }, info) => {
+  test.setTimeout(120_000);
+  const shaderErrors: string[] = [];
+  page.on('console', (msg) => {
+    if (msg.type() === 'error' && /shader|WebGLProgram/i.test(msg.text())) shaderErrors.push(msg.text());
+  });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await signIn(page, uniqueEmail('orbit'));
+  await createFromTemplate(page);
+  await startWorkout(page, 'strength a');
+  for (const exercise of Object.keys(rig.demos)) {
     await page.getByRole('button', { name: '+ add exercise' }).click();
     const add = page.getByRole('dialog', { name: 'add exercise' });
+    await expect(add).toBeVisible();
     await add.getByLabel('name').fill(exercise);
     await add.getByRole('button', { name: 'how to ›' }).click();
     const sheet = page.getByRole('dialog', { name: 'how to · ' + exercise });
@@ -262,10 +264,12 @@ for (const exercise of Object.keys(rig.demos)) {
         const name = [exercise.replaceAll(' ', '-'), theme, angle.replace('/', '-')].join('-');
         await player.screenshot({ path: info.outputPath(name + '.png') });
         const shot = await canvas.screenshot();
-        expect(shot.equals(previous ?? Buffer.alloc(0))).toBe(false);
+        expect(shot.equals(previous ?? Buffer.alloc(0)), `${exercise} ${theme} ${angle}`).toBe(false);
         previous = shot;
       }
     }
-    expect(shaderErrors).toEqual([]);
-  });
-}
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+  }
+  expect(shaderErrors).toEqual([]);
+});
