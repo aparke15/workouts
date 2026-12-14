@@ -1,11 +1,11 @@
 import 'fake-indexeddb/auto';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { LiftDB, RECORD_KINDS, db as appDb, type RecordKind } from '../db/db';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LiftDB, RECORD_KINDS, db as appDb, withoutSyncMark, type RecordKind } from '../db/db';
 import { loadProgram, logSet, regenerate, updateExercise } from '../db/repo';
 import { TEST_TEMPLATE } from '../db/testFixtures';
 import { createFromTemplate } from '../db/templates';
 import type { Day, NoteReply, Program } from '../domain/types';
-import { CLIENT_WRITABLE, pendingCount, spaceRecordSet, syncOnce } from './engine';
+import { CLIENT_WRITABLE, pendingCount, spaceRecordSet, syncOnce, syncSpace } from './engine';
 import { clearSpace } from './spaceLifecycle';
 import { refusedRecords, replicate, withFirstPage, type Remote } from './replicator';
 import { SteeredRemote, TestServer } from './testRemote';
@@ -49,6 +49,17 @@ describe('sync engine', () => {
     // A later local edit is dirty again.
     await b.programs.update('p1', { name: 'renamed', updatedAt: 20 });
     expect(await pendingCount(b)).toBe(1);
+  });
+
+  it('does not count records made here as changes when they come back with their keys reordered', async () => {
+    const a = fresh();
+    await a.programs.add(program('p1', 'block 1', 10));
+    await a.days.add({ ...day('d1', 'p1', 'strength a', 10), notes: undefined } as Day);
+    const r = await syncOnce(a, remote, SPACE);
+    expect(remote.pulled.map((row) => row.id).sort()).toEqual(['d1', 'p1']);
+    expect(r).toMatchObject({ pushed: 2, pulled: 0 });
+    expect([...r.changedPrograms]).toEqual([]);
+    expect(await pendingCount(a)).toBe(0);
   });
 
   it('last write wins per record, on both devices', async () => {
@@ -134,6 +145,61 @@ describe('sync engine', () => {
     expect(await refusedRecords(a)).toEqual([]);
     await syncOnce(b, remote, SPACE);
     expect((await b.days.get('big'))?.updatedAt).toBe(20);
+  });
+
+  const tooLarge = 'x'.repeat(100_001);
+  const refusedList = async (d: LiftDB) => (await refusedRecords(d)).map((x) => [x.id, x.reason]).sort();
+
+  it('a refused edit is not overwritten by a server copy that is older or the same age', async () => {
+    const a = fresh();
+    const b = fresh();
+    await a.days.bulkAdd([day('d1', 'p1', 'v1', 10), day('d2', 'p1', 'v1', 10)]);
+    await syncOnce(a, remote, SPACE);
+    await syncOnce(b, remote, SPACE);
+    await b.days.update('d1', { name: 'theirs', updatedAt: 15 });
+    await b.days.update('d2', { name: 'theirs', updatedAt: 20 });
+    await syncOnce(b, remote, SPACE);
+    for (const id of ['d1', 'd2']) await a.days.update(id, { name: 'mine', notes: tooLarge, updatedAt: 20 });
+    const mine = (await a.days.orderBy('id').toArray()).map(withoutSyncMark);
+
+    expect(await syncOnce(a, remote, SPACE)).toMatchObject({ refused: 2, pulled: 0 });
+    const stillMine = async () => {
+      expect(await a.days.orderBy('id').toArray()).toEqual(mine);
+      expect(await refusedList(a)).toEqual([['d1', 'too large'], ['d2', 'too large']]);
+      expect(await pendingCount(a)).toBe(0);
+    };
+    await stillMine();
+    expect(await syncOnce(a, remote, SPACE)).toMatchObject({ pushed: 0, refused: 0, pulled: 0 });
+    await stillMine();
+
+    // A strictly newer copy still replaces its record, and takes only that one off the list.
+    await b.days.update('d1', { name: 'theirs, newer', updatedAt: 30 });
+    await syncOnce(b, remote, SPACE);
+    expect((await syncOnce(a, remote, SPACE)).pulled).toBe(1);
+    expect((await a.days.get('d1'))?.name).toBe('theirs, newer');
+    expect((await a.days.get('d2'))?.name).toBe('mine');
+    expect(await refusedList(a)).toEqual([['d2', 'too large']]);
+  });
+
+  it('a refused edit survives a first load that kept its pages aside', async () => {
+    const a = fresh();
+    const b = fresh();
+    await a.programs.add(program('p1', 'block', 10));
+    await a.days.add(day('d1', 'p1', 'v1', 10));
+    await syncOnce(a, remote, SPACE);
+    await syncOnce(b, remote, SPACE);
+    await a.days.update('d1', { name: 'mine', notes: tooLarge, updatedAt: 20 });
+    await syncOnce(a, remote, SPACE);
+    await b.days.update('d1', { name: 'theirs', updatedAt: 20 });
+    await syncOnce(b, remote, SPACE);
+    // With no cursor the next sync is a first load, staged since this phone has a program.
+    await a.settings.delete(`sync.cursor:${SPACE}`);
+    const stage = vi.spyOn(a, 'stage');
+    await syncSpace(a, remote, SPACE);
+    expect(stage).toHaveBeenCalled();
+    expect(await a.loadingNow()).toBeUndefined();
+    expect((await a.days.get('d1'))?.name).toBe('mine');
+    expect(await refusedList(a)).toEqual([['d1', 'too large']]);
   });
 
   it('a change dated ahead (a phone clock running fast) takes the server time on both phones', async () => {
@@ -366,12 +432,14 @@ describe('a page of mixed kinds', () => {
     await rename(a, ['d3'], 'theirs', 20);
     await syncOnce(a, remote, SPACE);
     await rename(b, ['p1', 'd1', 'd2', 'n1'], 'mine', 20);
+    // New here, so its keys are still in the order they were written; p2 has nothing else going on.
+    await b.days.add(day('d4', 'p2', 'mine', 20));
     const seen = pages();
     const r = await syncOnce(b, remote, SPACE);
-    expect(seen).toEqual([['d1', 'd2', 'd3', 'n1', 'p1']]);
-    expect(r).toMatchObject({ pushed: 4, pulled: 1 });
+    expect(seen).toEqual([['d1', 'd2', 'd3', 'd4', 'n1', 'p1']]);
+    expect(r).toMatchObject({ pushed: 5, pulled: 1 });
     expect([...r.changedPrograms]).toEqual(['p1']);
-    expect(await names(b)).toEqual({ p1: 'mine', p2: 'v1', d1: 'mine', d2: 'mine', d3: 'theirs', n1: 'mine', n2: 'v1' });
+    expect(await names(b)).toEqual({ p1: 'mine', p2: 'v1', d1: 'mine', d2: 'mine', d3: 'theirs', d4: 'mine', n1: 'mine', n2: 'v1' });
   });
 
   it('in a catch-up, passes over the known kinds already here and stores the rest', async () => {

@@ -11,8 +11,8 @@ import type { BaseRecord, ID } from '../domain/types';
  * push: every record marked dirty goes up. The server keeps whichever version has the newer
  *       updatedAt and sends back the winner for any record we lost, which we then adopt.
  * pull: everything of the set's kinds the server accepted since our cursor (a server revision,
- *       not a clock) comes down. A remote row replaces ours unless ours has an unpushed edit at
- *       least as new.
+ *       not a clock) comes down. A remote row replaces ours unless ours has an edit at least as
+ *       new that the server doesn't have: not yet pushed, or refused.
  *
  * The cursor only covers the kinds this app knew when it was saved, so it's stored with them.
  * When an update brings a new kind, the next pull starts over from 0 for a catch-up: rows up to
@@ -20,7 +20,7 @@ import type { BaseRecord, ID } from '../domain/types';
  *
  * A record the server refuses (malformed, or too large) stays on this phone as it is, but stops
  * being sent: it's listed under the set's refusedKey until it's edited (and goes up again) or
- * replaced by a newer copy from the server. The rest of the push lands either way.
+ * replaced by a strictly newer copy from the server. The rest of the push lands either way.
  */
 
 /** Any record kind, of either set (domain/kinds.ts). */
@@ -143,7 +143,12 @@ const PULL_BATCH = 1000;
 
 type Row = BaseRecord & SyncMark;
 
-const same = (a: object, b: object) => JSON.stringify(a) === JSON.stringify(b);
+/** A JSON.stringify replacer that writes every object's keys in sorted order. */
+const sortKeys = (_key: string, v: unknown) =>
+  v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, (v as Record<string, unknown>)[k]])) : v;
+
+/** Whether two values send the same JSON, whatever their key order (the server's jsonb keeps its own). */
+const same = (a: object, b: object) => JSON.stringify(a, sortKeys) === JSON.stringify(b, sortKeys);
 
 /** A remote row we'll store: a known kind, its own id, and sane values. */
 function storable<K extends SyncKind>(set: RecordSet<K>, row: RemoteRow<K>): boolean {
@@ -243,16 +248,17 @@ function startCursor(raw: string | undefined, kinds: readonly string[]): Cursor 
 
 /**
  * Writes rows of one kind from the server, as a pull does: last write wins, but a record changed
- * here and not yet pushed stays when it's at least as new (it goes up next); our own echo isn't
- * written again.
+ * here that the server doesn't have stays when it's at least as new: one not yet pushed (it goes
+ * up next), or one of the `refused` ids (the server's refused records of this kind). Our own echo
+ * isn't written again.
  * Returns the rows written. Call inside syncWrite.
  */
-export async function mergeRows<K extends SyncKind>(d: LiftDB, kind: K, list: readonly RemoteRow<K>[]): Promise<RemoteRow<K>[]> {
+export async function mergeRows<K extends SyncKind>(d: LiftDB, kind: K, list: readonly RemoteRow<K>[], refused: ReadonlySet<ID>): Promise<RemoteRow<K>[]> {
   const table = d.recordTable(kind);
   const locals = await table.bulkGet(list.map((r) => r.id));
   const keep = list.filter((row, i) => {
     const local = locals[i];
-    if (local?.dirty === 1 && local.updatedAt >= row.updated_at) return false; // ours goes up next push
+    if (local && (local.dirty === 1 || refused.has(row.id)) && local.updatedAt >= row.updated_at) return false; // ours stays
     return !(local && local.dirty !== 1 && same(withoutSyncMark(local), row.data)); // our own echo
   });
   if (keep.length) await table.bulkPut(keep.map((r) => withoutSyncMark(r.data as Row)));
@@ -272,11 +278,12 @@ export async function mergeAll<K extends SyncKind>(d: LiftDB, set: RecordSet<K>,
     if (list) list.push(row);
     else byKind.set(row.kind, [row]);
   }
+  const refused = await readRefused(d, set.refusedKey);
   const replaced = new Map<SyncKind, Set<ID>>();
   for (const kind of set.kinds) {
     const list = byKind.get(kind);
     if (!list) continue;
-    const keep = await mergeRows(d, kind, list);
+    const keep = await mergeRows(d, kind, list, new Set(refused.filter((r) => r.kind === kind).map((r) => r.id)));
     if (!keep.length) continue;
     out.pulled += keep.length;
     for (const { data } of keep) out.changed.push({ kind, data });

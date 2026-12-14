@@ -58,6 +58,30 @@ describe('account sync', () => {
     expect((await phone.checkIns.get('checkin-2026-12-06'))?.deletedAt).toBe(20);
   });
 
+  it("compares a saved timer's nested objects whatever their key order, but keeps array order and null", async () => {
+    const work = { time: 45, kind: 'work' as const };
+    const rest = { time: 15, kind: 'rest' as const };
+    const saved = { id: 't1', name: 'intervals', timer: { blocks: [work, rest], repeat: 1, restBetween: 0 }, createdAt: 1, updatedAt: 10 };
+    const phone = fresh();
+    await phone.timers.add({ ...saved }); // the dirty mark is set on the object added
+    const watched = new SteeredRemote(remote);
+    expect(await syncAccount(phone, watched, me)).toBe(0);
+    // The echo did come, with the block's keys the other way round.
+    expect(watched.pulled.map((row) => JSON.stringify((row.data as typeof saved).timer.blocks[0]))).toEqual(['{"kind":"work","time":45}']);
+
+    // A clean copy that differs only in the order of its blocks takes the server's.
+    const tablet = fresh();
+    await tablet.syncWrite(() => tablet.timers.put({ ...saved, timer: { ...saved.timer, blocks: [rest, work] } }));
+    expect(await syncAccount(tablet, remote, me)).toBe(1);
+    expect((await tablet.timers.get('t1'))?.timer.blocks).toEqual([work, rest]);
+
+    // So does one with a null where the server's has no property.
+    const other = fresh();
+    await other.syncWrite(() => other.timers.put({ ...saved, deletedAt: null } as never));
+    expect(await syncAccount(other, remote, me)).toBe(1);
+    expect(await other.timers.get('t1')).not.toHaveProperty('deletedAt');
+  });
+
   it("a phone already in use keeps its cursor (the old settings key) and doesn't pull everything again", async () => {
     const phone = fresh();
     await phone.bodyEntries.add(entry('2026-12-03', 182, 40));
@@ -87,6 +111,23 @@ describe('account sync', () => {
     await clearAccount(phone);
     expect(await refusedRecords(phone)).toEqual([]);
     expect(await phone.settings.where('key').startsWith('sync.refused').count()).toBe(0);
+  });
+
+  it('a refused check-in is not overwritten by a server copy the same age', async () => {
+    const phone = fresh();
+    const tablet = fresh();
+    const id = 'checkin-2026-12-06';
+    await phone.checkIns.add({ id, weekStart: '2026-12-06', text: 'ok', createdAt: 1, updatedAt: 10 });
+    await syncAccount(phone, remote, me);
+    await syncAccount(tablet, remote, me);
+    await tablet.checkIns.update(id, { text: 'theirs', updatedAt: 20 });
+    await syncAccount(tablet, remote, me);
+    const mine = 'x'.repeat(10_001);
+    await phone.checkIns.update(id, { text: mine, updatedAt: 20 });
+    expect(await syncAccount(phone, remote, me)).toBe(0);
+    expect((await phone.checkIns.get(id))?.text).toBe(mine);
+    expect((await refusedRecords(phone)).map((x) => [x.id, x.reason])).toEqual([[id, 'too large']]);
+    expect(await accountPendingCount(phone)).toBe(0);
   });
 
   it('ignores rows it would refuse, keeps them through a space switch, and clears them on sign-out', async () => {
