@@ -1,0 +1,18 @@
+// swift-tools-version: 6.0
+import PackageDescription
+
+let package = Package(
+    name: "WorkoutKit",
+    platforms: [.iOS(.v18), .macOS(.v14)],
+    products: [
+        .library(name: "WorkoutDomain", targets: ["WorkoutDomain"]),
+        .library(name: "WorkoutStore", targets: ["WorkoutStore"]),
+        .library(name: "WorkoutSync", targets: ["WorkoutSync"]),
+    ],
+    targets: [
+        .target(name: "WorkoutDomain"),
+        .target(name: "WorkoutStore", dependencies: ["WorkoutDomain"]),
+        .target(name: "WorkoutSync", dependencies: ["WorkoutStore"]),
+        .testTarget(name: "WorkoutKitTests", dependencies: ["WorkoutDomain", "WorkoutStore"]),
+    ]
+)

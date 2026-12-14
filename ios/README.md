@@ -1,0 +1,60 @@
+# Workout Guy for iPhone
+
+This build opens a SwiftUI placeholder without a login or a network request.
+The shared `WorkoutGuy` scheme links the local `WorkoutKit` package. All you
+need for the simulator is full Xcode with the runtime and device below.
+
+## Verify from the repository root
+
+On Gaius the active developer directory is `/Applications/Xcode.app/Contents/Developer`.
+The baseline is Xcode 26.3 (17C529), Swift 6.2.4, iOS Simulator SDK 26.2
+and an iPhone 17 running iOS 26.3.1 (23D8133). CoreSimulator groups this
+runtime under iOS 26.3. Use the full patch version for Xcode's destination.
+
+```sh
+ios/scripts/verify.sh
+```
+
+The script prints the developer directory, tool versions and available devices
+to the build log, then runs these commands in order. Each must exit successfully.
+
+```sh
+swift test --package-path ios/WorkoutKit
+xcodebuild test -project ios/WorkoutGuy.xcodeproj -scheme WorkoutGuy \
+    -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.3.1' \
+    CODE_SIGNING_ALLOWED=NO
+```
+
+For a clean check, run the script in two fresh clones. The package tests
+use synthetic values and a separate temporary directory for each database.
+The UI test launches the app and checks the visible `home.title` heading.
+Xcode prints the result bundle path. Retain failed `.xcresult` bundles only
+when they contain synthetic data.
+
+## Scope
+
+- `WorkoutDomain` takes a clock, calendar and ID source for deterministic workout starts.
+- `WorkoutStore` serializes writes with an actor and uses system SQLite3. Version 1
+  establishes the migration table. #118 chooses the final binding and workout schema.
+- `WorkoutSync` declares a transport protocol only. No service is configured.
+- #118 will load the TypeScript fixtures from `fixtures/parity/` at the repository
+  root once #117 lands. This build has no fixture dependency.
+
+## Maintainer decisions
+
+**iOS 18.0 is pending maintainer decision on #116.** This proposed floor
+covers the SwiftUI and concurrency APIs used here while keeping iPhones
+that cannot move to iOS 26 eligible. Test the oldest supported device
+before confirming the floor.
+
+For device builds, provide an Apple account with access to the signing team,
+the team ID, a unique bundle ID, a development certificate with its private key
+and a provisioning profile covering the test phone. Xcode can manage the
+certificate and profile automatically. Pair and trust the phone, enable
+Developer Mode and select the team in Xcode. Keep credentials out of Git.
+Confirm the distribution method separately before beta.
+
+Set performance budgets on #116 before beta. On the oldest supported and
+a current phone, compare median and worst times for ten cold launches,
+ten space switches with typical and year-long histories, and a 100-set
+offline workout as described in the [iPhone plan](../docs/specs/iphone-plan.md).
