@@ -72,7 +72,7 @@ extension PhoneBackupTests {
         }
     }
 
-    private func slotRows(_ exercise: RecordKey) -> [RecordKind: [JSON]] {
+    func slotRows(_ exercise: RecordKey) -> [RecordKind: [JSON]] {
         let slot = SlotID.plan(exercise, week: 1, set: 1)
         return [
             .programs: [program("p")],
@@ -87,7 +87,7 @@ extension PhoneBackupTests {
         ]
     }
 
-    private func log(_ exercise: RecordKey, program: JSON = "p", deleted: Bool = false) -> JSON {
+    func log(_ exercise: RecordKey, program: JSON = "p", deleted: Bool = false) -> JSON {
         var fields: JSON.Fields = [
             "id": "log", "programId": program, "exerciseId": "absent", "date": 2, "week": 1, "done": true,
             "setPlanId": .stringUnits(SlotID.plan(exercise, week: 1, set: 1)), "updatedAt": 3,

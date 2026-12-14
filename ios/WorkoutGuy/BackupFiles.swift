@@ -41,9 +41,38 @@ enum BackupFiles {
         return try result.get()
     }
 
-    // File provider and SQLite errors may contain paths or personal data.
-    static func message(_ error: Error) -> String {
+    static func canRetryRestore(_ error: Error) -> Bool {
         switch error {
+        case CocoaError.fileWriteOutOfSpace: true
+        case StoreError.sqlite(let code, _, _): [SQLITE_FULL, SQLITE_BUSY, SQLITE_LOCKED, SQLITE_IOERR].contains(code)
+        default: false
+        }
+    }
+
+    // File provider and SQLite errors may contain paths or personal data.
+    static func message(_ error: Error, restoring: Bool = false) -> String {
+        if restoring {
+            switch error {
+            case PhoneBackupError.tooManyRows(.account):
+                return "Nothing changed. The combined account would exceed 20,000 records. Skip account records or choose a smaller backup."
+            case PhoneBackupError.tooManyRows(.space):
+                return "Nothing changed. The combined space, including recalculated goals, would exceed 100,000 records. Choose a smaller backup."
+            case PhoneBackupError.fileTooLarge:
+                return "Nothing changed. The combined backup would exceed 64 MiB. Skip account records if included or choose a smaller backup."
+            case PhoneBackupError.rowsWouldBeSkipped(let skipped):
+                if (skipped["tooLarge"].int ?? 0) > 0 {
+                    return "Nothing changed. A record would exceed the backup size limit after merging. Choose a backup with smaller records."
+                }
+                if (skipped["future"].int ?? 0) > 0 {
+                    return "Nothing changed. Some updates are more than an hour ahead. Check the clock and reopen the backup."
+                }
+                return "Nothing changed. The combined data couldn’t be backed up. Keep the original and choose another backup."
+            case StoreError.invalidRecord, is DecodingError, is DomainError:
+                return "Nothing changed. Some records or recalculated goals are incompatible with this version. Keep the original and choose another backup."
+            default: break
+            }
+        }
+        return switch error {
         case PhoneBackupError.loading: "Wait for this space to finish loading, then try again."
         case PhoneBackupError.workoutInProgress: "Finish or discard your workout before using backups."
         case PhoneBackupError.fileTooLarge: "The file exceeds the 64 MiB limit."
@@ -60,7 +89,10 @@ enum BackupFiles {
         case is DecodingError: "The JSON file is damaged or incomplete. Choose another copy."
         case CocoaError.fileWriteOutOfSpace, StoreError.sqlite(code: SQLITE_FULL, extendedCode: _, message: _):
             "Storage is full. Free up space and try again."
-        case is StoreError: "Check your available storage and try again."
+        case StoreError.invalidRecord: "Some records are incompatible with this version. Keep your original data."
+        case StoreError.sqlite(let code, _, _) where [SQLITE_BUSY, SQLITE_LOCKED, SQLITE_IOERR].contains(code):
+            "The database is temporarily unavailable. Try again in a moment."
+        case is StoreError: "The database is unavailable. Reopen the app and check your records."
         default: "Check that the file or folder is available on this iPhone and try again."
         }
     }
@@ -80,13 +112,38 @@ enum BackupTestFiles {
         let flags = ProcessInfo.processInfo.arguments
         if flags.contains("-readTestExport") { return directory.appending(path: "export.json") }
         let file = directory.appending(path: "source.json")
+        let oversized = flags.contains("-oversizedPlan")
+        if flags.contains("-incompatibleBackup") || oversized {
+            let exercise = String(repeating: "e", count: oversized ? 1 : 100)
+            var rows: [RecordKind: [RecordValue]] = [
+                .programs: [["id": "p", "name": "Strength", "weeks": 1, "isTemplate": false, "updatedAt": 1]],
+                .days: [["id": "d", "programId": "p", "name": "Day", "order": 0, "type": "strength", "updatedAt": 1]],
+                .exercises: [[
+                    "id": .string(exercise), "programId": "p", "dayId": "d", "name": "Press", "order": 0,
+                    "activeFromWeek": 1, "metric": "reps_only", "repRange": "8", "restSeconds": 0, "defaultSets": 1,
+                    "weekSetCounts": [:], "progression": ["type": "none", "unit": "kg", "increment": 0], "updatedAt": 1,
+                ]],
+            ]
+            if oversized {
+                var plan: RecordValue.Fields = [
+                    "id": "e:w1:s1", "exerciseId": "e", "programId": "p", "week": 1, "setNumber": 1,
+                    "updatedAt": 2, "extra": "",
+                ]
+                let overhead = try RecordValue.object(plan).jsonData().count
+                plan["extra"] = .string(String(repeating: "x", count: BackupRules.spaceBytes - overhead))
+                rows[.setPlans] = [.object(plan)]
+            }
+            let data = try BackupRules.phoneSnapshot(rows, at: 100).jsonData()
+            try data.write(to: file, options: .atomic)
+            return file
+        }
         let text = #"""
         {"format":"liftlog-backup","version":1,"exportedAt":"2026-01-01T12:00:00.000Z","source":"phone",
         "spaces":[{"name":"this phone","role":"trainer","id":null,"personal":true,"records":{
         "programs":[{"id":"test","name":"Restored strength","weeks":3,"isTemplate":false,"updatedAt":5}],
         "programStates":[{"id":"test","programId":"test","status":"active","updatedAt":5}],
         "days":[{"id":"bad","programId":"","updatedAt":1}],"unknown":[{}]}}],
-        "account":{"accountSettings":[{"id":"a","unit":"kg","updatedAt":2}]}}
+        "account":{"accountSettings":[{"id":"a","unit":"kg","updatedAt":3600001}]}}
         """#
         try Data((flags.contains("-damagedBackup") ? "{" : text).utf8).write(to: file, options: .atomic)
         return file

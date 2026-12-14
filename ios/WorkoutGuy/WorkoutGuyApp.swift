@@ -203,13 +203,27 @@ final class TrainingModel {
         alerts.update(latest.session?.rest, pausedAt: latest.session?.pausedAt)
     }
 
+    var backupNow: Int64 {
+        #if DEBUG
+        if Self.testing && rewoundBackupClock { return 0 }
+        #endif
+        return Self.now
+    }
+
     func restore(_ preview: PhoneRestorePreview) async throws -> Int {
         let (store, space) = try backupDestination()
         guard preview.destination == space else { throw StoreError.wrongSpace }
         saving = true
         defer { saving = false }
         #if DEBUG
-        if Self.testing && staleNextRestore {
+        if Self.testing && rewindNextRestore {
+            rewindNextRestore = false
+            rewoundBackupClock = true
+            try await store.command(in: space) { tx in
+                try tx.put(.programStates, payload: #"{"id":"test","programId":"test","status":"active","updatedAt":5}"#)
+            }
+        } else if Self.testing && staleNextRestore {
+            rewoundBackupClock = false
             staleNextRestore = false
             try await store.command(in: space) { tx in
                 try tx.put(.accountSettings, payload: #"{"id":"test-change","updatedAt":1}"#)
@@ -219,7 +233,7 @@ final class TrainingModel {
             throw CocoaError(.fileWriteOutOfSpace)
         }
         #endif
-        let result = try await store.confirmPhoneRestoreWithSnapshot(preview, TrainingWrite(at: Self.now, ids: RandomIDs()))
+        let result = try await store.confirmPhoneRestoreWithSnapshot(preview, TrainingWrite(at: backupNow, ids: RandomIDs()))
         snapshot = result.snapshot
         historyRevision += 1
         alerts.update(nil, pausedAt: nil)
@@ -240,6 +254,8 @@ final class TrainingModel {
     }
     var testHistoryZone: TimeZone? = TrainingModel.testing
         ? ProcessInfo.processInfo.environment["WORKOUT_TEST_ZONE"].flatMap(TimeZone.init(identifier:)) : nil
+    private var rewoundBackupClock = false
+    private var rewindNextRestore = ProcessInfo.processInfo.arguments.contains("-rewindFirstRestore")
     private var staleNextRestore = ProcessInfo.processInfo.arguments.contains("-staleFirstRestore")
     private var failNextRestore = ProcessInfo.processInfo.arguments.contains("-failFirstRestore")
     private var failNextCorrection = ProcessInfo.processInfo.arguments.contains("-failFirstCorrection")

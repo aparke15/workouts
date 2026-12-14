@@ -18,8 +18,11 @@ struct BackupView: View {
 
     private struct Review {
         let data: Data
-        let account: Bool?
+        // Keep the explicit choice even if a clock change temporarily
+        // leaves no eligible account rows. The plan owns the effective choice.
+        let accountChoice: Bool?
         let preview: PhoneRestorePreview
+        var needsChoice: Bool { preview.availableAccountRows > 0 && accountChoice == nil }
     }
 
     private struct Notice: Identifiable {
@@ -151,7 +154,7 @@ struct BackupView: View {
             if preview.includeAccount {
                 Text("Account records").font(.headline)
                 Text(BackupRules.describeCounts(preview.accountCounts)).accessibilityIdentifier("backup.account")
-            } else if review.account == false {
+            } else if !review.needsChoice {
                 Text("Account records excluded")
             }
             if let skipped = BackupRules.describeSkipped(preview.skipped) {
@@ -168,7 +171,7 @@ struct BackupView: View {
             Section {
                 Toggle("This is my backup", isOn: $ownerConfirmed)
                     .accessibilityIdentifier("backup.owner")
-                    .disabled(review.account == nil)
+                    .disabled(review.needsChoice)
             } footer: {
                 Text("A file can’t verify its owner. Only restore your own records.")
             }
@@ -176,7 +179,7 @@ struct BackupView: View {
     }
 
     private func accountOption(_ include: Bool, review: Review) -> some View {
-        let selected = review.account == include
+        let selected = review.accountChoice == include
         return Button {
             guard !selected else { return }
             ownerConfirmed = false
@@ -194,11 +197,11 @@ struct BackupView: View {
 
     private func restoreButton(_ review: Review) -> some View {
         let preview = review.preview
-        let title = review.account == nil ? "Choose account records" :
+        let title = review.needsChoice ? "Choose account records" :
             preview.changes == 0 ? "Nothing to restore" : "Restore records"
         return Button(title) { confirming = true }
             .buttonStyle(.borderedProminent).controlSize(.large)
-            .disabled(review.account == nil || !ownerConfirmed || preview.changes == 0)
+            .disabled(review.needsChoice || !ownerConfirmed || preview.changes == 0)
             .padding().frame(maxWidth: .infinity).background(.bar)
             .alert("Restore to this iPhone?", isPresented: $confirming) {
                 Button("Cancel", role: .cancel) {}
@@ -216,18 +219,29 @@ struct BackupView: View {
         return date?.formatted(date: .abbreviated, time: .shortened) ?? "Unknown date"
     }
 
-    private func start(_ failure: String, retryRestore: Bool = false, work: @escaping @MainActor () async throws -> Void) {
+    private func start(_ failure: String, restoring: Bool = false, work: @escaping @MainActor () async throws -> Void) {
         guard operation == nil else { return }
         operation = Task {
             defer { operation = nil }
             do { try await work() }
-            catch { report(error, title: failure, retryRestore: retryRestore) }
+            catch { report(error, title: failure, restoring: restoring) }
         }
     }
 
-    private func report(_ error: Error, title: String, retryRestore: Bool = false) {
+    private func report(_ error: Error, title: String, restoring: Bool = false) {
         guard !(error is CancellationError), (error as? CocoaError)?.code != .userCancelled else { return }
-        notice = Notice(title: title, message: BackupFiles.message(error), retryRestore: retryRestore)
+        let retry = restoring && BackupFiles.canRetryRestore(error)
+        if restoring && !retry {
+            ownerConfirmed = false
+            // Let the owner change the account selection if that could help.
+            // For an incompatible file, return to the picker entry point.
+            switch error {
+            case PhoneBackupError.tooManyRows(.account), PhoneBackupError.fileTooLarge:
+                if review?.preview.includeAccount != true { clearReview() }
+            default: clearReview()
+            }
+        }
+        notice = Notice(title: title, message: BackupFiles.message(error, restoring: restoring), retryRestore: retry)
     }
 
     private func loadStatus() async {
@@ -281,10 +295,10 @@ struct BackupView: View {
     private func prepare(_ bytes: Data, account: Bool?) async throws {
         let (store, space) = try model.backupDestination()
         let preview = try await store.previewPhoneRestore(
-            bytes, in: space, includeAccount: account == true, now: TrainingModel.now)
+            bytes, in: space, includeAccount: account == true, now: model.backupNow)
         try Task.checkCancellation()
         ownerConfirmed = false
-        review = Review(data: bytes, account: preview.availableAccountRows == 0 ? false : account, preview: preview)
+        review = Review(data: bytes, accountChoice: account, preview: preview)
     }
 
     private func clearReview() {
@@ -293,8 +307,8 @@ struct BackupView: View {
     }
 
     private func confirm(_ current: Review) {
-        guard ownerConfirmed, current.account == current.preview.includeAccount else { return }
-        start("Couldn’t restore backup", retryRestore: true) {
+        guard ownerConfirmed, !current.needsChoice, current.preview.changes > 0 else { return }
+        start("Couldn’t restore backup", restoring: true) {
             do {
                 restored = try await model.restore(current.preview)
             } catch PhoneBackupError.stalePreview {
@@ -309,7 +323,7 @@ struct BackupView: View {
         clearReview()
         try await model.refreshBackupDestination()
         await loadStatus()
-        try await prepare(current.data, account: current.account)
+        try await prepare(current.data, account: current.accountChoice)
         notice = Notice(title: "Preview updated", message: "Records on this iPhone changed. Check the new counts and confirm ownership again.")
     }
 }

@@ -35,7 +35,10 @@ final class BackupTests: XCTestCase {
 
     private func ownerSwitch() -> XCUIElement {
         let owner = app.switches["backup.owner"].firstMatch
-        if !owner.exists || !owner.isHittable { app.swipeUp() }
+        // A partially obscured Form row can be hittable below the fixed footer.
+        if !owner.exists || !owner.isHittable || owner.frame.maxY > app.buttons["Restore records"].frame.minY - 16 {
+            app.swipeUp()
+        }
         XCTAssertTrue(owner.waitForExistence(timeout: 5))
         return owner
     }
@@ -43,7 +46,7 @@ final class BackupTests: XCTestCase {
     private func confirm(cancel: Bool = false) {
         let owner = ownerSwitch()
         XCTAssertFalse(app.buttons["Restore records"].isEnabled)
-        owner.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        owner.switches.firstMatch.tap()
         tap("Restore records")
         let alert = app.alerts["Restore to this iPhone?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
@@ -119,6 +122,61 @@ final class BackupTests: XCTestCase {
         _ = ownerSwitch()
         XCTAssertEqual(app.staticTexts["backup.space"].label, "2 the same")
         XCTAssertEqual(app.staticTexts["backup.account"].label, "adds 1")
+    }
+
+    private func reviewAfterClockRewind(recoverClock: Bool) {
+        launch(["-rewindFirstRestore"] + (recoverClock ? ["-staleFirstRestore"] : []))
+        openFile()
+        tap("Include account records")
+        confirm()
+        message("Preview updated")
+        XCTAssertFalse(app.buttons["Include account records"].exists)
+        XCTAssertTrue(app.staticTexts["Account records excluded"].waitForExistence(timeout: 4))
+        XCTAssertEqual(app.staticTexts["backup.space"].label, "adds 1 · 1 the same")
+        XCTAssertTrue(app.staticTexts["backup.skipped"].firstMatch.label.contains("1 dated in the future"))
+        confirm() // requires a fresh owner acknowledgement
+    }
+
+    func testRewindCanStillRestoreSpaceWithoutFutureAccount() {
+        reviewAfterClockRewind(recoverClock: false)
+        XCTAssertTrue(app.staticTexts["backup.restored"].waitForExistence(timeout: 6))
+        XCTAssertEqual(app.staticTexts["backup.restored"].label, "Restored 1 record")
+        tap("Done")
+        XCTAssertTrue(app.staticTexts["Restored strength"].waitForExistence(timeout: 4))
+    }
+
+    func testAccountChoiceSurvivesTemporaryClockRewind() {
+        reviewAfterClockRewind(recoverClock: true)
+        message("Preview updated")
+        XCTAssertTrue(app.buttons["Include account records"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["Include account records"].isSelected)
+        _ = ownerSwitch()
+        XCTAssertEqual(app.staticTexts["backup.account"].label, "adds 1")
+        confirm()
+        XCTAssertTrue(app.staticTexts["backup.restored"].waitForExistence(timeout: 6))
+        XCTAssertEqual(app.staticTexts["backup.restored"].label, "Restored 2 records")
+    }
+
+    func testIncompatibleGeneratedPlanOffersAnotherFileWithoutRetry() {
+        checkPermanentFailure("-incompatibleBackup", contains: "incompatible")
+    }
+
+    func testOversizedGeneratedPlanOffersAnotherFileWithoutRetry() {
+        checkPermanentFailure("-oversizedPlan", contains: "size limit")
+    }
+
+    private func checkPermanentFailure(_ flag: String, contains message: String) {
+        launch([flag])
+        openFile()
+        confirm()
+        let alert = app.alerts["Couldn’t restore backup"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 6))
+        XCTAssertFalse(alert.buttons["Retry"].exists)
+        XCTAssertTrue(alert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", message)).firstMatch.exists)
+        alert.buttons["OK"].tap()
+        XCTAssertTrue(app.buttons["Restore from Files"].waitForExistence(timeout: 4))
+        tap("Done")
+        XCTAssertTrue(app.textFields["Program name"].waitForExistence(timeout: 4))
     }
 
     func testDamagedFileLeavesOriginalUsable() {

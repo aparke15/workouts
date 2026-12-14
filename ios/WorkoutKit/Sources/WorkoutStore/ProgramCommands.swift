@@ -152,7 +152,7 @@ extension StoreCommand {
     // A restore can regenerate many programs after all logs have landed.
     // Share the lazy reference set only for that fixed view of the logs.
     func regenerate(_ id: RecordKey, _ stamp: TrainingWrite, editingWeek: Int? = nil,
-                    loggedSlots: inout Set<RecordKey>?) throws -> [RecordValue] {
+                    loggedSlots: inout Set<RecordKey>?, willInsert: () throws -> Void = {}) throws -> [RecordValue] {
         let full = try trainingProgram(id)
         let progress = full.progress
         // Moving the last open sets can briefly make this week look complete.
@@ -171,6 +171,7 @@ extension StoreCommand {
                 try revise(.setPlans, row, stamp) { $0["deletedAt"] = stamp.time }
             }
             for draft in changes.create {
+                try Task.checkCancellation()
                 guard let week = draft["week"].int, let number = draft["setNumber"].int,
                       var fields = draft.fields else { throw StoreError.invalidRecord }
                 fields["programId"] = .stringUnits(id)
@@ -179,10 +180,12 @@ extension StoreCommand {
                 let old = try record(.setPlans, key: slot)
                 if old != nil, loggedSlots == nil { loggedSlots = try liveLogPlanIDs() }
                 if old != nil, loggedSlots?.contains(slot) == true {
+                    try willInsert()
                     let fresh = stamp.newRow(fields)
                     try insert(.setPlans, fresh)
                     before[fresh.id] = ["id": fresh["id"]]
                 } else {
+                    if old == nil { try willInsert() }
                     let row = stamp.newRow(fields, id: slot)
                     if before[slot] == nil {
                         before[slot] = try old.map { try RecordValue(json: Data($0.payload.utf8)) } ?? ["id": row["id"]]

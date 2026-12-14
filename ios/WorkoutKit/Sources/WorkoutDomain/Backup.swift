@@ -157,12 +157,12 @@ public struct BackupRules: Sendable {
 
     public func planRestore(
         section: RecordValue, account: RecordValue, asClient: Bool = false,
-        local: (RecordKind, RecordKey) -> RecordValue?
-    ) -> RecordValue {
+        local: (RecordKind, RecordKey) throws -> RecordValue?
+    ) rethrows -> RecordValue {
         var put = [RecordValue]()
         var programs = [RecordValue]()
         var seen = Set<RecordKey>()
-        func merge(_ rows: RecordValue, space: Bool) -> RecordValue {
+        func merge(_ rows: RecordValue, space: Bool) throws -> RecordValue {
             var counts: [RecordKey: Int] = [
                 "added": 0, "updated": 0, "keptNewer": 0, "same": 0, "deleted": 0, "trainers": 0,
             ]
@@ -173,7 +173,7 @@ public struct BackupRules: Sendable {
                         counts["trainers", default: 0] += 1
                         continue
                     }
-                    let here = local(kind, row.id)
+                    let here = try local(kind, row.id)
                     if let at = here?["updatedAt"].number, let incoming = row["updatedAt"].number, at >= incoming {
                         counts[at == incoming ? "same" : "keptNewer", default: 0] += 1
                         continue
@@ -188,8 +188,8 @@ public struct BackupRules: Sendable {
             }
             return .object(counts.mapValues { .integer(Int64($0)) })
         }
-        let spaceCounts = merge(section["records"], space: true)
-        let accountCounts = merge(account, space: false)
+        let spaceCounts = try merge(section["records"], space: true)
+        let accountCounts = try merge(account, space: false)
         return ["put": .array(put), "space": spaceCounts, "account": accountCounts, "programs": .array(programs)]
     }
 }

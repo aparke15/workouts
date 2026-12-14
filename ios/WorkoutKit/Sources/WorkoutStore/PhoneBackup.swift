@@ -16,29 +16,54 @@ extension StoreCommand {
     }
 
     // Reject an over-limit set before allocating and sorting its rows.
-    func checkBackupRowCounts() throws {
+    @discardableResult
+    func checkBackupRowCounts() throws -> Int {
+        var spaceRemaining = BackupRules.spaceRows
         for (set, limit) in [(RecordSet.space, BackupRules.spaceRows), (.account, BackupRules.accountRows)] {
             let count = try db.integer("""
                 SELECT count(*) FROM records WHERE owner = ? AND record_set = ? AND space IS ?
                 """, space.scope(set))
             guard count <= limit else { throw PhoneBackupError.tooManyRows(set) }
+            if set == .space { spaceRemaining -= Int(count) }
         }
+        return spaceRemaining
     }
 
-    /// One committed view of both record sets. Only payloads leave SQLite.
-    fileprivate func phoneRows() throws -> [RecordKind: [RecordValue]] {
+    // Count the compact JSON, including the envelope and list separators,
+    // while reading. Release the collected rows before reparsing the file.
+    private func encodePhoneBackup(at: Int64) throws -> Data {
+        try checkBackupRowCounts()
+        var remaining = try BackupRules.maxFileBytes - BackupRules.phoneSnapshot([:], at: at).jsonData().count
+        var kinds = Set<RecordKind>()
         let rows = try db.rows("""
-            SELECT kind, payload FROM records WHERE owner = ? AND
+            SELECT kind, payload, length(CAST(payload AS BLOB)) FROM records WHERE owner = ? AND
                 ((record_set = 'space' AND space = ?) OR record_set = 'account')
             """, space.bindings) { row -> (RecordKind, RecordValue) in
                 try Task.checkCancellation()
-                guard let kind = row.text(0).flatMap(RecordKind.init(rawValue:)), let text = row.text(1)
-                else { throw StoreError.invalidRecord }
-                let value = try RecordValue(json: Data(text.utf8))
+                guard row.integer(2) <= BackupRules.maxFileBytes else { throw PhoneBackupError.fileTooLarge }
+                guard let kind = row.text(0).flatMap(RecordKind.init(rawValue:)) else { throw StoreError.invalidRecord }
+                let value = try RecordValue(json: row.blob(1))
                 guard kind.isValid(value) else { throw StoreError.invalidRecord }
+                if !kinds.insert(kind).inserted { remaining -= 1 }
+                remaining -= try value.jsonData().count
+                guard remaining >= 0 else { throw PhoneBackupError.fileTooLarge }
                 return (kind, value)
             }
-        return Dictionary(grouping: rows, by: { $0.0 }).mapValues { $0.map(\.1) }
+        let grouped = Dictionary(grouping: rows, by: { $0.0 }).mapValues { $0.map(\.1) }
+        return try BackupRules.phoneSnapshot(grouped, at: at).jsonData()
+    }
+
+    // The same check runs on the uncommitted merge and on actual exports.
+    fileprivate func checkedPhoneBackup(at: Int64) throws -> Data {
+        let data = try encodePhoneBackup(at: at)
+        try Task.checkCancellation()
+        guard data.count <= BackupRules.maxFileBytes else { throw PhoneBackupError.fileTooLarge }
+        let parsed = try BackupRules().parse(RecordValue(json: data), now: at)
+        let skipped = parsed["skipped"]
+        guard skipped.fields?.values.allSatisfy({ $0.int == 0 }) == true else {
+            throw PhoneBackupError.rowsWouldBeSkipped(skipped)
+        }
+        return data
     }
 }
 
@@ -56,21 +81,10 @@ extension WorkoutStore {
     }
 
     public func exportPhoneBackup(in space: ShownSpace, at: Int64) throws -> Data {
-        let rows = try command(in: space) { tx in
+        try command(in: space) { tx in
             try tx.checkBackupReady()
-            try tx.checkBackupRowCounts()
-            return try tx.phoneRows()
+            return try tx.checkedPhoneBackup(at: at)
         }
-        let data = try BackupRules.phoneSnapshot(rows, at: at).jsonData()
-        guard data.count <= BackupRules.maxFileBytes else { throw PhoneBackupError.fileTooLarge }
-        // Check the exact bytes, including envelope nesting and the export
-        // clock. A successful backup must restore without any parser skips.
-        let parsed = try BackupRules().parse(RecordValue(json: data), now: at)
-        let skipped = parsed["skipped"]
-        guard skipped.fields?.values.allSatisfy({ $0.int == 0 }) == true else {
-            throw PhoneBackupError.rowsWouldBeSkipped(skipped)
-        }
-        return data
     }
 }
 
@@ -105,16 +119,28 @@ extension WorkoutStore {
 
         return try command(in: space) { tx in
             try tx.checkBackupReady()
-            let local = try tx.phoneRows().mapValues { rows in
-                Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0) })
-            }
-            let plan = rules.planRestore(section: section, account: includeAccount ? file["account"] : [:]) {
-                local[$0]?[$1]
+            // The plan only compares timestamps. Look up incoming IDs without
+            // loading every local payload or repairing unpaired UTF-16 units.
+            let available = rules.rowCount(file["account"])
+            let include = includeAccount && available > 0
+            let plan = try rules.planRestore(section: section, account: include ? file["account"] : [:]) { kind, id in
+                try Task.checkCancellation()
+                return try tx.db.first("""
+                    SELECT updated_at FROM records WHERE owner = ? AND record_set = ?
+                        AND ifnull(space, '') = ifnull(?, '')
+                        AND kind = ? AND id = ?
+                    """, space.key(kind, id)) { row -> RecordValue in
+                        switch row.timestamp(0) {
+                        case .integer(let value): return ["updatedAt": .integer(value)]
+                        case .real(let value): return ["updatedAt": .fraction(value)]
+                        case nil: throw StoreError.invalidRecord
+                        }
+                    }
             }
             return PhoneRestorePreview(
-                destination: space, includeAccount: includeAccount, source: file["source"],
+                destination: space, includeAccount: include, source: file["source"],
                 exportedAt: file["exportedAt"], skipped: parsed["skipped"], summary: rules.summarize(file),
-                availableAccountRows: rules.rowCount(file["account"]), store: self, revision: tx.version - 1, plan: plan)
+                availableAccountRows: available, store: self, revision: tx.version - 1, plan: plan)
         }
     }
 
@@ -142,12 +168,16 @@ extension WorkoutStore {
                 for key in ["dirty", "pending", "refused"] { fields[key] = nil }
                 try tx.write(kind, .object(fields))
             }
+            // Tombstones still count. Bound plan expansion before a large
+            // program can generate more slots than a phone backup can hold.
+            var remaining = try tx.checkBackupRowCounts()
             var loggedSlots: Set<RecordKey>?
             for program in programs {
                 try Task.checkCancellation()
                 guard let id = program.key else { throw StoreError.invalidRecord }
-                try tx.regenerateRestoredProgram(id, stamp, loggedSlots: &loggedSlots)
+                try tx.regenerateRestoredProgram(id, stamp, loggedSlots: &loggedSlots, remaining: &remaining)
             }
+            _ = try tx.checkedPhoneBackup(at: stamp.at)
             return (puts.count, try tx.trainingSnapshot())
         }
     }
@@ -162,7 +192,7 @@ extension StoreCommand {
     // A backup may carry just a tombstone or a child of an absent program.
     // A live state supersedes the legacy endedAt flag (web effectiveState).
     fileprivate func regenerateRestoredProgram(
-        _ id: RecordKey, _ stamp: TrainingWrite, loggedSlots: inout Set<RecordKey>?
+        _ id: RecordKey, _ stamp: TrainingWrite, loggedSlots: inout Set<RecordKey>?, remaining: inout Int
     ) throws {
         guard let program = try liveRows(.programs, program: id).first else { return }
         if let state = try record(.programStates, key: id), state.deletedAt == nil {
@@ -170,7 +200,11 @@ extension StoreCommand {
         } else if program.has("endedAt") {
             return
         }
-        for previous in try regenerate(id, stamp, loggedSlots: &loggedSlots) {
+        let prior = try regenerate(id, stamp, loggedSlots: &loggedSlots) {
+            guard remaining > 0 else { throw PhoneBackupError.tooManyRows(.space) }
+            remaining -= 1
+        }
+        for previous in prior {
             // A deterministic slot must never replace another program's plan.
             if let owner = previous["programId"].key, owner != id { throw StoreError.invalidRecord }
             // The file clock may lead ours by up to an hour. Moving a changed

@@ -85,9 +85,19 @@ limits and skipped records. If the file has valid account records, choose
 turn on **This is my backup** and confirm **Restore records**. A file
 cannot authenticate its owner. Cancel at the picker, preview or confirmation
 to leave the database unchanged. A changed local revision or generation
-requires another review and owner confirmation. Retry a failed restore
-after addressing the error. The results show the merge counts and any
-skips. Close with **Done** to see the updated training screen.
+requires another review and owner confirmation. If the clock moves back,
+a refreshed preview may temporarily exclude all account rows as future
+updates. You can still restore the space. If the rows reappear on another
+refresh, the review remembers your explicit choice. If you never chose,
+you must do so before restoring. Close the results with **Done** to see
+the updated training screen.
+
+**Retry** is available for temporary storage errors such as a full disk.
+For an incompatible backup, keep the original and choose another copy.
+For example, a valid 100-character exercise ID leaves no room for the
+generated set plan suffix within the 100 UTF-16 unit ID limit. If the
+combined account exceeds the limit, choose **Skip account records** or
+select a smaller backup. Check the clock if updates are too far ahead.
 
 The importer coordinates the read off the main actor and releases any
 granted security scope after reading. It rejects an oversized file by
@@ -123,12 +133,22 @@ cannot be cancelled.
    phone, a regenerated plan keeps its later update time to prevent a repeat
    import from applying the same stale goal. This local clock safeguard has
    no effect on cloud conflict resolution. A failure rolls back the full
-   command. Retry the preview if the destination and revision are unchanged.
+   command. A transient failure permits retry with the same preview if
+   the destination and revision are unchanged.
 
 ### Export limits and restored training
 
 Export checks the full encoded backup against the restore parser at the
-supplied export time. A failure returns no file and leaves the store intact.
+supplied export time. After goal regeneration, restore runs the same check
+on both combined record sets at confirmation time, inside the original
+transaction. This includes local records even if you skip incoming account
+records. A merge that would prevent a complete export rolls back records,
+pending and refused marks, generated plans and the local revision.
+
+Preview looks up matching timestamps by indexed record key. During restore,
+each new slot must fit the remaining space row budget. Export and restore
+check both row totals before collecting the backup, then count encoded
+bytes as they read each row. They include the envelope and separators.
 Keep the original data until a backup has been verified.
 
 - `PhoneBackupError.tooManyRows` identifies the set that exceeds the limit
@@ -139,8 +159,7 @@ Keep the original data until a backup has been verified.
   up to 100,000 UTF-8 bytes and an account row up to 10,000. Count the
   complete JSON row including keys, escapes and other fields. The size check
   uses JavaScript number rounding while the file retains exact Int64 values.
-  A program
-  with 100,000 ASCII characters in its notes alone exceeds the row limit.
+  A program with 100,000 ASCII characters in its notes alone exceeds the row limit.
   An update more than one hour ahead of the export time also blocks export.
   Check the clock and retry when the row is within that window.
 - `PhoneBackupError.fileTooLarge` means the encoded file exceeds 64 MiB.
@@ -193,17 +212,25 @@ These checks run separately from the generic v2 replay totals below.
   parent ID and a valid account row. Both skipped two invalid rows (empty
   parent ID and a 201-character name), one unknown kind, one oversized
   account row and one future update.
+- `BackupConfirmationTests.swift` covers 20,000 account rows plus one,
+  a generated plan beyond 100,000 space rows, a plan that grows past the
+  row byte limit, a combined file over 64 MiB, a clock rewind and a slot
+  ID that is too long. A test ID source cancels during regeneration after
+  both sets have been written. It checks rollback through a second SQLite
+  connection and confirms the same preview successfully on retry.
 - `testDiskFullDuringRestoreLeavesNoPartialMerge` forces SQLite to return
   `SQLITE_FULL` and checks recovery and retry. Interrupted regeneration
   and cancellation also roll back both record sets.
 - The simulator's `BackupTests` cancel both real Files pickers. The other
   journeys use UUID-isolated Debug files and SQLite with the network guard.
   They exercise damaged input, preview and final cancellation, both account
-  choices, ownership, stale review, a simulated storage error, retry,
-  training refresh, export and repeat import after relaunch. The test
-  export writes locally in the test directory. It bypasses the system save
-  dialog. Provider-specific save and read success, physical airplane mode
-  and a manual VoiceOver pass still need device testing.
+  choices, ownership, stale review, account rows disappearing and returning
+  after a clock change, oversized and incompatible generated plans without
+  Retry, a simulated storage error with Retry, training refresh, export and
+  repeat import after relaunch. The test export writes locally in the test
+  directory. It bypasses the system save dialog. Provider-specific saves
+  and reads, physical airplane mode and a manual VoiceOver pass still need
+  device testing.
 
 ## W1 offline workout
 
