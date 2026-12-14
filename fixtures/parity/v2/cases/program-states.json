@@ -7,6 +7,7 @@
       "atUtc": "2026-04-10T19:00:03.000Z",
       "ids": [],
       "op": "repo.listPrograms",
+      "projection": true,
       "result": [
         {
           "id": "00000000-0000-4000-8000-000000000001",
@@ -76,6 +77,7 @@
       "atUtc": "2026-04-10T19:00:07.000Z",
       "ids": [],
       "op": "repo.listPrograms",
+      "projection": true,
       "result": [
         {
           "id": "00000000-0000-4000-8000-000000000001",
@@ -119,6 +121,7 @@
       "atUtc": "2026-04-10T19:00:09.000Z",
       "ids": [],
       "op": "repo.getActivePrograms",
+      "projection": true,
       "result": [
         "00000000-0000-4000-8000-000000000009",
         "00000000-0000-4000-8000-000000000017"
@@ -146,6 +149,7 @@
       "atUtc": "2026-04-10T19:00:11.000Z",
       "ids": [],
       "op": "repo.listPrograms",
+      "projection": true,
       "result": [
         {
           "id": "00000000-0000-4000-8000-000000000001",
@@ -198,10 +202,12 @@
     },
     {
       "args": {
-        "draft": true,
-        "isTemplate": false,
-        "name": "draft block",
-        "weeks": 4
+        "input": {
+          "draft": true,
+          "isTemplate": false,
+          "name": "draft block",
+          "weeks": 4
+        }
       },
       "at": 1775847614000,
       "atLocal": "2026-04-10T12:00:14-07:00",
@@ -221,6 +227,7 @@
       "atUtc": "2026-04-10T19:00:15.000Z",
       "ids": [],
       "op": "repo.listDrafts",
+      "projection": true,
       "result": [
         "00000000-0000-4000-8000-000000000018"
       ],
@@ -265,6 +272,7 @@
       "atUtc": "2026-04-10T19:00:18.000Z",
       "ids": [],
       "op": "repo.listPrograms",
+      "projection": true,
       "result": [
         {
           "id": "00000000-0000-4000-8000-000000000001",
@@ -1606,7 +1614,7 @@
     }
   },
   "format": "workout-guy-parity-case",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "ids": {
     "actions": [
       "00000000-0000-4000-8000-000000000018"
@@ -3108,10 +3116,12 @@
     },
     {
       "args": {
-        "isTemplate": false,
-        "name": "zone 2",
-        "type": "cardio",
-        "weeks": 2
+        "input": {
+          "isTemplate": false,
+          "name": "zone 2",
+          "type": "cardio",
+          "weeks": 2
+        }
       },
       "at": 1775847602000,
       "atLocal": "2026-04-10T12:00:02-07:00",

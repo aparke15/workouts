@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { expect, it } from 'vitest';
-import { FIXTURES, README, VERSION_DIR, blockOf, generate, liveSource, liveTree, withBlock, type Generated, type Source } from './generate';
+import { FIXTURES, OPS_END, OPS_START, README, VERSION_DIR, blockOf, generate, liveSource, liveTree, withBlock, type Generated, type Source } from './generate';
 
 /*
  * The parity fixtures (fixtures/parity/README.md). With PARITY_WRITE=1 (pnpm parity:fixtures)
@@ -69,7 +69,7 @@ it.runIf(WRITE)(
     expect(g.problems, 'coverage').toEqual([]);
     rmSync(join(FIXTURES, VERSION_DIR), { recursive: true, force: true });
     writeAll(FIXTURES, g);
-    writeFileSync(README, withBlock(readFileSync(README, 'utf8'), g.readmeBlock));
+    writeFileSync(README, withBlock(withBlock(readFileSync(README, 'utf8'), g.readmeBlock), g.opsBlock, OPS_START, OPS_END));
   },
   TIMEOUT,
 );
@@ -94,6 +94,7 @@ it.runIf(!WRITE)(
       const drift = differences(FIXTURES, join(tmp, 'a'));
       expect(drift, 'the web code no longer produces the committed fixtures: review the change, then run pnpm parity:fixtures and commit the result').toEqual([]);
       expect(blockOf(readFileSync(README, 'utf8')), 'fixtures/parity/README.md journey table is out of date: run pnpm parity:fixtures').toBe(first.readmeBlock);
+      expect(blockOf(readFileSync(README, 'utf8'), OPS_START, OPS_END), 'fixtures/parity/README.md operation table is out of date: run pnpm parity:fixtures').toBe(first.opsBlock);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }

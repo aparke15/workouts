@@ -180,9 +180,15 @@
       "op": "workout.finishWorkout",
       "result": {
         "activeMs": 3000000,
+        "createdAt": 1768872000000,
+        "dayId": "00000000-0000-4000-8000-000000000001",
+        "dirty": 1,
         "endedAt": 1768872000000,
         "id": "00000000-0000-4000-8000-000000000009",
-        "startedAt": 1768869000000
+        "programId": "one-offs",
+        "startedAt": 1768869000000,
+        "updatedAt": 1768872000000,
+        "week": 1
       },
       "step": 9,
       "type": "command"
@@ -240,6 +246,7 @@
       "atUtc": "2026-01-22T00:30:02.000Z",
       "ids": [],
       "op": "views.dayView",
+      "projection": true,
       "result": {
         "currentWeek": 1,
         "exercises": [
@@ -329,9 +336,7 @@
       "type": "command"
     },
     {
-      "args": {
-        "early": true
-      },
+      "args": {},
       "at": 1769043000000,
       "atLocal": "2026-01-22T06:20:00+05:30",
       "atUtc": "2026-01-22T00:50:00.000Z",
@@ -341,12 +346,19 @@
         "00000000-0000-4000-8000-000000000017",
         "00000000-0000-4000-8000-000000000018"
       ],
+      "note": "early: open sets are skipped",
       "op": "workout.finishWorkout",
       "result": {
         "activeMs": 1199000,
+        "createdAt": 1769043000000,
+        "dayId": "00000000-0000-4000-8000-000000000010",
+        "dirty": 1,
         "endedAt": 1769043000000,
         "id": "00000000-0000-4000-8000-000000000018",
-        "startedAt": 1769041801000
+        "programId": "one-offs",
+        "startedAt": 1769041801000,
+        "updatedAt": 1769043000000,
+        "week": 1
       },
       "step": 14,
       "type": "command"
@@ -382,14 +394,13 @@
       "type": "query"
     },
     {
-      "args": {
-        "from": "every workout, day, program, exercise and set log"
-      },
+      "args": {},
       "at": 1769043002000,
       "atLocal": "2026-01-22T06:20:02+05:30",
       "atUtc": "2026-01-22T00:50:02.000Z",
       "ids": [],
-      "op": "calendar.trainingByDay",
+      "op": "views.calendar",
+      "projection": true,
       "result": [
         [
           "2026-1-20",
@@ -818,7 +829,7 @@
     }
   },
   "format": "workout-guy-parity-case",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "ids": {
     "actions": [
       "00000000-0000-4000-8000-000000000001",

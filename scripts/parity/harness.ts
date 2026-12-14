@@ -3,7 +3,8 @@ import { vi } from 'vitest';
 import { db } from '../../src/db/db';
 import { ACCOUNT_KINDS, RECORD_KINDS, type Kind } from '../../src/domain/kinds';
 import type { BaseRecord } from '../../src/domain/types';
-import { compareKeys, toJsonValue } from './canonical';
+import { canonicalJson, compareKeys, toJsonValue } from './canonical';
+import { OPS, resolveRefs, type OpType, type StepContext } from './ops';
 
 /*
  * Runs one parity case against the real web code (src/db on fake-indexeddb, src/domain) with a
@@ -18,7 +19,7 @@ export const idAt = (n: number): string => `00000000-0000-4000-8000-${String(n).
 /** How far the clock moves between two actions when a case doesn't set it. */
 export const TICK_MS = 1000;
 
-export type ActionType = 'command' | 'query' | 'check';
+export type ActionType = OpType;
 
 export interface ActionError {
   name: string;
@@ -28,9 +29,14 @@ export interface ActionError {
 export interface Action {
   step: number;
   type: ActionType;
-  /** The reference function, as `module.function` under src/ (see the README's operation table). */
+  /** The operation's name in the registry (scripts/parity/ops.ts; the README's operation table gives its function, arguments and result). */
   op: string;
+  /** Its arguments, complete: literal values, or `{"$ref": "step:N.result…"}` for an earlier step's recorded result. */
   args: unknown;
+  /** Set when the result is a projection the registry defines, not the function's own return value. */
+  projection?: true;
+  /** A human note; never an input. */
+  note?: string;
   /** The clock during the action (epoch ms, its UTC instant and the case zone's local time). */
   at: number;
   atUtc: string;
@@ -91,7 +97,7 @@ export interface CaseRun {
   start: { ms: number; utc: string; local: string };
 }
 
-const errorOf = (e: unknown): ActionError =>
+export const errorOf = (e: unknown): ActionError =>
   e instanceof Error ? { name: e.name === 'Error' ? 'Error' : e.name, message: e.message } : { name: 'Thrown', message: String(e) };
 
 /** The local wall time of `ms` in `zone`, with its UTC offset: 2026-03-08T03:30:00-04:00. */
@@ -148,6 +154,26 @@ export async function snapshotRows(): Promise<Rows> {
   return { space, account, local: { settings, staged }, pending: pending.sort(compareKeys) };
 }
 
+type Args = Record<string, unknown>;
+
+export interface DoOptions {
+  /** The step is meant to throw: its error is recorded (and a diagnostic added). Any other error stops the generator. */
+  expectError?: boolean;
+  /** A short human note kept on the action (never an input). */
+  note?: string;
+}
+
+/** Canonical JSON parsed back: exactly what a fixture holds for `v`. */
+export const recordedForm = (v: unknown): unknown => JSON.parse(canonicalJson(v)) as unknown;
+
+/** Runs an operation from its committed arguments: references resolved, then the registry's function. Shared by the generator and the replay test. */
+export async function runOp(op: string, recordedArgs: unknown, ctx: StepContext, step: number): Promise<unknown> {
+  const def = OPS[op];
+  if (!def) throw new Error(`step ${step}: unknown operation ${op}`);
+  const args = resolveRefs(recordedArgs, ctx);
+  return def.run(args, ctx, step);
+}
+
 export class Harness {
   readonly zone: string;
   private now: number;
@@ -160,8 +186,7 @@ export class Harness {
   readonly checkpoints: Checkpoint[] = [];
   readonly diagnostics: Diagnostic[] = [];
   private readonly ids = { setup: [] as string[], actions: [] as string[] };
-  /** Values a case keeps between actions (ids it made, undo functions). */
-  readonly ref = new Map<string, unknown>();
+  readonly ctx: StepContext = { results: new Map(), undos: new Map() };
 
   constructor(zone: string, start: number) {
     this.zone = zone;
@@ -204,60 +229,65 @@ export class Harness {
     this.phase = 'actions';
   }
 
+  /** The number of the last step recorded. */
+  get step(): number {
+    return this.setupActions.length + this.actions.length;
+  }
+
+  /** A reference to step `step`'s recorded result (or a path in it), for a later step's arguments. */
+  ref(step: number, path?: string, extra: { $without?: string[]; $merge?: Args } = {}): Args {
+    return { $ref: `step:${step}.result${path ? `.${path}` : ''}`, ...extra };
+  }
+
   private list(): Action[] {
     return this.phase === 'setup' ? this.setupActions : this.actions;
   }
 
   /**
-   * Runs one action and records it. Unless the case set the clock since the last action, the
-   * clock first moves on by TICK_MS. An error is recorded (and a diagnostic added) only when
-   * `expectError` says one is expected; any other error stops the generator.
+   * Runs one operation from the registry (ops.ts) and records it. Unless the case set the clock
+   * since the last action, the clock first moves on by TICK_MS; only then are the arguments made
+   * (a function gets the step's clock), turned into canonical JSON, parsed back and run, so the
+   * arguments recorded are exactly the ones the operation ran with. Returns the operation's own
+   * value (not the recorded form), for the case to read ids from.
    */
-  async run<T>(type: ActionType, op: string, args: unknown, fn: () => Promise<T> | T, opts: { view?: (r: T) => unknown; expectError?: boolean } = {}): Promise<T> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  async do<T = any>(op: string, args: Args | ((at: number) => Args) = {}, opts: DoOptions = {}): Promise<T> {
+    const def = OPS[op];
+    if (!def) throw new Error(`unknown operation ${op} (add it to scripts/parity/ops.ts)`);
     if (!this.moved) this.atMs(this.now + TICK_MS);
     this.moved = false;
-    this.drawn = [];
-    const all = [...this.setupActions, ...this.actions];
-    const step = all.length + 1;
-    const action: Action = { step, type, op, args: toJsonValue(args) ?? null, at: this.now, atUtc: new Date(this.now).toISOString(), atLocal: localIso(this.now, this.zone), ids: [] };
+    const step = this.step + 1;
+    const recordedArgs = recordedForm(typeof args === 'function' ? args(this.now) : args);
+    const action: Action = { step, type: def.type, op, args: recordedArgs, at: this.now, atUtc: new Date(this.now).toISOString(), atLocal: localIso(this.now, this.zone), ids: [] };
+    if (def.projection) action.projection = true;
+    if (opts.note) action.note = opts.note;
     this.list().push(action);
+    this.drawn = [];
+    resolveRefs(recordedArgs, this.ctx); // a bad reference is the case's mistake, never an expected error
+    let value: unknown;
     try {
-      const r = await fn();
-      if (opts.expectError) throw new Error(`step ${step} ${op}: expected an error, got ${JSON.stringify(toJsonValue(r))}`);
-      action.result = toJsonValue(opts.view ? opts.view(r) : r) ?? null;
-      action.ids = [...this.drawn];
-      return r;
+      value = await runOp(op, recordedArgs, this.ctx, step);
     } catch (e) {
-      if (!opts.expectError || (e instanceof Error && e.message.startsWith(`step ${step} ${op}: expected an error`))) throw e;
+      if (!opts.expectError) throw e;
       action.error = errorOf(e);
       action.ids = [...this.drawn];
       this.diagnostics.push({ step, code: 'error', detail: { op, ...action.error } });
       return undefined as T;
     }
-  }
-
-  command<T>(op: string, args: unknown, fn: () => Promise<T> | T, opts?: { view?: (r: T) => unknown; expectError?: boolean }): Promise<T> {
-    return this.run('command', op, args, fn, opts);
-  }
-
-  query<T>(op: string, args: unknown, fn: () => Promise<T> | T, opts?: { view?: (r: T) => unknown; expectError?: boolean }): Promise<T> {
-    return this.run('query', op, args, fn, opts);
-  }
-
-  /** A pure function of src/domain: no database, its result is the expectation. */
-  check<T>(op: string, args: unknown, fn: () => T, opts?: { view?: (r: T) => unknown; expectError?: boolean }): Promise<T> {
-    return this.run('check', op, args, fn, opts);
+    if (opts.expectError) throw new Error(`step ${step} ${op}: expected an error, got ${canonicalJson(value)}`);
+    action.result = recordedForm(value);
+    this.ctx.results.set(step, action.result);
+    action.ids = [...this.drawn];
+    return value as T;
   }
 
   /** Every row as it stands now, kept in the case under `label`. */
   async checkpoint(label: string): Promise<void> {
-    const all = [...this.setupActions, ...this.actions];
-    this.checkpoints.push({ label, afterStep: all.length, rows: await snapshotRows() });
+    this.checkpoints.push({ label, afterStep: this.step, rows: await snapshotRows() });
   }
 
   diagnose(code: string, detail: unknown): void {
-    const all = [...this.setupActions, ...this.actions];
-    this.diagnostics.push({ step: all.length || undefined, code, detail: toJsonValue(detail) ?? null });
+    this.diagnostics.push({ step: this.step || undefined, code, detail: toJsonValue(detail) ?? null });
   }
 
   get idsDrawn() {
@@ -279,16 +309,36 @@ export function useZone(zone: string): void {
   }
 }
 
-/** Runs a case from an empty database and returns what it recorded. */
-export async function runCase(def: CaseDef): Promise<CaseRun> {
-  useZone(def.zone);
-  vi.useFakeTimers({ toFake: ['Date'] });
-  const start = localMs(def.start);
-  const h = new Harness(def.zone, start);
-  const ids = vi.spyOn(globalThis.crypto, 'randomUUID').mockImplementation(() => h.drawId() as `${string}-${string}-${string}-${string}-${string}`);
+/**
+ * Runs `fn` with a case's environment: the process zone, a fake clock, ids from `drawId` and an
+ * empty database. Everything is put back afterwards (the zone as it was, real timers, the real
+ * id source, the database closed), whether `fn` throws or not.
+ */
+export async function withCaseEnvironment<T>(zone: string, drawId: () => string, fn: () => Promise<T>): Promise<T> {
+  const previousTz = process.env.TZ;
+  let ids: { mockRestore(): void } | undefined;
   try {
+    useZone(zone);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    ids = vi.spyOn(globalThis.crypto, 'randomUUID').mockImplementation(() => drawId() as `${string}-${string}-${string}-${string}-${string}`);
     await db.delete();
     await db.open();
+    return await fn();
+  } finally {
+    ids?.mockRestore();
+    vi.useRealTimers();
+    db.close();
+    if (previousTz === undefined) delete process.env.TZ;
+    else process.env.TZ = previousTz;
+  }
+}
+
+/** Runs a case from an empty database and returns what it recorded. */
+export async function runCase(def: CaseDef): Promise<CaseRun> {
+  let h: Harness | undefined;
+  return withCaseEnvironment(def.zone, () => h!.drawId(), async () => {
+    const start = localMs(def.start);
+    h = new Harness(def.zone, start);
     await def.setup?.(h);
     const initial = await snapshotRows();
     h.startActions();
@@ -304,11 +354,7 @@ export async function runCase(def: CaseDef): Promise<CaseRun> {
       ids: h.idsDrawn,
       start: { ms: start, utc: new Date(start).toISOString(), local: localIso(start, def.zone) },
     };
-  } finally {
-    ids.mockRestore();
-    vi.useRealTimers();
-    db.close();
-  }
+  });
 }
 
 /** A record's row from the snapshot, for a case to read ids back. */

@@ -51,21 +51,26 @@
       "op": "workout.finishWorkout",
       "result": {
         "activeMs": 2100000,
+        "createdAt": 1793420100000,
+        "dayId": "00000000-0000-4000-8000-000000000002",
+        "dirty": 1,
         "endedAt": 1793420100000,
         "id": "00000000-0000-4000-8000-000000000015",
-        "startedAt": 1793418000000
+        "programId": "00000000-0000-4000-8000-000000000001",
+        "startedAt": 1793418000000,
+        "updatedAt": 1793420100000,
+        "week": 1
       },
       "step": 5,
       "type": "command"
     },
     {
-      "args": {
-        "again": true
-      },
+      "args": {},
       "at": 1793420160000,
       "atLocal": "2026-10-31T00:16:00-04:00",
       "atUtc": "2026-10-31T04:16:00.000Z",
       "ids": [],
+      "note": "again: nothing to finish",
       "op": "workout.finishWorkout",
       "result": null,
       "step": 6,
@@ -82,6 +87,7 @@
       "atUtc": "2026-10-31T04:16:01.000Z",
       "ids": [],
       "op": "views.dayView",
+      "projection": true,
       "result": {
         "currentWeek": 1,
         "exercises": [
@@ -195,14 +201,13 @@
       "type": "query"
     },
     {
-      "args": {
-        "from": "every workout, day, program, exercise and set log"
-      },
+      "args": {},
       "at": 1793420162000,
       "atLocal": "2026-10-31T00:16:02-04:00",
       "atUtc": "2026-10-31T04:16:02.000Z",
       "ids": [],
-      "op": "calendar.trainingByDay",
+      "op": "views.calendar",
+      "projection": true,
       "result": [
         [
           "2026-10-31",
@@ -237,22 +242,27 @@
       "op": "workout.updateWorkoutTimes",
       "result": {
         "activeMs": 1140000,
+        "createdAt": 1793420100000,
+        "dayId": "00000000-0000-4000-8000-000000000002",
+        "dirty": 1,
         "endedAt": 1793419140000,
         "id": "00000000-0000-4000-8000-000000000015",
-        "startedAt": 1793418000000
+        "programId": "00000000-0000-4000-8000-000000000001",
+        "startedAt": 1793418000000,
+        "updatedAt": 1793420163000,
+        "week": 1
       },
       "step": 9,
       "type": "command"
     },
     {
-      "args": {
-        "from": "every workout, day, program, exercise and set log"
-      },
+      "args": {},
       "at": 1793420164000,
       "atLocal": "2026-10-31T00:16:04-04:00",
       "atUtc": "2026-10-31T04:16:04.000Z",
       "ids": [],
-      "op": "calendar.trainingByDay",
+      "op": "views.calendar",
+      "projection": true,
       "result": [
         [
           "2026-10-30",
@@ -326,9 +336,15 @@
       "op": "workout.updateWorkoutTimes",
       "result": {
         "activeMs": 1200000,
+        "createdAt": 1793420100000,
+        "dayId": "00000000-0000-4000-8000-000000000002",
+        "dirty": 1,
         "endedAt": 1793419140000,
         "id": "00000000-0000-4000-8000-000000000015",
-        "startedAt": 1793417400000
+        "programId": "00000000-0000-4000-8000-000000000001",
+        "startedAt": 1793417400000,
+        "updatedAt": 1793420167000,
+        "week": 1
       },
       "step": 13,
       "type": "command"
@@ -366,14 +382,13 @@
       "type": "command"
     },
     {
-      "args": {
-        "from": "every workout, day, program, exercise and set log"
-      },
+      "args": {},
       "at": 1793420170000,
       "atLocal": "2026-10-31T00:16:10-04:00",
       "atUtc": "2026-10-31T04:16:10.000Z",
       "ids": [],
-      "op": "calendar.trainingByDay",
+      "op": "views.calendar",
+      "projection": true,
       "result": [
         [
           "2026-10-30",
@@ -402,6 +417,7 @@
       "atUtc": "2026-10-31T04:16:11.000Z",
       "ids": [],
       "op": "views.logsOf",
+      "projection": true,
       "result": [
         {
           "done": true,
@@ -1215,7 +1231,7 @@
     }
   },
   "format": "workout-guy-parity-case",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "ids": {
     "actions": [
       "00000000-0000-4000-8000-000000000009",

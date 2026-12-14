@@ -6,7 +6,8 @@
       "atLocal": "2026-12-01T00:00:00+00:00",
       "atUtc": "2026-12-01T00:00:00.000Z",
       "ids": [],
-      "op": "kinds.KINDS",
+      "op": "kinds.descriptor",
+      "projection": true,
       "result": {
         "ACCOUNT_KINDS": [
           "bodyEntries",
@@ -202,7 +203,7 @@
       "atLocal": "2026-12-01T00:00:01+00:00",
       "atUtc": "2026-12-01T00:00:01.000Z",
       "ids": [],
-      "op": "programImport.EXPORTED_KINDS",
+      "op": "programImport.exportKinds",
       "result": {
         "EXPORTED_KINDS": [
           "programs",
@@ -229,10 +230,16 @@
       "atLocal": "2026-12-01T00:00:02+00:00",
       "atUtc": "2026-12-01T00:00:02.000Z",
       "ids": [],
-      "op": "backup.BACKUP_FORMAT",
+      "op": "backup.formats",
       "result": {
         "BACKUP_FORMAT": "liftlog-backup",
-        "BACKUP_VERSION": 1
+        "BACKUP_VERSION": 1,
+        "MAX_ACCOUNT_ROWS": 20000,
+        "MAX_ACCOUNT_ROW_BYTES": 10000,
+        "MAX_AHEAD_MS": 3600000,
+        "MAX_FILE_BYTES": 67108864,
+        "MAX_SPACE_ROWS": 100000,
+        "MAX_SPACE_ROW_BYTES": 100000
       },
       "step": 3,
       "type": "check"
@@ -402,7 +409,8 @@
       "args": {
         "kind": "programs",
         "row": {
-          "id": "p-1"
+          "id": "p-1",
+          "updatedAt": 1
         }
       },
       "at": 1796083213000,
@@ -419,7 +427,8 @@
         "kind": "setLogs",
         "row": {
           "id": "l-1",
-          "programId": "p-2"
+          "programId": "p-2",
+          "updatedAt": 1
         }
       },
       "at": 1796083214000,
@@ -467,7 +476,7 @@
     }
   },
   "format": "workout-guy-parity-case",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "ids": {
     "actions": [],
     "scheme": "00000000-0000-4000-8000-{12-digit counter from 1}",

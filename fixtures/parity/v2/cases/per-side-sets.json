@@ -184,9 +184,11 @@
     },
     {
       "args": {
-        "isTemplate": false,
-        "name": "sides",
-        "weeks": 1
+        "input": {
+          "isTemplate": false,
+          "name": "sides",
+          "weeks": 1
+        }
       },
       "at": 1783443612000,
       "atLocal": "2026-07-07T17:00:12+00:00",
@@ -371,6 +373,7 @@
       "atUtc": "2026-07-07T17:00:19.000Z",
       "ids": [],
       "op": "views.dayView",
+      "projection": true,
       "result": {
         "currentWeek": 1,
         "exercises": [
@@ -503,7 +506,8 @@
       "atLocal": "2026-07-07T17:00:20+00:00",
       "atUtc": "2026-07-07T17:00:20.000Z",
       "ids": [],
-      "op": "plates.usesBar",
+      "op": "views.exercisePlates",
+      "projection": true,
       "result": {
         "perSide": {
           "weight": true
@@ -521,7 +525,8 @@
       "atLocal": "2026-07-07T17:00:21+00:00",
       "atUtc": "2026-07-07T17:00:21.000Z",
       "ids": [],
-      "op": "plates.usesBar",
+      "op": "views.exercisePlates",
+      "projection": true,
       "result": {
         "perSide": {
           "amount": true,
@@ -540,7 +545,8 @@
       "atLocal": "2026-07-07T17:00:22+00:00",
       "atUtc": "2026-07-07T17:00:22.000Z",
       "ids": [],
-      "op": "plates.usesBar",
+      "op": "views.exercisePlates",
+      "projection": true,
       "result": {
         "perSide": {},
         "usesBar": false
@@ -556,7 +562,8 @@
       "atLocal": "2026-07-07T17:00:23+00:00",
       "atUtc": "2026-07-07T17:00:23.000Z",
       "ids": [],
-      "op": "plates.usesBar",
+      "op": "views.exercisePlates",
+      "projection": true,
       "result": {
         "perSide": {
           "amount": true
@@ -574,7 +581,8 @@
       "atLocal": "2026-07-07T17:00:24+00:00",
       "atUtc": "2026-07-07T17:00:24.000Z",
       "ids": [],
-      "op": "plates.usesBar",
+      "op": "views.exercisePlates",
+      "projection": true,
       "result": {
         "perSide": {},
         "usesBar": true
@@ -642,14 +650,12 @@
       "type": "command"
     },
     {
-      "args": {
-        "from": "db/stats.ts loadStatsInput"
-      },
+      "args": {},
       "at": 1783443628000,
       "atLocal": "2026-07-07T17:00:28+00:00",
       "atUtc": "2026-07-07T17:00:28.000Z",
       "ids": [],
-      "op": "stats.buildHistories",
+      "op": "views.histories",
       "result": [
         [
           "dumbbell bench press",
@@ -741,13 +747,14 @@
     },
     {
       "args": {
-        "count": 1
+        "count": 1,
+        "now": 1783443629000
       },
       "at": 1783443629000,
       "atLocal": "2026-07-07T17:00:29+00:00",
       "atUtc": "2026-07-07T17:00:29.000Z",
       "ids": [],
-      "op": "stats.weeklySummary",
+      "op": "views.weeklySummary",
       "result": [
         {
           "activeMs": 0,
@@ -1059,7 +1066,7 @@
     }
   },
   "format": "workout-guy-parity-case",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "ids": {
     "actions": [
       "00000000-0000-4000-8000-000000000001",

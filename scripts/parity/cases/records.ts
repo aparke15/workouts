@@ -1,69 +1,19 @@
 import { db } from '../../../src/db/db';
-import { dateKey, deleteBodyEntry, deleteTimer, logBody, saveTimer, updateAccountSettings } from '../../../src/db/account';
-import { setCheckIn } from '../../../src/db/checkIns';
-import { earlierNote, setExerciseNote, setNoteReply } from '../../../src/db/notes';
-import {
-  addDay,
-  addExercise,
-  archiveExercise,
-  clearLog,
-  createProgram,
-  deleteDay,
-  deleteProgram,
-  lastWeightFor,
-  listRecentlyDeleted,
-  mustLoad,
-  programHasTraining,
-  restoreProgram,
-  type ExerciseInput,
-} from '../../../src/db/repo';
-import { loadStatsInput, logSetWithOutcome } from '../../../src/db/stats';
-import { undoable } from '../../../src/db/undo';
-import { deleteWorkout, finishWorkout, startWorkout } from '../../../src/db/workout';
-import { BACKUP_FORMAT, BACKUP_VERSION } from '../../../src/domain/backup';
-import { checkInIdFor, exerciseNoteIdFor, noteReplyIdFor, planIdFor } from '../../../src/domain/ids';
-import {
-  ACCOUNT_KINDS,
-  ALL_KINDS,
-  CLIENT_WRITABLE,
-  KINDS,
-  RECORD_KINDS,
-  STRUCTURE_KINDS,
-  TRAINED_KINDS,
-  TRAINER_UNWRITABLE,
-  programOf,
-  refsOf,
-  slotIdOf,
-  type AccountKind,
-  type Kind,
-  type RecordKind,
-} from '../../../src/domain/kinds';
-import { ONE_OFFS_ID } from '../../../src/domain/oneOff';
-import { guessPerSide, perSideOf } from '../../../src/domain/perSide';
-import { usesBar } from '../../../src/domain/plates';
-import { EXPORTED_KINDS, EXPORT_FORMAT, EXPORT_VERSION, NOT_EXPORTED } from '../../../src/domain/programImport';
-import { allowedLastSet, allowedTypes, dropWeight, lastSetFor, typeOf } from '../../../src/domain/setTypes';
-import { buildHistories, weekStart, weeklySummary } from '../../../src/domain/stats';
-import type { BaseRecord, Metric } from '../../../src/domain/types';
-import { LIMITS, isValidAccountRecord, isValidRecord } from '../../../src/domain/validate';
+import type { ExerciseInput } from '../../../src/db/repo';
+import { dateKey } from '../../../src/db/account';
+import { planIdFor } from '../../../src/domain/ids';
+import { ACCOUNT_KINDS, ALL_KINDS, RECORD_KINDS, slotIdOf, type AccountKind, type Kind } from '../../../src/domain/kinds';
+import { weekStart } from '../../../src/domain/stats';
+import type { ID, Metric } from '../../../src/domain/types';
 import type { CaseDef, Harness } from '../harness';
-import { dayNamed, dayView, exerciseNamed, logsOf } from '../views';
+import { dayNamed, exerciseNamed } from '../views';
 import { log, parityProgram } from './program';
 import { calendar } from './workout';
 
 const isAccount = (k: Kind): k is AccountKind => (ACCOUNT_KINDS as readonly Kind[]).includes(k);
-const validate = (k: Kind, row: unknown) => (isAccount(k) ? isValidAccountRecord(k, row) : isValidRecord(k as RecordKind, row));
 
 /** Checks every stored row of every kind with the validator a synced or restored row goes through. */
-const validateAll = (h: Harness) =>
-  h.query('validate.isValidRecord/isValidAccountRecord', { rows: 'every stored row' }, async () => {
-    const out: Record<string, { rows: number; valid: number }> = {};
-    for (const k of ALL_KINDS) {
-      const rows = (await db.recordTable(k).toArray()).map(({ dirty: _d, ...r }) => r);
-      out[k] = { rows: rows.length, valid: rows.filter((r) => validate(k, r)).length };
-    }
-    return out;
-  });
+const validateAll = (h: Harness) => h.do('views.validateStoredRows');
 
 const registry: CaseDef = {
   name: 'registry-kinds-and-slot-ids',
@@ -72,41 +22,24 @@ const registry: CaseDef = {
   zone: 'UTC',
   start: '2026-12-01T00:00',
   async run(h) {
-    await h.check('kinds.KINDS', {}, () => ({
-      ALL_KINDS,
-      RECORD_KINDS,
-      ACCOUNT_KINDS,
-      CLIENT_WRITABLE,
-      TRAINER_UNWRITABLE,
-      STRUCTURE_KINDS,
-      TRAINED_KINDS,
-      kinds: Object.fromEntries(
-        ALL_KINDS.map((k) => {
-          const d = KINDS[k] as { set: string; role?: string; clientWritable: boolean; trainerWritable?: false; noun: string };
-          return [k, { set: d.set, role: d.role, clientWritable: d.clientWritable, trainerWritable: d.trainerWritable ?? true, noun: d.noun, refs: d.set === 'space' ? refsOf(k as RecordKind) : undefined, slotId: d.set === 'space' ? slotIdOf(k as RecordKind) !== undefined : false }];
-        }),
-      ),
-    }));
-    await h.check('programImport.EXPORTED_KINDS', {}, () => ({ EXPORT_FORMAT, EXPORT_VERSION, EXPORTED_KINDS, NOT_EXPORTED }));
-    await h.check('backup.BACKUP_FORMAT', {}, () => ({ BACKUP_FORMAT, BACKUP_VERSION }));
-    await h.check('validate.LIMITS', {}, () => LIMITS);
-    await h.check('db.verno', {}, () => db.verno);
-    await h.check('oneOff.ONE_OFFS_ID', {}, () => ONE_OFFS_ID);
-    await h.check('ids.planIdFor', { exerciseId: 'ex-1', week: 3, setNumber: 12 }, () => planIdFor('ex-1', 3, 12));
-    await h.check('ids.exerciseNoteIdFor', { exerciseId: 'ex-1', week: 3 }, () => exerciseNoteIdFor('ex-1', 3));
-    await h.check('ids.noteReplyIdFor', { exerciseId: 'ex-1', week: 3 }, () => noteReplyIdFor('ex-1', 3));
-    await h.check('ids.checkInIdFor', { weekStart: '2026-11-29' }, () => checkInIdFor('2026-11-29'));
+    await h.do('kinds.descriptor');
+    await h.do('programImport.exportKinds');
+    await h.do('backup.formats');
+    await h.do('validate.LIMITS');
+    await h.do('db.verno');
+    await h.do('oneOff.ONE_OFFS_ID');
+    await h.do('ids.planIdFor', { exerciseId: 'ex-1', week: 3, setNumber: 12 });
+    await h.do('ids.exerciseNoteIdFor', { exerciseId: 'ex-1', week: 3 });
+    await h.do('ids.noteReplyIdFor', { exerciseId: 'ex-1', week: 3 });
+    await h.do('ids.checkInIdFor', { weekStart: '2026-11-29' });
     const samples: Record<string, Record<string, unknown>> = {
       setPlans: { id: 'x', updatedAt: 1, exerciseId: 'ex-9', week: 2, setNumber: 4, programId: 'p' },
       exerciseNotes: { id: 'x', updatedAt: 1, exerciseId: 'ex-9', week: 2, programId: 'p' },
       noteReplies: { id: 'x', updatedAt: 1, exerciseId: 'ex-9', week: 2, programId: 'p' },
     };
-    for (const k of RECORD_KINDS) {
-      const slot = slotIdOf(k);
-      if (slot) await h.check('kinds.slotIdOf', { kind: k, row: samples[k] }, () => slot(samples[k] as unknown as BaseRecord));
-    }
-    await h.check('kinds.programOf', { kind: 'programs', row: { id: 'p-1' } }, () => programOf('programs', { id: 'p-1', updatedAt: 1 } as unknown as BaseRecord));
-    await h.check('kinds.programOf', { kind: 'setLogs', row: { id: 'l-1', programId: 'p-2' } }, () => programOf('setLogs', { id: 'l-1', updatedAt: 1, programId: 'p-2' } as unknown as BaseRecord));
+    for (const k of RECORD_KINDS) if (slotIdOf(k)) await h.do('kinds.slotIdOf', { kind: k, row: samples[k]! });
+    await h.do('kinds.programOf', { kind: 'programs', row: { id: 'p-1', updatedAt: 1 } });
+    await h.do('kinds.programOf', { kind: 'setLogs', row: { id: 'l-1', updatedAt: 1, programId: 'p-2' } });
   },
 };
 
@@ -120,20 +53,17 @@ const everyKind: CaseDef = {
   async run(h) {
     const { pid, upper } = await parityProgram(h, 'every kind');
     const bench = await exerciseNamed(upper, 'dumbbell bench press');
-    await h.command('workout.startWorkout', { programId: pid, dayId: upper, week: 1 }, () => startWorkout(pid, upper, 1));
+    await h.do('workout.startWorkout', { programId: pid, dayId: upper, week: 1 });
     await log(h, planIdFor(bench, 1, 1), { weight: 22.5, reps: 12 });
-    await h.command('notes.setExerciseNote', { exerciseId: bench, week: 1, text: '  felt strong  ' }, () => setExerciseNote(bench, 1, '  felt strong  '));
-    await h.command('notes.setNoteReply', { exerciseId: bench, week: 1, text: 'nice, add a rep next week' }, () => setNoteReply(bench, 1, 'nice, add a rep next week'));
-    await h.command('workout.finishWorkout', {}, () => finishWorkout(), { view: (w) => w && { id: w.id, activeMs: w.activeMs } });
-    await h.query('notes.earlierNote', { exerciseId: bench, week: 2 }, () => earlierNote(bench, 2));
-    const today = dateKey();
-    await h.command('account.logBody', { input: { date: today, weight: 81.35, bodyFat: 18.5, unit: 'kg' } }, () => logBody({ date: today, weight: 81.35, bodyFat: 18.5, unit: 'kg' }));
-    const settings = { unit: 'kg' as const, mark: { kind: 'emoji' as const, emoji: '🔥' }, countdown: 3 as const, plates: { kg: { bar: 15, plates: [20, 10, 5, 2.5, 1.25, 0.5] } } };
-    await h.command('account.updateAccountSettings', { patch: settings }, () => updateAccountSettings(settings));
-    const timer = { blocks: [{ kind: 'tabata' as const, work: 20, rest: 10, rounds: 8 }, { kind: 'rest' as const, time: 60 }], repeat: 2, restBetween: 30 };
-    await h.command('account.saveTimer', { name: ' finisher ', timer }, () => saveTimer(' finisher ', timer));
-    const week = dateKey(weekStart(h.clock));
-    await h.command('checkIns.setCheckIn', { weekStart: week, values: { sleep: 4, soreness: 2, energy: 5, text: ' good week ' } }, () => setCheckIn(week, { sleep: 4, soreness: 2, energy: 5, text: ' good week ' }));
+    await h.do('notes.setExerciseNote', { exerciseId: bench, week: 1, text: '  felt strong  ' });
+    await h.do('notes.setNoteReply', { exerciseId: bench, week: 1, text: 'nice, add a rep next week' });
+    await h.do('workout.finishWorkout');
+    await h.do('notes.earlierNote', { exerciseId: bench, week: 2 });
+    await h.do('account.dateKey', (at) => ({ t: at }), { note: 'the local date a weigh-in made now is keyed by' });
+    await h.do('account.logBody', (at) => ({ input: { date: dateKey(at), weight: 81.35, bodyFat: 18.5, unit: 'kg' } }), { note: 'date: the local date of the step’s clock' });
+    await h.do('account.updateAccountSettings', { patch: { unit: 'kg', mark: { kind: 'emoji', emoji: '🔥' }, countdown: 3, plates: { kg: { bar: 15, plates: [20, 10, 5, 2.5, 1.25, 0.5] } } } });
+    await h.do('account.saveTimer', { name: ' finisher ', timer: { blocks: [{ kind: 'tabata', work: 20, rest: 10, rounds: 8 }, { kind: 'rest', time: 60 }], repeat: 2, restBetween: 30 } });
+    await h.do('checkIns.setCheckIn', (at) => ({ weekStart: dateKey(weekStart(at)), values: { sleep: 4, soreness: 2, energy: 5, text: ' good week ' } }), { note: 'weekStart: the local week start of the step’s clock' });
     await validateAll(h);
   },
 };
@@ -283,18 +213,17 @@ const malformed: CaseDef = {
   journeys: ['B2', 'S2', 'refused'],
   zone: 'UTC',
   start: '2026-12-01T00:00',
-  notes: ['Each check names the change made to the kind’s valid base row and the validator’s answer. `expectedValid` is what the case author meant; the generator fails if the answer differs, so a change in a rule shows as a failure, not drift.'],
+  notes: [
+    'Each check’s note names the change made to the kind’s valid base row; the result is the validator’s answer. The case author’s intended answer is kept in scripts/parity/cases/records.ts and the generator fails if the validator disagrees, so a change in a rule shows as a failure, not silent drift.',
+    'A field set to undefined in the base row is absent in the row checked (JSON has no undefined).',
+  ],
   async run(h) {
     for (const k of ALL_KINDS) {
       const base = BASE[k];
-      for (const [what, change, ok] of COMMON) {
-        const row = change(base);
-        const valid = await h.check(isAccount(k) ? 'validate.isValidAccountRecord' : 'validate.isValidRecord', { kind: k, change: what, row }, () => validate(k, row));
-        if (valid !== ok) throw new Error(`malformed-records: ${k} "${what}" was ${valid}, meant ${ok}`);
-      }
-      for (const [what, patch, ok] of SPECIFIC[k] ?? []) {
-        const row = { ...base, ...patch };
-        const valid = await h.check(isAccount(k) ? 'validate.isValidAccountRecord' : 'validate.isValidRecord', { kind: k, change: what, row }, () => validate(k, row));
+      const op = isAccount(k) ? 'validate.isValidAccountRecord' : 'validate.isValidRecord';
+      const checks: [string, unknown, boolean][] = [...COMMON.map(([what, change, ok]) => [what, change(base), ok] as [string, unknown, boolean]), ...(SPECIFIC[k] ?? []).map(([what, patch, ok]) => [what, { ...base, ...patch }, ok] as [string, unknown, boolean])];
+      for (const [what, row, ok] of checks) {
+        const valid = await h.do<boolean>(op, { kind: k, row }, { note: what });
         if (valid !== ok) throw new Error(`malformed-records: ${k} "${what}" was ${valid}, meant ${ok}`);
       }
     }
@@ -310,16 +239,15 @@ const tombstones: CaseDef = {
   async setup(h) {
     const { pid, upper } = await parityProgram(h, 'to delete');
     const bench = await exerciseNamed(upper, 'dumbbell bench press');
-    await h.command('workout.startWorkout', { programId: pid, dayId: upper, week: 1 }, () => startWorkout(pid, upper, 1));
+    await h.do('workout.startWorkout', { programId: pid, dayId: upper, week: 1 });
     await log(h, planIdFor(bench, 1, 1), { weight: 22.5, reps: 10 });
     await log(h, planIdFor(bench, 1, 2), { weight: 22.5, reps: 9 });
-    await h.command('notes.setExerciseNote', { exerciseId: bench, week: 1, text: 'shoulder ok' }, () => setExerciseNote(bench, 1, 'shoulder ok'));
-    await h.command('workout.finishWorkout', {}, () => finishWorkout(), { view: (w) => w?.id });
-    await h.command('account.logBody', { input: { date: '2026-05-04', weight: 79.9, unit: 'kg' } }, () => logBody({ date: '2026-05-04', weight: 79.9, unit: 'kg' }));
-    await h.command('account.logBody', { input: { date: '2026-05-03', weight: 80.2, unit: 'kg' } }, () => logBody({ date: '2026-05-03', weight: 80.2, unit: 'kg' }));
-    const timer = { blocks: [{ kind: 'amrap' as const, time: 600 }], repeat: 1, restBetween: 0 };
-    await h.command('account.saveTimer', { name: 'amrap 10', timer }, () => saveTimer('amrap 10', timer));
-    await h.command('checkIns.setCheckIn', { weekStart: '2026-05-03', values: { energy: 3 } }, () => setCheckIn('2026-05-03', { energy: 3 }));
+    await h.do('notes.setExerciseNote', { exerciseId: bench, week: 1, text: 'shoulder ok' });
+    await h.do('workout.finishWorkout');
+    await h.do('account.logBody', { input: { date: '2026-05-04', weight: 79.9, unit: 'kg' } });
+    await h.do('account.logBody', { input: { date: '2026-05-03', weight: 80.2, unit: 'kg' } });
+    await h.do('account.saveTimer', { name: 'amrap 10', timer: { blocks: [{ kind: 'amrap', time: 600 }], repeat: 1, restBetween: 0 } });
+    await h.do('checkIns.setCheckIn', { weekStart: '2026-05-03', values: { energy: 3 } });
   },
   async run(h) {
     const pid = (await db.programs.toArray())[0]!.id;
@@ -327,26 +255,25 @@ const tombstones: CaseDef = {
     const lower = await dayNamed(pid, 'lower a');
     const bench = await exerciseNamed(upper, 'dumbbell bench press');
     const row = await exerciseNamed(upper, 'cable row');
-    await h.query('repo.programHasTraining', { id: pid }, () => programHasTraining(pid));
-    await h.command('repo.deleteProgram', { id: pid }, () => deleteProgram(pid));
-    await h.query('repo.listRecentlyDeleted', {}, async () => (await listRecentlyDeleted()).map((p) => p.id));
-    await h.query('repo.listRecentlyDeleted', { at: '31 days later' }, async () => (await listRecentlyDeleted(h.clock + 31 * 86_400_000)).map((p) => p.id));
-    await h.command('repo.restoreProgram', { id: pid }, () => restoreProgram(pid));
-    await h.command('repo.clearLog', { planId: planIdFor(bench, 1, 2) }, () => clearLog(planIdFor(bench, 1, 2)));
-    await h.command('notes.setExerciseNote', { exerciseId: bench, week: 1, text: '   ' }, () => setExerciseNote(bench, 1, '   '));
-    await h.command('repo.archiveExercise', { id: row }, () => archiveExercise(row));
-    await h.command('repo.deleteDay', { id: lower }, () => deleteDay(lower));
-    const w = (await db.workouts.toArray())[0]!.id;
-    await h.command('workout.deleteWorkout', { id: w }, () => deleteWorkout(w));
-    await h.command('account.logBody', { input: { date: '2026-05-04', unit: 'kg' } }, () => logBody({ date: '2026-05-04', unit: 'kg' }));
-    await h.command('account.deleteBodyEntry', { id: 'w-2026-05-03' }, () => deleteBodyEntry('w-2026-05-03'));
-    const t = (await db.timers.toArray())[0]!.id;
-    await h.command('account.deleteTimer', { id: t }, () => deleteTimer(t));
-    await h.command('checkIns.setCheckIn', { weekStart: '2026-05-03', values: {} }, () => setCheckIn('2026-05-03', {}));
-    const made = await h.command('undo.undoable(repo.addDay)', { programId: pid, name: 'extra', type: 'cardio' }, () => undoable(() => addDay(pid, 'extra', 'cardio')), { view: (u) => u.value });
-    await h.command('undo.undo', { of: 'the previous undoable(repo.addDay)' }, () => made.undo());
-    await h.command('undo.undo', { of: 'the same undo again (does nothing)' }, () => made.undo());
-    await h.query('views.logsOf', { programId: pid }, () => logsOf(pid));
+    await h.do('repo.programHasTraining', { id: pid });
+    await h.do('repo.deleteProgram', { id: pid });
+    await h.do('repo.listRecentlyDeleted');
+    await h.do('repo.listRecentlyDeleted', (at) => ({ at: at + 31 * 86_400_000 }), { note: '31 days later' });
+    await h.do('repo.restoreProgram', { id: pid });
+    await h.do('repo.clearLog', { planId: planIdFor(bench, 1, 2) });
+    await h.do('notes.setExerciseNote', { exerciseId: bench, week: 1, text: '   ' });
+    await h.do('repo.archiveExercise', { id: row });
+    await h.do('repo.deleteDay', { id: lower });
+    await h.do('workout.deleteWorkout', { id: (await db.workouts.toArray())[0]!.id });
+    await h.do('account.logBody', { input: { date: '2026-05-04', unit: 'kg' } });
+    await h.do('account.deleteBodyEntry', { id: 'w-2026-05-03' });
+    await h.do('account.deleteTimer', { id: (await db.timers.toArray())[0]!.id });
+    await h.do('checkIns.setCheckIn', { weekStart: '2026-05-03', values: {} });
+    await h.do('undo.undoable', { op: 'repo.addDay', args: { programId: pid, name: 'extra', type: 'cardio' } });
+    const undoable = h.step;
+    await h.do('undo.undo', { undoable });
+    await h.do('undo.undo', { undoable }, { note: 'the same undo again: does nothing' });
+    await h.do('views.logsOf', { programId: pid });
     await validateAll(h);
   },
 };
@@ -372,9 +299,9 @@ const perSide: CaseDef = {
       ['cable row', 'weight_reps'],
       ['', 'weight_reps'],
     ];
-    for (const [name, metric] of names) await h.check('perSide.guessPerSide', { name, metric }, () => guessPerSide(name, metric));
-    const pid = await h.command('repo.createProgram', { name: 'sides', weeks: 1, isTemplate: false }, () => createProgram({ name: 'sides', weeks: 1, isTemplate: false }));
-    const day = await h.command('repo.addDay', { programId: pid, name: 'day', type: 'strength' }, () => addDay(pid, 'day', 'strength'));
+    for (const [name, metric] of names) await h.do('perSide.guessPerSide', { name, metric });
+    const pid = await h.do<ID>('repo.createProgram', { input: { name: 'sides', weeks: 1, isTemplate: false } });
+    const day = await h.do<ID>('repo.addDay', { programId: pid, name: 'day', type: 'strength' });
     const kg = { type: 'none' as const, increment: 0, unit: 'kg' as const };
     const inputs: ExerciseInput[] = [
       { name: 'dumbbell bench press', metric: 'weight_reps', repRange: '8-12', defaultSets: 2, startWeight: 17.5, progression: kg, restSeconds: 90 },
@@ -383,20 +310,15 @@ const perSide: CaseDef = {
       { name: 'side plank', metric: 'time', repRange: '30s', defaultSets: 1, progression: kg, restSeconds: 30 },
       { name: 'barbell back squat', metric: 'weight_reps', repRange: '5', defaultSets: 1, startWeight: 100, progression: kg, restSeconds: 180 },
     ];
-    const ids: string[] = [];
-    for (const input of inputs) ids.push(await h.command('repo.addExercise', { dayId: day, input }, () => addExercise(day, input)));
-    await h.query('views.dayView', { programId: pid, dayId: day, week: 1 }, () => dayView(pid, day, 1));
-    for (const id of ids) {
-      await h.query('plates.usesBar', { exerciseId: id }, async () => {
-        const e = (await db.exercises.get(id))!;
-        return { usesBar: usesBar(e), perSide: perSideOf(e) };
-      });
-    }
+    const ids: ID[] = [];
+    for (const input of inputs) ids.push(await h.do<ID>('repo.addExercise', { dayId: day, input }));
+    await h.do('views.dayView', { programId: pid, dayId: day, week: 1 });
+    for (const exerciseId of ids) await h.do('views.exercisePlates', { exerciseId });
     await log(h, planIdFor(ids[0]!, 1, 1), { weight: 17.5, reps: 12 });
     await log(h, planIdFor(ids[1]!, 1, 1), { weight: 12.5, reps: 10 });
     await log(h, planIdFor(ids[3]!, 1, 1), { time: 32.5 });
-    await h.query('stats.buildHistories', { from: 'db/stats.ts loadStatsInput' }, async () => buildHistories(await loadStatsInput()));
-    await h.query('stats.weeklySummary', { count: 1 }, async () => weeklySummary(await loadStatsInput(), 1, h.clock));
+    await h.do('views.histories');
+    await h.do('views.weeklySummary', (at) => ({ count: 1, now: at }));
   },
 };
 
@@ -407,44 +329,37 @@ const setTypes: CaseDef = {
   zone: 'Europe/Paris',
   start: '2026-06-15T18:00',
   async run(h) {
-    for (const m of ['weight_reps', 'reps_only', 'time', 'interval'] as Metric[]) {
-      await h.check('setTypes.allowedTypes', { metric: m }, () => allowedTypes(m));
-      await h.check('setTypes.allowedLastSet', { metric: m }, () => allowedLastSet(m));
+    for (const metric of ['weight_reps', 'reps_only', 'time', 'interval'] as Metric[]) {
+      await h.do('setTypes.allowedTypes', { metric });
+      await h.do('setTypes.allowedLastSet', { metric });
     }
-    await h.check('setTypes.lastSetFor', { metric: 'time', lastSet: 'amrap' }, () => lastSetFor('time', 'amrap'));
-    const pid = await h.command('repo.createProgram', { name: 'types', weeks: 2, isTemplate: false }, () => createProgram({ name: 'types', weeks: 2, isTemplate: false }));
-    const day = await h.command('repo.addDay', { programId: pid, name: 'legs', type: 'strength' }, () => addDay(pid, 'legs', 'strength'));
+    await h.do('setTypes.lastSetFor', { metric: 'time', lastSet: 'amrap' });
+    const pid = await h.do<ID>('repo.createProgram', { input: { name: 'types', weeks: 2, isTemplate: false } });
+    const day = await h.do<ID>('repo.addDay', { programId: pid, name: 'legs', type: 'strength' });
     const squatIn: ExerciseInput = { name: 'barbell back squat', metric: 'weight_reps', repRange: '5-8', defaultSets: 3, startWeight: 82.5, progression: { type: 'double_progression', increment: 2.5, unit: 'kg' }, restSeconds: 180, lastSet: 'amrap' };
     const pressIn: ExerciseInput = { name: 'leg press', metric: 'weight_reps', repRange: '10-12', defaultSets: 3, startWeight: 140, progression: { type: 'double_progression', increment: 5, unit: 'kg' }, restSeconds: 90, lastSet: 'drop' };
-    const squat = await h.command('repo.addExercise', { dayId: day, input: squatIn }, () => addExercise(day, squatIn));
-    const press = await h.command('repo.addExercise', { dayId: day, input: pressIn }, () => addExercise(day, pressIn));
-    await h.query('views.dayView', { programId: pid, dayId: day, week: 1 }, () => dayView(pid, day, 1));
+    const squat = await h.do<ID>('repo.addExercise', { dayId: day, input: squatIn });
+    const press = await h.do<ID>('repo.addExercise', { dayId: day, input: pressIn });
+    await h.do('views.dayView', { programId: pid, dayId: day, week: 1 });
     // A warm-up-only day before: logged, but not training on the calendar.
     h.at('2026-06-14T09:00');
-    const warm = planIdFor(squat, 1, 1);
-    await h.command('stats.logSetWithOutcome', { planId: warm, actual: { weight: 60, reps: 5, type: 'warmup' } }, () => logSetWithOutcome(warm, { weight: 60, reps: 5, type: 'warmup' }));
+    await h.do('stats.logSetWithOutcome', { planId: planIdFor(squat, 1, 1), actual: { weight: 60, reps: 5, type: 'warmup' } });
     await calendar(h);
     h.at('2026-06-15T18:30');
-    const s2 = planIdFor(squat, 1, 2);
     const s3 = planIdFor(squat, 1, 3);
-    await h.command('stats.logSetWithOutcome', { planId: s2, actual: { weight: 82.5, reps: 8 } }, () => logSetWithOutcome(s2, { weight: 82.5, reps: 8 }));
-    await h.command('stats.logSetWithOutcome', { planId: s3, actual: { weight: 82.5, reps: 11, type: 'amrap' } }, () => logSetWithOutcome(s3, { weight: 82.5, reps: 11, type: 'amrap' }));
+    await h.do('stats.logSetWithOutcome', { planId: planIdFor(squat, 1, 2), actual: { weight: 82.5, reps: 8 } });
+    await h.do('stats.logSetWithOutcome', { planId: s3, actual: { weight: 82.5, reps: 11, type: 'amrap' } });
     for (const s of [1, 2]) await log(h, planIdFor(press, 1, s), { weight: 140, reps: 12 });
-    await h.check('setTypes.dropWeight', { from: 140, progression: pressIn.progression }, () => dropWeight(140, pressIn));
-    await h.check('setTypes.dropWeight', { from: 22.5, progression: { type: 'none', increment: 0, unit: 'kg' } }, () => dropWeight(22.5, { progression: { type: 'none', increment: 0, unit: 'kg' } }));
+    await h.do('setTypes.dropWeight', { from: 140, ex: { progression: pressIn.progression } });
+    await h.do('setTypes.dropWeight', { from: 22.5, ex: { progression: { type: 'none', increment: 0, unit: 'kg' } } });
     await log(h, planIdFor(press, 1, 3), { weight: 112.5, reps: 15, type: 'drop' });
-    await h.query('repo.lastWeightFor', { exerciseId: press }, async () => lastWeightFor(await mustLoad(pid), press));
-    await h.query('repo.lastWeightFor', { exerciseId: squat }, async () => lastWeightFor(await mustLoad(pid), squat));
-    await h.query('setTypes.typeOf', { planId: s3 }, async () => {
-      const full = await mustLoad(pid);
-      const ex = full.exercises.find((e) => e.id === squat)!;
-      const plans = full.plans.filter((p) => p.exerciseId === squat && p.week === 1);
-      return plans.sort((a, b) => a.setNumber - b.setNumber).map((p) => typeOf(ex, p, plans, full.logs.find((l) => l.setPlanId === p.id)));
-    });
-    await h.query('views.dayView', { programId: pid, dayId: day, week: 1 }, () => dayView(pid, day, 1));
-    await h.query('views.dayView', { programId: pid, dayId: day, week: 2 }, () => dayView(pid, day, 2));
+    await h.do('repo.lastWeightFor', { programId: pid, exerciseId: press });
+    await h.do('repo.lastWeightFor', { programId: pid, exerciseId: squat });
+    await h.do('views.typesOf', { programId: pid, exerciseId: squat, week: 1 });
+    await h.do('views.dayView', { programId: pid, dayId: day, week: 1 });
+    await h.do('views.dayView', { programId: pid, dayId: day, week: 2 });
     await log(h, s3, { weight: 82.5, reps: 11 });
-    await h.query('views.logsOf', { programId: pid }, () => logsOf(pid));
+    await h.do('views.logsOf', { programId: pid });
     await calendar(h);
   },
 };

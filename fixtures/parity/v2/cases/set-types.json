@@ -141,9 +141,11 @@
     },
     {
       "args": {
-        "isTemplate": false,
-        "name": "types",
-        "weeks": 2
+        "input": {
+          "isTemplate": false,
+          "name": "types",
+          "weeks": 2
+        }
       },
       "at": 1781539209000,
       "atLocal": "2026-06-15T18:00:09+02:00",
@@ -242,6 +244,7 @@
       "atUtc": "2026-06-15T16:00:13.000Z",
       "ids": [],
       "op": "views.dayView",
+      "projection": true,
       "result": {
         "currentWeek": 1,
         "exercises": [
@@ -352,14 +355,13 @@
       "type": "command"
     },
     {
-      "args": {
-        "from": "every workout, day, program, exercise and set log"
-      },
+      "args": {},
       "at": 1781420401000,
       "atLocal": "2026-06-14T09:00:01+02:00",
       "atUtc": "2026-06-14T07:00:01.000Z",
       "ids": [],
-      "op": "calendar.trainingByDay",
+      "op": "views.calendar",
+      "projection": true,
       "result": [],
       "step": 16,
       "type": "query"
@@ -451,12 +453,14 @@
     },
     {
       "args": {
-        "from": 140,
-        "progression": {
-          "increment": 5,
-          "type": "double_progression",
-          "unit": "kg"
-        }
+        "ex": {
+          "progression": {
+            "increment": 5,
+            "type": "double_progression",
+            "unit": "kg"
+          }
+        },
+        "from": 140
       },
       "at": 1781541004000,
       "atLocal": "2026-06-15T18:30:04+02:00",
@@ -469,12 +473,14 @@
     },
     {
       "args": {
-        "from": 22.5,
-        "progression": {
-          "increment": 0,
-          "type": "none",
-          "unit": "kg"
-        }
+        "ex": {
+          "progression": {
+            "increment": 0,
+            "type": "none",
+            "unit": "kg"
+          }
+        },
+        "from": 22.5
       },
       "at": 1781541005000,
       "atLocal": "2026-06-15T18:30:05+02:00",
@@ -508,7 +514,8 @@
     },
     {
       "args": {
-        "exerciseId": "00000000-0000-4000-8000-000000000004"
+        "exerciseId": "00000000-0000-4000-8000-000000000004",
+        "programId": "00000000-0000-4000-8000-000000000001"
       },
       "at": 1781541007000,
       "atLocal": "2026-06-15T18:30:07+02:00",
@@ -521,7 +528,8 @@
     },
     {
       "args": {
-        "exerciseId": "00000000-0000-4000-8000-000000000003"
+        "exerciseId": "00000000-0000-4000-8000-000000000003",
+        "programId": "00000000-0000-4000-8000-000000000001"
       },
       "at": 1781541008000,
       "atLocal": "2026-06-15T18:30:08+02:00",
@@ -534,13 +542,16 @@
     },
     {
       "args": {
-        "planId": "00000000-0000-4000-8000-000000000003:w1:s3"
+        "exerciseId": "00000000-0000-4000-8000-000000000003",
+        "programId": "00000000-0000-4000-8000-000000000001",
+        "week": 1
       },
       "at": 1781541009000,
       "atLocal": "2026-06-15T18:30:09+02:00",
       "atUtc": "2026-06-15T16:30:09.000Z",
       "ids": [],
-      "op": "setTypes.typeOf",
+      "op": "views.typesOf",
+      "projection": true,
       "result": [
         "warmup",
         null,
@@ -560,6 +571,7 @@
       "atUtc": "2026-06-15T16:30:10.000Z",
       "ids": [],
       "op": "views.dayView",
+      "projection": true,
       "result": {
         "currentWeek": 2,
         "exercises": [
@@ -696,6 +708,7 @@
       "atUtc": "2026-06-15T16:30:11.000Z",
       "ids": [],
       "op": "views.dayView",
+      "projection": true,
       "result": {
         "currentWeek": 2,
         "exercises": [
@@ -809,6 +822,7 @@
       "atUtc": "2026-06-15T16:30:13.000Z",
       "ids": [],
       "op": "views.logsOf",
+      "projection": true,
       "result": [
         {
           "done": true,
@@ -865,14 +879,13 @@
       "type": "query"
     },
     {
-      "args": {
-        "from": "every workout, day, program, exercise and set log"
-      },
+      "args": {},
       "at": 1781541014000,
       "atLocal": "2026-06-15T18:30:14+02:00",
       "atUtc": "2026-06-15T16:30:14.000Z",
       "ids": [],
-      "op": "calendar.trainingByDay",
+      "op": "views.calendar",
+      "projection": true,
       "result": [
         [
           "2026-6-15",
@@ -1230,7 +1243,7 @@
     }
   },
   "format": "workout-guy-parity-case",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "ids": {
     "actions": [
       "00000000-0000-4000-8000-000000000001",

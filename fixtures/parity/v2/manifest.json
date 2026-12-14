@@ -1,7 +1,7 @@
 {
   "cases": [
     {
-      "file": "v1/cases/registry-kinds-and-slot-ids.json",
+      "file": "v2/cases/registry-kinds-and-slot-ids.json",
       "ids": 0,
       "journeys": [
         "B4",
@@ -9,13 +9,13 @@
       ],
       "kinds": {},
       "name": "registry-kinds-and-slot-ids",
-      "sha256": "7a61be464a812632dc38e0a6a781f325c71971ca5e807de757c8d4cd1704a432",
+      "sha256": "369ca63d7515199135561afb105e54a93f81674950175c56b102a495728df30b",
       "steps": 15,
       "title": "The record-kind registry (src/domain/kinds.ts), program export kinds and deterministic slot ids",
       "zone": "UTC"
     },
     {
-      "file": "v1/cases/every-kind-written-by-the-app.json",
+      "file": "v2/cases/every-kind-written-by-the-app.json",
       "ids": 16,
       "journeys": [
         "W1",
@@ -40,13 +40,13 @@
         "workouts": 1
       },
       "name": "every-kind-written-by-the-app",
-      "sha256": "524bcbaf52943fb189c653b2e355035703332a4502f1f7a5d399a0e6cdfacbfe",
-      "steps": 13,
+      "sha256": "4b147189293a05c406058b2dd5506122da84d9c8c5284778ef2c92b2abf6e6b5",
+      "steps": 14,
       "title": "One case that writes every record kind through the app’s own functions; every stored row passes the validator",
       "zone": "Pacific/Auckland"
     },
     {
-      "file": "v1/cases/malformed-records.json",
+      "file": "v2/cases/malformed-records.json",
       "ids": 0,
       "journeys": [
         "B2",
@@ -55,13 +55,13 @@
       ],
       "kinds": {},
       "name": "malformed-records",
-      "sha256": "bd648275e970be58ff4194de3204dbc0788827b6515a7fb24f197a2530fbb248",
+      "sha256": "259853875a3d3aa5a94e60670afb656daa3c84acf0f63fb3a3d171f706a0bad6",
       "steps": 280,
       "title": "The validator every synced, restored or imported row goes through (src/domain/validate.ts): common and per-kind malformed rows",
       "zone": "UTC"
     },
     {
-      "file": "v1/cases/tombstones-and-deletions.json",
+      "file": "v2/cases/tombstones-and-deletions.json",
       "ids": 17,
       "journeys": [
         "delete-program",
@@ -85,13 +85,13 @@
         "workouts": 1
       },
       "name": "tombstones-and-deletions",
-      "sha256": "3c532c10a7e8cd3751edc8ed87d056ed2b3d29dbaf5328cea48565d0df18eafd",
+      "sha256": "08884e5948b3742545f9ce51d7654ef12fae5dc64935501290d0c3643d742d20",
       "steps": 30,
       "title": "Deleting is a deletion marker (deletedAt), never an erase: programs, days, exercises, logs, notes, workouts and account records; undoing a create leaves a marker",
       "zone": "Europe/Madrid"
     },
     {
-      "file": "v1/cases/per-side-sets.json",
+      "file": "v2/cases/per-side-sets.json",
       "ids": 10,
       "journeys": [
         "per-side",
@@ -106,13 +106,13 @@
         "setPlans": 7
       },
       "name": "per-side-sets",
-      "sha256": "6f6ac69daee960e793f385259206f049abdcb71d6242c6aa6e55a10153a2972a",
+      "sha256": "5506b026abcb1e848dd2aa071e19a44337d5b7a26654cf461571867d0c684285",
       "steps": 30,
       "title": "Per-side exercises: guessed from the name or chosen; weights logged per hand and reps per side; whether plates show",
       "zone": "UTC"
     },
     {
-      "file": "v1/cases/set-types.json",
+      "file": "v2/cases/set-types.json",
       "ids": 10,
       "journeys": [
         "set-types",
@@ -127,13 +127,13 @@
         "setPlans": 12
       },
       "name": "set-types",
-      "sha256": "00163ce37d9177b195b42240b12e08376d4c1e1abf1b6ed10fb547a62633ef2a",
+      "sha256": "afbaa961b355ead858346e5da0ec6dddc96194051cff02da93a262f117fbb098",
       "steps": 31,
       "title": "Set types: planned last sets (amrap, drop), warm-ups and drops left out of goals, records and the calendar; a logged amrap set changed back to normal",
       "zone": "Europe/Paris"
     },
     {
-      "file": "v1/cases/w1-superset-round-undo-retry.json",
+      "file": "v2/cases/w1-superset-round-undo-retry.json",
       "ids": 14,
       "journeys": [
         "W1",
@@ -151,13 +151,13 @@
         "workouts": 1
       },
       "name": "w1-superset-round-undo-retry",
-      "sha256": "c814193e3289cec647eb20b768283fbe92b641632b6651159599c5ee36a69a6d",
+      "sha256": "3922669b8718b93ce921aabe61646e5ad36ef88cf31e311c4b4a594bceaf3172",
       "steps": 28,
       "title": "W1: two-day program with a superset and a manual goal; log a round, undo the last set and record it again; a failed write changes nothing and the retry lands",
       "zone": "America/Chicago"
     },
     {
-      "file": "v1/cases/program-regeneration.json",
+      "file": "v2/cases/program-regeneration.json",
       "ids": 14,
       "journeys": [
         "edit-workout",
@@ -174,13 +174,13 @@
         "setPlans": 95
       },
       "name": "program-regeneration",
-      "sha256": "a2cdea7c490ce8e2b5f4d77c39caa3df62311e642c4ce8e37f4b1207f1aafcf5",
+      "sha256": "99e33c5f90af85eda3739c8438e04c81e60f2a97e8a7a20ab9a6d27ff8d1b780",
       "steps": 27,
       "title": "ADR 0002: every write that moves goals regenerates set plans; slot ids are reused unless a slot still holds a log",
       "zone": "Europe/Berlin"
     },
     {
-      "file": "v1/cases/program-states.json",
+      "file": "v2/cases/program-states.json",
       "ids": 18,
       "journeys": [
         "several-programs",
@@ -195,13 +195,13 @@
         "setPlans": 78
       },
       "name": "program-states",
-      "sha256": "c886ba322fd10c61d3d97d7313e92bf93cce2e667b84aa278adf163c259111e6",
+      "sha256": "759f7fde229742c7379cf4c015752f7e847be3ecb97e53d68f7485c966da3480",
       "steps": 19,
       "title": "Program states: active per type, up next, ended, reopened, inactive, type change, drafts",
       "zone": "America/Los_Angeles"
     },
     {
-      "file": "v1/cases/recommendations-next-goals.json",
+      "file": "v2/cases/recommendations-next-goals.json",
       "ids": 28,
       "journeys": [
         "W1",
@@ -218,13 +218,13 @@
         "setPlans": 78
       },
       "name": "recommendations-next-goals",
-      "sha256": "d32a3e04a7eb8b5156b1d3aeb43844e90d17dcc9bb4f010a140f4448dcb7429f",
+      "sha256": "78f1f5f8cb9eaef91516ae17f7918de4345b3ef446e1b7d6a953cabfc83354f7",
       "steps": 21,
       "title": "Next goals after logging (double progression, fixed increment, amrap last set), records from earlier days, and start-weight recommendations for the next program",
       "zone": "Australia/Sydney"
     },
     {
-      "file": "v1/cases/w2-workout-timing-pause-resume.json",
+      "file": "v2/cases/w2-workout-timing-pause-resume.json",
       "ids": 23,
       "journeys": [
         "W2",
@@ -242,13 +242,13 @@
         "workouts": 2
       },
       "name": "w2-workout-timing-pause-resume",
-      "sha256": "5eb2c676a766a29533702b838ab927583eb33458cc480c6ee430dcf54293a240",
+      "sha256": "dd2521794db56d7c2890b1a3cdc6aa8c06900ba2d185caa261e221ea059b27d9",
       "steps": 22,
       "title": "W2: start 10:00, pause 10:03, resume 10:05, finish 10:10 is eight active minutes; a session shows only in the space it started in; finishing while paused ends at the pause",
       "zone": "America/New_York"
     },
     {
-      "file": "v1/cases/w3-quick-swap-give-back-discard.json",
+      "file": "v2/cases/w3-quick-swap-give-back-discard.json",
       "ids": 25,
       "journeys": [
         "W3",
@@ -267,13 +267,13 @@
         "workouts": 1
       },
       "name": "w3-quick-swap-give-back-discard",
-      "sha256": "551eab97d2f1ffbbf0690f1c6a969d346dbd0dcc12a4cad0212e883392a2bb4c",
+      "sha256": "526161ee760368ec0fbfa0915ae52df53fad804103c92a27ac7730b6c87cf9eb",
       "steps": 34,
       "title": "W3: quick swap midway, give it back, swap again and log on the replacement; permanent swap; discard a separate session and a one-off",
       "zone": "Europe/London"
     },
     {
-      "file": "v1/cases/w4-finish-early-twice-midnight-edit-delete.json",
+      "file": "v2/cases/w4-finish-early-twice-midnight-edit-delete.json",
       "ids": 15,
       "journeys": [
         "W4",
@@ -291,13 +291,13 @@
         "workouts": 1
       },
       "name": "w4-finish-early-twice-midnight-edit-delete",
-      "sha256": "523922c215ca5410704460ed455aec8aebb058b446a7e79bbf459c6ca91543a9",
+      "sha256": "9036c286620d04c0bf2429a354716baff4f936c4a84a31ee94886b9b8827609c",
       "steps": 17,
       "title": "W4: end a workout early twice (one workout, open sets skipped) after midnight, edit its times back across midnight, refuse bad times, delete it and keep its sets",
       "zone": "America/New_York"
     },
     {
-      "file": "v1/cases/w4-clocks-dst-and-midnight.json",
+      "file": "v2/cases/w4-clocks-dst-and-midnight.json",
       "ids": 23,
       "journeys": [
         "W4",
@@ -315,13 +315,13 @@
         "workouts": 2
       },
       "name": "w4-clocks-dst-and-midnight",
-      "sha256": "fae1a060ec9204c43171c97451b9f1e88c6675ba50ed8579ea69c285fc881418",
+      "sha256": "480effdf64fd8a232a1b8c9b6491291328923851f37714f1e1edacca746a95b1",
       "steps": 25,
       "title": "Workout clocks across daylight-saving changes (spring forward, fall back) and midnight: active time is real elapsed time, calendar days and inputs are local",
       "zone": "America/New_York"
     },
     {
-      "file": "v1/cases/one-off-days.json",
+      "file": "v2/cases/one-off-days.json",
       "ids": 18,
       "journeys": [
         "one-off",
@@ -338,13 +338,13 @@
         "workouts": 2
       },
       "name": "one-off-days",
-      "sha256": "5438ace5d7fe5ce16620cc7d3623ceeeff68ea8a23a026a784f95c0119a013e5",
+      "sha256": "840b1c684795e6feec69223e915f6f8a56a3d2347cf194370844cbcd96068d65",
       "steps": 16,
       "title": "One-off workouts: a blank one with a superset, finished; another started from it (heaviest weights, new superset id), ended early",
       "zone": "Asia/Kolkata"
     },
     {
-      "file": "v1/cases/backup-phone-v1.json",
+      "file": "v2/cases/backup-phone-v1.json",
       "ids": 16,
       "journeys": [
         "B1",
@@ -363,13 +363,13 @@
         "workouts": 1
       },
       "name": "backup-phone-v1",
-      "sha256": "e891183cb1b64b86e1907d9e93bdafc28e7d00e73121746b413d65981e1949ea",
-      "steps": 28,
+      "sha256": "e538a5b53d8479da8a749ef59bd72269a20f5a039860766d1d60f360a5e1fa35",
+      "steps": 29,
       "title": "B1: a liftlog-backup v1 file from this phone alone, with deletion markers and account rows, no sync bookkeeping; read back, summarized, nudge and storage line",
       "zone": "America/Denver"
     },
     {
-      "file": "v1/cases/backup-server-v1.json",
+      "file": "v2/cases/backup-server-v1.json",
       "ids": 9,
       "journeys": [
         "B1",
@@ -387,13 +387,13 @@
         "setPlans": 39
       },
       "name": "backup-server-v1",
-      "sha256": "ab5c899ea7d2ffa0d435df0ec9cde6af2f68922ff23a64f4c8c87dcf88b8dde4",
+      "sha256": "6bbb0c8dd7882860802cd3b7c72f6c8921e575a720510985b632cc8e67e8fd7c",
       "steps": 13,
       "title": "B1/B3: a liftlog-backup v1 file from the server: every space (personal first), a client’s section holding only their training, this phone’s pending and refused rows laid over the shown space and the account",
       "zone": "Europe/Dublin"
     },
     {
-      "file": "v1/cases/backup-merge-restore.json",
+      "file": "v2/cases/backup-merge-restore.json",
       "ids": 10,
       "journeys": [
         "B1",
@@ -411,13 +411,13 @@
         "setPlans": 39
       },
       "name": "backup-merge-restore",
-      "sha256": "5e47d23aa786c7a189629d9f07900b8c11a3db7894995e01de81e46127091257",
+      "sha256": "4169022fdb1c8396b9e2eb4048067a90e2fd9ae1e09adbf6d975804b0f90ab1b",
       "steps": 42,
       "title": "B1/B3: restoring a backup merges record by record: newer local wins, ties stay local, a newer incoming deletion applies, rows only in the file are added; a repeat restore adds nothing; restore targets and a client’s restore",
       "zone": "America/Toronto"
     },
     {
-      "file": "v1/cases/program-export-import.json",
+      "file": "v2/cases/program-export-import.json",
       "ids": 67,
       "journeys": [
         "B4",
@@ -436,13 +436,13 @@
         "workouts": 3
       },
       "name": "program-export-import",
-      "sha256": "6d31fe6177be2ba5019906f04e354b6e2f702e5424eea8217ea5b2924dac25a5",
-      "steps": 26,
+      "sha256": "5ec69038fd1027e0bb49753c03e27ed1c857e95f9536c415ea4c7f7a428f3d53",
+      "steps": 27,
       "title": "B4: a liftlog v1 program export holds the program with its history; importing it twice makes two independent copies with every id remapped and slot ids rebuilt",
       "zone": "Asia/Tokyo"
     },
     {
-      "file": "v1/cases/malformed-backup-files.json",
+      "file": "v2/cases/malformed-backup-files.json",
       "ids": 0,
       "journeys": [
         "B2",
@@ -450,14 +450,14 @@
       ],
       "kinds": {},
       "name": "malformed-backup-files",
-      "sha256": "8b2ecf558c1205edcd2e68d0c00f2c6c0beea7e84ae0044767fb6870853c44dd",
+      "sha256": "3764e0cc8c837e06f2789a8d7d2ec63fa914c4ec8bbc1194ef8565574b0a4d8b",
       "steps": 16,
       "title": "B2: backup files refused outright (wrong format or version, damaged) and rows left out with counts (unknown kind, invalid, too large, dated ahead)",
       "zone": "UTC"
     }
   ],
   "format": "workout-guy-parity-manifest",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "idScheme": "00000000-0000-4000-8000-{12-digit counter from 1}",
   "journeys": [
     {
@@ -1003,774 +1003,1052 @@
       "rows": 15
     }
   },
+  "kindOrder": [
+    "programs",
+    "days",
+    "exercises",
+    "setPlans",
+    "setLogs",
+    "exerciseNotes",
+    "noteReplies",
+    "workouts",
+    "programStates",
+    "bodyEntries",
+    "accountSettings",
+    "timers",
+    "checkIns"
+  ],
   "operations": [
     {
+      "args": "{ t: number }",
+      "op": "account.dateKey",
+      "ref": "src/db/account.ts dateKey",
+      "result": "string (YYYY-MM-DD, local)",
+      "steps": 1,
+      "type": "check"
+    },
+    {
+      "args": "{ id: ID }",
       "op": "account.deleteBodyEntry",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/account.ts deleteBodyEntry",
+      "result": "null",
+      "steps": 1,
+      "type": "command"
     },
     {
+      "args": "{ id: ID }",
       "op": "account.deleteTimer",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/account.ts deleteTimer",
+      "result": "null",
+      "steps": 1,
+      "type": "command"
     },
     {
+      "args": "{ input: { date, weight?, bodyFat?, unit } }",
       "op": "account.logBody",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/account.ts logBody",
+      "result": "null",
+      "steps": 6,
+      "type": "command"
     },
     {
+      "args": "{ name: string, timer: IntervalTimer, id?: ID }",
       "op": "account.saveTimer",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/account.ts saveTimer",
+      "result": "ID",
+      "steps": 2,
+      "type": "command"
     },
     {
+      "args": "{ patch: Partial<Settings> }",
       "op": "account.updateAccountSettings",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/account.ts updateAccountSettings",
+      "result": "null",
+      "steps": 3,
+      "type": "command"
     },
     {
-      "op": "afterSet.afterSet",
-      "types": [
-        "query"
-      ]
-    },
-    {
-      "op": "backup.BACKUP_FORMAT",
-      "types": [
-        "check"
-      ]
-    },
-    {
+      "args": "{ plan: RestorePlan (programs as an array) }",
       "op": "backup.applyRestore",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/backup.ts applyRestore",
+      "result": "number (rows put)",
+      "steps": 1,
+      "type": "command"
     },
     {
+      "args": "{ at: number }",
       "op": "backup.backupFileName",
-      "types": [
-        "check"
-      ]
+      "ref": "src/domain/backup.ts backupFileName",
+      "result": "string",
+      "steps": 1,
+      "type": "check"
     },
     {
+      "args": "{ facts: NudgeFacts }",
       "op": "backup.backupNudge",
-      "types": [
-        "check"
-      ]
+      "ref": "src/domain/backup.ts backupNudge",
+      "result": "boolean",
+      "steps": 6,
+      "type": "check"
     },
     {
+      "args": "{ kind: RecordKind, row: object }",
       "op": "backup.clientMayPush",
-      "types": [
-        "check"
-      ]
+      "ref": "src/domain/backup.ts clientMayPush",
+      "result": "boolean",
+      "steps": 6,
+      "type": "check"
     },
     {
+      "args": "{ rows: KindRows }",
       "op": "backup.clientTraining",
-      "types": [
-        "check"
-      ]
+      "ref": "src/domain/backup.ts clientTraining",
+      "result": "KindRows",
+      "steps": 1,
+      "type": "check"
     },
     {
+      "args": "{ counts: RestoreCounts }",
       "op": "backup.describeCounts",
-      "types": [
-        "check"
-      ]
+      "ref": "src/domain/backup.ts describeCounts",
+      "result": "string",
+      "steps": 1,
+      "type": "check"
     },
     {
+      "args": "{ skipped: SkipCounts }",
       "op": "backup.describeSkipped",
-      "types": [
-        "check"
-      ]
+      "ref": "src/domain/backup.ts describeSkipped",
+      "result": "string | null",
+      "steps": 2,
+      "type": "check"
     },
     {
+      "args": "{}",
       "op": "backup.firstDataAt",
-      "types": [
-        "query"
-      ]
+      "ref": "src/db/backup.ts firstDataAt",
+      "result": "number | null",
+      "steps": 1,
+      "type": "query"
     },
     {
+      "args": "{}",
+      "op": "backup.formats",
+      "ref": "src/domain/backup.ts",
+      "result": "{ BACKUP_FORMAT, BACKUP_VERSION, MAX_FILE_BYTES, MAX_SPACE_ROWS, MAX_ACCOUNT_ROWS, MAX_SPACE_ROW_BYTES, MAX_ACCOUNT_ROW_BYTES, MAX_AHEAD_MS }",
+      "steps": 1,
+      "type": "check"
+    },
+    {
+      "args": "{}",
       "op": "backup.lastExportAt",
-      "types": [
-        "query"
-      ]
+      "ref": "src/db/backup.ts lastExportAt",
+      "result": "number | null",
+      "steps": 1,
+      "type": "query"
     },
     {
+      "args": "{ raw: unknown }",
       "op": "backup.notABackup",
-      "types": [
-        "check"
-      ]
+      "ref": "src/domain/backup.ts notABackup",
+      "result": "string",
+      "steps": 1,
+      "type": "check"
     },
     {
+      "args": "{ server: KindRows, phone: KindRows, pending: string[] (kind:id) }",
       "op": "backup.overlay",
-      "types": [
-        "check"
-      ]
+      "ref": "src/domain/backup.ts overlay",
+      "result": "KindRows",
+      "steps": 1,
+      "type": "check"
     },
     {
+      "args": "{ raw: unknown, now: number }",
       "op": "backup.parseBackup",
-      "types": [
-        "check"
-      ]
+      "ref": "src/domain/backup.ts parseBackup",
+      "result": "{ backup: Backup, skipped: SkipCounts }",
+      "steps": 16,
+      "type": "check"
     },
     {
+      "args": "{ shown: SpaceInfo | null }",
       "op": "backup.phoneSnapshot",
-      "types": [
-        "command"
-      ]
+      "ref": "src/sync/backup.ts phoneSnapshot",
+      "result": "Backup (liftlog-backup v1 file)",
+      "steps": 3,
+      "type": "command"
     },
     {
+      "args": "{ section: { records: KindRows } | null, account: KindRows, asClient?: boolean }",
       "op": "backup.planRestore",
-      "types": [
-        "query"
-      ]
+      "ref": "src/db/backup.ts localLookup + src/domain/backup.ts planRestore",
+      "result": "RestorePlan ({ put: { kind, row }[], space: RestoreCounts, account: RestoreCounts, programs: ID[] (a Set) })",
+      "steps": 3,
+      "type": "query"
     },
     {
+      "args": "{ section: BackupSpaceInfo, ctx: RestoreContext }",
       "op": "backup.restoreTarget",
-      "types": [
-        "check"
-      ]
+      "ref": "src/domain/backup.ts restoreTarget",
+      "result": "RestoreTarget",
+      "steps": 20,
+      "type": "check"
     },
     {
+      "args": "{ rows: KindRows }",
       "op": "backup.rowCount",
-      "types": [
-        "check"
-      ]
+      "ref": "src/domain/backup.ts rowCount",
+      "result": "number",
+      "steps": 2,
+      "type": "check"
     },
     {
+      "args": "{ spaces: SpaceInfo[], shown: SpaceInfo | null, server: { spaces: { [spaceId]: RemoteRow[] }, account: RemoteRow[] } }",
       "op": "backup.serverSnapshot",
-      "types": [
-        "command"
-      ]
+      "ref": "src/sync/backup.ts serverSnapshot",
+      "result": "Backup (liftlog-backup v1 file)",
+      "steps": 2,
+      "type": "command"
     },
     {
+      "args": "{ at: number }",
       "op": "backup.setLastExportAt",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/backup.ts setLastExportAt",
+      "result": "null",
+      "steps": 1,
+      "type": "command"
     },
     {
+      "args": "{ facts: StorageFacts }",
       "op": "backup.storageLine",
-      "types": [
-        "check"
-      ]
+      "ref": "src/domain/backup.ts storageLine",
+      "result": "StoragePart[]",
+      "steps": 3,
+      "type": "check"
     },
     {
+      "args": "{ file: Backup }",
       "op": "backup.summarize",
-      "types": [
-        "check"
-      ]
+      "ref": "src/domain/backup.ts summarize",
+      "result": "string[]",
+      "steps": 1,
+      "type": "check"
     },
     {
+      "args": "{ t: number }",
       "op": "calendar.dayKey",
-      "types": [
-        "check"
-      ]
+      "ref": "src/domain/calendar.ts dayKey",
+      "result": "string (y-m-d, local, unpadded)",
+      "steps": 3,
+      "type": "check"
     },
     {
-      "op": "calendar.trainingByDay",
-      "types": [
-        "query"
-      ]
-    },
-    {
+      "args": "{ weekStart: string, values: CheckInValues }",
       "op": "checkIns.setCheckIn",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/checkIns.ts setCheckIn",
+      "result": "null",
+      "steps": 3,
+      "type": "command"
     },
     {
+      "args": "{ key: string, value: string }",
       "op": "db.setSetting",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/db.ts setSetting",
+      "result": "null",
+      "steps": 5,
+      "type": "command"
     },
     {
+      "args": "{}",
       "op": "db.verno",
-      "types": [
-        "check"
-      ]
+      "ref": "src/db/db.ts LiftDB version",
+      "result": "number",
+      "steps": 1,
+      "type": "check"
     },
     {
+      "args": "{ op: string, args: object, message: string }",
+      "op": "fixture.failAfter",
+      "ref": "src/db/repo.ts tx (runs a command, then throws in the same transaction)",
+      "result": "never: throws Error(message); the transaction rolls back",
+      "steps": 1,
+      "type": "command"
+    },
+    {
+      "args": "{}",
       "op": "fixture.markAllPushed",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/db.ts syncWrite (clears every dirty mark, as a finished push does)",
+      "result": "null",
+      "steps": 1,
+      "type": "command"
     },
     {
+      "args": "{ kind: Kind, id: ID, patch: object, settingsKey: string, refused: { kind, id, reason }[] }",
       "op": "fixture.refuse",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/db.ts syncWrite (what sync leaves for a refused edit: the row as edited, not pending, and the refused list)",
+      "result": "null",
+      "steps": 1,
+      "type": "command"
     },
     {
+      "args": "{ kind: Kind, id: ID, patch: object }",
       "op": "fixture.updateRow",
-      "types": [
-        "command"
-      ]
+      "ref": "Dexie Table.update (a plain local write: marked pending)",
+      "result": "number (rows updated)",
+      "steps": 1,
+      "type": "command"
     },
     {
+      "args": "{ weekStart: string }",
       "op": "ids.checkInIdFor",
-      "types": [
-        "check"
-      ]
+      "ref": "src/domain/ids.ts checkInIdFor",
+      "result": "ID",
+      "steps": 1,
+      "type": "check"
     },
     {
+      "args": "{ exerciseId: ID, week: number }",
       "op": "ids.exerciseNoteIdFor",
-      "types": [
-        "check"
-      ]
+      "ref": "src/domain/ids.ts exerciseNoteIdFor",
+      "result": "ID",
+      "steps": 1,
+      "type": "check"
     },
     {
+      "args": "{ exerciseId: ID, week: number }",
       "op": "ids.noteReplyIdFor",
-      "types": [
-        "check"
-      ]
+      "ref": "src/domain/ids.ts noteReplyIdFor",
+      "result": "ID",
+      "steps": 1,
+      "type": "check"
     },
     {
+      "args": "{ exerciseId: ID, week: number, setNumber: number }",
       "op": "ids.planIdFor",
-      "types": [
-        "check"
-      ]
+      "ref": "src/domain/ids.ts planIdFor",
+      "result": "ID",
+      "steps": 1,
+      "type": "check"
     },
     {
+      "args": "{ programId: ID }",
       "op": "io.exportProgram",
-      "types": [
-        "query"
-      ]
+      "ref": "src/db/io.ts exportProgram",
+      "result": "ProgramExport (liftlog v1 file)",
+      "steps": 1,
+      "type": "query"
     },
     {
+      "args": "{ data: ProgramExport }",
       "op": "io.importProgram",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/io.ts importProgram",
+      "result": "ID",
+      "steps": 3,
+      "type": "command"
     },
     {
+      "args": "{ raw: unknown }",
       "op": "io.parseExport",
-      "types": [
-        "check"
-      ]
+      "ref": "src/db/io.ts parseExport",
+      "result": "ProgramExport",
+      "steps": 9,
+      "type": "check"
     },
     {
-      "op": "kinds.KINDS",
-      "types": [
-        "check"
-      ]
+      "args": "{}",
+      "op": "kinds.descriptor",
+      "projection": "the registry’s fields that are data (not its check functions); trainerWritable defaults to true",
+      "ref": "src/domain/kinds.ts KINDS and its lists",
+      "result": "{ ALL_KINDS, RECORD_KINDS, ACCOUNT_KINDS, CLIENT_WRITABLE, TRAINER_UNWRITABLE, STRUCTURE_KINDS, TRAINED_KINDS, kinds: { [kind]: { set, role?, clientWritable, trainerWritable, noun, refs?, slotId } } }",
+      "steps": 1,
+      "type": "check"
     },
     {
+      "args": "{ kind: RecordKind, row: object }",
       "op": "kinds.programOf",
-      "types": [
-        "check"
-      ]
+      "ref": "src/domain/kinds.ts programOf",
+      "result": "ID | null",
+      "steps": 2,
+      "type": "check"
     },
     {
+      "args": "{ kind: RecordKind, row: object }",
       "op": "kinds.slotIdOf",
-      "types": [
-        "check"
-      ]
+      "ref": "src/domain/kinds.ts slotIdOf",
+      "result": "ID",
+      "steps": 3,
+      "type": "check"
     },
     {
+      "args": "{ exerciseId: ID, week: number }",
       "op": "notes.earlierNote",
-      "types": [
-        "query"
-      ]
+      "ref": "src/db/notes.ts earlierNote",
+      "result": "EarlierNote | null",
+      "steps": 1,
+      "type": "query"
     },
     {
+      "args": "{ exerciseId: ID, week: number, text: string }",
       "op": "notes.setExerciseNote",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/notes.ts setExerciseNote",
+      "result": "null",
+      "steps": 5,
+      "type": "command"
     },
     {
+      "args": "{ exerciseId: ID, week: number, text: string }",
       "op": "notes.setNoteReply",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/notes.ts setNoteReply",
+      "result": "null",
+      "steps": 2,
+      "type": "command"
     },
     {
+      "args": "{}",
       "op": "oneOff.ONE_OFFS_ID",
-      "types": [
-        "check"
-      ]
+      "ref": "src/domain/oneOff.ts ONE_OFFS_ID",
+      "result": "ID",
+      "steps": 1,
+      "type": "check"
     },
     {
+      "args": "{ limit?: number }",
       "op": "oneOff.pastOneOffs",
-      "types": [
-        "query"
-      ]
+      "ref": "src/db/oneOff.ts pastOneOffs",
+      "result": "PastOneOff[]",
+      "steps": 3,
+      "type": "query"
     },
     {
+      "args": "{ input: { name: string, from?: ID } }",
       "op": "oneOff.startOneOff",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/oneOff.ts startOneOff",
+      "result": "ID (the day)",
+      "steps": 3,
+      "type": "command"
     },
     {
+      "args": "{ name: string, metric: Metric }",
       "op": "perSide.guessPerSide",
-      "types": [
-        "check"
-      ]
+      "ref": "src/domain/perSide.ts guessPerSide",
+      "result": "PerSide",
+      "steps": 12,
+      "type": "check"
     },
     {
-      "op": "plates.usesBar",
-      "types": [
-        "query"
-      ]
+      "args": "{}",
+      "op": "programImport.exportKinds",
+      "ref": "src/domain/programImport.ts",
+      "result": "{ EXPORT_FORMAT, EXPORT_VERSION, EXPORTED_KINDS, NOT_EXPORTED }",
+      "steps": 1,
+      "type": "check"
     },
     {
-      "op": "programImport.EXPORTED_KINDS",
-      "types": [
-        "check"
-      ]
-    },
-    {
+      "args": "{ programId: ID, cycles: number }",
       "op": "repo.addCycles",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/repo.ts addCycles",
+      "result": "null",
+      "steps": 2,
+      "type": "command"
     },
     {
+      "args": "{ programId: ID, name: string, type: DayType }",
       "op": "repo.addDay",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/repo.ts addDay",
+      "result": "ID",
+      "steps": 4,
+      "type": "command"
     },
     {
+      "args": "{ dayId: ID, input: ExerciseInput, weeks?: { from?, until? } }",
       "op": "repo.addExercise",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/repo.ts addExercise",
+      "result": "ID",
+      "steps": 15,
+      "type": "command"
     },
     {
+      "args": "{ programId: ID }",
       "op": "repo.addWeek",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/repo.ts addWeek",
+      "result": "null",
+      "steps": 1,
+      "type": "command"
     },
     {
+      "args": "{ id: ID }",
       "op": "repo.archiveExercise",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/repo.ts archiveExercise",
+      "result": "null",
+      "steps": 3,
+      "type": "command"
     },
     {
+      "args": "{ exerciseId: ID, week: number, delta: number, scope: 'week' | 'future' }",
       "op": "repo.changeSetCount",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/repo.ts changeSetCount",
+      "result": "null",
+      "steps": 4,
+      "type": "command"
     },
     {
+      "args": "{ planId: ID }",
       "op": "repo.clearGoalOverride",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/repo.ts clearGoalOverride",
+      "result": "null",
+      "steps": 1,
+      "type": "command"
     },
     {
+      "args": "{ planId: ID }",
       "op": "repo.clearLog",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/repo.ts clearLog",
+      "result": "null",
+      "steps": 1,
+      "type": "command"
     },
     {
+      "args": "{ sourceId: ID, opts: CopyOptions } (a startWeights value of null is the web’s undefined: in the map, no weight)",
       "op": "repo.copyProgram",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/repo.ts copyProgram",
+      "result": "ID",
+      "steps": 1,
+      "type": "command"
     },
     {
+      "args": "{ input: { name, weeks, isTemplate, notes?, draft?, type? } }",
       "op": "repo.createProgram",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/repo.ts createProgram",
+      "result": "ID",
+      "steps": 6,
+      "type": "command"
     },
     {
+      "args": "{ id: ID }",
       "op": "repo.deleteDay",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/repo.ts deleteDay",
+      "result": "null",
+      "steps": 1,
+      "type": "command"
     },
     {
+      "args": "{ id: ID }",
       "op": "repo.deleteProgram",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/repo.ts deleteProgram",
+      "result": "null",
+      "steps": 2,
+      "type": "command"
     },
     {
+      "args": "{ id: ID }",
       "op": "repo.endProgram",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/repo.ts endProgram",
+      "result": "ID | null (the program started after it)",
+      "steps": 2,
+      "type": "command"
     },
     {
+      "args": "{ id: ID, makeActive: boolean }",
       "op": "repo.finishDraft",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/repo.ts finishDraft",
+      "result": "null",
+      "steps": 2,
+      "type": "command"
     },
     {
+      "args": "{}",
       "op": "repo.getActivePrograms",
-      "types": [
-        "query"
-      ]
+      "projection": "the program ids",
+      "ref": "src/db/repo.ts getActivePrograms",
+      "result": "ID[]",
+      "steps": 1,
+      "type": "query"
     },
     {
+      "args": "{ programId: ID, exerciseId: ID }",
       "op": "repo.lastWeightFor",
-      "types": [
-        "query"
-      ]
+      "ref": "src/db/repo.ts lastWeightFor",
+      "result": "number | null",
+      "steps": 2,
+      "type": "query"
     },
     {
+      "args": "{}",
       "op": "repo.listDrafts",
-      "types": [
-        "query"
-      ]
+      "projection": "the program ids",
+      "ref": "src/db/repo.ts listDrafts",
+      "result": "ID[]",
+      "steps": 1,
+      "type": "query"
     },
     {
+      "args": "{}",
       "op": "repo.listPrograms",
-      "types": [
-        "query"
-      ]
+      "projection": "each entry’s program id and name, programType(program) and status",
+      "ref": "src/db/repo.ts listPrograms",
+      "result": "{ id, name, type, status }[]",
+      "steps": 6,
+      "type": "query"
     },
     {
+      "args": "{ at?: number (default now) }",
       "op": "repo.listRecentlyDeleted",
-      "types": [
-        "query"
-      ]
+      "projection": "the program ids",
+      "ref": "src/db/repo.ts listRecentlyDeleted",
+      "result": "ID[]",
+      "steps": 2,
+      "type": "query"
     },
     {
+      "args": "{ planId: ID, actual: Actuals, done?: boolean (default true) }",
       "op": "repo.logSet",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/repo.ts logSet",
+      "result": "null",
+      "steps": 47,
+      "type": "command"
     },
     {
+      "args": "{ id: ID }",
       "op": "repo.programHasTraining",
-      "types": [
-        "query"
-      ]
+      "ref": "src/db/repo.ts programHasTraining",
+      "result": "boolean",
+      "steps": 1,
+      "type": "query"
     },
     {
+      "args": "{ id: ID }",
       "op": "repo.queueNext",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/repo.ts queueNext",
+      "result": "null",
+      "steps": 1,
+      "type": "command"
     },
     {
+      "args": "{ sourceId: ID, finishedId: ID }",
       "op": "repo.recommendationsFor",
-      "types": [
-        "query"
-      ]
+      "ref": "src/db/repo.ts recommendationsFor",
+      "result": "ExerciseRecommendation[] ({ exercise, matched?, rec })",
+      "steps": 1,
+      "type": "query"
     },
     {
+      "args": "{ programId: ID }",
       "op": "repo.removeLastWeek",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/repo.ts removeLastWeek",
+      "result": "null",
+      "steps": 1,
+      "type": "command"
     },
     {
+      "args": "{ planId: ID, scope: 'week' | 'future' }",
       "op": "repo.removeSet",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/repo.ts removeSet",
+      "result": "null",
+      "steps": 2,
+      "type": "command"
     },
     {
+      "args": "{ id: ID }",
       "op": "repo.reopenProgram",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/repo.ts reopenProgram",
+      "result": "null",
+      "steps": 1,
+      "type": "command"
     },
     {
+      "args": "{ id: ID }",
       "op": "repo.restoreExercise",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/repo.ts restoreExercise",
+      "result": "null",
+      "steps": 1,
+      "type": "command"
     },
     {
+      "args": "{ id: ID }",
       "op": "repo.restoreProgram",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/repo.ts restoreProgram",
+      "result": "null",
+      "steps": 1,
+      "type": "command"
     },
     {
+      "args": "{ id: ID }",
       "op": "repo.setActiveProgram",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/repo.ts setActiveProgram",
+      "result": "null",
+      "steps": 15,
+      "type": "command"
     },
     {
+      "args": "{ planId: ID, values: GoalValues, scope: 'week' | 'future' }",
       "op": "repo.setGoalOverride",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/repo.ts setGoalOverride",
+      "result": "null",
+      "steps": 3,
+      "type": "command"
     },
     {
+      "args": "{ id: ID }",
       "op": "repo.setInactive",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/repo.ts setInactive",
+      "result": "null",
+      "steps": 1,
+      "type": "command"
     },
     {
+      "args": "{ id: ID, type: ProgramType }",
       "op": "repo.setProgramType",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/repo.ts setProgramType",
+      "result": "null",
+      "steps": 1,
+      "type": "command"
     },
     {
+      "args": "{ exerciseId: ID, link: boolean }",
       "op": "repo.setSupersetWithNext",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/repo.ts setSupersetWithNext",
+      "result": "null",
+      "steps": 2,
+      "type": "command"
     },
     {
-      "op": "repo.tx(repo.logSet + injected failure)",
-      "types": [
-        "command"
-      ]
-    },
-    {
+      "args": "{ id: ID, input: ExerciseInput }",
       "op": "repo.updateExercise",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/repo.ts updateExercise",
+      "result": "null",
+      "steps": 1,
+      "type": "command"
     },
     {
+      "args": "{ id: ID, patch: { name?, notes? } }",
       "op": "repo.updateProgram",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/repo.ts updateProgram",
+      "result": "null",
+      "steps": 2,
+      "type": "command"
     },
     {
+      "args": "{ metric: Metric }",
       "op": "setTypes.allowedLastSet",
-      "types": [
-        "check"
-      ]
+      "ref": "src/domain/setTypes.ts allowedLastSet",
+      "result": "LastSetType[]",
+      "steps": 4,
+      "type": "check"
     },
     {
+      "args": "{ metric: Metric }",
       "op": "setTypes.allowedTypes",
-      "types": [
-        "check"
-      ]
+      "ref": "src/domain/setTypes.ts allowedTypes",
+      "result": "SetType[]",
+      "steps": 4,
+      "type": "check"
     },
     {
+      "args": "{ from: number, ex: { progression: Progression } }",
       "op": "setTypes.dropWeight",
-      "types": [
-        "check"
-      ]
+      "ref": "src/domain/setTypes.ts dropWeight",
+      "result": "number",
+      "steps": 2,
+      "type": "check"
     },
     {
+      "args": "{ metric: Metric, lastSet?: LastSetType }",
       "op": "setTypes.lastSetFor",
-      "types": [
-        "check"
-      ]
+      "ref": "src/domain/setTypes.ts lastSetFor",
+      "result": "LastSetType | null",
+      "steps": 1,
+      "type": "check"
     },
     {
-      "op": "setTypes.typeOf",
-      "types": [
-        "query"
-      ]
-    },
-    {
-      "op": "stats.buildHistories",
-      "types": [
-        "query"
-      ]
-    },
-    {
+      "args": "{ planId: ID, actual: Actuals, done?: boolean (default true) }",
       "op": "stats.logSetWithOutcome",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/stats.ts logSetWithOutcome",
+      "result": "{ records: NewRecord[], goal: GoalResult }",
+      "steps": 6,
+      "type": "command"
     },
     {
+      "args": "{ t: number }",
       "op": "stats.weekStart",
-      "types": [
-        "check"
-      ]
+      "ref": "src/domain/stats.ts weekStart",
+      "result": "number",
+      "steps": 2,
+      "type": "check"
     },
     {
-      "op": "stats.weeklySummary",
-      "types": [
-        "query"
-      ]
-    },
-    {
+      "args": "{ exerciseId: ID, week: number, name: string, startWeight?: number }",
       "op": "swap.quickSwap",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/swap.ts quickSwap",
+      "result": "ID (the exercise to log now)",
+      "steps": 3,
+      "type": "command"
     },
     {
+      "args": "{ exerciseId: ID, name: string, startWeight?: number }",
       "op": "swap.swap",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/swap.ts swap",
+      "result": "ID",
+      "steps": 2,
+      "type": "command"
     },
     {
+      "args": "{ replacementId: ID }",
       "op": "swap.unswap",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/swap.ts unswap",
+      "result": "ID | null (the exercise given back to)",
+      "steps": 2,
+      "type": "command"
     },
     {
+      "args": "{ template: BuiltinTemplate, name: string }",
       "op": "templates.createFromTemplate",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/templates.ts createFromTemplate",
+      "result": "ID",
+      "steps": 14,
+      "type": "command"
     },
     {
+      "args": "{ undoable: number (its step) }",
       "op": "undo.undo",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/undo.ts (the undo an undoable step kept)",
+      "result": "null",
+      "steps": 3,
+      "type": "command"
     },
     {
-      "op": "undo.undoable(backup.applyRestore)",
-      "types": [
-        "command"
-      ]
+      "args": "{ op: string, args: object } (any command here)",
+      "op": "undo.undoable",
+      "ref": "src/db/undo.ts undoable",
+      "result": "the inner operation's result; the undo function is kept under this step's number for undo.undo",
+      "steps": 3,
+      "type": "command"
     },
     {
-      "op": "undo.undoable(repo.addDay)",
-      "types": [
-        "command"
-      ]
-    },
-    {
-      "op": "undo.undoable(repo.logSet)",
-      "types": [
-        "command"
-      ]
-    },
-    {
+      "args": "{}",
       "op": "validate.LIMITS",
-      "types": [
-        "check"
-      ]
+      "ref": "src/domain/checks.ts LIMITS",
+      "result": "Limits",
+      "steps": 1,
+      "type": "check"
     },
     {
+      "args": "{ kind: AccountKind, row: unknown }",
       "op": "validate.isValidAccountRecord",
-      "types": [
-        "check"
-      ]
+      "ref": "src/domain/validate.ts isValidAccountRecord",
+      "result": "boolean",
+      "steps": 83,
+      "type": "check"
     },
     {
+      "args": "{ kind: RecordKind, row: unknown }",
       "op": "validate.isValidRecord",
-      "types": [
-        "check"
-      ]
+      "ref": "src/domain/validate.ts isValidRecord",
+      "result": "boolean",
+      "steps": 197,
+      "type": "check"
     },
     {
-      "op": "validate.isValidRecord/isValidAccountRecord",
-      "types": [
-        "query"
-      ]
+      "args": "{ programId: ID, dayId: ID, week: number, planId: ID, done?: boolean }",
+      "op": "views.afterSet",
+      "projection": "afterSet over the day as stored before the set is logged (views.ts afterSetView)",
+      "ref": "src/domain/afterSet.ts afterSet",
+      "result": "AfterSet",
+      "steps": 4,
+      "type": "query"
     },
     {
+      "args": "{}",
+      "op": "views.calendar",
+      "projection": "trainingByDay over every stored workout, day, program, exercise and log, as src/ui/screens/Calendar.tsx reads them",
+      "ref": "src/domain/calendar.ts trainingByDay",
+      "result": "[dayKey, Done[]][] (a Map)",
+      "steps": 9,
+      "type": "query"
+    },
+    {
+      "args": "{ programId: ID, dayId: ID, week: number }",
       "op": "views.dayView",
-      "types": [
-        "query"
-      ]
+      "projection": "the workout screen’s day (views.ts dayView)",
+      "ref": "src/db/repo.ts loadProgram + src/domain progress, goals, setTypes, perSide, superset",
+      "result": "{ currentWeek, exercises: { id, name, superset?, swapOf?, perSide, restSeconds, sets: { planId, setNumber, goal, overridden, plannedType?, status, log? }[] }[] }",
+      "steps": 23,
+      "type": "query"
     },
     {
+      "args": "{ exerciseId: ID }",
+      "op": "views.exercisePlates",
+      "projection": "usesBar and perSideOf of the stored exercise",
+      "ref": "src/domain/plates.ts usesBar, src/domain/perSide.ts perSideOf",
+      "result": "{ usesBar: boolean, perSide: PerSide }",
+      "steps": 5,
+      "type": "query"
+    },
+    {
+      "args": "{}",
+      "op": "views.histories",
+      "ref": "src/domain/stats.ts buildHistories(src/db/stats.ts loadStatsInput())",
+      "result": "[historyKey, ExerciseHistory][] (a Map)",
+      "steps": 1,
+      "type": "query"
+    },
+    {
+      "args": "{ programId: ID }",
       "op": "views.logsOf",
-      "types": [
-        "query"
-      ]
+      "projection": "live logs, one per plan (views.ts logsOf)",
+      "ref": "src/db/repo.ts latestPerPlan",
+      "result": "{ id, setPlanId, week, done, weight?, reps?, time?, type? }[] (by setPlanId)",
+      "steps": 5,
+      "type": "query"
     },
     {
+      "args": "{ programId: ID }",
       "op": "views.programView",
-      "types": [
-        "query"
-      ]
+      "projection": "a program’s shape (views.ts programView)",
+      "ref": "src/db/repo.ts loadProgram",
+      "result": "{ name, weeks, cycleWeeks?, currentWeek, endedAt?, days: { id, name, exercises: { id, name, activeFromWeek, activeUntilWeek?, weekSetCounts }[] }[], archived: ID[], plans: number, logs: number }",
+      "steps": 6,
+      "type": "query"
     },
     {
+      "args": "{ programId: ID, exerciseId: ID, week: number }",
+      "op": "views.typesOf",
+      "projection": "typeOf for each of the exercise’s plans that week, with its log",
+      "ref": "src/domain/setTypes.ts typeOf",
+      "result": "(SetType | null)[] (by set number)",
+      "steps": 1,
+      "type": "query"
+    },
+    {
+      "args": "{}",
+      "op": "views.validateStoredRows",
+      "projection": "how many stored rows of each kind there are and pass the validator (sync marks left out)",
+      "ref": "src/domain/validate.ts isValidRecord / isValidAccountRecord",
+      "result": "{ [kind]: { rows: number, valid: number } }",
+      "steps": 2,
+      "type": "query"
+    },
+    {
+      "args": "{ count: number, now: number }",
+      "op": "views.weeklySummary",
+      "ref": "src/domain/stats.ts weeklySummary(src/db/stats.ts loadStatsInput(), count, now)",
+      "result": "WeekSummary[]",
+      "steps": 1,
+      "type": "query"
+    },
+    {
+      "args": "{}",
       "op": "workout.activeMs",
-      "types": [
-        "query"
-      ]
+      "projection": "activeMs of the current session at the step’s clock; null without one",
+      "ref": "src/db/workout.ts activeMs(currentSession(), now)",
+      "result": "number | null",
+      "steps": 2,
+      "type": "query"
     },
     {
+      "args": "{}",
       "op": "workout.currentSession",
-      "types": [
-        "query"
-      ]
+      "ref": "src/db/workout.ts currentSession",
+      "result": "WorkoutSession | null",
+      "steps": 3,
+      "type": "query"
     },
     {
+      "args": "{ id: ID }",
       "op": "workout.deleteWorkout",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/workout.ts deleteWorkout",
+      "result": "null",
+      "steps": 2,
+      "type": "command"
     },
     {
+      "args": "{}",
       "op": "workout.discardWorkout",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/workout.ts discardWorkout",
+      "result": "null",
+      "steps": 2,
+      "type": "command"
     },
     {
+      "args": "{}",
       "op": "workout.finishWorkout",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/workout.ts finishWorkout",
+      "result": "Workout | null",
+      "steps": 15,
+      "type": "command"
     },
     {
+      "args": "{}",
       "op": "workout.pauseWorkout",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/workout.ts pauseWorkout",
+      "result": "null",
+      "steps": 3,
+      "type": "command"
     },
     {
+      "args": "{}",
       "op": "workout.resumeWorkout",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/workout.ts resumeWorkout",
+      "result": "null",
+      "steps": 1,
+      "type": "command"
     },
     {
+      "args": "{ programId: ID, dayId: ID, week: number }",
       "op": "workout.startWorkout",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/workout.ts startWorkout",
+      "result": "null",
+      "steps": 12,
+      "type": "command"
     },
     {
+      "args": "{}",
       "op": "workout.storedSession",
-      "types": [
-        "query"
-      ]
+      "ref": "src/db/workout.ts storedSession",
+      "result": "WorkoutSession | null",
+      "steps": 1,
+      "type": "query"
     },
     {
+      "args": "{ id: ID, change: { startedAt?, endedAt?, activeMs? } }",
       "op": "workout.updateWorkoutTimes",
-      "types": [
-        "command"
-      ]
+      "ref": "src/db/workout.ts updateWorkoutTimes",
+      "result": "Workout",
+      "steps": 6,
+      "type": "command"
     },
     {
+      "args": "{ value: string }",
       "op": "workoutTimes.fromLocalInput",
-      "types": [
-        "check"
-      ]
+      "projection": "NaN is written as the string \"NaN\" (JSON has no NaN)",
+      "ref": "src/domain/workoutTimes.ts fromLocalInput",
+      "result": "number | \"NaN\"",
+      "steps": 7,
+      "type": "check"
     },
     {
+      "args": "{ w: WorkoutTimes, change: Partial<WorkoutTimes> }",
       "op": "workoutTimes.retime",
-      "types": [
-        "check"
-      ]
+      "ref": "src/domain/workoutTimes.ts retime",
+      "result": "WorkoutTimes",
+      "steps": 1,
+      "type": "check"
     },
     {
+      "args": "{ t: WorkoutTimes, at: number }",
       "op": "workoutTimes.timesProblem",
-      "types": [
-        "check"
-      ]
+      "ref": "src/domain/workoutTimes.ts timesProblem",
+      "result": "string | null",
+      "steps": 2,
+      "type": "check"
     },
     {
+      "args": "{ t: number }",
       "op": "workoutTimes.toLocalInput",
-      "types": [
-        "check"
-      ]
+      "ref": "src/domain/workoutTimes.ts toLocalInput",
+      "result": "string",
+      "steps": 2,
+      "type": "check"
     }
   ],
   "registry": {

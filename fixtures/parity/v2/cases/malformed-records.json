@@ -2,7 +2,6 @@
   "actions": [
     {
       "args": {
-        "change": "valid as is",
         "kind": "programs",
         "row": {
           "createdAt": 1,
@@ -18,6 +17,7 @@
       "atLocal": "2026-12-01T00:00:00+00:00",
       "atUtc": "2026-12-01T00:00:00.000Z",
       "ids": [],
+      "note": "valid as is",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 1,
@@ -25,7 +25,6 @@
     },
     {
       "args": {
-        "change": "an unknown extra field is kept and allowed",
         "kind": "programs",
         "row": {
           "createdAt": 1,
@@ -47,6 +46,7 @@
       "atLocal": "2026-12-01T00:00:01+00:00",
       "atUtc": "2026-12-01T00:00:01.000Z",
       "ids": [],
+      "note": "an unknown extra field is kept and allowed",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 2,
@@ -54,7 +54,6 @@
     },
     {
       "args": {
-        "change": "no id",
         "kind": "programs",
         "row": {
           "createdAt": 1,
@@ -69,6 +68,7 @@
       "atLocal": "2026-12-01T00:00:02+00:00",
       "atUtc": "2026-12-01T00:00:02.000Z",
       "ids": [],
+      "note": "no id",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 3,
@@ -76,7 +76,6 @@
     },
     {
       "args": {
-        "change": "empty id",
         "kind": "programs",
         "row": {
           "createdAt": 1,
@@ -92,6 +91,7 @@
       "atLocal": "2026-12-01T00:00:03+00:00",
       "atUtc": "2026-12-01T00:00:03.000Z",
       "ids": [],
+      "note": "empty id",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 4,
@@ -99,7 +99,6 @@
     },
     {
       "args": {
-        "change": "id of 101 characters",
         "kind": "programs",
         "row": {
           "createdAt": 1,
@@ -115,6 +114,7 @@
       "atLocal": "2026-12-01T00:00:04+00:00",
       "atUtc": "2026-12-01T00:00:04.000Z",
       "ids": [],
+      "note": "id of 101 characters",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 5,
@@ -122,7 +122,6 @@
     },
     {
       "args": {
-        "change": "id of 100 characters",
         "kind": "programs",
         "row": {
           "createdAt": 1,
@@ -138,6 +137,7 @@
       "atLocal": "2026-12-01T00:00:05+00:00",
       "atUtc": "2026-12-01T00:00:05.000Z",
       "ids": [],
+      "note": "id of 100 characters",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 6,
@@ -145,7 +145,6 @@
     },
     {
       "args": {
-        "change": "numeric id",
         "kind": "programs",
         "row": {
           "createdAt": 1,
@@ -161,6 +160,7 @@
       "atLocal": "2026-12-01T00:00:06+00:00",
       "atUtc": "2026-12-01T00:00:06.000Z",
       "ids": [],
+      "note": "numeric id",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 7,
@@ -168,7 +168,6 @@
     },
     {
       "args": {
-        "change": "no updatedAt",
         "kind": "programs",
         "row": {
           "createdAt": 1,
@@ -183,6 +182,7 @@
       "atLocal": "2026-12-01T00:00:07+00:00",
       "atUtc": "2026-12-01T00:00:07.000Z",
       "ids": [],
+      "note": "no updatedAt",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 8,
@@ -190,7 +190,6 @@
     },
     {
       "args": {
-        "change": "negative updatedAt",
         "kind": "programs",
         "row": {
           "createdAt": 1,
@@ -206,6 +205,7 @@
       "atLocal": "2026-12-01T00:00:08+00:00",
       "atUtc": "2026-12-01T00:00:08.000Z",
       "ids": [],
+      "note": "negative updatedAt",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 9,
@@ -213,7 +213,6 @@
     },
     {
       "args": {
-        "change": "updatedAt as a string",
         "kind": "programs",
         "row": {
           "createdAt": 1,
@@ -229,6 +228,7 @@
       "atLocal": "2026-12-01T00:00:09+00:00",
       "atUtc": "2026-12-01T00:00:09.000Z",
       "ids": [],
+      "note": "updatedAt as a string",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 10,
@@ -236,7 +236,6 @@
     },
     {
       "args": {
-        "change": "createdAt as a string",
         "kind": "programs",
         "row": {
           "createdAt": "1",
@@ -252,6 +251,7 @@
       "atLocal": "2026-12-01T00:00:10+00:00",
       "atUtc": "2026-12-01T00:00:10.000Z",
       "ids": [],
+      "note": "createdAt as a string",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 11,
@@ -259,7 +259,6 @@
     },
     {
       "args": {
-        "change": "createdAt null",
         "kind": "programs",
         "row": {
           "createdAt": null,
@@ -275,6 +274,7 @@
       "atLocal": "2026-12-01T00:00:11+00:00",
       "atUtc": "2026-12-01T00:00:11.000Z",
       "ids": [],
+      "note": "createdAt null",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 12,
@@ -282,7 +282,6 @@
     },
     {
       "args": {
-        "change": "deletion marker with only id and times",
         "kind": "programs",
         "row": {
           "deletedAt": 3,
@@ -294,6 +293,7 @@
       "atLocal": "2026-12-01T00:00:12+00:00",
       "atUtc": "2026-12-01T00:00:12.000Z",
       "ids": [],
+      "note": "deletion marker with only id and times",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 13,
@@ -301,7 +301,6 @@
     },
     {
       "args": {
-        "change": "deletion marker with a string deletedAt",
         "kind": "programs",
         "row": {
           "createdAt": 1,
@@ -318,6 +317,7 @@
       "atLocal": "2026-12-01T00:00:13+00:00",
       "atUtc": "2026-12-01T00:00:13.000Z",
       "ids": [],
+      "note": "deletion marker with a string deletedAt",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 14,
@@ -325,7 +325,6 @@
     },
     {
       "args": {
-        "change": "deletedAt null is a live row (checked in full)",
         "kind": "programs",
         "row": {
           "createdAt": 1,
@@ -342,6 +341,7 @@
       "atLocal": "2026-12-01T00:00:14+00:00",
       "atUtc": "2026-12-01T00:00:14.000Z",
       "ids": [],
+      "note": "deletedAt null is a live row (checked in full)",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 15,
@@ -349,7 +349,6 @@
     },
     {
       "args": {
-        "change": "not an object (an array)",
         "kind": "programs",
         "row": [
           {
@@ -367,6 +366,7 @@
       "atLocal": "2026-12-01T00:00:15+00:00",
       "atUtc": "2026-12-01T00:00:15.000Z",
       "ids": [],
+      "note": "not an object (an array)",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 16,
@@ -374,7 +374,6 @@
     },
     {
       "args": {
-        "change": "null",
         "kind": "programs",
         "row": null
       },
@@ -382,6 +381,7 @@
       "atLocal": "2026-12-01T00:00:16+00:00",
       "atUtc": "2026-12-01T00:00:16.000Z",
       "ids": [],
+      "note": "null",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 17,
@@ -389,7 +389,6 @@
     },
     {
       "args": {
-        "change": "0 weeks",
         "kind": "programs",
         "row": {
           "createdAt": 1,
@@ -405,6 +404,7 @@
       "atLocal": "2026-12-01T00:00:17+00:00",
       "atUtc": "2026-12-01T00:00:17.000Z",
       "ids": [],
+      "note": "0 weeks",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 18,
@@ -412,7 +412,6 @@
     },
     {
       "args": {
-        "change": "105 weeks",
         "kind": "programs",
         "row": {
           "createdAt": 1,
@@ -428,6 +427,7 @@
       "atLocal": "2026-12-01T00:00:18+00:00",
       "atUtc": "2026-12-01T00:00:18.000Z",
       "ids": [],
+      "note": "105 weeks",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 19,
@@ -435,7 +435,6 @@
     },
     {
       "args": {
-        "change": "2.5 weeks",
         "kind": "programs",
         "row": {
           "createdAt": 1,
@@ -451,6 +450,7 @@
       "atLocal": "2026-12-01T00:00:19+00:00",
       "atUtc": "2026-12-01T00:00:19.000Z",
       "ids": [],
+      "note": "2.5 weeks",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 20,
@@ -458,7 +458,6 @@
     },
     {
       "args": {
-        "change": "name of 201 characters",
         "kind": "programs",
         "row": {
           "createdAt": 1,
@@ -474,6 +473,7 @@
       "atLocal": "2026-12-01T00:00:20+00:00",
       "atUtc": "2026-12-01T00:00:20.000Z",
       "ids": [],
+      "note": "name of 201 characters",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 21,
@@ -481,7 +481,6 @@
     },
     {
       "args": {
-        "change": "isTemplate missing",
         "kind": "programs",
         "row": {
           "createdAt": 1,
@@ -496,6 +495,7 @@
       "atLocal": "2026-12-01T00:00:21+00:00",
       "atUtc": "2026-12-01T00:00:21.000Z",
       "ids": [],
+      "note": "isTemplate missing",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 22,
@@ -503,7 +503,6 @@
     },
     {
       "args": {
-        "change": "type yoga",
         "kind": "programs",
         "row": {
           "createdAt": 1,
@@ -520,6 +519,7 @@
       "atLocal": "2026-12-01T00:00:22+00:00",
       "atUtc": "2026-12-01T00:00:22.000Z",
       "ids": [],
+      "note": "type yoga",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 23,
@@ -527,7 +527,6 @@
     },
     {
       "args": {
-        "change": "type mobility",
         "kind": "programs",
         "row": {
           "createdAt": 1,
@@ -544,6 +543,7 @@
       "atLocal": "2026-12-01T00:00:23+00:00",
       "atUtc": "2026-12-01T00:00:23.000Z",
       "ids": [],
+      "note": "type mobility",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 24,
@@ -551,7 +551,6 @@
     },
     {
       "args": {
-        "change": "11 tags",
         "kind": "programs",
         "row": {
           "createdAt": 1,
@@ -580,6 +579,7 @@
       "atLocal": "2026-12-01T00:00:24+00:00",
       "atUtc": "2026-12-01T00:00:24.000Z",
       "ids": [],
+      "note": "11 tags",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 25,
@@ -587,7 +587,6 @@
     },
     {
       "args": {
-        "change": "an empty tag",
         "kind": "programs",
         "row": {
           "createdAt": 1,
@@ -606,6 +605,7 @@
       "atLocal": "2026-12-01T00:00:25+00:00",
       "atUtc": "2026-12-01T00:00:25.000Z",
       "ids": [],
+      "note": "an empty tag",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 26,
@@ -613,7 +613,6 @@
     },
     {
       "args": {
-        "change": "valid as is",
         "kind": "days",
         "row": {
           "id": "d-1",
@@ -628,6 +627,7 @@
       "atLocal": "2026-12-01T00:00:26+00:00",
       "atUtc": "2026-12-01T00:00:26.000Z",
       "ids": [],
+      "note": "valid as is",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 27,
@@ -635,7 +635,6 @@
     },
     {
       "args": {
-        "change": "an unknown extra field is kept and allowed",
         "kind": "days",
         "row": {
           "extra": {
@@ -656,6 +655,7 @@
       "atLocal": "2026-12-01T00:00:27+00:00",
       "atUtc": "2026-12-01T00:00:27.000Z",
       "ids": [],
+      "note": "an unknown extra field is kept and allowed",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 28,
@@ -663,7 +663,6 @@
     },
     {
       "args": {
-        "change": "no id",
         "kind": "days",
         "row": {
           "name": "upper",
@@ -677,6 +676,7 @@
       "atLocal": "2026-12-01T00:00:28+00:00",
       "atUtc": "2026-12-01T00:00:28.000Z",
       "ids": [],
+      "note": "no id",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 29,
@@ -684,7 +684,6 @@
     },
     {
       "args": {
-        "change": "empty id",
         "kind": "days",
         "row": {
           "id": "",
@@ -699,6 +698,7 @@
       "atLocal": "2026-12-01T00:00:29+00:00",
       "atUtc": "2026-12-01T00:00:29.000Z",
       "ids": [],
+      "note": "empty id",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 30,
@@ -706,7 +706,6 @@
     },
     {
       "args": {
-        "change": "id of 101 characters",
         "kind": "days",
         "row": {
           "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
@@ -721,6 +720,7 @@
       "atLocal": "2026-12-01T00:00:30+00:00",
       "atUtc": "2026-12-01T00:00:30.000Z",
       "ids": [],
+      "note": "id of 101 characters",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 31,
@@ -728,7 +728,6 @@
     },
     {
       "args": {
-        "change": "id of 100 characters",
         "kind": "days",
         "row": {
           "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
@@ -743,6 +742,7 @@
       "atLocal": "2026-12-01T00:00:31+00:00",
       "atUtc": "2026-12-01T00:00:31.000Z",
       "ids": [],
+      "note": "id of 100 characters",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 32,
@@ -750,7 +750,6 @@
     },
     {
       "args": {
-        "change": "numeric id",
         "kind": "days",
         "row": {
           "id": 7,
@@ -765,6 +764,7 @@
       "atLocal": "2026-12-01T00:00:32+00:00",
       "atUtc": "2026-12-01T00:00:32.000Z",
       "ids": [],
+      "note": "numeric id",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 33,
@@ -772,7 +772,6 @@
     },
     {
       "args": {
-        "change": "no updatedAt",
         "kind": "days",
         "row": {
           "id": "d-1",
@@ -786,6 +785,7 @@
       "atLocal": "2026-12-01T00:00:33+00:00",
       "atUtc": "2026-12-01T00:00:33.000Z",
       "ids": [],
+      "note": "no updatedAt",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 34,
@@ -793,7 +793,6 @@
     },
     {
       "args": {
-        "change": "negative updatedAt",
         "kind": "days",
         "row": {
           "id": "d-1",
@@ -808,6 +807,7 @@
       "atLocal": "2026-12-01T00:00:34+00:00",
       "atUtc": "2026-12-01T00:00:34.000Z",
       "ids": [],
+      "note": "negative updatedAt",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 35,
@@ -815,7 +815,6 @@
     },
     {
       "args": {
-        "change": "updatedAt as a string",
         "kind": "days",
         "row": {
           "id": "d-1",
@@ -830,6 +829,7 @@
       "atLocal": "2026-12-01T00:00:35+00:00",
       "atUtc": "2026-12-01T00:00:35.000Z",
       "ids": [],
+      "note": "updatedAt as a string",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 36,
@@ -837,7 +837,6 @@
     },
     {
       "args": {
-        "change": "createdAt as a string",
         "kind": "days",
         "row": {
           "createdAt": "1",
@@ -853,6 +852,7 @@
       "atLocal": "2026-12-01T00:00:36+00:00",
       "atUtc": "2026-12-01T00:00:36.000Z",
       "ids": [],
+      "note": "createdAt as a string",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 37,
@@ -860,7 +860,6 @@
     },
     {
       "args": {
-        "change": "createdAt null",
         "kind": "days",
         "row": {
           "createdAt": null,
@@ -876,6 +875,7 @@
       "atLocal": "2026-12-01T00:00:37+00:00",
       "atUtc": "2026-12-01T00:00:37.000Z",
       "ids": [],
+      "note": "createdAt null",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 38,
@@ -883,7 +883,6 @@
     },
     {
       "args": {
-        "change": "deletion marker with only id and times",
         "kind": "days",
         "row": {
           "deletedAt": 3,
@@ -895,6 +894,7 @@
       "atLocal": "2026-12-01T00:00:38+00:00",
       "atUtc": "2026-12-01T00:00:38.000Z",
       "ids": [],
+      "note": "deletion marker with only id and times",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 39,
@@ -902,7 +902,6 @@
     },
     {
       "args": {
-        "change": "deletion marker with a string deletedAt",
         "kind": "days",
         "row": {
           "deletedAt": "yes",
@@ -918,6 +917,7 @@
       "atLocal": "2026-12-01T00:00:39+00:00",
       "atUtc": "2026-12-01T00:00:39.000Z",
       "ids": [],
+      "note": "deletion marker with a string deletedAt",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 40,
@@ -925,7 +925,6 @@
     },
     {
       "args": {
-        "change": "deletedAt null is a live row (checked in full)",
         "kind": "days",
         "row": {
           "deletedAt": null,
@@ -941,6 +940,7 @@
       "atLocal": "2026-12-01T00:00:40+00:00",
       "atUtc": "2026-12-01T00:00:40.000Z",
       "ids": [],
+      "note": "deletedAt null is a live row (checked in full)",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 41,
@@ -948,7 +948,6 @@
     },
     {
       "args": {
-        "change": "not an object (an array)",
         "kind": "days",
         "row": [
           {
@@ -965,6 +964,7 @@
       "atLocal": "2026-12-01T00:00:41+00:00",
       "atUtc": "2026-12-01T00:00:41.000Z",
       "ids": [],
+      "note": "not an object (an array)",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 42,
@@ -972,7 +972,6 @@
     },
     {
       "args": {
-        "change": "null",
         "kind": "days",
         "row": null
       },
@@ -980,6 +979,7 @@
       "atLocal": "2026-12-01T00:00:42+00:00",
       "atUtc": "2026-12-01T00:00:42.000Z",
       "ids": [],
+      "note": "null",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 43,
@@ -987,7 +987,6 @@
     },
     {
       "args": {
-        "change": "type rest",
         "kind": "days",
         "row": {
           "id": "d-1",
@@ -1002,6 +1001,7 @@
       "atLocal": "2026-12-01T00:00:43+00:00",
       "atUtc": "2026-12-01T00:00:43.000Z",
       "ids": [],
+      "note": "type rest",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 44,
@@ -1009,7 +1009,6 @@
     },
     {
       "args": {
-        "change": "order as a fraction",
         "kind": "days",
         "row": {
           "id": "d-1",
@@ -1024,6 +1023,7 @@
       "atLocal": "2026-12-01T00:00:44+00:00",
       "atUtc": "2026-12-01T00:00:44.000Z",
       "ids": [],
+      "note": "order as a fraction",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 45,
@@ -1031,7 +1031,6 @@
     },
     {
       "args": {
-        "change": "no programId",
         "kind": "days",
         "row": {
           "id": "d-1",
@@ -1045,6 +1044,7 @@
       "atLocal": "2026-12-01T00:00:45+00:00",
       "atUtc": "2026-12-01T00:00:45.000Z",
       "ids": [],
+      "note": "no programId",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 46,
@@ -1052,7 +1052,6 @@
     },
     {
       "args": {
-        "change": "valid as is",
         "kind": "exercises",
         "row": {
           "activeFromWeek": 1,
@@ -1082,6 +1081,7 @@
       "atLocal": "2026-12-01T00:00:46+00:00",
       "atUtc": "2026-12-01T00:00:46.000Z",
       "ids": [],
+      "note": "valid as is",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 47,
@@ -1089,7 +1089,6 @@
     },
     {
       "args": {
-        "change": "an unknown extra field is kept and allowed",
         "kind": "exercises",
         "row": {
           "activeFromWeek": 1,
@@ -1125,6 +1124,7 @@
       "atLocal": "2026-12-01T00:00:47+00:00",
       "atUtc": "2026-12-01T00:00:47.000Z",
       "ids": [],
+      "note": "an unknown extra field is kept and allowed",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 48,
@@ -1132,7 +1132,6 @@
     },
     {
       "args": {
-        "change": "no id",
         "kind": "exercises",
         "row": {
           "activeFromWeek": 1,
@@ -1161,6 +1160,7 @@
       "atLocal": "2026-12-01T00:00:48+00:00",
       "atUtc": "2026-12-01T00:00:48.000Z",
       "ids": [],
+      "note": "no id",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 49,
@@ -1168,7 +1168,6 @@
     },
     {
       "args": {
-        "change": "empty id",
         "kind": "exercises",
         "row": {
           "activeFromWeek": 1,
@@ -1198,6 +1197,7 @@
       "atLocal": "2026-12-01T00:00:49+00:00",
       "atUtc": "2026-12-01T00:00:49.000Z",
       "ids": [],
+      "note": "empty id",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 50,
@@ -1205,7 +1205,6 @@
     },
     {
       "args": {
-        "change": "id of 101 characters",
         "kind": "exercises",
         "row": {
           "activeFromWeek": 1,
@@ -1235,6 +1234,7 @@
       "atLocal": "2026-12-01T00:00:50+00:00",
       "atUtc": "2026-12-01T00:00:50.000Z",
       "ids": [],
+      "note": "id of 101 characters",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 51,
@@ -1242,7 +1242,6 @@
     },
     {
       "args": {
-        "change": "id of 100 characters",
         "kind": "exercises",
         "row": {
           "activeFromWeek": 1,
@@ -1272,6 +1271,7 @@
       "atLocal": "2026-12-01T00:00:51+00:00",
       "atUtc": "2026-12-01T00:00:51.000Z",
       "ids": [],
+      "note": "id of 100 characters",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 52,
@@ -1279,7 +1279,6 @@
     },
     {
       "args": {
-        "change": "numeric id",
         "kind": "exercises",
         "row": {
           "activeFromWeek": 1,
@@ -1309,6 +1308,7 @@
       "atLocal": "2026-12-01T00:00:52+00:00",
       "atUtc": "2026-12-01T00:00:52.000Z",
       "ids": [],
+      "note": "numeric id",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 53,
@@ -1316,7 +1316,6 @@
     },
     {
       "args": {
-        "change": "no updatedAt",
         "kind": "exercises",
         "row": {
           "activeFromWeek": 1,
@@ -1345,6 +1344,7 @@
       "atLocal": "2026-12-01T00:00:53+00:00",
       "atUtc": "2026-12-01T00:00:53.000Z",
       "ids": [],
+      "note": "no updatedAt",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 54,
@@ -1352,7 +1352,6 @@
     },
     {
       "args": {
-        "change": "negative updatedAt",
         "kind": "exercises",
         "row": {
           "activeFromWeek": 1,
@@ -1382,6 +1381,7 @@
       "atLocal": "2026-12-01T00:00:54+00:00",
       "atUtc": "2026-12-01T00:00:54.000Z",
       "ids": [],
+      "note": "negative updatedAt",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 55,
@@ -1389,7 +1389,6 @@
     },
     {
       "args": {
-        "change": "updatedAt as a string",
         "kind": "exercises",
         "row": {
           "activeFromWeek": 1,
@@ -1419,6 +1418,7 @@
       "atLocal": "2026-12-01T00:00:55+00:00",
       "atUtc": "2026-12-01T00:00:55.000Z",
       "ids": [],
+      "note": "updatedAt as a string",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 56,
@@ -1426,7 +1426,6 @@
     },
     {
       "args": {
-        "change": "createdAt as a string",
         "kind": "exercises",
         "row": {
           "activeFromWeek": 1,
@@ -1457,6 +1456,7 @@
       "atLocal": "2026-12-01T00:00:56+00:00",
       "atUtc": "2026-12-01T00:00:56.000Z",
       "ids": [],
+      "note": "createdAt as a string",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 57,
@@ -1464,7 +1464,6 @@
     },
     {
       "args": {
-        "change": "createdAt null",
         "kind": "exercises",
         "row": {
           "activeFromWeek": 1,
@@ -1495,6 +1494,7 @@
       "atLocal": "2026-12-01T00:00:57+00:00",
       "atUtc": "2026-12-01T00:00:57.000Z",
       "ids": [],
+      "note": "createdAt null",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 58,
@@ -1502,7 +1502,6 @@
     },
     {
       "args": {
-        "change": "deletion marker with only id and times",
         "kind": "exercises",
         "row": {
           "deletedAt": 3,
@@ -1514,6 +1513,7 @@
       "atLocal": "2026-12-01T00:00:58+00:00",
       "atUtc": "2026-12-01T00:00:58.000Z",
       "ids": [],
+      "note": "deletion marker with only id and times",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 59,
@@ -1521,7 +1521,6 @@
     },
     {
       "args": {
-        "change": "deletion marker with a string deletedAt",
         "kind": "exercises",
         "row": {
           "activeFromWeek": 1,
@@ -1552,6 +1551,7 @@
       "atLocal": "2026-12-01T00:00:59+00:00",
       "atUtc": "2026-12-01T00:00:59.000Z",
       "ids": [],
+      "note": "deletion marker with a string deletedAt",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 60,
@@ -1559,7 +1559,6 @@
     },
     {
       "args": {
-        "change": "deletedAt null is a live row (checked in full)",
         "kind": "exercises",
         "row": {
           "activeFromWeek": 1,
@@ -1590,6 +1589,7 @@
       "atLocal": "2026-12-01T00:01:00+00:00",
       "atUtc": "2026-12-01T00:01:00.000Z",
       "ids": [],
+      "note": "deletedAt null is a live row (checked in full)",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 61,
@@ -1597,7 +1597,6 @@
     },
     {
       "args": {
-        "change": "not an object (an array)",
         "kind": "exercises",
         "row": [
           {
@@ -1629,6 +1628,7 @@
       "atLocal": "2026-12-01T00:01:01+00:00",
       "atUtc": "2026-12-01T00:01:01.000Z",
       "ids": [],
+      "note": "not an object (an array)",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 62,
@@ -1636,7 +1636,6 @@
     },
     {
       "args": {
-        "change": "null",
         "kind": "exercises",
         "row": null
       },
@@ -1644,6 +1643,7 @@
       "atLocal": "2026-12-01T00:01:02+00:00",
       "atUtc": "2026-12-01T00:01:02.000Z",
       "ids": [],
+      "note": "null",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 63,
@@ -1651,7 +1651,6 @@
     },
     {
       "args": {
-        "change": "interval metric without a timer",
         "kind": "exercises",
         "row": {
           "activeFromWeek": 1,
@@ -1681,6 +1680,7 @@
       "atLocal": "2026-12-01T00:01:03+00:00",
       "atUtc": "2026-12-01T00:01:03.000Z",
       "ids": [],
+      "note": "interval metric without a timer",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 64,
@@ -1688,7 +1688,6 @@
     },
     {
       "args": {
-        "change": "a timer on a weight_reps exercise",
         "kind": "exercises",
         "row": {
           "activeFromWeek": 1,
@@ -1728,6 +1727,7 @@
       "atLocal": "2026-12-01T00:01:04+00:00",
       "atUtc": "2026-12-01T00:01:04.000Z",
       "ids": [],
+      "note": "a timer on a weight_reps exercise",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 65,
@@ -1735,7 +1735,6 @@
     },
     {
       "args": {
-        "change": "51 default sets",
         "kind": "exercises",
         "row": {
           "activeFromWeek": 1,
@@ -1765,6 +1764,7 @@
       "atLocal": "2026-12-01T00:01:05+00:00",
       "atUtc": "2026-12-01T00:01:05.000Z",
       "ids": [],
+      "note": "51 default sets",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 66,
@@ -1772,7 +1772,6 @@
     },
     {
       "args": {
-        "change": "rest of 3601 seconds",
         "kind": "exercises",
         "row": {
           "activeFromWeek": 1,
@@ -1802,6 +1801,7 @@
       "atLocal": "2026-12-01T00:01:06+00:00",
       "atUtc": "2026-12-01T00:01:06.000Z",
       "ids": [],
+      "note": "rest of 3601 seconds",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 67,
@@ -1809,7 +1809,6 @@
     },
     {
       "args": {
-        "change": "week 0 in weekSetCounts",
         "kind": "exercises",
         "row": {
           "activeFromWeek": 1,
@@ -1838,6 +1837,7 @@
       "atLocal": "2026-12-01T00:01:07+00:00",
       "atUtc": "2026-12-01T00:01:07.000Z",
       "ids": [],
+      "note": "week 0 in weekSetCounts",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 68,
@@ -1845,7 +1845,6 @@
     },
     {
       "args": {
-        "change": "51 sets in a week",
         "kind": "exercises",
         "row": {
           "activeFromWeek": 1,
@@ -1874,6 +1873,7 @@
       "atLocal": "2026-12-01T00:01:08+00:00",
       "atUtc": "2026-12-01T00:01:08.000Z",
       "ids": [],
+      "note": "51 sets in a week",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 69,
@@ -1881,7 +1881,6 @@
     },
     {
       "args": {
-        "change": "increment of 1000.5",
         "kind": "exercises",
         "row": {
           "activeFromWeek": 1,
@@ -1911,6 +1910,7 @@
       "atLocal": "2026-12-01T00:01:09+00:00",
       "atUtc": "2026-12-01T00:01:09.000Z",
       "ids": [],
+      "note": "increment of 1000.5",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 70,
@@ -1918,7 +1918,6 @@
     },
     {
       "args": {
-        "change": "progression unit stone",
         "kind": "exercises",
         "row": {
           "activeFromWeek": 1,
@@ -1948,6 +1947,7 @@
       "atLocal": "2026-12-01T00:01:10+00:00",
       "atUtc": "2026-12-01T00:01:10.000Z",
       "ids": [],
+      "note": "progression unit stone",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 71,
@@ -1955,7 +1955,6 @@
     },
     {
       "args": {
-        "change": "bar unknown",
         "kind": "exercises",
         "row": {
           "activeFromWeek": 1,
@@ -1986,6 +1985,7 @@
       "atLocal": "2026-12-01T00:01:11+00:00",
       "atUtc": "2026-12-01T00:01:11.000Z",
       "ids": [],
+      "note": "bar unknown",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 72,
@@ -1993,7 +1993,6 @@
     },
     {
       "args": {
-        "change": "bar ez",
         "kind": "exercises",
         "row": {
           "activeFromWeek": 1,
@@ -2024,6 +2023,7 @@
       "atLocal": "2026-12-01T00:01:12+00:00",
       "atUtc": "2026-12-01T00:01:12.000Z",
       "ids": [],
+      "note": "bar ez",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 73,
@@ -2031,7 +2031,6 @@
     },
     {
       "args": {
-        "change": "lastSet warmup",
         "kind": "exercises",
         "row": {
           "activeFromWeek": 1,
@@ -2062,6 +2061,7 @@
       "atLocal": "2026-12-01T00:01:13+00:00",
       "atUtc": "2026-12-01T00:01:13.000Z",
       "ids": [],
+      "note": "lastSet warmup",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 74,
@@ -2069,7 +2069,6 @@
     },
     {
       "args": {
-        "change": "perSide weight not a boolean",
         "kind": "exercises",
         "row": {
           "activeFromWeek": 1,
@@ -2102,6 +2101,7 @@
       "atLocal": "2026-12-01T00:01:14+00:00",
       "atUtc": "2026-12-01T00:01:14.000Z",
       "ids": [],
+      "note": "perSide weight not a boolean",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 75,
@@ -2109,7 +2109,6 @@
     },
     {
       "args": {
-        "change": "fractional start weight 0.25",
         "kind": "exercises",
         "row": {
           "activeFromWeek": 1,
@@ -2139,6 +2138,7 @@
       "atLocal": "2026-12-01T00:01:15+00:00",
       "atUtc": "2026-12-01T00:01:15.000Z",
       "ids": [],
+      "note": "fractional start weight 0.25",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 76,
@@ -2146,7 +2146,6 @@
     },
     {
       "args": {
-        "change": "start weight above 100000",
         "kind": "exercises",
         "row": {
           "activeFromWeek": 1,
@@ -2176,6 +2175,7 @@
       "atLocal": "2026-12-01T00:01:16+00:00",
       "atUtc": "2026-12-01T00:01:16.000Z",
       "ids": [],
+      "note": "start weight above 100000",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 77,
@@ -2183,7 +2183,6 @@
     },
     {
       "args": {
-        "change": "valid as is",
         "kind": "setPlans",
         "row": {
           "exerciseId": "e-1",
@@ -2200,6 +2199,7 @@
       "atLocal": "2026-12-01T00:01:17+00:00",
       "atUtc": "2026-12-01T00:01:17.000Z",
       "ids": [],
+      "note": "valid as is",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 78,
@@ -2207,7 +2207,6 @@
     },
     {
       "args": {
-        "change": "an unknown extra field is kept and allowed",
         "kind": "setPlans",
         "row": {
           "exerciseId": "e-1",
@@ -2230,6 +2229,7 @@
       "atLocal": "2026-12-01T00:01:18+00:00",
       "atUtc": "2026-12-01T00:01:18.000Z",
       "ids": [],
+      "note": "an unknown extra field is kept and allowed",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 79,
@@ -2237,7 +2237,6 @@
     },
     {
       "args": {
-        "change": "no id",
         "kind": "setPlans",
         "row": {
           "exerciseId": "e-1",
@@ -2253,6 +2252,7 @@
       "atLocal": "2026-12-01T00:01:19+00:00",
       "atUtc": "2026-12-01T00:01:19.000Z",
       "ids": [],
+      "note": "no id",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 80,
@@ -2260,7 +2260,6 @@
     },
     {
       "args": {
-        "change": "empty id",
         "kind": "setPlans",
         "row": {
           "exerciseId": "e-1",
@@ -2277,6 +2276,7 @@
       "atLocal": "2026-12-01T00:01:20+00:00",
       "atUtc": "2026-12-01T00:01:20.000Z",
       "ids": [],
+      "note": "empty id",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 81,
@@ -2284,7 +2284,6 @@
     },
     {
       "args": {
-        "change": "id of 101 characters",
         "kind": "setPlans",
         "row": {
           "exerciseId": "e-1",
@@ -2301,6 +2300,7 @@
       "atLocal": "2026-12-01T00:01:21+00:00",
       "atUtc": "2026-12-01T00:01:21.000Z",
       "ids": [],
+      "note": "id of 101 characters",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 82,
@@ -2308,7 +2308,6 @@
     },
     {
       "args": {
-        "change": "id of 100 characters",
         "kind": "setPlans",
         "row": {
           "exerciseId": "e-1",
@@ -2325,6 +2324,7 @@
       "atLocal": "2026-12-01T00:01:22+00:00",
       "atUtc": "2026-12-01T00:01:22.000Z",
       "ids": [],
+      "note": "id of 100 characters",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 83,
@@ -2332,7 +2332,6 @@
     },
     {
       "args": {
-        "change": "numeric id",
         "kind": "setPlans",
         "row": {
           "exerciseId": "e-1",
@@ -2349,6 +2348,7 @@
       "atLocal": "2026-12-01T00:01:23+00:00",
       "atUtc": "2026-12-01T00:01:23.000Z",
       "ids": [],
+      "note": "numeric id",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 84,
@@ -2356,7 +2356,6 @@
     },
     {
       "args": {
-        "change": "no updatedAt",
         "kind": "setPlans",
         "row": {
           "exerciseId": "e-1",
@@ -2372,6 +2371,7 @@
       "atLocal": "2026-12-01T00:01:24+00:00",
       "atUtc": "2026-12-01T00:01:24.000Z",
       "ids": [],
+      "note": "no updatedAt",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 85,
@@ -2379,7 +2379,6 @@
     },
     {
       "args": {
-        "change": "negative updatedAt",
         "kind": "setPlans",
         "row": {
           "exerciseId": "e-1",
@@ -2396,6 +2395,7 @@
       "atLocal": "2026-12-01T00:01:25+00:00",
       "atUtc": "2026-12-01T00:01:25.000Z",
       "ids": [],
+      "note": "negative updatedAt",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 86,
@@ -2403,7 +2403,6 @@
     },
     {
       "args": {
-        "change": "updatedAt as a string",
         "kind": "setPlans",
         "row": {
           "exerciseId": "e-1",
@@ -2420,6 +2419,7 @@
       "atLocal": "2026-12-01T00:01:26+00:00",
       "atUtc": "2026-12-01T00:01:26.000Z",
       "ids": [],
+      "note": "updatedAt as a string",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 87,
@@ -2427,7 +2427,6 @@
     },
     {
       "args": {
-        "change": "createdAt as a string",
         "kind": "setPlans",
         "row": {
           "createdAt": "1",
@@ -2445,6 +2444,7 @@
       "atLocal": "2026-12-01T00:01:27+00:00",
       "atUtc": "2026-12-01T00:01:27.000Z",
       "ids": [],
+      "note": "createdAt as a string",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 88,
@@ -2452,7 +2452,6 @@
     },
     {
       "args": {
-        "change": "createdAt null",
         "kind": "setPlans",
         "row": {
           "createdAt": null,
@@ -2470,6 +2469,7 @@
       "atLocal": "2026-12-01T00:01:28+00:00",
       "atUtc": "2026-12-01T00:01:28.000Z",
       "ids": [],
+      "note": "createdAt null",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 89,
@@ -2477,7 +2477,6 @@
     },
     {
       "args": {
-        "change": "deletion marker with only id and times",
         "kind": "setPlans",
         "row": {
           "deletedAt": 3,
@@ -2489,6 +2488,7 @@
       "atLocal": "2026-12-01T00:01:29+00:00",
       "atUtc": "2026-12-01T00:01:29.000Z",
       "ids": [],
+      "note": "deletion marker with only id and times",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 90,
@@ -2496,7 +2496,6 @@
     },
     {
       "args": {
-        "change": "deletion marker with a string deletedAt",
         "kind": "setPlans",
         "row": {
           "deletedAt": "yes",
@@ -2514,6 +2513,7 @@
       "atLocal": "2026-12-01T00:01:30+00:00",
       "atUtc": "2026-12-01T00:01:30.000Z",
       "ids": [],
+      "note": "deletion marker with a string deletedAt",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 91,
@@ -2521,7 +2521,6 @@
     },
     {
       "args": {
-        "change": "deletedAt null is a live row (checked in full)",
         "kind": "setPlans",
         "row": {
           "deletedAt": null,
@@ -2539,6 +2538,7 @@
       "atLocal": "2026-12-01T00:01:31+00:00",
       "atUtc": "2026-12-01T00:01:31.000Z",
       "ids": [],
+      "note": "deletedAt null is a live row (checked in full)",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 92,
@@ -2546,7 +2546,6 @@
     },
     {
       "args": {
-        "change": "not an object (an array)",
         "kind": "setPlans",
         "row": [
           {
@@ -2565,6 +2564,7 @@
       "atLocal": "2026-12-01T00:01:32+00:00",
       "atUtc": "2026-12-01T00:01:32.000Z",
       "ids": [],
+      "note": "not an object (an array)",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 93,
@@ -2572,7 +2572,6 @@
     },
     {
       "args": {
-        "change": "null",
         "kind": "setPlans",
         "row": null
       },
@@ -2580,6 +2579,7 @@
       "atLocal": "2026-12-01T00:01:33+00:00",
       "atUtc": "2026-12-01T00:01:33.000Z",
       "ids": [],
+      "note": "null",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 94,
@@ -2587,7 +2587,6 @@
     },
     {
       "args": {
-        "change": "set number 0",
         "kind": "setPlans",
         "row": {
           "exerciseId": "e-1",
@@ -2604,6 +2603,7 @@
       "atLocal": "2026-12-01T00:01:34+00:00",
       "atUtc": "2026-12-01T00:01:34.000Z",
       "ids": [],
+      "note": "set number 0",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 95,
@@ -2611,7 +2611,6 @@
     },
     {
       "args": {
-        "change": "set number 51",
         "kind": "setPlans",
         "row": {
           "exerciseId": "e-1",
@@ -2628,6 +2627,7 @@
       "atLocal": "2026-12-01T00:01:35+00:00",
       "atUtc": "2026-12-01T00:01:35.000Z",
       "ids": [],
+      "note": "set number 51",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 96,
@@ -2635,7 +2635,6 @@
     },
     {
       "args": {
-        "change": "negative goal weight",
         "kind": "setPlans",
         "row": {
           "exerciseId": "e-1",
@@ -2652,6 +2651,7 @@
       "atLocal": "2026-12-01T00:01:36+00:00",
       "atUtc": "2026-12-01T00:01:36.000Z",
       "ids": [],
+      "note": "negative goal weight",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 97,
@@ -2659,7 +2659,6 @@
     },
     {
       "args": {
-        "change": "override without propagate",
         "kind": "setPlans",
         "row": {
           "exerciseId": "e-1",
@@ -2679,6 +2678,7 @@
       "atLocal": "2026-12-01T00:01:37+00:00",
       "atUtc": "2026-12-01T00:01:37.000Z",
       "ids": [],
+      "note": "override without propagate",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 98,
@@ -2686,7 +2686,6 @@
     },
     {
       "args": {
-        "change": "override that propagates",
         "kind": "setPlans",
         "row": {
           "exerciseId": "e-1",
@@ -2707,6 +2706,7 @@
       "atLocal": "2026-12-01T00:01:38+00:00",
       "atUtc": "2026-12-01T00:01:38.000Z",
       "ids": [],
+      "note": "override that propagates",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 99,
@@ -2714,7 +2714,6 @@
     },
     {
       "args": {
-        "change": "valid as is",
         "kind": "setLogs",
         "row": {
           "actualReps": 9,
@@ -2733,6 +2732,7 @@
       "atLocal": "2026-12-01T00:01:39+00:00",
       "atUtc": "2026-12-01T00:01:39.000Z",
       "ids": [],
+      "note": "valid as is",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 100,
@@ -2740,7 +2740,6 @@
     },
     {
       "args": {
-        "change": "an unknown extra field is kept and allowed",
         "kind": "setLogs",
         "row": {
           "actualReps": 9,
@@ -2765,6 +2764,7 @@
       "atLocal": "2026-12-01T00:01:40+00:00",
       "atUtc": "2026-12-01T00:01:40.000Z",
       "ids": [],
+      "note": "an unknown extra field is kept and allowed",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 101,
@@ -2772,7 +2772,6 @@
     },
     {
       "args": {
-        "change": "no id",
         "kind": "setLogs",
         "row": {
           "actualReps": 9,
@@ -2790,6 +2789,7 @@
       "atLocal": "2026-12-01T00:01:41+00:00",
       "atUtc": "2026-12-01T00:01:41.000Z",
       "ids": [],
+      "note": "no id",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 102,
@@ -2797,7 +2797,6 @@
     },
     {
       "args": {
-        "change": "empty id",
         "kind": "setLogs",
         "row": {
           "actualReps": 9,
@@ -2816,6 +2815,7 @@
       "atLocal": "2026-12-01T00:01:42+00:00",
       "atUtc": "2026-12-01T00:01:42.000Z",
       "ids": [],
+      "note": "empty id",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 103,
@@ -2823,7 +2823,6 @@
     },
     {
       "args": {
-        "change": "id of 101 characters",
         "kind": "setLogs",
         "row": {
           "actualReps": 9,
@@ -2842,6 +2841,7 @@
       "atLocal": "2026-12-01T00:01:43+00:00",
       "atUtc": "2026-12-01T00:01:43.000Z",
       "ids": [],
+      "note": "id of 101 characters",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 104,
@@ -2849,7 +2849,6 @@
     },
     {
       "args": {
-        "change": "id of 100 characters",
         "kind": "setLogs",
         "row": {
           "actualReps": 9,
@@ -2868,6 +2867,7 @@
       "atLocal": "2026-12-01T00:01:44+00:00",
       "atUtc": "2026-12-01T00:01:44.000Z",
       "ids": [],
+      "note": "id of 100 characters",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 105,
@@ -2875,7 +2875,6 @@
     },
     {
       "args": {
-        "change": "numeric id",
         "kind": "setLogs",
         "row": {
           "actualReps": 9,
@@ -2894,6 +2893,7 @@
       "atLocal": "2026-12-01T00:01:45+00:00",
       "atUtc": "2026-12-01T00:01:45.000Z",
       "ids": [],
+      "note": "numeric id",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 106,
@@ -2901,7 +2901,6 @@
     },
     {
       "args": {
-        "change": "no updatedAt",
         "kind": "setLogs",
         "row": {
           "actualReps": 9,
@@ -2919,6 +2918,7 @@
       "atLocal": "2026-12-01T00:01:46+00:00",
       "atUtc": "2026-12-01T00:01:46.000Z",
       "ids": [],
+      "note": "no updatedAt",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 107,
@@ -2926,7 +2926,6 @@
     },
     {
       "args": {
-        "change": "negative updatedAt",
         "kind": "setLogs",
         "row": {
           "actualReps": 9,
@@ -2945,6 +2944,7 @@
       "atLocal": "2026-12-01T00:01:47+00:00",
       "atUtc": "2026-12-01T00:01:47.000Z",
       "ids": [],
+      "note": "negative updatedAt",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 108,
@@ -2952,7 +2952,6 @@
     },
     {
       "args": {
-        "change": "updatedAt as a string",
         "kind": "setLogs",
         "row": {
           "actualReps": 9,
@@ -2971,6 +2970,7 @@
       "atLocal": "2026-12-01T00:01:48+00:00",
       "atUtc": "2026-12-01T00:01:48.000Z",
       "ids": [],
+      "note": "updatedAt as a string",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 109,
@@ -2978,7 +2978,6 @@
     },
     {
       "args": {
-        "change": "createdAt as a string",
         "kind": "setLogs",
         "row": {
           "actualReps": 9,
@@ -2998,6 +2997,7 @@
       "atLocal": "2026-12-01T00:01:49+00:00",
       "atUtc": "2026-12-01T00:01:49.000Z",
       "ids": [],
+      "note": "createdAt as a string",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 110,
@@ -3005,7 +3005,6 @@
     },
     {
       "args": {
-        "change": "createdAt null",
         "kind": "setLogs",
         "row": {
           "actualReps": 9,
@@ -3025,6 +3024,7 @@
       "atLocal": "2026-12-01T00:01:50+00:00",
       "atUtc": "2026-12-01T00:01:50.000Z",
       "ids": [],
+      "note": "createdAt null",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 111,
@@ -3032,7 +3032,6 @@
     },
     {
       "args": {
-        "change": "deletion marker with only id and times",
         "kind": "setLogs",
         "row": {
           "deletedAt": 3,
@@ -3044,6 +3043,7 @@
       "atLocal": "2026-12-01T00:01:51+00:00",
       "atUtc": "2026-12-01T00:01:51.000Z",
       "ids": [],
+      "note": "deletion marker with only id and times",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 112,
@@ -3051,7 +3051,6 @@
     },
     {
       "args": {
-        "change": "deletion marker with a string deletedAt",
         "kind": "setLogs",
         "row": {
           "actualReps": 9,
@@ -3071,6 +3070,7 @@
       "atLocal": "2026-12-01T00:01:52+00:00",
       "atUtc": "2026-12-01T00:01:52.000Z",
       "ids": [],
+      "note": "deletion marker with a string deletedAt",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 113,
@@ -3078,7 +3078,6 @@
     },
     {
       "args": {
-        "change": "deletedAt null is a live row (checked in full)",
         "kind": "setLogs",
         "row": {
           "actualReps": 9,
@@ -3098,6 +3097,7 @@
       "atLocal": "2026-12-01T00:01:53+00:00",
       "atUtc": "2026-12-01T00:01:53.000Z",
       "ids": [],
+      "note": "deletedAt null is a live row (checked in full)",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 114,
@@ -3105,7 +3105,6 @@
     },
     {
       "args": {
-        "change": "not an object (an array)",
         "kind": "setLogs",
         "row": [
           {
@@ -3126,6 +3125,7 @@
       "atLocal": "2026-12-01T00:01:54+00:00",
       "atUtc": "2026-12-01T00:01:54.000Z",
       "ids": [],
+      "note": "not an object (an array)",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 115,
@@ -3133,7 +3133,6 @@
     },
     {
       "args": {
-        "change": "null",
         "kind": "setLogs",
         "row": null
       },
@@ -3141,6 +3140,7 @@
       "atLocal": "2026-12-01T00:01:55+00:00",
       "atUtc": "2026-12-01T00:01:55.000Z",
       "ids": [],
+      "note": "null",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 116,
@@ -3148,7 +3148,6 @@
     },
     {
       "args": {
-        "change": "negative date",
         "kind": "setLogs",
         "row": {
           "actualReps": 9,
@@ -3167,6 +3166,7 @@
       "atLocal": "2026-12-01T00:01:56+00:00",
       "atUtc": "2026-12-01T00:01:56.000Z",
       "ids": [],
+      "note": "negative date",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 117,
@@ -3174,7 +3174,6 @@
     },
     {
       "args": {
-        "change": "done missing",
         "kind": "setLogs",
         "row": {
           "actualReps": 9,
@@ -3192,6 +3191,7 @@
       "atLocal": "2026-12-01T00:01:57+00:00",
       "atUtc": "2026-12-01T00:01:57.000Z",
       "ids": [],
+      "note": "done missing",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 118,
@@ -3199,7 +3199,6 @@
     },
     {
       "args": {
-        "change": "type superset",
         "kind": "setLogs",
         "row": {
           "actualReps": 9,
@@ -3219,6 +3218,7 @@
       "atLocal": "2026-12-01T00:01:58+00:00",
       "atUtc": "2026-12-01T00:01:58.000Z",
       "ids": [],
+      "note": "type superset",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 119,
@@ -3226,7 +3226,6 @@
     },
     {
       "args": {
-        "change": "type drop",
         "kind": "setLogs",
         "row": {
           "actualReps": 9,
@@ -3246,6 +3245,7 @@
       "atLocal": "2026-12-01T00:01:59+00:00",
       "atUtc": "2026-12-01T00:01:59.000Z",
       "ids": [],
+      "note": "type drop",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 120,
@@ -3253,7 +3253,6 @@
     },
     {
       "args": {
-        "change": "note of 1001 characters",
         "kind": "setLogs",
         "row": {
           "actualReps": 9,
@@ -3273,6 +3272,7 @@
       "atLocal": "2026-12-01T00:02:00+00:00",
       "atUtc": "2026-12-01T00:02:00.000Z",
       "ids": [],
+      "note": "note of 1001 characters",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 121,
@@ -3280,7 +3280,6 @@
     },
     {
       "args": {
-        "change": "fractional reps",
         "kind": "setLogs",
         "row": {
           "actualReps": 7.5,
@@ -3299,6 +3298,7 @@
       "atLocal": "2026-12-01T00:02:01+00:00",
       "atUtc": "2026-12-01T00:02:01.000Z",
       "ids": [],
+      "note": "fractional reps",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 122,
@@ -3306,7 +3306,6 @@
     },
     {
       "args": {
-        "change": "valid as is",
         "kind": "exerciseNotes",
         "row": {
           "exerciseId": "e-1",
@@ -3321,6 +3320,7 @@
       "atLocal": "2026-12-01T00:02:02+00:00",
       "atUtc": "2026-12-01T00:02:02.000Z",
       "ids": [],
+      "note": "valid as is",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 123,
@@ -3328,7 +3328,6 @@
     },
     {
       "args": {
-        "change": "an unknown extra field is kept and allowed",
         "kind": "exerciseNotes",
         "row": {
           "exerciseId": "e-1",
@@ -3349,6 +3348,7 @@
       "atLocal": "2026-12-01T00:02:03+00:00",
       "atUtc": "2026-12-01T00:02:03.000Z",
       "ids": [],
+      "note": "an unknown extra field is kept and allowed",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 124,
@@ -3356,7 +3356,6 @@
     },
     {
       "args": {
-        "change": "no id",
         "kind": "exerciseNotes",
         "row": {
           "exerciseId": "e-1",
@@ -3370,6 +3369,7 @@
       "atLocal": "2026-12-01T00:02:04+00:00",
       "atUtc": "2026-12-01T00:02:04.000Z",
       "ids": [],
+      "note": "no id",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 125,
@@ -3377,7 +3377,6 @@
     },
     {
       "args": {
-        "change": "empty id",
         "kind": "exerciseNotes",
         "row": {
           "exerciseId": "e-1",
@@ -3392,6 +3391,7 @@
       "atLocal": "2026-12-01T00:02:05+00:00",
       "atUtc": "2026-12-01T00:02:05.000Z",
       "ids": [],
+      "note": "empty id",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 126,
@@ -3399,7 +3399,6 @@
     },
     {
       "args": {
-        "change": "id of 101 characters",
         "kind": "exerciseNotes",
         "row": {
           "exerciseId": "e-1",
@@ -3414,6 +3413,7 @@
       "atLocal": "2026-12-01T00:02:06+00:00",
       "atUtc": "2026-12-01T00:02:06.000Z",
       "ids": [],
+      "note": "id of 101 characters",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 127,
@@ -3421,7 +3421,6 @@
     },
     {
       "args": {
-        "change": "id of 100 characters",
         "kind": "exerciseNotes",
         "row": {
           "exerciseId": "e-1",
@@ -3436,6 +3435,7 @@
       "atLocal": "2026-12-01T00:02:07+00:00",
       "atUtc": "2026-12-01T00:02:07.000Z",
       "ids": [],
+      "note": "id of 100 characters",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 128,
@@ -3443,7 +3443,6 @@
     },
     {
       "args": {
-        "change": "numeric id",
         "kind": "exerciseNotes",
         "row": {
           "exerciseId": "e-1",
@@ -3458,6 +3457,7 @@
       "atLocal": "2026-12-01T00:02:08+00:00",
       "atUtc": "2026-12-01T00:02:08.000Z",
       "ids": [],
+      "note": "numeric id",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 129,
@@ -3465,7 +3465,6 @@
     },
     {
       "args": {
-        "change": "no updatedAt",
         "kind": "exerciseNotes",
         "row": {
           "exerciseId": "e-1",
@@ -3479,6 +3478,7 @@
       "atLocal": "2026-12-01T00:02:09+00:00",
       "atUtc": "2026-12-01T00:02:09.000Z",
       "ids": [],
+      "note": "no updatedAt",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 130,
@@ -3486,7 +3486,6 @@
     },
     {
       "args": {
-        "change": "negative updatedAt",
         "kind": "exerciseNotes",
         "row": {
           "exerciseId": "e-1",
@@ -3501,6 +3500,7 @@
       "atLocal": "2026-12-01T00:02:10+00:00",
       "atUtc": "2026-12-01T00:02:10.000Z",
       "ids": [],
+      "note": "negative updatedAt",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 131,
@@ -3508,7 +3508,6 @@
     },
     {
       "args": {
-        "change": "updatedAt as a string",
         "kind": "exerciseNotes",
         "row": {
           "exerciseId": "e-1",
@@ -3523,6 +3522,7 @@
       "atLocal": "2026-12-01T00:02:11+00:00",
       "atUtc": "2026-12-01T00:02:11.000Z",
       "ids": [],
+      "note": "updatedAt as a string",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 132,
@@ -3530,7 +3530,6 @@
     },
     {
       "args": {
-        "change": "createdAt as a string",
         "kind": "exerciseNotes",
         "row": {
           "createdAt": "1",
@@ -3546,6 +3545,7 @@
       "atLocal": "2026-12-01T00:02:12+00:00",
       "atUtc": "2026-12-01T00:02:12.000Z",
       "ids": [],
+      "note": "createdAt as a string",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 133,
@@ -3553,7 +3553,6 @@
     },
     {
       "args": {
-        "change": "createdAt null",
         "kind": "exerciseNotes",
         "row": {
           "createdAt": null,
@@ -3569,6 +3568,7 @@
       "atLocal": "2026-12-01T00:02:13+00:00",
       "atUtc": "2026-12-01T00:02:13.000Z",
       "ids": [],
+      "note": "createdAt null",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 134,
@@ -3576,7 +3576,6 @@
     },
     {
       "args": {
-        "change": "deletion marker with only id and times",
         "kind": "exerciseNotes",
         "row": {
           "deletedAt": 3,
@@ -3588,6 +3587,7 @@
       "atLocal": "2026-12-01T00:02:14+00:00",
       "atUtc": "2026-12-01T00:02:14.000Z",
       "ids": [],
+      "note": "deletion marker with only id and times",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 135,
@@ -3595,7 +3595,6 @@
     },
     {
       "args": {
-        "change": "deletion marker with a string deletedAt",
         "kind": "exerciseNotes",
         "row": {
           "deletedAt": "yes",
@@ -3611,6 +3610,7 @@
       "atLocal": "2026-12-01T00:02:15+00:00",
       "atUtc": "2026-12-01T00:02:15.000Z",
       "ids": [],
+      "note": "deletion marker with a string deletedAt",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 136,
@@ -3618,7 +3618,6 @@
     },
     {
       "args": {
-        "change": "deletedAt null is a live row (checked in full)",
         "kind": "exerciseNotes",
         "row": {
           "deletedAt": null,
@@ -3634,6 +3633,7 @@
       "atLocal": "2026-12-01T00:02:16+00:00",
       "atUtc": "2026-12-01T00:02:16.000Z",
       "ids": [],
+      "note": "deletedAt null is a live row (checked in full)",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 137,
@@ -3641,7 +3641,6 @@
     },
     {
       "args": {
-        "change": "not an object (an array)",
         "kind": "exerciseNotes",
         "row": [
           {
@@ -3658,6 +3657,7 @@
       "atLocal": "2026-12-01T00:02:17+00:00",
       "atUtc": "2026-12-01T00:02:17.000Z",
       "ids": [],
+      "note": "not an object (an array)",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 138,
@@ -3665,7 +3665,6 @@
     },
     {
       "args": {
-        "change": "null",
         "kind": "exerciseNotes",
         "row": null
       },
@@ -3673,6 +3672,7 @@
       "atLocal": "2026-12-01T00:02:18+00:00",
       "atUtc": "2026-12-01T00:02:18.000Z",
       "ids": [],
+      "note": "null",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 139,
@@ -3680,7 +3680,6 @@
     },
     {
       "args": {
-        "change": "text of 2001 characters",
         "kind": "exerciseNotes",
         "row": {
           "exerciseId": "e-1",
@@ -3695,6 +3694,7 @@
       "atLocal": "2026-12-01T00:02:19+00:00",
       "atUtc": "2026-12-01T00:02:19.000Z",
       "ids": [],
+      "note": "text of 2001 characters",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 140,
@@ -3702,7 +3702,6 @@
     },
     {
       "args": {
-        "change": "week 105",
         "kind": "exerciseNotes",
         "row": {
           "exerciseId": "e-1",
@@ -3717,6 +3716,7 @@
       "atLocal": "2026-12-01T00:02:20+00:00",
       "atUtc": "2026-12-01T00:02:20.000Z",
       "ids": [],
+      "note": "week 105",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 141,
@@ -3724,7 +3724,6 @@
     },
     {
       "args": {
-        "change": "valid as is",
         "kind": "noteReplies",
         "row": {
           "exerciseId": "e-1",
@@ -3739,6 +3738,7 @@
       "atLocal": "2026-12-01T00:02:21+00:00",
       "atUtc": "2026-12-01T00:02:21.000Z",
       "ids": [],
+      "note": "valid as is",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 142,
@@ -3746,7 +3746,6 @@
     },
     {
       "args": {
-        "change": "an unknown extra field is kept and allowed",
         "kind": "noteReplies",
         "row": {
           "exerciseId": "e-1",
@@ -3767,6 +3766,7 @@
       "atLocal": "2026-12-01T00:02:22+00:00",
       "atUtc": "2026-12-01T00:02:22.000Z",
       "ids": [],
+      "note": "an unknown extra field is kept and allowed",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 143,
@@ -3774,7 +3774,6 @@
     },
     {
       "args": {
-        "change": "no id",
         "kind": "noteReplies",
         "row": {
           "exerciseId": "e-1",
@@ -3788,6 +3787,7 @@
       "atLocal": "2026-12-01T00:02:23+00:00",
       "atUtc": "2026-12-01T00:02:23.000Z",
       "ids": [],
+      "note": "no id",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 144,
@@ -3795,7 +3795,6 @@
     },
     {
       "args": {
-        "change": "empty id",
         "kind": "noteReplies",
         "row": {
           "exerciseId": "e-1",
@@ -3810,6 +3809,7 @@
       "atLocal": "2026-12-01T00:02:24+00:00",
       "atUtc": "2026-12-01T00:02:24.000Z",
       "ids": [],
+      "note": "empty id",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 145,
@@ -3817,7 +3817,6 @@
     },
     {
       "args": {
-        "change": "id of 101 characters",
         "kind": "noteReplies",
         "row": {
           "exerciseId": "e-1",
@@ -3832,6 +3831,7 @@
       "atLocal": "2026-12-01T00:02:25+00:00",
       "atUtc": "2026-12-01T00:02:25.000Z",
       "ids": [],
+      "note": "id of 101 characters",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 146,
@@ -3839,7 +3839,6 @@
     },
     {
       "args": {
-        "change": "id of 100 characters",
         "kind": "noteReplies",
         "row": {
           "exerciseId": "e-1",
@@ -3854,6 +3853,7 @@
       "atLocal": "2026-12-01T00:02:26+00:00",
       "atUtc": "2026-12-01T00:02:26.000Z",
       "ids": [],
+      "note": "id of 100 characters",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 147,
@@ -3861,7 +3861,6 @@
     },
     {
       "args": {
-        "change": "numeric id",
         "kind": "noteReplies",
         "row": {
           "exerciseId": "e-1",
@@ -3876,6 +3875,7 @@
       "atLocal": "2026-12-01T00:02:27+00:00",
       "atUtc": "2026-12-01T00:02:27.000Z",
       "ids": [],
+      "note": "numeric id",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 148,
@@ -3883,7 +3883,6 @@
     },
     {
       "args": {
-        "change": "no updatedAt",
         "kind": "noteReplies",
         "row": {
           "exerciseId": "e-1",
@@ -3897,6 +3896,7 @@
       "atLocal": "2026-12-01T00:02:28+00:00",
       "atUtc": "2026-12-01T00:02:28.000Z",
       "ids": [],
+      "note": "no updatedAt",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 149,
@@ -3904,7 +3904,6 @@
     },
     {
       "args": {
-        "change": "negative updatedAt",
         "kind": "noteReplies",
         "row": {
           "exerciseId": "e-1",
@@ -3919,6 +3918,7 @@
       "atLocal": "2026-12-01T00:02:29+00:00",
       "atUtc": "2026-12-01T00:02:29.000Z",
       "ids": [],
+      "note": "negative updatedAt",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 150,
@@ -3926,7 +3926,6 @@
     },
     {
       "args": {
-        "change": "updatedAt as a string",
         "kind": "noteReplies",
         "row": {
           "exerciseId": "e-1",
@@ -3941,6 +3940,7 @@
       "atLocal": "2026-12-01T00:02:30+00:00",
       "atUtc": "2026-12-01T00:02:30.000Z",
       "ids": [],
+      "note": "updatedAt as a string",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 151,
@@ -3948,7 +3948,6 @@
     },
     {
       "args": {
-        "change": "createdAt as a string",
         "kind": "noteReplies",
         "row": {
           "createdAt": "1",
@@ -3964,6 +3963,7 @@
       "atLocal": "2026-12-01T00:02:31+00:00",
       "atUtc": "2026-12-01T00:02:31.000Z",
       "ids": [],
+      "note": "createdAt as a string",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 152,
@@ -3971,7 +3971,6 @@
     },
     {
       "args": {
-        "change": "createdAt null",
         "kind": "noteReplies",
         "row": {
           "createdAt": null,
@@ -3987,6 +3986,7 @@
       "atLocal": "2026-12-01T00:02:32+00:00",
       "atUtc": "2026-12-01T00:02:32.000Z",
       "ids": [],
+      "note": "createdAt null",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 153,
@@ -3994,7 +3994,6 @@
     },
     {
       "args": {
-        "change": "deletion marker with only id and times",
         "kind": "noteReplies",
         "row": {
           "deletedAt": 3,
@@ -4006,6 +4005,7 @@
       "atLocal": "2026-12-01T00:02:33+00:00",
       "atUtc": "2026-12-01T00:02:33.000Z",
       "ids": [],
+      "note": "deletion marker with only id and times",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 154,
@@ -4013,7 +4013,6 @@
     },
     {
       "args": {
-        "change": "deletion marker with a string deletedAt",
         "kind": "noteReplies",
         "row": {
           "deletedAt": "yes",
@@ -4029,6 +4028,7 @@
       "atLocal": "2026-12-01T00:02:34+00:00",
       "atUtc": "2026-12-01T00:02:34.000Z",
       "ids": [],
+      "note": "deletion marker with a string deletedAt",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 155,
@@ -4036,7 +4036,6 @@
     },
     {
       "args": {
-        "change": "deletedAt null is a live row (checked in full)",
         "kind": "noteReplies",
         "row": {
           "deletedAt": null,
@@ -4052,6 +4051,7 @@
       "atLocal": "2026-12-01T00:02:35+00:00",
       "atUtc": "2026-12-01T00:02:35.000Z",
       "ids": [],
+      "note": "deletedAt null is a live row (checked in full)",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 156,
@@ -4059,7 +4059,6 @@
     },
     {
       "args": {
-        "change": "not an object (an array)",
         "kind": "noteReplies",
         "row": [
           {
@@ -4076,6 +4075,7 @@
       "atLocal": "2026-12-01T00:02:36+00:00",
       "atUtc": "2026-12-01T00:02:36.000Z",
       "ids": [],
+      "note": "not an object (an array)",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 157,
@@ -4083,7 +4083,6 @@
     },
     {
       "args": {
-        "change": "null",
         "kind": "noteReplies",
         "row": null
       },
@@ -4091,6 +4090,7 @@
       "atLocal": "2026-12-01T00:02:37+00:00",
       "atUtc": "2026-12-01T00:02:37.000Z",
       "ids": [],
+      "note": "null",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 158,
@@ -4098,7 +4098,6 @@
     },
     {
       "args": {
-        "change": "text missing",
         "kind": "noteReplies",
         "row": {
           "exerciseId": "e-1",
@@ -4112,6 +4111,7 @@
       "atLocal": "2026-12-01T00:02:38+00:00",
       "atUtc": "2026-12-01T00:02:38.000Z",
       "ids": [],
+      "note": "text missing",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 159,
@@ -4119,7 +4119,6 @@
     },
     {
       "args": {
-        "change": "valid as is",
         "kind": "workouts",
         "row": {
           "activeMs": 480000,
@@ -4136,6 +4135,7 @@
       "atLocal": "2026-12-01T00:02:39+00:00",
       "atUtc": "2026-12-01T00:02:39.000Z",
       "ids": [],
+      "note": "valid as is",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 160,
@@ -4143,7 +4143,6 @@
     },
     {
       "args": {
-        "change": "an unknown extra field is kept and allowed",
         "kind": "workouts",
         "row": {
           "activeMs": 480000,
@@ -4166,6 +4165,7 @@
       "atLocal": "2026-12-01T00:02:40+00:00",
       "atUtc": "2026-12-01T00:02:40.000Z",
       "ids": [],
+      "note": "an unknown extra field is kept and allowed",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 161,
@@ -4173,7 +4173,6 @@
     },
     {
       "args": {
-        "change": "no id",
         "kind": "workouts",
         "row": {
           "activeMs": 480000,
@@ -4189,6 +4188,7 @@
       "atLocal": "2026-12-01T00:02:41+00:00",
       "atUtc": "2026-12-01T00:02:41.000Z",
       "ids": [],
+      "note": "no id",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 162,
@@ -4196,7 +4196,6 @@
     },
     {
       "args": {
-        "change": "empty id",
         "kind": "workouts",
         "row": {
           "activeMs": 480000,
@@ -4213,6 +4212,7 @@
       "atLocal": "2026-12-01T00:02:42+00:00",
       "atUtc": "2026-12-01T00:02:42.000Z",
       "ids": [],
+      "note": "empty id",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 163,
@@ -4220,7 +4220,6 @@
     },
     {
       "args": {
-        "change": "id of 101 characters",
         "kind": "workouts",
         "row": {
           "activeMs": 480000,
@@ -4237,6 +4236,7 @@
       "atLocal": "2026-12-01T00:02:43+00:00",
       "atUtc": "2026-12-01T00:02:43.000Z",
       "ids": [],
+      "note": "id of 101 characters",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 164,
@@ -4244,7 +4244,6 @@
     },
     {
       "args": {
-        "change": "id of 100 characters",
         "kind": "workouts",
         "row": {
           "activeMs": 480000,
@@ -4261,6 +4260,7 @@
       "atLocal": "2026-12-01T00:02:44+00:00",
       "atUtc": "2026-12-01T00:02:44.000Z",
       "ids": [],
+      "note": "id of 100 characters",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 165,
@@ -4268,7 +4268,6 @@
     },
     {
       "args": {
-        "change": "numeric id",
         "kind": "workouts",
         "row": {
           "activeMs": 480000,
@@ -4285,6 +4284,7 @@
       "atLocal": "2026-12-01T00:02:45+00:00",
       "atUtc": "2026-12-01T00:02:45.000Z",
       "ids": [],
+      "note": "numeric id",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 166,
@@ -4292,7 +4292,6 @@
     },
     {
       "args": {
-        "change": "no updatedAt",
         "kind": "workouts",
         "row": {
           "activeMs": 480000,
@@ -4308,6 +4307,7 @@
       "atLocal": "2026-12-01T00:02:46+00:00",
       "atUtc": "2026-12-01T00:02:46.000Z",
       "ids": [],
+      "note": "no updatedAt",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 167,
@@ -4315,7 +4315,6 @@
     },
     {
       "args": {
-        "change": "negative updatedAt",
         "kind": "workouts",
         "row": {
           "activeMs": 480000,
@@ -4332,6 +4331,7 @@
       "atLocal": "2026-12-01T00:02:47+00:00",
       "atUtc": "2026-12-01T00:02:47.000Z",
       "ids": [],
+      "note": "negative updatedAt",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 168,
@@ -4339,7 +4339,6 @@
     },
     {
       "args": {
-        "change": "updatedAt as a string",
         "kind": "workouts",
         "row": {
           "activeMs": 480000,
@@ -4356,6 +4355,7 @@
       "atLocal": "2026-12-01T00:02:48+00:00",
       "atUtc": "2026-12-01T00:02:48.000Z",
       "ids": [],
+      "note": "updatedAt as a string",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 169,
@@ -4363,7 +4363,6 @@
     },
     {
       "args": {
-        "change": "createdAt as a string",
         "kind": "workouts",
         "row": {
           "activeMs": 480000,
@@ -4381,6 +4380,7 @@
       "atLocal": "2026-12-01T00:02:49+00:00",
       "atUtc": "2026-12-01T00:02:49.000Z",
       "ids": [],
+      "note": "createdAt as a string",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 170,
@@ -4388,7 +4388,6 @@
     },
     {
       "args": {
-        "change": "createdAt null",
         "kind": "workouts",
         "row": {
           "activeMs": 480000,
@@ -4406,6 +4405,7 @@
       "atLocal": "2026-12-01T00:02:50+00:00",
       "atUtc": "2026-12-01T00:02:50.000Z",
       "ids": [],
+      "note": "createdAt null",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 171,
@@ -4413,7 +4413,6 @@
     },
     {
       "args": {
-        "change": "deletion marker with only id and times",
         "kind": "workouts",
         "row": {
           "deletedAt": 3,
@@ -4425,6 +4424,7 @@
       "atLocal": "2026-12-01T00:02:51+00:00",
       "atUtc": "2026-12-01T00:02:51.000Z",
       "ids": [],
+      "note": "deletion marker with only id and times",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 172,
@@ -4432,7 +4432,6 @@
     },
     {
       "args": {
-        "change": "deletion marker with a string deletedAt",
         "kind": "workouts",
         "row": {
           "activeMs": 480000,
@@ -4450,6 +4449,7 @@
       "atLocal": "2026-12-01T00:02:52+00:00",
       "atUtc": "2026-12-01T00:02:52.000Z",
       "ids": [],
+      "note": "deletion marker with a string deletedAt",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 173,
@@ -4457,7 +4457,6 @@
     },
     {
       "args": {
-        "change": "deletedAt null is a live row (checked in full)",
         "kind": "workouts",
         "row": {
           "activeMs": 480000,
@@ -4475,6 +4474,7 @@
       "atLocal": "2026-12-01T00:02:53+00:00",
       "atUtc": "2026-12-01T00:02:53.000Z",
       "ids": [],
+      "note": "deletedAt null is a live row (checked in full)",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 174,
@@ -4482,7 +4482,6 @@
     },
     {
       "args": {
-        "change": "not an object (an array)",
         "kind": "workouts",
         "row": [
           {
@@ -4501,6 +4500,7 @@
       "atLocal": "2026-12-01T00:02:54+00:00",
       "atUtc": "2026-12-01T00:02:54.000Z",
       "ids": [],
+      "note": "not an object (an array)",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 175,
@@ -4508,7 +4508,6 @@
     },
     {
       "args": {
-        "change": "null",
         "kind": "workouts",
         "row": null
       },
@@ -4516,6 +4515,7 @@
       "atLocal": "2026-12-01T00:02:55+00:00",
       "atUtc": "2026-12-01T00:02:55.000Z",
       "ids": [],
+      "note": "null",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 176,
@@ -4523,7 +4523,6 @@
     },
     {
       "args": {
-        "change": "active time over a week",
         "kind": "workouts",
         "row": {
           "activeMs": 604800001,
@@ -4540,6 +4539,7 @@
       "atLocal": "2026-12-01T00:02:56+00:00",
       "atUtc": "2026-12-01T00:02:56.000Z",
       "ids": [],
+      "note": "active time over a week",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 177,
@@ -4547,7 +4547,6 @@
     },
     {
       "args": {
-        "change": "negative start",
         "kind": "workouts",
         "row": {
           "activeMs": 480000,
@@ -4564,6 +4563,7 @@
       "atLocal": "2026-12-01T00:02:57+00:00",
       "atUtc": "2026-12-01T00:02:57.000Z",
       "ids": [],
+      "note": "negative start",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 178,
@@ -4571,7 +4571,6 @@
     },
     {
       "args": {
-        "change": "valid as is",
         "kind": "programStates",
         "row": {
           "id": "p-1",
@@ -4584,6 +4583,7 @@
       "atLocal": "2026-12-01T00:02:58+00:00",
       "atUtc": "2026-12-01T00:02:58.000Z",
       "ids": [],
+      "note": "valid as is",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 179,
@@ -4591,7 +4591,6 @@
     },
     {
       "args": {
-        "change": "an unknown extra field is kept and allowed",
         "kind": "programStates",
         "row": {
           "extra": {
@@ -4610,6 +4609,7 @@
       "atLocal": "2026-12-01T00:02:59+00:00",
       "atUtc": "2026-12-01T00:02:59.000Z",
       "ids": [],
+      "note": "an unknown extra field is kept and allowed",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 180,
@@ -4617,7 +4617,6 @@
     },
     {
       "args": {
-        "change": "no id",
         "kind": "programStates",
         "row": {
           "programId": "p-1",
@@ -4629,6 +4628,7 @@
       "atLocal": "2026-12-01T00:03:00+00:00",
       "atUtc": "2026-12-01T00:03:00.000Z",
       "ids": [],
+      "note": "no id",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 181,
@@ -4636,7 +4636,6 @@
     },
     {
       "args": {
-        "change": "empty id",
         "kind": "programStates",
         "row": {
           "id": "",
@@ -4649,6 +4648,7 @@
       "atLocal": "2026-12-01T00:03:01+00:00",
       "atUtc": "2026-12-01T00:03:01.000Z",
       "ids": [],
+      "note": "empty id",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 182,
@@ -4656,7 +4656,6 @@
     },
     {
       "args": {
-        "change": "id of 101 characters",
         "kind": "programStates",
         "row": {
           "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
@@ -4669,6 +4668,7 @@
       "atLocal": "2026-12-01T00:03:02+00:00",
       "atUtc": "2026-12-01T00:03:02.000Z",
       "ids": [],
+      "note": "id of 101 characters",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 183,
@@ -4676,7 +4676,6 @@
     },
     {
       "args": {
-        "change": "id of 100 characters",
         "kind": "programStates",
         "row": {
           "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
@@ -4689,6 +4688,7 @@
       "atLocal": "2026-12-01T00:03:03+00:00",
       "atUtc": "2026-12-01T00:03:03.000Z",
       "ids": [],
+      "note": "id of 100 characters",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 184,
@@ -4696,7 +4696,6 @@
     },
     {
       "args": {
-        "change": "numeric id",
         "kind": "programStates",
         "row": {
           "id": 7,
@@ -4709,6 +4708,7 @@
       "atLocal": "2026-12-01T00:03:04+00:00",
       "atUtc": "2026-12-01T00:03:04.000Z",
       "ids": [],
+      "note": "numeric id",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 185,
@@ -4716,7 +4716,6 @@
     },
     {
       "args": {
-        "change": "no updatedAt",
         "kind": "programStates",
         "row": {
           "id": "p-1",
@@ -4728,6 +4727,7 @@
       "atLocal": "2026-12-01T00:03:05+00:00",
       "atUtc": "2026-12-01T00:03:05.000Z",
       "ids": [],
+      "note": "no updatedAt",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 186,
@@ -4735,7 +4735,6 @@
     },
     {
       "args": {
-        "change": "negative updatedAt",
         "kind": "programStates",
         "row": {
           "id": "p-1",
@@ -4748,6 +4747,7 @@
       "atLocal": "2026-12-01T00:03:06+00:00",
       "atUtc": "2026-12-01T00:03:06.000Z",
       "ids": [],
+      "note": "negative updatedAt",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 187,
@@ -4755,7 +4755,6 @@
     },
     {
       "args": {
-        "change": "updatedAt as a string",
         "kind": "programStates",
         "row": {
           "id": "p-1",
@@ -4768,6 +4767,7 @@
       "atLocal": "2026-12-01T00:03:07+00:00",
       "atUtc": "2026-12-01T00:03:07.000Z",
       "ids": [],
+      "note": "updatedAt as a string",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 188,
@@ -4775,7 +4775,6 @@
     },
     {
       "args": {
-        "change": "createdAt as a string",
         "kind": "programStates",
         "row": {
           "createdAt": "1",
@@ -4789,6 +4788,7 @@
       "atLocal": "2026-12-01T00:03:08+00:00",
       "atUtc": "2026-12-01T00:03:08.000Z",
       "ids": [],
+      "note": "createdAt as a string",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 189,
@@ -4796,7 +4796,6 @@
     },
     {
       "args": {
-        "change": "createdAt null",
         "kind": "programStates",
         "row": {
           "createdAt": null,
@@ -4810,6 +4809,7 @@
       "atLocal": "2026-12-01T00:03:09+00:00",
       "atUtc": "2026-12-01T00:03:09.000Z",
       "ids": [],
+      "note": "createdAt null",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 190,
@@ -4817,7 +4817,6 @@
     },
     {
       "args": {
-        "change": "deletion marker with only id and times",
         "kind": "programStates",
         "row": {
           "deletedAt": 3,
@@ -4829,6 +4828,7 @@
       "atLocal": "2026-12-01T00:03:10+00:00",
       "atUtc": "2026-12-01T00:03:10.000Z",
       "ids": [],
+      "note": "deletion marker with only id and times",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 191,
@@ -4836,7 +4836,6 @@
     },
     {
       "args": {
-        "change": "deletion marker with a string deletedAt",
         "kind": "programStates",
         "row": {
           "deletedAt": "yes",
@@ -4850,6 +4849,7 @@
       "atLocal": "2026-12-01T00:03:11+00:00",
       "atUtc": "2026-12-01T00:03:11.000Z",
       "ids": [],
+      "note": "deletion marker with a string deletedAt",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 192,
@@ -4857,7 +4857,6 @@
     },
     {
       "args": {
-        "change": "deletedAt null is a live row (checked in full)",
         "kind": "programStates",
         "row": {
           "deletedAt": null,
@@ -4871,6 +4870,7 @@
       "atLocal": "2026-12-01T00:03:12+00:00",
       "atUtc": "2026-12-01T00:03:12.000Z",
       "ids": [],
+      "note": "deletedAt null is a live row (checked in full)",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 193,
@@ -4878,7 +4878,6 @@
     },
     {
       "args": {
-        "change": "not an object (an array)",
         "kind": "programStates",
         "row": [
           {
@@ -4893,6 +4892,7 @@
       "atLocal": "2026-12-01T00:03:13+00:00",
       "atUtc": "2026-12-01T00:03:13.000Z",
       "ids": [],
+      "note": "not an object (an array)",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 194,
@@ -4900,7 +4900,6 @@
     },
     {
       "args": {
-        "change": "null",
         "kind": "programStates",
         "row": null
       },
@@ -4908,6 +4907,7 @@
       "atLocal": "2026-12-01T00:03:14+00:00",
       "atUtc": "2026-12-01T00:03:14.000Z",
       "ids": [],
+      "note": "null",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 195,
@@ -4915,7 +4915,6 @@
     },
     {
       "args": {
-        "change": "status paused",
         "kind": "programStates",
         "row": {
           "id": "p-1",
@@ -4928,6 +4927,7 @@
       "atLocal": "2026-12-01T00:03:15+00:00",
       "atUtc": "2026-12-01T00:03:15.000Z",
       "ids": [],
+      "note": "status paused",
       "op": "validate.isValidRecord",
       "result": false,
       "step": 196,
@@ -4935,7 +4935,6 @@
     },
     {
       "args": {
-        "change": "status ended with endedAt",
         "kind": "programStates",
         "row": {
           "endedAt": 5,
@@ -4949,6 +4948,7 @@
       "atLocal": "2026-12-01T00:03:16+00:00",
       "atUtc": "2026-12-01T00:03:16.000Z",
       "ids": [],
+      "note": "status ended with endedAt",
       "op": "validate.isValidRecord",
       "result": true,
       "step": 197,
@@ -4956,7 +4956,6 @@
     },
     {
       "args": {
-        "change": "valid as is",
         "kind": "bodyEntries",
         "row": {
           "date": "2026-12-01",
@@ -4970,6 +4969,7 @@
       "atLocal": "2026-12-01T00:03:17+00:00",
       "atUtc": "2026-12-01T00:03:17.000Z",
       "ids": [],
+      "note": "valid as is",
       "op": "validate.isValidAccountRecord",
       "result": true,
       "step": 198,
@@ -4977,7 +4977,6 @@
     },
     {
       "args": {
-        "change": "an unknown extra field is kept and allowed",
         "kind": "bodyEntries",
         "row": {
           "date": "2026-12-01",
@@ -4997,6 +4996,7 @@
       "atLocal": "2026-12-01T00:03:18+00:00",
       "atUtc": "2026-12-01T00:03:18.000Z",
       "ids": [],
+      "note": "an unknown extra field is kept and allowed",
       "op": "validate.isValidAccountRecord",
       "result": true,
       "step": 199,
@@ -5004,7 +5004,6 @@
     },
     {
       "args": {
-        "change": "no id",
         "kind": "bodyEntries",
         "row": {
           "date": "2026-12-01",
@@ -5017,6 +5016,7 @@
       "atLocal": "2026-12-01T00:03:19+00:00",
       "atUtc": "2026-12-01T00:03:19.000Z",
       "ids": [],
+      "note": "no id",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 200,
@@ -5024,7 +5024,6 @@
     },
     {
       "args": {
-        "change": "empty id",
         "kind": "bodyEntries",
         "row": {
           "date": "2026-12-01",
@@ -5038,6 +5037,7 @@
       "atLocal": "2026-12-01T00:03:20+00:00",
       "atUtc": "2026-12-01T00:03:20.000Z",
       "ids": [],
+      "note": "empty id",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 201,
@@ -5045,7 +5045,6 @@
     },
     {
       "args": {
-        "change": "id of 101 characters",
         "kind": "bodyEntries",
         "row": {
           "date": "2026-12-01",
@@ -5059,6 +5058,7 @@
       "atLocal": "2026-12-01T00:03:21+00:00",
       "atUtc": "2026-12-01T00:03:21.000Z",
       "ids": [],
+      "note": "id of 101 characters",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 202,
@@ -5066,7 +5066,6 @@
     },
     {
       "args": {
-        "change": "id of 100 characters",
         "kind": "bodyEntries",
         "row": {
           "date": "2026-12-01",
@@ -5080,6 +5079,7 @@
       "atLocal": "2026-12-01T00:03:22+00:00",
       "atUtc": "2026-12-01T00:03:22.000Z",
       "ids": [],
+      "note": "id of 100 characters",
       "op": "validate.isValidAccountRecord",
       "result": true,
       "step": 203,
@@ -5087,7 +5087,6 @@
     },
     {
       "args": {
-        "change": "numeric id",
         "kind": "bodyEntries",
         "row": {
           "date": "2026-12-01",
@@ -5101,6 +5100,7 @@
       "atLocal": "2026-12-01T00:03:23+00:00",
       "atUtc": "2026-12-01T00:03:23.000Z",
       "ids": [],
+      "note": "numeric id",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 204,
@@ -5108,7 +5108,6 @@
     },
     {
       "args": {
-        "change": "no updatedAt",
         "kind": "bodyEntries",
         "row": {
           "date": "2026-12-01",
@@ -5121,6 +5120,7 @@
       "atLocal": "2026-12-01T00:03:24+00:00",
       "atUtc": "2026-12-01T00:03:24.000Z",
       "ids": [],
+      "note": "no updatedAt",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 205,
@@ -5128,7 +5128,6 @@
     },
     {
       "args": {
-        "change": "negative updatedAt",
         "kind": "bodyEntries",
         "row": {
           "date": "2026-12-01",
@@ -5142,6 +5141,7 @@
       "atLocal": "2026-12-01T00:03:25+00:00",
       "atUtc": "2026-12-01T00:03:25.000Z",
       "ids": [],
+      "note": "negative updatedAt",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 206,
@@ -5149,7 +5149,6 @@
     },
     {
       "args": {
-        "change": "updatedAt as a string",
         "kind": "bodyEntries",
         "row": {
           "date": "2026-12-01",
@@ -5163,6 +5162,7 @@
       "atLocal": "2026-12-01T00:03:26+00:00",
       "atUtc": "2026-12-01T00:03:26.000Z",
       "ids": [],
+      "note": "updatedAt as a string",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 207,
@@ -5170,7 +5170,6 @@
     },
     {
       "args": {
-        "change": "createdAt as a string",
         "kind": "bodyEntries",
         "row": {
           "createdAt": "1",
@@ -5185,6 +5184,7 @@
       "atLocal": "2026-12-01T00:03:27+00:00",
       "atUtc": "2026-12-01T00:03:27.000Z",
       "ids": [],
+      "note": "createdAt as a string",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 208,
@@ -5192,7 +5192,6 @@
     },
     {
       "args": {
-        "change": "createdAt null",
         "kind": "bodyEntries",
         "row": {
           "createdAt": null,
@@ -5207,6 +5206,7 @@
       "atLocal": "2026-12-01T00:03:28+00:00",
       "atUtc": "2026-12-01T00:03:28.000Z",
       "ids": [],
+      "note": "createdAt null",
       "op": "validate.isValidAccountRecord",
       "result": true,
       "step": 209,
@@ -5214,7 +5214,6 @@
     },
     {
       "args": {
-        "change": "deletion marker with only id and times",
         "kind": "bodyEntries",
         "row": {
           "deletedAt": 3,
@@ -5226,6 +5225,7 @@
       "atLocal": "2026-12-01T00:03:29+00:00",
       "atUtc": "2026-12-01T00:03:29.000Z",
       "ids": [],
+      "note": "deletion marker with only id and times",
       "op": "validate.isValidAccountRecord",
       "result": true,
       "step": 210,
@@ -5233,7 +5233,6 @@
     },
     {
       "args": {
-        "change": "deletion marker with a string deletedAt",
         "kind": "bodyEntries",
         "row": {
           "date": "2026-12-01",
@@ -5248,6 +5247,7 @@
       "atLocal": "2026-12-01T00:03:30+00:00",
       "atUtc": "2026-12-01T00:03:30.000Z",
       "ids": [],
+      "note": "deletion marker with a string deletedAt",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 211,
@@ -5255,7 +5255,6 @@
     },
     {
       "args": {
-        "change": "deletedAt null is a live row (checked in full)",
         "kind": "bodyEntries",
         "row": {
           "date": "2026-12-01",
@@ -5270,6 +5269,7 @@
       "atLocal": "2026-12-01T00:03:31+00:00",
       "atUtc": "2026-12-01T00:03:31.000Z",
       "ids": [],
+      "note": "deletedAt null is a live row (checked in full)",
       "op": "validate.isValidAccountRecord",
       "result": true,
       "step": 212,
@@ -5277,7 +5277,6 @@
     },
     {
       "args": {
-        "change": "not an object (an array)",
         "kind": "bodyEntries",
         "row": [
           {
@@ -5293,6 +5292,7 @@
       "atLocal": "2026-12-01T00:03:32+00:00",
       "atUtc": "2026-12-01T00:03:32.000Z",
       "ids": [],
+      "note": "not an object (an array)",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 213,
@@ -5300,7 +5300,6 @@
     },
     {
       "args": {
-        "change": "null",
         "kind": "bodyEntries",
         "row": null
       },
@@ -5308,6 +5307,7 @@
       "atLocal": "2026-12-01T00:03:33+00:00",
       "atUtc": "2026-12-01T00:03:33.000Z",
       "ids": [],
+      "note": "null",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 214,
@@ -5315,7 +5315,6 @@
     },
     {
       "args": {
-        "change": "date 2026-1-1",
         "kind": "bodyEntries",
         "row": {
           "date": "2026-1-1",
@@ -5329,6 +5328,7 @@
       "atLocal": "2026-12-01T00:03:34+00:00",
       "atUtc": "2026-12-01T00:03:34.000Z",
       "ids": [],
+      "note": "date 2026-1-1",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 215,
@@ -5336,7 +5336,6 @@
     },
     {
       "args": {
-        "change": "weight 0.5",
         "kind": "bodyEntries",
         "row": {
           "date": "2026-12-01",
@@ -5350,6 +5349,7 @@
       "atLocal": "2026-12-01T00:03:35+00:00",
       "atUtc": "2026-12-01T00:03:35.000Z",
       "ids": [],
+      "note": "weight 0.5",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 216,
@@ -5357,7 +5357,6 @@
     },
     {
       "args": {
-        "change": "body fat 81",
         "kind": "bodyEntries",
         "row": {
           "bodyFat": 81,
@@ -5372,6 +5371,7 @@
       "atLocal": "2026-12-01T00:03:36+00:00",
       "atUtc": "2026-12-01T00:03:36.000Z",
       "ids": [],
+      "note": "body fat 81",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 217,
@@ -5379,7 +5379,6 @@
     },
     {
       "args": {
-        "change": "no weight and no body fat",
         "kind": "bodyEntries",
         "row": {
           "date": "2026-12-01",
@@ -5392,6 +5391,7 @@
       "atLocal": "2026-12-01T00:03:37+00:00",
       "atUtc": "2026-12-01T00:03:37.000Z",
       "ids": [],
+      "note": "no weight and no body fat",
       "op": "validate.isValidAccountRecord",
       "result": true,
       "step": 218,
@@ -5399,7 +5399,6 @@
     },
     {
       "args": {
-        "change": "valid as is",
         "kind": "accountSettings",
         "row": {
           "id": "settings",
@@ -5411,6 +5410,7 @@
       "atLocal": "2026-12-01T00:03:38+00:00",
       "atUtc": "2026-12-01T00:03:38.000Z",
       "ids": [],
+      "note": "valid as is",
       "op": "validate.isValidAccountRecord",
       "result": true,
       "step": 219,
@@ -5418,7 +5418,6 @@
     },
     {
       "args": {
-        "change": "an unknown extra field is kept and allowed",
         "kind": "accountSettings",
         "row": {
           "extra": {
@@ -5436,6 +5435,7 @@
       "atLocal": "2026-12-01T00:03:39+00:00",
       "atUtc": "2026-12-01T00:03:39.000Z",
       "ids": [],
+      "note": "an unknown extra field is kept and allowed",
       "op": "validate.isValidAccountRecord",
       "result": true,
       "step": 220,
@@ -5443,7 +5443,6 @@
     },
     {
       "args": {
-        "change": "no id",
         "kind": "accountSettings",
         "row": {
           "unit": "kg",
@@ -5454,6 +5453,7 @@
       "atLocal": "2026-12-01T00:03:40+00:00",
       "atUtc": "2026-12-01T00:03:40.000Z",
       "ids": [],
+      "note": "no id",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 221,
@@ -5461,7 +5461,6 @@
     },
     {
       "args": {
-        "change": "empty id",
         "kind": "accountSettings",
         "row": {
           "id": "",
@@ -5473,6 +5472,7 @@
       "atLocal": "2026-12-01T00:03:41+00:00",
       "atUtc": "2026-12-01T00:03:41.000Z",
       "ids": [],
+      "note": "empty id",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 222,
@@ -5480,7 +5480,6 @@
     },
     {
       "args": {
-        "change": "id of 101 characters",
         "kind": "accountSettings",
         "row": {
           "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
@@ -5492,6 +5491,7 @@
       "atLocal": "2026-12-01T00:03:42+00:00",
       "atUtc": "2026-12-01T00:03:42.000Z",
       "ids": [],
+      "note": "id of 101 characters",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 223,
@@ -5499,7 +5499,6 @@
     },
     {
       "args": {
-        "change": "id of 100 characters",
         "kind": "accountSettings",
         "row": {
           "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
@@ -5511,6 +5510,7 @@
       "atLocal": "2026-12-01T00:03:43+00:00",
       "atUtc": "2026-12-01T00:03:43.000Z",
       "ids": [],
+      "note": "id of 100 characters",
       "op": "validate.isValidAccountRecord",
       "result": true,
       "step": 224,
@@ -5518,7 +5518,6 @@
     },
     {
       "args": {
-        "change": "numeric id",
         "kind": "accountSettings",
         "row": {
           "id": 7,
@@ -5530,6 +5529,7 @@
       "atLocal": "2026-12-01T00:03:44+00:00",
       "atUtc": "2026-12-01T00:03:44.000Z",
       "ids": [],
+      "note": "numeric id",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 225,
@@ -5537,7 +5537,6 @@
     },
     {
       "args": {
-        "change": "no updatedAt",
         "kind": "accountSettings",
         "row": {
           "id": "settings",
@@ -5548,6 +5547,7 @@
       "atLocal": "2026-12-01T00:03:45+00:00",
       "atUtc": "2026-12-01T00:03:45.000Z",
       "ids": [],
+      "note": "no updatedAt",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 226,
@@ -5555,7 +5555,6 @@
     },
     {
       "args": {
-        "change": "negative updatedAt",
         "kind": "accountSettings",
         "row": {
           "id": "settings",
@@ -5567,6 +5566,7 @@
       "atLocal": "2026-12-01T00:03:46+00:00",
       "atUtc": "2026-12-01T00:03:46.000Z",
       "ids": [],
+      "note": "negative updatedAt",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 227,
@@ -5574,7 +5574,6 @@
     },
     {
       "args": {
-        "change": "updatedAt as a string",
         "kind": "accountSettings",
         "row": {
           "id": "settings",
@@ -5586,6 +5585,7 @@
       "atLocal": "2026-12-01T00:03:47+00:00",
       "atUtc": "2026-12-01T00:03:47.000Z",
       "ids": [],
+      "note": "updatedAt as a string",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 228,
@@ -5593,7 +5593,6 @@
     },
     {
       "args": {
-        "change": "createdAt as a string",
         "kind": "accountSettings",
         "row": {
           "createdAt": "1",
@@ -5606,6 +5605,7 @@
       "atLocal": "2026-12-01T00:03:48+00:00",
       "atUtc": "2026-12-01T00:03:48.000Z",
       "ids": [],
+      "note": "createdAt as a string",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 229,
@@ -5613,7 +5613,6 @@
     },
     {
       "args": {
-        "change": "createdAt null",
         "kind": "accountSettings",
         "row": {
           "createdAt": null,
@@ -5626,6 +5625,7 @@
       "atLocal": "2026-12-01T00:03:49+00:00",
       "atUtc": "2026-12-01T00:03:49.000Z",
       "ids": [],
+      "note": "createdAt null",
       "op": "validate.isValidAccountRecord",
       "result": true,
       "step": 230,
@@ -5633,7 +5633,6 @@
     },
     {
       "args": {
-        "change": "deletion marker with only id and times",
         "kind": "accountSettings",
         "row": {
           "deletedAt": 3,
@@ -5645,6 +5644,7 @@
       "atLocal": "2026-12-01T00:03:50+00:00",
       "atUtc": "2026-12-01T00:03:50.000Z",
       "ids": [],
+      "note": "deletion marker with only id and times",
       "op": "validate.isValidAccountRecord",
       "result": true,
       "step": 231,
@@ -5652,7 +5652,6 @@
     },
     {
       "args": {
-        "change": "deletion marker with a string deletedAt",
         "kind": "accountSettings",
         "row": {
           "deletedAt": "yes",
@@ -5665,6 +5664,7 @@
       "atLocal": "2026-12-01T00:03:51+00:00",
       "atUtc": "2026-12-01T00:03:51.000Z",
       "ids": [],
+      "note": "deletion marker with a string deletedAt",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 232,
@@ -5672,7 +5672,6 @@
     },
     {
       "args": {
-        "change": "deletedAt null is a live row (checked in full)",
         "kind": "accountSettings",
         "row": {
           "deletedAt": null,
@@ -5685,6 +5684,7 @@
       "atLocal": "2026-12-01T00:03:52+00:00",
       "atUtc": "2026-12-01T00:03:52.000Z",
       "ids": [],
+      "note": "deletedAt null is a live row (checked in full)",
       "op": "validate.isValidAccountRecord",
       "result": true,
       "step": 233,
@@ -5692,7 +5692,6 @@
     },
     {
       "args": {
-        "change": "not an object (an array)",
         "kind": "accountSettings",
         "row": [
           {
@@ -5706,6 +5705,7 @@
       "atLocal": "2026-12-01T00:03:53+00:00",
       "atUtc": "2026-12-01T00:03:53.000Z",
       "ids": [],
+      "note": "not an object (an array)",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 234,
@@ -5713,7 +5713,6 @@
     },
     {
       "args": {
-        "change": "null",
         "kind": "accountSettings",
         "row": null
       },
@@ -5721,6 +5720,7 @@
       "atLocal": "2026-12-01T00:03:54+00:00",
       "atUtc": "2026-12-01T00:03:54.000Z",
       "ids": [],
+      "note": "null",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 235,
@@ -5728,7 +5728,6 @@
     },
     {
       "args": {
-        "change": "countdown 4",
         "kind": "accountSettings",
         "row": {
           "countdown": 4,
@@ -5741,6 +5740,7 @@
       "atLocal": "2026-12-01T00:03:55+00:00",
       "atUtc": "2026-12-01T00:03:55.000Z",
       "ids": [],
+      "note": "countdown 4",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 236,
@@ -5748,7 +5748,6 @@
     },
     {
       "args": {
-        "change": "two emoji as a mark",
         "kind": "accountSettings",
         "row": {
           "id": "settings",
@@ -5764,6 +5763,7 @@
       "atLocal": "2026-12-01T00:03:56+00:00",
       "atUtc": "2026-12-01T00:03:56.000Z",
       "ids": [],
+      "note": "two emoji as a mark",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 237,
@@ -5771,7 +5771,6 @@
     },
     {
       "args": {
-        "change": "color mark",
         "kind": "accountSettings",
         "row": {
           "id": "settings",
@@ -5787,6 +5786,7 @@
       "atLocal": "2026-12-01T00:03:57+00:00",
       "atUtc": "2026-12-01T00:03:57.000Z",
       "ids": [],
+      "note": "color mark",
       "op": "validate.isValidAccountRecord",
       "result": true,
       "step": 238,
@@ -5794,7 +5794,6 @@
     },
     {
       "args": {
-        "change": "plates for stone",
         "kind": "accountSettings",
         "row": {
           "id": "settings",
@@ -5814,6 +5813,7 @@
       "atLocal": "2026-12-01T00:03:58+00:00",
       "atUtc": "2026-12-01T00:03:58.000Z",
       "ids": [],
+      "note": "plates for stone",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 239,
@@ -5821,7 +5821,6 @@
     },
     {
       "args": {
-        "change": "theme unknown",
         "kind": "accountSettings",
         "row": {
           "id": "settings",
@@ -5834,6 +5833,7 @@
       "atLocal": "2026-12-01T00:03:59+00:00",
       "atUtc": "2026-12-01T00:03:59.000Z",
       "ids": [],
+      "note": "theme unknown",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 240,
@@ -5841,7 +5841,6 @@
     },
     {
       "args": {
-        "change": "valid as is",
         "kind": "timers",
         "row": {
           "id": "t-1",
@@ -5864,6 +5863,7 @@
       "atLocal": "2026-12-01T00:04:00+00:00",
       "atUtc": "2026-12-01T00:04:00.000Z",
       "ids": [],
+      "note": "valid as is",
       "op": "validate.isValidAccountRecord",
       "result": true,
       "step": 241,
@@ -5871,7 +5871,6 @@
     },
     {
       "args": {
-        "change": "an unknown extra field is kept and allowed",
         "kind": "timers",
         "row": {
           "extra": {
@@ -5900,6 +5899,7 @@
       "atLocal": "2026-12-01T00:04:01+00:00",
       "atUtc": "2026-12-01T00:04:01.000Z",
       "ids": [],
+      "note": "an unknown extra field is kept and allowed",
       "op": "validate.isValidAccountRecord",
       "result": true,
       "step": 242,
@@ -5907,7 +5907,6 @@
     },
     {
       "args": {
-        "change": "no id",
         "kind": "timers",
         "row": {
           "name": "emom",
@@ -5929,6 +5928,7 @@
       "atLocal": "2026-12-01T00:04:02+00:00",
       "atUtc": "2026-12-01T00:04:02.000Z",
       "ids": [],
+      "note": "no id",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 243,
@@ -5936,7 +5936,6 @@
     },
     {
       "args": {
-        "change": "empty id",
         "kind": "timers",
         "row": {
           "id": "",
@@ -5959,6 +5958,7 @@
       "atLocal": "2026-12-01T00:04:03+00:00",
       "atUtc": "2026-12-01T00:04:03.000Z",
       "ids": [],
+      "note": "empty id",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 244,
@@ -5966,7 +5966,6 @@
     },
     {
       "args": {
-        "change": "id of 101 characters",
         "kind": "timers",
         "row": {
           "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
@@ -5989,6 +5988,7 @@
       "atLocal": "2026-12-01T00:04:04+00:00",
       "atUtc": "2026-12-01T00:04:04.000Z",
       "ids": [],
+      "note": "id of 101 characters",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 245,
@@ -5996,7 +5996,6 @@
     },
     {
       "args": {
-        "change": "id of 100 characters",
         "kind": "timers",
         "row": {
           "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
@@ -6019,6 +6018,7 @@
       "atLocal": "2026-12-01T00:04:05+00:00",
       "atUtc": "2026-12-01T00:04:05.000Z",
       "ids": [],
+      "note": "id of 100 characters",
       "op": "validate.isValidAccountRecord",
       "result": true,
       "step": 246,
@@ -6026,7 +6026,6 @@
     },
     {
       "args": {
-        "change": "numeric id",
         "kind": "timers",
         "row": {
           "id": 7,
@@ -6049,6 +6048,7 @@
       "atLocal": "2026-12-01T00:04:06+00:00",
       "atUtc": "2026-12-01T00:04:06.000Z",
       "ids": [],
+      "note": "numeric id",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 247,
@@ -6056,7 +6056,6 @@
     },
     {
       "args": {
-        "change": "no updatedAt",
         "kind": "timers",
         "row": {
           "id": "t-1",
@@ -6078,6 +6077,7 @@
       "atLocal": "2026-12-01T00:04:07+00:00",
       "atUtc": "2026-12-01T00:04:07.000Z",
       "ids": [],
+      "note": "no updatedAt",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 248,
@@ -6085,7 +6085,6 @@
     },
     {
       "args": {
-        "change": "negative updatedAt",
         "kind": "timers",
         "row": {
           "id": "t-1",
@@ -6108,6 +6107,7 @@
       "atLocal": "2026-12-01T00:04:08+00:00",
       "atUtc": "2026-12-01T00:04:08.000Z",
       "ids": [],
+      "note": "negative updatedAt",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 249,
@@ -6115,7 +6115,6 @@
     },
     {
       "args": {
-        "change": "updatedAt as a string",
         "kind": "timers",
         "row": {
           "id": "t-1",
@@ -6138,6 +6137,7 @@
       "atLocal": "2026-12-01T00:04:09+00:00",
       "atUtc": "2026-12-01T00:04:09.000Z",
       "ids": [],
+      "note": "updatedAt as a string",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 250,
@@ -6145,7 +6145,6 @@
     },
     {
       "args": {
-        "change": "createdAt as a string",
         "kind": "timers",
         "row": {
           "createdAt": "1",
@@ -6169,6 +6168,7 @@
       "atLocal": "2026-12-01T00:04:10+00:00",
       "atUtc": "2026-12-01T00:04:10.000Z",
       "ids": [],
+      "note": "createdAt as a string",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 251,
@@ -6176,7 +6176,6 @@
     },
     {
       "args": {
-        "change": "createdAt null",
         "kind": "timers",
         "row": {
           "createdAt": null,
@@ -6200,6 +6199,7 @@
       "atLocal": "2026-12-01T00:04:11+00:00",
       "atUtc": "2026-12-01T00:04:11.000Z",
       "ids": [],
+      "note": "createdAt null",
       "op": "validate.isValidAccountRecord",
       "result": true,
       "step": 252,
@@ -6207,7 +6207,6 @@
     },
     {
       "args": {
-        "change": "deletion marker with only id and times",
         "kind": "timers",
         "row": {
           "deletedAt": 3,
@@ -6219,6 +6218,7 @@
       "atLocal": "2026-12-01T00:04:12+00:00",
       "atUtc": "2026-12-01T00:04:12.000Z",
       "ids": [],
+      "note": "deletion marker with only id and times",
       "op": "validate.isValidAccountRecord",
       "result": true,
       "step": 253,
@@ -6226,7 +6226,6 @@
     },
     {
       "args": {
-        "change": "deletion marker with a string deletedAt",
         "kind": "timers",
         "row": {
           "deletedAt": "yes",
@@ -6250,6 +6249,7 @@
       "atLocal": "2026-12-01T00:04:13+00:00",
       "atUtc": "2026-12-01T00:04:13.000Z",
       "ids": [],
+      "note": "deletion marker with a string deletedAt",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 254,
@@ -6257,7 +6257,6 @@
     },
     {
       "args": {
-        "change": "deletedAt null is a live row (checked in full)",
         "kind": "timers",
         "row": {
           "deletedAt": null,
@@ -6281,6 +6280,7 @@
       "atLocal": "2026-12-01T00:04:14+00:00",
       "atUtc": "2026-12-01T00:04:14.000Z",
       "ids": [],
+      "note": "deletedAt null is a live row (checked in full)",
       "op": "validate.isValidAccountRecord",
       "result": true,
       "step": 255,
@@ -6288,7 +6288,6 @@
     },
     {
       "args": {
-        "change": "not an object (an array)",
         "kind": "timers",
         "row": [
           {
@@ -6313,6 +6312,7 @@
       "atLocal": "2026-12-01T00:04:15+00:00",
       "atUtc": "2026-12-01T00:04:15.000Z",
       "ids": [],
+      "note": "not an object (an array)",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 256,
@@ -6320,7 +6320,6 @@
     },
     {
       "args": {
-        "change": "null",
         "kind": "timers",
         "row": null
       },
@@ -6328,6 +6327,7 @@
       "atLocal": "2026-12-01T00:04:16+00:00",
       "atUtc": "2026-12-01T00:04:16.000Z",
       "ids": [],
+      "note": "null",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 257,
@@ -6335,7 +6335,6 @@
     },
     {
       "args": {
-        "change": "no blocks",
         "kind": "timers",
         "row": {
           "id": "t-1",
@@ -6352,6 +6351,7 @@
       "atLocal": "2026-12-01T00:04:17+00:00",
       "atUtc": "2026-12-01T00:04:17.000Z",
       "ids": [],
+      "note": "no blocks",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 258,
@@ -6359,7 +6359,6 @@
     },
     {
       "args": {
-        "change": "name missing",
         "kind": "timers",
         "row": {
           "id": "t-1",
@@ -6381,6 +6380,7 @@
       "atLocal": "2026-12-01T00:04:18+00:00",
       "atUtc": "2026-12-01T00:04:18.000Z",
       "ids": [],
+      "note": "name missing",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 259,
@@ -6388,7 +6388,6 @@
     },
     {
       "args": {
-        "change": "valid as is",
         "kind": "checkIns",
         "row": {
           "id": "checkin-2026-11-29",
@@ -6401,6 +6400,7 @@
       "atLocal": "2026-12-01T00:04:19+00:00",
       "atUtc": "2026-12-01T00:04:19.000Z",
       "ids": [],
+      "note": "valid as is",
       "op": "validate.isValidAccountRecord",
       "result": true,
       "step": 260,
@@ -6408,7 +6408,6 @@
     },
     {
       "args": {
-        "change": "an unknown extra field is kept and allowed",
         "kind": "checkIns",
         "row": {
           "extra": {
@@ -6427,6 +6426,7 @@
       "atLocal": "2026-12-01T00:04:20+00:00",
       "atUtc": "2026-12-01T00:04:20.000Z",
       "ids": [],
+      "note": "an unknown extra field is kept and allowed",
       "op": "validate.isValidAccountRecord",
       "result": true,
       "step": 261,
@@ -6434,7 +6434,6 @@
     },
     {
       "args": {
-        "change": "no id",
         "kind": "checkIns",
         "row": {
           "sleep": 4,
@@ -6446,6 +6445,7 @@
       "atLocal": "2026-12-01T00:04:21+00:00",
       "atUtc": "2026-12-01T00:04:21.000Z",
       "ids": [],
+      "note": "no id",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 262,
@@ -6453,7 +6453,6 @@
     },
     {
       "args": {
-        "change": "empty id",
         "kind": "checkIns",
         "row": {
           "id": "",
@@ -6466,6 +6465,7 @@
       "atLocal": "2026-12-01T00:04:22+00:00",
       "atUtc": "2026-12-01T00:04:22.000Z",
       "ids": [],
+      "note": "empty id",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 263,
@@ -6473,7 +6473,6 @@
     },
     {
       "args": {
-        "change": "id of 101 characters",
         "kind": "checkIns",
         "row": {
           "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
@@ -6486,6 +6485,7 @@
       "atLocal": "2026-12-01T00:04:23+00:00",
       "atUtc": "2026-12-01T00:04:23.000Z",
       "ids": [],
+      "note": "id of 101 characters",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 264,
@@ -6493,7 +6493,6 @@
     },
     {
       "args": {
-        "change": "id of 100 characters",
         "kind": "checkIns",
         "row": {
           "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
@@ -6506,6 +6505,7 @@
       "atLocal": "2026-12-01T00:04:24+00:00",
       "atUtc": "2026-12-01T00:04:24.000Z",
       "ids": [],
+      "note": "id of 100 characters",
       "op": "validate.isValidAccountRecord",
       "result": true,
       "step": 265,
@@ -6513,7 +6513,6 @@
     },
     {
       "args": {
-        "change": "numeric id",
         "kind": "checkIns",
         "row": {
           "id": 7,
@@ -6526,6 +6525,7 @@
       "atLocal": "2026-12-01T00:04:25+00:00",
       "atUtc": "2026-12-01T00:04:25.000Z",
       "ids": [],
+      "note": "numeric id",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 266,
@@ -6533,7 +6533,6 @@
     },
     {
       "args": {
-        "change": "no updatedAt",
         "kind": "checkIns",
         "row": {
           "id": "checkin-2026-11-29",
@@ -6545,6 +6544,7 @@
       "atLocal": "2026-12-01T00:04:26+00:00",
       "atUtc": "2026-12-01T00:04:26.000Z",
       "ids": [],
+      "note": "no updatedAt",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 267,
@@ -6552,7 +6552,6 @@
     },
     {
       "args": {
-        "change": "negative updatedAt",
         "kind": "checkIns",
         "row": {
           "id": "checkin-2026-11-29",
@@ -6565,6 +6564,7 @@
       "atLocal": "2026-12-01T00:04:27+00:00",
       "atUtc": "2026-12-01T00:04:27.000Z",
       "ids": [],
+      "note": "negative updatedAt",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 268,
@@ -6572,7 +6572,6 @@
     },
     {
       "args": {
-        "change": "updatedAt as a string",
         "kind": "checkIns",
         "row": {
           "id": "checkin-2026-11-29",
@@ -6585,6 +6584,7 @@
       "atLocal": "2026-12-01T00:04:28+00:00",
       "atUtc": "2026-12-01T00:04:28.000Z",
       "ids": [],
+      "note": "updatedAt as a string",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 269,
@@ -6592,7 +6592,6 @@
     },
     {
       "args": {
-        "change": "createdAt as a string",
         "kind": "checkIns",
         "row": {
           "createdAt": "1",
@@ -6606,6 +6605,7 @@
       "atLocal": "2026-12-01T00:04:29+00:00",
       "atUtc": "2026-12-01T00:04:29.000Z",
       "ids": [],
+      "note": "createdAt as a string",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 270,
@@ -6613,7 +6613,6 @@
     },
     {
       "args": {
-        "change": "createdAt null",
         "kind": "checkIns",
         "row": {
           "createdAt": null,
@@ -6627,6 +6626,7 @@
       "atLocal": "2026-12-01T00:04:30+00:00",
       "atUtc": "2026-12-01T00:04:30.000Z",
       "ids": [],
+      "note": "createdAt null",
       "op": "validate.isValidAccountRecord",
       "result": true,
       "step": 271,
@@ -6634,7 +6634,6 @@
     },
     {
       "args": {
-        "change": "deletion marker with only id and times",
         "kind": "checkIns",
         "row": {
           "deletedAt": 3,
@@ -6646,6 +6645,7 @@
       "atLocal": "2026-12-01T00:04:31+00:00",
       "atUtc": "2026-12-01T00:04:31.000Z",
       "ids": [],
+      "note": "deletion marker with only id and times",
       "op": "validate.isValidAccountRecord",
       "result": true,
       "step": 272,
@@ -6653,7 +6653,6 @@
     },
     {
       "args": {
-        "change": "deletion marker with a string deletedAt",
         "kind": "checkIns",
         "row": {
           "deletedAt": "yes",
@@ -6667,6 +6666,7 @@
       "atLocal": "2026-12-01T00:04:32+00:00",
       "atUtc": "2026-12-01T00:04:32.000Z",
       "ids": [],
+      "note": "deletion marker with a string deletedAt",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 273,
@@ -6674,7 +6674,6 @@
     },
     {
       "args": {
-        "change": "deletedAt null is a live row (checked in full)",
         "kind": "checkIns",
         "row": {
           "deletedAt": null,
@@ -6688,6 +6687,7 @@
       "atLocal": "2026-12-01T00:04:33+00:00",
       "atUtc": "2026-12-01T00:04:33.000Z",
       "ids": [],
+      "note": "deletedAt null is a live row (checked in full)",
       "op": "validate.isValidAccountRecord",
       "result": true,
       "step": 274,
@@ -6695,7 +6695,6 @@
     },
     {
       "args": {
-        "change": "not an object (an array)",
         "kind": "checkIns",
         "row": [
           {
@@ -6710,6 +6709,7 @@
       "atLocal": "2026-12-01T00:04:34+00:00",
       "atUtc": "2026-12-01T00:04:34.000Z",
       "ids": [],
+      "note": "not an object (an array)",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 275,
@@ -6717,7 +6717,6 @@
     },
     {
       "args": {
-        "change": "null",
         "kind": "checkIns",
         "row": null
       },
@@ -6725,6 +6724,7 @@
       "atLocal": "2026-12-01T00:04:35+00:00",
       "atUtc": "2026-12-01T00:04:35.000Z",
       "ids": [],
+      "note": "null",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 276,
@@ -6732,7 +6732,6 @@
     },
     {
       "args": {
-        "change": "nothing in it",
         "kind": "checkIns",
         "row": {
           "id": "checkin-2026-11-29",
@@ -6744,6 +6743,7 @@
       "atLocal": "2026-12-01T00:04:36+00:00",
       "atUtc": "2026-12-01T00:04:36.000Z",
       "ids": [],
+      "note": "nothing in it",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 277,
@@ -6751,7 +6751,6 @@
     },
     {
       "args": {
-        "change": "only blank text",
         "kind": "checkIns",
         "row": {
           "id": "checkin-2026-11-29",
@@ -6764,6 +6763,7 @@
       "atLocal": "2026-12-01T00:04:37+00:00",
       "atUtc": "2026-12-01T00:04:37.000Z",
       "ids": [],
+      "note": "only blank text",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 278,
@@ -6771,7 +6771,6 @@
     },
     {
       "args": {
-        "change": "sleep 6",
         "kind": "checkIns",
         "row": {
           "id": "checkin-2026-11-29",
@@ -6784,6 +6783,7 @@
       "atLocal": "2026-12-01T00:04:38+00:00",
       "atUtc": "2026-12-01T00:04:38.000Z",
       "ids": [],
+      "note": "sleep 6",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 279,
@@ -6791,7 +6791,6 @@
     },
     {
       "args": {
-        "change": "week start 2026-11-29T00:00",
         "kind": "checkIns",
         "row": {
           "id": "checkin-2026-11-29",
@@ -6804,6 +6803,7 @@
       "atLocal": "2026-12-01T00:04:39+00:00",
       "atUtc": "2026-12-01T00:04:39.000Z",
       "ids": [],
+      "note": "week start 2026-11-29T00:00",
       "op": "validate.isValidAccountRecord",
       "result": false,
       "step": 280,
@@ -6845,7 +6845,7 @@
     }
   },
   "format": "workout-guy-parity-case",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "ids": {
     "actions": [],
     "scheme": "00000000-0000-4000-8000-{12-digit counter from 1}",
@@ -6882,7 +6882,8 @@
   ],
   "name": "malformed-records",
   "notes": [
-    "Each check names the change made to the kind’s valid base row and the validator’s answer. `expectedValid` is what the case author meant; the generator fails if the answer differs, so a change in a rule shows as a failure, not drift."
+    "Each check’s note names the change made to the kind’s valid base row; the result is the validator’s answer. The case author’s intended answer is kept in scripts/parity/cases/records.ts and the generator fails if the validator disagrees, so a change in a rule shows as a failure, not silent drift.",
+    "A field set to undefined in the base row is absent in the row checked (JSON has no undefined)."
   ],
   "registry": {
     "dbVersion": 10,

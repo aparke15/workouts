@@ -2,9 +2,11 @@
   "actions": [
     {
       "args": {
-        "isTemplate": false,
-        "name": "w1 program",
-        "weeks": 2
+        "input": {
+          "isTemplate": false,
+          "name": "w1 program",
+          "weeks": 2
+        }
       },
       "at": 1780315200000,
       "atLocal": "2026-06-01T07:00:00-05:00",
@@ -210,6 +212,7 @@
       "atUtc": "2026-06-01T12:00:10.000Z",
       "ids": [],
       "op": "views.dayView",
+      "projection": true,
       "result": {
         "currentWeek": 1,
         "exercises": [
@@ -304,7 +307,8 @@
       "atLocal": "2026-06-01T07:00:12-05:00",
       "atUtc": "2026-06-01T12:00:12.000Z",
       "ids": [],
-      "op": "afterSet.afterSet",
+      "op": "views.afterSet",
+      "projection": true,
       "result": {
         "cheer": true,
         "next": "00000000-0000-4000-8000-000000000005",
@@ -344,7 +348,8 @@
       "atLocal": "2026-06-01T07:00:14-05:00",
       "atUtc": "2026-06-01T12:00:14.000Z",
       "ids": [],
-      "op": "afterSet.afterSet",
+      "op": "views.afterSet",
+      "projection": true,
       "result": {
         "cheer": true,
         "next": "00000000-0000-4000-8000-000000000004",
@@ -358,11 +363,14 @@
     },
     {
       "args": {
-        "actual": {
-          "reps": 14,
-          "weight": 11.25
+        "args": {
+          "actual": {
+            "reps": 14,
+            "weight": 11.25
+          },
+          "planId": "00000000-0000-4000-8000-000000000005:w1:s1"
         },
-        "planId": "00000000-0000-4000-8000-000000000005:w1:s1"
+        "op": "repo.logSet"
       },
       "at": 1780315215000,
       "atLocal": "2026-06-01T07:00:15-05:00",
@@ -370,16 +378,14 @@
       "ids": [
         "00000000-0000-4000-8000-000000000009"
       ],
-      "op": "undo.undoable(repo.logSet)",
-      "result": {
-        "undo": "kept for the next step"
-      },
+      "op": "undo.undoable",
+      "result": null,
       "step": 16,
       "type": "command"
     },
     {
       "args": {
-        "of": "the previous undoable(repo.logSet)"
+        "undoable": 16
       },
       "at": 1780315216000,
       "atLocal": "2026-06-01T07:00:16-05:00",
@@ -401,6 +407,7 @@
       "atUtc": "2026-06-01T12:00:17.000Z",
       "ids": [],
       "op": "views.dayView",
+      "projection": true,
       "result": {
         "currentWeek": 1,
         "exercises": [
@@ -497,12 +504,15 @@
     },
     {
       "args": {
-        "actual": {
-          "reps": 12,
-          "weight": 22.5
+        "args": {
+          "actual": {
+            "reps": 12,
+            "weight": 22.5
+          },
+          "planId": "00000000-0000-4000-8000-000000000004:w1:s2"
         },
-        "failure": "injected write failure",
-        "planId": "00000000-0000-4000-8000-000000000004:w1:s2"
+        "message": "injected write failure",
+        "op": "repo.logSet"
       },
       "at": 1780315219000,
       "atLocal": "2026-06-01T07:00:19-05:00",
@@ -514,7 +524,7 @@
       "ids": [
         "00000000-0000-4000-8000-000000000011"
       ],
-      "op": "repo.tx(repo.logSet + injected failure)",
+      "op": "fixture.failAfter",
       "step": 20,
       "type": "command"
     },
@@ -529,6 +539,7 @@
       "atUtc": "2026-06-01T12:00:20.000Z",
       "ids": [],
       "op": "views.dayView",
+      "projection": true,
       "result": {
         "currentWeek": 1,
         "exercises": [
@@ -620,7 +631,8 @@
       "atLocal": "2026-06-01T07:00:21-05:00",
       "atUtc": "2026-06-01T12:00:21.000Z",
       "ids": [],
-      "op": "afterSet.afterSet",
+      "op": "views.afterSet",
+      "projection": true,
       "result": {
         "cheer": true,
         "next": "00000000-0000-4000-8000-000000000005",
@@ -660,7 +672,8 @@
       "atLocal": "2026-06-01T07:00:23-05:00",
       "atUtc": "2026-06-01T12:00:23.000Z",
       "ids": [],
-      "op": "afterSet.afterSet",
+      "op": "views.afterSet",
+      "projection": true,
       "result": {
         "cheer": true,
         "rest": "stop"
@@ -699,7 +712,15 @@
       "op": "workout.finishWorkout",
       "result": {
         "activeMs": 14000,
-        "id": "00000000-0000-4000-8000-000000000014"
+        "createdAt": 1780315225000,
+        "dayId": "00000000-0000-4000-8000-000000000002",
+        "dirty": 1,
+        "endedAt": 1780315225000,
+        "id": "00000000-0000-4000-8000-000000000014",
+        "programId": "00000000-0000-4000-8000-000000000001",
+        "startedAt": 1780315211000,
+        "updatedAt": 1780315225000,
+        "week": 1
       },
       "step": 26,
       "type": "command"
@@ -715,6 +736,7 @@
       "atUtc": "2026-06-01T12:00:26.000Z",
       "ids": [],
       "op": "views.dayView",
+      "projection": true,
       "result": {
         "currentWeek": 1,
         "exercises": [
@@ -792,6 +814,7 @@
       "atUtc": "2026-06-01T12:00:27.000Z",
       "ids": [],
       "op": "views.programView",
+      "projection": true,
       "result": {
         "archived": [],
         "currentWeek": 1,
@@ -1209,7 +1232,7 @@
       "detail": {
         "message": "injected write failure",
         "name": "Error",
-        "op": "repo.tx(repo.logSet + injected failure)"
+        "op": "fixture.failAfter"
       },
       "step": 20
     }
@@ -1613,7 +1636,7 @@
     }
   },
   "format": "workout-guy-parity-case",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "ids": {
     "actions": [
       "00000000-0000-4000-8000-000000000001",
@@ -1666,8 +1689,8 @@
   ],
   "name": "w1-superset-round-undo-retry",
   "notes": [
-    "The injected failure is a write that throws inside its own transaction after logging (repo.tx), so IndexedDB rolls it back: the set stays open and nothing advances.",
-    "afterSet.afterSet is asked before each set is saved, from the day as it was (src/domain/afterSet.ts)."
+    "The injected failure (fixture.failAfter) logs the set and then throws inside the same transaction (repo.tx), so IndexedDB rolls it back: the set stays open and nothing advances.",
+    "views.afterSet is asked before each set is saved, from the day as it was (src/domain/afterSet.ts)."
   ],
   "registry": {
     "dbVersion": 10,

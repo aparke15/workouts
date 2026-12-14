@@ -32,9 +32,15 @@
       "op": "workout.finishWorkout",
       "result": {
         "activeMs": 3600000,
+        "createdAt": 1772955000000,
+        "dayId": "00000000-0000-4000-8000-000000000002",
+        "dirty": 1,
         "endedAt": 1772955000000,
         "id": "00000000-0000-4000-8000-000000000015",
-        "startedAt": 1772951400000
+        "programId": "00000000-0000-4000-8000-000000000001",
+        "startedAt": 1772951400000,
+        "updatedAt": 1772955000000,
+        "week": 1
       },
       "step": 4,
       "type": "command"
@@ -48,6 +54,7 @@
       "atUtc": "2026-03-08T07:30:01.000Z",
       "ids": [],
       "op": "workoutTimes.fromLocalInput",
+      "projection": true,
       "result": 1772953140000,
       "step": 5,
       "type": "check"
@@ -61,6 +68,7 @@
       "atUtc": "2026-03-08T07:30:02.000Z",
       "ids": [],
       "op": "workoutTimes.fromLocalInput",
+      "projection": true,
       "result": 1772955000000,
       "step": 6,
       "type": "check"
@@ -74,6 +82,7 @@
       "atUtc": "2026-03-08T07:30:03.000Z",
       "ids": [],
       "op": "workoutTimes.fromLocalInput",
+      "projection": true,
       "result": 1772953200000,
       "step": 7,
       "type": "check"
@@ -87,6 +96,7 @@
       "atUtc": "2026-03-08T07:30:04.000Z",
       "ids": [],
       "op": "workoutTimes.fromLocalInput",
+      "projection": true,
       "result": 1793509140000,
       "step": 8,
       "type": "check"
@@ -100,6 +110,7 @@
       "atUtc": "2026-03-08T07:30:05.000Z",
       "ids": [],
       "op": "workoutTimes.fromLocalInput",
+      "projection": true,
       "result": 1793511000000,
       "step": 9,
       "type": "check"
@@ -113,6 +124,7 @@
       "atUtc": "2026-03-08T07:30:06.000Z",
       "ids": [],
       "op": "workoutTimes.fromLocalInput",
+      "projection": true,
       "result": 1793516400000,
       "step": 10,
       "type": "check"
@@ -126,6 +138,7 @@
       "atUtc": "2026-03-08T07:30:07.000Z",
       "ids": [],
       "op": "workoutTimes.fromLocalInput",
+      "projection": true,
       "result": "NaN",
       "step": 11,
       "type": "check"
@@ -162,10 +175,7 @@
           "startedAt": 1772949600000
         },
         "w": {
-          "activeMs": 3600000,
-          "endedAt": 1772955000000,
-          "id": "00000000-0000-4000-8000-000000000015",
-          "startedAt": 1772951400000
+          "$ref": "step:4.result"
         }
       },
       "at": 1772955010000,
@@ -195,9 +205,15 @@
       "op": "workout.updateWorkoutTimes",
       "result": {
         "activeMs": 5400000,
+        "createdAt": 1772955000000,
+        "dayId": "00000000-0000-4000-8000-000000000002",
+        "dirty": 1,
         "endedAt": 1772955000000,
         "id": "00000000-0000-4000-8000-000000000015",
-        "startedAt": 1772949600000
+        "programId": "00000000-0000-4000-8000-000000000001",
+        "startedAt": 1772949600000,
+        "updatedAt": 1772955011000,
+        "week": 1
       },
       "step": 15,
       "type": "command"
@@ -271,21 +287,28 @@
       "op": "workout.finishWorkout",
       "result": {
         "activeMs": 5400000,
+        "createdAt": 1793514000000,
+        "dayId": "00000000-0000-4000-8000-000000000005",
+        "dirty": 1,
         "endedAt": 1793514000000,
         "id": "00000000-0000-4000-8000-000000000023",
-        "startedAt": 1793508600000
+        "programId": "00000000-0000-4000-8000-000000000001",
+        "startedAt": 1793508600000,
+        "updatedAt": 1793514000000,
+        "week": 1
       },
       "step": 19,
       "type": "command"
     },
     {
       "args": {
-        "local": "2026-03-07T23:59"
+        "t": 1772945940000
       },
       "at": 1793514001000,
       "atLocal": "2026-11-01T01:20:01-05:00",
       "atUtc": "2026-11-01T06:20:01.000Z",
       "ids": [],
+      "note": "local 2026-03-07T23:59",
       "op": "calendar.dayKey",
       "result": "2026-3-7",
       "step": 20,
@@ -293,12 +316,13 @@
     },
     {
       "args": {
-        "local": "2026-03-08T00:00"
+        "t": 1772946000000
       },
       "at": 1793514002000,
       "atLocal": "2026-11-01T01:20:02-05:00",
       "atUtc": "2026-11-01T06:20:02.000Z",
       "ids": [],
+      "note": "local 2026-03-08T00:00",
       "op": "calendar.dayKey",
       "result": "2026-3-8",
       "step": 21,
@@ -306,12 +330,13 @@
     },
     {
       "args": {
-        "local": "2026-11-01T23:59"
+        "t": 1793595540000
       },
       "at": 1793514003000,
       "atLocal": "2026-11-01T01:20:03-05:00",
       "atUtc": "2026-11-01T06:20:03.000Z",
       "ids": [],
+      "note": "local 2026-11-01T23:59",
       "op": "calendar.dayKey",
       "result": "2026-11-1",
       "step": 22,
@@ -319,12 +344,13 @@
     },
     {
       "args": {
-        "local": "2026-03-10T12:00"
+        "t": 1773158400000
       },
       "at": 1793514004000,
       "atLocal": "2026-11-01T01:20:04-05:00",
       "atUtc": "2026-11-01T06:20:04.000Z",
       "ids": [],
+      "note": "local 2026-03-10T12:00",
       "op": "stats.weekStart",
       "result": 1772946000000,
       "step": 23,
@@ -332,26 +358,26 @@
     },
     {
       "args": {
-        "local": "2026-11-03T12:00"
+        "t": 1793725200000
       },
       "at": 1793514005000,
       "atLocal": "2026-11-01T01:20:05-05:00",
       "atUtc": "2026-11-01T06:20:05.000Z",
       "ids": [],
+      "note": "local 2026-11-03T12:00",
       "op": "stats.weekStart",
       "result": 1793505600000,
       "step": 24,
       "type": "check"
     },
     {
-      "args": {
-        "from": "every workout, day, program, exercise and set log"
-      },
+      "args": {},
       "at": 1793514006000,
       "atLocal": "2026-11-01T01:20:06-05:00",
       "atUtc": "2026-11-01T06:20:06.000Z",
       "ids": [],
-      "op": "calendar.trainingByDay",
+      "op": "views.calendar",
+      "projection": true,
       "result": [
         [
           "2026-3-8",
@@ -1222,7 +1248,7 @@
     }
   },
   "format": "workout-guy-parity-case",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "ids": {
     "actions": [
       "00000000-0000-4000-8000-000000000009",

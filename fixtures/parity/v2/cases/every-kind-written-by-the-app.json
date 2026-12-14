@@ -202,7 +202,15 @@
       "op": "workout.finishWorkout",
       "result": {
         "activeMs": 4000,
-        "id": "00000000-0000-4000-8000-000000000015"
+        "createdAt": 1796061606000,
+        "dayId": "00000000-0000-4000-8000-000000000002",
+        "dirty": 1,
+        "endedAt": 1796061606000,
+        "id": "00000000-0000-4000-8000-000000000015",
+        "programId": "00000000-0000-4000-8000-000000000001",
+        "startedAt": 1796061602000,
+        "updatedAt": 1796061606000,
+        "week": 1
       },
       "step": 7,
       "type": "command"
@@ -228,6 +236,20 @@
     },
     {
       "args": {
+        "t": 1796061608000
+      },
+      "at": 1796061608000,
+      "atLocal": "2026-12-01T07:00:08+13:00",
+      "atUtc": "2026-11-30T18:00:08.000Z",
+      "ids": [],
+      "note": "the local date a weigh-in made now is keyed by",
+      "op": "account.dateKey",
+      "result": "2026-12-01",
+      "step": 9,
+      "type": "check"
+    },
+    {
+      "args": {
         "input": {
           "bodyFat": 18.5,
           "date": "2026-12-01",
@@ -235,13 +257,14 @@
           "weight": 81.35
         }
       },
-      "at": 1796061608000,
-      "atLocal": "2026-12-01T07:00:08+13:00",
-      "atUtc": "2026-11-30T18:00:08.000Z",
+      "at": 1796061609000,
+      "atLocal": "2026-12-01T07:00:09+13:00",
+      "atUtc": "2026-11-30T18:00:09.000Z",
       "ids": [],
+      "note": "date: the local date of the step’s clock",
       "op": "account.logBody",
       "result": null,
-      "step": 9,
+      "step": 10,
       "type": "command"
     },
     {
@@ -268,13 +291,13 @@
           "unit": "kg"
         }
       },
-      "at": 1796061609000,
-      "atLocal": "2026-12-01T07:00:09+13:00",
-      "atUtc": "2026-11-30T18:00:09.000Z",
+      "at": 1796061610000,
+      "atLocal": "2026-12-01T07:00:10+13:00",
+      "atUtc": "2026-11-30T18:00:10.000Z",
       "ids": [],
       "op": "account.updateAccountSettings",
       "result": null,
-      "step": 10,
+      "step": 11,
       "type": "command"
     },
     {
@@ -297,15 +320,15 @@
           "restBetween": 30
         }
       },
-      "at": 1796061610000,
-      "atLocal": "2026-12-01T07:00:10+13:00",
-      "atUtc": "2026-11-30T18:00:10.000Z",
+      "at": 1796061611000,
+      "atLocal": "2026-12-01T07:00:11+13:00",
+      "atUtc": "2026-11-30T18:00:11.000Z",
       "ids": [
         "00000000-0000-4000-8000-000000000016"
       ],
       "op": "account.saveTimer",
       "result": "00000000-0000-4000-8000-000000000016",
-      "step": 11,
+      "step": 12,
       "type": "command"
     },
     {
@@ -318,24 +341,24 @@
         },
         "weekStart": "2026-11-29"
       },
-      "at": 1796061611000,
-      "atLocal": "2026-12-01T07:00:11+13:00",
-      "atUtc": "2026-11-30T18:00:11.000Z",
-      "ids": [],
-      "op": "checkIns.setCheckIn",
-      "result": null,
-      "step": 12,
-      "type": "command"
-    },
-    {
-      "args": {
-        "rows": "every stored row"
-      },
       "at": 1796061612000,
       "atLocal": "2026-12-01T07:00:12+13:00",
       "atUtc": "2026-11-30T18:00:12.000Z",
       "ids": [],
-      "op": "validate.isValidRecord/isValidAccountRecord",
+      "note": "weekStart: the local week start of the step’s clock",
+      "op": "checkIns.setCheckIn",
+      "result": null,
+      "step": 13,
+      "type": "command"
+    },
+    {
+      "args": {},
+      "at": 1796061613000,
+      "atLocal": "2026-12-01T07:00:13+13:00",
+      "atUtc": "2026-11-30T18:00:13.000Z",
+      "ids": [],
+      "op": "views.validateStoredRows",
+      "projection": true,
       "result": {
         "accountSettings": {
           "rows": 1,
@@ -390,7 +413,7 @@
           "valid": 1
         }
       },
-      "step": 13,
+      "step": 14,
       "type": "query"
     }
   ],
@@ -409,7 +432,7 @@
       "accountSettings": [
         {
           "countdown": 3,
-          "createdAt": 1796061609000,
+          "createdAt": 1796061610000,
           "id": "settings",
           "mark": {
             "emoji": "🔥",
@@ -429,35 +452,35 @@
             }
           },
           "unit": "kg",
-          "updatedAt": 1796061609000
+          "updatedAt": 1796061610000
         }
       ],
       "bodyEntries": [
         {
           "bodyFat": 18.5,
-          "createdAt": 1796061608000,
+          "createdAt": 1796061609000,
           "date": "2026-12-01",
           "id": "w-2026-12-01",
           "unit": "kg",
-          "updatedAt": 1796061608000,
+          "updatedAt": 1796061609000,
           "weight": 81.35
         }
       ],
       "checkIns": [
         {
-          "createdAt": 1796061611000,
+          "createdAt": 1796061612000,
           "energy": 5,
           "id": "checkin-2026-11-29",
           "sleep": 4,
           "soreness": 2,
           "text": "good week",
-          "updatedAt": 1796061611000,
+          "updatedAt": 1796061612000,
           "weekStart": "2026-11-29"
         }
       ],
       "timers": [
         {
-          "createdAt": 1796061610000,
+          "createdAt": 1796061611000,
           "id": "00000000-0000-4000-8000-000000000016",
           "name": "finisher",
           "timer": {
@@ -476,7 +499,7 @@
             "repeat": 2,
             "restBetween": 30
           },
-          "updatedAt": 1796061610000
+          "updatedAt": 1796061611000
         }
       ]
     },
@@ -1229,7 +1252,7 @@
     }
   },
   "format": "workout-guy-parity-case",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "ids": {
     "actions": [
       "00000000-0000-4000-8000-000000000001",

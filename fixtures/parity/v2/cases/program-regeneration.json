@@ -9,6 +9,7 @@
       "atUtc": "2026-02-02T17:00:02.000Z",
       "ids": [],
       "op": "views.programView",
+      "projection": true,
       "result": {
         "archived": [],
         "currentWeek": 1,
@@ -136,6 +137,7 @@
       "atUtc": "2026-02-02T17:00:06.000Z",
       "ids": [],
       "op": "views.dayView",
+      "projection": true,
       "result": {
         "currentWeek": 1,
         "exercises": [
@@ -335,6 +337,7 @@
       "atUtc": "2026-02-02T17:00:12.000Z",
       "ids": [],
       "op": "views.dayView",
+      "projection": true,
       "result": {
         "currentWeek": 1,
         "exercises": [
@@ -459,6 +462,7 @@
       "atUtc": "2026-02-02T17:00:14.000Z",
       "ids": [],
       "op": "views.dayView",
+      "projection": true,
       "result": {
         "currentWeek": 1,
         "exercises": [
@@ -589,6 +593,7 @@
       "atLocal": "2026-02-02T18:00:16+01:00",
       "atUtc": "2026-02-02T17:00:16.000Z",
       "ids": [],
+      "note": "the exercise editor sends the whole input back with one field changed",
       "op": "repo.updateExercise",
       "result": null,
       "step": 17,
@@ -673,6 +678,7 @@
       "atUtc": "2026-02-02T17:00:22.000Z",
       "ids": [],
       "op": "views.programView",
+      "projection": true,
       "result": {
         "archived": [
           "00000000-0000-4000-8000-000000000008"
@@ -787,6 +793,7 @@
       "atUtc": "2026-02-02T17:00:25.000Z",
       "ids": [],
       "op": "views.dayView",
+      "projection": true,
       "result": {
         "currentWeek": 1,
         "exercises": [
@@ -928,6 +935,7 @@
       "atUtc": "2026-02-02T17:00:26.000Z",
       "ids": [],
       "op": "views.programView",
+      "projection": true,
       "result": {
         "archived": [],
         "currentWeek": 1,
@@ -2412,7 +2420,7 @@
     }
   },
   "format": "workout-guy-parity-case",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "ids": {
     "actions": [
       "00000000-0000-4000-8000-000000000009",
