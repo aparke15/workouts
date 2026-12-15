@@ -1,0 +1,29 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { expect, it } from 'vitest';
+import { GoalConflict } from '../../db/restoredGoals';
+import { GoalReview } from './GoalReview';
+
+function render(blocked?: string) {
+  const local = { id: 'p', programId: 'a', exerciseId: 'b', week: 3, setNumber: 2, createdAt: 1, updatedAt: 2,
+    goalWeight: 40, goalReps: 8, override: { weight: 60, propagate: true } };
+  const incoming = { ...local, override: undefined, goalWeight: 0, goalTime: 30 };
+  const review = new GoalConflict([{ program: 'block', exercise: 'press', week: 3, unit: 'kg', incomingUnit: 'kg', sets: [{ local, incoming }] }], blocked);
+  return renderToStaticMarkup(createElement(GoalReview, { review, source: 'backup', busy: false, onCancel() {}, onConfirm() {} }));
+}
+
+it('shows effective and generated values without preselecting a side', () => {
+  const html = render();
+  expect(html).toContain('block · press · week 3');
+  expect(html).toContain('set 2 · 60 kg · 8 reps');
+  expect(html).toContain('continues into later weeks · base 40 kg');
+  expect(html).toContain('0 kg · 8 reps · 30 sec (generated)');
+  expect(html).not.toMatch(/checked=/);
+  expect(html).toMatch(/<button[^>]*disabled[^>]*>confirm choices and restore/);
+  expect(html).toContain('cancel');
+});
+
+it('offers no confirmation for an ambiguous history', () => {
+  expect(render('cannot match')).toContain('cannot match');
+  expect(render('cannot match')).not.toContain('confirm choices');
+});
