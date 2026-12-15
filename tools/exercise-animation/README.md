@@ -1,9 +1,10 @@
 # Exercise animation authoring
 
-This directory builds the dumbbell curl and barbell Romanian deadlift studies offline after dependency installation.
+For the 64 interactive demos, start with the [shared WebGL rig](#shared-rig-webgl-prototype).
+The offline renderer below produces the dumbbell curl and barbell Romanian deadlift MP4 studies.
 The app build and test commands do not invoke Blender or Python.
 
-## Reproduce
+## Reproduce the MP4 studies
 
 Run from this directory on Linux with Node 26 (native TypeScript stripping), uv,
 and FFmpeg with libx264 and ffprobe on PATH. The reference run used Node 26.15.0
@@ -71,9 +72,9 @@ unwrapping and binding. Shoulder weights blend across the arm and trunk
 UV charts, tapering toward the armpit. Hands and shoes stay rigid.
 Hand-held equipment GLBs (`dumbbell`, `barbell`, `kettlebell`, `lat-bar`) are
 centred at the grip or bar midpoint. Scene equipment (`bench`, `pulldown-seat`)
-is centred on the floor under its middle. `equipment.PROPS` builds the newer
-props; the exporter writes only the props some exercise uses, and a cable part
-is left out of the camera framing.
+is centred on the floor under its middle. `export_webgl.PROPS` combines the
+rigid prop builders. The exporter registers animated mechanisms separately
+and includes only props in use in the manifest.
 Positions use signed normalized shorts at two metres per unit, decoded in
 the inverse bind matrices or prop node scale. Normals and weights occupy
 one byte per component. The UV atlas uses signed normalized shorts with
@@ -85,7 +86,7 @@ trunk contours above the leg chart boundary.
 
 Each module in `exercises/` sets `NAME` (the library key), optional
 `VARIANT`, `FRAMES`, `ACTIVE` muscles and optional `LOOP = False`, and its
-`animate(rig, frames)` keys the pose and returns the attachments as
+`animate(rig)` keys the pose and returns the attachments as
 `(prop, joint or None, placement)`. `pose.py` holds the shared toolkit:
 world-space rotations about joints, pelvis placement by hip midpoint,
 two-bone IK with pole vectors (`reach`, `leg`), hand orientation by
@@ -102,6 +103,15 @@ and load over the feet and rolls each shoe over its forefoot. Run
 `python squats_check.py` to check foot slip, floor and equipment contact,
 grip drift, joint speed and loop seams on the posed mesh. It exits with
 a nonzero status if any measurement exceeds its limit.
+
+Run `node tools/exercise-animation/check-leg-machines.mjs` from the repo root
+for the seated machines. The [leg machines](leg-machines.md),
+[presses](notes/presses.md), [cables](cables.md) and
+[conditioning](CONDITIONING.md) notes cover equipment and contact checks.
+After exporting, run `pnpm howto-status` and the rig tests to verify coverage,
+content hashes and cache budgets. Compare decompressed rotations when moving
+between Windows and Linux. Rounding a component by one quantization unit
+can change a track's hash even when the poses look identical.
 
 The viewer converts the 17 bone matrices to dual quaternions once per draw
 and blends them in the vertex shader. Keep the mesh transform at identity
@@ -135,7 +145,7 @@ facing +Z. Joint rest axes match the model axes.
 | `durationMs` | positive integer | Samples are 50 ms apart: `N * 50` for looping tracks, `(N - 1) * 50` when `loop` is `false`. If an MP4 exists for the same key, its duration must match. |
 | `loop` | boolean (optional) | Defaults to `true`. `false` plays once and holds the last sample (e.g. `plank`). |
 | `view` | 4-number array | `[x, y, z, half]`: orbit centre in metres and half-size of the square orthographic frustum, computed over all sampled poses with props. |
-| `muscles` | non-empty sorted array of strings | Body-map highlights drawn from the canonical exercise's `muscles`. |
+| `muscles` | sorted array of strings | Highlight drawable regions from the canonical entry. Use `[]` only if it has no drawable regions, including supporting muscles. The atlas stays neutral and the caption says “drag to rotate”. |
 | `attachments` | array of objects | Each `{"prop": string, "joint"?: string, "offset": [x, y, z], "rotation"?: [x, y, z, w]}` places a prop from `rig.json`'s shared `props` table. With `joint`, `offset`/`rotation` are joint-local and follow the bone; without `joint`, it is a static scene prop in model space. Omit `rotation` when identity. |
 | `root` | non-empty array of integer triples | Each `[x, y, z]` is an offset from the pelvis rest position in 0.1 mm units. Multiply by 0.0001 to get metres. |
 | `rotations` | object keyed by joint name | Each value is an array of integer quaternions `[x, y, z, w]` in parent-local space, scaled by 32767 and kept in one hemisphere from sample to sample. Normalize each quaternion before sampling. |
@@ -158,6 +168,11 @@ Let `N = root.length`. Each included rotation channel has exactly `N` samples.
 Interpolate translation linearly and rotations with shortest-arc SLERP.
 Looping tracks wrap from sample `N - 1` to sample `0` without a duplicate
 closing sample; `loop: false` tracks clamp at `N - 1`.
+
+For moving equipment, see [conditioning authoring notes](CONDITIONING.md).
+Independent parts use a single standard glTF animation inside their prop
+GLB. Sample it at the same normalized phase as the v2 track, including on
+seek. Exactly 100% is phase zero for a loop and the final pose for a hold.
 
 Bump `version` for any format change. Readers must support the previous
 version for one release (v1 attachments omit `prop` and use the demo's first

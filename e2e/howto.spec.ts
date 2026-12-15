@@ -231,6 +231,13 @@ const keyPose: Record<string, number> = {
   'step-up': 260, // driving up, trailing foot just off the floor
   'jump squats': 890, // top of the flight
   'dumbbell thrusters': 720, // overhead lockout
+  'high knees': 167, // knee at hip height
+  'jump rope': 0, // rope beneath the shoes
+  treadmill: 375, // flight after push-off
+  'stationary bike': 375, // crank between top and bottom
+  'rowing machine': 333, // finish at the lower ribs
+  'stair climber': 250, // passing the planted foot
+  elliptical: 250, // longest stride
 };
 const rig = JSON.parse(readFileSync(join(process.cwd(), 'src', 'data', 'howtos', 'rig.json'), 'utf8')) as {
   demos: Record<string, unknown>;

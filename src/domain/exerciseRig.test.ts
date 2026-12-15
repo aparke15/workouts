@@ -8,7 +8,7 @@ import { expect, test } from 'vitest';
 import manifest from '../data/howtos/rig.json';
 import clips from '../data/howtos/animations.json';
 import { SHAPES } from '../ui/bodyPaths';
-import { BUILT_IN, findInLibrary, libraryKey } from './library';
+import { BUILT_IN, CURATED, findInLibrary, groupsOf, libraryKey } from './library';
 
 interface Demo { variant?: string; props: string[]; track: string; trackBytes: number }
 interface Motion {
@@ -61,7 +61,17 @@ function motion(demo: Demo): Motion {
 
 const { doc: body } = glb(rig.mannequin);
 const joints: string[] = body.skins[0].joints.map((index: number) => body.nodes[index].name);
-const drawn = new Set(SHAPES.map((shape) => shape.muscle));
+const drawn = new Set<string>(SHAPES.map((shape) => shape.muscle));
+
+test('conditioning shows only drawable catalog regions, including supporting muscles', () => {
+  for (const name of ['jumping jacks', 'high knees', 'treadmill', 'stationary bike', 'elliptical']) {
+    expect(catalog.get(name)?.muscles, name).toEqual(['cardio']);
+    expect(motion(rig.demos[name]!).muscles, name).toEqual([]);
+  }
+  expect(motion(rig.demos['jump rope']!).muscles).toEqual(['calves']);
+  expect(motion(rig.demos['rowing machine']!).muscles).toEqual(['upper back']);
+  expect(motion(rig.demos['stair climber']!).muscles).toEqual(['glutes']);
+});
 
 test('shared geometry stays within the mobile budgets', () => {
   const { doc, data } = glb(rig.mannequin);
@@ -179,10 +189,14 @@ test('lat pulldown leans from seated hips and draws both shoulder blades down an
   }
 });
 
+test('every curated exercise has a 3D demo under its canonical key', () => {
+  const missing = CURATED.map(({ name }) => libraryKey(name)).filter((key) => !Object.hasOwn(rig.demos, key));
+  expect(missing).toEqual([]);
+});
+
 test('demo keys are canonical built-ins, every prop is used and the catalog fits the cache', () => {
   const used = new Set<string>();
   const demos = Object.values(rig.demos);
-  expect(demos.length).toBeGreaterThan(0);
   for (const [key, demo] of Object.entries(rig.demos)) {
     expect(catalog.has(key), key).toBe(true);
     // Aliases and stray spacing resolve to the same canonical demo.
@@ -223,11 +237,12 @@ for (const [name, demo] of Object.entries(rig.demos)) {
       expect(demo.variant).toBe(clip.variant);
     }
     // Highlights come from the how-to's own muscles and are drawn on the body map.
-    expect(track.muscles.length).toBeGreaterThan(0);
+    if (entry.muscles.flatMap(groupsOf).some((muscle) => drawn.has(muscle))) expect(track.muscles.length).toBeGreaterThan(0);
+    else expect(track.muscles).toEqual([]);
     expect(track.muscles).toEqual([...track.muscles].sort());
     for (const muscle of track.muscles) {
       expect(entry.muscles).toContain(muscle);
-      expect(drawn.has(muscle as never), muscle).toBe(true);
+      expect(drawn.has(muscle), muscle).toBe(true);
     }
     expect(track.view).toHaveLength(4);
     expect(track.view[3]).toBeGreaterThanOrEqual(1.1);

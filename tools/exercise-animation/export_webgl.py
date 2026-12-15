@@ -17,6 +17,8 @@ import hips_props
 import leg_machines_props
 import presses_props
 import pulls_props
+import cables_props
+import conditioning_props
 import rig
 from exercises import (bench_press, bicep_curl, bulgarian_split_squat, dead_bug, goblet_squat,
                        kettlebell_swing, lat_pulldown, plank, push_up, romanian_deadlift)
@@ -29,6 +31,10 @@ from exercises import (barbell_row, chin_up, dumbbell_row, hammer_curl, hanging_
                        pull_up, pull_up_negatives)
 from exercises import (burpees, crunches, high_plank_shoulder_taps, hollow_body_hold,
                        mountain_climbers, russian_twists, side_plank)
+from exercises import (cable_crunch, face_pull, lateral_raise, overhead_tricep_extension,
+                       rear_delt_fly, seated_cable_row, tricep_pushdown)
+from exercises import (jumping_jacks, high_knees, jump_rope, treadmill, stationary_bike,
+                       rowing_machine, stair_climber, elliptical)
 
 ROOT = Path(__file__).resolve().parents[2]
 MEDIA = ROOT / "public/exercise-media"
@@ -45,8 +51,12 @@ EXERCISES += [pull_up, chin_up, pull_up_negatives, hanging_leg_raise, barbell_ro
               dumbbell_row, hammer_curl]
 EXERCISES += [side_plank, hollow_body_hold, crunches, russian_twists, mountain_climbers,
               high_plank_shoulder_taps, burpees]
+EXERCISES += [seated_cable_row, face_pull, tricep_pushdown, cable_crunch,
+              lateral_raise, rear_delt_fly, overhead_tricep_extension]
+EXERCISES += [jumping_jacks, high_knees, jump_rope, treadmill, stationary_bike,
+              rowing_machine, stair_climber, elliptical]
 PROPS = (equipment.PROPS | hips_props.PROPS | leg_machines_props.PROPS
-         | presses_props.PROPS | {"pull-up-bar": pulls_props.pull_up_bar})
+         | presses_props.PROPS | {"pull-up-bar": pulls_props.pull_up_bar} | cables_props.PROPS)
 
 
 def encode(value):
@@ -77,10 +87,10 @@ class Glb:
     def buffer(self, values, dtype, kind, normalized=False, bounds=False):
         data = np.asarray(values, dtype=dtype)
         view = dict(buffer=0, byteOffset=len(self.binary))
-        if kind != "MAT4":
+        if dtype != "<f4":  # Neither inverse binds nor animation samples are vertex attributes.
             view["target"] = 34963 if kind == "SCALAR" else 34962
         # glTF vertex elements start on four-byte boundaries.
-        if kind == "VEC3":
+        if kind == "VEC3" and dtype != "<f4":
             if bounds:
                 limits = dict(min=data.min(axis=0).tolist(), max=data.max(axis=0).tolist())
             data = np.pad(data, ((0, 0), (0, 1)))
@@ -129,6 +139,9 @@ class Glb:
         self.nodes.append(node)
         self.doc["meshes"] = [dict(primitives=[dict(attributes=attrs,
                                                     indices=self.buffer(indices, "<u2", "SCALAR"))])]
+        return self.finish()
+
+    def finish(self):
         self.doc["buffers"] = [dict(byteLength=len(self.binary))]
         header = encode(self.doc)
         header += b" " * (-len(header) % 4)
@@ -343,6 +356,11 @@ def main():
         props[name] = dict(file=file, bytes=size, points=points)
         for obj in parts:
             bpy.data.objects.remove(obj, do_unlink=True)
+    for name, build in conditioning_props.PROPS.items():
+        glb = Glb()
+        points = conditioning_props.assemble(glb, build)
+        file, size = save(name, "glb", glb.finish())
+        props[name] = dict(file=file, bytes=size, points=points)
     demos = {}
     for exercise in EXERCISES:
         tick = time.perf_counter()

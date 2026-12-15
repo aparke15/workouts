@@ -85,6 +85,66 @@
     "pull-up-bar": {
       "file": "pull-up-bar.841b8b7ba109543b.glb",
       "bytes": 4844
+    },
+    "cable-station": {
+      "file": "cable-station.77ae3c9337565646.glb",
+      "bytes": 1956
+    },
+    "cable-pulley": {
+      "file": "cable-pulley.ea157888db503f84.glb",
+      "bytes": 3352
+    },
+    "row-platform": {
+      "file": "row-platform.7b29a7cdfe214572.glb",
+      "bytes": 2872
+    },
+    "cable-bar": {
+      "file": "cable-bar.4bff0f36de7da9e7.glb",
+      "bytes": 4792
+    },
+    "rope-grip": {
+      "file": "rope-grip.6573fe518036ff5f.glb",
+      "bytes": 3852
+    },
+    "skipping-rope": {
+      "file": "skipping-rope.81cf0f913c7e014b.glb",
+      "bytes": 5500
+    },
+    "running-deck": {
+      "file": "running-deck.65ded44ae7ea2dbe.glb",
+      "bytes": 9864
+    },
+    "cycle-frame": {
+      "file": "cycle-frame.282eac02a5ae2485.glb",
+      "bytes": 7256
+    },
+    "cycle-pedal": {
+      "file": "cycle-pedal.382d51bbd7e6cd20.glb",
+      "bytes": 1900
+    },
+    "rowing-erg": {
+      "file": "rowing-erg.461c15df2bd7f5bc.glb",
+      "bytes": 9624
+    },
+    "sliding-seat": {
+      "file": "sliding-seat.ae000b0d7c233bd6.glb",
+      "bytes": 1912
+    },
+    "row-grip": {
+      "file": "row-grip.0fd2cf48e3063653.glb",
+      "bytes": 1896
+    },
+    "stepmill": {
+      "file": "stepmill.be17f78b7ebb61c1.glb",
+      "bytes": 9104
+    },
+    "cross-trainer": {
+      "file": "cross-trainer.b36351c648500589.glb",
+      "bytes": 12316
+    },
+    "glide-plate": {
+      "file": "glide-plate.cf2933f67d4965a0.glb",
+      "bytes": 2304
     }
   },
   "demos": {
@@ -467,6 +527,131 @@
       "props": [],
       "track": "burpees.a734cb7ba3dd91e7.track",
       "trackBytes": 6853
+    },
+    "seated cable row": {
+      "variant": "straight bar",
+      "props": [
+        "row-platform",
+        "cable-pulley",
+        "bench",
+        "cable-bar"
+      ],
+      "track": "seated-cable-row.0f6c5b8fbae3f2d4.track",
+      "trackBytes": 4451
+    },
+    "face pull": {
+      "variant": "cable rope",
+      "props": [
+        "cable-station",
+        "cable-pulley",
+        "rope-grip"
+      ],
+      "track": "face-pull.14a75053cb09a75b.track",
+      "trackBytes": 4297
+    },
+    "tricep pushdown": {
+      "variant": "straight bar",
+      "props": [
+        "cable-station",
+        "cable-pulley",
+        "cable-bar"
+      ],
+      "track": "tricep-pushdown.381b9276930123c2.track",
+      "trackBytes": 1638
+    },
+    "cable crunch": {
+      "props": [
+        "cable-station",
+        "cable-pulley",
+        "rope-grip"
+      ],
+      "track": "cable-crunch.d2ffd6e5e79270ae.track",
+      "trackBytes": 4199
+    },
+    "lateral raise": {
+      "variant": "dumbbells",
+      "props": [
+        "dumbbell"
+      ],
+      "track": "lateral-raise.863a43353ba7d0fd.track",
+      "trackBytes": 1059
+    },
+    "rear delt fly": {
+      "variant": "dumbbells",
+      "props": [
+        "dumbbell"
+      ],
+      "track": "rear-delt-fly.b1d90be4b4309b66.track",
+      "trackBytes": 1676
+    },
+    "overhead tricep extension": {
+      "variant": "dumbbell",
+      "props": [
+        "dumbbell"
+      ],
+      "track": "overhead-tricep-extension.16c20944ed421b99.track",
+      "trackBytes": 3671
+    },
+    "jumping jacks": {
+      "props": [],
+      "track": "jumping-jacks.8c3c367347a7bf01.track",
+      "trackBytes": 1573
+    },
+    "high knees": {
+      "props": [],
+      "track": "high-knees.404a80480793f819.track",
+      "trackBytes": 1648
+    },
+    "jump rope": {
+      "variant": "two-foot bounce",
+      "props": [
+        "skipping-rope"
+      ],
+      "track": "jump-rope.de580b91a36b7b71.track",
+      "trackBytes": 1402
+    },
+    "treadmill": {
+      "variant": "running",
+      "props": [
+        "running-deck"
+      ],
+      "track": "treadmill.4cc398e75dcff5d5.track",
+      "trackBytes": 1480
+    },
+    "stationary bike": {
+      "variant": "seated",
+      "props": [
+        "cycle-frame",
+        "cycle-pedal"
+      ],
+      "track": "stationary-bike.84824086b6bb57bc.track",
+      "trackBytes": 1614
+    },
+    "rowing machine": {
+      "props": [
+        "rowing-erg",
+        "sliding-seat",
+        "row-grip"
+      ],
+      "track": "rowing-machine.f6e6831442f12e2a.track",
+      "trackBytes": 4006
+    },
+    "stair climber": {
+      "variant": "revolving stairs",
+      "props": [
+        "stepmill"
+      ],
+      "track": "stair-climber.ea667458ed6262e4.track",
+      "trackBytes": 3875
+    },
+    "elliptical": {
+      "variant": "moving handles",
+      "props": [
+        "cross-trainer",
+        "glide-plate"
+      ],
+      "track": "elliptical.ee37151f950985c1.track",
+      "trackBytes": 3577
     }
   }
 }
