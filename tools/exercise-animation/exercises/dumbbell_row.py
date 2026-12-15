@@ -8,7 +8,7 @@ import math
 
 from mathutils import Matrix, Vector
 
-from pose import Pose, rep, rotation
+from pose import Pose, lerp, rep, rotation
 from pulls import grasp, neutral_dumbbell
 
 NAME = "dumbbell row"
@@ -39,6 +39,8 @@ def animate(rig):
     for i in range(FRAMES + 1):
         lift = rep(i / FRAMES, start=0.04, bottom=0.41, rise=0.52, end=0.94)
         pose = Pose(rig)
+        # Reach down and draw back on the rowing side only. The brace stays put.
+        pose.bend("scapula1", rotation("Z", lerp(-5, 6, lift)))
         pose.turn(rotation("X", 62))
         pose.hips(HIPS)
         pose.bend("spine", rotation("X", -1.25 * lift))

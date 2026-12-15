@@ -65,7 +65,7 @@ const backSkin = (low: number, high: number, inner: number, outer: number) => tr
   rest.y >= low && rest.y <= high && Math.abs(rest.x) >= inner && Math.abs(rest.x) < outer && rest.z < -0.07);
 // The lumbar hollow between the sacrum and the lowest ribs, and the skin over the shoulder blades.
 const lumbar = backSkin(1, 1.2, 0, 0.07);
-const blades = backSkin(1.27, 1.43, 0.05, 0.16);
+const blades = [-1, 1].map((side) => backSkin(1.27, 1.43, 0.05, 0.16).filter(({ rest }) => side * rest.x > 0));
 
 /** Heights above the floor of some trunk skin, blended with dual quaternions like the viewer. */
 function heights(skin: typeof trunk, pose: Pose, turn: Record<string, Quaternion>, rest: Pose) {
@@ -96,8 +96,8 @@ function heights(skin: typeof trunk, pose: Pose, turn: Record<string, Quaternion
 /** How the lower back and shoulder blades sit at every sample, in metres. */
 function backContact(key: keyof typeof manifest.demos) {
   const { samples, turns } = poses(key);
-  for (const side of ['scapula-1', 'scapula1']) {
-    expect(blades.some(({ joints }) => joints[0] === side), side).toBe(true);
+  for (const [i, side] of ['scapula-1', 'scapula1'].entries()) {
+    expect(blades[i]!.some(({ joints }) => joints[0] === side), side).toBe(true);
   }
   const rest: Pose = {};
   const place = (index: number, origin: Vector3) => {
@@ -113,7 +113,7 @@ function backContact(key: keyof typeof manifest.demos) {
     return {
       touch: Math.min(...low),
       added: Math.max(...low.map((height, k) => height - (lumbar[k]!.rest.z - floor))),
-      blades: Math.min(...heights(blades, pose, turns[i]!, rest)),
+      blades: blades.map((skin) => Math.min(...heights(skin, pose, turns[i]!, rest))),
     };
   });
 }
@@ -140,7 +140,7 @@ test('hollow body hold keeps the lower back down with the shoulder blades up', (
   expect(Math.max(...contact.map(({ added }) => added))).toBeLessThan(0.01);
   for (const { touch, blades } of contact.slice(36)) {
     expect(Math.abs(touch)).toBeLessThan(0.004);
-    expect(blades).toBeGreaterThan(0.045);
+    for (const height of blades) expect(height).toBeGreaterThan(0.045);
   }
 });
 
@@ -149,8 +149,8 @@ test('crunches keep the lower back down while the shoulder blades lift', () => {
   expect(Math.max(...contact.map(({ added }) => added))).toBeLessThan(0.016);
   const top = contact[28]!;
   expect(Math.abs(top.touch)).toBeLessThan(0.004);
-  expect(top.blades).toBeGreaterThan(0.055);
-  expect(contact[0]!.blades).toBeLessThan(0.01);
+  for (const height of top.blades) expect(height).toBeGreaterThan(0.055);
+  for (const height of contact[0]!.blades) expect(height).toBeLessThan(0.01);
 });
 
 test('side plank pivots on a fixed elbow and forearm', () => {

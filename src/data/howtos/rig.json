@@ -378,38 +378,38 @@
       "props": [
         "pull-up-bar"
       ],
-      "track": "pull-up.5608cd2f310665a2.track",
-      "trackBytes": 4742
+      "track": "pull-up.f97504aeb6bbd800.track",
+      "trackBytes": 6180
     },
     "chin-up": {
       "variant": "an underhand grip",
       "props": [
         "pull-up-bar"
       ],
-      "track": "chin-up.5b57f07480933d51.track",
-      "trackBytes": 4243
+      "track": "chin-up.43d29df1eceeba09.track",
+      "trackBytes": 5650
     },
     "pull-up negatives": {
       "variant": "an overhand grip",
       "props": [
         "pull-up-bar"
       ],
-      "track": "pull-up-negatives.15525c0cf31fe7e9.track",
-      "trackBytes": 5563
+      "track": "pull-up-negatives.a25eee6c56a98251.track",
+      "trackBytes": 7243
     },
     "hanging leg raise": {
       "props": [
         "pull-up-bar"
       ],
-      "track": "hanging-leg-raise.9a0c598a4e70ef4a.track",
-      "trackBytes": 3201
+      "track": "hanging-leg-raise.ad80fb7df6aed039.track",
+      "trackBytes": 2433
     },
     "barbell row": {
       "props": [
         "barbell"
       ],
-      "track": "barbell-row.b8eccb77ef1c406c.track",
-      "trackBytes": 3744
+      "track": "barbell-row.3f868298ad53af1d.track",
+      "trackBytes": 4237
     },
     "dumbbell row": {
       "variant": "bench support",
@@ -417,8 +417,8 @@
         "bench",
         "dumbbell"
       ],
-      "track": "dumbbell-row.a787daa3379c02c2.track",
-      "trackBytes": 4061
+      "track": "dumbbell-row.a5c43a658ffe4afc.track",
+      "trackBytes": 4375
     },
     "hammer curl": {
       "variant": "dumbbells",
@@ -465,8 +465,8 @@
     "burpees": {
       "variant": "no push-up",
       "props": [],
-      "track": "burpees.b1c7e6bacd57751a.track",
-      "trackBytes": 6833
+      "track": "burpees.a734cb7ba3dd91e7.track",
+      "trackBytes": 6853
     }
   }
 }

@@ -1,5 +1,6 @@
 """Start at chin clearance after the step-up. One descent, no unassisted reset."""
 
+from pose import ease
 from pulls import pull, station
 
 NAME = "pull-up negatives"
@@ -18,5 +19,7 @@ def animate(rig):
         edge = min(t, 1 - t)
         distance = edge ** 2 / (2 * ramp) if edge < ramp else edge - ramp / 2
         distance /= 1 - ramp
-        pull(rig, i + 1, 1 - distance if t < 0.5 else distance)
+        lift = 1 - distance if t < 0.5 else distance
+        # Maintain a slight shoulder set even as the elbows straighten.
+        pull(rig, i + 1, lift, 0.5 + 0.5 * ease(lift / 0.4))
     return station()

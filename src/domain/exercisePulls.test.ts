@@ -42,12 +42,15 @@ async function poses(key: keyof typeof rig.demos) {
     scene.updateMatrixWorld();
     const point = (name: string, v = new Vector3()) => v.applyMatrix4(bone(name).matrixWorld);
     // The rigid grip centre and palm direction from pose.py in glTF axes.
-    const hand = (side: number) => ({
+    const arm = (side: number) => ({
       grip: point('hand' + side, new Vector3(side * 0.006, -0.085, 0.003)),
       palm: new Vector3(0, 0, 1).transformDirection(bone('hand' + side).matrixWorld),
+      // The arm pivot is carried by the shoulder blade. Ignore changes in body angle.
+      shoulder: bone('spine').worldToLocal(point('arm' + side)),
     });
     return {
-      left: hand(-1), right: hand(1), shoulder: point('arm1'), knee: point('shin-1'), foot: point('foot1'),
+      left: arm(-1), right: arm(1), shoulder: point('arm1'), knee: point('shin-1'), foot: point('foot1'),
+      chin: point('head', new Vector3(0, 0.062, 0.065)), // Base of the jaw in figure.py, relative to the head joint.
       bar: bar.matrixWorld.clone(),
       pelvis: bone('pelvis').quaternion.clone(), height: bone('pelvis').position.y,
     };
@@ -68,6 +71,14 @@ for (const key of ['pull-up', 'chin-up', 'pull-up negatives', 'hanging leg raise
       }
     }
     const start = frames[0]!;
+    if (key !== 'hanging leg raise') {
+      const peak = frames.reduce((a, b) => a.height > b.height ? a : b);
+      const hang = frames.reduce((a, b) => a.height < b.height ? a : b);
+      expect(peak.chin.y).toBeGreaterThan(2.39 + 0.017); // Top of the rail, including the radius.
+      for (const side of ['left', 'right'] as const) {
+        expect(hang[side].shoulder.y - peak[side].shoulder.y).toBeGreaterThan(0.015);
+      }
+    }
     if (key === 'hanging leg raise') {
       const peak = frames.reduce((a, b) => a.foot.y > b.foot.y ? a : b);
       expect(peak.foot.y).toBeGreaterThan(peak.height + 0.3);
@@ -86,6 +97,10 @@ for (const key of ['pull-up', 'chin-up', 'pull-up negatives', 'hanging leg raise
 
 test('both grips follow the level bar up to the ribs', async () => {
   const row = await poses('barbell row');
+  const top = row.frames.reduce((a, b) => a.right.grip.y > b.right.grip.y ? a : b);
+  for (const side of ['left', 'right'] as const) {
+    expect(row.frames[0]![side].shoulder.z - top[side].shoulder.z).toBeGreaterThan(0.025);
+  }
   for (const { left, right, bar } of row.frames) {
     expect(left.grip.distanceTo(new Vector3(-0.285, 0, 0).applyMatrix4(bar))).toBeLessThan(0.001);
     expect(right.grip.distanceTo(new Vector3(0.285, 0, 0).applyMatrix4(bar))).toBeLessThan(0.001);
@@ -96,6 +111,9 @@ test('both grips follow the level bar up to the ribs', async () => {
 
 test('the one-arm row keeps three points of support as the bell travels back', async () => {
   const brace = await poses('dumbbell row');
+  const top = brace.frames.reduce((a, b) => a.right.grip.y > b.right.grip.y ? a : b);
+  expect(brace.frames[0]!.right.shoulder.z - top.right.shoulder.z).toBeGreaterThan(0.025);
+  expect(brace.frames[0]!.left.shoulder.distanceTo(top.left.shoulder)).toBeLessThan(0.001);
   for (const { left, knee, foot } of brace.frames) {
     expect(left.grip.distanceTo(brace.frames[0]!.left.grip)).toBeLessThan(0.001);
     expect(knee.distanceTo(brace.frames[0]!.knee)).toBeLessThan(0.001);

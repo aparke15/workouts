@@ -7,7 +7,7 @@ import math
 
 from mathutils import Matrix, Vector
 
-from pose import Pose, rep, rotation, transform
+from pose import Pose, lerp, rep, rotation, transform
 from pulls import grasp, reach
 
 NAME = "barbell row"
@@ -23,6 +23,8 @@ def animate(rig):
     for i in range(FRAMES + 1):
         lift = rep(i / FRAMES, start=0.04, bottom=0.4, rise=0.51, end=0.94)
         pose = Pose(rig)
+        for side in (-1, 1):
+            pose.bend(f"scapula{side}", rotation("Z", side * lerp(-4, 7, lift)))
         pose.turn(rotation("X", HINGE))
         pose.hips((0, 0.305, 0.82))
         # The hip hinge is fixed. Open the upper chest slightly into the squeeze.
