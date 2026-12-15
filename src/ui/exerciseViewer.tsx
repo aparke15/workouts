@@ -5,6 +5,7 @@ import {
   OrthographicCamera, Quaternion, RepeatWrapping, Scene, SkinnedMesh, SRGBColorSpace, Vector3, WebGLRenderer,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { cableLines } from './exerciseCable';
 import { preserveVolume } from './exerciseSkinning';
 import { paintAtlas } from './exerciseTexture';
 
@@ -54,6 +55,7 @@ export async function loadDemo(body: ArrayBuffer, motion: ArrayBuffer, props: Re
     // Furniture and floor props stay put. Held props follow their joint.
     (name ? joint(name) : model).add(item);
   }
+  const cable = cableLines(model);
   const [x = 0, y = 0.91, z = 0, size = 1.1] = track.view ?? [];
   const center = new Vector3(x, y, z);
   const floorPaint = document.createElement('canvas');
@@ -114,8 +116,10 @@ export async function loadDemo(body: ArrayBuffer, motion: ArrayBuffer, props: Re
       const t = frame - Math.floor(frame);
       pelvis.position.lerpVectors(positions[i]!, positions[next]!, t);
       for (const { bone, samples } of channels) bone.quaternion.slerpQuaternions(samples[i]!, samples[next]!, t);
+      cable?.update();
     },
     dispose() {
+      cable?.dispose();
       texture.dispose();
       floorTexture.dispose();
       floor.geometry.dispose();

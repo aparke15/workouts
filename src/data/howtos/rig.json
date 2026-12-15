@@ -85,6 +85,26 @@
     "pull-up-bar": {
       "file": "pull-up-bar.841b8b7ba109543b.glb",
       "bytes": 4844
+    },
+    "cable-station": {
+      "file": "cable-station.77ae3c9337565646.glb",
+      "bytes": 1956
+    },
+    "cable-pulley": {
+      "file": "cable-pulley.ea157888db503f84.glb",
+      "bytes": 3352
+    },
+    "row-platform": {
+      "file": "row-platform.7b29a7cdfe214572.glb",
+      "bytes": 2872
+    },
+    "cable-bar": {
+      "file": "cable-bar.4bff0f36de7da9e7.glb",
+      "bytes": 4792
+    },
+    "rope-grip": {
+      "file": "rope-grip.6573fe518036ff5f.glb",
+      "bytes": 3852
     }
   },
   "demos": {
@@ -467,6 +487,70 @@
       "props": [],
       "track": "burpees.a734cb7ba3dd91e7.track",
       "trackBytes": 6853
+    },
+    "seated cable row": {
+      "variant": "straight bar",
+      "props": [
+        "row-platform",
+        "cable-pulley",
+        "bench",
+        "cable-bar"
+      ],
+      "track": "seated-cable-row.d811e58631ab002f.track",
+      "trackBytes": 3957
+    },
+    "face pull": {
+      "variant": "cable rope",
+      "props": [
+        "cable-station",
+        "cable-pulley",
+        "rope-grip"
+      ],
+      "track": "face-pull.e59f0393a38844fa.track",
+      "trackBytes": 3774
+    },
+    "tricep pushdown": {
+      "variant": "straight bar",
+      "props": [
+        "cable-station",
+        "cable-pulley",
+        "cable-bar"
+      ],
+      "track": "tricep-pushdown.381b9276930123c2.track",
+      "trackBytes": 1638
+    },
+    "cable crunch": {
+      "props": [
+        "cable-station",
+        "cable-pulley",
+        "rope-grip"
+      ],
+      "track": "cable-crunch.9743514247caeac2.track",
+      "trackBytes": 4072
+    },
+    "lateral raise": {
+      "variant": "dumbbells",
+      "props": [
+        "dumbbell"
+      ],
+      "track": "lateral-raise.863a43353ba7d0fd.track",
+      "trackBytes": 1059
+    },
+    "rear delt fly": {
+      "variant": "dumbbells",
+      "props": [
+        "dumbbell"
+      ],
+      "track": "rear-delt-fly.b1d90be4b4309b66.track",
+      "trackBytes": 1676
+    },
+    "overhead tricep extension": {
+      "variant": "dumbbell",
+      "props": [
+        "dumbbell"
+      ],
+      "track": "overhead-tricep-extension.16c20944ed421b99.track",
+      "trackBytes": 3671
     }
   }
 }
