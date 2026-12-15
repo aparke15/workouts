@@ -1,11 +1,18 @@
 import { isOneOffs } from './oneOff';
 import { dayHasWork, isDayComplete, type ProgramSnapshot } from './progress';
-import type { ID, Program, ProgramState, ProgramStatus, ProgramType } from './types';
+import type { Day, ID, Program, ProgramState, ProgramStatus, ProgramType } from './types';
 
 /** In the order the workout tab shows them. */
 export const PROGRAM_TYPES: readonly ProgramType[] = ['strength', 'cardio', 'mobility'];
 
 export const programType = (p: Pick<Program, 'type'>): ProgramType => p.type ?? 'strength';
+
+/**
+ * What to call a day's type. A day is only ever strength or cardio, and in a mobility program
+ * neither reads right, so there it goes by the program. (A third stored type would be refused by
+ * phones that haven't updated, and they'd never pull those days again.)
+ */
+export const dayTypeLabel = (p: Pick<Program, 'type'>, d: Pick<Day, 'type'>): ProgramType => (programType(p) === 'mobility' ? 'mobility' : d.type);
 
 export interface EffectiveState {
   status: ProgramStatus;

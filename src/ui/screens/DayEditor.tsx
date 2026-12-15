@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { SwappedWeeks } from '../swap';
 import type { DayType } from '../../domain/types';
+import { programType } from '../../domain/programState';
 import { addExercise, deleteDay, reorder, restoreExercise, setSupersetWithNext, updateDay } from '../../db/repo';
 import { isLinkedToNext, supersetLabels } from '../../domain/superset';
 import { withUndo } from '../toast';
@@ -48,17 +49,19 @@ export function DayEditor({ programId, dayId }: { programId: string; dayId: stri
           <Field label="name">
             <input key={day.id} className={inputCls} defaultValue={day.name} onBlur={(e) => e.target.value.trim() && e.target.value !== day.name && run(updateDay(day.id, { name: e.target.value.trim() }))} />
           </Field>
-          <Field label="type">
-            <Segmented<DayType>
-              label="type"
-              value={day.type}
-              onChange={(type) => run(updateDay(day.id, { type }))}
-              options={[
-                { value: 'strength', label: 'strength' },
-                { value: 'cardio', label: 'cardio' },
-              ]}
-            />
-          </Field>
+          {programType(full.program) !== 'mobility' && (
+            <Field label="type">
+              <Segmented<DayType>
+                label="type"
+                value={day.type}
+                onChange={(type) => run(updateDay(day.id, { type }))}
+                options={[
+                  { value: 'strength', label: 'strength' },
+                  { value: 'cardio', label: 'cardio' },
+                ]}
+              />
+            </Field>
+          )}
         </div>
         )}
 

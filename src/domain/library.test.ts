@@ -31,7 +31,8 @@ describe('built-in library', () => {
     for (const t of BUILTIN_TEMPLATES) {
       for (const d of t.days) {
         for (const x of d.exercises ?? []) {
-          if (x.name === 'cardio of your choice') continue;
+          // A timer isn't a catalog entry.
+          if (x.name === 'cardio of your choice' || x.metric === 'interval') continue;
           expect(findInLibrary(x.name, BUILT_IN)?.metric, x.name).toBe(x.metric);
         }
       }

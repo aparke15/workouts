@@ -91,8 +91,18 @@ A workout the person chose that day, outside any program: exercises picked or ty
 _Avoid_: ad-hoc workout, freestyle, custom workout
 
 **Template**:
-A program kept to start new ones from, never active and never trained. Built-in templates come with the app; saved templates are ones someone kept in a space, and they are space records.
+A program kept to start new ones from, never active and never trained. Built-in templates come with the app; saved templates are ones someone kept in a space, and they are space records. A built-in one has a level and the equipment it needs, which the picker filters by.
 _Avoid_: preset, blueprint
+
+**Workout template**:
+A whole workout that comes with the app, to start as a one-off workout. Only built in: to do an earlier one-off again, start one like it.
+_Avoid_: ready-made workout, quick workout
+
+**Start weights step**:
+The screen after picking a built-in template, with one field per lift (every day that has the lift gets it), filled in from history where there is some. Blank is allowed: that lift has no weight goals until it's given one.
+
+**Level**:
+Beginner, intermediate or advanced: the experience a built-in template or workout template suits. Not stored on what's made from it.
 
 **Finished workout**:
 A workout that was ended: it marks the calendar with its start, end and time spent. Its times can be fixed afterwards (say it was ended the next morning), or it can be deleted; its logged sets stay either way.
