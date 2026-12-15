@@ -532,6 +532,51 @@ extension WorkoutStoreTests {
         }
     }
 
+    func testRestoredGoalStagedPerSideConflictSurvivesReopenWithoutSendingOrLosingLogs() async throws {
+        var run = try await trainedWeek(file: false)
+        let first = try await run.conflict(nil)
+        XCTAssertNil(first.blocked)
+        let group = try XCTUnwrap(first.groups.first)
+        XCTAssertEqual(group.goals(for: .local).first?.effective.weight, 60)
+        let decision = try XCTUnwrap(first.resolution([0: .local]))
+        let original = try await run.snapshot()
+        let exercise = try XCTUnwrap(original["staged"].elements?.first { $0["kind"] == "exercises" }?["data"])
+        func setIncoming(_ flags: JSON, revision: Int64) async throws {
+            var fields = try XCTUnwrap(exercise.fields)
+            fields["perSide"] = flags
+            fields["updatedAt"] = .integer(decisionTime)
+            let payload = String(decoding: try JSON.object(fields).jsonData(), as: UTF8.self)
+            try await run.store.command(in: run.space) { tx in
+                try tx.stage(.exercises, payload: payload, revision: revision)
+            }
+        }
+
+        for (index, field) in ["weight", "amount"].enumerated() {
+            try await setIncoming(.object([RecordKey(field): true]), revision: Int64(100 + index))
+            let before = try await run.snapshot()
+            let conflict = try await run.conflict(nil)
+            XCTAssertEqual(conflict.blocked, .perSide)
+            XCTAssertNil(conflict.resolution([0: .incoming]))
+            do {
+                try await run.decide(nil, decision)
+                XCTFail("a previous choice must not bypass incompatible settings")
+            } catch let held as GoalConflict { XCTAssertEqual(held.blocked, .perSide) }
+            run.store = try WorkoutStore(url: run.url)
+            let after = try await run.snapshot()
+            XCTAssertEqual(after, before)
+            let held = try await run.conflict(nil)
+            XCTAssertEqual(held.blocked, .perSide)
+            let pushes = await run.server.pushes
+            XCTAssertEqual(pushes, 0)
+        }
+        try await setIncoming(["weight": false, "amount": false], revision: 102)
+        let compatible = try await run.conflict(nil)
+        XCTAssertNil(compatible.blocked)
+        XCTAssertNotNil(compatible.resolution([0: .local]))
+        let result = try await run.snapshot()
+        for key in ["plans", "logs", "markers", "pending", "loading"] { XCTAssertEqual(result[key], original[key]) }
+    }
+
     func testRestoredGoalStaleAndIncompatibleReviewNeverAuthorizesMerge() async throws {
         let run = try await trainedWeek(file: false)
         let first = try await run.conflict(nil)

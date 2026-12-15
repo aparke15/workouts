@@ -11,6 +11,7 @@ struct BackupView: View {
     @State private var exporting = false
     @State private var document: BackupExport?
     @State private var review: Review?
+    @State private var conflict: GoalConflict?
     @State private var ownerConfirmed = false
     @State private var confirming = false
     @State private var restored: Int?
@@ -29,20 +30,35 @@ struct BackupView: View {
     private struct Notice: Identifiable {
         let title, message: String
         var retryRestore = false
+        var resolution: GoalResolution?
         var id: String { title }
+    }
+
+    private var title: String {
+        if conflict != nil { return "Review goals" }
+        if restored != nil { return "Restore complete" }
+        return review == nil ? "Backups" : "Review backup"
     }
 
     var body: some View {
         NavigationStack {
-            Form {
-                if let review {
-                    reviewSections(review)
+            Group {
+                if let conflict, let review {
+                    BackupGoalReview(conflict: conflict, preview: review.preview, busy: operation != nil) { decision in
+                        confirm(review, resolution: decision)
+                    }
                 } else {
-                    backupSections
+                    Form {
+                        if let review {
+                            reviewSections(review)
+                        } else {
+                            backupSections
+                        }
+                    }
+                    .disabled(operation != nil)
                 }
             }
-            .disabled(operation != nil)
-            .navigationTitle(restored != nil ? "Restore complete" : review == nil ? "Backups" : "Review backup")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -58,14 +74,16 @@ struct BackupView: View {
             .safeAreaInset(edge: .bottom) {
                 if operation != nil {
                     ProgressView("Working…").padding().frame(maxWidth: .infinity).background(.bar)
-                } else if let review, restored == nil {
+                } else if let review, restored == nil, conflict == nil {
                     restoreButton(review)
                 }
             }
             .alert(item: $notice) { notice in
                 if notice.retryRestore, let review {
                     return Alert(title: Text(notice.title), message: Text(notice.message),
-                                 primaryButton: .default(Text("Retry")) { confirm(review) },
+                                 primaryButton: .default(Text("Retry")) {
+                                     confirm(review, resolution: notice.resolution)
+                                 },
                                  secondaryButton: .cancel())
                 }
                 return Alert(title: Text(notice.title), message: Text(notice.message), dismissButton: .default(Text("OK")))
@@ -174,7 +192,7 @@ struct BackupView: View {
                 Text("Keep this file to recover skipped records later.")
             }
             if restored == nil {
-                Text("Only newer records replace yours. Deletions are included. Equal times keep this phone’s copy. Goals are recalculated after merging.")
+                Text("Newer records win, including deletions. Ties usually keep this iPhone’s copy. A newer manual goal or a trained week can take priority over a generated update. You’ll review conflicting goals before saving.")
                 limits
             }
         }
@@ -222,19 +240,25 @@ struct BackupView: View {
             }
     }
 
-    private func start(_ failure: String, restoring: Bool = false, work: @escaping @MainActor () async throws -> Void) {
+    private func start(_ failure: String, restoring: Bool = false, resolution: GoalResolution? = nil,
+                       work: @escaping @MainActor () async throws -> Void) {
         guard operation == nil else { return }
         operation = Task {
             defer { operation = nil }
             do { try await work() }
-            catch { report(error, title: failure, restoring: restoring) }
+            catch { report(error, title: failure, restoring: restoring, resolution: resolution) }
         }
     }
 
-    private func report(_ error: Error, title: String, restoring: Bool = false) {
+    private func report(_ error: Error, title: String, restoring: Bool = false, resolution: GoalResolution? = nil) {
         guard !(error is CancellationError), (error as? CocoaError)?.code != .userCancelled else { return }
+        if case GoalReviewError.clock = error {
+            notice = Notice(title: "Check the clock", message: "Nothing changed. To keep this iPhone’s goals, try again when the device clock is later than both versions.")
+            return
+        }
         let retry = restoring && BackupFiles.canRetryRestore(error)
         if restoring && !retry {
+            conflict = nil
             ownerConfirmed = false
             // Let the owner change the account selection if that could help.
             // For an incompatible file, return to the picker entry point.
@@ -244,7 +268,8 @@ struct BackupView: View {
             default: clearReview()
             }
         }
-        notice = Notice(title: title, message: BackupFiles.message(error, restoring: restoring), retryRestore: retry)
+        notice = Notice(title: title, message: BackupFiles.message(error, restoring: restoring), retryRestore: retry,
+                        resolution: retry ? resolution : nil)
     }
 
     private func loadStatus() async {
@@ -305,15 +330,22 @@ struct BackupView: View {
     }
 
     private func clearReview() {
+        conflict = nil
         review = nil
         ownerConfirmed = false
     }
 
-    private func confirm(_ current: Review) {
-        guard ownerConfirmed, !current.needsChoice, current.preview.changes > 0 else { return }
-        start("Couldn’t restore backup", restoring: true) {
+    private func confirm(_ current: Review, resolution: GoalResolution? = nil) {
+        guard ownerConfirmed, !current.needsChoice, current.preview.changes > 0,
+              (conflict == nil) == (resolution == nil) else { return }
+        start("Couldn’t restore backup", restoring: true, resolution: resolution) {
             do {
-                restored = try await model.restore(current.preview)
+                restored = try await model.restore(current.preview, resolution: resolution)
+                conflict = nil
+            } catch let held as GoalConflict {
+                conflict = held
+            } catch GoalReviewError.changed {
+                try await refresh(current)
             } catch PhoneBackupError.stalePreview {
                 try await refresh(current)
             } catch StoreError.wrongSpace {

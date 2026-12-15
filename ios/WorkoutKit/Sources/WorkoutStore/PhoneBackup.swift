@@ -162,9 +162,9 @@ extension WorkoutStore {
     /// Read the next screen inside the same transaction. Failure to load it
     /// rolls back the merge. The caller sees the snapshot only after commit.
     public func confirmPhoneRestoreWithSnapshot(
-        _ preview: PhoneRestorePreview, _ stamp: TrainingWrite
+        _ preview: PhoneRestorePreview, _ stamp: TrainingWrite, resolution: GoalResolution? = nil
     ) throws -> (merged: Int, snapshot: TrainingSnapshot) {
-        try confirmPhoneRestore(preview, stamp, resolution: nil)
+        try confirmPhoneRestore(preview, stamp, resolution: resolution)
     }
 
     package func confirmPhoneRestore(

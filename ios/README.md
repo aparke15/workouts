@@ -92,6 +92,31 @@ refresh, the review remembers your explicit choice. If you never chose,
 you must do so before restoring. Close the results with **Done** to see
 the updated training screen.
 
+If goals differ in a week you trained, **Review goals** opens before
+the restore commits. Check the program, day, exercise, week, set and
+units. The heading and both choice labels use this iPhone’s workout
+order for the selected week. Exercises with no visible sets, including
+a fully swapped exercise, take no position in that order.
+Each version shows the effective goal, including any manual values,
+how long they apply and the generated base. A **/ side** suffix marks
+each weight, rep count or duration measured per side. If the versions
+count differently, the restore stops before you can choose goals.
+Check the exercise settings in both copies before trying again.
+
+Choose **Keep this iPhone’s goals** or **Use backup goals** for every
+exercise and week. Nothing is preselected. Keeping a goal saves a new
+local edit. Later open weeks can change. The goal choice preserves
+logged actuals. For two different logs on a set the workout displays
+the newer result.
+
+**Confirm choices and restore** commits the choices together with the
+other changes from the preview. **Cancel** leaves the original records
+intact. An unsafe comparison explains why the file is blocked and
+offers no choice or confirmation. Keep both copies and check the source
+records. A changed preview clears every goal selection and requires
+ownership confirmation again. A clock warning lets you correct the
+device time before trying the same choice again.
+
 **Retry** is available for temporary storage errors such as a full disk.
 For an incompatible backup, keep the original and choose another copy.
 For example, a valid 100-character exercise ID leaves no room for the
@@ -129,7 +154,8 @@ cannot be cancelled.
    both backup and restore, as does a running workout. The app uses
    `confirmPhoneRestoreWithSnapshot` to read the training screen inside
    the transaction and publish it only after a successful commit.
-4. Only missing or strictly newer rows merge. Ties stay local. One transaction
+4. Missing or strictly newer rows merge. Ties stay local except for the
+   [restored goal rules](#s4-restored-goals-109-111-120). One transaction
    marks writes pending and regenerates each affected live, unended program.
    The returned count excludes derived plans. When the file clock leads the
    phone, a regenerated plan keeps its later update time to prevent a repeat
@@ -1015,9 +1041,56 @@ Quick swap uses a temporary native workout session. The test server
 models owner writes and rejects divergent equal-time payloads outside
 the fixtures. It does not implement SQL hashing, authentication or a
 hosted service. The app remains offline. Signed-in restore and sign-in
-after restore remain disabled. No review UI ships in this slice. A
-held file conflict needs a separate review flow before the user can
-choose between the two histories.
+after restore remain disabled. Only the anonymous Files path presents
+the review screen.
+
+### Offline Files goal review
+
+The app handles a thrown `GoalConflict` using its read-only groups and
+`goals(for:)`. These expose comparison values and labels. Full plan rows
+and the store, source and revision checks stay in the package.
+`resolution(_:)` returns an opaque decision only for a complete set of
+choices on an unblocked review. The app passes it and the same preview
+to `confirmPhoneRestoreWithSnapshot(_:_:resolution:)`. A transient
+failure can retry that decision. Revalidation and the final training
+snapshot both run in the writer before commit.
+
+File and staged reviews compare effective per-side settings as in
+`src/domain/perSide.ts` and #156. When `perSide` is absent, the app uses
+the exercise name, metric and bundled catalog. An explicit empty object
+suppresses guessing. Omitted flags and false compare equally. Interval
+exercises ignore both flags. A different counting rule on either side
+blocks the entire review, including replay of an earlier decision.
+
+```sh
+swift test --package-path ios/WorkoutKit --filter 'testFileGoalReview|testRestoredGoal|testPerSide|ExerciseLibraryTests'
+ios/scripts/verify.sh
+```
+
+[FileGoalReviewTests](WorkoutKit/Tests/WorkoutKitTests/FileGoalReviewTests.swift)
+uses the public anonymous file API. A deleted second result at 50
+keeps the file’s older copy at 22 out of the comparison. A competing
+version at 51 blocks both choices. The successful cases check the
+original first log, second deletion and chosen plan after reopening.
+A full swap before two same-named exercises checks positions directly
+against the logger, with file order reversed and different choices.
+Other cases reject an old decision, a substituted preview, a clock
+tie and mismatched units. The store suite also injects failure after
+regeneration and retries the same resolution.
+
+A staged mismatch test reopens SQLite after each blocked decision and
+checks the pending rows, logged results, staged records and zero pushes.
+
+The five goal journeys in [BackupTests](WorkoutGuyUITests/BackupTests.swift)
+use the debug-only UUID-scoped Files substitute and real SQLite. They
+check cancellation, launch with stored results, both choices, mixed
+choices for two Monday presses and one Thursday press, a blocked history,
+incompatible per-side settings, a new owner check after a stale review
+and retry after simulated storage failure. The UI shows
+the selection with both a symbol and the selected accessibility trait.
+The initial review heading receives accessibility focus. Simulator
+automation checks labels and interaction. Physical-device VoiceOver,
+large text and external file providers still need hands-on checks.
 
 ## W1 offline workout
 
@@ -1549,8 +1622,9 @@ The equipment index in `WorkoutDomain` uses the normalized names and aliases
 from `src/domain/library.ts` and its imported catalog. Refresh it when the
 built-in catalog changes. It is separate from the bundled
 [exercise library](#offline-exercise-library-121), which `pnpm ios:library`
-refreshes. Include barbell-first entries and dumbbell-first
-entries that do not also list a barbell.
+refreshes. The index provides barbell detection and a fallback for
+per-side guesses if the catalog cannot load. Include barbell-first
+entries and dumbbell-first entries that do not also list a barbell.
 
 ## SQLite decision for #118
 
