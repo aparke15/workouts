@@ -567,7 +567,7 @@ extension WorkoutStoreTests {
         XCTAssertEqual(try copy.integer("SELECT max(version) FROM migrations"), 3)
         XCTAssertEqual(try copy.integer("SELECT count(*) FROM records"), 3)
         try await store.command(in: home) { tx in
-            XCTAssertEqual(try tx.db.integer("SELECT max(version) FROM migrations"), 4)
+            XCTAssertEqual(try tx.db.integer("SELECT max(version) FROM migrations"), 5)
             XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM sync_regeneration"), 1)
             XCTAssertEqual(try queued(tx), ["p"])
             XCTAssertEqual(try tx.cursor(.space)?.revision, 9)
@@ -788,6 +788,323 @@ extension WorkoutStoreTests {
             try tx.discardWorkout(target, stamp("discard", 1100))
             XCTAssertEqual(try tx.pendingKeys(.setPlans), [second])
             XCTAssertEqual(try payload(tx, .setPlans, second)["goalWeight"], 20)
+        }
+    }
+}
+
+extension WorkoutStoreTests {
+    func testSpaceRecoveryUndoAfterConflictDoesNotPublishSavedOrDerivedPlans() async throws {
+        for staged in [false, true] {
+            for edit in ["undo", "log again", "swap"] {
+                let server = GoalServer(conflicts[2].0, conflicts[2].1)
+                let url = try temporaryStoreURL()
+                do {
+                    let store = try WorkoutStore(url: url, initialSpace: home)
+                    _ = try await logged(store, staged: staged)
+                    do {
+                        try await Replicator(store: store, transport: server).syncSpace(in: home) { stamp() }
+                        XCTFail("Expected conflict")
+                    } catch ReplicationError.activeWorkoutConflict {}
+                }
+                do {
+                    let store = try WorkoutStore(url: url)
+                    try await store.command(in: home) { tx in
+                        let sequence = try XCTUnwrap(tx.session()?.undoSequence)
+                        let prior = try payload(tx, .setPlans, second)
+                        try tx.undoLastSet(sequence: sequence, stamp("undo", 1000))
+                        XCTAssertEqual(try tx.record(.setLogs, id: "log")?.deletedAt, 1000)
+                        XCTAssertEqual(try tx.trainingSnapshot().workout?.next?.id, "e:w1:s1")
+                        XCTAssertEqual(try payload(tx, .setPlans, second), prior)
+                        XCTAssertTrue(try tx.pendingKeys(.setPlans).isEmpty)
+                        if edit == "log again" {
+                            try tx.logSet(plan: "e:w1:s1", weight: 15, reps: 6, stamp("again", 1010))
+                        } else if edit == "swap" {
+                            let target = try XCTUnwrap(tx.trainingSnapshot().target)
+                            try tx.quickSwap(target, exercise: "e", name: "Swap", startWeight: 12, stamp("replacement", 1010))
+                            XCTAssertEqual(try tx.trainingSnapshot().workout?.next?.id, "replacement:w1:s1")
+                        }
+                    }
+                }
+                do {
+                    let store = try WorkoutStore(url: url)
+                    try await store.command(in: home) { tx in
+                        if edit == "swap" {
+                            XCTAssertEqual(try tx.trainingSnapshot().workout?.next?.id, "replacement:w1:s1")
+                            let swap = try XCTUnwrap(tx.trainingSnapshot().target)
+                            XCTAssertEqual(try tx.unswap(swap, replacement: "replacement", stamp("back", 1020)), "e")
+                            XCTAssertEqual(try tx.trainingSnapshot().workout?.next?.id, "e:w1:s1")
+                            let back = try XCTUnwrap(tx.trainingSnapshot().target)
+                            try tx.addWorkoutExercise(back, input: exercise, stamp("added", 1030))
+                            try tx.logSelectedSet(XCTUnwrap(tx.trainingSnapshot().target), plan: "added:w1:s1",
+                                                  weight: 20, reps: 10, stamp("extra", 1040))
+                        }
+                        let target = try XCTUnwrap(tx.trainingSnapshot().target)
+                        try tx.discardWorkout(target, stamp("discard", 1100))
+                        XCTAssertNil(try tx.record(.setPlans, key: second)?.pending)
+                        XCTAssertNil(try tx.record(.setPlans, id: "e:w1:s1")?.pending)
+                    }
+                    await server.interruptNextPush()
+                    do {
+                        try await Replicator(store: store, transport: server).syncSpace(in: home) { stamp() }
+                        XCTFail("Expected lost acknowledgement")
+                    } catch Interrupted.offline {}
+                }
+                let store = try WorkoutStore(url: url)
+                try await Replicator(store: store, transport: server).syncSpace(in: home) { stamp() }
+                let goal = await server.value(.setPlans, second)
+                let writes = await server.planWrites
+                let log = await server.value(.setLogs, "log")
+                XCTAssertEqual(goal, manualGoal)
+                XCTAssertEqual(log?["deletedAt"], 1000)
+                XCTAssertFalse(writes.contains { $0["exerciseId"] == "e" })
+                try await store.command(in: home) { tx in
+                    XCTAssertEqual(try payload(tx, .setPlans, second), manualGoal)
+                    XCTAssertFalse(try tx.hasPendingSpaceRows())
+                    XCTAssertTrue(try queued(tx).isEmpty)
+                }
+            }
+        }
+    }
+}
+
+private func swapLastDay(_ store: WorkoutStore) async throws {
+    try await store.command(in: home) { tx in
+        _ = try tx.createProgram(name: "Two", weeks: 2, stamp("p", 1))
+        try tx.activate("p", stamp("active", 1))
+        for d in ["done", "d"] {
+            try tx.addDay(program: "p", name: d, stamp(d, 1))
+            try tx.addExercise(program: "p", day: RecordKey(d), input: exercise, stamp(d == "d" ? "e" : "a", 1))
+        }
+        try tx.logOutsideWorkout(program: "p", plan: "a:w1:s1", weight: 20, reps: 9, stamp("one", 5))
+        try tx.logOutsideWorkout(program: "p", plan: "a:w1:s2", weight: 20, reps: 9, stamp("two", 6))
+        try tx.startWorkout(program: "p", day: "d", week: 1, stamp("start", 10))
+        let target = try XCTUnwrap(tx.trainingSnapshot().target)
+        try tx.quickSwap(target, exercise: "e", name: "Swap", startWeight: 12, stamp("sub", 20))
+        try tx.setCursor(.space, revision: 5, knownKinds: RecordSet.space.kinds)
+        for kind in RecordSet.space.kinds {
+            for id in try tx.pendingKeys(kind) { try tx.settle(kind, key: id, pending: tx.version) }
+        }
+    }
+    try await offline(store, [.pull(5, [arrival(6, .days, day("d", "p", 30))]), .offline(6)])
+    try await store.command(in: home) { tx in
+        XCTAssertEqual(try queued(tx), ["p"])
+        let target = try XCTUnwrap(tx.trainingSnapshot().target)
+        try tx.discardWorkout(target, stamp("discard", 40))
+        XCTAssertEqual(try tx.trainingProgram("p").progress.currentWeek, 2)
+        XCTAssertEqual(try tx.pendingKeys(.exercises), ["e", "sub"])
+    }
+}
+
+extension WorkoutStoreTests {
+    func testSpaceRecoveryDiscardRetainsEditingWeekThroughPermissionAndRestart() async throws {
+        let url = try temporaryStoreURL()
+        do {
+            let store = try WorkoutStore(url: url, initialSpace: home)
+            try await swapLastDay(store)
+        }
+        do {
+            let store = try WorkoutStore(url: url)
+            let step = LoadTransport([.push(.exercises, ["e", "sub"]), .pull(6, [arrival(7, .days, day("d", "p", 31))]),
+                                      .pull(7, [])])
+            try await step.run(store, writable: [.exercises])
+            try await store.command(in: home) { tx in
+                XCTAssertEqual(try queued(tx), ["p"])
+                XCTAssertTrue(try tx.trainingProgram("p").day("d", week: 1).plans.isEmpty)
+            }
+        }
+        let store = try WorkoutStore(url: url)
+        try await LoadTransport([.pull(7, []), .push(.setPlans, ["e:w1:s1", "e:w1:s2"]), .pull(7, [])]).run(store)
+        try await store.command(in: home) { tx in
+            let full = try tx.trainingProgram("p")
+            XCTAssertEqual(full.progress.currentWeek, 1)
+            XCTAssertEqual(full.day("d", week: 1).plans.map(\.id), ["e:w1:s1", "e:w1:s2"])
+            XCTAssertEqual(full.day("d", week: 1).exercises.map(\.id), ["e"])
+            XCTAssertTrue(full.progress.complete(day: "done", week: 1))
+            XCTAssertTrue(try queued(tx).isEmpty)
+            XCTAssertFalse(try tx.hasPendingSpaceRows())
+        }
+    }
+}
+
+private func editingWeek(_ tx: borrowing StoreCommand, _ id: RecordKey = "p") throws -> Int? {
+    try tx.db.first("""
+        SELECT editing_week FROM sync_regeneration WHERE owner = ? AND space = ? AND program_id = ?
+        """, tx.space.bindings + [id.binding]) { $0.optionalInteger(0).map(Int.init) } ?? nil
+}
+
+extension WorkoutStoreTests {
+    func testSpaceRecoveryEarliestWeekIsScopedAndClearsOnlyOnCommit() async throws {
+        let url = try temporaryStoreURL()
+        do {
+            let store = try WorkoutStore(url: url, initialSpace: home)
+            try await swapLastDay(store)
+            try await store.command(in: home) { tx in
+                XCTAssertEqual(try editingWeek(tx), 1)
+                try tx.scheduleRegeneration("p")
+                XCTAssertTrue(try tx.deferRegeneration("p", editingWeek: 2))
+                XCTAssertEqual(try editingWeek(tx), 1)
+                try tx.scheduleRegeneration("other")
+                XCTAssertTrue(try tx.deferRegeneration("other", editingWeek: 4))
+                XCTAssertTrue(try tx.deferRegeneration("other", editingWeek: 3))
+                XCTAssertEqual(try editingWeek(tx, "other"), 3)
+            }
+            for (owner, space) in [(home.owner, "other"), (.account("other"), home.id)] {
+                let elsewhere = try await store.switchShownSpace(owner: owner, id: space)
+                try await store.command(in: elsewhere) { tx in
+                    XCTAssertTrue(try queued(tx).isEmpty)
+                    try tx.scheduleRegeneration("p")
+                    XCTAssertTrue(try tx.deferRegeneration("p", editingWeek: 5))
+                    XCTAssertEqual(try editingWeek(tx), 5)
+                }
+            }
+            let shown = try await store.switchShownSpace(owner: home.owner, id: home.id)
+            try await store.withWriter { db in
+                try db.execute("""
+                    CREATE TEMP TRIGGER fail_week AFTER DELETE ON sync_regeneration
+                    WHEN OLD.editing_week = 1 AND EXISTS (
+                        SELECT 1 FROM records WHERE id = 'e:w1:s1' AND deleted_at IS NULL AND pending IS NOT NULL
+                    ) BEGIN SELECT RAISE(ABORT, 'week'); END
+                    """)
+            }
+            do {
+                try await LoadTransport([.push(.exercises, ["e", "sub"]), .pull(6, [])], in: shown).run(store)
+                XCTFail("Expected interrupted settlement")
+            } catch StoreError.sqlite(_, _, let message) { XCTAssertEqual(message, "week") }
+        }
+        let store = try WorkoutStore(url: url)
+        let shown = try await store.shownSpace()
+        try await store.command(in: shown) { tx in
+            XCTAssertEqual(try editingWeek(tx), 1)
+            XCTAssertEqual(try editingWeek(tx, "other"), 3)
+            XCTAssertTrue(try tx.trainingProgram("p").day("d", week: 1).plans.isEmpty)
+            XCTAssertTrue(try tx.pendingKeys(.setPlans).isEmpty)
+        }
+        try await LoadTransport([.pull(6, []), .push(.setPlans, ["e:w1:s1", "e:w1:s2"]), .pull(6, [])],
+                                in: shown).run(store)
+        try await store.command(in: shown) { tx in
+            XCTAssertTrue(try queued(tx).isEmpty)
+            XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM sync_regeneration WHERE editing_week = 5"), 2)
+            XCTAssertEqual(try tx.trainingProgram("p").progress.currentWeek, 1)
+        }
+    }
+
+    func testSpaceRecoveryVersionFourDiscardBackfillsMissingWeekAndPreservesRecovery() async throws {
+        let url = try temporaryStoreURL()
+        do {
+            let store = try WorkoutStore(url: url, initialSpace: home)
+            try await swapLastDay(store)
+        }
+        // Recreate the v4 queue from the interrupted two-day workout.
+        let db = try Database(url: url)
+        try db.execute("DROP TABLE sync_swapped_plans")
+        try db.execute("ALTER TABLE sync_regeneration DROP COLUMN editing_week")
+        try db.execute("DELETE FROM migrations WHERE version = 5")
+        try db.execute("INSERT INTO sync_regeneration VALUES (?, ?, 'unrelated')", home.bindings)
+        // A different space has the same swap history and already got
+        // its sets back. It must not reopen its completed first week.
+        try db.execute("INSERT INTO sync_regeneration VALUES (?, 'history', 'p')", [.text(home.owner.namespace)])
+        try db.execute("""
+            INSERT INTO records(owner,record_set,space,kind,id,payload,updated_at,deleted_at,program_id,day_id)
+            SELECT owner,record_set,'history',kind,id,
+                CASE WHEN kind = 'setPlans' THEN json_remove(payload, '$.deletedAt') ELSE payload END,
+                updated_at, CASE WHEN kind = 'setPlans' THEN NULL ELSE deleted_at END, program_id,day_id
+            FROM records WHERE owner = ? AND space = ?
+            """, home.bindings)
+        try db.execute("CREATE TABLE sync_swapped_plans(sentinel TEXT)")
+        XCTAssertThrowsError(try WorkoutStore(url: url))
+        XCTAssertEqual(try db.integer("SELECT max(version) FROM migrations"), 4)
+        XCTAssertEqual(try db.integer("SELECT count(*) FROM pragma_table_info('sync_regeneration')"), 3)
+        try db.execute("DROP TABLE sync_swapped_plans")
+        let store = try WorkoutStore(url: url)
+        let copy = try Database(url: url.appendingPathExtension("v4.recovery"), readOnly: true)
+        XCTAssertEqual(try copy.integer("SELECT max(version) FROM migrations"), 4)
+        XCTAssertEqual(try copy.integer("SELECT count(*) FROM sync_regeneration"), 3)
+        XCTAssertEqual(try db.integer("SELECT count(*) FROM sync_regeneration WHERE editing_week IS NOT NULL"), 1)
+        XCTAssertEqual(try copy.integer("SELECT count(*) FROM records WHERE pending IS NOT NULL"), 2)
+        try await store.command(in: home) { tx in
+            XCTAssertEqual(try editingWeek(tx), 1)
+            XCTAssertNil(try editingWeek(tx, "unrelated"))
+            XCTAssertEqual(try tx.pendingKeys(.exercises), ["e", "sub"])
+            XCTAssertEqual(try tx.cursor(.space)?.revision, 6)
+        }
+        try await LoadTransport([.push(.exercises, ["e", "sub"]), .pull(6, []),
+                                 .push(.setPlans, ["e:w1:s1", "e:w1:s2"]), .pull(6, [])]).run(store)
+        try await store.command(in: home) { tx in
+            XCTAssertEqual(try tx.trainingProgram("p").day("d", week: 1).plans.map(\.id), ["e:w1:s1", "e:w1:s2"])
+            XCTAssertTrue(try queued(tx).isEmpty)
+        }
+    }
+
+    func testSpaceRecoveryKeptQuickSwapHidesOnlyOpenGiverSlotsUntilAuthorizedSettlement() async throws {
+        let url = try temporaryStoreURL()
+        do {
+            let store = try WorkoutStore(url: url, initialSpace: home)
+            try await ordinary(store)
+            try await store.command(in: home) { tx in
+                try tx.activate("p", stamp())
+                try tx.addExercise(program: "p", day: "d", input: exercise, stamp("e", 1))
+                try tx.startWorkout(program: "p", day: "d", week: 1, stamp("start", 10))
+                let target = try XCTUnwrap(tx.trainingSnapshot().target)
+                try tx.logSelectedSet(target, plan: "e:w1:s2", weight: 20, reps: 10, stamp("out-of-order", 15))
+                for kind in RecordSet.space.kinds {
+                    for id in try tx.pendingKeys(kind) { try tx.settle(kind, key: id, pending: tx.version) }
+                }
+            }
+            try await offline(store, [.pull(5, [arrival(6, .days, day("d", "p", 30))]), .offline(6)])
+            try await store.command(in: home) { tx in
+                let target = try XCTUnwrap(tx.trainingSnapshot().target)
+                try tx.quickSwap(target, exercise: "e", name: "Swap", startWeight: 25, stamp("sub", 40))
+                XCTAssertEqual(try tx.pendingKeys(.setPlans), ["sub:w1:s1"])
+                XCTAssertEqual(try tx.trainingSnapshot().workout?.next?.id, "sub:w1:s1")
+            }
+        }
+        let store = try WorkoutStore(url: url)
+        try await LoadTransport([.push(.exercises, ["e", "sub"]), .push(.setPlans, ["sub:w1:s1"]),
+                                 .pull(6, []), .push(.setPlans, ["e:w1:s1"]), .pull(6, [])]).run(store)
+        try await store.command(in: home) { tx in
+            XCTAssertEqual(try tx.trainingSnapshot().workout?.next?.id, "sub:w1:s1")
+            XCTAssertNil(try tx.record(.setPlans, id: "e:w1:s2")?.deletedAt)
+            XCTAssertNotNil(try tx.record(.setPlans, id: "e:w1:s1")?.deletedAt)
+            XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM sync_swapped_plans"), 0)
+            XCTAssertTrue(try queued(tx).isEmpty)
+        }
+    }
+}
+
+extension WorkoutStoreTests {
+    func testSpaceRecoveryDroppedGiverPlansRecoverEditingWeekAfterFailedPush() async throws {
+        let url = try temporaryStoreURL()
+        do {
+            let store = try WorkoutStore(url: url, initialSpace: home)
+            try await swapLastDay(store)
+            let interrupted = LoadTransport([.push(.exercises, ["e", "sub"]), .pull(6, []),
+                                             .push(.setPlans, ["e:w1:s1", "e:w1:s2"])]) { index, _ in
+                if index == 2 { throw Interrupted.offline }
+            }
+            do {
+                try await interrupted.run(store)
+                XCTFail("Expected interrupted push")
+            } catch Interrupted.offline {}
+        }
+        do {
+            let store = try WorkoutStore(url: url)
+            try await store.command(in: home) { tx in
+                XCTAssertTrue(try queued(tx).isEmpty)
+                XCTAssertEqual(try tx.pendingKeys(.setPlans), ["e:w1:s1", "e:w1:s2"])
+            }
+            try await LoadTransport([.pull(0, [arrival(6, .days, day("d", "p", 30))]), .pull(6, [])])
+                .run(store, writable: [.setLogs])
+            try await store.command(in: home) { tx in
+                XCTAssertEqual(try editingWeek(tx), 1)
+                XCTAssertEqual(try tx.trainingProgram("p").progress.currentWeek, 2)
+                XCTAssertFalse(try tx.hasPendingSpaceRows())
+            }
+        }
+        let store = try WorkoutStore(url: url)
+        try await LoadTransport([.pull(6, []), .push(.setPlans, ["e:w1:s1", "e:w1:s2"]), .pull(6, [])]).run(store)
+        try await store.command(in: home) { tx in
+            XCTAssertEqual(try tx.trainingProgram("p").day("d", week: 1).plans.map(\.id), ["e:w1:s1", "e:w1:s2"])
+            XCTAssertTrue(try queued(tx).isEmpty)
         }
     }
 }

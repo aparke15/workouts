@@ -43,6 +43,7 @@ extension StoreCommand {
             let source = oneOffExercises(progress, day: from)
             guard !source.isEmpty else { throw StoreError.invalidRecord }
             var groups = [RecordKey: RecordValue]()
+            var copies = Set<RecordKey>()
             for (order, ex) in source.enumerated() {
                 var copy: RecordValue.Fields = [
                     "programId": .stringUnits(id), "dayId": .stringUnits(day), "order": .integer(Int64(order)),
@@ -62,9 +63,11 @@ extension StoreCommand {
                     if groups[group] == nil { groups[group] = .string(stamp.ids.nextID()) }
                     copy["supersetId"] = groups[group]
                 }
-                try insert(.exercises, stamp.newRow(copy))
+                let row = stamp.newRow(copy)
+                try insert(.exercises, row)
+                copies.insert(row.id)
             }
-            try regenerate(id, stamp)
+            try regenerate(id, stamp, creatingFor: copies)
         }
         let session = try WorkoutSession(programId: id.requireString(), dayId: day.requireString(),
                                          week: 1, startedAt: stamp.at, revision: version)
@@ -79,7 +82,7 @@ extension StoreCommand {
         let id = full.program.id
         let result = try insertExercise(full.progress, program: id, day: RecordKey(session.dayId), input: input,
                                         week: session.week, onlyThisWeek: id != SlotID.oneOffs, stamp)
-        try changedStructure(session, stamp)
+        try changedStructure(session, stamp, creatingFor: result)
         return result
     }
 

@@ -123,17 +123,27 @@ extension StoreCommand {
     }
 
     func scheduleRegeneration(_ program: RecordKey) throws {
-        try db.execute("INSERT OR IGNORE INTO sync_regeneration VALUES (?, ?, ?)", space.bindings + [program.binding])
+        try db.execute("""
+            INSERT OR IGNORE INTO sync_regeneration(owner, space, program_id) VALUES (?, ?, ?)
+            """, space.bindings + [program.binding])
     }
 
-    // Finishing and discarding still commit the user's logs, skips and
-    // workout changes. A fresh automatic plan timestamp could otherwise
-    // outrank an unseen manual goal, even on a pull-first retry.
-    func regenerateAfterWorkout(_ id: RecordKey, _ stamp: TrainingWrite, editingWeek: Int? = nil) throws {
+    // Removing a replacement can make a week appear complete until the
+    // giver has its sets back. Keep the earliest such week across retries.
+    func deferRegeneration(_ id: RecordKey, editingWeek: Int? = nil) throws -> Bool {
+        let key = space.bindings + [id.binding]
         guard try db.integer("""
             SELECT count(*) FROM sync_regeneration WHERE owner = ? AND space = ? AND program_id = ?
-            """, space.bindings + [id.binding]) == 0 else { return }
-        try regenerate(id, stamp, editingWeek: editingWeek)
+            """, key) != 0 else { return false }
+        if let editingWeek {
+            let week = Value.integer(Int64(editingWeek))
+            try db.execute("""
+                UPDATE sync_regeneration SET editing_week = ?
+                WHERE owner = ? AND space = ? AND program_id = ?
+                    AND (editing_week IS NULL OR editing_week > ?)
+                """, [week] + key + [week])
+        }
+        return true
     }
 
     // Called inside the terminal empty page transaction. A later page may
@@ -142,7 +152,7 @@ extension StoreCommand {
         try checkReplicationWrite(.space)
         if receiving != nil {
             try db.execute("""
-                INSERT OR IGNORE INTO sync_regeneration
+                INSERT OR IGNORE INTO sync_regeneration(owner, space, program_id)
                 SELECT owner, space, id FROM records
                 WHERE owner = ? AND space = ? AND kind = 'programs' AND deleted_at IS NULL
                 """, space.bindings)
@@ -151,18 +161,20 @@ extension StoreCommand {
         // that dropUnwritable would immediately delete on the next round.
         if mayWritePlans {
             let programs = try db.rows("""
-                SELECT program_id, typeof(program_id) FROM sync_regeneration WHERE owner = ? AND space = ?
+                SELECT program_id, typeof(program_id), editing_week
+                FROM sync_regeneration WHERE owner = ? AND space = ?
                 """, space.bindings) { row in
                     try Task.checkCancellation()
-                    return try row.recordKey()
+                    return (try row.recordKey(), row.optionalInteger(2).map(Int.init))
                 }
             if !programs.isEmpty {
                 let write = stamp()
                 var loggedSlots: Set<RecordKey>?
-                for id in programs.sorted() {
+                for (id, week) in programs.sorted(by: { $0.0 < $1.0 }) {
                     try Task.checkCancellation()
                     guard try canRegenerate(id) else { continue }
-                    _ = try regenerate(id, write, asClient: false, loggedSlots: &loggedSlots)
+                    try settleSwaps(id, write, loggedSlots: &loggedSlots)
+                    _ = try regenerate(id, write, editingWeek: week, asClient: false, loggedSlots: &loggedSlots)
                 }
                 try db.execute("DELETE FROM sync_regeneration WHERE owner = ? AND space = ?", space.bindings)
             }

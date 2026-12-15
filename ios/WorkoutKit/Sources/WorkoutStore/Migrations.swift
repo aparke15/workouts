@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import WorkoutDomain
 
 extension Database {
     // Version n is the result of applying the first n steps. Append in release order.
@@ -151,8 +152,65 @@ extension Database {
                 WHERE p.owner <> 'anonymous' AND p.kind = 'programs' AND p.deleted_at IS NULL
                     AND EXISTS (SELECT 1 FROM cursors c WHERE c.owner = p.owner AND c.space = p.space)
                 """)
+        },
+        { db, _ in
+            try db.execute("""
+                ALTER TABLE sync_regeneration ADD COLUMN editing_week INTEGER CHECK (editing_week > 0)
+                """)
+            try db.backfillEditingWeeks()
+            // A quick swap during reconciliation hides the open slots
+            // locally until give-back or an authorized settlement.
+            try db.execute("""
+                CREATE TABLE sync_swapped_plans (
+                    owner TEXT NOT NULL, space TEXT NOT NULL, program_id ANY NOT NULL,
+                    replacement ANY NOT NULL, plan_id ANY NOT NULL, giver ANY NOT NULL, week INTEGER NOT NULL,
+                    PRIMARY KEY(owner, space, program_id, replacement, plan_id),
+                    FOREIGN KEY(owner, space, program_id)
+                        REFERENCES sync_regeneration(owner, space, program_id) ON DELETE CASCADE
+                ) STRICT
+                """)
         }
     ]
+
+    // V4 could lose the week when a discard removed a replacement.
+    // Require a matching giver edit and missing sets to avoid thawing
+    // previously settled history. Compare IDs in the domain, since SQLite
+    // JSON extraction may normalize unpaired surrogates.
+    private func backfillEditingWeeks() throws {
+        let candidates = try rows("""
+            SELECT q.rowid, r.payload FROM sync_regeneration q JOIN records r
+                ON r.owner = q.owner AND r.space = q.space AND r.program_id = q.program_id
+                AND r.kind = 'exercises' AND r.deleted_at IS NOT NULL
+            WHERE json_type(r.payload, '$.swapOf') = 'text'
+            """, []) { ($0.integer(0), $0.blob(1)) }
+        for (key, bytes) in candidates {
+            let swap = try RecordValue(json: bytes)
+            guard let giver = swap["swapOf"].key, let week = swap["activeFromWeek"].int,
+                  week > 0, swap["activeUntilWeek"].int == week,
+                  let row = try first("""
+                    SELECT r.payload FROM sync_regeneration q JOIN records r
+                        ON r.owner = q.owner AND r.space = q.space AND r.program_id = q.program_id
+                    WHERE q.rowid = ? AND r.kind = 'exercises' AND r.id = ? AND r.deleted_at IS NULL
+                    """, [.integer(key), giver.binding], read: { $0.blob(0) })
+            else { continue }
+            let exercise = try RecordValue(json: row)
+            guard exercise["updatedAt"] == swap["deletedAt"], exercise["dayId"] == swap["dayId"] else { continue }
+            let live = try rows("""
+                SELECT p.payload FROM sync_regeneration q JOIN records p
+                    ON p.owner = q.owner AND p.space = q.space AND p.program_id = q.program_id
+                WHERE q.rowid = ? AND p.kind = 'setPlans' AND p.deleted_at IS NULL
+                    AND json_extract(p.payload, '$.week') = ?
+                """, [.integer(key), .integer(Int64(week))]) { row in
+                    try RecordValue(json: row.blob(0))["exerciseId"].key == giver
+                }.filter { $0 }.count
+            if live < exercise.setCount(week: week) {
+                try execute("""
+                    UPDATE sync_regeneration SET editing_week = ?
+                    WHERE rowid = ? AND (editing_week IS NULL OR editing_week > ?)
+                    """, [.integer(Int64(week)), .integer(key), .integer(Int64(week))])
+            }
+        }
+    }
 
     func migrate(url: URL, initialSpace: ShownSpace) throws {
         try transaction {
@@ -166,8 +224,8 @@ extension Database {
             }
             guard try integer("""
                 SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name IN
-                ('shown_space', 'records', 'active_session', 'undo', 'loading', 'staged', 'cursors', 'sync_regeneration')
-                """) == 8, try integer("SELECT count(*) FROM shown_space WHERE singleton = 1") == 1 else {
+                ('shown_space', 'records', 'active_session', 'undo', 'loading', 'staged', 'cursors', 'sync_regeneration', 'sync_swapped_plans')
+                """) == 9, try integer("SELECT count(*) FROM shown_space WHERE singleton = 1") == 1 else {
                 throw StoreError.unrecognizedDatabase
             }
         }

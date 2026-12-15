@@ -126,12 +126,19 @@ extension StoreCommand {
             guard kind.set == set else { throw StoreError.invalidRecord }
             if kind == .setPlans {
                 // The forced replay can consist entirely of unchanged rows.
-                // Remember the parents before dropping unsent derived plans.
+                // Dropping the last open plans can advance currentWeek.
+                // Retain the earliest live week even if a previous drain
+                // succeeded and only its subsequent push failed.
                 try db.execute("""
-                    INSERT OR IGNORE INTO sync_regeneration
-                    SELECT DISTINCT owner, space, program_id FROM records
-                    WHERE owner = ? AND space = ? AND kind = 'setPlans'
+                    INSERT INTO sync_regeneration(owner, space, program_id, editing_week)
+                    SELECT owner, space, program_id, min(CASE WHEN deleted_at IS NULL
+                        AND json_type(payload, '$.week') = 'integer' AND json_extract(payload, '$.week') > 0
+                        THEN json_extract(payload, '$.week') END)
+                    FROM records WHERE owner = ? AND space = ? AND kind = 'setPlans'
                         AND pending IS NOT NULL AND program_id IS NOT NULL
+                    GROUP BY owner, space, program_id
+                    ON CONFLICT(owner, space, program_id) DO UPDATE SET editing_week = excluded.editing_week
+                        WHERE editing_week IS NULL OR excluded.editing_week < editing_week
                     """, space.bindings)
             }
             let before = db.changes

@@ -589,12 +589,27 @@ while it waits. An ordinary pull keeps its previous cursor. For a push,
 the server may already have seen the request. Its local batch stays pending
 until retry. Earlier successful transactions remain committed.
 
-Finishing or discarding still saves log changes and workout edits. If the
-program has queued work, automatic goal changes at workout exit wait for
-pull settlement. A new timestamp on a derived goal could otherwise beat
-a manual goal the phone has already seen. Staging a manual override queues
-its program immediately so this also works between pages. Other programs
-continue normally. Explicit goal edits still follow timestamp ordering.
+While the program has queued work, undo still tombstones the log and
+clears the undo entry. It leaves saved plans alone. Logging again,
+finishing, discarding and changing structure also defer derived goal
+updates until the pull settles. Otherwise a new timestamp can outrank
+an observed manual goal. Staging an override queues its program as soon
+as that page commits. An explicit goal edit still follows timestamp
+ordering. Unrelated programs continue normally.
+
+A queued quick swap hides its open giver slots in training reads and
+keeps the underlying plans intact. Giving sets back exposes them again.
+If the swap stays in place, authorized settlement checks the replacement,
+plan ownership and live log references before retiring the moved slots.
+New exercises and replacements still get the sets needed to train.
+An existing slot is never overwritten to make those sets while queued.
+Derived targets can remain stale offline until the pull finishes.
+
+Discarding a replacement made before the interruption can temporarily
+leave no open sets in the workout week. The queue retains the earliest
+editing week per owner, space and program. Settlement passes it to the
+goal generator so apparent progress to a later week cannot freeze the
+missing sets. A failed commit preserves the week and local swap state.
 
 When a staged day has moved to another program or has a parentless
 tombstone, discarding a one-off removes just the local one-off day row
@@ -619,7 +634,8 @@ An explicit writable set limits every push. If it excludes `setPlans`,
 the runner leaves regeneration queued until a complete pull with permission
 to write plans. This also applies to first load. If permission disappears
 after a failed plan push, the same transaction queues the affected programs,
-removes unwritable pending plans and resets the cursor. Replaying unchanged
+records their earliest live plan week, removes unwritable pending plans
+and resets the cursor. Replaying unchanged
 structure leaves that work queued. An empty pull with restored permission
 can then rebuild missing plans. The web client kind list
 includes derived set plans and excludes trainer note replies. These tests
@@ -659,7 +675,7 @@ and exercise a partial catch-up, an active one-off, quick swap and logging.
 The simulator runs the same cases except the macOS process-kill test.
 
 [SpaceRecoveryTests](WorkoutKit/Tests/WorkoutKitTests/SpaceRecoveryTests.swift)
-adds 18 synthetic SQLite tests. They log a set that moves a second-week
+adds 24 synthetic SQLite tests. They log a set that moves a second-week
 goal from 20 to 22, then deliver a manual override of 80 by staged merge,
 ordinary pull and push winner. After reopen a stale undo leaves the goal
 clean and unchanged. Tests also deliver program and day deletions and an
@@ -682,6 +698,17 @@ Other cases interrupt between staged pages, abort one-off discard for
 both day variants, and abort a permission reset before replaying unchanged
 structure with only log writes allowed. Restoring client permissions and
 pulling an empty page sends exactly the two missing plans.
+
+The server also checks undo at 1000 and discard at 1100 in both loading
+modes, with variants for logging again and swapping, giving back and
+adding an exercise. After a lost acknowledgement, the log remains undone,
+neither original plan was pushed and the override remains 80 on both sides.
+A separate out-of-order test keeps a swap and protects its logged set.
+Two-day tests complete one day and swap all remaining sets on the other.
+After discard and reopen, retry returns both week-one giver sets, keeps
+the completed day and shows no replacement. Tests interrupt cleanup,
+switch owners and spaces, restrict permissions before regeneration, and
+drop plan permission after a failed push of the newly restored sets.
 
 ### Differences and limits
 
@@ -1230,6 +1257,16 @@ It leaves workout rows and pending marks untouched during upgrade.
 The migration test forces failure, retries, and inspects the standalone
 version 3 recovery copy. This cannot reconstruct a program or day already
 lost in an older build.
+
+Version 5 adds a nullable editing week to the queue and a local table of
+open slots moved by quick swaps. Those links are scoped to a queue entry
+and deleted with it. The migration can recover a missing week on queued
+version 4 programs when a deleted one-week replacement and its live giver
+share the discard timestamp and day and the giver is still short of sets.
+It cannot infer a lost week if that evidence has been overwritten. It
+leaves completed swaps, workout records and pending marks alone. Tests
+force migration rollback, inspect the standalone version 4 recovery copy,
+retry the upgrade and settle the original workout.
 
 A local edit clears a refusal and sets the pending version from which dirty
 is derived. Settling a stale version leaves a newer edit intact.

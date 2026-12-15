@@ -273,12 +273,17 @@ extension StoreCommand {
               let undo = try currentUndo(&session), let plans = undo["plans"].elements else { return }
         let log = undo["log"]
         try revise(.setLogs, log, stamp) { $0["deletedAt"] = stamp.time }
-        for plan in plans {
-            try revise(.setPlans, plan, stamp) { fields in
-                if !plan.has("updatedAt") { fields["deletedAt"] = stamp.time }
+        // The log remains undoable. Re-stamping a saved plan would turn
+        // a derived value into a newer write than an observed manual goal.
+        let id = RecordKey(session.programId)
+        if try !deferRegeneration(id, editingWeek: session.week) {
+            for plan in plans {
+                try revise(.setPlans, plan, stamp) { fields in
+                    if !plan.has("updatedAt") { fields["deletedAt"] = stamp.time }
+                }
             }
+            try regenerate(id, stamp)
         }
-        try regenerate(RecordKey(session.programId), stamp)
         try removeUndo(sequence)
         session.rest = nil
         session.nextExerciseId = undo["nextExerciseId"].text
@@ -336,7 +341,7 @@ extension StoreCommand {
         where !logged.contains(plan["id"]) {
             _ = try insertLog(plan, actual: nil, stamp)
         }
-        try regenerateAfterWorkout(full.program.id, stamp)
+        try regenerate(full.program.id, stamp)
         var fields = times.fields
         fields["programId"] = .string(session.programId)
         fields["dayId"] = .string(session.dayId)
