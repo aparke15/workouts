@@ -58,6 +58,11 @@ struct Row: ~Copyable {
 /// Confined to the writer actor after startup. Only literal SQL reaches prepare.
 final class Database {
     private let handle: OpaquePointer
+    #if DEBUG
+    // XCTest installs SQLite commit/update hooks on the writer connection
+    // to interrupt the exact transaction boundary without polling.
+    var testHandle: OpaquePointer { handle }
+    #endif
     private var isUsable = true
     private var inTransaction = false
 

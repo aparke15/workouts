@@ -534,12 +534,95 @@ the winners, explicit refusal and omitted acceptance together.
   cursor as on web. Native also filters later pushes if new edits arrive
   mid-pass. A pull-only pass never removes edits this way.
 
-This slice assumes a loaded space. A loading marker blocks ordinary space
-replication. Staging and first-load merge with regeneration (S3), the
-lifecycle coordinator and full cross-device races (S4), and authentication,
-network transport and authorization checks (S5) remain open. The pass does
-not schedule retries or regenerate plans. Signed-in restore and sign-in
-after restore stay disabled pending #109 and #111.
+The low-level S1–S2 pass assumes a loaded space. A loading marker blocks
+ordinary space replication. Use the S3 runner for a space that may need a
+first load.
+
+## S3 first-load recovery (#120)
+
+The package-only `Replicator.syncSpace(in:writable:stamp:)` uses the injected
+transport and a synchronous source of training timestamps and IDs. It has no
+app caller. A coordinator entering a different account space can call
+`showSpaceForSync(from:account:id:)` to commit the new generation and its
+loading marker together. The lower-level `switchShownSpace` only changes
+the shown scope. On a first sync of the current space the runner checks for
+a marker or cursor and counts existing programs in one writer transaction.
+A cursor by itself, even at zero during a registry catch-up, means loaded.
+
+Read `StoreCommand.spaceAvailability` in the same transaction as screen data.
+
+- `locked` means the space had no local programs. Pages land directly in
+  records. Space reads, including history and individual IDs, and local
+  writes throw until the load settles. Account rows remain independent.
+- `localPrograms` means pages go into the scoped staging table. Only
+  preexisting programs and successful local inserts are in records. Local
+  edits can regenerate plans and a running workout can continue. A write
+  cannot move an existing record or claim a staged ID from another program.
+  New program IDs are checked against all arrived program IDs, including
+  those seen only on child rows. The fixed `one-offs` ID may be created
+  after its remote copy arrives. Both copies then merge normally.
+- `ready` means no marker remains. Both loading modes block restore
+  preview and confirmation. Files export remains anonymous-only.
+
+Each nonempty page commits its records or staged rows, arrived IDs and
+space cursor together. A registry upgrade during loading keeps the staged
+rows and the catch-up boundary. The empty page ends the load in one
+transaction. It merges staged rows against the latest local edits, keeps
+pending or refused ties, regenerates every live unended program, and
+deletes the loading marker and its staged rows. The next request can then
+push. As in the web runner, up to three ordinary rounds follow, regenerating
+programs affected by structure or log changes after each round. The caller
+retries a failed run. A new run resumes from the durable cursor.
+
+### Reproduce the recovery checks
+
+```sh
+swift test --package-path ios/WorkoutKit --filter testFirstLoad
+swift test --package-path ios/WorkoutKit --filter testReplication
+nvm use
+pnpm exec vitest run src/sync/half-pulled-edit.test.ts src/sync/engine.test.ts src/sync/runner.test.ts src/sync/spaceLifecycle.test.ts
+pnpm replication:check
+```
+
+[FirstLoadTests](WorkoutKit/Tests/WorkoutKitTests/FirstLoadTests.swift)
+uses synthetic rows and checks request order, cursor, kind registry and
+push IDs before returning pages. The macOS debug suite includes 12 tests.
+One launches eight child processes across the two loading modes. Each
+child sends itself SIGKILL after committing one of three pages or inside
+SQLite's final commit hook. The parent reopens the same database each time.
+
+| Last event before interruption | Reopened cursor | Incoming rows in records when locked | Rows staged with a local program |
+| --- | ---: | ---: | ---: |
+| Program, day and exercise | 3 | 3 | 3 |
+| Manual goal | 4 | 4 | 4 |
+| Active state | 5 | 5 | 5 |
+| Final merge and regeneration before commit | 5 | 5 | 5 |
+
+In both modes the manual override survives, the uncommitted generated plan
+is absent, and retry pulls after 5. Only the missing second set goes up.
+Other tests abort page and final writes, cancel a request and a transaction,
+retry after undo, switch accounts and generations, reject late replies,
+and exercise a partial catch-up, an active one-off, quick swap and logging.
+The simulator runs the same cases except the macOS process-kill test.
+
+### Differences and limits
+
+- The native marker uses the existing owner/space key and a load identity.
+  Local and newly made IDs come from the programs table, while the marker
+  retains arrived IDs as exact UTF-16 units. Web stores three lists. Native
+  rechecks the marker in SQLite on each command and rejects raw reads in
+  locked spaces. An unrecognized account marker stays locked.
+- Native serializes requests and commits the empty-page cursor update
+  with finalization. Web can prefetch and saves its cursor separately.
+  The native tests mirror the web cases using a scripted transport.
+  The web reference tests run separately against PGlite.
+- These scope checks do not implement membership, sign-out cleanup or
+  authorization to retain any departed space. Lifecycle coordination and
+  full cross-device races (S4), live transport and authentication (S5)
+  remain open. There is no legacy web active-setting migration on native.
+  Signed-in restore and sign-in after restore stay disabled pending #109
+  and #111. A newer server goal beats an older pending plan in these tests.
+  A restored plan regenerated with a later timestamp remains unresolved.
 
 ## W1 offline workout
 
@@ -1041,7 +1124,7 @@ reads it back. Each switch updates that one row and bumps its generation, while
 the committed version carries on. Account records use a null space. Record
 kind determines the record set. The store validates the common JSON envelope
 (ID, nonnegative timestamps and optional deletion marker), rejects
-embedded replication marks and retains the original JSON including unknown
+the reserved top-level `dirty` mark and retains the original JSON including unknown
 fields. One parser checks the entire payload before writing or staging.
 It rejects malformed JSON, duplicate decoded keys,
 nesting deeper than 128 and numbers outside the finite Double range.

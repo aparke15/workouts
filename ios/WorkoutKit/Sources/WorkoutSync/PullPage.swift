@@ -41,25 +41,39 @@ struct PullPage: Sendable {
         arrivals = byKind
     }
 
-    func apply(_ tx: borrowing StoreCommand, catchUp: SyncCursor.CatchUp?) throws -> [Replicated.Change] {
+    func apply(_ tx: borrowing StoreCommand, catchUp: SyncCursor.CatchUp?,
+               loading: FirstLoad?) throws -> [Replicated.Change] {
         var changed = [Replicated.Change]()
+        var staged: [(RecordKind, RecordValue)] = []
         for kind in cursor.knownKinds {
             for row in arrivals[kind] ?? [] {
                 try Task.checkCancellation()
-                let local = try tx.record(kind, key: row.data.id)
-                if let catchUp, row.revision <= catchUp.until,
-                   catchUp.known?.contains(kind) == true || local?.refused != nil { continue }
-                if let local {
-                    let value = try RecordValue(json: Data(local.payload.utf8))
-                    if local.dirty || local.refused != nil {
-                        if value["updatedAt"].atLeast(row.data["updatedAt"]) { continue }
-                    } else if value == row.data { continue }
+                if let catchUp, row.revision <= catchUp.until {
+                    if catchUp.known?.contains(kind) == true { continue }
+                    if try tx.record(kind, key: row.data.id)?.refused != nil { continue }
                 }
-                try tx.acceptRemote(kind, data: row.data)
-                changed.append(.init(kind: kind, data: row.data))
+                if loading?.staged == true {
+                    staged.append((kind, row.data))
+                } else if try Self.merge(tx, kind, row.data), loading == nil {
+                    changed.append(.init(kind: kind, data: row.data))
+                }
             }
         }
+        if !staged.isEmpty { try tx.stagePage(staged) }
         return changed
+    }
+
+    // Read the latest local edit at merge time, never the one from when the
+    // page arrived. The same conflict rule settles all three pull paths.
+    static func merge(_ tx: borrowing StoreCommand, _ kind: RecordKind, _ data: RecordValue) throws -> Bool {
+        if let local = try tx.record(kind, key: data.id) {
+            let value = try RecordValue(json: Data(local.payload.utf8))
+            if local.dirty || local.refused != nil {
+                if value["updatedAt"].atLeast(data["updatedAt"]) { return false }
+            } else if value == data { return false }
+        }
+        try tx.acceptRemote(kind, data: data)
+        return true
     }
 }
 

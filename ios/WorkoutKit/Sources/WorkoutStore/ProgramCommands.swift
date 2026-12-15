@@ -28,8 +28,8 @@ extension StoreCommand {
     }
 
     func insert(_ kind: RecordKind, _ row: RecordValue) throws {
-        guard try record(kind, key: row.id) == nil else { throw StoreError.invalidRecord }
-        try write(kind, row)
+        guard kind.isValid(row) else { throw StoreError.invalidRecord }
+        try put(kind, payload: String(decoding: row.jsonData(), as: UTF8.self), inserting: true)
     }
 
     func revise(_ kind: RecordKind, _ row: RecordValue, _ stamp: TrainingWrite,
@@ -38,6 +38,15 @@ extension StoreCommand {
         change(&fields)
         fields["updatedAt"] = stamp.time
         try write(kind, .object(fields))
+    }
+
+    // A live state supersedes the legacy endedAt flag (web effectiveState).
+    func canRegenerate(_ id: RecordKey) throws -> Bool {
+        guard let program = try liveRows(.programs, program: id).first else { return false }
+        if let state = try record(.programStates, key: id), state.deletedAt == nil {
+            return try RecordValue(json: Data(state.payload.utf8))["status"] != "ended"
+        }
+        return !program.has("endedAt")
     }
 
     func editable(_ id: RecordKey) throws -> TrainingProgram {

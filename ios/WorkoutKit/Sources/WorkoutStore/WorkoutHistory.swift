@@ -22,6 +22,7 @@ extension StoreCommand {
     /// exercises and days can still name live logs. trainingByDay applies the
     /// live program, workout and set filters and the web ordering rules.
     public func workoutHistory(_ dates: LocalDates) throws -> WorkoutHistory {
+        try checkReadable()
         func rows(_ kind: RecordKind) throws -> [RecordValue] {
             try db.rows("""
                 SELECT payload FROM records WHERE owner = ? AND space = ? AND kind = ?

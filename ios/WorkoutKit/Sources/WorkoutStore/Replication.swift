@@ -32,14 +32,18 @@ extension WorkoutStore {
     }
 
     package func replicationCommand<T: Sendable>(
-        _ pass: ReplicationPass, _ body: @Sendable (borrowing StoreCommand) throws -> T
+        _ pass: ReplicationPass, loading: FirstLoad? = nil, _ body: @Sendable (borrowing StoreCommand) throws -> T
     ) throws -> T {
         guard replicationPass === pass else { throw ReplicationError.invalidated }
         return try command(in: pass.space) { tx in
-            // A staged first load requires its own merge and visibility rules (S3).
-            if pass.set == .space, try tx.db.integer(
-                "SELECT count(*) FROM loading WHERE owner = ? AND space = ?", tx.space.bindings
-            ) > 0 { throw ReplicationError.loading }
+            guard pass.set == .space else { return try body(tx) }
+            if let loading {
+                guard let current = tx.loading, current.id != nil, current.id == loading.id,
+                      current.staged == loading.staged else { throw ReplicationError.invalidated }
+                // Only a matching first-load pass may see and settle partial data.
+                return try body(StoreCommand(db: tx.db, space: tx.space, version: tx.version, loading: nil, receiving: current))
+            }
+            guard tx.loading == nil else { throw ReplicationError.loading }
             return try body(tx)
         }
     }
@@ -49,7 +53,8 @@ extension StoreCommand {
     /// Snapshot keys only. Each batch reads the current payload and pending
     /// version immediately before dispatch, including any edits to later keys.
     package func pendingKeys(_ kind: RecordKind) throws -> [RecordKey] {
-        try db.rows("""
+        try checkReadable(kind.set)
+        return try db.rows("""
             SELECT id, typeof(id) FROM records WHERE owner = ? AND record_set = ?
                 AND ifnull(space, '') = ifnull(?, '') AND kind = ? AND pending IS NOT NULL
             """, space.scope(kind.set) + [.text(kind.rawValue)]) { row -> RecordKey in
@@ -68,6 +73,7 @@ extension StoreCommand {
     }
 
     package func acceptRemote(_ kind: RecordKind, data: RecordValue) throws {
+        try checkReplicationWrite(kind.set)
         guard kind.isValid(data) else { throw StoreError.invalidRecord }
         let payload = String(decoding: try data.jsonData(), as: UTF8.self)
         try replace(kind, payload: payload, value: Payload(payload), pending: nil)
@@ -78,6 +84,7 @@ extension StoreCommand {
     /// Only when the coordinator explicitly supplies a writable subset. As
     /// on web, force a pull from zero if any disallowed local edits are removed.
     package func dropUnwritable(_ set: RecordSet, kinds: [RecordKind]) throws {
+        try checkReplicationWrite(set)
         var reset = false
         for kind in kinds {
             guard kind.set == set else { throw StoreError.invalidRecord }
