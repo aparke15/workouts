@@ -35,16 +35,39 @@ public actor WorkoutStore {
     }
 
     /// Bumps the generation, so work from an earlier visit to the same space is refused.
-    /// The committed version carries on. Loading and merge rules belong to #120.
+    /// The committed version and scoped recovery state carry on.
     @discardableResult
     public func switchShownSpace(owner: ShownSpace.Owner, id: String) throws -> ShownSpace {
+        try switchShownSpace(owner: owner, id: id, loadingFrom: nil)
+    }
+
+    // A coordinator entering an account space must publish the new generation
+    // and its lock together, before any transport or screen can run.
+    package func showSpaceForSync(from current: ShownSpace, account: String, id: String) throws -> ShownSpace {
+        guard !account.isEmpty, !id.isEmpty, id != ShownSpace.local.id else { throw ReplicationError.invalidScope }
+        return try switchShownSpace(owner: .account(account), id: id, loadingFrom: current)
+    }
+
+    private func switchShownSpace(owner: ShownSpace.Owner, id: String, loadingFrom current: ShownSpace?) throws -> ShownSpace {
         try Task.checkCancellation()
         let (shown, version) = try database.transaction {
+            if let current {
+                guard try database.integer("""
+                    SELECT count(*) FROM shown_space WHERE owner = ? AND space = ? AND generation = ?
+                    """, current.bindings + [.integer(current.generation)]) == 1 else { throw StoreError.wrongSpace }
+            }
             try database.execute("""
                 UPDATE shown_space SET owner = ?, space = ?, generation = generation + 1, version = version + 1
                 WHERE singleton = 1
                 """, [.text(owner.namespace), .text(id)])
-            return (try shownSpace(), try database.integer("SELECT version FROM shown_space"))
+            let shown = try shownSpace()
+            let version = try database.integer("SELECT version FROM shown_space")
+            if current != nil {
+                let tx = StoreCommand(db: database, space: shown, version: version,
+                                      loading: try FirstLoad.read(database, shown), receiving: nil)
+                _ = try tx.prepareFirstLoad()
+            }
+            return (shown, version)
         }
         restoreSession = nil
         replicationPass = nil
@@ -72,7 +95,8 @@ public actor WorkoutStore {
 
             guard version < Int64.max else { throw StoreError.unusable }
             let before = database.changes
-            let result = try body(StoreCommand(db: database, space: space, version: version + 1))
+            let loading = try FirstLoad.read(database, space)
+            let result = try body(StoreCommand(db: database, space: space, version: version + 1, loading: loading, receiving: nil))
             if database.changes != before {
                 try database.execute("UPDATE shown_space SET version = version + 1")
                 committedVersion = version + 1
@@ -90,13 +114,16 @@ public struct StoreCommand: ~Copyable {
     let db: Database
     let space: ShownSpace
     let version: Int64
+    let loading: FirstLoad?
+    let receiving: FirstLoad?
 
     public func record(_ kind: RecordKind, id: String) throws -> StoredRecord? {
         try record(kind, key: RecordKey(id))
     }
 
     public func record(_ kind: RecordKind, key id: RecordKey) throws -> StoredRecord? {
-        try db.first("""
+        try checkReadable(kind.set)
+        return try db.first("""
             SELECT payload, updated_at, deleted_at, pending, refused FROM records
             WHERE owner = ? AND record_set = ? AND ifnull(space, '') = ifnull(?, '') AND kind = ? AND id = ?
             """, space.key(kind, id)) { row in
@@ -109,14 +136,36 @@ public struct StoreCommand: ~Copyable {
 
     @discardableResult
     public func put(_ kind: RecordKind, payload: String) throws -> Bool {
+        try put(kind, payload: payload, inserting: false)
+    }
+
+    @discardableResult
+    func put(_ kind: RecordKind, payload: String, inserting: Bool) throws -> Bool {
+        try checkReadable(kind.set)
         let value = try Payload(payload)
-        if let old = try record(kind, key: value.id), try value.matches(old.payload) { return false }
+        let old = try record(kind, key: value.id)
+        if inserting && old != nil { throw StoreError.invalidRecord }
+        try checkLocalWrite(kind, payload: payload, old: old, inserting: inserting)
+        if let old, try value.matches(old.payload) { return false }
+        if kind == .setLogs, let old, old.pending != nil, value.deletedAt == nil {
+            try updateHeldLog(previous: old.payload, edited: payload)
+        }
         try replace(kind, payload: payload, value: value, pending: version)
         return true
     }
 
     // Remote winners share all projections with local writes, but land clean.
     func replace(_ kind: RecordKind, payload: String, value: Payload, pending: Int64?) throws {
+        if kind == .exercises, case .account = space.owner {
+            // Retire provenance with the replacement, including a remote
+            // deletion, move or reuse of the replacement ID.
+            try db.execute("""
+                DELETE FROM workout_swap_slots WHERE owner = ? AND space = ? AND replacement = ?
+                    AND (? IS NOT NULL OR program_id IS NOT ? OR created_at IS NOT json_extract(?, '$.createdAt')
+                        OR json_extract(?, '$.swapOf') IS NULL)
+                """, space.bindings + [value.id.binding, value.deletedAt?.binding ?? .null,
+                                       value.reference("programId"), .text(payload), .text(payload)])
+        }
         try db.execute("""
             INSERT INTO records(owner, record_set, space, kind, id, payload, updated_at, deleted_at, pending,
                                 program_id, day_id)
@@ -136,21 +185,38 @@ public struct StoreCommand: ~Copyable {
     }
 
     public func settle(_ kind: RecordKind, key id: RecordKey, pending: Int64, refused: String? = nil) throws {
+        try checkReplicationWrite(kind.set)
+        let before = db.changes
         try db.execute("""
             UPDATE records SET pending = NULL, refused = ?
             WHERE owner = ? AND record_set = ? AND ifnull(space, '') = ifnull(?, '')
                 AND kind = ? AND id = ? AND pending = ?
             """, [refused.map(Value.text) ?? .null] + space.key(kind, id) + [.integer(pending)])
+        if kind == .setPlans, before != db.changes {
+            try decideReturnedPlan(id, refused: refused != nil)
+            try db.execute("""
+                DELETE FROM sync_swapped_plans AS s WHERE owner = ? AND space = ? AND plan_id = ?
+                    AND EXISTS (SELECT 1 FROM records p WHERE p.owner = s.owner AND p.space = s.space
+                        AND p.program_id = s.program_id AND p.kind = 'setPlans' AND p.id = s.plan_id
+                        AND p.deleted_at IS NOT NULL)
+                """, space.bindings + [id.binding])
+        }
     }
 
     public func activeSession() throws -> Data? {
-        try db.first("SELECT data FROM active_session WHERE owner = ? AND space = ?", space.bindings) {
+        try checkReadable()
+        return try db.first("SELECT data FROM active_session WHERE owner = ? AND space = ?", space.bindings) {
             $0.blob(0)
         }
     }
 
     public func setActiveSession(_ data: Data?) throws {
+        try checkReadable()
         if let data {
+            if loading != nil {
+                let session = try JSONDecoder().decode(WorkoutSession.self, from: data)
+                guard try record(.programs, id: session.programId) != nil else { throw ReplicationError.loading }
+            }
             try db.execute("INSERT OR REPLACE INTO active_session VALUES (?, ?, ?)", space.bindings + [.blob(data)])
         } else {
             try db.execute("DELETE FROM active_session WHERE owner = ? AND space = ?", space.bindings)
@@ -158,10 +224,11 @@ public struct StoreCommand: ~Copyable {
     }
 
     public func saveUndo(_ data: Data) throws {
+        try checkReadable()
         try db.execute("INSERT INTO undo VALUES (?, ?, ?, ?)", space.bindings + [.integer(version), .blob(data)])
     }
 
-    public func setLoadingMarker(_ marker: Data?) throws {
+    func setLoadingMarker(_ marker: Data?) throws {
         if let marker {
             try db.execute("""
                 INSERT INTO loading VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET marker = excluded.marker
@@ -171,7 +238,7 @@ public struct StoreCommand: ~Copyable {
         }
     }
 
-    public func stage(_ kind: RecordKind, payload: String) throws {
+    func stage(_ kind: RecordKind, payload: String) throws {
         guard kind.set == .space else { throw StoreError.invalidRecord }
         let value = try Payload(payload)
         try db.execute("INSERT OR REPLACE INTO staged VALUES (?, ?, ?, ?, ?)",
@@ -196,6 +263,7 @@ public struct StoreCommand: ~Copyable {
     public func setCursor(
         _ set: RecordSet, revision: Int64, knownKinds: [RecordKind], catchUp: SyncCursor.CatchUp? = nil
     ) throws {
+        try checkReplicationWrite(set)
         guard (knownKinds + (catchUp?.known ?? [])).allSatisfy({ $0.set == set }) else {
             throw StoreError.invalidRecord
         }

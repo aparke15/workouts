@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import WorkoutDomain
 
 extension Database {
     // Version n is the result of applying the first n steps. Append in release order.
@@ -133,8 +134,189 @@ extension Database {
                 """)
             try db.execute("INSERT INTO staged SELECT * FROM staged_v2")
             try db.execute("DROP TABLE staged_v2")
+        },
+        { db, _ in
+            try db.execute("""
+                CREATE TABLE sync_regeneration (
+                    owner TEXT NOT NULL, space TEXT NOT NULL,
+                    program_id ANY NOT NULL CHECK (typeof(program_id) IN ('text','blob')),
+                    PRIMARY KEY(owner, space, program_id)
+                ) STRICT
+                """)
+            // v3 did not record which programs a failed ordinary round
+            // touched. Reconcile loaded account spaces after their next
+            // complete pull, never while upgrading an offline database.
+            try db.execute("""
+                INSERT INTO sync_regeneration
+                SELECT p.owner, p.space, p.id FROM records p
+                WHERE p.owner <> 'anonymous' AND p.kind = 'programs' AND p.deleted_at IS NULL
+                    AND EXISTS (SELECT 1 FROM cursors c WHERE c.owner = p.owner AND c.space = p.space)
+                """)
+        },
+        { db, _ in
+            try db.execute("""
+                ALTER TABLE sync_regeneration ADD COLUMN editing_week INTEGER CHECK (editing_week > 0)
+                """)
+            try db.backfillEditingWeeks()
+            // A quick swap during reconciliation hides the open slots
+            // locally until give-back or an authorized settlement.
+            try db.execute("""
+                CREATE TABLE sync_swapped_plans (
+                    owner TEXT NOT NULL, space TEXT NOT NULL, program_id ANY NOT NULL,
+                    replacement ANY NOT NULL, plan_id ANY NOT NULL, giver ANY NOT NULL, week INTEGER NOT NULL,
+                    PRIMARY KEY(owner, space, program_id, replacement, plan_id),
+                    FOREIGN KEY(owner, space, program_id)
+                        REFERENCES sync_regeneration(owner, space, program_id) ON DELETE CASCADE
+                ) STRICT
+                """)
+        },
+        { db, _ in
+            // Only the exact live source of an interrupted swap may
+            // be hidden again on a forced replay. Never infer identity
+            // from a reused plan ID alone.
+            try db.execute("ALTER TABLE sync_swapped_plans ADD COLUMN source TEXT")
+            try db.execute("""
+                UPDATE sync_swapped_plans AS s SET source = (
+                    SELECT payload FROM records WHERE owner = s.owner AND space = s.space
+                        AND program_id = s.program_id AND kind = 'setPlans'
+                        AND id = s.plan_id AND deleted_at IS NULL
+                )
+                """)
+            try db.execute("DELETE FROM sync_swapped_plans WHERE source IS NULL")
+            try db.execute("CREATE INDEX swapped_slot ON sync_swapped_plans(owner, space, plan_id)")
+            try db.execute("""
+                CREATE TABLE sync_returned_plans (
+                    owner TEXT NOT NULL, space TEXT NOT NULL, program_id ANY NOT NULL,
+                    plan_id ANY NOT NULL, draft TEXT NOT NULL,
+                    PRIMARY KEY(owner, space, program_id, plan_id),
+                    FOREIGN KEY(owner, space, program_id)
+                        REFERENCES sync_regeneration(owner, space, program_id) ON DELETE CASCADE
+                ) STRICT
+                """)
+        },
+        { db, _ in
+            // A swap can start before any sync work exists. Its original
+            // slots belong to the replacement, not to a replication pass.
+            try db.execute("""
+                CREATE TABLE workout_swap_slots (
+                    owner TEXT NOT NULL, space TEXT NOT NULL, program_id ANY NOT NULL,
+                    replacement ANY NOT NULL, created_at INTEGER NOT NULL, giver ANY NOT NULL,
+                    week INTEGER NOT NULL, plan_id ANY NOT NULL, source TEXT NOT NULL, deletion TEXT,
+                    PRIMARY KEY(owner, space, program_id, replacement, plan_id)
+                ) STRICT
+                """)
+            try db.execute("CREATE INDEX swap_replacement ON workout_swap_slots(owner, space, replacement)")
+            try db.execute("ALTER TABLE sync_returned_plans ADD COLUMN deletion TEXT")
+            try db.execute("ALTER TABLE sync_returned_plans ADD COLUMN local_log TEXT")
+            // A live v6 link still has the source. Completed deletions
+            // with no link cannot safely be inferred from a set count.
+            try db.execute("""
+                INSERT INTO workout_swap_slots
+                SELECT s.owner, s.space, s.program_id, s.replacement, json_extract(r.payload, '$.createdAt'),
+                    s.giver, s.week, s.plan_id, s.source, NULL
+                FROM sync_swapped_plans s JOIN records r ON r.owner = s.owner AND r.space = s.space
+                    AND r.program_id = s.program_id AND r.id = s.replacement AND r.kind = 'exercises'
+                WHERE s.source IS NOT NULL AND r.deleted_at IS NULL
+                    AND json_type(r.payload, '$.createdAt') = 'integer'
+                    AND typeof(json_extract(r.payload, '$.createdAt')) = 'integer'
+                """)
+        },
+        { db, _ in
+            // A plan decision can outlive the completed pull. Clearing
+            // the regeneration queue must not release its dependent log.
+            try db.execute("ALTER TABLE sync_returned_plans RENAME TO returned_v7")
+            try db.execute("""
+                CREATE TABLE sync_returned_plans (
+                    owner TEXT NOT NULL, space TEXT NOT NULL, program_id ANY NOT NULL,
+                    plan_id ANY NOT NULL, draft TEXT NOT NULL, deletion TEXT, local_log TEXT,
+                    promote INTEGER NOT NULL CHECK (promote IN (0, 1)),
+                    PRIMARY KEY(owner, space, program_id, plan_id)
+                ) STRICT
+                """)
+            try db.execute("""
+                INSERT INTO sync_returned_plans
+                SELECT owner, space, program_id, plan_id, draft, deletion, local_log, 1 FROM returned_v7
+                """)
+            try db.execute("DROP TABLE returned_v7")
+            try db.execute("CREATE INDEX returned_slot ON sync_returned_plans(owner, space, plan_id)")
+            // A permission reset deletes pending exercises directly.
+            // Remove only the corresponding swap relationships, atomically.
+            try db.execute("""
+                CREATE TRIGGER forget_removed_swap AFTER DELETE ON records WHEN OLD.kind = 'exercises'
+                BEGIN
+                    DELETE FROM workout_swap_slots
+                    WHERE owner = OLD.owner AND space = OLD.space AND program_id = OLD.program_id
+                        AND (replacement = OLD.id OR giver = OLD.id);
+                    DELETE FROM sync_swapped_plans
+                    WHERE owner = OLD.owner AND space = OLD.space AND program_id = OLD.program_id
+                        AND (replacement = OLD.id OR giver = OLD.id);
+                END
+                """)
+            try db.execute("""
+                CREATE TRIGGER forget_removed_return_log AFTER DELETE ON records WHEN OLD.kind = 'setLogs'
+                BEGIN
+                    UPDATE sync_returned_plans SET local_log = NULL
+                    WHERE owner = OLD.owner AND space = OLD.space AND program_id = OLD.program_id
+                        AND local_log = OLD.payload;
+                END
+                """)
+            try db.execute("""
+                CREATE TRIGGER forget_superseded_return_log AFTER UPDATE OF payload ON records
+                WHEN OLD.kind = 'setLogs' AND (NEW.deleted_at IS NOT NULL OR NEW.pending IS NULL)
+                BEGIN
+                    UPDATE sync_returned_plans SET local_log = NULL
+                    WHERE owner = OLD.owner AND space = OLD.space AND program_id = OLD.program_id
+                        AND local_log = OLD.payload;
+                END
+                """)
+            try db.execute("""
+                DELETE FROM workout_swap_slots AS s WHERE NOT EXISTS (
+                    SELECT 1 FROM records r WHERE r.owner = s.owner AND r.space = s.space
+                        AND r.program_id = s.program_id AND r.id = s.replacement
+                        AND r.kind = 'exercises' AND r.deleted_at IS NULL)
+                """)
         }
     ]
+
+    // V4 could lose the week when a discard removed a replacement.
+    // Require a matching giver edit and missing sets to avoid thawing
+    // previously settled history. Compare IDs in the domain, since SQLite
+    // JSON extraction may normalize unpaired surrogates.
+    private func backfillEditingWeeks() throws {
+        let candidates = try rows("""
+            SELECT q.rowid, r.payload FROM sync_regeneration q JOIN records r
+                ON r.owner = q.owner AND r.space = q.space AND r.program_id = q.program_id
+                AND r.kind = 'exercises' AND r.deleted_at IS NOT NULL
+            WHERE json_type(r.payload, '$.swapOf') = 'text'
+            """, []) { ($0.integer(0), $0.blob(1)) }
+        for (key, bytes) in candidates {
+            let swap = try RecordValue(json: bytes)
+            guard let giver = swap["swapOf"].key, let week = swap["activeFromWeek"].int,
+                  week > 0, swap["activeUntilWeek"].int == week,
+                  let row = try first("""
+                    SELECT r.payload FROM sync_regeneration q JOIN records r
+                        ON r.owner = q.owner AND r.space = q.space AND r.program_id = q.program_id
+                    WHERE q.rowid = ? AND r.kind = 'exercises' AND r.id = ? AND r.deleted_at IS NULL
+                    """, [.integer(key), giver.binding], read: { $0.blob(0) })
+            else { continue }
+            let exercise = try RecordValue(json: row)
+            guard exercise["updatedAt"] == swap["deletedAt"], exercise["dayId"] == swap["dayId"] else { continue }
+            let live = try rows("""
+                SELECT p.payload FROM sync_regeneration q JOIN records p
+                    ON p.owner = q.owner AND p.space = q.space AND p.program_id = q.program_id
+                WHERE q.rowid = ? AND p.kind = 'setPlans' AND p.deleted_at IS NULL
+                    AND json_extract(p.payload, '$.week') = ?
+                """, [.integer(key), .integer(Int64(week))]) { row in
+                    try RecordValue(json: row.blob(0))["exerciseId"].key == giver
+                }.filter { $0 }.count
+            if live < exercise.setCount(week: week) {
+                try execute("""
+                    UPDATE sync_regeneration SET editing_week = ?
+                    WHERE rowid = ? AND (editing_week IS NULL OR editing_week > ?)
+                    """, [.integer(Int64(week)), .integer(key), .integer(Int64(week))])
+            }
+        }
+    }
 
     func migrate(url: URL, initialSpace: ShownSpace) throws {
         try transaction {
@@ -148,8 +330,9 @@ extension Database {
             }
             guard try integer("""
                 SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name IN
-                ('shown_space', 'records', 'active_session', 'undo', 'loading', 'staged', 'cursors')
-                """) == 7, try integer("SELECT count(*) FROM shown_space WHERE singleton = 1") == 1 else {
+                ('shown_space', 'records', 'active_session', 'undo', 'loading', 'staged', 'cursors', 'sync_regeneration', 'sync_swapped_plans', 'sync_returned_plans',
+                 'workout_swap_slots')
+                """) == 11, try integer("SELECT count(*) FROM shown_space WHERE singleton = 1") == 1 else {
                 throw StoreError.unrecognizedDatabase
             }
         }

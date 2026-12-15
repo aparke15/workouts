@@ -351,8 +351,8 @@ extension PhoneBackupTests {
             }
             try await store.command(in: coach) { tx in
                 XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM records"), 0)
-                try tx.setLoadingMarker(nil)
-                try tx.setActiveSession(nil)
+                if loading { try tx.setLoadingMarker(nil) }
+                else { try tx.setActiveSession(nil) }
             }
         }
     }

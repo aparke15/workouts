@@ -3,7 +3,8 @@ import WorkoutDomain
 
 extension StoreCommand {
     func programRows(_ kind: RecordKind, program: RecordKey, includeDeleted: Bool = false) throws -> [RecordValue] {
-        try db.rows("""
+        try checkReadable()
+        return try db.rows("""
             SELECT payload FROM records
             WHERE owner = ? AND space = ? AND program_id = ? AND kind = ? AND (? OR deleted_at IS NULL)
             """, space.bindings + [program.binding, .text(kind.rawValue),
@@ -20,10 +21,20 @@ extension StoreCommand {
     }
 
     public func trainingProgram(_ id: RecordKey) throws -> TrainingProgram {
+        try trainingProgram(id, projectingReturns: true)
+    }
+
+    func trainingProgram(_ id: RecordKey, projectingReturns: Bool) throws -> TrainingProgram {
         guard let program = try liveRows(.programs, program: id).first else { throw StoreError.invalidRecord }
+        let logs = try liveRows(.setLogs, program: id)
+        var hidden = try swappedPlans(id)
+        if !hidden.isEmpty { hidden.subtract(logs.compactMap { $0["setPlanId"].key }) }
+        var plans = try liveRows(.setPlans, program: id)
+        if projectingReturns { try includeUnresolvedReturns(id, plans: &plans, logs: logs) }
         return try TrainingProgram(program: program, days: liveRows(.days, program: id),
                                    exercises: liveRows(.exercises, program: id),
-                                   plans: liveRows(.setPlans, program: id), logs: liveRows(.setLogs, program: id))
+                                   plans: plans.filter { !hidden.contains($0.id) },
+                                   logs: logs)
     }
 }
 
@@ -32,7 +43,8 @@ extension StoreCommand {
         // Web deletion leaves the state behind. Rank only programs that
         // entriesOf would show, and compare tied IDs as UTF-16, since SQLite
         // orders every BLOB after every TEXT regardless of its contents.
-        try db.rows("""
+        try checkReadable()
+        return try db.rows("""
             SELECT payload FROM (
                 SELECT s.payload, rank() OVER (ORDER BY s.updated_at DESC) AS position
                 FROM records AS s JOIN records AS p
@@ -53,6 +65,7 @@ extension StoreCommand {
     // Training progress omits logs of absent exercises and other programs.
     // Every live reference in this space protects its original plan.
     func liveLogPlanIDs() throws -> Set<RecordKey> {
+        try checkReadable()
         let references = try db.rows("""
             SELECT payload FROM records WHERE owner = ? AND space = ?
                 AND kind = 'setLogs' AND deleted_at IS NULL

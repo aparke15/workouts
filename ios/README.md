@@ -534,12 +534,293 @@ the winners, explicit refusal and omitted acceptance together.
   cursor as on web. Native also filters later pushes if new edits arrive
   mid-pass. A pull-only pass never removes edits this way.
 
-This slice assumes a loaded space. A loading marker blocks ordinary space
-replication. Staging and first-load merge with regeneration (S3), the
-lifecycle coordinator and full cross-device races (S4), and authentication,
-network transport and authorization checks (S5) remain open. The pass does
-not schedule retries or regenerate plans. Signed-in restore and sign-in
-after restore stay disabled pending #109 and #111.
+The low-level S1–S2 pass assumes a loaded space. A loading marker blocks
+ordinary space replication. Use the S3 runner for a space that may need a
+first load.
+
+## S3 first-load recovery (#120)
+
+The package-only `Replicator.syncSpace(in:writable:stamp:)` uses the injected
+transport and a synchronous source of training timestamps and IDs. It has no
+app caller. A coordinator entering a different account space can call
+`showSpaceForSync(from:account:id:)` to commit the new generation and its
+loading marker together. The lower-level `switchShownSpace` only changes
+the shown scope. On a first sync of the current space the runner checks for
+a marker or cursor and counts existing programs in one writer transaction.
+A cursor by itself, even at zero during a registry catch-up, means loaded.
+
+Read `StoreCommand.spaceAvailability` in the same transaction as screen data.
+
+- `locked` means the space had no local programs. Pages land directly in
+  records. Space reads, including history and individual IDs, and local
+  writes throw until the load settles. Account rows remain independent.
+- `localPrograms` means pages go into the scoped staging table. Only
+  preexisting programs and successful local inserts are in records. Local
+  edits can regenerate plans and a running workout can continue. A write
+  cannot move an existing record or claim a staged ID from another program.
+  New program IDs are checked against all arrived program IDs, including
+  those seen only on child rows. The fixed `one-offs` ID may be created
+  after its remote copy arrives. Both copies then merge normally.
+- `ready` means no marker remains. Both loading modes block restore
+  preview and confirmation. Files export remains anonymous-only.
+
+Each nonempty page commits its records or staged rows, arrived IDs and
+space cursor together. A registry upgrade during loading keeps the staged
+rows and the catch-up boundary. The empty page ends the load in one
+transaction. It merges staged rows against the latest local edits, keeps
+pending or refused ties, regenerates every live unended program when
+plan writes are allowed, and deletes the loading marker and staged rows.
+The next request can then push. As in the web runner, up to three ordinary
+rounds follow. Each completed pull settles changes to structure or logs.
+The caller retries a failed run from the durable cursor.
+
+### Workout conflicts and interrupted ordinary rounds
+
+A remote replacement must leave the active workout usable. If a staged
+merge, ordinary page or push winner would delete the active program or
+day, move the day to another program or end the program, the writer rolls
+back the batch to a savepoint. The outer transaction queues regeneration
+for that owner, space and program before reporting
+`ReplicationError.activeWorkoutConflict`. This can advance the store
+revision. The workout and its undo survive. The user can reopen, finish
+or discard the workout locally, then retry.
+A staged load keeps its rows, marker and last page cursor. No push starts
+while it waits. An ordinary pull keeps its previous cursor. For a push,
+the server may already have seen the request. Its local batch stays pending
+until retry. Earlier successful transactions remain committed.
+
+While the program has queued work, undo still tombstones the log and
+clears the undo entry. It leaves saved plans alone. Logging again,
+finishing, discarding and changing structure also defer derived goal
+updates until the pull settles. Otherwise a new timestamp can outrank
+an observed manual goal. Staging an override queues its program as soon
+as that page commits. An explicit goal edit still follows timestamp
+ordering. Unrelated programs continue normally.
+
+A queued quick swap hides its open giver slots in training reads and
+keeps the underlying plans intact. Giving sets back exposes them again.
+If the swap stays in place, authorized settlement checks the replacement,
+giver, original plan and live log references before retiring moved slots.
+The slot link and queued week survive a failed deletion push. A replay
+of the exact original row keeps that set hidden and retries deletion
+when authorized. An acknowledgement, refusal or a different server
+version retires the link. A later plan at a reused ID remains visible.
+
+In an account space the store also saves the exact sets moved by a
+quick swap, even before sync starts. If set 2 was logged first, giving
+back set 1 must not append set 3. While the replacement remains active,
+a server winner above the temporary set count survives regeneration.
+The shared goal generator and web rules are unchanged.
+
+A swap made before the interruption may already have deleted its
+original slots. Give-back can use the original ID for an unreferenced
+slot with the recorded deletion. The local draft is trainable immediately
+and contains no staged goal. It has no pending mark, so a live incoming
+plan wins regardless of the draft clock. An explicit edit still has
+normal pending priority. Only a replay of the exact recorded deletion
+is ignored for the unchanged draft. With no competing plan, authorized
+settlement queues it for push. Derived targets can remain stale offline.
+
+Give-back records which plan the next log depends on even when the
+regeneration queue is empty. This includes a newly written plan with
+a reused or fresh ID and an existing pending or refused plan. A hidden
+slot returned during a load keeps its sync state and the phone trains
+without exposing staged goals. Outside a load, an acknowledged live
+slot needs no wait. Anonymous workouts do not use these dependencies.
+
+A returned plan becoming pending does not release its log. The log
+waits for a matching live server plan or a successful push decision.
+If a deletion wins, the phone preserves that deletion, queues the
+program again and keeps the completed set visible using its local
+draft. This training view does not feed the generator or the transport.
+After the pull finishes the phone looks for an open slot for the same
+program, exercise, week and set number, creating a fresh one if needed.
+It skips refused plans, live log references anywhere in that space and
+slots reserved by other returns, including claims in the same transaction.
+Only a pending log that exactly matches the saved unsent version can
+move. A local correction to the same set updates both copies atomically.
+A synced replacement stays where the server put it. If the saved version
+cannot account for a pending log on the defeated slot, settlement fails
+with `invalidated` and retains the queue for recovery.
+
+The dependency lasts through the next plan decision. Permission loss
+can delay both writes. A refusal leaves the log local until the plan
+is accepted or replaced by a live winner. A waiting log by itself
+does not cause extra empty rounds.
+
+Discarding a replacement made before the interruption can temporarily
+leave no open sets in the workout week. The queue retains the earliest
+editing week per owner, space and program. Settlement passes it to the
+goal generator so apparent progress to a later week cannot freeze the
+missing sets. A failed commit preserves the week and local swap state.
+
+When a staged day has moved to another program or has a parentless
+tombstone, discarding a one-off removes just the local one-off day row
+without sending a day deletion. The staged row remains intact for retry.
+The usual ownership checks still apply to edits and inserts.
+
+Undo checks the saved log, the set it belonged to and every plan changed
+by logging against their values just after the log. Replacing one of them
+retires the undo and advances the session revision in the same transaction.
+Unrelated changes leave it usable. The undo command checks the values again
+before writing. A legacy undo that would restore plans without saved
+post-log values is retired conservatively.
+
+Ordinary pages and push winners persist affected program IDs with each
+accepted change. The runner waits for an empty pull page before generating
+goals, so a manual goal on a later page can arrive first. A failed request,
+cancellation or restart leaves the work queued. Regeneration and removal
+of that scope's work commit together. The low-level replication pass can
+queue work but only the space runner settles it.
+
+An explicit writable set limits every push. If it excludes `setPlans`,
+the runner leaves regeneration queued until a complete pull with permission
+to write plans. This also applies to first load. If permission disappears
+after a failed plan push, the same transaction queues the affected programs,
+records their earliest live plan week, removes unwritable pending plans
+and resets the cursor. Replaying unchanged
+structure leaves that work queued. An empty pull with restored permission
+can then rebuild missing plans. The web client kind list
+includes derived set plans and excludes trainer note replies. These tests
+exercise kind filtering. Server enforcement of individual row permissions
+remains separate from this synthetic transport and from B3 restore rules.
+
+### Reproduce the recovery checks
+
+```sh
+swift test --package-path ios/WorkoutKit --filter testFirstLoad
+swift test --package-path ios/WorkoutKit --filter testSpaceRecovery
+swift test --package-path ios/WorkoutKit --filter testReplication
+nvm use
+pnpm exec vitest run src/sync/half-pulled-edit.test.ts src/sync/engine.test.ts src/sync/runner.test.ts src/sync/spaceLifecycle.test.ts
+pnpm replication:check
+```
+
+[FirstLoadTests](WorkoutKit/Tests/WorkoutKitTests/FirstLoadTests.swift)
+uses synthetic rows and checks request order, cursor, kind registry and
+push IDs before returning pages. The macOS debug suite includes 12 tests.
+One launches eight child processes across the two loading modes. Each
+child sends itself SIGKILL after committing one of three pages or inside
+SQLite's final commit hook. The parent reopens the same database each time.
+
+| Last event before interruption | Reopened cursor | Incoming rows in records when locked | Rows staged with a local program |
+| --- | ---: | ---: | ---: |
+| Program, day and exercise | 3 | 3 | 3 |
+| Manual goal | 4 | 4 | 4 |
+| Active state | 5 | 5 | 5 |
+| Final merge and regeneration before commit | 5 | 5 | 5 |
+
+In both modes the manual override survives, the uncommitted generated plan
+is absent, and retry pulls after 5. Only the missing second set goes up.
+Other tests abort page and final writes, cancel a request and a transaction,
+retry after undo, switch accounts and generations, reject late replies,
+and exercise a partial catch-up, an active one-off, quick swap and logging.
+The simulator runs the same cases except the macOS process-kill test.
+
+[SpaceRecoveryTests](WorkoutKit/Tests/WorkoutKitTests/SpaceRecoveryTests.swift)
+adds 34 synthetic SQLite tests. They log a set that moves a second-week
+goal from 20 to 22, then deliver a manual override of 80 by staged merge,
+ordinary pull and push winner. After reopen a stale undo leaves the goal
+clean and unchanged. Tests also deliver program and day deletions and an
+ended state, reopen after the conflict, finish or discard and retry.
+A failed request after exercise revision 6 leaves zero new plans. Retry
+after 6 creates the two missing sets, or only the second if the first
+arrives as a manual plan. SQL triggers interrupt undo invalidation and
+queue cleanup. A debug SQLite hook cancels during cleanup. Other cases
+cover owner and space changes, restricted writes and migration retry.
+
+A stateful synthetic server keeps one current row per key. It accepts a
+newer write at 1100 over a manual goal at 50 and cannot replay the old
+version afterward. Twelve cases combine the three conflicts with ordinary
+or staged sync and finish or discard. They reopen after conflict and
+workout exit, lose a push acknowledgement after the server commits, then
+reopen and retry. No plan goes up and both copies keep the override of 80.
+A separate explicit edit to 95 at 1200 wins. This model avoids conflicting
+equal timestamps and leaves hash tie-breaking to the web reference tests.
+Other cases interrupt between staged pages, abort one-off discard for
+both day variants, and abort a permission reset before replaying unchanged
+structure with only log writes allowed. Restoring client permissions and
+pulling an empty page sends exactly the two missing plans.
+
+The server also checks undo at 1000 and discard at 1100 in both loading
+modes, with variants for logging again and swapping, giving back and
+adding an exercise. After a lost acknowledgement, the log remains undone,
+neither original plan was pushed and the override remains 80 on both sides.
+A separate out-of-order test keeps a swap and protects its logged set.
+Two-day tests complete one day and swap all remaining sets on the other.
+After discard and reopen, retry returns both week-one giver sets, keeps
+the completed day and shows no replacement. Tests interrupt cleanup,
+switch owners and spaces, restrict permissions before regeneration, and
+drop plan permission after a failed push of the newly restored sets.
+
+The give-back matrix uses candidate IDs on both sides of the original
+slot in UTF-16 order. It swaps before and after staging, leaves the week
+unlogged or records a set, and tests a newer explicit edit. The synthetic
+server loses the first acknowledgement after commit. With no explicit
+edit, both sides keep the override of 80 at time 50 after settlement
+at 1100 and retry at 1200. Neither sends a competing giver plan. An
+ordinary interruption with no server plan also exercises draft promotion.
+
+The kept-swap test logs set 2 first, swaps set 1 and interrupts deletion
+before acceptance or after server commit. It revokes plan writes, replays
+from zero and restores permission after reopen. Both paths keep exactly
+the logged set and the replacement for set 1, and preserve the server
+log. Only the pre-acceptance failure resends the deletion. A newer live
+server plan supersedes that intent. A SQLite trigger aborts acknowledgement
+cleanup in a separate test, then retry accepts a legitimate later plan.
+
+A second matrix covers 24 combinations of one set or either of two
+sets moved, ordinary or staged sync, an exact deletion replay or a live
+manual goal, and an open or logged return. It reopens before give-back
+and retry, loses an acknowledgement and checks both stores. A logged
+return completes exactly the expected sets, leaves no open set, and
+appears in workout history. Other tests cover a different deletion
+before and after give-back, both kinds of refusal, and a newer set 2
+above a reduced count of one. A trigger aborts draft cleanup after
+marking the plan pending. Reopen recovers the exact deletion, draft
+and log together, with no request sent before the failed commit.
+
+[ReturnedPlanTests](WorkoutKit/Tests/WorkoutKitTests/ReturnedPlanTests.swift)
+adds fourteen tests under the same `testSpaceRecovery` filter. The synthetic
+server checks every dependent log against the live plan at dispatch.
+Cases cover a swap during loading with a staged or later deletion and
+a clean, pending or refused original. Others stop before plan acceptance,
+deliver two consecutive winning deletions, lose an acknowledgement,
+refuse a plan before or after logging and change permissions between
+fresh ID attempts. After reopen and successful retry, one completed
+set remains visible in training and history. SQL triggers abort the
+winner, log redirection, acknowledgement and permission reset. A replay
+reuses the replacement ID without picking up the old swap. Other owners
+and spaces retain their own entries.
+
+The immediate give-back cases start with an empty queue, reopen the
+store and check every outgoing log against the synthetic server. With
+a synced set already occupying the first match, recovery uses a later
+open slot or creates a separate plan. Two pending sets compete for
+zero, one or two open slots. Tests force ID collisions and abort the
+second claim, reopen and verify both sets survive alongside the synced
+history with no open set, pending marks or outstanding dependencies.
+Other cases preserve a local correction, accept a newer server log or
+verify that an inconsistent saved copy rolls back settlement.
+
+### Differences and limits
+
+- The native marker uses the existing owner/space key and a load identity.
+  Local and newly made IDs come from the programs table, while the marker
+  retains arrived IDs as exact UTF-16 units. Web stores three lists. Native
+  rechecks the marker in SQLite on each command and rejects raw reads in
+  locked spaces. An unrecognized account marker stays locked.
+- Native serializes requests and commits the empty-page cursor update
+  with finalization. Web can prefetch and saves its cursor separately.
+  The native tests mirror the web cases using a scripted transport.
+  The web reference tests run separately against PGlite.
+- These scope checks do not implement membership, sign-out cleanup or
+  authorization to retain any departed space. Lifecycle coordination and
+  full cross-device races (S4), live transport and authentication (S5)
+  remain open. There is no legacy web active-setting migration on native.
+  Signed-in restore and sign-in after restore stay disabled pending #109
+  and #111. A newer server goal beats an older pending plan in these tests.
+  A restored plan regenerated with a later timestamp remains unresolved.
 
 ## W1 offline workout
 
@@ -556,9 +837,9 @@ For an unfinished day, see **Finish early** below.
 
 The first slice supports one active strength program, weight and reps, and one
 level of undo. The workout in progress carries a local undo sequence. The undo
-row saves the logged set and prior versions of the set plans that regeneration
-changed. Undo soft-deletes the log, restores those plans and regenerates in one
-transaction. A failed save preserves the previous snapshot and entered values.
+row saves the logged set, its plan, and the before and after values of
+plans changed by regeneration. Undo soft-deletes the log, restores those
+plans and regenerates in one transaction. A failed save preserves the previous snapshot and entered values.
 Retry uses the original plan ID. A late second submission for a completed set
 cannot advance another set. After a successful log, the next Log set or
 Finish workout button is disabled for half a second so a double tap cannot
@@ -1041,7 +1322,7 @@ reads it back. Each switch updates that one row and bumps its generation, while
 the committed version carries on. Account records use a null space. Record
 kind determines the record set. The store validates the common JSON envelope
 (ID, nonnegative timestamps and optional deletion marker), rejects
-embedded replication marks and retains the original JSON including unknown
+the reserved top-level `dirty` mark and retains the original JSON including unknown
 fields. One parser checks the entire payload before writing or staging.
 It rejects malformed JSON, duplicate decoded keys,
 nesting deeper than 128 and numbers outside the finite Double range.
@@ -1060,6 +1341,52 @@ the original JSON. `StoreTimestamp` retains exact Int64 envelope timestamps
 and supports fractional or larger finite values as REAL. The cloud bigint
 contract is unchanged. `PortableRecordTests` covers put, stage, reopening,
 v2 recovery and a failed upgrade followed by retry.
+
+Version 4 adds `sync_regeneration`, keyed by owner, space and exact program
+ID. Version 3 had no record of which ordinary rounds were interrupted.
+The migration therefore queues live programs in account spaces with a
+cursor for one reconciliation after the next complete authorized pull.
+It leaves workout rows and pending marks untouched during upgrade.
+The migration test forces failure, retries, and inspects the standalone
+version 3 recovery copy. This cannot reconstruct a program or day already
+lost in an older build.
+
+Version 5 adds a nullable editing week to the queue and a local table of
+open slots moved by quick swaps. Those links are scoped to a queue entry
+and deleted with it. The migration can recover a missing week on queued
+version 4 programs when a deleted one-week replacement and its live giver
+share the discard timestamp and day and the giver is still short of sets.
+It cannot infer a lost week if that evidence has been overwritten. It
+leaves completed swaps, workout records and pending marks alone. Tests
+force migration rollback, inspect the standalone version 4 recovery copy,
+retry the upgrade and settle the original workout.
+
+Version 6 records the exact plan moved by each queued swap and adds
+`sync_returned_plans` for local give-back drafts. Both tables are scoped
+by owner, space and program. An upgrade from version 5 captures the live
+source of each remaining link, dropping links without a live source.
+It cannot reconstruct links already removed by an older build. The
+upgrade test forces rollback and retry, reads the version 5 recovery
+copy and continues the active workout.
+
+Version 7 adds `workout_swap_slots` for account workouts, independently of
+the sync queue. Each entry links the original plan and its deletion to
+the giver, week and replacement. Deleting the replacement retires the
+entry. The draft table also records the expected deletion and a new
+local log, if any. The upgrade carries over live version 6 swap links.
+It cannot prove which sets moved in an older swap that has already lost
+its link. Tests check failed migration, recovery copy, retry and give-back.
+
+Version 8 keeps returned plans independent of the regeneration queue.
+The `promote` flag distinguishes a local draft that still needs a push
+from an observed plan. Upgrade preserves surviving version 7 drafts,
+their deletion records and unsent logs. It cannot reconstruct a link
+already discarded by an earlier build. A failed upgrade, recovery copy
+and successful retry are tested with an outstanding log. SQLite triggers
+retire swap links on physical exercise removal and clear a saved log
+when the log is removed or superseded. The app remains offline. These
+tests do not simulate a separate device deleting a plan after a successful
+server decision and before the log reaches the server.
 
 A local edit clears a refusal and sets the pending version from which dirty
 is derived. Settling a stale version leaves a newer edit intact.

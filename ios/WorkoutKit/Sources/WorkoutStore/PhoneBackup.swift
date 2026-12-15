@@ -215,17 +215,11 @@ extension StoreCommand {
     }
 
     // A backup may carry just a tombstone or a child of an absent program.
-    // A live state supersedes the legacy endedAt flag (web effectiveState).
     fileprivate func regenerateRestoredProgram(
         _ id: RecordKey, _ stamp: TrainingWrite, asClient: Bool,
         loggedSlots: inout Set<RecordKey>?, remaining: inout Int
     ) throws {
-        guard let program = try liveRows(.programs, program: id).first else { return }
-        if let state = try record(.programStates, key: id), state.deletedAt == nil {
-            if try RecordValue(json: Data(state.payload.utf8))["status"] == "ended" { return }
-        } else if program.has("endedAt") {
-            return
-        }
+        guard try canRegenerate(id) else { return }
         let prior = try regenerate(id, stamp, asClient: asClient, loggedSlots: &loggedSlots) {
             guard remaining > 0 else { throw PhoneBackupError.tooManyRows(.space) }
             remaining -= 1

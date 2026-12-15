@@ -523,7 +523,7 @@ extension WorkoutStoreTests {
         do {
             let store = try WorkoutStore(url: url, initialSpace: room)
             try await store.command(in: room) { tx in
-                try tx.setLoadingMarker(Data([1]))
+                try tx.setLoadingMarker(JSONEncoder().encode(FirstLoad(id: UUID(), staged: true)))
                 try tx.stage(.programs, payload: raw)
                 XCTAssertThrowsError(try tx.stage(.programs, payload: #"{"id":"a","updatedAt":1,"dirty":0}"#))
             }

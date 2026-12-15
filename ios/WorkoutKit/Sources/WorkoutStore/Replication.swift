@@ -3,6 +3,8 @@ import WorkoutDomain
 
 package enum ReplicationError: Error, Equatable {
     case invalidScope, busy, invalidated, loading, staleCursor, invalidResponse
+    /// Finish or discard the current workout on this device, then retry.
+    case activeWorkoutConflict
 }
 
 /// One writer owns the pass across suspensions. Identity is independent of the
@@ -32,43 +34,104 @@ extension WorkoutStore {
     }
 
     package func replicationCommand<T: Sendable>(
-        _ pass: ReplicationPass, _ body: @Sendable (borrowing StoreCommand) throws -> T
+        _ pass: ReplicationPass, loading: FirstLoad? = nil, _ body: @Sendable (borrowing StoreCommand) throws -> T
     ) throws -> T {
         guard replicationPass === pass else { throw ReplicationError.invalidated }
-        return try command(in: pass.space) { tx in
-            // A staged first load requires its own merge and visibility rules (S3).
-            if pass.set == .space, try tx.db.integer(
-                "SELECT count(*) FROM loading WHERE owner = ? AND space = ?", tx.space.bindings
-            ) > 0 { throw ReplicationError.loading }
-            return try body(tx)
+        let outcome: Result<T, ReplicationError> = try command(in: pass.space) { tx in
+            guard pass.set == .space else { return .success(try body(tx)) }
+            if let loading {
+                guard let current = tx.loading, current.id != nil, current.id == loading.id,
+                      current.staged == loading.staged else { throw ReplicationError.invalidated }
+                // Only a matching first-load pass may see and settle partial data.
+                let writer = StoreCommand(db: tx.db, space: tx.space, version: tx.version, loading: nil, receiving: current)
+                return try writer.withWorkoutProtection(body)
+            }
+            guard tx.loading == nil else { throw ReplicationError.loading }
+            return try tx.withWorkoutProtection(body)
         }
+        // Publish the recoverable conflict only after its scoped work is durable.
+        return try outcome.get()
     }
 }
 
 extension StoreCommand {
+    // Keep the workout usable while rejecting a whole page, push batch or
+    // staged settlement. Commit just the obligation to reconcile this program
+    // before a finish/discard can publish goals derived from the old copy.
+    fileprivate func withWorkoutProtection<T>(
+        _ body: (borrowing StoreCommand) throws -> T
+    ) throws -> Result<T, ReplicationError> {
+        guard var session = try session() else { return .success(try body(self)) }
+        try db.execute("SAVEPOINT active_workout")
+        let before = db.changes
+        let result = try body(self)
+        if db.changes != before {
+            let program = RecordKey(session.programId)
+            guard let parent = try record(.programs, key: program), parent.deletedAt == nil,
+                  try !RecordValue(json: Data(parent.payload.utf8)).has("endedAt"),
+                  let day = try record(.days, id: session.dayId), day.deletedAt == nil,
+                  try RecordValue(json: Data(day.payload.utf8))["programId"].key == program,
+                  try liveRows(.programStates, program: program).first?["status"] != "ended"
+            else {
+                try db.execute("ROLLBACK TO active_workout")
+                try db.execute("RELEASE active_workout")
+                try scheduleRegeneration(program)
+                return .failure(.activeWorkoutConflict)
+            }
+            _ = try currentUndo(&session)
+        }
+        try db.execute("RELEASE active_workout")
+        return .success(result)
+    }
+
     /// Snapshot keys only. Each batch reads the current payload and pending
     /// version immediately before dispatch, including any edits to later keys.
     package func pendingKeys(_ kind: RecordKind) throws -> [RecordKey] {
-        try db.rows("""
+        try checkReadable(kind.set)
+        return try db.rows("""
             SELECT id, typeof(id) FROM records WHERE owner = ? AND record_set = ?
                 AND ifnull(space, '') = ifnull(?, '') AND kind = ? AND pending IS NOT NULL
             """, space.scope(kind.set) + [.text(kind.rawValue)]) { row -> RecordKey in
                 try Task.checkCancellation()
-                if row.text(1) == "blob" {
-                    // RecordKey.binding stores unpaired UTF-16 in big-endian order.
-                    let bytes = row.blob(0)
-                    guard bytes.count.isMultiple(of: 2) else { throw StoreError.invalidRecord }
-                    return RecordKey(utf16: stride(from: 0, to: bytes.count, by: 2).map {
-                        (UInt16(bytes[$0]) << 8) | UInt16(bytes[$0 + 1])
-                    })
-                }
-                guard let text = row.text(0) else { throw StoreError.invalidRecord }
-                return RecordKey(text)
+                return try row.recordKey()
             }.sorted()
     }
 
-    package func acceptRemote(_ kind: RecordKind, data: RecordValue) throws {
+    // Only actual replacements enqueue work. Include the old parent for
+    // moves and parentless deletions. First load already settles all programs.
+    package func acceptRemote(_ kind: RecordKind, data: RecordValue, replacing old: StoredRecord?) throws {
+        try acceptRemote(kind, data: data)
+        guard receiving == nil, kind.set == .space, kind != .setPlans, kind != .workouts else { return }
+        let parent = kind.program(of: data)
+        if let parent { try scheduleRegeneration(parent) }
+        if let old, let previous = try kind.program(of: RecordValue(json: Data(old.payload.utf8))),
+           previous != parent { try scheduleRegeneration(previous) }
+    }
+
+    func acceptRemote(_ kind: RecordKind, data: RecordValue) throws {
+        try checkReplicationWrite(kind.set)
         guard kind.isValid(data) else { throw StoreError.invalidRecord }
+        if kind == .setPlans {
+            // A permission reset may replay the exact old source. Only
+            // that version is subject to the unacknowledged deletion.
+            let key = space.bindings + [data.id.binding]
+            // A push winner can arrive after the queue has drained.
+            // Reconcile it at the next terminal page, before releasing
+            // the exact local log attached to the defeated plan.
+            try db.execute("""
+                INSERT INTO sync_regeneration(owner, space, program_id, editing_week)
+                SELECT owner, space, program_id, json_extract(draft, '$.week') FROM sync_returned_plans
+                WHERE owner = ? AND space = ? AND plan_id = ?
+                ON CONFLICT(owner, space, program_id) DO UPDATE SET editing_week = excluded.editing_week
+                    WHERE editing_week IS NULL OR excluded.editing_week < editing_week
+                """, key)
+            let swaps = try db.rows("""
+                SELECT rowid, source FROM sync_swapped_plans WHERE owner = ? AND space = ? AND plan_id = ?
+                """, key) { ($0.integer(0), $0.blob(1)) }
+            for (id, source) in swaps where try RecordValue(json: source) != data {
+                try db.execute("DELETE FROM sync_swapped_plans WHERE rowid = ?", [.integer(id)])
+            }
+        }
         let payload = String(decoding: try data.jsonData(), as: UTF8.self)
         try replace(kind, payload: payload, value: Payload(payload), pending: nil)
     }
@@ -78,9 +141,27 @@ extension StoreCommand {
     /// Only when the coordinator explicitly supplies a writable subset. As
     /// on web, force a pull from zero if any disallowed local edits are removed.
     package func dropUnwritable(_ set: RecordSet, kinds: [RecordKind]) throws {
+        try checkReplicationWrite(set)
         var reset = false
         for kind in kinds {
             guard kind.set == set else { throw StoreError.invalidRecord }
+            if kind == .setPlans {
+                // The forced replay can consist entirely of unchanged rows.
+                // Dropping the last open plans can advance currentWeek.
+                // Retain the earliest live week even if a previous drain
+                // succeeded and only its subsequent push failed.
+                try db.execute("""
+                    INSERT INTO sync_regeneration(owner, space, program_id, editing_week)
+                    SELECT owner, space, program_id, min(CASE WHEN deleted_at IS NULL
+                        AND json_type(payload, '$.week') = 'integer' AND json_extract(payload, '$.week') > 0
+                        THEN json_extract(payload, '$.week') END)
+                    FROM records WHERE owner = ? AND space = ? AND kind = 'setPlans'
+                        AND pending IS NOT NULL AND program_id IS NOT NULL
+                    GROUP BY owner, space, program_id
+                    ON CONFLICT(owner, space, program_id) DO UPDATE SET editing_week = excluded.editing_week
+                        WHERE editing_week IS NULL OR excluded.editing_week < editing_week
+                    """, space.bindings)
+            }
             let before = db.changes
             try db.execute("""
                 DELETE FROM records WHERE owner = ? AND record_set = ? AND ifnull(space, '') = ifnull(?, '')
@@ -93,5 +174,21 @@ extension StoreCommand {
                 DELETE FROM cursors WHERE owner = ? AND record_set = ? AND ifnull(space, '') = ifnull(?, '')
                 """, space.scope(set))
         }
+    }
+}
+
+extension Row {
+    // For queries selecting an ID and typeof(ID) as their first two columns.
+    func recordKey() throws -> RecordKey {
+        if self.text(1) == "blob" {
+            // RecordKey.binding stores unpaired UTF-16 in big-endian order.
+            let bytes = self.blob(0)
+            guard bytes.count.isMultiple(of: 2) else { throw StoreError.invalidRecord }
+            return RecordKey(utf16: stride(from: 0, to: bytes.count, by: 2).map {
+                (UInt16(bytes[$0]) << 8) | UInt16(bytes[$0 + 1])
+            })
+        }
+        guard let text = self.text(0) else { throw StoreError.invalidRecord }
+        return RecordKey(text)
     }
 }

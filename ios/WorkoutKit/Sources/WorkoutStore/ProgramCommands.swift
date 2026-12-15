@@ -28,8 +28,8 @@ extension StoreCommand {
     }
 
     func insert(_ kind: RecordKind, _ row: RecordValue) throws {
-        guard try record(kind, key: row.id) == nil else { throw StoreError.invalidRecord }
-        try write(kind, row)
+        guard kind.isValid(row) else { throw StoreError.invalidRecord }
+        try put(kind, payload: String(decoding: row.jsonData(), as: UTF8.self), inserting: true)
     }
 
     func revise(_ kind: RecordKind, _ row: RecordValue, _ stamp: TrainingWrite,
@@ -38,6 +38,15 @@ extension StoreCommand {
         change(&fields)
         fields["updatedAt"] = stamp.time
         try write(kind, .object(fields))
+    }
+
+    // A live state supersedes the legacy endedAt flag (web effectiveState).
+    func canRegenerate(_ id: RecordKey) throws -> Bool {
+        guard let program = try liveRows(.programs, program: id).first else { return false }
+        if let state = try record(.programStates, key: id), state.deletedAt == nil {
+            return try RecordValue(json: Data(state.payload.utf8))["status"] != "ended"
+        }
+        return !program.has("endedAt")
     }
 
     func editable(_ id: RecordKey) throws -> TrainingProgram {
@@ -77,7 +86,7 @@ extension StoreCommand {
         let progress = try editable(id).progress
         let result = try insertExercise(progress, program: id, day: day, input: input,
                                         week: progress.currentWeek, onlyThisWeek: false, stamp)
-        try regenerate(id, stamp)
+        try regenerate(id, stamp, creatingFor: [result])
         return result
     }
 
@@ -144,9 +153,16 @@ extension StoreCommand {
     /// Run explicitly inside goal-changing commands. Return prior rows for
     /// undo, including a marker for a slot which did not exist before.
     @discardableResult
-    func regenerate(_ id: RecordKey, _ stamp: TrainingWrite, editingWeek: Int? = nil) throws -> [RecordValue] {
+    func regenerate(_ id: RecordKey, _ stamp: TrainingWrite, editingWeek: Int? = nil,
+                    creatingFor: Set<RecordKey> = [], givingBack: Bool = false) throws -> [RecordValue] {
+        // Logs, skips, exits and explicit edits can commit while waiting
+        // for other pages. Only materialize the slots required to train
+        // a newly added exercise or give sets back to a giver.
+        let deferred = try deferRegeneration(id, editingWeek: editingWeek)
+        if deferred && creatingFor.isEmpty { return [] }
         var loggedSlots: Set<RecordKey>?
-        return try regenerate(id, stamp, editingWeek: editingWeek, asClient: false, loggedSlots: &loggedSlots)
+        return try regenerate(id, stamp, editingWeek: editingWeek, asClient: false, loggedSlots: &loggedSlots,
+                              createOnly: deferred ? creatingFor : nil, givingBack: deferred && givingBack)
     }
 
     // Do not overwrite another row if the ID source collides. Bound retries
@@ -170,20 +186,22 @@ extension StoreCommand {
     // A restore can regenerate many programs after all logs have landed.
     // Share the lazy reference set only for that fixed view of the logs.
     func regenerate(_ id: RecordKey, _ stamp: TrainingWrite, editingWeek: Int? = nil, asClient: Bool,
-                    loggedSlots: inout Set<RecordKey>?, willInsert: () throws -> Void = {}) throws -> [RecordValue] {
-        let full = try trainingProgram(id)
+                    loggedSlots: inout Set<RecordKey>?, createOnly: Set<RecordKey>? = nil,
+                    givingBack: Bool = false, willInsert: () throws -> Void = {}) throws -> [RecordValue] {
+        let full = try trainingProgram(id, projectingReturns: false)
         let progress = full.progress
         // Moving the last open sets can briefly make this week look complete.
         // Keep it editable until the giver or replacement has its plans again.
         let current = min(progress.currentWeek, editingWeek ?? progress.weeks)
         let byID = Dictionary(uniqueKeysWithValues: full.allPlans.map { ($0.id, $0) })
+        let moved = try movedSlots(id)
         var before = [RecordKey: RecordValue]()
-        for ex in progress.exercises {
+        for ex in progress.exercises where createOnly?.contains(ex.id) != false {
             let changes = Goals.generate(
                 exercise: ex, weeks: progress.weeks, plans: full.allPlans.filter { $0["exerciseId"].key == ex.id },
                 logs: progress.logs.filter { $0["exerciseId"].key == ex.id },
                 frozen: progress.frozenWeeks(for: ex.id, current: current), current: current)
-            for key in changes.remove {
+            for key in changes.remove where createOnly == nil && !moved.contains(key) {
                 guard let row = byID[key] else { throw StoreError.invalidRecord }
                 before[key] = row
                 try revise(.setPlans, row, stamp) { $0["deletedAt"] = stamp.time }
@@ -195,11 +213,31 @@ extension StoreCommand {
                 fields["programId"] = .stringUnits(id)
                 fields["exerciseId"] = ex["id"]
                 let slot = SlotID.plan(ex.id, week: week, set: number)
+                if createOnly != nil, let editingWeek, editingWeek != week { continue }
                 let old = try record(.setPlans, key: slot).map { try RecordValue(json: Data($0.payload.utf8)) }
+                if givingBack {
+                    // A pre-load swap may already have tombstoned this
+                    // slot. Keep its identity usable for logs without
+                    // publishing a competing plan or using staged goals.
+                    if loggedSlots == nil { loggedSlots = try liveLogPlanIDs() }
+                    if loggedSlots?.contains(slot) != true,
+                       old == nil || (old?.has("deletedAt") == true && old?["programId"].key == id
+                           && old?["exerciseId"].key == ex.id && old?["week"].int == week
+                           && old?["setNumber"].int == number) {
+                        let row = stamp.newRow(fields, id: slot)
+                        try holdReturnedPlan(row, program: id)
+                        continue
+                    }
+                }
+                if createOnly != nil, try stagedRow(.setPlans, id: slot) != nil {
+                    let fresh = try insertFreshPlan(fields, stamp, asClient: asClient)
+                    before[fresh] = ["id": .stringUnits(fresh)]
+                    continue
+                }
                 // An existing deletion marker without a parent is not an empty
                 // slot. A client may only reuse a slot owned by this program.
                 if let old {
-                    let protected = asClient && old["programId"].key != id
+                    let protected = createOnly != nil || (asClient && old["programId"].key != id)
                     if !protected, loggedSlots == nil { loggedSlots = try liveLogPlanIDs() }
                     if protected || loggedSlots?.contains(slot) == true {
                         try willInsert()
@@ -214,7 +252,7 @@ extension StoreCommand {
                 if before[slot] == nil { before[slot] = old ?? ["id": row["id"]] }
                 try write(.setPlans, row)
             }
-            for (key, goals) in changes.update {
+            for (key, goals) in changes.update where createOnly == nil {
                 guard let row = byID[key] else { throw StoreError.invalidRecord }
                 before[key] = row
                 try revise(.setPlans, row, stamp) { fields in

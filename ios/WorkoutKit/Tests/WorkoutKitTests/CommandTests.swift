@@ -383,7 +383,7 @@ extension WorkoutStoreTests {
         let store = try WorkoutStore(url: url, initialSpace: shown)
         try await store.command(in: shown) { command in
             XCTAssertThrowsError(try command.stage(.programs, payload: program))
-            try command.setLoadingMarker(Data([1]))
+            try command.setLoadingMarker(JSONEncoder().encode(FirstLoad(id: UUID(), staged: true)))
             try command.stage(.programs, payload: program)
             try command.setCursor(.space, revision: 7, knownKinds: [.programs])
             try command.setCursor(.account, revision: 3, knownKinds: [.bodyEntries])
