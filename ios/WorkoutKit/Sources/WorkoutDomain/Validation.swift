@@ -5,6 +5,15 @@ public enum Limits {
     public static let id = 100, value = 100_000, tag = 30, tags = 10, checkIn = 1000
 }
 
+// ECMAScript trim and \s include the byte order mark and exclude U+0085.
+func isWebWhitespace(_ value: UInt32) -> Bool {
+    switch value {
+    case 0x09...0x0d, 0x20, 0xa0, 0x1680, 0x2000...0x200a, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff:
+        return true
+    default: return false
+    }
+}
+
 extension RecordValue {
     func optional(_ check: (Self) -> Bool) -> Bool { self == .null || check(self) }
     func oneOf(_ options: [String]) -> Bool { text.map(options.contains) ?? false }
@@ -14,13 +23,7 @@ extension RecordValue {
     }
     // ECMAScript trim whitespace and line terminators are all single UTF-16 units.
     var hasNonblankText: Bool {
-        key?.units.contains { unit in
-            switch unit {
-            case 0x09...0x0d, 0x20, 0xa0, 0x1680, 0x2000...0x200a, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff:
-                return false
-            default: return true
-            }
-        } ?? false
+        key?.units.contains { !isWebWhitespace(UInt32($0)) } ?? false
     }
     func within(_ min: Double = -.infinity, _ max: Double = .infinity) -> Bool {
         guard let n = number else { return false }

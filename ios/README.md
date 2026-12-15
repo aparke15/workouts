@@ -1297,6 +1297,77 @@ Run `ios/scripts/verify.sh` for these synthetic checks.
   checks the chooser after relaunch. Debug-only `-failFirstSwap` and
   `-failFirstDiscard` throw before commit in UUID-scoped test databases.
 
+## Offline exercise library (#121)
+
+The add-exercise and **Swap for today** forms suggest names from the web's
+built-in catalog. It ships inside the app, so it works signed out in
+airplane mode. A name is still any text. The library never renames an
+exercise, changes how it is logged or saves anything by itself.
+
+- **Add exercise.** Type part of a name, an alias such as "rdl" or several
+  words in any order. Up to five suggestions appear under the field. Tapping
+  one fills in its name. Once the text is a library name, the form shows
+  what it works and its **Coaching cues**. **Use coaching cues** copies them
+  into **Notes** when the notes are empty. It is not offered over notes you
+  have written. The phone's form only makes weight and reps exercises, so it
+  only suggests those.
+- **Swap for today.** Before you type, up to five **Similar exercises** to
+  the planned one appear, ranked as on web. Typing searches exercises logged
+  the same way. Choosing one fills in the name. Add a starting weight if you
+  want one, then **Save swap**. Any other name still works. As on web, a
+  replacement starts without the planned exercise's notes.
+- **Logging.** Notes written on the exercise appear below **Log set** and
+  **Skip set**. Without notes, an exercise named after a library entry or
+  one of its aliases shows that entry's **Coaching cues**, closed until you
+  open them. They stay open for that exercise until the app closes. Opening
+  them never moves **Log set**.
+
+At accessibility text sizes the suggestions stack instead of scrolling
+sideways. Each announces its name and what it works.
+
+`WorkoutDomain` reads `Resources/exercise-library.json`: all built-in
+exercises in catalog order with their aliases, related names, metric,
+muscles, equipment and cues. If the file is missing or from another format
+version, the library is empty and the forms take typed names as before.
+`ExerciseLibrary` follows `searchLibrary`, `findInLibrary` and `similarTo`
+in `src/domain/library.ts`, the name field in
+`src/ui/components/LibraryPicker.tsx` and `cuesAsNotes` in
+`src/domain/howto.ts`. The file's `curated` flag and alphabetical `rank`
+stand in for the web's hand-written list and its final `localeCompare`.
+
+### Refresh the bundled library
+
+Nothing in the bundled file is typed by hand. After changing the catalog
+or the how-tos, run this from the repository root and commit both files.
+
+```sh
+pnpm ios:library
+```
+
+It writes the bundled library and
+`Tests/WorkoutDomainTests/LibraryCases/library-search.json`, the web's
+answers to synthetic searches, exact names, swap suggestions and cues as
+notes. `pnpm test` fails when either file is out of date. The same test
+applies the phone's rules to the bundled file for every name, alias and
+related name in the catalog and compares them with the web functions.
+`ExerciseLibraryTests` checks the Swift code against the committed cases.
+`LibraryTests` covers picking, cancelling, custom names, existing notes,
+swap suggestions and cues after an offline relaunch in the simulator.
+`ios/scripts/verify.sh` runs both.
+
+### Differences from web
+
+- Only the built-in catalog. The shared library, suggestions waiting for
+  review and "done before" names from your history are not on the phone.
+- Only the cues are bundled. Set-up, steps, mistakes, the demo search link
+  and animations are web only.
+- A swap suggestion fills in the name instead of swapping in one tap, and
+  the starting weight is typed, not taken from your last session.
+- While logging, cues give way to the exercise's own notes. Web shows the
+  notes and a closed how-to together.
+- Cut at the 2000-unit notes limit, cues never end on half a character. No
+  built-in how-to comes near that length.
+
 ## W4 finish early and history
 
 In **Workout options**, choose **Finish early**. Check the open set count
@@ -1476,7 +1547,9 @@ lists skipped operations and their counts for each case.
 
 The equipment index in `WorkoutDomain` uses the normalized names and aliases
 from `src/domain/library.ts` and its imported catalog. Refresh it when the
-built-in catalog changes. Include barbell-first entries and dumbbell-first
+built-in catalog changes. It is separate from the bundled
+[exercise library](#offline-exercise-library-121), which `pnpm ios:library`
+refreshes. Include barbell-first entries and dumbbell-first
 entries that do not also list a barbell.
 
 ## SQLite decision for #118

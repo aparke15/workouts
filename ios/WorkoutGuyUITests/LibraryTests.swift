@@ -1,0 +1,208 @@
+import XCTest
+
+// The offline exercise library in the add-exercise and swap forms and in the logger.
+// Synthetic names only. Expected suggestions and cues are the web catalog's, as bundled.
+@MainActor
+final class LibraryTests: XCTestCase {
+    private lazy var app = XCUIApplication()
+
+    private func launch() {
+        app.launchArguments = ["-checkOfflineLaunch"]
+        app.launch()
+        let title = app.staticTexts["home.title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        XCTAssertEqual(title.value as? String, "Network guard active")
+    }
+
+    private func see(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
+        let text = app.staticTexts[label].firstMatch
+        XCTAssertTrue(text.exists || text.waitForExistence(timeout: 5), label, file: file, line: line)
+    }
+
+    private func gone(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(!element.exists || element.waitForNonExistence(timeout: 3), element.description, file: file, line: line)
+    }
+
+    private func tap(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
+        let button = app.buttons[label].firstMatch
+        if !button.exists || !button.isHittable { app.swipeUp() }
+        XCTAssertTrue(button.exists || button.waitForExistence(timeout: 5), label, file: file, line: line)
+        XCTAssertTrue(button.isEnabled || button.wait(for: \.isEnabled, toEqual: true, timeout: 3), label, file: file, line: line)
+        button.tap()
+    }
+
+    private func enter(_ label: String, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
+        let field = app.textFields[label].firstMatch
+        XCTAssertTrue(field.exists || field.waitForExistence(timeout: 5), label, file: file, line: line)
+        field.tap()
+        field.typeText(text)
+    }
+
+    private func value(_ label: String) -> String? {
+        app.textFields[label].firstMatch.value as? String
+    }
+
+    private func createPullDay() {
+        continueAfterFailure = false
+        app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
+        launch()
+        enter("Program name", "Library")
+        tap("Create program")
+        tap("Add day")
+        enter("Day name", "Pull")
+        tap("Save day")
+        see("Pull")
+    }
+
+    func testSuggestionsCuesCustomNamesAndCancel() {
+        createPullDay()
+
+        // A name of your own: nothing is offered, and it is saved as typed with its notes.
+        tap("Add exercise to Pull")
+        enter("Exercise name", "Zorb press")
+        gone(app.staticTexts["Suggestions"])
+        XCTAssertFalse(app.buttons["Coaching cues"].exists)
+        enter("Starting weight", "10")
+        tap("Done")
+        XCTAssertFalse(app.buttons["Use coaching cues"].exists)
+        enter("Notes: cues, setup, tempo", "Elbows in")
+        tap("Done")
+        tap("Save exercise")
+        see("Zorb press")
+
+        // An alias offers the proper name. Picking it fills the field. Cancel saves nothing.
+        tap("Add exercise to Pull")
+        enter("Exercise name", "Rdl")
+        see("Suggestions")
+        tap("romanian deadlift")
+        XCTAssertEqual(value("Exercise name"), "romanian deadlift")
+        see("Works hamstrings, glutes, lower back · barbell, dumbbell")
+        gone(app.staticTexts["Suggestions"])
+        tap("Cancel")
+        see("Zorb press")
+        XCTAssertFalse(app.staticTexts["romanian deadlift"].exists)
+        tap("Add exercise to Pull")
+        XCTAssertTrue(app.textFields["Exercise name"].waitForExistence(timeout: 5))
+        XCTAssertNotEqual(value("Exercise name"), "romanian deadlift")
+
+        // The whole name, in the person's own capitals: what it works, cues to read, and cues
+        // to start the notes from.
+        enter("Exercise name", "Goblet squat")
+        see("Works quads, glutes, adductors · dumbbell, kettlebell")
+        gone(app.staticTexts["Suggestions"])
+        let cue = "elbows track inside your knees at the bottom"
+        XCTAssertFalse(app.staticTexts[cue].exists)
+        XCTAssertGreaterThanOrEqual(app.buttons["Coaching cues"].firstMatch.frame.height, 44)
+        tap("Coaching cues")
+        see(cue)
+        see("General guidance for goblet squat. Your own notes come first.")
+        tap("Coaching cues")
+        gone(app.staticTexts[cue])
+        enter("Starting weight", "20")
+        tap("Done")
+        tap("Use coaching cues")
+        let expected = "\(cue)\nkeep your whole foot planted on the floor\nchest stays tall out of the bottom"
+        XCTAssertTrue(app.textFields.matching(NSPredicate(format: "value == %@", expected)).firstMatch.exists)
+        gone(app.buttons["Use coaching cues"])
+        XCTAssertEqual(value("Exercise name"), "Goblet squat")
+        tap("Save exercise")
+        see("Goblet squat")
+
+        // Notes already written stay when a name is picked, and cues are not offered over them.
+        tap("Add exercise to Pull")
+        enter("Exercise name", "Bench")
+        tap("Done")
+        enter("Notes: cues, setup, tempo", "My own cue")
+        tap("Done")
+        tap("bench press")
+        XCTAssertEqual(value("Exercise name"), "bench press")
+        XCTAssertTrue(app.textFields.matching(NSPredicate(format: "value == %@", "My own cue")).firstMatch.exists)
+        XCTAssertFalse(app.buttons["Use coaching cues"].exists)
+        enter("Starting weight", "40")
+        tap("Done")
+        tap("Save exercise")
+        see("bench press")
+
+        // While logging, the exercise's own notes are shown, not library cues. Also after a relaunch.
+        tap("Start Pull")
+        see("0 of 9 sets logged")
+        see("Zorb press")
+        see("Exercise notes")
+        see("Elbows in")
+        XCTAssertFalse(app.buttons["Coaching cues"].exists)
+        app.terminate()
+        launch()
+        see("Zorb press")
+        see("Elbows in")
+    }
+
+    func testSwapSuggestionsCancelCustomNameAndOfflineCues() {
+        createPullDay()
+        tap("Add exercise to Pull")
+        enter("Exercise name", "Lat pulldown")
+        enter("Starting weight", "40")
+        tap("Done")
+        tap("Save exercise")
+        tap("Start Pull")
+        see("Lat pulldown")
+        see("Set 1 · 40 kg × 12")
+
+        // No notes on it: the library's cues, closed until asked for. Opening them leaves Log set in place.
+        let pulldownCue = "keep your chest lifted toward the bar"
+        XCTAssertFalse(app.staticTexts[pulldownCue].exists)
+        tap("Coaching cues")
+        see(pulldownCue)
+        tap("Coaching cues")
+        gone(app.staticTexts[pulldownCue])
+        let position = app.buttons["Log set"].frame.midY
+        tap("Coaching cues")
+        see(pulldownCue)
+        XCTAssertEqual(app.buttons["Log set"].frame.midY, position, accuracy: 1)
+
+        // Similar exercises before anything is typed. Picking one and cancelling changes nothing.
+        tap("Swap for today")
+        see("Similar exercises")
+        tap("assisted pull ups")
+        XCTAssertEqual(value("Replacement name"), "assisted pull ups")
+        gone(app.staticTexts["Similar exercises"])
+        tap("Cancel")
+        see("Set 1 · 40 kg × 12")
+        see("0 of 3 sets logged")
+        XCTAssertFalse(app.staticTexts["assisted pull ups"].exists)
+        XCTAssertFalse(app.buttons["Give back"].exists)
+
+        // Any other name still swaps. It has no cues, and the planned exercise's cues don't follow it.
+        tap("Swap for today")
+        see("Similar exercises")
+        enter("Replacement name", "Band thing")
+        gone(app.staticTexts["Similar exercises"])
+        gone(app.staticTexts["Suggestions"])
+        tap("Save swap")
+        see("Band thing")
+        see("For Lat pulldown · 3 open")
+        XCTAssertFalse(app.buttons["Coaching cues"].exists)
+        XCTAssertFalse(app.staticTexts[pulldownCue].exists)
+        tap("Give back")
+        see("Set 1 · 40 kg × 12")
+
+        // A similar exercise with a starting weight. Its own cues are there after an offline relaunch.
+        tap("Swap for today")
+        tap("pull-up negatives")
+        XCTAssertEqual(value("Replacement name"), "pull-up negatives")
+        enter("swap.weight", "30")
+        tap("Done")
+        tap("Save swap")
+        see("pull-up negatives")
+        see("For Lat pulldown · 3 open")
+        see("Set 1 · 30 kg × 12")
+        XCTAssertFalse(app.staticTexts[pulldownCue].exists)
+        app.terminate()
+        launch()
+        see("pull-up negatives")
+        see("Set 1 · 30 kg × 12")
+        tap("Coaching cues")
+        see("fight gravity the whole way down, especially near the bottom")
+        tap("Log set")
+        see("1 of 3 sets logged")
+    }
+}
