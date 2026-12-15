@@ -1,9 +1,10 @@
 # Exercise animation authoring
 
-This directory builds the dumbbell curl and barbell Romanian deadlift studies offline after dependency installation.
+For the 64 interactive demos, start with the [shared WebGL rig](#shared-rig-webgl-prototype).
+The offline renderer below produces the dumbbell curl and barbell Romanian deadlift MP4 studies.
 The app build and test commands do not invoke Blender or Python.
 
-## Reproduce
+## Reproduce the MP4 studies
 
 Run from this directory on Linux with Node 26 (native TypeScript stripping), uv,
 and FFmpeg with libx264 and ffprobe on PATH. The reference run used Node 26.15.0
