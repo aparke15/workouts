@@ -25,6 +25,10 @@
     "pulldown-seat": {
       "file": "pulldown-seat.b0e5ee49544635fc.glb",
       "bytes": 8188
+    },
+    "pull-up-bar": {
+      "file": "pull-up-bar.841b8b7ba109543b.glb",
+      "bytes": 4844
     }
   },
   "demos": {
@@ -98,6 +102,61 @@
       "props": [],
       "track": "plank.be8480135b2c5425.track",
       "trackBytes": 2805
+    },
+    "pull-up": {
+      "variant": "an overhand grip",
+      "props": [
+        "pull-up-bar"
+      ],
+      "track": "pull-up.5608cd2f310665a2.track",
+      "trackBytes": 4742
+    },
+    "chin-up": {
+      "variant": "an underhand grip",
+      "props": [
+        "pull-up-bar"
+      ],
+      "track": "chin-up.5b57f07480933d51.track",
+      "trackBytes": 4243
+    },
+    "pull-up negatives": {
+      "variant": "an overhand grip",
+      "props": [
+        "pull-up-bar"
+      ],
+      "track": "pull-up-negatives.15525c0cf31fe7e9.track",
+      "trackBytes": 5563
+    },
+    "hanging leg raise": {
+      "props": [
+        "pull-up-bar"
+      ],
+      "track": "hanging-leg-raise.9a0c598a4e70ef4a.track",
+      "trackBytes": 3201
+    },
+    "barbell row": {
+      "props": [
+        "barbell"
+      ],
+      "track": "barbell-row.b8eccb77ef1c406c.track",
+      "trackBytes": 3744
+    },
+    "dumbbell row": {
+      "variant": "bench support",
+      "props": [
+        "bench",
+        "dumbbell"
+      ],
+      "track": "dumbbell-row.a787daa3379c02c2.track",
+      "trackBytes": 4061
+    },
+    "hammer curl": {
+      "variant": "dumbbells",
+      "props": [
+        "dumbbell"
+      ],
+      "track": "hammer-curl.f58e4e07b218fe4c.track",
+      "trackBytes": 3062
     }
   }
 }
