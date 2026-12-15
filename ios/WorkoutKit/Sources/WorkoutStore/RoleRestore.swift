@@ -93,18 +93,38 @@ package struct RoleRestorePreview: Sendable {
 extension WorkoutStore {
     // The trusted coordinator must install a fresh membership after a switch
     // or sign-in, and revoke on sign-out or loss of access. No app caller yet.
-    package func installRestoreSession(accountID: String, membership: RestoreMembership, in space: ShownSpace) throws {
-        revokeRestoreSession()
-        let session = RestoreSession(accountID: accountID, destination: space, membership: membership)
-        try command(in: space) { tx in
-            _ = try session.context(in: tx.space)
+    package func installRestoreSession(accountID: String, membership: RestoreMembership, in space: ShownSpace,
+                                       binding: SyncBinding? = nil) throws {
+        try gate.locked { state in
+            if let binding {
+                guard state.binding === binding, binding.space == space else { throw ReplicationError.invalidated }
+            }
+            if let previous = restoreSession, state.grant === previous {
+                state.grant = nil
+                state.run = nil
+                restoreSession = nil
+            }
+            let session = RestoreSession(accountID: accountID, destination: space, membership: membership)
+            try command(in: space) { tx in
+                _ = try session.context(in: tx.space)
+            }
+            state.invalidate()
+            state.binding = binding
+            state.grant = session
+            restoreSession = session
         }
-        restoreSession = session
     }
 
     package func revokeRestoreSession() {
-        restoreSession = nil
-        replicationPass = nil
+        gate.locked { state in
+            if let restoreSession, state.grant === restoreSession {
+                state.invalidate()
+            } else if state.grant == nil && state.binding == nil {
+                // The original S1–S3 harness has no bound session.
+                state.run = nil
+            }
+            restoreSession = nil
+        }
     }
 
     package func previewRoleRestore(
@@ -126,18 +146,21 @@ extension WorkoutStore {
             section = nil
         }
 
-        return try command(in: space) { tx in
-            let client = try session.asClient(for: section, in: tx.space)
-            try tx.checkRestoreReady()
-            let plan = try tx.planRestore(section: section ?? .null,
-                                          account: selection.includeAccount ? file["account"] : [:], asClient: client)
-            // Retain the selected identity and immutable plan, not other sections' rows.
-            let info = section?.fields.map { RecordValue.object($0.filter { $0.key != "records" }) }
-            return RoleRestorePreview(
-                destination: space, selection: selection, section: info,
-                source: file["source"], exportedAt: file["exportedAt"], skipped: parsed["skipped"],
-                summary: rules.summarize(file), availableAccountRows: rules.rowCount(file["account"]),
-                asClient: client, session: session, revision: tx.version - 1, plan: plan)
+        return try gate.locked { state in
+            guard state.grant === session else { throw PhoneBackupError.stalePreview }
+            return try command(in: space) { tx in
+                let client = try session.asClient(for: section, in: tx.space)
+                try tx.checkRestoreReady()
+                let plan = try tx.planRestore(section: section ?? .null,
+                                              account: selection.includeAccount ? file["account"] : [:], asClient: client)
+                // Retain the selected identity and immutable plan, not other sections' rows.
+                let info = section?.fields.map { RecordValue.object($0.filter { $0.key != "records" }) }
+                return RoleRestorePreview(
+                    destination: space, selection: selection, section: info,
+                    source: file["source"], exportedAt: file["exportedAt"], skipped: parsed["skipped"],
+                    summary: rules.summarize(file), availableAccountRows: rules.rowCount(file["account"]),
+                    asClient: client, session: session, revision: tx.version - 1, plan: plan)
+            }
         }
     }
 
@@ -147,16 +170,35 @@ extension WorkoutStore {
         _ preview: RoleRestorePreview, confirmedOwner: String, selection: RestoreSelection, _ stamp: TrainingWrite
     ) throws -> Int {
         guard let current = restoreSession else { throw RoleRestoreError.noSession }
-        let merged = try command(in: preview.destination) { tx in
-            guard current === preview.session else { throw PhoneBackupError.stalePreview }
-            guard RecordKey(confirmedOwner) == current.accountID else { throw RoleRestoreError.wrongAccount }
-            guard selection == preview.selection else { throw RoleRestoreError.confirmationMismatch }
-            let client = try current.asClient(for: preview.section, in: tx.space)
-            guard client == preview.asClient else { throw PhoneBackupError.stalePreview }
-            try tx.checkRestoreReady()
-            return try tx.applyRestore(preview.plan, revision: preview.revision, asClient: client, stamp).merged
+        return try gate.locked { state in
+            guard state.grant === current else { throw PhoneBackupError.stalePreview }
+            let merged = try command(in: preview.destination) { tx in
+                guard current === preview.session else { throw PhoneBackupError.stalePreview }
+                guard RecordKey(confirmedOwner) == current.accountID else { throw RoleRestoreError.wrongAccount }
+                guard selection == preview.selection else { throw RoleRestoreError.confirmationMismatch }
+                let client = try current.asClient(for: preview.section, in: tx.space)
+                guard client == preview.asClient else { throw PhoneBackupError.stalePreview }
+                try tx.checkRestoreReady()
+                let count = try tx.applyRestore(preview.plan, revision: preview.revision, asClient: client, stamp).merged
+                // Synthetic B3 can exercise role rules. Do not let a later
+                // sync publish a freshly regenerated, restored goal (#109/#111).
+                if preview.plan["put"].elements?.contains(where: {
+                    $0["kind"].text.flatMap(RecordKind.init(rawValue:))?.set == .space
+                }) == true {
+                    try tx.db.execute("INSERT OR IGNORE INTO restored_programs VALUES (?, ?)", tx.space.bindings)
+                }
+                return count
+            }
+            // A bound grant ends with its session. Consume both only
+            // after commit, while the shared gate still excludes other
+            // connections. Unbound B3 replay can continue to re-preview.
+            if state.binding != nil {
+                state.invalidate()
+                restoreSession = nil
+            } else {
+                state.run = nil
+            }
+            return merged
         }
-        replicationPass = nil
-        return merged
     }
 }

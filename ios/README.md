@@ -814,13 +814,136 @@ verify that an inconsistent saved copy rolls back settlement.
   with finalization. Web can prefetch and saves its cursor separately.
   The native tests mirror the web cases using a scripted transport.
   The web reference tests run separately against PGlite.
-- These scope checks do not implement membership, sign-out cleanup or
-  authorization to retain any departed space. Lifecycle coordination and
-  full cross-device races (S4), live transport and authentication (S5)
-  remain open. There is no legacy web active-setting migration on native.
+- S4 adds a package coordinator for membership and lifecycle transitions.
+  Live transport, authentication and cross-device tests remain open.
+  There is no legacy web active-setting migration on native.
   Signed-in restore and sign-in after restore stay disabled pending #109
   and #111. A newer server goal beats an older pending plan in these tests.
   A restored plan regenerated with a later timestamp remains unresolved.
+
+## S4 sync lifecycle and account isolation (#120)
+
+[SyncLifecycle](WorkoutKit/Sources/WorkoutSync/SyncLifecycle.swift) is
+package-only. It has a synthetic transport and no app caller. A trusted
+test coordinator grants a fresh `SyncBinding` for the exact account,
+shown space and generation before discovery. Installing another binding
+or revoking this one invalidates work across connections. Use
+`sessionCommand` for reads and edits associated with the grant. The
+older raw store commands and space setters remain storage primitives
+for the offline app and package tests. They are not an auth boundary.
+
+Connections to the same SQLite file in this process share one run.
+An overlapping sync gets `busy`. A transition can interrupt sync. Other
+transitions wait for an explicit retry on `busy`. A late completion
+cannot release a successor's slot. Each operation checks its binding
+before preparing the request, again at handoff, and when applying the
+reply. The adapter prepares without a payload, pins the same session
+object and enqueues synchronously under the gate. Only the reply can
+then suspend. A sent request can still reach its original destination.
+No transaction or lock spans a network wait. Local edits remain possible
+during a request. The S1 pending version and S3 load checks still apply.
+
+The runner reads authoritative membership first, then syncs account
+records and the shown space under the same grant. There is no prefetch.
+A client omits note replies per the web kind registry. The synthetic
+adapter does not grant row-level permission. A real server must enforce
+membership, role and ownership on every operation. An account with no
+shown space uses its own account namespace with the `local` placeholder.
+It can sync account records only. It never adopts anonymous rows.
+
+### What changes on the phone
+
+- A switch checks the source again after discovery and refuses unsent
+  or refused space edits. It clears space records and recovery state,
+  bumps the generation and installs the new loading marker together.
+  Account records, including their sync marks, stay. The native package
+  requires finishing or discarding an active workout before switching.
+  Web can carry a tagged session between spaces. Native cannot safely
+  relink it after downloading replacement plans yet.
+- Leave requires client membership. Deleting a shown client space
+  requires a trainer and excludes personal spaces. Confirmed departure
+  or membership loss clears space rows, cursors, staging, undo, the
+  running session and reconciliation state. A later personal sync begins
+  with a fresh space. Confirmed account deletion, local forget or account
+  replacement clears signed-in namespaces and preserves separate
+  anonymous data. These are explicit destructive operations. No UI,
+  backup prompt or sign-out policy is enabled here.
+- Before dispatching a destructive request, the store durably locks
+  reads and writes. Resume the same action with the same operation ID
+  after interruption. An explicit denial unlocks the original rows under
+  a new generation. A lost reply or failed cleanup leaves the lock in
+  place across relaunch. Local forget can be retried directly. Interrupted
+  removal on lost access finishes on the next sync before discovery.
+  If the initial lock cannot commit, no destructive request is sent.
+  A live adapter will need an authoritative way to
+  recover an uncertain decision. The synthetic operation ID is not a new
+  field in the existing server protocol.
+- On a valid membership reply that omits the shown space, the store
+  checks the exact run and immediately denies the old session and its
+  restore grant across connections. A stale reply cannot revoke a new
+  grant even for the same account, space and generation. Cancellation
+  can delay clearing rows but cannot roll back the removal marker. If
+  that first write fails, an in-memory denial follows the database file
+  across connection closes and reopens. A fresh grant can retry cleanup
+  before any network request. If no write can commit, this denial cannot
+  survive process termination. A future live coordinator must revalidate
+  membership before allowing access after restart.
+- Successful bound B3 confirmation consumes both the sync binding and
+  restore grant, including for account-only restores. A fresh grant and
+  preview are required for another restore. A failed transaction leaves
+  the same preview retryable. Unbound synthetic B3 replay still permits
+  repeated previews. A restore that writes space rows also blocks subsequent
+  replication of that scope across relaunch. In the #109 and #111 case
+  the backup's 60 override was stamped at 10 and the server's 80 at 50.
+  Regeneration changed the restored goal from 25 to 20 and restamped the
+  row at 100. Neither runner sent it. The server retained 80 and the
+  offline copy retained 60. This demonstrates why whole-row time is
+  insufficient. It does not choose a new winner. Anonymous programs
+  cannot enter sync through `showSpaceForSync`. Signed-in restore and
+  restore followed by sign-in remain disabled in the app.
+
+### Reproduce the lifecycle checks
+
+```sh
+swift test --package-path ios/WorkoutKit --filter testLifecycle
+swift test --package-path ios/WorkoutKit --filter 'testLifecycleReview|testRole'
+swift test --package-path ios/WorkoutKit --filter 'testReplication|testFirstLoad|testSpaceRecovery'
+ios/scripts/verify.sh
+nvm use
+pnpm replication:check
+pnpm exec vitest run src/sync/half-pulled-edit.test.ts src/sync/engine.test.ts src/sync/runner.test.ts src/sync/spaceLifecycle.test.ts
+pnpm exec vitest run src/sync/account.test.ts src/sync/backup.test.ts src/sync/schema.test.ts src/sync/swap.test.ts src/db/io.test.ts src/domain/backup.test.ts src/db/backup.test.ts
+```
+
+[LifecycleTests](WorkoutKit/Tests/WorkoutKitTests/LifecycleTests.swift)
+uses two writer actors on the same real SQLite file and reopens it for
+the final checks. The matrix covers 11 request positions, eight
+interventions and two suspension points, for 176 cases. Positions cover
+discovery, account and space pushes, nonempty and terminal pulls, and
+both direct and staged first loads. Interventions cover grant replacement,
+switch, leave, space deletion, account deletion, forget, account change
+and restore. A blocked restore during first load is followed by revocation.
+A switch during a pending space push fails and preserves the edit.
+The transport checks the exact grant, request order and outgoing rows.
+Each `S4` trace prints the event order and expected and actual changes
+after resuming, plus account and space cursors. A missing cursor is -1.
+
+Additional tests release a client page while the personal space is
+loading and after it finishes, then check every subsequent request.
+The review regressions abort the initial removal insert, cancel at reply
+and during that insert, close and reopen all connections, and retry
+without a network call. They also replace the binding before a stale
+removal arrives and exercise restore rollback, retry and renewal across
+two connections for both space and account-only restores.
+
+Other cases cover an edit during discovery, a stale preview after switching
+away and back, invalidated and mismatched sessions, exact Unicode IDs,
+interrupted deletion, failed wipe and switch, refusal, active workouts,
+cancellation, migration rollback and recovery. A denied or failed
+operation cannot put data in another namespace. The tests run entirely
+on synthetic data. Web references run separately. Native tests do not
+cover web tabs, another native process, live credentials, a hosted
+service or cross-device convergence.
 
 ## W1 offline workout
 
@@ -1387,6 +1510,12 @@ retire swap links on physical exercise removal and clear a saved log
 when the log is removed or superseded. The app remains offline. These
 tests do not simulate a separate device deleting a plan after a successful
 server decision and before the log reaches the server.
+
+Version 9 adds `lifecycle_pending` for an interrupted destructive operation
+and `restored_programs` for the signed-in restore gate. Both start empty.
+A failed upgrade from version 8 rolls back both tables. Tests inspect
+the standalone recovery copy and reopen with staged rows and a pending
+program preserved. There was no signed-in app flow to backfill.
 
 A local edit clears a refusal and sets the pending version from which dirty
 is derived. Settling a stale version leaves a newer edit intact.

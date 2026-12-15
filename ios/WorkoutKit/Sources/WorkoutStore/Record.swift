@@ -6,6 +6,11 @@ public struct ShownSpace: Sendable, Equatable {
         case anonymous
         case account(String)
 
+        // Match SQLite BINARY even for canonically equivalent spellings.
+        public static func == (lhs: Self, rhs: Self) -> Bool {
+            lhs.namespace.utf8.elementsEqual(rhs.namespace.utf8)
+        }
+
         var namespace: String {
             switch self {
             case .anonymous: "anonymous"
@@ -35,6 +40,10 @@ public struct ShownSpace: Sendable, Equatable {
         self.owner = owner
         self.id = id
         self.generation = generation
+    }
+
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.owner == rhs.owner && lhs.id.utf8.elementsEqual(rhs.id.utf8) && lhs.generation == rhs.generation
     }
 
     var bindings: [Value] { [.text(owner.namespace), .text(id)] }
