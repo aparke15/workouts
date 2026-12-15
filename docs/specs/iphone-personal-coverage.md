@@ -17,10 +17,17 @@ and discard available.
   retry, reopen, zero, skip, supersets, rest, planned failure, history and
   missing loads. The [synthetic web comparison](../../ios/scripts/reps-only.test.ts)
   uses ExerciseForm defaults, goals, logging, validators, stats and program
-  files. It checks eight slots and four logs across two weeks.
+  files. It checks the web-seeded round trip (eight slots, four logs) and
+  a separately created native superset (ten slots, five logs). It compares
+  a legacy one-off repeat with preserved load metadata and weightless
+  actuals. History cases cover same-name mixed metrics in both orders,
+  matching and mismatched aliases, archived exercises, latest logs and
+  last/best suggestions when the newest exercise has no completed sets.
 - **UI** · `testMixedRepsOnlyRetryUndoAndHistory` covers a mixed superset,
   a failed write, retry, relaunch, undo, skip, history and goal reset.
   `testRepsOnlyOneOffAndRepeat` repeats a finished one-off after relaunch.
+  `testRepsOnlySharedHistoryFillsRepsWithoutWeight` checks a shared weighted
+  and reps-only history, applies its best count and logs after relaunch.
 - **Remaining** · Test imported mixed programs through the system picker on a
   phone. Check VoiceOver and large text, set-type changes at log time, earlier
   log edits, full history, timed sets and intervals separately.

@@ -1308,18 +1308,30 @@ number, clearing later manual choices on unlogged sets. **Reset to
 generated** removes the override. Reps-only goals and actuals accept
 finite values from 0 through 100000. A completed zero counts as an attempt.
 A skip stores `done: false` without actuals. The required progression
-settings travel with the exercise. New reps-only rows omit starting weight,
-bar, goal weight, override weight and actual weight. There is no automatic
-load increment. A weighted exercise may also omit starting weight. Its
+settings travel with the exercise. The creation form omits starting weight
+and bar for reps-only exercises. A repeat preserves those fields if they
+were present on an older one-off, including in a subsequent phone backup.
+Generated reps-only goals, manual edits and actuals omit weight. There is
+no automatic load increment. A weighted exercise may also omit starting weight. Its
 logger falls back to the latest judged load, then zero, and records the
 weight used.
 
-**History** lists reps-only sets across dates, grouped by exercise and
-week within a program. It combines catalog aliases within the metric,
-keeps zero attempts and omits skips, deleted logs and templates. A warm-up
-can appear without raising a record. A newer log for a slot supersedes
-the older one. Same-named weighted exercises stay separate. The calendar
-keeps its own date filters.
+**History** shows groups that include a reps-only exercise. Like web, it
+normalizes names and resolves an alias only when the catalog metric matches.
+Identical normalized names can therefore combine different metrics. The
+newest exercise record sets the label, unit and metric, even without a log.
+Shared histories identify the latest metric and each session's source.
+A weighted 80-rep set followed by a reps-only 8 can yield **Last 8** and
+**Best 80**. With a weighted head, the last and best suggestions use the
+heaviest working sets after unit conversion. Ties favor more reps. A
+reps-only goal takes only the suggested count. Timed and interval heads
+offer no reps shortcut.
+
+History first filters out deleted logs and logs outside live programs,
+then keeps the newest log per plan. A skip can supersede an older result.
+The exercise and week identify a session. Archived exercises and zero
+attempts remain visible. Templates are excluded. Warm-ups and interval
+rounds cannot set a reps record. The calendar keeps its own date filters.
 
 [SQLite tests](WorkoutKit/Tests/WorkoutKitTests/RepsOnlyTests.swift) cover
 import, both directions of a synthetic metric change during a workout,
@@ -1327,8 +1339,9 @@ out-of-order selection, stale swaps and skips, undo, rest, failed writes,
 reopen, retry, history and one-off give-back. The command checks both the
 submitted fields and the metric observed by the workout screen. An exit
 can still finish early or discard. Offline simulator tests
-`testMixedRepsOnlyRetryUndoAndHistory` and `testRepsOnlyOneOffAndRepeat`
-use the network guard and synthetic stores.
+`testMixedRepsOnlyRetryUndoAndHistory`, `testRepsOnlyOneOffAndRepeat` and
+`testRepsOnlySharedHistoryFillsRepsWithoutWeight` use the network guard
+and synthetic stores.
 
 To reproduce the [web comparison](scripts/reps-only.test.ts), run from the
 repository root with the web dependencies installed and Xcode selected.
@@ -1336,16 +1349,31 @@ repository root with the web dependencies installed and Xcode selected.
 ```sh
 export REPS_REPLAY_DIR="$(mktemp -d)"
 REPS_STAGE=seed pnpm exec vitest run --dir ios ios/scripts/reps-only.test.ts
-swift test --package-path ios/WorkoutKit --filter RepsOnlyImportedProgramAndWebReplay
+swift test --package-path ios/WorkoutKit --filter RepsOnly
 REPS_STAGE=compare pnpm exec vitest run --dir ios ios/scripts/reps-only.test.ts
 ```
 
-Web creates a mixed program in fake IndexedDB. Swift imports that input,
-edits and resets goals, logs zero, 17, a skip and a weighted set, then
-exports after reopening SQLite. Web runs its own edits and compares all
-eight plan slots and four logs after reimport, plus session reps and best.
-IDs and dates differ by design. Normal Swift tests create a local input
-file when the environment variable is absent.
+The initial web run creates the input file in fake IndexedDB. The final
+run checks four paths.
+
+- Import the web program, edit and reset goals, log zero, 17, a skip and
+  a weighted set, reopen SQLite and export. Web independently applies the
+  edits and compares eight plan slots and four logs after reimport.
+- Create a second program independently with the Swift form's input builder
+  and SQLite commands, and with web ExerciseForm defaults and repository
+  commands. Compare ten slots and five logs before and after web reimport.
+  Exercise order, day and slot references normalize generated IDs. The
+  comparison checks superset membership, progression, rest, per-side
+  settings, last-set type, notes and omitted versus zero values.
+- Restore a legacy one-off, repeat it, log zero and reopen. Compare its
+  backup with a web repeat, including the saved bar and starting load.
+- Feed the SQLite history cases into web `loadStatsInput`, `buildHistories`
+  and `quickFills`. Compare the sessions, records and suggestions including
+  reversed metric order, aliases, unlogged heads, ties and deleted rows.
+
+IDs and dates differ by design. The native creation comparison exercises
+the form's submitted values and the store. The simulator covers typing
+and saving. Ordinary Swift runs create local inputs without a replay folder.
 
 **Open work.** Use web for timing and intervals, editing earlier logs,
 changing set types during a workout, and full history search and charts.

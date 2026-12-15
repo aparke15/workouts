@@ -278,7 +278,7 @@ extension WorkoutStoreTests {
 }
 
 extension WorkoutStoreTests {
-    func testRepsOnlyNoLoadMixedDayAndHistoryIsolation() async throws {
+    func testRepsOnlyNoLoadMixedDayAndAliasHistory() async throws {
         let store = try WorkoutStore(url: temporaryStoreURL())
         try await store.command(in: .local) { tx in
             _ = try tx.createProgram(name: "Bodyweight", weeks: 2, stamp("p"))
@@ -318,9 +318,184 @@ extension WorkoutStoreTests {
             XCTAssertEqual(list.count, 1)
             let history = try XCTUnwrap(list.first)
             XCTAssertEqual(history.name, "PUSHUPS")
-            XCTAssertEqual(history.sessions.map { $0.logs.map(\.id) }, [["last"], ["work", "warm"]])
+            XCTAssertEqual(history.sessions.map { $0.logs.map(\.id) }, [["last"], ["work", "warm"], ["weighted-1", "weighted-2"]])
             XCTAssertEqual(history.last, 5)
-            XCTAssertEqual(history.best, 8)
+            XCTAssertEqual(history.best, 80)
+        }
+    }
+}
+
+extension WorkoutStoreTests {
+    func testRepsOnlyRepeatImportedLegacyOneOffPreservesLoadFieldsInBackup() async throws {
+        var legacy = try XCTUnwrap(exercise.fields)
+        legacy["programId"] = "one-offs"
+        legacy["metric"] = "reps_only"
+        legacy["name"] = "Legacy"
+        legacy["bar"] = "ez"
+        legacy["defaultSets"] = 1
+        let file = BackupRules.phoneSnapshot([
+            .programs: [block("one-offs")], .days: [day("d", "one-offs")], .exercises: [.object(legacy)]
+        ], at: 100)
+        let url = try temporaryStoreURL()
+        let store = try WorkoutStore(url: url)
+        let review = try await store.previewPhoneRestore(file.jsonData(), in: .local, includeAccount: false, now: 100)
+        _ = try await store.confirmPhoneRestore(review, stamp("restore"))
+        try await store.command(in: .local) { tx in
+            try tx.startOneOff(name: "Repeat", from: "d", TrainingWrite(at: 200, ids: RepsIDs()))
+            let workout = try XCTUnwrap(tx.trainingSnapshot().workout)
+            let copy = try XCTUnwrap(workout.exercises.first)
+            XCTAssertEqual(copy["startWeight"], 20)
+            XCTAssertEqual(copy["bar"], "ez")
+            let plan = try XCTUnwrap(workout.next)
+            XCTAssertFalse(plan.has("goalWeight"))
+            try tx.logSet(plan: plan.id, reps: 0, stamp("done", 210))
+            try tx.finishWorkout(stamp("finished", 220))
+        }
+        let reopened = try WorkoutStore(url: url)
+        let exported = try await reopened.exportPhoneBackup(in: .local, at: 300)
+        let rows = try XCTUnwrap(RecordValue(json: exported)["spaces"].elements?.first?["records"])
+        let copies = try XCTUnwrap(rows["exercises"].elements)
+        XCTAssertEqual(copies.count, 2)
+        XCTAssertTrue(copies.allSatisfy { $0["bar"] == "ez" && $0["startWeight"] == 20 })
+        let log = try XCTUnwrap(rows["setLogs"].elements?.first)
+        XCTAssertEqual(log["actualReps"], 0)
+        XCTAssertFalse(log.has("actualWeight"))
+        if let folder = ProcessInfo.processInfo.environment["REPS_REPLAY_DIR"] {
+            try exported.write(to: URL(fileURLWithPath: folder).appendingPathComponent("legacy.json"))
+        }
+    }
+
+    func testRepsOnlyNativeMixedHistoryAndExport() async throws {
+        let url = try temporaryStoreURL()
+        let store = try WorkoutStore(url: url)
+        try await store.command(in: .local) { tx in
+            _ = try tx.createProgram(name: "From phone", weeks: 2, stamp("p"))
+            try tx.activate("p", stamp())
+            try tx.addDay(program: "p", name: "Mixed", stamp("d"))
+            let weighted = PhoneMetric.weighted.exerciseInput(
+                name: "Custom move", sets: 2, range: "8-12", restSeconds: 0, unit: "lb",
+                increment: 5, progression: "fixed_increment", startWeight: 0, repsPerSide: nil, lastSet: "", notes: "")
+            let reps = PhoneMetric.repsOnly.exerciseInput(
+                name: "Custom move", sets: 2, range: "8-15", restSeconds: 75, unit: "kg",
+                increment: 2.5, progression: "double_progression", startWeight: 42, repsPerSide: true,
+                lastSet: "amrap", notes: "Steady")
+            try tx.addExercise(program: "p", day: "d", input: weighted, stamp("w", 110))
+            try tx.addExercise(program: "p", day: "d", input: reps, stamp("r", 120))
+            try tx.linkToNext(program: "p", day: "d", week: 1, exercise: "w", next: "r", link: true, stamp("pair", 130))
+            // This unlogged exercise decides the label and metric for the shared key.
+            let head = PhoneMetric.repsOnly.exerciseInput(
+                name: "CUSTOM  Move", sets: 1, range: "8-15", restSeconds: 90, unit: "lb",
+                increment: 5, progression: "double_progression", startWeight: nil, repsPerSide: nil,
+                lastSet: "", notes: "")
+            try tx.addExercise(program: "p", day: "d", input: head, stamp("head", 140))
+            try tx.setGoal(program: "p", plan: "r:w1:s2", reps: 0, future: true, stamp("goal", 150))
+            try tx.startWorkout(program: "p", day: "d", week: 1, stamp("start", 160))
+            try tx.logSet(plan: "w:w1:s1", weight: 20, reps: 80, stamp("weighted", 170))
+            try tx.logSet(plan: "r:w1:s1", reps: 8, stamp("reps", 180))
+            try tx.skipSet(plan: "w:w1:s2", stamp("skip", 190))
+            try tx.logSet(plan: "r:w1:s2", reps: 0, stamp("zero", 200))
+            try tx.skipSet(plan: "head:w1:s1", stamp("skip-head", 210))
+            try tx.finishWorkout(stamp("finish", 220))
+        }
+        let reopened = try WorkoutStore(url: url)
+        try await reopened.command(in: .local) { tx in
+            let item = try XCTUnwrap(tx.workoutHistory(LocalDates(calendar: .current)).repsOnly.first)
+            XCTAssertEqual(item.name, "CUSTOM  Move")
+            XCTAssertEqual(item.metric, "reps_only")
+            XCTAssertTrue(item.mixed)
+            XCTAssertEqual(item.suggestions.last, 8)
+            XCTAssertEqual(item.suggestions.best, 80)
+            XCTAssertEqual(item.last, 8)
+            XCTAssertEqual(item.best, 80)
+            XCTAssertEqual(item.sessions.map { $0.logs.map(\.id) }, [["reps", "zero"], ["weighted"]])
+        }
+        let entries = try await reopened.programFiles(in: .local)
+        let file = try await reopened.exportProgram(XCTUnwrap(entries.first), at: 300)
+        if let folder = ProcessInfo.processInfo.environment["REPS_REPLAY_DIR"] {
+            try file.write(to: URL(fileURLWithPath: folder).appendingPathComponent("native.json"))
+        }
+    }
+}
+
+extension WorkoutStoreTests {
+    func testRepsOnlyHistoryHeadsAliasesAndLiveTraining() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        let history = try await store.command(in: .local) { tx in
+            try tx.insert(.programs, block("p"))
+            try tx.insert(.programs, ["id": "gone", "name": "Gone", "weeks": 1, "isTemplate": false,
+                                      "deletedAt": 10, "updatedAt": 10])
+            try tx.insert(.programs, ["id": "template", "name": "Template", "weeks": 1,
+                                      "isTemplate": true, "updatedAt": 10])
+            try tx.insert(.days, day("d", "p"))
+            // The most recent exercise may have no log. An alias for
+            // a different metric stays under its literal normalized name.
+            for (id, name, metric, at, program) in [
+                ("a", "Push-up", "weight_reps", 1, "p"),
+                ("b", "PUSHUPS", "reps_only", 2, "p"),
+                ("c", "pushups", "weight_reps", 3, "p"),
+                ("d", "  Push-up  ", "weight_reps", 4, "p"),
+                ("x", "Push-up", "reps_only", 5, "template"),
+                ("y", "Push-up", "reps_only", 6, "gone"),
+                ("e", "Other", "reps_only", 7, "p"),
+                ("f", "OTHER", "weight_reps", 8, "p"),
+                ("g", "other", "reps_only", 8, "p"),
+            ] {
+                var fields = try XCTUnwrap(exercise.fields)
+                fields["id"] = .string(id)
+                fields["name"] = .string(name)
+                fields["metric"] = .string(metric)
+                fields["programId"] = .string(program)
+                fields["updatedAt"] = .integer(Int64(at))
+                if id == "a" { fields["deletedAt"] = 1 }
+                if id == "d" { fields["progression"] = ["type": "none", "unit": "lb", "increment": 0] }
+                try tx.insert(.exercises, .object(fields))
+            }
+            func log(_ id: String, _ ex: String, _ date: Int64, _ reps: Int64, weight: Int64? = nil,
+                     plan: String? = nil, program: String = "p", done: Bool = true) -> RecordValue {
+                var fields: RecordValue.Fields = [
+                    "id": .string(id), "programId": .string(program), "exerciseId": .string(ex),
+                    "setPlanId": .string(plan ?? id), "week": 1, "date": .integer(date),
+                    "updatedAt": .integer(date), "done": .bool(done), "actualReps": .integer(reps),
+                ]
+                fields["actualWeight"] = weight.map(RecordValue.integer)
+                return .object(fields)
+            }
+            for row in [
+                log("a1", "a", 10, 80, weight: 5), log("a2", "a", 11, 4, weight: 25),
+                log("b1", "b", 20, 8), log("c1", "c", 30, 95, weight: 40),
+                log("e1", "e", 40, 7), log("f1", "f", 50, 12, weight: 15),
+                log("f2", "f", 51, 3, weight: 20), log("f3", "f", 52, 4, weight: 20),
+                log("old", "b", 60, 98), log("winner", "b", 60, 0, plan: "old", done: false),
+                log("orphan", "b", 70, 99, plan: "b1", program: "missing"),
+                log("deleted", "y", 80, 99, plan: "a1", program: "gone"),
+                log("template", "x", 90, 99, program: "template"),
+            ] { try tx.insert(.setLogs, row) }
+            return try tx.workoutHistory(LocalDates(calendar: .current)).repsOnly
+        }
+        XCTAssertEqual(history.count, 2)
+        let push = try XCTUnwrap(history.first { $0.id == "push-up" })
+        XCTAssertEqual(push.name, "Push-up")
+        XCTAssertEqual(push.metric, "weight_reps")
+        XCTAssertEqual(push.sessions.map { $0.logs.map(\.id) }, [["b1"], ["a1", "a2"]])
+        XCTAssertEqual(push.best, 80)
+        XCTAssertNil(push.suggestions.last)
+        XCTAssertEqual(push.suggestions.best, 4)
+        let other = try XCTUnwrap(history.first { $0.id == "other" })
+        XCTAssertEqual(other.name, "OTHER")
+        XCTAssertEqual(other.metric, "weight_reps")
+        XCTAssertEqual(other.suggestions.last, 4)
+        XCTAssertNil(other.suggestions.best)
+        if let folder = ProcessInfo.processInfo.environment["REPS_REPLAY_DIR"] {
+            let dir = URL(fileURLWithPath: folder)
+            try await store.exportPhoneBackup(in: .local, at: 100).write(to: dir.appendingPathComponent("history.json"))
+            let results = history.map { item -> RecordValue in
+                ["key": .stringUnits(item.id), "name": .string(item.name), "metric": .string(item.metric),
+                 "sessions": .array(item.sessions.map { .array($0.logs.map { $0["actualReps"] }) }),
+                 "record": item.best.map(RecordValue.numeric) ?? .null,
+                 "last": item.suggestions.last.map(RecordValue.numeric) ?? .null,
+                 "best": item.suggestions.best.map(RecordValue.numeric) ?? .null]
+            }
+            try RecordValue.array(results).jsonData().write(to: dir.appendingPathComponent("history-results.json"))
         }
     }
 }

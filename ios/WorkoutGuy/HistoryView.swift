@@ -296,9 +296,19 @@ private struct PickerZoneProbe: View {
 private struct RepsHistoryList: View {
     let histories: [RepsHistory]
 
+    private func metricName(_ metric: String) -> String {
+        switch metric {
+        case "weight_reps": "Weight and reps"
+        case "reps_only": "Reps only"
+        case "time": "Timed"
+        default: "Interval"
+        }
+    }
+
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 12) {
-            Text("Reps only · All dates").font(.headline).accessibilityAddTraits(.isHeader)
+            Text(histories.contains(where: \.mixed) ? "Reps history · All dates" : "Reps only · All dates")
+                .font(.headline).accessibilityAddTraits(.isHeader)
             ForEach(histories) { item in
                 DisclosureGroup {
                     ForEach(item.sessions) { session in
@@ -306,6 +316,7 @@ private struct RepsHistoryList: View {
                             let day = Date(timeIntervalSince1970: session.date / 1000)
                             Text("\(session.program) · Week \(session.week) · \(day.formatted(date: .abbreviated, time: .omitted))")
                                 .font(.subheadline).foregroundStyle(.secondary)
+                            if item.mixed { Text(metricName(session.metric)).font(.subheadline) }
                             ForEach(session.logs, id: \.id) { log in
                                 let side = session.perSide ? " per side" : ""
                                 let type = log["type"].text.map { " · \($0)" } ?? ""
@@ -318,6 +329,7 @@ private struct RepsHistoryList: View {
                 } label: {
                     VStack(alignment: .leading) {
                         Text(item.name).font(.headline)
+                        if item.mixed { Text("Shared history · Latest metric · \(metricName(item.metric))") }
                         if let best = item.best {
                             Text("Best · \(RecordValue.numeric(best).formatted) reps")
                         }

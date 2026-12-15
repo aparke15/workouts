@@ -3,6 +3,26 @@
 public enum PhoneMetric: String, Sendable {
     case weighted = "weight_reps"
     case repsOnly = "reps_only"
+
+    /// Submitted by both program and one-off forms after input validation.
+    public func exerciseInput(name: String, sets: Int, range: String, restSeconds: Int64,
+                              unit: String, increment: Double?, progression: String,
+                              startWeight: Double?, repsPerSide: Bool?, lastSet: String, notes: String) -> RecordValue {
+        let step = increment.flatMap { $0 <= 1000 ? $0 : nil } ?? (unit == "kg" ? 2.5 : 5)
+        var fields: RecordValue.Fields = [
+            "name": .string(name), "metric": .string(rawValue), "defaultSets": .integer(Int64(sets)),
+            "repRange": .string(range), "restSeconds": .integer(restSeconds),
+            "progression": ["unit": .string(unit), "increment": .numeric(step), "type": .string(progression)],
+        ]
+        switch self {
+        case .weighted: fields["startWeight"] = startWeight.map(RecordValue.numeric)
+        case .repsOnly:
+            if let repsPerSide { fields["perSide"] = ["amount": .bool(repsPerSide)] }
+            if !lastSet.isEmpty { fields["lastSet"] = .string(lastSet) }
+        }
+        if !notes.isEmpty { fields["notes"] = .string(notes) }
+        return .object(fields)
+    }
 }
 
 extension RecordValue {

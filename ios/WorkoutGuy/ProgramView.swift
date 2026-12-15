@@ -473,12 +473,18 @@ struct ProgramEditor: View {
                 }.multilineTextAlignment(.trailing)
                 if !weighted {
                     Group {
-                        if let last = history?.last {
+                        if let history, history.mixed {
+                            Text(history.metric == "weight_reps"
+                                ? "Shared history · Reps from the heaviest sets"
+                                : "Shared history · Includes other ways of logging this exercise")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                        if let last = history?.suggestions.last {
                             Button("Last · \(RecordValue.numeric(last).formatted) reps") {
                                 reps = RecordValue.numeric(last).entryText
                             }
                         }
-                        if let best = history?.best, best != history?.last {
+                        if let best = history?.suggestions.best {
                             Button("Best · \(RecordValue.numeric(best).formatted) reps") {
                                 reps = RecordValue.numeric(best).entryText
                             }
@@ -554,22 +560,10 @@ struct ProgramEditor: View {
 
     private func saveExercise() {
         guard canSaveExercise, let restSeconds else { return }
-        // Web keeps the required progression object for both metrics,
-        // but only weighted exercises have a starting load or earn bumps.
-        let step = increment.weight.flatMap { $0 <= 1000 ? $0 : nil } ?? (unit == "kg" ? 2.5 : 5)
-        var fields: RecordValue.Fields = [
-            "name": .string(name.trimmed), "metric": .string(metric.rawValue), "defaultSets": .integer(Int64(sets)),
-            "repRange": .string(range), "restSeconds": .integer(restSeconds),
-            "progression": ["unit": .string(unit), "increment": .numeric(step), "type": .string(progression)],
-        ]
-        if metric == .weighted { fields["startWeight"] = weight.weight.map(RecordValue.numeric) }
-        if metric == .repsOnly {
-            if let repsPerSide { fields["perSide"] = ["amount": .bool(repsPerSide)] }
-            if !lastSet.isEmpty { fields["lastSet"] = .string(lastSet) }
-        }
-        // As on web, blank notes are left out.
-        if !note.trimmed.isEmpty { fields["notes"] = .string(note.trimmed) }
-        let input = RecordValue.object(fields)
+        let input = metric.exerciseInput(name: name.trimmed, sets: sets, range: range, restSeconds: restSeconds,
+                                         unit: unit, increment: increment.weight, progression: progression,
+                                         startWeight: weight.weight, repsPerSide: repsPerSide,
+                                         lastSet: lastSet, notes: note.trimmed)
         let id = program
         switch editor {
         case .exercise(_, let day):

@@ -56,10 +56,8 @@ extension StoreCommand {
                             "timer", "perSide", "bar", "lastSet", "notes"] {
                     copy[key] = ex.fields?[key]
                 }
-                if ex.phoneMetric == .repsOnly {
-                    copy["startWeight"] = nil
-                    copy["bar"] = nil
-                }
+                // A repeat copies even legacy load fields. Only weighted
+                // exercises replace the saved starting load from actuals.
                 if ex["metric"] == "weight_reps",
                    let weight = progress.logs.filter({
                        $0["exerciseId"] == ex["id"] && $0["done"] == true && $0["type"] != "warmup"

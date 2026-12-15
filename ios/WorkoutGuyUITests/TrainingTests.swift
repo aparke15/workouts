@@ -930,3 +930,52 @@ extension TrainingTests {
         seeLog("15 reps logged")
     }
 }
+
+extension TrainingTests {
+    func testRepsOnlySharedHistoryFillsRepsWithoutWeight() {
+        continueAfterFailure = false
+        app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
+        launch(minutes: 0)
+        tap("Start one-off workout")
+        tap("Start blank workout")
+        tap("Add exercise for today")
+        addStrengthExercise("Push-up", weight: "5")
+        enter("actual.reps", "80")
+        tap("Done")
+        tap("Log set")
+        tap("Skip set")
+        tap("Skip set")
+        tap("Finish workout")
+        XCTAssertTrue(app.textFields["Program name"].waitForExistence(timeout: 5))
+        app.terminate()
+        launch(minutes: 1)
+        enter("Program name", "Bodyweight")
+        tap("Create program")
+        tap("Add day")
+        enter("Day name", "Upper")
+        tap("Save day")
+        tap("Add exercise to Upper")
+        addRepsOnly()
+        tap("Start Upper")
+        enter("actual.reps", "8")
+        tap("Done")
+        tap("Log set")
+        tap("Skip set")
+        tap("Skip set")
+        tap("Finish workout")
+        see("Week 2 of 4")
+        tap("Set manual goal")
+        see("Shared history · Includes other ways of logging this exercise")
+        XCTAssertTrue(app.buttons["Last · 8 reps"].exists)
+        tap("Best · 80 reps")
+        XCTAssertFalse(app.textFields["goal.weight"].exists)
+        tap("Save goal")
+        see("Set 1 · 80 reps · Manual")
+        app.terminate()
+        launch(minutes: 2)
+        tap("Start Upper")
+        XCTAssertFalse(app.textFields["actual.weight"].exists)
+        tap("Log set")
+        seeLog("80 reps logged")
+    }
+}
