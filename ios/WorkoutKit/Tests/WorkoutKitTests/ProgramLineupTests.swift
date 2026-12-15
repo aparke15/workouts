@@ -188,37 +188,33 @@ extension WorkoutStoreTests {
 
 extension WorkoutStoreTests {
     func testLineupOnlyStartsSupportedPlannedDays() async throws {
-        for metric in ["time", "interval"] {
-            let store = try WorkoutStore(url: temporaryStoreURL())
-            try await store.command(in: .local) { tx in
-                _ = try tx.createProgram(name: "P", weeks: 2, stamp("p"))
-                try tx.activate("p", stamp())
-                try addDay(tx, program: "p", day: "mixed")
-                try addDay(tx, program: "p", day: "supported")
-                var input = try XCTUnwrap(exercise.fields)
-                input["metric"] = .string(metric)
-                if metric == "interval" {
-                    input["timer"] = ["repeat": 1, "restBetween": 0,
-                                      "blocks": .array([["kind": "emom", "rounds": 3, "every": 30]])]
-                }
-                try tx.addExercise(program: "p", day: "mixed", input: .object(input), stamp("other"))
-                XCTAssertThrowsError(try tx.setGoal(program: "p", plan: "other:w1:s1", weight: 10,
-                                                    reps: 8, future: true, stamp()))
-                XCTAssertThrowsError(try tx.startWorkout(program: "p", day: "mixed", week: 1, stamp()), metric)
-                XCTAssertNil(try tx.session())
-                // An unsupported plan in week two cannot block week one of the same day.
-                input["id"] = "later"
-                input["dayId"] = "supported"
-                input["activeFromWeek"] = 2
-                try tx.write(.exercises, .object(input))
-                try tx.regenerate("p", stamp())
-                let full = try tx.trainingProgram("p")
-                XCTAssertFalse(full.day("supported", week: 2).supportsPhoneLogging)
-                XCTAssertTrue(full.day("supported", week: 1).supportsPhoneLogging)
-                try tx.startWorkout(program: "p", day: "supported", week: 1, stamp())
-                try tx.logSet(plan: "supported-row:w1:s1", weight: 20, reps: 8, stamp("ok"))
-                try tx.finishWorkout(stamp("finish", 150))
-            }
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        try await store.command(in: .local) { tx in
+            _ = try tx.createProgram(name: "P", weeks: 2, stamp("p"))
+            try tx.activate("p", stamp())
+            try addDay(tx, program: "p", day: "mixed")
+            try addDay(tx, program: "p", day: "supported")
+            var input = try XCTUnwrap(exercise.fields)
+            input["metric"] = "interval"
+            input["timer"] = ["repeat": 1, "restBetween": 0,
+                              "blocks": .array([["kind": "emom", "rounds": 3, "every": 30]])]
+            try tx.addExercise(program: "p", day: "mixed", input: .object(input), stamp("other"))
+            XCTAssertThrowsError(try tx.setGoal(program: "p", plan: "other:w1:s1", weight: 10,
+                                                reps: 8, future: true, stamp()))
+            XCTAssertThrowsError(try tx.startWorkout(program: "p", day: "mixed", week: 1, stamp()))
+            XCTAssertNil(try tx.session())
+            // An unsupported plan in week two cannot block week one of the same day.
+            input["id"] = "later"
+            input["dayId"] = "supported"
+            input["activeFromWeek"] = 2
+            try tx.write(.exercises, .object(input))
+            try tx.regenerate("p", stamp())
+            let full = try tx.trainingProgram("p")
+            XCTAssertFalse(full.day("supported", week: 2).supportsPhoneLogging)
+            XCTAssertTrue(full.day("supported", week: 1).supportsPhoneLogging)
+            try tx.startWorkout(program: "p", day: "supported", week: 1, stamp())
+            try tx.logSet(plan: "supported-row:w1:s1", weight: 20, reps: 8, stamp("ok"))
+            try tx.finishWorkout(stamp("finish", 150))
         }
     }
 
@@ -238,7 +234,8 @@ extension WorkoutStoreTests {
                 return try XCTUnwrap(tx.trainingSnapshot().target)
             }
             var changed = try XCTUnwrap(exercise.fields)
-            changed["metric"] = "time"
+            changed["metric"] = "interval"
+            changed["timer"] = ["repeat": 1, "restBetween": 0, "blocks": .array([["kind": "emom", "rounds": 3, "every": 30]])]
             changed["updatedAt"] = 150
             try await LoadTransport([
                 .pull(5, [arrival(6, .exercises, .object(changed))]), .pull(6, []),
@@ -246,7 +243,7 @@ extension WorkoutStoreTests {
             ]).run(store)
             let reopened = try WorkoutStore(url: url)
             let version = try await reopened.command(in: home) { tx in
-                XCTAssertEqual(try payload(tx, .exercises, "e")["metric"], "time")
+                XCTAssertEqual(try payload(tx, .exercises, "e")["metric"], "interval")
                 return tx.version
             }
             for explicit in [true, false] {
@@ -270,8 +267,8 @@ extension WorkoutStoreTests {
                 XCTAssertThrowsError(try tx.quickSwap(original, exercise: "e", name: "Press", startWeight: 10, stamp()))
                 XCTAssertThrowsError(try tx.swap(original, exercise: "e", name: "Press", startWeight: 10, stamp()))
                 XCTAssertThrowsError(try tx.skipSet(target: original, plan: "e:w1:s1", stamp()))
-                XCTAssertThrowsError(try tx.addWorkoutExercise(original, input: ["metric": "time"], stamp()))
-                XCTAssertEqual(try payload(tx, .exercises, "e")["metric"], "time")
+                XCTAssertThrowsError(try tx.addWorkoutExercise(original, input: ["metric": "interval"], stamp()))
+                XCTAssertEqual(try payload(tx, .exercises, "e")["metric"], "interval")
                 XCTAssertTrue(try tx.pendingKeys(.exercises).isEmpty)
                 if discard {
                     try tx.discardWorkout(original, stamp("exit", 250))

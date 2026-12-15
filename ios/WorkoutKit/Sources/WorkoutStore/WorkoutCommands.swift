@@ -3,16 +3,19 @@ import WorkoutDomain
 
 public enum WorkoutInputError: Error {
     case unsupportedMetric
+    case staleSet
 }
 
-enum SetActual {
+private enum SetActual {
     case weighted(Double, Int)
     case repsOnly(Double)
+    case time(Double)
 
     var metric: PhoneMetric {
         switch self {
         case .weighted: .weighted
         case .repsOnly: .repsOnly
+        case .time: .time
         }
     }
 }
@@ -70,24 +73,42 @@ public struct DurationCorrection: Error, Sendable, Identifiable {
 public struct WorkoutTarget: Sendable, Equatable {
     let space: ShownSpace
     let revision: Int64?
-    private let metrics: [RecordKey: RecordValue]?
+    private let exercises: [RecordKey: RecordValue]?
+    private let plans: [RecordKey: RecordValue]?
 
-    init(space: ShownSpace, revision: Int64?, metrics: [RecordKey: RecordValue]? = nil) {
+    init(space: ShownSpace, revision: Int64?, exercises: [RecordValue]? = nil, plans: [RecordValue]? = nil) {
         self.space = space
         self.revision = revision
-        self.metrics = metrics
+        self.exercises = exercises.map { Dictionary(uniqueKeysWithValues: $0.map { ($0.id, $0) }) }
+        self.plans = plans.map { Dictionary(uniqueKeysWithValues: $0.map { ($0.id, $0) }) }
     }
 
     // A pull need not change the local stopwatch or workout revision.
     // Bind even weightless actions (skip, swap) to the reviewed metric.
     func checkMetric(_ exercise: RecordValue) throws {
-        if let metrics, metrics[exercise.id] != exercise["metric"] {
+        if let exercises, exercises[exercise.id]?["metric"] != exercise["metric"] {
             throw WorkoutInputError.unsupportedMetric
+        }
+    }
+
+    // A timer or retry can outlive a pull changing the goal, side or slot.
+    func checkSet(_ plan: RecordValue, exercise: RecordValue, plannedType: String?) throws {
+        try checkMetric(exercise)
+        guard let plans else { return }
+        guard plans[plan.id] == plan, exercises?[exercise.id] == exercise else {
+            throw WorkoutInputError.staleSet
+        }
+        // A sibling can change which set is last without editing this row.
+        // Allow other sibling changes when they leave the reviewed type intact.
+        if exercise.phoneMetric != .weighted,
+           SetRules.plannedType(exercise, plan: plan, plans: Array(plans.values)) != plannedType {
+            throw WorkoutInputError.staleSet
         }
     }
 }
 
 public struct TrainingSnapshot: Sendable {
+    public let countdown: Int
     public let target: WorkoutTarget?
     public let pastOneOffs: [RecordValue]
     public let workoutNotes: [RecordKey: String]
@@ -127,12 +148,15 @@ extension StoreCommand {
         }
         let program = try id.map { try trainingProgram($0) } ?? programs.first { $0.program.id == selected }
         let target = session.map { session in
+            // Give-back also checks a giver with no remaining visible plans.
             let day = RecordKey(session.dayId)
             let exercises = program?.progress.exercises.filter { $0["dayId"].key == day } ?? []
-            return WorkoutTarget(space: space, revision: session.revision,
-                                 metrics: Dictionary(uniqueKeysWithValues: exercises.map { ($0.id, $0["metric"]) }))
+            return WorkoutTarget(space: space, revision: session.revision, exercises: exercises,
+                                 plans: program.map { session.day(in: $0).plans })
         }
+        let settings = try session == nil ? nil : settingsRow()
         return try TrainingSnapshot(
+            countdown: settings?["deletedAt"] == .null ? settings?["countdown"].int ?? 0 : 0,
             target: target,
             pastOneOffs: session == nil ? pastOneOffs() : [], workoutNotes: notes,
             lineup: lineup, currentPrograms: programs,
@@ -207,19 +231,32 @@ extension StoreCommand {
         try recordSet(target: target, plan: plan, actual: .repsOnly(reps), stamp)
     }
 
+    public func logSet(target: WorkoutTarget? = nil, plan: RecordKey, seconds: Double, _ stamp: TrainingWrite) throws {
+        try recordSet(target: target, plan: plan, actual: .time(seconds), stamp)
+    }
+
     public func skipSet(target: WorkoutTarget? = nil, plan: RecordKey, _ stamp: TrainingWrite) throws {
         try recordSet(target: target, plan: plan, actual: nil, stamp)
     }
 
     private func recordSet(target: WorkoutTarget?, plan: RecordKey, actual: SetActual?,
                            selected: Bool = false, _ stamp: TrainingWrite) throws {
-        guard var session = try target.map({ try checkedSession($0) }) ?? session(),
-              session.pausedAt == nil else { throw StoreError.invalidRecord }
+        var session: WorkoutSession
+        if let target {
+            do { session = try checkedSession(target) }
+            catch StoreError.invalidRecord { throw WorkoutInputError.staleSet }
+        } else {
+            guard let current = try self.session(), current.pausedAt == nil else { throw StoreError.invalidRecord }
+            session = current
+        }
         let day = try session.day(in: workoutProgram(session))
         // Bind the tap to the open set the user saw. A stale submission must
         // never log the next set or replace one already committed.
         let candidate = selected ? day.plans.first(where: { $0.id == plan }) : day.next
-        guard let row = candidate, row.id == plan, day.logs[plan] == nil else { throw StoreError.invalidRecord }
+        guard let row = candidate, row.id == plan, day.logs[plan] == nil else {
+            if target != nil { throw WorkoutInputError.staleSet }
+            throw StoreError.invalidRecord
+        }
         try day.requirePhoneLogging()
         try recordSet(row, day: day, session: &session, target: target, actual: actual, stamp)
     }
@@ -236,6 +273,8 @@ extension StoreCommand {
             fields["actualReps"] = .integer(Int64(reps))
         case .repsOnly(let reps):
             fields["actualReps"] = .numeric(reps)
+        case .time(let seconds):
+            fields["actualTime"] = .numeric(seconds)
         case nil: break
         }
         if actual != nil, let type { fields["type"] = .string(type) }
@@ -247,6 +286,11 @@ extension StoreCommand {
 
     // Explicit selection in a workout can address an open set out of order.
     // The normal Log set button still requires the exact next set.
+    public func logSelectedSet(_ target: WorkoutTarget, plan: RecordKey, seconds: Double,
+                               _ stamp: TrainingWrite) throws {
+        try recordSet(target: target, plan: plan, actual: .time(seconds), selected: true, stamp)
+    }
+
     public func logSelectedSet(_ target: WorkoutTarget, plan: RecordKey, weight: Double, reps: Int,
                                _ stamp: TrainingWrite) throws {
         try recordSet(target: target, plan: plan, actual: .weighted(weight, reps), selected: true, stamp)
@@ -267,15 +311,13 @@ extension StoreCommand {
         try regenerate(program, stamp)
     }
 
-    // The web replay also records weighted sets in existing mixed sessions.
-    // Even there a timed plan must never receive weight and reps.
-    func recordSet(_ row: RecordValue, day: TrainingDay, session: inout WorkoutSession,
-                   target: WorkoutTarget? = nil, actual: SetActual?, _ stamp: TrainingWrite) throws {
+    private func recordSet(_ row: RecordValue, day: TrainingDay, session: inout WorkoutSession,
+                           target: WorkoutTarget?, actual: SetActual?, _ stamp: TrainingWrite) throws {
         guard let exercise = day.exercises.first(where: { $0["id"] == row["exerciseId"] }),
               let metric = exercise.phoneMetric, actual == nil || actual?.metric == metric
         else { throw WorkoutInputError.unsupportedMetric }
-        try target?.checkMetric(exercise)
-        let planned = metric == .repsOnly ? SetRules.plannedType(exercise, plan: row, plans: day.plans) : nil
+        let planned = metric != .weighted ? SetRules.plannedType(exercise, plan: row, plans: day.plans) : nil
+        try target?.checkSet(row, exercise: exercise, plannedType: planned)
         let log = try insertLog(row, actual: actual, type: planned, stamp)
         let before = try regenerate(RecordKey(session.programId), stamp)
         // Undo may restore only the exact post-log plans. Include the set

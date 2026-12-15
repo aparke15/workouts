@@ -3,6 +3,7 @@
 public enum PhoneMetric: String, Sendable {
     case weighted = "weight_reps"
     case repsOnly = "reps_only"
+    case time
 
     /// Submitted by both program and one-off forms after input validation.
     public func exerciseInput(name: String, sets: Int, range: String, restSeconds: Int64,
@@ -16,9 +17,9 @@ public enum PhoneMetric: String, Sendable {
         ]
         switch self {
         case .weighted: fields["startWeight"] = startWeight.map(RecordValue.numeric)
-        case .repsOnly:
+        case .repsOnly, .time:
             if let repsPerSide { fields["perSide"] = ["amount": .bool(repsPerSide)] }
-            if !lastSet.isEmpty { fields["lastSet"] = .string(lastSet) }
+            if let type = SetRules.lastSetFor(rawValue, lastSet) { fields["lastSet"] = .string(type) }
         }
         if !notes.isEmpty { fields["notes"] = .string(notes) }
         return .object(fields)

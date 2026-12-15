@@ -34,7 +34,7 @@ extension StoreCommand {
         return schedule.current.max { $0.stateAt < $1.stateAt }?.id
     }
 
-    private func settingsRow() throws -> RecordValue? {
+    func settingsRow() throws -> RecordValue? {
         guard let old = try record(.accountSettings, id: "settings") else { return nil }
         return try RecordValue(json: Data(old.payload.utf8))
     }

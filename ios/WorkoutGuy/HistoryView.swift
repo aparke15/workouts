@@ -156,9 +156,9 @@ struct HistoryView: View {
                         }
                     }
                 }
-                if !history.repsOnly.isEmpty {
+                if !history.exerciseHistories.isEmpty {
                     Divider()
-                    RepsHistoryList(histories: history.repsOnly)
+                    RepsHistoryList(histories: history.exerciseHistories)
                 }
             }
             .padding()
@@ -322,7 +322,8 @@ private struct RepsHistoryList: View {
 
     var body: some View {
         LazyVStack(alignment: .leading, spacing: 12) {
-            Text(histories.contains(where: \.mixed) ? "Reps history · All dates" : "Reps only · All dates")
+            Text(histories.allSatisfy { $0.metric == "reps_only" && !$0.mixed }
+                 ? "Reps only · All dates" : "Exercise history · All dates")
                 .font(.headline).accessibilityAddTraits(.isHeader)
             ForEach(histories) { item in
                 DisclosureGroup {
@@ -344,7 +345,10 @@ private struct RepsHistoryList: View {
                     VStack(alignment: .leading) {
                         Text(item.name).font(.headline)
                         if item.mixed { Text("Shared history · Latest metric · \(metricName(item.metric))") }
-                        if let best = item.best {
+                        if item.metric == "time", let best = item.longest {
+                            let side = item.sessions.first { $0.longest == best }?.perSide == true
+                            Text("Best · \(RecordValue.numeric(best).formatted) seconds\(side ? " per side" : "")")
+                        } else if item.metric != "time", let best = item.best {
                             Text("Best · \(RecordValue.numeric(best).formatted) reps")
                         }
                     }.frame(minHeight: 44)

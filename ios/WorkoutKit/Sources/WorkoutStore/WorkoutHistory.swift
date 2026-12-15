@@ -11,7 +11,8 @@ public struct FinishedWorkout: Sendable, Identifiable {
 public struct WorkoutHistory: Sendable {
     public let days: [(String, [RecordValue])]
     public let workouts: [RecordKey: FinishedWorkout]
-    public let repsOnly: [RepsHistory]
+    public let exerciseHistories: [RepsHistory]
+    public var repsOnly: [RepsHistory] { exerciseHistories.filter(\.includesRepsOnly) }
 }
 
 public enum HistoryError: Error, Equatable {
@@ -44,7 +45,7 @@ extension StoreCommand {
             targets[row.id] = FinishedWorkout(space: space, row: row)
         }
         return WorkoutHistory(days: days, workouts: targets,
-                              repsOnly: RepsHistory.histories(programs: programs, exercises: exercises, logs: logs))
+                              exerciseHistories: RepsHistory.histories(programs: programs, exercises: exercises, logs: logs))
     }
 
     private func checkedWorkout(_ target: FinishedWorkout) throws -> RecordValue {

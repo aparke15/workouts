@@ -230,3 +230,49 @@ it.runIf(!seedOnly)('checks reverse ordering, alias collisions, live filters and
   });
   expect(fromPhone('history-results')).toStrictEqual(result);
 });
+
+// Exercise the same normalized file graph with a native timed prescription,
+// and independently with an unlogged file created by the web repository.
+it('compares timed creation and import including a linked mixed day', async () => {
+  await db.delete();
+  await db.open();
+  vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
+  const program = await createProgram({ name: 'Timed', weeks: 2, isTemplate: false });
+  const day = await addDay(program, 'Mixed', 'strength');
+  const hold = await addExercise(day, { ...blankExercise('kg'), name: 'Hold', metric: 'time',
+    repRange: defaultRange('time'), perSide: { amount: true }, lastSet: 'failure', notes: 'Steady' });
+  const reps = await addExercise(day, { ...blankExercise('kg'), name: 'Chin-up', metric: 'reps_only',
+    repRange: defaultRange('reps_only'), defaultSets: 1 });
+  await setSupersetWithNext(hold, true);
+  const row = await addExercise(day, { ...blankExercise('kg'), name: 'Row', defaultSets: 1, startWeight: 20 });
+  const seed = await exportProgram(program);
+  if (seedOnly) writeFileSync(join(process.env.REPS_REPLAY_DIR!, 'timed-web.json'), JSON.stringify(seed));
+  const ex = seed.exercises.find(e => e.id === hold)!;
+  const slot = (id: string, n: number, week = 1) =>
+    seed.setPlans.find(p => p.exerciseId === id && p.week === week && p.setNumber === n)!;
+  const values = goalValues(ex, slot(hold, 1), 42);
+  expect(values.time).toBe(45);
+  expect(actualsFor(ex, { ...values, time: 0 })).toStrictEqual({ time: 0 });
+  await setGoalOverride(slot(hold, 1, 2).id, { time: 7 }, 'week');
+  await setGoalOverride(slot(hold, 1).id, { time: 0 }, 'future');
+  expect((await db.setPlans.get(slot(hold, 1, 2).id))!.goalTime).toBe(0);
+  await clearGoalOverride(slot(hold, 1).id);
+  expect((await db.setPlans.get(slot(hold, 1, 2).id))!.goalTime).toBe(45);
+  await setGoalOverride(slot(hold, 1).id, { time: 30.5 }, 'future');
+  await logSet(slot(hold, 1).id, actualsFor(ex, { ...values, time: 0 }));
+  await logSet(slot(reps, 1).id, { reps: 8 });
+  await logSet(slot(hold, 2).id, {}, false);
+  vi.advanceTimersByTime(10);
+  const final = slot(hold, 3);
+  await logSet(final.id, { ...actualsFor(ex, { ...values, time: 61.25 }), type: plannedType(ex, final, seed.setPlans) });
+  await logSet(slot(row, 1).id, { weight: 20, reps: 12 });
+  const history = historyFor(buildHistories(await loadStatsInput()), 'Hold', 'time')!;
+  expect(quickFills(history, 'kg')).toEqual([{ label: 'last 61.25s', time: 61.25 }]);
+  const reference = mixedProgram(await exportProgram(program));
+  if (seedOnly) return;
+  for (const name of ['timed-native', 'timed-import']) {
+    const phone = parseExport(fromPhone(name));
+    expect(mixedProgram(phone)).toStrictEqual(reference);
+    expect(mixedProgram(await exportProgram(await importProgram(phone)))).toStrictEqual(reference);
+  }
+});

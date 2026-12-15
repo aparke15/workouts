@@ -16,9 +16,17 @@ extension RecordValue {
         phoneMetric == .repsOnly && Equipment.perSide(of: self)["amount"] == true ? "reps / side" : "reps"
     }
 
+    func duration(_ seconds: RecordValue) -> String {
+        let side = Equipment.perSide(of: self)["amount"] == true ? " per side" : ""
+        return "\(seconds.formatted) \(seconds.number == 1 ? "second" : "seconds")\(side)"
+    }
+
     func summary(for exercise: RecordValue) -> String {
         let goal = Goals.effective(self)
         let manual = Goals.overridden(self) ? " · Manual" : ""
+        if exercise.phoneMetric == .time {
+            return "Set \(self["setNumber"].formatted) · \(exercise.duration(goal["time"]))\(manual)"
+        }
         let reps = goal["reps"].number == nil ? "?" : goal["reps"].formatted
         let values = exercise.phoneMetric == .weighted && goal["weight"].number != nil
             ? "\(goal["weight"].formatted) \(exercise.unit) × \(reps)" : "\(reps) \(exercise.repsLabel)"
@@ -26,6 +34,9 @@ extension RecordValue {
     }
 
     func actualSummary(for exercise: RecordValue) -> String {
+        if exercise.phoneMetric == .time {
+            return "\(exercise.duration(self["actualTime"])) logged"
+        }
         let reps = self["actualReps"].formatted
         if exercise.phoneMetric == .weighted, self["actualWeight"].number != nil {
             return "\(self["actualWeight"].formatted) \(exercise.unit) × \(reps) logged"
@@ -90,7 +101,7 @@ struct WorkoutView: View {
             }
             if !day.supportsPhoneLogging, day.next != nil {
                 Section("Workout changed") {
-                    Text("This day includes timed or interval sets. Finish early to keep logged sets and skip the rest, or discard this workout.")
+                    Text("This day includes interval sets. Finish early to keep logged sets and skip the rest, or discard this workout.")
                     Button("Finish early") { finishEarly = target }
                         .disabled(model.blockingRepeatTap)
                     Button("Discard workout", role: .destructive) { discard = target }
@@ -100,10 +111,11 @@ struct WorkoutView: View {
                 let open = sets.filter { day.logs[$0.id] == nil }.count
                 let last = exercise.phoneMetric == .weighted && Goals.effective(plan)["weight"].number == nil
                     ? program.lastWeight(for: exercise.id) : nil
+                let plannedType = SetRules.plannedType(exercise, plan: plan, plans: sets)
                 SetEntry(title: day.title(exercise), plan: plan, exercise: exercise, target: target, open: open,
-                         lastWeight: last, plannedType: SetRules.plannedType(exercise, plan: plan, plans: sets))
-                    .id([plan, exercise])
-                    .disabled(session.pausedAt != nil)
+                         lastWeight: last, plannedType: plannedType)
+                    .id([plan, exercise, .string(plannedType ?? "")])
+                    .id(session.startedAt)
                 if exercise.has("swapOf") {
                     ReplacementControls(program: program, exercise: exercise, target: target,
                                         open: open, unlogged: open == sets.count)
@@ -153,7 +165,7 @@ struct WorkoutView: View {
                     }
                 }
             }
-            ForEach(day.exercises.filter { $0.phoneMetric == .repsOnly }, id: \.id) { ex in
+            ForEach(day.exercises.filter { $0.phoneMetric == .repsOnly || $0.phoneMetric == .time }, id: \.id) { ex in
                 let next = program.progress.plans.filter {
                     $0["exerciseId"].key == ex.id && $0["week"].int == session.week + 1
                 }.sorted { ($0["setNumber"].int ?? 0) < ($1["setNumber"].int ?? 0) }
@@ -325,11 +337,16 @@ private struct SetEntry: View {
     let plannedType: String?
     @State private var weight = ""
     @State private var reps = ""
+    @State private var seconds: String?
+    @State private var timer = SetTimer()
     @FocusState private var focused: Bool
 
     var body: some View {
         let goal = Goals.effective(plan)
         let weighted = exercise.phoneMetric == .weighted
+        let timed = exercise.phoneMetric == .time
+        let paused = model.snapshot?.session?.pausedAt != nil
+        let actualTime = SetTimer.actual(draft: seconds, goal: goal["time"].number)
         let w = weight.isEmpty ? (goal["weight"].number ?? lastWeight ?? 0) : weight.weight
         let r = reps.isEmpty ? (goal["reps"].number ?? 0) : reps.amount
         let side = Equipment.perSide(of: exercise)
@@ -340,7 +357,7 @@ private struct SetEntry: View {
                     Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
                     Spacer()
                     Button("Swap for today") { model.editor = .swap(target, exercise, open) }
-                        .buttonStyle(.borderless)
+                        .buttonStyle(.borderless).disabled(paused)
                 }
                 Text(plan.summary(for: exercise))
                 if !weighted, let plannedType {
@@ -360,18 +377,31 @@ private struct SetEntry: View {
                     TextField(RecordValue.numeric(goal["weight"].number ?? lastWeight ?? 0).formatted, text: $weight)
                         .keyboardType(.decimalPad).accessibilityLabel("Actual weight").accessibilityIdentifier("actual.weight")
                 }
-                .multilineTextAlignment(.trailing).focused($focused)
+                .multilineTextAlignment(.trailing).focused($focused).disabled(paused)
             }
-            HStack {
-                Text(label)
-                TextField(RecordValue.numeric(goal["reps"].number ?? 0).formatted, text: $reps)
-                    .keyboardType(weighted ? .numberPad : .decimalPad)
-                    .accessibilityLabel(side["amount"] == true ? "Actual reps per side" : "Actual reps")
-                    .accessibilityIdentifier("actual.reps")
+            if timed {
+                TimedInput(draft: $seconds, timer: $timer, goal: goal["time"].number,
+                           perSide: side["amount"] == true, countdown: model.snapshot?.countdown ?? 0)
+            } else {
+                HStack {
+                    Text(label)
+                    TextField(RecordValue.numeric(goal["reps"].number ?? 0).formatted, text: $reps)
+                        .keyboardType(weighted ? .numberPad : .decimalPad)
+                        .accessibilityLabel(side["amount"] == true ? "Actual reps per side" : "Actual reps")
+                        .accessibilityIdentifier("actual.reps")
+                }
+                .multilineTextAlignment(.trailing).focused($focused).disabled(paused)
             }
-            .multilineTextAlignment(.trailing).focused($focused)
             HStack {
                 Button("Log set") {
+                    if timed {
+                        guard let actualTime else { return }
+                        let id = plan.id
+                        model.save(logging: true) { tx, stamp in
+                            try tx.logSet(target: target, plan: id, seconds: actualTime, stamp)
+                        }
+                        return
+                    }
                     guard let r else { return }
                     focused = false
                     let id = plan.id
@@ -385,7 +415,7 @@ private struct SetEntry: View {
                     }
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(r == nil || (weighted && (w == nil || r.flatMap { Int(exactly: $0) } == nil)))
+                .disabled(timed ? actualTime == nil : r == nil || (weighted && (w == nil || r.flatMap { Int(exactly: $0) } == nil)))
                 Spacer()
                 Button("Skip set") {
                     focused = false
@@ -395,7 +425,7 @@ private struct SetEntry: View {
                 .buttonStyle(.bordered)
             }
             .controlSize(.large)
-            .disabled(model.blockingRepeatTap)
+            .disabled(paused || model.blockingRepeatTap)
             // Below the buttons, so opening cues or a long note never moves Log set.
             ExerciseGuidanceRow(exercise: exercise)
         }

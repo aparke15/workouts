@@ -119,7 +119,7 @@ extension StoreCommand {
                     "restSeconds", "perSide", "lastSet", "notes", "timer", "bar"] {
             fields[key] = input.fields?[key]
         }
-        if input.phoneMetric == .repsOnly {
+        if input.phoneMetric == .repsOnly || input.phoneMetric == .time {
             fields["startWeight"] = nil
             fields["bar"] = nil
         }
@@ -163,6 +163,12 @@ extension StoreCommand {
                         _ stamp: TrainingWrite) throws {
         try setGoalOverride(program: id, plan: plan, values: ["reps": .numeric(reps)], future: future,
                             allowLogged: false, metric: .repsOnly, stamp)
+    }
+
+    public func setGoal(program id: RecordKey, plan: RecordKey, seconds: Double, future: Bool,
+                        _ stamp: TrainingWrite) throws {
+        try setGoalOverride(program: id, plan: plan, values: ["time": .numeric(seconds)], future: future,
+                            allowLogged: false, metric: .time, stamp)
     }
 
     public func clearGoal(program id: RecordKey, plan: RecordKey, metric: PhoneMetric, _ stamp: TrainingWrite) throws {
