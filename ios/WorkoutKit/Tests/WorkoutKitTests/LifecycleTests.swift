@@ -1,3 +1,4 @@
+import SQLite3
 import os
 import WorkoutDomain
 import XCTest
@@ -737,5 +738,167 @@ extension WorkoutStoreTests {
         let signedOut = try await wire.runner(reopened).depart(.deleteAccount)
         XCTAssertEqual(signedOut.owner, .anonymous)
         XCTAssertEqual(wire.events.withLock { $0.departures.first?.request.uuidString }, saved ?? nil)
+    }
+}
+
+extension WorkoutStoreTests {
+    func testLifecycleReviewRemovalCannotBeCancelledOrUndoneByAnAbortedInsert() async throws {
+        enum Stop: CaseIterable { case reply, beforeCommit, abort }
+        for stop in Stop.allCases {
+            let url = try temporaryStoreURL()
+            do {
+                let store = try WorkoutStore(url: url, initialSpace: home)
+                let other = try WorkoutStore(url: url)
+                let old = try await store.bindSync(account: "sam", in: home)
+                try await other.installRestoreSession(accountID: "sam",
+                    membership: .trainer(spaceID: home.id, personal: true), in: home, binding: old)
+                try await store.sessionCommand(old) { tx in
+                    try tx.write(.programs, block("protected"))
+                    try tx.write(.accountSettings, setting)
+                }
+                let wire = Wire(old, [.list([])]) {
+                    switch stop {
+                    case .reply:
+                        withUnsafeCurrentTask { $0?.cancel() }
+                    case .beforeCommit:
+                        #if DEBUG
+                        await store.withWriter { db in
+                            _ = sqlite3_update_hook(db.testHandle, { _, op, _, table, _ in
+                                if op == SQLITE_INSERT, let table, String(cString: table) == "lifecycle_pending" {
+                                    withUnsafeCurrentTask { $0?.cancel() }
+                                }
+                            }, nil)
+                        }
+                        #else
+                        withUnsafeCurrentTask { $0?.cancel() }
+                        #endif
+                    case .abort:
+                        try await store.withWriter { db in
+                            try db.execute("""
+                                CREATE TEMP TRIGGER deny_lock BEFORE INSERT ON lifecycle_pending
+                                BEGIN SELECT RAISE(ABORT, 'initial lock'); END
+                                """)
+                        }
+                    }
+                }
+                let attempt = Task { try await wire.runner(store).sync { stamp() } }
+                do {
+                    try await attempt.value
+                    XCTFail("Removal must stop sync")
+                } catch is CancellationError { XCTAssertNotEqual(stop, .abort) }
+                catch StoreError.sqlite(_, _, let text) {
+                    XCTAssertEqual(stop, .abort)
+                    XCTAssertEqual(text, "initial lock")
+                }
+                wire.check()
+                await rejected(ReplicationError.invalidated) {
+                    try await other.sessionCommand(old) { tx in _ = try tx.record(.programs, id: "protected") }
+                }
+                await rejected(ReplicationError.invalidated) {
+                    try await store.sessionCommand(old) { tx in try tx.write(.programs, block("forbidden")) }
+                }
+                await rejected(LifecycleError.pendingDecision) { try await other.command(in: home) { _ in } }
+                let file = try BackupRules.phoneSnapshot([.accountSettings: [changed]], at: 20).jsonData()
+                await rejected(PhoneBackupError.stalePreview) {
+                    _ = try await other.previewRoleRestore(file, in: home, selection: .accountOnly, now: 50)
+                }
+                try await other.withWriter { db in
+                    XCTAssertEqual(try db.integer("SELECT count(*) FROM lifecycle_pending WHERE action = 'removed'"),
+                                   stop == .abort ? 0 : 1)
+                    XCTAssertEqual(try db.integer("SELECT count(*) FROM records"), 2)
+                }
+            }
+            // Even when the first write failed, closing every connection
+            // and reopening in this process must not bypass the denial.
+            let reopened = try WorkoutStore(url: url)
+            let fresh = try await reopened.bindSync(account: "sam", in: home)
+            await rejected(LifecycleError.pendingDecision) {
+                try await reopened.sessionCommand(fresh) { tx in try tx.write(.programs, block("too early")) }
+            }
+            let retry = Wire(fresh, [])
+            await rejected(LifecycleError.denied) { try await retry.runner(reopened).sync { stamp() } }
+            retry.check()
+            let next = try await reopened.shownSpace()
+            XCTAssertEqual(next, ShownSpace(owner: home.owner, id: "local", generation: 1))
+            try await reopened.command(in: next) { tx in
+                XCTAssertEqual(try tx.pendingKeys(.accountSettings), ["settings"])
+                XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM records WHERE space IS NOT NULL"), 0)
+            }
+        }
+    }
+
+    func testLifecycleReviewStaleRemovalCannotRevokeSuccessorAtSameGeneration() async throws {
+        let url = try temporaryStoreURL()
+        let first = try WorkoutStore(url: url, initialSpace: home)
+        let second = try WorkoutStore(url: url)
+        let prior = try await first.bindSync(account: "sam", in: home)
+        let replacement = OSAllocatedUnfairLock<SyncBinding?>(initialState: nil)
+        let stale = Wire(prior, [.list([])]) {
+            let next = try await second.bindSync(account: "sam", in: home)
+            replacement.withLock { $0 = next }
+            try await second.sessionCommand(next) { tx in try tx.write(.programs, block("new")) }
+            withUnsafeCurrentTask { $0?.cancel() }
+        }
+        let attempt = Task { try await stale.runner(first).switchTo("next") }
+        await rejected(ReplicationError.invalidated) { _ = try await attempt.value }
+        let current = try XCTUnwrap(replacement.withLock { $0 })
+        try await first.sessionCommand(current) { tx in
+            XCTAssertEqual(try tx.pendingKeys(.programs), ["new"])
+            XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM lifecycle_pending"), 0)
+            try tx.write(.accountSettings, changed)
+        }
+    }
+
+    func testLifecycleReviewBoundRestoreConsumesGrantOnlyOnCommit() async throws {
+        for selected in [RestoreSelection.accountOnly, choice] {
+            let url = try temporaryStoreURL()
+            let writer = try WorkoutStore(url: url, initialSpace: home)
+            let peer = try WorkoutStore(url: url)
+            let binding = try await writer.bindSync(account: "sam", in: home)
+            let membership = RestoreMembership.trainer(spaceID: home.id, personal: true)
+            try await peer.installRestoreSession(accountID: "sam", membership: membership, in: home, binding: binding)
+            let file = try BackupRules.phoneSnapshot([.programs: [block("saved")], .accountSettings: [setting]], at: 10).jsonData()
+            let newer = try BackupRules.phoneSnapshot([.accountSettings: [changed]], at: 20).jsonData()
+            let preview = try await peer.previewRoleRestore(file, in: home, selection: selected, now: 50)
+            try await peer.withWriter { db in
+                try db.execute("""
+                    CREATE TEMP TRIGGER fail_restore BEFORE INSERT ON records
+                    BEGIN SELECT RAISE(ABORT, 'retry restore'); END
+                    """)
+            }
+            do {
+                _ = try await peer.confirmRoleRestore(preview, confirmedOwner: "sam", selection: selected, stamp())
+                XCTFail("Expected rollback")
+            } catch StoreError.sqlite(_, _, let text) { XCTAssertEqual(text, "retry restore") }
+            try await writer.sessionCommand(binding) { tx in
+                XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM records"), 0)
+            }
+            try await peer.withWriter { try $0.execute("DROP TRIGGER fail_restore") }
+            let count = try await peer.confirmRoleRestore(preview, confirmedOwner: "sam", selection: selected, stamp())
+            XCTAssertEqual(count, 1)
+            await rejected(ReplicationError.invalidated) { try await writer.sessionCommand(binding) { _ in } }
+            await rejected(RoleRestoreError.noSession) {
+                _ = try await peer.confirmRoleRestore(preview, confirmedOwner: "sam", selection: selected, stamp())
+            }
+            await writer.revokeSync(binding)
+            do {
+                let forbidden = try await peer.previewRoleRestore(newer, in: home, selection: .accountOnly, now: 100)
+                XCTFail("Consumed grant still issued a fresh preview")
+                _ = try await peer.confirmRoleRestore(forbidden, confirmedOwner: "sam", selection: .accountOnly, stamp())
+                XCTFail("Consumed grant still restored account records")
+            } catch RoleRestoreError.noSession {}
+            await rejected(RoleRestoreError.noSession) {
+                _ = try await writer.previewRoleRestore(newer, in: home, selection: .accountOnly, now: 100)
+            }
+            let next = try await writer.bindSync(account: "sam", in: home)
+            try await peer.installRestoreSession(accountID: "sam", membership: membership, in: home, binding: next)
+            await writer.revokeSync(binding)
+            await rejected(PhoneBackupError.stalePreview) {
+                _ = try await peer.confirmRoleRestore(preview, confirmedOwner: "sam", selection: selected, stamp())
+            }
+            let review = try await peer.previewRoleRestore(newer, in: home, selection: .accountOnly, now: 100)
+            let applied = try await peer.confirmRoleRestore(review, confirmedOwner: "sam", selection: .accountOnly, stamp())
+            XCTAssertEqual(applied, 1)
+        }
     }
 }

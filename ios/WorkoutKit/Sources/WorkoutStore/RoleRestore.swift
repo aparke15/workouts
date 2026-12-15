@@ -189,8 +189,15 @@ extension WorkoutStore {
                 }
                 return count
             }
-            state.binding = nil
-            state.run = nil
+            // A bound grant ends with its session. Consume both only
+            // after commit, while the shared gate still excludes other
+            // connections. Unbound B3 replay can continue to re-preview.
+            if state.binding != nil {
+                state.invalidate()
+                restoreSession = nil
+            } else {
+                state.run = nil
+            }
             return merged
         }
     }

@@ -87,6 +87,7 @@ extension WorkoutStore {
     package func removalInterrupted(_ binding: SyncBinding) throws -> Bool {
         try gate.locked { state in
             guard state.binding === binding, try shownSpace() == binding.space else { throw ReplicationError.invalidated }
+            if gate.unrecordedRemoval == binding.space { return true }
             return try database.integer("SELECT count(*) FROM lifecycle_pending WHERE action = 'removed'") != 0
         }
     }
@@ -110,8 +111,8 @@ extension WorkoutStore {
         default:
             return
         }
-        try database.transaction {
-            if case .retryRemoval = change {
+        try database.transaction(persistRemoval: action == "removed") {
+            if case .retryRemoval = change, gate.unrecordedRemoval != pass.space {
                 guard try database.integer("""
                     SELECT count(*) FROM lifecycle_pending
                     WHERE owner = ? AND space = ? AND generation = ? AND action = 'removed'
@@ -120,22 +121,37 @@ extension WorkoutStore {
                 }
                 return
             }
-            if action == "removed" { try checkLifecycleReady() }
+            if action == "removed", try database.integer("SELECT count(*) FROM lifecycle_pending") != 0 {
+                throw LifecycleError.pendingDecision
+            }
             try database.execute("""
                 INSERT OR REPLACE INTO lifecycle_pending VALUES (1, ?, ?, ?, ?, '')
                 """, pass.space.bindings + [.integer(pass.space.generation), .text(action)])
             try database.execute("UPDATE shown_space SET version = version + 1")
         }
+        gate.unrecordedRemoval = nil
         didCommit(try database.integer("SELECT version FROM shown_space"))
     }
 
     @discardableResult
     package func changeScope(_ change: ScopeChange, _ pass: ReplicationPass) throws -> ShownSpace {
-        try Task.checkCancellation()
         let from = pass.space
         let (destination, version) = try gate.locked { state in
+            // Check the exact run before touching any authority. A stale
+            // reply may name the same account, space and generation.
             try state.check(pass)
+            if case .lostAccess = change {
+                guard state.binding?.space == from, from.id != ShownSpace.local.id else {
+                    throw ReplicationError.invalidated
+                }
+                gate.unrecordedRemoval = from
+                state.invalidate()
+                restoreSession = nil
+            } else {
+                try Task.checkCancellation()
+            }
             try lockForCleanup(change, pass)
+            try Task.checkCancellation()
             let result = try database.transaction {
                 guard try shownSpace() == from else { throw StoreError.wrongSpace }
                 var owner = from.owner

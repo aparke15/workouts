@@ -52,20 +52,28 @@ package struct SyncLifecycle: Sendable {
         self.transport = transport
     }
 
-    func send(_ request: LifecycleRequest, _ pass: ReplicationPass, _ writer: isolated WorkoutStore,
-              loading: FirstLoad? = nil) async throws -> LifecycleResponse {
+    private func start(_ request: LifecycleRequest, _ pass: ReplicationPass, _ writer: isolated WorkoutStore,
+                       loading: FirstLoad? = nil) async throws -> ReceiveReply {
         try writer.replicationCommand(pass, loading: loading) { _ in }
         let adapter = try await transport.prepare()
         guard adapter.binding === binding else { throw ReplicationError.invalidated }
-        let receive = try writer.startRequest(pass, loading: loading) { try adapter.start(request) }
+        return try writer.startRequest(pass, loading: loading) { try adapter.start(request) }
+    }
+
+    func send(_ request: LifecycleRequest, _ pass: ReplicationPass, _ writer: isolated WorkoutStore,
+              loading: FirstLoad? = nil) async throws -> LifecycleResponse {
+        let receive = try await start(request, pass, writer, loading: loading)
         let reply = try await receive()
         try writer.replicationCommand(pass, loading: loading) { _ in }
         return reply
     }
 
     private func memberships(_ writer: isolated WorkoutStore, _ pass: ReplicationPass) async throws -> [Membership] {
-        let response = try await send(.membership, pass, writer)
-        guard case .membership(let rows) = response else { throw ReplicationError.invalidResponse }
+        let receive = try await start(.membership, pass, writer)
+        // Inspect a delivered membership list before any cancellable store
+        // operation. A valid removal must reach the run check and read barrier
+        // even when the request task was cancelled while awaiting its reply.
+        guard case .membership(let rows) = try await receive() else { throw ReplicationError.invalidResponse }
         var ids = Set<[UInt8]>()
         for row in rows {
             guard !row.id.isEmpty, row.id != ShownSpace.local.id, ids.insert(Array(row.id.utf8)).inserted
@@ -75,6 +83,7 @@ package struct SyncLifecycle: Sendable {
             try writer.changeScope(.lostAccess, pass)
             throw LifecycleError.denied
         }
+        try writer.replicationCommand(pass) { _ in }
         return rows
     }
 

@@ -9,17 +9,34 @@ final class SyncGate: Sendable {
     private struct File: Hashable {
         let device: dev_t
         let inode: ino_t
+        let created: Int
+        let nanos: Int
     }
+    private let file: File
+
+    private init(file: File) { self.file = file }
+
+    // A failed first write must outlive even the last open connection.
+    // Retain only the denied scope until SQLite takes over. Include file
+    // creation time so a recycled inode does not inherit a removal.
+    private static let removals = OSAllocatedUnfairLock(initialState: [File: ShownSpace]())
+
+    var unrecordedRemoval: ShownSpace? {
+        get { Self.removals.withLock { $0[file] } }
+        set { Self.removals.withLock { $0[file] = newValue } }
+    }
+
     private struct Entry: Sendable { weak var value: SyncGate? }
     private static let gates = OSAllocatedUnfairLock(initialState: [File: Entry]())
 
     static func shared(_ url: URL) throws -> SyncGate {
         var info = stat()
         guard stat(url.path, &info) == 0 else { throw StoreError.unusable }
-        let file = File(device: info.st_dev, inode: info.st_ino)
+        let file = File(device: info.st_dev, inode: info.st_ino,
+                        created: info.st_birthtimespec.tv_sec, nanos: info.st_birthtimespec.tv_nsec)
         return gates.withLock { entries in
             if let gate = entries[file]?.value { return gate }
-            let gate = SyncGate()
+            let gate = SyncGate(file: file)
             entries = entries.filter { $0.value.value != nil }
             entries[file] = Entry(value: gate)
             return gate

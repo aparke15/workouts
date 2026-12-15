@@ -114,13 +114,15 @@ final class Database {
         }
     }
 
-    func transaction<T>(_ body: () throws -> T) throws -> T {
+    func transaction<T>(persistRemoval: Bool = false, _ body: () throws -> T) throws -> T {
         try execute("BEGIN IMMEDIATE")
         inTransaction = true
         defer { inTransaction = false }
         do {
             let result = try body()
-            try Task.checkCancellation()
+            // Once the server has revoked access, cancellation may delay
+            // cleanup but cannot retract that decision.
+            if !persistRemoval { try Task.checkCancellation() }
             try execute("COMMIT")
             return result
         } catch {

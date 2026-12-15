@@ -90,6 +90,9 @@ public actor WorkoutStore {
     }
 
     func checkLifecycleReady() throws {
+        if let denied = gate.unrecordedRemoval, try shownSpace() == denied {
+            throw LifecycleError.pendingDecision
+        }
         guard try database.integer("SELECT count(*) FROM lifecycle_pending") == 0 else {
             throw LifecycleError.pendingDecision
         }

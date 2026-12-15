@@ -874,12 +874,25 @@ It can sync account records only. It never adopts anonymous rows.
   a new generation. A lost reply or failed cleanup leaves the lock in
   place across relaunch. Local forget can be retried directly. Interrupted
   removal on lost access finishes on the next sync before discovery.
-  If the initial lock cannot commit, the transition fails and sends no
-  destructive request. A live adapter will need an authoritative way to
+  If the initial lock cannot commit, no destructive request is sent.
+  A live adapter will need an authoritative way to
   recover an uncertain decision. The synthetic operation ID is not a new
   field in the existing server protocol.
-- A successful B3 confirmation invalidates outstanding work on either
-  connection. A restore that writes space rows also blocks subsequent
+- On a valid membership reply that omits the shown space, the store
+  checks the exact run and immediately denies the old session and its
+  restore grant across connections. A stale reply cannot revoke a new
+  grant even for the same account, space and generation. Cancellation
+  can delay clearing rows but cannot roll back the removal marker. If
+  that first write fails, an in-memory denial follows the database file
+  across connection closes and reopens. A fresh grant can retry cleanup
+  before any network request. If no write can commit, this denial cannot
+  survive process termination. A future live coordinator must revalidate
+  membership before allowing access after restart.
+- Successful bound B3 confirmation consumes both the sync binding and
+  restore grant, including for account-only restores. A fresh grant and
+  preview are required for another restore. A failed transaction leaves
+  the same preview retryable. Unbound synthetic B3 replay still permits
+  repeated previews. A restore that writes space rows also blocks subsequent
   replication of that scope across relaunch. In the #109 and #111 case
   the backup's 60 override was stamped at 10 and the server's 80 at 50.
   Regeneration changed the restored goal from 25 to 20 and restamped the
@@ -893,6 +906,7 @@ It can sync account records only. It never adopts anonymous rows.
 
 ```sh
 swift test --package-path ios/WorkoutKit --filter testLifecycle
+swift test --package-path ios/WorkoutKit --filter 'testLifecycleReview|testRole'
 swift test --package-path ios/WorkoutKit --filter 'testReplication|testFirstLoad|testSpaceRecovery'
 ios/scripts/verify.sh
 nvm use
@@ -916,7 +930,13 @@ after resuming, plus account and space cursors. A missing cursor is -1.
 
 Additional tests release a client page while the personal space is
 loading and after it finishes, then check every subsequent request.
-They cover an edit during discovery, a stale preview after switching
+The review regressions abort the initial removal insert, cancel at reply
+and during that insert, close and reopen all connections, and retry
+without a network call. They also replace the binding before a stale
+removal arrives and exercise restore rollback, retry and renewal across
+two connections for both space and account-only restores.
+
+Other cases cover an edit during discovery, a stale preview after switching
 away and back, invalidated and mismatched sessions, exact Unicode IDs,
 interrupted deletion, failed wipe and switch, refusal, active workouts,
 cancellation, migration rollback and recovery. A denied or failed
