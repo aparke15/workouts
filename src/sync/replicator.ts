@@ -258,11 +258,12 @@ function startCursor(raw: string | undefined, kinds: readonly string[]): Cursor 
  * isn't written again.
  * Returns the rows written. Call inside syncWrite.
  */
-export async function mergeRows<K extends SyncKind>(d: LiftDB, kind: K, list: readonly RemoteRow<K>[], refused: ReadonlySet<ID>): Promise<RemoteRow<K>[]> {
+export async function mergeRows<K extends SyncKind>(d: LiftDB, kind: K, list: readonly RemoteRow<K>[], refused: ReadonlySet<ID>, preferred?: ReadonlySet<ID>): Promise<RemoteRow<K>[]> {
   const table = d.recordTable(kind);
   const locals = await table.bulkGet(list.map((r) => r.id));
   const keep = list.filter((row, i) => {
     const local = locals[i];
+    if (preferred?.has(row.id)) return true;
     if (local && (local.dirty === 1 || refused.has(row.id)) && local.updatedAt >= row.updated_at) return false; // ours stays
     return !(local && local.dirty !== 1 && same(withoutSyncMark(local), row.data)); // our own echo
   });
@@ -274,7 +275,7 @@ export async function mergeRows<K extends SyncKind>(d: LiftDB, kind: K, list: re
  * Merges rows from the server into `set`'s tables (mergeRows, a kind at a time) and takes any it
  * replaced off the refused list. Call inside syncWrite.
  */
-export async function mergeAll<K extends SyncKind>(d: LiftDB, set: RecordSet<K>, rows: readonly RemoteRow<K>[], out: Replicated<K>): Promise<void> {
+export async function mergeAll<K extends SyncKind>(d: LiftDB, set: RecordSet<K>, rows: readonly RemoteRow<K>[], out: Replicated<K>, preferredPlans?: ReadonlySet<ID>): Promise<void> {
   // A page is read and written a kind at a time. A row at a time costs three trips to the
   // database each, since a put reads the old row again for the dirty hooks (db.ts).
   const byKind = new Map<K, RemoteRow<K>[]>();
@@ -288,7 +289,7 @@ export async function mergeAll<K extends SyncKind>(d: LiftDB, set: RecordSet<K>,
   for (const kind of set.kinds) {
     const list = byKind.get(kind);
     if (!list) continue;
-    const keep = await mergeRows(d, kind, list, new Set(refused.filter((r) => r.kind === kind).map((r) => r.id)));
+    const keep = await mergeRows(d, kind, list, new Set(refused.filter((r) => r.kind === kind).map((r) => r.id)), kind === 'setPlans' ? preferredPlans : undefined);
     if (!keep.length) continue;
     out.pulled += keep.length;
     for (const { data } of keep) out.changed.push({ kind, data });

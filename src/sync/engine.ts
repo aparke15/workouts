@@ -1,4 +1,5 @@
 import { RECORD_KINDS, SPACE_LOADING, SpaceChanged, spaceIdentity, TABLES, getSetting, stagesPages, type LiftDB, type Loading, type RecordKind } from '../db/db';
+import { reconcileRestoredGoals } from '../db/restoredGoals';
 import { CLIENT_WRITABLE, programOf } from '../domain/kinds';
 import type { ID } from '../domain/types';
 import { isValidRecord } from '../domain/validate';
@@ -136,7 +137,9 @@ export async function syncSpace(d: LiftDB, remote: Remote<RecordKind>, space: ID
  */
 async function unstage(d: LiftDB, space: ID): Promise<void> {
   const out = { pushed: 0, pulled: 0, refused: 0, changed: [] };
-  await mergeAll(d, spaceRecordSet(space), await d.staged.toArray(), out);
+  const rows = await d.staged.toArray();
+  const preferred = await reconcileRestoredGoals(d, rows);
+  await mergeAll(d, spaceRecordSet(space), rows, out, preferred);
   await d.staged.clear();
 }
 

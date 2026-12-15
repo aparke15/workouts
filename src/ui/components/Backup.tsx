@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { acrossTabs } from '../../sync/acrossTabs';
-import { applyRestore, localLookup, previewRestore, setLastExportAt } from '../../db/backup';
+import { RestorePreviewChanged, applyRestore, localLookup, previewRestore, setLastExportAt } from '../../db/backup';
 import { shareOrDownload } from '../../db/io';
 import {
   BackupError,
@@ -188,6 +188,7 @@ function RestoreSheet({ picked, onClose }: { picked: Picked; onClose: () => void
     return same >= 0 ? same : personal >= 0 ? personal : first;
   });
   const [plan, setPlan] = useState<ReturnType<typeof previewRestore>>();
+  const [previewVersion, setPreviewVersion] = useState(0);
   const [planError, setPlanError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const target = targets[at];
@@ -211,7 +212,7 @@ function RestoreSheet({ picked, onClose }: { picked: Picked; onClose: () => void
     return () => {
       live = false;
     };
-  }, [backup, at, target?.ok, loading, shownId, s.space?.role, s.space?.personal]);
+  }, [backup, at, target?.ok, loading, shownId, previewVersion, s.space?.role, s.space?.personal]);
 
   const restore = async (p: ReturnType<typeof previewRestore>) => {
     setBusy(true);
@@ -220,6 +221,10 @@ function RestoreSheet({ picked, onClose }: { picked: Picked; onClose: () => void
       showToast(`restored ${n.toLocaleString('en-US')} record${n === 1 ? '' : 's'}`, undo);
       onClose();
     } catch (e) {
+      if (e instanceof RestorePreviewChanged) {
+        setPlan(undefined);
+        setPreviewVersion(version => version + 1);
+      }
       showToast(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);

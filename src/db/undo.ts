@@ -1,5 +1,5 @@
 import Dexie, { type Table, type Transaction } from 'dexie';
-import { ACCOUNT_KINDS, RECORD_KINDS, SPACE_LOADING, SpaceChanged, db, now, spaceIdentity, type LiftDB } from './db';
+import { RESTORED_GOAL, ACCOUNT_KINDS, RECORD_KINDS, SPACE_LOADING, SpaceChanged, db, now, spaceIdentity, type LiftDB } from './db';
 import { tx } from './repo';
 
 type Row = { [k: string]: unknown };
@@ -81,8 +81,10 @@ export async function undoable<T>(action: () => Promise<T>): Promise<Undoable<T>
   hookWrites(db);
   // Per table: each changed row's key and its state before the action (undefined: it was created).
   const changes = new Map<string, Map<string, Row | undefined>>();
+  const writtenPlans = new Map<string, Row | undefined>();
   // An undo can outlive the space where it was recorded, even while its toast is visible.
   let destination: string;
+  let requiresStaging = false;
   const value = await tx(async () => {
     const trans = Dexie.currentTransaction;
     if (!trans) throw new Error('undoable: no transaction');
@@ -100,11 +102,17 @@ export async function undoable<T>(action: () => Promise<T>): Promise<Undoable<T>
         const before = new Map<string, Row | undefined>();
         keys.forEach((k, i) => {
           const b = touched.get(k);
-          if (!same(b, after[i])) before.set(k, b);
+          if (!same(b, after[i])) {
+            before.set(k, b);
+            if (name === 'setPlans') writtenPlans.set(k, after[i]);
+          }
         });
         if (before.size) changes.set(name, before);
       }
       destination = (await spaceIdentity()).token;
+      if ([...changes.get('settings')?.keys() ?? []].some(key => key.startsWith(RESTORED_GOAL))) {
+        requiresStaging = !!(await db.loadingNow());
+      }
       return v;
     } finally {
       if (!outer) recordings.delete(trans.idbtrans);
@@ -117,6 +125,18 @@ export async function undoable<T>(action: () => Promise<T>): Promise<Undoable<T>
     done = true;
     await tx(async () => {
       if ((await spaceIdentity()).token !== destination) throw new SpaceChanged();
+      // A first-load merge can replace a generated plan while Undo is visible.
+      // Replaying the saved plan would publish the old override with a fresh timestamp.
+      if (requiresStaging && !(await db.loadingNow())) {
+        throw new Error('goals changed during sync. review them before editing.');
+      }
+      if (writtenPlans.size) {
+        const ids = [...writtenPlans.keys()];
+        const current = await db.table<Row, string>('setPlans').bulkGet(ids);
+        if (ids.some((id, i) => !same(writtenPlans.get(id), current[i]))) {
+          throw new Error('goals changed since this action. review them before editing.');
+        }
+      }
       const t = now();
       for (const [name, before] of changes) {
         const table = db.table(name);

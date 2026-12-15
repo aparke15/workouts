@@ -1,4 +1,4 @@
-import { ACCOUNT_KINDS, ACTIVE_PROGRAM, RECORD_KINDS, SHOWN_SPACE, SPACE_LOADING, SpaceChanged, getSetting, newId, spaceIdentity, setSetting, type LiftDB, type Loading } from '../db/db';
+import { RESTORED_GOAL, ACCOUNT_KINDS, ACTIVE_PROGRAM, RECORD_KINDS, SHOWN_SPACE, SPACE_LOADING, SpaceChanged, getSetting, newId, spaceIdentity, setSetting, type LiftDB, type Loading } from '../db/db';
 import { BACKUP_PREFIX } from '../db/backup';
 import { dropLegacySample } from '../db/legacy';
 import { SESSION_KEY, saveSession, storedSession } from '../db/workout';
@@ -24,7 +24,7 @@ export const SETTINGS = {
    * The space the phone shows. They go whenever it stops showing that space (switch, leave,
    * removed, deleted), with its records. SPACE_LOADING: its first pull hasn't finished.
    */
-  space: [SHOWN_SPACE, 'sync.cursor:', `${REFUSED_PREFIX}:`, ACTIVE_PROGRAM, SPACE_LOADING],
+  space: [SHOWN_SPACE, RESTORED_GOAL, 'sync.cursor:', `${REFUSED_PREFIX}:`, ACTIVE_PROGRAM, SPACE_LOADING],
   /** The signed-in account, whichever space shows. They go when the phone forgets everything. */
   account: ['account.type', 'sync.account:', `${REFUSED_PREFIX}.account:`, 'library.', LAST_SYNCED],
   /**
