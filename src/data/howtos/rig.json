@@ -427,6 +427,46 @@
       ],
       "track": "hammer-curl.f58e4e07b218fe4c.track",
       "trackBytes": 3062
+    },
+    "side plank": {
+      "variant": "feet stacked",
+      "props": [],
+      "track": "side-plank.818b99f1b29c4262.track",
+      "trackBytes": 3708
+    },
+    "hollow body hold": {
+      "variant": "arms overhead",
+      "props": [],
+      "track": "hollow-body-hold.0d4a4d86fb60b4ee.track",
+      "trackBytes": 2652
+    },
+    "crunches": {
+      "variant": "arms crossed",
+      "props": [],
+      "track": "crunches.a9f9ee48ea300cb5.track",
+      "trackBytes": 2744
+    },
+    "russian twists": {
+      "variant": "heels down",
+      "props": [],
+      "track": "russian-twists.e12ab8c638be8f7e.track",
+      "trackBytes": 2984
+    },
+    "mountain climbers": {
+      "props": [],
+      "track": "mountain-climbers.2d7f3a78a6e44404.track",
+      "trackBytes": 2073
+    },
+    "high-plank shoulder taps": {
+      "props": [],
+      "track": "high-plank-shoulder-taps.a9a931db4b9de492.track",
+      "trackBytes": 5408
+    },
+    "burpees": {
+      "variant": "no push-up",
+      "props": [],
+      "track": "burpees.b1c7e6bacd57751a.track",
+      "trackBytes": 6833
     }
   }
 }

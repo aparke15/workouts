@@ -27,6 +27,8 @@ from exercises import (chest_fly, dip, dumbbell_bench_press, dumbbell_shoulder_p
                        incline_dumbbell_press, overhead_press, skull_crusher)
 from exercises import (barbell_row, chin_up, dumbbell_row, hammer_curl, hanging_leg_raise,
                        pull_up, pull_up_negatives)
+from exercises import (burpees, crunches, high_plank_shoulder_taps, hollow_body_hold,
+                       mountain_climbers, russian_twists, side_plank)
 
 ROOT = Path(__file__).resolve().parents[2]
 MEDIA = ROOT / "public/exercise-media"
@@ -41,6 +43,8 @@ EXERCISES += [dumbbell_bench_press, incline_dumbbell_press, chest_fly, dip, over
               dumbbell_shoulder_press, skull_crusher]
 EXERCISES += [pull_up, chin_up, pull_up_negatives, hanging_leg_raise, barbell_row,
               dumbbell_row, hammer_curl]
+EXERCISES += [side_plank, hollow_body_hold, crunches, russian_twists, mountain_climbers,
+              high_plank_shoulder_taps, burpees]
 PROPS = (equipment.PROPS | hips_props.PROPS | leg_machines_props.PROPS
          | presses_props.PROPS | {"pull-up-bar": pulls_props.pull_up_bar})
 
