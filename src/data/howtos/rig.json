@@ -1,6 +1,6 @@
 {
-  "mannequin": "mannequin.7baf44e6078bc9bf.glb",
-  "mannequinBytes": 190308,
+  "mannequin": "mannequin.2b97a750f7b7e72d.glb",
+  "mannequinBytes": 190572,
   "props": {
     "dumbbell": {
       "file": "dumbbell.2e9d895aacc7db02.glb",
@@ -23,7 +23,7 @@
       "bytes": 7796
     },
     "pulldown-seat": {
-      "file": "pulldown-seat.b0e5ee49544635fc.glb",
+      "file": "pulldown-seat.c5f7d17613055db3.glb",
       "bytes": 8188
     }
   },
@@ -79,8 +79,8 @@
         "pulldown-seat",
         "lat-bar"
       ],
-      "track": "lat-pulldown.b16e1a9cd1984612.track",
-      "trackBytes": 3679
+      "track": "lat-pulldown.73cfede0306ff4cc.track",
+      "trackBytes": 6137
     },
     "kettlebell swing": {
       "props": [

@@ -35,7 +35,7 @@ gzip in decimal kB, as Node's `zlib.gzipSync` reports them (the budget tests use
 | Main entry chunk delta | **−7 B** gzip | ≈ 0 (201.68 kB total) | always (no regression) |
 | Three.js viewer chunk (`exerciseViewer-*.js`) | **155.6 kB** gzip | 157.3 kB | once, on first play |
 | `fflate` inflate (shared chunk, already a dependency) | **2.8 kB** gzip | unchanged | once, on first play |
-| Mannequin `.glb` (15 joints) | **111.6 kB** gzip, 8,968 tris | 121.1 kB, 9,724 tris | once, on first play |
+| Mannequin `.glb` | **111.6 kB** gzip, 8,968 tris | 121.6 kB, 9,724 tris | once, on first play |
 | Equipment `.glb` (dumbbell + barbell together) | **29.7 kB** gzip | unchanged | once per prop |
 | Skeletal track per exercise (72 samples, 3.6 s) | **1.29–1.75 kB** gzip | unchanged | per exercise |
 | Track export time | **~20 ms** per track | unchanged | authoring only |
@@ -44,7 +44,8 @@ The "current" column follows the joint-volume follow-up ("Preserve joint volume 
 WebGL rig…"). It adds dual-quaternion skinning to the Three.js viewer as a ~0.5 kB shader
 patch (`src/ui/exerciseSkinning.ts`). The exporter splits long edges across the elbow bend and
 blends shoulder weights across the arm and trunk charts. That raises the mannequin to
-9,724 triangles / 5,326 vertices (190,308 B raw). Tracks and props are unchanged.
+9,724 triangles / 5,326 vertices. The lat pulldown follow-up adds two shoulder joints
+and upper-back weights (190,572 B raw) and updates the pulldown seat and track.
 
 - **Per-exercise marginal cost** is the track alone: 1.29 kB (curl) and 1.75 kB (RDL), against
   70.5 kB and 153.0 kB for the same exercises as MP4. Tracks are already DEFLATE-compressed, so
@@ -92,7 +93,7 @@ The production CSP (`vite.config.ts`, `securityHeaders`) stays exactly as it is:
 Three.js is the *current* viewer, not the format. Assets are written so a different runtime can
 consume them unchanged.
 - **Rig** (`mannequin.<hash>.glb`): core glTF 2.0 + `KHR_mesh_quantization`, one skinned mesh
-  named `Athlete`, 15 named joints (`pelvis`, `spine`, `head`, `arm±1`, `forearm±1`, `hand±1`,
+  named `Athlete`, 17 named joints (`pelvis`, `spine`, `head`, `scapula±1`, `arm±1`, `forearm±1`, `hand±1`,
   `thigh±1`, `shin±1`, `foot±1`). Joint rest axes align with model axes. Quantization scale
   (2 m per unit) is folded into the inverse bind matrices as a uniform 2× scale plus
   translation, so no viewer-specific dequantization is needed. **At most two joint influences
@@ -100,6 +101,8 @@ consume them unchanged.
   what makes DQS cheap). The mesh transform stays at identity, and only rigid joint rotations
   plus pelvis translation are animated (no joint scale). Rigid hands and shoes are part of the
   mesh. The exporter, the shader and the asset tests change together if any of these change.
+  Each scapula sits between the spine and its arm. Tracks without scapula rotations keep
+  the original shoulder positions and arm rotations. The v2 track format is unchanged.
 - **Props** (`<prop>.<hash>.glb`): unskinned, vertex-colored and scaled through the node
   transform. Hand-held props (`dumbbell`, `barbell`, `kettlebell`, `lat-bar`) are centered at the
   grip or bar midpoint; scene props (`bench`, `pulldown-seat`) are centered on the floor under
@@ -125,7 +128,7 @@ consume them unchanged.
   safe hashed basenames.
 - **Skinning.** The viewer uses **dual-quaternion skinning** to preserve volume at elbows,
   shoulders and hips. Today this is a patch of the Three.js `MeshStandardMaterial` vertex shader
-  (`src/ui/exerciseSkinning.ts`): once per draw it converts the 15 bone matrices to a 30-`vec4`
+  (`src/ui/exerciseSkinning.ts`): once per draw it converts the 17 bone matrices to a 34-`vec4`
   dual-quaternion palette and blends the two influences per vertex, aligned to the same
   hemisphere. Linear blend skinning is kept only as a reference for comparison.
 - **Future viewer swap.** Because rig and tracks are engine-agnostic, the ~157 kB Three.js chunk
@@ -273,8 +276,8 @@ No synced records, no Dexie tables, no migrations.
 `src/data/howtos/rig.json` (lazy, bundled into the `exerciseAnimation` chunk), abridged:
 ```json
 {
-  "mannequin": "mannequin.7baf44e6078bc9bf.glb",
-  "mannequinBytes": 190308,
+  "mannequin": "mannequin.2b97a750f7b7e72d.glb",
+  "mannequinBytes": 190572,
   "props": {
     "dumbbell": { "file": "dumbbell.2e9d895aacc7db02.glb", "bytes": 26604 },
     "bench": { "file": "bench.923b4dcaea465ec1.glb", "bytes": 5444 }

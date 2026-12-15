@@ -94,13 +94,25 @@ each track. Solve contacts (floor, bench, toes) from geometry rather than
 nudging per frame, and fix joint deformation in `rig.py` rather than
 around it in one movement.
 
-The viewer converts the 15 bone matrices to dual quaternions once per draw
+The viewer converts the 17 bone matrices to dual quaternions once per draw
 and blends them in the vertex shader. Keep the mesh transform at identity
 and animate rigid joints only. The shader removes the shared 2× position
 scale before extracting rotations and restores it on positions only.
 Weights are stored strongest first, with at most two joints per vertex.
 Update the exporter, shader and asset tests together if those assumptions
 change. Check joint folds against the Blender reference when adding movements.
+
+### Lat pulldown
+
+Follow the canonical `lat pulldown` in `src/data/howtos/howtos.json`.
+[NASM's coaching instructions](https://www.nasm.org/resource-center/blog/training/the-biomechanics-of-the-lat-pulldown-muscles-grip-and-form)
+describe a stable, slightly reclined torso, shoulders lowering before the
+elbows drive down and the bar approaching the upper chest.
+[Mayo Clinic's machine demonstration](https://www.mayoclinic.org/healthy-lifestyle/fitness/multimedia/lat-pull-down/vid-20084683)
+cues a lifted chest, shoulder blades coming together and a controlled return.
+The 5° to 13.5° hip pivot is an illustration choice for this demo. Keep
+the back straight and the hip midpoint fixed. Check the rear contours in
+spine space so leaning or bending the elbows alone cannot pass the test.
 
 ## Motion track format v2 (`.track`)
 
@@ -120,10 +132,13 @@ facing +Z. Joint rest axes match the model axes.
 | `rotations` | object keyed by joint name | Each value is an array of integer quaternions `[x, y, z, w]` in parent-local space, scaled by 32767 and kept in one hemisphere from sample to sample. Normalize each quaternion before sampling. |
 
 Use exact rig joint names in both `attachments` and `rotations`. The current
-rig has `pelvis`, `spine`, `head` and the paired `arm`, `forearm`, `hand`,
+rig has `pelvis`, `spine`, `head` and the paired `scapula`, `arm`, `forearm`, `hand`,
 `thigh`, `shin` and `foot` joints with suffixes `-1` and `1` (e.g. `hand-1`,
 `hand1`). Every rotation channel is optional. Omitted joints retain their
-rest rotation and follow their parent.
+rest rotation and follow their parent. Each scapula sits between the spine and
+upper arm. Its identity rotation preserves the original arm pivot. Rotate it
+before solving the arm with `hold` so the hand reaches from the moving shoulder.
+Upper-back vertices blend spine and scapula, then the cap blends scapula and arm.
 
 The manifest (`src/data/howtos/rig.json`) lists every prop once under `props`
 with its on-disk bytes, and each demo names the `props` it needs, its optional
