@@ -60,8 +60,11 @@ It uses headless Blender through bpy. It needs neither FFmpeg nor rendered frame
 Run from a clean checkout to see which hashes change. The exporter writes
 content-addressed files to `public/exercise-media` and updates the filenames
 and on-disk byte counts in `src/data/howtos/rig.json`. It leaves previous
-assets alone. Review obsolete hashes before committing the updated
-manifest and assets.
+assets alone. Retain the previous release's hashes through the rollout.
+An older tab can still request a demo for the first time while the reload
+prompt is visible. The worker prunes obsolete cache entries on activation.
+For the 17-joint rig transition, the old mannequin, pulldown seat and
+pulldown track remain on disk outside the new manifest.
 
 After decimation, long edges crossing the elbow bend are split before
 unwrapping and binding. Shoulder weights blend across the arm and trunk
