@@ -65,7 +65,7 @@ final class LibraryTests: XCTestCase {
         enter("Starting weight", "10")
         tap("Done")
         XCTAssertFalse(app.buttons["Use coaching cues"].exists)
-        enter("Notes", "Elbows in")
+        enter("Notes: cues, setup, tempo", "Elbows in")
         tap("Done")
         tap("Save exercise")
         see("Zorb press")
@@ -92,6 +92,7 @@ final class LibraryTests: XCTestCase {
         gone(app.staticTexts["Suggestions"])
         let cue = "elbows track inside your knees at the bottom"
         XCTAssertFalse(app.staticTexts[cue].exists)
+        XCTAssertGreaterThanOrEqual(app.buttons["Coaching cues"].firstMatch.frame.height, 44)
         tap("Coaching cues")
         see(cue)
         see("General guidance for goblet squat. Your own notes come first.")
@@ -100,9 +101,8 @@ final class LibraryTests: XCTestCase {
         enter("Starting weight", "20")
         tap("Done")
         tap("Use coaching cues")
-        XCTAssertEqual(
-            value("Notes"),
-            "\(cue)\nkeep your whole foot planted on the floor\nchest stays tall out of the bottom")
+        let expected = "\(cue)\nkeep your whole foot planted on the floor\nchest stays tall out of the bottom"
+        XCTAssertTrue(app.textFields.matching(NSPredicate(format: "value == %@", expected)).firstMatch.exists)
         gone(app.buttons["Use coaching cues"])
         XCTAssertEqual(value("Exercise name"), "Goblet squat")
         tap("Save exercise")
@@ -112,11 +112,11 @@ final class LibraryTests: XCTestCase {
         tap("Add exercise to Pull")
         enter("Exercise name", "Bench")
         tap("Done")
-        enter("Notes", "My own cue")
+        enter("Notes: cues, setup, tempo", "My own cue")
         tap("Done")
         tap("bench press")
         XCTAssertEqual(value("Exercise name"), "bench press")
-        XCTAssertEqual(value("Notes"), "My own cue")
+        XCTAssertTrue(app.textFields.matching(NSPredicate(format: "value == %@", "My own cue")).firstMatch.exists)
         XCTAssertFalse(app.buttons["Use coaching cues"].exists)
         enter("Starting weight", "40")
         tap("Done")
