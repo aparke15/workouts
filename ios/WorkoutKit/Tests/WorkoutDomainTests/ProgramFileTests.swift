@@ -506,3 +506,52 @@ extension PhoneBackupTests {
         XCTAssertEqual(imported["workouts"].elements?.compactMap { $0["dayId"].key }, newDays)
     }
 }
+
+extension PhoneBackupTests {
+    func testLineupImportStripsDraftAndPreservesLegacyEndAndTemplate() async throws {
+        let url = try temporaryURL()
+        let store = try WorkoutStore(url: url)
+        let source = try programFile()
+        try await seedProgram(source, in: store)
+        let stamp = TrainingWrite(at: try fileExportTime(), ids: Counter(offset: 100))
+        for template in [false, true] {
+            for ended in [false, true] {
+                var fields = try XCTUnwrap(source.fields)
+                var program = try XCTUnwrap(source["program"].fields)
+                program["draft"] = true
+                program["isTemplate"] = .bool(template)
+                program["endedAt"] = ended ? 42 : nil
+                fields["program"] = .object(program)
+                let preview = try await store.previewProgramImport(JSON.object(fields).jsonData(), in: .local)
+                XCTAssertEqual(preview.disposition, template ? .template : ended ? .ended : .inactive)
+                let result = try await store.confirmProgramImport(preview, stamp)
+                let id = result.id
+                let reopened = try WorkoutStore(url: url)
+                let entries = try await reopened.programFiles(in: .local)
+                let entry = try XCTUnwrap(entries.first { $0.id == id })
+                XCTAssertEqual(entry.status, template ? .template : .program(ended ? .ended : .inactive))
+                XCTAssertEqual(entries.filter(\.active).map(\.id), [source["program"].id])
+                let exported = try await reopened.exportProgram(entry, at: stamp.at)
+                let copy = try JSON(json: exported)["program"]
+                XCTAssertFalse(copy.has("draft"))
+                XCTAssertEqual(copy["isTemplate"], .bool(template))
+                XCTAssertEqual(copy["endedAt"], ended ? 42 : .null)
+                try await reopened.command(in: .local) { tx in
+                    XCTAssertNil(try tx.record(.programStates, key: id))
+                    let lineup = try tx.programLineup()
+                    if template {
+                        XCTAssertNil(lineup.schedule.entry(id))
+                        XCTAssertThrowsError(try tx.activate(id, stamp))
+                    } else if ended {
+                        XCTAssertEqual(lineup.schedule.entry(id)?.endedAt, 42)
+                        XCTAssertThrowsError(try tx.activate(id, stamp))
+                        try tx.changeProgram(id, action: .reopen, reviewing: lineup, stamp)
+                        XCTAssertEqual(try tx.programSchedule().entry(id)?.status, .inactive)
+                    } else {
+                        XCTAssertEqual(lineup.schedule.entry(id)?.status, .inactive)
+                    }
+                }
+            }
+        }
+    }
+}

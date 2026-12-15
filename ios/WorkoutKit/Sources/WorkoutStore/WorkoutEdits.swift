@@ -41,8 +41,8 @@ extension StoreCommand {
         let day = full.day(RecordKey(session.dayId), week: week)
         guard week >= full.progress.currentWeek,
               let ex = day.exercises.first(where: { $0.id == exercise }),
-              !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              ex["metric"] != "interval" else { throw StoreError.invalidRecord }
+              !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw StoreError.invalidRecord }
+        guard ex["metric"] == "weight_reps" else { throw WorkoutInputError.unsupportedMetric }
         let sets = day.plans.filter { $0["exerciseId"].key == exercise }
         let open = sets.filter { day.logs[$0.id] == nil }
         guard !open.isEmpty else { throw StoreError.invalidRecord }
@@ -84,6 +84,7 @@ extension StoreCommand {
             $0.id == exercise
         }), !ex.has("swapOf"), !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else { throw StoreError.invalidRecord }
+        guard ex["metric"] == "weight_reps" else { throw WorkoutInputError.unsupportedMetric }
         let logs = full.progress.logs.filter { $0["exerciseId"].key == exercise }
         if logs.isEmpty {
             try renameExercise(ex, name: name, startWeight: startWeight, stamp)
@@ -169,6 +170,10 @@ extension StoreCommand {
               ex["activeFromWeek"].int == session.week, ex["activeUntilWeek"].int == session.week,
               !full.progress.logs.contains(where: { $0["exerciseId"].key == replacement })
         else { throw StoreError.invalidRecord }
+        try session.day(in: full).requirePhoneLogging()
+        if let original = Swaps.giver(of: ex, in: day), original["metric"] != "weight_reps" {
+            throw WorkoutInputError.unsupportedMetric
+        }
         let giver = try giveBack(ex, in: &day, stamp)
         let returned = try giver.map {
             try returnMovedSlots(ex, to: $0, program: full.program.id, week: session.week, stamp)

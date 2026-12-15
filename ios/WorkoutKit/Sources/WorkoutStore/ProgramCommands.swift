@@ -21,6 +21,13 @@ public struct TrainingWrite: Sendable {
     }
 }
 
+extension ProgramProgress {
+    func requireWeightedPlan(_ plan: RecordValue) throws {
+        guard exercises.first(where: { $0["id"] == plan["exerciseId"] })?["metric"] == "weight_reps"
+        else { throw WorkoutInputError.unsupportedMetric }
+    }
+}
+
 extension StoreCommand {
     func write(_ kind: RecordKind, _ row: RecordValue) throws {
         guard kind.isValid(row) else { throw StoreError.invalidRecord }
@@ -155,6 +162,7 @@ extension StoreCommand {
         let logged = Set(progress.logs.map { $0["setPlanId"] })
         guard let row = progress.plans.first(where: { $0.id == plan }), allowLogged || !logged.contains(row["id"])
         else { throw StoreError.invalidRecord }
+        if !allowLogged { try progress.requireWeightedPlan(row) }
         var goal = values
         goal?["propagate"] = .bool(future)
         try retireBaseline(plan)

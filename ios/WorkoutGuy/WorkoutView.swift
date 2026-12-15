@@ -36,8 +36,8 @@ struct WorkoutView: View {
                     Spacer()
                     Menu {
                         Button("Add exercise for today") { model.editor = .workoutExercise(target) }
-                            .disabled(session.pausedAt != nil)
-                        if let next = day.next, let ex = day.exercises.first(where: { $0["id"] == next["exerciseId"] }) {
+                            .disabled(session.pausedAt != nil || !day.supportsPhoneLogging)
+                        if day.supportsPhoneLogging, let next = day.next, let ex = day.exercises.first(where: { $0["id"] == next["exerciseId"] }) {
                             Button("Workout note") {
                                 model.editor = .workoutNote(target, ex, model.snapshot?.workoutNotes[ex.id] ?? "")
                             }
@@ -58,7 +58,7 @@ struct WorkoutView: View {
                     ProgressView(value: Double(day.logs.count), total: Double(day.plans.count))
                 }
                 WorkoutTiming(session: session)
-                if let sequence = session.undoSequence {
+                if day.supportsPhoneLogging, let sequence = session.undoSequence {
                     Button("Undo last set", systemImage: "arrow.uturn.backward") {
                         model.save { tx, stamp in try tx.undoLastSet(sequence: sequence, stamp) }
                     }
@@ -72,7 +72,14 @@ struct WorkoutView: View {
                     Text("\(name) · \(title) · Week \(session.week)").textCase(nil)
                 }
             }
-            if let plan = day.next, let exercise = day.exercises.first(where: { $0["id"] == plan["exerciseId"] }) {
+            if !day.supportsPhoneLogging, day.next != nil {
+                Section("Workout changed") {
+                    Text("This day includes sets that don’t use weight and reps. Finish early to keep logged sets and skip the rest, or discard this workout.")
+                    Button("Finish early") { finishEarly = target }
+                        .disabled(model.blockingRepeatTap)
+                    Button("Discard workout", role: .destructive) { discard = target }
+                }
+            } else if let plan = day.next, let exercise = day.exercises.first(where: { $0["id"] == plan["exerciseId"] }) {
                 let sets = day.plans.filter { $0["exerciseId"].key == exercise.id }
                 let open = sets.filter { day.logs[$0.id] == nil }.count
                 SetEntry(title: day.title(exercise), plan: plan, exercise: exercise, target: target, open: open)
@@ -92,7 +99,7 @@ struct WorkoutView: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(model.blockingRepeatTap)
             }
-            if program.program.id == SlotID.oneOffs, day.exercises.count > 1 {
+            if day.supportsPhoneLogging, program.program.id == SlotID.oneOffs, day.exercises.count > 1 {
                 Section("Supersets") {
                     ForEach(day.exercises.dropLast(), id: \.id) { exercise in
                         if let i = day.exercises.firstIndex(of: exercise) {
@@ -115,6 +122,8 @@ struct WorkoutView: View {
                             if let log = day.logs[plan.id] {
                                 if log["done"] == false {
                                     Label("Skipped", systemImage: "forward.end")
+                                } else if ex["metric"] != "weight_reps" {
+                                    Label("Logged", systemImage: "checkmark.circle.fill")
                                 } else {
                                     Label("\(log["actualWeight"].formatted) \(ex.unit) × \(log["actualReps"].formatted) logged",
                                           systemImage: "checkmark.circle.fill")
@@ -126,7 +135,9 @@ struct WorkoutView: View {
                     }
                 }
             }
-            ForEach(program.recommendations.filter { item in item["exercise"]["dayId"].key == RecordKey(session.dayId) }, id: \.self) { item in
+            ForEach(program.recommendations.filter { item in
+                item["exercise"]["dayId"].key == RecordKey(session.dayId) && item["exercise"]["metric"] == "weight_reps"
+            }, id: \.self) { item in
                 let ex = item["exercise"], rec = item["rec"]
                 Section(ex["name"].text ?? "") {
                     if let weight = rec["weight"].number {

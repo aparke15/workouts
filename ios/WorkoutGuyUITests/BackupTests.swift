@@ -465,3 +465,20 @@ extension BackupTests {
         checkStoredGoal(weight: 60, merged: false)
     }
 }
+
+extension BackupTests {
+    func testProgramFileDistinguishesLegacyEndAndTemplate() {
+        for (kind, action) in [("Ended", "Import as ended"), ("Template", "Import template")] {
+            app.launchEnvironment["WORKOUT_TEST_PROGRAM"] = kind
+            launch()
+            tap("Program files")
+            tap("Import from Files")
+            tap(action)
+            message("Program imported")
+            let entry = app.buttons["program.export.0"]
+            XCTAssertTrue(entry.waitForExistence(timeout: 5))
+            XCTAssertTrue((entry.value as? String)?.contains(kind) == true)
+            app.terminate()
+        }
+    }
+}

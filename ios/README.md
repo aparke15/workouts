@@ -373,18 +373,23 @@ revocation timing and cross-device convergence remain unverified.
 ## B4 offline program files (#119)
 
 Open **Program files** below the one-off workout button or from **Backups**.
-The list includes active and inactive programs, ordered by creation time.
+The list shows current, queued, inactive and ended programs plus drafts
+and templates, ordered by creation time.
 Each row shows its position and status so programs with the same name can be
 distinguished. Select a row to export a dated JSON file. Save it somewhere
 private such as **On My iPhone**. It can contain personal training notes,
 replies and history. The hidden one-off container and deleted programs are
 excluded from the list.
 
-Choose **Import from Files**, check the program, destination and counts,
-then choose **Import as inactive**. Cancel discards the review. Importing
-the same file again adds another independent program. The current selection
-stays unchanged, even with no active program. Imported programs are listed
-for export after reopening. Use **Programs** to make an imported program current or queue it.
+Choose **Import from Files** and check the program, destination and counts.
+The action reflects the file. **Import as inactive** adds a copy you can
+make current or queue in **Programs**. **Import as ended** keeps a legacy
+end date. Reopen that copy before training. **Import template** preserves
+a template outside the training lineup, even if it also has an end date.
+As on web, import removes the draft flag and preserves both `endedAt` and
+`isTemplate`. All copies remain available for export after relaunch.
+Cancel discards the review. Repeating an import adds an independent copy.
+Import never changes the current selection.
 Use **Restore from Files** in Backups for a full `liftlog-backup` file.
 
 ### Format and safety
@@ -1237,7 +1242,14 @@ templates, removed programs and the hidden one-off program stay out of
 the lineup. [ProgramLineup](WorkoutKit/Sources/WorkoutStore/ProgramLineup.swift)
 binds each review to its writer, owner, space, generation and revision.
 The writer checks the schedule again, then commits the changed states,
-pending versions and any reopen regeneration together. No schema change.
+pending versions and any reopen regeneration together. With multiple
+live state records for one program, the last state ID in UTF-16 order
+is authoritative, matching web lineup reads. The writer edits that exact
+row even if the ID differs from the program ID. It preserves other
+versions, creation time and unknown fields. When a new state would
+overwrite another program’s row or an unowned tombstone, the writer
+allocates a free ID. Exhausting eight attempts rolls back the transition.
+No schema change.
 
 ```sh
 swift test --package-path ios/WorkoutKit --filter 'ProgramScheduleTests|testLineup'
@@ -1255,6 +1267,22 @@ independent weeks and next days across reopen. The program file regression
 compares both complete exports after an imported copy becomes current.
 [Simulator journeys](WorkoutGuyUITests/ProgramLineupTests.swift) use the
 offline launch guard and separate synthetic databases.
+
+The logger and SQLite writer check the exercises with visible plans for
+the selected day and week. Both the next set and an explicitly selected
+set require a fresh check at write time. A metric change can arrive while
+the workout is running. If the day becomes unsupported, reload removes
+weight entry and offers **Finish early** and **Discard workout**. Finishing
+early keeps the logged sets and records skips without actual values.
+The active-workout store test pulls a synthetic change and checks both
+exits across reopen. The simulator changes the test database after the
+screen read and checks the rejected tap, relaunch, finish and history.
+
+The W3 swap and W4 clock fixtures include a mixed day with a timed plank.
+The test harness asserts the phone rejects that start, then seeds the
+running session for the web actions. W3 checks that the phone also rejects
+a mixed-day log before applying the web action to a weighted set. Fixture
+rows, expected ID draws and final comparisons are unchanged.
 
 **Limits.** The type groups programs. The phone logger still accepts only
 weight and reps. The cardio simulator case uses a weighted exercise.

@@ -15,7 +15,9 @@ extension StoreCommand {
         let ended = try Dictionary(liveRows(.workouts, program: id).map { ($0["dayId"], $0["endedAt"]) },
                                    uniquingKeysWith: { _, last in last })
         let past = progress.days.compactMap { day -> RecordValue? in
-            let names = oneOffExercises(progress, day: day.id).map { $0["name"] }
+            let source = oneOffExercises(progress, day: day.id)
+            guard source.allSatisfy({ $0["metric"] == "weight_reps" }) else { return nil }
+            let names = source.map { $0["name"] }
             guard !names.isEmpty else { return nil }
             return ["dayId": day["id"], "name": day["name"], "exercises": .array(names),
                     "at": ended[day["id"]] ?? day["createdAt"]]
@@ -42,6 +44,7 @@ extension StoreCommand {
             let progress = try trainingProgram(id).progress
             let source = oneOffExercises(progress, day: from)
             guard !source.isEmpty else { throw StoreError.invalidRecord }
+            guard source.allSatisfy({ $0["metric"] == "weight_reps" }) else { throw WorkoutInputError.unsupportedMetric }
             var groups = [RecordKey: RecordValue]()
             var copies = Set<RecordKey>()
             for (order, ex) in source.enumerated() {
@@ -78,6 +81,7 @@ extension StoreCommand {
     @discardableResult
     public func addWorkoutExercise(_ target: WorkoutTarget, input: RecordValue, _ stamp: TrainingWrite) throws -> RecordKey {
         let session = try checkedSession(target)
+        guard input["metric"] == "weight_reps" else { throw WorkoutInputError.unsupportedMetric }
         let full = try workoutProgram(session)
         let id = full.program.id
         let result = try insertExercise(full.progress, program: id, day: RecordKey(session.dayId), input: input,

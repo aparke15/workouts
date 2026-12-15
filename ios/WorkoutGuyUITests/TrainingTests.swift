@@ -799,3 +799,30 @@ extension TrainingTests {
         XCTAssertEqual(app.textFields["history.minutes"].value as? String, "5")
     }
 }
+
+extension TrainingTests {
+    func testMetricChangeAfterReadRefreshesAndAllowsExitAcrossReopen() {
+        startTimedWorkout()
+        tap("Log set")
+        see("1 of 3 sets logged")
+        app.terminate()
+        // Tap before the 90-second rest expiry triggers another read.
+        launch(minutes: 1, flags: ["-testMetricChangeAfterRead"])
+        tap("Log set")
+        let changed = app.alerts["Workout changed"]
+        XCTAssertTrue(changed.waitForExistence(timeout: 5))
+        changed.buttons["OK"].tap()
+        see("1 of 3 sets logged")
+        XCTAssertFalse(app.buttons["Log set"].exists)
+        XCTAssertFalse(app.buttons["Undo last set"].exists)
+        app.terminate()
+        launch(minutes: 3)
+        see("1 of 3 sets logged")
+        tap("Finish early")
+        tap("Finish and skip")
+        see("Use the web app to log this day. This iPhone supports weight and reps only.")
+        XCTAssertFalse(app.buttons["Start Pull"].exists)
+        tap("History")
+        checkWorkout("3:00")
+    }
+}

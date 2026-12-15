@@ -92,6 +92,9 @@ struct WorkoutGuyApp: App {
                 // would also disable Retry on the sheet's failure alert.
                 .disabled(model.saving && model.correction == nil && model.editor == nil)
                 .sheet(isPresented: $showBackups) { BackupView() }
+                // The first import can replace NewProgramView. Keep its
+                // confirmation and export list attached to the stable parent.
+                .sheet(isPresented: $model.showProgramFiles) { ProgramFilesView() }
                 .sheet(item: $model.editor) { editor in
                     NavigationStack {
                         ProgramEditor(program: editor.programID ?? model.snapshot?.program?.program.id ?? SlotID.oneOffs, editor: editor)
@@ -99,6 +102,9 @@ struct WorkoutGuyApp: App {
                     .interactiveDismissDisabled(model.saving)
                 }
                 .modifier(SaveFailureAlert(inEditor: false))
+                .alert("Workout changed", isPresented: $model.unsupportedMetric) {
+                    Button("OK", role: .cancel) {}
+                } message: { Text("This iPhone can log only sets with weight and reps. Check the updated workout.") }
                 .alert("Programs changed", isPresented: $model.lineupChanged) {
                     Button("OK", role: .cancel) {}
                 } message: { Text("Check the latest lineup before trying again.") }
@@ -192,8 +198,10 @@ final class TrainingModel {
     private(set) var snapshot: TrainingSnapshot?
     private(set) var saving = false
     private(set) var openFailed = false
+    var showProgramFiles = false
     var showFailure = false
     var lineupChanged = false
+    var unsupportedMetric = false
     var retry: (() -> Void)?
     var editor: Editor?
     /// Library exercises whose coaching cues are open in the logger, until the app is closed.
@@ -352,6 +360,16 @@ final class TrainingModel {
             space = shown
             store = writer
             #if DEBUG
+            if Self.testing, ProcessInfo.processInfo.arguments.contains("-testMetricChangeAfterRead"),
+               let first = snapshot?.workout?.exercises.first, first["metric"] == "weight_reps",
+               var fields = first.fields {
+                // Simulate a second writer after the screen read, in the
+                // UUID-scoped synthetic database only. The tap is now stale.
+                fields["metric"] = "time"
+                fields["updatedAt"] = .integer(Self.now)
+                let payload = String(decoding: try RecordValue.object(fields).jsonData(), as: UTF8.self)
+                _ = try await writer.command(in: shown) { try $0.put(.exercises, payload: payload) }
+            }
             if Self.testing, ProcessInfo.processInfo.arguments.contains("-testDeliveredRest"),
                let key = snapshot?.session?.rest?.alertKey {
                 testCenter?.delivered = [key]
@@ -437,13 +455,14 @@ final class TrainingModel {
                 self.space = nil
                 self.store = nil
                 openFailed = true
-            } catch is ProgramScheduleError {
+            } catch let error where error is ProgramScheduleError || error is WorkoutInputError {
                 editor = nil
                 historyEditor = nil
                 snapshot = nil
                 await open()
                 saving = false
-                lineupChanged = snapshot != nil
+                lineupChanged = snapshot != nil && error is ProgramScheduleError
+                unsupportedMetric = snapshot != nil && error is WorkoutInputError
             } catch let request as DurationCorrection {
                 saving = false
                 correction = request

@@ -68,12 +68,11 @@ struct NewProgramView: View {
 }
 
 private struct ProgramFilesButton: View {
-    @State private var showing = false
+    @Environment(TrainingModel.self) private var model
 
     var body: some View {
-        Button("Program files", systemImage: "doc") { showing = true }
+        Button("Program files", systemImage: "doc") { model.showProgramFiles = true }
             .accessibilityHint("Import a program or export one from this iPhone")
-            .sheet(isPresented: $showing) { ProgramFilesView() }
     }
 }
 
@@ -225,10 +224,6 @@ struct ProgramView: View {
         }
         return rows.filter { !$0.done } + rows.filter(\.done)
     }
-}
-
-private extension TrainingDay {
-    var supportsPhoneLogging: Bool { exercises.allSatisfy { $0["metric"] == "weight_reps" } }
 }
 
 private struct DaySection: View {

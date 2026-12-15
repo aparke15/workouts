@@ -65,6 +65,29 @@ extension StoreCommand {
         try write(.accountSettings, .object(fields))
     }
 
+    // entriesOf resolves duplicates by the last live UTF-16 key. Write
+    // that exact row, leaving earlier rows (even a canonical one) intact.
+    // A different program or a parentless tombstone may own the preferred
+    // key. In that case only a new, unclaimed identity is safe.
+    private func stateForWrite(_ entry: ProgramEntry, _ stamp: TrainingWrite) throws -> RecordValue {
+        let key = entry.stateID ?? entry.id
+        let stored = try record(.programStates, key: key).map { try RecordValue(json: Data($0.payload.utf8)) }
+        if let stored, stored["programId"].key == entry.id { return stored }
+        guard entry.stateID == nil else { throw StoreError.invalidRecord }
+        if stored == nil {
+            return ["id": .stringUnits(key)]
+        }
+        for _ in 0..<8 {
+            try Task.checkCancellation()
+            let fresh = RecordKey(stamp.ids.nextID())
+            guard try record(.programStates, key: fresh) == nil, try record(.programs, key: fresh) == nil,
+                  try stagedRow(.programStates, id: fresh) == nil, try stagedRow(.programs, id: fresh) == nil
+            else { continue }
+            return ["id": .stringUnits(fresh)]
+        }
+        throw StoreError.invalidRecord
+    }
+
     @discardableResult
     public func changeProgram(_ id: RecordKey, action: ProgramAction, reviewing review: ProgramLineup,
                               confirmed: Bool = false, _ stamp: TrainingWrite) throws -> RecordKey? {
@@ -80,12 +103,7 @@ extension StoreCommand {
             let key = entry.id
             try Task.checkCancellation()
             guard let status = change.writes[key] else { throw StoreError.invalidRecord }
-            let old = try record(.programStates, key: key).map { try RecordValue(json: Data($0.payload.utf8)) }
-            // A malformed foreign state must never be overwritten by ID.
-            guard old?["programId"].key.map({ $0 == key }) != false,
-                  entry.stateID.map({ $0 == key }) != false else { throw StoreError.invalidRecord }
-            var row = old?.fields ?? [:]
-            row["id"] = .stringUnits(key)
+            guard var row = try stateForWrite(entry, stamp).fields else { throw StoreError.invalidRecord }
             row["programId"] = .stringUnits(key)
             row["status"] = .string(status.rawValue)
             row["createdAt"] = row["createdAt"] ?? stamp.time

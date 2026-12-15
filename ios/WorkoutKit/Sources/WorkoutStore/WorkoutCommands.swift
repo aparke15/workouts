@@ -1,6 +1,16 @@
 import Foundation
 import WorkoutDomain
 
+public enum WorkoutInputError: Error {
+    case unsupportedMetric
+}
+
+extension TrainingDay {
+    func requirePhoneLogging() throws {
+        guard supportsPhoneLogging else { throw WorkoutInputError.unsupportedMetric }
+    }
+}
+
 public struct WorkoutSession: Codable, Sendable, Equatable {
     public let programId, dayId: String
     public let week: Int
@@ -97,10 +107,11 @@ extension StoreCommand {
 
     public func startWorkout(program id: RecordKey, day: RecordKey, week: Int, _ stamp: TrainingWrite) throws {
         let full = try editable(id)
-        guard try programSchedule().current.contains(where: { $0.id == id }),
-              full.day(day, week: week).next != nil else {
+        let training = full.day(day, week: week)
+        guard try programSchedule().current.contains(where: { $0.id == id }), training.next != nil else {
             throw StoreError.invalidRecord
         }
+        try training.requirePhoneLogging()
         let session = try WorkoutSession(programId: id.requireString(), dayId: day.requireString(),
                                          week: week, startedAt: stamp.at, revision: version)
         try setActiveSession(JSONEncoder().encode(session))
@@ -165,11 +176,11 @@ extension StoreCommand {
 
     private func recordSet(plan: RecordKey, actual: (weight: Double, reps: Int)?, _ stamp: TrainingWrite) throws {
         guard var session = try session(), session.pausedAt == nil else { throw StoreError.invalidRecord }
-        let id = RecordKey(session.programId)
-        let day = try session.day(in: trainingProgram(id))
+        let day = try session.day(in: workoutProgram(session))
         // Bind the tap to the open set the user saw. A stale submission must
         // never log the next set or replace one already committed.
         guard let row = day.next, row.id == plan else { throw StoreError.invalidRecord }
+        try day.requirePhoneLogging()
         try recordSet(row, day: day, session: &session, actual: actual, stamp)
     }
 
@@ -196,6 +207,7 @@ extension StoreCommand {
         let day = try session.day(in: workoutProgram(session))
         guard let row = day.plans.first(where: { $0.id == plan }), day.logs[plan] == nil
         else { throw StoreError.invalidRecord }
+        try day.requirePhoneLogging()
         try recordSet(row, day: day, session: &session, actual: (weight, reps), stamp)
     }
 
@@ -204,12 +216,17 @@ extension StoreCommand {
         let progress = try editable(program).progress
         guard let row = progress.plans.first(where: { $0.id == plan }),
               !progress.logs.contains(where: { $0["setPlanId"].key == plan }) else { throw StoreError.invalidRecord }
+        try progress.requireWeightedPlan(row)
         _ = try insertLog(row, actual: (weight, reps), stamp)
         try regenerate(program, stamp)
     }
 
-    private func recordSet(_ row: RecordValue, day: TrainingDay, session: inout WorkoutSession,
-                           actual: (weight: Double, reps: Int)?, _ stamp: TrainingWrite) throws {
+    // The web replay also records weighted sets in existing mixed sessions.
+    // Even there a timed plan must never receive weight and reps.
+    func recordSet(_ row: RecordValue, day: TrainingDay, session: inout WorkoutSession,
+                   actual: (weight: Double, reps: Int)?, _ stamp: TrainingWrite) throws {
+        guard day.exercises.first(where: { $0["id"] == row["exerciseId"] })?["metric"] == "weight_reps"
+        else { throw WorkoutInputError.unsupportedMetric }
         let log = try insertLog(row, actual: actual, stamp)
         let before = try regenerate(RecordKey(session.programId), stamp)
         // Undo may restore only the exact post-log plans. Include the set
@@ -281,6 +298,7 @@ extension StoreCommand {
     public func undoLastSet(sequence: Int64, _ stamp: TrainingWrite) throws {
         guard var session = try session(), session.undoSequence == sequence,
               let undo = try currentUndo(&session), let plans = undo["plans"].elements else { return }
+        try session.day(in: workoutProgram(session)).requirePhoneLogging()
         let log = undo["log"]
         try revise(.setLogs, log, stamp) { $0["deletedAt"] = stamp.time }
         // The log remains undoable. Re-stamping a saved plan would turn
