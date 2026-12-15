@@ -621,18 +621,29 @@ normal pending priority. Only a replay of the exact recorded deletion
 is ignored for the unchanged draft. With no competing plan, authorized
 settlement queues it for push. Derived targets can remain stale offline.
 
-Giving back a slot that was only hidden also records which plan the
-next log depends on. The existing plan keeps its pending or refused
-state. The phone does not use staged goals to train.
+Give-back records which plan the next log depends on even when the
+regeneration queue is empty. This includes a newly written plan with
+a reused or fresh ID and an existing pending or refused plan. A hidden
+slot returned during a load keeps its sync state and the phone trains
+without exposing staged goals. Outside a load, an acknowledged live
+slot needs no wait. Anonymous workouts do not use these dependencies.
 
 A returned plan becoming pending does not release its log. The log
 waits for a matching live server plan or a successful push decision.
 If a deletion wins, the phone preserves that deletion, queues the
 program again and keeps the completed set visible using its local
 draft. This training view does not feed the generator or the transport.
-After the pull finishes the phone looks for a matching open slot or
-creates a fresh one. It redirects only the unchanged, unsent log and
-retains the dependency through the next plan decision. Permission loss
+After the pull finishes the phone looks for an open slot for the same
+program, exercise, week and set number, creating a fresh one if needed.
+It skips refused plans, live log references anywhere in that space and
+slots reserved by other returns, including claims in the same transaction.
+Only a pending log that exactly matches the saved unsent version can
+move. A local correction to the same set updates both copies atomically.
+A synced replacement stays where the server put it. If the saved version
+cannot account for a pending log on the defeated slot, settlement fails
+with `invalidated` and retains the queue for recovery.
+
+The dependency lasts through the next plan decision. Permission loss
 can delay both writes. A refusal leaves the log local until the plan
 is accepted or replaced by a live winner. A waiting log by itself
 does not cause extra empty rounds.
@@ -770,7 +781,7 @@ marking the plan pending. Reopen recovers the exact deletion, draft
 and log together, with no request sent before the failed commit.
 
 [ReturnedPlanTests](WorkoutKit/Tests/WorkoutKitTests/ReturnedPlanTests.swift)
-adds nine tests under the same `testSpaceRecovery` filter. The synthetic
+adds fourteen tests under the same `testSpaceRecovery` filter. The synthetic
 server checks every dependent log against the live plan at dispatch.
 Cases cover a swap during loading with a staged or later deletion and
 a clean, pending or refused original. Others stop before plan acceptance,
@@ -781,6 +792,16 @@ set remains visible in training and history. SQL triggers abort the
 winner, log redirection, acknowledgement and permission reset. A replay
 reuses the replacement ID without picking up the old swap. Other owners
 and spaces retain their own entries.
+
+The immediate give-back cases start with an empty queue, reopen the
+store and check every outgoing log against the synthetic server. With
+a synced set already occupying the first match, recovery uses a later
+open slot or creates a separate plan. Two pending sets compete for
+zero, one or two open slots. Tests force ID collisions and abort the
+second claim, reopen and verify both sets survive alongside the synced
+history with no open set, pending marks or outstanding dependencies.
+Other cases preserve a local correction, accept a newer server log or
+verify that an inconsistent saved copy rolls back settlement.
 
 ### Differences and limits
 

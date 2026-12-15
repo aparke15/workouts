@@ -161,6 +161,14 @@ actor GoalServer: SyncTransport {
     enum Decision: Sendable { case stop, delete, refuse, loseAck }
     private var decisions = [Decision]()
     private var stopPull = false
+    private var verifyAllLogs = false
+    func requireLiveParents() { verifyAllLogs = true }
+
+    func add(_ kind: RecordKind, _ data: RecordValue) {
+        XCTAssertNil(value(kind, data.id))
+        revision += 1
+        rows.append(arrival(revision, kind, data))
+    }
     private(set) var sentLogs = [RecordValue]()
     func decide(_ steps: [Decision]) { decisions = steps }
     private var stopDelete: Bool?
@@ -187,12 +195,18 @@ actor GoalServer: SyncTransport {
         for sent in try XCTUnwrap(call["rows"].elements) {
             writes += 1
             let kind = try XCTUnwrap(sent["kind"].text.flatMap(RecordKind.init(rawValue:)))
-            if kind == .setLogs, sent.id == "dependent" {
+            if kind == .setLogs, verifyAllLogs || sent.id == "dependent" {
                 sentLogs.append(sent["data"])
                 let key = try XCTUnwrap(sent["data"]["setPlanId"].key)
                 let parent = value(.setPlans, key)
                 XCTAssertEqual(parent?.has("deletedAt"), false, "Log dispatched against a missing or deleted slot")
                 XCTAssertEqual(parent?["exerciseId"], sent["data"]["exerciseId"])
+                XCTAssertEqual(parent?["programId"], sent["data"]["programId"])
+                XCTAssertEqual(parent?["week"], sent["data"]["week"])
+                if verifyAllLogs {
+                    XCTAssertFalse(rows.contains { $0["kind"] == "setLogs" && $0.id != sent.id
+                        && $0["data"]["setPlanId"].key == key && !$0["data"].has("deletedAt") })
+                }
             }
             if kind == .setPlans {
                 XCTAssertTrue(plansAllowed, "Unauthorized plan write")

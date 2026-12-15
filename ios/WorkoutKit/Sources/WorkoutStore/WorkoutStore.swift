@@ -147,6 +147,9 @@ public struct StoreCommand: ~Copyable {
         if inserting && old != nil { throw StoreError.invalidRecord }
         try checkLocalWrite(kind, payload: payload, old: old, inserting: inserting)
         if let old, try value.matches(old.payload) { return false }
+        if kind == .setLogs, let old, old.pending != nil, value.deletedAt == nil {
+            try updateHeldLog(previous: old.payload, edited: payload)
+        }
         try replace(kind, payload: payload, value: value, pending: version)
         return true
     }

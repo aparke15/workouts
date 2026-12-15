@@ -78,13 +78,16 @@ extension StoreCommand {
         let deferred = try deferRegeneration(program, editingWeek: week)
         let logged = try liveLogPlanIDs()
         for (source, removed) in slots {
-            let current = try record(.setPlans, key: source.id).map { try RecordValue(json: Data($0.payload.utf8)) }
+            let stored = try record(.setPlans, key: source.id)
+            let current = try stored.map { try RecordValue(json: Data($0.payload.utf8)) }
             let incoming = try stagedRow(.setPlans, id: source.id)
             let deletion = try removed.map { try RecordValue(json: Data($0.utf8)) }
             // A queued swap may only have hidden the original, and a
             // server edit may already have replaced our deletion.
             if let current, sameSlot(current, source) {
-                if deferred { try observeReturnedPlan(source.id, program: program) }
+                if deferred || stored?.pending != nil || stored?.refused != nil {
+                    try observeReturnedPlan(source.id, program: program)
+                }
                 continue
             }
             guard var fields = source.fields else { throw StoreError.invalidRecord }
@@ -100,6 +103,7 @@ extension StoreCommand {
                 try holdReturnedPlan(row, program: program, deletion: reusable ? removed : nil)
             } else {
                 try write(.setPlans, row)
+                try observeReturnedPlan(row.id, program: program)
             }
         }
         return true
@@ -139,6 +143,28 @@ extension StoreCommand {
             WHERE owner = ? AND space = ? AND program_id = ? AND plan_id = ?
             """, [.text(String(decoding: try log.jsonData(), as: UTF8.self))] + space.bindings
                   + [program.binding, plan.binding])
+    }
+
+    // A local correction can update the exact held set in place. Do
+    // this in the edit transaction, never by trusting a mismatch later
+    // during reconciliation. A move, replacement or synced log is not
+    // evidence that the newly stored set has never left this device.
+    func updateHeldLog(previous: String, edited: String) throws {
+        guard case .account = space.owner else { return }
+        let old = try RecordValue(json: Data(previous.utf8))
+        guard let program = old["programId"].key, let plan = old["setPlanId"].key else { return }
+        let key = space.bindings + [program.binding, plan.binding]
+        guard let saved = try db.first("""
+            SELECT local_log FROM sync_returned_plans
+            WHERE owner = ? AND space = ? AND program_id = ? AND plan_id = ? AND local_log IS NOT NULL
+            """, key, read: { $0.blob(0) }), try RecordValue(json: saved) == old else { return }
+        let next = try RecordValue(json: Data(edited.utf8))
+        let identity = ["id", "createdAt", "programId", "exerciseId", "week", "setPlanId"]
+        guard identity.allSatisfy({ old[$0] == next[$0] }) else { return }
+        try db.execute("""
+            UPDATE sync_returned_plans SET local_log = ?
+            WHERE owner = ? AND space = ? AND program_id = ? AND plan_id = ?
+            """, [.text(edited)] + key)
     }
 
     package func waitingForReturnedPlan(_ log: RecordValue) throws -> Bool {
@@ -237,42 +263,65 @@ extension StoreCommand {
             }.compactMap { $0 }
         guard !rows.isEmpty else { return }
         let progress = try trainingProgram(program, projectingReturns: false).progress
-        for (draft, saved) in rows {
+        // A slot can have a live reference outside this program's visible
+        // history. Reserve all such keys plus targets already awaiting a
+        // decision. Each claim below also reserves its target immediately.
+        var unavailable = try liveLogPlanIDs()
+        unavailable.formUnion(try db.rows("""
+            SELECT plan_id, typeof(plan_id) FROM sync_returned_plans WHERE owner = ? AND space = ?
+            UNION ALL
+            SELECT id, typeof(id) FROM records WHERE owner = ? AND space = ?
+                AND kind = 'setPlans' AND refused IS NOT NULL
+            """, space.bindings + space.bindings) { try $0.recordKey() })
+        for (draft, saved) in rows.sorted(by: { $0.0.id < $1.0.id }) {
             try Task.checkCancellation()
             guard let ex = progress.exercises.first(where: { $0["id"] == draft["exerciseId"] }),
                   let week = draft["week"].int, ex.setCount(week: week) > 0, let fields = draft.fields else { continue }
-            // A changed pending log must not be redirected from a stale
-            // snapshot or dispatched against the defeated ID.
+            var unsent: RecordValue?
             if let saved {
                 let log = try RecordValue(json: Data(saved.utf8))
                 if let current = try record(.setLogs, key: log.id), current.pending != nil {
                     let data = try RecordValue(json: Data(current.payload.utf8))
-                    if data != log && !data.has("deletedAt") && data["setPlanId"] == draft["id"] { continue }
+                    if data == log { unsent = log }
+                    else if !data.has("deletedAt") && data["setPlanId"] == draft["id"] {
+                        // Leave the page and queue intact if the saved
+                        // dependency no longer proves this is our log.
+                        throw ReplicationError.invalidated
+                    }
                 }
             }
+            let matching = progress.plans.filter { sameSlot($0, draft) }
             let target: RecordValue
-            if let same = progress.plans.first(where: { sameSlot($0, draft) }) {
-                guard !progress.logs.contains(where: { $0["setPlanId"] == same["id"] }) else { continue }
-                target = same
+            if let open = matching.first(where: { !unavailable.contains($0.id) }) {
+                target = open
+            } else if unsent == nil && !matching.isEmpty {
+                // History already fulfils the slot and there is no longer
+                // an independent local set to save.
+                try db.execute("""
+                    DELETE FROM sync_returned_plans
+                    WHERE owner = ? AND space = ? AND program_id = ? AND plan_id = ?
+                    """, space.bindings + [program.binding, draft.id.binding])
+                continue
             } else {
-                var fresh = stamp.newRow(fields)
-                for _ in 0..<7 {
-                    if try record(.setPlans, key: fresh.id) == nil { break }
-                    fresh = stamp.newRow(fields)
+                var fresh: RecordValue?
+                for _ in 0..<8 {
+                    let candidate = stamp.newRow(fields)
+                    guard !unavailable.contains(candidate.id),
+                          try record(.setPlans, key: candidate.id) == nil else { continue }
+                    fresh = candidate
+                    break
                 }
+                guard let fresh else { throw StoreError.invalidRecord }
                 try insert(.setPlans, fresh)
                 target = fresh
             }
+            unavailable.insert(target.id)
             var redirected = Value.null
-            if let saved {
-                let log = try RecordValue(json: Data(saved.utf8))
-                if let current = try record(.setLogs, key: log.id), current.pending != nil,
-                   try RecordValue(json: Data(current.payload.utf8)) == log, var fields = log.fields {
-                    fields["setPlanId"] = target["id"]
-                    let local = RecordValue.object(fields)
-                    try write(.setLogs, local)
-                    redirected = .text(String(decoding: try local.jsonData(), as: UTF8.self))
-                }
+            if var fields = unsent?.fields {
+                fields["setPlanId"] = target["id"]
+                let local = RecordValue.object(fields)
+                try write(.setLogs, local)
+                redirected = .text(String(decoding: try local.jsonData(), as: UTF8.self))
             }
             try db.execute("""
                 UPDATE sync_returned_plans SET plan_id = ?, draft = ?, local_log = ?, promote = 0, deletion = NULL
