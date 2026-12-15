@@ -25,6 +25,18 @@
     "pulldown-seat": {
       "file": "pulldown-seat.c5f7d17613055db3.glb",
       "bytes": 8188
+    },
+    "foam-roller": {
+      "file": "foam-roller.e5af4c241738b5d3.glb",
+      "bytes": 2460
+    },
+    "extension-bench": {
+      "file": "extension-bench.24708bc8f28d84c6.glb",
+      "bytes": 4704
+    },
+    "calf-block": {
+      "file": "calf-block.b60525643c31c09a.glb",
+      "bytes": 2820
     }
   },
   "demos": {
@@ -155,6 +167,47 @@
       ],
       "track": "dumbbell-thrusters.437f9957b1adabd1.track",
       "trackBytes": 4894
+    },
+    "deadlift": {
+      "props": [
+        "barbell"
+      ],
+      "track": "deadlift.d387ead8146e42ec.track",
+      "trackBytes": 4838
+    },
+    "hip thrust": {
+      "variant": "barbell",
+      "props": [
+        "bench",
+        "barbell",
+        "foam-roller"
+      ],
+      "track": "hip-thrust.b6188ef8b29259b4.track",
+      "trackBytes": 7078
+    },
+    "glute bridge": {
+      "variant": "bodyweight",
+      "props": [],
+      "track": "glute-bridge.e19ac22f66d15eff.track",
+      "trackBytes": 6333
+    },
+    "glute hyperextension": {
+      "variant": "45\u00b0 bench",
+      "props": [
+        "extension-bench",
+        "foam-roller"
+      ],
+      "track": "glute-hyperextension.bdd66d22bc3ab354.track",
+      "trackBytes": 2072
+    },
+    "calf raise": {
+      "variant": "dumbbells",
+      "props": [
+        "calf-block",
+        "dumbbell"
+      ],
+      "track": "calf-raise.a0372480fb305e23.track",
+      "trackBytes": 1832
     }
   }
 }
