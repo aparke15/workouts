@@ -13,7 +13,7 @@ import { assignToSpaces, type AssignResult } from './assign';
 import { accountPendingCount, syncAccount } from './account';
 import * as backup from './backup';
 import type { Backup } from '../domain/backup';
-import { spaceLifecycle } from './spaceLifecycle';
+import { spaceLifecycle, type SpaceTarget } from './spaceLifecycle';
 import { AccountChanged, spaceList } from './spaceList';
 import { trainerView, type ClientOverview } from './trainerView';
 import * as sb from './supabase';
@@ -265,46 +265,25 @@ async function currentSpace(role: SpaceRole): Promise<SpaceInfo> {
   return s;
 }
 
-/** Client: leaves the trainer (after pushing this phone's logs). The phone goes back to your own programs. */
-export async function leaveTrainer(): Promise<void> {
-  const expected = await currentSpace('client');
-  await syncNow();
+// Bind the rendered choice before waiting for sync or another tab's lock.
+async function changeMembership(id: ID, role: SpaceRole, act: (target: SpaceTarget) => Promise<void>): Promise<void> {
+  const current = await spaceIdentity();
+  if (current.id !== id || current.role !== role || current.personal || getSyncStatus().space?.id !== id) throw new SpaceChanged();
+  if (offline()) throw new Error('you need to be online for that');
+  // A client sends outstanding logs before leaving.
+  if (role === 'client') await syncNow();
   await betweenRuns(async () => {
-    if ((await currentSpace('client')).id !== expected.id) throw new SpaceChanged();
-    await life.leave();
+    if (offline()) throw new Error('you need to be online for that');
+    if (getSyncStatus().space?.id !== id) throw new SpaceChanged();
+    await act({ id, token: current.token });
   });
   await syncNow();
 }
 
-/** Trainer: removes the client from the space on this phone. The program stays here. */
-export async function removeClient(): Promise<void> {
-  const expected = await currentSpace('trainer');
-  await betweenRuns(async () => {
-    if ((await currentSpace('trainer')).id !== expected.id) throw new SpaceChanged();
-    await life.removeClient();
-  });
-  await syncNow();
-}
-
-/** Trainer: a new invite code for the space on this phone. */
-export async function newInviteCode(): Promise<void> {
-  const expected = await currentSpace('trainer');
-  await betweenRuns(async () => {
-    if ((await currentSpace('trainer')).id !== expected.id) throw new SpaceChanged();
-    await life.newInviteCode();
-  });
-  await syncNow();
-}
-
-/** Trainer: deletes the client space on this phone and everything in it. The phone goes back to your own programs. */
-export async function deleteClientSpace(): Promise<void> {
-  const expected = await currentSpace('trainer');
-  await betweenRuns(async () => {
-    if ((await currentSpace('trainer')).id !== expected.id) throw new SpaceChanged();
-    await life.deleteShown();
-  });
-  await syncNow();
-}
+export const leaveTrainer = (id: ID) => changeMembership(id, 'client', life.leave);
+export const removeClient = (id: ID) => changeMembership(id, 'trainer', life.removeClient);
+export const newInviteCode = (id: ID) => changeMembership(id, 'trainer', life.newInviteCode);
+export const deleteClientSpace = (id: ID) => changeMembership(id, 'trainer', life.deleteShown);
 
 /** Picks this account's type, once, right after the first sign-in. */
 export async function chooseAccountType(type: AccountType): Promise<void> {

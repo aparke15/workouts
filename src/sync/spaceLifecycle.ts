@@ -95,6 +95,11 @@ export async function storedSpace(d: LiftDB): Promise<SpaceInfo | undefined> {
   }
 }
 
+export interface SpaceTarget {
+  id: ID;
+  token: string;
+}
+
 export interface SpaceLifecycle {
   /** The space this phone shows (works offline). */
   shown(): Promise<SpaceInfo | undefined>;
@@ -132,13 +137,13 @@ export interface SpaceLifecycle {
   /** Joins a trainer with the code they sent (not shown yet). */
   joinTrainer(code: string): Promise<SpaceInfo>;
   /** Client: leaves the shown space. The phone then shows none until the next refresh. */
-  leave(): Promise<void>;
+  leave(expected?: SpaceTarget): Promise<void>;
   /** Trainer: deletes the shown client space. The phone then shows none until the next refresh. */
-  deleteShown(): Promise<void>;
+  deleteShown(expected?: SpaceTarget): Promise<void>;
   /** Trainer: removes the client from the shown space. Its records stay on this phone. */
-  removeClient(): Promise<void>;
+  removeClient(expected?: SpaceTarget): Promise<void>;
   /** Trainer: a new invite code for the shown space. */
-  newInviteCode(): Promise<void>;
+  newInviteCode(expected?: SpaceTarget): Promise<void>;
   /** Empties this phone: every record and every setting. */
   forget(): Promise<void>;
 }
@@ -170,17 +175,20 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList =
     }
   }
 
-  async function updateShown(role: SpaceRole, request: (id: ID) => Promise<SpaceInfo | void>) {
-    const before = await spaceIdentity(d);
-    const shown = await life.shownAs(role);
-    if (before.id !== shown.id) throw new SpaceChanged();
-    const updated = await request(shown.id);
-    await change(before.token, async () => {
+  async function updateShown(expected: SpaceTarget | undefined, role: SpaceRole, request: (id: ID) => Promise<SpaceInfo | void>) {
+    // Validate in one read immediately before dispatch. Never retarget the request
+    // to a different space if another tab has changed what this phone shows.
+    const current = await spaceIdentity(d);
+    if (!current.id || current.personal || current.role !== role) throw new SpaceChanged();
+    const target = expected ?? { id: current.id, token: current.token };
+    if (current.id !== target.id || current.token !== target.token) throw new SpaceChanged();
+    const updated = await request(target.id);
+    await change(target.token, async () => {
       if (updated) {
-        if (updated.id !== shown.id) throw new SpaceChanged();
+        if (updated.id !== target.id) throw new SpaceChanged();
         return updated;
       }
-      await goneFrom(shown.id);
+      await goneFrom(target.id);
       return undefined;
     });
   }
@@ -324,10 +332,10 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList =
     createClientSpace: (name) => server.createSpace(name.trim()),
     joinTrainer: (code) => server.joinSpace(code),
 
-    leave: () => updateShown('client', (id) => server.leaveSpace(id)),
-    deleteShown: () => updateShown('trainer', (id) => server.deleteSpace(id)),
-    removeClient: () => updateShown('trainer', (id) => server.removeClient(id)),
-    newInviteCode: () => updateShown('trainer', (id) => server.newInviteCode(id)),
+    leave: (expected) => updateShown(expected, 'client', (id) => server.leaveSpace(id)),
+    deleteShown: (expected) => updateShown(expected, 'trainer', (id) => server.deleteSpace(id)),
+    removeClient: (expected) => updateShown(expected, 'trainer', (id) => server.removeClient(id)),
+    newInviteCode: (expected) => updateShown(expected, 'trainer', (id) => server.newInviteCode(id)),
 
     async forget() {
       looked = false;

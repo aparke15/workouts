@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { RECORD_KINDS, SHOWN_SPACE, db, setSetting } from '../db/db';
 import type { Program } from '../domain/types';
 import { cursorKey, pendingCount } from './engine';
-import { clientOverview, switchSpace, syncNow } from './runner';
+import { clientOverview, deleteClientSpace, leaveTrainer, newInviteCode, removeClient, switchSpace, syncNow } from './runner';
 import { clearSpace, spaceLifecycle, storedSpace } from './spaceLifecycle';
 import { getSyncStatus, setSyncStatus, type SpaceInfo } from './status';
 import * as sb from './supabase';
@@ -24,7 +24,14 @@ vi.mock('./supabase', () => ({
   currentUser: vi.fn(),
   storedUserId: vi.fn(),
   mySpaces: vi.fn(),
-  supabaseSpaces: { mySpaces: vi.fn(async () => []), myAccountType: vi.fn(async () => 'trainer') },
+  supabaseSpaces: {
+    deleteSpace: vi.fn(async () => {}),
+    leaveSpace: vi.fn(async () => {}),
+    newInviteCode: vi.fn(),
+    removeClient: vi.fn(),
+    mySpaces: vi.fn(async () => []),
+    myAccountType: vi.fn(async () => 'trainer'),
+  },
   accountRemote: { push: vi.fn(async () => []), pull: vi.fn(async () => []) },
   supabaseRemote: vi.fn(() => ({ push: async () => [], pull: async () => [] })),
   libraryList: vi.fn(async () => []),
@@ -192,6 +199,56 @@ describe('the shown space, when the list has news of it', () => {
 });
 
 describe('a switch', () => {
+  it.each([
+    [deleteClientSpace, 'trainer'],
+    [removeClient, 'trainer'],
+    [newInviteCode, 'trainer'],
+    [leaveTrainer, 'client'],
+  ] as const)('rejects an action from an outdated screen before dispatch (%#)', async (act, role) => {
+    const c = { ...client('C'), role };
+    await setSetting(SHOWN_SPACE, JSON.stringify(c));
+    setSyncStatus({ space: c });
+    await expect(act('B')).rejects.toThrow(/space changed/);
+    expect(sb.supabaseSpaces.deleteSpace).not.toHaveBeenCalled();
+    expect(sb.supabaseSpaces.leaveSpace).not.toHaveBeenCalled();
+    expect(sb.supabaseSpaces.removeClient).not.toHaveBeenCalled();
+    expect(sb.supabaseSpaces.newInviteCode).not.toHaveBeenCalled();
+    expect((await storedSpace(db))?.id).toBe('C');
+  });
+
+  it('dispatches a confirmed deletion once to the original space', async () => {
+    vi.stubGlobal('navigator', { onLine: true });
+    const b = client('B');
+    await setSetting(SHOWN_SPACE, JSON.stringify(b));
+    setSyncStatus({ space: b });
+    await deleteClientSpace('B');
+    expect(sb.supabaseSpaces.deleteSpace).toHaveBeenCalledTimes(1);
+    expect(sb.supabaseSpaces.deleteSpace).toHaveBeenCalledWith('B');
+    expect(await storedSpace(db)).toBeUndefined();
+  });
+
+  it.each(['C', 'B'])('never redirects a queued deletion after switching to a new generation of %s', async (next) => {
+    const b = client('B');
+    await setSetting(SHOWN_SPACE, JSON.stringify({ ...b, generation: 'original' }));
+    setSyncStatus({ space: b });
+    // At the runner's final online check, queue another tab's write ahead
+    // of the lifecycle action. This tab continues to display B.
+    let checks = 0;
+    let switched: Promise<void> | undefined;
+    vi.stubGlobal('navigator', {
+      get onLine() {
+        if (++checks === 2) switched = setSetting(SHOWN_SPACE, JSON.stringify({ ...client(next), generation: 'new' }));
+        return true;
+      },
+    });
+    const result = await deleteClientSpace('B').catch(error => error);
+    expect(switched).toBeDefined();
+    await switched;
+    expect(sb.supabaseSpaces.deleteSpace).not.toHaveBeenCalled();
+    expect(result).toBeInstanceOf(Error);
+    expect((await storedSpace(db))?.id).toBe(next);
+  });
+
   it('rechecks the destination when a delayed personal-space creation returns', async () => {
     const a = { ...client('A'), personal: true };
     const b = client('B');
