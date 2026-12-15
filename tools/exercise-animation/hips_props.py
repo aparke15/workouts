@@ -38,7 +38,9 @@ def extension_bench():
         inclined("Heel post", (0.04, 0.04, 0.19), (0, ROLLER.y, 0.09), steel),
         inclined("Thigh pad", (0.42, 0.05, 0.205), (0, -0.138, 0.68), rubber),
         inclined("Rail", (0.055, 0.06, 0.92), (0, -0.193, 0.28), steel),
-        block("Strut", (0.05, 0.05, 0.585), (0, -0.235, 0.333), steel, None),
+        # Support the rail farther down the incline, clear of the crossed
+        # forearms as they swing under the pad at the bottom of the hinge.
+        block("Strut", (0.05, 0.05, 0.465), (0, -0.115, 0.273), steel, None),
     ]
 
 

@@ -30,7 +30,9 @@ LEAN = [(0, 14), (0.1, 24), (0.46, 39), (0.56, 37), (0.78, 4), (0.89, 2)]
 # Arm angle forward of vertical: back on the way down, up with the jump.
 ARMS = [(0, 72), (0.12, 25), (0.42, -48), (0.56, -46), (0.75, 112), (0.86, 140)]
 # Heel lift while the shoes are loaded. Any more the legs need at takeoff is solved.
-HEEL = [(0, 20), (0.13, 0), (1.4, 0), (TAKEOFF, 34), (TAKEOFF + 0.2, 6), (CYCLE, 20)]
+# Roll up onto the toes before the fast knee extension so the interpolated
+# shoes also clear the ground between the last two planted samples.
+HEEL = [(0, 20), (0.13, 0), (1.4, 0), (TAKEOFF, 40), (TAKEOFF + 0.2, 6), (CYCLE, 20)]
 
 
 def height(t):

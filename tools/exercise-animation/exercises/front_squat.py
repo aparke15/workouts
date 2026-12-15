@@ -1,12 +1,8 @@
-"""Front squat with the arms crossed: bar on the front delts, elbows level with it.
-
-The rig has rigid fists and no moving collarbone, so it can't open the hands or
-bring the shoulders forward for a clean grip. The how-to allows either grip.
-"""
+"""Front squat with arms crossed, bar on the front delts and both elbows high."""
 
 from mathutils import Vector
 
-from pose import lerp, rep, transform
+from pose import lerp, rep, rotation, transform
 from squats_pose import SIDES, STANDING, squat, trunk_point
 
 NAME = "front squat"
@@ -14,8 +10,7 @@ VARIANT = "arms crossed"
 FRAMES = 72
 ACTIVE = {"quads", "glutes"}
 
-BAR = Vector((0, -0.132, 1.494))  # rest-pose trunk frame, on the front delts below the chin
-HAND = 0.12  # each fist sits on top of the bar, inside the opposite shoulder
+BAR = Vector((0, -0.105, 1.58))  # trunk frame, above the front delts and below the chin
 LOAD = 50  # kg
 BOTTOM = 0.465
 
@@ -23,12 +18,17 @@ BOTTOM = 0.465
 def animate(rig):
     def arms(pose):
         trunk = pose.delta["spine"]
+        pose.bend("head", rotation("X", -5))
         for side in SIDES:
-            # One forearm lies across the top of the other, so its fist and elbow ride higher.
-            lift, rise = 0.4 * side, 0.05 + 0.018 * side
-            pose.hold(side, trunk_point(pose, BAR + Vector((-side * HAND, 0, rise))),
-                      trunk @ Vector((-side * 0.45, 0.9, 0)), trunk @ Vector((0, 0, -1)),
-                      trunk @ Vector((side * 0.5, -1, lift)))
+            # Bring both shoulders forward under the bar in the trunk's frame.
+            blade = rotation("Z", -side * 20) @ rotation("Y", side * 10)
+            pose.bend(f"scapula{side}", trunk @ blade @ trunk.transposed())
+            # Stack the wrists, with the lower fist resting on the bar and
+            # the upper one on the opposite forearm. Keep the elbows level.
+            rise, slope, lift = (0.05, 0.2, 0.95) if side < 0 else (0.11, -0.15, 0.85)
+            grip = trunk_point(pose, BAR + Vector((-side * 0.075, -0.045, rise)))
+            pose.hold(side, grip, trunk @ Vector((-side * 0.85, 0.9, slope)),
+                      trunk @ Vector((0, 0, -1)), trunk @ Vector((side * 0.6, -1, lift)))
 
     attachments = None
     for frame in range(1, FRAMES + 2):

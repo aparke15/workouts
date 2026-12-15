@@ -31,7 +31,7 @@
       "bytes": 2460
     },
     "extension-bench": {
-      "file": "extension-bench.24708bc8f28d84c6.glb",
+      "file": "extension-bench.e0beab2c8a23bac0.glb",
       "bytes": 4704
     },
     "calf-block": {
@@ -155,8 +155,8 @@
       "props": [
         "barbell"
       ],
-      "track": "front-squat.3a2104a0dc79a810.track",
-      "trackBytes": 4502
+      "track": "front-squat.996ab77fdc1dfe3b.track",
+      "trackBytes": 4577
     },
     "dumbbell back squat": {
       "variant": "dumbbells at sides",
@@ -190,8 +190,8 @@
     },
     "jump squats": {
       "props": [],
-      "track": "jump-squats.c06f6637e9c1e804.track",
-      "trackBytes": 3810
+      "track": "jump-squats.ac672ecfa763d674.track",
+      "trackBytes": 3822
     },
     "dumbbell thrusters": {
       "props": [
@@ -229,8 +229,8 @@
         "extension-bench",
         "foam-roller"
       ],
-      "track": "glute-hyperextension.bdd66d22bc3ab354.track",
-      "trackBytes": 2072
+      "track": "glute-hyperextension.d57b4af545979def.track",
+      "trackBytes": 2078
     },
     "calf raise": {
       "variant": "dumbbells",
