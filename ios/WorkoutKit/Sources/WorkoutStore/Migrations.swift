@@ -169,6 +169,30 @@ extension Database {
                         REFERENCES sync_regeneration(owner, space, program_id) ON DELETE CASCADE
                 ) STRICT
                 """)
+        },
+        { db, _ in
+            // Only the exact live source of an interrupted swap may
+            // be hidden again on a forced replay. Never infer identity
+            // from a reused plan ID alone.
+            try db.execute("ALTER TABLE sync_swapped_plans ADD COLUMN source TEXT")
+            try db.execute("""
+                UPDATE sync_swapped_plans AS s SET source = (
+                    SELECT payload FROM records WHERE owner = s.owner AND space = s.space
+                        AND program_id = s.program_id AND kind = 'setPlans'
+                        AND id = s.plan_id AND deleted_at IS NULL
+                )
+                """)
+            try db.execute("DELETE FROM sync_swapped_plans WHERE source IS NULL")
+            try db.execute("CREATE INDEX swapped_slot ON sync_swapped_plans(owner, space, plan_id)")
+            try db.execute("""
+                CREATE TABLE sync_returned_plans (
+                    owner TEXT NOT NULL, space TEXT NOT NULL, program_id ANY NOT NULL,
+                    plan_id ANY NOT NULL, draft TEXT NOT NULL,
+                    PRIMARY KEY(owner, space, program_id, plan_id),
+                    FOREIGN KEY(owner, space, program_id)
+                        REFERENCES sync_regeneration(owner, space, program_id) ON DELETE CASCADE
+                ) STRICT
+                """)
         }
     ]
 
@@ -224,8 +248,8 @@ extension Database {
             }
             guard try integer("""
                 SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name IN
-                ('shown_space', 'records', 'active_session', 'undo', 'loading', 'staged', 'cursors', 'sync_regeneration', 'sync_swapped_plans')
-                """) == 9, try integer("SELECT count(*) FROM shown_space WHERE singleton = 1") == 1 else {
+                ('shown_space', 'records', 'active_session', 'undo', 'loading', 'staged', 'cursors', 'sync_regeneration', 'sync_swapped_plans', 'sync_returned_plans')
+                """) == 10, try integer("SELECT count(*) FROM shown_space WHERE singleton = 1") == 1 else {
                 throw StoreError.unrecognizedDatabase
             }
         }

@@ -111,6 +111,17 @@ extension StoreCommand {
     func acceptRemote(_ kind: RecordKind, data: RecordValue) throws {
         try checkReplicationWrite(kind.set)
         guard kind.isValid(data) else { throw StoreError.invalidRecord }
+        if kind == .setPlans {
+            // A permission reset may replay the exact old source. Only
+            // that version is subject to the unacknowledged deletion.
+            let key = space.bindings + [data.id.binding]
+            let swaps = try db.rows("""
+                SELECT rowid, source FROM sync_swapped_plans WHERE owner = ? AND space = ? AND plan_id = ?
+                """, key) { ($0.integer(0), $0.blob(1)) }
+            for (id, source) in swaps where try RecordValue(json: source) != data {
+                try db.execute("DELETE FROM sync_swapped_plans WHERE rowid = ?", [.integer(id)])
+            }
+        }
         let payload = String(decoding: try data.jsonData(), as: UTF8.self)
         try replace(kind, payload: payload, value: Payload(payload), pending: nil)
     }

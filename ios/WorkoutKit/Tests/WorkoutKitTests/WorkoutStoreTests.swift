@@ -16,8 +16,8 @@ final class WorkoutStoreTests: XCTestCase {
         _ = try WorkoutStore(url: url)
         _ = try WorkoutStore(url: url)
         let db = try Database(url: url)
-        XCTAssertEqual(try db.integer("SELECT COUNT(*) FROM migrations"), 5)
-        XCTAssertEqual(try db.integer("SELECT MAX(version) FROM migrations"), 5)
+        XCTAssertEqual(try db.integer("SELECT COUNT(*) FROM migrations"), 6)
+        XCTAssertEqual(try db.integer("SELECT MAX(version) FROM migrations"), 6)
         XCTAssertTrue(try recoveryCopies(url).isEmpty)
     }
 
@@ -50,7 +50,7 @@ final class WorkoutStoreTests: XCTestCase {
         let url = try temporaryStoreURL()
         let old = try versionOne(url)
         _ = try WorkoutStore(url: url)
-        XCTAssertEqual(try old.integer("SELECT MAX(version) FROM migrations"), 5)
+        XCTAssertEqual(try old.integer("SELECT MAX(version) FROM migrations"), 6)
         XCTAssertEqual(try old.integer("SELECT value FROM sentinel"), 42)
         let copy = try Database(url: XCTUnwrap(recoveryCopies(url).first), readOnly: true)
         XCTAssertEqual(try copy.integer("SELECT MAX(version) FROM migrations"), 1)
@@ -98,7 +98,7 @@ final class WorkoutStoreTests: XCTestCase {
         for file in sidecars { try marker.write(to: file) }
 
         _ = try WorkoutStore(url: url)
-        XCTAssertEqual(try old.integer("SELECT MAX(version) FROM migrations"), 5)
+        XCTAssertEqual(try old.integer("SELECT MAX(version) FROM migrations"), 6)
         XCTAssertEqual(try Data(contentsOf: unrelated), marker)
         for file in [partial] + sidecars { XCTAssertFalse(FileManager.default.fileExists(atPath: file.path)) }
         let copy = try Database(url: recovery, readOnly: true)
@@ -216,14 +216,14 @@ final class WorkoutStoreTests: XCTestCase {
         do {
             let db = try Database(url: url)
             try db.execute("CREATE TABLE migrations (version INTEGER PRIMARY KEY)")
-            try db.execute("INSERT INTO migrations VALUES (6)")
+            try db.execute("INSERT INTO migrations VALUES (7)")
         }
         XCTAssertThrowsError(try WorkoutStore(url: url)) { error in
-            XCTAssertEqual(error as? StoreError, .unsupportedVersion(6))
+            XCTAssertEqual(error as? StoreError, .unsupportedVersion(7))
         }
         let db = try Database(url: url)
         XCTAssertEqual(try db.integer("SELECT COUNT(*) FROM migrations"), 1)
-        XCTAssertEqual(try db.integer("SELECT MAX(version) FROM migrations"), 6)
+        XCTAssertEqual(try db.integer("SELECT MAX(version) FROM migrations"), 7)
     }
 
     func testRejectsIncompleteLedger() throws {

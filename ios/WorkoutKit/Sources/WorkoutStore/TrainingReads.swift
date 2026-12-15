@@ -22,11 +22,13 @@ extension StoreCommand {
 
     public func trainingProgram(_ id: RecordKey) throws -> TrainingProgram {
         guard let program = try liveRows(.programs, program: id).first else { throw StoreError.invalidRecord }
-        let hidden = try swappedPlans(id)
+        let logs = try liveRows(.setLogs, program: id)
+        var hidden = try swappedPlans(id)
+        if !hidden.isEmpty { hidden.subtract(logs.compactMap { $0["setPlanId"].key }) }
         return try TrainingProgram(program: program, days: liveRows(.days, program: id),
                                    exercises: liveRows(.exercises, program: id),
                                    plans: liveRows(.setPlans, program: id).filter { !hidden.contains($0.id) },
-                                   logs: liveRows(.setLogs, program: id))
+                                   logs: logs)
     }
 }
 

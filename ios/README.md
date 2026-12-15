@@ -600,10 +600,22 @@ ordering. Unrelated programs continue normally.
 A queued quick swap hides its open giver slots in training reads and
 keeps the underlying plans intact. Giving sets back exposes them again.
 If the swap stays in place, authorized settlement checks the replacement,
-plan ownership and live log references before retiring the moved slots.
-New exercises and replacements still get the sets needed to train.
-An existing slot is never overwritten to make those sets while queued.
-Derived targets can remain stale offline until the pull finishes.
+giver, original plan and live log references before retiring moved slots.
+The slot link and queued week survive a failed deletion push. A replay
+of the exact original row keeps that set hidden and retries deletion
+when authorized. An acknowledgement, refusal or a different server
+version retires the link. A later plan at a reused ID remains visible.
+
+If a swap predates the interruption, the original slot may already be
+tombstoned. For an unreferenced slot belonging to the giver, give-back
+makes a local draft at that same deterministic ID. Training and logs can
+use it immediately. The draft has no pending mark and contains no staged
+goal. A live incoming plan replaces it on pull regardless of the draft
+clock. A separate explicit goal edit still gets a pending mark. When
+no plan arrives, authorized settlement queues the unchanged draft for
+push. This avoids competing IDs for the same set and leaves the shared
+goal ordering rules unchanged. Derived targets can remain stale offline
+until the pull finishes.
 
 Discarding a replacement made before the interruption can temporarily
 leave no open sets in the workout week. The queue retains the earliest
@@ -675,7 +687,7 @@ and exercise a partial catch-up, an active one-off, quick swap and logging.
 The simulator runs the same cases except the macOS process-kill test.
 
 [SpaceRecoveryTests](WorkoutKit/Tests/WorkoutKitTests/SpaceRecoveryTests.swift)
-adds 24 synthetic SQLite tests. They log a set that moves a second-week
+adds 27 synthetic SQLite tests. They log a set that moves a second-week
 goal from 20 to 22, then deliver a manual override of 80 by staged merge,
 ordinary pull and push winner. After reopen a stale undo leaves the goal
 clean and unchanged. Tests also deliver program and day deletions and an
@@ -709,6 +721,22 @@ After discard and reopen, retry returns both week-one giver sets, keeps
 the completed day and shows no replacement. Tests interrupt cleanup,
 switch owners and spaces, restrict permissions before regeneration, and
 drop plan permission after a failed push of the newly restored sets.
+
+The give-back matrix uses candidate IDs on both sides of the original
+slot in UTF-16 order. It swaps before and after staging, leaves the week
+unlogged or records a set, and tests a newer explicit edit. The synthetic
+server loses the first acknowledgement after commit. With no explicit
+edit, both sides keep the override of 80 at time 50 after settlement
+at 1100 and retry at 1200. Neither sends a competing giver plan. An
+ordinary interruption with no server plan also exercises draft promotion.
+
+The kept-swap test logs set 2 first, swaps set 1 and interrupts deletion
+before acceptance or after server commit. It revokes plan writes, replays
+from zero and restores permission after reopen. Both paths keep exactly
+the logged set and the replacement for set 1, and preserve the server
+log. Only the pre-acceptance failure resends the deletion. A newer live
+server plan supersedes that intent. A SQLite trigger aborts acknowledgement
+cleanup in a separate test, then retry accepts a legitimate later plan.
 
 ### Differences and limits
 
@@ -1267,6 +1295,14 @@ It cannot infer a lost week if that evidence has been overwritten. It
 leaves completed swaps, workout records and pending marks alone. Tests
 force migration rollback, inspect the standalone version 4 recovery copy,
 retry the upgrade and settle the original workout.
+
+Version 6 records the exact plan moved by each queued swap and adds
+`sync_returned_plans` for local give-back drafts. Both tables are scoped
+by owner, space and program. An upgrade from version 5 captures the live
+source of each remaining link, dropping links without a live source.
+It cannot reconstruct links already removed by an older build. The
+upgrade test forces rollback and retry, reads the version 5 recovery
+copy and continues the active workout.
 
 A local edit clears a refusal and sets the pending version from which dirty
 is derived. Settling a stale version leaves a newer edit intact.

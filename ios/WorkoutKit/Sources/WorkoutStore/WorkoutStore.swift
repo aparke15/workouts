@@ -173,11 +173,20 @@ public struct StoreCommand: ~Copyable {
 
     public func settle(_ kind: RecordKind, key id: RecordKey, pending: Int64, refused: String? = nil) throws {
         try checkReplicationWrite(kind.set)
+        let before = db.changes
         try db.execute("""
             UPDATE records SET pending = NULL, refused = ?
             WHERE owner = ? AND record_set = ? AND ifnull(space, '') = ifnull(?, '')
                 AND kind = ? AND id = ? AND pending = ?
             """, [refused.map(Value.text) ?? .null] + space.key(kind, id) + [.integer(pending)])
+        if kind == .setPlans, before != db.changes {
+            try db.execute("""
+                DELETE FROM sync_swapped_plans AS s WHERE owner = ? AND space = ? AND plan_id = ?
+                    AND EXISTS (SELECT 1 FROM records p WHERE p.owner = s.owner AND p.space = s.space
+                        AND p.program_id = s.program_id AND p.kind = 'setPlans' AND p.id = s.plan_id
+                        AND p.deleted_at IS NOT NULL)
+                """, space.bindings + [id.binding])
+        }
     }
 
     public func activeSession() throws -> Data? {

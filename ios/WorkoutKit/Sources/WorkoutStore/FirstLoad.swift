@@ -173,10 +173,23 @@ extension StoreCommand {
                 for (id, week) in programs.sorted(by: { $0.0 < $1.0 }) {
                     try Task.checkCancellation()
                     guard try canRegenerate(id) else { continue }
+                    try settleReturnedPlans(id)
                     try settleSwaps(id, write, loggedSlots: &loggedSlots)
                     _ = try regenerate(id, write, editingWeek: week, asClient: false, loggedSlots: &loggedSlots)
                 }
-                try db.execute("DELETE FROM sync_regeneration WHERE owner = ? AND space = ?", space.bindings)
+                // A pending giver deletion can still be dropped if its
+                // push fails and permission changes. Keep the swap link
+                // and editing week through replay until the key settles.
+                try db.execute("""
+                    DELETE FROM sync_regeneration AS q WHERE owner = ? AND space = ?
+                        AND NOT EXISTS (
+                            SELECT 1 FROM sync_swapped_plans s JOIN records p
+                                ON p.owner = s.owner AND p.space = s.space AND p.program_id = s.program_id
+                                AND p.kind = 'setPlans' AND p.id = s.plan_id
+                                AND p.pending IS NOT NULL AND p.deleted_at IS NOT NULL
+                            WHERE s.owner = q.owner AND s.space = q.space AND s.program_id = q.program_id
+                        )
+                    """, space.bindings)
             }
         }
         if receiving != nil { try setLoadingMarker(nil) }

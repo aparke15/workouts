@@ -22,9 +22,9 @@ extension StoreCommand {
     // A saved undo contains pre-edit plans. Never replay those across a structure change.
     // Rest belongs to the last logged set and keeps its original deadline.
     func changedStructure(_ session: WorkoutSession, _ stamp: TrainingWrite, focus: RecordKey? = nil,
-                          creatingFor exercise: RecordKey? = nil) throws {
+                          creatingFor exercise: RecordKey? = nil, givingBack: Bool = false) throws {
         try regenerate(RecordKey(session.programId), stamp, editingWeek: session.week,
-                       creatingFor: exercise.map { [$0] } ?? [])
+                       creatingFor: exercise.map { [$0] } ?? [], givingBack: givingBack)
         try removeUndo(session.undoSequence)
         var updated = session
         updated.undoSequence = nil
@@ -62,9 +62,10 @@ extension StoreCommand {
         if try deferRegeneration(full.program.id, editingWeek: week) {
             for plan in open {
                 try db.execute("""
-                    INSERT INTO sync_swapped_plans VALUES (?, ?, ?, ?, ?, ?, ?)
+                    INSERT INTO sync_swapped_plans VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     """, space.bindings + [full.program.id.binding, replacement.id.binding, plan.id.binding,
-                                           exercise.binding, .integer(Int64(week))])
+                                           exercise.binding, .integer(Int64(week)),
+                                           .text(String(decoding: try plan.jsonData(), as: UTF8.self))])
             }
         } else {
             for plan in open { try tombstone(.setPlans, plan, stamp) }
@@ -169,7 +170,7 @@ extension StoreCommand {
         else { throw StoreError.invalidRecord }
         let giver = try giveBack(ex, in: &day, stamp)
         try tombstone(.exercises, ex, stamp)
-        try changedStructure(session, stamp, focus: giver, creatingFor: giver)
+        try changedStructure(session, stamp, focus: giver, creatingFor: giver, givingBack: true)
         return giver
     }
 
@@ -229,7 +230,11 @@ extension StoreCommand {
     // the original open plans. Discard or unswap exposes them unchanged.
     func swappedPlans(_ program: RecordKey) throws -> Set<RecordKey> {
         let rows = try db.rows("""
-            SELECT s.giver, typeof(s.giver), s.week, p.payload, r.payload FROM sync_swapped_plans s
+            SELECT s.giver, typeof(s.giver), s.week, p.payload, r.payload, s.source, g.payload
+            FROM sync_swapped_plans s
+            JOIN records g ON g.owner = s.owner AND g.space = s.space
+                AND g.program_id = s.program_id AND g.kind = 'exercises'
+                AND g.id = s.giver AND g.deleted_at IS NULL
             JOIN records r ON r.owner = s.owner AND r.space = s.space
                 AND r.program_id = s.program_id AND r.kind = 'exercises'
                 AND r.id = s.replacement AND r.deleted_at IS NULL
@@ -241,7 +246,11 @@ extension StoreCommand {
                 let plan = try RecordValue(json: row.blob(3))
                 let replacement = try RecordValue(json: row.blob(4))
                 let week = Int(row.integer(2))
-                guard plan["exerciseId"].key == (try row.recordKey()), plan["week"].int == week,
+                let giver = try RecordValue(json: row.blob(6))
+                guard try RecordValue(json: row.blob(5)) == plan,
+                      replacement["dayId"] == giver["dayId"],
+                      replacement["swapOf"].key == (giver["swapOf"].key ?? giver.id),
+                      plan["exerciseId"].key == (try row.recordKey()), plan["week"].int == week,
                       replacement.has("swapOf"), replacement["activeFromWeek"].int == week,
                       replacement["activeUntilWeek"].int == week else { return nil }
                 return plan.id
@@ -251,8 +260,7 @@ extension StoreCommand {
 
     func settleSwaps(_ program: RecordKey, _ stamp: TrainingWrite, loggedSlots: inout Set<RecordKey>?) throws {
         let hidden = try swappedPlans(program)
-        guard !hidden.isEmpty else { return }
-        if loggedSlots == nil { loggedSlots = try liveLogPlanIDs() }
+        if !hidden.isEmpty, loggedSlots == nil { loggedSlots = try liveLogPlanIDs() }
         for key in hidden.sorted() where loggedSlots?.contains(key) != true {
             guard let row = try record(.setPlans, key: key), row.deletedAt == nil else { continue }
             let plan = try RecordValue(json: Data(row.payload.utf8))
@@ -260,7 +268,46 @@ extension StoreCommand {
             try tombstone(.setPlans, plan, stamp)
         }
         try db.execute("""
-            DELETE FROM sync_swapped_plans WHERE owner = ? AND space = ? AND program_id = ?
+            DELETE FROM sync_swapped_plans AS s WHERE owner = ? AND space = ? AND program_id = ?
+                AND NOT EXISTS (
+                    SELECT 1 FROM records p WHERE p.owner = s.owner AND p.space = s.space
+                        AND p.program_id = s.program_id AND p.kind = 'setPlans' AND p.id = s.plan_id
+                        AND p.pending IS NOT NULL AND p.deleted_at IS NOT NULL
+                )
             """, space.bindings + [program.binding])
+    }
+}
+
+extension StoreCommand {
+    // Keep the draft in records so the workout, its logs and undo all
+    // address the same ID. A clean draft yields to the normal pull merge
+    // regardless of the give-back clock. Explicit edits use normal pending
+    // marks. Only an unchanged draft needs a push after reconciliation.
+    func holdReturnedPlan(_ row: RecordValue, program: RecordKey) throws {
+        try write(.setPlans, row)
+        try db.execute("""
+            UPDATE records SET pending = NULL
+            WHERE owner = ? AND space = ? AND kind = 'setPlans' AND id = ? AND pending = ?
+            """, space.bindings + [row.id.binding, .integer(version)])
+        try db.execute("""
+            INSERT OR REPLACE INTO sync_returned_plans(owner, space, program_id, plan_id, draft)
+            SELECT owner, space, program_id, id, payload FROM records
+            WHERE owner = ? AND space = ? AND program_id = ? AND kind = 'setPlans' AND id = ?
+            """, space.bindings + [program.binding, row.id.binding])
+    }
+
+    func settleReturnedPlans(_ program: RecordKey) throws {
+        let scope = space.bindings + [program.binding]
+        try db.execute("""
+            UPDATE records AS r SET pending = ?
+            WHERE owner = ? AND space = ? AND program_id = ? AND kind = 'setPlans'
+                AND pending IS NULL AND refused IS NULL
+                AND EXISTS (SELECT 1 FROM sync_returned_plans d
+                    WHERE d.owner = r.owner AND d.space = r.space AND d.program_id = r.program_id
+                        AND d.plan_id = r.id AND d.draft = r.payload)
+            """, [.integer(version)] + scope)
+        try db.execute("""
+            DELETE FROM sync_returned_plans WHERE owner = ? AND space = ? AND program_id = ?
+            """, scope)
     }
 }

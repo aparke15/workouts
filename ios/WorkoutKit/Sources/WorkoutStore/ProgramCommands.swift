@@ -154,7 +154,7 @@ extension StoreCommand {
     /// undo, including a marker for a slot which did not exist before.
     @discardableResult
     func regenerate(_ id: RecordKey, _ stamp: TrainingWrite, editingWeek: Int? = nil,
-                    creatingFor: Set<RecordKey> = []) throws -> [RecordValue] {
+                    creatingFor: Set<RecordKey> = [], givingBack: Bool = false) throws -> [RecordValue] {
         // Logs, skips, exits and explicit edits can commit while waiting
         // for other pages. Only materialize the slots required to train
         // a newly added exercise or give sets back to a giver.
@@ -162,7 +162,7 @@ extension StoreCommand {
         if deferred && creatingFor.isEmpty { return [] }
         var loggedSlots: Set<RecordKey>?
         return try regenerate(id, stamp, editingWeek: editingWeek, asClient: false, loggedSlots: &loggedSlots,
-                              createOnly: deferred ? creatingFor : nil)
+                              createOnly: deferred ? creatingFor : nil, givingBack: deferred && givingBack)
     }
 
     // Do not overwrite another row if the ID source collides. Bound retries
@@ -187,7 +187,7 @@ extension StoreCommand {
     // Share the lazy reference set only for that fixed view of the logs.
     func regenerate(_ id: RecordKey, _ stamp: TrainingWrite, editingWeek: Int? = nil, asClient: Bool,
                     loggedSlots: inout Set<RecordKey>?, createOnly: Set<RecordKey>? = nil,
-                    willInsert: () throws -> Void = {}) throws -> [RecordValue] {
+                    givingBack: Bool = false, willInsert: () throws -> Void = {}) throws -> [RecordValue] {
         let full = try trainingProgram(id)
         let progress = full.progress
         // Moving the last open sets can briefly make this week look complete.
@@ -212,18 +212,27 @@ extension StoreCommand {
                 fields["programId"] = .stringUnits(id)
                 fields["exerciseId"] = ex["id"]
                 let slot = SlotID.plan(ex.id, week: week, set: number)
-                // Structural work during a queued edit needs only this
-                // week's open sets. Never shadow a known incoming slot.
-                if createOnly != nil {
-                    if let editingWeek, editingWeek != week { continue }
-                    if try stagedRow(.setPlans, id: slot) != nil {
-                        try willInsert()
-                        let fresh = try insertFreshPlan(fields, stamp, asClient: asClient)
-                        before[fresh] = ["id": .stringUnits(fresh)]
+                if createOnly != nil, let editingWeek, editingWeek != week { continue }
+                let old = try record(.setPlans, key: slot).map { try RecordValue(json: Data($0.payload.utf8)) }
+                if givingBack {
+                    // A pre-load swap may already have tombstoned this
+                    // slot. Keep its identity usable for logs without
+                    // publishing a competing plan or using staged goals.
+                    if loggedSlots == nil { loggedSlots = try liveLogPlanIDs() }
+                    if loggedSlots?.contains(slot) != true,
+                       old == nil || (old?.has("deletedAt") == true && old?["programId"].key == id
+                           && old?["exerciseId"].key == ex.id && old?["week"].int == week
+                           && old?["setNumber"].int == number) {
+                        let row = stamp.newRow(fields, id: slot)
+                        try holdReturnedPlan(row, program: id)
                         continue
                     }
                 }
-                let old = try record(.setPlans, key: slot).map { try RecordValue(json: Data($0.payload.utf8)) }
+                if createOnly != nil, try stagedRow(.setPlans, id: slot) != nil {
+                    let fresh = try insertFreshPlan(fields, stamp, asClient: asClient)
+                    before[fresh] = ["id": .stringUnits(fresh)]
+                    continue
+                }
                 // An existing deletion marker without a parent is not an empty
                 // slot. A client may only reuse a slot owned by this program.
                 if let old {
