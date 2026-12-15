@@ -173,6 +173,7 @@ extension StoreCommand {
                 for (id, week) in programs.sorted(by: { $0.0 < $1.0 }) {
                     try Task.checkCancellation()
                     guard try canRegenerate(id) else { continue }
+                    try separateSupersededReturns(id, write)
                     try settleReturnedPlans(id)
                     try settleSwaps(id, write, loggedSlots: &loggedSlots)
                     _ = try regenerate(id, write, editingWeek: week, asClient: false, loggedSlots: &loggedSlots)

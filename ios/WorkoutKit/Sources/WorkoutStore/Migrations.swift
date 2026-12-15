@@ -193,6 +193,33 @@ extension Database {
                         REFERENCES sync_regeneration(owner, space, program_id) ON DELETE CASCADE
                 ) STRICT
                 """)
+        },
+        { db, _ in
+            // A swap can start before any sync work exists. Its original
+            // slots belong to the replacement, not to a replication pass.
+            try db.execute("""
+                CREATE TABLE workout_swap_slots (
+                    owner TEXT NOT NULL, space TEXT NOT NULL, program_id ANY NOT NULL,
+                    replacement ANY NOT NULL, created_at INTEGER NOT NULL, giver ANY NOT NULL,
+                    week INTEGER NOT NULL, plan_id ANY NOT NULL, source TEXT NOT NULL, deletion TEXT,
+                    PRIMARY KEY(owner, space, program_id, replacement, plan_id)
+                ) STRICT
+                """)
+            try db.execute("CREATE INDEX swap_replacement ON workout_swap_slots(owner, space, replacement)")
+            try db.execute("ALTER TABLE sync_returned_plans ADD COLUMN deletion TEXT")
+            try db.execute("ALTER TABLE sync_returned_plans ADD COLUMN local_log TEXT")
+            // A live v6 link still has the source. Completed deletions
+            // with no link cannot safely be inferred from a set count.
+            try db.execute("""
+                INSERT INTO workout_swap_slots
+                SELECT s.owner, s.space, s.program_id, s.replacement, json_extract(r.payload, '$.createdAt'),
+                    s.giver, s.week, s.plan_id, s.source, NULL
+                FROM sync_swapped_plans s JOIN records r ON r.owner = s.owner AND r.space = s.space
+                    AND r.program_id = s.program_id AND r.id = s.replacement AND r.kind = 'exercises'
+                WHERE s.source IS NOT NULL AND r.deleted_at IS NULL
+                    AND json_type(r.payload, '$.createdAt') = 'integer'
+                    AND typeof(json_extract(r.payload, '$.createdAt')) = 'integer'
+                """)
         }
     ]
 
@@ -248,8 +275,9 @@ extension Database {
             }
             guard try integer("""
                 SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name IN
-                ('shown_space', 'records', 'active_session', 'undo', 'loading', 'staged', 'cursors', 'sync_regeneration', 'sync_swapped_plans', 'sync_returned_plans')
-                """) == 10, try integer("SELECT count(*) FROM shown_space WHERE singleton = 1") == 1 else {
+                ('shown_space', 'records', 'active_session', 'undo', 'loading', 'staged', 'cursors', 'sync_regeneration', 'sync_swapped_plans', 'sync_returned_plans',
+                 'workout_swap_slots')
+                """) == 11, try integer("SELECT count(*) FROM shown_space WHERE singleton = 1") == 1 else {
                 throw StoreError.unrecognizedDatabase
             }
         }

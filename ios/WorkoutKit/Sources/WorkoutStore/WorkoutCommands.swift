@@ -175,6 +175,7 @@ extension StoreCommand {
         }
         let log = stamp.newRow(fields)
         try insert(.setLogs, log)
+        try rememberReturnedLog(log)
         return log
     }
 

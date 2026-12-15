@@ -153,6 +153,16 @@ public struct StoreCommand: ~Copyable {
 
     // Remote winners share all projections with local writes, but land clean.
     func replace(_ kind: RecordKind, payload: String, value: Payload, pending: Int64?) throws {
+        if kind == .exercises, case .account = space.owner {
+            // Retire provenance with the replacement, including a remote
+            // deletion, move or reuse of the replacement ID.
+            try db.execute("""
+                DELETE FROM workout_swap_slots WHERE owner = ? AND space = ? AND replacement = ?
+                    AND (? IS NOT NULL OR program_id IS NOT ? OR created_at IS NOT json_extract(?, '$.createdAt')
+                        OR json_extract(?, '$.swapOf') IS NULL)
+                """, space.bindings + [value.id.binding, value.deletedAt?.binding ?? .null,
+                                       value.reference("programId"), .text(payload), .text(payload)])
+        }
         try db.execute("""
             INSERT INTO records(owner, record_set, space, kind, id, payload, updated_at, deleted_at, pending,
                                 program_id, day_id)

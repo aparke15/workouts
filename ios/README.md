@@ -606,16 +606,27 @@ of the exact original row keeps that set hidden and retries deletion
 when authorized. An acknowledgement, refusal or a different server
 version retires the link. A later plan at a reused ID remains visible.
 
-If a swap predates the interruption, the original slot may already be
-tombstoned. For an unreferenced slot belonging to the giver, give-back
-makes a local draft at that same deterministic ID. Training and logs can
-use it immediately. The draft has no pending mark and contains no staged
-goal. A live incoming plan replaces it on pull regardless of the draft
-clock. A separate explicit goal edit still gets a pending mark. When
-no plan arrives, authorized settlement queues the unchanged draft for
-push. This avoids competing IDs for the same set and leaves the shared
-goal ordering rules unchanged. Derived targets can remain stale offline
-until the pull finishes.
+In an account space the store also saves the exact sets moved by a
+quick swap, even before sync starts. If set 2 was logged first, giving
+back set 1 must not append set 3. While the replacement remains active,
+a server winner above the temporary set count survives regeneration.
+The shared goal generator and web rules are unchanged.
+
+A swap made before the interruption may already have deleted its
+original slots. Give-back can use the original ID for an unreferenced
+slot with the recorded deletion. The local draft is trainable immediately
+and contains no staged goal. It has no pending mark, so a live incoming
+plan wins regardless of the draft clock. An explicit edit still has
+normal pending priority. Only a replay of the exact recorded deletion
+is ignored for the unchanged draft. With no competing plan, authorized
+settlement queues it for push. Derived targets can remain stale offline.
+
+A different deletion keeps its own ID. If a separate plan is needed,
+the phone gives the returned set a fresh ID. A new log on a draft waits
+for plan reconciliation. If the ID changes during that pull, the phone
+can redirect just that unchanged, unsent log. Previously synced history
+is never reassigned. Plan permissions can delay the log while the draft
+is unresolved.
 
 Discarding a replacement made before the interruption can temporarily
 leave no open sets in the workout week. The queue retains the earliest
@@ -687,7 +698,7 @@ and exercise a partial catch-up, an active one-off, quick swap and logging.
 The simulator runs the same cases except the macOS process-kill test.
 
 [SpaceRecoveryTests](WorkoutKit/Tests/WorkoutKitTests/SpaceRecoveryTests.swift)
-adds 27 synthetic SQLite tests. They log a set that moves a second-week
+adds 34 synthetic SQLite tests. They log a set that moves a second-week
 goal from 20 to 22, then deliver a manual override of 80 by staged merge,
 ordinary pull and push winner. After reopen a stale undo leaves the goal
 clean and unchanged. Tests also deliver program and day deletions and an
@@ -737,6 +748,17 @@ the logged set and the replacement for set 1, and preserve the server
 log. Only the pre-acceptance failure resends the deletion. A newer live
 server plan supersedes that intent. A SQLite trigger aborts acknowledgement
 cleanup in a separate test, then retry accepts a legitimate later plan.
+
+A second matrix covers 24 combinations of one set or either of two
+sets moved, ordinary or staged sync, an exact deletion replay or a live
+manual goal, and an open or logged return. It reopens before give-back
+and retry, loses an acknowledgement and checks both stores. A logged
+return completes exactly the expected sets, leaves no open set, and
+appears in workout history. Other tests cover a different deletion
+before and after give-back, both kinds of refusal, and a newer set 2
+above a reduced count of one. A trigger aborts draft cleanup after
+marking the plan pending. Reopen recovers the exact deletion, draft
+and log together, with no request sent before the failed commit.
 
 ### Differences and limits
 
@@ -1303,6 +1325,14 @@ source of each remaining link, dropping links without a live source.
 It cannot reconstruct links already removed by an older build. The
 upgrade test forces rollback and retry, reads the version 5 recovery
 copy and continues the active workout.
+
+Version 7 adds `workout_swap_slots` for account workouts, independently of
+the sync queue. Each entry links the original plan and its deletion to
+the giver, week and replacement. Deleting the replacement retires the
+entry. The draft table also records the expected deletion and a new
+local log, if any. The upgrade carries over live version 6 swap links.
+It cannot prove which sets moved in an older swap that has already lost
+its link. Tests check failed migration, recovery copy, retry and give-back.
 
 A local edit clears a refusal and sets the pending version from which dirty
 is derived. Settling a stale version leaves a newer edit intact.

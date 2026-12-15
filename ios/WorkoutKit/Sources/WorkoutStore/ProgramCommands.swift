@@ -194,13 +194,14 @@ extension StoreCommand {
         // Keep it editable until the giver or replacement has its plans again.
         let current = min(progress.currentWeek, editingWeek ?? progress.weeks)
         let byID = Dictionary(uniqueKeysWithValues: full.allPlans.map { ($0.id, $0) })
+        let moved = try movedSlots(id)
         var before = [RecordKey: RecordValue]()
         for ex in progress.exercises where createOnly?.contains(ex.id) != false {
             let changes = Goals.generate(
                 exercise: ex, weeks: progress.weeks, plans: full.allPlans.filter { $0["exerciseId"].key == ex.id },
                 logs: progress.logs.filter { $0["exerciseId"].key == ex.id },
                 frozen: progress.frozenWeeks(for: ex.id, current: current), current: current)
-            for key in changes.remove where createOnly == nil {
+            for key in changes.remove where createOnly == nil && !moved.contains(key) {
                 guard let row = byID[key] else { throw StoreError.invalidRecord }
                 before[key] = row
                 try revise(.setPlans, row, stamp) { $0["deletedAt"] = stamp.time }

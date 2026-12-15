@@ -59,6 +59,7 @@ extension StoreCommand {
         try revise(.exercises, ex, stamp) {
             $0["weekSetCounts"] = Swaps.withWeekCount(ex, week: week, count: sets.count - open.count)
         }
+        try rememberSwap(open, from: exercise, to: replacement.id, program: full.program.id, week: week, at: stamp.at)
         if try deferRegeneration(full.program.id, editingWeek: week) {
             for plan in open {
                 try db.execute("""
@@ -144,6 +145,7 @@ extension StoreCommand {
 
     private func tombstone(_ kind: RecordKind, _ row: RecordValue, _ stamp: TrainingWrite) throws {
         try revise(kind, row, stamp) { $0["deletedAt"] = stamp.time }
+        if kind == .setPlans { try rememberSwapDeletion(row) }
     }
 
     // Read the giver's current count each time. A chain must pass the accumulated
@@ -169,8 +171,11 @@ extension StoreCommand {
               !full.progress.logs.contains(where: { $0["exerciseId"].key == replacement })
         else { throw StoreError.invalidRecord }
         let giver = try giveBack(ex, in: &day, stamp)
+        let known = try giver.map {
+            try returnMovedSlots(ex, to: $0, program: full.program.id, week: session.week, stamp)
+        } ?? false
         try tombstone(.exercises, ex, stamp)
-        try changedStructure(session, stamp, focus: giver, creatingFor: giver, givingBack: true)
+        try changedStructure(session, stamp, focus: giver, creatingFor: known ? nil : giver, givingBack: !known)
         return giver
     }
 
@@ -283,17 +288,17 @@ extension StoreCommand {
     // address the same ID. A clean draft yields to the normal pull merge
     // regardless of the give-back clock. Explicit edits use normal pending
     // marks. Only an unchanged draft needs a push after reconciliation.
-    func holdReturnedPlan(_ row: RecordValue, program: RecordKey) throws {
+    func holdReturnedPlan(_ row: RecordValue, program: RecordKey, deletion: String? = nil) throws {
         try write(.setPlans, row)
         try db.execute("""
             UPDATE records SET pending = NULL
             WHERE owner = ? AND space = ? AND kind = 'setPlans' AND id = ? AND pending = ?
             """, space.bindings + [row.id.binding, .integer(version)])
         try db.execute("""
-            INSERT OR REPLACE INTO sync_returned_plans(owner, space, program_id, plan_id, draft)
-            SELECT owner, space, program_id, id, payload FROM records
+            INSERT OR REPLACE INTO sync_returned_plans(owner, space, program_id, plan_id, draft, deletion)
+            SELECT owner, space, program_id, id, payload, ? FROM records
             WHERE owner = ? AND space = ? AND program_id = ? AND kind = 'setPlans' AND id = ?
-            """, space.bindings + [program.binding, row.id.binding])
+            """, [deletion.map(Value.text) ?? .null] + space.bindings + [program.binding, row.id.binding])
     }
 
     func settleReturnedPlans(_ program: RecordKey) throws {

@@ -72,6 +72,7 @@ struct PullPage: Sendable {
             if local.dirty || local.refused != nil {
                 if value["updatedAt"].atLeast(data["updatedAt"]) { return false }
             } else if value == data { return false }
+            else if kind == .setPlans, try tx.replaysSwapDeletion(data, local: local) { return false }
         }
         try tx.acceptRemote(kind, data: data, replacing: local)
         return true

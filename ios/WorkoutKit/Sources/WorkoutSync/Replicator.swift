@@ -121,6 +121,7 @@ package struct Replicator: Sendable {
                     guard let row = try tx.record(kind, key: id), let pending = row.pending else { return nil }
                     let data = try RecordValue(json: Data(row.payload.utf8))
                     guard data.id == id else { throw StoreError.invalidRecord }
+                    if kind == .setLogs, try tx.waitingForReturnedPlan(data) { return nil }
                     return Sent(data: data, pending: pending)
                 }
                 return try (rows, tx.cursor(pass.set))
