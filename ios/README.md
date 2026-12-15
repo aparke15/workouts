@@ -62,7 +62,7 @@ when they contain synthetic data.
 - `WorkoutDomain` contains Foundation-only workout rules, validation, import and backup planning.
   Callers supply the time, calendar and ID source.
 - `WorkoutStore` owns the SQLite database. Training commands return snapshots only after SQLite commits.
-- `WorkoutSync` declares a transport protocol only. No service is configured.
+- `WorkoutSync` runs package-only replication through an injected transport. No service is configured.
 
 ## B1 and B2 offline phone backups (#119)
 
@@ -113,7 +113,9 @@ cannot be cancelled.
 1. Read `store.shownSpace()` and pass it to `exportPhoneBackup(in:at:)` for
    UTF-8 JSON. The committed snapshot contains all space and account kinds,
    including tombstones. Local replication marks, workout in progress, undo,
-   loading and staging data and cursors stay on the phone.
+   loading and staging data and cursors stay on the phone. Native backup
+   export and restore strip the top-level row keys `dirty`, `pending` and
+   `refused`, even when they carry opaque web data. Nested keys survive.
 2. Call `previewPhoneRestore(_:in:includeAccount:now:)` with the file bytes,
    current destination, explicit account choice and epoch milliseconds.
    Review the source, date, summary, destination, account selection, skipped
@@ -365,7 +367,9 @@ Use **Restore from Files** in Backups for a full `liftlog-backup` file.
   plans, set logs, exercise notes, note replies and workouts. Older files
   can omit the last three arrays. A supplied array must be well formed.
   Program states, account rows, local sync marks and the running workout
-  are excluded. Unknown fields inside individual records survive.
+  are excluded. As with full backups, native import and export strip
+  `dirty`, `pending` and `refused` from the top level of each record.
+  Other unknown fields, including nested uses of these names, survive.
 - The SQLite writer reads only the selected program in the shown anonymous
   local space, including deleted children. It orders IDs by UTF-16. Import
   uses the same field validation and reference registry as the web client.
@@ -425,6 +429,117 @@ directions, full backup rejection, export, review cancellation, stale
 selection, retry, repeat import, relaunch and exporting an inactive program.
 Successful transfers use a Debug-only URL inside the UUID-scoped test
 directory. Physical devices and third-party file providers remain untested.
+
+## S1 and S2 record replication (#120)
+
+`WorkoutSync.Replicator` runs a single record set pass against an injected
+`SyncTransport`. It is package-only and has no app caller. The transport
+receives the immutable shown space, including owner and generation, the
+record set and a logical JSON request. A future adapter must bind the
+request to that identity and return the normalized remote rows. The test
+transport uses synthetic transcripts recorded against the web client and
+SQL in PGlite. No HTTP, authentication or hosted database is involved.
+
+### Replay the web transcripts
+
+From the repository root run these commands with the toolchain above.
+
+```sh
+swift test --package-path ios/WorkoutKit --filter testReplicationManifest
+swift test --package-path ios/WorkoutKit --filter testReplication
+ios/scripts/verify.sh
+```
+
+The [manifest](../fixtures/replication/v1-manifest.json) pins the web
+source and exact case lengths. The test target links the existing
+[fixture directory](../fixtures/replication/README.md) as a resource.
+Each case starts with a separate empty SQLite store. The harness applies
+only the scripted inputs. The transport checks each request, including
+kind order, IDs, data, revision and limit when applicable, before applying
+any in-flight edits and supplying the recorded response. It never sees the
+expected local result. After each step the test compares ordered changes
+and counts or the offline error, every record and pending flag, and the
+decoded cursor and refusal settings, including absent settings. It reopens
+the database on the offline error before continuing the same case.
+
+| Transcript | Steps | Ordered exchanges |
+| --- | ---: | ---: |
+| Account catch-up | 3 | 6 |
+| Account clock | 2 | 5 |
+| In-flight edits | 3 | 8 |
+| Refused siblings | 4 | 10 |
+| Registry | 3 | 18 |
+| Space catch-up | 4 | 7 |
+| **Total** | **19** | **54** |
+
+The six synthetic cases matched on macOS and iOS Simulator. Sixteen focused
+tests also cover batch boundaries, UTF-16 ID order, exact clocks, reordered
+JSON, another registry upgrade during catch-up, invalid replies, cancellation,
+overlapping passes, owner and space isolation, stale cursors and edits
+during a request. SQLite triggers abort at the final push settlement and
+after inserting the pull cursor. Both tests reopen, verify that all writes
+and marks rolled back, and retry successfully.
+
+The focused cases also pull the web settings row with `pending: false` at
+revision 12, reopen, edit it, receive a conflicting winner, reopen and
+push a second edit. They check staging and both export formats against
+SQLite. A mixed batch test retries missing, null, zero, negative,
+fractional and wrong-type winner revisions. After each rejected reply
+the store reopens with every sibling still pending. A valid retry settles
+the winners, explicit refusal and omitted acceptance together.
+
+### Pass boundaries and differences from web
+
+- A single pass owns the writer's replication slot. Ordinary local writes
+  can run while the transport is suspended. Each dispatch and transaction
+  checks the pass and shown generation. A switch, restore session change
+  or successful role restore invalidates outstanding work. A stale cursor
+  stops settlement. No transaction waits on the network.
+- Space and account kinds come from the native registry. Push sends up
+  to 400 records per kind in UTF-16 ID order. It reads pending versions
+  again for each batch. Accepted siblings, refused rows and server winners
+  settle in one transaction. The server decides conflicts. A local edit
+  with a newer pending version survives even if its payload later returns
+  to the sent value. Counts reflect the response, while the ordered change
+  list includes only winners actually applied.
+- SQL returns positive integer revisions for winners and NULL for
+  refusals. The web adapter converts NULL to zero. Native accepts zero
+  only with a nonempty envelope `refused` reason. A missing, nonnumeric,
+  fractional or negative revision invalidates the entire push reply
+  before settlement. Omission of a sent row still means acceptance.
+- As in web `withoutSyncMark`, only the top-level `dirty` mark is stripped
+  from synced data. Payload fields named `pending` or `refused` survive
+  pulls, push winners, local edits, staging and subsequent pushes. SQLite
+  tracks pending versions and refusals in separate columns. Those columns
+  never enter the payload. The two native file formats deliberately
+  reserve all three top-level keys in both directions.
+- A pull asks for 1,000 records after the cursor, continuing through short
+  pages until an empty response. Each page commits clean replacements,
+  refusal removal and its cursor together. New kinds restart at zero and
+  retain the old catch-up boundary through interruption. During catch-up,
+  known kinds and refused IDs are skipped through that boundary. Elsewhere
+  a pending or refused record survives an equal or older row. Clean echoes
+  ignore object key order. Array order matters.
+- Native commits each page before dispatching the next request. Web
+  prefetches the next page. This changes overlap and lets native recheck
+  scope before each request. Malformed or ambiguous push replies and
+  non-increasing pull revisions fail the operation. Invalid pull payloads
+  are skipped while their valid revisions advance. Native also checks the
+  payload timestamp against the normalized envelope.
+- SQLite stores the refusal reason on the row. An edit clears it immediately
+  and makes the row pending. Web can retain an edited refusal until push.
+  The replay projects refusals in registry and ID order. SQLite does not
+  track the web list's historical insertion order. Supplying an explicit
+  writable subset removes disallowed pending rows and resets that set's
+  cursor as on web. Native also filters later pushes if new edits arrive
+  mid-pass. A pull-only pass never removes edits this way.
+
+This slice assumes a loaded space. A loading marker blocks ordinary space
+replication. Staging and first-load merge with regeneration (S3), the
+lifecycle coordinator and full cross-device races (S4), and authentication,
+network transport and authorization checks (S5) remain open. The pass does
+not schedule retries or regenerate plans. Signed-in restore and sign-in
+after restore stay disabled pending #109 and #111.
 
 ## W1 offline workout
 
@@ -975,7 +1090,6 @@ in #120.
 
 ## Deferred to the next slice
 
-- A clean write that adopts the server's winner without marking it pending
 - A reader connection
 - Taking the recovery backup off the main actor
 - A test that kills the process between the recovery rename and the migration

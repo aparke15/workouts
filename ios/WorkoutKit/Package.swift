@@ -12,12 +12,16 @@ let package = Package(
     targets: [
         .target(name: "WorkoutDomain"),
         .target(name: "WorkoutStore", dependencies: ["WorkoutDomain"]),
-        .target(name: "WorkoutSync", dependencies: ["WorkoutStore"]),
+        .target(name: "WorkoutSync", dependencies: ["WorkoutDomain", "WorkoutStore"]),
         .testTarget(
             name: "WorkoutDomainTests",
             dependencies: ["WorkoutDomain", "WorkoutStore"],
             resources: [.process("Fixtures")]
         ),
-        .testTarget(name: "WorkoutKitTests", dependencies: ["WorkoutDomain", "WorkoutStore"]),
+        .testTarget(
+            name: "WorkoutKitTests",
+            dependencies: ["WorkoutDomain", "WorkoutStore", "WorkoutSync"],
+            resources: [.process("ReplicationCases")]
+        ),
     ]
 )

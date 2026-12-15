@@ -1,6 +1,16 @@
 import Foundation
 import WorkoutDomain
 
+extension RecordValue {
+    // Both native file formats reserve these top-level keys on import and export.
+    // Replication preserves opaque web fields with the same names.
+    func sanitizedFileRow() throws -> RecordValue {
+        guard var fields else { throw StoreError.invalidRecord }
+        for key in ["dirty", "pending", "refused"] { fields[key] = nil }
+        return .object(fields)
+    }
+}
+
 public enum PhoneBackupError: Error, Equatable {
     case loading, workoutInProgress, unsupportedDestination, unsupportedSource, fileTooLarge, stalePreview
     case tooManyRows(RecordSet), rowsWouldBeSkipped(RecordValue)
@@ -47,7 +57,7 @@ extension StoreCommand {
                 try Task.checkCancellation()
                 guard row.integer(2) <= BackupRules.maxFileBytes else { throw PhoneBackupError.fileTooLarge }
                 guard let kind = row.text(0).flatMap(RecordKind.init(rawValue:)) else { throw StoreError.invalidRecord }
-                let value = try RecordValue(json: row.blob(1))
+                let value = try RecordValue(json: row.blob(1)).sanitizedFileRow()
                 guard kind.isValid(value) else { throw StoreError.invalidRecord }
                 if !kinds.insert(kind).inserted { remaining -= 1 }
                 remaining -= try value.jsonData().count
@@ -185,14 +195,11 @@ extension StoreCommand {
         else { throw StoreError.invalidRecord }
         for put in puts {
             try Task.checkCancellation()
-            guard let kind = put["kind"].text.flatMap(RecordKind.init(rawValue:)),
-                  var fields = put["row"].fields else { throw StoreError.invalidRecord }
+            guard let kind = put["kind"].text.flatMap(RecordKind.init(rawValue:)) else { throw StoreError.invalidRecord }
             if asClient && kind.set == .space && !BackupRules.clientMayPush(kind, row: put["row"]) {
                 throw StoreError.invalidRecord
             }
-            // Replication state is always assigned by this transaction.
-            for key in ["dirty", "pending", "refused"] { fields[key] = nil }
-            try write(kind, .object(fields))
+            try write(kind, put["row"].sanitizedFileRow())
         }
         // Tombstones still count. Bound plan expansion before a large
         // program can generate more slots than a phone backup can hold.

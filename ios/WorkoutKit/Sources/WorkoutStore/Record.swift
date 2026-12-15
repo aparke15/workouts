@@ -121,6 +121,8 @@ public struct SyncCursor: Sendable, Equatable {
 }
 
 /// Validate the common envelope. Keep the source text, including fields unknown to this build.
+/// Only dirty is reserved on web. Payload keys named pending or refused are
+/// independent of the SQLite columns that track local replication state.
 struct Payload: Equatable {
     let id: RecordKey
     let updatedAt: StoreTimestamp
@@ -132,7 +134,7 @@ struct Payload: Equatable {
         guard case .object(let fields) = try JSONParser.parse(text),
               case .string(let units) = fields[Array("id".utf16)],
               (1...100).contains(units.count),
-              ["dirty", "refused", "pending"].allSatisfy({ fields[Array($0.utf16)] == nil }) else {
+              fields[Array("dirty".utf16)] == nil else {
             throw StoreError.invalidRecord
         }
 

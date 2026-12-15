@@ -159,7 +159,7 @@ private extension StoreCommand {
                     guard available > 0 else { throw PhoneBackupError.tooManyRows(.space) }
                     available -= 1
                     guard row.integer(1) <= BackupRules.maxFileBytes else { throw PhoneBackupError.fileTooLarge }
-                    let value = try RecordValue(json: row.blob(0))
+                    let value = try RecordValue(json: row.blob(0)).sanitizedFileRow()
                     guard kind.program(of: value) == id else { throw StoreError.invalidRecord }
                     remaining -= try value.jsonData().count
                     guard remaining >= 0 else { throw PhoneBackupError.fileTooLarge }
@@ -230,9 +230,7 @@ private extension StoreCommand {
         for kind in ProgramImport.exported {
             for row in mapped.rows(kind) {
                 try Task.checkCancellation()
-                guard var fields = row.fields else { throw StoreError.invalidRecord }
-                for key in ["dirty", "refused", "pending"] { fields[key] = nil }
-                try insert(kind, .object(fields))
+                try insert(kind, row.sanitizedFileRow())
             }
         }
         return id

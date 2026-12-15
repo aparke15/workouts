@@ -360,15 +360,15 @@ extension WorkoutStoreTests {
         }
     }
 
-    func testRejectsInvalidEnvelopeAndEmbeddedReplicationState() async throws {
+    func testRejectsInvalidEnvelopeAndReservedDirtyField() async throws {
         let store = try WorkoutStore(url: temporaryStoreURL()) { _ in XCTFail("Unexpected commit") }
         try await store.command(in: .local) { command in
             for bad in [
                 "{", "[]", "{}", #"{"id":"","updatedAt":1}"#, #"{"id":"a","updatedAt":true}"#,
                 #"{"id":"a","updatedAt":-1.2}"#, #"{"id":"a","updatedAt":-1}"#,
                 #"{"id":"a","updatedAt":1,"deletedAt":"yesterday"}"#,
-                #"{"id":"a","updatedAt":1,"dirty":1}"#, #"{"id":"a","updatedAt":1,"refused":"x"}"#,
-                #"{"id":"a","updatedAt":1,"pending":false}"#
+                #"{"id":"a","updatedAt":1,"dirty":1}"#, #"{"id":"a","updatedAt":1,"dirty":false}"#,
+                #"{"id":"a","updatedAt":1,"dirty":null}"#
             ] {
                 XCTAssertThrowsError(try command.put(.accountSettings, payload: bad)) { error in
                     XCTAssertEqual(error as? StoreError, .invalidRecord)
