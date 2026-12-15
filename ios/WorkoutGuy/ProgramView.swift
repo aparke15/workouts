@@ -43,7 +43,7 @@ extension String {
     }
 }
 
-private extension RecordValue {
+extension RecordValue {
     // Display summaries round and group numbers. Keep editable values lossless.
     var entryText: String {
         if let int { return String(int) }
@@ -264,7 +264,7 @@ private struct DaySection: View {
             Button("Add exercise", systemImage: "plus") { model.editor = .exercise(id, day.id) }
                 .accessibilityLabel(context.map { "Add exercise to \(name), \($0)" } ?? "Add exercise to \(name)")
             if !supported, training.next != nil {
-                Text("Use the web app for days with timed or interval sets.")
+                Text("Use the web app for days with interval sets.")
             } else if training.next != nil {
                 Button("Start workout", systemImage: "play.fill") {
                     let dayID = day.id, number = week
@@ -371,7 +371,7 @@ struct ProgramEditor: View {
                         TextField("Starting weight (\(exercise.unit))", text: $weight)
                             .keyboardType(.decimalPad).accessibilityIdentifier("swap.weight")
                     } else {
-                        Text("Reps only")
+                        Text(exercise.phoneMetric == .time ? "Time" : "Reps only")
                     }
                     Button("Save swap") {
                         let title = name.trimmed, start = weight.weight
@@ -388,21 +388,29 @@ struct ProgramEditor: View {
                 Picker("Metric", selection: $metric) {
                     Text("Weight and reps").tag(PhoneMetric.weighted)
                     Text("Reps only").tag(PhoneMetric.repsOnly)
+                    Text("Time").tag(PhoneMetric.time)
                 }
                 .pickerStyle(.segmented)
-                .onChange(of: metric) { range = metric == .weighted ? "8-12" : "8-15" }
+                .onChange(of: metric) {
+                    range = metric == .time ? "30s-45s" : metric == .weighted ? "8-12" : "8-15"
+                    lastSet = SetRules.lastSetFor(metric.rawValue, lastSet) ?? ""
+                }
                 TextField("Exercise name", text: $name).autocorrectionDisabled()
                 LibraryHelp(match: match, showCues: $showCues) { name = $0.name }
                 if metric == .weighted {
                     TextField("Starting weight", text: $weight).keyboardType(.decimalPad)
                 } else {
-                    Toggle("Reps per side", isOn: Binding(
+                    Toggle(metric == .time ? "Seconds per side" : "Reps per side", isOn: Binding(
                         get: { repsPerSide ?? (Equipment.guessPerSide(name: name, metric: metric.rawValue)["amount"] == true) },
                         set: { repsPerSide = $0 }
                     ))
                 }
                 Stepper("\(sets) sets", value: $sets, in: 1...Limits.sets)
-                LabeledContent("Rep range") { TextField("Rep range", text: $range).multilineTextAlignment(.trailing) }
+                let rangeLabel = metric == .time ? "Time range" : "Rep range"
+                LabeledContent(rangeLabel) { TextField(rangeLabel, text: $range).multilineTextAlignment(.trailing) }
+                if metric == .time && !validRange {
+                    Text("Use seconds or minutes, like 30s-45s or 1m.").font(.footnote)
+                }
                 LabeledContent("Rest (seconds)") {
                     TextField("0–3600", text: $rest).keyboardType(.numberPad)
                         .multilineTextAlignment(.trailing).accessibilityIdentifier("exercise.rest")
@@ -422,7 +430,7 @@ struct ProgramEditor: View {
                 } else {
                     Picker("Last set", selection: $lastSet) {
                         Text("Normal").tag("")
-                        Text("As many reps as possible").tag("amrap")
+                        if metric == .repsOnly { Text("As many reps as possible").tag("amrap") }
                         Text("To failure").tag("failure")
                     }
                 }
@@ -442,6 +450,7 @@ struct ProgramEditor: View {
                 Button("Save exercise") { saveExercise() }.disabled(!canSaveExercise)
             case .goal(_, let exercise, let plans):
                 let weighted = exercise.phoneMetric == .weighted
+                let timed = exercise.phoneMetric == .time
                 let perSide = Equipment.perSide(of: exercise)["amount"] == true
                 Text(exercise["name"].text ?? "").font(.headline)
                 Picker("Set", selection: $index) {
@@ -455,7 +464,7 @@ struct ProgramEditor: View {
                     let plan = plans[index]
                     let goal = Goals.effective(plan)
                     weight = weighted ? goal["weight"].entryText : ""
-                    reps = goal["reps"].entryText
+                    reps = goal[timed ? "time" : "reps"].entryText
                     future = plan["override"]["propagate"] == true
                 }
                 if weighted {
@@ -465,38 +474,40 @@ struct ProgramEditor: View {
                             .accessibilityLabel("Goal weight").accessibilityIdentifier("goal.weight")
                     }.multilineTextAlignment(.trailing)
                 }
-                let label = perSide ? "Goal reps per side" : "Goal reps"
+                let units = timed ? (perSide ? "seconds per side" : "seconds") : "reps"
+                let label = "Goal \(units)" + (!timed && perSide ? " per side" : "")
                 HStack {
                     Text(label)
-                    TextField("Reps", text: $reps).keyboardType(weighted ? .numberPad : .decimalPad)
-                        .accessibilityLabel(label).accessibilityIdentifier("goal.reps")
+                    TextField(timed ? "Seconds" : "Reps", text: $reps).keyboardType(weighted ? .numberPad : .decimalPad)
+                        .accessibilityLabel(label).accessibilityIdentifier(timed ? "goal.seconds" : "goal.reps")
                 }.multilineTextAlignment(.trailing)
                 if !weighted {
                     Group {
                         if let history, history.mixed {
-                            Text(history.metric == "weight_reps"
+                            Text(!timed && history.metric == "weight_reps"
                                 ? "Shared history · Reps from the heaviest sets"
                                 : "Shared history · Includes other ways of logging this exercise")
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
-                        if let last = history?.suggestions.last {
-                            Button("Last · \(RecordValue.numeric(last).formatted) reps") {
+                        let fills = timed ? history?.timeSuggestions : history?.suggestions
+                        if let last = fills?.last {
+                            Button("Last · \(RecordValue.numeric(last).formatted) \(units)") {
                                 reps = RecordValue.numeric(last).entryText
                             }
                         }
-                        if let best = history?.suggestions.best {
-                            Button("Best · \(RecordValue.numeric(best).formatted) reps") {
+                        if let best = fills?.best {
+                            Button("Best · \(RecordValue.numeric(best).formatted) \(units)") {
                                 reps = RecordValue.numeric(best).entryText
                             }
                         }
                     }
-                    Text("Generated · \(plans[index]["goalReps"].formatted) reps")
+                    Text("Generated · \(plans[index][timed ? "goalTime" : "goalReps"].formatted) \(units)")
                         .foregroundStyle(.secondary)
                         .task(id: exercise.id) {
                             // Optional suggestions never change the goal until tapped.
-                            let key = RepsHistory.key(exercise["name"].text ?? "")
+                            let key = RepsHistory.key(exercise["name"].text ?? "", metric: exercise["metric"].text ?? "")
                             let past = try? await model.history(LocalDates(calendar: .current))
-                            if !Task.isCancelled { history = past?.repsOnly.first { $0.id == key } }
+                            if !Task.isCancelled { history = past?.exerciseHistories.first { $0.id == key } }
                         }
                 }
                 Toggle("Apply to future weeks", isOn: $future)
@@ -509,7 +520,11 @@ struct ProgramEditor: View {
                         }
                     } else if let count = reps.amount {
                         model.save { tx, stamp in
-                            try tx.setGoal(program: id, plan: plan, reps: count, future: propagate, stamp)
+                            if timed {
+                                try tx.setGoal(program: id, plan: plan, seconds: count, future: propagate, stamp)
+                            } else {
+                                try tx.setGoal(program: id, plan: plan, reps: count, future: propagate, stamp)
+                            }
                         }
                     }
                 }
@@ -535,8 +550,8 @@ struct ProgramEditor: View {
     }
 
     private var validRange: Bool {
-        guard let parsed = RepRange(range), !parsed.seconds, parsed.maximum <= Double(Limits.value),
-              metric == .repsOnly || (Int(exactly: parsed.maximum) != nil && Int(exactly: parsed.minimum) != nil)
+        guard let parsed = RepRange(range), parsed.seconds == (metric == .time), parsed.maximum <= Double(Limits.value),
+              metric != .weighted || (Int(exactly: parsed.maximum) != nil && Int(exactly: parsed.minimum) != nil)
         else { return false }
         return range.utf16.count <= 40
     }
@@ -544,7 +559,7 @@ struct ProgramEditor: View {
     private var canSaveExercise: Bool {
         guard name.validName, validRange, restSeconds != nil, note.trimmed.utf16.count <= Limits.exerciseNote
         else { return false }
-        return metric == .repsOnly || ((weight.trimmed.isEmpty || weight.weight != nil)
+        return metric != .weighted || ((weight.trimmed.isEmpty || weight.weight != nil)
             && (increment.weight ?? .infinity) <= 1000)
     }
 

@@ -104,7 +104,7 @@ struct WorkoutGuyApp: App {
                 .modifier(SaveFailureAlert(inEditor: false))
                 .alert("Workout changed", isPresented: $model.unsupportedMetric) {
                     Button("OK", role: .cancel) {}
-                } message: { Text("The exercise metric changed. Check the updated workout before logging again.") }
+                } message: { Text("The set or exercise changed. Check the updated workout before logging again.") }
                 .alert("Programs changed", isPresented: $model.lineupChanged) {
                     Button("OK", role: .cancel) {}
                 } message: { Text("Check the latest lineup before trying again.") }
@@ -365,7 +365,8 @@ final class TrainingModel {
                var fields = first.fields {
                 // Simulate a second writer after the screen read, in the
                 // UUID-scoped synthetic database only. The tap is now stale.
-                fields["metric"] = "time"
+                fields["metric"] = "interval"
+                fields["timer"] = ["repeat": 1, "restBetween": 0, "blocks": .array([["kind": "emom", "rounds": 3, "every": 30]])]
                 fields["updatedAt"] = .integer(Self.now)
                 let payload = String(decoding: try RecordValue.object(fields).jsonData(), as: UTF8.self)
                 _ = try await writer.command(in: shown) { try $0.put(.exercises, payload: payload) }

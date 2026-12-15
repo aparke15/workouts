@@ -108,8 +108,9 @@ final class ProgramLineupTests: XCTestCase {
         type("Day name", "Circuit")
         tap("Save day")
         tap("Add exercise to Circuit, Cardio · Runs")
-        type("Exercise name", "Carry")
-        type("Starting weight", "12")
+        tap("Time")
+        type("Exercise name", "Zone 2 jog")
+        XCTAssertFalse(app.textFields["Starting weight"].exists)
         tap("Done")
         tap("Save exercise")
         app.terminate()
@@ -142,8 +143,23 @@ final class ProgramLineupTests: XCTestCase {
         }
         tap("Start Circuit, Cardio · Runs · Week 1")
         see("Circuit · Runs · Week 1")
-        see("Carry")
+        see("Zone 2 jog")
         see("0 of 3 sets logged")
+        see("Set 1 · 45 seconds")
+        tap("Add five seconds")
+        XCTAssertEqual(app.textFields["actual.seconds"].value as? String, "50")
+        tap("Log set")
+        see("1 of 3 sets logged")
+        app.terminate()
+        launch()
+        see("Set 2 · 45 seconds")
+        tap("Skip set")
+        tap("Log set")
+        tap("Finish workout")
+        for label in ["Start Lift, Strength · Base · Week 2", "Start Circuit, Cardio · Runs · Week 2"] {
+            if !app.buttons[label].exists { app.swipeUp() }
+            XCTAssertTrue(app.buttons[label].waitForExistence(timeout: 5), label)
+        }
     }
 
     func testChooseAnImportedProgramAndKeepOriginalInactive() {

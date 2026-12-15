@@ -1279,17 +1279,56 @@ exits across reopen. The simulator changes the test database after the
 screen read and checks the rejected tap, relaunch, finish and history.
 
 The W3 swap and W4 clock fixtures include a mixed day with a timed plank.
-The test harness asserts the phone rejects that start, then seeds the
-running session for the web actions. W3 checks that the phone also rejects
-a mixed-day log before applying the web action to a weighted set. Fixture
-rows, expected ID draws and final comparisons are unchanged.
+Both now start through the normal workout command. W3 also logs the
+weighted sets through the normal next and selected set APIs.
 
-**Limits.** The type groups programs. The cardio simulator case uses a
-weighted exercise. Use web for timed cardio, intervals and any day with
-a visible timed or interval set. No new draft editor, type-change UI, deletion, cycle
+**Limits.** The type groups programs. The simulator runs timed cardio
+alongside weighted strength. Use web for a day with a visible interval
+set. No new draft editor, type-change UI, deletion, cycle
 extension, tags, reports, templates or undo for program transitions.
 Physical VoiceOver, large text and one-handed checks remain open.
 Sign-in and signed-in restore stay disabled.
+
+## Timed sets (#121)
+
+Choose **Time** when adding an exercise to a program or running workout,
+including a one-off. The initial range is 30s-45s. Enter a positive time
+or range such as 45s, 30-45s or 1m-2m. The upper end sets the generated
+goal. **Seconds per side** follows the library guess until changed.
+The last set can be normal or to failure. **Set manual goal** accepts
+seconds, including zero, for this week or future weeks. **Reset to
+generated** clears the choice. A timed history offers the longest working
+set from the latest session and a different all-time best. Zero remains
+visible in history and never sets a record.
+
+- Enter seconds or adjust by five. The stepper rounds edits to hundredths.
+  An untouched goal keeps its stored precision. **Reset to goal** resets
+  only the draft. Valid stored values run from 0 through 100000 seconds.
+- **Start timer** uses the saved countdown (0, 3, 5 or 10 seconds, default
+  0). Cancel during the countdown to keep the field. The timer counts up
+  past the goal. **Stop timer** fills whole elapsed seconds. **Log set**
+  saves the field, including when the timer is running. **Skip set**
+  saves no actual values. Neither reaching the goal nor stopping commits.
+- Workout pause blocks logging and skipping. The set timer keeps measuring
+  wall time independently of pause and rest. A failed save can retry the
+  captured value. The store checks space, workout revision, exercise and
+  plan again, including a same-ID goal change. Reopening restores committed
+  sets and undo. Switching sets or terminating drops the unsaved draft.
+- The timer reads the clock again on return to the foreground. Audio and
+  accessibility announcements are foreground aids. There is no background
+  cue delivery guarantee, new countdown settings editor or interval logger.
+  Check sound, silent mode, interruption, large text and VoiceOver on a
+  physical phone. Sign-in and signed-in restore remain disabled.
+
+[TimedSetTests](WorkoutKit/Tests/WorkoutKitTests/TimedSetTests.swift) inject
+milliseconds for countdown, cancel, elapsed time and one-shot cues. SQLite
+cases cover creation, import, mixed supersets, next and selected writes,
+rest, stale plans and metrics, rollback, retry, undo, one-off repeat, swap
+and history. The offline simulator journeys are
+`testTimedSetStopFillRetryUndoAndRelaunch` and
+`testCombinedProgramsKeepIndependentWeeksAndRunningWorkout`. The latter
+runs a timed jog and weighted strength on separate program schedules.
+The [replay instructions](#reps-only-workouts-121) below cover both metrics.
 
 ## Reps-only workouts (#121)
 
@@ -1316,7 +1355,7 @@ no automatic load increment. A weighted exercise may also omit starting weight. 
 logger falls back to the latest judged load, then zero, and records the
 weight used.
 
-**History** shows groups that include a reps-only exercise. Like web, it
+**History** shows groups that include a reps-only or timed exercise. Like web, it
 normalizes names and resolves an alias only when the catalog metric matches.
 Identical normalized names can therefore combine different metrics. The
 newest exercise record sets the label, unit and metric, even without a log.
@@ -1349,12 +1388,12 @@ repository root with the web dependencies installed and Xcode selected.
 ```sh
 export REPS_REPLAY_DIR="$(mktemp -d)"
 REPS_STAGE=seed pnpm exec vitest run --dir ios ios/scripts/reps-only.test.ts
-swift test --package-path ios/WorkoutKit --filter RepsOnly
+swift test --package-path ios/WorkoutKit --filter 'RepsOnly|TimedSet'
 REPS_STAGE=compare pnpm exec vitest run --dir ios ios/scripts/reps-only.test.ts
 ```
 
-The initial web run creates the input file in fake IndexedDB. The final
-run checks four paths.
+The initial web run creates the input files in fake IndexedDB. The final
+run checks five paths.
 
 - Import the web program, edit and reset goals, log zero, 17, a skip and
   a weighted set, reopen SQLite and export. Web independently applies the
@@ -1370,12 +1409,17 @@ run checks four paths.
 - Feed the SQLite history cases into web `loadStatsInput`, `buildHistories`
   and `quickFills`. Compare the sessions, records and suggestions including
   reversed metric order, aliases, unlogged heads, ties and deleted rows.
+- Create a timed superset with reps and a weighted exercise independently
+  on web and phone. Also import the unlogged web file and activate it.
+  Compare ten slots and five logs from each SQLite path with web, both
+  directly and after web reimport. This covers zero, skip, a 61.25-second
+  last set to failure, propagation, per-side settings and quick fills.
 
 IDs and dates differ by design. The native creation comparison exercises
 the form's submitted values and the store. The simulator covers typing
 and saving. Ordinary Swift runs create local inputs without a replay folder.
 
-**Open work.** Use web for timing and intervals, editing earlier logs,
+**Open work.** Use web for interval timers, editing earlier logs,
 changing set types during a workout, and full history search and charts.
 The form filters library results to the selected metric. It starts with
 at least one set. Weighted goal reps remain positive whole numbers in the

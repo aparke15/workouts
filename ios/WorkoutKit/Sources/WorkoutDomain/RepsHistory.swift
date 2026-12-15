@@ -1,4 +1,4 @@
-/// Histories used by the reps-only logger. A web history key can span
+/// Histories used by the reps-only and timed loggers. A web history key can span
 /// several metrics. The newest exercise determines how to suggest goals.
 public struct RepsHistory: Identifiable, Sendable {
     public struct Session: Identifiable, Sendable {
@@ -9,6 +9,7 @@ public struct RepsHistory: Identifiable, Sendable {
         public let logs: [RecordValue]
         public let metric: String
         public let perSide: Bool
+        public let longest: Double?
         public let mostReps: Double?
         fileprivate let top: Load?
 
@@ -21,6 +22,8 @@ public struct RepsHistory: Identifiable, Sendable {
             date = logs[0]["date"].number ?? 0
             metric = exercise["metric"].text ?? ""
             perSide = Equipment.perSide(of: exercise)["amount"] == true
+            longest = rows.filter { $0["type"] != "warmup" }
+                .compactMap { $0["actualTime"].number }.filter { $0 > 0 }.max()
             let work = rows.filter { $0["type"] != "warmup" && !$0.has("actualRounds") }
             mostReps = work.compactMap { $0["actualReps"].number }.filter { $0 > 0 }.max()
             let from = exercise["progression"]["unit"].text
@@ -49,7 +52,14 @@ public struct RepsHistory: Identifiable, Sendable {
     public let sessions: [Session]
     public var last: Double? { sessions.first?.mostReps }
     public var best: Double? { sessions.compactMap(\.mostReps).max() }
-    public var mixed: Bool { metric != "reps_only" || sessions.contains { $0.metric != "reps_only" } }
+    public let includesRepsOnly: Bool
+    public let mixed: Bool
+    public var longest: Double? { sessions.compactMap(\.longest).max() }
+    public var timeSuggestions: (last: Double?, best: Double?) {
+        guard metric == "time" else { return (nil, nil) }
+        let last = sessions.first?.longest
+        return (last, longest == last ? nil : longest)
+    }
 
     /// The reps portion of web quickFills. A weighted head ranks by
     /// load, but the reps-only goal editor never receives that load.
@@ -79,7 +89,7 @@ public struct RepsHistory: Identifiable, Sendable {
         let eligible = exercises.filter {
             $0["name"].text != nil && $0["programId"].key.flatMap { live[$0] }?["isTemplate"] == false
         }
-        guard eligible.contains(where: { $0.phoneMetric == .repsOnly }) else { return [] }
+        guard eligible.contains(where: { $0.phoneMetric == .repsOnly || $0.phoneMetric == .time }) else { return [] }
         let training = logs.filter { !$0.has("deletedAt") && $0["programId"].key.flatMap { live[$0] } != nil }
         let latest = Dictionary(training.map { ($0["setPlanId"], $0) }, uniquingKeysWith: { a, b in
             (a["updatedAt"].number ?? 0, a.id) > (b["updatedAt"].number ?? 0, b.id) ? a : b
@@ -89,9 +99,9 @@ public struct RepsHistory: Identifiable, Sendable {
         }) { $0["exerciseId"] }
         let groups = Dictionary(grouping: eligible) { key($0["name"].text ?? "", metric: $0["metric"].text ?? "") }
         return groups.compactMap { key, members -> Self? in
-            // Keep groups relevant to a reps-only exercise even if the
+            // Keep groups relevant to a phone goal editor even if the
             // newest member has a different metric or has never been logged.
-            guard members.contains(where: { $0.phoneMetric == .repsOnly }),
+            guard members.contains(where: { $0.phoneMetric == .repsOnly || $0.phoneMetric == .time }),
                   let head = members.max(by: { ($0["updatedAt"].number ?? 0) < ($1["updatedAt"].number ?? 0) }),
                   let name = head["name"].text, let metric = head["metric"].text,
                   let unit = head["progression"]["unit"].text else { return nil }
@@ -108,7 +118,9 @@ public struct RepsHistory: Identifiable, Sendable {
             let scalars = name.unicodeScalars
             guard let start = scalars.firstIndex(where: { !isWebWhitespace($0.value) }),
                   let end = scalars.lastIndex(where: { !isWebWhitespace($0.value) }) else { return nil }
-            return Self(id: key, name: String(scalars[start...end]), metric: metric, sessions: sessions)
+            return Self(id: key, name: String(scalars[start...end]), metric: metric, sessions: sessions,
+                        includesRepsOnly: members.contains { $0.phoneMetric == .repsOnly },
+                        mixed: members.contains { $0["metric"].text != metric })
         }.sorted { ($0.sessions[0].date, $0.id) > ($1.sessions[0].date, $1.id) }
     }
 }
