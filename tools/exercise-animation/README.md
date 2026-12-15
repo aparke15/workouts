@@ -94,6 +94,12 @@ each track. Solve contacts (floor, bench, toes) from geometry rather than
 nudging per frame, and fix joint deformation in `rig.py` rather than
 around it in one movement.
 
+Squats, lunges and step-ups share `squats_pose.py`: hips placed by balancing
+the lifter and the load over the feet, shoes that roll about the front of the
+sole, and monotone timing curves. `python squats_check.py` measures that
+batch on the posed mesh (foot slip, sinking, grip drift, skin in props and the
+bench, joint speed and loop seams) and exits with 1 past a limit.
+
 The viewer converts the 15 bone matrices to dual quaternions once per draw
 and blends them in the vertex shader. Keep the mesh transform at identity
 and animate rigid joints only. The shader removes the shared 2× position

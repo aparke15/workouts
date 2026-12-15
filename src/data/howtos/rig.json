@@ -98,6 +98,63 @@
       "props": [],
       "track": "plank.be8480135b2c5425.track",
       "trackBytes": 2805
+    },
+    "back squat": {
+      "props": [
+        "barbell"
+      ],
+      "track": "back-squat.03e1f00bb309e2c0.track",
+      "trackBytes": 4541
+    },
+    "front squat": {
+      "variant": "arms crossed",
+      "props": [
+        "barbell"
+      ],
+      "track": "front-squat.3a2104a0dc79a810.track",
+      "trackBytes": 4502
+    },
+    "dumbbell back squat": {
+      "variant": "dumbbells at sides",
+      "props": [
+        "dumbbell"
+      ],
+      "track": "dumbbell-back-squat.4e3ba415d12defd8.track",
+      "trackBytes": 7230
+    },
+    "walking lunge": {
+      "variant": "dumbbells",
+      "props": [
+        "dumbbell"
+      ],
+      "track": "walking-lunge.a262f82b1d05d9d8.track",
+      "trackBytes": 9363
+    },
+    "step-up": {
+      "variant": "dumbbells",
+      "props": [
+        "bench",
+        "dumbbell"
+      ],
+      "track": "step-up.9c64015527c27b8b.track",
+      "trackBytes": 7345
+    },
+    "bodyweight squats": {
+      "props": [],
+      "track": "bodyweight-squats.39989e256694aa62.track",
+      "trackBytes": 5125
+    },
+    "jump squats": {
+      "props": [],
+      "track": "jump-squats.c06f6637e9c1e804.track",
+      "trackBytes": 3810
+    },
+    "dumbbell thrusters": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "dumbbell-thrusters.437f9957b1adabd1.track",
+      "trackBytes": 4894
     }
   }
 }
