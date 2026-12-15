@@ -1,10 +1,11 @@
 import 'fake-indexeddb/auto';
+import Dexie from 'dexie';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { RECORD_KINDS, SHOWN_SPACE, db, setSetting } from '../db/db';
 import type { Program } from '../domain/types';
 import { cursorKey, pendingCount } from './engine';
-import { clientOverview, switchSpace, syncNow } from './runner';
-import { storedSpace } from './spaceLifecycle';
+import { clientOverview, deleteClientSpace, leaveTrainer, newInviteCode, removeClient, switchSpace, syncNow } from './runner';
+import { clearSpace, spaceLifecycle, storedSpace } from './spaceLifecycle';
 import { getSyncStatus, setSyncStatus, type SpaceInfo } from './status';
 import * as sb from './supabase';
 
@@ -23,7 +24,14 @@ vi.mock('./supabase', () => ({
   currentUser: vi.fn(),
   storedUserId: vi.fn(),
   mySpaces: vi.fn(),
-  supabaseSpaces: { mySpaces: vi.fn(async () => []), myAccountType: vi.fn(async () => 'trainer') },
+  supabaseSpaces: {
+    deleteSpace: vi.fn(async () => {}),
+    leaveSpace: vi.fn(async () => {}),
+    newInviteCode: vi.fn(),
+    removeClient: vi.fn(),
+    mySpaces: vi.fn(async () => []),
+    myAccountType: vi.fn(async () => 'trainer'),
+  },
   accountRemote: { push: vi.fn(async () => []), pull: vi.fn(async () => []) },
   supabaseRemote: vi.fn(() => ({ push: async () => [], pull: async () => [] })),
   libraryList: vi.fn(async () => []),
@@ -191,6 +199,183 @@ describe('the shown space, when the list has news of it', () => {
 });
 
 describe('a switch', () => {
+  it.each([
+    [deleteClientSpace, 'trainer'],
+    [removeClient, 'trainer'],
+    [newInviteCode, 'trainer'],
+    [leaveTrainer, 'client'],
+  ] as const)('rejects an action from an outdated screen before dispatch (%#)', async (act, role) => {
+    const c = { ...client('C'), role };
+    await setSetting(SHOWN_SPACE, JSON.stringify(c));
+    setSyncStatus({ space: c });
+    await expect(act('B')).rejects.toThrow(/space changed/);
+    expect(sb.supabaseSpaces.deleteSpace).not.toHaveBeenCalled();
+    expect(sb.supabaseSpaces.leaveSpace).not.toHaveBeenCalled();
+    expect(sb.supabaseSpaces.removeClient).not.toHaveBeenCalled();
+    expect(sb.supabaseSpaces.newInviteCode).not.toHaveBeenCalled();
+    expect((await storedSpace(db))?.id).toBe('C');
+  });
+
+  it('dispatches a confirmed deletion once to the original space', async () => {
+    vi.stubGlobal('navigator', { onLine: true });
+    const b = client('B');
+    await setSetting(SHOWN_SPACE, JSON.stringify(b));
+    setSyncStatus({ space: b });
+    await deleteClientSpace('B');
+    expect(sb.supabaseSpaces.deleteSpace).toHaveBeenCalledTimes(1);
+    expect(sb.supabaseSpaces.deleteSpace).toHaveBeenCalledWith('B');
+    expect(await storedSpace(db)).toBeUndefined();
+  });
+
+  it.each(['C', 'B'])('never redirects a queued deletion after switching to a new generation of %s', async (next) => {
+    const b = client('B');
+    await setSetting(SHOWN_SPACE, JSON.stringify({ ...b, generation: 'original' }));
+    setSyncStatus({ space: b });
+    // At the runner's final online check, queue another tab's write ahead
+    // of the lifecycle action. This tab continues to display B.
+    let checks = 0;
+    let switched: Promise<void> | undefined;
+    vi.stubGlobal('navigator', {
+      get onLine() {
+        if (++checks === 2) switched = setSetting(SHOWN_SPACE, JSON.stringify({ ...client(next), generation: 'new' }));
+        return true;
+      },
+    });
+    const result = await deleteClientSpace('B').catch(error => error);
+    expect(switched).toBeDefined();
+    await switched;
+    expect(sb.supabaseSpaces.deleteSpace).not.toHaveBeenCalled();
+    expect(result).toBeInstanceOf(Error);
+    expect((await storedSpace(db))?.id).toBe(next);
+  });
+
+  it('rechecks the destination when a delayed personal-space creation returns', async () => {
+    const a = { ...client('A'), personal: true };
+    const b = client('B');
+    await db.programs.put(program);
+    const life = spaceLifecycle(db, {
+      ...sb.supabaseSpaces,
+      async createSpace() {
+        expect(Dexie.currentTransaction).toBeFalsy();
+        // Another tab has already assigned the local programs to a personal space.
+        await spaceLifecycle(db, sb.supabaseSpaces).settle([a]);
+        return { ...a, id: 'stale' };
+      },
+    });
+    await expect(life.settle([b])).rejects.toThrow(/space changed/);
+    expect((await storedSpace(db))?.id).toBe('A');
+    expect(await db.programs.get(program.id)).toMatchObject({ dirty: 1 });
+  });
+
+  it('does not clear a new destination when deletion of the old one returns', async () => {
+    await setSetting(SHOWN_SPACE, JSON.stringify(client('B')));
+    const life = spaceLifecycle(db, {
+      ...sb.supabaseSpaces,
+      async deleteSpace(id) {
+        expect(id).toBe('B');
+        await spaceLifecycle(db, sb.supabaseSpaces).switchTo({ ...client('A'), personal: true });
+      },
+    });
+    await expect(life.deleteShown()).rejects.toThrow(/space changed/);
+    expect((await storedSpace(db))?.id).toBe('A');
+    expect(await db.loadingNow()).toEqual({ space: 'A' });
+  });
+
+  it('serializes a competing personal switch with the membership write, even without Web Locks', async () => {
+    vi.stubGlobal('navigator', { onLine: true });
+    const b = client('B');
+    const a = { ...client('A'), personal: true };
+    await setSetting(SHOWN_SPACE, JSON.stringify(b));
+    vi.mocked(sb.supabaseSpaces.mySpaces).mockResolvedValueOnce([b, a]);
+    const sent: string[] = [];
+    vi.mocked(sb.supabaseRemote).mockImplementation(space => ({
+      push: async rows => { for (const row of rows) sent.push(space + '/' + row.id); return []; },
+      pull: async () => [],
+    }));
+    // Queue a separate writer immediately before the refresh writes B. It must run
+    // after the entire refresh transaction, never between its identity read and put.
+    let switched: Promise<void> | undefined;
+    const put = db.settings.put.bind(db.settings);
+    const spy = vi.spyOn(db.settings, 'put').mockImplementation((row, key) => {
+      if (row.key === SHOWN_SPACE && !switched) {
+        switched = Dexie.ignoreTransaction(() => db.transaction('rw', db.settings, db.programs, async () => {
+          await put({ key: SHOWN_SPACE, value: JSON.stringify({ ...a, generation: 'new' }) });
+          await db.programs.put({ ...program, id: 'personal' });
+        }));
+        // A bare put can be delayed past the switch. Inside a writer that
+        // interleaving is impossible, and waiting for the queued writer would deadlock.
+        if (!Dexie.currentTransaction) return Dexie.Promise.resolve(switched).then(() => put(row, key));
+      }
+      return put(row, key);
+    });
+    try {
+      await syncNow();
+      expect(switched).toBeDefined();
+      await switched;
+      expect(sent).toEqual([]);
+      expect((await storedSpace(db))?.id).toBe('A');
+      expect(await db.programs.get('personal')).toMatchObject({ dirty: 1 });
+      vi.mocked(sb.supabaseSpaces.mySpaces).mockResolvedValueOnce([a, b]);
+      await syncNow();
+      expect(sent).toEqual(['A/personal']);
+    } finally {
+      spy.mockRestore();
+      vi.mocked(sb.supabaseRemote).mockImplementation(() => ({ push: async () => [], pull: async () => [] }));
+    }
+  });
+
+  it.each(['clear', 're-enter'])('rejects a prefetched page after another tab changes the destination (%s)', async (action) => {
+    vi.stubGlobal('navigator', { onLine: true });
+    const b = client('B');
+    await setSetting(SHOWN_SPACE, JSON.stringify({ ...b, members: 1, generation: 'first' }));
+    vi.mocked(sb.supabaseSpaces.mySpaces).mockResolvedValueOnce([b]);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    vi.mocked(sb.accountRemote.pull).mockImplementationOnce(async () => { await gate; return []; });
+    const sent: string[] = [];
+    vi.mocked(sb.supabaseRemote).mockImplementation((space) => ({
+      push: async rows => { for (const row of rows) sent.push(space + '/' + row.id); return []; },
+      pull: async after => space === 'B' && !after
+        ? [{ kind: 'programs', id: program.id, data: program, updated_at: 1, rev: 1 }] : [],
+    }));
+    const sync = syncNow();
+    try {
+      await vi.waitFor(async () => expect((await storedSpace(db))?.members).toBe(2));
+      await clearSpace(db);
+      if (action === 're-enter') await setSetting(SHOWN_SPACE, JSON.stringify({ ...b, generation: 'second' }));
+      release();
+      await sync;
+      expect(await db.programs.count()).toBe(0);
+      expect(await db.settings.get(cursorKey('B'))).toBeUndefined();
+      expect(await db.loadingNow()).toBeUndefined();
+      expect(getSyncStatus().phase).not.toBe('idle');
+      vi.mocked(sb.supabaseSpaces.mySpaces).mockResolvedValueOnce([{ ...client('A'), personal: true }]);
+      await syncNow();
+      expect((await storedSpace(db))?.id).toBe('A');
+      expect(sent).toEqual([]);
+    } finally {
+      release();
+      await sync;
+      vi.mocked(sb.supabaseRemote).mockImplementation(() => ({ push: async () => [], pull: async () => [] }));
+    }
+  });
+
+  it('waits for the cross-tab lock before reading the account or running sync', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const request = vi.fn(async (_key: string, task: () => Promise<void>) => {
+      await gate;
+      await task();
+    });
+    vi.stubGlobal('navigator', { onLine: true, locks: { request } });
+    const pending = syncNow();
+    expect(request).toHaveBeenCalledWith('workout-guy:sync', expect.any(Function));
+    expect(sb.currentUser).not.toHaveBeenCalled();
+    release();
+    await pending;
+    expect(sb.currentUser).toHaveBeenCalled();
+  });
+
   it('syncs the new space once, though a sync was asked for while the old space sent what was waiting', async () => {
     // Shown: ann's space, fully loaded, with a program not yet sent.
     await setSetting(SHOWN_SPACE, JSON.stringify(client('ann')));

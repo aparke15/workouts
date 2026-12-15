@@ -208,7 +208,7 @@ export function SpaceCard() {
           switch
         </Button>
       </div>
-      {waiting && <InviteCode name={sp.name} code={sp.inviteCode ?? ''} expiresAt={sp.inviteExpiresAt} />}
+      {waiting && <InviteCode spaceId={sp.id} name={sp.name} code={sp.inviteCode ?? ''} expiresAt={sp.inviteExpiresAt} />}
       <SpacesSheet open={open} onClose={() => setOpen(false)} />
     </section>
   );
@@ -217,13 +217,13 @@ export function SpaceCard() {
 /** Shown 4-4-4-4 so it's easy to read out; dashes are ignored when it's typed in. */
 const grouped = (code: string) => code.replace(/(.{4})(?!$)/g, '$1-');
 
-export function InviteCode({ name, code, expiresAt }: { name: string; code: string; expiresAt?: number }) {
+export function InviteCode({ spaceId, name, code, expiresAt }: { spaceId: string; name: string; code: string; expiresAt?: number }) {
   const [busy, setBusy] = useState(false);
   const days = expiresAt === undefined ? undefined : Math.ceil((expiresAt - Date.now()) / 86400_000);
   const expired = days !== undefined && days <= 0;
   const renew = async () => {
     setBusy(true);
-    await attempt((await runner()).newInviteCode(), 'new code made. the old one no longer works.');
+    await attempt((await runner()).newInviteCode(spaceId), 'new code made. the old one no longer works.');
     setBusy(false);
   };
   return (
