@@ -2,6 +2,14 @@
 
 At 02ad5a9, all five isolation checks fail in Chromium. Keep the affected cross-tab flows blocked pending a fix and verification. See [#104](https://github.com/aparke15/workouts/issues/104), [#107](https://github.com/aparke15/workouts/issues/107) and the [transfer contract](iphone-transfer-sync.md).
 
+## Verification after the fix
+
+The first five failing cases now pass, alongside both controls. Additional tests switch away and back to B before releasing an old page, and release a held push winner after another tab forgets B and creates an identical pending edit in A. The old response must leave the new edit dirty. All nine checks passed in three consecutive repetitions on Chromium.
+
+The web runner serializes sync and space transitions with interactive restore through Web Locks where available. The engine independently checks persisted space identity and generation before dispatch and within writes. The UI binds restore to the preview destination and checks it again inside the restore transaction. The harness catches only the explicit space-change rejection. The runner unit test verifies that sync waits for lock acquisition.
+
+Browsers without Web Locks retain the in-tab queue and IndexedDB destination checks. The tests do not establish account isolation across authentication changes or cover older tabs still running the previous build. Keep #104 and #107 open for remaining lifecycle and UI coverage.
+
 ## Reproduce
 
 From the repository root with Node 26, pnpm dependencies and Playwright Chromium installed, run
@@ -11,9 +19,9 @@ pnpm exec tsc --noEmit
 pnpm exec playwright test -c e2e/s4/playwright.config.ts --repeat-each=3 --workers=3 --reporter=list
 ```
 
-Type checking passed. Across three repetitions the two controls passed six times and the five regressions failed fifteen times. The second command exits nonzero on this revision. Use `-g control` to run just the controls. The dedicated config discovers [two-tabs.check.ts](../../e2e/s4/two-tabs.check.ts) explicitly. Default Playwright discovery and CI are unchanged. Assertions express the required safe outcome. Soft checks preserve the intermediate failure while allowing the follow-up sync to run.
+Type checking passed. Across three repetitions the two controls passed six times and the five regressions failed fifteen times. The second command exits nonzero on the baseline test commit and passes with the fix. Use `-g control` to run just the controls. The dedicated config discovers [two-tabs.check.ts](../../e2e/s4/two-tabs.check.ts) explicitly. Default Playwright discovery and CI are unchanged. Assertions express the required safe outcome. Soft checks preserve the intermediate failure while allowing the follow-up sync to run.
 
-## Observed order and state
+## Observed order and state before the fix
 
 The [browser harness](../../e2e/s4/harness.ts) bundles production lifecycle, sync, regeneration and restore modules in memory. Each case gets two pages on one intercepted origin, separate module state and a shared Chromium IndexedDB. No app server starts. The fake Remote records attempted pushes per tab as destination/kind/id and returns no conflicts. A is personal and B is shared. A missing cursor differs from a stored revision of zero. Gates hold responses, and partial-load checks wait for the committed revision because the next request can start before commit.
 
@@ -24,4 +32,4 @@ The [browser harness](../../e2e/s4/harness.ts) bundles production lifecycle, syn
 
 ## Limits
 
-These checks force interleavings at the engine and lifecycle boundaries. They bypass runner scheduling, UI navigation, auth and SQL. Forget exercises the local clear used by sign-out and simulates the next personal membership. Actual account changes and rendered visibility remain unverified. Restore calls the target, plan and apply functions with tab-local status, without rendering the dialog. A transport attempt establishes exposure to the adapter, not server acceptance. The fake does not persist accepted pushes or replay them. Runner-level serialization fixes will need corresponding tests through the runner. Other suspension points including push replies, account sync, same-space re-entry, #109/#111 winner behavior, real service convergence and iPhone coverage remain separate work.
+These checks force interleavings at the engine and lifecycle boundaries. They bypass runner scheduling, UI navigation, auth and SQL. Forget exercises the local clear used by sign-out and simulates the next personal membership. Actual account changes and rendered visibility remain unverified. Restore calls the target, plan and apply functions with tab-local status, without rendering the dialog. A transport attempt establishes exposure to the adapter, not server acceptance. The fake does not persist accepted pushes or replay them. Runner-level serialization fixes will need corresponding tests through the runner. Other suspension points including account sync, #109/#111 winner behavior, real service convergence and iPhone coverage remain separate work.

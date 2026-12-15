@@ -1,4 +1,4 @@
-import { ACCOUNT_KINDS, ACTIVE_PROGRAM, RECORD_KINDS, SHOWN_SPACE, SPACE_LOADING, getSetting, setSetting, type LiftDB, type Loading } from '../db/db';
+import { ACCOUNT_KINDS, ACTIVE_PROGRAM, RECORD_KINDS, SHOWN_SPACE, SPACE_LOADING, getSetting, newId, setSetting, type LiftDB, type Loading } from '../db/db';
 import { BACKUP_PREFIX } from '../db/backup';
 import { dropLegacySample } from '../db/legacy';
 import { SESSION_KEY, saveSession, storedSession } from '../db/workout';
@@ -149,7 +149,10 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList =
   let looked = false;
   async function store(space: SpaceInfo | undefined): Promise<void> {
     if (space) {
-      await setSetting(SHOWN_SPACE, JSON.stringify(space), d);
+      const raw = await getSetting(SHOWN_SPACE, d);
+      const prior = raw && JSON.parse(raw);
+      const generation = prior?.id === space.id ? prior.generation : newId();
+      await setSetting(SHOWN_SPACE, JSON.stringify({ ...space, generation }), d);
       await tagWorkout(space.id);
     } else await d.settings.delete(SHOWN_SPACE);
     setSyncStatus({ space });

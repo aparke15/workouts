@@ -76,6 +76,28 @@ tabs('old personal sync cannot settle or upload a partial shared load', async ({
   });
 });
 
+tabs('re-entering B invalidates its previous in-flight page', async ({ page, other }) => {
+  await page.evaluate(() => window.s4.start('B'));
+  await other.evaluate(() => window.s4.load('A'));
+  await other.evaluate(() => window.s4.start('B'));
+  await page.evaluate(() => window.s4.resume());
+  expect(await page.evaluate(() => window.s4.state())).toEqual({ ...cleared, shown: 'B', loading: 'B' });
+  await other.evaluate(() => window.s4.resume());
+  expect(await other.evaluate(() => window.s4.state())).toEqual({ ...cleared, shown: 'B', B: 1, programs: ['shared'] });
+});
+
+tabs('a late winner cannot settle an identical edit after forget', async ({ page, other }) => {
+  await page.evaluate(() => window.s4.holdPush());
+  await other.evaluate(() => window.s4.clear('forget'));
+  await other.evaluate(() => window.s4.load('A'));
+  await other.evaluate(() => window.s4.edit());
+  await page.evaluate(() => window.s4.resume());
+  expect(await other.evaluate(() => window.s4.pendingRow())).toMatchObject({ updatedAt: 1, dirty: 1 });
+  expect(await page.evaluate(() => window.s4.state())).toEqual({
+    ...cleared, shown: 'A', A: 0, programs: ['pending'], sent: ['B/programs/pending'],
+  });
+});
+
 tabs('personal restore preview expires when another tab loads B', async ({ page, other }) => {
   expect(await page.evaluate(() => window.s4.preview())).toBe(1);
   await other.evaluate(() => window.s4.start('B', 'trainer', 'end'));

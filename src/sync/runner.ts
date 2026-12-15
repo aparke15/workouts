@@ -1,5 +1,6 @@
+import { acrossTabs } from './acrossTabs';
 import { liveQuery } from 'dexie';
-import { db, getSetting, newId, setSetting } from '../db/db';
+import { db, SpaceChanged, getSetting, newId, setSetting } from '../db/db';
 import { loadProgram, migrateActiveSetting, regenerate } from '../db/repo';
 import { type AssignMode, type ProgramEntry } from '../domain/programState';
 import type { BodyEntry, ID } from '../domain/types';
@@ -145,7 +146,7 @@ export function syncNow(): Promise<void> {
     // Resolve after the queued run too, so callers see the result of their request.
     return inFlight.then(() => inFlight ?? undefined);
   }
-  inFlight = run().finally(() => {
+  inFlight = acrossTabs(run).finally(() => {
     inFlight = null;
     if (again) {
       again = false;
@@ -162,7 +163,7 @@ export function syncNow(): Promise<void> {
  */
 async function betweenRuns<T>(fn: () => Promise<T>): Promise<T> {
   while (inFlight) await inFlight;
-  const p = fn();
+  const p = acrossTabs(fn);
   inFlight = p.then(
     () => undefined,
     () => undefined,
@@ -234,52 +235,69 @@ export const unsyncedCount = async () => (await pendingCount(db)) + (await accou
 /** Signs out and empties this phone; everything else is on the server. Push first. */
 export async function signOut(): Promise<void> {
   await syncNow();
-  await sb.signOut();
-  await life.forget();
+  await betweenRuns(async () => {
+    await sb.signOut();
+    await life.forget();
+  });
   await syncNow();
 }
 
 /** Deletes the account on the server, then empties this phone. */
 export async function deleteAccount(): Promise<void> {
-  await sb.deleteAccount();
-  await sb.forgetSession();
-  await life.forget();
+  await betweenRuns(async () => {
+    await sb.deleteAccount();
+    await sb.forgetSession();
+    await life.forget();
+  });
   await syncNow();
 }
 
 /** The space on this phone, as a trainer's client space or as a client, or an error. */
 async function currentSpace(role: SpaceRole): Promise<SpaceInfo> {
   const s = await life.shownAs(role);
+  if (s.id !== getSyncStatus().space?.id) throw new SpaceChanged();
   if (offline()) throw new Error('you need to be online for that');
   return s;
 }
 
 /** Client: leaves the trainer (after pushing this phone's logs). The phone goes back to your own programs. */
 export async function leaveTrainer(): Promise<void> {
-  await currentSpace('client');
+  const expected = await currentSpace('client');
   await syncNow();
-  await life.leave();
+  await betweenRuns(async () => {
+    if ((await currentSpace('client')).id !== expected.id) throw new SpaceChanged();
+    await life.leave();
+  });
   await syncNow();
 }
 
 /** Trainer: removes the client from the space on this phone. The program stays here. */
 export async function removeClient(): Promise<void> {
-  await currentSpace('trainer');
-  await life.removeClient();
+  const expected = await currentSpace('trainer');
+  await betweenRuns(async () => {
+    if ((await currentSpace('trainer')).id !== expected.id) throw new SpaceChanged();
+    await life.removeClient();
+  });
   await syncNow();
 }
 
 /** Trainer: a new invite code for the space on this phone. */
 export async function newInviteCode(): Promise<void> {
-  await currentSpace('trainer');
-  await life.newInviteCode();
+  const expected = await currentSpace('trainer');
+  await betweenRuns(async () => {
+    if ((await currentSpace('trainer')).id !== expected.id) throw new SpaceChanged();
+    await life.newInviteCode();
+  });
   await syncNow();
 }
 
 /** Trainer: deletes the client space on this phone and everything in it. The phone goes back to your own programs. */
 export async function deleteClientSpace(): Promise<void> {
-  await currentSpace('trainer');
-  await life.deleteShown();
+  const expected = await currentSpace('trainer');
+  await betweenRuns(async () => {
+    if ((await currentSpace('trainer')).id !== expected.id) throw new SpaceChanged();
+    await life.deleteShown();
+  });
   await syncNow();
 }
 

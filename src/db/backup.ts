@@ -1,7 +1,7 @@
-import type { RestorePlan } from '../domain/backup';
+import { planRestore, type RestorePlan } from '../domain/backup';
 import { ALL_KINDS, RECORD_KINDS, programOf, type Kind, type RecordKind } from '../domain/kinds';
 import type { BaseRecord, ID } from '../domain/types';
-import { SpaceLoadingError, TABLES, db, getSetting, setSetting, type LiftDB } from './db';
+import { SpaceChanged, spaceIdentity, SpaceLoadingError, TABLES, db, getSetting, setSetting, type LiftDB } from './db';
 import { regenerate, tx } from './repo';
 
 /*
@@ -50,13 +50,26 @@ export const setLastExportAt = (at: number, d: LiftDB = db): Promise<void> => se
  * Not while the shown space is still loading: a plan against part of it would put back records
  * older than the ones still on their way.
  */
-export async function localLookup(d: LiftDB = db): Promise<(kind: Kind, id: ID) => BaseRecord | undefined> {
+export async function localLookup(d: LiftDB = db, expected?: { id?: string; role?: string; personal?: boolean }) {
   const all = new Map<string, BaseRecord>();
-  await d.transaction('r', [...TABLES], async () => {
+  const destination = await d.transaction('r', [...TABLES], async () => {
     if (await d.loadingNow()) throw new SpaceLoadingError("this space is still loading. restore once it's all here.");
     for (const k of ALL_KINDS) for (const r of await d.recordTable(k).toArray()) all.set(`${k}:${r.id}`, r);
+    const identity = await spaceIdentity(d);
+    if (expected && (expected.id !== identity.id || expected.role !== identity.role || expected.personal !== identity.personal)) throw new SpaceChanged();
+    return identity.token;
   });
-  return (kind, id) => all.get(`${kind}:${id}`);
+  return Object.assign((kind: Kind, id: ID) => all.get(`${kind}:${id}`), { destination });
+}
+
+// The destination belongs only to the interactive preview. Keep the portable plan unchanged.
+export function previewRestore(
+  local: Awaited<ReturnType<typeof localLookup>>,
+  section: Parameters<typeof planRestore>[1],
+  account: Parameters<typeof planRestore>[2],
+  opts?: Parameters<typeof planRestore>[3],
+) {
+  return { ...planRestore(local, section, account, opts), destination: local.destination };
 }
 
 /**
@@ -68,8 +81,9 @@ export async function localLookup(d: LiftDB = db): Promise<(kind: Kind, id: ID) 
  * in the same transaction, and goes in only if it's still newer (a sync may have brought a
  * newer copy since). Returns how many went in.
  */
-export async function applyRestore(plan: RestorePlan): Promise<number> {
+export async function applyRestore(plan: RestorePlan & { destination?: string }): Promise<number> {
   return tx(async () => {
+    if (plan.destination !== undefined && (plan.destination !== (await spaceIdentity()).token || await db.loadingNow())) throw new SpaceChanged();
     let put = 0;
     const programs = new Set<ID>();
     for (const { kind, row } of plan.put) {

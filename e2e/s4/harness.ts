@@ -1,7 +1,7 @@
-import { db, getSetting, type RecordKind } from '../../src/db/db';
-import { applyRestore, localLookup } from '../../src/db/backup';
+import { SpaceChanged, db, getSetting, type RecordKind } from '../../src/db/db';
+import { applyRestore, localLookup, previewRestore } from '../../src/db/backup';
 import { regenerate } from '../../src/db/repo';
-import { planRestore, restoreTarget } from '../../src/domain/backup';
+import { restoreTarget } from '../../src/domain/backup';
 import type { BaseRecord, Day, Exercise, Program } from '../../src/domain/types';
 import { cursorKey, syncSpace } from '../../src/sync/engine';
 import type { Remote, RemoteRow } from '../../src/sync/replicator';
@@ -73,7 +73,7 @@ async function start(space: 'A' | 'B', role: SpaceInfo['role'] = 'trainer', paus
 }
 async function resume() {
   release();
-  await pending;
+  await pending.catch(ignoreStale);
 }
 async function state() {
   async function rev(id: string) {
@@ -90,17 +90,40 @@ async function load(space: 'A' | 'B') {
   await life.switchTo(space === 'A' ? A : B);
   await run(space, async after => space === 'B' && !after ? shared : []);
 }
-let plan: ReturnType<typeof planRestore>;
+let plan: ReturnType<typeof previewRestore>;
 async function preview() {
   await load('A');
   if (!restoreTarget(A, { syncOn: true, shown: getSyncStatus().space }).ok) throw Error('invalid preview');
-  plan = planRestore(await localLookup(), { records: { programs: [program('private')] } }, {});
+  plan = previewRestore(await localLookup(db, A), { records: { programs: [program('private')] } }, {});
   return plan.put.length;
 }
+function ignoreStale(error: unknown) {
+  if (!(error instanceof SpaceChanged)) throw error;
+}
 async function confirm() {
-  if (restoreTarget(A, { syncOn: true, shown: getSyncStatus().space }).ok) await applyRestore(plan);
+  if (restoreTarget(A, { syncOn: true, shown: getSyncStatus().space }).ok) await applyRestore(plan).catch(ignoreStale);
+}
+async function holdPush() {
+  await load('B');
+  await db.programs.put(program('pending'));
+  let reached!: () => void;
+  const ready = new Promise<void>(r => { reached = r; });
+  const gate = new Promise<void>(r => { release = r; });
+  pending = syncSpace(db, {
+    async push(rows) {
+      for (const r of rows) sent.push(['B', r.kind, r.id].join('/'));
+      reached();
+      await gate;
+      return [row('programs', { ...program('pending'), updatedAt: 2 }, 2)];
+    },
+    async pull() { throw Error('stale push must not continue to pull'); },
+  }, 'B');
+  await Promise.race([ready, pending.then(() => { throw Error('push never reached'); })]);
 }
 const harness = {
+  holdPush,
+  async edit() { await db.programs.put(program('pending')); },
+  async pendingRow() { return db.recordTable('programs').get('pending'); },
   state, start, resume, load, preview, confirm,
   async clear(action: 'deleteShown' | 'leave' | 'forget') { await life[action](); },
   async retry() {

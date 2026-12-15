@@ -191,6 +191,22 @@ describe('the shown space, when the list has news of it', () => {
 });
 
 describe('a switch', () => {
+  it('waits for the cross-tab lock before reading the account or running sync', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const request = vi.fn(async (_key: string, task: () => Promise<void>) => {
+      await gate;
+      await task();
+    });
+    vi.stubGlobal('navigator', { onLine: true, locks: { request } });
+    const pending = syncNow();
+    expect(request).toHaveBeenCalledWith('workout-guy:sync', expect.any(Function));
+    expect(sb.currentUser).not.toHaveBeenCalled();
+    release();
+    await pending;
+    expect(sb.currentUser).toHaveBeenCalled();
+  });
+
   it('syncs the new space once, though a sync was asked for while the old space sent what was waiting', async () => {
     // Shown: ann's space, fully loaded, with a program not yet sent.
     await setSetting(SHOWN_SPACE, JSON.stringify(client('ann')));
