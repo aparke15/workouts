@@ -1,6 +1,8 @@
+import { isExerciseInWeek, setCountForWeek } from '../domain/goals';
+import type { KindRows } from '../domain/backup';
 import { loadProgram } from './repo';
-import type { BaseRecord, SetLog, SetPlan } from '../domain/types';
-import { RESTORED_GOAL, restoredGoalKey, type LiftDB, type Staged } from './db';
+import type { BaseRecord, Day, Exercise, Program, SetLog, SetPlan, Unit } from '../domain/types';
+import { RESTORED_GOAL, restoredGoalKey, spaceIdentity, type LiftDB, type RecordKind, type Staged } from './db';
 
 const slot = (p: SetPlan) => [p.programId, p.exerciseId, p.week, p.setNumber, p.createdAt];
 const choice = (p: SetPlan) => p.override && [p.override.weight, p.override.reps, p.override.time, p.override.propagate];
@@ -60,7 +62,8 @@ export async function savedGoals(d: LiftDB) {
 
 // Compare before installing any incoming logs or program changes. Even an
 // archived exercise can have live local logs that no longer appear in the UI.
-export async function checkLocalTraining(d: LiftDB, plans: SetPlan[]) {
+async function frozenPlans(d: LiftDB, plans: SetPlan[]) {
+  const frozen: SetPlan[] = [];
   const weeks = new Map<string, number>();
   const logged = new Set<string>();
   for (const plan of plans) {
@@ -73,15 +76,173 @@ export async function checkLocalTraining(d: LiftDB, plans: SetPlan[]) {
       }
     }
     if (plan.week < weeks.get(plan.programId)! || logged.has(weekKey(plan))) {
-      throw new Error(`restored goal conflict in week ${plan.week}, set ${plan.setNumber}. review the goal before syncing.`);
+      frozen.push(plan);
+    }
+  }
+  return frozen;
+}
+
+export type GoalSide = 'local' | 'incoming';
+export interface GoalGroup {
+  program: string;
+  exercise: string;
+  week: number;
+  unit?: Unit;
+  incomingUnit?: Unit;
+  sets: { local: SetPlan; incoming: SetPlan }[];
+}
+
+export class GoalConflict extends Error {
+  constructor(readonly groups: GoalGroup[], readonly blocked?: string) {
+    super('restored goal conflict. review the goals before continuing.');
+  }
+}
+
+export interface GoalResolution {
+  review: GoalConflict;
+  sides: GoalSide[];
+}
+
+export class GoalsChanged extends Error {
+  constructor() {
+    super('goals or training changed. review again before continuing.');
+  }
+}
+
+// Keep the comparison private and ephemeral. A review never authorizes writes
+// from UI data. Rebuild it from the writer's own rows, even on a retry.
+const revisions = new WeakMap<GoalConflict, string>();
+
+interface Source {
+  records: () => KindRows<RecordKind>;
+  revision: unknown;
+  writable: boolean;
+}
+
+export async function resolveTraining(d: LiftDB, changed: SetPlan[], source: Source, resolution?: GoalResolution) {
+  const frozen = await frozenPlans(d, changed);
+  const keep = new Map<string, SetPlan>();
+  if (!frozen.length) {
+    if (resolution) throw new GoalsChanged();
+    return keep;
+  }
+
+  const identity = await spaceIdentity(d);
+  const groups = new Map<string, GoalGroup>();
+  const localPlans = await d.setPlans.toArray();
+  const logs = await d.setLogs.toArray();
+  const records = source.records();
+  const plans = (records.setPlans ?? []) as SetPlan[];
+  const incomingLogs = (records.setLogs ?? []) as SetLog[];
+  const structure = [];
+  const incoming = new Map(plans.map(p => [p.id, p]));
+  let blocked = !source.writable || identity.role === 'client' ? 'only the program owner can change these goals.' : undefined;
+  const unsafe = 'these records no longer match safely. keep both copies and check the original program and backup before retrying.';
+  if (incoming.size !== plans.length || new Set(incomingLogs.map(l => l.id)).size !== incomingLogs.length) blocked = unsafe;
+  for (const local of frozen) {
+    const key = weekKey(local);
+    let group = groups.get(key);
+    if (!group) {
+      const ex = await d.exercises.get(local.exerciseId);
+      const other = records.exercises?.find(e => e.id === local.exerciseId) as Exercise | undefined;
+      const day = ex && await d.days.get(ex.dayId);
+      const otherDay = records.days?.find(r => r.id === day?.id) as Day | undefined;
+      const otherProgram = records.programs?.find(r => r.id === local.programId) as Program | undefined;
+      const program = await d.programs.get(local.programId);
+      structure.push([program, day, ex]);
+      if (!ex || !program || ex.deletedAt != null || program.deletedAt != null || ex.programId !== local.programId ||
+          !other || other.deletedAt != null || other.programId !== local.programId || other.createdAt !== ex.createdAt ||
+          !otherProgram || otherProgram.deletedAt != null || otherProgram.createdAt !== program.createdAt ||
+          !day || day.deletedAt != null || !otherDay || otherDay.deletedAt != null || other.dayId !== day.id ||
+          otherDay.programId !== program.id || day.programId !== program.id || otherDay.createdAt !== day.createdAt ||
+          !isExerciseInWeek(ex, local.week, program.weeks) || !isExerciseInWeek(other, local.week, otherProgram.weeks) ||
+          setCountForWeek(ex, local.week) !== setCountForWeek(other, local.week) ||
+          other.name !== ex.name || other.metric !== ex.metric || other.progression.unit !== ex.progression.unit) blocked = unsafe;
+      group = { program: program?.name ?? 'unknown program', exercise: ex?.name ?? 'unknown exercise',
+        week: local.week, unit: ex?.progression?.unit, incomingUnit: other?.progression?.unit, sets: [] };
+      groups.set(key, group);
+    }
+    const row = incoming.get(local.id)!;
+    if (row.createdAt !== local.createdAt) blocked = unsafe;
+    group.sets.push({ local, incoming: row });
+  }
+  // A reused or missing sibling, or two versions of one log, cannot
+  // safely be settled by picking goals. Never silently mix those histories.
+  const ids = new Set(frozen.map(p => p.id));
+  const here = new Map(localPlans.map(p => [p.id, p]));
+  const slots = new Set<string>();
+  const trained = new Set(incomingLogs.filter(l => l.deletedAt == null).map(weekKey));
+  for (const p of [...localPlans, ...plans]) {
+    if (p.deletedAt != null || !groups.has(weekKey(p))) continue;
+    const a = here.get(p.id);
+    const b = incoming.get(p.id);
+    if (!a || !b || a.deletedAt != null || b.deletedAt != null || JSON.stringify(slot(a)) !== JSON.stringify(slot(b))) {
+      blocked = unsafe;
+      continue;
+    }
+    if (!ids.has(p.id)) {
+      // A manual-only conflict can have regenerated siblings that remain
+      // local under ordinary merge ordering. They are outside this choice.
+      const staysLocal = a.updatedAt > b.updatedAt && 'dirty' in a && a.dirty === 1 && !trained.has(weekKey(a));
+      if (JSON.stringify(choice(a)) !== JSON.stringify(choice(b)) || (generated(a) !== generated(b) && !staysLocal)) blocked = unsafe;
+    }
+    const position = JSON.stringify([p === a, weekKey(p), p.setNumber]);
+    if (slots.has(position)) blocked = unsafe;
+    slots.add(position);
+  }
+  for (const log of [...logs, ...incomingLogs]) {
+    if (log.deletedAt != null || !groups.has(weekKey(log))) continue;
+    const plan = here.get(log.setPlanId);
+    if (!plan || plan.deletedAt != null || weekKey(plan) !== weekKey(log)) blocked = unsafe;
+  }
+  const byId = new Map(logs.map(l => [l.id, l]));
+  for (const row of incomingLogs) {
+    const local = byId.get(row.id);
+    if (local && (groups.has(weekKey(local)) || groups.has(weekKey(row))) &&
+        Object.keys({ ...local, ...row }).some(k => k !== 'dirty' && local[k as keyof SetLog] !== row[k as keyof SetLog])) blocked = unsafe;
+  }
+
+  const list = [...groups.values()];
+  for (const group of list) group.sets.sort((a, b) => a.local.setNumber - b.local.setNumber);
+  const revision = JSON.stringify([identity.token, await d.loadingNow(), [...await savedGoals(d)], localPlans, logs, structure, source.revision, list]);
+  if (!resolution || blocked) {
+    const review = new GoalConflict(list, blocked);
+    revisions.set(review, revision);
+    throw review;
+  }
+  if (resolution.review.blocked || revisions.get(resolution.review) !== revision ||
+      JSON.stringify(resolution.review.groups) !== JSON.stringify(list) || resolution.sides.length !== list.length) throw new GoalsChanged();
+  for (const [i, group] of list.entries()) {
+    const side = resolution.sides[i];
+    if (side === 'incoming') continue;
+    if (side !== 'local') throw new GoalsChanged();
+    for (const { local, incoming } of group.sets) {
+      const updatedAt = Date.now();
+      if (updatedAt <= incoming.updatedAt || updatedAt < local.updatedAt) throw new Error('check the device clock and retry when it is later than both goals.');
+      keep.set(local.id, { ...local, updatedAt });
+    }
+  }
+  return keep;
+}
+
+// Regeneration must not undo a decision, e.g. if the incoming structure
+// would remove a set. Throw inside the same transaction to retain both sides.
+export async function verifyResolution(d: LiftDB, resolution?: GoalResolution) {
+  if (!resolution) return;
+  for (const [i, group] of resolution.review.groups.entries()) {
+    for (const pair of group.sets) {
+      const wanted = pair[resolution.sides[i]!];
+      const actual = await d.setPlans.get(wanted.id);
+      if (!actual || actual.deletedAt != null || generated(actual) !== generated(wanted) ||
+          JSON.stringify(choice(actual)) !== JSON.stringify(choice(wanted))) throw new GoalsChanged();
     }
   }
 }
 
 /** Choose complete server rows inside the first-load writer, without changing timestamps. */
-export async function reconcileRestoredGoals(d: LiftDB, staged: Staged[]) {
+export async function reconcileRestoredGoals(d: LiftDB, staged: Staged[], cursor: string | undefined, writable: boolean, resolution?: GoalResolution) {
   const byId = await savedGoals(d);
-  if (!byId.size) return;
+  if (!byId.size && !resolution) return;
   const trained = await incomingWeeks(d, staged.filter(r => r.kind === 'setLogs').map(r => r.data));
   const candidates = staged.filter(r => r.kind === 'setPlans' && byId.has(r.id));
   const locals = await d.setPlans.bulkGet(candidates.map(r => r.id));
@@ -93,7 +254,17 @@ export async function reconcileRestoredGoals(d: LiftDB, staged: Staged[]) {
     if (row.updated_at !== row.data.updatedAt) throw new Error('inconsistent goal revision during restore');
     changed.push(local);
   }
-  await checkLocalTraining(d, changed);
+  const keep = await resolveTraining(d, changed, {
+    records() {
+      const records: KindRows<RecordKind> = {};
+      for (const row of staged) (records[row.kind] ??= []).push(row.data);
+      return records;
+    },
+    revision: [cursor, staged], writable,
+  }, resolution);
+  // The surrounding syncWrite normally installs clean rows. A deliberate
+  // local choice must instead go through the next ordinary push.
+  for (const row of keep.values()) await d.recordTable('setPlans').put({ ...row, dirty: 1 });
   await d.settings.where('key').startsWith(RESTORED_GOAL).delete();
-  return new Set(changed.map(plan => plan.id));
+  return new Set(changed.filter(p => !keep.has(p.id)).map(plan => plan.id));
 }

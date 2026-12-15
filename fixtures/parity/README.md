@@ -372,6 +372,7 @@ Deliberately out of scope (see the deferred journeys below and `notes` in each c
 | sync | e2e/sync.spec.ts | deferred: live sync: needs a server and two clients; covered by src/sync/*.test.ts against the real schema in PGlite and by #120 |
 | timers | e2e/timers.spec.ts | [every-kind-written-by-the-app](v2/cases/every-kind-written-by-the-app.json), [tombstones-and-deletions](v2/cases/tombstones-and-deletions.json), [w2-workout-timing-pause-resume](v2/cases/w2-workout-timing-pause-resume.json) |
 | trainer | e2e/trainer.spec.ts | deferred: trainer workflow: needs a server and two clients; covered by src/sync/*.test.ts against the real schema in PGlite and by #120 (#122) |
+| local/goal-review | e2e/local/goal-review.spec.ts | deferred: interactive conflict choices need the S4 restored-goals replay and native UI (#120) |
 | local/new-week | e2e/local/new-week.spec.ts | [program-regeneration](v2/cases/program-regeneration.json) |
 | local/nudge | e2e/local/nudge.spec.ts | [backup-phone-v1](v2/cases/backup-phone-v1.json) |
 | local/update | e2e/local/update.spec.ts | deferred: service-worker update: replaced by an installed-app upgrade on iPhone (#123) |

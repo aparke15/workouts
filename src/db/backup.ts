@@ -1,8 +1,8 @@
 import { planRestore, type RestorePlan } from '../domain/backup';
 import { ALL_KINDS, RECORD_KINDS, programOf, type Kind, type RecordKind } from '../domain/kinds';
-import { baseline, checkLocalTraining, incomingWeeks, preferRestoredGoal, savedGoals, trainedWeeks } from './restoredGoals';
+import { baseline, GoalsChanged, resolveTraining, verifyResolution, type GoalResolution, incomingWeeks, preferRestoredGoal, savedGoals, trainedWeeks } from './restoredGoals';
 import type { BaseRecord, ID, SetPlan } from '../domain/types';
-import { SpaceChanged, spaceIdentity, SpaceLoadingError, TABLES, db, getSetting, setSetting, type LiftDB } from './db';
+import { restoredGoalKey, SpaceChanged, spaceIdentity, SpaceLoadingError, TABLES, db, getSetting, setSetting, type LiftDB } from './db';
 import { regenerate, tx } from './repo';
 
 /*
@@ -82,12 +82,13 @@ function restoreSelector(
   account: Parameters<typeof planRestore>[2],
   asClient?: boolean,
 ) {
-  return (local: Awaited<ReturnType<typeof localLookup>>) => {
+  const select = (local: Awaited<ReturnType<typeof localLookup>>) => {
     const trained = trainedWeeks(section?.records.setLogs ?? [], id => local('setLogs', id));
     const preferPlan = (here: BaseRecord, row: BaseRecord) =>
       preferRestoredGoal(here as SetPlan, row as SetPlan, local.goals?.get(row.id), trained);
     return planRestore(local, section, account, { asClient, preferPlan });
   };
+  return Object.assign(select, { section, account, asClient });
 }
 
 export class RestorePreviewChanged extends Error {
@@ -112,8 +113,13 @@ function sameSelection(a: RestorePlan, b: RestorePlan) {
  * A changed selection requires a fresh confirmation. Portable plans without
  * preview context still get per-row checks. Returns how many went in.
  */
-export async function applyRestore(preview: RestorePlan & { destination?: string; select?: ReturnType<typeof restoreSelector> }): Promise<number> {
+export async function applyRestore(
+  preview: RestorePlan & { destination?: string; select?: ReturnType<typeof restoreSelector> },
+  resolution?: GoalResolution,
+  checkAccount?: () => void,
+): Promise<number> {
   return tx(async () => {
+    checkAccount?.();
     const identity = await spaceIdentity();
     if (preview.destination !== undefined && (preview.destination !== identity.token || await db.loadingNow())) throw new SpaceChanged();
     const plan = preview.select ? preview.select(await localLookup(db)) : preview;
@@ -121,9 +127,12 @@ export async function applyRestore(preview: RestorePlan & { destination?: string
     const offline = !identity.id;
     // Decide against the pre-restore history, before the file adds its own logs.
     const choices = new Set<ID>();
+    if (resolution && (!offline || !preview.select)) throw new GoalsChanged();
+    let keep = new Map<ID, SetPlan>();
     if (offline) {
       const goals = await savedGoals(db);
-      const trained = await incomingWeeks(db, plan.put.filter(p => p.kind === 'setLogs').map(p => p.row));
+      const selectedLogs = plan.put.filter(p => p.kind === 'setLogs').map(p => p.row);
+      const trained = await incomingWeeks(db, selectedLogs);
       const changed: SetPlan[] = [];
       for (const { kind, row } of plan.put) {
         if (kind !== 'setPlans' || !goals.has(row.id)) continue;
@@ -133,13 +142,29 @@ export async function applyRestore(preview: RestorePlan & { destination?: string
           changed.push(here);
         }
       }
-      await checkLocalTraining(db, changed);
+      const records = preview.select?.section?.records;
+      keep = await resolveTraining(db, changed, {
+        // Compare full slot structure, but only logs that can enter this merge.
+        // Undo may have tombstoned a log more recently than the file's copy.
+        records: () => records ? { ...records, setLogs: selectedLogs }
+          : { setPlans: plan.put.filter(p => p.kind === 'setPlans').map(p => p.row) },
+        revision: [preview.select?.section, preview.select?.account, plan.put],
+        writable: !!records && !preview.select?.asClient,
+      }, resolution);
     }
     let put = 0;
     const programs = new Set<ID>();
     for (const { kind, row } of plan.put) {
       const here = await db.recordTable(kind).get(row.id);
       if (here && here.updatedAt >= row.updatedAt && !(kind === 'setPlans' && choices.has(row.id))) continue;
+      const retained = kind === 'setPlans' && keep.get(row.id);
+      if (retained) {
+        await db.setPlans.put(retained);
+        await db.settings.delete(restoredGoalKey(row.id));
+        put++;
+        programs.add(retained.programId);
+        continue;
+      }
       await db.recordTable(kind).put({ ...row });
       if (offline && kind === 'setPlans' && row.deletedAt == null) await db.settings.put(baseline(row as SetPlan));
       put++;
@@ -147,6 +172,8 @@ export async function applyRestore(preview: RestorePlan & { destination?: string
       if (p && plan.programs.has(p)) programs.add(p);
     }
     for (const p of programs) await regenerate(p);
+    await verifyResolution(db, resolution);
+    checkAccount?.();
     return put;
   });
 }

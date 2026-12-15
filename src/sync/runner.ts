@@ -1,3 +1,4 @@
+import { GoalConflict, type GoalSide } from '../db/restoredGoals';
 import { acrossTabs } from './acrossTabs';
 import { liveQuery } from 'dexie';
 import { db, SpaceChanged, spaceIdentity, getSetting, newId, setSetting } from '../db/db';
@@ -17,7 +18,7 @@ import { spaceLifecycle, type SpaceTarget } from './spaceLifecycle';
 import { AccountChanged, spaceList } from './spaceList';
 import { trainerView, type ClientOverview } from './trainerView';
 import * as sb from './supabase';
-import { LAST_SYNCED, assignableSpaces, getSyncStatus, setSyncStatus, type AccountType, type SpaceInfo, type SpaceRole } from './status';
+import { LAST_SYNCED, assignableSpaces, getSyncStatus, setSyncStatus, type AccountType, type SpaceInfo, type SpaceRole, type SyncReview } from './status';
 
 /*
  * When sync runs: on start, when the app comes back to the foreground or back online, every
@@ -70,7 +71,28 @@ async function synced(): Promise<number> {
   return t;
 }
 
-async function run(): Promise<void> {
+// Capture the session before waiting on another tab. The persisted session
+// can change before the auth listener runs, including while IDB is writing.
+export function accountGuard(account: string | undefined) {
+  const session = listed.session();
+  return () => {
+    if (session !== listed.session() || account !== getSyncStatus().accountId ||
+        (syncConfigured() && sb.storedUserId() !== account)) throw new AccountChanged();
+  };
+}
+
+interface Confirmation { review: SyncReview; sides: GoalSide[] }
+
+export function confirmGoals(review: SyncReview, sides: GoalSide[]) {
+  return betweenRuns(async () => {
+    if (review.session !== listed.session()) throw new AccountChanged();
+    if (review.destination !== (await spaceIdentity()).token) throw new SpaceChanged();
+    accountGuard(review.account)();
+    await run({ review, sides });
+  });
+}
+
+async function run(confirmation?: Confirmation): Promise<void> {
   if (!syncConfigured()) {
     setSyncStatus({ phase: 'unconfigured', message: 'sync is not set up in this build' });
     return;
@@ -81,6 +103,9 @@ async function run(): Promise<void> {
     setSyncStatus({ phase: 'signed-out', message: 'not signed in', email: undefined, accountType: undefined, space: undefined, spaces: undefined, lastSyncedAt: undefined });
     return;
   }
+  const session = listed.session();
+  const checkAccount = accountGuard(user.id);
+  if (confirmation && (confirmation.review.account !== user.id || confirmation.review.session !== session)) throw new AccountChanged();
   const { known, origin } = await db.transaction('r', db.settings, async () => ({
     known: await life.shown(), origin: await spaceIdentity(),
   }));
@@ -94,12 +119,13 @@ async function run(): Promise<void> {
     return;
   }
   setSyncStatus({ phase: 'syncing', message: 'syncing' });
+  let target: Pick<SyncReview, 'destination' | 'space'> | undefined;
   try {
     await life.learnAccountType();
     // Which spaces the account is in, its own records (body weight, settings: they sync whichever
     // space is showing) and the shown space's first page are asked for at once. The page is used
     // only if the server says the space is still the account's; else it's never stored.
-    const early = known ? await withFirstPage(db, spaceRecordSet(known.id), sb.supabaseRemote(known.id)) : undefined;
+    const early = known && !confirmation ? await withFirstPage(db, spaceRecordSet(known.id), sb.supabaseRemote(known.id)) : undefined;
     const [{ space, spaces, destination }] = await together(life.refresh(), syncAccount(db, sb.accountRemote, user.id));
     if (spaces.some((s) => s.role === 'client')) {
       const [bodyShares, checkInShares] = await Promise.all([sb.myBodyShares(), sb.myCheckInShares()]);
@@ -113,8 +139,12 @@ async function run(): Promise<void> {
     }
     // Never reuse a page fetched before a clear and re-entry, even under the same ID.
     if (space.id === known?.id && origin.token !== destination) throw new SpaceChanged();
+    target = { destination, space: space.id };
+    if (confirmation && confirmation.review.destination !== destination) throw new SpaceChanged();
     await syncSpace(db, early && space.id === known?.id ? early : sb.supabaseRemote(space.id), space.id, {
       destination,
+      checkAccount,
+      resolution: confirmation && { review: confirmation.review.conflict, sides: confirmation.sides },
       writable: space.role === 'client' ? CLIENT_WRITABLE : undefined,
       async settle(r) {
         // Remote edits to structure or logs move goals; regenerating is deterministic, so every
@@ -133,6 +163,13 @@ async function run(): Promise<void> {
       again = true;
       return;
     }
+    if (e instanceof GoalConflict && target) {
+      if (listed.session() === session && (await spaceIdentity()).token === target.destination) {
+        setSyncStatus({ phase: 'error', message: e.message, goalReview: { ...target, conflict: e, account: user.id, session } });
+      }
+      return;
+    }
+    setSyncStatus({ goalReview: undefined });
     console.error('sync failed', e);
     setSyncStatus({ phase: offline() ? 'offline' : 'error', message: describe(e) });
     // Cut off partway through a first load: the space can't be used until it's done. Coming
@@ -151,7 +188,7 @@ export function syncNow(): Promise<void> {
     // Resolve after the queued run too, so callers see the result of their request.
     return inFlight.then(() => inFlight ?? undefined);
   }
-  inFlight = acrossTabs(run).finally(() => {
+  inFlight = acrossTabs(() => run()).finally(() => {
     inFlight = null;
     if (again) {
       again = false;
