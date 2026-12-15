@@ -13,7 +13,9 @@ from mathutils import Matrix, Vector
 
 import equipment
 import figure
+import hips_props
 import rig
+from exercises import calf_raise, deadlift, glute_bridge, glute_hyperextension, hip_thrust
 from exercises import (bench_press, bicep_curl, bulgarian_split_squat, dead_bug, goblet_squat,
                        kettlebell_swing, lat_pulldown, plank, push_up, romanian_deadlift)
 
@@ -23,6 +25,7 @@ UP = Matrix.Rotation(-np.pi / 2, 3, "X")  # glTF Y up, front +Z
 ZERO = Vector((0, 0, 0))
 EXERCISES = [bicep_curl, romanian_deadlift, goblet_squat, bench_press, push_up,
              bulgarian_split_squat, lat_pulldown, kettlebell_swing, dead_bug, plank]
+EXERCISES += [deadlift, hip_thrust, glute_bridge, glute_hyperextension, calf_raise]
 
 
 def encode(value):
@@ -309,7 +312,7 @@ def main():
         props[name] = dict(file=file, bytes=size, points=local(vertices))
         for obj in objects:
             bpy.data.objects.remove(obj, do_unlink=True)
-    for name, build in equipment.PROPS.items():
+    for name, build in (equipment.PROPS | hips_props.PROPS).items():
         parts = build()
         bpy.context.view_layer.update()
         vertices, indices = mesh(parts)
