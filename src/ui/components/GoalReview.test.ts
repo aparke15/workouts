@@ -14,6 +14,7 @@ function render(blocked?: string) {
 
 it('shows effective and generated values without preselecting a side', () => {
   const html = render();
+  expect(html).toContain('the workout shows the newer one');
   expect(html).toContain('block · press · week 3');
   expect(html).toContain('set 2 · 60 kg · 8 reps');
   expect(html).toContain('continues into later weeks · base 40 kg');

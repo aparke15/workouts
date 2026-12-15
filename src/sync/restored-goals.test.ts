@@ -47,7 +47,7 @@ const sets = [1, 2, 3];
 const resolutions = ['trained siblings file local', 'trained siblings file incoming', 'trained siblings sync local', 'trained siblings sync incoming'] as const;
 type Case = typeof resolutions[number] | 'trained siblings stale' | 'trained siblings plain' | 'trained siblings conflict' | 'trained siblings sync' | 'trained siblings file' | 'second stale' | 'reuse' | 'late undo' | 'archived' | 'second restore' | 'server log' | 'reopen' | 'undo' | 'propagate' | 'reaffirm' | 'undo clear' | 'frozen' | 'untouched' | 'discovery' | 'staged' | 'no prior override' | 'clear' | 'progression' | 'swap' | 'reswap';
 
-async function run(scenario: Case, trace?: Recording) {
+async function run(scenario: Case, trace?: Recording, undoRestore = false) {
   await trace?.start(server);
   const logSet = trace?.wrap('logSet', recordSet) ?? recordSet;
   const quickSwap = trace?.wrap('quickSwap', swap) ?? swap;
@@ -198,9 +198,38 @@ async function run(scenario: Case, trace?: Recording) {
   }
 
   if (second) {
-    if (scenario !== 'trained siblings stale') await edit();
+    if (undoRestore) await logSet(goal, { weight: 60, reps: 5 });
+    else if (scenario !== 'trained siblings stale') await edit();
     const again = () => localLookup().then(local => previewRestore(local, second.spaces[0], second.account));
     let next = await again();
+    if (undoRestore) {
+      const conflict = async (): Promise<GoalResolution> => {
+        const review = await applyRestore(next).catch(e => e);
+        if (!(review instanceof GoalConflict)) throw review;
+        expect(review.blocked).toBeUndefined();
+        return { review, sides: [side!] };
+      };
+      const resolution = await conflict();
+      const action = await undoable(() => applyRestore(next, resolution));
+      time += 1000;
+      await action.undo();
+      next = await again();
+      expect(next.put.map(p => p.kind)).toEqual(['setPlans']);
+      // An actually newer same-ID log would undo the deletion. Choosing
+      // goals alone must never authorize that competing history.
+      const competing = structuredClone(second);
+      const row = competing.spaces[0]!.records.setLogs![0]!;
+      row.updatedAt = time + 1;
+      const newerFile = previewRestore(await localLookup(), competing.spaces[0], competing.account);
+      expect(newerFile.put.some(p => p.kind === 'setLogs')).toBe(true);
+      await expect(applyRestore(newerFile)).rejects.toMatchObject({ blocked: expect.any(String) });
+      await applyRestore(next, await conflict());
+      expect((await plan()).override?.weight).toBe(side === 'local' ? 60 : 80);
+      const imported = await db.setLogs.where('setPlanId').equals(ex + ':w4:s2').first();
+      expect(imported?.deletedAt).toBe(time);
+      await checkLog(db, goal, 60, 5);
+      return;
+    }
     trace?.preview('preview', next);
     if (scenario === 'trained siblings stale') {
       expect(next.put.some(p => p.row.id === ex + ':w4:s2')).toBe(false);
@@ -248,9 +277,15 @@ async function run(scenario: Case, trace?: Recording) {
       }))).rejects.toThrow(/account changed/);
       expect(await db.setPlans.toArray()).toEqual(before);
       expect(await db.setLogs.where('setPlanId').equals(ex + ':w4:s2').count()).toBe(0);
-      await undoable(() => applyRestore(next, review));
+      const action = await undoable(() => applyRestore(next, review));
       await checkDecision(db);
       expect(await applyRestore(await again())).toBe(0);
+      time += 1000;
+      await logSet(ex + ':w4:s2', { weight: 99, reps: 5 });
+      const plans = await db.setPlans.toArray();
+      await expect(action.undo()).rejects.toThrow(/training changed/);
+      await checkLog(db, ex + ':w4:s2', 99, 5);
+      expect(await db.setPlans.toArray()).toEqual(plans);
       return;
     }
     trace?.step('applyPreview');
@@ -516,4 +551,6 @@ if (mode) {
   it.each(['reopen', 'undo', 'propagate', 'reaffirm', 'undo clear', 'frozen'] as const)('recovery: %s', scenario => run(scenario));
   it.each(['untouched', 'clear', 'progression', 'swap', 'reswap'] as const)('control: %s', scenario => run(scenario));
   it.each(resolutions)('review and confirm: %s', scenario => run(scenario));
+  it.each(['trained siblings file local', 'trained siblings file incoming'] as const)(
+    'undo and review the same backup without resurrecting logs: %s', scenario => run(scenario, undefined, true));
 }

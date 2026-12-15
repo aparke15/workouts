@@ -778,6 +778,12 @@
       "source": "e2e/trainer.spec.ts"
     },
     {
+      "cases": [],
+      "deferred": "interactive conflict choices need the S4 restored-goals replay and native UI (#120)",
+      "id": "local/goal-review",
+      "source": "e2e/local/goal-review.spec.ts"
+    },
+    {
       "cases": [
         "program-regeneration"
       ],

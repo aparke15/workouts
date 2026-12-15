@@ -131,7 +131,8 @@ export async function applyRestore(
     let keep = new Map<ID, SetPlan>();
     if (offline) {
       const goals = await savedGoals(db);
-      const trained = await incomingWeeks(db, plan.put.filter(p => p.kind === 'setLogs').map(p => p.row));
+      const selectedLogs = plan.put.filter(p => p.kind === 'setLogs').map(p => p.row);
+      const trained = await incomingWeeks(db, selectedLogs);
       const changed: SetPlan[] = [];
       for (const { kind, row } of plan.put) {
         if (kind !== 'setPlans' || !goals.has(row.id)) continue;
@@ -143,7 +144,10 @@ export async function applyRestore(
       }
       const records = preview.select?.section?.records;
       keep = await resolveTraining(db, changed, {
-        records: () => records ?? { setPlans: plan.put.filter(p => p.kind === 'setPlans').map(p => p.row) },
+        // Compare full slot structure, but only logs that can enter this merge.
+        // Undo may have tombstoned a log more recently than the file's copy.
+        records: () => records ? { ...records, setLogs: selectedLogs }
+          : { setPlans: plan.put.filter(p => p.kind === 'setPlans').map(p => p.row) },
         revision: [preview.select?.section, preview.select?.account, plan.put],
         writable: !!records && !preview.select?.asClient,
       }, resolution);

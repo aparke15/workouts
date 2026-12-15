@@ -60,6 +60,7 @@ export const JOURNEYS: Journey[] = [
   { id: 'sync', source: 'e2e/sync.spec.ts', deferred: `live sync: ${sync}` },
   { id: 'timers', source: 'e2e/timers.spec.ts' },
   { id: 'trainer', source: 'e2e/trainer.spec.ts', deferred: `trainer workflow: ${sync} (#122)` },
+  { id: 'local/goal-review', source: 'e2e/local/goal-review.spec.ts', deferred: 'interactive conflict choices need the S4 restored-goals replay and native UI (#120)' },
   { id: 'local/new-week', source: 'e2e/local/new-week.spec.ts' },
   { id: 'local/nudge', source: 'e2e/local/nudge.spec.ts' },
   { id: 'local/update', source: 'e2e/local/update.spec.ts', deferred: 'service-worker update: replaced by an installed-app upgrade on iPhone (#123)' },

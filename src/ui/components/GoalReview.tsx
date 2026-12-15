@@ -27,7 +27,8 @@ export function GoalReview({ review, source, busy, onCancel, onConfirm }: {
   const ready = review.groups.every((_, i) => choices[i] !== undefined);
   return (
     <>
-      <p>these goals differ for a week you trained. logged results stay as recorded.</p>
+      <p>these goals differ for a week you trained. your choice changes goals only.
+        if two results exist for the same set, the workout shows the newer one.</p>
       {!review.blocked && <>
         <p>choose one version for each exercise and week.</p>
         <p className="text-sm text-dim">

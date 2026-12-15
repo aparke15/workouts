@@ -82,6 +82,7 @@ export async function undoable<T>(action: () => Promise<T>): Promise<Undoable<T>
   // Per table: each changed row's key and its state before the action (undefined: it was created).
   const changes = new Map<string, Map<string, Row | undefined>>();
   const writtenPlans = new Map<string, Row | undefined>();
+  const writtenLogs = new Map<string, Row | undefined>();
   // An undo can outlive the space where it was recorded, even while its toast is visible.
   let destination: string;
   let requiresStaging = false;
@@ -105,6 +106,7 @@ export async function undoable<T>(action: () => Promise<T>): Promise<Undoable<T>
           if (!same(b, after[i])) {
             before.set(k, b);
             if (name === 'setPlans') writtenPlans.set(k, after[i]);
+            if (name === 'setLogs') writtenLogs.set(k, after[i]);
           }
         });
         if (before.size) changes.set(name, before);
@@ -130,11 +132,16 @@ export async function undoable<T>(action: () => Promise<T>): Promise<Undoable<T>
       if (requiresStaging && !(await db.loadingNow())) {
         throw new Error('goals changed during sync. review them before editing.');
       }
-      if (writtenPlans.size) {
-        const ids = [...writtenPlans.keys()];
-        const current = await db.table<Row, string>('setPlans').bulkGet(ids);
-        if (ids.some((id, i) => !same(writtenPlans.get(id), current[i]))) {
-          throw new Error('goals changed since this action. review them before editing.');
+      // A restored log can be edited before the restore toast expires.
+      // Check every affected row before reverting any part of the action.
+      for (const [table, written, label] of [
+        ['setLogs', writtenLogs, 'training'], ['setPlans', writtenPlans, 'goals'],
+      ] as const) {
+        if (!written.size) continue;
+        const ids = [...written.keys()];
+        const current = await db.table<Row, string>(table).bulkGet(ids);
+        if (ids.some((id, i) => !same(written.get(id), current[i]))) {
+          throw new Error(`${label} changed since this action. review the latest records before editing.`);
         }
       }
       const t = now();
