@@ -114,7 +114,7 @@ facing +Z. Joint rest axes match the model axes.
 | `durationMs` | positive integer | Samples are 50 ms apart: `N * 50` for looping tracks, `(N - 1) * 50` when `loop` is `false`. If an MP4 exists for the same key, its duration must match. |
 | `loop` | boolean (optional) | Defaults to `true`. `false` plays once and holds the last sample (e.g. `plank`). |
 | `view` | 4-number array | `[x, y, z, half]`: orbit centre in metres and half-size of the square orthographic frustum, computed over all sampled poses with props. |
-| `muscles` | non-empty sorted array of strings | Body-map highlights drawn from the canonical exercise's `muscles`. |
+| `muscles` | sorted array of strings | Highlight drawable regions from the canonical entry. Use `[]` only if it has no drawable regions, including supporting muscles. The atlas stays neutral and the caption says “drag to rotate”. |
 | `attachments` | array of objects | Each `{"prop": string, "joint"?: string, "offset": [x, y, z], "rotation"?: [x, y, z, w]}` places a prop from `rig.json`'s shared `props` table. With `joint`, `offset`/`rotation` are joint-local and follow the bone; without `joint`, it is a static scene prop in model space. Omit `rotation` when identity. |
 | `root` | non-empty array of integer triples | Each `[x, y, z]` is an offset from the pelvis rest position in 0.1 mm units. Multiply by 0.0001 to get metres. |
 | `rotations` | object keyed by joint name | Each value is an array of integer quaternions `[x, y, z, w]` in parent-local space, scaled by 32767 and kept in one hemisphere from sample to sample. Normalize each quaternion before sampling. |
@@ -134,6 +134,11 @@ Let `N = root.length`. Each included rotation channel has exactly `N` samples.
 Interpolate translation linearly and rotations with shortest-arc SLERP.
 Looping tracks wrap from sample `N - 1` to sample `0` without a duplicate
 closing sample; `loop: false` tracks clamp at `N - 1`.
+
+For moving equipment, see [conditioning authoring notes](CONDITIONING.md).
+Independent parts use a single standard glTF animation inside their prop
+GLB. Sample it at the same normalized phase as the v2 track, including on
+seek. Exactly 100% is phase zero for a loop and the final pose for a hold.
 
 Bump `version` for any format change. Readers must support the previous
 version for one release (v1 attachments omit `prop` and use the demo's first

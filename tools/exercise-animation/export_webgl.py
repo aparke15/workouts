@@ -12,10 +12,13 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 import equipment
+import conditioning_props
 import figure
 import rig
 from exercises import (bench_press, bicep_curl, bulgarian_split_squat, dead_bug, goblet_squat,
                        kettlebell_swing, lat_pulldown, plank, push_up, romanian_deadlift)
+from exercises import (jumping_jacks, high_knees, jump_rope, treadmill, stationary_bike,
+                       rowing_machine, stair_climber, elliptical)
 
 ROOT = Path(__file__).resolve().parents[2]
 MEDIA = ROOT / "public/exercise-media"
@@ -23,6 +26,8 @@ UP = Matrix.Rotation(-np.pi / 2, 3, "X")  # glTF Y up, front +Z
 ZERO = Vector((0, 0, 0))
 EXERCISES = [bicep_curl, romanian_deadlift, goblet_squat, bench_press, push_up,
              bulgarian_split_squat, lat_pulldown, kettlebell_swing, dead_bug, plank]
+EXERCISES += [jumping_jacks, high_knees, jump_rope, treadmill, stationary_bike,
+              rowing_machine, stair_climber, elliptical]
 
 
 def encode(value):
@@ -53,10 +58,10 @@ class Glb:
     def buffer(self, values, dtype, kind, normalized=False, bounds=False):
         data = np.asarray(values, dtype=dtype)
         view = dict(buffer=0, byteOffset=len(self.binary))
-        if kind != "MAT4":
+        if dtype != "<f4":  # Neither inverse binds nor animation samples are vertex attributes.
             view["target"] = 34963 if kind == "SCALAR" else 34962
         # glTF vertex elements start on four-byte boundaries.
-        if kind == "VEC3":
+        if kind == "VEC3" and dtype != "<f4":
             if bounds:
                 limits = dict(min=data.min(axis=0).tolist(), max=data.max(axis=0).tolist())
             data = np.pad(data, ((0, 0), (0, 1)))
@@ -105,6 +110,9 @@ class Glb:
         self.nodes.append(node)
         self.doc["meshes"] = [dict(primitives=[dict(attributes=attrs,
                                                     indices=self.buffer(indices, "<u2", "SCALAR"))])]
+        return self.finish()
+
+    def finish(self):
         self.doc["buffers"] = [dict(byteLength=len(self.binary))]
         header = encode(self.doc)
         header += b" " * (-len(header) % 4)
@@ -319,6 +327,11 @@ def main():
         props[name] = dict(file=file, bytes=size, points=points)
         for obj in parts:
             bpy.data.objects.remove(obj, do_unlink=True)
+    for name, build in conditioning_props.PROPS.items():
+        glb = Glb()
+        points = conditioning_props.assemble(glb, build)
+        file, size = save(name, "glb", glb.finish())
+        props[name] = dict(file=file, bytes=size, points=points)
     demos = {}
     for exercise in EXERCISES:
         tick = time.perf_counter()

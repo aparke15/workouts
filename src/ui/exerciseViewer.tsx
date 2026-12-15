@@ -5,6 +5,7 @@ import {
   OrthographicCamera, Quaternion, RepeatWrapping, Scene, SkinnedMesh, SRGBColorSpace, Vector3, WebGLRenderer,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { equipmentFor } from './exerciseEquipment';
 import { preserveVolume } from './exerciseSkinning';
 import { paintAtlas } from './exerciseTexture';
 
@@ -37,18 +38,9 @@ export async function loadDemo(body: ArrayBuffer, motion: ArrayBuffer, props: Re
     if (!bone) throw new Error('Missing joint ' + name);
     return bone;
   };
-  const meshes = new Map(names.map((name, i) => {
-    const mesh = equipment[i]!.scene.children[0] as Mesh;
-    const material = mesh.material as MeshStandardMaterial;
-    material.vertexColors = true;
-    material.metalness = 0.24;
-    material.roughness = 0.45;
-    return [name, mesh];
-  }));
+  const gear = equipmentFor(names, equipment);
   for (const { prop = names[0], joint: name, offset, rotation } of track.attachments) {
-    const source = prop === undefined ? undefined : meshes.get(prop);
-    if (!source) throw new Error('Missing prop ' + prop);
-    const item = source.clone();
+    const item = gear.instance(prop);
     item.position.fromArray(offset);
     if (rotation) item.quaternion.fromArray(rotation).normalize();
     // Furniture and floor props stay put. Held props follow their joint.
@@ -108,12 +100,14 @@ export async function loadDemo(body: ArrayBuffer, motion: ArrayBuffer, props: Re
     },
     pose(progress: number) {
       // Loops wrap to sample zero. Holds span one interval fewer and end on their last sample.
-      const frame = loop ? progress * positions.length : Math.min(progress, 1) * last;
+      const phase = loop ? progress % 1 : Math.min(progress, 1);
+      const frame = phase * (loop ? positions.length : last);
       const i = Math.min(Math.floor(frame), last) % positions.length;
       const next = loop ? (i + 1) % positions.length : Math.min(i + 1, last);
       const t = frame - Math.floor(frame);
       pelvis.position.lerpVectors(positions[i]!, positions[next]!, t);
       for (const { bone, samples } of channels) bone.quaternion.slerpQuaternions(samples[i]!, samples[next]!, t);
+      gear.pose(phase);
     },
     dispose() {
       texture.dispose();
@@ -123,10 +117,7 @@ export async function loadDemo(body: ArrayBuffer, motion: ArrayBuffer, props: Re
       athlete.skeleton.dispose();
       athlete.geometry.dispose();
       skin.dispose();
-      for (const mesh of meshes.values()) {
-        mesh.geometry.dispose();
-        (mesh.material as MeshStandardMaterial).dispose();
-      }
+      gear.dispose();
     },
   };
 }
@@ -322,7 +313,9 @@ export function ExerciseViewer({ demo, label, onError }: { demo: Demo; label: st
           </button>
         ))}
       </div>
-      <p className="px-1 pb-1 text-xs text-dim">drag to rotate · <span className="text-hit">{demo.muscles.join(', ')}</span></p>
+      <p className="px-1 pb-1 text-xs text-dim">
+        drag to rotate{demo.muscles.length > 0 && <> · <span className="text-hit">{demo.muscles.join(', ')}</span></>}
+      </p>
     </div>
   );
 }

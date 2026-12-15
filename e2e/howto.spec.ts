@@ -221,6 +221,13 @@ const keyPose: Record<string, number> = {
   'kettlebell swing': 480, // backswing, bell between the thighs
   'dead bug': 250, // one side fully extended
   plank: 1000, // the held position at the end of the setup
+  'high knees': 167, // knee at hip height
+  'jump rope': 0, // rope beneath the shoes
+  treadmill: 375, // flight after push-off
+  'stationary bike': 375, // crank between top and bottom
+  'rowing machine': 333, // finish at the lower ribs
+  'stair climber': 250, // passing the planted foot
+  elliptical: 250, // longest stride
 };
 const rig = JSON.parse(readFileSync(join(process.cwd(), 'src', 'data', 'howtos', 'rig.json'), 'utf8')) as {
   demos: Record<string, unknown>;
