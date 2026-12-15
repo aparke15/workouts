@@ -4,7 +4,7 @@ import { effectiveGoal, setStatus, type SetStatus } from '../../domain/goals';
 import { dayHasWork, isDayComplete, nextDay, sortedExercisesFor } from '../../domain/progress';
 import type { Exercise, SetLog, SetPlan } from '../../domain/types';
 import { addCycles, addExercise, endProgram, type FullProgram, type ProgramEntry } from '../../db/repo';
-import { isProgramComplete, lineup, programType } from '../../domain/programState';
+import { dayTypeLabel, isProgramComplete, lineup, programType } from '../../domain/programState';
 import { groupSupersets, supersetLabels, supersetRest } from '../../domain/superset';
 import { formatSeconds } from '../../domain/repRange';
 import { updateAccountSettings } from '../../db/account';
@@ -214,7 +214,7 @@ function CurrentProgram({ full, week, pinned, next, several }: { full: FullProgr
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-lg font-bold">{d.name}</span>
                         <span className="text-sm text-dim">
-                          {d.type} · {count} exercise{count === 1 ? '' : 's'}
+                          {dayTypeLabel(full.program, d)} · {count} exercise{count === 1 ? '' : 's'}
                         </span>
                       </span>
                       {done ? <span className="font-semibold text-hit">✓ done</span> : d.id === suggested?.id && <span className="text-sm font-semibold">up next</span>}
@@ -627,6 +627,7 @@ function StartOneOff() {
         <Button variant="primary" size="lg" onClick={start}>
           ▶ start workout
         </Button>
+        <Button onClick={() => go({ name: 'workoutTemplates' })}>pick a workout template ›</Button>
       </BottomSheet>
     </>
   );

@@ -8,6 +8,8 @@ import { Logger } from './ui/screens/Logger';
 import { ProgramEditor } from './ui/screens/ProgramEditor';
 import { NextProgram } from './ui/screens/NextProgram';
 import { NewProgram } from './ui/screens/NewProgram';
+import { StartWeights } from './ui/screens/StartWeights';
+import { WorkoutTemplatesScreen } from './ui/screens/WorkoutTemplates';
 import { ProgramReport } from './ui/screens/ProgramResults';
 import { CalendarScreen } from './ui/screens/Calendar';
 import { EditWorkout } from './ui/screens/EditWorkout';
@@ -79,7 +81,13 @@ function Main() {
       screen = <NextProgram finishedId={r.programId} />;
       break;
     case 'new':
-      screen = <NewProgram />;
+      screen = <NewProgram templateId={r.templateId} />;
+      break;
+    case 'startWeights':
+      screen = <StartWeights templateId={r.templateId} programName={r.programName} />;
+      break;
+    case 'workoutTemplates':
+      screen = <WorkoutTemplatesScreen />;
       break;
     case 'report':
       screen = <ProgramReport programId={r.programId} />;

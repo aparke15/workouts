@@ -1,16 +1,25 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
+import { db } from '../../db/db';
 import { copyProgram, createProgram, deleteProgram, listDrafts, listSavedTemplates } from '../../db/repo';
-import { BUILTIN_TEMPLATES, createFromTemplate } from '../../db/templates';
-import { getAccountSettings } from '../../db/account';
+import { BUILTIN_TEMPLATES, createFromTemplate, type BuiltinTemplate } from '../../db/templates';
+import { EQUIPMENT_FILTERS, LEVELS, byType, daysPerWeek, liftsOf, matches, minutesText, type ProgramFilters } from '../../domain/templateInfo';
 import { withUndo } from '../toast';
 import { useCanEdit } from '../../sync/status';
 import { PROGRAM_TYPES } from '../../domain/programState';
 import type { ProgramType } from '../../domain/types';
-import { Button, Empty, Field, Header, NumberInput, Segmented, inputCls } from '../components/ui';
+import { FilterChips, TemplateCard, TemplateContents, TemplateSection } from '../components/templates';
+import { BottomSheet, Button, Empty, Field, Header, NumberInput, Segmented, inputCls } from '../components/ui';
 import { cx } from '../format';
-import { run } from '../hooks';
+import { run, useAccountSettings } from '../hooks';
 import { go } from '../router';
+
+/** The space's saved templates, with how many days each has. */
+async function savedWithDays() {
+  const programs = await listSavedTemplates();
+  const days = await db.days.where('programId').anyOf(programs.map((p) => p.id)).toArray();
+  return programs.map((p) => ({ ...p, days: days.filter((d) => d.programId === p.id && d.deletedAt === undefined).length }));
+}
 
 type Pick = { kind: 'builtin'; id: string } | { kind: 'saved'; id: string } | null;
 
@@ -18,15 +27,20 @@ type Pick = { kind: 'builtin'; id: string } | { kind: 'saved'; id: string } | nu
  * New program: from scratch, or from a built-in or saved template. This makes a draft and opens
  * it in the program editor, where it's created (and made active, or not) once it looks right.
  */
-export function NewProgram() {
+export function NewProgram({ templateId }: { templateId?: string }) {
   const canEdit = useCanEdit();
   const drafts = useLiveQuery(listDrafts, []);
-  const saved = useLiveQuery(listSavedTemplates, []);
-  const [mode, setMode] = useState<'scratch' | 'template'>('scratch');
-  const [name, setName] = useState('');
+  const saved = useLiveQuery(savedWithDays, []);
+  const [mode, setMode] = useState<'scratch' | 'template'>(templateId ? 'template' : 'scratch');
+  const linked = BUILTIN_TEMPLATES.find((t) => t.id === templateId);
+  const [name, setName] = useState(linked?.name ?? '');
   const [weeks, setWeeks] = useState<number | undefined>(6);
+  const [pickLabel, setPickLabel] = useState(linked?.name);
   const [type, setType] = useState<ProgramType>('strength');
-  const [pick, setPick] = useState<Pick>(null);
+  const [pick, setPick] = useState<Pick>(linked ? { kind: 'builtin', id: linked.id } : null);
+  const [filters, setFilters] = useState<ProgramFilters>({});
+  const [shown, setShown] = useState<BuiltinTemplate>();
+  const unit = useAccountSettings()?.unit;
   if (!canEdit) {
     return (
       <>
@@ -37,31 +51,32 @@ export function NewProgram() {
       </>
     );
   }
+  const builtin = mode === 'template' && pick?.kind === 'builtin' ? BUILTIN_TEMPLATES.find((t) => t.id === pick.id) : undefined;
+  const weighted = builtin !== undefined && liftsOf(builtin).length > 0;
   const start = async () => {
+    if (builtin && weighted) {
+      // Back from the start weights comes back to this template, not to an empty form.
+      go({ name: 'new', templateId: builtin.id }, true);
+      go({ name: 'startWeights', templateId: builtin.id, programName: name.trim() });
+      return;
+    }
     let id: string;
     if (mode === 'scratch') id = await createProgram({ name: name.trim(), weeks: Math.round(weeks ?? 6), isTemplate: false, draft: true, type });
-    else if (pick?.kind === 'builtin') id = await createFromTemplate(BUILTIN_TEMPLATES.find((t) => t.id === pick.id)!, name.trim(), { draft: true, unit: (await getAccountSettings()).unit });
+    else if (builtin) id = await createFromTemplate(builtin, name.trim(), { draft: true, unit });
     else if (pick?.kind === 'saved') id = await copyProgram(pick.id, { name: name.trim(), isTemplate: false, draft: true });
     else return;
     go({ name: 'edit', programId: id });
   };
   const choose = (p: NonNullable<Pick>, label: string) => {
     setPick(p);
-    if (!name.trim()) setName(label);
+    // A name that's only the last pick's goes with it; a typed one stays.
+    if (!name.trim() || name === pickLabel) setName(label);
+    setPickLabel(label);
   };
-  const card = (key: string, p: NonNullable<Pick>, title: string, sub: string) => (
-    <li key={key}>
-      <button
-        type="button"
-        aria-pressed={pick?.id === p.id}
-        onClick={() => choose(p, title)}
-        className={cx('w-full rounded-2xl border bg-panel p-4 text-left', pick?.id === p.id ? 'border-hit' : 'border-line')}
-      >
-        <span className="block text-lg font-bold">{title}</span>
-        <span className="text-sm text-dim">{sub}</span>
-      </button>
-    </li>
-  );
+  const toggle = <K extends keyof ProgramFilters>(k: K, v: ProgramFilters[K]) => setFilters((f) => ({ ...f, [k]: f[k] === v ? undefined : v }));
+  const filtered = BUILTIN_TEMPLATES.filter((t) => matches(t, filters));
+  const mine = (saved ?? []).filter((t) => filters.days === undefined || t.days === filters.days);
+  const dayCounts = [...new Set([...BUILTIN_TEMPLATES.map(daysPerWeek), ...(saved ?? []).map((t) => t.days)])].filter((n) => n > 0).sort((a, b) => a - b);
   return (
     <>
       <Header title="new program" back={{ name: 'today' }} />
@@ -97,10 +112,57 @@ export function NewProgram() {
           ]}
         />
         {mode === 'template' && (
-          <ul className="flex flex-col gap-2">
-            {BUILTIN_TEMPLATES.map((t) => card(t.id, { kind: 'builtin', id: t.id }, t.name, `${t.programType ?? 'strength'} · ${t.description}`))}
-            {(saved ?? []).map((t) => card(t.id, { kind: 'saved', id: t.id }, t.name, `your ${t.type ?? 'strength'} template · ${t.weeks} weeks`))}
-          </ul>
+          <>
+            <FilterChips
+              label="filter templates"
+              chips={[
+                ...dayCounts.map((n) => ({ label: `${n} day${n === 1 ? '' : 's'}`, on: filters.days === n, toggle: () => toggle('days', n) })),
+                ...LEVELS.map((l) => ({ label: l, on: filters.level === l, toggle: () => toggle('level', l) })),
+                ...EQUIPMENT_FILTERS.map((q) => ({ label: q, on: filters.equipment === q, toggle: () => toggle('equipment', q) })),
+              ]}
+            />
+            {filtered.length === 0 && mine.length === 0 && (
+              <Empty>
+                no templates match.{' '}
+                <button type="button" className="h-11 font-semibold text-ink underline" onClick={() => setFilters({})}>
+                  clear filters
+                </button>
+              </Empty>
+            )}
+            {mine.length > 0 && (
+              <TemplateSection title="your templates">
+                {(filters.level || filters.equipment) && <p className="text-sm text-dim">your templates aren't filtered by level or equipment.</p>}
+                <ul className="flex flex-col gap-2">
+                  {mine.map((t) => (
+                    <TemplateCard
+                      key={t.id}
+                      title={t.name}
+                      meta={`${t.type ?? 'strength'} · ${t.days} day${t.days === 1 ? '' : 's'} · ${t.weeks} weeks`}
+                      picked={pick?.id === t.id}
+                      onPick={() => choose({ kind: 'saved', id: t.id }, t.name)}
+                    />
+                  ))}
+                </ul>
+              </TemplateSection>
+            )}
+            {byType(filtered).map(([section, list]) => (
+              <TemplateSection key={section} title={section}>
+                <ul className="flex flex-col gap-2">
+                  {list.map((t) => (
+                    <TemplateCard
+                      key={t.id}
+                      title={t.name}
+                      meta={`${t.weeks} weeks · ${t.level} · ${minutesText(t.days.map((d) => d.exercises))}`}
+                      summary={t.summary}
+                      picked={pick?.id === t.id}
+                      onPick={() => choose({ kind: 'builtin', id: t.id }, t.name)}
+                      onInfo={() => setShown(t)}
+                    />
+                  ))}
+                </ul>
+              </TemplateSection>
+            ))}
+          </>
         )}
         <Field label="name">
           <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} />
@@ -113,11 +175,29 @@ export function NewProgram() {
             <NumberInput label="weeks" className="h-12 text-lg" value={weeks} onChange={setWeeks} />
           </Field>
         )}
-        <Button variant="primary" size="lg" disabled={!name.trim() || (mode === 'template' ? !pick : !(weeks && weeks >= 1 && weeks <= 104))} onClick={() => run(start())}>
-          next: edit program
-        </Button>
+        {/* Within reach once a template is picked, however far down the list it is. */}
+        <div className={cx('flex flex-col', mode === 'template' && pick && 'sticky bottom-24 z-10')}>
+          <Button variant="primary" size="lg" disabled={!name.trim() || (mode === 'template' ? !pick : !(weeks && weeks >= 1 && weeks <= 104))} onClick={() => run(start())}>
+            {weighted ? 'next: start weights' : 'next: edit program'}
+          </Button>
+        </div>
         <p className="text-center text-sm text-dim">you can change anything before the program is created.</p>
       </main>
+      {shown && (
+        <BottomSheet open onClose={() => setShown(undefined)} title={shown.name}>
+          <TemplateContents summary={shown.summary} about={shown.about} equipment={shown.equipment} days={shown.days} unit={unit ?? 'lb'} />
+          <Button
+            variant="primary"
+            size="lg"
+            onClick={() => {
+              choose({ kind: 'builtin', id: shown.id }, shown.name);
+              setShown(undefined);
+            }}
+          >
+            use this template
+          </Button>
+        </BottomSheet>
+      )}
     </>
   );
 }

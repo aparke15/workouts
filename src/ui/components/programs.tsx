@@ -3,7 +3,7 @@ import type { Program } from '../../domain/types';
 import { newId } from '../../db/db';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { copyProgram, deleteProgram, toggleProgramTag, endProgram, listRecentlyDeleted, programHasTraining, queueNext, restoreProgram, setActiveProgram, setInactive, type ProgramEntry } from '../../db/repo';
-import { assignTransition, displacedText, lineupOf, programType, transition } from '../../domain/programState';
+import { assignTransition, dayTypeLabel, displacedText, lineupOf, programType, transition } from '../../domain/programState';
 import { downloadJson, exportProgram, importProgram, parseExport, type ProgramExport } from '../../db/io';
 import { syncConfigured } from '../../sync/config';
 import { assignableSpaces, useCanEdit, useSyncStatus, type SpaceInfo, type SyncStatus } from '../../sync/status';
@@ -107,7 +107,7 @@ function PastProgramBody({ program }: { program: Program }) {
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-bold">{d.name}</span>
                   <span className="text-sm text-dim">
-                    {d.type} · {exIds.size} exercise{exIds.size === 1 ? '' : 's'}
+                    {dayTypeLabel(program, d)} · {exIds.size} exercise{exIds.size === 1 ? '' : 's'}
                     {plans.length > 0 && ` · ${logged}/${plans.length} sets logged`}
                   </span>
                 </span>

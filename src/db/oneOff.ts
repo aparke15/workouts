@@ -1,15 +1,20 @@
 import { setCountForWeek } from '../domain/goals';
+import { historyKey } from '../domain/library';
 import { ONE_OFFS_ID, ONE_OFF_WEEK } from '../domain/oneOff';
 import { countsAsWork } from '../domain/setTypes';
-import type { Exercise, ID } from '../domain/types';
+import type { Day, Exercise, ID, Unit } from '../domain/types';
+import { liftsOf } from '../domain/templateInfo';
 import { LIMITS } from '../domain/validate';
 import { db, newId, now } from './db';
 import { latestPerPlan, regenerate, tx } from './repo';
+import { startWeightRecommendations } from './startWeights';
+import { exerciseInput, progressionIn } from './templates';
 import { startWorkout } from './workout';
+import type { WorkoutTemplate } from './workoutTemplates';
 
 /*
- * One-off workouts (see domain/oneOff.ts): starting one, blank or with the exercises of an
- * earlier one. Logging, ending and discarding it go through db/workout.ts like any workout.
+ * One-off workouts (see domain/oneOff.ts): starting one, blank, with the exercises of an earlier
+ * one, or from a workout template. Logging, ending and discarding it go through db/workout.ts like any workout.
  */
 
 const live = <T extends { deletedAt?: number }>(rows: T[]) => rows.filter((r) => r.deletedAt === undefined);
@@ -62,6 +67,61 @@ async function heaviestDone(ex: Exercise): Promise<number | undefined> {
   return weights.length ? Math.max(...weights) : undefined;
 }
 
+/** A new day of the one-offs program, after the others. */
+async function addOneOffDay(day: Pick<Day, 'type' | 'notes'> & { name: string }, t: number): Promise<ID> {
+  await ensureOneOffsProgram(t);
+  const days = live(await db.days.where('programId').equals(ONE_OFFS_ID).toArray());
+  const dayId = newId();
+  const name = day.name.trim().slice(0, LIMITS.name) || 'workout';
+  await db.days.add({
+    id: dayId,
+    programId: ONE_OFFS_ID,
+    name,
+    type: day.type,
+    order: Math.max(-1, ...days.map((d) => d.order)) + 1,
+    ...(day.notes ? { notes: day.notes } : {}),
+    createdAt: t,
+    updatedAt: t,
+  });
+  return dayId;
+}
+
+/**
+ * Starts a one-off from a workout template: a new day of the one-offs program with its exercises,
+ * and the workout in progress on it. A lift aims at a weight only when the last time it was trained
+ * was in (or past) this rep range; from heavier, lower-rep work there's no telling, so it's left blank.
+ */
+export async function startWorkoutTemplate(tpl: WorkoutTemplate, unit: Unit, t = now()): Promise<ID> {
+  const lifts = liftsOf({ days: [{ name: tpl.name, exercises: tpl.exercises }] }).map((l) => ({ ...l, progression: progressionIn(l.progression, unit) }));
+  return tx(async () => {
+    const recs = await startWeightRecommendations(lifts);
+    const dayId = await addOneOffDay({ name: tpl.name, type: tpl.programType === 'cardio' ? 'cardio' : 'strength', notes: tpl.about }, t);
+    let supersetId: ID | undefined;
+    for (const [order, x] of tpl.exercises.entries()) {
+      // Linked to the one before it, or starting a superset of its own.
+      supersetId = tpl.exercises[order - 1]?.supersetWithNext ? supersetId : x.supersetWithNext ? newId() : undefined;
+      const rec = x.metric === 'weight_reps' ? recs.get(historyKey(x.name, x.metric)) : undefined;
+      const startWeight = rec?.kind === 'bump' || rec?.kind === 'repeat' ? rec.weight : undefined;
+      await db.exercises.add({
+        ...exerciseInput(x, unit),
+        id: newId(),
+        programId: ONE_OFFS_ID,
+        dayId,
+        order,
+        weekSetCounts: {},
+        activeFromWeek: ONE_OFF_WEEK,
+        createdAt: t,
+        updatedAt: t,
+        ...(startWeight !== undefined ? { startWeight } : {}),
+        ...(supersetId ? { supersetId } : {}),
+      });
+    }
+    await regenerate(ONE_OFFS_ID);
+    await startWorkout(ONE_OFFS_ID, dayId, ONE_OFF_WEEK, t);
+    return dayId;
+  });
+}
+
 /**
  * Starts a one-off workout: a new day of the one-offs program, empty or with a copy of an
  * earlier one-off's exercises (same sets, aiming at the heaviest weight done last time), and the
@@ -69,18 +129,15 @@ async function heaviestDone(ex: Exercise): Promise<number | undefined> {
  */
 export async function startOneOff(input: { name: string; from?: ID }, t = now()): Promise<ID> {
   return tx(async () => {
-    await ensureOneOffsProgram(t);
-    const days = live(await db.days.where('programId').equals(ONE_OFFS_ID).toArray());
-    const dayId = newId();
-    const name = input.name.trim().slice(0, LIMITS.name) || 'workout';
-    await db.days.add({ id: dayId, programId: ONE_OFFS_ID, name, type: 'strength', order: Math.max(-1, ...days.map((d) => d.order)) + 1, createdAt: t, updatedAt: t });
+    const source = input.from ? await db.days.get(input.from) : undefined;
+    const dayId = await addOneOffDay({ name: input.name, type: source?.type ?? 'strength', notes: source?.notes }, t);
     if (input.from) {
-      const source = live(await db.exercises.where('dayId').equals(input.from).toArray())
+      const exercises = live(await db.exercises.where('dayId').equals(input.from).toArray())
         // One swapped for another that day has no sets left: what was done is its replacement.
         .filter((e) => e.programId === ONE_OFFS_ID && !e.replacedById && setCountForWeek(e, ONE_OFF_WEEK) > 0)
         .sort((a, b) => a.order - b.order);
       const supersets = new Map<ID, ID>();
-      for (const [order, ex] of source.entries()) {
+      for (const [order, ex] of exercises.entries()) {
         const weight = ex.metric === 'weight_reps' ? ((await heaviestDone(ex)) ?? ex.startWeight) : ex.startWeight;
         const supersetId = ex.supersetId && (supersets.get(ex.supersetId) ?? supersets.set(ex.supersetId, newId()).get(ex.supersetId));
         const copy: Exercise = {

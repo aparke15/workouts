@@ -15,7 +15,9 @@ const cardio: ExerciseInput = { name: 'cardio', metric: 'time', repRange: '20m-3
 export const TEST_TEMPLATE: BuiltinTemplate = {
   id: 'test',
   name: 'test program',
-  description: '',
+  summary: '',
+  level: 'beginner',
+  equipment: ['barbell', 'dumbbell', 'cable', 'bench'],
   weeks: 6,
   days: [
     {

@@ -8,7 +8,12 @@ export type Route =
   | { name: 'editDay'; programId: string; dayId: string }
   | { name: 'editExercise'; programId: string; exerciseId: string }
   | { name: 'next'; programId: string }
-  | { name: 'new' }
+  /** With a template: picking one, with this one picked. */
+  | { name: 'new'; templateId?: string }
+  /** After picking a built-in program template. */
+  | { name: 'startWeights'; templateId: string; programName?: string }
+  /** Workout templates, to start as a one-off. */
+  | { name: 'workoutTemplates' }
   | { name: 'report'; programId: string }
   | { name: 'progress' }
   | { name: 'exercise'; key: string }
@@ -38,7 +43,12 @@ export function parseRoute(hash: string): Route {
       if (a) return { name: 'next', programId: a };
       break;
     case 'new':
-      return { name: 'new' };
+      return a === 'template' && b ? { name: 'new', templateId: b } : { name: 'new' };
+    case 'start-weights':
+      if (a) return { name: 'startWeights', templateId: a, programName: b };
+      break;
+    case 'workout-templates':
+      return { name: 'workoutTemplates' };
     case 'report':
       if (a) return { name: 'report', programId: a };
       break;
@@ -75,7 +85,11 @@ export function href(r: Route): string {
     case 'next':
       return `#/next/${r.programId}`;
     case 'new':
-      return '#/new';
+      return r.templateId ? `#/new/template/${encodeURIComponent(r.templateId)}` : '#/new';
+    case 'startWeights':
+      return `#/start-weights/${encodeURIComponent(r.templateId)}${r.programName ? `/${encodeURIComponent(r.programName)}` : ''}`;
+    case 'workoutTemplates':
+      return '#/workout-templates';
     case 'report':
       return `#/report/${r.programId}`;
     case 'progress':
