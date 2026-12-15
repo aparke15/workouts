@@ -11,11 +11,14 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
+import cables_props
 import equipment
 import figure
 import rig
 from exercises import (bench_press, bicep_curl, bulgarian_split_squat, dead_bug, goblet_squat,
                        kettlebell_swing, lat_pulldown, plank, push_up, romanian_deadlift)
+from exercises import (cable_crunch, face_pull, lateral_raise, overhead_tricep_extension,
+                       rear_delt_fly, seated_cable_row, tricep_pushdown)
 
 ROOT = Path(__file__).resolve().parents[2]
 MEDIA = ROOT / "public/exercise-media"
@@ -23,6 +26,8 @@ UP = Matrix.Rotation(-np.pi / 2, 3, "X")  # glTF Y up, front +Z
 ZERO = Vector((0, 0, 0))
 EXERCISES = [bicep_curl, romanian_deadlift, goblet_squat, bench_press, push_up,
              bulgarian_split_squat, lat_pulldown, kettlebell_swing, dead_bug, plank]
+EXERCISES += [seated_cable_row, face_pull, tricep_pushdown, cable_crunch,
+              lateral_raise, rear_delt_fly, overhead_tricep_extension]
 
 
 def encode(value):
@@ -309,7 +314,7 @@ def main():
         props[name] = dict(file=file, bytes=size, points=local(vertices))
         for obj in objects:
             bpy.data.objects.remove(obj, do_unlink=True)
-    for name, build in equipment.PROPS.items():
+    for name, build in (equipment.PROPS | cables_props.PROPS).items():
         parts = build()
         bpy.context.view_layer.update()
         vertices, indices = mesh(parts)
