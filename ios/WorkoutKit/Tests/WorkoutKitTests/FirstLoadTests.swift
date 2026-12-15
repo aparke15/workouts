@@ -5,62 +5,62 @@ import XCTest
 @testable import WorkoutSync
 
 private typealias JSON = RecordValue
-private let home = ShownSpace(owner: .account("sam"), id: "personal")
-private enum Interrupted: Error { case offline, unexpectedRequest }
+let home = ShownSpace(owner: .account("sam"), id: "personal")
+enum Interrupted: Error { case offline, unexpectedRequest }
 
 private struct FixedID: IDSource {
     let id: String
     func nextID() -> String { id }
 }
 
-private func stamp(_ id: String = "new", _ at: Int64 = 100) -> TrainingWrite {
+func stamp(_ id: String = "new", _ at: Int64 = 100) -> TrainingWrite {
     TrainingWrite(at: at, ids: FixedID(id: id))
 }
 
-private func block(_ id: String, _ updated: Int64 = 10) -> JSON {
+func block(_ id: String, _ updated: Int64 = 10) -> RecordValue {
     ["id": .string(id), "name": .string(id), "weeks": 1, "isTemplate": false, "updatedAt": .integer(updated)]
 }
 
-private func day(_ id: String, _ program: String, _ updated: Int64 = 10) -> JSON {
+func day(_ id: String, _ program: String, _ updated: Int64 = 10) -> RecordValue {
     ["id": .string(id), "programId": .string(program), "name": "A",
      "type": "strength", "order": 0, "updatedAt": .integer(updated)]
 }
 
-private func arrival(_ rev: Int64, _ kind: RecordKind, _ data: JSON) -> JSON {
+func arrival(_ rev: Int64, _ kind: RecordKind, _ data: RecordValue) -> RecordValue {
     XCTAssertTrue(kind.isValid(data))
     return ["rev": .integer(rev), "kind": .string(kind.rawValue), "id": data["id"],
             "updated_at": data["updatedAt"], "data": data]
 }
 
-private let exercise: JSON = [
+let exercise: RecordValue = [
     "id": "e", "programId": "p", "dayId": "d", "order": 0, "activeFromWeek": 1,
     "name": "Row", "metric": "weight_reps", "defaultSets": 2, "repRange": "8-12",
     "startWeight": 20, "restSeconds": 60, "weekSetCounts": [:], "updatedAt": 10,
     "progression": ["type": "double_progression", "unit": "kg", "increment": 2],
 ]
-private let manual: JSON = [
+let manual: RecordValue = [
     "id": "e:w1:s1", "programId": "p", "exerciseId": "e", "week": 1, "setNumber": 1,
     "goalWeight": 20, "goalReps": 12, "override": ["weight": 80, "reps": 5, "propagate": false], "updatedAt": 50,
 ]
-private let pages: [[JSON]] = [
+let pages: [[RecordValue]] = [
     [arrival(1, .programs, block("p")), arrival(2, .days, day("d", "p")), arrival(3, .exercises, exercise)],
     [arrival(4, .setPlans, manual)],
     [arrival(5, .programStates, ["id": "p", "programId": "p", "status": "active", "updatedAt": 30])],
 ]
 
-private actor LoadTransport: SyncTransport {
+actor LoadTransport: SyncTransport {
     enum Step: Sendable {
-        case pull(Int, [JSON])
+        case pull(Int, [RecordValue])
         case offline(Int)
-        case push(RecordKind, [String])
+        case push(RecordKind, [String], reply: [RecordValue] = [])
     }
     let steps: [Step]
     let shown: ShownSpace
-    let before: @Sendable (Int, JSON) async throws -> Void
+    let before: @Sendable (Int, RecordValue) async throws -> Void
     var index = 0
 
     init(_ steps: [Step], in shown: ShownSpace = home,
-         before: @escaping @Sendable (Int, JSON) async throws -> Void = { _, _ in }) {
+         before: @escaping @Sendable (Int, RecordValue) async throws -> Void = { _, _ in }) {
         self.steps = steps
         self.shown = shown
         self.before = before
@@ -69,7 +69,7 @@ private actor LoadTransport: SyncTransport {
     func send(_ request: Data, in space: ShownSpace, set: RecordSet) async throws -> Data {
         XCTAssertEqual(set, .space)
         XCTAssertEqual(space, shown)
-        let call = try JSON(json: request)
+        let call = try RecordValue(json: request)
         let n = index
         guard steps.indices.contains(n) else { throw Interrupted.unexpectedRequest }
         index += 1
@@ -77,7 +77,7 @@ private actor LoadTransport: SyncTransport {
         case .pull(let after, _), .offline(let after):
             XCTAssertEqual(call, ["table": "records", "after": .integer(Int64(after)), "limit": 1000,
                                   "kinds": .strings(RecordSet.space.kinds.map(\.rawValue))])
-        case .push(let kind, let ids):
+        case .push(let kind, let ids, _):
             XCTAssertEqual(call["rpc"], "push_records")
             let rows = try XCTUnwrap(call["rows"].elements)
             XCTAssertEqual(rows.compactMap { $0["id"].text }, ids)
@@ -89,9 +89,9 @@ private actor LoadTransport: SyncTransport {
         }
         try await before(n, call)
         switch steps[n] {
-        case .pull(_, let rows): return try JSON.array(rows).jsonData()
+        case .pull(_, let rows): return try RecordValue.array(rows).jsonData()
         case .offline: throw Interrupted.offline
-        case .push: return try JSON.array([]).jsonData()
+        case .push(_, _, let reply): return try RecordValue.array(reply).jsonData()
         }
     }
 
@@ -101,7 +101,7 @@ private actor LoadTransport: SyncTransport {
     }
 }
 
-private func offline(_ store: WorkoutStore, _ steps: [LoadTransport.Step]) async throws {
+func offline(_ store: WorkoutStore, _ steps: [LoadTransport.Step]) async throws {
     do {
         try await LoadTransport(steps).run(store)
         XCTFail("Expected offline interruption")
@@ -173,7 +173,7 @@ extension WorkoutStoreTests {
             XCTAssertThrowsError(try tx.acceptRemote(.programs, data: block("leak")))
             XCTAssertThrowsError(try tx.settle(.programs, id: "p", pending: 1))
             XCTAssertThrowsError(try tx.setCursor(.space, revision: 90, knownKinds: []))
-            XCTAssertThrowsError(try tx.finishFirstLoad(stamp()))
+            XCTAssertThrowsError(try tx.settlePull(mayWritePlans: true) { stamp() })
             XCTAssertThrowsError(try tx.mergeStaged { _, _ in XCTFail("Unexpected staged read") })
             XCTAssertThrowsError(try tx.checkRestoreReady()) { XCTAssertEqual($0 as? PhoneBackupError, .loading) }
             try tx.write(.accountSettings, ["id": "settings", "updatedAt": 5, "unit": "kg"])

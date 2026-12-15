@@ -133,6 +133,24 @@ extension Database {
                 """)
             try db.execute("INSERT INTO staged SELECT * FROM staged_v2")
             try db.execute("DROP TABLE staged_v2")
+        },
+        { db, _ in
+            try db.execute("""
+                CREATE TABLE sync_regeneration (
+                    owner TEXT NOT NULL, space TEXT NOT NULL,
+                    program_id ANY NOT NULL CHECK (typeof(program_id) IN ('text','blob')),
+                    PRIMARY KEY(owner, space, program_id)
+                ) STRICT
+                """)
+            // v3 did not record which programs a failed ordinary round
+            // touched. Reconcile loaded account spaces after their next
+            // complete pull, never while upgrading an offline database.
+            try db.execute("""
+                INSERT INTO sync_regeneration
+                SELECT p.owner, p.space, p.id FROM records p
+                WHERE p.owner <> 'anonymous' AND p.kind = 'programs' AND p.deleted_at IS NULL
+                    AND EXISTS (SELECT 1 FROM cursors c WHERE c.owner = p.owner AND c.space = p.space)
+                """)
         }
     ]
 
@@ -148,8 +166,8 @@ extension Database {
             }
             guard try integer("""
                 SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name IN
-                ('shown_space', 'records', 'active_session', 'undo', 'loading', 'staged', 'cursors')
-                """) == 7, try integer("SELECT count(*) FROM shown_space WHERE singleton = 1") == 1 else {
+                ('shown_space', 'records', 'active_session', 'undo', 'loading', 'staged', 'cursors', 'sync_regeneration')
+                """) == 8, try integer("SELECT count(*) FROM shown_space WHERE singleton = 1") == 1 else {
                 throw StoreError.unrecognizedDatabase
             }
         }

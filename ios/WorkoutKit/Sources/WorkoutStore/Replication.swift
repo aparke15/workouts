@@ -3,6 +3,8 @@ import WorkoutDomain
 
 package enum ReplicationError: Error, Equatable {
     case invalidScope, busy, invalidated, loading, staleCursor, invalidResponse
+    /// Finish or discard the current workout on this device, then retry.
+    case activeWorkoutConflict
 }
 
 /// One writer owns the pass across suspensions. Identity is independent of the
@@ -41,15 +43,35 @@ extension WorkoutStore {
                 guard let current = tx.loading, current.id != nil, current.id == loading.id,
                       current.staged == loading.staged else { throw ReplicationError.invalidated }
                 // Only a matching first-load pass may see and settle partial data.
-                return try body(StoreCommand(db: tx.db, space: tx.space, version: tx.version, loading: nil, receiving: current))
+                let writer = StoreCommand(db: tx.db, space: tx.space, version: tx.version, loading: nil, receiving: current)
+                return try writer.withWorkoutProtection(body)
             }
             guard tx.loading == nil else { throw ReplicationError.loading }
-            return try body(tx)
+            return try tx.withWorkoutProtection(body)
         }
     }
 }
 
 extension StoreCommand {
+    // Reject a conflicting page, push batch or staged settlement in its
+    // entirety. Preserve the old session and its rows until the user can
+    // finish or discard it. No fabricated tombstone or local resurrection.
+    fileprivate func withWorkoutProtection<T>(_ body: (borrowing StoreCommand) throws -> T) throws -> T {
+        let before = db.changes
+        let result = try body(self)
+        if db.changes != before, var session = try session() {
+            let program = RecordKey(session.programId)
+            guard let parent = try record(.programs, key: program), parent.deletedAt == nil,
+                  try !RecordValue(json: Data(parent.payload.utf8)).has("endedAt"),
+                  let day = try record(.days, id: session.dayId), day.deletedAt == nil,
+                  try RecordValue(json: Data(day.payload.utf8))["programId"].key == program,
+                  try liveRows(.programStates, program: program).first?["status"] != "ended"
+            else { throw ReplicationError.activeWorkoutConflict }
+            _ = try currentUndo(&session)
+        }
+        return result
+    }
+
     /// Snapshot keys only. Each batch reads the current payload and pending
     /// version immediately before dispatch, including any edits to later keys.
     package func pendingKeys(_ kind: RecordKind) throws -> [RecordKey] {
@@ -59,20 +81,22 @@ extension StoreCommand {
                 AND ifnull(space, '') = ifnull(?, '') AND kind = ? AND pending IS NOT NULL
             """, space.scope(kind.set) + [.text(kind.rawValue)]) { row -> RecordKey in
                 try Task.checkCancellation()
-                if row.text(1) == "blob" {
-                    // RecordKey.binding stores unpaired UTF-16 in big-endian order.
-                    let bytes = row.blob(0)
-                    guard bytes.count.isMultiple(of: 2) else { throw StoreError.invalidRecord }
-                    return RecordKey(utf16: stride(from: 0, to: bytes.count, by: 2).map {
-                        (UInt16(bytes[$0]) << 8) | UInt16(bytes[$0 + 1])
-                    })
-                }
-                guard let text = row.text(0) else { throw StoreError.invalidRecord }
-                return RecordKey(text)
+                return try row.recordKey()
             }.sorted()
     }
 
-    package func acceptRemote(_ kind: RecordKind, data: RecordValue) throws {
+    // Only actual replacements enqueue work. Include the old parent for
+    // moves and parentless deletions. First load already settles all programs.
+    package func acceptRemote(_ kind: RecordKind, data: RecordValue, replacing old: StoredRecord?) throws {
+        try acceptRemote(kind, data: data)
+        guard receiving == nil, kind.set == .space, kind != .setPlans, kind != .workouts else { return }
+        let parent = kind.program(of: data)
+        if let parent { try scheduleRegeneration(parent) }
+        if let old, let previous = try kind.program(of: RecordValue(json: Data(old.payload.utf8))),
+           previous != parent { try scheduleRegeneration(previous) }
+    }
+
+    func acceptRemote(_ kind: RecordKind, data: RecordValue) throws {
         try checkReplicationWrite(kind.set)
         guard kind.isValid(data) else { throw StoreError.invalidRecord }
         let payload = String(decoding: try data.jsonData(), as: UTF8.self)
@@ -100,5 +124,21 @@ extension StoreCommand {
                 DELETE FROM cursors WHERE owner = ? AND record_set = ? AND ifnull(space, '') = ifnull(?, '')
                 """, space.scope(set))
         }
+    }
+}
+
+extension Row {
+    // For queries selecting an ID and typeof(ID) as their first two columns.
+    func recordKey() throws -> RecordKey {
+        if self.text(1) == "blob" {
+            // RecordKey.binding stores unpaired UTF-16 in big-endian order.
+            let bytes = self.blob(0)
+            guard bytes.count.isMultiple(of: 2) else { throw StoreError.invalidRecord }
+            return RecordKey(utf16: stride(from: 0, to: bytes.count, by: 2).map {
+                (UInt16(bytes[$0]) << 8) | UInt16(bytes[$0 + 1])
+            })
+        }
+        guard let text = self.text(0) else { throw StoreError.invalidRecord }
+        return RecordKey(text)
     }
 }

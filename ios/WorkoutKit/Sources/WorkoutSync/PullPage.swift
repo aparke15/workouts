@@ -66,13 +66,14 @@ struct PullPage: Sendable {
     // Read the latest local edit at merge time, never the one from when the
     // page arrived. The same conflict rule settles all three pull paths.
     static func merge(_ tx: borrowing StoreCommand, _ kind: RecordKind, _ data: RecordValue) throws -> Bool {
-        if let local = try tx.record(kind, key: data.id) {
+        let local = try tx.record(kind, key: data.id)
+        if let local {
             let value = try RecordValue(json: Data(local.payload.utf8))
             if local.dirty || local.refused != nil {
                 if value["updatedAt"].atLeast(data["updatedAt"]) { return false }
             } else if value == data { return false }
         }
-        try tx.acceptRemote(kind, data: data)
+        try tx.acceptRemote(kind, data: data, replacing: local)
         return true
     }
 }

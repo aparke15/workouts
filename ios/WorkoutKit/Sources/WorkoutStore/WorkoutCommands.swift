@@ -202,7 +202,14 @@ extension StoreCommand {
                            actual: (weight: Double, reps: Int)?, _ stamp: TrainingWrite) throws {
         let log = try insertLog(row, actual: actual, stamp)
         let before = try regenerate(RecordKey(session.programId), stamp)
-        var undo: RecordValue.Fields = ["log": log, "plans": .array(before)]
+        // Undo may restore only the exact post-log plans. Include the set
+        // just logged even when regeneration left its goal unchanged.
+        let ids = Set(before.map(\.id)).union([row.id])
+        let after = try ids.sorted().map { id -> RecordValue in
+            guard let stored = try record(.setPlans, key: id) else { throw StoreError.invalidRecord }
+            return try RecordValue(json: Data(stored.payload.utf8))
+        }
+        var undo: RecordValue.Fields = ["log": log, "plans": .array(before), "after": .array(after)]
         undo["nextExerciseId"] = session.nextExerciseId.map(RecordValue.string)
         try removeUndo(session.undoSequence)
         try saveUndo(RecordValue.object(undo).jsonData())
@@ -225,17 +232,46 @@ extension StoreCommand {
         try setActiveSession(JSONEncoder().encode(session))
     }
 
-    public func undoLastSet(sequence: Int64, _ stamp: TrainingWrite) throws {
-        guard var session = try session(), session.undoSequence == sequence else { return }
-        guard let data = try db.first("SELECT data FROM undo WHERE owner = ? AND space = ? AND sequence = ?",
-                                      space.bindings + [.integer(sequence)], read: { $0.blob(0) })
-        else { throw StoreError.invalidRecord }
-        let undo = try RecordValue(json: data)
+    // Check both at the sync commit and at the tap. The latter covers
+    // sessions already on disk when the app upgrades and other local edits.
+    func currentUndo(_ session: inout WorkoutSession) throws -> RecordValue? {
+        guard let sequence = session.undoSequence else { return nil }
+        let data = try db.first("SELECT data FROM undo WHERE owner = ? AND space = ? AND sequence = ?",
+                                space.bindings + [.integer(sequence)], read: { $0.blob(0) })
+        if let data {
+            let undo = try RecordValue(json: data)
+            if try undoStillApplies(undo, session: session) { return undo }
+        }
+        try removeUndo(sequence)
+        session.undoSequence = nil
+        session.revision = version
+        try setActiveSession(JSONEncoder().encode(session))
+        return nil
+    }
+
+    private func undoStillApplies(_ undo: RecordValue, session: WorkoutSession) throws -> Bool {
         let log = undo["log"]
         guard log["programId"].key == RecordKey(session.programId),
-              let stored = try record(.setLogs, id: log.id.requireString()),
+              let stored = try record(.setLogs, key: log.id),
               try RecordValue(json: Data(stored.payload.utf8)) == log,
-              let plans = undo["plans"].elements else { throw StoreError.invalidRecord }
+              let plans = undo["plans"].elements else { return false }
+        // Older undo entries have no post-images. They remain usable only
+        // when the undo would not write back a saved plan.
+        guard let after = undo["after"].elements else { return plans.isEmpty }
+        let ids = Set(after.map(\.id))
+        guard plans.allSatisfy({ ids.contains($0.id) }) else { return false }
+        for plan in after {
+            try Task.checkCancellation()
+            guard let row = try record(.setPlans, key: plan.id),
+                  try RecordValue(json: Data(row.payload.utf8)) == plan else { return false }
+        }
+        return true
+    }
+
+    public func undoLastSet(sequence: Int64, _ stamp: TrainingWrite) throws {
+        guard var session = try session(), session.undoSequence == sequence,
+              let undo = try currentUndo(&session), let plans = undo["plans"].elements else { return }
+        let log = undo["log"]
         try revise(.setLogs, log, stamp) { $0["deletedAt"] = stamp.time }
         for plan in plans {
             try revise(.setPlans, plan, stamp) { fields in

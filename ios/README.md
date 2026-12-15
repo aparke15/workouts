@@ -568,16 +568,50 @@ Each nonempty page commits its records or staged rows, arrived IDs and
 space cursor together. A registry upgrade during loading keeps the staged
 rows and the catch-up boundary. The empty page ends the load in one
 transaction. It merges staged rows against the latest local edits, keeps
-pending or refused ties, regenerates every live unended program, and
-deletes the loading marker and its staged rows. The next request can then
-push. As in the web runner, up to three ordinary rounds follow, regenerating
-programs affected by structure or log changes after each round. The caller
-retries a failed run. A new run resumes from the durable cursor.
+pending or refused ties, regenerates every live unended program when
+plan writes are allowed, and deletes the loading marker and staged rows.
+The next request can then push. As in the web runner, up to three ordinary
+rounds follow. Each completed pull settles changes to structure or logs.
+The caller retries a failed run from the durable cursor.
+
+### Workout conflicts and interrupted ordinary rounds
+
+A remote replacement must leave the active workout usable. If a staged
+merge, ordinary page or push winner would delete the active program or
+day, move the day to another program or end the program, the writer throws
+`ReplicationError.activeWorkoutConflict`. The transaction rolls back.
+The user can reopen, finish or discard the workout locally, then retry.
+A staged load keeps its rows, marker and last page cursor. No push starts
+while it waits. An ordinary pull keeps its previous cursor. For a push,
+the server may already have seen the request. Its local batch stays pending
+until retry. Earlier successful transactions remain committed.
+
+Undo checks the saved log, the set it belonged to and every plan changed
+by logging against their values just after the log. Replacing one of them
+retires the undo and advances the session revision in the same transaction.
+Unrelated changes leave it usable. The undo command checks the values again
+before writing. A legacy undo that would restore plans without saved
+post-log values is retired conservatively.
+
+Ordinary pages and push winners persist affected program IDs with each
+accepted change. The runner waits for an empty pull page before generating
+goals, so a manual goal on a later page can arrive first. A failed request,
+cancellation or restart leaves the work queued. Regeneration and removal
+of that scope's work commit together. The low-level replication pass can
+queue work but only the space runner settles it.
+
+An explicit writable set limits every push. If it excludes `setPlans`,
+the runner leaves regeneration queued until a complete pull with permission
+to write plans. This also applies to first load. The web client kind list
+includes derived set plans and excludes trainer note replies. These tests
+exercise kind filtering. Server enforcement of individual row permissions
+remains separate from this synthetic transport and from B3 restore rules.
 
 ### Reproduce the recovery checks
 
 ```sh
 swift test --package-path ios/WorkoutKit --filter testFirstLoad
+swift test --package-path ios/WorkoutKit --filter testSpaceRecovery
 swift test --package-path ios/WorkoutKit --filter testReplication
 nvm use
 pnpm exec vitest run src/sync/half-pulled-edit.test.ts src/sync/engine.test.ts src/sync/runner.test.ts src/sync/spaceLifecycle.test.ts
@@ -604,6 +638,18 @@ Other tests abort page and final writes, cancel a request and a transaction,
 retry after undo, switch accounts and generations, reject late replies,
 and exercise a partial catch-up, an active one-off, quick swap and logging.
 The simulator runs the same cases except the macOS process-kill test.
+
+[SpaceRecoveryTests](WorkoutKit/Tests/WorkoutKitTests/SpaceRecoveryTests.swift)
+adds 13 synthetic SQLite tests. They log a set that moves a second-week
+goal from 20 to 22, then deliver a manual override of 80 by staged merge,
+ordinary pull and push winner. After reopen a stale undo leaves the goal
+clean and unchanged. Tests also deliver program and day deletions and an
+ended state, reopen after the conflict, finish or discard and retry.
+A failed request after exercise revision 6 leaves zero new plans. Retry
+after 6 creates the two missing sets, or only the second if the first
+arrives as a manual plan. SQL triggers interrupt undo invalidation and
+queue cleanup. A debug SQLite hook cancels during cleanup. Other cases
+cover owner and space changes, restricted writes and migration retry.
 
 ### Differences and limits
 
@@ -639,9 +685,9 @@ For an unfinished day, see **Finish early** below.
 
 The first slice supports one active strength program, weight and reps, and one
 level of undo. The workout in progress carries a local undo sequence. The undo
-row saves the logged set and prior versions of the set plans that regeneration
-changed. Undo soft-deletes the log, restores those plans and regenerates in one
-transaction. A failed save preserves the previous snapshot and entered values.
+row saves the logged set, its plan, and the before and after values of
+plans changed by regeneration. Undo soft-deletes the log, restores those
+plans and regenerates in one transaction. A failed save preserves the previous snapshot and entered values.
 Retry uses the original plan ID. A late second submission for a completed set
 cannot advance another set. After a successful log, the next Log set or
 Finish workout button is disabled for half a second so a double tap cannot
@@ -1143,6 +1189,15 @@ the original JSON. `StoreTimestamp` retains exact Int64 envelope timestamps
 and supports fractional or larger finite values as REAL. The cloud bigint
 contract is unchanged. `PortableRecordTests` covers put, stage, reopening,
 v2 recovery and a failed upgrade followed by retry.
+
+Version 4 adds `sync_regeneration`, keyed by owner, space and exact program
+ID. Version 3 had no record of which ordinary rounds were interrupted.
+The migration therefore queues live programs in account spaces with a
+cursor for one reconciliation after the next complete authorized pull.
+It leaves workout rows and pending marks untouched during upgrade.
+The migration test forces failure, retries, and inspects the standalone
+version 3 recovery copy. This cannot reconstruct a program or day already
+lost in an older build.
 
 A local edit clears a refusal and sets the pending version from which dirty
 is derived. Settling a stale version leaves a newer edit intact.

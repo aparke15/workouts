@@ -52,29 +52,28 @@ package struct Replicator: Sendable {
     ) async throws {
         guard writable?.allSatisfy({ $0.set == .space }) != false else { throw ReplicationError.invalidScope }
         let kinds = RecordSet.space.kinds
+        let settlement = Settlement(stamp: stamp, mayWritePlans: writable?.contains(.setPlans) != false)
         try await store.withReplication(in: space, set: .space) { writer, pass in
             if let marker = try writer.beginFirstLoad(pass) {
                 var initial = Replicated()
-                try await pull(kinds, pass, writer, &initial, first: (marker, stamp))
+                try await pull(kinds, pass, writer, &initial, first: marker, settlement: settlement)
             }
             // Match engine.ts MAX_ROUNDS. A pull may generate plans to push.
             for _ in 0..<3 {
-                let result = try await round(kinds, pass, writer, pullOnly: false, writable: writable)
-                let programs = Set(result.changed.compactMap { change -> RecordKey? in
-                    guard change.kind != .setPlans, change.kind != .workouts else { return nil }
-                    return change.kind.program(of: change.data)
-                })
-                let pending = try writer.replicationCommand(pass) { tx in
-                    if !programs.isEmpty { try tx.regenerateSynced(programs.sorted(), stamp()) }
-                    return try tx.hasPendingSpaceRows()
-                }
+                _ = try await round(kinds, pass, writer, pullOnly: false, writable: writable, settlement: settlement)
+                let pending = try writer.replicationCommand(pass) { try $0.hasPendingSpaceRows() }
                 if !pending { break }
             }
         }
     }
 
+    private struct Settlement: Sendable {
+        let stamp: @Sendable () -> TrainingWrite
+        let mayWritePlans: Bool
+    }
+
     private func round(_ kinds: [RecordKind], _ pass: ReplicationPass, _ writer: isolated WorkoutStore,
-                       pullOnly: Bool, writable: Set<RecordKind>?) async throws -> Replicated {
+                       pullOnly: Bool, writable: Set<RecordKind>?, settlement: Settlement? = nil) async throws -> Replicated {
         var result = Replicated()
         if !pullOnly {
             if let writable {
@@ -87,7 +86,7 @@ package struct Replicator: Sendable {
                 try await push(kind, pass, writer, &result)
             }
         }
-        try await pull(kinds, pass, writer, &result)
+        try await pull(kinds, pass, writer, &result, settlement: settlement)
         return result
     }
 
@@ -140,7 +139,7 @@ package struct Replicator: Sendable {
                     guard let current = try tx.record(kind, key: id), current.pending == item.pending,
                           try RecordValue(json: Data(current.payload.utf8)) == item.data else { continue }
                     if let winner = decisions.winners[id] {
-                        try tx.acceptRemote(kind, data: winner)
+                        try tx.acceptRemote(kind, data: winner, replacing: current)
                         changed.append(.init(kind: kind, data: winner))
                     } else {
                         try tx.settle(kind, key: id, pending: item.pending, refused: decisions.refused[id])
@@ -180,9 +179,9 @@ package struct Replicator: Sendable {
 
     private func pull(_ kinds: [RecordKind], _ pass: ReplicationPass, _ writer: isolated WorkoutStore,
                       _ result: inout Replicated,
-                      first: (marker: FirstLoad, stamp: @Sendable () -> TrainingWrite)? = nil) async throws {
+                      first: FirstLoad? = nil, settlement: Settlement?) async throws {
         let set = pass.set
-        var saved = try writer.replicationCommand(pass, loading: first?.marker) { try $0.cursor(set) }
+        var saved = try writer.replicationCommand(pass, loading: first) { try $0.cursor(set) }
         var cursor = SyncCursor.start(saved, kinds: kinds)
         while true {
             let previous = saved, start = cursor
@@ -190,26 +189,28 @@ package struct Replicator: Sendable {
                 "table": .string(set.table), "after": .integer(start.revision),
                 "limit": .integer(Int64(Self.pullLimit)), "kinds": .strings(kinds.map(\.rawValue)),
             ]
-            let rows = try await send(request, pass, writer, limit: Self.pullLimit, loading: first?.marker)
+            let rows = try await send(request, pass, writer, limit: Self.pullLimit, loading: first)
             let page = try PullPage(rows, start: start)
-            let changes = try writer.replicationCommand(pass, loading: first?.marker) { tx in
+            let changes = try writer.replicationCommand(pass, loading: first) { tx in
                 guard try tx.cursor(set) == previous else { throw ReplicationError.staleCursor }
-                let changes = try page.apply(tx, catchUp: start.catchUp, loading: first?.marker)
+                let changes = try page.apply(tx, catchUp: start.catchUp, loading: first)
                 if previous != page.cursor {
                     try tx.setCursor(set, revision: page.cursor.revision, knownKinds: kinds, catchUp: page.cursor.catchUp)
                 }
-                if rows.isEmpty, let first {
-                    if first.marker.staged {
+                if rows.isEmpty, let settlement {
+                    if first?.staged == true {
                         try tx.mergeStaged { kind, data in
                             _ = try PullPage.merge(tx, kind, data)
                         }
                     }
-                    try tx.finishFirstLoad(first.stamp())
+                    try tx.settlePull(mayWritePlans: settlement.mayWritePlans, stamp: settlement.stamp)
                 }
                 return changes
             }
-            result.pulled += changes.count
-            result.changed += changes
+            if settlement == nil {
+                result.pulled += changes.count
+                result.changed += changes
+            }
             // A server cap may give us several short pages. Only an empty page ends a pass.
             if rows.isEmpty { return }
             saved = page.cursor

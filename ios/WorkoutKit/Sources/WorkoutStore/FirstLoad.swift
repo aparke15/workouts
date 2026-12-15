@@ -111,25 +111,42 @@ extension StoreCommand {
         }
     }
 
-    package func finishFirstLoad(_ stamp: TrainingWrite) throws {
-        guard receiving != nil else { throw ReplicationError.loading }
-        let programs = try db.rows("""
-            SELECT payload FROM records WHERE owner = ? AND space = ? AND kind = 'programs' AND deleted_at IS NULL
-            """, space.bindings) { row in
-                try Task.checkCancellation()
-                return try RecordValue(json: row.blob(0)).id
-            }
-        try regenerateSynced(programs.sorted(), stamp)
-        try setLoadingMarker(nil)
+    func scheduleRegeneration(_ program: RecordKey) throws {
+        try db.execute("INSERT OR IGNORE INTO sync_regeneration VALUES (?, ?, ?)", space.bindings + [program.binding])
     }
 
-    package func regenerateSynced(_ programs: [RecordKey], _ stamp: TrainingWrite) throws {
-        var loggedSlots: Set<RecordKey>?
-        for id in programs {
-            try Task.checkCancellation()
-            guard try canRegenerate(id) else { continue }
-            _ = try regenerate(id, stamp, asClient: false, loggedSlots: &loggedSlots)
+    // Called inside the terminal empty page transaction. A later page may
+    // still carry manual goals, even on a retry with an existing work list.
+    package func settlePull(mayWritePlans: Bool, stamp: () -> TrainingWrite) throws {
+        try checkReplicationWrite(.space)
+        if receiving != nil {
+            try db.execute("""
+                INSERT OR IGNORE INTO sync_regeneration
+                SELECT owner, space, id FROM records
+                WHERE owner = ? AND space = ? AND kind = 'programs' AND deleted_at IS NULL
+                """, space.bindings)
         }
+        // Keep the work for an authorized pull. Don't create dirty plans
+        // that dropUnwritable would immediately delete on the next round.
+        if mayWritePlans {
+            let programs = try db.rows("""
+                SELECT program_id, typeof(program_id) FROM sync_regeneration WHERE owner = ? AND space = ?
+                """, space.bindings) { row in
+                    try Task.checkCancellation()
+                    return try row.recordKey()
+                }
+            if !programs.isEmpty {
+                let write = stamp()
+                var loggedSlots: Set<RecordKey>?
+                for id in programs.sorted() {
+                    try Task.checkCancellation()
+                    guard try canRegenerate(id) else { continue }
+                    _ = try regenerate(id, write, asClient: false, loggedSlots: &loggedSlots)
+                }
+                try db.execute("DELETE FROM sync_regeneration WHERE owner = ? AND space = ?", space.bindings)
+            }
+        }
+        if receiving != nil { try setLoadingMarker(nil) }
     }
 
     package func hasPendingSpaceRows() throws -> Bool {
