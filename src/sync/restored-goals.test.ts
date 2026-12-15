@@ -1,10 +1,9 @@
 import 'fake-indexeddb/auto';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-import { RESTORED_GOAL, restoredGoalKey } from '../db/restoredGoals';
 import { undoable, type Undo } from '../db/undo';
 import { applyRestore, localLookup, previewRestore } from '../db/backup';
-import { db, getSetting, LiftDB, SHOWN_SPACE, type RecordKind } from '../db/db';
-import { clearGoalOverride, loadProgram, logSet, regenerate, setGoalOverride } from '../db/repo';
+import { RESTORED_GOAL, restoredGoalKey, db, getSetting, LiftDB, SHOWN_SPACE, type RecordKind } from '../db/db';
+import { archiveExercise, changeSetCount, clearGoalOverride, loadProgram, logSet, regenerate, setGoalOverride } from '../db/repo';
 import { quickSwap } from '../db/swap';
 import { createFromTemplate } from '../db/templates';
 import { TEST_TEMPLATE } from '../db/testFixtures';
@@ -43,7 +42,7 @@ async function settle(r: SyncResult) {
 
 const revision = async (space: string, d = db) => JSON.parse((await getSetting(cursorKey(space), d))!).rev as number;
 const sets = [1, 2, 3];
-type Case = 'reopen' | 'undo' | 'propagate' | 'reaffirm' | 'undo clear' | 'frozen' | 'untouched' | 'discovery' | 'staged' | 'no prior override' | 'clear' | 'progression' | 'swap' | 'reswap';
+type Case = 'second stale' | 'reuse' | 'late undo' | 'archived' | 'second restore' | 'server log' | 'reopen' | 'undo' | 'propagate' | 'reaffirm' | 'undo clear' | 'frozen' | 'untouched' | 'discovery' | 'staged' | 'no prior override' | 'clear' | 'progression' | 'swap' | 'reswap';
 
 async function run(scenario: Case) {
   const user = await server.newUser('individual');
@@ -73,9 +72,17 @@ async function run(scenario: Case) {
   const file = await phoneSnapshot(db, personal);
   const older = await plan();
   time += 1000;
+  if (scenario === 'reuse') {
+    await changeSetCount(ex, 4, -3, 'week');
+    await changeSetCount(ex, 4, 3, 'week');
+    expect((await plan()).createdAt).toBeGreaterThan(older.createdAt);
+  }
   if (manual) await choose(80);
+  if (scenario === 'archived') await archiveExercise(ex);
+  if (scenario === 'server log') await logSet(goal, { weight: 80, reps: 5 });
   await syncSpace(db, real, space, { settle });
   const newer = await plan();
+  const second = scenario === 'second restore' || scenario === 'second stale' ? await phoneSnapshot(db, personal) : undefined;
   const head = await revision(space);
   if (manual) {
     expect(older.override?.weight).toBe(scenario === 'no prior override' ? undefined : 60);
@@ -98,7 +105,15 @@ async function run(scenario: Case) {
 
   async function edit() {
     time += 1000;
-    if (scenario === 'untouched') return;
+    if (scenario === 'untouched' || scenario === 'server log') return;
+    if (scenario === 'archived') {
+      await logSet(goal, { weight: 60, reps: 5 });
+      return;
+    }
+    if (scenario === 'late undo') {
+      undo = (await undoable(() => clearGoalOverride(goal))).undo;
+      return;
+    }
     if (scenario === 'reaffirm') {
       await choose(60);
     } else if (scenario === 'propagate') {
@@ -137,6 +152,26 @@ async function run(scenario: Case) {
       }
     }
     expect((await plan()).updatedAt).toBeGreaterThan(newer.updatedAt);
+  }
+
+  if (second) {
+    await edit();
+    const again = () => localLookup().then(local => previewRestore(local, second.spaces[0], second.account));
+    const next = await again();
+    expect(next.put.some(p => p.kind === 'setPlans' && p.row.id === goal)).toBe(true);
+    if (scenario === 'second stale') {
+      time += 1000;
+      await choose(90);
+      await applyRestore(next);
+      expect((await plan()).override?.weight).toBe(90);
+      expect((await again()).put.some(p => p.kind === 'setPlans' && p.row.id === goal)).toBe(false);
+      return;
+    }
+    expect(await applyRestore(next)).toBeGreaterThan(0);
+    expect((await plan()).override).toEqual(newer.override);
+    expect((await plan()).goalWeight).toBe(50);
+    expect(await applyRestore(await again())).toBe(0);
+    return;
   }
 
   const life = spaceLifecycle(db, {
@@ -181,6 +216,14 @@ async function run(scenario: Case) {
       return real.push(rows);
     },
   };
+  if (scenario === 'archived') {
+    await expect(syncSpace(db, remote, space, { settle })).rejects.toThrow(/restored goal conflict/);
+    expect((await plan()).override).toEqual(older.override);
+    await checkLog(db, goal, 60, 5);
+    expect((await db.staged.get(['setPlans', goal]))?.data).toMatchObject({ override: newer.override });
+    expect(await revision(space)).toBe(head);
+    return;
+  }
   if (scenario === 'reopen' || scenario === 'frozen') {
     const attempt = syncSpace(db, remote, space, { async settle(result) {
       await settle(result);
@@ -202,9 +245,10 @@ async function run(scenario: Case) {
   }
   await syncSpace(db, remote, space, { settle });
   expect(await db.settings.where('key').startsWith(RESTORED_GOAL).count()).toBe(0);
-  if (scenario === 'undo') {
+  if (scenario === 'undo' || scenario === 'late undo') {
     expect(undo).toBeDefined();
     await expect(undo!()).rejects.toThrow(/goals changed/);
+    expect(await db.settings.get(restoredGoalKey(goal))).toBeUndefined();
   }
   expect(staged).toBe(true);
   expect(await db.staged.count()).toBe(0);
@@ -229,9 +273,11 @@ async function run(scenario: Case) {
     expect(first.goalWeight).toBe(65);
     return;
   }
+  if (scenario === 'reuse') expect(first.createdAt).toBe(newer.createdAt);
+  if (scenario === 'server log') await checkLog(peer, goal, 80, 5);
   if (scenario === 'frozen') await checkLog(peer, goal, 60, 5);
   const expected = scenario === 'reaffirm' || scenario === 'frozen' ? older.override :
-    manual && scenario !== 'clear' ? newer.override : undefined;
+    manual && scenario !== 'clear' && scenario !== 'late undo' ? newer.override : undefined;
   expect({ override: first.override, effective: effectiveGoal(first).weight }).toEqual({
     override: expected,
     effective: expected?.weight ?? (scenario === 'progression' ? 50 : 45),
@@ -277,5 +323,6 @@ async function checkLog(d: LiftDB, id: string, actualWeight: number, actualReps:
 }
 
 it.each(['discovery', 'staged', 'no prior override'] as const)('manual 80 survives logging (%s)', run);
+it.each(['reuse', 'late undo', 'archived', 'second restore', 'server log', 'second stale'] as const)('review: %s', run);
 it.each(['reopen', 'undo', 'propagate', 'reaffirm', 'undo clear', 'frozen'] as const)('recovery: %s', run);
 it.each(['untouched', 'clear', 'progression', 'swap', 'reswap'] as const)('control: %s', run);

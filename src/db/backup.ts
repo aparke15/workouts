@@ -1,6 +1,6 @@
 import { planRestore, type RestorePlan } from '../domain/backup';
 import { ALL_KINDS, RECORD_KINDS, programOf, type Kind, type RecordKind } from '../domain/kinds';
-import { baseline } from './restoredGoals';
+import { baseline, checkLocalTraining, newerChoice, savedGoals } from './restoredGoals';
 import type { BaseRecord, ID, SetPlan } from '../domain/types';
 import { SpaceChanged, spaceIdentity, SpaceLoadingError, TABLES, db, getSetting, setSetting, type LiftDB } from './db';
 import { regenerate, tx } from './repo';
@@ -53,14 +53,19 @@ export const setLastExportAt = (at: number, d: LiftDB = db): Promise<void> => se
  */
 export async function localLookup(d: LiftDB = db, expected?: { id?: string; role?: string; personal?: boolean }) {
   const all = new Map<string, BaseRecord>();
-  const destination = await d.transaction('r', [...TABLES], async () => {
+  const { destination, goals } = await d.transaction('r', [...TABLES], async () => {
     if (await d.loadingNow()) throw new SpaceLoadingError("this space is still loading. restore once it's all here.");
     for (const k of ALL_KINDS) for (const r of await d.recordTable(k).toArray()) all.set(`${k}:${r.id}`, r);
     const identity = await spaceIdentity(d);
     if (expected && (expected.id !== identity.id || expected.role !== identity.role || expected.personal !== identity.personal)) throw new SpaceChanged();
-    return identity.token;
+    return { destination: identity.token, goals: !identity.id ? await savedGoals(d) : undefined };
   });
-  return Object.assign((kind: Kind, id: ID) => all.get(`${kind}:${id}`), { destination });
+  return Object.assign((kind: Kind, id: ID, incoming?: BaseRecord) => {
+    const here = all.get(`${kind}:${id}`);
+    if (kind !== 'setPlans' || !here || !incoming) return here;
+    const at = newerChoice(here as SetPlan, incoming as SetPlan, goals?.get(id));
+    return at === undefined ? here : { ...here, updatedAt: at };
+  }, { destination });
 }
 
 // The destination belongs only to the interactive preview. Keep the portable plan unchanged.
@@ -86,11 +91,26 @@ export async function applyRestore(plan: RestorePlan & { destination?: string })
   return tx(async () => {
     if (plan.destination !== undefined && (plan.destination !== (await spaceIdentity()).token || await db.loadingNow())) throw new SpaceChanged();
     const offline = !(await spaceIdentity()).id;
+    // Decide against the pre-restore history, before the file adds its own logs.
+    const choices = new Set<ID>();
+    if (offline) {
+      const goals = await savedGoals(db);
+      const changed: SetPlan[] = [];
+      for (const { kind, row } of plan.put) {
+        if (kind !== 'setPlans' || !goals.has(row.id)) continue;
+        const here = await db.setPlans.get(row.id);
+        if (here && newerChoice(here, row as SetPlan, goals.get(row.id)) !== undefined) {
+          choices.add(row.id);
+          changed.push(here);
+        }
+      }
+      await checkLocalTraining(db, changed);
+    }
     let put = 0;
     const programs = new Set<ID>();
     for (const { kind, row } of plan.put) {
       const here = await db.recordTable(kind).get(row.id);
-      if (here && here.updatedAt >= row.updatedAt) continue;
+      if (here && here.updatedAt >= row.updatedAt && !(kind === 'setPlans' && choices.has(row.id))) continue;
       await db.recordTable(kind).put({ ...row });
       if (offline && kind === 'setPlans' && row.deletedAt == null) await db.settings.put(baseline(row as SetPlan));
       put++;

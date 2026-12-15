@@ -1,6 +1,4 @@
 import { RECORD_KINDS, SPACE_LOADING, SpaceChanged, spaceIdentity, TABLES, getSetting, stagesPages, type LiftDB, type Loading, type RecordKind } from '../db/db';
-import { loadProgram } from '../db/repo';
-import { frozenWeeksFor } from '../domain/progress';
 import { reconcileRestoredGoals } from '../db/restoredGoals';
 import { CLIENT_WRITABLE, programOf } from '../domain/kinds';
 import type { ID } from '../domain/types';
@@ -140,19 +138,8 @@ export async function syncSpace(d: LiftDB, remote: Remote<RecordKind>, space: ID
 async function unstage(d: LiftDB, space: ID): Promise<void> {
   const out = { pushed: 0, pulled: 0, refused: 0, changed: [] };
   const rows = await d.staged.toArray();
-  const changed = await reconcileRestoredGoals(d, rows);
+  await reconcileRestoredGoals(d, rows);
   await mergeAll(d, spaceRecordSet(space), rows, out);
-  // Do not rewrite a trained goal. Aborting retains the cursor, staged
-  // server choice and local training together for an explicit decision.
-  for (const [programId, plans] of changed) {
-    const full = await loadProgram(programId, d);
-    if (!full) throw new Error('restored goals conflict with an unavailable program');
-    for (const plan of plans) {
-      if (frozenWeeksFor(plan.exerciseId, full.logs, full.currentWeek).has(plan.week)) {
-        throw new Error(`restored goal conflict in week ${plan.week}, set ${plan.setNumber}. review the goal before syncing.`);
-      }
-    }
-  }
   await d.staged.clear();
 }
 

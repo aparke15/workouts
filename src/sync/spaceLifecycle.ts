@@ -1,5 +1,4 @@
-import { ACCOUNT_KINDS, ACTIVE_PROGRAM, RECORD_KINDS, SHOWN_SPACE, SPACE_LOADING, SpaceChanged, getSetting, newId, spaceIdentity, setSetting, type LiftDB, type Loading } from '../db/db';
-import { RESTORED_GOAL } from '../db/restoredGoals';
+import { RESTORED_GOAL, ACCOUNT_KINDS, ACTIVE_PROGRAM, RECORD_KINDS, SHOWN_SPACE, SPACE_LOADING, SpaceChanged, getSetting, newId, spaceIdentity, setSetting, type LiftDB, type Loading } from '../db/db';
 import { BACKUP_PREFIX } from '../db/backup';
 import { dropLegacySample } from '../db/legacy';
 import { SESSION_KEY, saveSession, storedSession } from '../db/workout';

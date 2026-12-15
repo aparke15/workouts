@@ -1,5 +1,4 @@
-import { db, newId, now, getSetting, ACTIVE_PROGRAM, TABLES, type LiftDB } from './db';
-import { restoredGoalKey } from './restoredGoals';
+import { restoredGoalKey, db, newId, now, getSetting, ACTIVE_PROGRAM, TABLES, type LiftDB } from './db';
 import { generatePlans, setCountForWeek, isExerciseInWeek } from '../domain/goals';
 import { planIdFor } from '../domain/ids';
 import { copyProgram as copyRecords, staysInCopy } from '../domain/programCopy';

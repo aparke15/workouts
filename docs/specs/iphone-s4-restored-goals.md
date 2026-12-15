@@ -4,7 +4,9 @@ At deee07c, logging during either space discovery or first pull can replace a ne
 
 ## Web candidate after #144
 
-Run `pnpm exec vitest run src/sync/restored-goals.test.ts` for all 14 cases. They also run in the default suite. The three losses below now retain the 80 lb choice over the recomputed 50 lb base. The five original controls still pass. Six more tests cover failed settlement followed by reopen, stale undo, propagated clears, explicitly choosing the same value again, undoing a clear, and a frozen goal conflict.
+Run `pnpm exec vitest run src/sync/restored-goals.test.ts` for all 20 cases. They also run in the default suite. The three losses below now retain the 80 lb choice over the recomputed 50 lb base. The five original controls still pass. Six more tests cover failed settlement followed by reopen, stale undo, propagated clears, explicitly choosing the same value again, undoing a clear, and a frozen goal conflict.
+
+Six review cases cover a newer remote incarnation of the same slot, stale undo after settlement, an archived exercise with a surviving local log, training only on the server, a second offline restore after regeneration, and a manual edit between preview and confirmation. Both restore and sync check the local training state before applying any incoming rows. The staged merge accepts a newer creation time only for the same program, exercise, week and set number. The baseline must still match the local incarnation.
 
 Offline restore records the original slot, creation time, choice and timestamp in space-local IndexedDB settings. A manual edit or explicit clear retires that slot's baseline in the edit transaction. Reusing a deleted slot also retires it. The first staged merge compares the incoming decision against the original timestamp when only generated values changed. It takes the complete newer server row and recomputes open goals from merged logs. Baselines, staging and loading clear together on success. No protocol, SQL or backup fields change.
 

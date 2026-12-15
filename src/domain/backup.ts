@@ -418,7 +418,7 @@ const isDeleted = (r: BaseRecord | undefined) => r?.deletedAt !== undefined && r
  * for being missing from the file. `local` looks up this phone's copy.
  */
 export function planRestore(
-  local: (kind: Kind, id: ID) => BaseRecord | undefined,
+  local: (kind: Kind, id: ID, incoming: BaseRecord) => BaseRecord | undefined,
   section: Pick<BackupSpace, 'records'> | undefined,
   account: KindRows<AccountKind>,
   opts: { asClient?: boolean } = {},
@@ -431,7 +431,7 @@ export function planRestore(
           counts.trainers++;
           continue;
         }
-        const here = local(k, row.id);
+        const here = local(k, row.id, row);
         if (here && here.updatedAt > row.updatedAt) counts.keptNewer++;
         else if (here && here.updatedAt === row.updatedAt) counts.same++;
         else {
