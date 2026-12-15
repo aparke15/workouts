@@ -25,7 +25,9 @@ public struct SetTimer: Sendable {
         if remaining > 0 {
             return remaining <= 3 && previous != remaining ? [.ready(remaining)] : []
         }
-        var cues: [Cue] = previous > 0 ? [.start] : []
+        // Web's ceil((startsAt - now) / 1000) is zero only for the
+        // first elapsed second. Never replay a missed start on resume.
+        var cues: [Cue] = previous > 0 && elapsed == 0 ? [.start] : []
         if !reached, let goal, Double(elapsed) >= goal {
             reached = true
             cues.append(.goal)

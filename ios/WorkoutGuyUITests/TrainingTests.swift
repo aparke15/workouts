@@ -828,11 +828,16 @@ extension TrainingTests {
 }
 
 extension TrainingTests {
-    private func addRepsOnly() {
+    private func addRepsOnly(perSide: Bool = false) {
         tap("Reps only")
         XCTAssertFalse(app.textFields["Starting weight"].exists)
         enter("Exercise name", "Push-up")
         tap("Done")
+        if perSide {
+            let side = app.switches["Reps per side"].firstMatch
+            side.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+            XCTAssertEqual(side.value as? String, "1")
+        }
         tap("Save exercise")
     }
 
@@ -955,7 +960,7 @@ extension TrainingTests {
         enter("Day name", "Upper")
         tap("Save day")
         tap("Add exercise to Upper")
-        addRepsOnly()
+        addRepsOnly(perSide: true)
         tap("Start Upper")
         enter("actual.reps", "8")
         tap("Done")
@@ -967,16 +972,18 @@ extension TrainingTests {
         tap("Set manual goal")
         see("Shared history · Includes other ways of logging this exercise")
         XCTAssertTrue(app.buttons["Last · 8 reps"].exists)
+        XCTAssertEqual(app.textFields["goal.reps"].label, "Goal reps per side")
+        XCTAssertFalse(app.buttons["Best · 80 reps per side"].exists)
         tap("Best · 80 reps")
         XCTAssertFalse(app.textFields["goal.weight"].exists)
         tap("Save goal")
-        see("Set 1 · 80 reps · Manual")
+        see("Set 1 · 80 reps / side · Manual")
         app.terminate()
         launch(minutes: 2)
         tap("Start Upper")
         XCTAssertFalse(app.textFields["actual.weight"].exists)
         tap("Log set")
-        seeLog("80 reps logged")
+        seeLog("80 reps / side logged")
     }
 }
 
@@ -984,7 +991,7 @@ extension TrainingTests {
     func testTimedSetStopFillRetryUndoAndRelaunch() {
         continueAfterFailure = false
         app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
-        launch(minutes: 0, flags: ["-failFirstLog"])
+        launch(minutes: 0, flags: ["-failFirstLog", "-testSetClock"])
         enter("Program name", "Timed")
         tap("Create program")
         tap("Add day")
@@ -1015,7 +1022,7 @@ extension TrainingTests {
         tap("Stop timer")
         let field = app.textFields["actual.seconds"]
         let stopped = field.value as? String ?? ""
-        XCTAssertGreaterThanOrEqual(Int(stopped) ?? 0, 1)
+        XCTAssertEqual(stopped, "7", "The stopped time must replace the one-second goal")
         tap("Resume workout")
         see("0 of 3 sets logged")
         tap("Log set")
@@ -1026,14 +1033,23 @@ extension TrainingTests {
         // transition instead of querying a label as it leaves the viewport.
         see("Rest 1:30")
         app.swipeUp(velocity: .slow)
-        see("\(stopped) \(stopped == "1" ? "second" : "seconds") per side logged")
+        see("7 seconds per side logged")
         app.swipeDown()
         tap("Start timer")
         app.terminate()
-        launch(minutes: 1)
+        launch(minutes: 1, flags: ["-testSetClock", "-testSetCountdown"])
         see("1 of 3 sets logged")
         XCTAssertTrue(app.buttons["Start timer"].exists)
         XCTAssertEqual(field.value as? String, "45")
+        app.swipeUp(velocity: .slow)
+        see("7 seconds per side logged")
+        app.swipeDown()
+        replace("actual.seconds", from: "45", with: "23.5")
+        tap("Done")
+        tap("Start timer")
+        tap("Cancel countdown")
+        XCTAssertEqual(field.value as? String, "23.5")
+        see("1 of 3 sets logged")
         tap("Undo last set")
         see("0 of 3 sets logged")
         tap("Subtract five seconds")
@@ -1049,11 +1065,104 @@ extension TrainingTests {
         app.terminate()
         launch(minutes: 2)
         tap("Set manual goal")
-        tap("Last · 45 seconds per side")
+        tap("Last · 45 seconds")
         XCTAssertEqual(app.textFields["goal.seconds"].value as? String, "45")
         tap("Cancel")
         tap("History")
         app.swipeUp()
         see("Best · 45 seconds per side")
+    }
+}
+
+extension TrainingTests {
+    func testTimedSetHistoryKeepsBilateralSuggestionNeutralForPerSideGoal() {
+        continueAfterFailure = false
+        app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
+        launch(minutes: 0)
+        tap("Start one-off workout")
+        tap("Start blank workout")
+        tap("Add exercise for today")
+        tap("Time")
+        enter("Exercise name", "Hold")
+        tap("Done")
+        XCTAssertEqual(app.switches["Seconds per side"].firstMatch.value as? String, "0")
+        tap("Save exercise")
+        see("Set 1 · 45 seconds")
+        replace("actual.seconds", from: "45", with: "60")
+        tap("Done")
+        tap("Start timer")
+        XCTAssertTrue(app.buttons["Stop timer"].waitForExistence(timeout: 5))
+        tap("Log set")
+        see("1 of 3 sets logged")
+        XCTAssertTrue(app.buttons["Start timer"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Stop timer"].exists)
+        XCTAssertEqual(app.textFields["actual.seconds"].value as? String, "45")
+        tap("Skip set")
+        tap("Skip set")
+        tap("Finish workout")
+        XCTAssertTrue(app.textFields["Program name"].waitForExistence(timeout: 5))
+        app.terminate()
+        launch(minutes: 1)
+        enter("Program name", "Balance")
+        tap("Create program")
+        tap("Add day")
+        enter("Day name", "Core")
+        tap("Save day")
+        tap("Add exercise to Core")
+        tap("Time")
+        enter("Exercise name", "Hold")
+        tap("Done")
+        let side = app.switches["Seconds per side"].firstMatch
+        side.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        XCTAssertEqual(side.value as? String, "1")
+        tap("Save exercise")
+        tap("Set manual goal")
+        XCTAssertEqual(app.textFields["goal.seconds"].label, "Goal seconds per side")
+        XCTAssertTrue(app.buttons["Last · 60 seconds"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Last · 60 seconds per side"].exists)
+        tap("Last · 60 seconds")
+        tap("Save goal")
+        see("Set 1 · 60 seconds per side · Manual")
+        tap("Start Core")
+        XCTAssertEqual(app.textFields["actual.seconds"].label, "Actual seconds per side")
+    }
+}
+
+extension TrainingTests {
+    func testTimedSetStaleLastSetRefreshesDraft() {
+        continueAfterFailure = false
+        app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
+        launch(minutes: 0)
+        tap("Start one-off workout")
+        tap("Start blank workout")
+        tap("Add exercise for today")
+        tap("Time")
+        enter("Exercise name", "Hold")
+        tap("Done")
+        tap("exercise.lastSet")
+        tap("To failure")
+        tap("Save exercise")
+        tap("Log set")
+        see("1 of 3 sets logged")
+        app.terminate()
+        launch(minutes: 1, flags: ["-testLastSetChangeAfterRead"])
+        see("1 of 3 sets logged")
+        XCTAssertFalse(app.staticTexts["To failure"].exists)
+        tap("Add five seconds")
+        XCTAssertEqual(app.textFields["actual.seconds"].value as? String, "50")
+        tap("Start timer")
+        tap("Log set")
+        let changed = app.alerts["Workout changed"]
+        XCTAssertTrue(changed.waitForExistence(timeout: 5))
+        changed.buttons["OK"].tap()
+        see("1 of 2 sets logged")
+        see("To failure")
+        XCTAssertTrue(app.buttons["Start timer"].exists)
+        XCTAssertEqual(app.textFields["actual.seconds"].value as? String, "45")
+        tap("Log set")
+        // The exercise still prescribes three sets. Normal post-log
+        // regeneration can now fill the missing third slot.
+        see("2 of 3 sets logged")
+        see("Set 3 · 45 seconds")
     }
 }

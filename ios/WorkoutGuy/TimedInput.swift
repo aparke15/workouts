@@ -13,7 +13,24 @@ struct TimedInput: View {
     @FocusState private var focused: Bool
     @Environment(\.scenePhase) private var phase
 
-    private var now: Int64 { Int64(Date.now.timeIntervalSince1970 * 1000) }
+    private func clock(starting: Bool = false) -> Int64 {
+        #if DEBUG
+        // Freeze a tick in the UUID-scoped UI test without advancing rest or
+        // workout time. The real timer still computes countdown and elapsed.
+        if TrainingModel.testing, ProcessInfo.processInfo.arguments.contains("-testSetClock") {
+            return starting ? 0 : 7250
+        }
+        #endif
+        return Int64(Date.now.timeIntervalSince1970 * 1000)
+    }
+
+    private var delay: Int {
+        #if DEBUG
+        if TrainingModel.testing, ProcessInfo.processInfo.arguments.contains("-testSetCountdown") { return 10 }
+        #endif
+        return countdown
+    }
+
     private var value: Double? { SetTimer.actual(draft: draft, goal: goal) }
 
     private var text: Binding<String> {
@@ -46,16 +63,16 @@ struct TimedInput: View {
             if !timer.running {
                 Button("Start timer", systemImage: "timer") {
                     focused = false
-                    signal(timer.start(at: now, countdown: countdown, goal: goal))
+                    signal(timer.start(at: clock(starting: true), countdown: delay, goal: goal))
                 }
                 .accessibilityHint("Stop to fill seconds, then log the set.")
             } else if timer.remaining > 0 {
                 Button("Get ready · \(timer.remaining) · Cancel") { timer = SetTimer() }
                     .accessibilityLabel("Cancel countdown").accessibilityValue("\(timer.remaining)")
             } else {
-                let clock = String(format: "%d:%02d", timer.elapsed / 60, timer.elapsed % 60)
-                Button("\(clock) · Stop timer") {
-                    if let elapsed = timer.stop(at: now) { draft = String(elapsed) }
+                let display = String(format: "%d:%02d", timer.elapsed / 60, timer.elapsed % 60)
+                Button("\(display) · Stop timer") {
+                    if let elapsed = timer.stop(at: clock()) { draft = String(elapsed) }
                 }
                 .monospacedDigit()
                 .accessibilityLabel("Stop timer").accessibilityValue("\(timer.elapsed) seconds")
@@ -69,7 +86,7 @@ struct TimedInput: View {
         .controlSize(.large)
         .task(id: timer.running && phase == .active) {
             while timer.running && phase == .active && !Task.isCancelled {
-                signal(timer.tick(at: now, goal: goal))
+                signal(timer.tick(at: clock(), goal: goal))
                 try? await Task.sleep(for: .milliseconds(100))
             }
         }

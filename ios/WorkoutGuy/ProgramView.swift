@@ -433,6 +433,7 @@ struct ProgramEditor: View {
                         if metric == .repsOnly { Text("As many reps as possible").tag("amrap") }
                         Text("To failure").tag("failure")
                     }
+                    .accessibilityIdentifier("exercise.lastSet")
                 }
                 TextField("Notes", text: $note, prompt: Text("Notes: cues, setup, tempo"), axis: .vertical)
                     .lineLimit(2...6)
@@ -474,8 +475,10 @@ struct ProgramEditor: View {
                             .accessibilityLabel("Goal weight").accessibilityIdentifier("goal.weight")
                     }.multilineTextAlignment(.trailing)
                 }
-                let units = timed ? (perSide ? "seconds per side" : "seconds") : "reps"
-                let label = "Goal \(units)" + (!timed && perSide ? " per side" : "")
+                // Historical sets can use a different counting convention.
+                let units = timed ? "seconds" : "reps"
+                let goalUnits = units + (perSide ? " per side" : "")
+                let label = "Goal \(goalUnits)"
                 HStack {
                     Text(label)
                     TextField(timed ? "Seconds" : "Reps", text: $reps).keyboardType(weighted ? .numberPad : .decimalPad)
@@ -501,7 +504,7 @@ struct ProgramEditor: View {
                             }
                         }
                     }
-                    Text("Generated · \(plans[index][timed ? "goalTime" : "goalReps"].formatted) \(units)")
+                    Text("Generated · \(plans[index][timed ? "goalTime" : "goalReps"].formatted) \(goalUnits)")
                         .foregroundStyle(.secondary)
                         .task(id: exercise.id) {
                             // Optional suggestions never change the goal until tapped.

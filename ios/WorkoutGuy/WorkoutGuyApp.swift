@@ -371,6 +371,17 @@ final class TrainingModel {
                 let payload = String(decoding: try RecordValue.object(fields).jsonData(), as: UTF8.self)
                 _ = try await writer.command(in: shown) { try $0.put(.exercises, payload: payload) }
             }
+            if Self.testing, ProcessInfo.processInfo.arguments.contains("-testLastSetChangeAfterRead"),
+               let day = snapshot?.workout, let next = day.next, next["setNumber"] == 2,
+               let last = day.plans.first(where: { $0["exerciseId"] == next["exerciseId"] && $0["setNumber"] == 3 }),
+               var fields = last.fields {
+                // Only the sibling disappears. Neither the draft's own plan
+                // nor the active workout revision changes before submission.
+                fields["updatedAt"] = .integer(Self.now)
+                fields["deletedAt"] = .integer(Self.now)
+                let payload = String(decoding: try RecordValue.object(fields).jsonData(), as: UTF8.self)
+                _ = try await writer.command(in: shown) { try $0.put(.setPlans, payload: payload) }
+            }
             if Self.testing, ProcessInfo.processInfo.arguments.contains("-testDeliveredRest"),
                let key = snapshot?.session?.rest?.alertKey {
                 testCenter?.delivered = [key]

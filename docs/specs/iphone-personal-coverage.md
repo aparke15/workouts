@@ -13,12 +13,19 @@ independent. Intervals still require web.
   covers injected countdown and elapsed time, one-shot cues, mixed
   supersets, one-offs, import, editable and generated goals, zero, skip,
   history, stale submissions, wrong space, undo and failed writes across
-  reopen. The [web comparison](../../ios/scripts/reps-only.test.ts)
+  reopen. The store compares the planned last-set type again on next
+  and selected writes, including retry after a sibling addition, removal
+  or edit. Missed countdown ticks test the first-second boundary and a
+  15-second jump with a single goal cue. The [web comparison](../../ios/scripts/reps-only.test.ts)
   checks separate phone creation and web import against the real web
   repository, including ten slots and five logs on each path.
 - **UI** · `testTimedSetStopFillRetryUndoAndRelaunch` checks per-side
-  seconds, pause, goal reached without completion, stop, retry, undo,
-  relaunch and history suggestions. `testCombinedProgramsKeepIndependentWeeksAndRunningWorkout`
+  seconds, pause, goal reached without completion, a seven-second fill
+  replacing a one-second goal, retry, relaunch, countdown cancellation
+  with a typed draft and undo. `testTimedSetHistoryKeepsBilateralSuggestionNeutralForPerSideGoal`
+  checks explicit logging while timing, a fresh next timer and a neutral
+  historical suggestion for a new per-side goal. `testTimedSetStaleLastSetRefreshesDraft`
+  checks recovery after a sibling disappears. `testCombinedProgramsKeepIndependentWeeksAndRunningWorkout`
   runs weighted strength and timed cardio. `testMetricChangeAfterReadRefreshesAndAllowsExitAcrossReopen`
   covers a stale submission and safe exit after a change to interval.
 - **Remaining** · Test physical cues, interruptions, accessibility,
@@ -48,7 +55,8 @@ and discard available.
   a failed write, retry, relaunch, undo, skip, history and goal reset.
   `testRepsOnlyOneOffAndRepeat` repeats a finished one-off after relaunch.
   `testRepsOnlySharedHistoryFillsRepsWithoutWeight` checks a shared weighted
-  and reps-only history, applies its best count and logs after relaunch.
+  and reps-only history, applies its best count to a per-side goal
+  without relabeling historical reps and logs after relaunch.
 - **Remaining** · Test imported mixed programs through the system picker on a
   phone. Check VoiceOver and large text, set-type changes at log time, earlier
   log edits, full history and intervals separately.

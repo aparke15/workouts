@@ -267,3 +267,106 @@ extension WorkoutStoreTests {
         }
     }
 }
+
+extension WorkoutStoreTests {
+    func testTimedSetMissedCountdownCuesOnlyStartInFirstSecond() {
+        for ms in [0, 999, 1000, 15000] {
+            var timer = SetTimer()
+            XCTAssertEqual(timer.start(at: 0, countdown: 5, goal: 10), [])
+            XCTAssertEqual(timer.tick(at: 2000, goal: 10), [.ready(3)])
+            let now = 5000 + Int64(ms)
+            let cues: [SetTimer.Cue] = ms < 1000 ? [.start] : ms >= 10000 ? [.goal] : []
+            XCTAssertEqual(timer.tick(at: now, goal: 10), cues, "\(ms) ms after countdown")
+            XCTAssertEqual(timer.elapsed, ms / 1000)
+            XCTAssertEqual(timer.tick(at: now + 1, goal: 10), [])
+            XCTAssertEqual(timer.tick(at: 22000, goal: 10), ms >= 10000 ? [] : [.goal])
+            XCTAssertEqual(timer.stop(at: 22000), 17)
+        }
+        var timer = SetTimer()
+        XCTAssertEqual(timer.start(at: 0, countdown: 0, goal: 4), [])
+        XCTAssertEqual(timer.tick(at: 15000, goal: 4), [.goal])
+        XCTAssertEqual(timer.tick(at: 16000, goal: 4), [])
+    }
+
+    func testTimedSetSiblingRemovalAdditionAndUnchangedTypeOnRetry() async throws {
+        for explicit in [false, true] {
+            for change in ["remove", "add", "edit"] {
+                try await checkSiblingChange(change, explicit: explicit)
+            }
+        }
+    }
+
+    private func checkSiblingChange(_ change: String, explicit: Bool) async throws {
+        let url = try temporaryStoreURL()
+        let store = try WorkoutStore(url: url, initialSpace: home)
+        let plan: RecordKey = "hold:w1:s2", third: RecordKey = "hold:w1:s3"
+        let (review, sibling) = try await store.command(in: home) { tx in
+            _ = try tx.createProgram(name: "Timed", weeks: 1, stamp("p"))
+            try tx.activate("p", stamp())
+            try tx.addDay(program: "p", name: "Core", stamp("d"))
+            try tx.addExercise(program: "p", day: "d", input: hold, stamp("hold"))
+            try tx.startWorkout(program: "p", day: "d", week: 1, stamp("start", 110))
+            if !explicit { try tx.logSet(plan: "hold:w1:s1", seconds: 10, stamp("first", 120)) }
+            let sibling = try payload(tx, .setPlans, third)
+            if change == "add" {
+                var fields = try XCTUnwrap(sibling.fields)
+                fields["deletedAt"] = 130
+                fields["updatedAt"] = 130
+                try tx.acceptRemote(.setPlans, data: .object(fields))
+            }
+            let snapshot = try tx.trainingSnapshot()
+            XCTAssertEqual(snapshot.workout?.next?.id, explicit ? "hold:w1:s1" : plan)
+            return (try XCTUnwrap(snapshot.target), sibling)
+        }
+        @Sendable func submit(_ tx: borrowing StoreCommand, _ target: WorkoutTarget) throws {
+            if explicit {
+                try tx.logSelectedSet(target, plan: plan, seconds: 21, stamp("second", 150))
+            } else {
+                try tx.logSet(target: target, plan: plan, seconds: 21, stamp("second", 150))
+            }
+        }
+        do {
+            try await store.command(in: home) { tx in
+                try submit(tx, review)
+                XCTAssertEqual(try payload(tx, .setLogs, "second").has("type"), change == "add")
+                throw Interrupted.offline
+            }
+            XCTFail("Expected rollback")
+        } catch Interrupted.offline {}
+
+        let (session, pending, fresh) = try await store.command(in: home) { tx in
+            XCTAssertNil(try tx.record(.setLogs, id: "second"))
+            XCTAssertEqual(try tx.trainingSnapshot().target, review)
+            var fields = try XCTUnwrap(sibling.fields)
+            fields["updatedAt"] = 140
+            if change == "remove" { fields["deletedAt"] = 140 }
+            if change == "edit" { fields["goalTime"] = 33 }
+            try tx.acceptRemote(.setPlans, data: .object(fields))
+            let current = try XCTUnwrap(tx.trainingSnapshot().target)
+            XCTAssertEqual(review.revision, current.revision)
+            return (try tx.session(), try tx.pendingKeys(.setLogs), current)
+        }
+        let reopened = try WorkoutStore(url: url)
+        if change != "edit" {
+            do {
+                try await reopened.command(in: home) { tx in
+                    try submit(tx, review)
+                    let log = try payload(tx, .setLogs, "second")
+                    XCTFail("Stale \(change), explicit \(explicit) committed type \(log["type"].text ?? "normal")")
+                    throw Interrupted.offline
+                }
+                XCTFail("Stale submission succeeded")
+            } catch WorkoutInputError.staleSet {} catch Interrupted.offline {}
+        }
+        try await reopened.command(in: home) { tx in
+            XCTAssertEqual(try tx.session(), session)
+            XCTAssertEqual(try tx.pendingKeys(.setLogs), pending)
+            XCTAssertNil(try tx.record(.setLogs, id: "second"))
+            // An unrelated sibling edit must still permit the original retry.
+            try submit(tx, change == "edit" ? review : fresh)
+            let log = try payload(tx, .setLogs, "second")
+            XCTAssertEqual(log["type"].text, change == "remove" ? "failure" : nil)
+            XCTAssertEqual(log["actualTime"], 21)
+        }
+    }
+}

@@ -1298,8 +1298,11 @@ goal. **Seconds per side** follows the library guess until changed.
 The last set can be normal or to failure. **Set manual goal** accepts
 seconds, including zero, for this week or future weeks. **Reset to
 generated** clears the choice. A timed history offers the longest working
-set from the latest session and a different all-time best. Zero remains
-visible in history and never sets a record.
+set from the latest session and a different all-time best. Last and Best
+use plain seconds or reps because earlier sessions can count sides
+differently. Tapping a suggestion copies the number without converting it.
+The current goal and entry field retain their own per-side labels. Zero
+remains visible in history and never sets a record.
 
 - Enter seconds or adjust by five. The stepper rounds edits to hundredths.
   An untouched goal keeps its stored precision. **Reset to goal** resets
@@ -1312,9 +1315,15 @@ visible in history and never sets a record.
 - Workout pause blocks logging and skipping. The set timer keeps measuring
   wall time independently of pause and rest. A failed save can retry the
   captured value. The store checks space, workout revision, exercise and
-  plan again, including a same-ID goal change. Reopening restores committed
-  sets and undo. Switching sets or terminating drops the unsaved draft.
-- The timer reads the clock again on return to the foreground. Audio and
+  plan again, including a same-ID goal change. Adding or removing a later
+  set can also change a planned failure or AMRAP. The next and selected
+  set commands check that type in the write transaction. A changed type
+  clears the draft and prompts review. A sibling goal edit that leaves
+  the type unchanged allows retry. Reopening restores committed sets
+  and undo. Switching sets or terminating drops the unsaved draft.
+- The timer reads the clock again on return to the foreground. A start
+  cue is only due in the first second after countdown. A later tick
+  still measures elapsed time and can signal the goal once. Audio and
   accessibility announcements are foreground aids. There is no background
   cue delivery guarantee, new countdown settings editor or interval logger.
   Check sound, silent mode, interruption, large text and VoiceOver on a
@@ -1324,10 +1333,25 @@ visible in history and never sets a record.
 milliseconds for countdown, cancel, elapsed time and one-shot cues. SQLite
 cases cover creation, import, mixed supersets, next and selected writes,
 rest, stale plans and metrics, rollback, retry, undo, one-off repeat, swap
-and history. The offline simulator journeys are
-`testTimedSetStopFillRetryUndoAndRelaunch` and
-`testCombinedProgramsKeepIndependentWeeksAndRunningWorkout`. The latter
-runs a timed jog and weighted strength on separate program schedules.
+and history. The sibling tests inject a failed write, change the last
+plan and retry across reopen. The clock tests sample 0, 999, 1000 and
+15000 milliseconds after countdown.
+
+Offline simulator coverage includes these journeys.
+
+- `testTimedSetStopFillRetryUndoAndRelaunch` uses an isolated debug
+  clock. Stopping at 7.25 seconds replaces a one-second goal with seven
+  seconds. The test reads seven back after retry and relaunch, then
+  cancels a countdown with 23.5 seconds still in the keyboard entry.
+- `testTimedSetHistoryKeepsBilateralSuggestionNeutralForPerSideGoal`
+  logs the typed 60 seconds while timing, checks the next timer is idle
+  and opens the earlier result from a new per-side exercise.
+- `testTimedSetStaleLastSetRefreshesDraft` removes a sibling after the
+  screen read, then checks that the refreshed failure set can be logged
+  with a fresh draft and timer.
+- `testCombinedProgramsKeepIndependentWeeksAndRunningWorkout` runs a
+  timed jog and weighted strength on separate program schedules.
+
 The [replay instructions](#reps-only-workouts-121) below cover both metrics.
 
 ## Reps-only workouts (#121)

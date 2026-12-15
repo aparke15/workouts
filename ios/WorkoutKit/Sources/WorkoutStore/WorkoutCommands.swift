@@ -92,9 +92,16 @@ public struct WorkoutTarget: Sendable, Equatable {
     }
 
     // A timer or retry can outlive a pull changing the goal, side or slot.
-    func checkSet(_ plan: RecordValue, exercise: RecordValue) throws {
+    func checkSet(_ plan: RecordValue, exercise: RecordValue, plannedType: String?) throws {
         try checkMetric(exercise)
-        if let plans, plans[plan.id] != plan || exercises?[exercise.id] != exercise {
+        guard let plans else { return }
+        guard plans[plan.id] == plan, exercises?[exercise.id] == exercise else {
+            throw WorkoutInputError.staleSet
+        }
+        // A sibling can change which set is last without editing this row.
+        // Allow other sibling changes when they leave the reviewed type intact.
+        if exercise.phoneMetric != .weighted,
+           SetRules.plannedType(exercise, plan: plan, plans: Array(plans.values)) != plannedType {
             throw WorkoutInputError.staleSet
         }
     }
@@ -309,8 +316,8 @@ extension StoreCommand {
         guard let exercise = day.exercises.first(where: { $0["id"] == row["exerciseId"] }),
               let metric = exercise.phoneMetric, actual == nil || actual?.metric == metric
         else { throw WorkoutInputError.unsupportedMetric }
-        try target?.checkSet(row, exercise: exercise)
         let planned = metric != .weighted ? SetRules.plannedType(exercise, plan: row, plans: day.plans) : nil
+        try target?.checkSet(row, exercise: exercise, plannedType: planned)
         let log = try insertLog(row, actual: actual, type: planned, stamp)
         let before = try regenerate(RecordKey(session.programId), stamp)
         // Undo may restore only the exact post-log plans. Include the set

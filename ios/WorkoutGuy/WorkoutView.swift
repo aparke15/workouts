@@ -111,9 +111,10 @@ struct WorkoutView: View {
                 let open = sets.filter { day.logs[$0.id] == nil }.count
                 let last = exercise.phoneMetric == .weighted && Goals.effective(plan)["weight"].number == nil
                     ? program.lastWeight(for: exercise.id) : nil
+                let plannedType = SetRules.plannedType(exercise, plan: plan, plans: sets)
                 SetEntry(title: day.title(exercise), plan: plan, exercise: exercise, target: target, open: open,
-                         lastWeight: last, plannedType: SetRules.plannedType(exercise, plan: plan, plans: sets))
-                    .id([plan, exercise])
+                         lastWeight: last, plannedType: plannedType)
+                    .id([plan, exercise, .string(plannedType ?? "")])
                     .id(session.startedAt)
                 if exercise.has("swapOf") {
                     ReplacementControls(program: program, exercise: exercise, target: target,
