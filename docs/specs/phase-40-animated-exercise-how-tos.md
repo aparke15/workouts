@@ -443,9 +443,18 @@ e2e (playwright, production build) + physical devices:
    held at every fold in the ten (overhead shoulders, deep knees and hips, floor-loaded elbows)
    with no rig change; the rigid closed hands cannot open a palm, so push-ups and planks are
    shown on fists and forearms; the rest hand is supinated, so the RDL grip reads underhand.
-7. **Gate B → curated 64**: re-run Gate A on the current iOS, confirm the skinning verdict across
-   the ten. Consider the ~8–14 kB custom WebGL2 DQS viewer here if the first-play budget matters
-   more than expected (open question 3). Then author the curated 64 in trainer-reviewed batches.
+7. **Curated 64 authored. Gate B and trainer review remain open.** The eight batches add
+   54 demos to the ten-movement trial. The 17-joint rig includes two shoulder blades. Cable
+   lines follow the interpolated grips, and animated equipment shares the body's playback
+   position. Re-run Gate A on current iOS and confirm the skinning verdict across the ten
+   trial movements. Record physical-device results and trainer sign-off separately.
+
+   The active 3D manifest totals 644,805 B before HTTP compression. The mannequin is
+   190,572 B (121,573 B gzip), the 36 props total 221,904 B (83,994 B gzip), and the
+   64 tracks total 232,329 B. Walking lunge is the largest track at 9,363 B. The previous
+   mannequin, pulldown seat and pulldown track are retained for clients awaiting reload
+   and excluded from these figures.
 8. **Full 742 catalog**: templates & swaps, then the long tail, tracking authored/reviewed
-   coverage. Total stays ~1.5–2 MB on Cloudflare Pages inside the 12 MB cache. Settle the MP4
+   coverage. Using the current props and mean track size projects ~3.1 MB before HTTP
+   compression, inside the 12 MB cache. Account for new equipment as it is added. Settle the MP4
    fallback coverage (open question 2) and optional "save all demos offline" (open question 4).

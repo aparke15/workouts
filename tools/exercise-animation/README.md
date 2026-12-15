@@ -71,9 +71,9 @@ unwrapping and binding. Shoulder weights blend across the arm and trunk
 UV charts, tapering toward the armpit. Hands and shoes stay rigid.
 Hand-held equipment GLBs (`dumbbell`, `barbell`, `kettlebell`, `lat-bar`) are
 centred at the grip or bar midpoint. Scene equipment (`bench`, `pulldown-seat`)
-is centred on the floor under its middle. `equipment.PROPS` builds the newer
-props; the exporter writes only the props some exercise uses, and a cable part
-is left out of the camera framing.
+is centred on the floor under its middle. `export_webgl.PROPS` combines the
+rigid prop builders. The exporter registers animated mechanisms separately
+and includes only props in use in the manifest.
 Positions use signed normalized shorts at two metres per unit, decoded in
 the inverse bind matrices or prop node scale. Normals and weights occupy
 one byte per component. The UV atlas uses signed normalized shorts with
@@ -85,7 +85,7 @@ trunk contours above the leg chart boundary.
 
 Each module in `exercises/` sets `NAME` (the library key), optional
 `VARIANT`, `FRAMES`, `ACTIVE` muscles and optional `LOOP = False`, and its
-`animate(rig, frames)` keys the pose and returns the attachments as
+`animate(rig)` keys the pose and returns the attachments as
 `(prop, joint or None, placement)`. `pose.py` holds the shared toolkit:
 world-space rotations about joints, pelvis placement by hip midpoint,
 two-bone IK with pole vectors (`reach`, `leg`), hand orientation by
@@ -102,6 +102,15 @@ and load over the feet and rolls each shoe over its forefoot. Run
 `python squats_check.py` to check foot slip, floor and equipment contact,
 grip drift, joint speed and loop seams on the posed mesh. It exits with
 a nonzero status if any measurement exceeds its limit.
+
+Run `node tools/exercise-animation/check-leg-machines.mjs` from the repo root
+for the seated machines. The [leg machines](leg-machines.md),
+[presses](notes/presses.md), [cables](cables.md) and
+[conditioning](CONDITIONING.md) notes cover equipment and contact checks.
+After exporting, run `pnpm howto-status` and the rig tests to verify coverage,
+content hashes and cache budgets. Compare decompressed rotations when moving
+between Windows and Linux. Rounding a component by one quantization unit
+can change a track's hash even when the poses look identical.
 
 The viewer converts the 17 bone matrices to dual quaternions once per draw
 and blends them in the vertex shader. Keep the mesh transform at identity

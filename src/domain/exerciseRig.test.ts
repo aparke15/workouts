@@ -8,7 +8,7 @@ import { expect, test } from 'vitest';
 import manifest from '../data/howtos/rig.json';
 import clips from '../data/howtos/animations.json';
 import { SHAPES } from '../ui/bodyPaths';
-import { BUILT_IN, findInLibrary, groupsOf, libraryKey } from './library';
+import { BUILT_IN, CURATED, findInLibrary, groupsOf, libraryKey } from './library';
 
 interface Demo { variant?: string; props: string[]; track: string; trackBytes: number }
 interface Motion {
@@ -189,10 +189,14 @@ test('lat pulldown leans from seated hips and draws both shoulder blades down an
   }
 });
 
+test('every curated exercise has a 3D demo under its canonical key', () => {
+  const missing = CURATED.map(({ name }) => libraryKey(name)).filter((key) => !Object.hasOwn(rig.demos, key));
+  expect(missing).toEqual([]);
+});
+
 test('demo keys are canonical built-ins, every prop is used and the catalog fits the cache', () => {
   const used = new Set<string>();
   const demos = Object.values(rig.demos);
-  expect(demos.length).toBeGreaterThan(0);
   for (const [key, demo] of Object.entries(rig.demos)) {
     expect(catalog.has(key), key).toBe(true);
     // Aliases and stray spacing resolve to the same canonical demo.
