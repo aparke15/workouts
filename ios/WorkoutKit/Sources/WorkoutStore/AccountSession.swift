@@ -13,6 +13,14 @@ package struct AccountSession: Sendable {
     package let space: ShownSpace
 }
 
+/// Only prepareAccount can pair a proposed destination with a new instance.
+/// A rotation continues an already confirmed instance.
+package struct AccountCandidate: Sendable {
+    package let binding: SyncBinding
+    package let initial: Bool
+    fileprivate let newInstance: UUID?
+}
+
 extension WorkoutStore {
     func requireUnmanaged() throws {
         guard try database.integer("SELECT count(*) FROM account_session") == 0 else {
@@ -57,15 +65,6 @@ extension WorkoutStore {
         }
     }
 
-    package func confirmMembership(_ lease: AccountLease, _ binding: SyncBinding) throws {
-        try gate.locked { state in
-            guard state.coordinator === lease, state.binding === binding, binding.valid(),
-                  try shownSpace() == binding.space else { throw ReplicationError.invalidated }
-            try Task.checkCancellation()
-            state.membershipVerified = true
-        }
-    }
-
     package func suspendAccount(_ lease: AccountLease, _ binding: SyncBinding) throws {
         try gate.locked { state in
             guard state.coordinator === lease, state.binding === binding else { throw ReplicationError.invalidated }
@@ -74,41 +73,107 @@ extension WorkoutStore {
         }
     }
 
-    /// Persist before granting a binding. If the two stores disagree after a
-    /// crash, neither a Keychain item alone nor a SQLite row grants access.
-    package func authorizeAccount(
-        _ lease: AccountLease, account: String, instance: UUID, valid: @escaping @Sendable () -> Bool,
-        save: @Sendable () throws -> Void
-    ) throws -> SyncBinding {
+    private func initialDestination(_ owner: ShownSpace.Owner) throws -> ShownSpace {
+        try requireUnmanaged()
+        try checkLifecycleReady()
+        let from = try shownSpace()
+        guard from.owner == .anonymous, from.generation < Int64.max,
+              try database.integer("SELECT count(*) FROM records") == 0,
+              try database.integer("SELECT count(*) FROM active_session") == 0
+        else { throw LifecycleError.incompatibleRestore }
+        return ShownSpace(owner: owner, id: ShownSpace.local.id, generation: from.generation + 1)
+    }
+
+    /// A first login has only a proposed destination. No ownership change
+    /// or credential survives a crash while membership is outstanding.
+    /// A fresh login to an established account retires any prior session
+    /// but never removes that owner's data or pending lifecycle decision.
+    package func prepareAccount(
+        _ lease: AccountLease, account: String, instance: UUID, resuming: Bool,
+        valid: @escaping @Sendable () -> Bool,
+        rotate: @Sendable () throws -> Void, remove: @Sendable () throws -> Void
+    ) throws -> AccountCandidate {
         try gate.locked { state in
             guard state.coordinator === lease, !account.isEmpty, valid() else { throw ReplicationError.invalidated }
             try Task.checkCancellation()
-            let shown = try database.transaction {
-                let from = try shownSpace()
-                if let saved = try accountSession() {
-                    guard saved.space.owner == .account(account),
-                          saved.phase == .denied || saved.phase == .active
-                    else { throw ReplicationError.invalidated }
-                } else {
-                    try checkLifecycleReady()
-                    guard from.owner == .anonymous, try database.integer("SELECT count(*) FROM records") == 0,
-                          try database.integer("SELECT count(*) FROM active_session") == 0
-                    else { throw LifecycleError.incompatibleRestore }
-                    try database.execute("""
-                        UPDATE shown_space SET owner = ?, space = 'local', generation = generation + 1,
-                            version = version + 1
-                        """, [.text(ShownSpace.Owner.account(account).namespace)])
+            let (shown, initial) = try database.transaction {
+                guard let saved = try accountSession() else {
+                    guard !resuming else { throw ReplicationError.invalidated }
+                    return (try initialDestination(.account(account)), true)
                 }
-                try database.execute("INSERT OR REPLACE INTO account_session VALUES (1, ?, 'active')",
-                                     [.text(instance.uuidString)])
-                try save()
-                return try shownSpace()
+                guard saved.space.owner == .account(account), saved.phase == .denied || saved.phase == .active
+                else { throw ReplicationError.invalidated }
+                if resuming {
+                    guard saved.phase == .active, saved.id == instance else { throw ReplicationError.invalidated }
+                    // A previously confirmed session may receive a single-use
+                    // rotation before membership goes offline. Keep it for retry.
+                    try rotate()
+                } else if saved.phase == .active {
+                    try database.execute("UPDATE account_session SET phase = 'denied'")
+                    try remove()
+                }
+                return (saved.space, false)
             }
             state.invalidate()
             state.coordinator = lease
             let binding = SyncBinding(shown, valid: valid)
             state.binding = binding
-            return binding
+            return AccountCandidate(binding: binding, initial: initial, newInstance: resuming ? nil : instance)
+        }
+    }
+
+    /// Only membership discovery may use a proposed (still anonymous)
+    /// destination. Recheck it both at dispatch and at final promotion.
+    package func startInitialMembership<T: Sendable>(
+        _ lease: AccountLease, _ binding: SyncBinding, _ start: () throws -> T
+    ) throws -> T {
+        try gate.locked { state in
+            guard state.coordinator === lease, state.binding === binding, binding.valid(),
+                  try initialDestination(binding.space.owner) == binding.space else { throw ReplicationError.invalidated }
+            try Task.checkCancellation()
+            return try start()
+        }
+    }
+
+    /// Correlate the Keychain item and SQLite session only after membership.
+    /// Serialize cleanup of a failed save with successor claims as well.
+    package func confirmMembership(
+        _ lease: AccountLease, _ candidate: AccountCandidate,
+        save: @Sendable () throws -> Void, promote: @Sendable () throws -> Void,
+        remove: @Sendable () throws -> Void
+    ) throws {
+        let binding = candidate.binding
+        try gate.locked { state in
+            guard state.coordinator === lease, state.binding === binding, binding.valid()
+            else { throw ReplicationError.invalidated }
+            var saved = false
+            do {
+                try database.transaction {
+                    try Task.checkCancellation()
+                    try checkLifecycleReady()
+                    if candidate.initial {
+                        guard try initialDestination(binding.space.owner) == binding.space else {
+                            throw ReplicationError.invalidated
+                        }
+                        try database.execute("""
+                            UPDATE shown_space SET owner = ?, space = 'local', generation = generation + 1,
+                                version = version + 1
+                            """, [.text(binding.space.owner.namespace)])
+                    }
+                    guard try shownSpace() == binding.space else { throw ReplicationError.invalidated }
+                    if let newInstance = candidate.newInstance {
+                        try database.execute("INSERT OR REPLACE INTO account_session VALUES (1, ?, 'active')",
+                                             [.text(newInstance.uuidString)])
+                        try save()
+                        saved = true
+                    }
+                    try promote()
+                }
+            } catch {
+                if saved { try? remove() }
+                throw error
+            }
+            state.membershipVerified = true
         }
     }
 

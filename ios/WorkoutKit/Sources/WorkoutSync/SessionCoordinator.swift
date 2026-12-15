@@ -30,6 +30,7 @@ package actor SessionCoordinator {
     private let captchaRequired: Bool
     private var usedChallenges = Set<SHA256.Digest>()
     private var attempt: (id: UUID, kind: Attempt)?
+    private var installing: SessionPermit?
     private var busy = false
     private var phase: Phase
     private var active: AuthorizedTransport?
@@ -124,7 +125,10 @@ package actor SessionCoordinator {
     }
 
     package func cancel(_ id: UUID) {
-        if attempt?.id == id { attempt = nil }
+        if attempt?.id == id {
+            installing?.cancelLogin()
+            attempt = nil
+        }
     }
 
     package func finishGoogle(state id: UUID, code: String?) async throws {
@@ -207,27 +211,40 @@ package actor SessionCoordinator {
         let permit = SessionPermit(credentials.expiresAt, now)
         guard permit.valid() else { throw SessionError.expired }
         let data = try JSONEncoder().encode(StoredSession(id: id, credentials: credentials))
-        let binding = try await store.authorizeAccount(lease, account: credentials.account, instance: id,
-                                                        valid: permit.valid) { [vault] in
+        installing = permit
+        defer { installing = nil }
+        let save: @Sendable () throws -> Void = { [vault] in
             do { try vault.save(data) } catch { throw SessionError.storage }
         }
-        phase = .locked
+        let remove: @Sendable () throws -> Void = { [vault] in
+            do { try vault.remove() } catch { throw SessionError.storage }
+        }
+        let account = try await store.prepareAccount(
+            lease, account: credentials.account, instance: id, resuming: attemptID == nil,
+            valid: permit.valid, rotate: save, remove: remove
+        )
+        let binding = account.binding
+        phase = account.initial ? .signedOut : .locked
         let candidate = AuthorizedTransport(remote: remote, binding: binding, access: credentials.access, permit: permit)
         do {
             if let attemptID { try check(attemptID) }
-            try await lifecycle(candidate).validateMembership()
+            if account.initial {
+                try await lifecycle(candidate).validateInitialMembership(lease)
+            } else {
+                try await lifecycle(candidate).validateMembership()
+            }
+            if let attemptID { try check(attemptID) }
             try Task.checkCancellation()
             guard permit.valid() else { throw SessionError.expired }
-            try await store.confirmMembership(lease, binding)
-            if let attemptID { try check(attemptID) }
+            try await store.confirmMembership(lease, account, save: save, promote: permit.promote, remove: remove)
         } catch {
             permit.revoke()
-            if error as? SessionError == .unauthorized ||
-                (attemptID != nil && (Task.isCancelled || attempt?.id != attemptID)) {
+            if attemptID == nil, error as? SessionError == .unauthorized {
                 try await deny(binding)
             } else {
                 try? await store.suspendAccount(lease, binding)
             }
+            if let attemptID, attempt?.id != attemptID { throw SessionError.staleAttempt }
             throw error
         }
         active = candidate

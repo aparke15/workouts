@@ -8,16 +8,19 @@ import WorkoutDomain
 private final class SyntheticVault: SessionVault {
     struct State: Sendable {
         var data: Data?
+        var afterSave: (@Sendable () -> Void)?
         var failSave = false
         var failRemove = false
     }
     let state = OSAllocatedUnfairLock(initialState: State())
     func load() -> Data? { state.withLock { $0.data } }
     func save(_ bytes: Data) throws {
-        try state.withLock {
+        let hook = try state.withLock {
             if $0.failSave { throw Interrupted.offline }
             $0.data = bytes
+            return $0.afterSave
         }
+        hook?()
     }
     func remove() throws {
         try state.withLock {
@@ -40,7 +43,7 @@ private final class SuspendedReply: Sendable {
 }
 
 private final class SyntheticAuth: SessionTransport {
-    enum Event: String, Sendable { case send, verify, google, resume, signOut, membership, records }
+    enum Event: String, Sendable { case send, verify, google, resume, signOut, membership, records, departure }
     struct State: Sendable {
         var events = [Event]()
         var fault: (Event, SessionError)?
@@ -50,6 +53,8 @@ private final class SyntheticAuth: SessionTransport {
         var spaces = [Membership("personal", .personal)]
         var captcha = false
         var pkce: String?
+        var departures = [PendingDeparture]()
+        var accepted = true
         var signOutIDs = [UUID]()
         var access: String?
     }
@@ -140,9 +145,15 @@ private final class SyntheticAuth: SessionTransport {
                     try await reply(.records)
                     return .records(Data("[]".utf8))
                 }
-            case .depart:
-                XCTFail("unexpected departure")
-                throw Interrupted.unexpectedRequest
+            case .depart(let decision):
+                let accepted = state.withLock {
+                    $0.departures.append(decision)
+                    return $0.accepted
+                }
+                return { [self] in
+                    try await reply(.departure)
+                    return .decision(decision, accepted: accepted)
+                }
             }
         }
     }
@@ -311,6 +322,11 @@ extension WorkoutStoreTests {
         await fails(SessionError.offline) { try await next.resume(online: false) }
         await fails(SessionError.locked) { _ = try await next.hasSetting() }
         XCTAssertEqual(remote.events, [.send, .verify, .membership])
+        let prior = remote.vault.load()
+        remote.state.withLock { $0.fault = (.membership, .offline) }
+        await fails(SessionError.offline) { try await next.resume(online: true) }
+        XCTAssertTrue(remote.vault.load() != nil && remote.vault.load() != prior)
+        await fails(SessionError.locked) { try await next.writeSetting() }
         let pause = remote.pause(.membership)
         let task = Task { try await next.resume(online: true) }
         await pause.wait()
@@ -509,7 +525,10 @@ extension WorkoutStoreTests {
         await fails(SessionError.staleAttempt) { try await result.value }
         XCTAssertNil(remote.vault.load())
         let reopened = try await remote.open(WorkoutStore(url: url))
-        await fails(SessionError.locked) { try await reopened.resume(online: true) }
+        try await reopened.resume(online: true)
+        let status = try await reopened.status()
+        XCTAssertEqual(status, .signedOut)
+        await fails(SessionError.locked) { try await reopened.writeSetting() }
         try await reopened.login()
         try await reopened.writeSetting()
     }
@@ -614,5 +633,286 @@ extension WorkoutStoreTests {
         try await coordinator.login()
         let preserved = try await coordinator.hasSetting()
         XCTAssertTrue(preserved)
+    }
+}
+
+extension WorkoutStoreTests {
+    func testSessionUnconfirmedLoginCannotResumeBeforeMembershipReply() async throws {
+        for cancelled in [false, true] {
+            let url = try temporaryStoreURL()
+            let remote = SyntheticAuth()
+            let first = try await remote.open(WorkoutStore(url: url))
+            let challenge = try await first.beginGoogle()
+            remote.state.withLock { $0.pkce = challenge.challenge }
+            let suspended = remote.pause(.membership)
+            let login = Task { try await first.finishGoogle(state: challenge.state, code: UUID().uuidString) }
+            await suspended.wait()
+            if cancelled { await first.cancel(challenge.state) }
+            let next = try await remote.open(WorkoutStore(url: url))
+            try await next.resume(online: true)
+            let status = try await next.status()
+            XCTAssertEqual(status, .signedOut)
+            XCTAssertFalse(remote.events.contains(.resume))
+            XCTAssertNil(remote.vault.load())
+            await fails(SessionError.locked) { try await next.writeSetting() }
+            if status == .signedOut {
+                remote.state.withLock { $0.owner = "lee" }
+                try await next.login()
+                try await next.writeSetting()
+            }
+            let current = remote.vault.load()
+            suspended.resume()
+            do { try await login.value; XCTFail("old callback accepted") }
+            catch ReplicationError.invalidated {} catch SessionError.staleAttempt {}
+            XCTAssertTrue(remote.vault.load() == current)
+            let visible = try await next.hasSetting()
+            XCTAssertTrue(visible)
+        }
+    }
+
+    func testSessionAbandonedFirstLoginDoesNotPinOwnerButEstablishedAccountDoes() async throws {
+        for established in [false, true] {
+            let url = try temporaryStoreURL()
+            let remote = SyntheticAuth()
+            let store = try WorkoutStore(url: url)
+            if established {
+                let first = try await remote.open(store)
+                try await first.login()
+                try await first.writeSetting()
+            }
+            let client = try await remote.open(store)
+            let id = try await client.sendCode(to: email)
+            let suspended = remote.pause(.membership)
+            let attempt = Task { try await client.verify(id, code: "000000") }
+            await suspended.wait()
+            await client.cancel(id)
+            suspended.resume()
+            await fails(SessionError.staleAttempt) { try await attempt.value }
+            let shown = try await store.shownSpace()
+            XCTAssertEqual(shown.owner, established ? .account("sam") : .anonymous)
+            let next = try await remote.open(WorkoutStore(url: url))
+            remote.state.withLock { $0.owner = "lee" }
+            if established {
+                await fails(ReplicationError.invalidated) { try await next.login() }
+                remote.state.withLock { $0.owner = "sam" }
+            }
+            try await next.login()
+            let visible = try await next.hasSetting()
+            XCTAssertEqual(visible, established)
+        }
+    }
+
+    private func pendingStore(_ action: String, request: String) throws -> URL {
+        let url = try temporaryStoreURL()
+        let db = try Database(url: url)
+        for (index, migrate) in Database.migrations.prefix(10).enumerated() {
+            try migrate(db, home)
+            try db.execute("INSERT INTO migrations VALUES (?)", [.integer(Int64(index + 1))])
+        }
+        try db.execute("UPDATE shown_space SET generation = 7")
+        try db.execute("""
+            INSERT INTO records(owner, record_set, kind, id, payload, updated_at, pending)
+            VALUES ('account:sam', 'account', 'accountSettings', 'settings', ?, 1, 1)
+            """, [.text(settings)])
+        try db.execute("""
+            INSERT INTO records(owner, record_set, space, kind, id, payload, updated_at, refused)
+            VALUES ('account:sam', 'space', 'personal', 'programs', 'p',
+                    '{"id":"p","name":"A","weeks":1,"isTemplate":false,"updatedAt":1}', 1, 'denied')
+            """)
+        try db.execute("INSERT INTO lifecycle_pending VALUES (1, 'account:sam', 'personal', 7, ?, ?)",
+                       [.text(action), .text(request)])
+        return url
+    }
+
+    func testSessionMigratedDecisionsRetryExactRequestBeforeAnyAccess() async throws {
+        for action in ["leave", "deleteSpace", "deleteAccount", "forget", "removed"] {
+            let departure = Departure(rawValue: action).map { PendingDeparture(action: $0, request: UUID()) }
+            let url = try pendingStore(action, request: departure?.request.uuidString ?? "")
+            let store = try WorkoutStore(url: url)
+            let remote = SyntheticAuth()
+            let first = try await remote.open(store)
+            let original = try await store.shownSpace()
+            await fails(ReplicationError.invalidated) { _ = try await store.bindSync(account: "sam", in: original) }
+            remote.state.withLock { $0.owner = "lee" }
+            await fails(ReplicationError.invalidated) { try await first.login() }
+            remote.state.withLock { $0.owner = "sam" }
+            XCTAssertTrue(remote.state.withLock { $0.departures.isEmpty })
+            try await store.withWriter { db in
+                try db.execute("""
+                    CREATE TEMP TRIGGER protect BEFORE UPDATE OF generation ON shown_space
+                    BEGIN SELECT RAISE(ABORT, 'interrupted'); END
+                    """)
+            }
+            await sqliteFailure { try await first.login() }
+            await fails(SessionError.locked) { _ = try await first.hasSetting() }
+            try await store.withWriter { db in
+                XCTAssertEqual(try db.integer("SELECT count(*) FROM lifecycle_pending WHERE generation = 7"), 1)
+                XCTAssertEqual(try db.integer("SELECT count(pending) FROM records"), 1)
+                XCTAssertEqual(try db.integer("SELECT count(refused) FROM records"), 1)
+            }
+            let next = try await remote.open(WorkoutStore(url: url))
+            do { try await next.login(); XCTFail("scope change must require reopen") }
+            catch LifecycleError.denied { XCTAssertEqual(action, "removed") }
+            catch SessionError.scopeChanged { XCTAssertNotEqual(action, "removed") }
+            await fails(SessionError.locked) { try await next.writeSetting() }
+            XCTAssertEqual(remote.state.withLock { $0.departures }, departure.map { [$0, $0] } ?? [])
+            XCTAssertFalse(remote.events.contains(.membership) || remote.events.contains(.records))
+            let changed = try await store.shownSpace()
+            let forgotten = action == "forget" || action == "deleteAccount"
+            XCTAssertEqual(changed.owner, forgotten ? .anonymous : home.owner)
+            XCTAssertEqual(changed.id, "local")
+            XCTAssertEqual(changed.generation, 8)
+            try await store.withWriter { db in
+                XCTAssertEqual(try db.integer("SELECT count(*) FROM lifecycle_pending"), 0)
+                XCTAssertEqual(try db.integer("SELECT count(pending) FROM records"), forgotten ? 0 : 1)
+                XCTAssertEqual(try db.integer("SELECT count(refused) FROM records"), 0)
+                XCTAssertEqual(try db.integer("SELECT count(*) FROM account_session"), forgotten ? 0 : 1)
+            }
+            let final = try await remote.open(WorkoutStore(url: url))
+            await fails(SessionError.locked) { try await final.writeSetting() }
+            if forgotten { remote.state.withLock { $0.owner = "lee" } }
+            try await final.login()
+            let retained = try await final.hasSetting()
+            XCTAssertEqual(retained, !forgotten)
+        }
+    }
+}
+
+extension WorkoutStoreTests {
+    func testSessionCancelDuringFinalSaveCannotPublishOrResume() async throws {
+        for explicit in [true, false] {
+            let url = try temporaryStoreURL()
+            let store = try WorkoutStore(url: url)
+            let remote = SyntheticAuth()
+            let client = try await remote.open(store)
+            let id = try await client.sendCode(to: email)
+            // Only the test vault blocks. The caller can cancel the actor's
+            // attempt while the synchronous writer is about to promote it.
+            let saving = AsyncStream<Void>.makeStream()
+            let release = DispatchSemaphore(value: 0)
+            remote.vault.state.withLock { state in
+                state.afterSave = {
+                    saving.continuation.yield()
+                    XCTAssertEqual(release.wait(timeout: .now() + 10), .success)
+                }
+                state.failRemove = !explicit
+            }
+            let login = Task { try await client.verify(id, code: "000000") }
+            for await _ in saving.stream { break }
+            if explicit { await client.cancel(id) } else { login.cancel() }
+            release.signal()
+            do { try await login.value; XCTFail("cancel did not roll back") }
+            catch SessionError.staleAttempt { XCTAssertTrue(explicit) }
+            catch is CancellationError { XCTAssertFalse(explicit) }
+            let shown = try await store.shownSpace()
+            XCTAssertEqual(shown, .local)
+            XCTAssertEqual(remote.vault.load() == nil, explicit)
+            remote.vault.state.withLock { $0.afterSave = nil; $0.failRemove = false }
+            let next = try await remote.open(WorkoutStore(url: url))
+            try await next.resume(online: true)
+            XCTAssertFalse(remote.events.contains(.resume))
+            await fails(SessionError.locked) { try await next.writeSetting() }
+            remote.state.withLock { $0.owner = "lee" }
+            try await next.login()
+            await client.cancel(id)
+            try await next.writeSetting()
+        }
+    }
+
+    func testSessionInitialMembershipRechecksConcurrentAnonymousWork() async throws {
+        let url = try temporaryStoreURL()
+        let remote = SyntheticAuth()
+        let client = try await remote.open(WorkoutStore(url: url))
+        let pause = remote.pause(.membership)
+        let login = Task { try await client.login() }
+        await pause.wait()
+        let other = try WorkoutStore(url: url)
+        try await other.command(in: .local) { tx in
+            try tx.put(.accountSettings, payload: settings)
+        }
+        pause.resume()
+        await fails(LifecycleError.incompatibleRestore) { try await login.value }
+        XCTAssertNil(remote.vault.load())
+        let kept = try await other.command(in: .local) { try $0.record(.accountSettings, id: "settings")?.pending }
+        XCTAssertNotNil(kept)
+    }
+
+    func testSessionInterruptedReauthenticationKeepsEstablishedOwnerAndRejectsOldResume() async throws {
+        for edited in [true, false] {
+            let url = try temporaryStoreURL()
+            let remote = SyntheticAuth()
+            let first = try await remote.open(WorkoutStore(url: url))
+            try await first.login()
+            if edited { try await first.writeSetting() }
+            let client = try await remote.open(WorkoutStore(url: url))
+            let pause = remote.pause(.membership)
+            let login = Task { try await client.login() }
+            await pause.wait()
+            let next = try await remote.open(WorkoutStore(url: url))
+            await fails(SessionError.locked) { try await next.resume(online: true) }
+            await fails(SessionError.locked) { try await next.writeSetting() }
+            XCTAssertFalse(remote.events.contains(.resume))
+            remote.state.withLock { $0.owner = "lee" }
+            await fails(ReplicationError.invalidated) { try await next.login() }
+            remote.state.withLock { $0.owner = "sam" }
+            try await next.login()
+            let saved = remote.vault.load()
+            pause.resume()
+            await fails(ReplicationError.invalidated) { try await login.value }
+            XCTAssertTrue(remote.vault.load() == saved)
+            let retained = try await next.hasSetting()
+            XCTAssertEqual(retained, edited)
+        }
+    }
+
+    func testSessionMigratedRefusalPreservesEditsAndStaleAcceptanceCannotWipeThem() async throws {
+        let decision = PendingDeparture(action: .deleteAccount, request: UUID())
+        let url = try pendingStore("deleteAccount", request: decision.request.uuidString)
+        let remote = SyntheticAuth()
+        let first = try await remote.open(WorkoutStore(url: url))
+        let pause = remote.pause(.departure)
+        let login = Task { try await first.login() }
+        await pause.wait()
+        await fails(SessionError.locked) { _ = try await first.hasSetting() }
+        let other = try WorkoutStore(url: url)
+        let next = try await remote.open(other)
+        remote.state.withLock { $0.accepted = false }
+        await fails(LifecycleError.denied) { try await next.login() }
+        XCTAssertEqual(remote.state.withLock { $0.departures }, [decision, decision])
+        XCTAssertFalse(remote.events.contains(.membership))
+        let final = try await remote.open(WorkoutStore(url: url))
+        await fails(SessionError.locked) { try await final.resume(online: true) }
+        let verify = remote.pause(.membership)
+        let retry = Task { try await final.login() }
+        await verify.wait()
+        await fails(SessionError.locked) { try await final.writeSetting() }
+        verify.resume()
+        try await retry.value
+        pause.resume()
+        await fails(ReplicationError.invalidated) { try await login.value }
+        let kept = try await final.hasSetting()
+        XCTAssertTrue(kept)
+        try await other.withWriter { db in
+            XCTAssertEqual(try db.integer("SELECT count(*) FROM lifecycle_pending"), 0)
+            XCTAssertEqual(try db.integer("SELECT count(pending) FROM records"), 1)
+            XCTAssertEqual(try db.integer("SELECT count(refused) FROM records"), 1)
+        }
+    }
+
+    func testSessionMigratedDecisionRejectsMismatchedGeneration() async throws {
+        for action in ["forget", "removed", "leave"] {
+            let url = try pendingStore(action, request: action == "leave" ? UUID().uuidString : "")
+            let store = try WorkoutStore(url: url)
+            try await store.withWriter { try $0.execute("UPDATE lifecycle_pending SET generation = 6") }
+            let remote = SyntheticAuth()
+            let client = try await remote.open(store)
+            await fails(StoreError.unusable) { try await client.login() }
+            await fails(SessionError.locked) { try await client.writeSetting() }
+            XCTAssertEqual(remote.events, [.send, .verify])
+            try await store.withWriter { db in
+                XCTAssertEqual(try db.integer("SELECT count(*) FROM lifecycle_pending"), 1)
+                XCTAssertEqual(try db.integer("SELECT count(*) FROM records"), 2)
+            }
+        }
     }
 }

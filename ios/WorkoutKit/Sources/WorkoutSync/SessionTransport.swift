@@ -6,7 +6,7 @@ import os
 /// provider's error text, a callback URL or credentials to the UI or logs.
 package enum SessionError: Error, Equatable {
     case invalidEmail, invalidCode, captchaRequired, staleAttempt, busy
-    case offline, unauthorized, expired, unavailable, storage, locked, pendingSignOut
+    case offline, unauthorized, expired, unavailable, storage, locked, pendingSignOut, scopeChanged
 }
 
 package struct SessionCredentials: Codable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {
@@ -46,7 +46,8 @@ func sanitized(_ error: Error) -> any Error {
 /// An explicit authorization failure denies reads before the actor can
 /// suspend to persist it. A stale reply can only disable its own permit.
 final class SessionPermit: Sendable {
-    private let revoked = OSAllocatedUnfairLock(initialState: false)
+    private enum State { case pending, promoted, revoked }
+    private let state = OSAllocatedUnfairLock(initialState: State.pending)
     private let expiresAt: Int64
     private let now: @Sendable () -> Int64
 
@@ -57,13 +58,28 @@ final class SessionPermit: Sendable {
 
     func valid() -> Bool {
         let expired = now() >= expiresAt
-        return revoked.withLock { flag in
-            if expired { flag = true }
-            return !flag
+        return state.withLock { value in
+            if expired { value = .revoked }
+            return value != .revoked
         }
     }
 
-    func revoke() { revoked.withLock { $0 = true } }
+    func revoke() { state.withLock { $0 = .revoked } }
+
+    // Cancellation and promotion have one ordering even while the actor
+    // awaits the SQLite writer. A late cancel cannot revoke a completed login.
+    func cancelLogin() {
+        state.withLock { if $0 == .pending { $0 = .revoked } }
+    }
+
+    func promote() throws {
+        guard valid() else { throw ReplicationError.invalidated }
+        try state.withLock {
+            try Task.checkCancellation()
+            guard $0 == .pending else { throw ReplicationError.invalidated }
+            $0 = .promoted
+        }
+    }
 
     func failure(_ error: Error) -> any Error {
         if let failure = error as? SessionError, failure == .unauthorized || failure == .expired { revoke() }

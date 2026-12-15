@@ -1039,9 +1039,33 @@ contain credentials, codes, callback state or CAPTCHA values.
   This is stricter than web's cached offline identity. An already verified
   session can work offline until expiry. Time is injected in milliseconds.
   Expiry blocks dispatch and late replies. Refresh requires validation again.
-- A fresh login can enter an empty anonymous store or reauthenticate its
-  existing account. Local records and active workouts prevent adoption.
-  A different owner cannot replace signed-in rows through a callback.
+- A first login proposes an account destination in memory. SQLite stays
+  anonymous during membership discovery. The writer checks for local
+  records and active workouts again at dispatch and commit, including work
+  added by another connection. Cancellation or restart leaves the empty
+  installation eligible for a different account. An established owner
+  remains pinned even with zero rows. Fresh authentication for that owner
+  retires the previous session before requesting membership.
+- A fresh login saves credentials only after a valid membership reply.
+  The shared store gate serializes promotion and rollback with the next
+  coordinator claim. Cancellation can still win during the vault write.
+  The permit accepts promotion just before SQLite commits. A later cancel
+  of the old login cannot revoke the completed session. If the vault write
+  outlives a failed commit, the unmatched item cannot resume. Refresh
+  of a previously confirmed instance keeps its rotated credentials for
+  retry if membership goes offline. Access still waits for validation.
+- A migrated S4 decision can finish only after authenticating the exact
+  owner and matching the stored space and generation. Leave, space deletion
+  and account deletion replay the original operation UUID, even if the
+  server already removed membership. An interrupted local forget or
+  confirmed removal completes locally. A refusal retains the pending and
+  refused rows. Accepted space removal keeps account rows. Forget and
+  accepted account deletion clear signed-in data and the session marker.
+  Recovery returns `scopeChanged` or `denied`. Reopen the coordinator
+  and validate the new scope before access. Recovery cannot read records
+  or run sync. A real adapter must support exact replay and still needs
+  a recovery policy if a deleted identity can no longer authenticate.
+- A different owner cannot replace signed-in rows through a callback.
   Switching spaces uses S4 and requires reopening the coordinator for the
   new generation. S3 loading visibility and the restored-program fence
   still apply. Signed-in restore and restore followed by sign-in stay disabled.
@@ -1095,6 +1119,13 @@ pending counts and account/space cursors (−1 means absent). An expired
 acknowledgement leaves one edit pending until retry. A failed wipe keeps
 one locked row until cleanup, after which the next account sees none.
 Tests reopen connections at crash boundaries. They do not kill the host.
+They interrupt Google and email login during membership and at the final
+vault write, replace a coordinator before its callback returns, and check
+that an abandoned first login and a previously confirmed owner have
+different recovery rules. Version 10 fixtures cover all five pending
+actions with a forced SQLite rollback, reopen and retry. Further cases
+cover mismatched generations, late acceptance after refusal and retained
+pending and refused edits.
 
 The web SQL tests run against disposable PGlite. Real email delivery,
 CAPTCHA, Google redirect validation, provider token rotation, remote
