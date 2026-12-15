@@ -1,0 +1,50 @@
+# S4 restored goals on desktop web
+
+At deee07c, logging during either space discovery or first pull can replace a newer manual goal on the server. A retry leaves the loss in place. Keep this part of [S4](iphone-transfer-sync.md) blocked for [#120](https://github.com/aparke15/workouts/issues/120) pending a decision on [#109](https://github.com/aparke15/workouts/issues/109) and [#111](https://github.com/aparke15/workouts/issues/111) and verification on both clients.
+
+## Reproduce
+
+Use Node 26 and pnpm 10.29.2 from the repository root with locked dependencies installed.
+
+```sh
+pnpm typecheck
+pnpm exec vitest run src/sync/half-pulled-edit.test.ts
+pnpm exec vitest run --config scripts/replication/vitest.restored-goals.config.ts -t control
+pnpm exec vitest run --config scripts/replication/vitest.restored-goals.config.ts --reporter verbose
+```
+
+Type checking, all 25 existing tests and all five controls passed. The last command deliberately exits nonzero on this revision. Three consecutive runs each failed only the three manual-goal assertions below. The [checks](../../src/sync/restored-goals.check.ts) express the proposed safe results. Only the [dedicated config](../../scripts/replication/vitest.restored-goals.config.ts) discovers them. No fixture generation is needed.
+
+These are web module tests in Node with fake-indexeddb and the real SQL schema in disposable PGlite via TestServer (ADR 0001). Each case uses a fresh synthetic personal space and a four-week program with only the overhead press from TEST_TEMPLATE at deee07c. No network, browser UI, runner scheduling, real authentication, native client or hosted service is exercised. The peer pulls into a fresh LiftDB without additional regeneration so its rows show what the server actually returned.
+
+## Event order
+
+1. Start the web clock at 2025-01-01 UTC. Sync the program with a generated 45 lb goal. At +1 s choose 60 lb for five reps on week 4 set 1, this week only. Sync and take a phone snapshot. At +2 s choose 80 lb for five on the same ID and sync. Both choices have propagate=false. The no-prior case omits 60 and the progression control omits both choices.
+2. Delete and reopen local storage. At +3 s restore the snapshot offline through restoreTarget, localLookup, previewRestore and applyRestore. The restored plan is dirty with its original timestamp, base 45 and no cursor. Restore alone leaves the manual choice intact.
+3. At +4 s perform the case action. Discovery holds the mySpaces result inside lifecycle refresh before the shown space or loading marker exists. All other actions wait for the staged cursor to reach the source revision, before returning the terminating empty page. Pulls are capped at eight rows. Check the actual staged goal against the source and the visible goal against the backup. No push may precede marker removal.
+4. Complete syncSpace with regeneration for changed programs, including first-load settlement at +5 s. Check staging, loading and pending writes are clear. Retry and compare the goal and cursor. Pull from scratch into the peer and compare the entire goal row and cursor. Check training rows locally and on the peer.
+
+## Outcomes
+
+Cursors below are the committed staged revision and final revision in full-suite order. SQL revisions are shared across spaces, so filtering tests changes the absolute numbers. Every retry and peer ended at the same final revision as the restored client.
+
+| Case | Cursor | Expected and observed |
+| --- | --- | --- |
+| Discovery | 16 to 34 | Expected base 50 with manual 80. Got base 50 with manual 60. |
+| Staged pull | 50 to 68 | Expected base 50 with manual 80. Got base 50 with manual 60. |
+| Staged without prior override | 84 to 102 | Expected base 50 with manual 80. Override disappeared and effective weight became 50. |
+| Untouched | 118 to 118 | Server 80 survived over base 45 at +2 s. |
+| Explicit local clear while staged | 148 to 161 | Clearing the visible 60 removed the override. Effective weight stayed 45 at +4 s. |
+| Earned progression | 178 to 197 | All three week 2 goals rose from staged 45 to 50. Logging set 1 at 50 for nine froze the week. All three stayed 50. |
+| New quick swap | 213 to 234 | Three 35 lb sets were available immediately. All three logs survived and the original slots stayed deleted. Week 4 retained 80. |
+| Swap again on the same IDs | 254 to 275 | The snapshot and server had three 25 lb replacement goals. Swapping again produced 35 on those IDs. All three stayed 35 with their logs and week 4 retained 80. |
+
+The three failures and progression control log all three week 1 sets at 45 for twelve. That earns a 5 lb bump. Regeneration updates the base beneath the week 4 override and stamps the entire row at +4 s. The dirty row now beats the +2 s server row under ADR 0006. All three logs survive each failure. Both swap cases log all replacement sets at 35 for ten and advance to week 2 before merge. A blanket preference for server plans risks losing the earned bump and the second swap's goals because settlement preserves frozen weeks. Deferring all regeneration would also leave the first swap without sets to log.
+
+## Proposed contract for review
+
+- Track the last explicit choice per slot independently of generated values, including an explicit clear. Preserve that history through backup, restore and regeneration. A generated timestamp alone conveys no manual intent. In these ordered examples 80 supersedes 60 or absence, and a subsequent deliberate clear wins under the proposed rule.
+- Keep structural regeneration and logging available together (ADR 0002). Merge structure, logs, deletions and manual decisions before recomputing open goals. Preserve the goals actually trained against in frozen weeks, including replacement slots. Settle and clear loading atomically before uploading (ADR 0006). Cover discovery from the start of restore, since a loading marker can arrive too late.
+- Where intent cannot be determined, retain both versions for resolution and prevent destructive upload. Keep the affected flow gated until web and iPhone agree on these cases, retry and recovery.
+
+Open decisions include how to order concurrent choices, ties and skewed clocks, whether clearing an unseen newer choice requires confirmation, and how a late manual edit should affect frozen history. Decide how propagated edits, undo and reused or deleted slots carry intent. Choose whether restored programs need temporary write restrictions or an online reconciliation step, including an offline recovery path. ADR 0009 keeps the existing protocol and v1 files for initial rollout. Any separate intent timestamp or clear marker needs a compatibility decision, legacy fallback and mixed-version round-trip tests before adoption. This proposal changes no runtime behavior.
