@@ -10,9 +10,9 @@ VARIANT = "arms crossed"
 FRAMES = 64
 ACTIVE = {"abs"}
 
-LIFT = 25  # trunk flexion stops where a sit-up's hip flexion would begin
-TILT = (3, 16)  # the pelvis rolls back just enough to keep the lumbar down
-NOD = (2, 7)
+LIFT = 14  # enough to clear the shoulder blades; more would peel the lumbar off the floor
+TILT = (10, 17)  # the pelvis stays tucked so the lumbar hollow presses down
+NOD = (2, 13)
 HIP_Y = 0.0
 HEELS = 0.56  # ankles ahead of the hips, for roughly right-angled knees
 FEET = 0.14

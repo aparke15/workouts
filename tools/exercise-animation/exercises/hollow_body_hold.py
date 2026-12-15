@@ -12,9 +12,9 @@ LOOP = False  # one lift that settles into the hold
 SETUP = 34
 ACTIVE = {"abs"}
 
-TILT = 16  # posterior pelvic tilt that rolls the weight off the glutes onto the lumbar
-LIFT = 17  # rib cage above the floor, enough to clear the shoulder blades
-NOD = 4
+TILT = 17  # posterior pelvic tilt that presses the lumbar hollow into the floor
+LIFT = 12  # rib cage above the floor: clears the shoulder blades, but more would peel the lumbar
+NOD = 8
 HEELS = 0.15  # shoes about six inches off the floor
 ANKLES = 0.062  # half-width with the shoes together
 POINT = 42  # degrees of plantar flexion in the hold

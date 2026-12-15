@@ -108,14 +108,14 @@
     "hollow body hold": {
       "variant": "arms overhead",
       "props": [],
-      "track": "hollow-body-hold.0d4a4d86fb60b4ee.track",
-      "trackBytes": 2652
+      "track": "hollow-body-hold.8bae7cfef9d7c435.track",
+      "trackBytes": 2712
     },
     "crunches": {
       "variant": "arms crossed",
       "props": [],
-      "track": "crunches.a9f9ee48ea300cb5.track",
-      "trackBytes": 2744
+      "track": "crunches.fe6e6531e2fb27b7.track",
+      "trackBytes": 3015
     },
     "russian twists": {
       "variant": "heels down",

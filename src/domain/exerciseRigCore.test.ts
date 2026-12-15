@@ -1,7 +1,7 @@
 // Contact checks for the floor core and burpee demos, posed from the shipped assets.
 import { readFileSync } from 'node:fs';
 import { strFromU8, unzlibSync } from 'fflate';
-import { Object3D, Vector3 } from 'three';
+import { Object3D, Quaternion, Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import manifest from '../data/howtos/rig.json';
 
@@ -11,7 +11,8 @@ const PLANTED = 0.003; // metres a planted joint may wander
 const media = (file: string) => readFileSync(new URL(`../../public/exercise-media/${file}`, import.meta.url));
 
 const glb = media(manifest.mannequin);
-const nodes: Node[] = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12))).nodes;
+const body = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)));
+const nodes: Node[] = body.nodes;
 
 /** Joint positions at every sample, applied the way the viewer does. */
 function poses(key: keyof typeof manifest.demos) {
@@ -27,6 +28,7 @@ function poses(key: keyof typeof manifest.demos) {
   nodes.forEach((node, i) => node.children?.forEach((child) => joints[i]!.add(joints[child]!)));
   const pelvis = joints.find((joint) => joint.name === 'pelvis')!;
   const rest = pelvis.position.clone();
+  const turns: Record<string, Quaternion>[] = [];
   const samples = track.root.map((root, i): Pose => {
     pelvis.position.fromArray(root).multiplyScalar(0.0001).add(rest);
     for (const joint of joints) {
@@ -34,9 +36,83 @@ function poses(key: keyof typeof manifest.demos) {
       if (q) joint.quaternion.fromArray(q).normalize();
     }
     pelvis.updateMatrixWorld(true);
+    turns.push(Object.fromEntries(joints.map((joint) => [joint.name, joint.getWorldQuaternion(new Quaternion())])));
     return Object.fromEntries(joints.map((joint) => [joint.name, new Vector3().setFromMatrixPosition(joint.matrixWorld)]));
   });
-  return { samples, loop: track.loop !== false };
+  return { samples, turns, loop: track.loop !== false };
+}
+
+/** Trunk skin in the rest pose, with its one or two joint weights. */
+function trunkSkin() {
+  const { attributes } = body.meshes[0].primitives[0];
+  const at = (name: string) => {
+    const view = body.bufferViews[body.accessors[attributes[name]].bufferView];
+    return { start: 28 + glb.readUInt32LE(12) + view.byteOffset, stride: view.byteStride ?? 4 };
+  };
+  const positions = at('POSITION'), owners = at('JOINTS_0'), weights = at('WEIGHTS_0');
+  return Array.from({ length: body.accessors[attributes.POSITION].count }, (_, i) => {
+    const p = positions.start + i * positions.stride, j = owners.start + i * owners.stride, w = weights.start + i * weights.stride;
+    return {
+      // Positions are stored at two metres per unit.
+      rest: new Vector3(glb.readInt16LE(p), glb.readInt16LE(p + 2), glb.readInt16LE(p + 4)).multiplyScalar(2 / 32767),
+      joints: [0, 1].map((k) => nodes[body.skins[0].joints[glb[j + k]!]]!.name),
+      weights: [0, 1].map((k) => glb[w + k]! / 255),
+    };
+  }).filter(({ joints }) => joints[0] === 'pelvis' || joints[0] === 'spine');
+}
+const trunk = trunkSkin();
+const backSkin = (low: number, high: number, inner: number, outer: number) => trunk.filter(({ rest }) =>
+  rest.y >= low && rest.y <= high && Math.abs(rest.x) >= inner && Math.abs(rest.x) < outer && rest.z < -0.07);
+// The lumbar hollow between the sacrum and the lowest ribs, and the skin over the shoulder blades.
+const lumbar = backSkin(1, 1.2, 0, 0.07);
+const blades = backSkin(1.27, 1.43, 0.05, 0.16);
+
+/** Heights above the floor of some trunk skin, blended with dual quaternions like the viewer. */
+function heights(skin: typeof trunk, pose: Pose, turn: Record<string, Quaternion>, rest: Pose) {
+  const bones = Object.fromEntries(['pelvis', 'spine', 'head', 'arm-1', 'arm1', 'thigh-1', 'thigh1'].map((name) => {
+    const real = turn[name]!;
+    const shift = pose[name]!.clone().sub(rest[name]!.clone().applyQuaternion(real));
+    const dual = new Quaternion(shift.x, shift.y, shift.z, 0).multiply(real);
+    return [name, { real, dual }];
+  }));
+  return skin.map((vertex) => {
+    const real = new Quaternion(0, 0, 0, 0), dual = new Quaternion(0, 0, 0, 0);
+    const first = bones[vertex.joints[0]!]!;
+    vertex.weights.forEach((weight, k) => {
+      if (!weight) return;
+      const bone = bones[vertex.joints[k]!]!;
+      const amount = bone.real.dot(first.real) < 0 ? -weight : weight;
+      for (const axis of ['x', 'y', 'z', 'w'] as const) {
+        real[axis] += bone.real[axis] * amount;
+        dual[axis] += bone.dual[axis] * amount;
+      }
+    });
+    const size = real.length();
+    for (const q of [real, dual]) q.set(q.x / size, q.y / size, q.z / size, q.w / size);
+    return vertex.rest.clone().applyQuaternion(real).y + dual.multiply(real.conjugate()).y;
+  });
+}
+
+/** How the lower back and shoulder blades sit at every sample, in metres. */
+function backContact(key: keyof typeof manifest.demos) {
+  const { samples, turns } = poses(key);
+  const rest: Pose = {};
+  const place = (index: number, origin: Vector3) => {
+    const node = nodes[index]!;
+    rest[node.name] = origin.clone().add(new Vector3().fromArray(node.translation ?? [0, 0, 0]));
+    node.children?.forEach((child) => place(child, rest[node.name]!));
+  };
+  place(nodes.findIndex(({ name }) => name === 'pelvis'), new Vector3());
+  // Lying flat, the rearmost trunk skin touches the floor and the lumbar hollow keeps its rest gap.
+  const floor = Math.min(...trunk.map((vertex) => vertex.rest.z));
+  return samples.map((pose, i) => {
+    const low = heights(lumbar, pose, turns[i]!, rest);
+    return {
+      touch: Math.min(...low),
+      added: Math.max(...low.map((height, k) => height - (lumbar[k]!.rest.z - floor))),
+      blades: Math.min(...heights(blades, pose, turns[i]!, rest)),
+    };
+  });
 }
 
 const drift = (samples: Pose[], joint: string, from = samples[0]!) =>
@@ -55,6 +131,25 @@ for (const key of ['side plank', 'hollow body hold'] as const) {
   });
 }
 
+test('hollow body hold keeps the lower back down with the shoulder blades up', () => {
+  const contact = backContact('hollow body hold');
+  // At no point does the lower back rise meaningfully above its height lying flat.
+  expect(Math.max(...contact.map(({ added }) => added))).toBeLessThan(0.01);
+  for (const { touch, blades } of contact.slice(36)) {
+    expect(Math.abs(touch)).toBeLessThan(0.004);
+    expect(blades).toBeGreaterThan(0.045);
+  }
+});
+
+test('crunches keep the lower back down while the shoulder blades lift', () => {
+  const contact = backContact('crunches');
+  expect(Math.max(...contact.map(({ added }) => added))).toBeLessThan(0.016);
+  const top = contact[28]!;
+  expect(Math.abs(top.touch)).toBeLessThan(0.004);
+  expect(top.blades).toBeGreaterThan(0.055);
+  expect(contact[0]!.blades).toBeLessThan(0.01);
+});
+
 test('side plank pivots on a fixed elbow and forearm', () => {
   const { samples } = poses('side plank');
   for (const joint of ['forearm-1', 'hand-1']) expect(drift(samples, joint), joint).toBeLessThan(PLANTED);
@@ -68,8 +163,8 @@ test('crunches curl the trunk without sitting up', () => {
     return Math.atan2(line.y, -line.z) * 180 / Math.PI;
   });
   const lift = Math.max(...trunk) - Math.min(...trunk);
-  expect(lift).toBeGreaterThan(20);
-  expect(lift).toBeLessThan(50);
+  expect(lift).toBeGreaterThan(10);
+  expect(lift).toBeLessThan(30);
   // The hips stay put; a sit-up would carry them up and forward over the feet.
   expect(drift(samples, 'pelvis')).toBeLessThan(0.04);
 });
