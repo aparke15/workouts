@@ -58,7 +58,7 @@ function trunkSkin() {
       joints: [0, 1].map((k) => nodes[body.skins[0].joints[glb[j + k]!]]!.name),
       weights: [0, 1].map((k) => glb[w + k]! / 255),
     };
-  }).filter(({ joints }) => joints[0] === 'pelvis' || joints[0] === 'spine');
+  }).filter(({ joints }) => joints[0] === 'pelvis' || joints[0] === 'spine' || joints[0]!.startsWith('scapula'));
 }
 const trunk = trunkSkin();
 const backSkin = (low: number, high: number, inner: number, outer: number) => trunk.filter(({ rest }) =>
@@ -69,7 +69,7 @@ const blades = backSkin(1.27, 1.43, 0.05, 0.16);
 
 /** Heights above the floor of some trunk skin, blended with dual quaternions like the viewer. */
 function heights(skin: typeof trunk, pose: Pose, turn: Record<string, Quaternion>, rest: Pose) {
-  const bones = Object.fromEntries(['pelvis', 'spine', 'head', 'arm-1', 'arm1', 'thigh-1', 'thigh1'].map((name) => {
+  const bones = Object.fromEntries(Object.keys(rest).map((name) => {
     const real = turn[name]!;
     const shift = pose[name]!.clone().sub(rest[name]!.clone().applyQuaternion(real));
     const dual = new Quaternion(shift.x, shift.y, shift.z, 0).multiply(real);
@@ -96,6 +96,9 @@ function heights(skin: typeof trunk, pose: Pose, turn: Record<string, Quaternion
 /** How the lower back and shoulder blades sit at every sample, in metres. */
 function backContact(key: keyof typeof manifest.demos) {
   const { samples, turns } = poses(key);
+  for (const side of ['scapula-1', 'scapula1']) {
+    expect(blades.some(({ joints }) => joints[0] === side), side).toBe(true);
+  }
   const rest: Pose = {};
   const place = (index: number, origin: Vector3) => {
     const node = nodes[index]!;
