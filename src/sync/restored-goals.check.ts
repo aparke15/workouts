@@ -1,0 +1,228 @@
+import 'fake-indexeddb/auto';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { applyRestore, localLookup, previewRestore } from '../db/backup';
+import { db, getSetting, LiftDB, SHOWN_SPACE, type RecordKind } from '../db/db';
+import { clearGoalOverride, loadProgram, logSet, regenerate, setGoalOverride } from '../db/repo';
+import { quickSwap } from '../db/swap';
+import { createFromTemplate } from '../db/templates';
+import { TEST_TEMPLATE } from '../db/testFixtures';
+import { restoreTarget } from '../domain/backup';
+import { effectiveGoal } from '../domain/goals';
+import type { SetPlan } from '../domain/types';
+import { phoneSnapshot } from './backup';
+import { cursorKey, pendingCount, syncSpace, type SyncResult } from './engine';
+import type { Remote } from './replicator';
+import { spaceLifecycle } from './spaceLifecycle';
+import { pageStored, TestServer } from './testRemote';
+import { START_TIMEOUT_MS } from './testServer';
+
+let server: TestServer;
+beforeAll(async () => { server = await TestServer.start(); }, START_TIMEOUT_MS);
+afterAll(async () => { await server.pg.close(); });
+const peer = new LiftDB('restored-goals-peer');
+const epoch = Date.UTC(2025, 0, 1);
+let time: number;
+beforeEach(async () => {
+  time = epoch;
+  vi.spyOn(Date, 'now').mockImplementation(() => time);
+  await db.open();
+});
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await peer.delete();
+  await db.delete();
+});
+
+async function settle(r: SyncResult) {
+  expect(r.refused).toBe(0);
+  for (const id of r.changedPrograms) await regenerate(id);
+}
+
+const revision = async (space: string, d = db) => JSON.parse((await getSetting(cursorKey(space), d))!).rev as number;
+const sets = [1, 2, 3];
+type Case = 'untouched' | 'discovery' | 'staged' | 'no prior override' | 'clear' | 'progression' | 'swap' | 'reswap';
+
+async function run(scenario: Case) {
+  const user = await server.newUser('individual');
+  const spaces = server.spaces(user);
+  const source = spaceLifecycle(db, spaces);
+  const personal = await source.personalSpace([]);
+  const space = personal.id;
+  const real = server.remote(user, space);
+  await source.switchTo(personal);
+  await syncSpace(db, real, space, { settle });
+
+  // One exercise so completing all three sets really moves the program into week two.
+  const day = TEST_TEMPLATE.days[0]!;
+  const press = day.exercises!.find(e => e.name === 'overhead press')!;
+  const pid = await createFromTemplate({ ...TEST_TEMPLATE, weeks: 4, days: [{ ...day, exercises: [press] }] }, 'synthetic');
+  const ex = (await db.exercises.where('programId').equals(pid).first())!.id;
+  const goal = ex + ':w4:s1';
+  const plan = async (d = db) => (await d.setPlans.get(goal))!;
+  const manual = scenario !== 'progression';
+  const choose = (weight: number) => setGoalOverride(goal, { weight, reps: 5 }, 'week');
+  time += 1000;
+  let replacement = '';
+  if (scenario === 'reswap') replacement = await quickSwap(ex, 1, 'incline press', 25);
+  if (manual && scenario !== 'no prior override') await choose(60);
+  await syncSpace(db, real, space, { settle });
+  const file = await phoneSnapshot(db, personal);
+  const older = await plan();
+  time += 1000;
+  if (manual) await choose(80);
+  await syncSpace(db, real, space, { settle });
+  const newer = await plan();
+  const head = await revision(space);
+  if (manual) {
+    expect(older.override?.weight).toBe(scenario === 'no prior override' ? undefined : 60);
+    expect(newer.override?.weight).toBe(80);
+    expect(newer.updatedAt).toBeGreaterThan(older.updatedAt);
+  }
+
+  await db.delete();
+  await db.open();
+  time += 1000;
+  const section = file.spaces[0]!;
+  expect(restoreTarget(section, { syncOn: false })).toMatchObject({ ok: true, asClient: false });
+  const preview = previewRestore(await localLookup(), section, file.account);
+  expect(await applyRestore(preview)).toBe(preview.put.length);
+  expect(await plan()).toMatchObject({ updatedAt: older.updatedAt, goalWeight: 45, dirty: 1 });
+  expect((await plan()).override).toEqual(older.override);
+  expect(await getSetting(cursorKey(space))).toBeUndefined();
+
+  async function edit() {
+    time += 1000;
+    if (scenario === 'untouched') return;
+    if (scenario === 'clear') {
+      await clearGoalOverride(goal);
+      expect((await plan()).override).toBeUndefined();
+    } else if (scenario === 'swap' || scenario === 'reswap') {
+      // A second swap of an unlogged replacement reuses its IDs. Server-first would
+      // keep the old 25 lb goals, which settling cannot repair after the week closes.
+      const previous = replacement;
+      replacement = await quickSwap(previous || ex, 1, 'landmine press', 35);
+      if (previous) expect(replacement).toBe(previous);
+      await checkSwap(db, false);
+      for (const n of sets) await logSet(replacement + ':w1:s' + n, { weight: 35, reps: 10 });
+      expect((await loadProgram(pid))?.currentWeek).toBe(2);
+      return;
+    } else {
+      for (const n of sets) await logSet(ex + ':w1:s' + n, { weight: 45, reps: 12 });
+      expect((await plan()).goalWeight).toBe(50);
+      expect((await plan()).override).toEqual(older.override);
+      if (scenario === 'progression') {
+        await logSet(ex + ':w2:s1', { weight: 50, reps: 9 });
+        await checkProgression(db);
+      }
+    }
+    expect((await plan()).updatedAt).toBeGreaterThan(newer.updatedAt);
+  }
+
+  const life = spaceLifecycle(db, {
+    ...spaces,
+    async mySpaces() {
+      const response = await spaces.mySpaces();
+      expect(await getSetting(SHOWN_SPACE)).toBeUndefined();
+      expect(await db.loadingNow()).toBeUndefined();
+      if (scenario === 'discovery') await edit();
+      return response;
+    },
+  });
+  expect((await life.refresh()).space?.id).toBe(space);
+  let staged = false;
+  const remote: Remote<RecordKind> = {
+    async pull(after, limit, kinds) {
+      // The next request can start before the preceding page commits.
+      if (!staged && after === head) {
+        await pageStored(db, after, kinds);
+        expect(await db.loadingNow()).toMatchObject({ space, local: [pid] });
+        const incoming = (await db.staged.get(['setPlans', goal]))!.data as SetPlan;
+        expect(incoming.updatedAt).toBe(newer.updatedAt);
+        expect(incoming.override).toEqual(newer.override);
+        expect((await plan()).override).toEqual(older.override);
+        if (scenario === 'progression' || scenario === 'reswap') {
+          for (const n of sets) {
+            const id = scenario === 'progression' ? ex + ':w2:s' + n : replacement + ':w1:s' + n;
+            const base = scenario === 'progression' ? 45 : 25;
+            expect((await db.staged.get(['setPlans', id]))?.data).toMatchObject({ goalWeight: base });
+            expect((await db.setPlans.get(id))?.goalWeight).toBe(base);
+          }
+        }
+        if (scenario !== 'discovery') await edit();
+        staged = true;
+        time += 1000;
+      }
+      return real.pull(after, Math.min(limit, 8), kinds);
+    },
+    async push(rows) {
+      expect(staged).toBe(true);
+      expect(await db.loadingNow()).toBeUndefined();
+      return real.push(rows);
+    },
+  };
+  await syncSpace(db, remote, space, { settle });
+  expect(staged).toBe(true);
+  expect(await db.staged.count()).toBe(0);
+  expect(await db.loadingNow()).toBeUndefined();
+  expect(await pendingCount(db)).toBe(0);
+  const end = await revision(space);
+  const first = await plan();
+  await checkTraining(db);
+  await syncSpace(db, real, space, { settle });
+  expect(await revision(space)).toBe(end);
+  expect(await plan()).toEqual(first);
+  await peer.open();
+  // Pull raw SQL winners. regenerate() targets the singleton db, so never run it for peer.
+  await syncSpace(peer, real, space);
+  expect(await revision(space, peer)).toBe(end);
+  expect(await plan(peer)).toEqual(first);
+  console.log(scenario, { head, end, base: first.goalWeight, manual: first.override?.weight, at: first.updatedAt - epoch });
+
+  await checkTraining(peer);
+  const expected = manual && scenario !== 'clear' ? newer.override : undefined;
+  expect({ override: first.override, effective: effectiveGoal(first).weight }).toEqual({
+    override: expected,
+    effective: expected?.weight ?? (scenario === 'progression' ? 50 : 45),
+  });
+
+  async function checkTraining(d: LiftDB) {
+    if (scenario === 'swap' || scenario === 'reswap') await checkSwap(d, true);
+    if (scenario === 'progression') await checkProgression(d);
+    if (['discovery', 'staged', 'no prior override', 'progression'].includes(scenario)) {
+      expect((await plan(d)).goalWeight).toBe(50);
+      for (const n of sets) await checkLog(d, ex + ':w1:s' + n, 45, 12);
+    }
+  }
+
+  async function checkProgression(d: LiftDB) {
+    for (const n of sets) {
+      const p = (await d.setPlans.get(ex + ':w2:s' + n))!;
+      expect(p.deletedAt).toBeUndefined();
+      expect(p.override).toBeUndefined();
+      expect(p.goalWeight).toBe(50);
+    }
+    await checkLog(d, ex + ':w2:s1', 50, 9);
+  }
+
+  async function checkSwap(d: LiftDB, logged: boolean) {
+    expect(await d.exercises.get(replacement)).toMatchObject({ name: 'landmine press', swapOf: ex, activeFromWeek: 1, activeUntilWeek: 1 });
+    const plans = await d.setPlans.where('exerciseId').equals(replacement).toArray();
+    expect(plans).toHaveLength(3);
+    for (const n of sets) {
+      expect((await d.setPlans.get(ex + ':w1:s' + n))?.deletedAt).toBeDefined();
+      const id = replacement + ':w1:s' + n;
+      const p = plans.find(row => row.id === id)!;
+      expect(p.deletedAt).toBeUndefined();
+      expect(effectiveGoal(p).weight).toBe(35);
+      if (logged) await checkLog(d, id, 35, 10);
+    }
+  }
+}
+
+async function checkLog(d: LiftDB, id: string, actualWeight: number, actualReps: number) {
+  const logs = await d.setLogs.where('setPlanId').equals(id).filter(l => l.deletedAt === undefined).toArray();
+  expect(logs).toEqual([expect.objectContaining({ done: true, actualWeight, actualReps })]);
+}
+
+it.each(['discovery', 'staged', 'no prior override'] as const)('manual 80 survives logging (%s)', run);
+it.each(['untouched', 'clear', 'progression', 'swap', 'reswap'] as const)('control: %s', run);
