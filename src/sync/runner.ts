@@ -403,12 +403,12 @@ export interface OverviewProgress {
  * sync, whatever was made in a deleted space meanwhile would be erased with it.
  */
 async function refreshClientList(): Promise<void> {
-  const shown = (await life.shown())?.id;
+  const { id: shown, token } = await spaceIdentity();
   const answer = await listed.ask(() => sb.mySpaces());
   if (!answer.newest() || !(await life.differs(answer.spaces))) return;
   await betweenRuns(async () => {
     // A run that asked since has settled a newer list; a switch since makes this one out of date.
-    if (answer.newest() && (await life.shown())?.id === shown) await life.settle(answer.spaces);
+    if (answer.newest() && (await spaceIdentity()).token === token) await life.settle(answer.spaces, token);
   });
   // A space entered in its place has yet to be pulled.
   if ((await life.shown())?.id !== shown) void syncNow();

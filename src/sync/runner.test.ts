@@ -1,10 +1,11 @@
 import 'fake-indexeddb/auto';
+import Dexie from 'dexie';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { RECORD_KINDS, SHOWN_SPACE, db, setSetting } from '../db/db';
 import type { Program } from '../domain/types';
 import { cursorKey, pendingCount } from './engine';
 import { clientOverview, switchSpace, syncNow } from './runner';
-import { clearSpace, storedSpace } from './spaceLifecycle';
+import { clearSpace, spaceLifecycle, storedSpace } from './spaceLifecycle';
 import { getSyncStatus, setSyncStatus, type SpaceInfo } from './status';
 import * as sb from './supabase';
 
@@ -191,6 +192,81 @@ describe('the shown space, when the list has news of it', () => {
 });
 
 describe('a switch', () => {
+  it('rechecks the destination when a delayed personal-space creation returns', async () => {
+    const a = { ...client('A'), personal: true };
+    const b = client('B');
+    await db.programs.put(program);
+    const life = spaceLifecycle(db, {
+      ...sb.supabaseSpaces,
+      async createSpace() {
+        expect(Dexie.currentTransaction).toBeFalsy();
+        // Another tab has already assigned the local programs to a personal space.
+        await spaceLifecycle(db, sb.supabaseSpaces).settle([a]);
+        return { ...a, id: 'stale' };
+      },
+    });
+    await expect(life.settle([b])).rejects.toThrow(/space changed/);
+    expect((await storedSpace(db))?.id).toBe('A');
+    expect(await db.programs.get(program.id)).toMatchObject({ dirty: 1 });
+  });
+
+  it('does not clear a new destination when deletion of the old one returns', async () => {
+    await setSetting(SHOWN_SPACE, JSON.stringify(client('B')));
+    const life = spaceLifecycle(db, {
+      ...sb.supabaseSpaces,
+      async deleteSpace(id) {
+        expect(id).toBe('B');
+        await spaceLifecycle(db, sb.supabaseSpaces).switchTo({ ...client('A'), personal: true });
+      },
+    });
+    await expect(life.deleteShown()).rejects.toThrow(/space changed/);
+    expect((await storedSpace(db))?.id).toBe('A');
+    expect(await db.loadingNow()).toEqual({ space: 'A' });
+  });
+
+  it('serializes a competing personal switch with the membership write, even without Web Locks', async () => {
+    vi.stubGlobal('navigator', { onLine: true });
+    const b = client('B');
+    const a = { ...client('A'), personal: true };
+    await setSetting(SHOWN_SPACE, JSON.stringify(b));
+    vi.mocked(sb.supabaseSpaces.mySpaces).mockResolvedValueOnce([b, a]);
+    const sent: string[] = [];
+    vi.mocked(sb.supabaseRemote).mockImplementation(space => ({
+      push: async rows => { for (const row of rows) sent.push(space + '/' + row.id); return []; },
+      pull: async () => [],
+    }));
+    // Queue a separate writer immediately before the refresh writes B. It must run
+    // after the entire refresh transaction, never between its identity read and put.
+    let switched: Promise<void> | undefined;
+    const put = db.settings.put.bind(db.settings);
+    const spy = vi.spyOn(db.settings, 'put').mockImplementation((row, key) => {
+      if (row.key === SHOWN_SPACE && !switched) {
+        switched = Dexie.ignoreTransaction(() => db.transaction('rw', db.settings, db.programs, async () => {
+          await put({ key: SHOWN_SPACE, value: JSON.stringify({ ...a, generation: 'new' }) });
+          await db.programs.put({ ...program, id: 'personal' });
+        }));
+        // A bare put can be delayed past the switch. Inside a writer that
+        // interleaving is impossible, and waiting for the queued writer would deadlock.
+        if (!Dexie.currentTransaction) return Dexie.Promise.resolve(switched).then(() => put(row, key));
+      }
+      return put(row, key);
+    });
+    try {
+      await syncNow();
+      expect(switched).toBeDefined();
+      await switched;
+      expect(sent).toEqual([]);
+      expect((await storedSpace(db))?.id).toBe('A');
+      expect(await db.programs.get('personal')).toMatchObject({ dirty: 1 });
+      vi.mocked(sb.supabaseSpaces.mySpaces).mockResolvedValueOnce([a, b]);
+      await syncNow();
+      expect(sent).toEqual(['A/personal']);
+    } finally {
+      spy.mockRestore();
+      vi.mocked(sb.supabaseRemote).mockImplementation(() => ({ push: async () => [], pull: async () => [] }));
+    }
+  });
+
   it.each(['clear', 're-enter'])('rejects a prefetched page after another tab changes the destination (%s)', async (action) => {
     vi.stubGlobal('navigator', { onLine: true });
     const b = client('B');

@@ -8,6 +8,8 @@ The first five failing cases now pass, alongside both controls. Additional tests
 
 Two runner regressions in `src/sync/runner.test.ts` hold the account pull after membership settles without Web Locks. Clearing the destination or re-entering the same space must invalidate the prefetched page before any space write. Both reproduced on 81c1488, as did the wrong-space restore undo. Run them with `pnpm exec vitest run src/sync/runner.test.ts`.
 
+At 72faedf, delaying the membership write for B until a competing writer installed A reproduced an attempted `B/personal` upload. The runner test queues this writer immediately before the membership put without Web Locks. The identity check, membership update and returned generation now share one IndexedDB writer. The test verifies the edit stays pending and only goes to A on retry. Additional tests change the destination during personal-space creation and deletion.
+
 The web runner serializes sync and space transitions with interactive restore through Web Locks where available. The engine independently checks persisted space identity and generation before dispatch and within writes. The UI binds restore to the preview destination and checks it again inside the restore transaction. The harness catches only the explicit space-change rejection. The runner unit test verifies that sync waits for lock acquisition.
 
 Browsers without Web Locks retain the in-tab queue and IndexedDB destination checks. The tests do not establish account isolation across authentication changes or cover older tabs still running the previous build. Keep #104 and #107 open for remaining lifecycle and UI coverage.
