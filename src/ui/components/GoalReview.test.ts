@@ -8,7 +8,12 @@ function render(blocked?: string) {
   const local = { id: 'p', programId: 'a', exerciseId: 'b', week: 3, setNumber: 2, createdAt: 1, updatedAt: 2,
     goalWeight: 40, goalReps: 8, override: { weight: 60, propagate: true } };
   const incoming = { ...local, override: undefined, goalWeight: 0, goalTime: 30 };
-  const review = new GoalConflict([{ program: 'block', exercise: 'press', week: 3, unit: 'kg', incomingUnit: 'kg', sets: [{ local, incoming }] }], blocked);
+  const group = { program: 'block', exercise: 'press', week: 3, unit: 'kg', incomingUnit: 'kg',
+    localSide: {}, incomingSide: {}, sets: [{ local, incoming }] } as const;
+  const review = new GoalConflict(['day 1 (Monday) · exercise 1', 'day 2 (Thursday) · exercise 2'].map((location, i) => ({
+    ...group, location, sets: [...group.sets], localSide: i ? { weight: true, amount: true } : {},
+    incomingSide: i ? { weight: true, amount: true } : {},
+  })), blocked);
   return renderToStaticMarkup(createElement(GoalReview, { review, source: 'backup', busy: false, onCancel() {}, onConfirm() {} }));
 }
 
@@ -16,6 +21,9 @@ it('shows effective and generated values without preselecting a side', () => {
   const html = render();
   expect(html).toContain('the workout shows the newer one');
   expect(html).toContain('block · press · week 3');
+  expect(html).toContain('day 1 (Monday) · exercise 1');
+  expect(html).toContain('day 2 (Thursday) · exercise 2');
+  expect(html).toContain('60 kg / side · 8 reps / side');
   expect(html).toContain('set 2 · 60 kg · 8 reps');
   expect(html).toContain('continues into later weeks · base 40 kg');
   expect(html).toContain('0 kg · 8 reps · 30 sec (generated)');

@@ -259,6 +259,20 @@ async function run(scenario: Case, trace?: Recording, undoRestore = false) {
     }
     if (side) {
       const before = await db.setPlans.toArray();
+      for (const perSide of [{ weight: true }, { amount: true }, { weight: false, amount: false }]) {
+        const changed = structuredClone(second);
+        const exercise = changed.spaces[0]!.records.exercises!.find(e => e.id === ex)!;
+        Object.assign(exercise, { perSide, updatedAt: time + 1 });
+        const candidate = previewRestore(await localLookup(), changed.spaces[0], changed.account);
+        const conflict = await applyRestore(candidate).catch(e => e);
+        if (!(conflict instanceof GoalConflict)) throw conflict;
+        expect(conflict.groups[0]?.location).toBe(`day 1 (${day.name}) · exercise 1`);
+        if (perSide.weight || perSide.amount) {
+          expect(conflict.blocked).toMatch(/per-side/);
+          await expect(applyRestore(candidate, { review: conflict, sides: [side] })).rejects.toBeInstanceOf(GoalConflict);
+        } else expect(conflict.blocked).toBeUndefined();
+        expect(await db.setPlans.toArray()).toEqual(before);
+      }
       const review = await reviewConflict(undoable(() => applyRestore(next)));
       expect(await db.setPlans.toArray()).toEqual(before);
       expect(await db.setLogs.where('setPlanId').equals(ex + ':w4:s2').count()).toBe(0);

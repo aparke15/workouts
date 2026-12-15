@@ -1,4 +1,5 @@
 import { isExerciseInWeek, setCountForWeek } from '../domain/goals';
+import { perSideOf, type PerSide } from '../domain/perSide';
 import type { KindRows } from '../domain/backup';
 import { loadProgram } from './repo';
 import type { BaseRecord, Day, Exercise, Program, SetLog, SetPlan, Unit } from '../domain/types';
@@ -86,6 +87,9 @@ export type GoalSide = 'local' | 'incoming';
 export interface GoalGroup {
   program: string;
   exercise: string;
+  location: string;
+  localSide: PerSide;
+  incomingSide: PerSide;
   week: number;
   unit?: Unit;
   incomingUnit?: Unit;
@@ -130,6 +134,8 @@ export async function resolveTraining(d: LiftDB, changed: SetPlan[], source: Sou
   const identity = await spaceIdentity(d);
   const groups = new Map<string, GoalGroup>();
   const localPlans = await d.setPlans.toArray();
+  const localExercises = (await d.exercises.toArray()).filter(e => e.deletedAt == null).sort((a, b) => a.order - b.order);
+  const localDays = (await d.days.toArray()).filter(day => day.deletedAt == null).sort((a, b) => a.order - b.order);
   const logs = await d.setLogs.toArray();
   const records = source.records();
   const plans = (records.setPlans ?? []) as SetPlan[];
@@ -158,7 +164,18 @@ export async function resolveTraining(d: LiftDB, changed: SetPlan[], source: Sou
           !isExerciseInWeek(ex, local.week, program.weeks) || !isExerciseInWeek(other, local.week, otherProgram.weeks) ||
           setCountForWeek(ex, local.week) !== setCountForWeek(other, local.week) ||
           other.name !== ex.name || other.metric !== ex.metric || other.progression.unit !== ex.progression.unit) blocked = unsafe;
+      const localSide = ex && ex.deletedAt == null ? perSideOf(ex) : {};
+      const incomingSide = other && other.deletedAt == null ? perSideOf(other) : {};
+      if (!!localSide.weight !== !!incomingSide.weight || !!localSide.amount !== !!incomingSide.amount) {
+        blocked ??= 'the per-side settings differ. check how weight, reps and time are counted before restoring.';
+      }
+      const dayIndex = localDays.filter(d => d.programId === local.programId).findIndex(d => d.id === day?.id);
+      const position = localExercises.filter(e => e.programId === local.programId && e.dayId === day?.id &&
+        program && isExerciseInWeek(e, local.week, program.weeks)).findIndex(e => e.id === local.exerciseId);
+      const location = day && dayIndex >= 0 && position >= 0
+        ? `day ${dayIndex + 1} (${day.name}) · exercise ${position + 1}` : 'unavailable position';
       group = { program: program?.name ?? 'unknown program', exercise: ex?.name ?? 'unknown exercise',
+        location, localSide, incomingSide,
         week: local.week, unit: ex?.progression?.unit, incomingUnit: other?.progression?.unit, sets: [] };
       groups.set(key, group);
     }

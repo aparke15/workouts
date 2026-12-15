@@ -21,6 +21,8 @@ for (const side of ['keep this device', 'use backup']) {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await restore(second);
     const review = page.getByRole('dialog', { name: 'review goals' });
+    await expect(review.getByRole('radio', { name: /keep this device.*day 1.*exercise 1/i })).toBeVisible();
+    await expect(review.getByRole('radio', { name: /use backup.*day 1.*exercise 1/i })).toBeVisible();
     await expect(review).toContainText('60 lb');
     await expect(review).toContainText('80 lb');
     const confirm = review.getByRole('button', { name: 'confirm choices and restore' });
