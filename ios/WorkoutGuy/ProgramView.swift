@@ -276,6 +276,10 @@ struct ProgramEditor: View {
                 }
                 TextField("Notes", text: $note, prompt: Text("Notes: cues, setup, tempo"), axis: .vertical)
                     .lineLimit(2...6)
+                if note.trimmed.utf16.count > Limits.exerciseNote {
+                    Text("Shorten notes to \(Limits.exerciseNote) characters or fewer to save.")
+                        .font(.footnote).foregroundStyle(.red)
+                }
                 // Never over notes already written. A name the library knows by an alias counts too.
                 if note.trimmed.isEmpty, let entry = match.entry, !entry.cues.isEmpty {
                     Button("Use coaching cues") {

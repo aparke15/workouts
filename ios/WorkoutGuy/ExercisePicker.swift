@@ -91,7 +91,7 @@ struct CoachingCues: View {
                         .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                         .accessibilityHidden(true)
                 }
-                .frame(minHeight: 30)
+                .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)

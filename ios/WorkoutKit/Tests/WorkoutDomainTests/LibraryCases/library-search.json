@@ -3,6 +3,9 @@
   "entries": 742,
   "curated": 64,
   "keys": [
+    ["cab","cab"],
+    ["bench﻿press","bench press"],
+    ["benchpress","benchpress"],
     ["row","row"],
     ["Row","row"],
     ["rdl","rdl"],
@@ -74,6 +77,9 @@
     ["ÉPAULÉ","épaulé"]
   ],
   "find": [
+    ["cab",null],
+    ["bench﻿press","bench press"],
+    ["benchpress",null],
     ["row",null],
     ["Row",null],
     ["rdl","romanian deadlift"],
@@ -215,6 +221,18 @@
     ["tuck jump","tuck jump"]
   ],
   "search": [
+    {"query":"cab","limit":6,"names":["cable crunch","cable fly","cable curl","cable wrist curl","cable chest press","cable front raise"]},
+    {"query":"cab","metric":"weight_reps","limit":5,"names":["cable crunch","cable fly","cable curl","cable wrist curl","cable chest press"]},
+    {"query":"cab","metric":"reps_only","limit":5,"names":[]},
+    {"query":"cab","metric":"time","limit":5,"names":[]},
+    {"query":"bench﻿press","limit":6,"names":["bench press","dumbbell bench press","ez-bar bench press","paused bench press","decline bench press","wide-grip bench press"]},
+    {"query":"bench﻿press","metric":"weight_reps","limit":5,"names":["bench press","dumbbell bench press","ez-bar bench press","paused bench press","decline bench press"]},
+    {"query":"bench﻿press","metric":"reps_only","limit":5,"names":[]},
+    {"query":"bench﻿press","metric":"time","limit":5,"names":[]},
+    {"query":"benchpress","limit":6,"names":[]},
+    {"query":"benchpress","metric":"weight_reps","limit":5,"names":[]},
+    {"query":"benchpress","metric":"reps_only","limit":5,"names":[]},
+    {"query":"benchpress","metric":"time","limit":5,"names":[]},
     {"query":"row","limit":6,"names":["barbell row","dumbbell row","seated cable row","trx row","ring row","sled row"]},
     {"query":"row","metric":"weight_reps","limit":5,"names":["barbell row","dumbbell row","seated cable row","sled row","plank row"]},
     {"query":"row","metric":"reps_only","limit":5,"names":["trx row","ring row","rings inverted row","banded standing row","situp and throw"]},
@@ -709,7 +727,6 @@
     {"query":"hanging ","metric":"reps_only","limit":5,"names":["hanging leg raise","hanging pike","hanging knee raise"]},
     {"query":"hanging leg ","metric":"reps_only","limit":5,"names":["hanging leg raise"]},
     {"query":"cable crunch","limit":6,"names":["cable crunch"]},
-    {"query":"cab","metric":"weight_reps","limit":5,"names":["cable crunch","cable fly","cable curl","cable wrist curl","cable chest press"]},
     {"query":"cable","metric":"weight_reps","limit":5,"names":["cable crunch","seated cable row","cable fly","cable curl","cable wrist curl"]},
     {"query":"cable cr","metric":"weight_reps","limit":5,"names":["cable crunch"]},
     {"query":"crunches","limit":6,"names":["crunches","reverse crunches"]},

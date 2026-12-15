@@ -152,7 +152,8 @@ public struct ExerciseLibrary: Sendable {
 
     /// Same exercise, whatever the capitalization or spacing.
     public static func key(_ name: String) -> String {
-        name.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        name.lowercased().unicodeScalars.split { isWebWhitespace($0.value) }
+            .map { String($0) }.joined(separator: " ")
     }
 
     private static func spaced(_ key: String) -> String {

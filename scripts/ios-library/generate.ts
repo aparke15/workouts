@@ -112,6 +112,7 @@ const METRICS: LibraryMetric[] = ['weight_reps', 'reps_only', 'time'];
 // What someone might type: other spellings, capitals, stray spaces, several words in any order,
 // half-typed names, names that are only "related", and text the catalog has never heard of.
 const TYPED = [
+  'cab', 'bench\ufeffpress', 'bench\u0085press',
   'row', 'Row', 'rdl', 'RDL', 'squat', 'sq', 'push up', 'PUSH-UP', 'pushups', 'push', '  bench   press ', 'press bench',
   'curl', 'split squat', 'lunges', 'calf', 'seated calf raise', 'leg raise', 'pull', 'pulldown', 'ohp', 'press', 'dumbbell press',
   'incline', 'fly', 'raise', 'deadlift', 'stiff leg', 'dead', 'ez-bar', 'ez bar', 'ez', 'bar', 'db', 'kb', 'run', 'bike', 'erg',

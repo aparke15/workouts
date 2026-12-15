@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { expect, it } from 'vitest';
+import { beforeAll, expect, it, vi } from 'vitest';
 import { BUILT_IN, findInLibrary, searchLibrary, similarTo } from '../../src/domain/library';
 import { CASES_PATH, LIBRARY_PATH, bundledEntries, cases, casesText, libraryText, type BundledEntry } from './generate';
 
@@ -16,6 +16,20 @@ import { CASES_PATH, LIBRARY_PATH, bundledEntries, cases, casesText, libraryText
  */
 
 const WRITE = process.env['IOS_LIBRARY_WRITE'] === '1';
+
+// The phone ships English alphabetical ranks. Run the web reference in
+// that same locale regardless of the machine generating or checking it.
+beforeAll(() => {
+  const compare = String.prototype.localeCompare;
+  const english = new Intl.Collator('en');
+  const spy = vi.spyOn(String.prototype, 'localeCompare').mockImplementation(
+    function (this: string, other, locales, options) {
+      return locales === undefined && options === undefined
+        ? english.compare(this, other)
+        : compare.call(this, other, locales, options);
+    });
+  return () => spy.mockRestore();
+});
 
 it.runIf(WRITE)('writes the bundled library and its search cases', () => {
   for (const [path, text] of [[LIBRARY_PATH, libraryText()], [CASES_PATH, casesText()]] as const) {
