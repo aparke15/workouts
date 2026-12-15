@@ -22,9 +22,12 @@ Static audit at `557ae3a` against [workout acceptance](iphone-workout.md) and [s
 
 ## #121 personal journeys
 
+**Lineup update after the static audit.** The [offline program lineup](../../ios/README.md#offline-program-lineup-121)
+now has its own SQLite replay of all 16 `program-states` actions. It checks the final records and pending marks separately from the general parity registry. The original counts above describe the audit, before this addition.
+
 | Web journey | Package evidence | UI evidence | Still needed |
 | --- | --- | --- | --- |
-| `new-program`, `several-programs` | Rule `RuleTests.testFrozenWeekAndPropagatingOverride` | `testGoalPickerZeroRepsAndCorrectedFinish` covers a single strength program and week advance | Draft, resume, discard, resize and opt into activation. Run strength and cardio together, switch grouped/combined view, keep independent weeks and next days. |
+| `new-program`, `several-programs` | Store `ProgramScheduleTests.testProgramStatesV2`, `testLineupIndependentProgressSessionAndViewAcrossReopen`, `testLineupDisplacementRollbackStaleReviewAndHandoff`, `testLineupImportedActivationPreservesBothCompleteFiles` | `ProgramLineupTests` covers opt-in activation, confirmed displacement, queue and end, grouped and combined views, independent weeks, and offline relaunch. Both strength and cardio use weighted sets. | Draft, resume, discard and resize UI. Run a timed cardio workout alongside strength. Verify physical accessibility and offline use. |
 | `delete-program`, `restore-program` | — | — | Confirm only with training, undo, restore after toast expiry, recover logs, calendar and progress. Check role restrictions separately. |
 | `per-side`, `set-types` | Replay `per-side-sets` guesses and plate views, `set-types` allowed types, last set, drop weight and type views | — | Override weight and reps independently, label goals and inputs. Plan AMRAP, log plain, warm-up, failure and drop sets. Check rest, work totals, progression exclusions, CSV and JSON round trip. A logged warm-up differs from a ramp tick. |
 | `notes` | Store `WorkoutEditTests.testLastOpenSetsChainRollbackRetryCancellationAndStaleActions` edits a workout note | `testSwapGiveBackRetryAndDiscard` saves, displays and discards a note | Reopen, edit, clear, read earlier weeks and isolate by exercise/week. Keep exercise cues, client workout notes and coach replies distinct. Verify permissions and sync with #122. |
@@ -32,7 +35,7 @@ Static audit at `557ae3a` against [workout acceptance](iphone-workout.md) and [s
 | `history`, `log-workout`, `timers` | Rule `RuleTests.testSupersetGoalsAndProgressAtCheckpoint` checks program progress only | — | Search and filter exercise history, use last/best to fill goals, verify sessions, records, estimated 1RM, rounds, weekly counts/time, 12-week charts and CSV. W4 calendar edits do not cover these views. |
 | `body-map`, `local/new-week` | — | — | Test muscle bands, unclassified sets, figure/row/chip selection, theme and week navigation. Leave Progress open across midnight and week rollover. Refresh last trained and clear stale selection. |
 | `body` · measurements | — | — | Log dated weight and optional body fat, delete, verify conversion, seven-day average and 30-day change. Reopen locally, sync (#120) and check opt-in sharing (#122). |
-| `body`, `several-programs`, `gym-floor`, `timers` · settings | — | — | Persist default units, workout view, calendar mark, preset/custom themes and contrast checks, countdown and equipment. Verify offline relaunch and second phone. Exercise units alone do not cover account settings. |
+| `body`, `several-programs`, `gym-floor`, `timers` · settings | — | — | Workout view persists locally. Verify it on a second phone. Persist default units, calendar mark, preset/custom themes and contrast checks, countdown and equipment. Verify offline relaunch and second phone. Exercise units alone do not cover account settings. |
 
 ## Reachable paths without a dedicated personal e2e scenario
 

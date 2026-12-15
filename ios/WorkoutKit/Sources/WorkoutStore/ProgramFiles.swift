@@ -125,7 +125,7 @@ extension WorkoutStore {
 
 private extension StoreCommand {
     func programEntries(_ context: ProgramFileContext) throws -> [ProgramFileEntry] {
-        let active = try activeProgramID()
+        let active = try Set(programSchedule().current.map(\.id))
         return try db.rows("""
             SELECT payload FROM records WHERE owner = ? AND space = ? AND record_set = 'space'
                 AND kind = 'programs' AND deleted_at IS NULL AND id <> ?
@@ -133,7 +133,7 @@ private extension StoreCommand {
                 try Task.checkCancellation()
                 let program = try RecordValue(json: row.blob(0))
                 guard RecordKind.programs.isValid(program) else { throw StoreError.invalidRecord }
-                return ProgramFileEntry(id: program.id, name: program.displayName, active: program.id == active,
+                return ProgramFileEntry(id: program.id, name: program.displayName, active: active.contains(program.id),
                                         createdAt: program["createdAt"].number, context: context)
             }.sorted {
                 let l = $0.createdAt ?? 0, r = $1.createdAt ?? 0

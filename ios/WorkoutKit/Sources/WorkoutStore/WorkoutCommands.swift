@@ -54,6 +54,9 @@ public struct TrainingSnapshot: Sendable {
     public let target: WorkoutTarget?
     public let pastOneOffs: [RecordValue]
     public let workoutNotes: [RecordKey: String]
+    public let lineup: ProgramLineup?
+    public let currentPrograms: [TrainingProgram]
+    /// The running program, or the most recently activated current program.
     public let program: TrainingProgram?
     public let session: WorkoutSession?
     public var workout: TrainingDay? {
@@ -74,7 +77,11 @@ extension StoreCommand {
 
     public func trainingSnapshot() throws -> TrainingSnapshot {
         let session = try session()
-        let id = try session.map { RecordKey($0.programId) } ?? activeProgramID()
+        let lineup = try session == nil ? programLineup() : nil
+        let entries = lineup?.schedule.current ?? []
+        let programs = try entries.map { try trainingProgram($0.id) }
+        let selected = entries.max { $0.stateAt < $1.stateAt }?.id
+        let id = session.map { RecordKey($0.programId) }
         var notes = [RecordKey: String]()
         if let id, let session {
             for note in try liveRows(.exerciseNotes, program: id) where note["week"].int == session.week {
@@ -84,12 +91,14 @@ extension StoreCommand {
         return try TrainingSnapshot(
             target: session.map { WorkoutTarget(space: space, revision: $0.revision) },
             pastOneOffs: session == nil ? pastOneOffs() : [], workoutNotes: notes,
-            program: id.map { try trainingProgram($0) }, session: session)
+            lineup: lineup, currentPrograms: programs,
+            program: id.map { try trainingProgram($0) } ?? programs.first { $0.program.id == selected }, session: session)
     }
 
     public func startWorkout(program id: RecordKey, day: RecordKey, week: Int, _ stamp: TrainingWrite) throws {
         let full = try editable(id)
-        guard try activeProgramID() == id, full.day(day, week: week).next != nil else {
+        guard try programSchedule().current.contains(where: { $0.id == id }),
+              full.day(day, week: week).next != nil else {
             throw StoreError.invalidRecord
         }
         let session = try WorkoutSession(programId: id.requireString(), dayId: day.requireString(),

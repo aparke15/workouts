@@ -65,7 +65,12 @@ struct WorkoutView: View {
                 }
             } header: {
                 let name = program.progress.days.first { $0.id == RecordKey(session.dayId) }?["name"].text ?? ""
-                Text("\(name) · Week \(session.week)").textCase(nil)
+                let title = program.program["name"].text ?? ""
+                if program.program.id == SlotID.oneOffs {
+                    Text("\(name) · Week \(session.week)").textCase(nil)
+                } else {
+                    Text("\(name) · \(title) · Week \(session.week)").textCase(nil)
+                }
             }
             if let plan = day.next, let exercise = day.exercises.first(where: { $0["id"] == plan["exerciseId"] }) {
                 let sets = day.plans.filter { $0["exerciseId"].key == exercise.id }

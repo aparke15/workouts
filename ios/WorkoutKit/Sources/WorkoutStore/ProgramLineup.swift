@@ -1,0 +1,113 @@
+import Foundation
+import WorkoutDomain
+
+public enum WorkoutListView: String, Sendable { case programs, combined }
+
+/// The exact choices displayed on the training screen. Never carry a
+/// confirmation into another database, visit to a space or store revision.
+public struct ProgramLineup: Sendable {
+    public let schedule: ProgramSchedule
+    public let view: WorkoutListView
+    fileprivate let space: ShownSpace
+    fileprivate let source: UUID
+    fileprivate let revision: Int64
+}
+
+extension StoreCommand {
+    func programRowsForLineup(_ kind: RecordKind) throws -> [RecordValue] {
+        try checkReadable()
+        return try db.rows("""
+            SELECT payload FROM records WHERE owner = ? AND space = ? AND kind = ? AND deleted_at IS NULL
+            """, space.bindings + [.text(kind.rawValue)]) { row in
+                try Task.checkCancellation()
+                return try RecordValue(json: row.blob(0))
+            }
+    }
+
+    func programSchedule() throws -> ProgramSchedule {
+        try ProgramSchedule(programs: programRowsForLineup(.programs), states: programRowsForLineup(.programStates))
+    }
+
+    func activeProgramID(_ type: ProgramType? = nil) throws -> RecordKey? {
+        let schedule = try programSchedule()
+        if let type { return schedule.current(type)?.id }
+        return schedule.current.max { $0.stateAt < $1.stateAt }?.id
+    }
+
+    private func settingsRow() throws -> RecordValue? {
+        guard let old = try record(.accountSettings, id: "settings") else { return nil }
+        return try RecordValue(json: Data(old.payload.utf8))
+    }
+
+    public func programLineup() throws -> ProgramLineup {
+        let settings = try settingsRow()
+        return try ProgramLineup(schedule: programSchedule(),
+                                 view: settings?["deletedAt"] == .null && settings?["workoutView"] == "combined" ? .combined : .programs,
+                                 space: space, source: db.connectionID, revision: snapshotRevision)
+    }
+
+    public func checkLineup(_ review: ProgramLineup) throws {
+        guard review.space == space, review.source == db.connectionID else { throw StoreError.wrongSpace }
+        guard try activeSession() == nil else { throw ProgramScheduleError.activeWorkout }
+        guard review.revision == snapshotRevision else { throw ProgramScheduleError.stale }
+    }
+
+    public func setWorkoutListView(_ view: WorkoutListView, reviewing review: ProgramLineup,
+                                   _ stamp: TrainingWrite) throws {
+        try checkLineup(review)
+        guard review.view != view else { return }
+        let old = try settingsRow()
+        var fields: RecordValue.Fields = old?["deletedAt"] == .null ? old?.fields ?? [:] : [:]
+        fields["id"] = "settings"
+        fields["createdAt"] = old?.fields?["createdAt"] ?? stamp.time
+        fields["updatedAt"] = stamp.time
+        fields["workoutView"] = .string(view.rawValue)
+        try write(.accountSettings, .object(fields))
+    }
+
+    @discardableResult
+    public func changeProgram(_ id: RecordKey, action: ProgramAction, reviewing review: ProgramLineup,
+                              confirmed: Bool = false, _ stamp: TrainingWrite) throws -> RecordKey? {
+        try checkLineup(review)
+        let schedule = try programSchedule()
+        guard schedule == review.schedule else { throw ProgramScheduleError.stale }
+        let change = try schedule.transition(action, for: id)
+        guard confirmed || (change.displaced.isEmpty && action != .end) else {
+            throw ProgramScheduleError.needsConfirmation
+        }
+        let affected = schedule.entries.filter { change.writes[$0.id] != nil }
+        for entry in affected {
+            let key = entry.id
+            try Task.checkCancellation()
+            guard let status = change.writes[key] else { throw StoreError.invalidRecord }
+            let old = try record(.programStates, key: key).map { try RecordValue(json: Data($0.payload.utf8)) }
+            // A malformed foreign state must never be overwritten by ID.
+            guard old?["programId"].key.map({ $0 == key }) != false,
+                  entry.stateID.map({ $0 == key }) != false else { throw StoreError.invalidRecord }
+            var row = old?.fields ?? [:]
+            row["id"] = .stringUnits(key)
+            row["programId"] = .stringUnits(key)
+            row["status"] = .string(status.rawValue)
+            row["createdAt"] = row["createdAt"] ?? stamp.time
+            row["updatedAt"] = stamp.time
+            row["deletedAt"] = nil
+            row["after"] = status == .next ? change.after.map(RecordValue.stringUnits) : nil
+            row["endedAt"] = status == .ended ? stamp.time : nil
+            try write(.programStates, .object(row))
+        }
+        if case .changeType(let type) = action {
+            guard let row = try liveRows(.programs, program: id).first else { throw StoreError.invalidRecord }
+            try revise(.programs, row, stamp) { $0["type"] = .string(type.rawValue) }
+        }
+        if action == .reopen { try regenerate(id, stamp) }
+        return change.started?.id
+    }
+
+    /// Finishing a draft cannot silently displace a current program.
+    package func finishDraft(_ id: RecordKey, makeActive: Bool, _ stamp: TrainingWrite) throws {
+        guard try activeSession() == nil, let row = try liveRows(.programs, program: id).first,
+              row["draft"] == true else { throw ProgramScheduleError.invalidAction }
+        try revise(.programs, row, stamp) { $0["draft"] = nil }
+        if makeActive { try activate(id, stamp) }
+    }
+}

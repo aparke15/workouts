@@ -36,6 +36,14 @@ struct WorkoutGuyApp: App {
                         Spacer()
                         if model.saving { ProgressView() }
                         if let snapshot = model.snapshot, snapshot.session == nil {
+                            if let lineup = snapshot.lineup {
+                                Button { model.editor = .programs(lineup) } label: {
+                                    Label("Programs", systemImage: "list.bullet.rectangle")
+                                        .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
+                                        .contentShape(Rectangle())
+                                }
+                                .accessibilityHint("Create, activate, queue or end a program")
+                            }
                             Button { showBackups = true } label: {
                                 Label("Backups", systemImage: "externaldrive")
                                     .labelStyle(.iconOnly)
@@ -52,19 +60,21 @@ struct WorkoutGuyApp: App {
                                     #endif
                             } label: {
                                 Label("History", systemImage: "calendar")
+                                    .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
                             }
                         }
                     }
                     .padding()
                     if let snapshot = model.snapshot {
-                        if let program = snapshot.program {
-                            if let session = snapshot.session, let day = snapshot.workout, let target = snapshot.target {
-                                WorkoutView(program: program, day: day, session: session, target: target)
+                        if let program = snapshot.program, let session = snapshot.session,
+                           let day = snapshot.workout, let target = snapshot.target {
+                            WorkoutView(program: program, day: day, session: session, target: target)
+                        } else if let lineup = snapshot.lineup {
+                            if lineup.schedule.entries.isEmpty {
+                                NewProgramView(lineup: lineup)
                             } else {
-                                ProgramView(program: program)
+                                ProgramView(lineup: lineup, programs: snapshot.currentPrograms)
                             }
-                        } else {
-                            NewProgramView()
                         }
                     } else if model.openFailed {
                         ContentUnavailableView {
@@ -84,11 +94,14 @@ struct WorkoutGuyApp: App {
                 .sheet(isPresented: $showBackups) { BackupView() }
                 .sheet(item: $model.editor) { editor in
                     NavigationStack {
-                        ProgramEditor(program: model.snapshot?.program?.program.id ?? SlotID.oneOffs, editor: editor)
+                        ProgramEditor(program: editor.programID ?? model.snapshot?.program?.program.id ?? SlotID.oneOffs, editor: editor)
                     }
                     .interactiveDismissDisabled(model.saving)
                 }
                 .modifier(SaveFailureAlert(inEditor: false))
+                .alert("Programs changed", isPresented: $model.lineupChanged) {
+                    Button("OK", role: .cancel) {}
+                } message: { Text("Check the latest lineup before trying again.") }
                 .task { await model.open() }
                 // Read the bundled exercise library off the main thread before a name is typed.
                 .task { await Task.detached(priority: .utility) { _ = ExerciseLibrary.builtIn }.value }
@@ -180,6 +193,7 @@ final class TrainingModel {
     private(set) var saving = false
     private(set) var openFailed = false
     var showFailure = false
+    var lineupChanged = false
     var retry: (() -> Void)?
     var editor: Editor?
     /// Library exercises whose coaching cues are open in the logger, until the app is closed.
@@ -375,8 +389,10 @@ final class TrainingModel {
         if change == .pause { failNextPause = false }
         #endif
         let stamp = TrainingWrite(at: Self.now, ids: RandomIDs())
+        let lineup = snapshot?.lineup
         let pending = alerts.startChange(previous: snapshot?.session, change: change, at: stamp.at) { expired in
             try await store.command(in: space) { tx in
+                if let lineup { try tx.checkLineup(lineup) }
                 if let expired { try tx.expireRest(expired) }
                 try mutation?(tx, stamp)
                 #if DEBUG
@@ -421,6 +437,13 @@ final class TrainingModel {
                 self.space = nil
                 self.store = nil
                 openFailed = true
+            } catch is ProgramScheduleError {
+                editor = nil
+                historyEditor = nil
+                snapshot = nil
+                await open()
+                saving = false
+                lineupChanged = snapshot != nil
             } catch let request as DurationCorrection {
                 saving = false
                 correction = request

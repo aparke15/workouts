@@ -84,6 +84,36 @@ extension PhoneBackupTests {
         }
     }
 
+    func testLineupImportedActivationPreservesBothCompleteFiles() async throws {
+        let source = try programFile()
+        let url = try temporaryURL()
+        let store = try WorkoutStore(url: url)
+        try await seedProgram(source, in: store)
+        let time = try fileExportTime()
+        let stamp = TrainingWrite(at: time, ids: Counter(offset: 100))
+        let review = try await store.previewProgramImport(source.jsonData(), in: .local)
+        let imported = try await store.confirmProgramImport(review, stamp)
+        let entry = try XCTUnwrap(imported.entries.first { $0.id == imported.id })
+        let before = try await store.exportProgram(entry, at: time)
+        let lineup = try XCTUnwrap(imported.snapshot.lineup)
+        XCTAssertEqual(lineup.schedule.entry(imported.id)?.status, .inactive)
+        XCTAssertEqual(source["setLogs"].elements?.count, 7)
+        try await store.command(in: .local) { tx in
+            XCTAssertThrowsError(try tx.activate(imported.id, stamp)) {
+                XCTAssertEqual($0 as? ProgramScheduleError, .needsConfirmation)
+            }
+            try tx.changeProgram(imported.id, action: .makeCurrent, reviewing: lineup, confirmed: true, stamp)
+            XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM records WHERE pending = ?", [.integer(tx.version)]), 2)
+        }
+        let reopened = try WorkoutStore(url: url)
+        let entries = try await reopened.programFiles(in: .local)
+        XCTAssertEqual(entries.filter(\.active).map(\.id), [imported.id])
+        for item in entries {
+            let data = try await reopened.exportProgram(item, at: time)
+            XCTAssertEqual(try JSON(json: data), item.active ? try JSON(json: before) : source)
+        }
+    }
+
     func testProgramFileRejectsWrongShapeVersionKindsIDsAndDamagedRows() async throws {
         let file = try programFile()
         let store = try WorkoutStore(url: temporaryURL())

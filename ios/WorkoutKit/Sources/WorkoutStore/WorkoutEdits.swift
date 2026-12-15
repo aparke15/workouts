@@ -12,8 +12,7 @@ extension StoreCommand {
     func workoutProgram(_ session: WorkoutSession) throws -> TrainingProgram {
         let id = RecordKey(session.programId)
         let full = try trainingProgram(id)
-        guard !full.program.has("endedAt"),
-              try liveRows(.programStates, program: id).first?["status"] != "ended",
+        guard try canRegenerate(id),
               full.progress.days.contains(where: { $0.id == RecordKey(session.dayId) })
         else { throw StoreError.invalidRecord }
         return full

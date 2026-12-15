@@ -384,7 +384,7 @@ Choose **Import from Files**, check the program, destination and counts,
 then choose **Import as inactive**. Cancel discards the review. Importing
 the same file again adds another independent program. The current selection
 stays unchanged, even with no active program. Imported programs are listed
-for export after reopening. Switching the active program is outside B4.
+for export after reopening. Use **Programs** to make an imported program current or queue it.
 Use **Restore from Files** in Backups for a full `liftlog-backup` file.
 
 ### Format and safety
@@ -1092,6 +1092,64 @@ The initial review heading receives accessibility focus. Simulator
 automation checks labels and interaction. Physical-device VoiceOver,
 large text and external file providers still need hands-on checks.
 
+## Offline program lineup (#121)
+
+Open **Programs** in the header or **Manage programs** below the workouts.
+**New program** supports strength, cardio and mobility. If that type has
+no current program, **Make current** starts on and can be turned off.
+Otherwise creation saves it as inactive. Import also leaves the current
+selection alone. Pick an inactive program to make it current or queue it.
+The review names the current and queued programs that will move to
+inactive. Cancel keeps them in place. Queued programs can start now or
+leave the queue. **End program** names the successor before confirmation.
+Reopen an ended program as current when its type is free or as inactive
+when another is current. Workouts and logged sets stay with each program.
+
+With multiple types active, **By program** groups days under each program.
+**Combined** shows planned days from each program's own current week,
+unfinished first. **Up next** is computed independently for each type.
+Switch back to **By program** to set up a day with no planned sets.
+The view preference is saved in the existing account settings row. A
+running workout takes precedence across relaunch, even when a different
+program was activated more recently. Finish or discard it before changing
+the lineup.
+
+[ProgramSchedule](WorkoutKit/Sources/WorkoutDomain/ProgramSchedule.swift)
+follows the web state rules. Missing type means strength. A live state
+takes precedence over legacy ending dates. Newest state wins within each
+type or queue, with equal times broken by UTF-16 program ID. Older claims
+read as inactive and the next transition writes that result. Drafts,
+templates, removed programs and the hidden one-off program stay out of
+the lineup. [ProgramLineup](WorkoutKit/Sources/WorkoutStore/ProgramLineup.swift)
+binds each review to its writer, owner, space, generation and revision.
+The writer checks the schedule again, then commits the changed states,
+pending versions and any reopen regeneration together. No schema change.
+
+```sh
+swift test --package-path ios/WorkoutKit --filter 'ProgramScheduleTests|testLineup'
+ios/scripts/verify.sh
+```
+
+[ProgramScheduleTests](WorkoutKit/Tests/WorkoutDomainTests/ProgramScheduleTests.swift)
+replays all 16 actions in the v2 `program-states` fixture in a dedicated
+SQLite test. It checks the web projections, generated IDs, rejected repeat
+completion, final rows and pending marks. The general parity registry
+still defers these commands. [Store tests](WorkoutKit/Tests/WorkoutKitTests/ProgramLineupTests.swift)
+cover competing states, rollback on the last activation write, retry,
+stale confirmations, space changes, legacy reopen, running workouts and
+independent weeks and next days across reopen. The program file regression
+compares both complete exports after an imported copy becomes current.
+[Simulator journeys](WorkoutGuyUITests/ProgramLineupTests.swift) use the
+offline launch guard and separate synthetic databases.
+
+**Limits.** The type groups programs. The phone logger still accepts only
+weight and reps. The cardio simulator case uses a weighted exercise.
+Use web for timed cardio, intervals, reps-only sets and mixed days with
+those metrics. No new draft editor, type-change UI, deletion, cycle
+extension, tags, reports, templates or undo for program transitions.
+Physical VoiceOver, large text and one-handed checks remain open.
+Sign-in and signed-in restore stay disabled.
+
 ## W1 offline workout
 
 Create a program, add days, then add weighted exercises to a day in the order
@@ -1105,8 +1163,7 @@ order, suggested starting weights and next week's goals. Undo remains available
 after relaunch. Finish is available once all sets for that day are logged.
 For an unfinished day, see **Finish early** below.
 
-The first slice supports one active strength program, weight and reps, and one
-level of undo. The workout in progress carries a local undo sequence. The undo
+The workout logger supports weight and reps and one level of undo. The workout in progress carries a local undo sequence. The undo
 row saves the logged set, its plan, and the before and after values of
 plans changed by regeneration. Undo soft-deletes the log, restores those
 plans and regenerates in one transaction. A failed save preserves the previous snapshot and entered values.
