@@ -139,8 +139,10 @@ extension WorkoutStore {
         let (destination, version) = try gate.locked { state in
             // Check the exact run before touching any authority. A stale
             // reply may name the same account, space and generation.
-            try state.check(pass)
             if case .lostAccess = change {
+                // Expiry while awaiting the list must not suppress a removal
+                // from the same run. A replacement still has a different run.
+                try state.check(pass, removal: true)
                 guard state.binding?.space == from, from.id != ShownSpace.local.id else {
                     throw ReplicationError.invalidated
                 }
@@ -148,6 +150,7 @@ extension WorkoutStore {
                 state.invalidate()
                 restoreSession = nil
             } else {
+                try state.check(pass)
                 try Task.checkCancellation()
             }
             try lockForCleanup(change, pass)
@@ -244,7 +247,7 @@ extension WorkoutStore {
         ] { try database.execute(sql, space.bindings) }
     }
 
-    private func forgetAccounts() throws {
+    func forgetAccounts() throws {
         // No signed-in cache may be inherited on the next sign-in, even
         // one from an old namespace. Anonymous Files data stays separate.
         for sql: StaticString in [

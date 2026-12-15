@@ -44,18 +44,22 @@ final class SyncGate: Sendable {
     }
 
     struct State: Sendable {
+        var coordinator: AccountLease?
+        var membershipVerified = false
         var binding: SyncBinding?
         var grant: RestoreSession?
         var run: Run?
 
         mutating func invalidate() {
+            coordinator = nil
+            membershipVerified = false
             binding = nil
             grant = nil
             run = nil
         }
 
-        func check(_ pass: ReplicationPass) throws {
-            guard run === pass.run else { throw ReplicationError.invalidated }
+        func check(_ pass: ReplicationPass, removal: Bool = false) throws {
+            guard run === pass.run, removal || binding?.valid() != false else { throw ReplicationError.invalidated }
         }
     }
     final class Run: Sendable {
@@ -73,7 +77,11 @@ final class SyncGate: Sendable {
 /// binding. Equal account strings alone cannot re-authorize a delayed RPC.
 package final class SyncBinding: Sendable {
     package let space: ShownSpace
-    fileprivate init(_ space: ShownSpace) { self.space = space }
+    let valid: @Sendable () -> Bool
+    init(_ space: ShownSpace, valid: @escaping @Sendable () -> Bool = { true }) {
+        self.space = space
+        self.valid = valid
+    }
 }
 
 extension WorkoutStore {
@@ -84,6 +92,7 @@ extension WorkoutStore {
             throw ReplicationError.invalidScope
         }
         return try gate.locked { state in
+            try requireUnmanaged()
             guard try shownSpace() == space else { throw StoreError.wrongSpace }
             state.invalidate()
             let binding = SyncBinding(space)
@@ -98,8 +107,9 @@ extension WorkoutStore {
         _ binding: SyncBinding, _ body: @Sendable (borrowing StoreCommand) throws -> T
     ) throws -> T {
         try gate.locked { state in
-            guard state.binding === binding else { throw ReplicationError.invalidated }
-            return try command(in: binding.space, body)
+            guard state.binding === binding, binding.valid(), state.coordinator == nil || state.membershipVerified
+            else { throw ReplicationError.invalidated }
+            return try authorizedCommand(in: binding.space, binding: binding, body)
         }
     }
 

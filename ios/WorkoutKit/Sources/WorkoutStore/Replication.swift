@@ -38,9 +38,10 @@ extension WorkoutStore {
         let run = SyncGate.Run(transition: transition)
         try gate.locked { state in
             if let binding {
-                guard state.binding === binding, binding.space == space else { throw ReplicationError.invalidated }
-            } else if state.binding != nil {
-                throw ReplicationError.invalidated
+                guard state.binding === binding, binding.valid(), binding.space == space else { throw ReplicationError.invalidated }
+            } else {
+                try requireUnmanaged()
+                guard state.binding == nil else { throw ReplicationError.invalidated }
             }
             guard try shownSpace() == space else { throw StoreError.wrongSpace }
             if !transition {
@@ -62,7 +63,7 @@ extension WorkoutStore {
     ) throws -> T {
         try gate.locked { state in
             try state.check(pass)
-            return try checkedCommand(pass, loading: loading, body)
+            return try checkedCommand(pass, binding: state.binding, loading: loading, body)
         }
     }
 
@@ -71,16 +72,16 @@ extension WorkoutStore {
     ) throws -> T {
         try gate.locked { state in
             try state.check(pass)
-            try checkedCommand(pass, loading: loading) { _ in }
+            try checkedCommand(pass, binding: state.binding, loading: loading) { _ in }
             try Task.checkCancellation()
             return try start()
         }
     }
 
     private func checkedCommand<T: Sendable>(
-        _ pass: ReplicationPass, loading: FirstLoad?, _ body: @Sendable (borrowing StoreCommand) throws -> T
+        _ pass: ReplicationPass, binding: SyncBinding?, loading: FirstLoad?, _ body: @Sendable (borrowing StoreCommand) throws -> T
     ) throws -> T {
-        let outcome: Result<T, ReplicationError> = try command(in: pass.space) { tx in
+        let outcome: Result<T, ReplicationError> = try authorizedCommand(in: pass.space, binding: binding) { tx in
             guard pass.set == .space else { return .success(try body(tx)) }
             if let loading {
                 guard let current = tx.loading, current.id != nil, current.id == loading.id,

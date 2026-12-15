@@ -87,15 +87,28 @@ package struct SyncLifecycle: Sendable {
         return rows
     }
 
-    /// Bind before discovery. Hold one lease through account sync,
-    /// first-load settlement and every ordinary space round.
-    package func sync(stamp: @escaping @Sendable () -> TrainingWrite) async throws {
+    private func finishRemoval() async throws {
         if try await store.removalInterrupted(binding) {
             try await store.withSyncRun(binding, transition: true) { writer, pass in
                 try writer.changeScope(.retryRemoval, pass)
                 throw LifecycleError.denied
             }
         }
+    }
+
+    /// Authenticate membership without exposing records or sending pending
+    /// edits. Reopening always passes this check before any offline access.
+    func validateMembership() async throws {
+        try await finishRemoval()
+        try await store.withSyncRun(binding) { writer, pass in
+            _ = try await memberships(writer, pass)
+        }
+    }
+
+    /// Bind before discovery. Hold one lease through account sync,
+    /// first-load settlement and every ordinary space round.
+    package func sync(stamp: @escaping @Sendable () -> TrainingWrite) async throws {
+        try await finishRemoval()
         try await store.withSyncRun(binding) { writer, pass in
             let list = try await memberships(writer, pass)
             let role = list.first { $0.id.utf8.elementsEqual(pass.space.id.utf8) }?.role
