@@ -16,6 +16,7 @@ import figure
 import hips_props
 import leg_machines_props
 import presses_props
+import pulls_props
 import rig
 from exercises import (bench_press, bicep_curl, bulgarian_split_squat, dead_bug, goblet_squat,
                        kettlebell_swing, lat_pulldown, plank, push_up, romanian_deadlift)
@@ -24,6 +25,8 @@ from exercises import calf_raise, deadlift, glute_bridge, glute_hyperextension, 
 from exercises import abduction_machine, adduction_machine, leg_curl, leg_extension, leg_press
 from exercises import (chest_fly, dip, dumbbell_bench_press, dumbbell_shoulder_press,
                        incline_dumbbell_press, overhead_press, skull_crusher)
+from exercises import (barbell_row, chin_up, dumbbell_row, hammer_curl, hanging_leg_raise,
+                       pull_up, pull_up_negatives)
 
 ROOT = Path(__file__).resolve().parents[2]
 MEDIA = ROOT / "public/exercise-media"
@@ -36,7 +39,10 @@ EXERCISES += [deadlift, hip_thrust, glute_bridge, glute_hyperextension, calf_rai
 EXERCISES += [leg_press, leg_extension, leg_curl, abduction_machine, adduction_machine]
 EXERCISES += [dumbbell_bench_press, incline_dumbbell_press, chest_fly, dip, overhead_press,
               dumbbell_shoulder_press, skull_crusher]
-PROPS = equipment.PROPS | hips_props.PROPS | leg_machines_props.PROPS | presses_props.PROPS
+EXERCISES += [pull_up, chin_up, pull_up_negatives, hanging_leg_raise, barbell_row,
+              dumbbell_row, hammer_curl]
+PROPS = (equipment.PROPS | hips_props.PROPS | leg_machines_props.PROPS
+         | presses_props.PROPS | {"pull-up-bar": pulls_props.pull_up_bar})
 
 
 def encode(value):
