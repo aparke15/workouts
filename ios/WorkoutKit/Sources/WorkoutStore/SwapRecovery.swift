@@ -63,8 +63,8 @@ extension StoreCommand {
     // Never replace a different tombstone, an archived reference, or an
     // incoming live goal with a freshly stamped copy of the old goal.
     func returnMovedSlots(_ replacement: RecordValue, to giver: RecordKey, program: RecordKey,
-                          week: Int, _ stamp: TrainingWrite) throws -> Bool {
-        guard case .account = space.owner, let created = replacement["createdAt"].int else { return false }
+                          week: Int, _ stamp: TrainingWrite) throws -> [RecordKey] {
+        guard case .account = space.owner, let created = replacement["createdAt"].int else { return [] }
         let slots = try db.rows("""
             SELECT source, deletion FROM workout_swap_slots
             WHERE owner = ? AND space = ? AND program_id = ? AND replacement = ?
@@ -73,7 +73,8 @@ extension StoreCommand {
                                    giver.binding, .integer(Int64(week))]) { row in
                 (try RecordValue(json: row.blob(0)), row.text(1))
             }
-        guard !slots.isEmpty else { return false }
+        guard !slots.isEmpty else { return [] }
+        var returned = [RecordKey]()
         if loading?.staged == true { try scheduleRegeneration(program) }
         let deferred = try deferRegeneration(program, editingWeek: week)
         let logged = try liveLogPlanIDs()
@@ -85,9 +86,8 @@ extension StoreCommand {
             // A queued swap may only have hidden the original, and a
             // server edit may already have replaced our deletion.
             if let current, sameSlot(current, source) {
-                if deferred || stored?.pending != nil || stored?.refused != nil {
-                    try observeReturnedPlan(source.id, program: program)
-                }
+                if deferred { try observeReturnedPlan(source.id, program: program) }
+                returned.append(source.id)
                 continue
             }
             guard var fields = source.fields else { throw StoreError.invalidRecord }
@@ -103,10 +103,10 @@ extension StoreCommand {
                 try holdReturnedPlan(row, program: program, deletion: reusable ? removed : nil)
             } else {
                 try write(.setPlans, row)
-                try observeReturnedPlan(row.id, program: program)
             }
+            returned.append(row.id)
         }
-        return true
+        return returned
     }
 
     private func sameSlot(_ candidate: RecordValue, _ source: RecordValue) -> Bool {

@@ -419,7 +419,7 @@ extension WorkoutStoreTests {
 
 extension WorkoutStoreTests {
     func testSpaceRecoveryImmediateReturnWaitsForPendingPlanButNotAnAcknowledgedSlot() async throws {
-        for mode in ["reused", "fresh", "live pending", "live acknowledged"] {
+        for mode in ["reused", "fresh", "live pending", "live acknowledged", "regenerated"] {
             let url = try temporaryStoreURL()
             let server: GoalServer
             let slot: RecordKey = mode == "fresh" ? "give" : "e:w1:s1"
@@ -427,13 +427,23 @@ extension WorkoutStoreTests {
                 let store = try WorkoutStore(url: url, initialSpace: home)
                 let deleted = try await swapBeforeLoad(store, count: 1, moved: 1, staged: false)
                 let different: JSON = ["id": "e:w1:s1", "updatedAt": 60, "deletedAt": 60]
-                let synced = mode == "live acknowledged" ? manual : (mode == "fresh" ? different : deleted)
+                var divergent = try XCTUnwrap(manual.fields)
+                divergent["goalWeight"] = 25
+                let synced = mode == "regenerated" ? JSON.object(divergent)
+                    : (mode == "live acknowledged" ? manual : (mode == "fresh" ? different : deleted))
                 server = GoalServer(rows: [arrival(5, .setPlans, synced)])
                 await server.requireLiveParents()
                 try await store.command(in: home) { tx in
                     if synced != deleted { try tx.acceptRemote(.setPlans, data: synced) }
                     if mode == "live pending" { try tx.write(.setPlans, manual) }
+                    if mode == "regenerated" {
+                        XCTAssertEqual(try tx.record(.setPlans, key: slot)?.dirty, false)
+                        XCTAssertEqual(try payload(tx, .setPlans, slot)["goalWeight"], 25)
+                    }
                     try tx.unswap(XCTUnwrap(tx.trainingSnapshot().target), replacement: "sub", stamp("give", 100))
+                    if mode == "regenerated" {
+                        XCTAssertEqual(try payload(tx, .setPlans, slot)["goalWeight"], 20)
+                    }
                     XCTAssertTrue(try queued(tx).isEmpty)
                     XCTAssertEqual(try tx.trainingSnapshot().workout?.next?.id, slot)
                     XCTAssertEqual(try tx.record(.setPlans, key: slot)?.dirty, mode != "live acknowledged")

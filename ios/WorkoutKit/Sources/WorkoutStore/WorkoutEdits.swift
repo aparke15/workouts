@@ -171,11 +171,20 @@ extension StoreCommand {
               !full.progress.logs.contains(where: { $0["exerciseId"].key == replacement })
         else { throw StoreError.invalidRecord }
         let giver = try giveBack(ex, in: &day, stamp)
-        let known = try giver.map {
+        let returned = try giver.map {
             try returnMovedSlots(ex, to: $0, program: full.program.id, week: session.week, stamp)
-        } ?? false
+        } ?? []
         try tombstone(.exercises, ex, stamp)
-        try changedStructure(session, stamp, focus: giver, creatingFor: known ? nil : giver, givingBack: !known)
+        try changedStructure(session, stamp, focus: giver, creatingFor: returned.isEmpty ? giver : nil,
+                             givingBack: returned.isEmpty)
+        // Regeneration can dirty a previously acknowledged goal. Bind the
+        // next log to the plan's final state in this same transaction.
+        for key in returned {
+            if let plan = try record(.setPlans, key: key), plan.deletedAt == nil,
+               plan.pending != nil || plan.refused != nil {
+                try observeReturnedPlan(key, program: full.program.id)
+            }
+        }
         return giver
     }
 
