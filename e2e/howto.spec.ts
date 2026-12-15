@@ -230,50 +230,69 @@ const rig = JSON.parse(readFileSync(join(process.cwd(), 'src', 'data', 'howtos',
   demos: Record<string, unknown>;
 };
 
-test('every 3D demo renders cleanly across angles and live themes', async ({ page }, info) => {
-  test.setTimeout(120_000);
-  const shaderErrors: string[] = [];
-  page.on('console', (msg) => {
-    if (msg.type() === 'error' && /shader|WebGLProgram/i.test(msg.text())) shaderErrors.push(msg.text());
-  });
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await signIn(page, uniqueEmail('orbit'));
-  await createFromTemplate(page);
-  await startWorkout(page, 'strength a');
-  for (const exercise of Object.keys(rig.demos)) {
-    await page.getByRole('button', { name: '+ add exercise' }).click();
-    const add = page.getByRole('dialog', { name: 'add exercise' });
-    await expect(add).toBeVisible();
-    await add.getByLabel('name').fill(exercise);
-    await add.getByRole('button', { name: 'how to ›' }).click();
-    const sheet = page.getByRole('dialog', { name: 'how to · ' + exercise });
-    await sheet.getByRole('button', { name: /play demo/ }).click();
-    const canvas = sheet.locator('canvas');
-    await expect(canvas).toBeVisible();
-    const player = canvas.locator('../..');
-    await player.scrollIntoViewIfNeeded();
-    await expect.poll(() => canvas.evaluate((el: HTMLCanvasElement) => el.width)).toBeGreaterThan(400);
-    const slider = sheet.getByRole('slider', { name: 'demo position' });
-    await slider.fill(String(keyPose[exercise] ?? 500));
-    let previous: Buffer | undefined;
-    for (const theme of ['midnight', 'paper']) {
-      await page.evaluate((value) => {
-        document.documentElement.dataset.theme = value;
-        document.documentElement.dataset.scheme = value === 'paper' ? 'light' : 'dark';
-      }, theme);
-      for (const angle of ['front', '3/4', 'side', 'back']) {
-        const pill = sheet.getByRole('button', { name: angle, exact: true });
-        await pill.click();
-        await expect(pill).toHaveAttribute('aria-pressed', 'true');
-        const name = [exercise.replaceAll(' ', '-'), theme, angle.replace('/', '-')].join('-');
-        await player.screenshot({ path: info.outputPath(name + '.png') });
-        const shot = await canvas.screenshot();
-        expect(shot.equals(previous ?? Buffer.alloc(0)), `${exercise} ${theme} ${angle}`).toBe(false);
-        previous = shot;
-      }
+// One login covers a group, so the sweep grows by whole tests instead of outgrowing one timeout.
+// The ten pilot demos stay in a single session, to keep opening many viewers in a row covered.
+const PILOT = 10;
+const GROUP = 8;
+const keys = Object.keys(rig.demos);
+const groups = [keys.slice(0, PILOT)];
+for (let i = PILOT; i < keys.length; i += GROUP) groups.push(keys.slice(i, i + GROUP));
+
+for (const [index, group] of groups.entries()) {
+  test(`3D demos render cleanly across angles and live themes, group ${index + 1}: ${group[0]} to ${group.at(-1)}`, async ({ page }, info) => {
+    test.setTimeout(120_000);
+    let current = 'sign-in';
+    const problems: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error' && /shader|WebGLProgram/i.test(msg.text())) problems.push(`${current}: ${msg.text()}`);
+    });
+    page.on('pageerror', (error) => problems.push(`${current}: ${error.message}`));
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await signIn(page, uniqueEmail('orbit'));
+    await createFromTemplate(page);
+    await startWorkout(page, 'strength a');
+    for (const exercise of group) {
+      current = exercise;
+      await test.step(exercise, async () => {
+        await page.getByRole('button', { name: '+ add exercise' }).click();
+        const add = page.getByRole('dialog', { name: 'add exercise' });
+        await expect(add).toBeVisible();
+        await add.getByLabel('name').fill(exercise);
+        await add.getByRole('button', { name: 'how to ›' }).click();
+        const sheet = page.getByRole('dialog', { name: 'how to · ' + exercise });
+        await sheet.getByRole('button', { name: /play demo/ }).click();
+        const canvas = sheet.locator('canvas');
+        await expect(canvas).toBeVisible();
+        const player = canvas.locator('../..');
+        await player.scrollIntoViewIfNeeded();
+        await expect.poll(() => canvas.evaluate((el: HTMLCanvasElement) => el.width)).toBeGreaterThan(400);
+        const slider = sheet.getByRole('slider', { name: 'demo position' });
+        await slider.fill(String(keyPose[exercise] ?? 500));
+        let previous: Buffer | undefined;
+        for (const theme of ['midnight', 'paper']) {
+          await page.evaluate((value) => {
+            document.documentElement.dataset.theme = value;
+            document.documentElement.dataset.scheme = value === 'paper' ? 'light' : 'dark';
+          }, theme);
+          for (const angle of ['front', '3/4', 'side', 'back']) {
+            const pill = sheet.getByRole('button', { name: angle, exact: true });
+            await pill.click();
+            await expect(pill).toHaveAttribute('aria-pressed', 'true');
+            const name = [exercise.replaceAll(' ', '-'), theme, angle.replace('/', '-')].join('-');
+            await player.screenshot({ path: info.outputPath(name + '.png') });
+            const shot = await canvas.screenshot();
+            expect(shot.equals(previous ?? Buffer.alloc(0)), `${exercise} ${theme} ${angle}`).toBe(false);
+            previous = shot;
+          }
+        }
+        // Closing the sheet frees its context, so a long sweep never runs the browser out of them.
+        const gl = await canvas.evaluateHandle((el: HTMLCanvasElement) => el.getContext('webgl2')!);
+        await page.keyboard.press('Escape');
+        await expect(sheet).toHaveCount(0);
+        await expect.poll(() => gl.evaluate((ctx) => ctx.isContextLost()), `${exercise} viewer released`).toBe(true);
+        await gl.dispose();
+        expect(problems, exercise).toEqual([]);
+      });
     }
-    await page.keyboard.press('Escape');
-    await expect(sheet).toHaveCount(0);
-  }
-  expect(shaderErrors).toEqual([]);
-});
+  });
+}
