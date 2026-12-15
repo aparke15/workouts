@@ -236,6 +236,19 @@ PROPS = {"bench": bench, "kettlebell": kettlebell, "lat-bar": lat_bar,
          "pulldown-seat": pulldown_seat}
 
 
+# The heel contact solver uses the same profile and toe-out as the mesh.
+SHOE_YAW = 0.16
+SHOE_PROFILE = [
+    (0, 0, -0.056, 0.054, 0.137),
+    (0.012, 0, -0.056, 0.059, 0.143),
+    (0.029, 0, -0.056, 0.059, 0.143),
+    (0.047, 0, -0.056, 0.056, 0.134),
+    (0.064, 0, -0.037, 0.052, 0.11),
+    (0.098, 0, -0.004, 0.047, 0.071),
+    (0.112, 0, 0.007, 0.042, 0.052),
+]
+
+
 def equip(rig, barbell=False, web=False):
     skin = matte("Hands", (0.026, 0.026, 0.032, 1))
     rubber = matte("Rubber", (0.055, 0.056, 0.065, 1), rim=0.23)
@@ -243,25 +256,12 @@ def equip(rig, barbell=False, web=False):
     for side in (-1, 1):
         grip(rig, side, skin, rubber, steel, barbell, web)
         vertices, faces = [], []
-        loft(
-            vertices,
-            faces,
-            [
-                (0, 0, -0.056, 0.054, 0.137),
-                (0.012, 0, -0.056, 0.059, 0.143),
-                (0.029, 0, -0.056, 0.059, 0.143),
-                (0.047, 0, -0.056, 0.056, 0.134),
-                (0.064, 0, -0.037, 0.052, 0.11),
-                (0.098, 0, -0.004, 0.047, 0.071),
-                (0.112, 0, 0.007, 0.042, 0.052),
-            ],
-            count=16 if web else 40,
-        )
+        loft(vertices, faces, SHOE_PROFILE, count=16 if web else 40)
         shoe = surface("Trainer", vertices, faces, rubber)
         attach(
             shoe,
             rig,
             f"foot{side}",
             Matrix.Translation((side * 0.128, 0, 0))
-            @ Matrix.Rotation(0.16 * side, 4, "Z"),
+            @ Matrix.Rotation(SHOE_YAW * side, 4, "Z"),
         )

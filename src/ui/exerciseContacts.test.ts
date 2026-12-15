@@ -68,8 +68,8 @@ for (const key of ['front squat', 'glute hyperextension'] as const) {
   });
 }
 
-test('jump squat shoes clear the floor at takeoff, including between samples', async () => {
-  const demo = await load('jump squats');
+test.each(['jump squats', 'hollow body hold'] as const)('%s shoes clear the floor between samples', async (key) => {
+  const demo = await load(key);
   try {
     const body = demo.model.getObjectByName('Athlete') as SkinnedMesh;
     const joints = body.geometry.getAttribute('skinIndex');
@@ -81,7 +81,7 @@ test('jump squat shoes clear the floor at takeoff, including between samples', a
     expect(shoes.length).toBeGreaterThan(0);
     let lowest = Infinity;
     const point = new Vector3();
-    for (let ms = 0; ms < demo.duration; ms += 25) {
+    for (let ms = 0; ms <= demo.duration; ms += 25) {
       demo.pose(ms / demo.duration);
       demo.model.updateMatrixWorld();
       for (const i of shoes) lowest = Math.min(lowest, body.getVertexPosition(i, point).y);

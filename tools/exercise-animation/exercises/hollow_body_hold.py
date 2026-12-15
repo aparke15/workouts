@@ -1,8 +1,9 @@
 """Hollow body hold: from flat on the back, press the lumbar down and lift into a shallow dish."""
 
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 from core_pose import curl, settle
+from equipment import SHOE_PROFILE, SHOE_YAW
 from pose import Pose, ease, lerp, rotation, solve
 
 NAME = "hollow body hold"
@@ -18,14 +19,15 @@ NOD = 8
 HEELS = 0.15  # shoes about six inches off the floor
 ANKLES = 0.062  # half-width with the shoes together
 POINT = 42  # degrees of plantar flexion in the hold
-PARALLEL = 9.17  # degrees of toe-out built into the shoes
-HEEL = Vector((0.128, 0.082, 0.012))  # rest points on the back and sole of a shoe
-SOLE = Vector((0.128, 0.08, 0))
 HANDS = 0.2
 
 
 def animate(rig):
     rest = Pose(rig)
+    # Once toe-out is cancelled, the back of each shoe ring is its lowest
+    # point throughout the lift. Measure it from the ankle in shoe space.
+    ankle_z = rest.rest("foot1").z
+    heel = [Vector((0, y + radius, z - ankle_z)) for z, _, y, _, radius in SHOE_PROFILE]
     leg = (rest.length("thigh1", "shin1") + rest.length("shin1", "foot1")) * 0.996
     arm = (rest.length("arm1", "forearm1") + rest.length("forearm1", "hand1")) * 0.985
     for frame in range(1, FRAMES + 2):
@@ -40,10 +42,11 @@ def animate(rig):
 
             def lying(angle):
                 shin = rotation("X", -90 - angle)
-                foot = shin @ rotation("X", POINT * t) @ rotation("Z", -side * PARALLEL)
+                pitch = shin @ rotation("X", POINT * t)
+                foot = pitch @ Matrix.Rotation(-side * SHOE_YAW, 3, "Z")
                 across = side * ANKLES - hip.x
                 ankle = hip + shin @ Vector((0, 0, -(leg ** 2 - across ** 2) ** 0.5)) + Vector((across, 0, 0))
-                low = min((ankle + foot @ (p - rest.rest("foot1"))).z for p in (HEEL, SOLE))
+                low = ankle.z + min((pitch @ point).z for point in heel)
                 return ankle, foot, low - HEELS * t
 
             ankle, foot, _ = lying(solve(lambda a: lying(a)[2], -12, 40))
