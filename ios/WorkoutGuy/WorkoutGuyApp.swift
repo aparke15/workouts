@@ -90,6 +90,8 @@ struct WorkoutGuyApp: App {
                 }
                 .modifier(SaveFailureAlert(inEditor: false))
                 .task { await model.open() }
+                // Read the bundled exercise library off the main thread before a name is typed.
+                .task { await Task.detached(priority: .utility) { _ = ExerciseLibrary.builtIn }.value }
             }
             .environment(model)
             .onChange(of: phase) {
@@ -180,6 +182,8 @@ final class TrainingModel {
     var showFailure = false
     var retry: (() -> Void)?
     var editor: Editor?
+    /// Library exercises whose coaching cues are open in the logger, until the app is closed.
+    var openCues: Set<String> = []
     var historyEditor: FinishedWorkout?
     private(set) var historyRevision = 0
 

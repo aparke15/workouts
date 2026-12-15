@@ -182,6 +182,8 @@ struct ProgramEditor: View {
     @State private var reps = ""
     @State private var future = false
     @State private var index = 0
+    @State private var showCues = false
+    private let library = ExerciseLibrary.builtIn
 
     var body: some View {
         Form {
@@ -228,9 +230,15 @@ struct ProgramEditor: View {
                     .disabled(note.trimmed.utf16.count > Limits.exerciseNote || note.trimmed == current)
                 }
             case .swap(let target, let exercise, let count):
+                // As on web: similar exercises first, then any name, offering ones logged the same way.
+                let metric = exercise["metric"].text ?? "weight_reps"
                 Section("Swap for today") {
                     Text("\(exercise["name"].text ?? "") · \(count) open sets")
-                    TextField("Replacement name", text: $name)
+                    TextField("Replacement name", text: $name).autocorrectionDisabled()
+                    LibraryHelp(match: library.match(name, metric: metric),
+                                similar: name.trimmed.isEmpty
+                                    ? library.swaps(for: exercise["name"].text ?? "", metric: metric) : [],
+                                showCues: $showCues) { name = $0.name }
                     TextField("Starting weight (\(exercise.unit))", text: $weight)
                         .keyboardType(.decimalPad).accessibilityIdentifier("swap.weight")
                     Button("Save swap") {
@@ -244,7 +252,10 @@ struct ProgramEditor: View {
                 Text("Logged sets stay where they are. You can give the open sets back until you log or skip a set on the replacement.")
                     .foregroundStyle(.secondary)
             case .exercise, .workoutExercise:
-                TextField("Exercise name", text: $name)
+                // This form only makes weight and reps exercises, so only those are suggested.
+                let match = library.match(name, metric: "weight_reps")
+                TextField("Exercise name", text: $name).autocorrectionDisabled()
+                LibraryHelp(match: match, showCues: $showCues) { name = $0.name }
                 Stepper("\(sets) sets", value: $sets, in: 1...Limits.sets)
                 LabeledContent("Rep range") { TextField("Rep range", text: $range).multilineTextAlignment(.trailing) }
                 TextField("Starting weight", text: $weight).keyboardType(.decimalPad)
@@ -263,8 +274,20 @@ struct ProgramEditor: View {
                 LabeledContent("Increment") {
                     TextField("Increment", text: $increment).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                 }
-                Button("Save exercise") { saveExercise() }
-                    .disabled(!name.validName || !validRange || restSeconds == nil || weight.weight == nil || (increment.weight ?? .infinity) > 1000)
+                TextField("Notes", text: $note, prompt: Text("Notes: cues, setup, tempo"), axis: .vertical)
+                    .lineLimit(2...6)
+                if note.trimmed.utf16.count > Limits.exerciseNote {
+                    Text("Shorten notes to \(Limits.exerciseNote) characters or fewer to save.")
+                        .font(.footnote).foregroundStyle(.red)
+                }
+                // Never over notes already written. A name the library knows by an alias counts too.
+                if note.trimmed.isEmpty, let entry = match.entry, !entry.cues.isEmpty {
+                    Button("Use coaching cues") {
+                        if note.trimmed.isEmpty { note = entry.cuesAsNotes }
+                    }
+                    .accessibilityHint("Fills the notes with cues for \(entry.name)")
+                }
+                Button("Save exercise") { saveExercise() }.disabled(!canSaveExercise)
             case .goal(let exercise, let plans):
                 Text(exercise["name"].text ?? "").font(.headline)
                 Picker("Set", selection: $index) {
@@ -319,6 +342,11 @@ struct ProgramEditor: View {
         return range.utf16.count <= 40
     }
 
+    private var canSaveExercise: Bool {
+        guard name.validName, validRange, restSeconds != nil, weight.weight != nil else { return false }
+        return (increment.weight ?? .infinity) <= 1000 && note.trimmed.utf16.count <= Limits.exerciseNote
+    }
+
     private var restSeconds: Int64? {
         guard let value = Int64(rest.trimmed), (0...3600).contains(value) else { return nil }
         return value
@@ -331,11 +359,14 @@ struct ProgramEditor: View {
 
     private func saveExercise() {
         guard let start = weight.weight, let step = increment.weight, let restSeconds else { return }
-        let input: RecordValue = [
+        var fields: RecordValue.Fields = [
             "name": .string(name.trimmed), "metric": "weight_reps", "defaultSets": .integer(Int64(sets)),
             "repRange": .string(range), "startWeight": .numeric(start), "restSeconds": .integer(restSeconds),
             "progression": ["unit": .string(unit), "increment": .numeric(step), "type": .string(progression)],
         ]
+        // As on web, blank notes are left out.
+        if !note.trimmed.isEmpty { fields["notes"] = .string(note.trimmed) }
+        let input = RecordValue.object(fields)
         let id = program
         switch editor {
         case .exercise(let day):
