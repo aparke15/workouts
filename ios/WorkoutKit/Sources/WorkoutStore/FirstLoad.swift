@@ -97,17 +97,21 @@ extension StoreCommand {
         if set == .space && loading != nil { throw ReplicationError.loading }
     }
 
-    package func stagePage(_ arrivals: [(RecordKind, RecordValue)]) throws {
+    package func stagePage(_ arrivals: [(RecordKind, RecordValue, Int64)]) throws {
         guard var marker = receiving, marker.staged else { throw ReplicationError.loading }
         let count = marker.arrived.count
-        for (kind, data) in arrivals {
+        for (kind, data, revision) in arrivals {
             try Task.checkCancellation()
-            try stage(kind, payload: String(decoding: data.jsonData(), as: UTF8.self))
+            try stage(kind, payload: String(decoding: data.jsonData(), as: UTF8.self), revision: revision)
             if let program = kind.program(of: data) {
                 marker.arrived.insert(program.units)
                 // The app can close a workout between pages, before a later
                 // deletion or ended state reveals a conflict.
-                if kind == .setPlans, data["override"] != .null { try scheduleRegeneration(program) }
+                // A restored slot has its own pre-generation clock for
+                // reconciliation, so training can still earn new goals.
+                if kind == .setPlans, data["override"] != .null, try !hasBaseline(data.id) {
+                    try scheduleRegeneration(program)
+                }
             }
         }
         if count != marker.arrived.count { try setLoadingMarker(JSONEncoder().encode(marker)) }

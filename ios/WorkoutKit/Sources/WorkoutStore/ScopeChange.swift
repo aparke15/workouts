@@ -231,6 +231,7 @@ extension WorkoutStore {
     private func removeSpace(_ space: ShownSpace) throws {
         // Loading and regeneration cascade to staged and swapped rows.
         for sql: StaticString in [
+            "DELETE FROM restored_goals WHERE owner = ? AND space = ?",
             "DELETE FROM restored_programs WHERE owner = ? AND space = ?",
             "DELETE FROM undo WHERE owner = ? AND space = ?",
             "DELETE FROM active_session WHERE owner = ? AND space = ?",
@@ -247,6 +248,7 @@ extension WorkoutStore {
         // No signed-in cache may be inherited on the next sign-in, even
         // one from an old namespace. Anonymous Files data stays separate.
         for sql: StaticString in [
+            "DELETE FROM restored_goals WHERE owner <> 'anonymous'",
             "DELETE FROM restored_programs WHERE owner <> 'anonymous'",
             "DELETE FROM undo WHERE owner <> 'anonymous'",
             "DELETE FROM active_session WHERE owner <> 'anonymous'",

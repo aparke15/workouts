@@ -157,6 +157,7 @@ public struct BackupRules: Sendable {
 
     public func planRestore(
         section: RecordValue, account: RecordValue, asClient: Bool = false,
+        preferPlan: (RecordValue, RecordValue) -> Bool = { _, _ in false },
         local: (RecordKind, RecordKey) throws -> RecordValue?
     ) rethrows -> RecordValue {
         var put = [RecordValue]()
@@ -180,7 +181,8 @@ public struct BackupRules: Sendable {
                         counts["trainers", default: 0] += 1
                         continue
                     }
-                    if let at = here?["updatedAt"].number, let incoming = row["updatedAt"].number, at >= incoming {
+                    if let here, let at = here["updatedAt"].number, let incoming = row["updatedAt"].number,
+                       at >= incoming, !(kind == .setPlans && preferPlan(here, row)) {
                         counts[at == incoming ? "same" : "keptNewer", default: 0] += 1
                         continue
                     }

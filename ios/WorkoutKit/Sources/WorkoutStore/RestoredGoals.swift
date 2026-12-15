@@ -1,0 +1,308 @@
+import Foundation
+import WorkoutDomain
+
+// Local-only provenance. An updatedAt written by goal generation is not
+// evidence that the lifter made a new choice.
+private extension RecordValue {
+    var weekKey: Self { .array([self["programId"], self["exerciseId"], self["week"]]) }
+    var position: Self { .array([weekKey, self["setNumber"]]) }
+    var slot: Self { .array([self["programId"], self["exerciseId"], self["week"], self["setNumber"], self["createdAt"]]) }
+    var generated: Self { .array([self["goalWeight"], self["goalReps"], self["goalTime"]]) }
+    var choice: Self? {
+        guard has("override") else { return nil }
+        let goal = self["override"]
+        return goal == .null ? .null : .array([goal["weight"], goal["reps"], goal["time"], goal["propagate"]])
+    }
+    var liveGoalRow: Bool { self["deletedAt"] == .null }
+}
+
+struct GoalSelection {
+    let saved: [RecordKey: RecordValue]
+    let trained: Set<RecordValue>
+
+    func prefers(_ local: RecordValue, _ incoming: RecordValue) -> Bool {
+        guard let original = saved[incoming.id], local.liveGoalRow, incoming.liveGoalRow,
+              let at = original["at"].number, let updated = incoming["updatedAt"].number, updated >= at,
+              local.slot == original["slot"], local.position == incoming.position,
+              local.choice == original.fields?["choice"] else { return false }
+        // Legacy plans can omit creation time. Compare it only when
+        // both sides supply a clock, as in preferRestoredGoal.
+        if let created = incoming["createdAt"].number, let here = local["createdAt"].number, created < here {
+            return false
+        }
+        if incoming.choice != local.choice { return updated > at }
+        return trained.contains(local.weekKey) && local.generated != incoming.generated
+    }
+}
+
+extension StoreCommand {
+    func saveBaseline(_ plan: RecordValue) throws {
+        var fields: RecordValue.Fields = ["slot": plan.slot, "at": plan["updatedAt"]]
+        fields["choice"] = plan.choice
+        let text = String(decoding: try RecordValue.object(fields).jsonData(), as: UTF8.self)
+        try db.execute("INSERT OR REPLACE INTO restored_goals VALUES (?, ?, ?, ?)",
+                       space.bindings + [plan.id.binding, .text(text)])
+    }
+
+    func retireBaseline(_ id: RecordKey) throws {
+        try db.execute("DELETE FROM restored_goals WHERE owner = ? AND space = ? AND plan_id = ?",
+                       space.bindings + [id.binding])
+    }
+
+    func hasBaseline(_ id: RecordKey) throws -> Bool {
+        try db.integer("SELECT count(*) FROM restored_goals WHERE owner = ? AND space = ? AND plan_id = ?",
+                       space.bindings + [id.binding]) != 0
+    }
+
+    func savedGoals() throws -> [RecordKey: RecordValue] {
+        let entries = try db.rows("""
+            SELECT plan_id, typeof(plan_id), value FROM restored_goals WHERE owner = ? AND space = ?
+            """, space.bindings) { row in
+                try Task.checkCancellation()
+                return (try row.recordKey(), try RecordValue(json: row.blob(2)))
+            }
+        return Dictionary(uniqueKeysWithValues: entries)
+    }
+
+    private func goalRow(_ kind: RecordKind, _ id: RecordKey) throws -> RecordValue? {
+        try record(kind, key: id).map { try RecordValue(json: Data($0.payload.utf8)) }
+    }
+
+    func goalSelection(_ saved: [RecordKey: RecordValue], logs: [RecordValue]) throws -> GoalSelection {
+        var trained = Set<RecordValue>()
+        if !saved.isEmpty {
+            for log in logs where log.liveGoalRow {
+                try Task.checkCancellation()
+                if let local = try goalRow(.setLogs, log.id),
+                   let at = local["updatedAt"].number, let incoming = log["updatedAt"].number, at >= incoming { continue }
+                trained.insert(log.weekKey)
+            }
+        }
+        return GoalSelection(saved: saved, trained: trained)
+    }
+}
+
+package enum GoalReviewError: Error { case changed, clock }
+package enum GoalSide: Sendable { case local, incoming }
+
+package struct GoalConflict: Error, Equatable {
+    package struct Pair: Sendable, Equatable {
+        package let local, incoming: RecordValue
+    }
+    package struct Group: Sendable, Equatable {
+        package let program, exercise, unit, incomingUnit: RecordValue
+        package let week: Int
+        package fileprivate(set) var sets: [Pair]
+    }
+    package enum Block: Sendable { case ownership, incompatible }
+    package let groups: [Group]
+    package let blocked: Block?
+
+    // Never reuse a review with a different connection, transaction
+    // revision, destination, file preview or staged first load.
+    fileprivate let connection, source: UUID
+    fileprivate let space: ShownSpace
+    fileprivate let version: Int64
+}
+
+package struct GoalResolution: Sendable {
+    let review: GoalConflict
+    let sides: [GoalSide]
+
+    package init(review: GoalConflict, sides: [GoalSide]) {
+        self.review = review
+        self.sides = sides
+    }
+}
+
+struct GoalDecisions {
+    var incoming = Set<RecordKey>()
+    var retained = Set<RecordKey>()
+}
+
+extension StoreCommand {
+    // Called before any incoming logs or structure are visible in records.
+    func decideGoals(records: RecordValue, plans: [RecordValue], logs: [RecordValue],
+                     saved: [RecordKey: RecordValue], source: UUID, writable: Bool,
+                     resolution: GoalResolution?, stamp: () -> TrainingWrite) throws -> GoalDecisions {
+        var decisions = GoalDecisions()
+        let selection = try goalSelection(saved, logs: logs)
+        var frozen = [GoalConflict.Pair]()
+        var weeks = [RecordKey: Int]()
+        var logged = Set<RecordValue>()
+        for row in plans where saved[row.id] != nil {
+            try Task.checkCancellation()
+            guard let local = try goalRow(.setPlans, row.id), selection.prefers(local, row),
+                  let id = local["programId"].key, let week = local["week"].int else { continue }
+            decisions.incoming.insert(row.id)
+            if weeks[id] == nil {
+                if let program = try record(.programs, key: id), program.deletedAt == nil {
+                    weeks[id] = try trainingProgram(id).progress.currentWeek
+                } else {
+                    weeks[id] = 1
+                }
+                logged.formUnion(try liveRows(.setLogs, program: id).map(\.weekKey))
+            }
+            if week < (weeks[id] ?? 1) || logged.contains(local.weekKey) {
+                frozen.append(.init(local: local, incoming: row))
+            }
+        }
+        guard !frozen.isEmpty else {
+            if resolution != nil { throw GoalReviewError.changed }
+            return decisions
+        }
+        let review = try reviewTraining(frozen, records, logs, source, writable)
+        guard let resolution, review.blocked == nil else { throw review }
+        guard resolution.review == review, resolution.sides.count == review.groups.count
+        else { throw GoalReviewError.changed }
+        for (group, side) in zip(review.groups, resolution.sides) where side == .local {
+            let write = stamp()
+            for pair in group.sets {
+                guard let remote = pair.incoming["updatedAt"].number, let local = pair.local["updatedAt"].number,
+                      Double(write.at) > remote, Double(write.at) >= local else { throw GoalReviewError.clock }
+                decisions.retained.insert(pair.local.id)
+                try revise(.setPlans, pair.local, write) { _ in }
+                try retireBaseline(pair.local.id)
+                decisions.incoming.remove(pair.local.id)
+            }
+        }
+        return decisions
+    }
+
+    package func verifyGoals(_ resolution: GoalResolution?) throws {
+        guard let resolution else { return }
+        for (group, side) in zip(resolution.review.groups, resolution.sides) {
+            for pair in group.sets {
+                let wanted = side == .local ? pair.local : pair.incoming
+                guard let actual = try goalRow(.setPlans, wanted.id), actual.liveGoalRow,
+                      actual.slot == wanted.slot, actual.generated == wanted.generated, actual.choice == wanted.choice
+                else { throw GoalReviewError.changed }
+            }
+        }
+    }
+
+    package func reconcileStagedGoals(writable: Bool, resolution: GoalResolution?,
+                                      stamp: () -> TrainingWrite) throws -> Set<RecordKey> {
+        guard let source = receiving?.id else { throw ReplicationError.loading }
+        let saved = try savedGoals()
+        guard !saved.isEmpty else {
+            if resolution != nil { throw GoalReviewError.changed }
+            return []
+        }
+        var rows = [RecordKey: [RecordValue]]()
+        try mergeStaged { kind, data in
+            switch kind {
+            case .programs, .days, .exercises, .setPlans, .setLogs:
+                rows[RecordKey(kind.rawValue), default: []].append(data)
+            default: break
+            }
+        }
+        let decisions = try decideGoals(records: .object(rows.mapValues(RecordValue.array)),
+                                        plans: rows["setPlans"] ?? [], logs: rows["setLogs"] ?? [],
+                                        saved: saved, source: source, writable: writable,
+                                        resolution: resolution, stamp: stamp)
+        try db.execute("DELETE FROM restored_goals WHERE owner = ? AND space = ?", space.bindings)
+        return decisions.incoming
+    }
+}
+
+private extension StoreCommand {
+    func reviewTraining(_ frozen: [GoalConflict.Pair], _ records: RecordValue, _ logs: [RecordValue],
+                        _ source: UUID, _ writable: Bool) throws -> GoalConflict {
+        let plans = records["setPlans"].elements ?? []
+        func index(_ values: [RecordValue]) -> [RecordKey: RecordValue] {
+            Dictionary(values.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        }
+        let incoming = index(plans)
+        let programs = index(records["programs"].elements ?? [])
+        let exercises = index(records["exercises"].elements ?? [])
+        let days = index(records["days"].elements ?? [])
+        var unsafe = incoming.count != plans.count || index(logs).count != logs.count
+        var groups = [GoalConflict.Group]()
+        var indices = [RecordValue: Int]()
+        for pair in frozen {
+            try Task.checkCancellation()
+            let plan = pair.local
+            guard let programID = plan["programId"].key, let exerciseID = plan["exerciseId"].key,
+                  let week = plan["week"].int else { throw StoreError.invalidRecord }
+            if plan["createdAt"] != pair.incoming["createdAt"] { unsafe = true }
+            if let i = indices[plan.weekKey] {
+                groups[i].sets.append(pair)
+                continue
+            }
+            let program = try goalRow(.programs, programID)
+            let exercise = try goalRow(.exercises, exerciseID)
+            let other = exercises[exerciseID]
+            indices[plan.weekKey] = groups.count
+            groups.append(.init(program: program?["name"] ?? "unknown program",
+                                exercise: exercise?["name"] ?? "unknown exercise",
+                                unit: exercise?["progression"]["unit"] ?? .null,
+                                incomingUnit: other?["progression"]["unit"] ?? .null,
+                                week: week, sets: [pair]))
+            func active(_ ex: RecordValue, _ parent: RecordValue) -> Bool {
+                week >= (ex["activeFromWeek"].int ?? 1) && week <= (parent["weeks"].int ?? 0)
+                    && week <= (ex["activeUntilWeek"].int ?? Int.max)
+            }
+            guard let program, program.liveGoalRow, let parent = programs[programID], parent.liveGoalRow,
+                  program["createdAt"] == parent["createdAt"],
+                  let exercise, exercise.liveGoalRow, let other, other.liveGoalRow,
+                  exercise["createdAt"] == other["createdAt"], exercise["programId"].key == programID,
+                  other["programId"].key == programID, let dayID = exercise["dayId"].key,
+                  other["dayId"].key == dayID, let day = try goalRow(.days, dayID), day.liveGoalRow,
+                  let otherDay = days[dayID], otherDay.liveGoalRow, day["createdAt"] == otherDay["createdAt"],
+                  day["programId"].key == programID, otherDay["programId"].key == programID,
+                  active(exercise, program), active(other, parent),
+                  exercise.setCount(week: week) == other.setCount(week: week),
+                  exercise["name"] == other["name"], exercise["metric"] == other["metric"],
+                  exercise["progression"]["unit"] == other["progression"]["unit"]
+            else { unsafe = true; continue }
+        }
+
+        // A choice can only resolve a goal difference. It cannot select a
+        // parent, reassign a log, collapse two slots or combine log versions.
+        var local = [RecordKey: RecordValue](), history = [RecordKey: RecordValue]()
+        var dirty = Set<RecordKey>()
+        _ = try db.rows("""
+            SELECT kind, payload, pending FROM records
+            WHERE owner = ? AND space = ? AND kind IN ('setPlans', 'setLogs')
+            """, space.bindings) { row in
+                try Task.checkCancellation()
+                let value = try RecordValue(json: row.blob(1))
+                if row.text(0) == "setLogs" {
+                    history[value.id] = value
+                } else {
+                    local[value.id] = value
+                    if row.optionalInteger(2) != nil { dirty.insert(value.id) }
+                }
+            }
+        let chosen = Set(frozen.map { $0.local.id })
+        let trained = Set(logs.filter(\.liveGoalRow).map(\.weekKey))
+        for side in [Array(local.values), plans] {
+            var slots = Set<RecordValue>()
+            for row in side where row.liveGoalRow && indices[row.weekKey] != nil {
+                guard slots.insert(row.position).inserted,
+                      let a = local[row.id], a.liveGoalRow, let b = incoming[row.id], b.liveGoalRow,
+                      a.slot == b.slot else { unsafe = true; continue }
+                if !chosen.contains(row.id) {
+                    let stays = dirty.contains(a.id) && !trained.contains(a.weekKey)
+                        && (a["updatedAt"].number ?? 0) > (b["updatedAt"].number ?? 0)
+                    if a.choice != b.choice || (a.generated != b.generated && !stays) { unsafe = true }
+                }
+            }
+        }
+        for log in Array(history.values) + logs where log.liveGoalRow && indices[log.weekKey] != nil {
+            guard let key = log["setPlanId"].key, let plan = local[key], plan.liveGoalRow,
+                  plan.weekKey == log.weekKey else { unsafe = true; continue }
+        }
+        for log in logs {
+            if let old = history[log.id], old != log, indices[log.weekKey] != nil || indices[old.weekKey] != nil {
+                unsafe = true
+            }
+        }
+        for i in groups.indices {
+            groups[i].sets.sort { ($0.local["setNumber"].int ?? 0) < ($1.local["setNumber"].int ?? 0) }
+        }
+        return GoalConflict(groups: groups, blocked: unsafe ? .incompatible : writable ? nil : .ownership,
+                            connection: db.connectionID, source: source, space: space, version: version)
+    }
+}

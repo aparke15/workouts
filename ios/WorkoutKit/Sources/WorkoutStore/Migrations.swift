@@ -291,6 +291,17 @@ extension Database {
                     action TEXT NOT NULL, request TEXT NOT NULL
                 ) STRICT
                 """)
+        },
+        { db, _ in
+            // Local provenance only. Old generated timestamps cannot recover
+            // the original choice, so never infer markers from pre-v10 rows.
+            try db.execute("""
+                CREATE TABLE restored_goals (
+                    owner TEXT NOT NULL, space TEXT NOT NULL, plan_id ANY NOT NULL, value TEXT NOT NULL,
+                    PRIMARY KEY(owner, space, plan_id)
+                ) STRICT
+                """)
+            try db.execute("ALTER TABLE staged ADD COLUMN revision INTEGER")
         }
     ]
 
@@ -347,8 +358,8 @@ extension Database {
             guard try integer("""
                 SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name IN
                 ('shown_space', 'records', 'active_session', 'undo', 'loading', 'staged', 'cursors', 'sync_regeneration', 'sync_swapped_plans', 'sync_returned_plans',
-                 'workout_swap_slots', 'lifecycle_pending', 'restored_programs')
-                """) == 13, try integer("SELECT count(*) FROM shown_space WHERE singleton = 1") == 1 else {
+                 'workout_swap_slots', 'lifecycle_pending', 'restored_programs', 'restored_goals')
+                """) == 14, try integer("SELECT count(*) FROM shown_space WHERE singleton = 1") == 1 else {
                 throw StoreError.unrecognizedDatabase
             }
         }

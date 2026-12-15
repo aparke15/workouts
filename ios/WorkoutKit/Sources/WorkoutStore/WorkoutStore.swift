@@ -262,11 +262,17 @@ public struct StoreCommand: ~Copyable {
         }
     }
 
-    func stage(_ kind: RecordKind, payload: String) throws {
+    func stage(_ kind: RecordKind, payload: String, revision: Int64? = nil) throws {
         guard kind.set == .space else { throw StoreError.invalidRecord }
         let value = try Payload(payload)
-        try db.execute("INSERT OR REPLACE INTO staged VALUES (?, ?, ?, ?, ?)",
-                       space.bindings + [.text(kind.rawValue), value.id.binding, .text(payload)])
+        let key = space.bindings + [.text(kind.rawValue), value.id.binding, .text(payload)]
+        if let revision {
+            try db.execute("INSERT OR REPLACE INTO staged VALUES (?, ?, ?, ?, ?, ?)", key + [.integer(revision)])
+        } else {
+            try db.execute("""
+                INSERT OR REPLACE INTO staged(owner, space, kind, id, payload) VALUES (?, ?, ?, ?, ?)
+                """, key)
+        }
     }
 
     public func cursor(_ set: RecordSet) throws -> SyncCursor? {

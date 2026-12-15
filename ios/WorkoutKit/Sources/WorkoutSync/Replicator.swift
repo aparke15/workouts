@@ -51,7 +51,7 @@ package struct Replicator: Sendable {
         _ = try await round(RecordSet.account.kinds, pass, writer, pullOnly: false, writable: nil)
         guard pass.space.id != ShownSpace.local.id else { return }
         let writable: Set<RecordKind>? = client ? Set(RecordSet.space.kinds).subtracting([.noteReplies]) : nil
-        try await runSpace(writer, pass.spacePass(), writable: writable, stamp: stamp)
+        try await runSpace(writer, pass.spacePass(), writable: writable, client: client, stamp: stamp)
     }
 
     package func replicate(
@@ -69,20 +69,24 @@ package struct Replicator: Sendable {
     // The runner owns the same slot from marker creation through the last
     // round. First-load pages never go back to a caller as visible changes.
     package func syncSpace(
-        in space: ShownSpace, writable: Set<RecordKind>? = nil,
+        in space: ShownSpace, writable: Set<RecordKind>? = nil, resolution: GoalResolution? = nil,
         stamp: @escaping @Sendable () -> TrainingWrite
     ) async throws {
         guard writable?.allSatisfy({ $0.set == .space }) != false else { throw ReplicationError.invalidScope }
         try await store.withReplication(in: space, set: .space) { writer, pass in
-            try await runSpace(writer, pass, writable: writable, stamp: stamp)
+            try await runSpace(writer, pass, writable: writable, resolution: resolution, stamp: stamp)
         }
     }
 
     private func runSpace(_ writer: isolated WorkoutStore, _ pass: ReplicationPass, writable: Set<RecordKind>?,
+                          client: Bool = false, resolution: GoalResolution? = nil,
                           stamp: @escaping @Sendable () -> TrainingWrite) async throws {
         let kinds = RecordSet.space.kinds
-        let settlement = Settlement(stamp: stamp, mayWritePlans: writable?.contains(.setPlans) != false)
-        if let marker = try writer.beginFirstLoad(pass) {
+        let settlement = Settlement(stamp: stamp, mayWritePlans: writable?.contains(.setPlans) != false,
+                                    client: client, resolution: resolution)
+        let first = try writer.beginFirstLoad(pass)
+        if resolution != nil, first?.staged != true { throw GoalReviewError.changed }
+        if let marker = first {
             var initial = Replicated()
             try await pull(kinds, pass, writer, &initial, first: marker, settlement: settlement)
         }
@@ -96,7 +100,8 @@ package struct Replicator: Sendable {
 
     private struct Settlement: Sendable {
         let stamp: @Sendable () -> TrainingWrite
-        let mayWritePlans: Bool
+        let mayWritePlans, client: Bool
+        let resolution: GoalResolution?
     }
 
     private func round(_ kinds: [RecordKind], _ pass: ReplicationPass, _ writer: isolated WorkoutStore,
@@ -226,11 +231,19 @@ package struct Replicator: Sendable {
                 }
                 if rows.isEmpty, let settlement {
                     if first?.staged == true {
+                        let incoming = try tx.reconcileStagedGoals(
+                            writable: settlement.mayWritePlans && !settlement.client,
+                            resolution: settlement.resolution, stamp: settlement.stamp)
                         try tx.mergeStaged { kind, data in
-                            _ = try PullPage.merge(tx, kind, data)
+                            if kind == .setPlans, incoming.contains(data.id) {
+                                try tx.acceptRemote(kind, data: data, replacing: tx.record(kind, key: data.id))
+                            } else {
+                                _ = try PullPage.merge(tx, kind, data)
+                            }
                         }
                     }
                     try tx.settlePull(mayWritePlans: settlement.mayWritePlans, stamp: settlement.stamp)
+                    if first?.staged == true { try tx.verifyGoals(settlement.resolution) }
                 }
                 return changes
             }

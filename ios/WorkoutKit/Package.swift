@@ -21,7 +21,9 @@ let package = Package(
         .testTarget(
             name: "WorkoutKitTests",
             dependencies: ["WorkoutDomain", "WorkoutStore", "WorkoutSync"],
-            resources: [.process("ReplicationCases")]
+            exclude: ["ReplicationCases/README.md"],
+            resources: [.process("ReplicationCases/v1"), .process("ReplicationCases/v1-manifest.json"),
+                        .copy("ReplicationCases/restored-goals")]
         ),
     ]
 )

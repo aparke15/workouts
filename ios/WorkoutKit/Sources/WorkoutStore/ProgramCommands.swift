@@ -132,18 +132,30 @@ extension StoreCommand {
 
     public func setGoal(program id: RecordKey, plan: RecordKey, weight: Double?, reps: Int?,
                         future: Bool, _ stamp: TrainingWrite) throws {
-        let progress = try editable(id).progress
-        let logged = Set(progress.logs.map { $0["setPlanId"] })
-        guard let row = progress.plans.first(where: { $0.id == plan }), !logged.contains(row["id"]),
-              weight != nil || reps != nil else { throw StoreError.invalidRecord }
-        var goal: RecordValue.Fields = ["propagate": .bool(future)]
+        guard weight != nil || reps != nil else { throw StoreError.invalidRecord }
+        var goal: RecordValue.Fields = [:]
         goal["weight"] = weight.map(RecordValue.numeric)
         goal["reps"] = reps.map { .integer(Int64($0)) }
-        try revise(.setPlans, row, stamp) { $0["override"] = .object(goal) }
-        if future {
+        try setGoalOverride(program: id, plan: plan, values: goal, future: future, allowLogged: false, stamp)
+    }
+
+    // Explicit choices include clearing and reaffirming the same value.
+    // The app editor continues to reject changes to completed sets.
+    func setGoalOverride(program id: RecordKey, plan: RecordKey, values: RecordValue.Fields?,
+                         future: Bool, allowLogged: Bool, _ stamp: TrainingWrite) throws {
+        let progress = try editable(id).progress
+        let logged = Set(progress.logs.map { $0["setPlanId"] })
+        guard let row = progress.plans.first(where: { $0.id == plan }), allowLogged || !logged.contains(row["id"])
+        else { throw StoreError.invalidRecord }
+        var goal = values
+        goal?["propagate"] = .bool(future)
+        try retireBaseline(plan)
+        try revise(.setPlans, row, stamp) { $0["override"] = goal.map(RecordValue.object) }
+        if future && goal != nil {
             for later in progress.plans where later["exerciseId"] == row["exerciseId"]
                 && later["setNumber"] == row["setNumber"] && (later["week"].int ?? 0) > (row["week"].int ?? 0)
                 && later.has("override") && !logged.contains(later["id"]) {
+                try retireBaseline(later.id)
                 try revise(.setPlans, later, stamp) { $0["override"] = nil }
             }
         }
@@ -249,6 +261,7 @@ extension StoreCommand {
                     try willInsert()
                 }
                 let row = stamp.newRow(fields, id: slot)
+                if old != nil { try retireBaseline(slot) }
                 if before[slot] == nil { before[slot] = old ?? ["id": row["id"]] }
                 try write(.setPlans, row)
             }
