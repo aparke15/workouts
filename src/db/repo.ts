@@ -1,4 +1,5 @@
-import { db, newId, now, getSetting, ACTIVE_PROGRAM, TABLES } from './db';
+import { db, newId, now, getSetting, ACTIVE_PROGRAM, TABLES, type LiftDB } from './db';
+import { restoredGoalKey } from './restoredGoals';
 import { generatePlans, setCountForWeek, isExerciseInWeek } from '../domain/goals';
 import { planIdFor } from '../domain/ids';
 import { copyProgram as copyRecords, staysInCopy } from '../domain/programCopy';
@@ -58,23 +59,23 @@ export interface FullProgram extends ProgramSnapshot {
  * Loads a program and its live records. Plans/logs are limited to live exercises on live days,
  * so archived things don't count toward progress.
  */
-export async function loadProgram(programId: ID): Promise<FullProgram | undefined> {
-  const stored = await db.programs.get(programId);
+export async function loadProgram(programId: ID, d: LiftDB = db): Promise<FullProgram | undefined> {
+  const stored = await d.programs.get(programId);
   if (!stored || stored.deletedAt !== undefined) return undefined;
-  const program = withState(stored, await db.programStates.get(programId));
-  const days = live(await db.days.where('programId').equals(programId).toArray());
+  const program = withState(stored, await d.programStates.get(programId));
+  const days = live(await d.days.where('programId').equals(programId).toArray());
   const dayIds = new Set(days.map((d) => d.id));
-  const allEx = await db.exercises.where('programId').equals(programId).toArray();
+  const allEx = await d.exercises.where('programId').equals(programId).toArray();
   const exercises = live(allEx).filter((e) => dayIds.has(e.dayId));
   const exIds = new Set(exercises.map((e) => e.id));
   // (Deletion markers from a deleted account carry no name: they aren't restorable.)
   const archived = allEx.filter((e) => dayIds.has(e.dayId) && typeof e.name === 'string' && (e.deletedAt !== undefined || e.replacedById !== undefined));
   const exById = new Map(exercises.map((e) => [e.id, e]));
-  const plans = live(await db.setPlans.where('programId').equals(programId).toArray()).filter((p) => {
+  const plans = live(await d.setPlans.where('programId').equals(programId).toArray()).filter((p) => {
     const ex = exById.get(p.exerciseId);
     return ex !== undefined && isExerciseInWeek(ex, p.week, program.weeks);
   });
-  const logs = latestPerPlan(live(await db.setLogs.where('programId').equals(programId).toArray()).filter((l) => exIds.has(l.exerciseId)));
+  const logs = latestPerPlan(live(await d.setLogs.where('programId').equals(programId).toArray()).filter((l) => exIds.has(l.exerciseId)));
   const snap: ProgramSnapshot = { weeks: program.weeks, days, exercises, plans, logs };
   return { ...snap, program, archived, currentWeek: currentWeek(snap) };
 }
@@ -115,6 +116,7 @@ export async function regenerate(programId: ID): Promise<void> {
         const slot = planIdFor(ex.id, d.week, d.setNumber);
         const old = await db.setPlans.get(slot);
         const archived = old !== undefined && (await db.setLogs.where('setPlanId').equals(slot).filter((l) => l.deletedAt === undefined).count()) > 0;
+        if (old && !archived) await db.settings.delete(restoredGoalKey(slot));
         await db.setPlans.put({ ...d, id: archived ? newId() : slot, programId, exerciseId: ex.id, createdAt: t, updatedAt: t });
       }
       for (const u of r.update) {
@@ -601,6 +603,7 @@ export async function setGoalOverride(planId: ID, values: GoalValues, scope: Sco
     const plan = await db.setPlans.get(planId);
     if (!plan) return;
     const t = now();
+    await db.settings.delete(restoredGoalKey(planId));
     await db.setPlans.update(planId, { override: { ...values, propagate: scope === 'future' }, updatedAt: t });
     if (scope === 'future') {
       // Later overrides on this set would block the new value from flowing forward.
@@ -608,6 +611,7 @@ export async function setGoalOverride(planId: ID, values: GoalValues, scope: Sco
       const later = live(await db.setPlans.where('exerciseId').equals(plan.exerciseId).toArray()).filter(
         (p) => p.setNumber === plan.setNumber && p.week > plan.week && p.override && !logged.has(p.id),
       );
+      await db.settings.bulkDelete(later.map(p => restoredGoalKey(p.id)));
       for (const p of later) await db.setPlans.update(p.id, { override: undefined, updatedAt: t });
     }
     await regenerate(plan.programId);
@@ -618,6 +622,7 @@ export async function clearGoalOverride(planId: ID): Promise<void> {
   await tx(async () => {
     const plan = await db.setPlans.get(planId);
     if (!plan) return;
+    await db.settings.delete(restoredGoalKey(planId));
     await db.setPlans.update(planId, { override: undefined, updatedAt: now() });
     await regenerate(plan.programId);
   });

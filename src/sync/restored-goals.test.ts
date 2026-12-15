@@ -1,5 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { RESTORED_GOAL, restoredGoalKey } from '../db/restoredGoals';
+import { undoable, type Undo } from '../db/undo';
 import { applyRestore, localLookup, previewRestore } from '../db/backup';
 import { db, getSetting, LiftDB, SHOWN_SPACE, type RecordKind } from '../db/db';
 import { clearGoalOverride, loadProgram, logSet, regenerate, setGoalOverride } from '../db/repo';
@@ -16,6 +18,7 @@ import { spaceLifecycle } from './spaceLifecycle';
 import { pageStored, TestServer } from './testRemote';
 import { START_TIMEOUT_MS } from './testServer';
 
+vi.setConfig({ testTimeout: 30_000 });
 let server: TestServer;
 beforeAll(async () => { server = await TestServer.start(); }, START_TIMEOUT_MS);
 afterAll(async () => { await server.pg.close(); });
@@ -40,7 +43,7 @@ async function settle(r: SyncResult) {
 
 const revision = async (space: string, d = db) => JSON.parse((await getSetting(cursorKey(space), d))!).rev as number;
 const sets = [1, 2, 3];
-type Case = 'untouched' | 'discovery' | 'staged' | 'no prior override' | 'clear' | 'progression' | 'swap' | 'reswap';
+type Case = 'reopen' | 'undo' | 'propagate' | 'reaffirm' | 'undo clear' | 'frozen' | 'untouched' | 'discovery' | 'staged' | 'no prior override' | 'clear' | 'progression' | 'swap' | 'reswap';
 
 async function run(scenario: Case) {
   const user = await server.newUser('individual');
@@ -57,7 +60,8 @@ async function run(scenario: Case) {
   const press = day.exercises!.find(e => e.name === 'overhead press')!;
   const pid = await createFromTemplate({ ...TEST_TEMPLATE, weeks: 4, days: [{ ...day, exercises: [press] }] }, 'synthetic');
   const ex = (await db.exercises.where('programId').equals(pid).first())!.id;
-  const goal = ex + ':w4:s1';
+  const goal = ex + (scenario === 'frozen' ? ':w2:s1' : ':w4:s1');
+  let undo: Undo | undefined;
   const plan = async (d = db) => (await d.setPlans.get(goal))!;
   const manual = scenario !== 'progression';
   const choose = (weight: number) => setGoalOverride(goal, { weight, reps: 5 }, 'week');
@@ -90,10 +94,17 @@ async function run(scenario: Case) {
   expect((await plan()).override).toEqual(older.override);
   expect(await getSetting(cursorKey(space))).toBeUndefined();
 
+  expect(await db.settings.get(restoredGoalKey(goal))).toBeDefined();
+
   async function edit() {
     time += 1000;
     if (scenario === 'untouched') return;
-    if (scenario === 'clear') {
+    if (scenario === 'reaffirm') {
+      await choose(60);
+    } else if (scenario === 'propagate') {
+      await setGoalOverride(ex + ':w3:s1', { weight: 65, reps: 5 }, 'future');
+      expect((await plan()).override).toBeUndefined();
+    } else if (scenario === 'clear') {
       await clearGoalOverride(goal);
       expect((await plan()).override).toBeUndefined();
     } else if (scenario === 'swap' || scenario === 'reswap') {
@@ -107,7 +118,17 @@ async function run(scenario: Case) {
       expect((await loadProgram(pid))?.currentWeek).toBe(2);
       return;
     } else {
-      for (const n of sets) await logSet(ex + ':w1:s' + n, { weight: 45, reps: 12 });
+      if (scenario === 'undo clear') {
+        const action = await undoable(() => clearGoalOverride(goal));
+        await action.undo();
+        expect(await db.settings.get(restoredGoalKey(goal))).toBeDefined();
+      }
+      for (const n of sets) {
+        const log = () => logSet(ex + ':w1:s' + n, { weight: 45, reps: 12 });
+        if (scenario === 'undo' && n === 3) undo = (await undoable(log)).undo;
+        else await log();
+      }
+      if (scenario === 'frozen') await logSet(goal, { weight: 60, reps: 5 });
       expect((await plan()).goalWeight).toBe(50);
       expect((await plan()).override).toEqual(older.override);
       if (scenario === 'progression') {
@@ -160,7 +181,31 @@ async function run(scenario: Case) {
       return real.push(rows);
     },
   };
+  if (scenario === 'reopen' || scenario === 'frozen') {
+    const attempt = syncSpace(db, remote, space, { async settle(result) {
+      await settle(result);
+      throw new Error('injected after regeneration');
+    } });
+    await expect(attempt).rejects.toThrow(scenario === 'frozen' ? /restored goal conflict/ : /injected after regeneration/);
+    db.close();
+    await db.open();
+    expect(await revision(space)).toBe(head);
+    expect(await db.settings.get(restoredGoalKey(goal))).toBeDefined();
+    expect((await plan()).override).toEqual(older.override);
+    expect((await db.staged.get(['setPlans', goal]))?.data).toMatchObject({ override: newer.override });
+    expect(await db.loadingNow()).toMatchObject({ space });
+    if (scenario === 'frozen') {
+      await checkLog(db, goal, 60, 5);
+      time += 1000;
+      await choose(60);
+    }
+  }
   await syncSpace(db, remote, space, { settle });
+  expect(await db.settings.where('key').startsWith(RESTORED_GOAL).count()).toBe(0);
+  if (scenario === 'undo') {
+    expect(undo).toBeDefined();
+    await expect(undo!()).rejects.toThrow(/goals changed/);
+  }
   expect(staged).toBe(true);
   expect(await db.staged.count()).toBe(0);
   expect(await db.loadingNow()).toBeUndefined();
@@ -176,10 +221,17 @@ async function run(scenario: Case) {
   await syncSpace(peer, real, space);
   expect(await revision(space, peer)).toBe(end);
   expect(await plan(peer)).toEqual(first);
-  console.log(scenario, { head, end, base: first.goalWeight, manual: first.override?.weight, at: first.updatedAt - epoch });
+  expect(end).toBeGreaterThanOrEqual(head);
 
   await checkTraining(peer);
-  const expected = manual && scenario !== 'clear' ? newer.override : undefined;
+  if (scenario === 'propagate') {
+    expect(first.override).toBeUndefined();
+    expect(first.goalWeight).toBe(65);
+    return;
+  }
+  if (scenario === 'frozen') await checkLog(peer, goal, 60, 5);
+  const expected = scenario === 'reaffirm' || scenario === 'frozen' ? older.override :
+    manual && scenario !== 'clear' ? newer.override : undefined;
   expect({ override: first.override, effective: effectiveGoal(first).weight }).toEqual({
     override: expected,
     effective: expected?.weight ?? (scenario === 'progression' ? 50 : 45),
@@ -188,7 +240,7 @@ async function run(scenario: Case) {
   async function checkTraining(d: LiftDB) {
     if (scenario === 'swap' || scenario === 'reswap') await checkSwap(d, true);
     if (scenario === 'progression') await checkProgression(d);
-    if (['discovery', 'staged', 'no prior override', 'progression'].includes(scenario)) {
+    if (['discovery', 'staged', 'no prior override', 'progression', 'reopen', 'undo', 'undo clear'].includes(scenario)) {
       expect((await plan(d)).goalWeight).toBe(50);
       for (const n of sets) await checkLog(d, ex + ':w1:s' + n, 45, 12);
     }
@@ -225,4 +277,5 @@ async function checkLog(d: LiftDB, id: string, actualWeight: number, actualReps:
 }
 
 it.each(['discovery', 'staged', 'no prior override'] as const)('manual 80 survives logging (%s)', run);
+it.each(['reopen', 'undo', 'propagate', 'reaffirm', 'undo clear', 'frozen'] as const)('recovery: %s', run);
 it.each(['untouched', 'clear', 'progression', 'swap', 'reswap'] as const)('control: %s', run);

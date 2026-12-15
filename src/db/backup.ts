@@ -1,6 +1,7 @@
 import { planRestore, type RestorePlan } from '../domain/backup';
 import { ALL_KINDS, RECORD_KINDS, programOf, type Kind, type RecordKind } from '../domain/kinds';
-import type { BaseRecord, ID } from '../domain/types';
+import { baseline } from './restoredGoals';
+import type { BaseRecord, ID, SetPlan } from '../domain/types';
 import { SpaceChanged, spaceIdentity, SpaceLoadingError, TABLES, db, getSetting, setSetting, type LiftDB } from './db';
 import { regenerate, tx } from './repo';
 
@@ -84,12 +85,14 @@ export function previewRestore(
 export async function applyRestore(plan: RestorePlan & { destination?: string }): Promise<number> {
   return tx(async () => {
     if (plan.destination !== undefined && (plan.destination !== (await spaceIdentity()).token || await db.loadingNow())) throw new SpaceChanged();
+    const offline = !(await spaceIdentity()).id;
     let put = 0;
     const programs = new Set<ID>();
     for (const { kind, row } of plan.put) {
       const here = await db.recordTable(kind).get(row.id);
       if (here && here.updatedAt >= row.updatedAt) continue;
       await db.recordTable(kind).put({ ...row });
+      if (offline && kind === 'setPlans' && row.deletedAt == null) await db.settings.put(baseline(row as SetPlan));
       put++;
       const p = (RECORD_KINDS as readonly Kind[]).includes(kind) ? programOf(kind as RecordKind, row) : undefined;
       if (p && plan.programs.has(p)) programs.add(p);

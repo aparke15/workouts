@@ -2,7 +2,15 @@
 
 At deee07c, logging during either space discovery or first pull can replace a newer manual goal on the server. A retry leaves the loss in place. Keep this part of [S4](iphone-transfer-sync.md) blocked for [#120](https://github.com/aparke15/workouts/issues/120) pending a decision on [#109](https://github.com/aparke15/workouts/issues/109) and [#111](https://github.com/aparke15/workouts/issues/111) and verification on both clients.
 
-## Reproduce
+## Web candidate after #144
+
+Run `pnpm exec vitest run src/sync/restored-goals.test.ts` for all 14 cases. They also run in the default suite. The three losses below now retain the 80 lb choice over the recomputed 50 lb base. The five original controls still pass. Six more tests cover failed settlement followed by reopen, stale undo, propagated clears, explicitly choosing the same value again, undoing a clear, and a frozen goal conflict.
+
+Offline restore records the original slot, creation time, choice and timestamp in space-local IndexedDB settings. A manual edit or explicit clear retires that slot's baseline in the edit transaction. Reusing a deleted slot also retires it. The first staged merge compares the incoming decision against the original timestamp when only generated values changed. It takes the complete newer server row and recomputes open goals from merged logs. Baselines, staging and loading clear together on success. No protocol, SQL or backup fields change.
+
+A conflicting manual choice for a frozen week aborts settlement before push and retains both records. The synthetic test explicitly reselects the local weight and retries. A user-facing comparison and resolution flow remains outstanding. Local explicit edits continue to use existing record timestamp ordering. This candidate cannot infer intent for historical restores without a baseline, older builds, or arbitrary remote regeneration. Native convergence, product decisions below and live recovery remain gates.
+
+## Reproduce the original failures at 05b062b
 
 Use Node 26 and pnpm 10.29.2 from the repository root with locked dependencies installed.
 
@@ -13,7 +21,7 @@ pnpm exec vitest run --config scripts/replication/vitest.restored-goals.config.t
 pnpm exec vitest run --config scripts/replication/vitest.restored-goals.config.ts --reporter verbose
 ```
 
-Type checking, all 25 existing tests and all five controls passed. The last command deliberately exits nonzero on this revision. Three consecutive runs each failed only the three manual-goal assertions below. The [checks](../../src/sync/restored-goals.check.ts) express the proposed safe results. Only the [dedicated config](../../scripts/replication/vitest.restored-goals.config.ts) discovers them. No fixture generation is needed.
+Type checking, all 25 existing tests and all five controls passed. The last command deliberately exits nonzero on this revision. Three consecutive runs each failed only the three manual-goal assertions below. The baseline checks were opt-in. The current [regressions](../../src/sync/restored-goals.test.ts) run by default. No fixture generation is needed.
 
 These are web module tests in Node with fake-indexeddb and the real SQL schema in disposable PGlite via TestServer (ADR 0001). Each case uses a fresh synthetic personal space and a four-week program with only the overhead press from TEST_TEMPLATE at deee07c. No network, browser UI, runner scheduling, real authentication, native client or hosted service is exercised. The peer pulls into a fresh LiftDB without additional regeneration so its rows show what the server actually returned.
 
@@ -24,7 +32,7 @@ These are web module tests in Node with fake-indexeddb and the real SQL schema i
 3. At +4 s perform the case action. Discovery holds the mySpaces result inside lifecycle refresh before the shown space or loading marker exists. All other actions wait for the staged cursor to reach the source revision, before returning the terminating empty page. Pulls are capped at eight rows. Check the actual staged goal against the source and the visible goal against the backup. No push may precede marker removal.
 4. Complete syncSpace with regeneration for changed programs, including first-load settlement at +5 s. Check staging, loading and pending writes are clear. Retry and compare the goal and cursor. Pull from scratch into the peer and compare the entire goal row and cursor. Check training rows locally and on the peer.
 
-## Outcomes
+## Original outcomes at 05b062b
 
 Cursors below are the committed staged revision and final revision in full-suite order. SQL revisions are shared across spaces, so filtering tests changes the absolute numbers. Every retry and peer ended at the same final revision as the restored client.
 
@@ -47,4 +55,4 @@ The three failures and progression control log all three week 1 sets at 45 for t
 - Keep structural regeneration and logging available together (ADR 0002). Merge structure, logs, deletions and manual decisions before recomputing open goals. Preserve the goals actually trained against in frozen weeks, including replacement slots. Settle and clear loading atomically before uploading (ADR 0006). Cover discovery from the start of restore, since a loading marker can arrive too late.
 - Where intent cannot be determined, retain both versions for resolution and prevent destructive upload. Keep the affected flow gated until web and iPhone agree on these cases, retry and recovery.
 
-Open decisions include how to order concurrent choices, ties and skewed clocks, whether clearing an unseen newer choice requires confirmation, and how a late manual edit should affect frozen history. Decide how propagated edits, undo and reused or deleted slots carry intent. Choose whether restored programs need temporary write restrictions or an online reconciliation step, including an offline recovery path. ADR 0009 keeps the existing protocol and v1 files for initial rollout. Any separate intent timestamp or clear marker needs a compatibility decision, legacy fallback and mixed-version round-trip tests before adoption. This proposal changes no runtime behavior.
+Open decisions include how to order concurrent choices, ties and skewed clocks, whether clearing an unseen newer choice requires confirmation, and how a late manual edit should affect frozen history. Decide how propagated edits, undo and reused or deleted slots carry intent. Choose whether restored programs need temporary write restrictions or an online reconciliation step, including an offline recovery path. ADR 0009 keeps the existing protocol and v1 files for initial rollout. Any separate intent timestamp or clear marker needs a compatibility decision, legacy fallback and mixed-version round-trip tests before adoption.
