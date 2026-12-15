@@ -138,8 +138,8 @@ export async function syncSpace(d: LiftDB, remote: Remote<RecordKind>, space: ID
 async function unstage(d: LiftDB, space: ID): Promise<void> {
   const out = { pushed: 0, pulled: 0, refused: 0, changed: [] };
   const rows = await d.staged.toArray();
-  await reconcileRestoredGoals(d, rows);
-  await mergeAll(d, spaceRecordSet(space), rows, out);
+  const preferred = await reconcileRestoredGoals(d, rows);
+  await mergeAll(d, spaceRecordSet(space), rows, out, preferred);
   await d.staged.clear();
 }
 

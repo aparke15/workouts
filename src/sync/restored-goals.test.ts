@@ -42,7 +42,7 @@ async function settle(r: SyncResult) {
 
 const revision = async (space: string, d = db) => JSON.parse((await getSetting(cursorKey(space), d))!).rev as number;
 const sets = [1, 2, 3];
-type Case = 'second stale' | 'reuse' | 'late undo' | 'archived' | 'second restore' | 'server log' | 'reopen' | 'undo' | 'propagate' | 'reaffirm' | 'undo clear' | 'frozen' | 'untouched' | 'discovery' | 'staged' | 'no prior override' | 'clear' | 'progression' | 'swap' | 'reswap';
+type Case = 'trained siblings plain' | 'trained siblings conflict' | 'trained siblings sync' | 'trained siblings file' | 'second stale' | 'reuse' | 'late undo' | 'archived' | 'second restore' | 'server log' | 'reopen' | 'undo' | 'propagate' | 'reaffirm' | 'undo clear' | 'frozen' | 'untouched' | 'discovery' | 'staged' | 'no prior override' | 'clear' | 'progression' | 'swap' | 'reswap';
 
 async function run(scenario: Case) {
   const user = await server.newUser('individual');
@@ -62,7 +62,7 @@ async function run(scenario: Case) {
   const goal = ex + (scenario === 'frozen' ? ':w2:s1' : ':w4:s1');
   let undo: Undo | undefined;
   const plan = async (d = db) => (await d.setPlans.get(goal))!;
-  const manual = scenario !== 'progression';
+  const manual = !['progression', 'trained siblings plain', 'trained siblings conflict'].includes(scenario);
   const choose = (weight: number) => setGoalOverride(goal, { weight, reps: 5 }, 'week');
   time += 1000;
   let replacement = '';
@@ -79,10 +79,12 @@ async function run(scenario: Case) {
   }
   if (manual) await choose(80);
   if (scenario === 'archived') await archiveExercise(ex);
+  const siblings = scenario.startsWith('trained siblings');
+  if (siblings) await logSet(ex + ':w4:s2', { weight: 45, reps: 5 });
   if (scenario === 'server log') await logSet(goal, { weight: 80, reps: 5 });
   await syncSpace(db, real, space, { settle });
   const newer = await plan();
-  const second = scenario === 'second restore' || scenario === 'second stale' ? await phoneSnapshot(db, personal) : undefined;
+  const second = scenario === 'second restore' || scenario === 'second stale' || scenario === 'trained siblings file' ? await phoneSnapshot(db, personal) : undefined;
   const head = await revision(space);
   if (manual) {
     expect(older.override?.weight).toBe(scenario === 'no prior override' ? undefined : 60);
@@ -143,6 +145,7 @@ async function run(scenario: Case) {
         if (scenario === 'undo' && n === 3) undo = (await undoable(log)).undo;
         else await log();
       }
+      if (scenario === 'trained siblings conflict') await logSet(ex + ':w4:s3', { weight: 50, reps: 5 });
       if (scenario === 'frozen') await logSet(goal, { weight: 60, reps: 5 });
       expect((await plan()).goalWeight).toBe(50);
       expect((await plan()).override).toEqual(older.override);
@@ -152,6 +155,14 @@ async function run(scenario: Case) {
       }
     }
     expect((await plan()).updatedAt).toBeGreaterThan(newer.updatedAt);
+  }
+
+  async function checkSiblings(d: LiftDB) {
+    await checkLog(d, ex + ':w4:s2', 45, 5);
+    const week = await d.setPlans.bulkGet(sets.map(n => ex + ':w4:s' + n));
+    expect(week.map(p => p?.goalWeight)).toEqual([45, 45, 45]);
+    expect(week.map(p => p && effectiveGoal(p).weight)).toEqual([manual ? 80 : 45, 45, 45]);
+    expect((await d.setPlans.get(ex + ':w2:s2'))?.goalWeight).toBe(50);
   }
 
   if (second) {
@@ -169,7 +180,8 @@ async function run(scenario: Case) {
     }
     expect(await applyRestore(next)).toBeGreaterThan(0);
     expect((await plan()).override).toEqual(newer.override);
-    expect((await plan()).goalWeight).toBe(50);
+    if (siblings) await checkSiblings(db);
+    else expect((await plan()).goalWeight).toBe(50);
     expect(await applyRestore(await again())).toBe(0);
     return;
   }
@@ -216,6 +228,14 @@ async function run(scenario: Case) {
       return real.push(rows);
     },
   };
+  if (scenario === 'trained siblings conflict') {
+    await expect(syncSpace(db, remote, space, { settle })).rejects.toThrow(/restored goal conflict/);
+    await checkLog(db, ex + ':w4:s3', 50, 5);
+    expect((await db.setPlans.get(ex + ':w4:s3'))?.goalWeight).toBe(50);
+    expect((await db.staged.get(['setPlans', ex + ':w4:s2']))?.data).toMatchObject({ goalWeight: 45 });
+    expect(await revision(space)).toBe(head);
+    return;
+  }
   if (scenario === 'archived') {
     await expect(syncSpace(db, remote, space, { settle })).rejects.toThrow(/restored goal conflict/);
     expect((await plan()).override).toEqual(older.override);
@@ -268,6 +288,10 @@ async function run(scenario: Case) {
   expect(end).toBeGreaterThanOrEqual(head);
 
   await checkTraining(peer);
+  if (siblings) {
+    await checkSiblings(peer);
+    await checkSiblings(db);
+  }
   if (scenario === 'propagate') {
     expect(first.override).toBeUndefined();
     expect(first.goalWeight).toBe(65);
@@ -323,6 +347,7 @@ async function checkLog(d: LiftDB, id: string, actualWeight: number, actualReps:
 }
 
 it.each(['discovery', 'staged', 'no prior override'] as const)('manual 80 survives logging (%s)', run);
+it.each(['trained siblings sync', 'trained siblings file', 'trained siblings plain', 'trained siblings conflict'] as const)('preserves the entire incoming exercise week: %s', run);
 it.each(['reuse', 'late undo', 'archived', 'second restore', 'server log', 'second stale'] as const)('review: %s', run);
 it.each(['reopen', 'undo', 'propagate', 'reaffirm', 'undo clear', 'frozen'] as const)('recovery: %s', run);
 it.each(['untouched', 'clear', 'progression', 'swap', 'reswap'] as const)('control: %s', run);

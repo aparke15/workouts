@@ -1,6 +1,6 @@
 import { planRestore, type RestorePlan } from '../domain/backup';
 import { ALL_KINDS, RECORD_KINDS, programOf, type Kind, type RecordKind } from '../domain/kinds';
-import { baseline, checkLocalTraining, newerChoice, savedGoals } from './restoredGoals';
+import { baseline, checkLocalTraining, incomingWeeks, preferRestoredGoal, savedGoals, trainedWeeks } from './restoredGoals';
 import type { BaseRecord, ID, SetPlan } from '../domain/types';
 import { SpaceChanged, spaceIdentity, SpaceLoadingError, TABLES, db, getSetting, setSetting, type LiftDB } from './db';
 import { regenerate, tx } from './repo';
@@ -60,12 +60,7 @@ export async function localLookup(d: LiftDB = db, expected?: { id?: string; role
     if (expected && (expected.id !== identity.id || expected.role !== identity.role || expected.personal !== identity.personal)) throw new SpaceChanged();
     return { destination: identity.token, goals: !identity.id ? await savedGoals(d) : undefined };
   });
-  return Object.assign((kind: Kind, id: ID, incoming?: BaseRecord) => {
-    const here = all.get(`${kind}:${id}`);
-    if (kind !== 'setPlans' || !here || !incoming) return here;
-    const at = newerChoice(here as SetPlan, incoming as SetPlan, goals?.get(id));
-    return at === undefined ? here : { ...here, updatedAt: at };
-  }, { destination });
+  return Object.assign((kind: Kind, id: ID) => all.get(`${kind}:${id}`), { destination, goals });
 }
 
 // The destination belongs only to the interactive preview. Keep the portable plan unchanged.
@@ -75,7 +70,10 @@ export function previewRestore(
   account: Parameters<typeof planRestore>[2],
   opts?: Parameters<typeof planRestore>[3],
 ) {
-  return { ...planRestore(local, section, account, opts), destination: local.destination };
+  const trained = trainedWeeks(section?.records.setLogs ?? [], id => local('setLogs', id));
+  const preferPlan = (here: BaseRecord, row: BaseRecord) =>
+    preferRestoredGoal(here as SetPlan, row as SetPlan, local.goals?.get(row.id), trained);
+  return { ...planRestore(local, section, account, { ...opts, preferPlan }), destination: local.destination };
 }
 
 /**
@@ -95,11 +93,12 @@ export async function applyRestore(plan: RestorePlan & { destination?: string })
     const choices = new Set<ID>();
     if (offline) {
       const goals = await savedGoals(db);
+      const trained = await incomingWeeks(db, plan.put.filter(p => p.kind === 'setLogs').map(p => p.row));
       const changed: SetPlan[] = [];
       for (const { kind, row } of plan.put) {
         if (kind !== 'setPlans' || !goals.has(row.id)) continue;
         const here = await db.setPlans.get(row.id);
-        if (here && newerChoice(here, row as SetPlan, goals.get(row.id)) !== undefined) {
+        if (here && preferRestoredGoal(here, row as SetPlan, goals.get(row.id), trained)) {
           choices.add(row.id);
           changed.push(here);
         }

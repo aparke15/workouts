@@ -418,10 +418,10 @@ const isDeleted = (r: BaseRecord | undefined) => r?.deletedAt !== undefined && r
  * for being missing from the file. `local` looks up this phone's copy.
  */
 export function planRestore(
-  local: (kind: Kind, id: ID, incoming: BaseRecord) => BaseRecord | undefined,
+  local: (kind: Kind, id: ID) => BaseRecord | undefined,
   section: Pick<BackupSpace, 'records'> | undefined,
   account: KindRows<AccountKind>,
-  opts: { asClient?: boolean } = {},
+  opts: { asClient?: boolean; preferPlan?: (here: BaseRecord, incoming: BaseRecord) => boolean } = {},
 ): RestorePlan {
   const plan: RestorePlan = { put: [], space: zero(), account: zero(), programs: new Set() };
   const merge = <K extends Kind>(rows: KindRows<K>, counts: RestoreCounts, allowed: (k: K, r: BaseRecord) => boolean, space: boolean) => {
@@ -431,9 +431,10 @@ export function planRestore(
           counts.trainers++;
           continue;
         }
-        const here = local(k, row.id, row);
-        if (here && here.updatedAt > row.updatedAt) counts.keptNewer++;
-        else if (here && here.updatedAt === row.updatedAt) counts.same++;
+        const here = local(k, row.id);
+        const preferred = here && k === 'setPlans' && opts.preferPlan?.(here, row);
+        if (!preferred && here && here.updatedAt > row.updatedAt) counts.keptNewer++;
+        else if (!preferred && here && here.updatedAt === row.updatedAt) counts.same++;
         else {
           counts[here ? 'updated' : 'added']++;
           if (isDeleted(row) && !isDeleted(here)) counts.deleted++;
