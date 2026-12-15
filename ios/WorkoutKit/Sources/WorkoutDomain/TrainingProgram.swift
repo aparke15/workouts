@@ -1,3 +1,14 @@
+/// Inputs the offline logger can capture. Other metrics remain valid
+/// file and sync data, but require a different logger.
+public enum PhoneMetric: String, Sendable {
+    case weighted = "weight_reps"
+    case repsOnly = "reps_only"
+}
+
+extension RecordValue {
+    public var phoneMetric: PhoneMetric? { self["metric"].text.flatMap(PhoneMetric.init) }
+}
+
 /// A live program as seen by training commands. Keep primary key order for
 /// ties and for recommendation summaries, as in repo.loadProgram.
 public struct TrainingProgram: Sendable {
@@ -26,6 +37,13 @@ public struct TrainingProgram: Sendable {
                                    logs: live.filter { latest[$0["setPlanId"]]?.id == $0.id })
     }
 
+    public func lastWeight(for exercise: RecordKey) -> Double? {
+        progress.logs.filter {
+            $0["exerciseId"].key == exercise && $0["done"] == true
+                && SetRules.judged($0["type"].text) && $0["actualWeight"].number != nil
+        }.max { ($0["date"].number ?? 0) < ($1["date"].number ?? 0) }?["actualWeight"].number
+    }
+
     public var recommendations: [RecordValue] {
         Recommendations.forProgram(days: progress.days, source: progress.exercises,
                                    finished: progress.exercises, logs: progress.logs)
@@ -45,7 +63,7 @@ public struct TrainingDay: Sendable {
 
     /// Only exercises with visible plans in this day and week participate.
     public var supportsPhoneLogging: Bool {
-        exercises.allSatisfy { $0["metric"] == "weight_reps" }
+        exercises.allSatisfy { $0.phoneMetric != nil }
     }
 
     init(progress: ProgramProgress, day: RecordKey, week: Int, nextExercise: RecordKey?) {

@@ -156,6 +156,10 @@ struct HistoryView: View {
                         }
                     }
                 }
+                if !history.repsOnly.isEmpty {
+                    Divider()
+                    RepsHistoryList(histories: history.repsOnly)
+                }
             }
             .padding()
         }
@@ -288,3 +292,38 @@ private struct PickerZoneProbe: View {
     }
 }
 #endif
+
+private struct RepsHistoryList: View {
+    let histories: [RepsHistory]
+
+    var body: some View {
+        LazyVStack(alignment: .leading, spacing: 12) {
+            Text("Reps only · All dates").font(.headline).accessibilityAddTraits(.isHeader)
+            ForEach(histories) { item in
+                DisclosureGroup {
+                    ForEach(item.sessions) { session in
+                        VStack(alignment: .leading, spacing: 4) {
+                            let day = Date(timeIntervalSince1970: session.date / 1000)
+                            Text("\(session.program) · Week \(session.week) · \(day.formatted(date: .abbreviated, time: .omitted))")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                            ForEach(session.logs, id: \.id) { log in
+                                let side = session.perSide ? " per side" : ""
+                                let type = log["type"].text.map { " · \($0)" } ?? ""
+                                Text("\(log["actualReps"].formatted) reps\(side)\(type)")
+                            }
+                        }
+                        .accessibilityElement(children: .combine)
+                        .padding(.vertical, 6)
+                    }
+                } label: {
+                    VStack(alignment: .leading) {
+                        Text(item.name).font(.headline)
+                        if let best = item.best {
+                            Text("Best · \(RecordValue.numeric(best).formatted) reps")
+                        }
+                    }.frame(minHeight: 44)
+                }
+            }
+        }
+    }
+}

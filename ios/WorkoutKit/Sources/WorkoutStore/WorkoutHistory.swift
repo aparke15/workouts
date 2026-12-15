@@ -11,6 +11,7 @@ public struct FinishedWorkout: Sendable, Identifiable {
 public struct WorkoutHistory: Sendable {
     public let days: [(String, [RecordValue])]
     public let workouts: [RecordKey: FinishedWorkout]
+    public let repsOnly: [RepsHistory]
 }
 
 public enum HistoryError: Error, Equatable {
@@ -34,14 +35,16 @@ extension StoreCommand {
             }.sorted { $0.id < $1.id }
         }
         let workouts = try rows(.workouts)
-        let days = try dates.trainingByDay(programs: rows(.programs), days: rows(.days),
-                                           exercises: rows(.exercises), workouts: workouts, logs: rows(.setLogs))
+        let programs = try rows(.programs), exercises = try rows(.exercises), logs = try rows(.setLogs)
+        let days = try dates.trainingByDay(programs: programs, days: rows(.days),
+                                           exercises: exercises, workouts: workouts, logs: logs)
         let visible = Set(days.flatMap { $0.1.compactMap { $0["workoutId"].key } })
         var targets = [RecordKey: FinishedWorkout]()
         for row in workouts where visible.contains(row.id) {
             targets[row.id] = FinishedWorkout(space: space, row: row)
         }
-        return WorkoutHistory(days: days, workouts: targets)
+        return WorkoutHistory(days: days, workouts: targets,
+                              repsOnly: RepsHistory.histories(programs: programs, exercises: exercises, logs: logs))
     }
 
     private func checkedWorkout(_ target: FinishedWorkout) throws -> RecordValue {
