@@ -10,13 +10,13 @@ let package = Package(
         .library(name: "WorkoutSync", targets: ["WorkoutSync"]),
     ],
     targets: [
-        .target(name: "WorkoutDomain"),
+        .target(name: "WorkoutDomain", resources: [.process("Resources")]),
         .target(name: "WorkoutStore", dependencies: ["WorkoutDomain"]),
         .target(name: "WorkoutSync", dependencies: ["WorkoutDomain", "WorkoutStore"]),
         .testTarget(
             name: "WorkoutDomainTests",
             dependencies: ["WorkoutDomain", "WorkoutStore"],
-            resources: [.process("Fixtures")]
+            resources: [.process("Fixtures"), .process("LibraryCases")]
         ),
         .testTarget(
             name: "WorkoutKitTests",

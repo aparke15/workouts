@@ -331,6 +331,8 @@ private struct SetEntry: View {
             }
             .controlSize(.large)
             .disabled(model.blockingRepeatTap)
+            // Below the buttons, so opening cues or a long note never moves Log set.
+            ExerciseGuidanceRow(exercise: exercise)
         }
     }
 }

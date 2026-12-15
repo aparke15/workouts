@@ -1,0 +1,109 @@
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { expect, it } from 'vitest';
+import { BUILT_IN, findInLibrary, searchLibrary, similarTo } from '../../src/domain/library';
+import { CASES_PATH, LIBRARY_PATH, bundledEntries, cases, casesText, libraryText, type BundledEntry } from './generate';
+
+/*
+ * The iPhone's bundled exercise library and its search cases (see generate.ts). With
+ * IOS_LIBRARY_WRITE=1 (pnpm ios:library) this writes both files; otherwise (pnpm test) it fails
+ * when a committed file differs from what the catalog now generates.
+ *
+ * The last test follows the rules in ios/WorkoutKit/Sources/WorkoutDomain/ExerciseLibrary.swift
+ * using only the bundled file, and compares them with the web's search for every name in the
+ * catalog. It shows the file carries all the phone needs (hand-written flags, alphabetical ranks).
+ * The Swift tests check the Swift code itself against the committed cases.
+ */
+
+const WRITE = process.env['IOS_LIBRARY_WRITE'] === '1';
+
+it.runIf(WRITE)('writes the bundled library and its search cases', () => {
+  for (const [path, text] of [[LIBRARY_PATH, libraryText()], [CASES_PATH, casesText()]] as const) {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text);
+  }
+});
+
+it.runIf(!WRITE)('the committed library and search cases match the catalog (pnpm ios:library to refresh)', () => {
+  expect(readFileSync(LIBRARY_PATH, 'utf8')).toBe(libraryText());
+  expect(readFileSync(CASES_PATH, 'utf8')).toBe(casesText());
+  expect(casesText()).toBe(casesText());
+});
+
+it('every bundled exercise has cues, and the cases cover matches, misses and each metric', () => {
+  const entries = bundledEntries();
+  expect(entries.filter((e) => e.cues.length === 0).map((e) => e.name)).toEqual([]);
+  const c = cases();
+  expect(c.entries).toBe(entries.length);
+  expect(c.search.length).toBeGreaterThan(400);
+  expect(c.search.some((s) => s.names.length === 0 && s.query.trim() !== '')).toBe(true);
+  expect(c.search.some((s) => s.names.length === s.limit)).toBe(true);
+  for (const m of ['weight_reps', 'reps_only', 'time']) expect(c.search.some((s) => s.metric === m && s.names.length > 0)).toBe(true);
+  expect(c.swaps.some((s) => s.names.length === 5)).toBe(true);
+  expect(c.swaps.some((s) => s.names.length === 0)).toBe(true);
+  expect(c.find.some(([typed, name]) => name !== null && name !== typed.trim().toLowerCase())).toBe(true);
+});
+
+// The phone's rules, from the bundled entries alone.
+const key = (s: string): string => s.trim().toLowerCase().replace(/\s+/g, ' ');
+const spaced = (s: string): string => ` ${s.replace(/-/g, ' ')} `;
+const groups = (ms: string[]): string[] => [...new Set(ms.flatMap((m) => (m === 'shoulders' ? ['front delts', 'side delts', 'rear delts'] : [m])))];
+
+function find(name: string, entries: BundledEntry[]): BundledEntry | undefined {
+  const k = key(name);
+  if (!k) return undefined;
+  return entries.find((x) => key(x.name) === k) ?? entries.find((x) => x.aliases?.some((a) => key(a) === k));
+}
+
+function search(query: string, entries: BundledEntry[], limit: number): string[] {
+  const q = key(query);
+  if (!q) return [];
+  const words = q.split(' ');
+  const scored: [number, BundledEntry][] = [];
+  for (const x of entries) {
+    let best = Infinity;
+    [x.name, ...(x.aliases ?? []), ...(x.related ?? [])].map(key).forEach((n, i) => {
+      if (!words.every((w) => n.includes(w))) return;
+      const s = n === q ? 0 : spaced(n).includes(spaced(q)) ? 1 : n.startsWith(q) ? 2 : n.split(/[ -]/).some((p) => p.startsWith(words[0]!)) ? 3 : 4;
+      best = Math.min(best, s * 2 + (i === 0 ? 0 : 1));
+    });
+    if (best < Infinity) scored.push([best, x]);
+  }
+  const common = (x: BundledEntry) => (x.curated ? 0 : 1);
+  return scored
+    .sort((a, b) => a[0] - b[0] || common(a[1]) - common(b[1]) || a[1].name.length - b[1].name.length || a[1].rank - b[1].rank)
+    .slice(0, limit)
+    .map(([, x]) => x.name);
+}
+
+function swaps(name: string, entries: BundledEntry[]): string[] {
+  const self = find(name, entries);
+  if (!self || self.muscles.length === 0) return [];
+  const main = groups(self.muscles.slice(0, self.mains ?? 1));
+  const all = groups(self.muscles);
+  return entries
+    .filter((x) => x !== self && x.metric === self.metric && groups(x.muscles).some((m) => main.includes(m)))
+    .map((x): [number, number, BundledEntry] => {
+      const theirs = groups(x.muscles.slice(0, x.mains ?? 1));
+      return [
+        theirs.filter((m) => main.includes(m)).length / Math.max(theirs.length, main.length),
+        (x.curated ? 2 : 0) + groups(x.muscles).filter((m) => all.includes(m)).length * 2 + x.equipment.filter((q) => self.equipment.includes(q)).length,
+        x,
+      ];
+    })
+    .sort((a, b) => b[0] - a[0] || b[1] - a[1] || a[2].rank - b[2].rank)
+    .slice(0, 5)
+    .map(([, , x]) => x.name);
+}
+
+it('the bundled file alone gives the web answers for every name, alias and related name', () => {
+  const entries = bundledEntries();
+  const names = (xs: { name: string }[]) => xs.map((x) => x.name);
+  const typed = BUILT_IN.flatMap((x) => [x.name, ...(x.aliases ?? []), ...(x.related ?? [])]);
+  for (const t of [...typed, ...cases().search.map((s) => s.query)]) {
+    expect(find(t, entries)?.name, `find ${t}`).toBe(findInLibrary(t, BUILT_IN)?.name);
+    expect(search(t, entries, 6), `search ${t}`).toEqual(names(searchLibrary(t, BUILT_IN, 6)));
+    expect(search(t.slice(0, 4), entries, 50), `search ${t.slice(0, 4)}`).toEqual(names(searchLibrary(t.slice(0, 4), BUILT_IN, 50)));
+    expect(swaps(t, entries), `swaps ${t}`).toEqual(names(similarTo(t, BUILT_IN)));
+  }
+});
