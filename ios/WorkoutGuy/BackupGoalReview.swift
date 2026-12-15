@@ -20,10 +20,9 @@ struct BackupGoalReview: View {
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityFocused($focused)
                 if let block = conflict.blocked {
-                    Label(block == .ownership
-                          ? "Only the program owner can change these goals."
-                          : "The program, sets or logs no longer match safely. Keep both copies and check the original program and backup.",
-                          systemImage: "exclamationmark.triangle")
+                    Label(block.message, systemImage: "exclamationmark.triangle")
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(block.message)
                         .accessibilityIdentifier("backup.goals.blocked")
                     Text("Nothing was restored. Cancel to return to Backups.")
                 } else {
@@ -39,8 +38,10 @@ struct BackupGoalReview: View {
                     option(.local, group, index)
                     option(.incoming, group, index)
                 } header: {
-                    Text("\(group.programName) · \(group.exerciseName) · Week \(group.week)")
+                    Text("\(group.programName) · \(group.exerciseName) · Week \(group.week)\n\(group.locationText)")
                         .textCase(nil).font(.headline).foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("backup.goals.\(index).header")
                         .accessibilityAddTraits(.isHeader)
                 }
             }
@@ -86,7 +87,7 @@ struct BackupGoalReview: View {
                     .frame(minHeight: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
-                .accessibilityLabel("\(title), \(group.programName), \(group.exerciseName), week \(group.week)")
+                .accessibilityLabel("\(title), \(group.programName), \(group.exerciseName), week \(group.week), \(group.locationText)")
                 .accessibilityAddTraits(selected ? .isSelected : [])
                 .accessibilityIdentifier(key)
             } else {
@@ -96,12 +97,12 @@ struct BackupGoalReview: View {
             ForEach(goals.indices, id: \.self) { position in
                 let goal = goals[position]
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Set \(goal.number) · \(goal.effective.display(goal.unit))")
+                    Text("Set \(goal.number) · \(goal.effective.display(goal))")
                         .font(.body.weight(.medium))
                     if let manual = goal.manual {
-                        Text("Manual · \(manual.display(goal.unit))")
+                        Text("Manual · \(manual.display(goal))")
                         Text(goal.continues ? "Continues into later weeks" : "This week only")
-                        Text("Generated base · \(goal.generated.display(goal.unit))")
+                        Text("Generated base · \(goal.generated.display(goal))")
                     } else {
                         Text("Generated")
                     }
@@ -115,17 +116,39 @@ struct BackupGoalReview: View {
     }
 }
 
+private extension GoalConflict.Block {
+    var message: String {
+        switch self {
+        case .ownership:
+            "Only the program owner can change these goals."
+        case .incompatible:
+            "The program, sets or logs no longer match safely. Keep both copies and check the original program and backup."
+        case .perSide:
+            "Per-side settings differ. Check whether weight, reps or time apply to each side or both sides together before restoring."
+        }
+    }
+}
+
+private extension GoalConflict.Group {
+    var locationText: String {
+        guard let location else { return "Position unavailable" }
+        return "Day \(location.dayNumber) (\(location.dayName)) · Exercise \(location.exerciseNumber)"
+    }
+}
+
 private extension GoalConflict.Values {
-    func display(_ unit: String?) -> String {
+    func display(_ goal: GoalConflict.SetGoal) -> String {
         // Keep zeroes and full precision so distinct choices stay distinguishable.
         func amount(_ value: Double) -> String {
             if let integer = Int(exactly: value) { return String(integer) }
             return WeightEntry.format(value)
         }
         var parts = [String]()
-        if let weight { parts.append("\(amount(weight)) \(unit ?? "unknown unit")") }
-        if let reps { parts.append("\(amount(reps)) \(reps == 1 ? "rep" : "reps")") }
-        if let time { parts.append("\(amount(time)) sec") }
+        let weightSide = goal.perSide.weight ? " / side" : ""
+        let amountSide = goal.perSide.amount ? " / side" : ""
+        if let weight { parts.append("\(amount(weight)) \(goal.unit ?? "unknown unit")\(weightSide)") }
+        if let reps { parts.append("\(amount(reps)) \(reps == 1 ? "rep" : "reps")\(amountSide)") }
+        if let time { parts.append("\(amount(time)) sec\(amountSide)") }
         return parts.isEmpty ? "No goal" : parts.joined(separator: " · ")
     }
 }

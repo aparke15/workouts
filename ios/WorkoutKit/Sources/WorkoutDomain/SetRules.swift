@@ -40,9 +40,17 @@ public enum Equipment {
         name.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
     public static func guessPerSide(name: String, metric: String) -> RecordValue {
-        let k = key(name)
-        guard metric != "interval", !k.isEmpty else { return [:] }
-        let library = EquipmentIndex.dumbbell.contains(k) && !name.matches(#"\bkettlebell|\bbarbell|\bcable|\bmachine"#)
+        guard metric != "interval", !ExerciseLibrary.key(name).isEmpty else { return [:] }
+        let catalog = ExerciseLibrary.builtIn
+        let equipment = catalog.find(name)?.equipment ?? []
+        let dumbbells = catalog.entries.isEmpty
+            ? EquipmentIndex.dumbbell.contains(ExerciseLibrary.key(name))
+            : equipment.first == "dumbbell" && !equipment.contains("barbell")
+        // The web expressions use ASCII word boundaries. Keep the original
+        // spelling for catalog lookup and treat non-ASCII scalars as non-word
+        // characters only for the English equipment and movement patterns.
+        let name = String(String.UnicodeScalarView(name.unicodeScalars.map { $0.isASCII ? $0 : "#" }))
+        let library = dumbbells && !name.matches(#"\bkettlebell|\bbarbell|\bcable|\bmachine"#)
         let pair = name.matches(#"\bdumbbells?\b|\bdbs?\b|\bdouble kettlebells?\b|\bkettlebells\b"#)
         let single = name.matches(
             #"\b(single|one)[- ]?(arm|hand)\b|\bgoblet\b|\bpullovers?\b|\bswings?\b|\bwindmills?\b|\bturkish\b|\bsingle (dumbbell|kettlebell)\b|\bconcentration curl|\bsingle[- ]leg (romanian )?deadlifts?\b|\bhalos?\b|\bsit-?ups?\b|\bcrunch(es)?\b|\bside bends?\b|\bsvend\b|\bhip thrusts?\b|\bjefferson\b|\bsumo squats?\b|\bside[- ]lying\b|\bpistol\b"#

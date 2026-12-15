@@ -93,13 +93,21 @@ you must do so before restoring. Close the results with **Done** to see
 the updated training screen.
 
 If goals differ in a week you trained, **Review goals** opens before
-the restore commits. Check the program, exercise, week, set and units.
+the restore commits. Check the program, day, exercise, week, set and
+units. The heading and both choice labels use this iPhone’s workout
+order for the selected week. Exercises with no visible sets, including
+a fully swapped exercise, take no position in that order.
 Each version shows the effective goal, including any manual values,
-how long they apply and the generated base. Choose **Keep this iPhone’s
-goals** or **Use backup goals** for every exercise and week. Nothing
-is preselected. Keeping a goal saves a new local edit. Later open
-weeks can change. The goal choice preserves logged actuals. For two
-different logs on a set the workout displays the newer result.
+how long they apply and the generated base. A **/ side** suffix marks
+each weight, rep count or duration measured per side. If the versions
+count differently, the restore stops before you can choose goals.
+Check the exercise settings in both copies before trying again.
+
+Choose **Keep this iPhone’s goals** or **Use backup goals** for every
+exercise and week. Nothing is preselected. Keeping a goal saves a new
+local edit. Later open weeks can change. The goal choice preserves
+logged actuals. For two different logs on a set the workout displays
+the newer result.
 
 **Confirm choices and restore** commits the choices together with the
 other changes from the preview. **Cancel** leaves the original records
@@ -1047,8 +1055,15 @@ to `confirmPhoneRestoreWithSnapshot(_:_:resolution:)`. A transient
 failure can retry that decision. Revalidation and the final training
 snapshot both run in the writer before commit.
 
+File and staged reviews compare effective per-side settings as in
+`src/domain/perSide.ts` and #156. When `perSide` is absent, the app uses
+the exercise name, metric and bundled catalog. An explicit empty object
+suppresses guessing. Omitted flags and false compare equally. Interval
+exercises ignore both flags. A different counting rule on either side
+blocks the entire review, including replay of an earlier decision.
+
 ```sh
-swift test --package-path ios/WorkoutKit --filter 'testFileGoalReview|testRestoredGoal'
+swift test --package-path ios/WorkoutKit --filter 'testFileGoalReview|testRestoredGoal|testPerSide|ExerciseLibraryTests'
 ios/scripts/verify.sh
 ```
 
@@ -1057,15 +1072,21 @@ uses the public anonymous file API. A deleted second result at 50
 keeps the file’s older copy at 22 out of the comparison. A competing
 version at 51 blocks both choices. The successful cases check the
 original first log, second deletion and chosen plan after reopening.
+A full swap before two same-named exercises checks positions directly
+against the logger, with file order reversed and different choices.
 Other cases reject an old decision, a substituted preview, a clock
 tie and mismatched units. The store suite also injects failure after
 regeneration and retries the same resolution.
 
-The four goal journeys in [BackupTests](WorkoutGuyUITests/BackupTests.swift)
+A staged mismatch test reopens SQLite after each blocked decision and
+checks the pending rows, logged results, staged records and zero pushes.
+
+The five goal journeys in [BackupTests](WorkoutGuyUITests/BackupTests.swift)
 use the debug-only UUID-scoped Files substitute and real SQLite. They
 check cancellation, launch with stored results, both choices, mixed
-choices across exercises, a blocked history, a new owner check after a
-stale review and retry after simulated storage failure. The UI shows
+choices for two Monday presses and one Thursday press, a blocked history,
+incompatible per-side settings, a new owner check after a stale review
+and retry after simulated storage failure. The UI shows
 the selection with both a symbol and the selected accessibility trait.
 The initial review heading receives accessibility focus. Simulator
 automation checks labels and interaction. Physical-device VoiceOver,
@@ -1601,8 +1622,9 @@ The equipment index in `WorkoutDomain` uses the normalized names and aliases
 from `src/domain/library.ts` and its imported catalog. Refresh it when the
 built-in catalog changes. It is separate from the bundled
 [exercise library](#offline-exercise-library-121), which `pnpm ios:library`
-refreshes. Include barbell-first entries and dumbbell-first
-entries that do not also list a barbell.
+refreshes. The index provides barbell detection and a fallback for
+per-side guesses if the catalog cannot load. Include barbell-first
+entries and dumbbell-first entries that do not also list a barbell.
 
 ## SQLite decision for #118
 

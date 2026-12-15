@@ -3,6 +3,27 @@ import XCTest
 @testable import WorkoutDomain
 
 final class RuleTests: XCTestCase {
+    func testPerSideCatalogAndExplicitSettingsMatchWeb() {
+        func side(_ name: String, _ metric: String = "weight_reps", _ explicit: RecordValue = .null) -> RecordValue {
+            Equipment.perSide(of: ["name": .string(name), "metric": .string(metric), "perSide": explicit])
+        }
+        let weight: RecordValue = ["weight": true]
+        let amount: RecordValue = ["amount": true]
+        XCTAssertEqual(side("\u{feff}LATERAL\u{a0}RAISE"), weight)
+        XCTAssertEqual(side("lateral raise", "weight_reps", [:]), [:])
+        XCTAssertEqual(side("Bulgarian split squat"), ["weight": true, "amount": true])
+        XCTAssertEqual(side("barbell Bulgarian split squat"), amount)
+        XCTAssertEqual(side("one arm dumbbell row"), amount)
+        XCTAssertEqual(side("dumbbell pullover"), [:])
+        XCTAssertEqual(side("romanian deadlift"), [:])
+        XCTAssertEqual(side("étude·DB press"), weight)
+        XCTAssertEqual(side("éDB press"), weight)
+        XCTAssertEqual(side("single-leg glute bridge", "reps_only"), amount)
+        XCTAssertEqual(side("jump lunges", "time"), [:])
+        XCTAssertEqual(side("side plank", "time"), amount)
+        XCTAssertEqual(side("side plank", "interval", amount), [:])
+    }
+
     func testNumbersMissingNullAndNestedReferences() throws {
         let raw = Data(#"{"n":9007199254740991,"v":81.35,"a":[{"keep":null,"drop":true}]}"#.utf8)
         let value = try JSON(json: raw)

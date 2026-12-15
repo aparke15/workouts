@@ -101,7 +101,23 @@ public struct GoalConflict: Error, Equatable {
         }
     }
 
+    public struct PerSide: Equatable, Sendable {
+        public let weight, amount: Bool
+
+        fileprivate init(_ exercise: RecordValue?) {
+            let settings: RecordValue
+            if let exercise, exercise.liveGoalRow {
+                settings = Equipment.perSide(of: exercise)
+            } else {
+                settings = [:]
+            }
+            weight = settings["weight"] == true
+            amount = settings["amount"] == true
+        }
+    }
+
     public struct SetGoal: Sendable {
+        public let perSide: PerSide
         public let number: Int
         public let unit: String?
         public let effective, generated: Values
@@ -109,7 +125,15 @@ public struct GoalConflict: Error, Equatable {
         public let continues: Bool
     }
 
+    public struct Location: Sendable, Equatable {
+        public let dayNumber: Int
+        public let dayName: String
+        public let exerciseNumber: Int
+    }
+
     public struct Group: Sendable, Equatable {
+        public let location: Location?
+        let localSide, incomingSide: PerSide
         package let program, exercise, unit, incomingUnit: RecordValue
         public let week: Int
         package fileprivate(set) var sets: [Pair]
@@ -120,7 +144,8 @@ public struct GoalConflict: Error, Equatable {
         public func goals(for side: GoalSide) -> [SetGoal] {
             sets.map { pair in
                 let row = side == .local ? pair.local : pair.incoming
-                return SetGoal(number: row["setNumber"].int ?? 0,
+                return SetGoal(perSide: side == .local ? localSide : incomingSide,
+                               number: row["setNumber"].int ?? 0,
                                unit: (side == .local ? unit : incomingUnit).text,
                                effective: Values(Goals.effective(row)), generated: Values(row, generated: true),
                                manual: row["override"] == .null ? nil : Values(row["override"]),
@@ -128,7 +153,7 @@ public struct GoalConflict: Error, Equatable {
             }
         }
     }
-    public enum Block: Sendable { case ownership, incompatible }
+    public enum Block: Sendable { case ownership, incompatible, perSide }
     public let groups: [Group]
     public let blocked: Block?
 
@@ -172,6 +197,7 @@ extension StoreCommand {
         let selection = try goalSelection(saved, logs: logs)
         var frozen = [GoalConflict.Pair]()
         var weeks = [RecordKey: Int]()
+        var progress = [RecordKey: ProgramProgress]()
         var logged = Set<RecordValue>()
         for row in plans where saved[row.id] != nil {
             try Task.checkCancellation()
@@ -180,7 +206,9 @@ extension StoreCommand {
             decisions.incoming.insert(row.id)
             if weeks[id] == nil {
                 if let program = try record(.programs, key: id), program.deletedAt == nil {
-                    weeks[id] = try trainingProgram(id).progress.currentWeek
+                    let local = try trainingProgram(id).progress
+                    progress[id] = local
+                    weeks[id] = local.currentWeek
                 } else {
                     weeks[id] = 1
                 }
@@ -194,7 +222,7 @@ extension StoreCommand {
             if resolution != nil { throw GoalReviewError.changed }
             return decisions
         }
-        let review = try reviewTraining(frozen, records, logs, source, writable)
+        let review = try reviewTraining(frozen, records, logs, source, writable, progress: progress)
         guard let resolution, review.blocked == nil else { throw review }
         guard resolution.review == review, resolution.sides.count == review.groups.count
         else { throw GoalReviewError.changed }
@@ -251,7 +279,23 @@ extension StoreCommand {
 
 private extension StoreCommand {
     func reviewTraining(_ frozen: [GoalConflict.Pair], _ records: RecordValue, _ logs: [RecordValue],
-                        _ source: UUID, _ writable: Bool) throws -> GoalConflict {
+                        _ source: UUID, _ writable: Bool, progress: [RecordKey: ProgramProgress]) throws -> GoalConflict {
+        // Use the same local projection as TrainingDay, including swap visibility.
+        // Index each reviewed day/week once, independently of file and group order.
+        var locations = [RecordValue: [RecordKey: GoalConflict.Location]]()
+        func location(_ program: RecordKey, _ exercise: RecordValue?, _ week: Int) -> GoalConflict.Location? {
+            guard let exercise, let day = exercise["dayId"].key, let local = progress[program] else { return nil }
+            let key: RecordValue = .array([.stringUnits(program), .stringUnits(day), .integer(Int64(week))])
+            if locations[key] == nil, let index = local.days.firstIndex(where: { $0.id == day }) {
+                let name = local.days[index]["name"].text ?? "Unknown day"
+                let ordered = local.sortedExercises(day: day, week: week)
+                locations[key] = Dictionary(uniqueKeysWithValues: ordered.enumerated().map { offset, row in
+                    (row.id, GoalConflict.Location(dayNumber: index + 1, dayName: name, exerciseNumber: offset + 1))
+                })
+            }
+            return locations[key]?[exercise.id]
+        }
+
         let plans = records["setPlans"].elements ?? []
         func index(_ values: [RecordValue]) -> [RecordKey: RecordValue] {
             Dictionary(values.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -277,7 +321,9 @@ private extension StoreCommand {
             let exercise = try goalRow(.exercises, exerciseID)
             let other = exercises[exerciseID]
             indices[plan.weekKey] = groups.count
-            groups.append(.init(program: program?["name"] ?? "unknown program",
+            groups.append(.init(location: location(programID, exercise, week),
+                                localSide: .init(exercise), incomingSide: .init(other),
+                                program: program?["name"] ?? "unknown program",
                                 exercise: exercise?["name"] ?? "unknown exercise",
                                 unit: exercise?["progression"]["unit"] ?? .null,
                                 incomingUnit: other?["progression"]["unit"] ?? .null,
@@ -345,7 +391,15 @@ private extension StoreCommand {
         for i in groups.indices {
             groups[i].sets.sort { ($0.local["setNumber"].int ?? 0) < ($1.local["setNumber"].int ?? 0) }
         }
-        return GoalConflict(groups: groups, blocked: unsafe ? .incompatible : writable ? nil : .ownership,
+        let block: GoalConflict.Block?
+        if unsafe {
+            block = .incompatible
+        } else if groups.contains(where: { $0.localSide != $0.incomingSide }) {
+            block = .perSide
+        } else {
+            block = writable ? nil : .ownership
+        }
+        return GoalConflict(groups: groups, blocked: block,
                             connection: db.connectionID, source: source, space: space, version: version)
     }
 }

@@ -122,7 +122,8 @@ enum BackupTestFiles {
         let file = directory.appending(path: "source.json")
         if flags.contains("-localGoalFile") || flags.contains("-incomingGoalFile") {
             let data = try goals(incoming: flags.contains("-incomingGoalFile"),
-                                 competing: flags.contains("-competingLog"), multiple: flags.contains("-multipleGoals"))
+                                 competing: flags.contains("-competingLog"), multiple: flags.contains("-multipleGoals"),
+                                 changedCounting: flags.contains("-changedCounting"))
             try data.write(to: file, options: .atomic)
             return file
         }
@@ -165,32 +166,54 @@ enum BackupTestFiles {
 
     // Two real anonymous files. A logged second set freezes the local
     // week. The backup adds a third result and changes the first goal.
-    private static func goals(incoming: Bool, competing: Bool, multiple: Bool) throws -> Data {
+    private static func goals(incoming: Bool, competing: Bool, multiple: Bool, changedCounting: Bool) throws -> Data {
         var rows: [RecordKind: [RecordValue]] = [
             .programs: [["id": "p", "name": "Strength", "weeks": 1, "isTemplate": false, "createdAt": 1, "updatedAt": 1]],
             .programStates: [["id": "p", "programId": "p", "status": "active", "updatedAt": 1]],
-            .days: [["id": "d", "programId": "p", "name": "Upper", "type": "strength", "order": 0,
+            .days: [["id": "d", "programId": "p", "name": "Monday", "type": "strength", "order": 0,
                      "createdAt": 1, "updatedAt": 1]],
         ]
-        for name in multiple ? ["Press", "Row"] : ["Press"] {
-            let press = name == "Press"
-            let id = RecordValue.string(name)
-            rows[.exercises, default: []].append([
-                "id": id, "programId": "p", "dayId": "d", "name": id, "order": press ? 0 : 1,
+        if multiple {
+            rows[.days, default: []].append(["id": "d2", "programId": "p", "name": "Thursday",
+                                             "type": "strength", "order": 1, "createdAt": 1, "updatedAt": 1])
+        }
+        // Monday starts with a replacement. The giver has no visible
+        // plan that week. Thursday starts its own numbering at one.
+        for key in multiple ? ["giver", "Press", "PressB", "PressC"] : ["Press"] {
+            let id = RecordValue.string(key)
+            var exercise: RecordValue.Fields = [
+                "id": id, "programId": "p", "dayId": key == "PressC" ? "d2" : "d", "name": "Press",
+                "order": key == "PressB" ? 1 : 0,
                 "metric": "weight_reps", "activeFromWeek": 1, "weekSetCounts": [:],
                 "repRange": "8", "defaultSets": 3, "startWeight": 40, "restSeconds": 60,
-                "progression": ["type": "none", "unit": press ? "kg" : "lb", "increment": 0],
+                "progression": ["type": "none", "unit": key == "Press" ? "kg" : "lb", "increment": 0],
                 "createdAt": 1, "updatedAt": 1,
-            ])
+            ]
+            if key == "PressB" {
+                exercise["perSide"] = ["weight": true, "amount": true]
+            } else if changedCounting {
+                exercise["perSide"] = ["weight": true]
+                exercise["updatedAt"] = 20
+            }
+            if key == "giver" {
+                exercise["name"] = "Fly"
+                exercise["weekSetCounts"] = ["1": 0]
+            } else if multiple && key == "Press" {
+                exercise["order"] = .fraction(0.5)
+                exercise["swapOf"] = "giver"
+                exercise["activeUntilWeek"] = 1
+            }
+            rows[.exercises, default: []].append(.object(exercise))
+            if key == "giver" { continue }
             for n in 1...3 {
                 var plan: RecordValue.Fields = [
-                    "id": .string("\(name):w1:s\(n)"), "programId": "p", "exerciseId": id,
+                    "id": .string("\(key):w1:s\(n)"), "programId": "p", "exerciseId": id,
                     "week": 1, "setNumber": .integer(Int64(n)), "goalWeight": 40, "goalReps": 8,
                     "createdAt": 1, "updatedAt": 1,
                 ]
                 if n == 1 {
                     plan["updatedAt"] = incoming ? 20 : 10
-                    if incoming && !press {
+                    if incoming && key == "PressB" {
                         plan["goalWeight"] = 0
                         plan["goalTime"] = 30
                     } else {
@@ -201,8 +224,8 @@ enum BackupTestFiles {
             }
             let set = incoming && !competing ? 3 : 2
             rows[.setLogs, default: []].append([
-                "id": .string("\(name)-\(set)"), "programId": "p", "exerciseId": id, "week": 1,
-                "setPlanId": .string("\(name):w1:s\(set)"), "date": 1, "done": true,
+                "id": .string("\(key)-\(set)"), "programId": "p", "exerciseId": id, "week": 1,
+                "setPlanId": .string("\(key):w1:s\(set)"), "date": 1, "done": true,
                 "actualWeight": incoming ? 55 : 50, "actualReps": 7, "createdAt": 1, "updatedAt": incoming ? 20 : 10,
             ])
         }

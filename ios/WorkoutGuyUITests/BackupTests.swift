@@ -405,18 +405,51 @@ extension BackupTests {
         seedGoalFile(multiple: true)
         launch(["-incomingGoalFile", "-multipleGoals"])
         startGoalReview()
-        goalChoice("local").tap()
-        XCTAssertFalse(goalConfirm.isEnabled)
-        let second = goalChoice("incoming", group: 1)
-        XCTAssertTrue(second.label.contains("Row, week 1"))
-        checkComparison("incoming", group: 1, includes: ["0 lb · 8 reps · 30 sec", "Generated"])
-        second.tap()
+        let positions = ["Day 1 (Monday) · Exercise 1", "Day 1 (Monday) · Exercise 2", "Day 2 (Thursday) · Exercise 1"]
+        for (index, position) in positions.enumerated() {
+            let local = goalChoice("local", group: index)
+            let header = app.staticTexts["backup.goals.\(index).header"].firstMatch
+            XCTAssertTrue(header.label.contains(position), header.label)
+            XCTAssertTrue(local.label.contains("Press, week 1, \(position)"), local.label)
+            if index == 0 { local.tap() }
+            if index == 1 {
+                checkComparison("local", group: index, includes: ["60 lb / side · 8 reps / side",
+                    "Manual · 60 lb / side", "Generated base · 40 lb / side · 8 reps / side"])
+            }
+            XCTAssertFalse(goalConfirm.isEnabled)
+            let backup = goalChoice("incoming", group: index)
+            XCTAssertTrue(backup.label.contains("Press, week 1, \(position)"), backup.label)
+            if index == 1 {
+                checkComparison("incoming", group: index, includes: ["0 lb / side · 8 reps / side · 30 sec / side", "Generated"])
+            }
+            if index > 0 { backup.tap() }
+        }
         XCTAssertTrue(goalConfirm.isEnabled)
         goalConfirm.tap()
         XCTAssertTrue(app.staticTexts["backup.restored"].waitForExistence(timeout: 6))
         tap("Done")
         checkStoredGoal(weight: 60, merged: true)
         XCTAssertTrue(app.staticTexts["Set 1 · 0 lb × 8"].waitForExistence(timeout: 5))
+        let thursday = app.staticTexts["Set 1 · 80 lb × 8 · Manual"]
+        if !thursday.exists { app.swipeUp() }
+        XCTAssertTrue(thursday.waitForExistence(timeout: 5))
+    }
+
+    func testGoalReviewBlocksDifferentPerSideCounting() {
+        seedGoalFile()
+        launch(["-incomingGoalFile", "-changedCounting"])
+        startGoalReview()
+        let message = app.descendants(matching: .any)["backup.goals.blocked"].firstMatch
+        XCTAssertTrue(message.waitForExistence(timeout: 5))
+        XCTAssertTrue(message.label.contains("Per-side settings differ"), message.label)
+        XCTAssertFalse(goalConfirm.exists)
+        XCTAssertFalse(app.buttons["backup.goals.0.local"].exists)
+        XCTAssertFalse(app.buttons["backup.goals.0.incoming"].exists)
+        checkComparison("local", includes: ["60 kg · 8 reps"])
+        checkComparison("incoming", includes: ["80 kg / side · 8 reps"])
+        tap("Cancel")
+        tap("Done")
+        checkStoredGoal(weight: 60, merged: false)
     }
 
     func testGoalReviewBlockedLogCanOnlyCancel() {
