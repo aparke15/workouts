@@ -69,6 +69,18 @@
     "press-sled": {
       "file": "press-sled.60ff9d9e1c2e38e2.glb",
       "bytes": 4244
+    },
+    "adjustable-bench": {
+      "file": "adjustable-bench.363a80fd58e2c82e.glb",
+      "bytes": 3984
+    },
+    "backrest": {
+      "file": "backrest.02c78d5b6e7dee14.glb",
+      "bytes": 2384
+    },
+    "dip-bar": {
+      "file": "dip-bar.33628f4e96c0ba20.glb",
+      "bytes": 4048
     }
   },
   "demos": {
@@ -296,6 +308,66 @@
       ],
       "track": "adduction-machine.08a52fe2742694b0.track",
       "trackBytes": 1630
+    },
+    "dumbbell bench press": {
+      "props": [
+        "bench",
+        "dumbbell"
+      ],
+      "track": "dumbbell-bench-press.c5423671917a189d.track",
+      "trackBytes": 3531
+    },
+    "incline dumbbell press": {
+      "props": [
+        "adjustable-bench",
+        "backrest",
+        "dumbbell"
+      ],
+      "track": "incline-dumbbell-press.22bae32ee423d8e8.track",
+      "trackBytes": 3555
+    },
+    "chest fly": {
+      "variant": "dumbbells",
+      "props": [
+        "bench",
+        "dumbbell"
+      ],
+      "track": "chest-fly.8cb4f1b9c962b7e5.track",
+      "trackBytes": 3077
+    },
+    "dip": {
+      "props": [
+        "dip-bar"
+      ],
+      "track": "dip.3a9a9f9c1ba188e5.track",
+      "trackBytes": 4971
+    },
+    "overhead press": {
+      "variant": "barbell",
+      "props": [
+        "barbell"
+      ],
+      "track": "overhead-press.3e25ce756771d79b.track",
+      "trackBytes": 4575
+    },
+    "dumbbell shoulder press": {
+      "variant": "upright bench",
+      "props": [
+        "adjustable-bench",
+        "backrest",
+        "dumbbell"
+      ],
+      "track": "dumbbell-shoulder-press.5ddf0b15fbb7989e.track",
+      "trackBytes": 3636
+    },
+    "skull crusher": {
+      "variant": "barbell",
+      "props": [
+        "bench",
+        "barbell"
+      ],
+      "track": "skull-crusher.de476bb5a016d308.track",
+      "trackBytes": 1672
     }
   }
 }
