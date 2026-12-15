@@ -82,21 +82,64 @@ extension StoreCommand {
     }
 }
 
-package enum GoalReviewError: Error { case changed, clock }
-package enum GoalSide: Sendable { case local, incoming }
+public enum GoalReviewError: Error { case changed, clock }
+public enum GoalSide: Sendable { case local, incoming }
 
-package struct GoalConflict: Error, Equatable {
+public struct GoalConflict: Error, Equatable {
     package struct Pair: Sendable, Equatable {
         package let local, incoming: RecordValue
     }
-    package struct Group: Sendable, Equatable {
-        package let program, exercise, unit, incomingUnit: RecordValue
-        package let week: Int
-        package fileprivate(set) var sets: [Pair]
+    /// Only the comparison fields cross the app boundary. The source rows,
+    /// including arbitrary backup fields, remain private to the package.
+    public struct Values: Sendable {
+        public let weight, reps, time: Double?
+
+        fileprivate init(_ row: RecordValue, generated: Bool = false) {
+            weight = row[generated ? "goalWeight" : "weight"].number
+            reps = row[generated ? "goalReps" : "reps"].number
+            time = row[generated ? "goalTime" : "time"].number
+        }
     }
-    package enum Block: Sendable { case ownership, incompatible }
-    package let groups: [Group]
-    package let blocked: Block?
+
+    public struct SetGoal: Sendable {
+        public let number: Int
+        public let unit: String?
+        public let effective, generated: Values
+        public let manual: Values?
+        public let continues: Bool
+    }
+
+    public struct Group: Sendable, Equatable {
+        package let program, exercise, unit, incomingUnit: RecordValue
+        public let week: Int
+        package fileprivate(set) var sets: [Pair]
+
+        public var programName: String { program.text ?? "Unknown program" }
+        public var exerciseName: String { exercise.text ?? "Unknown exercise" }
+
+        public func goals(for side: GoalSide) -> [SetGoal] {
+            sets.map { pair in
+                let row = side == .local ? pair.local : pair.incoming
+                return SetGoal(number: row["setNumber"].int ?? 0,
+                               unit: (side == .local ? unit : incomingUnit).text,
+                               effective: Values(Goals.effective(row)), generated: Values(row, generated: true),
+                               manual: row["override"] == .null ? nil : Values(row["override"]),
+                               continues: row["override"]["propagate"] == true)
+            }
+        }
+    }
+    public enum Block: Sendable { case ownership, incompatible }
+    public let groups: [Group]
+    public let blocked: Block?
+
+    /// Build an opaque decision only for this complete, unblocked review.
+    /// Confirmation reconstructs the comparison in the restore transaction.
+    public func resolution(_ choices: [Int: GoalSide]) -> GoalResolution? {
+        guard blocked == nil, !groups.isEmpty, choices.count == groups.count else { return nil }
+        let sides = groups.indices.compactMap { choices[$0] }
+        guard sides.count == groups.count else { return nil }
+        return GoalResolution(review: self, sides: sides)
+    }
 
     // Never reuse a review with a different connection, transaction
     // revision, destination, file preview or staged first load.
@@ -105,7 +148,7 @@ package struct GoalConflict: Error, Equatable {
     fileprivate let version: Int64
 }
 
-package struct GoalResolution: Sendable {
+public struct GoalResolution: Sendable {
     let review: GoalConflict
     let sides: [GoalSide]
 

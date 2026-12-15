@@ -289,3 +289,146 @@ extension BackupTests {
         }
     }
 }
+
+extension BackupTests {
+    private var goalConfirm: XCUIElement { app.buttons["backup.goals.confirm"].firstMatch }
+
+    private func seedGoalFile(multiple: Bool = false) {
+        launch(["-localGoalFile"] + (multiple ? ["-multipleGoals"] : []))
+        openFile()
+        confirm()
+        XCTAssertTrue(app.staticTexts["backup.restored"].waitForExistence(timeout: 6))
+        tap("Done")
+        checkStoredGoal(weight: 60, merged: false)
+        app.terminate()
+    }
+
+    private func checkStoredGoal(weight: Int, merged: Bool) {
+        XCTAssertTrue(app.staticTexts["Set 1 · \(weight) kg × 8 · Manual"].waitForExistence(timeout: 5))
+        // Logged sets leave the program's open-set list. Set 2 was logged
+        // here. Set 3 is logged only in the second file.
+        XCTAssertFalse(app.staticTexts["Set 2 · 40 kg × 8"].exists)
+        XCTAssertEqual(app.staticTexts["Set 3 · 40 kg × 8"].exists, !merged)
+    }
+
+    private func startGoalReview() {
+        openFile()
+        tap("Include account records")
+        confirm()
+        XCTAssertTrue(app.navigationBars["Review goals"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["Restore records"].exists)
+    }
+
+    private func goalChoice(_ side: String, group: Int = 0) -> XCUIElement {
+        let row = app.buttons["backup.goals.\(group).\(side)"].firstMatch
+        for _ in 0..<3 {
+            if row.exists, row.isHittable, row.frame.maxY < goalConfirm.frame.minY - 35 { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(row.exists)
+        return row
+    }
+
+    private func checkComparison(_ side: String, group: Int = 0, includes: [String]) {
+        let detail = app.descendants(matching: .any)["backup.goals.\(group).\(side).set.1"].firstMatch
+        XCTAssertTrue(detail.waitForExistence(timeout: 4))
+        for text in includes { XCTAssertTrue(detail.label.contains(text), detail.label) }
+    }
+
+    func testGoalReviewIncomingStaleRetryAndRelaunch() {
+        seedGoalFile()
+        launch(["-incomingGoalFile", "-staleGoalRestore", "-failGoalRestore"])
+        startGoalReview()
+        XCTAssertFalse(goalConfirm.isEnabled)
+        let local = goalChoice("local")
+        XCTAssertFalse(local.isSelected)
+        XCTAssertTrue(local.label.contains("Strength, Press, week 1"))
+        checkComparison("local", includes: ["60 kg · 8 reps", "Manual · 60 kg", "Continues into later weeks",
+                                             "Generated base · 40 kg · 8 reps"])
+        let backup = goalChoice("incoming")
+        XCTAssertFalse(backup.isSelected)
+        checkComparison("incoming", includes: ["80 kg · 8 reps", "This week only"])
+        backup.tap()
+        XCTAssertTrue(goalConfirm.isEnabled)
+        goalConfirm.tap()
+        message("Preview updated")
+        XCTAssertTrue(app.buttons["Include account records"].isSelected)
+        confirm() // The owner toggle and selection both need fresh confirmation.
+        XCTAssertTrue(app.navigationBars["Review goals"].waitForExistence(timeout: 6))
+        XCTAssertFalse(goalConfirm.isEnabled)
+        let refreshed = goalChoice("incoming")
+        XCTAssertFalse(refreshed.isSelected)
+        refreshed.tap()
+        goalConfirm.tap()
+        let alert = app.alerts["Couldn’t restore backup"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 6))
+        alert.buttons["Retry"].tap()
+        XCTAssertTrue(app.staticTexts["backup.restored"].waitForExistence(timeout: 6))
+        XCTAssertEqual(app.staticTexts["backup.restored"].label, "Restored 3 records")
+        tap("Done")
+        checkStoredGoal(weight: 80, merged: true)
+        app.terminate()
+        launch(["-incomingGoalFile"])
+        checkStoredGoal(weight: 80, merged: true)
+        openFile()
+        tap("Include account records")
+        XCTAssertTrue(app.buttons["Nothing to restore"].waitForExistence(timeout: 5))
+    }
+
+    func testGoalReviewCancelAndKeepLocalAcrossReopen() {
+        seedGoalFile()
+        launch(["-incomingGoalFile"])
+        startGoalReview()
+        goalChoice("incoming").tap()
+        tap("Cancel")
+        tap("Done")
+        checkStoredGoal(weight: 60, merged: false)
+        app.terminate()
+        launch(["-incomingGoalFile"])
+        checkStoredGoal(weight: 60, merged: false)
+        startGoalReview()
+        XCTAssertFalse(goalConfirm.isEnabled)
+        goalChoice("local").tap()
+        goalConfirm.tap()
+        XCTAssertTrue(app.staticTexts["backup.restored"].waitForExistence(timeout: 6))
+        tap("Done")
+        checkStoredGoal(weight: 60, merged: true)
+        app.terminate()
+        launch(["-incomingGoalFile"])
+        checkStoredGoal(weight: 60, merged: true)
+        openFile()
+        tap("Include account records")
+        XCTAssertTrue(app.buttons["Nothing to restore"].waitForExistence(timeout: 5))
+    }
+
+    func testGoalReviewEachWeekNeedsAChoice() {
+        seedGoalFile(multiple: true)
+        launch(["-incomingGoalFile", "-multipleGoals"])
+        startGoalReview()
+        goalChoice("local").tap()
+        XCTAssertFalse(goalConfirm.isEnabled)
+        let second = goalChoice("incoming", group: 1)
+        XCTAssertTrue(second.label.contains("Row, week 1"))
+        checkComparison("incoming", group: 1, includes: ["0 lb · 8 reps · 30 sec", "Generated"])
+        second.tap()
+        XCTAssertTrue(goalConfirm.isEnabled)
+        goalConfirm.tap()
+        XCTAssertTrue(app.staticTexts["backup.restored"].waitForExistence(timeout: 6))
+        tap("Done")
+        checkStoredGoal(weight: 60, merged: true)
+        XCTAssertTrue(app.staticTexts["Set 1 · 0 lb × 8"].waitForExistence(timeout: 5))
+    }
+
+    func testGoalReviewBlockedLogCanOnlyCancel() {
+        seedGoalFile()
+        launch(["-incomingGoalFile", "-competingLog"])
+        startGoalReview()
+        XCTAssertTrue(app.descendants(matching: .any)["backup.goals.blocked"].waitForExistence(timeout: 5))
+        XCTAssertFalse(goalConfirm.exists)
+        XCTAssertFalse(app.buttons["backup.goals.0.local"].exists)
+        XCTAssertFalse(app.buttons["backup.goals.0.incoming"].exists)
+        tap("Cancel")
+        tap("Done")
+        checkStoredGoal(weight: 60, merged: false)
+    }
+}

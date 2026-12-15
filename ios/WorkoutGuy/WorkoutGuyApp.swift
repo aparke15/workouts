@@ -210,13 +210,21 @@ final class TrainingModel {
         return Self.now
     }
 
-    func restore(_ preview: PhoneRestorePreview) async throws -> Int {
+    func restore(_ preview: PhoneRestorePreview, resolution: GoalResolution?) async throws -> Int {
         let (store, space) = try backupDestination()
         guard preview.destination == space else { throw StoreError.wrongSpace }
         saving = true
         defer { saving = false }
         #if DEBUG
-        if Self.testing && rewindNextRestore {
+        if Self.testing && resolution != nil && staleGoalRestore {
+            staleGoalRestore = false
+            try await store.command(in: space) { tx in
+                try tx.put(.accountSettings, payload: #"{"id":"changed-during-review","updatedAt":1}"#)
+            }
+        } else if Self.testing && resolution != nil && failGoalRestore {
+            failGoalRestore = false
+            throw CocoaError(.fileWriteOutOfSpace)
+        } else if Self.testing && rewindNextRestore {
             rewindNextRestore = false
             rewoundBackupClock = true
             try await store.command(in: space) { tx in
@@ -233,7 +241,8 @@ final class TrainingModel {
             throw CocoaError(.fileWriteOutOfSpace)
         }
         #endif
-        let result = try await store.confirmPhoneRestoreWithSnapshot(preview, TrainingWrite(at: backupNow, ids: RandomIDs()))
+        let result = try await store.confirmPhoneRestoreWithSnapshot(
+            preview, TrainingWrite(at: backupNow, ids: RandomIDs()), resolution: resolution)
         snapshot = result.snapshot
         historyRevision += 1
         alerts.update(nil, pausedAt: nil)
@@ -278,6 +287,8 @@ final class TrainingModel {
         ? ProcessInfo.processInfo.environment["WORKOUT_TEST_ZONE"].flatMap(TimeZone.init(identifier:)) : nil
     private var rewoundBackupClock = false
     private var rewindNextRestore = ProcessInfo.processInfo.arguments.contains("-rewindFirstRestore")
+    private var staleGoalRestore = ProcessInfo.processInfo.arguments.contains("-staleGoalRestore")
+    private var failGoalRestore = ProcessInfo.processInfo.arguments.contains("-failGoalRestore")
     private var staleNextRestore = ProcessInfo.processInfo.arguments.contains("-staleFirstRestore")
     private var staleNextImport = ProcessInfo.processInfo.arguments.contains("-staleFirstImport")
     private var failNextImport = ProcessInfo.processInfo.arguments.contains("-failFirstImport")
