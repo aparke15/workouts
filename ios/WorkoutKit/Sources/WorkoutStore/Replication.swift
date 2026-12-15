@@ -13,30 +13,73 @@ package final class ReplicationPass: Sendable {
     package let space: ShownSpace
     package let set: RecordSet
 
-    fileprivate init(space: ShownSpace, set: RecordSet) {
+    let run: SyncGate.Run
+
+    fileprivate init(space: ShownSpace, set: RecordSet, run: SyncGate.Run) {
         self.space = space
         self.set = set
+        self.run = run
+    }
+
+    package func spacePass() throws -> ReplicationPass {
+        guard space.id != ShownSpace.local.id else { throw ReplicationError.invalidScope }
+        return ReplicationPass(space: space, set: .space, run: run)
     }
 }
 
 extension WorkoutStore {
     package func withReplication<T: Sendable>(
-        in space: ShownSpace, set: RecordSet,
+        in space: ShownSpace, set: RecordSet, binding: SyncBinding? = nil, transition: Bool = false,
         _ body: @Sendable (isolated WorkoutStore, ReplicationPass) async throws -> T
     ) async throws -> T {
         guard case .account(let account) = space.owner, !account.isEmpty, !space.id.isEmpty,
               set == .account || space.id != ShownSpace.local.id else { throw ReplicationError.invalidScope }
-        guard replicationPass == nil else { throw ReplicationError.busy }
-        let pass = ReplicationPass(space: space, set: set)
-        replicationPass = pass
-        defer { if replicationPass === pass { replicationPass = nil } }
-        return try await body(self, pass)
+        try Task.checkCancellation()
+        let run = SyncGate.Run(transition: transition)
+        try gate.locked { state in
+            if let binding {
+                guard state.binding === binding, binding.space == space else { throw ReplicationError.invalidated }
+            } else if state.binding != nil {
+                throw ReplicationError.invalidated
+            }
+            guard try shownSpace() == space else { throw StoreError.wrongSpace }
+            if !transition {
+                try checkLifecycleReady()
+                if try database.integer("SELECT count(*) FROM restored_programs WHERE owner = ? AND space = ?",
+                                        space.bindings) != 0 { throw LifecycleError.incompatibleRestore }
+            }
+            // A transition may supersede a paused sync, never another
+            // transition. An old defer cannot release the new owner's slot.
+            if let active = state.run, !transition || active.transition { throw ReplicationError.busy }
+            state.run = run
+        }
+        defer { gate.locked { state in if state.run === run { state.run = nil } } }
+        return try await body(self, ReplicationPass(space: space, set: set, run: run))
     }
 
     package func replicationCommand<T: Sendable>(
         _ pass: ReplicationPass, loading: FirstLoad? = nil, _ body: @Sendable (borrowing StoreCommand) throws -> T
     ) throws -> T {
-        guard replicationPass === pass else { throw ReplicationError.invalidated }
+        try gate.locked { state in
+            try state.check(pass)
+            return try checkedCommand(pass, loading: loading, body)
+        }
+    }
+
+    package func startRequest<T: Sendable>(
+        _ pass: ReplicationPass, loading: FirstLoad?, _ start: () throws -> T
+    ) throws -> T {
+        try gate.locked { state in
+            try state.check(pass)
+            try checkedCommand(pass, loading: loading) { _ in }
+            try Task.checkCancellation()
+            return try start()
+        }
+    }
+
+    private func checkedCommand<T: Sendable>(
+        _ pass: ReplicationPass, loading: FirstLoad?, _ body: @Sendable (borrowing StoreCommand) throws -> T
+    ) throws -> T {
         let outcome: Result<T, ReplicationError> = try command(in: pass.space) { tx in
             guard pass.set == .space else { return .success(try body(tx)) }
             if let loading {

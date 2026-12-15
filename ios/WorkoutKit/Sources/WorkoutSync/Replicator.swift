@@ -24,12 +24,34 @@ extension RecordSet {
 /// The package boundary keeps this unavailable to the offline app.
 package struct Replicator: Sendable {
     private let store: WorkoutStore
-    private let transport: any SyncTransport
+    private let dispatch: @Sendable (
+        Data, ReplicationPass, isolated WorkoutStore, FirstLoad?
+    ) async throws -> Data
     private static let pushLimit = 400, pullLimit = 1_000
 
     package init(store: WorkoutStore, transport: any SyncTransport) {
         self.store = store
-        self.transport = transport
+        self.dispatch = { bytes, pass, writer, loading in
+            try writer.replicationCommand(pass, loading: loading) { _ in }
+            return try await transport.send(bytes, in: pass.space, set: pass.set)
+        }
+    }
+
+    init(store: WorkoutStore, lifecycle: SyncLifecycle) {
+        self.store = store
+        self.dispatch = { bytes, pass, writer, loading in
+            let response = try await lifecycle.send(.records(pass.set, bytes), pass, writer, loading: loading)
+            guard case .records(let data) = response else { throw ReplicationError.invalidResponse }
+            return data
+        }
+    }
+
+    func syncBound(_ writer: isolated WorkoutStore, _ pass: ReplicationPass, client: Bool,
+                   stamp: @escaping @Sendable () -> TrainingWrite) async throws {
+        _ = try await round(RecordSet.account.kinds, pass, writer, pullOnly: false, writable: nil)
+        guard pass.space.id != ShownSpace.local.id else { return }
+        let writable: Set<RecordKind>? = client ? Set(RecordSet.space.kinds).subtracting([.noteReplies]) : nil
+        try await runSpace(writer, pass.spacePass(), writable: writable, stamp: stamp)
     }
 
     package func replicate(
@@ -51,19 +73,24 @@ package struct Replicator: Sendable {
         stamp: @escaping @Sendable () -> TrainingWrite
     ) async throws {
         guard writable?.allSatisfy({ $0.set == .space }) != false else { throw ReplicationError.invalidScope }
+        try await store.withReplication(in: space, set: .space) { writer, pass in
+            try await runSpace(writer, pass, writable: writable, stamp: stamp)
+        }
+    }
+
+    private func runSpace(_ writer: isolated WorkoutStore, _ pass: ReplicationPass, writable: Set<RecordKind>?,
+                          stamp: @escaping @Sendable () -> TrainingWrite) async throws {
         let kinds = RecordSet.space.kinds
         let settlement = Settlement(stamp: stamp, mayWritePlans: writable?.contains(.setPlans) != false)
-        try await store.withReplication(in: space, set: .space) { writer, pass in
-            if let marker = try writer.beginFirstLoad(pass) {
-                var initial = Replicated()
-                try await pull(kinds, pass, writer, &initial, first: marker, settlement: settlement)
-            }
-            // Match engine.ts MAX_ROUNDS. A pull may generate plans to push.
-            for _ in 0..<3 {
-                _ = try await round(kinds, pass, writer, pullOnly: false, writable: writable, settlement: settlement)
-                let pending = try writer.replicationCommand(pass) { try $0.hasPushableSpaceRows() }
-                if !pending { break }
-            }
+        if let marker = try writer.beginFirstLoad(pass) {
+            var initial = Replicated()
+            try await pull(kinds, pass, writer, &initial, first: marker, settlement: settlement)
+        }
+        // Match engine.ts MAX_ROUNDS. A pull may generate plans to push.
+        for _ in 0..<3 {
+            _ = try await round(kinds, pass, writer, pullOnly: false, writable: writable, settlement: settlement)
+            let pending = try writer.replicationCommand(pass) { try $0.hasPushableSpaceRows() }
+            if !pending { break }
         }
     }
 
@@ -94,8 +121,7 @@ package struct Replicator: Sendable {
                       limit: Int, loading: FirstLoad? = nil) async throws -> [RecordValue] {
         let bytes = try request.jsonData()
         // Check scope at dispatch too. No database transaction crosses the await.
-        try writer.replicationCommand(pass, loading: loading) { _ in }
-        let response = try await transport.send(bytes, in: pass.space, set: pass.set)
+        let response = try await dispatch(bytes, pass, writer, loading)
         try Task.checkCancellation()
         guard let rows = try RecordValue(json: response).elements, rows.count <= limit
         else { throw ReplicationError.invalidResponse }

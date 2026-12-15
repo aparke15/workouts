@@ -275,6 +275,22 @@ extension Database {
                         AND r.program_id = s.program_id AND r.id = s.replacement
                         AND r.kind = 'exercises' AND r.deleted_at IS NULL)
                 """)
+        },
+        { db, _ in
+            // A sent destructive request can outlive both the task and
+            // the app. Resume only that decision, under the same scope.
+            try db.execute("""
+                CREATE TABLE restored_programs (
+                    owner TEXT NOT NULL, space TEXT NOT NULL, PRIMARY KEY(owner, space)
+                ) STRICT
+                """)
+            try db.execute("""
+                CREATE TABLE lifecycle_pending (
+                    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+                    owner TEXT NOT NULL, space TEXT NOT NULL, generation INTEGER NOT NULL,
+                    action TEXT NOT NULL, request TEXT NOT NULL
+                ) STRICT
+                """)
         }
     ]
 
@@ -331,8 +347,8 @@ extension Database {
             guard try integer("""
                 SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name IN
                 ('shown_space', 'records', 'active_session', 'undo', 'loading', 'staged', 'cursors', 'sync_regeneration', 'sync_swapped_plans', 'sync_returned_plans',
-                 'workout_swap_slots')
-                """) == 11, try integer("SELECT count(*) FROM shown_space WHERE singleton = 1") == 1 else {
+                 'workout_swap_slots', 'lifecycle_pending', 'restored_programs')
+                """) == 13, try integer("SELECT count(*) FROM shown_space WHERE singleton = 1") == 1 else {
                 throw StoreError.unrecognizedDatabase
             }
         }

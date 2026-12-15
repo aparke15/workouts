@@ -3,11 +3,11 @@ import WorkoutDomain
 
 /// Own one writer per store. Only the synchronous body runs between BEGIN and COMMIT.
 public actor WorkoutStore {
-    private let database: Database
-    private let didCommit: @Sendable (Int64) -> Void
+    let database: Database
+    let didCommit: @Sendable (Int64) -> Void
     // In-memory only. The writer serializes membership changes with restores.
     var restoreSession: RestoreSession?
-    var replicationPass: ReplicationPass?
+    let gate: SyncGate
 
     /// initialSpace seeds a new store at generation 0. Reopening never changes the shown space.
     public init(
@@ -18,6 +18,7 @@ public actor WorkoutStore {
         try database.migrate(url: url, initialSpace: initialSpace)
         try database.enableWAL()
         self.database = database
+        self.gate = try SyncGate.shared(url)
         self.didCommit = didCommit
     }
 
@@ -50,11 +51,28 @@ public actor WorkoutStore {
 
     private func switchShownSpace(owner: ShownSpace.Owner, id: String, loadingFrom current: ShownSpace?) throws -> ShownSpace {
         try Task.checkCancellation()
-        let (shown, version) = try database.transaction {
+        let (shown, version) = try gate.locked { state in
+            let result = try changeShownSpace(owner: owner, id: id, from: current)
+            state.invalidate()
+            return result
+        }
+        restoreSession = nil
+        didCommit(version)
+        return shown
+    }
+
+    private func changeShownSpace(owner: ShownSpace.Owner, id: String, from current: ShownSpace?) throws -> (ShownSpace, Int64) {
+        try database.transaction {
+            try checkLifecycleReady()
             if let current {
                 guard try database.integer("""
                     SELECT count(*) FROM shown_space WHERE owner = ? AND space = ? AND generation = ?
                     """, current.bindings + [.integer(current.generation)]) == 1 else { throw StoreError.wrongSpace }
+                // No pre-sign-in transfer of an anonymous program until
+                // regenerated backup goals have a cross-client rule.
+                if current.owner == .anonymous, try database.integer("""
+                    SELECT count(*) FROM records WHERE owner = ? AND space = ?
+                    """, current.bindings) != 0 { throw LifecycleError.incompatibleRestore }
             }
             try database.execute("""
                 UPDATE shown_space SET owner = ?, space = ?, generation = generation + 1, version = version + 1
@@ -69,10 +87,12 @@ public actor WorkoutStore {
             }
             return (shown, version)
         }
-        restoreSession = nil
-        replicationPass = nil
-        didCommit(version)
-        return shown
+    }
+
+    func checkLifecycleReady() throws {
+        guard try database.integer("SELECT count(*) FROM lifecycle_pending") == 0 else {
+            throw LifecycleError.pendingDecision
+        }
     }
 
     /// For tests: pragmas belong to a connection, so a second one can't show the writer's.
@@ -87,6 +107,7 @@ public actor WorkoutStore {
         try Task.checkCancellation()
         var committedVersion: Int64?
         let result = try database.transaction {
+            try checkLifecycleReady()
             guard let version = try database.first("""
                 SELECT version FROM shown_space WHERE owner = ? AND space = ? AND generation = ?
                 """, space.bindings + [.integer(space.generation)], read: { $0.integer(0) }) else {

@@ -460,6 +460,11 @@ extension WorkoutStoreTests {
         let first = try await seed(url, staged: false)
         let second = try WorkoutStore(url: url)
         let stale = LoadTransport([.pull(0, [arrival(8, .programs, block("late"))])]) { _, _ in
+            do {
+                try await Replicator(store: second, transport: LoadTransport([])).syncSpace(in: home) { stamp() }
+                XCTFail("Second writer overlapped first load")
+            } catch ReplicationError.busy {}
+            await first.revokeRestoreSession()
             try await LoadTransport([.pull(0, []), .pull(0, [])]).run(second)
         }
         do {

@@ -350,7 +350,9 @@ extension WorkoutStoreTests {
             SELECT owner, space, program_id, plan_id, draft, deletion, local_log FROM current_drafts
             """)
         try db.execute("DROP TABLE current_drafts")
-        try db.execute("DELETE FROM migrations WHERE version = 8")
+        try db.execute("DROP TABLE restored_programs")
+        try db.execute("DROP TABLE lifecycle_pending")
+        try db.execute("DELETE FROM migrations WHERE version >= 8")
         try db.execute("CREATE INDEX returned_slot ON records(owner)")
         XCTAssertThrowsError(try WorkoutStore(url: url))
         XCTAssertEqual(try db.integer("SELECT max(version) FROM migrations"), 7)

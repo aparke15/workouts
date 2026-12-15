@@ -59,8 +59,11 @@ extension StoreCommand {
 
 extension WorkoutStore {
     package func beginFirstLoad(_ pass: ReplicationPass) throws -> FirstLoad? {
-        guard replicationPass === pass, pass.set == .space else { throw ReplicationError.invalidated }
-        return try command(in: pass.space) { try $0.prepareFirstLoad() }
+        try gate.locked { state in
+            try state.check(pass)
+            guard pass.set == .space else { throw ReplicationError.invalidated }
+            return try command(in: pass.space) { try $0.prepareFirstLoad() }
+        }
     }
 }
 
