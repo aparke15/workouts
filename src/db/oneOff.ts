@@ -7,9 +7,9 @@ import { liftsOf } from '../domain/templateInfo';
 import { LIMITS } from '../domain/validate';
 import { db, newId, now } from './db';
 import { latestPerPlan, regenerate, tx } from './repo';
-import { startWeightRecommendations } from './startWeights';
+import { startWeightRecommendations, suggestedWeight } from './startWeights';
 import { exerciseInput, progressionIn } from './templates';
-import { startWorkout } from './workout';
+import { currentSession, startWorkout } from './workout';
 import type { WorkoutTemplate } from './workoutTemplates';
 
 /*
@@ -88,20 +88,20 @@ async function addOneOffDay(day: Pick<Day, 'type' | 'notes'> & { name: string },
 
 /**
  * Starts a one-off from a workout template: a new day of the one-offs program with its exercises,
- * and the workout in progress on it. A lift aims at a weight only when the last time it was trained
- * was in (or past) this rep range; from heavier, lower-rep work there's no telling, so it's left blank.
+ * and the workout in progress on it, aiming at the weights history suggests (suggestedWeight). Refused
+ * while another workout is in progress: unlike the one-off sheet, its screen can be open during one.
  */
 export async function startWorkoutTemplate(tpl: WorkoutTemplate, unit: Unit, t = now()): Promise<ID> {
   const lifts = liftsOf({ days: [{ name: tpl.name, exercises: tpl.exercises }] }).map((l) => ({ ...l, progression: progressionIn(l.progression, unit) }));
   return tx(async () => {
+    if (await currentSession()) throw new Error('a workout is already in progress. end it first.');
     const recs = await startWeightRecommendations(lifts);
     const dayId = await addOneOffDay({ name: tpl.name, type: tpl.programType === 'cardio' ? 'cardio' : 'strength', notes: tpl.about }, t);
     let supersetId: ID | undefined;
     for (const [order, x] of tpl.exercises.entries()) {
       // Linked to the one before it, or starting a superset of its own.
       supersetId = tpl.exercises[order - 1]?.supersetWithNext ? supersetId : x.supersetWithNext ? newId() : undefined;
-      const rec = x.metric === 'weight_reps' ? recs.get(historyKey(x.name, x.metric)) : undefined;
-      const startWeight = rec?.kind === 'bump' || rec?.kind === 'repeat' ? rec.weight : undefined;
+      const startWeight = x.metric === 'weight_reps' ? suggestedWeight(recs.get(historyKey(x.name, x.metric))) : undefined;
       await db.exercises.add({
         ...exerciseInput(x, unit),
         id: newId(),

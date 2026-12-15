@@ -1,6 +1,10 @@
+import 'fake-indexeddb/auto';
 import type { PGlite } from '@electric-sql/pglite';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ACCOUNT_KINDS, CLIENT_WRITABLE, RECORD_KINDS, TRAINER_UNWRITABLE } from '../domain/kinds';
+import { db } from '../db/db';
+import { startWorkoutTemplate } from '../db/oneOff';
+import { WORKOUT_TEMPLATES } from '../db/workoutTemplates';
 import { START_TIMEOUT_MS, schemaSql, startServer } from './testServer';
 
 /*
@@ -167,6 +171,22 @@ describe('supabase schema', () => {
       ['legs', 1],
       ['trip', 2],
     ]);
+  });
+
+  it('takes everything a client starting a workout template writes', async () => {
+    const dayId = await startWorkoutTemplate(WORKOUT_TEMPLATES.find((t) => t.id === 'one-kettlebell')!, 'lb');
+    const rows: Row[] = [];
+    for (const kind of ['programs', 'days', 'exercises', 'setPlans'] as const) {
+      for (const r of await db[kind].toArray()) {
+        const { dirty: _, ...data } = r as typeof r & { dirty?: number };
+        rows.push({ kind, id: r.id, data, updated_at: r.updatedAt });
+      }
+    }
+    // Nothing is refused. Only the one-offs program comes back: the space has had one since the test above, and keeps it.
+    expect((await as(HER, () => pushAll(space, rows))).map((r) => [r.id, r.refused])).toEqual([['one-offs', null]]);
+    const stored = new Map((await as(ME, () => pull(space, 0))).map((r) => [r.id, r.data]));
+    expect(rows.every((r) => stored.has(r.id))).toBe(true);
+    expect(stored.get(dayId)).toMatchObject({ programId: 'one-offs', name: 'one kettlebell', notes: expect.stringContaining('press 6 times') });
   });
 
   it('lets a client choose program states, and lengthen a program but change nothing else about it', async () => {

@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ONE_OFFS_ID } from '../domain/oneOff';
+import type { PerSide } from '../domain/perSide';
 import { groupSupersets } from '../domain/superset';
 import type { TemplateLift } from '../domain/templateInfo';
 import type { ProgramType } from '../domain/types';
@@ -10,7 +11,7 @@ import { startOneOff, startWorkoutTemplate } from './oneOff';
 import { addDay, addExercise, createProgram, loadProgram, logSet } from './repo';
 import { startWeightRecommendations } from './startWeights';
 import { lift } from './templates';
-import { currentSession, finishWorkout } from './workout';
+import { currentSession, finishWorkout, startWorkout } from './workout';
 import { WORKOUT_TEMPLATES } from './workoutTemplates';
 
 beforeEach(async () => {
@@ -25,9 +26,9 @@ const oneOffDay = async (dayId: string) => {
 };
 
 /** A program with one lift, its sets logged in week 1 as `[weight, reps]`. */
-async function train(name: string, sets: [number, number][], opts: { repRange?: string; week?: number } = {}) {
+async function train(name: string, sets: [number, number][], opts: { repRange?: string; week?: number; perSide?: PerSide } = {}) {
   const programId = await createProgram({ name: 'block', weeks: 4, isTemplate: false });
-  const exerciseId = await addExercise(await addDay(programId, 'a', 'strength'), lift(name, opts.repRange ?? '6-10', sets.length));
+  const exerciseId = await addExercise(await addDay(programId, 'a', 'strength'), { ...lift(name, opts.repRange ?? '6-10', sets.length), perSide: opts.perSide });
   const plans = (await loadProgram(programId))!.plans.filter((p) => p.exerciseId === exerciseId && p.week === (opts.week ?? 1)).sort((a, b) => a.setNumber - b.setNumber);
   for (const [i, [weight, reps]] of sets.entries()) await logSet(plans[i]!.id, { weight, reps });
 }
@@ -80,6 +81,24 @@ describe('workout templates', () => {
     expect(Object.fromEntries(exercises.filter((e) => e.startWeight !== undefined).map((e) => [e.name, e.startWeight]))).toEqual({ 'back squat': 210, 'bench press': 150 });
   });
 
+  it('never turn a barbell weight into one for each hand', async () => {
+    await train('romanian deadlift', [[185, 12], [185, 12], [185, 12]], { repRange: '8-12' });
+    const { exercises } = await oneOffDay(await startWorkoutTemplate(template('dumbbell-full-body'), 'lb'));
+    expect(exercises.find((e) => e.name === 'romanian deadlift')).toMatchObject({ perSide: { weight: true } });
+    expect(exercises.every((e) => e.startWeight === undefined)).toBe(true);
+  });
+
+  it('are refused while a workout is in progress, and started twice at once make one', async () => {
+    await startWorkout('p', 'd', 2, 500);
+    await expect(startWorkoutTemplate(template('core'), 'lb')).rejects.toThrow('already in progress');
+    expect(await currentSession()).toMatchObject({ programId: 'p', startedAt: 500 });
+    expect(await db.days.count()).toBe(0);
+    await db.settings.clear();
+    const both = await Promise.allSettled([startWorkoutTemplate(template('core'), 'lb'), startWorkoutTemplate(template('core'), 'lb')]);
+    expect(both.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(await db.days.count()).toBe(1);
+  });
+
   it('can be repeated like any one-off, notes and kind of day included', async () => {
     const first = await startWorkoutTemplate(template('intervals-10x1'), 'kg');
     const { full } = await oneOffDay(first);
@@ -92,8 +111,8 @@ describe('workout templates', () => {
 });
 
 describe('start weights from history', () => {
-  const rec = async (key: string, unit: 'lb' | 'kg' = 'lb', repRange = '6-10') => {
-    const l: Pick<TemplateLift, 'key' | 'repRange' | 'progression'> = { key, repRange, progression: { type: 'double_progression', increment: 5, unit } };
+  const rec = async (key: string, unit: 'lb' | 'kg' = 'lb', repRange = '6-10', perSide: PerSide = {}) => {
+    const l: Pick<TemplateLift, 'key' | 'repRange' | 'progression' | 'perSide'> = { key, repRange, perSide, progression: { type: 'double_progression', increment: 5, unit } };
     return (await startWeightRecommendations([l])).get(key)!;
   };
 
@@ -115,6 +134,16 @@ describe('start weights from history', () => {
       await finishWorkout(t + 500);
     }
     expect(await rec('goblet squat')).toMatchObject({ kind: 'repeat', weight: 70 });
+  });
+
+  it('keep a total and a weight in each hand apart, both ways', async () => {
+    await train('romanian deadlift', [[185, 10]]);
+    expect(await rec('romanian deadlift', 'lb', '6-10', { weight: true })).toMatchObject({ kind: 'none' });
+    await later();
+    await train('romanian deadlift', [[50, 10]], { perSide: { weight: true } });
+    expect(await rec('romanian deadlift', 'lb', '6-10', { weight: true })).toMatchObject({ kind: 'bump', weight: 55 });
+    // The barbell one still goes by the barbell, though the dumbbells were later.
+    expect(await rec('romanian deadlift')).toMatchObject({ kind: 'bump', weight: 190 });
   });
 
   it("leave out history in the other unit, and deleted programs' training", async () => {

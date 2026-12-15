@@ -142,7 +142,7 @@ export const BUILTIN_TEMPLATES: BuiltinTemplate[] = [
     name: 'beginner linear, 3 days',
     summary: 'a few big barbell lifts, three days a week, adding weight every week you get all your reps.',
     about:
-      "every set is 5 reps. hit all of them and next week's goal goes up (more on squat and deadlift than the rest); miss one and you repeat the weight. start lighter than you think you need to. squat is every day: it starts at the same weight on all three, and they rise together. when you're repeating weights two or three weeks running, it's time for a full body or upper/lower program.",
+      "every set is 5 reps. hit all of them and next week's goal goes up (more on squat and deadlift than the rest); miss one and you repeat the weight. start lighter than you think you need to. squat is every day, starting at the same weight on all three; each day goes up when you get all its reps. when you're repeating weights two or three weeks running, it's time for a full body or upper/lower program.",
     level: 'beginner',
     equipment: ['barbell', 'bench', 'pull-up bar'],
     weeks: 12,
@@ -160,7 +160,7 @@ export const BUILTIN_TEMPLATES: BuiltinTemplate[] = [
       {
         name: 'day 3',
         type: 'strength',
-        exercises: [lift('back squat', '5', 3, 180, 10), lift('bench press', '5', 3, 180), lift('barbell row', '5', 3, 120), reps('glute hyperextension', '10-15', 2)],
+        exercises: [lift('back squat', '5', 3, 180, 10), lift('bench press', '5', 3, 180), lift('barbell row', '5', 3, 120), withNote(reps('glute hyperextension', '10-15', 2), 'no hyperextension bench? do back extensions on the floor.')],
       },
     ],
   },

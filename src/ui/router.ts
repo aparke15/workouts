@@ -8,8 +8,8 @@ export type Route =
   | { name: 'editDay'; programId: string; dayId: string }
   | { name: 'editExercise'; programId: string; exerciseId: string }
   | { name: 'next'; programId: string }
-  /** With a template: picking one, with this one picked. */
-  | { name: 'new'; templateId?: string }
+  /** With a template: picking one, with this one picked (and what the program was going to be called). */
+  | { name: 'new'; templateId?: string; programName?: string }
   /** After picking a built-in program template. */
   | { name: 'startWeights'; templateId: string; programName?: string }
   /** Workout templates, to start as a one-off. */
@@ -43,7 +43,7 @@ export function parseRoute(hash: string): Route {
       if (a) return { name: 'next', programId: a };
       break;
     case 'new':
-      return a === 'template' && b ? { name: 'new', templateId: b } : { name: 'new' };
+      return a === 'template' && b ? { name: 'new', templateId: b, programName: c } : { name: 'new' };
     case 'start-weights':
       if (a) return { name: 'startWeights', templateId: a, programName: b };
       break;
@@ -85,7 +85,7 @@ export function href(r: Route): string {
     case 'next':
       return `#/next/${r.programId}`;
     case 'new':
-      return r.templateId ? `#/new/template/${encodeURIComponent(r.templateId)}` : '#/new';
+      return r.templateId ? `#/new/template/${encodeURIComponent(r.templateId)}${r.programName ? `/${encodeURIComponent(r.programName)}` : ''}` : '#/new';
     case 'startWeights':
       return `#/start-weights/${encodeURIComponent(r.templateId)}${r.programName ? `/${encodeURIComponent(r.programName)}` : ''}`;
     case 'workoutTemplates':

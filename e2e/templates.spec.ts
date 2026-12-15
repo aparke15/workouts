@@ -26,11 +26,19 @@ test('finding a program template that fits, looking inside, and setting a start 
   await sheet.getByRole('button', { name: 'use this template' }).click();
   await expect(page.getByLabel('name', { exact: true })).toHaveValue('dumbbells at home, 3 days');
 
-  // Going back from the start weights makes nothing, and keeps the pick.
+  // A pick the filters hide can't be used until it shows again.
+  await filters.getByRole('button', { name: 'dumbbells' }).click();
+  await filters.getByRole('button', { name: '4 days' }).click();
+  await expect(page.getByRole('button', { name: 'next: edit program' })).toBeDisabled();
+  await filters.getByRole('button', { name: '4 days' }).click();
+
+  // Going back from the start weights makes nothing, and keeps the pick and the name.
+  await page.getByLabel('name', { exact: true }).fill('my winter block');
   await page.getByRole('button', { name: 'next: start weights' }).click();
   await expect(page.getByRole('heading', { name: 'start weights' })).toBeVisible();
   await page.getByRole('button', { name: 'back', exact: true }).click();
   await expect(page.getByRole('button', { name: /^dumbbells at home, 3 days/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByLabel('name', { exact: true })).toHaveValue('my winter block');
   await expect(page.getByRole('region', { name: 'not created yet' })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'next: start weights' }).click();
@@ -71,6 +79,13 @@ test('starting a workout template as a one-off', async ({ page }) => {
 
   await expect(page.getByRole('timer', { name: 'workout timer' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('hotel room');
+  // Its screen can be opened during a workout, but doesn't start another over it.
+  await page.goto('/#/workout-templates');
+  await page.getByRole('button', { name: /^core/ }).click();
+  await expect(page.getByRole('dialog', { name: 'core' })).toContainText('a workout is in progress');
+  await page.getByRole('button', { name: 'go to the workout' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('hotel room');
+
   await page.getByRole('button', { name: /push-up/ }).click();
   await page.getByRole('button', { name: '✓ set complete' }).click();
   await expect(page.getByRole('status')).toBeVisible();

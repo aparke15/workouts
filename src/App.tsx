@@ -81,7 +81,7 @@ function Main() {
       screen = <NextProgram finishedId={r.programId} />;
       break;
     case 'new':
-      screen = <NewProgram templateId={r.templateId} />;
+      screen = <NewProgram templateId={r.templateId} programName={r.programName} />;
       break;
     case 'startWeights':
       screen = <StartWeights templateId={r.templateId} programName={r.programName} />;

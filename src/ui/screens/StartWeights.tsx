@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
-import { startWeightRecommendations } from '../../db/startWeights';
+import { startWeightRecommendations, suggestedWeight } from '../../db/startWeights';
 import { BUILTIN_TEMPLATES, createFromTemplate, progressionIn, type BuiltinTemplate } from '../../db/templates';
 import { SIDE } from '../../domain/perSide';
 import { liftsOf } from '../../domain/templateInfo';
@@ -39,7 +39,7 @@ function Weights({ tpl, name, unit }: { tpl: BuiltinTemplate; name: string; unit
   const [typed, setTyped] = useState<Record<string, number | undefined>>({});
   const [busy, setBusy] = useState(false);
   if (!recs) return null;
-  const weight = (key: string) => (key in typed ? typed[key] : recs.get(key)?.weight);
+  const weight = (key: string) => (key in typed ? typed[key] : suggestedWeight(recs.get(key)));
   const create = (startWeights: Record<string, number | undefined>) => {
     setBusy(true);
     run(
@@ -51,7 +51,7 @@ function Weights({ tpl, name, unit }: { tpl: BuiltinTemplate; name: string; unit
   };
   return (
     <>
-      <Header title="start weights" sub={name} back={{ name: 'new', templateId: tpl.id }} />
+      <Header title="start weights" sub={name} back={{ name: 'new', templateId: tpl.id, programName: name }} />
       <main className="flex flex-col gap-3 p-4">
         <p className="text-dim">what you can lift for the reps shown, with one or two to spare. goals go up from here. leave any blank and it has no weight goal until you set one.</p>
         <ul className="flex flex-col gap-2">
@@ -64,7 +64,9 @@ function Weights({ tpl, name, unit }: { tpl: BuiltinTemplate; name: string; unit
                   <div className="text-sm text-dim">
                     {l.repRange} reps · {l.days.join(' · ')}
                   </div>
-                  <div className={cx('text-sm', rec?.kind === 'bump' ? 'text-hit' : rec?.kind === 'back_off' ? 'text-miss' : 'text-dim')}>{!rec || rec.kind === 'none' ? 'no history' : rec.reason}</div>
+                  <div className={cx('text-sm', rec?.kind === 'bump' ? 'text-hit' : 'text-dim')}>
+                    {!rec || rec.kind === 'none' ? 'no history' : rec.kind === 'back_off' ? `last time, ${rec.lastWeek}: too heavy for ${l.repRange} reps` : rec.reason}
+                  </div>
                 </div>
                 <NumberInput label={`${l.name} start weight`} className="h-12 w-20 shrink-0 text-lg" placeholder="blank" value={weight(l.key)} onChange={(v) => setTyped((t) => ({ ...t, [l.key]: v }))} />
                 <span className="w-9 shrink-0 text-sm text-dim">

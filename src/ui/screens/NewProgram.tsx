@@ -27,17 +27,18 @@ type Pick = { kind: 'builtin'; id: string } | { kind: 'saved'; id: string } | nu
  * New program: from scratch, or from a built-in or saved template. This makes a draft and opens
  * it in the program editor, where it's created (and made active, or not) once it looks right.
  */
-export function NewProgram({ templateId }: { templateId?: string }) {
+export function NewProgram({ templateId, programName }: { templateId?: string; programName?: string }) {
   const canEdit = useCanEdit();
   const drafts = useLiveQuery(listDrafts, []);
   const saved = useLiveQuery(savedWithDays, []);
   const [mode, setMode] = useState<'scratch' | 'template'>(templateId ? 'template' : 'scratch');
   const linked = BUILTIN_TEMPLATES.find((t) => t.id === templateId);
-  const [name, setName] = useState(linked?.name ?? '');
+  const [name, setName] = useState((linked && programName) || linked?.name || '');
   const [weeks, setWeeks] = useState<number | undefined>(6);
   const [pickLabel, setPickLabel] = useState(linked?.name);
   const [type, setType] = useState<ProgramType>('strength');
-  const [pick, setPick] = useState<Pick>(linked ? { kind: 'builtin', id: linked.id } : null);
+  const [busy, setBusy] = useState(false);
+  const [picked, setPick] = useState<Pick>(linked ? { kind: 'builtin', id: linked.id } : null);
   const [filters, setFilters] = useState<ProgramFilters>({});
   const [shown, setShown] = useState<BuiltinTemplate>();
   const unit = useAccountSettings()?.unit;
@@ -51,12 +52,16 @@ export function NewProgram({ templateId }: { templateId?: string }) {
       </>
     );
   }
+  const filtered = BUILTIN_TEMPLATES.filter((t) => matches(t, filters));
+  const mine = (saved ?? []).filter((t) => filters.days === undefined || t.days === filters.days);
+  // A pick the filters hide doesn't count, until they show it again.
+  const pick = picked && (picked.kind === 'builtin' ? filtered : mine).some((t) => t.id === picked.id) ? picked : null;
   const builtin = mode === 'template' && pick?.kind === 'builtin' ? BUILTIN_TEMPLATES.find((t) => t.id === pick.id) : undefined;
   const weighted = builtin !== undefined && liftsOf(builtin).length > 0;
   const start = async () => {
     if (builtin && weighted) {
-      // Back from the start weights comes back to this template, not to an empty form.
-      go({ name: 'new', templateId: builtin.id }, true);
+      // Back from the start weights comes back to this template and name, not to an empty form.
+      go({ name: 'new', templateId: builtin.id, programName: name.trim() }, true);
       go({ name: 'startWeights', templateId: builtin.id, programName: name.trim() });
       return;
     }
@@ -74,8 +79,6 @@ export function NewProgram({ templateId }: { templateId?: string }) {
     setPickLabel(label);
   };
   const toggle = <K extends keyof ProgramFilters>(k: K, v: ProgramFilters[K]) => setFilters((f) => ({ ...f, [k]: f[k] === v ? undefined : v }));
-  const filtered = BUILTIN_TEMPLATES.filter((t) => matches(t, filters));
-  const mine = (saved ?? []).filter((t) => filters.days === undefined || t.days === filters.days);
   const dayCounts = [...new Set([...BUILTIN_TEMPLATES.map(daysPerWeek), ...(saved ?? []).map((t) => t.days)])].filter((n) => n > 0).sort((a, b) => a - b);
   return (
     <>
@@ -177,7 +180,11 @@ export function NewProgram({ templateId }: { templateId?: string }) {
         )}
         {/* Within reach once a template is picked, however far down the list it is. */}
         <div className={cx('flex flex-col', mode === 'template' && pick && 'sticky bottom-24 z-10')}>
-          <Button variant="primary" size="lg" disabled={!name.trim() || (mode === 'template' ? !pick : !(weeks && weeks >= 1 && weeks <= 104))} onClick={() => run(start())}>
+          <Button variant="primary" size="lg" disabled={busy || !name.trim() || (mode === 'template' ? !pick : !(weeks && weeks >= 1 && weeks <= 104))} onClick={() => {
+              setBusy(true);
+              run(start().finally(() => setBusy(false)));
+            }}
+          >
             {weighted ? 'next: start weights' : 'next: edit program'}
           </Button>
         </div>
