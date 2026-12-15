@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { Recording, checkFiles, scenarios } from '../../fixtures/replication/restored-goals/record';
-import { GoalConflict, GoalsChanged, type GoalResolution } from '../db/restoredGoals';
+import { GoalConflict, GoalsChanged, resolveTraining, type GoalResolution } from '../db/restoredGoals';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { undoable, type Undo } from '../db/undo';
 import { applyRestore, localLookup, previewRestore } from '../db/backup';
@@ -559,6 +559,30 @@ if (mode) {
   }
   afterAll(() => checkFiles(mode));
 } else {
+  it('numbers repeated exercises after a fully swapped giver like the workout', async () => {
+    const day = TEST_TEMPLATE.days[0]!;
+    const press = day.exercises!.find(e => e.name === 'overhead press')!;
+    const pid = await createFromTemplate({ ...TEST_TEMPLATE, weeks: 4,
+      days: [{ ...day, exercises: [{ ...press, name: 'row' }, press] }] }, 'synthetic');
+    const original = (await loadProgram(pid))!;
+    const giver = original.exercises.find(e => e.name === 'row')!;
+    await swap(giver.id, 1, press.name, 35);
+    const full = (await loadProgram(pid))!;
+    const plans = full.plans.filter(p => p.week === 1 && p.setNumber === 1);
+    expect(plans).toHaveLength(2);
+    for (const plan of plans) await recordSet(plan.id, { weight: 35, reps: 5 });
+    const records = { programs: [full.program], days: full.days, exercises: full.exercises, setPlans: full.plans };
+    const conflict = await resolveTraining(db, plans, { records: () => records, revision: 1, writable: true }).catch(e => e);
+    expect(conflict).toBeInstanceOf(GoalConflict);
+    expect(conflict.blocked).toBeUndefined();
+    const ordered = full.exercises.filter(e => e.id !== giver.id).sort((a, b) => a.order - b.order);
+    for (const [i, ex] of ordered.entries()) {
+      expect(conflict.groups).toContainEqual(expect.objectContaining({
+        exercise: press.name, location: `day 1 (${day.name}) · exercise ${i + 1}`,
+        sets: [expect.objectContaining({ local: expect.objectContaining({ exerciseId: ex.id }) })],
+      }));
+    }
+  });
   it.each(['discovery', 'staged', 'no prior override'] as const)('manual 80 survives logging (%s)', scenario => run(scenario));
   it.each(['trained siblings stale', 'trained siblings sync', 'trained siblings file', 'trained siblings plain', 'trained siblings conflict'] as const)('preserves the entire incoming exercise week: %s', scenario => run(scenario));
   it.each(['reuse', 'late undo', 'archived', 'second restore', 'server log', 'second stale'] as const)('review: %s', scenario => run(scenario));

@@ -1,7 +1,8 @@
 import { isExerciseInWeek, setCountForWeek } from '../domain/goals';
 import { perSideOf, type PerSide } from '../domain/perSide';
 import type { KindRows } from '../domain/backup';
-import { loadProgram } from './repo';
+import { sortedExercisesFor } from '../domain/progress';
+import { loadProgram, type FullProgram } from './repo';
 import type { BaseRecord, Day, Exercise, Program, SetLog, SetPlan, Unit } from '../domain/types';
 import { RESTORED_GOAL, restoredGoalKey, spaceIdentity, type LiftDB, type RecordKind, type Staged } from './db';
 
@@ -65,22 +66,22 @@ export async function savedGoals(d: LiftDB) {
 // archived exercise can have live local logs that no longer appear in the UI.
 async function frozenPlans(d: LiftDB, plans: SetPlan[]) {
   const frozen: SetPlan[] = [];
-  const weeks = new Map<string, number>();
+  const programs = new Map<string, FullProgram | undefined>();
   const logged = new Set<string>();
   for (const plan of plans) {
-    if (!weeks.has(plan.programId)) {
+    if (!programs.has(plan.programId)) {
       const full = await loadProgram(plan.programId, d);
-      weeks.set(plan.programId, full?.currentWeek ?? 1);
+      programs.set(plan.programId, full);
       const logs = await d.setLogs.where('programId').equals(plan.programId).toArray();
       for (const log of logs) {
         if (log.deletedAt == null) logged.add(weekKey(log));
       }
     }
-    if (plan.week < weeks.get(plan.programId)! || logged.has(weekKey(plan))) {
+    if (plan.week < (programs.get(plan.programId)?.currentWeek ?? 1) || logged.has(weekKey(plan))) {
       frozen.push(plan);
     }
   }
-  return frozen;
+  return { frozen, programs };
 }
 
 export type GoalSide = 'local' | 'incoming';
@@ -124,7 +125,7 @@ interface Source {
 }
 
 export async function resolveTraining(d: LiftDB, changed: SetPlan[], source: Source, resolution?: GoalResolution) {
-  const frozen = await frozenPlans(d, changed);
+  const { frozen, programs } = await frozenPlans(d, changed);
   const keep = new Map<string, SetPlan>();
   if (!frozen.length) {
     if (resolution) throw new GoalsChanged();
@@ -134,8 +135,6 @@ export async function resolveTraining(d: LiftDB, changed: SetPlan[], source: Sou
   const identity = await spaceIdentity(d);
   const groups = new Map<string, GoalGroup>();
   const localPlans = await d.setPlans.toArray();
-  const localExercises = (await d.exercises.toArray()).filter(e => e.deletedAt == null).sort((a, b) => a.order - b.order);
-  const localDays = (await d.days.toArray()).filter(day => day.deletedAt == null).sort((a, b) => a.order - b.order);
   const logs = await d.setLogs.toArray();
   const records = source.records();
   const plans = (records.setPlans ?? []) as SetPlan[];
@@ -169,9 +168,10 @@ export async function resolveTraining(d: LiftDB, changed: SetPlan[], source: Sou
       if (!!localSide.weight !== !!incomingSide.weight || !!localSide.amount !== !!incomingSide.amount) {
         blocked ??= 'the per-side settings differ. check how weight, reps and time are counted before restoring.';
       }
-      const dayIndex = localDays.filter(d => d.programId === local.programId).findIndex(d => d.id === day?.id);
-      const position = localExercises.filter(e => e.programId === local.programId && e.dayId === day?.id &&
-        program && isExerciseInWeek(e, local.week, program.weeks)).findIndex(e => e.id === local.exerciseId);
+      const full = programs.get(local.programId);
+      const dayIndex = full?.days.slice().sort((a, b) => a.order - b.order).findIndex(d => d.id === day?.id) ?? -1;
+      const position = full && day ? sortedExercisesFor(full, day.id, local.week)
+        .findIndex(e => e.id === local.exerciseId) : -1;
       const location = day && dayIndex >= 0 && position >= 0
         ? `day ${dayIndex + 1} (${day.name}) · exercise ${position + 1}` : 'unavailable position';
       group = { program: program?.name ?? 'unknown program', exercise: ex?.name ?? 'unknown exercise',
