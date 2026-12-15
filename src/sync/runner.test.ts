@@ -4,7 +4,7 @@ import { RECORD_KINDS, SHOWN_SPACE, db, setSetting } from '../db/db';
 import type { Program } from '../domain/types';
 import { cursorKey, pendingCount } from './engine';
 import { clientOverview, switchSpace, syncNow } from './runner';
-import { storedSpace } from './spaceLifecycle';
+import { clearSpace, storedSpace } from './spaceLifecycle';
 import { getSyncStatus, setSyncStatus, type SpaceInfo } from './status';
 import * as sb from './supabase';
 
@@ -191,6 +191,42 @@ describe('the shown space, when the list has news of it', () => {
 });
 
 describe('a switch', () => {
+  it.each(['clear', 're-enter'])('rejects a prefetched page after another tab changes the destination (%s)', async (action) => {
+    vi.stubGlobal('navigator', { onLine: true });
+    const b = client('B');
+    await setSetting(SHOWN_SPACE, JSON.stringify({ ...b, members: 1, generation: 'first' }));
+    vi.mocked(sb.supabaseSpaces.mySpaces).mockResolvedValueOnce([b]);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    vi.mocked(sb.accountRemote.pull).mockImplementationOnce(async () => { await gate; return []; });
+    const sent: string[] = [];
+    vi.mocked(sb.supabaseRemote).mockImplementation((space) => ({
+      push: async rows => { for (const row of rows) sent.push(space + '/' + row.id); return []; },
+      pull: async after => space === 'B' && !after
+        ? [{ kind: 'programs', id: program.id, data: program, updated_at: 1, rev: 1 }] : [],
+    }));
+    const sync = syncNow();
+    try {
+      await vi.waitFor(async () => expect((await storedSpace(db))?.members).toBe(2));
+      await clearSpace(db);
+      if (action === 're-enter') await setSetting(SHOWN_SPACE, JSON.stringify({ ...b, generation: 'second' }));
+      release();
+      await sync;
+      expect(await db.programs.count()).toBe(0);
+      expect(await db.settings.get(cursorKey('B'))).toBeUndefined();
+      expect(await db.loadingNow()).toBeUndefined();
+      expect(getSyncStatus().phase).not.toBe('idle');
+      vi.mocked(sb.supabaseSpaces.mySpaces).mockResolvedValueOnce([{ ...client('A'), personal: true }]);
+      await syncNow();
+      expect((await storedSpace(db))?.id).toBe('A');
+      expect(sent).toEqual([]);
+    } finally {
+      release();
+      await sync;
+      vi.mocked(sb.supabaseRemote).mockImplementation(() => ({ push: async () => [], pull: async () => [] }));
+    }
+  });
+
   it('waits for the cross-tab lock before reading the account or running sync', async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });

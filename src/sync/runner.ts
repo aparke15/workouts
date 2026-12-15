@@ -1,6 +1,6 @@
 import { acrossTabs } from './acrossTabs';
 import { liveQuery } from 'dexie';
-import { db, SpaceChanged, getSetting, newId, setSetting } from '../db/db';
+import { db, SpaceChanged, spaceIdentity, getSetting, newId, setSetting } from '../db/db';
 import { loadProgram, migrateActiveSetting, regenerate } from '../db/repo';
 import { type AssignMode, type ProgramEntry } from '../domain/programState';
 import type { BodyEntry, ID } from '../domain/types';
@@ -81,7 +81,9 @@ async function run(): Promise<void> {
     setSyncStatus({ phase: 'signed-out', message: 'not signed in', email: undefined, accountType: undefined, space: undefined, spaces: undefined, lastSyncedAt: undefined });
     return;
   }
-  const known = await life.shown();
+  const { known, origin } = await db.transaction('r', db.settings, async () => ({
+    known: await life.shown(), origin: await spaceIdentity(),
+  }));
   setSyncStatus({ email: user.email, space: known, accountType: await life.accountType(), lastSyncedAt: getSyncStatus().lastSyncedAt ?? (await storedLastSynced()) });
   if (offline()) {
     setSyncStatus(
@@ -98,7 +100,7 @@ async function run(): Promise<void> {
     // space is showing) and the shown space's first page are asked for at once. The page is used
     // only if the server says the space is still the account's; else it's never stored.
     const early = known ? await withFirstPage(db, spaceRecordSet(known.id), sb.supabaseRemote(known.id)) : undefined;
-    const [{ space, spaces }] = await together(life.refresh(), syncAccount(db, sb.accountRemote, user.id));
+    const [{ space, spaces, destination }] = await together(life.refresh(), syncAccount(db, sb.accountRemote, user.id));
     if (spaces.some((s) => s.role === 'client')) {
       const [bodyShares, checkInShares] = await Promise.all([sb.myBodyShares(), sb.myCheckInShares()]);
       setSyncStatus({ bodyShares, checkInShares });
@@ -109,7 +111,10 @@ async function run(): Promise<void> {
       await refreshLibrary().catch((e: unknown) => console.warn('library refresh failed', e));
       return;
     }
+    // Never reuse a page fetched before a clear and re-entry, even under the same ID.
+    if (space.id === known?.id && origin.token !== destination) throw new SpaceChanged();
     await syncSpace(db, early && space.id === known?.id ? early : sb.supabaseRemote(space.id), space.id, {
+      destination,
       writable: space.role === 'client' ? CLIENT_WRITABLE : undefined,
       async settle(r) {
         // Remote edits to structure or logs move goals; regenerating is deterministic, so every

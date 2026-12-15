@@ -60,6 +60,8 @@ export async function syncOnce(d: LiftDB, remote: Remote<RecordKind>, space: ID,
 export const MAX_ROUNDS = 3;
 
 export interface SpaceSyncOptions {
+  /** The runner's persisted destination when membership settled, before other requests completed. */
+  destination?: string;
   writable?: readonly RecordKind[];
   /**
    * The sync run's follow-up to each round, such as regenerating the programs it changed. It may
@@ -82,6 +84,7 @@ export interface SpaceSyncOptions {
  */
 export async function syncSpace(d: LiftDB, remote: Remote<RecordKind>, space: ID, opts: SpaceSyncOptions = {}): Promise<void> {
   const initial = await spaceIdentity(d);
+  if (opts.destination !== undefined && (initial.id !== space || initial.token !== opts.destination)) throw new SpaceChanged();
   if (initial.id !== undefined && initial.id !== space) throw new SpaceChanged();
   const checkDestination = async () => {
     if ((await spaceIdentity(d)).token !== initial.token) throw new SpaceChanged();

@@ -4,7 +4,9 @@ At 02ad5a9, all five isolation checks fail in Chromium. Keep the affected cross-
 
 ## Verification after the fix
 
-The first five failing cases now pass, alongside both controls. Additional tests switch away and back to B before releasing an old page, and release a held push winner after another tab forgets B and creates an identical pending edit in A. The old response must leave the new edit dirty. All nine checks passed in three consecutive repetitions on Chromium.
+The first five failing cases now pass, alongside both controls. Additional tests switch away and back to B before releasing an old page, and release a held push winner after another tab forgets B and creates an identical pending edit in A. The old response must leave the new edit dirty. The restore undo tests confirm that a synchronized edit can be undone in A and that undo after a switch cannot recreate the old record in B. All eleven checks passed in three consecutive repetitions on Chromium.
+
+Two runner regressions in `src/sync/runner.test.ts` hold the account pull after membership settles without Web Locks. Clearing the destination or re-entering the same space must invalidate the prefetched page before any space write. Both reproduced on 81c1488, as did the wrong-space restore undo. Run them with `pnpm exec vitest run src/sync/runner.test.ts`.
 
 The web runner serializes sync and space transitions with interactive restore through Web Locks where available. The engine independently checks persisted space identity and generation before dispatch and within writes. The UI binds restore to the preview destination and checks it again inside the restore transaction. The harness catches only the explicit space-change rejection. The runner unit test verifies that sync waits for lock acquisition.
 

@@ -98,6 +98,22 @@ tabs('a late winner cannot settle an identical edit after forget', async ({ page
   });
 });
 
+tabs('control: restore undo still works in the original space after sync', async ({ page, other }) => {
+  await page.evaluate(() => window.s4.restoreExisting());
+  expect(await other.evaluate(() => window.s4.restoredName())).toBe('restored');
+  await page.evaluate(() => window.s4.undo());
+  expect(await other.evaluate(() => window.s4.restoredName())).toBe('secret');
+});
+
+tabs('restore undo cannot put a personal program into B', async ({ page, other }) => {
+  await page.evaluate(() => window.s4.restoreExisting());
+  expect((await page.evaluate(() => window.s4.state())).sent).toEqual(['A/programs/secret']);
+  await other.evaluate(() => window.s4.load('B'));
+  await page.evaluate(() => window.s4.undo());
+  await other.evaluate(() => window.s4.load('B'));
+  expect(await other.evaluate(() => window.s4.state())).toEqual({ ...cleared, shown: 'B', B: 1, programs: ['shared'] });
+});
+
 tabs('personal restore preview expires when another tab loads B', async ({ page, other }) => {
   expect(await page.evaluate(() => window.s4.preview())).toBe(1);
   await other.evaluate(() => window.s4.start('B', 'trainer', 'end'));

@@ -1,5 +1,6 @@
 import { SpaceChanged, db, getSetting, type RecordKind } from '../../src/db/db';
 import { applyRestore, localLookup, previewRestore } from '../../src/db/backup';
+import { undoable, type Undo } from '../../src/db/undo';
 import { regenerate } from '../../src/db/repo';
 import { restoreTarget } from '../../src/domain/backup';
 import type { BaseRecord, Day, Exercise, Program } from '../../src/domain/types';
@@ -120,7 +121,21 @@ async function holdPush() {
   }, 'B');
   await Promise.race([ready, pending.then(() => { throw Error('push never reached'); })]);
 }
+let undoRestore: Undo;
+async function restoreExisting() {
+  await load('A');
+  await db.programs.put(program('secret'));
+  const updated = { ...program('secret'), updatedAt: 2, name: 'restored' };
+  const preview = previewRestore(await localLookup(db, A), { records: { programs: [updated] } }, {});
+  const result = await undoable(() => applyRestore(preview));
+  if (result.value !== 1) throw Error('restore did not update the program');
+  undoRestore = result.undo;
+  await load('A');
+}
 const harness = {
+  restoreExisting,
+  async undo() { await undoRestore().catch(ignoreStale); },
+  async restoredName() { return (await db.programs.get('secret'))?.name; },
   holdPush,
   async edit() { await db.programs.put(program('pending')); },
   async pendingRow() { return db.recordTable('programs').get('pending'); },

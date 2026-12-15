@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode, type PointerEvent as RPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { cx, fmtNum } from '../format';
-import { dismissToast, useToast } from '../toast';
+import { dismissToast, showToast, useToast } from '../toast';
 import { go, type Route, useRoute } from '../router';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'hit';
@@ -209,7 +209,9 @@ export function Toaster() {
             onClick={() => {
               const u = toast.undo;
               dismissToast();
-              void u?.();
+              void u?.().catch((error: unknown) => {
+                showToast(error instanceof Error ? error.message : 'could not undo this change');
+              });
             }}
           >
             undo

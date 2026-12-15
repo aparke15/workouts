@@ -1,4 +1,4 @@
-import { ACCOUNT_KINDS, ACTIVE_PROGRAM, RECORD_KINDS, SHOWN_SPACE, SPACE_LOADING, getSetting, newId, setSetting, type LiftDB, type Loading } from '../db/db';
+import { ACCOUNT_KINDS, ACTIVE_PROGRAM, RECORD_KINDS, SHOWN_SPACE, SPACE_LOADING, SpaceChanged, getSetting, newId, spaceIdentity, setSetting, type LiftDB, type Loading } from '../db/db';
 import { BACKUP_PREFIX } from '../db/backup';
 import { dropLegacySample } from '../db/legacy';
 import { SESSION_KEY, saveSession, storedSession } from '../db/workout';
@@ -112,7 +112,7 @@ export interface SpaceLifecycle {
    * space refreshed, or dropped if the account was removed from it (or it was deleted); else one
    * entered (see `enter`). A workout in progress from a space the account is no longer in goes.
    */
-  refresh(): Promise<{ space?: SpaceInfo; spaces: SpaceInfo[] }>;
+  refresh(): Promise<{ space?: SpaceInfo; spaces: SpaceInfo[]; destination: string }>;
   /**
    * Whether `spaces` says something new about what this phone holds: the shown space is gone
    * from it or has changed, or the space of the workout in progress is gone.
@@ -245,12 +245,17 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList =
       // The first time, with nothing on the phone and no space shown, screens say it's loading
       // until it's settled which space to show: the list of spaces is known (and shown) a moment
       // before that. Not again: an account with no space stays as it is (a program half made, say).
+      const before = await spaceIdentity(d);
       const entering = !looked && !d.loading && !(await storedSpace(d)) && (await d.programs.count()) === 0;
       if (entering) d.holdLoading('');
       try {
         const { spaces } = await list.ask(() => server.mySpaces());
+        if ((await spaceIdentity(d)).token !== before.token) throw new SpaceChanged();
         looked = true;
-        return { space: await life.settle(spaces), spaces };
+        const space = await life.settle(spaces);
+        const destination = await spaceIdentity(d);
+        if (destination.id !== space?.id) throw new SpaceChanged();
+        return { space, spaces, destination: destination.token };
       } finally {
         if (entering) await d.readLoading();
       }
