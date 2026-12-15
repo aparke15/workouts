@@ -25,6 +25,38 @@
     "pulldown-seat": {
       "file": "pulldown-seat.b0e5ee49544635fc.glb",
       "bytes": 8188
+    },
+    "leg-seat": {
+      "file": "leg-seat.1cc18433cbb88cc3.glb",
+      "bytes": 4244
+    },
+    "seat-pad": {
+      "file": "seat-pad.38ccda9bdcb76e65.glb",
+      "bytes": 1740
+    },
+    "leg-base": {
+      "file": "leg-base.4b268a16313f7a85.glb",
+      "bytes": 2408
+    },
+    "knee-arm": {
+      "file": "knee-arm.3551ccbaeb7300d9.glb",
+      "bytes": 3928
+    },
+    "leg-link": {
+      "file": "leg-link.b1095568c177625d.glb",
+      "bytes": 1492
+    },
+    "hip-pad": {
+      "file": "hip-pad.b2c328f75b69284f.glb",
+      "bytes": 2604
+    },
+    "press-frame": {
+      "file": "press-frame.1b15e2d2d0cd8f06.glb",
+      "bytes": 3332
+    },
+    "press-sled": {
+      "file": "press-sled.60ff9d9e1c2e38e2.glb",
+      "bytes": 4244
     }
   },
   "demos": {
@@ -98,6 +130,62 @@
       "props": [],
       "track": "plank.be8480135b2c5425.track",
       "trackBytes": 2805
+    },
+    "leg press": {
+      "variant": "45\u00b0 sled",
+      "props": [
+        "leg-seat",
+        "seat-pad",
+        "press-frame",
+        "press-sled"
+      ],
+      "track": "leg-press.cea5f875b81dcd57.track",
+      "trackBytes": 3593
+    },
+    "leg extension": {
+      "props": [
+        "leg-seat",
+        "seat-pad",
+        "leg-base",
+        "leg-link",
+        "knee-arm"
+      ],
+      "track": "leg-extension.2a9d7d88072e10b0.track",
+      "trackBytes": 984
+    },
+    "leg curl": {
+      "variant": "seated machine",
+      "props": [
+        "leg-seat",
+        "seat-pad",
+        "leg-base",
+        "leg-link",
+        "knee-arm"
+      ],
+      "track": "leg-curl.51ea747293cc949f.track",
+      "trackBytes": 1046
+    },
+    "abduction machine": {
+      "props": [
+        "leg-seat",
+        "seat-pad",
+        "leg-base",
+        "leg-link",
+        "hip-pad"
+      ],
+      "track": "abduction-machine.2e330bef7b5f4314.track",
+      "trackBytes": 1619
+    },
+    "adduction machine": {
+      "props": [
+        "leg-seat",
+        "seat-pad",
+        "leg-base",
+        "leg-link",
+        "hip-pad"
+      ],
+      "track": "adduction-machine.08a52fe2742694b0.track",
+      "trackBytes": 1630
     }
   }
 }
