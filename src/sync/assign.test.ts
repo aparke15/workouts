@@ -44,6 +44,29 @@ async function trainerWith(n: number) {
 const opts = { name: 'for you', keepWeights: false, mode: 'activate' as const, now: Date.now, newId };
 
 describe('assigning to several clients', () => {
+  it.each([false, true])('displaces the phone-selected state without taking another program’s key (duplicates %s)', async (duplicates) => {
+    const t = await trainerWith(1);
+    const space = t.spaces[0]!;
+    const remote = t.server.remote(space);
+    const at = Date.now() - 1000;
+    const programs = ['a', 'b'].map((id) => ({ id, name: id, weeks: 1, isTemplate: false, createdAt: at, updatedAt: at }));
+    const states: ProgramState[] = [
+      { id: 'b', programId: 'a', status: 'ended', endedAt: at, createdAt: at, updatedAt: at },
+      { id: 'z', programId: 'b', status: 'active', createdAt: at, updatedAt: at },
+    ];
+    if (duplicates) states.push({ id: 'y', programId: 'b', status: 'inactive', createdAt: at, updatedAt: at + 1 });
+    // Later revisions for lower keys and deleted rows must not win.
+    states.push({ id: 'zz', programId: 'b', status: 'inactive', deletedAt: at + 2, createdAt: at, updatedAt: at + 2 });
+    for (const data of [...programs, ...states]) {
+      expect(await remote.push([{ kind: 'programId' in data ? 'programStates' : 'programs', id: data.id, data, updated_at: data.updatedAt }])).toEqual([]);
+    }
+    const entry = async (id: string) => (await t.server.programsOf(space)).find((e) => e.program.id === id);
+    expect((await entry('b'))?.state?.id).toBe('z');
+    expect((await assignToSpaces(src, [space], opts, t.server)).ok).toEqual([space]);
+    expect((await entry('a'))?.state).toEqual(states[0]);
+    expect((await entry('b'))?.state).toMatchObject({ id: 'z', status: 'inactive', createdAt: at });
+  });
+
   it('gives each client a copy and reports each as it finishes', async () => {
     const t = await trainerWith(3);
     const heard: string[] = [];

@@ -87,7 +87,8 @@ async function assignOne(src: ProgramSource, space: ID, opts: AssignOpts & { now
   const t = opts.now();
   const old = new Map(theirs.map((e) => [e.program.id, e.state]));
   for (const w of assigned?.result.writes ?? []) {
-    const state: ProgramState = { id: w.programId, programId: w.programId, ...w.state, createdAt: old.get(w.programId)?.createdAt ?? t, updatedAt: t };
+    const previous = old.get(w.programId);
+    const state: ProgramState = { id: previous?.id ?? w.programId, programId: w.programId, ...w.state, createdAt: previous?.createdAt ?? t, updatedAt: t };
     rows.push(row('programStates', state));
   }
   const remote = server.remote(space);

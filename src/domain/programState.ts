@@ -37,7 +37,14 @@ export interface ProgramEntry extends EffectiveState {
 
 /** The programs of a space (not templates, drafts, deleted ones or the hidden one of one-off workouts), each with its own state. */
 export function entriesOf(programs: Program[], states: ProgramState[]): ProgramEntry[] {
-  const byId = new Map(states.filter((s) => s.deletedAt === undefined).map((s) => [s.programId, s]));
+  // Trainer reads arrive in revision order. Match IndexedDB and iPhone by
+  // selecting the greatest live UTF-16 key regardless of delivery order.
+  const byId = new Map<ID, ProgramState>();
+  for (const state of states) {
+    if (state.deletedAt !== undefined) continue;
+    const previous = byId.get(state.programId);
+    if (!previous || state.id > previous.id) byId.set(state.programId, state);
+  }
   return programs
     .filter((p) => p.deletedAt === undefined && !p.isTemplate && !p.draft && !isOneOffs(p.id))
     .map((program) => {

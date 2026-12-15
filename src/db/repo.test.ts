@@ -235,6 +235,38 @@ describe('program states', () => {
   });
 
   // The rules themselves are in domain/programState.test.ts; these check the writes land.
+  it('ends and reopens the phone-selected state without reclaiming a parentless tombstone', async () => {
+    await db.programStates.update(first, { programId: undefined, deletedAt: 1 });
+    const marker = await db.programStates.get(first);
+    const state = { programId: first, status: 'active' as const, createdAt: 2, updatedAt: 3 };
+    await db.programStates.bulkPut([{ ...state, id: 'z' }, { ...state, id: 'y' }]);
+    const sibling = await db.programStates.get('y');
+    await endProgram(first);
+    expect(await statuses()).toEqual({ 'current program': 'ended' });
+    expect(await db.programStates.get('z')).toMatchObject({ status: 'ended', createdAt: 2 });
+    expect((await loadProgram(first))!.program.endedAt).toBeGreaterThan(0);
+    await db.setPlans.clear();
+    await regenerate(first);
+    expect(await db.setPlans.count()).toBe(0);
+    await reopenProgram(first);
+    expect(await getActiveProgramId()).toBe(first);
+    expect(await db.setPlans.count()).toBeGreaterThan(0);
+    expect(await db.programStates.get(first)).toEqual(marker);
+    expect(await db.programStates.get('y')).toEqual(sibling);
+  });
+
+  it('allocates an independent state when the program key belongs to another program', async () => {
+    const other = await createFromTemplate({ ...TEST_TEMPLATE, programType: 'cardio' }, 'runs');
+    await db.programStates.update(first, { programId: other, status: 'ended', endedAt: 5 });
+    const foreign = await db.programStates.get(first);
+    expect((await loadProgram(first))!.program.endedAt).toBeUndefined();
+    await setActiveProgram(first);
+    expect(await statuses()).toEqual({ 'current program': 'active', runs: 'ended' });
+    await endProgram(first);
+    expect(await db.programStates.get(first)).toEqual(foreign);
+    expect(await db.programStates.where('programId').equals(first).toArray()).toMatchObject([{ status: 'ended' }]);
+  });
+
   it('applies each action: make current, queue, take out of the queue, end, reopen', async () => {
     const b = await createFromTemplate(TEST_TEMPLATE, 'b');
     const c = await createFromTemplate(TEST_TEMPLATE, 'c');
