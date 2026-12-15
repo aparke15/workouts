@@ -42,7 +42,7 @@ async function settle(r: SyncResult) {
 
 const revision = async (space: string, d = db) => JSON.parse((await getSetting(cursorKey(space), d))!).rev as number;
 const sets = [1, 2, 3];
-type Case = 'trained siblings plain' | 'trained siblings conflict' | 'trained siblings sync' | 'trained siblings file' | 'second stale' | 'reuse' | 'late undo' | 'archived' | 'second restore' | 'server log' | 'reopen' | 'undo' | 'propagate' | 'reaffirm' | 'undo clear' | 'frozen' | 'untouched' | 'discovery' | 'staged' | 'no prior override' | 'clear' | 'progression' | 'swap' | 'reswap';
+type Case = 'trained siblings stale' | 'trained siblings plain' | 'trained siblings conflict' | 'trained siblings sync' | 'trained siblings file' | 'second stale' | 'reuse' | 'late undo' | 'archived' | 'second restore' | 'server log' | 'reopen' | 'undo' | 'propagate' | 'reaffirm' | 'undo clear' | 'frozen' | 'untouched' | 'discovery' | 'staged' | 'no prior override' | 'clear' | 'progression' | 'swap' | 'reswap';
 
 async function run(scenario: Case) {
   const user = await server.newUser('individual');
@@ -84,7 +84,7 @@ async function run(scenario: Case) {
   if (scenario === 'server log') await logSet(goal, { weight: 80, reps: 5 });
   await syncSpace(db, real, space, { settle });
   const newer = await plan();
-  const second = scenario === 'second restore' || scenario === 'second stale' || scenario === 'trained siblings file' ? await phoneSnapshot(db, personal) : undefined;
+  const second = scenario === 'second restore' || scenario === 'second stale' || scenario === 'trained siblings file' || scenario === 'trained siblings stale' ? await phoneSnapshot(db, personal) : undefined;
   const head = await revision(space);
   if (manual) {
     expect(older.override?.weight).toBe(scenario === 'no prior override' ? undefined : 60);
@@ -166,14 +166,24 @@ async function run(scenario: Case) {
   }
 
   if (second) {
-    await edit();
+    if (scenario !== 'trained siblings stale') await edit();
     const again = () => localLookup().then(local => previewRestore(local, second.spaces[0], second.account));
-    const next = await again();
+    let next = await again();
+    if (scenario === 'trained siblings stale') {
+      expect(next.put.some(p => p.row.id === ex + ':w4:s2')).toBe(false);
+      await edit();
+      expect((await db.setPlans.get(ex + ':w4:s2'))?.goalWeight).toBe(50);
+      await expect(undoable(() => applyRestore(next))).rejects.toThrow(/preview changed/);
+      expect(await db.setLogs.where('setPlanId').equals(ex + ':w4:s2').count()).toBe(0);
+      expect((await plan()).override).toEqual(older.override);
+      next = await again();
+      expect(next.put.some(p => p.row.id === ex + ':w4:s2')).toBe(true);
+    }
     expect(next.put.some(p => p.kind === 'setPlans' && p.row.id === goal)).toBe(true);
     if (scenario === 'second stale') {
       time += 1000;
       await choose(90);
-      await applyRestore(next);
+      await expect(undoable(() => applyRestore(next))).rejects.toThrow(/preview changed/);
       expect((await plan()).override?.weight).toBe(90);
       expect((await again()).put.some(p => p.kind === 'setPlans' && p.row.id === goal)).toBe(false);
       return;
@@ -347,7 +357,7 @@ async function checkLog(d: LiftDB, id: string, actualWeight: number, actualReps:
 }
 
 it.each(['discovery', 'staged', 'no prior override'] as const)('manual 80 survives logging (%s)', run);
-it.each(['trained siblings sync', 'trained siblings file', 'trained siblings plain', 'trained siblings conflict'] as const)('preserves the entire incoming exercise week: %s', run);
+it.each(['trained siblings stale', 'trained siblings sync', 'trained siblings file', 'trained siblings plain', 'trained siblings conflict'] as const)('preserves the entire incoming exercise week: %s', run);
 it.each(['reuse', 'late undo', 'archived', 'second restore', 'server log', 'second stale'] as const)('review: %s', run);
 it.each(['reopen', 'undo', 'propagate', 'reaffirm', 'undo clear', 'frozen'] as const)('recovery: %s', run);
 it.each(['untouched', 'clear', 'progression', 'swap', 'reswap'] as const)('control: %s', run);

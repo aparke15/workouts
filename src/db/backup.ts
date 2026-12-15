@@ -68,12 +68,39 @@ export function previewRestore(
   local: Awaited<ReturnType<typeof localLookup>>,
   section: Parameters<typeof planRestore>[1],
   account: Parameters<typeof planRestore>[2],
-  opts?: Parameters<typeof planRestore>[3],
+  opts?: { asClient?: boolean },
 ) {
-  const trained = trainedWeeks(section?.records.setLogs ?? [], id => local('setLogs', id));
-  const preferPlan = (here: BaseRecord, row: BaseRecord) =>
-    preferRestoredGoal(here as SetPlan, row as SetPlan, local.goals?.get(row.id), trained);
-  return { ...planRestore(local, section, account, { ...opts, preferPlan }), destination: local.destination };
+  // Keep the complete parsed input, including rows omitted from the preview.
+  // Capture only the data and role, so the original local database snapshot
+  // need not stay alive while the sheet is open.
+  const select = restoreSelector(section, account, opts?.asClient);
+  return { ...select(local), destination: local.destination, select };
+}
+
+function restoreSelector(
+  section: Parameters<typeof planRestore>[1],
+  account: Parameters<typeof planRestore>[2],
+  asClient?: boolean,
+) {
+  return (local: Awaited<ReturnType<typeof localLookup>>) => {
+    const trained = trainedWeeks(section?.records.setLogs ?? [], id => local('setLogs', id));
+    const preferPlan = (here: BaseRecord, row: BaseRecord) =>
+      preferRestoredGoal(here as SetPlan, row as SetPlan, local.goals?.get(row.id), trained);
+    return planRestore(local, section, account, { asClient, preferPlan });
+  };
+}
+
+export class RestorePreviewChanged extends Error {
+  constructor() {
+    super('restore preview changed. review the updated counts and confirm again.');
+  }
+}
+
+function sameSelection(a: RestorePlan, b: RestorePlan) {
+  return JSON.stringify(a.space) === JSON.stringify(b.space) &&
+    JSON.stringify(a.account) === JSON.stringify(b.account) &&
+    a.put.length === b.put.length &&
+    a.put.every(({ kind, row }, i) => kind === b.put[i]?.kind && row.id === b.put[i]?.row.id);
 }
 
 /**
@@ -81,14 +108,17 @@ export function previewRestore(
  * and sync pushes it with its own updatedAt, like any edit (the server applies its own rules).
  * Then the goals of every program it touched are worked out again. Run it inside `undoable`.
  *
- * The plan was made against the records here then; each row is checked again against them now,
- * in the same transaction, and goes in only if it's still newer (a sync may have brought a
- * newer copy since). Returns how many went in.
+ * Recompute interactive previews inside the writer before applying any rows.
+ * A changed selection requires a fresh confirmation. Portable plans without
+ * preview context still get per-row checks. Returns how many went in.
  */
-export async function applyRestore(plan: RestorePlan & { destination?: string }): Promise<number> {
+export async function applyRestore(preview: RestorePlan & { destination?: string; select?: ReturnType<typeof restoreSelector> }): Promise<number> {
   return tx(async () => {
-    if (plan.destination !== undefined && (plan.destination !== (await spaceIdentity()).token || await db.loadingNow())) throw new SpaceChanged();
-    const offline = !(await spaceIdentity()).id;
+    const identity = await spaceIdentity();
+    if (preview.destination !== undefined && (preview.destination !== identity.token || await db.loadingNow())) throw new SpaceChanged();
+    const plan = preview.select ? preview.select(await localLookup(db)) : preview;
+    if (preview.select && !sameSelection(preview, plan)) throw new RestorePreviewChanged();
+    const offline = !identity.id;
     // Decide against the pre-restore history, before the file adds its own logs.
     const choices = new Set<ID>();
     if (offline) {
