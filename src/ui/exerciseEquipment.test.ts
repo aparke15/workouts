@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { Box3, Vector3 } from 'three';
-import { expect, test, vi } from 'vitest';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { afterEach, expect, test, vi } from 'vitest';
 import rig from '../data/howtos/rig.json';
 import { loadDemo } from './exerciseViewer';
 
@@ -8,13 +9,26 @@ function media(file: string) {
   return Uint8Array.from(readFileSync(new URL('../../public/exercise-media/' + file, import.meta.url))).buffer;
 }
 
-test('seeking and wrapping drive the rope and the athlete on the same clock', async () => {
+afterEach(() => vi.unstubAllGlobals());
+
+function load(key: keyof typeof rig.demos) {
   // Sample the real GLBs without a renderer. Canvas painting happens later, in theme().
   vi.stubGlobal('document', { createElement: () => ({}) });
+  const entry = rig.demos[key];
+  const props = Object.fromEntries(entry.props.map((name) => [name, media(rig.props[name as keyof typeof rig.props].file)]));
+  return loadDemo(media(rig.mannequin), media(entry.track), props);
+}
+
+// Read the node names from the exported clip so changing the order of static meshes is harmless.
+async function animated(demo: Awaited<ReturnType<typeof load>>, prop: keyof typeof rig.props, property: string) {
+  const source = await new GLTFLoader().parseAsync(media(rig.props[prop].file), '');
+  return source.animations[0]!.tracks.filter((track) => track.name.endsWith('.' + property))
+    .map((track) => demo.model.getObjectByName(track.name.split('.')[0]!)!);
+}
+
+test('seeking and wrapping drive the rope and the athlete on the same clock', async () => {
+  const demo = await load('jump rope');
   try {
-    const demo = await loadDemo(media(rig.mannequin), media(rig.demos['jump rope'].track), {
-      'skipping-rope': media(rig.props['skipping-rope'].file),
-    });
     const pivot = demo.model.getObjectByName('ropeAxle')!;
     const sample = (t: number) => {
       demo.pose(t);
@@ -41,8 +55,54 @@ test('seeking and wrapping drive the rope and the athlete on the same clock', as
       expect(near.ankle.distanceTo(start.ankle)).toBeLessThan(0.002);
       expect(near.bounds.min.distanceTo(start.bounds.min)).toBeLessThan(0.01);
     }
-    demo.dispose();
   } finally {
-    vi.unstubAllGlobals();
+    demo.dispose();
+  }
+});
+
+for (const { key, prop, height, travel, drop } of [
+  { key: 'treadmill', prop: 'running-deck', height: 0.14, travel: 1.44, drop: 0 },
+  { key: 'stair climber', prop: 'stepmill', height: 0.56, travel: 0.68, drop: 0.372 },
+] as const) {
+  test(key + ' moves the support surface on forward and backward seeks', async () => {
+    const demo = await load(key);
+    try {
+      const parts = await animated(demo, prop, 'position');
+      demo.pose(0);
+      const start = parts.map((part) => part.position.clone());
+      // Follow one marker or tread in the working section, away from the hidden return.
+      const item = parts.find(({ position: p }) => Math.abs(p.y - height) < 0.001 && p.z > 0 && p.z < 0.25)!;
+      const origin = item.position.clone();
+      for (const phase of [0.25, 0.0625]) {
+        demo.pose(phase);
+        expect(item.position.z).toBeCloseTo(origin.z - travel * phase, 5);
+        expect(item.position.y).toBeCloseTo(origin.y - drop * phase, 5);
+      }
+      // Identical parts exchange places at the seam. Compare occupied positions, not identities.
+      for (const phase of [0.99999, 1]) {
+        demo.pose(phase);
+        for (const point of start) {
+          expect(Math.min(...parts.map(({ position }) => point.distanceTo(position)))).toBeLessThan(0.001);
+        }
+      }
+    } finally {
+      demo.dispose();
+    }
+  });
+}
+
+test('the rowing chain scales to the grip on the drive, recovery and backward seeks', async () => {
+  const demo = await load('rowing machine');
+  try {
+    const [chain] = await animated(demo, 'rowing-erg', 'scale');
+    const hand = (side: number) => demo.model.getObjectByName('hand' + side)!
+      .localToWorld(new Vector3(side * 0.006, -0.085, 0.003));
+    for (const phase of [0, 1 / 3, 0.81, 0.15, 0.999, 1]) {
+      demo.pose(phase);
+      const tip = chain!.localToWorld(new Vector3(0, 0, -1));
+      expect(tip.distanceTo(hand(-1).lerp(hand(1), 0.5))).toBeLessThan(0.004);
+    }
+  } finally {
+    demo.dispose();
   }
 });
