@@ -115,28 +115,28 @@
       "bytes": 9864
     },
     "cycle-frame": {
-      "file": "cycle-frame.623f52bbcaeeda1e.glb",
-      "bytes": 7116
+      "file": "cycle-frame.55cd8352e41a074b.glb",
+      "bytes": 7256
     },
     "cycle-pedal": {
       "file": "cycle-pedal.382d51bbd7e6cd20.glb",
       "bytes": 1900
     },
     "rowing-erg": {
-      "file": "rowing-erg.1028502e770d6f3d.glb",
+      "file": "rowing-erg.461c15df2bd7f5bc.glb",
       "bytes": 9624
     },
     "sliding-seat": {
-      "file": "sliding-seat.fe72e7accf621501.glb",
-      "bytes": 1908
+      "file": "sliding-seat.ae000b0d7c233bd6.glb",
+      "bytes": 1912
     },
     "row-grip": {
       "file": "row-grip.0fd2cf48e3063653.glb",
       "bytes": 1896
     },
     "stepmill": {
-      "file": "stepmill.ce568076478b1387.glb",
-      "bytes": 8952
+      "file": "stepmill.be17f78b7ebb61c1.glb",
+      "bytes": 9104
     },
     "cross-trainer": {
       "file": "cross-trainer.b36351c648500589.glb",
@@ -633,8 +633,8 @@
         "sliding-seat",
         "row-grip"
       ],
-      "track": "rowing-machine.3b013bd76f47045a.track",
-      "trackBytes": 4004
+      "track": "rowing-machine.f6e6831442f12e2a.track",
+      "trackBytes": 4006
     },
     "stair climber": {
       "variant": "revolving stairs",

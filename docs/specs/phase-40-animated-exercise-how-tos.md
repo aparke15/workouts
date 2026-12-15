@@ -449,9 +449,9 @@ e2e (playwright, production build) + physical devices:
    position. Re-run Gate A on current iOS and confirm the skinning verdict across the ten
    trial movements. Record physical-device results and trainer sign-off separately.
 
-   The active 3D manifest totals 655,826 B before HTTP compression. The mannequin is
-   190,572 B (121,573 B gzip), the 36 props total 221,904 B (83,996 B gzip), and the
-   64 tracks total 243,350 B. Walking lunge is the largest track at 9,363 B. The previous
+   The active 3D manifest totals 656,124 B before HTTP compression. The mannequin is
+   190,572 B (121,573 B gzip), the 36 props total 222,200 B (84,047 B gzip), and the
+   64 tracks total 243,352 B. Walking lunge is the largest track at 9,363 B. The previous
    mannequin, pulldown seat and pulldown track are retained for clients awaiting reload
    and excluded from these figures.
 8. **Full 742 catalog**: templates & swaps, then the long tail, tracking authored/reviewed

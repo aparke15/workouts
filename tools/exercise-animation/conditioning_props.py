@@ -200,11 +200,14 @@ def base(p, front, back):
 
 def cycle_frame(p):
     base(p, -0.65, 0.34)
-    p.beam(0, (-0.51, 0.08), (0.085, 0.935), 0.075)
+    p.beam(0, (-0.51, 0.08), (0.194, 0.923), 0.06)
     p.beam(0, (0.29, 0.072), (-0.11, 0.65), 0.066, TREAD)
     p.beam(0, (-0.35, 0.342), (bike.GRIP_Y, bike.GRIP_Z), 0.063)
-    p.part((0, 0.143, 0.936), (0.206, 0.152, 0.058))
-    p.part((0, 0.04, 0.94), (0.098, 0.146, 0.042))
+    # Support the hips on the wide rear of the saddle. Taper the nose
+    # down and in so each descending thigh clears it and the seat post.
+    p.part((0, 0.228, 0.936), (0.156, 0.09, 0.048))
+    p.part((0, 0.179, 0.915), (0.09, 0.078, 0.035), angle=22)
+    p.part((0, 0.141, 0.899), (0.044, 0.138, 0.03), angle=22)
     p.part((0, bike.GRIP_Y, bike.GRIP_Z), (0.659, 0.042, 0.042))
     p.part((0, -0.518, 0.336), (0.105, 0.458, 0.458), TREAD, shape=12)
     p.part((0, -0.518, 0.336), (0.111, 0.34, 0.34), ALLOY, shape=12)
@@ -224,7 +227,8 @@ def cycle_pedal(p):
 
 def rowing_erg(p):
     base(p, -0.65, 0.96)
-    p.part((0, 0.476, 0.331), (0.091, 1.14, 0.08), ALLOY)
+    # The carriage rides 54 mm below the seat surface.
+    p.part((0, 0.476, row.SEAT_Z - 0.08), (0.091, 1.14, 0.052), ALLOY)
     p.part((0, 0.964, 0.19), (0.074, 0.072, 0.26))
     p.beam(0, (-0.595, 0.487), (0, 0.31), 0.098)
     p.beam(0, (-0.152, 0.08), (0, 0.36), 0.082)
@@ -256,8 +260,8 @@ def rowing_erg(p):
 
 
 def sliding_seat(p):
-    p.part((0, 0, -0.025), (0.311, 0.225, 0.05))
-    p.part((0, 0, -0.057), (0.125, 0.177, 0.029), TREAD)
+    p.part((0, 0, -0.017), (0.311, 0.225, 0.034))
+    p.part((0, 0, -0.044), (0.125, 0.177, 0.022), TREAD)
 
 
 def row_grip(p):
@@ -266,7 +270,7 @@ def row_grip(p):
 
 
 def stepmill(p):
-    x = stairs.RAIL_X
+    x, rail = 0.32, stairs.RAIL_X
     # A short hood covers the returning tread. Leave the frame open below
     # it so the risers and the lead shoe are visible from a three-quarter view.
     p.part((0, -0.459, 0.635), (0.61, 0.171, 0.232), GRAPHITE)
@@ -274,14 +278,18 @@ def stepmill(p):
     p.part((0, -0.545, 0.629), (0.38, 0.014, 0.024), TRIM)
     p.beam(0, (-0.468, 0.658), (-0.622, 1.601), 0.082)
     console(p, -0.622, 1.594, 0.347)
-    p.part((0, -0.59, stairs.RAIL_Z), (2 * x + 0.04, 0.046, 0.046), ALLOY)
+    p.part((0, -0.59, stairs.RAIL_Z), (2 * rail + 0.04, 0.046, 0.046), ALLOY)
+    # Keep the upper rails outside the elbows. Bridge back to the narrower
+    # stair frame behind the arms and bring the grips in to the palms.
+    inner = stairs.GRIP_X - 0.077
     for side in SIDES:
         p.part((side * x, -0.088, 0.05), (0.086, 1.45, 0.1))
         p.beam(side * x, (-0.601, 0.05), (-0.475, 0.64), 0.071)
         p.beam(side * x, (0.594, 0.046), (-0.475, 0.64), 0.075, TREAD)
-        p.beam(side * x, (0.433, 0.158), (0.14, stairs.RAIL_Z), 0.046)
-        p.part((side * x, -0.226, stairs.RAIL_Z), (0.044, 0.75, 0.044))
-        p.part((side * stairs.GRIP_X, stairs.GRIP_Y, stairs.RAIL_Z), (0.154, 0.036, 0.036), TREAD)
+        p.beam(side * x, (0.433, 0.158), (0.18, stairs.RAIL_Z), 0.046)
+        p.part((side * (x + rail) / 2, 0.18, stairs.RAIL_Z), (rail - x, 0.044, 0.044), ALLOY)
+        p.part((side * rail, -0.201, stairs.RAIL_Z), (0.044, 0.806, 0.044))
+        p.part((side * (inner + rail) / 2, stairs.GRIP_Y, stairs.RAIL_Z), (rail - inner, 0.036, 0.036), TREAD)
     p.part((0, -0.477, 0.598), (2 * x, 0.082, 0.088), ALLOY)
     # Clip the emerging and disappearing treads at the edges of the housing.
     # The return pass has zero height and depth so no faces cross the open frame.

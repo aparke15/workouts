@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { Line3, Mesh, SkinnedMesh, Triangle, Vector3 } from 'three';
+import { Box3, Group, Line3, Mesh, SkinnedMesh, Triangle, Vector3 } from 'three';
 import { afterEach, expect, test, vi } from 'vitest';
 import rig from '../data/howtos/rig.json';
 import { loadDemo } from './exerciseViewer';
@@ -24,7 +24,7 @@ function triangles(mesh: Mesh) {
 
 // Probe the rigid skin on either side of a bend, away from the blended joint
 // crease. The viewer and Three's CPU skinning agree on single-bone vertices.
-function patch(body: SkinnedMesh, name: string, select: (x: number, y: number) => boolean) {
+function rigidVertices(body: SkinnedMesh, name: string, select: (x: number, y: number) => boolean = () => true) {
   const position = body.geometry.getAttribute('position');
   const weights = body.geometry.getAttribute('skinWeight');
   const joints = body.geometry.getAttribute('skinIndex');
@@ -34,9 +34,80 @@ function patch(body: SkinnedMesh, name: string, select: (x: number, y: number) =
         select(position.getX(i) * 2, position.getY(i) * 2)) indices.push(i);
   }
   expect(indices.length, name).toBeGreaterThan(0);
+  return indices;
+}
+
+function patch(body: SkinnedMesh, name: string, select: (x: number, y: number) => boolean) {
+  const indices = rigidVertices(body, name, select);
   const point = new Vector3();
   return (axis: Vector3) => indices.map((i) => body.getVertexPosition(i, point).dot(axis));
 }
+
+for (const [key, limb] of [['stair climber', 'forearm'], ['stationary bike', 'thigh']] as const) {
+  test(key + ' keeps both ' + limb + 's clear of the frame', async () => {
+    const demo = await load(key);
+    try {
+      const body = demo.model.getObjectByName('Athlete') as SkinnedMesh;
+      const probes = [-1, 1].flatMap((s) => rigidVertices(body, limb + s));
+      demo.pose(0);
+      demo.model.updateMatrixWorld();
+      // Fixed parts sit in the frame's root group. Each fits a unit box
+      // in its own coordinates, including the tilted post and saddle nose.
+      const frame = demo.model.children.find((child) => child instanceof Group)!;
+      const boxes = frame.children
+        .filter((part): part is Mesh => part instanceof Mesh)
+        .map((part) => ({ inverse: part.matrixWorld.clone().invert(), scale: part.scale }));
+      const point = new Vector3(), local = new Vector3();
+      let clearance = Infinity;
+      for (let ms = 0; ms <= demo.duration; ms += 25) {
+        demo.pose(ms / demo.duration);
+        demo.model.updateMatrixWorld();
+        // The crossbars still pass through the middle of each fist.
+        for (const side of [-1, 1]) {
+          const hand = body.skeleton.getBoneByName('hand' + side)!;
+          hand.localToWorld(point.set(side * 0.006, -0.085, 0.003));
+          expect(boxes.some(({ inverse, scale }) => {
+            local.copy(point).applyMatrix4(inverse);
+            return (0.5 - Math.abs(local.x)) * scale.x > 0.04 && Math.hypot(local.y * scale.y, local.z * scale.z) < 0.004;
+          })).toBe(true);
+        }
+        for (const i of probes) {
+          body.getVertexPosition(i, point);
+          for (const { inverse, scale } of boxes) {
+            local.copy(point).applyMatrix4(inverse);
+            clearance = Math.min(clearance, Math.max(
+              (Math.abs(local.x) - 0.5) * scale.x,
+              (Math.abs(local.y) - 0.5) * scale.y,
+              (Math.abs(local.z) - 0.5) * scale.z,
+            ));
+          }
+        }
+      }
+      expect(clearance).toBeGreaterThan(0);
+    } finally {
+      demo.dispose();
+    }
+  });
+}
+
+test('the rowing seat stays under the hips throughout the stroke', async () => {
+  const demo = await load('rowing machine');
+  try {
+    const hips = demo.model.getObjectByName('pelvis')!;
+    const seat = hips.children.find((child) => child instanceof Group)!;
+    const pad = new Box3(), center = new Vector3();
+    for (let ms = 0; ms <= demo.duration; ms += 25) {
+      demo.pose(ms / demo.duration);
+      hips.getWorldPosition(center);
+      pad.setFromObject(seat);
+      // The lowest seated skin is 99–103 mm below the pelvis joint over a stroke.
+      expect(Math.abs(center.y - pad.max.y - 0.101)).toBeLessThan(0.003);
+      expect(pad.containsPoint(center.setY(pad.max.y))).toBe(true);
+    }
+  } finally {
+    demo.dispose();
+  }
+});
 
 for (const key of [
   'burpees', 'pull-up', 'chin-up', 'pull-up negatives',

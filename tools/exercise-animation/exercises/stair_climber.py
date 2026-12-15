@@ -11,7 +11,7 @@ FRAMES = 36
 ACTIVE = {"glutes"}
 RUN, RISE = 0.34, 0.186
 LAND_Y, LAND_Z = -0.15, 0.56
-RAIL_X, RAIL_Z = 0.32, 1.44
+RAIL_X, RAIL_Z = 0.41, 1.44
 GRIP_X, GRIP_Y = 0.284, -0.303
 
 

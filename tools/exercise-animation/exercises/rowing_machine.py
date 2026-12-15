@@ -8,7 +8,7 @@ from .conditioning import SIDES, cycle, fixed, shoe
 NAME = "rowing machine"
 FRAMES = 54
 ACTIVE = {"upper back"}
-ANKLE_Z, SEAT_Z = 0.23, 0.43
+ANKLE_Z, SEAT_Z = 0.23, 0.396
 GRIP_Z = 0.84
 BOARD = -43
 
