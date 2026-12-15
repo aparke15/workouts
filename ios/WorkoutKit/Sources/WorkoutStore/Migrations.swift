@@ -302,6 +302,17 @@ extension Database {
                 ) STRICT
                 """)
             try db.execute("ALTER TABLE staged ADD COLUMN revision INTEGER")
+        },
+        { db, _ in
+            // Non-secret correlation only. A row requires a live authorization
+            // even while the matching credential remains in Keychain.
+            try db.execute("""
+                CREATE TABLE account_session (
+                    singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+                    instance TEXT NOT NULL,
+                    phase TEXT NOT NULL CHECK (phase IN ('active', 'denied', 'signOut', 'clearing'))
+                ) STRICT
+                """)
         }
     ]
 
@@ -358,8 +369,8 @@ extension Database {
             guard try integer("""
                 SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name IN
                 ('shown_space', 'records', 'active_session', 'undo', 'loading', 'staged', 'cursors', 'sync_regeneration', 'sync_swapped_plans', 'sync_returned_plans',
-                 'workout_swap_slots', 'lifecycle_pending', 'restored_programs', 'restored_goals')
-                """) == 14, try integer("SELECT count(*) FROM shown_space WHERE singleton = 1") == 1 else {
+                 'workout_swap_slots', 'lifecycle_pending', 'restored_programs', 'restored_goals', 'account_session')
+                """) == 15, try integer("SELECT count(*) FROM shown_space WHERE singleton = 1") == 1 else {
                 throw StoreError.unrecognizedDatabase
             }
         }

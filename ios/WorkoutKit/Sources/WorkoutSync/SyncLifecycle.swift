@@ -73,12 +73,7 @@ package struct SyncLifecycle: Sendable {
         // Inspect a delivered membership list before any cancellable store
         // operation. A valid removal must reach the run check and read barrier
         // even when the request task was cancelled while awaiting its reply.
-        guard case .membership(let rows) = try await receive() else { throw ReplicationError.invalidResponse }
-        var ids = Set<[UInt8]>()
-        for row in rows {
-            guard !row.id.isEmpty, row.id != ShownSpace.local.id, ids.insert(Array(row.id.utf8)).inserted
-            else { throw ReplicationError.invalidResponse }
-        }
+        let rows = try await Self.membershipReply(receive)
         if pass.space.id != ShownSpace.local.id && !rows.contains(where: { $0.id.utf8.elementsEqual(pass.space.id.utf8) }) {
             try writer.changeScope(.lostAccess, pass)
             throw LifecycleError.denied
@@ -87,15 +82,59 @@ package struct SyncLifecycle: Sendable {
         return rows
     }
 
-    /// Bind before discovery. Hold one lease through account sync,
-    /// first-load settlement and every ordinary space round.
-    package func sync(stamp: @escaping @Sendable () -> TrainingWrite) async throws {
+    private static func membershipReply(_ receive: ReceiveReply) async throws -> [Membership] {
+        guard case .membership(let rows) = try await receive() else { throw ReplicationError.invalidResponse }
+        var ids = Set<[UInt8]>()
+        for row in rows {
+            guard !row.id.isEmpty, row.id != ShownSpace.local.id, ids.insert(Array(row.id.utf8)).inserted
+            else { throw ReplicationError.invalidResponse }
+        }
+        return rows
+    }
+
+    func validateInitialMembership(_ lease: AccountLease) async throws {
+        let adapter = try await transport.prepare()
+        guard adapter.binding === binding else { throw ReplicationError.invalidated }
+        let receive = try await store.startInitialMembership(lease, binding) { try adapter.start(.membership) }
+        _ = try await Self.membershipReply(receive)
+    }
+
+    private func finishRemoval() async throws {
         if try await store.removalInterrupted(binding) {
             try await store.withSyncRun(binding, transition: true) { writer, pass in
                 try writer.changeScope(.retryRemoval, pass)
                 throw LifecycleError.denied
             }
         }
+    }
+
+    /// Authenticate membership without exposing records or sending pending
+    /// edits. Reopening always passes this check before any offline access.
+    func validateMembership() async throws {
+        // A pre-S5 operation already has its authorization and durable
+        // scope. Never require membership in a space we may have just left.
+        try await store.withSyncRun(binding, transition: true) { writer, pass in
+            guard let recovery = try writer.lifecycleRecovery(pass) else { return }
+            switch recovery {
+            case .departure(let saved):
+                _ = try await resolve(saved, writer, pass)
+            case .forget:
+                try writer.changeScope(.forget, pass)
+            case .removed:
+                try writer.changeScope(.retryRemoval, pass)
+                throw LifecycleError.denied
+            }
+            throw SessionError.scopeChanged
+        }
+        try await store.withSyncRun(binding) { writer, pass in
+            _ = try await memberships(writer, pass)
+        }
+    }
+
+    /// Bind before discovery. Hold one lease through account sync,
+    /// first-load settlement and every ordinary space round.
+    package func sync(stamp: @escaping @Sendable () -> TrainingWrite) async throws {
+        try await finishRemoval()
         try await store.withSyncRun(binding) { writer, pass in
             let list = try await memberships(writer, pass)
             let role = list.first { $0.id.utf8.elementsEqual(pass.space.id.utf8) }?.role
@@ -127,15 +166,20 @@ package struct SyncLifecycle: Sendable {
                 }
                 decision = try writer.prepareDeparture(action, pass)
             }
-            let adapter = try await transport.prepare()
-            guard adapter.binding === binding else { throw ReplicationError.invalidated }
-            let receive = try writer.dispatchDeparture(decision, pass) { try adapter.start(.depart(decision)) }
-            guard case .decision(let result, let accepted) = try await receive(), decision == result
-            else { throw ReplicationError.invalidResponse }
-            let shown = try writer.changeScope(.resolve(decision, accepted: accepted), pass)
-            guard accepted else { throw LifecycleError.denied }
-            return shown
+            return try await resolve(decision, writer, pass)
         }
+    }
+
+    private func resolve(_ decision: PendingDeparture, _ writer: isolated WorkoutStore,
+                         _ pass: ReplicationPass) async throws -> ShownSpace {
+        let adapter = try await transport.prepare()
+        guard adapter.binding === binding else { throw ReplicationError.invalidated }
+        let receive = try writer.dispatchDeparture(decision, pass) { try adapter.start(.depart(decision)) }
+        guard case .decision(let result, let accepted) = try await receive(), decision == result
+        else { throw ReplicationError.invalidResponse }
+        let shown = try writer.changeScope(.resolve(decision, accepted: accepted), pass)
+        guard accepted else { throw LifecycleError.denied }
+        return shown
     }
 
     /// Local forget after explicit confirmation, including any unsent

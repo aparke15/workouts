@@ -62,7 +62,7 @@ extension WorkoutStore {
         try gate.locked { state in
             try state.check(pass)
             guard pass.set == .space else { throw ReplicationError.invalidated }
-            return try command(in: pass.space) { try $0.prepareFirstLoad() }
+            return try authorizedCommand(in: pass.space, binding: state.binding) { try $0.prepareFirstLoad() }
         }
     }
 }

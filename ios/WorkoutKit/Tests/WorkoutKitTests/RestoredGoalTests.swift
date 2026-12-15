@@ -722,7 +722,7 @@ extension WorkoutStoreTests {
         XCTAssertEqual(try copy.integer("SELECT max(version) FROM migrations"), 9)
         XCTAssertEqual(try copy.integer("SELECT count(*) FROM staged"), 1)
         try await store.command(in: home) { command in
-            XCTAssertEqual(try command.db.integer("SELECT max(version) FROM migrations"), 10)
+            XCTAssertEqual(try command.db.integer("SELECT max(version) FROM migrations"), 11)
             XCTAssertEqual(try command.pendingKeys(.setPlans), [manual.id])
             XCTAssertTrue(try command.savedGoals().isEmpty)
             XCTAssertEqual(try command.stagedRow(.setPlans, id: manual.id), manual)

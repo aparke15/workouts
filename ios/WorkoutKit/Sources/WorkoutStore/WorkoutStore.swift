@@ -63,6 +63,7 @@ public actor WorkoutStore {
 
     private func changeShownSpace(owner: ShownSpace.Owner, id: String, from current: ShownSpace?) throws -> (ShownSpace, Int64) {
         try database.transaction {
+            try requireUnmanaged()
             try checkLifecycleReady()
             if let current {
                 guard try database.integer("""
@@ -107,9 +108,17 @@ public actor WorkoutStore {
     public func command<T: Sendable>(
         in space: ShownSpace, _ body: @Sendable (borrowing StoreCommand) throws -> T
     ) throws -> T {
+        try authorizedCommand(in: space, binding: nil, body)
+    }
+
+    // A binding here has already been checked under the shared gate.
+    func authorizedCommand<T: Sendable>(
+        in space: ShownSpace, binding: SyncBinding?, _ body: @Sendable (borrowing StoreCommand) throws -> T
+    ) throws -> T {
         try Task.checkCancellation()
         var committedVersion: Int64?
         let result = try database.transaction {
+            if binding == nil { try requireUnmanaged() }
             try checkLifecycleReady()
             guard let version = try database.first("""
                 SELECT version FROM shown_space WHERE owner = ? AND space = ? AND generation = ?
@@ -121,6 +130,7 @@ public actor WorkoutStore {
             let before = database.changes
             let loading = try FirstLoad.read(database, space)
             let result = try body(StoreCommand(db: database, space: space, version: version + 1, loading: loading, receiving: nil))
+            guard binding?.valid() != false else { throw ReplicationError.invalidated }
             if database.changes != before {
                 try database.execute("UPDATE shown_space SET version = version + 1")
                 committedVersion = version + 1

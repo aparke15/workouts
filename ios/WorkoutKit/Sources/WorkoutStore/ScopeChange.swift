@@ -13,6 +13,11 @@ package struct PendingDeparture: Sendable, Equatable {
     package let request: UUID
 }
 
+package enum LifecycleRecovery: Sendable {
+    case departure(PendingDeparture)
+    case forget, removed
+}
+
 package enum ScopeChange: Sendable {
     case switchTo(String)
     case lostAccess, retryRemoval
@@ -24,17 +29,38 @@ package enum ScopeChange: Sendable {
 extension WorkoutStore {
     /// The durable scope outlives the original request. Even a retry from
     /// another connection has to name the same authenticated destination.
-    private func pending(in space: ShownSpace) throws -> PendingDeparture? {
+    private func recovery(in space: ShownSpace) throws -> LifecycleRecovery? {
         try database.first("""
             SELECT owner, space, generation, action, request FROM lifecycle_pending
             """) { row in
-                if row.text(3) == "removed" || row.text(3) == "forget" { throw LifecycleError.pendingDecision }
                 guard let owner = row.text(0), let id = row.text(1),
                       owner.utf8.elementsEqual(space.owner.namespace.utf8), id.utf8.elementsEqual(space.id.utf8),
-                      row.integer(2) == space.generation, let action = row.text(3).flatMap(Departure.init(rawValue:)),
+                      row.integer(2) == space.generation else { throw StoreError.unusable }
+                if row.text(3) == "forget", row.text(4) == "" { return .forget }
+                if row.text(3) == "removed", row.text(4) == "" { return .removed }
+                guard let action = row.text(3).flatMap(Departure.init(rawValue:)),
+                      action == .deleteAccount || space.id != ShownSpace.local.id,
                       let request = row.text(4).flatMap(UUID.init(uuidString:)) else { throw StoreError.unusable }
-                return PendingDeparture(action: action, request: request)
+                return .departure(PendingDeparture(action: action, request: request))
             }
+    }
+
+    private func pending(in space: ShownSpace) throws -> PendingDeparture? {
+        guard let recovery = try recovery(in: space) else { return nil }
+        guard case .departure(let saved) = recovery else { throw LifecycleError.pendingDecision }
+        return saved
+    }
+
+    /// Recovery before membership can only finish the previously confirmed
+    /// operation. It cannot start a new departure or open the record store.
+    package func lifecycleRecovery(_ pass: ReplicationPass) throws -> LifecycleRecovery? {
+        try gate.locked { state in
+            try state.check(pass)
+            guard pass.run.transition, state.coordinator != nil, !state.membershipVerified,
+                  try shownSpace() == pass.space else { throw ReplicationError.invalidated }
+            if gate.unrecordedRemoval == pass.space { return .removed }
+            return try recovery(in: pass.space)
+        }
     }
 
     package func pendingDeparture(_ pass: ReplicationPass) throws -> PendingDeparture? {
@@ -139,8 +165,10 @@ extension WorkoutStore {
         let (destination, version) = try gate.locked { state in
             // Check the exact run before touching any authority. A stale
             // reply may name the same account, space and generation.
-            try state.check(pass)
             if case .lostAccess = change {
+                // Expiry while awaiting the list must not suppress a removal
+                // from the same run. A replacement still has a different run.
+                try state.check(pass, removal: true)
                 guard state.binding?.space == from, from.id != ShownSpace.local.id else {
                     throw ReplicationError.invalidated
                 }
@@ -148,6 +176,7 @@ extension WorkoutStore {
                 state.invalidate()
                 restoreSession = nil
             } else {
+                try state.check(pass)
                 try Task.checkCancellation()
             }
             try lockForCleanup(change, pass)
@@ -189,6 +218,7 @@ extension WorkoutStore {
 
                 if clearAccount {
                     try forgetAccounts()
+                    try database.execute("DELETE FROM account_session")
                 } else if clearSpace {
                     try removeSpace(from)
                 }
@@ -244,7 +274,7 @@ extension WorkoutStore {
         ] { try database.execute(sql, space.bindings) }
     }
 
-    private func forgetAccounts() throws {
+    func forgetAccounts() throws {
         // No signed-in cache may be inherited on the next sign-in, even
         // one from an old namespace. Anonymous Files data stays separate.
         for sql: StaticString in [
