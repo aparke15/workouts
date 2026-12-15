@@ -156,6 +156,10 @@ struct HistoryView: View {
                         }
                     }
                 }
+                if !history.repsOnly.isEmpty {
+                    Divider()
+                    RepsHistoryList(histories: history.repsOnly)
+                }
             }
             .padding()
         }
@@ -288,3 +292,64 @@ private struct PickerZoneProbe: View {
     }
 }
 #endif
+
+private struct RepsHistoryList: View {
+    let histories: [RepsHistory]
+
+    private func result(_ log: RecordValue, session: RepsHistory.Session) -> String {
+        let side = session.perSide ? " per side" : ""
+        if session.metric == "time" {
+            return log["actualTime"].number == nil ? "Done" : "\(log["actualTime"].formatted) seconds\(side)"
+        }
+        if session.metric == "interval" {
+            var parts: [String] = []
+            if log["actualRounds"].number != nil { parts.append("\(log["actualRounds"].formatted) rounds") }
+            if log["actualReps"].number != nil { parts.append("\(log["actualReps"].formatted) reps") }
+            if log["actualTime"].number != nil { parts.append("\(log["actualTime"].formatted) seconds") }
+            return parts.isEmpty ? "Done" : parts.joined(separator: " + ")
+        }
+        return "\(log["actualReps"].formatted) reps\(side)"
+    }
+
+    private func metricName(_ metric: String) -> String {
+        switch metric {
+        case "weight_reps": "Weight and reps"
+        case "reps_only": "Reps only"
+        case "time": "Timed"
+        default: "Interval"
+        }
+    }
+
+    var body: some View {
+        LazyVStack(alignment: .leading, spacing: 12) {
+            Text(histories.contains(where: \.mixed) ? "Reps history · All dates" : "Reps only · All dates")
+                .font(.headline).accessibilityAddTraits(.isHeader)
+            ForEach(histories) { item in
+                DisclosureGroup {
+                    ForEach(item.sessions) { session in
+                        VStack(alignment: .leading, spacing: 4) {
+                            let day = Date(timeIntervalSince1970: session.date / 1000)
+                            Text("\(session.program) · Week \(session.week) · \(day.formatted(date: .abbreviated, time: .omitted))")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                            if item.mixed { Text(metricName(session.metric)).font(.subheadline) }
+                            ForEach(session.logs, id: \.id) { log in
+                                let type = log["type"].text.map { " · \($0)" } ?? ""
+                                Text("\(result(log, session: session))\(type)")
+                            }
+                        }
+                        .accessibilityElement(children: .combine)
+                        .padding(.vertical, 6)
+                    }
+                } label: {
+                    VStack(alignment: .leading) {
+                        Text(item.name).font(.headline)
+                        if item.mixed { Text("Shared history · Latest metric · \(metricName(item.metric))") }
+                        if let best = item.best {
+                            Text("Best · \(RecordValue.numeric(best).formatted) reps")
+                        }
+                    }.frame(minHeight: 44)
+                }
+            }
+        }
+    }
+}

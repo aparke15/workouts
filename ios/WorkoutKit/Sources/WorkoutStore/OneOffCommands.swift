@@ -16,7 +16,7 @@ extension StoreCommand {
                                    uniquingKeysWith: { _, last in last })
         let past = progress.days.compactMap { day -> RecordValue? in
             let source = oneOffExercises(progress, day: day.id)
-            guard source.allSatisfy({ $0["metric"] == "weight_reps" }) else { return nil }
+            guard source.allSatisfy({ $0.phoneMetric != nil }) else { return nil }
             let names = source.map { $0["name"] }
             guard !names.isEmpty else { return nil }
             return ["dayId": day["id"], "name": day["name"], "exercises": .array(names),
@@ -44,7 +44,7 @@ extension StoreCommand {
             let progress = try trainingProgram(id).progress
             let source = oneOffExercises(progress, day: from)
             guard !source.isEmpty else { throw StoreError.invalidRecord }
-            guard source.allSatisfy({ $0["metric"] == "weight_reps" }) else { throw WorkoutInputError.unsupportedMetric }
+            guard source.allSatisfy({ $0.phoneMetric != nil }) else { throw WorkoutInputError.unsupportedMetric }
             var groups = [RecordKey: RecordValue]()
             var copies = Set<RecordKey>()
             for (order, ex) in source.enumerated() {
@@ -56,6 +56,8 @@ extension StoreCommand {
                             "timer", "perSide", "bar", "lastSet", "notes"] {
                     copy[key] = ex.fields?[key]
                 }
+                // A repeat copies even legacy load fields. Only weighted
+                // exercises replace the saved starting load from actuals.
                 if ex["metric"] == "weight_reps",
                    let weight = progress.logs.filter({
                        $0["exerciseId"] == ex["id"] && $0["done"] == true && $0["type"] != "warmup"
@@ -81,7 +83,7 @@ extension StoreCommand {
     @discardableResult
     public func addWorkoutExercise(_ target: WorkoutTarget, input: RecordValue, _ stamp: TrainingWrite) throws -> RecordKey {
         let session = try checkedSession(target)
-        guard input["metric"] == "weight_reps" else { throw WorkoutInputError.unsupportedMetric }
+        guard input.phoneMetric != nil else { throw WorkoutInputError.unsupportedMetric }
         let full = try workoutProgram(session)
         let id = full.program.id
         let result = try insertExercise(full.progress, program: id, day: RecordKey(session.dayId), input: input,

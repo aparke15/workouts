@@ -188,7 +188,7 @@ extension WorkoutStoreTests {
 
 extension WorkoutStoreTests {
     func testLineupOnlyStartsSupportedPlannedDays() async throws {
-        for metric in ["time", "interval", "reps_only"] {
+        for metric in ["time", "interval"] {
             let store = try WorkoutStore(url: temporaryStoreURL())
             try await store.command(in: .local) { tx in
                 _ = try tx.createProgram(name: "P", weeks: 2, stamp("p"))
@@ -263,7 +263,8 @@ extension WorkoutStoreTests {
             }
             try await reopened.command(in: home) { tx in
                 XCTAssertEqual(tx.version, version)
-                XCTAssertEqual(try tx.trainingSnapshot().target, original)
+                XCTAssertNotEqual(try tx.trainingSnapshot().target, original)
+                XCTAssertEqual(try tx.trainingSnapshot().target?.revision, original.revision)
                 XCTAssertTrue(try tx.pendingKeys(.setLogs).isEmpty)
                 XCTAssertNil(try tx.session()?.undoSequence)
                 XCTAssertThrowsError(try tx.quickSwap(original, exercise: "e", name: "Press", startWeight: 10, stamp()))

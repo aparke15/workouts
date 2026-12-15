@@ -11,10 +11,26 @@ extension TrainingDay {
 extension RecordValue {
     var unit: String { self["progression"]["unit"].text ?? "" }
     var formatted: String { number?.formatted(.number.precision(.fractionLength(0...4))) ?? "–" }
-    func summary(unit: String) -> String {
+
+    private var repsLabel: String {
+        phoneMetric == .repsOnly && Equipment.perSide(of: self)["amount"] == true ? "reps / side" : "reps"
+    }
+
+    func summary(for exercise: RecordValue) -> String {
         let goal = Goals.effective(self)
         let manual = Goals.overridden(self) ? " · Manual" : ""
-        return "Set \(self["setNumber"].formatted) · \(goal["weight"].formatted) \(unit) × \(goal["reps"].formatted)\(manual)"
+        let reps = goal["reps"].number == nil ? "?" : goal["reps"].formatted
+        let values = exercise.phoneMetric == .weighted && goal["weight"].number != nil
+            ? "\(goal["weight"].formatted) \(exercise.unit) × \(reps)" : "\(reps) \(exercise.repsLabel)"
+        return "Set \(self["setNumber"].formatted) · \(values)\(manual)"
+    }
+
+    func actualSummary(for exercise: RecordValue) -> String {
+        let reps = self["actualReps"].formatted
+        if exercise.phoneMetric == .weighted, self["actualWeight"].number != nil {
+            return "\(self["actualWeight"].formatted) \(exercise.unit) × \(reps) logged"
+        }
+        return "\(reps) \(exercise.repsLabel) logged"
     }
 }
 
@@ -74,7 +90,7 @@ struct WorkoutView: View {
             }
             if !day.supportsPhoneLogging, day.next != nil {
                 Section("Workout changed") {
-                    Text("This day includes sets that don’t use weight and reps. Finish early to keep logged sets and skip the rest, or discard this workout.")
+                    Text("This day includes timed or interval sets. Finish early to keep logged sets and skip the rest, or discard this workout.")
                     Button("Finish early") { finishEarly = target }
                         .disabled(model.blockingRepeatTap)
                     Button("Discard workout", role: .destructive) { discard = target }
@@ -82,7 +98,10 @@ struct WorkoutView: View {
             } else if let plan = day.next, let exercise = day.exercises.first(where: { $0["id"] == plan["exerciseId"] }) {
                 let sets = day.plans.filter { $0["exerciseId"].key == exercise.id }
                 let open = sets.filter { day.logs[$0.id] == nil }.count
-                SetEntry(title: day.title(exercise), plan: plan, exercise: exercise, target: target, open: open)
+                let last = exercise.phoneMetric == .weighted && Goals.effective(plan)["weight"].number == nil
+                    ? program.lastWeight(for: exercise.id) : nil
+                SetEntry(title: day.title(exercise), plan: plan, exercise: exercise, target: target, open: open,
+                         lastWeight: last, plannedType: SetRules.plannedType(exercise, plan: plan, plans: sets))
                     .id([plan, exercise])
                     .disabled(session.pausedAt != nil)
                 if exercise.has("swapOf") {
@@ -122,16 +141,26 @@ struct WorkoutView: View {
                             if let log = day.logs[plan.id] {
                                 if log["done"] == false {
                                     Label("Skipped", systemImage: "forward.end")
-                                } else if ex["metric"] != "weight_reps" {
+                                } else if ex.phoneMetric == nil {
                                     Label("Logged", systemImage: "checkmark.circle.fill")
                                 } else {
-                                    Label("\(log["actualWeight"].formatted) \(ex.unit) × \(log["actualReps"].formatted) logged",
-                                          systemImage: "checkmark.circle.fill")
+                                    Label(log.actualSummary(for: ex), systemImage: "checkmark.circle.fill")
                                 }
                             } else {
                                 Text(plan.id == day.next?.id ? "Up next" : "Open").foregroundStyle(.secondary)
                             }
                         }
+                    }
+                }
+            }
+            ForEach(day.exercises.filter { $0.phoneMetric == .repsOnly }, id: \.id) { ex in
+                let next = program.progress.plans.filter {
+                    $0["exerciseId"].key == ex.id && $0["week"].int == session.week + 1
+                }.sorted { ($0["setNumber"].int ?? 0) < ($1["setNumber"].int ?? 0) }
+                if !next.isEmpty {
+                    Section(day.title(ex)) {
+                        Text("Week \(session.week + 1) goals").font(.headline)
+                        ForEach(next, id: \.id) { Text($0.summary(for: ex)) }
                     }
                 }
             }
@@ -149,7 +178,7 @@ struct WorkoutView: View {
                     }.sorted { ($0["setNumber"].int ?? 0) < ($1["setNumber"].int ?? 0) }
                     if !next.isEmpty {
                         Text("Week \(session.week + 1) goals").font(.headline)
-                        ForEach(next, id: \.id) { Text($0.summary(unit: ex.unit)) }
+                        ForEach(next, id: \.id) { Text($0.summary(for: ex)) }
                     }
                 }
             }
@@ -292,14 +321,19 @@ private struct SetEntry: View {
     let plan, exercise: RecordValue
     let target: WorkoutTarget
     let open: Int
+    let lastWeight: Double?
+    let plannedType: String?
     @State private var weight = ""
     @State private var reps = ""
     @FocusState private var focused: Bool
 
     var body: some View {
         let goal = Goals.effective(plan)
-        let w = weight.isEmpty ? goal["weight"].number : weight.weight
-        let r = reps.isEmpty ? goal["reps"].int : reps.repCount(allowZero: true)
+        let weighted = exercise.phoneMetric == .weighted
+        let w = weight.isEmpty ? (goal["weight"].number ?? lastWeight ?? 0) : weight.weight
+        let r = reps.isEmpty ? (goal["reps"].number ?? 0) : reps.amount
+        let side = Equipment.perSide(of: exercise)
+        let label = side["amount"] == true ? "Reps per side" : "Reps"
         Section {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
@@ -308,35 +342,50 @@ private struct SetEntry: View {
                     Button("Swap for today") { model.editor = .swap(target, exercise, open) }
                         .buttonStyle(.borderless)
                 }
-                Text(plan.summary(unit: exercise.unit))
+                Text(plan.summary(for: exercise))
+                if !weighted, let plannedType {
+                    Text(plannedType == "amrap" ? "As many reps as possible" : "To failure")
+                        .foregroundStyle(.secondary)
+                }
                 if let note = model.snapshot?.workoutNotes[exercise.id] {
                     Label(note, systemImage: "note.text")
                 }
-                if Equipment.perSide(of: exercise)["weight"] == true {
+                if weighted && side["weight"] == true {
                     Text("Weight per side").foregroundStyle(.secondary)
                 }
             }
-            HStack {
-                Text("Weight (\(exercise.unit))")
-                TextField(goal["weight"].formatted, text: $weight)
-                    .keyboardType(.decimalPad).accessibilityLabel("Actual weight").accessibilityIdentifier("actual.weight")
+            if weighted {
+                HStack {
+                    Text("Weight (\(exercise.unit))")
+                    TextField(RecordValue.numeric(goal["weight"].number ?? lastWeight ?? 0).formatted, text: $weight)
+                        .keyboardType(.decimalPad).accessibilityLabel("Actual weight").accessibilityIdentifier("actual.weight")
+                }
+                .multilineTextAlignment(.trailing).focused($focused)
             }
-            .multilineTextAlignment(.trailing).focused($focused)
             HStack {
-                Text("Reps")
-                TextField(goal["reps"].formatted, text: $reps)
-                    .keyboardType(.numberPad).accessibilityLabel("Actual reps").accessibilityIdentifier("actual.reps")
+                Text(label)
+                TextField(RecordValue.numeric(goal["reps"].number ?? 0).formatted, text: $reps)
+                    .keyboardType(weighted ? .numberPad : .decimalPad)
+                    .accessibilityLabel(side["amount"] == true ? "Actual reps per side" : "Actual reps")
+                    .accessibilityIdentifier("actual.reps")
             }
             .multilineTextAlignment(.trailing).focused($focused)
             HStack {
                 Button("Log set") {
-                    guard let w, let r else { return }
+                    guard let r else { return }
                     focused = false
                     let id = plan.id
-                    model.save(logging: true) { tx, stamp in try tx.logSet(target: target, plan: id, weight: w, reps: r, stamp) }
+                    if weighted {
+                        guard let w, let count = Int(exactly: r) else { return }
+                        model.save(logging: true) { tx, stamp in
+                            try tx.logSet(target: target, plan: id, weight: w, reps: count, stamp)
+                        }
+                    } else {
+                        model.save(logging: true) { tx, stamp in try tx.logSet(target: target, plan: id, reps: r, stamp) }
+                    }
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(w == nil || r == nil)
+                .disabled(r == nil || (weighted && (w == nil || r.flatMap { Int(exactly: $0) } == nil)))
                 Spacer()
                 Button("Skip set") {
                     focused = false

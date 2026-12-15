@@ -1284,20 +1284,111 @@ running session for the web actions. W3 checks that the phone also rejects
 a mixed-day log before applying the web action to a weighted set. Fixture
 rows, expected ID draws and final comparisons are unchanged.
 
-**Limits.** The type groups programs. The phone logger still accepts only
-weight and reps. The cardio simulator case uses a weighted exercise.
-Use web for timed cardio, intervals, reps-only sets and mixed days with
-those metrics. No new draft editor, type-change UI, deletion, cycle
+**Limits.** The type groups programs. The cardio simulator case uses a
+weighted exercise. Use web for timed cardio, intervals and any day with
+a visible timed or interval set. No new draft editor, type-change UI, deletion, cycle
 extension, tags, reports, templates or undo for program transitions.
 Physical VoiceOver, large text and one-handed checks remain open.
 Sign-in and signed-in restore stay disabled.
 
+## Reps-only workouts (#121)
+
+Choose **Reps only** before searching for an exercise in a program, a
+one-off or a running workout. The default range is 8–15. The upper end
+sets the generated goal. You can count reps per side and plan the last set
+as normal, AMRAP or to failure. A swap keeps the metric. Repeating a
+one-off copies its prescription. Imported programs use their saved metric
+after activation. A day can combine weighted and reps-only movements,
+including within a superset.
+
+**Set manual goal** shows the generated count, optional last and best
+working-set counts from history, and the effective reps. Pick a value or
+enter one, then save. **Apply to future weeks** follows the same set
+number, clearing later manual choices on unlogged sets. **Reset to
+generated** removes the override. Reps-only goals and actuals accept
+finite values from 0 through 100000. A completed zero counts as an attempt.
+A skip stores `done: false` without actuals. The required progression
+settings travel with the exercise. The creation form omits starting weight
+and bar for reps-only exercises. A repeat preserves those fields if they
+were present on an older one-off, including in a subsequent phone backup.
+Generated reps-only goals, manual edits and actuals omit weight. There is
+no automatic load increment. A weighted exercise may also omit starting weight. Its
+logger falls back to the latest judged load, then zero, and records the
+weight used.
+
+**History** shows groups that include a reps-only exercise. Like web, it
+normalizes names and resolves an alias only when the catalog metric matches.
+Identical normalized names can therefore combine different metrics. The
+newest exercise record sets the label, unit and metric, even without a log.
+Shared histories identify the latest metric and each session's source.
+A weighted 80-rep set followed by a reps-only 8 can yield **Last 8** and
+**Best 80**. With a weighted head, the last and best suggestions use the
+heaviest working sets after unit conversion. Ties favor more reps. A
+reps-only goal takes only the suggested count. Timed and interval heads
+offer no reps shortcut.
+
+History first filters out deleted logs and logs outside live programs,
+then keeps the newest log per plan. A skip can supersede an older result.
+The exercise and week identify a session. Archived exercises and zero
+attempts remain visible. Templates are excluded. Warm-ups and interval
+rounds cannot set a reps record. The calendar keeps its own date filters.
+
+[SQLite tests](WorkoutKit/Tests/WorkoutKitTests/RepsOnlyTests.swift) cover
+import, both directions of a synthetic metric change during a workout,
+out-of-order selection, stale swaps and skips, undo, rest, failed writes,
+reopen, retry, history and one-off give-back. The command checks both the
+submitted fields and the metric observed by the workout screen. An exit
+can still finish early or discard. Offline simulator tests
+`testMixedRepsOnlyRetryUndoAndHistory`, `testRepsOnlyOneOffAndRepeat` and
+`testRepsOnlySharedHistoryFillsRepsWithoutWeight` use the network guard
+and synthetic stores.
+
+To reproduce the [web comparison](scripts/reps-only.test.ts), run from the
+repository root with the web dependencies installed and Xcode selected.
+
+```sh
+export REPS_REPLAY_DIR="$(mktemp -d)"
+REPS_STAGE=seed pnpm exec vitest run --dir ios ios/scripts/reps-only.test.ts
+swift test --package-path ios/WorkoutKit --filter RepsOnly
+REPS_STAGE=compare pnpm exec vitest run --dir ios ios/scripts/reps-only.test.ts
+```
+
+The initial web run creates the input file in fake IndexedDB. The final
+run checks four paths.
+
+- Import the web program, edit and reset goals, log zero, 17, a skip and
+  a weighted set, reopen SQLite and export. Web independently applies the
+  edits and compares eight plan slots and four logs after reimport.
+- Create a second program independently with the Swift form's input builder
+  and SQLite commands, and with web ExerciseForm defaults and repository
+  commands. Compare ten slots and five logs before and after web reimport.
+  Exercise order, day and slot references normalize generated IDs. The
+  comparison checks superset membership, progression, rest, per-side
+  settings, last-set type, notes and omitted versus zero values.
+- Restore a legacy one-off, repeat it, log zero and reopen. Compare its
+  backup with a web repeat, including the saved bar and starting load.
+- Feed the SQLite history cases into web `loadStatsInput`, `buildHistories`
+  and `quickFills`. Compare the sessions, records and suggestions including
+  reversed metric order, aliases, unlogged heads, ties and deleted rows.
+
+IDs and dates differ by design. The native creation comparison exercises
+the form's submitted values and the store. The simulator covers typing
+and saving. Ordinary Swift runs create local inputs without a replay folder.
+
+**Open work.** Use web for timing and intervals, editing earlier logs,
+changing set types during a workout, and full history search and charts.
+The form filters library results to the selected metric. It starts with
+at least one set. Weighted goal reps remain positive whole numbers in the
+phone editor. The unsigned simulator cannot establish physical VoiceOver,
+large text or real service behavior. Authentication and signed-in restore
+remain disabled.
+
 ## W1 offline workout
 
-Create a program, add days, then add weighted exercises to a day in the order
+Create a program, add days, then add exercises to a day in the order
 you want to train. Choose **Superset with next** between adjacent exercises.
 **Set manual goal** opens with the effective weight, reps and propagation
-choice for the selected set. Switching sets loads that set’s values. A goal
+choice for the selected set. Switching sets loads that set’s values. A weighted goal
 requires positive reps when specified. Enter zero actual reps to record a
 failed attempt at a weight. This counts as a logged set.
 Each saved set advances to the next exercise. Scroll down for workout
@@ -1305,7 +1396,7 @@ order, suggested starting weights and next week's goals. Undo remains available
 after relaunch. Finish is available once all sets for that day are logged.
 For an unfinished day, see **Finish early** below.
 
-The workout logger supports weight and reps and one level of undo. The workout in progress carries a local undo sequence. The undo
+The workout logger supports one level of undo for both metrics. The workout in progress carries a local undo sequence. The undo
 row saves the logged set, its plan, and the before and after values of
 plans changed by regeneration. Undo soft-deletes the log, restores those
 plans and regenerates in one transaction. A failed save preserves the previous snapshot and entered values.
@@ -1581,8 +1672,8 @@ exercise, changes how it is logged or saves anything by itself.
   one fills in its name. Once the text is a library name, the form shows
   what it works and its **Coaching cues**. **Use coaching cues** copies them
   into **Notes** when the notes are empty. It is not offered over notes you
-  have written. The phone's form only makes weight and reps exercises, so it
-  only suggests those.
+  have written. Suggestions follow the selected metric, **Weight and reps**
+  or **Reps only**.
 - **Swap for today.** Before you type, up to five **Similar exercises** to
   the planned one appear, ranked as on web. Typing searches exercises logged
   the same way. Choosing one fills in the name. Add a starting weight if you

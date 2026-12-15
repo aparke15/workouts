@@ -104,7 +104,7 @@ struct WorkoutGuyApp: App {
                 .modifier(SaveFailureAlert(inEditor: false))
                 .alert("Workout changed", isPresented: $model.unsupportedMetric) {
                     Button("OK", role: .cancel) {}
-                } message: { Text("This iPhone can log only sets with weight and reps. Check the updated workout.") }
+                } message: { Text("The exercise metric changed. Check the updated workout before logging again.") }
                 .alert("Programs changed", isPresented: $model.lineupChanged) {
                     Button("OK", role: .cancel) {}
                 } message: { Text("Check the latest lineup before trying again.") }

@@ -22,8 +22,8 @@ public struct TrainingWrite: Sendable {
 }
 
 extension ProgramProgress {
-    func requireWeightedPlan(_ plan: RecordValue) throws {
-        guard exercises.first(where: { $0["id"] == plan["exerciseId"] })?["metric"] == "weight_reps"
+    func requireMetric(_ metric: PhoneMetric, for plan: RecordValue) throws {
+        guard exercises.first(where: { $0["id"] == plan["exerciseId"] })?.phoneMetric == metric
         else { throw WorkoutInputError.unsupportedMetric }
     }
 }
@@ -119,6 +119,10 @@ extension StoreCommand {
                     "restSeconds", "perSide", "lastSet", "notes", "timer", "bar"] {
             fields[key] = input.fields?[key]
         }
+        if input.phoneMetric == .repsOnly {
+            fields["startWeight"] = nil
+            fields["bar"] = nil
+        }
         let row = stamp.newRow(fields)
         try insert(.exercises, row)
         return row.id
@@ -151,18 +155,30 @@ extension StoreCommand {
         var goal: RecordValue.Fields = [:]
         goal["weight"] = weight.map(RecordValue.numeric)
         goal["reps"] = reps.map { .integer(Int64($0)) }
-        try setGoalOverride(program: id, plan: plan, values: goal, future: future, allowLogged: false, stamp)
+        try setGoalOverride(program: id, plan: plan, values: goal, future: future, allowLogged: false,
+                            metric: .weighted, stamp)
+    }
+
+    public func setGoal(program id: RecordKey, plan: RecordKey, reps: Double, future: Bool,
+                        _ stamp: TrainingWrite) throws {
+        try setGoalOverride(program: id, plan: plan, values: ["reps": .numeric(reps)], future: future,
+                            allowLogged: false, metric: .repsOnly, stamp)
+    }
+
+    public func clearGoal(program id: RecordKey, plan: RecordKey, metric: PhoneMetric, _ stamp: TrainingWrite) throws {
+        try setGoalOverride(program: id, plan: plan, values: nil, future: false, allowLogged: false,
+                            metric: metric, stamp)
     }
 
     // Explicit choices include clearing and reaffirming the same value.
     // The app editor continues to reject changes to completed sets.
     func setGoalOverride(program id: RecordKey, plan: RecordKey, values: RecordValue.Fields?,
-                         future: Bool, allowLogged: Bool, _ stamp: TrainingWrite) throws {
+                         future: Bool, allowLogged: Bool, metric: PhoneMetric? = nil, _ stamp: TrainingWrite) throws {
         let progress = try editable(id).progress
         let logged = Set(progress.logs.map { $0["setPlanId"] })
         guard let row = progress.plans.first(where: { $0.id == plan }), allowLogged || !logged.contains(row["id"])
         else { throw StoreError.invalidRecord }
-        if !allowLogged { try progress.requireWeightedPlan(row) }
+        if let metric { try progress.requireMetric(metric, for: row) }
         var goal = values
         goal?["propagate"] = .bool(future)
         try retireBaseline(plan)

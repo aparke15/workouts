@@ -76,7 +76,7 @@ final class WorkoutEditTests: XCTestCase {
                                                                        weight: weight, reps: reps, stamp)) {
                                 XCTAssertTrue($0 is WorkoutInputError)
                             }
-                            try tx.recordSet(row, day: day, session: &session, actual: (weight, reps), stamp)
+                            try tx.recordSet(row, day: day, session: &session, actual: .weighted(weight, reps), stamp)
                         } else if snapshot.workout?.next?.id == plan {
                             try tx.logSet(plan: plan, weight: weight, reps: reps, stamp)
                         } else if let target = snapshot.target {
