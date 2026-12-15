@@ -336,7 +336,7 @@ extension StoreCommand {
         where !logged.contains(plan["id"]) {
             _ = try insertLog(plan, actual: nil, stamp)
         }
-        try regenerate(full.program.id, stamp)
+        try regenerateAfterWorkout(full.program.id, stamp)
         var fields = times.fields
         fields["programId"] = .string(session.programId)
         fields["dayId"] = .string(session.dayId)

@@ -187,14 +187,26 @@ extension StoreCommand {
             }
         }
         for i in remove { try tombstone(.exercises, live[i], stamp) }
-        if wholeDay { try tombstone(.days, row, stamp) }
+        if wholeDay {
+            if let incoming = try stagedRow(.days, id: day), incoming["programId"].key != SlotID.oneOffs {
+                // The user discarded the local one-off. Relinquish only
+                // its own day row. The staged deletion or foreign day
+                // must survive unchanged, with no outgoing day tombstone.
+                try db.execute("""
+                    DELETE FROM records WHERE owner = ? AND space = ? AND kind = 'days'
+                        AND id = ? AND program_id = ?
+                    """, space.bindings + [day.binding, SlotID.oneOffs.binding])
+            } else {
+                try tombstone(.days, row, stamp)
+            }
+        }
         for kind in [RecordKind.setLogs, .exerciseNotes] {
             for item in try liveRows(kind, program: id)
             where item["week"].int == session.week && ids.contains(item["exerciseId"].key ?? "") && added(item) {
                 try tombstone(kind, item, stamp)
             }
         }
-        try regenerate(id, stamp, editingWeek: session.week)
+        try regenerateAfterWorkout(id, stamp, editingWeek: session.week)
         try removeUndo(session.undoSequence)
         try setActiveSession(nil)
     }

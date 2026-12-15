@@ -578,13 +578,28 @@ The caller retries a failed run from the durable cursor.
 
 A remote replacement must leave the active workout usable. If a staged
 merge, ordinary page or push winner would delete the active program or
-day, move the day to another program or end the program, the writer throws
-`ReplicationError.activeWorkoutConflict`. The transaction rolls back.
-The user can reopen, finish or discard the workout locally, then retry.
+day, move the day to another program or end the program, the writer rolls
+back the batch to a savepoint. The outer transaction queues regeneration
+for that owner, space and program before reporting
+`ReplicationError.activeWorkoutConflict`. This can advance the store
+revision. The workout and its undo survive. The user can reopen, finish
+or discard the workout locally, then retry.
 A staged load keeps its rows, marker and last page cursor. No push starts
 while it waits. An ordinary pull keeps its previous cursor. For a push,
 the server may already have seen the request. Its local batch stays pending
 until retry. Earlier successful transactions remain committed.
+
+Finishing or discarding still saves log changes and workout edits. If the
+program has queued work, automatic goal changes at workout exit wait for
+pull settlement. A new timestamp on a derived goal could otherwise beat
+a manual goal the phone has already seen. Staging a manual override queues
+its program immediately so this also works between pages. Other programs
+continue normally. Explicit goal edits still follow timestamp ordering.
+
+When a staged day has moved to another program or has a parentless
+tombstone, discarding a one-off removes just the local one-off day row
+without sending a day deletion. The staged row remains intact for retry.
+The usual ownership checks still apply to edits and inserts.
 
 Undo checks the saved log, the set it belonged to and every plan changed
 by logging against their values just after the log. Replacing one of them
@@ -602,7 +617,11 @@ queue work but only the space runner settles it.
 
 An explicit writable set limits every push. If it excludes `setPlans`,
 the runner leaves regeneration queued until a complete pull with permission
-to write plans. This also applies to first load. The web client kind list
+to write plans. This also applies to first load. If permission disappears
+after a failed plan push, the same transaction queues the affected programs,
+removes unwritable pending plans and resets the cursor. Replaying unchanged
+structure leaves that work queued. An empty pull with restored permission
+can then rebuild missing plans. The web client kind list
 includes derived set plans and excludes trainer note replies. These tests
 exercise kind filtering. Server enforcement of individual row permissions
 remains separate from this synthetic transport and from B3 restore rules.
@@ -640,7 +659,7 @@ and exercise a partial catch-up, an active one-off, quick swap and logging.
 The simulator runs the same cases except the macOS process-kill test.
 
 [SpaceRecoveryTests](WorkoutKit/Tests/WorkoutKitTests/SpaceRecoveryTests.swift)
-adds 13 synthetic SQLite tests. They log a set that moves a second-week
+adds 18 synthetic SQLite tests. They log a set that moves a second-week
 goal from 20 to 22, then deliver a manual override of 80 by staged merge,
 ordinary pull and push winner. After reopen a stale undo leaves the goal
 clean and unchanged. Tests also deliver program and day deletions and an
@@ -650,6 +669,19 @@ after 6 creates the two missing sets, or only the second if the first
 arrives as a manual plan. SQL triggers interrupt undo invalidation and
 queue cleanup. A debug SQLite hook cancels during cleanup. Other cases
 cover owner and space changes, restricted writes and migration retry.
+
+A stateful synthetic server keeps one current row per key. It accepts a
+newer write at 1100 over a manual goal at 50 and cannot replay the old
+version afterward. Twelve cases combine the three conflicts with ordinary
+or staged sync and finish or discard. They reopen after conflict and
+workout exit, lose a push acknowledgement after the server commits, then
+reopen and retry. No plan goes up and both copies keep the override of 80.
+A separate explicit edit to 95 at 1200 wins. This model avoids conflicting
+equal timestamps and leaves hash tie-breaking to the web reference tests.
+Other cases interrupt between staged pages, abort one-off discard for
+both day variants, and abort a permission reset before replaying unchanged
+structure with only log writes allowed. Restoring client permissions and
+pulling an empty page sends exactly the two missing plans.
 
 ### Differences and limits
 

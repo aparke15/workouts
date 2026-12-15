@@ -51,10 +51,7 @@ extension StoreCommand {
         if let old, try kind.program(of: RecordValue(json: Data(old.payload.utf8))) != program {
             throw ReplicationError.loading
         }
-        if let incoming = try db.first("""
-            SELECT payload FROM staged WHERE owner = ? AND space = ? AND kind = ? AND id = ?
-            """, space.bindings + [.text(kind.rawValue), row.id.binding], read: { $0.blob(0) }),
-           try kind.program(of: RecordValue(json: incoming)) != program {
+        if let incoming = try stagedRow(kind, id: row.id), kind.program(of: incoming) != program {
             throw ReplicationError.loading
         }
     }
@@ -68,6 +65,15 @@ extension WorkoutStore {
 }
 
 extension StoreCommand {
+    func stagedRow(_ kind: RecordKind, id: RecordKey) throws -> RecordValue? {
+        guard loading?.staged == true else { return nil }
+        return try db.first("""
+            SELECT payload FROM staged WHERE owner = ? AND space = ? AND kind = ? AND id = ?
+            """, space.bindings + [.text(kind.rawValue), id.binding]) { row in
+                try RecordValue(json: row.blob(0))
+            }
+    }
+
     func prepareFirstLoad() throws -> FirstLoad? {
         if let loading {
             guard loading.id != nil else { throw ReplicationError.loading }
@@ -94,7 +100,12 @@ extension StoreCommand {
         for (kind, data) in arrivals {
             try Task.checkCancellation()
             try stage(kind, payload: String(decoding: data.jsonData(), as: UTF8.self))
-            if let program = kind.program(of: data) { marker.arrived.insert(program.units) }
+            if let program = kind.program(of: data) {
+                marker.arrived.insert(program.units)
+                // The app can close a workout between pages, before a later
+                // deletion or ended state reveals a conflict.
+                if kind == .setPlans, data["override"] != .null { try scheduleRegeneration(program) }
+            }
         }
         if count != marker.arrived.count { try setLoadingMarker(JSONEncoder().encode(marker)) }
     }
@@ -113,6 +124,16 @@ extension StoreCommand {
 
     func scheduleRegeneration(_ program: RecordKey) throws {
         try db.execute("INSERT OR IGNORE INTO sync_regeneration VALUES (?, ?, ?)", space.bindings + [program.binding])
+    }
+
+    // Finishing and discarding still commit the user's logs, skips and
+    // workout changes. A fresh automatic plan timestamp could otherwise
+    // outrank an unseen manual goal, even on a pull-first retry.
+    func regenerateAfterWorkout(_ id: RecordKey, _ stamp: TrainingWrite, editingWeek: Int? = nil) throws {
+        guard try db.integer("""
+            SELECT count(*) FROM sync_regeneration WHERE owner = ? AND space = ? AND program_id = ?
+            """, space.bindings + [id.binding]) == 0 else { return }
+        try regenerate(id, stamp, editingWeek: editingWeek)
     }
 
     // Called inside the terminal empty page transaction. A later page may

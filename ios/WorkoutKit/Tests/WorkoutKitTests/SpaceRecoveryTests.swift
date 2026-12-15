@@ -139,42 +139,148 @@ extension WorkoutStoreTests {
     }
 }
 
+// Model the relevant SQL rules: each key has one current server version.
+// Accepted newer writes replace that version and get a fresh revision.
+// Replaying a pull never returns a superseded version of the same key.
+private actor GoalServer: SyncTransport {
+    private var rows: [JSON]
+    private var revision: Int64 = 7
+    private var interrupt = false
+    private(set) var planWrites: [JSON] = []
+    private(set) var writes = 0
+
+    init(_ kind: RecordKind, _ conflict: JSON) {
+        rows = [arrival(6, .setPlans, manualGoal), arrival(7, kind, conflict)]
+    }
+
+    func interruptNextPush() { interrupt = true }
+
+    func value(_ kind: RecordKind, _ id: RecordKey) -> JSON? {
+        rows.first { $0["kind"].text == kind.rawValue && $0.id == id }?["data"]
+    }
+
+    func send(_ request: Data, in space: ShownSpace, set: RecordSet) async throws -> Data {
+        XCTAssertEqual(space, home)
+        XCTAssertEqual(set, .space)
+        let call = try JSON(json: request)
+        if let after = call["after"].int {
+            return try JSON.array(rows.filter { ($0["rev"].int ?? 0) > after }).jsonData()
+        }
+        XCTAssertEqual(call["rpc"], "push_records")
+        var winners = [JSON]()
+        for sent in try XCTUnwrap(call["rows"].elements) {
+            writes += 1
+            let kind = try XCTUnwrap(sent["kind"].text.flatMap(RecordKind.init(rawValue:)))
+            if kind == .setPlans { planWrites.append(sent["data"]) }
+            if let index = rows.firstIndex(where: { $0["kind"] == sent["kind"] && $0.id == sent.id }) {
+                let stored = rows[index]
+                if stored["data"] == sent["data"] { continue }
+                let current = try XCTUnwrap(stored["updated_at"].int)
+                let incoming = try XCTUnwrap(sent["updated_at"].int)
+                XCTAssertNotEqual(current, incoming, "This scenario must not depend on the server's hash tie-break")
+                if current >= incoming { winners.append(stored); continue }
+                rows.remove(at: index)
+            }
+            revision += 1
+            rows.append(arrival(revision, kind, sent["data"]))
+        }
+        if interrupt {
+            interrupt = false
+            throw Interrupted.offline // server committed, acknowledgement lost
+        }
+        return try JSON.array(winners).jsonData()
+    }
+}
+
 extension WorkoutStoreTests {
-    func testSpaceRecoveryOrdinaryConflictsRollBackWholePageThenDiscardAndRetry() async throws {
+    func testSpaceRecoveryConflictResolutionKeepsServerGoalThroughLostAcknowledgement() async throws {
         for (kind, data) in conflicts {
-            let url = try temporaryStoreURL()
-            let page = [arrival(6, .setPlans, manualGoal), arrival(7, kind, data)]
-            do {
-                let store = try WorkoutStore(url: url, initialSpace: home)
-                _ = try await logged(store, staged: false)
-                do {
-                    try await LoadTransport([.pull(5, page)]).run(store)
-                    XCTFail("Expected a recoverable conflict")
-                } catch ReplicationError.activeWorkoutConflict {}
-            }
-            let store = try WorkoutStore(url: url)
-            try await store.command(in: home) { tx in
-                XCTAssertEqual(try tx.cursor(.space)?.revision, 5)
-                XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM sync_regeneration"), 0)
-                XCTAssertFalse(try payload(tx, .setPlans, second).has("override"))
-                XCTAssertNotNil(try tx.session()?.undoSequence)
-                let target = try XCTUnwrap(tx.trainingSnapshot().target)
-                try tx.discardWorkout(target, stamp("discard", 1100))
-                XCTAssertNil(try tx.session())
-            }
-            try await LoadTransport([
-                .push(.setPlans, ["e:w2:s1"]), .push(.setLogs, ["log"]), .pull(5, page), .pull(7, []),
-            ]).run(store)
-            try await store.command(in: home) { tx in
-                XCTAssertEqual(try tx.cursor(.space)?.revision, 7)
-                XCTAssertEqual(try payload(tx, kind, data.id), data)
-                XCTAssertNil(try tx.record(kind, key: data.id)?.pending)
-                XCTAssertEqual(try tx.record(.setLogs, id: "log")?.deletedAt, 1100)
-                XCTAssertNil(try tx.trainingSnapshot().session)
+            for staged in [false, true] {
+                for discard in [false, true] {
+                    let server = GoalServer(kind, data)
+                    let url = try temporaryStoreURL()
+                    do {
+                        let store = try WorkoutStore(url: url, initialSpace: home)
+                        _ = try await logged(store, staged: staged, pending: staged ? .setLogs : nil)
+                        do {
+                            try await Replicator(store: store, transport: server).syncSpace(in: home) { stamp() }
+                            XCTFail("Expected a recoverable conflict")
+                        } catch ReplicationError.activeWorkoutConflict {}
+                        let writes = await server.writes
+                        XCTAssertEqual(writes, 0)
+                    }
+                    do {
+                        let store = try WorkoutStore(url: url)
+                        try await store.command(in: home) { tx in
+                            XCTAssertEqual(try tx.cursor(.space)?.revision, staged ? 7 : 5)
+                            XCTAssertFalse(try payload(tx, .setPlans, second).has("override"))
+                            XCTAssertNotNil(try tx.session()?.undoSequence)
+                            let target = try XCTUnwrap(tx.trainingSnapshot().target)
+                            if discard { try tx.discardWorkout(target, stamp("discard", 1100)) }
+                            else { try tx.finishWorkout(stamp("work", 1100), target: target) }
+                            XCTAssertNil(try tx.session())
+                            XCTAssertTrue(try tx.pendingKeys(.setPlans).isEmpty)
+                        }
+                    }
+                    await server.interruptNextPush()
+                    do {
+                        let store = try WorkoutStore(url: url)
+                        do {
+                            try await Replicator(store: store, transport: server).syncSpace(in: home) { stamp() }
+                            XCTFail("Expected lost acknowledgement")
+                        } catch Interrupted.offline {}
+                    }
+                    let store = try WorkoutStore(url: url)
+                    try await Replicator(store: store, transport: server).syncSpace(in: home) { stamp() }
+                    let goal = await server.value(.setPlans, second)
+                    let writes = await server.planWrites
+                    XCTAssertEqual(goal, manualGoal)
+                    XCTAssertTrue(writes.isEmpty, "No automatic plan may overtake the observed override")
+                    if discard || staged {
+                        let log = await server.value(.setLogs, "log")
+                        XCTAssertEqual(log?["deletedAt"], discard ? 1100 : .null)
+                    }
+                    try await store.command(in: home) { tx in
+                        XCTAssertEqual(try payload(tx, .setPlans, second), manualGoal)
+                        XCTAssertEqual(try payload(tx, kind, data.id), data)
+                        XCTAssertTrue(try queued(tx).isEmpty)
+                        XCTAssertFalse(try tx.hasPendingSpaceRows())
+                        XCTAssertNil(try tx.trainingSnapshot().session)
+                    }
+                }
             }
         }
     }
 
+    func testSpaceRecoveryConflictPreservesExplicitNewerLocalGoal() async throws {
+        for staged in [false, true] {
+            let url = try temporaryStoreURL()
+            let server = GoalServer(conflicts[2].0, conflicts[2].1)
+            let store = try WorkoutStore(url: url, initialSpace: home)
+            _ = try await logged(store, staged: staged)
+            do {
+                try await Replicator(store: store, transport: server).syncSpace(in: home) { stamp() }
+                XCTFail("Expected conflict")
+            } catch ReplicationError.activeWorkoutConflict {}
+            try await store.command(in: home) { tx in
+                let target = try XCTUnwrap(tx.trainingSnapshot().target)
+                try tx.discardWorkout(target, stamp("discard", 1100))
+                try tx.setGoal(program: "p", plan: second, weight: 95, reps: 7, future: false, stamp("edit", 1200))
+            }
+            let reopened = try WorkoutStore(url: url)
+            try await Replicator(store: reopened, transport: server).syncSpace(in: home) { stamp() }
+            let goal = await server.value(.setPlans, second)
+            XCTAssertEqual(goal?["override"]["weight"], 95)
+            XCTAssertEqual(goal?["updatedAt"], 1200)
+            try await reopened.command(in: home) { tx in
+                XCTAssertEqual(try payload(tx, .setPlans, second), goal)
+                XCTAssertFalse(try tx.hasPendingSpaceRows())
+            }
+        }
+    }
+}
+
+extension WorkoutStoreTests {
     func testSpaceRecoveryPushConflictKeepsWinnerAndAcknowledgementPendingUntilFinish() async throws {
         let url = try temporaryStoreURL()
         let deletion: JSON = ["id": "p", "deletedAt": 50, "updatedAt": 50]
@@ -507,6 +613,181 @@ extension WorkoutStoreTests {
             XCTAssertEqual(try tx.cursor(.space)?.revision, 7)
             XCTAssertEqual(try payload(tx, .setPlans, second), manualGoal)
             XCTAssertTrue(try queued(tx).isEmpty)
+        }
+    }
+}
+
+extension WorkoutStoreTests {
+    func testSpaceRecoveryDiscardOneOffWithParentlessOrMovedStagedDay() async throws {
+        for incoming: JSON in [["id": "d", "deletedAt": 50, "updatedAt": 50], day("d", "other", 50)] {
+            let url = try temporaryStoreURL()
+            do {
+                let store = try WorkoutStore(url: url, initialSpace: home)
+                try await store.command(in: home) { tx in
+                    try tx.startOneOff(name: "Local", stamp("d", 10))
+                    try tx.settle(.programs, id: "one-offs", pending: tx.version)
+                    let target = try XCTUnwrap(tx.trainingSnapshot().target)
+                    try tx.addWorkoutExercise(target, input: exercise, stamp("own", 15))
+                    try tx.logSet(plan: "own:w1:s1", weight: 20, reps: 10, stamp("log", 20))
+                }
+                let page = [arrival(1, .programs, block("other")), arrival(2, .days, incoming)]
+                do {
+                    try await LoadTransport([.pull(0, page), .pull(2, [])]).run(store)
+                    XCTFail("Expected one-off conflict")
+                } catch ReplicationError.activeWorkoutConflict {}
+            }
+            do {
+                let store = try WorkoutStore(url: url)
+                try await store.withWriter { db in
+                    try db.execute("""
+                        CREATE TEMP TRIGGER fail_discard BEFORE DELETE ON active_session
+                        WHEN NOT EXISTS (SELECT 1 FROM records WHERE kind = 'days' AND id = 'd')
+                        BEGIN SELECT RAISE(ABORT, 'discard'); END
+                        """)
+                }
+                do {
+                    try await store.command(in: home) { tx in
+                        let target = try XCTUnwrap(tx.trainingSnapshot().target)
+                        try tx.discardWorkout(target, stamp("discard", 1100))
+                    }
+                    XCTFail("Discard should have rolled back")
+                } catch StoreError.sqlite(_, _, let reason) { XCTAssertEqual(reason, "discard") }
+            }
+            do {
+                let store = try WorkoutStore(url: url)
+                try await store.command(in: home) { tx in
+                    XCTAssertEqual(try tx.pendingKeys(.days), ["d"])
+                    XCTAssertThrowsError(try tx.write(.days, day("d", "one-offs", 90)))
+                    let snapshot = try tx.trainingSnapshot()
+                    XCTAssertEqual(snapshot.session?.programId, "one-offs")
+                    try tx.discardWorkout(XCTUnwrap(snapshot.target), stamp("discard", 1100))
+                    XCTAssertNil(try tx.session())
+                    XCTAssertTrue(try tx.pendingKeys(.days).isEmpty)
+                    XCTAssertNil(try tx.record(.days, id: "d"))
+                    XCTAssertThrowsError(try tx.insert(.days, day("d", "one-offs", 1101)))
+                    XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM staged"), 2)
+                }
+            }
+            let store = try WorkoutStore(url: url)
+            try await LoadTransport([.pull(2, []), .push(.exercises, ["own"]),
+                                     .push(.setPlans, ["own:w1:s1", "own:w1:s2"]),
+                                     .push(.setLogs, ["log"]), .pull(2, [])]).run(store)
+            try await store.command(in: home) { tx in
+                XCTAssertEqual(try payload(tx, .days, "d"), incoming)
+                XCTAssertNil(try tx.record(.days, id: "d")?.pending)
+                XCTAssertEqual(try tx.record(.exercises, id: "own")?.deletedAt, 1100)
+                XCTAssertEqual(try tx.record(.setLogs, id: "log")?.deletedAt, 1100)
+                XCTAssertEqual(tx.spaceAvailability, .ready)
+                XCTAssertNil(try tx.trainingSnapshot().session)
+            }
+        }
+    }
+
+    func testSpaceRecoveryPermissionLossRequeuesFailedPlanPushBeforeUnchangedReplay() async throws {
+        let url = try temporaryStoreURL()
+        let structure = pages[0]
+        do {
+            let store = try WorkoutStore(url: url, initialSpace: home)
+            let authorized = LoadTransport([.pull(0, structure), .pull(3, []), .push(.setPlans, ["e:w1:s1", "e:w1:s2"])]) { n, _ in
+                if n == 2 { throw Interrupted.offline }
+            }
+            do {
+                try await authorized.run(store)
+                XCTFail("Expected plan push failure")
+            } catch Interrupted.offline {}
+        }
+        do {
+            let store = try WorkoutStore(url: url)
+            try await store.command(in: home) { tx in
+                XCTAssertEqual(try tx.pendingKeys(.setPlans), ["e:w1:s1", "e:w1:s2"])
+                XCTAssertTrue(try queued(tx).isEmpty)
+            }
+            try await store.withWriter { db in
+                try db.execute("""
+                    CREATE TEMP TRIGGER interrupt_reset AFTER DELETE ON cursors
+                    WHEN OLD.record_set = 'space'
+                    BEGIN SELECT RAISE(ABORT, 'reset'); END
+                    """)
+            }
+            do {
+                try await LoadTransport([]).run(store, writable: [.setLogs])
+                XCTFail("Expected reset failure")
+            } catch StoreError.sqlite(_, _, let reason) { XCTAssertEqual(reason, "reset") }
+        }
+        do {
+            let store = try WorkoutStore(url: url)
+            try await store.command(in: home) { tx in
+                XCTAssertEqual(try tx.cursor(.space)?.revision, 3)
+                XCTAssertEqual(try tx.pendingKeys(.setPlans), ["e:w1:s1", "e:w1:s2"])
+                XCTAssertTrue(try queued(tx).isEmpty)
+            }
+            let restricted = LoadTransport([.pull(0, structure), .pull(3, [])]) { _, _ in
+                try await store.command(in: home) { tx in
+                    XCTAssertTrue(try tx.pendingKeys(.setPlans).isEmpty)
+                    XCTAssertEqual(try queued(tx), ["p"])
+                }
+            }
+            try await restricted.run(store, writable: [.setLogs])
+        }
+        let store = try WorkoutStore(url: url)
+        try await store.command(in: home) { tx in
+            XCTAssertEqual(try queued(tx), ["p"])
+            XCTAssertTrue(try tx.trainingProgram("p").allPlans.isEmpty)
+            XCTAssertEqual(try tx.cursor(.space)?.revision, 3)
+        }
+        let client = Set(RecordSet.space.kinds.filter(\.clientWritable))
+        try await LoadTransport([.pull(3, []), .push(.setPlans, ["e:w1:s1", "e:w1:s2"]), .pull(3, [])])
+            .run(store, writable: client)
+        try await store.command(in: home) { tx in
+            XCTAssertEqual(try tx.trainingProgram("p").allPlans.count, 2)
+            XCTAssertTrue(try queued(tx).isEmpty)
+            XCTAssertFalse(try tx.hasPendingSpaceRows())
+        }
+    }
+}
+
+extension WorkoutStoreTests {
+    func testSpaceRecoveryDiscardBetweenStagedGoalAndLaterConflictPage() async throws {
+        let url = try temporaryStoreURL()
+        let server = GoalServer(conflicts[2].0, conflicts[2].1)
+        do {
+            let store = try WorkoutStore(url: url, initialSpace: home)
+            _ = try await logged(store, staged: true)
+            try await offline(store, [.pull(0, [arrival(6, .setPlans, manualGoal)]), .offline(6)])
+        }
+        do {
+            let store = try WorkoutStore(url: url)
+            try await store.command(in: home) { tx in
+                XCTAssertEqual(try queued(tx), ["p"])
+                XCTAssertNil(try payload(tx, .setPlans, second)["override"].fields)
+                let target = try XCTUnwrap(tx.trainingSnapshot().target)
+                try tx.discardWorkout(target, stamp("discard", 1100))
+                XCTAssertTrue(try tx.pendingKeys(.setPlans).isEmpty)
+                XCTAssertEqual(try tx.pendingKeys(.setLogs), ["log"])
+            }
+        }
+        let store = try WorkoutStore(url: url)
+        try await Replicator(store: store, transport: server).syncSpace(in: home) { stamp() }
+        let goal = await server.value(.setPlans, second)
+        let writes = await server.planWrites
+        XCTAssertEqual(goal, manualGoal)
+        XCTAssertTrue(writes.isEmpty)
+        try await store.command(in: home) { tx in
+            XCTAssertEqual(try payload(tx, .setPlans, second), manualGoal)
+            XCTAssertTrue(try queued(tx).isEmpty)
+        }
+    }
+
+    func testSpaceRecoveryOtherProgramWorkDoesNotDeferLocalDiscard() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL(), initialSpace: home)
+        _ = try await logged(store, staged: false)
+        try await offline(store, [.pull(5, [arrival(6, .programs, block("other"))]), .offline(6)])
+        try await store.command(in: home) { tx in
+            XCTAssertEqual(try queued(tx), ["other"])
+            let target = try XCTUnwrap(tx.trainingSnapshot().target)
+            try tx.discardWorkout(target, stamp("discard", 1100))
+            XCTAssertEqual(try tx.pendingKeys(.setPlans), [second])
+            XCTAssertEqual(try payload(tx, .setPlans, second)["goalWeight"], 20)
         }
     }
 }

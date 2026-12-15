@@ -37,8 +37,8 @@ extension WorkoutStore {
         _ pass: ReplicationPass, loading: FirstLoad? = nil, _ body: @Sendable (borrowing StoreCommand) throws -> T
     ) throws -> T {
         guard replicationPass === pass else { throw ReplicationError.invalidated }
-        return try command(in: pass.space) { tx in
-            guard pass.set == .space else { return try body(tx) }
+        let outcome: Result<T, ReplicationError> = try command(in: pass.space) { tx in
+            guard pass.set == .space else { return .success(try body(tx)) }
             if let loading {
                 guard let current = tx.loading, current.id != nil, current.id == loading.id,
                       current.staged == loading.staged else { throw ReplicationError.invalidated }
@@ -49,27 +49,39 @@ extension WorkoutStore {
             guard tx.loading == nil else { throw ReplicationError.loading }
             return try tx.withWorkoutProtection(body)
         }
+        // Publish the recoverable conflict only after its scoped work is durable.
+        return try outcome.get()
     }
 }
 
 extension StoreCommand {
-    // Reject a conflicting page, push batch or staged settlement in its
-    // entirety. Preserve the old session and its rows until the user can
-    // finish or discard it. No fabricated tombstone or local resurrection.
-    fileprivate func withWorkoutProtection<T>(_ body: (borrowing StoreCommand) throws -> T) throws -> T {
+    // Keep the workout usable while rejecting a whole page, push batch or
+    // staged settlement. Commit just the obligation to reconcile this program
+    // before a finish/discard can publish goals derived from the old copy.
+    fileprivate func withWorkoutProtection<T>(
+        _ body: (borrowing StoreCommand) throws -> T
+    ) throws -> Result<T, ReplicationError> {
+        guard var session = try session() else { return .success(try body(self)) }
+        try db.execute("SAVEPOINT active_workout")
         let before = db.changes
         let result = try body(self)
-        if db.changes != before, var session = try session() {
+        if db.changes != before {
             let program = RecordKey(session.programId)
             guard let parent = try record(.programs, key: program), parent.deletedAt == nil,
                   try !RecordValue(json: Data(parent.payload.utf8)).has("endedAt"),
                   let day = try record(.days, id: session.dayId), day.deletedAt == nil,
                   try RecordValue(json: Data(day.payload.utf8))["programId"].key == program,
                   try liveRows(.programStates, program: program).first?["status"] != "ended"
-            else { throw ReplicationError.activeWorkoutConflict }
+            else {
+                try db.execute("ROLLBACK TO active_workout")
+                try db.execute("RELEASE active_workout")
+                try scheduleRegeneration(program)
+                return .failure(.activeWorkoutConflict)
+            }
             _ = try currentUndo(&session)
         }
-        return result
+        try db.execute("RELEASE active_workout")
+        return .success(result)
     }
 
     /// Snapshot keys only. Each batch reads the current payload and pending
@@ -112,6 +124,16 @@ extension StoreCommand {
         var reset = false
         for kind in kinds {
             guard kind.set == set else { throw StoreError.invalidRecord }
+            if kind == .setPlans {
+                // The forced replay can consist entirely of unchanged rows.
+                // Remember the parents before dropping unsent derived plans.
+                try db.execute("""
+                    INSERT OR IGNORE INTO sync_regeneration
+                    SELECT DISTINCT owner, space, program_id FROM records
+                    WHERE owner = ? AND space = ? AND kind = 'setPlans'
+                        AND pending IS NOT NULL AND program_id IS NOT NULL
+                    """, space.bindings)
+            }
             let before = db.changes
             try db.execute("""
                 DELETE FROM records WHERE owner = ? AND record_set = ? AND ifnull(space, '') = ifnull(?, '')
