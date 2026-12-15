@@ -2,6 +2,26 @@ import XCTest
 @testable import WorkoutDomain
 @testable import WorkoutStore
 
+extension StoreCommand {
+    // Two web fixtures start a day that includes a timed plank. Check
+    // that the phone refuses it, then seed the already-running session
+    // to exercise web swap, discard and timekeeping parity unchanged.
+    func startFixtureWorkout(program: RecordKey, day: RecordKey, week: Int, _ stamp: TrainingWrite) throws {
+        let training = try trainingProgram(program).day(day, week: week)
+        if training.exercises.contains(where: { $0["metric"] == "time" && $0["name"] == "plank" }) {
+            XCTAssertThrowsError(try startWorkout(program: program, day: day, week: week, stamp)) {
+                XCTAssertTrue($0 is WorkoutInputError)
+            }
+            XCTAssertNil(try session())
+            let running = try WorkoutSession(programId: program.requireString(), dayId: day.requireString(),
+                                             week: week, startedAt: stamp.at, revision: version)
+            try setActiveSession(JSONEncoder().encode(running))
+        } else {
+            try startWorkout(program: program, day: day, week: week, stamp)
+        }
+    }
+}
+
 final class WorkoutEditTests: XCTestCase {
     private func temporaryURL() throws -> URL {
         let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
@@ -43,13 +63,21 @@ final class WorkoutEditTests: XCTestCase {
                     let exercise = args["exerciseId"].key ?? ""
                     switch op {
                     case "workout.startWorkout":
-                        try tx.startWorkout(program: XCTUnwrap(args["programId"].key), day: XCTUnwrap(args["dayId"].key),
-                                            week: args.requiredInt("week"), stamp)
+                        try tx.startFixtureWorkout(program: XCTUnwrap(args["programId"].key), day: XCTUnwrap(args["dayId"].key),
+                                                   week: args.requiredInt("week"), stamp)
                     case "repo.logSet":
                         let plan = try XCTUnwrap(args["planId"].key)
                         let weight = try XCTUnwrap(args["actual"]["weight"].number)
                         let reps = try args["actual"].requiredInt("reps")
-                        if snapshot.workout?.next?.id == plan {
+                        if let day = snapshot.workout, !day.supportsPhoneLogging, var session = snapshot.session {
+                            let row = try XCTUnwrap(day.plans.first { $0.id == plan })
+                            XCTAssertNil(day.logs[plan])
+                            XCTAssertThrowsError(try tx.logSelectedSet(XCTUnwrap(snapshot.target), plan: plan,
+                                                                       weight: weight, reps: reps, stamp)) {
+                                XCTAssertTrue($0 is WorkoutInputError)
+                            }
+                            try tx.recordSet(row, day: day, session: &session, actual: (weight, reps), stamp)
+                        } else if snapshot.workout?.next?.id == plan {
                             try tx.logSet(plan: plan, weight: weight, reps: reps, stamp)
                         } else if let target = snapshot.target {
                             try tx.logSelectedSet(target, plan: plan, weight: weight, reps: reps, stamp)

@@ -21,6 +21,13 @@ public struct TrainingWrite: Sendable {
     }
 }
 
+extension ProgramProgress {
+    func requireWeightedPlan(_ plan: RecordValue) throws {
+        guard exercises.first(where: { $0["id"] == plan["exerciseId"] })?["metric"] == "weight_reps"
+        else { throw WorkoutInputError.unsupportedMetric }
+    }
+}
+
 extension StoreCommand {
     func write(_ kind: RecordKind, _ row: RecordValue) throws {
         guard kind.isValid(row) else { throw StoreError.invalidRecord }
@@ -43,39 +50,47 @@ extension StoreCommand {
     // A live state supersedes the legacy endedAt flag (web effectiveState).
     func canRegenerate(_ id: RecordKey) throws -> Bool {
         guard let program = try liveRows(.programs, program: id).first else { return false }
-        if let state = try record(.programStates, key: id), state.deletedAt == nil {
-            return try RecordValue(json: Data(state.payload.utf8))["status"] != "ended"
+        if let state = try liveRows(.programStates, program: id).last {
+            return state["status"] != "ended"
         }
         return !program.has("endedAt")
     }
 
     func editable(_ id: RecordKey) throws -> TrainingProgram {
-        guard try activeSession() == nil,
-              try liveRows(.programStates, program: id).first?["status"] != "ended"
+        guard try activeSession() == nil, try canRegenerate(id)
         else { throw StoreError.invalidRecord }
         return try trainingProgram(id)
     }
 
-    public func createProgram(name: String, weeks: Int, _ stamp: TrainingWrite) throws -> RecordKey {
-        let row = stamp.newRow(["name": .string(name), "weeks": .integer(Int64(weeks)),
-                                "isTemplate": false, "notes": ""])
+    public func createProgram(name: String, weeks: Int, type: ProgramType = .strength, draft: Bool = false,
+                              _ stamp: TrainingWrite) throws -> RecordKey {
+        guard try activeSession() == nil else { throw ProgramScheduleError.activeWorkout }
+        var fields: RecordValue.Fields = ["name": .string(name), "weeks": .integer(Int64(weeks)),
+                                          "isTemplate": false, "notes": ""]
+        if type != .strength { fields["type"] = .string(type.rawValue) }
+        if draft { fields["draft"] = true }
+        let row = stamp.newRow(fields)
+        guard row.id != SlotID.oneOffs, try record(.programStates, key: row.id) == nil,
+              try db.integer("SELECT count(*) FROM records WHERE owner = ? AND space = ? AND program_id = ?",
+                             space.bindings + [row.id.binding]) == 0 else {
+            throw StoreError.invalidRecord
+        }
         try insert(.programs, row)
         return row.id
     }
 
     public func activate(_ id: RecordKey, _ stamp: TrainingWrite) throws {
-        _ = try editable(id)
-        // W1 creates a single active strength program. Do not silently replace it.
-        guard try activeProgramID() == nil else { throw StoreError.invalidRecord }
-        try insert(.programStates, stamp.newRow(["programId": .stringUnits(id), "status": "active"], id: id))
+        try changeProgram(id, action: .makeCurrent, reviewing: programLineup(), stamp)
     }
 
     @discardableResult
     public func addDay(program id: RecordKey, name: String, _ stamp: TrainingWrite) throws -> RecordKey {
-        let days = try editable(id).progress.days
+        let program = try editable(id)
+        let days = program.progress.days
         let order = (days.compactMap { $0["order"].number }.max() ?? -1) + 1
         let row = stamp.newRow(["programId": .stringUnits(id), "name": .string(name),
-                                "type": "strength", "order": .numeric(order)])
+                                "type": program.program["type"] == "cardio" ? "cardio" : "strength",
+                                "order": .numeric(order)])
         try insert(.days, row)
         return row.id
     }
@@ -147,6 +162,7 @@ extension StoreCommand {
         let logged = Set(progress.logs.map { $0["setPlanId"] })
         guard let row = progress.plans.first(where: { $0.id == plan }), allowLogged || !logged.contains(row["id"])
         else { throw StoreError.invalidRecord }
+        if !allowLogged { try progress.requireWeightedPlan(row) }
         var goal = values
         goal?["propagate"] = .bool(future)
         try retireBaseline(plan)

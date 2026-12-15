@@ -2,6 +2,37 @@ import SwiftUI
 import WorkoutDomain
 import WorkoutStore
 
+private extension ProgramImportDisposition {
+    var action: String {
+        switch self {
+        case .inactive: "Import as inactive"
+        case .ended: "Import as ended"
+        case .template: "Import template"
+        }
+    }
+
+    var explanation: String {
+        switch self {
+        case .inactive: "Make it current or queue it in Programs."
+        case .ended: "The file has an end date. Reopen it in Programs to train with it."
+        case .template: "Templates stay outside the training lineup. You can export this copy from Program files."
+        }
+    }
+}
+
+private extension ProgramFileStatus {
+    var label: String {
+        switch self {
+        case .program(.active): "Active"
+        case .program(.next): "Queued"
+        case .program(.inactive): "Inactive"
+        case .program(.ended): "Ended"
+        case .draft: "Draft"
+        case .template: "Template"
+        }
+    }
+}
+
 struct ProgramFilesView: View {
     @Environment(TrainingModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -49,7 +80,7 @@ struct ProgramFilesView: View {
                 if operation != nil {
                     ProgressView("Working…").padding().frame(maxWidth: .infinity).background(.bar)
                 } else if let review {
-                    Button("Import as inactive") { confirm(review) }
+                    Button(review.disposition.action) { confirm(review) }
                         .buttonStyle(.borderedProminent).controlSize(.large)
                         .padding().frame(maxWidth: .infinity).background(.bar)
                 }
@@ -85,7 +116,7 @@ struct ProgramFilesView: View {
         Section {
             Button("Import from Files", systemImage: "square.and.arrow.down", action: chooseFile)
         } footer: {
-            Text("Choose one liftlog v1 program in JSON format, up to 64 MiB. Each import adds a separate inactive program.")
+            Text("Choose one liftlog v1 program in JSON format, up to 64 MiB. Each import adds a separate copy with its own history.")
         }
         Section {
             if entries.isEmpty {
@@ -119,7 +150,7 @@ struct ProgramFilesView: View {
     }
 
     private func detail(_ entry: ProgramFileEntry, number: Int) -> String {
-        var parts = ["#\(number)", entry.active ? "Active" : "Inactive"]
+        var parts = ["#\(number)", entry.status.label]
         if entry.id == latest { parts.append("Just imported") }
         if let ms = entry.createdAt, (0...253_402_300_799_999).contains(ms) {
             parts.append(Date(timeIntervalSince1970: ms / 1000).formatted(date: .abbreviated, time: .shortened))
@@ -132,7 +163,8 @@ struct ProgramFilesView: View {
             Text(verbatim: file.name).font(.headline)
             LabeledContent("Exported", value: BackupFiles.formattedDate(file.exportedAt))
             LabeledContent("Destination", value: "This iPhone · signed out")
-            Text("Your active program won’t change. Importing again adds another program with its own history.")
+            Text(file.disposition.explanation)
+            Text("Your current programs won’t change. Importing again adds a separate copy.")
         }
         Section("Included records · \(file.count)") {
             LabeledContent("Days", value: file.count(.days).formatted())
@@ -176,7 +208,19 @@ struct ProgramFilesView: View {
                 if ProcessInfo.processInfo.arguments.contains("-useBackupAsProgram") {
                     try await read(BackupTestFiles.source(in: dir))
                 } else {
-                    try await read(dir.appending(path: "program.json"))
+                    let file = dir.appending(path: "program.json")
+                    if let kind = ProcessInfo.processInfo.environment["WORKOUT_TEST_PROGRAM"] {
+                        let program: RecordValue = [
+                            "id": "old", "name": "Legacy", "weeks": 1, "draft": true,
+                            "isTemplate": .bool(kind == "Template"), "endedAt": 2, "updatedAt": 3,
+                        ]
+                        let data: RecordValue = [
+                            "format": "liftlog", "version": 1, "program": program, "days": .array([]),
+                            "exercises": .array([]), "setPlans": .array([]), "setLogs": .array([]),
+                        ]
+                        try data.jsonData().write(to: file, options: .atomic)
+                    }
+                    try await read(file)
                 }
             }
             return
@@ -197,7 +241,7 @@ struct ProgramFilesView: View {
             entries = result.entries
             latest = result.id
             review = nil
-            notice = Notice(title: "Program imported", message: "Added as inactive. Your active program hasn’t changed.")
+            notice = Notice(title: "Program imported", message: file.disposition.explanation)
         }
     }
 

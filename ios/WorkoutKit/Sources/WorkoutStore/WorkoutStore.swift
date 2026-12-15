@@ -150,6 +150,20 @@ public struct StoreCommand: ~Copyable {
     let version: Int64
     let loading: FirstLoad?
     let receiving: FirstLoad?
+    private let initialChanges: Int64
+
+    init(db: Database, space: ShownSpace, version: Int64, loading: FirstLoad?, receiving: FirstLoad?) {
+        self.db = db
+        self.space = space
+        self.version = version
+        self.loading = loading
+        self.receiving = receiving
+        initialChanges = db.changes
+    }
+
+    // A snapshot taken at the end of a write will be published with
+    // the new version. A read-only command leaves the version unchanged.
+    var snapshotRevision: Int64 { db.changes == initialChanges ? version - 1 : version }
 
     public func record(_ kind: RecordKind, id: String) throws -> StoredRecord? {
         try record(kind, key: RecordKey(id))

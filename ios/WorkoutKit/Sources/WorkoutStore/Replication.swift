@@ -111,11 +111,9 @@ extension StoreCommand {
         let result = try body(self)
         if db.changes != before {
             let program = RecordKey(session.programId)
-            guard let parent = try record(.programs, key: program), parent.deletedAt == nil,
-                  try !RecordValue(json: Data(parent.payload.utf8)).has("endedAt"),
+            guard try canRegenerate(program),
                   let day = try record(.days, id: session.dayId), day.deletedAt == nil,
-                  try RecordValue(json: Data(day.payload.utf8))["programId"].key == program,
-                  try liveRows(.programStates, program: program).first?["status"] != "ended"
+                  try RecordValue(json: Data(day.payload.utf8))["programId"].key == program
             else {
                 try db.execute("ROLLBACK TO active_workout")
                 try db.execute("RELEASE active_workout")

@@ -3,15 +3,24 @@ import WorkoutDomain
 import WorkoutStore
 
 enum Editor: Identifiable {
-    case day
+    case programs(ProgramLineup)
+    case day(RecordKey)
     case oneOff
     case swap(WorkoutTarget, RecordValue, Int)
     case workoutExercise(WorkoutTarget)
     case workoutNote(WorkoutTarget, RecordValue, String)
-    case exercise(RecordKey)
-    case goal(RecordValue, [RecordValue])
+    case exercise(RecordKey, RecordKey)
+    case goal(RecordKey, RecordValue, [RecordValue])
+
+    var programID: RecordKey? {
+        switch self {
+        case .day(let id), .exercise(let id, _), .goal(let id, _, _): id
+        default: nil
+        }
+    }
     var id: String {
         switch self {
+        case .programs: "programs"
         case .day: "day"
         case .oneOff: "oneOff"
         case .swap: "swap"
@@ -46,40 +55,24 @@ private extension RecordValue {
 }
 
 struct NewProgramView: View {
-    @Environment(TrainingModel.self) private var model
-    @State private var name = ""
-    @State private var weeks = 4
+    let lineup: ProgramLineup
 
     var body: some View {
         Form {
-            Section {
-                Text("New program").font(.title.bold())
-                TextField("Program name", text: $name).submitLabel(.done)
-                Stepper("\(weeks) weeks", value: $weeks, in: 1...Limits.weeks)
-            } footer: {
-                Text("Saved on this iPhone. You can train offline.")
-            }
-            Button("Create program") {
-                let title = name.trimmed, length = weeks
-                model.save { tx, stamp in
-                    let id = try tx.createProgram(name: title, weeks: length, stamp)
-                    try tx.activate(id, stamp)
-                }
-            }
-            .disabled(!name.validName)
+            ProgramCreation(lineup: lineup)
             OneOffButton()
             ProgramFilesButton()
         }
+        .scrollDismissesKeyboard(.immediately)
     }
 }
 
 private struct ProgramFilesButton: View {
-    @State private var showing = false
+    @Environment(TrainingModel.self) private var model
 
     var body: some View {
-        Button("Program files", systemImage: "doc") { showing = true }
+        Button("Program files", systemImage: "doc") { model.showProgramFiles = true }
             .accessibilityHint("Import a program or export one from this iPhone")
-            .sheet(isPresented: $showing) { ProgramFilesView() }
     }
 }
 
@@ -92,23 +85,144 @@ private struct OneOffButton: View {
 
 struct ProgramView: View {
     @Environment(TrainingModel.self) private var model
-    let program: TrainingProgram
+    let lineup: ProgramLineup
+    let programs: [TrainingProgram]
 
     var body: some View {
-        let progress = program.progress
-        let week = progress.currentWeek
         List {
-            Section {
-                Text(program.program["name"].text ?? "").font(.title.bold())
-                Text("Week \(week) of \(progress.weeks)").foregroundStyle(.secondary)
-                Button("Add day", systemImage: "plus") { model.editor = .day }
+            if programs.isEmpty {
+                Section("No current program") {
+                    Button("Choose or create a program") { model.editor = .programs(lineup) }
+                }
             }
-            ForEach(progress.days, id: \.id) { day in
-                DaySection(program: program, day: day, week: week)
+            if programs.count > 1 {
+                Picker("Workouts", selection: Binding(get: { lineup.view }, set: { choice in
+                    let review = lineup
+                    model.save { tx, stamp in try tx.setWorkoutListView(choice, reviewing: review, stamp) }
+                })) {
+                    Text("By program").tag(WorkoutListView.programs)
+                    Text("Combined").tag(WorkoutListView.combined)
+                }
+                .pickerStyle(.segmented)
+            }
+            if programs.count > 1, lineup.view == .combined {
+                Section {
+                    ForEach(programs, id: \.program.id) { program in
+                        summary(program)
+                    }
+                } footer: {
+                    Text("Choose By program to edit days, exercises and goals.")
+                }
+                Section("This week’s workouts") {
+                    ForEach(combinedDays, id: \.day.id) { item in
+                        combinedRow(item)
+                    }
+                }
+            } else {
+                ForEach(programs, id: \.program.id) { program in
+                    header(program)
+                    let progress = program.progress
+                    let entry = lineup.schedule.current.first { $0.id == program.program.id }
+                    let context = entry.map { "\($0.type.rawValue.capitalized) · \($0.name)" }
+                    let week = progress.currentWeek
+                    let next = progress.nextDay(week: week)?.id
+                    ForEach(progress.days, id: \.id) { day in
+                        DaySection(program: program, day: day, week: week,
+                                   context: programs.count > 1 ? context : nil,
+                                   suggested: day.id == next)
+                    }
+                }
+            }
+            if !programs.isEmpty {
+                Button("Manage programs", systemImage: "list.bullet.rectangle") { model.editor = .programs(lineup) }
             }
             OneOffButton()
             ProgramFilesButton()
         }
+    }
+
+    private func summary(_ program: TrainingProgram) -> some View {
+        let id = program.program.id
+        let entry = lineup.schedule.current.first { $0.id == id }
+        let progress = program.progress
+        return VStack(alignment: .leading, spacing: 4) {
+            Text("Current \(entry?.type.rawValue ?? "") program").font(.subheadline).foregroundStyle(.secondary)
+            Text(entry?.name ?? "").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+            Text("Week \(progress.currentWeek) of \(progress.weeks)")
+            if let next = lineup.schedule.next(after: id) { Text("Queued next · \(next.name)") }
+        }
+    }
+
+    private func combinedRow(_ item: ScheduledDay) -> some View {
+        let day = item.day.id
+        let name = item.day["name"].text ?? ""
+        let id = item.program.program.id
+        let week = item.program.progress.currentWeek
+        let training = item.program.day(day, week: week)
+        let supported = training.supportsPhoneLogging
+        let state = item.done ? "Done" : (item.suggested ? "Up next" : "Planned")
+        return Button {
+            model.save { tx, stamp in
+                try tx.startWorkout(program: id, day: day, week: week, stamp)
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(name).font(.headline)
+                Text(item.context).foregroundStyle(.secondary)
+                if item.done {
+                    Label("Done", systemImage: "checkmark.circle")
+                } else if !supported {
+                    Text("Use the web app to log this day.")
+                } else {
+                    Label(item.suggested ? "Start · Up next" : "Start workout", systemImage: "play.fill")
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .disabled(item.done || !supported)
+        .accessibilityLabel(item.done || !supported ? "\(name), \(item.context)" : "Start \(name), \(item.context)")
+        .accessibilityValue(item.done || supported ? state : "Use the web app to log this day")
+    }
+
+    @ViewBuilder private func header(_ program: TrainingProgram) -> some View {
+        let id = program.program.id
+        let progress = program.progress
+        let entry = lineup.schedule.current.first { $0.id == id }
+        let name = entry?.name ?? ""
+        Section {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(name).font(.title.bold()).accessibilityAddTraits(.isHeader)
+                Text("Week \(progress.currentWeek) of \(progress.weeks)").foregroundStyle(.secondary)
+                if let next = lineup.schedule.next(after: id) { Text("Queued next · \(next.name)") }
+            }
+            Button("Add day", systemImage: "plus") { model.editor = .day(id) }
+                .accessibilityLabel(programs.count > 1 ? "Add day to \(name), \(entry?.type.rawValue ?? "")" : "Add day")
+        } header: {
+            if let entry { Text("Current \(entry.type.rawValue) program").textCase(nil) }
+        }
+    }
+
+    private struct ScheduledDay {
+        let program: TrainingProgram
+        let day: RecordValue
+        let context: String
+        let suggested, done: Bool
+    }
+
+    private var combinedDays: [ScheduledDay] {
+        var rows = [ScheduledDay]()
+        for (program, entry) in zip(programs, lineup.schedule.current) {
+            let progress = program.progress
+            let week = progress.currentWeek
+            let next = progress.nextDay(week: week)?.id
+            for day in progress.days where !progress.plansFor(day: day.id, week: week).isEmpty {
+                rows.append(.init(program: program, day: day,
+                                  context: "\(entry.type.rawValue.capitalized) · \(entry.name) · Week \(week)",
+                                  suggested: day.id == next, done: progress.complete(day: day.id, week: week)))
+            }
+        }
+        return rows.filter { !$0.done } + rows.filter(\.done)
     }
 }
 
@@ -117,21 +231,24 @@ private struct DaySection: View {
     let program: TrainingProgram
     let day: RecordValue
     let week: Int
+    let context: String?
+    let suggested: Bool
 
     var body: some View {
         let training = program.day(day.id, week: week)
         let name = day["name"].text ?? ""
         let id = program.program.id
+        let supported = training.supportsPhoneLogging
         Section {
             ForEach(training.exercises, id: \.id) { exercise in
                 let plans = training.plans.filter { $0["exerciseId"].key == exercise.id && training.logs[$0.id] == nil }
                 VStack(alignment: .leading, spacing: 6) {
                     Text(training.title(exercise)).font(.headline)
-                    ForEach(plans, id: \.id) { plan in
+                    ForEach(supported ? plans : [], id: \.id) { plan in
                         Text(plan.summary(unit: exercise.unit)).font(.subheadline)
                     }
-                    if !plans.isEmpty {
-                        Button("Set manual goal") { model.editor = .goal(exercise, plans) }
+                    if supported, !plans.isEmpty {
+                        Button("Set manual goal") { model.editor = .goal(id, exercise, plans) }
                             .buttonStyle(.borderless)
                     }
                 }
@@ -146,22 +263,29 @@ private struct DaySection: View {
                     }
                 }
             }
-            Button("Add exercise", systemImage: "plus") { model.editor = .exercise(day.id) }
-                .accessibilityLabel("Add exercise to \(name)")
-            if training.next != nil {
+            Button("Add exercise", systemImage: "plus") { model.editor = .exercise(id, day.id) }
+                .accessibilityLabel(context.map { "Add exercise to \(name), \($0)" } ?? "Add exercise to \(name)")
+            if !supported, training.next != nil {
+                Text("Use the web app to log this day. This iPhone supports weight and reps only.")
+            } else if training.next != nil {
                 Button("Start workout", systemImage: "play.fill") {
                     let dayID = day.id, number = week
                     model.save { tx, stamp in
                         try tx.startWorkout(program: id, day: dayID, week: number, stamp)
                     }
                 }
-                .accessibilityLabel("Start \(name)")
+                .accessibilityLabel(context.map { "Start \(name), \($0)" } ?? "Start \(name)")
                 .buttonStyle(.borderedProminent)
             } else if !training.plans.isEmpty {
                 Label("All sets logged", systemImage: "checkmark.circle")
             }
         } header: {
-            Text(name).font(.headline).textCase(nil)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(name).font(.headline)
+                if let context { Text(context) }
+                if suggested { Label("Up next", systemImage: "arrow.right.circle") }
+            }
+            .textCase(nil)
         }
     }
 }
@@ -188,6 +312,8 @@ struct ProgramEditor: View {
     var body: some View {
         Form {
             switch editor {
+            case .programs(let lineup):
+                ProgramLineupView(lineup: lineup)
             case .day:
                 TextField("Day name", text: $name)
                 Button("Save day") {
@@ -288,7 +414,7 @@ struct ProgramEditor: View {
                     .accessibilityHint("Fills the notes with cues for \(entry.name)")
                 }
                 Button("Save exercise") { saveExercise() }.disabled(!canSaveExercise)
-            case .goal(let exercise, let plans):
+            case .goal(_, let exercise, let plans):
                 Text(exercise["name"].text ?? "").font(.headline)
                 Picker("Set", selection: $index) {
                     ForEach(plans.indices, id: \.self) { i in
@@ -369,7 +495,7 @@ struct ProgramEditor: View {
         let input = RecordValue.object(fields)
         let id = program
         switch editor {
-        case .exercise(let day):
+        case .exercise(_, let day):
             model.save { tx, stamp in try tx.addExercise(program: id, day: day, input: input, stamp) }
         case .workoutExercise(let target):
             model.save { tx, stamp in try tx.addWorkoutExercise(target, input: input, stamp) }

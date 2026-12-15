@@ -53,8 +53,8 @@ final class WorkoutHistoryTests: XCTestCase {
                     let (value, removed) = try await store.command(in: .local) { tx -> (JSON, FinishedWorkout?) in
                         switch op {
                         case "workout.startWorkout":
-                            try tx.startWorkout(program: XCTUnwrap(args["programId"].key),
-                                                day: XCTUnwrap(args["dayId"].key), week: args.requiredInt("week"), stamp)
+                            try tx.startFixtureWorkout(program: XCTUnwrap(args["programId"].key),
+                                                       day: XCTUnwrap(args["dayId"].key), week: args.requiredInt("week"), stamp)
                         case "repo.logSet":
                             try tx.logSet(plan: XCTUnwrap(args["planId"].key), weight: XCTUnwrap(args["actual"]["weight"].number),
                                           reps: args["actual"].requiredInt("reps"), stamp)
@@ -212,7 +212,7 @@ extension WorkoutHistoryTests {
             XCTAssertEqual(logs.filter { $0["done"] == false }.count, 5)
             XCTAssertEqual(try tx.workoutHistory(dates).workouts.count, 1)
             XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM undo"), 0)
-            try tx.startWorkout(program: program, day: other, week: 1, finish)
+            try tx.startFixtureWorkout(program: program, day: other, week: 1, finish)
         }
         try await WorkoutStore(url: url).command(in: .local) { tx in
             XCTAssertThrowsError(try tx.finishWorkout(finish, target: target, skippingOpen: true))

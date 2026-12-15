@@ -43,6 +43,11 @@ public struct TrainingDay: Sendable {
 
     public let next: RecordValue?
 
+    /// Only exercises with visible plans in this day and week participate.
+    public var supportsPhoneLogging: Bool {
+        exercises.allSatisfy { $0["metric"] == "weight_reps" }
+    }
+
     init(progress: ProgramProgress, day: RecordKey, week: Int, nextExercise: RecordKey?) {
         exercises = progress.sortedExercises(day: day, week: week)
         labels = Supersets.labels(exercises)

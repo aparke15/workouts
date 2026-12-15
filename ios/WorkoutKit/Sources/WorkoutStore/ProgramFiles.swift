@@ -12,10 +12,19 @@ fileprivate struct ProgramFileContext: Sendable {
     let revision: Int64
 }
 
+public enum ProgramFileStatus: Sendable, Equatable {
+    case program(ProgramStatus), template, draft
+}
+
+public enum ProgramImportDisposition: Sendable, Equatable {
+    case inactive, ended, template
+}
+
 public struct ProgramFileEntry: Identifiable, Sendable {
     public let id: RecordKey
     public let name: String
-    public let active: Bool
+    public let status: ProgramFileStatus
+    public var active: Bool { status == .program(.active) }
     public let createdAt: Double?
     fileprivate let context: ProgramFileContext
 }
@@ -23,6 +32,12 @@ public struct ProgramFileEntry: Identifiable, Sendable {
 public struct ProgramFilePreview: Sendable {
     public var destination: ShownSpace { context.space }
     public var name: String { file["program"].displayName }
+    // The remapper strips draft and copies both legacy fields. Templates
+    // stay outside the lineup even if they also carry an end date.
+    public var disposition: ProgramImportDisposition {
+        if file["program"]["isTemplate"] == true { return .template }
+        return file["program"].has("endedAt") ? .ended : .inactive
+    }
     public var exportedAt: RecordValue { file["exportedAt"] }
     public let count: Int
     public func count(_ kind: RecordKind) -> Int { file.rows(kind).count }
@@ -125,7 +140,7 @@ extension WorkoutStore {
 
 private extension StoreCommand {
     func programEntries(_ context: ProgramFileContext) throws -> [ProgramFileEntry] {
-        let active = try activeProgramID()
+        let states = try Dictionary(uniqueKeysWithValues: programSchedule().entries.map { ($0.id, $0.status) })
         return try db.rows("""
             SELECT payload FROM records WHERE owner = ? AND space = ? AND record_set = 'space'
                 AND kind = 'programs' AND deleted_at IS NULL AND id <> ?
@@ -133,7 +148,12 @@ private extension StoreCommand {
                 try Task.checkCancellation()
                 let program = try RecordValue(json: row.blob(0))
                 guard RecordKind.programs.isValid(program) else { throw StoreError.invalidRecord }
-                return ProgramFileEntry(id: program.id, name: program.displayName, active: program.id == active,
+                let status: ProgramFileStatus
+                if program["isTemplate"] == true { status = .template }
+                else if program["draft"] == true { status = .draft }
+                else if let state = states[program.id] { status = .program(state) }
+                else { throw StoreError.invalidRecord }
+                return ProgramFileEntry(id: program.id, name: program.displayName, status: status,
                                         createdAt: program["createdAt"].number, context: context)
             }.sorted {
                 let l = $0.createdAt ?? 0, r = $1.createdAt ?? 0

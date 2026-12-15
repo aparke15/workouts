@@ -1,0 +1,173 @@
+import XCTest
+
+@MainActor
+final class ProgramLineupTests: XCTestCase {
+    private let app = XCUIApplication()
+    private let id = UUID().uuidString
+
+    private func launch() {
+        continueAfterFailure = false
+        app.launchEnvironment["WORKOUT_TEST_ID"] = id
+        app.launchArguments = ["-checkOfflineLaunch", "-testBackupFiles", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        let header = app.staticTexts["home.title"]
+        XCTAssertTrue(header.waitForExistence(timeout: 10))
+        XCTAssertEqual(header.value as? String, "Network guard active")
+    }
+
+    private func tap(_ name: String, line: UInt = #line) {
+        let button = app.buttons[name].firstMatch
+        if !(button.exists || button.waitForExistence(timeout: 2)) || !button.isHittable { app.swipeUp() }
+        XCTAssertTrue(button.exists || button.waitForExistence(timeout: 5), name, line: line)
+        XCTAssertTrue(button.isEnabled || button.wait(for: \.isEnabled, toEqual: true, timeout: 4), name, line: line)
+        button.tap()
+    }
+
+    private func type(_ field: String, _ value: String) {
+        let input = app.textFields[field].firstMatch
+        XCTAssertTrue(input.waitForExistence(timeout: 5), field)
+        input.tap()
+        input.typeText(value)
+    }
+
+    private func see(_ text: String, line: UInt = #line) {
+        XCTAssertTrue(app.staticTexts[text].firstMatch.waitForExistence(timeout: 5), text, line: line)
+    }
+
+    private func create(_ name: String, first: Bool = false, cardio: Bool = false) {
+        if !first {
+            tap("Programs")
+            tap("New program")
+        }
+        if cardio {
+            tap("program.type")
+            tap("Cardio")
+        }
+        type("Program name", name)
+        if !first { tap("Done") }
+        tap("Create program")
+        XCTAssertTrue(app.buttons["Programs"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+    }
+
+    private func select(_ name: String) {
+        tap("Programs")
+        tap(name)
+    }
+
+    func testQueueDisplacementCancellationEndAndReopen() {
+        launch()
+        create("Base", first: true)
+        create("Build")
+        create("Peak")
+        select("Inactive strength program, Build")
+        tap("Queue after Base")
+        see("Queued next · Build")
+        select("Queued strength program, Build")
+        tap("Take out of queue")
+        select("Inactive strength program, Build")
+        tap("Queue after Base")
+        select("Inactive strength program, Peak")
+        tap("Make current")
+        see("Base (current) will become inactive. Its logs stay saved.")
+        see("Build (queued) will become inactive. Its logs stay saved.")
+        tap("Cancel")
+        app.terminate()
+        launch()
+        see("Queued next · Build")
+        select("Current strength program, Base")
+        tap("End program")
+        see("Build will become current.")
+        tap("Confirm end")
+        see("Build")
+        select("Ended strength program, Base")
+        tap("Reopen program")
+        select("Inactive strength program, Peak")
+        tap("Make current")
+        tap("Confirm change")
+        app.terminate()
+        launch()
+        see("Peak")
+        tap("Programs")
+        XCTAssertTrue(app.buttons["Inactive strength program, Build"].exists)
+        XCTAssertTrue(app.buttons["Inactive strength program, Base"].exists)
+    }
+
+    func testCombinedProgramsKeepIndependentWeeksAndRunningWorkout() {
+        launch()
+        create("Base", first: true)
+        tap("Add day")
+        type("Day name", "Lift")
+        tap("Save day")
+        tap("Add exercise to Lift")
+        type("Exercise name", "Row")
+        type("Starting weight", "20")
+        tap("Done")
+        tap("Save exercise")
+        create("Runs", cardio: true)
+        tap("Add day to Runs, cardio")
+        type("Day name", "Circuit")
+        tap("Save day")
+        tap("Add exercise to Circuit, Cardio · Runs")
+        type("Exercise name", "Carry")
+        type("Starting weight", "12")
+        tap("Done")
+        tap("Save exercise")
+        app.terminate()
+        launch()
+        tap("Combined")
+        app.terminate()
+        launch()
+        XCTAssertTrue(app.buttons["Combined"].isSelected)
+        tap("Start Lift, Strength · Base · Week 1")
+        XCTAssertFalse(app.buttons["Programs"].exists)
+        for count in 1...3 {
+            tap("Log set")
+            see("\(count) of 3 sets logged")
+        }
+        app.terminate()
+        launch()
+        XCTAssertFalse(app.buttons["Programs"].exists)
+        tap("Finish workout")
+        see("Week 2 of 4")
+        app.terminate()
+        launch()
+        see("Week 2 of 4")
+        see("Week 1 of 4")
+        XCTAssertTrue(app.buttons["Combined"].isSelected)
+        for label in ["Start Lift, Strength · Base · Week 2", "Start Circuit, Cardio · Runs · Week 1"] {
+            let start = app.buttons[label]
+            if !start.exists { app.swipeUp() }
+            XCTAssertTrue(start.waitForExistence(timeout: 5), label)
+            XCTAssertEqual(start.value as? String, "Up next")
+        }
+        tap("Start Circuit, Cardio · Runs · Week 1")
+        see("Circuit · Runs · Week 1")
+        see("Carry")
+        see("0 of 3 sets logged")
+    }
+
+    func testChooseAnImportedProgramAndKeepOriginalInactive() {
+        launch()
+        create("Base", first: true)
+        tap("Program files")
+        tap("program.export.0")
+        tap("OK")
+        tap("Import from Files")
+        tap("Import as inactive")
+        tap("OK")
+        tap("Done")
+        tap("Programs")
+        let inactive = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Inactive strength program, Base")).firstMatch
+        XCTAssertTrue(inactive.waitForExistence(timeout: 5))
+        inactive.tap()
+        tap("Make current")
+        tap("Confirm change")
+        app.terminate()
+        launch()
+        tap("Program files")
+        let copy = app.buttons["program.export.0"]
+        XCTAssertTrue(copy.waitForExistence(timeout: 5))
+        XCTAssertTrue((copy.value as? String)?.contains("Active") == true)
+        XCTAssertTrue((app.buttons["program.export.1"].value as? String)?.contains("Inactive") == true)
+    }
+}
