@@ -1092,6 +1092,120 @@ The initial review heading receives accessibility focus. Simulator
 automation checks labels and interaction. Physical-device VoiceOver,
 large text and external file providers still need hands-on checks.
 
+## S5 native account sessions (#120)
+
+[SessionCoordinator](WorkoutKit/Sources/WorkoutSync/SessionCoordinator.swift)
+is a package-only actor. The app has no sign-in entry point. No provider,
+callback URL, production service or account is configured. The injected
+[transport](WorkoutKit/Sources/WorkoutSync/SessionTransport.swift) handles
+synthetic identity checks and supplies the S4 adapter for a pinned binding.
+Only the adapter sees the access credential. Neither files nor SQLite
+contain credentials, codes, callback state or CAPTCHA values.
+
+### Access and recovery
+
+- A new coordinator invalidates the previous grant across connections.
+  A managed account rejects raw commands, raw space switches, unbound
+  replication and synthetic B3 grants. The coordinator must authenticate
+  the exact stored owner online and check current S4 membership before
+  granting reads or edits. A restart offline keeps the data locked.
+  This is stricter than web's cached offline identity. An already verified
+  session can work offline until expiry. Time is injected in milliseconds.
+  Expiry blocks dispatch and late replies. Refresh requires validation again.
+- A first login proposes an account destination in memory. SQLite stays
+  anonymous during membership discovery. The writer checks for local
+  records and active workouts again at dispatch and commit, including work
+  added by another connection. Cancellation or restart leaves the empty
+  installation eligible for a different account. An established owner
+  remains pinned even with zero rows. Fresh authentication for that owner
+  retires the previous session before requesting membership.
+- A fresh login saves credentials only after a valid membership reply.
+  The shared store gate serializes promotion and rollback with the next
+  coordinator claim. Cancellation can still win during the vault write.
+  The permit accepts promotion just before SQLite commits. A later cancel
+  of the old login cannot revoke the completed session. If the vault write
+  outlives a failed commit, the unmatched item cannot resume. Refresh
+  of a previously confirmed instance keeps its rotated credentials for
+  retry if membership goes offline. Access still waits for validation.
+- A migrated S4 decision can finish only after authenticating the exact
+  owner and matching the stored space and generation. Leave, space deletion
+  and account deletion replay the original operation UUID, even if the
+  server already removed membership. An interrupted local forget or
+  confirmed removal completes locally. A refusal retains the pending and
+  refused rows. Accepted space removal keeps account rows. Forget and
+  accepted account deletion clear signed-in data and the session marker.
+  Recovery returns `scopeChanged` or `denied`. Reopen the coordinator
+  and validate the new scope before access. Recovery cannot read records
+  or run sync. A real adapter must support exact replay and still needs
+  a recovery policy if a deleted identity can no longer authenticate.
+- A different owner cannot replace signed-in rows through a callback.
+  Switching spaces uses S4 and requires reopening the coordinator for the
+  new generation. S3 loading visibility and the restored-program fence
+  still apply. Signed-in restore and restore followed by sign-in stay disabled.
+- Email uses the trimmed address and a 6–10 digit code. When configured,
+  send and verify each take a fresh CAPTCHA response. Only digests of
+  consumed responses stay in memory for that coordinator. The provider must
+  enforce validity and single use. Each Google attempt has fresh state and
+  an S256 PKCE challenge. Matching callbacks consume the attempt before
+  exchange, even on cancellation. Restart discards unfinished attempts.
+- Authorization loss invalidates the exact permit first. The coordinator
+  tries both a durable SQLite denial and Keychain removal. Failure of
+  either barrier leaves the other effective. If neither store can write,
+  an in-memory denial cannot survive termination. Restart still requires
+  online validation. A denial preserves unsent data for same-owner recovery.
+- Sync first when possible. Sign-out refuses unsent or refused records
+  and active workouts unless the caller explicitly accepts local loss.
+  SQLite locks access before dispatch. A lost response retries sign-out
+  for the same session instance. After acknowledgement, the coordinator
+  records local cleanup pending, removes the credential, then clears
+  signed-in rows and returns to anonymous in one SQLite transaction.
+  Interrupted cleanup can finish offline without another server request.
+  A missing credential during an unacknowledged sign-out stays locked.
+  A live adapter still needs a verified recovery path for that case and
+  for ambiguous sign-out replies. The local instance ID adds no server field.
+
+### Storage and verification limits
+
+[SessionVault](WorkoutKit/Sources/WorkoutSync/SessionVault.swift) uses a
+non-synchronizing, device-only Keychain password item available when
+unlocked. Give each installation and service its own stable namespace.
+Tests allocate random temporary namespaces. The unsigned Mac and simulator
+hosts on Gaius returned `errSecMissingEntitlement` (−34018) for protected
+Keychain access. The denial test checks that a failed write cannot fall
+back to memory. A separate debug-only macOS test directs Security at an
+isolated temporary file keychain, then deletes it. It checks replacement,
+isolation, login, restart, credential rotation and sign-out. Only this test
+uses the deprecated macOS file keychain creation and deletion APIs.
+Protected Keychain success on a signed physical device remains unverified.
+
+```sh
+swift test --package-path ios/WorkoutKit --filter 'testSession|testLifecycle|testRestoredGoal'
+ios/scripts/verify.sh
+nvm use
+pnpm exec vitest run src/sync/sessionStorage.test.ts src/sync/runner.test.ts src/sync/account.test.ts src/sync/schema.test.ts
+```
+
+[SessionCoordinatorTests](WorkoutKit/Tests/WorkoutKitTests/SessionCoordinatorTests.swift)
+uses temporary SQLite stores, synthetic replies and controlled suspension.
+Redacted S5 traces show request order, expected and observed row counts,
+pending counts and account/space cursors (−1 means absent). An expired
+acknowledgement leaves one edit pending until retry. A failed wipe keeps
+one locked row until cleanup, after which the next account sees none.
+Tests reopen connections at crash boundaries. They do not kill the host.
+They interrupt Google and email login during membership and at the final
+vault write, replace a coordinator before its callback returns, and check
+that an abandoned first login and a previously confirmed owner have
+different recovery rules. Version 10 fixtures cover all five pending
+actions with a forced SQLite rollback, reopen and retry. Further cases
+cover mismatched generations, late acceptance after refusal and retained
+pending and refused edits.
+
+The web SQL tests run against disposable PGlite. Real email delivery,
+CAPTCHA, Google redirect validation, provider token rotation, remote
+sign-out semantics, two-identity authorization and sharing revocation,
+and hosted web/iPhone convergence still require an isolated service.
+No live account UI or cross-process coordination ships in this slice.
+
 ## Offline program lineup (#121)
 
 Open **Programs** in the header or **Manage programs** below the workouts.
@@ -1801,6 +1915,12 @@ keep their payload and an unknown revision. There is no safe way to
 infer the original choice from a generated timestamp, so no baselines
 are invented for older restores. An upgrade test checks failure, the
 version 9 recovery copy, retry and preservation of unsent and staged rows.
+
+Version 11 adds the optional singleton `account_session` with a random
+instance identifier and lifecycle phase. Migration never infers authority
+from an existing owner. The first S5 claim on an older signed-in store
+requires fresh authentication. The upgrade test forces a DDL failure,
+then retries with the original pending account edit intact.
 
 A local edit clears a refusal and sets the pending version from which dirty
 is derived. Settling a stale version leaves a newer edit intact.
