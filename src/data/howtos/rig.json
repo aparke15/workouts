@@ -69,6 +69,22 @@
     "press-sled": {
       "file": "press-sled.60ff9d9e1c2e38e2.glb",
       "bytes": 4244
+    },
+    "adjustable-bench": {
+      "file": "adjustable-bench.363a80fd58e2c82e.glb",
+      "bytes": 3984
+    },
+    "backrest": {
+      "file": "backrest.02c78d5b6e7dee14.glb",
+      "bytes": 2384
+    },
+    "dip-bar": {
+      "file": "dip-bar.33628f4e96c0ba20.glb",
+      "bytes": 4048
+    },
+    "pull-up-bar": {
+      "file": "pull-up-bar.841b8b7ba109543b.glb",
+      "bytes": 4844
     }
   },
   "demos": {
@@ -296,6 +312,161 @@
       ],
       "track": "adduction-machine.08a52fe2742694b0.track",
       "trackBytes": 1630
+    },
+    "dumbbell bench press": {
+      "props": [
+        "bench",
+        "dumbbell"
+      ],
+      "track": "dumbbell-bench-press.c5423671917a189d.track",
+      "trackBytes": 3531
+    },
+    "incline dumbbell press": {
+      "props": [
+        "adjustable-bench",
+        "backrest",
+        "dumbbell"
+      ],
+      "track": "incline-dumbbell-press.22bae32ee423d8e8.track",
+      "trackBytes": 3555
+    },
+    "chest fly": {
+      "variant": "dumbbells",
+      "props": [
+        "bench",
+        "dumbbell"
+      ],
+      "track": "chest-fly.8cb4f1b9c962b7e5.track",
+      "trackBytes": 3077
+    },
+    "dip": {
+      "props": [
+        "dip-bar"
+      ],
+      "track": "dip.3a9a9f9c1ba188e5.track",
+      "trackBytes": 4971
+    },
+    "overhead press": {
+      "variant": "barbell",
+      "props": [
+        "barbell"
+      ],
+      "track": "overhead-press.3e25ce756771d79b.track",
+      "trackBytes": 4575
+    },
+    "dumbbell shoulder press": {
+      "variant": "upright bench",
+      "props": [
+        "adjustable-bench",
+        "backrest",
+        "dumbbell"
+      ],
+      "track": "dumbbell-shoulder-press.5ddf0b15fbb7989e.track",
+      "trackBytes": 3636
+    },
+    "skull crusher": {
+      "variant": "barbell",
+      "props": [
+        "bench",
+        "barbell"
+      ],
+      "track": "skull-crusher.de476bb5a016d308.track",
+      "trackBytes": 1672
+    },
+    "pull-up": {
+      "variant": "an overhand grip",
+      "props": [
+        "pull-up-bar"
+      ],
+      "track": "pull-up.f97504aeb6bbd800.track",
+      "trackBytes": 6180
+    },
+    "chin-up": {
+      "variant": "an underhand grip",
+      "props": [
+        "pull-up-bar"
+      ],
+      "track": "chin-up.43d29df1eceeba09.track",
+      "trackBytes": 5650
+    },
+    "pull-up negatives": {
+      "variant": "an overhand grip",
+      "props": [
+        "pull-up-bar"
+      ],
+      "track": "pull-up-negatives.a25eee6c56a98251.track",
+      "trackBytes": 7243
+    },
+    "hanging leg raise": {
+      "props": [
+        "pull-up-bar"
+      ],
+      "track": "hanging-leg-raise.ad80fb7df6aed039.track",
+      "trackBytes": 2433
+    },
+    "barbell row": {
+      "props": [
+        "barbell"
+      ],
+      "track": "barbell-row.3f868298ad53af1d.track",
+      "trackBytes": 4237
+    },
+    "dumbbell row": {
+      "variant": "bench support",
+      "props": [
+        "bench",
+        "dumbbell"
+      ],
+      "track": "dumbbell-row.a5c43a658ffe4afc.track",
+      "trackBytes": 4375
+    },
+    "hammer curl": {
+      "variant": "dumbbells",
+      "props": [
+        "dumbbell"
+      ],
+      "track": "hammer-curl.f58e4e07b218fe4c.track",
+      "trackBytes": 3062
+    },
+    "side plank": {
+      "variant": "feet stacked",
+      "props": [],
+      "track": "side-plank.818b99f1b29c4262.track",
+      "trackBytes": 3708
+    },
+    "hollow body hold": {
+      "variant": "arms overhead",
+      "props": [],
+      "track": "hollow-body-hold.8e0d95a720abeb13.track",
+      "trackBytes": 2717
+    },
+    "crunches": {
+      "variant": "arms crossed",
+      "props": [],
+      "track": "crunches.fe6e6531e2fb27b7.track",
+      "trackBytes": 3015
+    },
+    "russian twists": {
+      "variant": "heels down",
+      "props": [],
+      "track": "russian-twists.e12ab8c638be8f7e.track",
+      "trackBytes": 2984
+    },
+    "mountain climbers": {
+      "props": [],
+      "track": "mountain-climbers.2d7f3a78a6e44404.track",
+      "trackBytes": 2073
+    },
+    "high-plank shoulder taps": {
+      "props": [],
+      "track": "high-plank-shoulder-taps.a9a931db4b9de492.track",
+      "trackBytes": 5408
+    },
+    "burpees": {
+      "variant": "no push-up",
+      "props": [],
+      "track": "burpees.a734cb7ba3dd91e7.track",
+      "trackBytes": 6853
     }
   }
 }

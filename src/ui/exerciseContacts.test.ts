@@ -22,6 +22,57 @@ function triangles(mesh: Mesh) {
   return Array.from({ length: index.count / 3 }, (_, i) => new Triangle(point(3 * i), point(3 * i + 1), point(3 * i + 2)));
 }
 
+// Probe the rigid skin on either side of a bend, away from the blended joint
+// crease. The viewer and Three's CPU skinning agree on single-bone vertices.
+function patch(body: SkinnedMesh, name: string, select: (x: number, y: number) => boolean) {
+  const position = body.geometry.getAttribute('position');
+  const weights = body.geometry.getAttribute('skinWeight');
+  const joints = body.geometry.getAttribute('skinIndex');
+  const indices: number[] = [];
+  for (let i = 0; i < position.count; i++) {
+    if (weights.getX(i) === 1 && body.skeleton.bones[joints.getX(i)]!.name === name &&
+        select(position.getX(i) * 2, position.getY(i) * 2)) indices.push(i);
+  }
+  expect(indices.length, name).toBeGreaterThan(0);
+  const point = new Vector3();
+  return (axis: Vector3) => indices.map((i) => body.getVertexPosition(i, point).dot(axis));
+}
+
+for (const key of ['burpees', 'pull-up', 'chin-up', 'pull-up negatives'] as const) {
+  test(key + ' keeps the two sides of each fold separate between keys', async () => {
+    const demo = await load(key);
+    try {
+      const body = demo.model.getObjectByName('Athlete') as SkinnedMesh;
+      const joint = (name: string) => body.skeleton.getBoneByName(name)!.getWorldPosition(new Vector3());
+      const along = (start: string, end: string) => joint(end).sub(joint(start)).normalize();
+      const gaps = [-1, 1].map((s) => {
+        // Rest heights in rig.py put the hip at 0.923 m and the elbow at 1.17 m.
+        const crouch = key === 'burpees';
+        const upper = crouch ? patch(body, 'spine', (x, y) => s * x >= 0 && y > 1.073)
+          : patch(body, 'arm' + s, (_, y) => y > 1.29);
+        const lower = crouch ? patch(body, 'thigh' + s, (_, y) => y < 0.773)
+          : patch(body, 'forearm' + s, (_, y) => y < 1.05);
+        return () => {
+          // Project the two patches onto the normal of the plane bisecting the fold.
+          const axis = crouch ? along('spine', 'head').sub(along('thigh' + s, 'shin' + s))
+            : along('forearm' + s, 'arm' + s).sub(along('forearm' + s, 'hand' + s));
+          axis.normalize();
+          return Math.min(...upper(axis)) - Math.max(...lower(axis));
+        };
+      });
+      let closest = Infinity;
+      for (let ms = 0; ms <= demo.duration; ms += 25) {
+        demo.pose(ms / demo.duration);
+        demo.model.updateMatrixWorld();
+        for (const gap of gaps) closest = Math.min(closest, gap());
+      }
+      expect(closest).toBeGreaterThan(0);
+    } finally {
+      demo.dispose();
+    }
+  });
+}
+
 for (const key of ['front squat', 'glute hyperextension'] as const) {
   test(key + ' keeps the crossed arms clear throughout the movement', async () => {
     const demo = await load(key);
@@ -68,8 +119,8 @@ for (const key of ['front squat', 'glute hyperextension'] as const) {
   });
 }
 
-test('jump squat shoes clear the floor at takeoff, including between samples', async () => {
-  const demo = await load('jump squats');
+test.each(['jump squats', 'hollow body hold'] as const)('%s shoes clear the floor between samples', async (key) => {
+  const demo = await load(key);
   try {
     const body = demo.model.getObjectByName('Athlete') as SkinnedMesh;
     const joints = body.geometry.getAttribute('skinIndex');
@@ -81,7 +132,7 @@ test('jump squat shoes clear the floor at takeoff, including between samples', a
     expect(shoes.length).toBeGreaterThan(0);
     let lowest = Infinity;
     const point = new Vector3();
-    for (let ms = 0; ms < demo.duration; ms += 25) {
+    for (let ms = 0; ms <= demo.duration; ms += 25) {
       demo.pose(ms / demo.duration);
       demo.model.updateMatrixWorld();
       for (const i of shoes) lowest = Math.min(lowest, body.getVertexPosition(i, point).y);

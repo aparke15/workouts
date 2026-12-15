@@ -15,12 +15,20 @@ import equipment
 import figure
 import hips_props
 import leg_machines_props
+import presses_props
+import pulls_props
 import rig
 from exercises import (bench_press, bicep_curl, bulgarian_split_squat, dead_bug, goblet_squat,
                        kettlebell_swing, lat_pulldown, plank, push_up, romanian_deadlift)
 from exercises.squats_batch import SQUATS
 from exercises import calf_raise, deadlift, glute_bridge, glute_hyperextension, hip_thrust
 from exercises import abduction_machine, adduction_machine, leg_curl, leg_extension, leg_press
+from exercises import (chest_fly, dip, dumbbell_bench_press, dumbbell_shoulder_press,
+                       incline_dumbbell_press, overhead_press, skull_crusher)
+from exercises import (barbell_row, chin_up, dumbbell_row, hammer_curl, hanging_leg_raise,
+                       pull_up, pull_up_negatives)
+from exercises import (burpees, crunches, high_plank_shoulder_taps, hollow_body_hold,
+                       mountain_climbers, russian_twists, side_plank)
 
 ROOT = Path(__file__).resolve().parents[2]
 MEDIA = ROOT / "public/exercise-media"
@@ -31,7 +39,14 @@ EXERCISES = [bicep_curl, romanian_deadlift, goblet_squat, bench_press, push_up,
 EXERCISES += SQUATS
 EXERCISES += [deadlift, hip_thrust, glute_bridge, glute_hyperextension, calf_raise]
 EXERCISES += [leg_press, leg_extension, leg_curl, abduction_machine, adduction_machine]
-PROPS = equipment.PROPS | hips_props.PROPS | leg_machines_props.PROPS
+EXERCISES += [dumbbell_bench_press, incline_dumbbell_press, chest_fly, dip, overhead_press,
+              dumbbell_shoulder_press, skull_crusher]
+EXERCISES += [pull_up, chin_up, pull_up_negatives, hanging_leg_raise, barbell_row,
+              dumbbell_row, hammer_curl]
+EXERCISES += [side_plank, hollow_body_hold, crunches, russian_twists, mountain_climbers,
+              high_plank_shoulder_taps, burpees]
+PROPS = (equipment.PROPS | hips_props.PROPS | leg_machines_props.PROPS
+         | presses_props.PROPS | {"pull-up-bar": pulls_props.pull_up_bar})
 
 
 def encode(value):

@@ -221,6 +221,12 @@ const keyPose: Record<string, number> = {
   'kettlebell swing': 480, // backswing, bell between the thighs
   'dead bug': 250, // one side fully extended
   plank: 1000, // the held position at the end of the setup
+  'side plank': 1000,
+  'hollow body hold': 1000,
+  'russian twists': 250, // full turn
+  'mountain climbers': 219, // knee tucked under the chest
+  'high-plank shoulder taps': 250, // hand at the opposite shoulder
+  burpees: 800, // jump
   'walking lunge': 280, // bottom of the first stride
   'step-up': 260, // driving up, trailing foot just off the floor
   'jump squats': 890, // top of the flight
