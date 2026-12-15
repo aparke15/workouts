@@ -1,5 +1,6 @@
+import { acrossTabs } from './acrossTabs';
 import { liveQuery } from 'dexie';
-import { db, getSetting, newId, setSetting } from '../db/db';
+import { db, SpaceChanged, spaceIdentity, getSetting, newId, setSetting } from '../db/db';
 import { loadProgram, migrateActiveSetting, regenerate } from '../db/repo';
 import { type AssignMode, type ProgramEntry } from '../domain/programState';
 import type { BodyEntry, ID } from '../domain/types';
@@ -12,7 +13,7 @@ import { assignToSpaces, type AssignResult } from './assign';
 import { accountPendingCount, syncAccount } from './account';
 import * as backup from './backup';
 import type { Backup } from '../domain/backup';
-import { spaceLifecycle } from './spaceLifecycle';
+import { spaceLifecycle, type SpaceTarget } from './spaceLifecycle';
 import { AccountChanged, spaceList } from './spaceList';
 import { trainerView, type ClientOverview } from './trainerView';
 import * as sb from './supabase';
@@ -80,7 +81,9 @@ async function run(): Promise<void> {
     setSyncStatus({ phase: 'signed-out', message: 'not signed in', email: undefined, accountType: undefined, space: undefined, spaces: undefined, lastSyncedAt: undefined });
     return;
   }
-  const known = await life.shown();
+  const { known, origin } = await db.transaction('r', db.settings, async () => ({
+    known: await life.shown(), origin: await spaceIdentity(),
+  }));
   setSyncStatus({ email: user.email, space: known, accountType: await life.accountType(), lastSyncedAt: getSyncStatus().lastSyncedAt ?? (await storedLastSynced()) });
   if (offline()) {
     setSyncStatus(
@@ -97,7 +100,7 @@ async function run(): Promise<void> {
     // space is showing) and the shown space's first page are asked for at once. The page is used
     // only if the server says the space is still the account's; else it's never stored.
     const early = known ? await withFirstPage(db, spaceRecordSet(known.id), sb.supabaseRemote(known.id)) : undefined;
-    const [{ space, spaces }] = await together(life.refresh(), syncAccount(db, sb.accountRemote, user.id));
+    const [{ space, spaces, destination }] = await together(life.refresh(), syncAccount(db, sb.accountRemote, user.id));
     if (spaces.some((s) => s.role === 'client')) {
       const [bodyShares, checkInShares] = await Promise.all([sb.myBodyShares(), sb.myCheckInShares()]);
       setSyncStatus({ bodyShares, checkInShares });
@@ -108,7 +111,10 @@ async function run(): Promise<void> {
       await refreshLibrary().catch((e: unknown) => console.warn('library refresh failed', e));
       return;
     }
+    // Never reuse a page fetched before a clear and re-entry, even under the same ID.
+    if (space.id === known?.id && origin.token !== destination) throw new SpaceChanged();
     await syncSpace(db, early && space.id === known?.id ? early : sb.supabaseRemote(space.id), space.id, {
+      destination,
       writable: space.role === 'client' ? CLIENT_WRITABLE : undefined,
       async settle(r) {
         // Remote edits to structure or logs move goals; regenerating is deterministic, so every
@@ -145,7 +151,7 @@ export function syncNow(): Promise<void> {
     // Resolve after the queued run too, so callers see the result of their request.
     return inFlight.then(() => inFlight ?? undefined);
   }
-  inFlight = run().finally(() => {
+  inFlight = acrossTabs(run).finally(() => {
     inFlight = null;
     if (again) {
       again = false;
@@ -162,7 +168,7 @@ export function syncNow(): Promise<void> {
  */
 async function betweenRuns<T>(fn: () => Promise<T>): Promise<T> {
   while (inFlight) await inFlight;
-  const p = fn();
+  const p = acrossTabs(fn);
   inFlight = p.then(
     () => undefined,
     () => undefined,
@@ -234,54 +240,50 @@ export const unsyncedCount = async () => (await pendingCount(db)) + (await accou
 /** Signs out and empties this phone; everything else is on the server. Push first. */
 export async function signOut(): Promise<void> {
   await syncNow();
-  await sb.signOut();
-  await life.forget();
+  await betweenRuns(async () => {
+    await sb.signOut();
+    await life.forget();
+  });
   await syncNow();
 }
 
 /** Deletes the account on the server, then empties this phone. */
 export async function deleteAccount(): Promise<void> {
-  await sb.deleteAccount();
-  await sb.forgetSession();
-  await life.forget();
+  await betweenRuns(async () => {
+    await sb.deleteAccount();
+    await sb.forgetSession();
+    await life.forget();
+  });
   await syncNow();
 }
 
 /** The space on this phone, as a trainer's client space or as a client, or an error. */
 async function currentSpace(role: SpaceRole): Promise<SpaceInfo> {
   const s = await life.shownAs(role);
+  if (s.id !== getSyncStatus().space?.id) throw new SpaceChanged();
   if (offline()) throw new Error('you need to be online for that');
   return s;
 }
 
-/** Client: leaves the trainer (after pushing this phone's logs). The phone goes back to your own programs. */
-export async function leaveTrainer(): Promise<void> {
-  await currentSpace('client');
-  await syncNow();
-  await life.leave();
-  await syncNow();
-}
-
-/** Trainer: removes the client from the space on this phone. The program stays here. */
-export async function removeClient(): Promise<void> {
-  await currentSpace('trainer');
-  await life.removeClient();
-  await syncNow();
-}
-
-/** Trainer: a new invite code for the space on this phone. */
-export async function newInviteCode(): Promise<void> {
-  await currentSpace('trainer');
-  await life.newInviteCode();
+// Bind the rendered choice before waiting for sync or another tab's lock.
+async function changeMembership(id: ID, role: SpaceRole, act: (target: SpaceTarget) => Promise<void>): Promise<void> {
+  const current = await spaceIdentity();
+  if (current.id !== id || current.role !== role || current.personal || getSyncStatus().space?.id !== id) throw new SpaceChanged();
+  if (offline()) throw new Error('you need to be online for that');
+  // A client sends outstanding logs before leaving.
+  if (role === 'client') await syncNow();
+  await betweenRuns(async () => {
+    if (offline()) throw new Error('you need to be online for that');
+    if (getSyncStatus().space?.id !== id) throw new SpaceChanged();
+    await act({ id, token: current.token });
+  });
   await syncNow();
 }
 
-/** Trainer: deletes the client space on this phone and everything in it. The phone goes back to your own programs. */
-export async function deleteClientSpace(): Promise<void> {
-  await currentSpace('trainer');
-  await life.deleteShown();
-  await syncNow();
-}
+export const leaveTrainer = (id: ID) => changeMembership(id, 'client', life.leave);
+export const removeClient = (id: ID) => changeMembership(id, 'trainer', life.removeClient);
+export const newInviteCode = (id: ID) => changeMembership(id, 'trainer', life.newInviteCode);
+export const deleteClientSpace = (id: ID) => changeMembership(id, 'trainer', life.deleteShown);
 
 /** Picks this account's type, once, right after the first sign-in. */
 export async function chooseAccountType(type: AccountType): Promise<void> {
@@ -380,12 +382,12 @@ export interface OverviewProgress {
  * sync, whatever was made in a deleted space meanwhile would be erased with it.
  */
 async function refreshClientList(): Promise<void> {
-  const shown = (await life.shown())?.id;
+  const { id: shown, token } = await spaceIdentity();
   const answer = await listed.ask(() => sb.mySpaces());
   if (!answer.newest() || !(await life.differs(answer.spaces))) return;
   await betweenRuns(async () => {
     // A run that asked since has settled a newer list; a switch since makes this one out of date.
-    if (answer.newest() && (await life.shown())?.id === shown) await life.settle(answer.spaces);
+    if (answer.newest() && (await spaceIdentity()).token === token) await life.settle(answer.spaces, token);
   });
   // A space entered in its place has yet to be pulled.
   if ((await life.shown())?.id !== shown) void syncNow();

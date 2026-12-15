@@ -355,6 +355,21 @@ export const ACTIVE_PROGRAM = 'activeProgramId';
 /** The space this phone shows (a SpaceInfo as JSON). Kept by the space lifecycle (sync/spaceLifecycle.ts). */
 export const SHOWN_SPACE = 'sync.space';
 
+export class SpaceChanged extends Error {
+  constructor() {
+    super('the space changed. reopen it and try again.');
+  }
+}
+
+/** A fresh generation on each entry distinguishes a return to the same space. */
+export async function spaceIdentity(d: LiftDB = db) {
+  const raw = await getSetting(SHOWN_SPACE, d);
+  if (!raw) return { id: undefined, role: undefined, personal: undefined, token: 'none' };
+  const { id, generation, role, personal } = JSON.parse(raw);
+  if (typeof id !== 'string') throw new SpaceChanged();
+  return { id, role: role === 'client' ? 'client' : 'trainer', personal: personal === true, token: JSON.stringify([id, generation, role, personal]) };
+}
+
 /** The id of the space this phone shows, if any. */
 export async function shownSpaceId(d: LiftDB = db): Promise<string | undefined> {
   const raw = await getSetting(SHOWN_SPACE, d);

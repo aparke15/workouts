@@ -1,5 +1,5 @@
 import Dexie, { type Table, type Transaction } from 'dexie';
-import { ACCOUNT_KINDS, RECORD_KINDS, SPACE_LOADING, db, now, type LiftDB } from './db';
+import { ACCOUNT_KINDS, RECORD_KINDS, SPACE_LOADING, SpaceChanged, db, now, spaceIdentity, type LiftDB } from './db';
 import { tx } from './repo';
 
 type Row = { [k: string]: unknown };
@@ -81,6 +81,8 @@ export async function undoable<T>(action: () => Promise<T>): Promise<Undoable<T>
   hookWrites(db);
   // Per table: each changed row's key and its state before the action (undefined: it was created).
   const changes = new Map<string, Map<string, Row | undefined>>();
+  // An undo can outlive the space where it was recorded, even while its toast is visible.
+  let destination: string;
   const value = await tx(async () => {
     const trans = Dexie.currentTransaction;
     if (!trans) throw new Error('undoable: no transaction');
@@ -102,6 +104,7 @@ export async function undoable<T>(action: () => Promise<T>): Promise<Undoable<T>
         });
         if (before.size) changes.set(name, before);
       }
+      destination = (await spaceIdentity()).token;
       return v;
     } finally {
       if (!outer) recordings.delete(trans.idbtrans);
@@ -110,9 +113,10 @@ export async function undoable<T>(action: () => Promise<T>): Promise<Undoable<T>
 
   let done = false;
   const undo: Undo = async () => {
-    if (done) return;
+    if (done || !changes.size) return;
     done = true;
     await tx(async () => {
+      if ((await spaceIdentity()).token !== destination) throw new SpaceChanged();
       const t = now();
       for (const [name, before] of changes) {
         const table = db.table(name);

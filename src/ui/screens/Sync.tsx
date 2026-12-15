@@ -111,7 +111,7 @@ function SpaceActions() {
           variant="ghost"
           onClick={() =>
             confirm(`leave ${who}? you'll stop seeing their program here. they keep the program and the sets you've logged.`) &&
-            void attempt(sync.leaveTrainer, 'you left your trainer')
+            void attempt(() => sync.leaveTrainer(sp.id), 'you left your trainer')
           }
         >
           leave this trainer
@@ -124,7 +124,7 @@ function SpaceActions() {
       <Button
         size="sm"
         disabled={sp.members < 2}
-        onClick={() => confirm(`remove ${sp.name}? they lose access to this program. it stays here, with a new invite code.`) && void attempt(sync.removeClient, `${sp.name} removed`)}
+        onClick={() => confirm(`remove ${sp.name}? they lose access to this program. it stays here, with a new invite code.`) && void attempt(() => sync.removeClient(sp.id), `${sp.name} removed`)}
       >
         remove client
       </Button>
@@ -133,7 +133,7 @@ function SpaceActions() {
         variant="danger"
         onClick={() =>
           confirm(`delete ${sp.name}'s space? its programs and every logged set are deleted for both of you. this can't be undone.`) &&
-          void attempt(sync.deleteClientSpace, `${sp.name}'s space deleted`)
+          void attempt(() => sync.deleteClientSpace(sp.id), `${sp.name}'s space deleted`)
         }
       >
         delete space
