@@ -44,7 +44,7 @@ struct PullPage: Sendable {
     func apply(_ tx: borrowing StoreCommand, catchUp: SyncCursor.CatchUp?,
                loading: FirstLoad?) throws -> [Replicated.Change] {
         var changed = [Replicated.Change]()
-        var staged: [(RecordKind, RecordValue)] = []
+        var staged: [(RecordKind, RecordValue, Int64)] = []
         for kind in cursor.knownKinds {
             for row in arrivals[kind] ?? [] {
                 try Task.checkCancellation()
@@ -53,7 +53,7 @@ struct PullPage: Sendable {
                     if try tx.record(kind, key: row.data.id)?.refused != nil { continue }
                 }
                 if loading?.staged == true {
-                    staged.append((kind, row.data))
+                    staged.append((kind, row.data, row.revision))
                 } else if try Self.merge(tx, kind, row.data), loading == nil {
                     changed.append(.init(kind: kind, data: row.data))
                 }

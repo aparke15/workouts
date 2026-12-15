@@ -57,6 +57,7 @@ struct Row: ~Copyable {
 
 /// Confined to the writer actor after startup. Only literal SQL reaches prepare.
 final class Database {
+    let connectionID = UUID()
     private let handle: OpaquePointer
     #if DEBUG
     // XCTest installs SQLite commit/update hooks on the writer connection

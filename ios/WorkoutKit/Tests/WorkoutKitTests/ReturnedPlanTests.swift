@@ -350,6 +350,8 @@ extension WorkoutStoreTests {
             SELECT owner, space, program_id, plan_id, draft, deletion, local_log FROM current_drafts
             """)
         try db.execute("DROP TABLE current_drafts")
+        try db.execute("DROP TABLE restored_goals")
+        try db.execute("ALTER TABLE staged DROP COLUMN revision")
         try db.execute("DROP TABLE restored_programs")
         try db.execute("DROP TABLE lifecycle_pending")
         try db.execute("DELETE FROM migrations WHERE version >= 8")

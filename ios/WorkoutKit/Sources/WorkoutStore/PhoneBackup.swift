@@ -116,12 +116,22 @@ public struct PhoneRestorePreview: Sendable {
     public var accountCounts: RecordValue { plan["account"] }
     fileprivate let store: WorkoutStore
     fileprivate let revision: Int64
-    fileprivate let plan: RecordValue
+    let plan: RecordValue
+    fileprivate let records: RecordValue
+    fileprivate let reviewID = UUID()
 }
 
 extension WorkoutStore {
     public func previewPhoneRestore(
         _ data: Data, in space: ShownSpace, includeAccount: Bool, now: Int64
+    ) throws -> PhoneRestorePreview {
+        try previewPhoneRestore(data, in: space, includeAccount: includeAccount, now: now, personalSource: false)
+    }
+
+    // Synthetic transfers can carry a personal source ID. The public
+    // offline Files flow still requires an anonymous phone section.
+    func previewPhoneRestore(
+        _ data: Data, in space: ShownSpace, includeAccount: Bool, now: Int64, personalSource: Bool
     ) throws -> PhoneRestorePreview {
         try Task.checkCancellation()
         guard data.count <= BackupRules.maxFileBytes else { throw PhoneBackupError.fileTooLarge }
@@ -129,7 +139,7 @@ extension WorkoutStore {
         let parsed = try rules.parse(RecordValue(json: data), now: now)
         let file = parsed["backup"]
         guard file["source"] == "phone", let sections = file["spaces"].elements, sections.count == 1,
-              let section = sections.first, section["id"] == .null, section["personal"] == true,
+              let section = sections.first, (section["id"] == .null || personalSource), section["personal"] == true,
               section["role"] == "trainer" else { throw PhoneBackupError.unsupportedSource }
 
         return try command(in: space) { tx in
@@ -140,7 +150,7 @@ extension WorkoutStore {
             return PhoneRestorePreview(
                 destination: space, includeAccount: include, source: file["source"],
                 exportedAt: file["exportedAt"], skipped: parsed["skipped"], summary: rules.summarize(file),
-                availableAccountRows: available, store: self, revision: tx.version - 1, plan: plan)
+                availableAccountRows: available, store: self, revision: tx.version - 1, plan: plan, records: section["records"])
         }
     }
 
@@ -154,10 +164,17 @@ extension WorkoutStore {
     public func confirmPhoneRestoreWithSnapshot(
         _ preview: PhoneRestorePreview, _ stamp: TrainingWrite
     ) throws -> (merged: Int, snapshot: TrainingSnapshot) {
+        try confirmPhoneRestore(preview, stamp, resolution: nil)
+    }
+
+    package func confirmPhoneRestore(
+        _ preview: PhoneRestorePreview, _ stamp: TrainingWrite, resolution: GoalResolution?
+    ) throws -> (merged: Int, snapshot: TrainingSnapshot) {
         guard preview.store === self else { throw PhoneBackupError.stalePreview }
         return try command(in: preview.destination) { tx in
             try tx.checkBackupReady()
-            return try tx.applyRestore(preview.plan, revision: preview.revision, asClient: false, stamp)
+            return try tx.applyRestore(preview.plan, revision: preview.revision, asClient: false, stamp,
+                                       preview: preview, resolution: resolution)
         }
     }
 }
@@ -166,9 +183,12 @@ extension StoreCommand {
     // Read only the indexed comparison fields unless a one-off could
     // overwrite trainer structure. Preserve typed IDs in the lookup.
     func planRestore(section: RecordValue, account: RecordValue, asClient: Bool) throws -> RecordValue {
-        try BackupRules().planRestore(section: section, account: account, asClient: asClient) { kind, id in
+        let saved = try space.owner == .anonymous ? savedGoals() : [:]
+        let selection = try goalSelection(saved, logs: section["records"]["setLogs"].elements ?? [])
+        return try BackupRules().planRestore(section: section, account: account, asClient: asClient,
+                                             preferPlan: selection.prefers) { kind, id in
             try Task.checkCancellation()
-            if asClient && kind.role == .structure {
+            if (asClient && kind.role == .structure) || (kind == .setPlans && saved[id] != nil) {
                 guard let local = try record(kind, key: id) else { return nil }
                 return try RecordValue(json: Data(local.payload.utf8))
             }
@@ -188,18 +208,33 @@ extension StoreCommand {
         }
     }
 
-    func applyRestore(_ plan: RecordValue, revision: Int64, asClient: Bool, _ stamp: TrainingWrite)
+    func applyRestore(_ plan: RecordValue, revision: Int64, asClient: Bool, _ stamp: TrainingWrite,
+                      preview: PhoneRestorePreview? = nil, resolution: GoalResolution? = nil)
         throws -> (merged: Int, snapshot: TrainingSnapshot) {
         guard revision == version - 1 else { throw PhoneBackupError.stalePreview }
         guard let puts = plan["put"].elements, let programs = plan["programs"].elements
         else { throw StoreError.invalidRecord }
+        var decisions = GoalDecisions()
+        if let preview {
+            let saved = try savedGoals()
+            if !saved.isEmpty || resolution != nil {
+                let plans = puts.filter { $0["kind"] == "setPlans" }.map { $0["row"] }
+                let logs = puts.filter { $0["kind"] == "setLogs" }.map { $0["row"] }
+                decisions = try decideGoals(records: preview.records, plans: plans, logs: logs, saved: saved,
+                                            source: preview.reviewID, writable: true,
+                                            resolution: resolution, stamp: { stamp })
+            }
+        }
         for put in puts {
             try Task.checkCancellation()
             guard let kind = put["kind"].text.flatMap(RecordKind.init(rawValue:)) else { throw StoreError.invalidRecord }
             if asClient && kind.set == .space && !BackupRules.clientMayPush(kind, row: put["row"]) {
                 throw StoreError.invalidRecord
             }
-            try write(kind, put["row"].sanitizedFileRow())
+            let row = try put["row"].sanitizedFileRow()
+            if kind == .setPlans, decisions.retained.contains(row.id) { continue }
+            try write(kind, row)
+            if preview != nil, kind == .setPlans, row["deletedAt"] == .null { try saveBaseline(row) }
         }
         // Tombstones still count. Bound plan expansion before a large
         // program can generate more slots than a phone backup can hold.
@@ -210,6 +245,7 @@ extension StoreCommand {
             guard let id = program.key else { throw StoreError.invalidRecord }
             try regenerateRestoredProgram(id, stamp, asClient: asClient, loggedSlots: &loggedSlots, remaining: &remaining)
         }
+        try verifyGoals(resolution)
         _ = try checkedPhoneBackup(at: stamp.at)
         return (puts.count, try trainingSnapshot())
     }

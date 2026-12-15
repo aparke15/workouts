@@ -819,7 +819,7 @@ verify that an inconsistent saved copy rolls back settlement.
   There is no legacy web active-setting migration on native.
   Signed-in restore and sign-in after restore stay disabled pending #109
   and #111. A newer server goal beats an older pending plan in these tests.
-  A restored plan regenerated with a later timestamp remains unresolved.
+  The synthetic restored-goal comparisons below also cover regeneration.
 
 ## S4 sync lifecycle and account isolation (#120)
 
@@ -944,6 +944,80 @@ operation cannot put data in another namespace. The tests run entirely
 on synthetic data. Web references run separately. Native tests do not
 cover web tabs, another native process, live credentials, a hosted
 service or cross-device convergence.
+
+## S4 restored goals (#109, #111, #120)
+
+An anonymous restore now records the original slot, choice and update
+time for each live plan it actually writes. This happens before goal
+generation, inside the same SQLite transaction. A generated weight, a
+log or a deletion does not erase the original choice. Setting a goal
+(even to the same value), clearing it or reusing a deterministic slot
+retires that marker. Applying a goal to future weeks also retires the
+markers of later overrides actually cleared. Markers stay out of both
+file formats and the sync payload.
+
+File preview and first-load settlement compare incoming plans against
+that original clock. A newer manual choice can beat a later generated
+timestamp. When an incoming log would survive the merge, its exercise
+week also keeps the generated sibling goals it was trained against.
+A newer local log deletion prevents that constraint. An untouched base
+without incoming training still allows earned progression.
+
+Before writing incoming rows, the writer checks the local week and live
+logs, including archived history. A goal difference in a past or logged
+week throws `GoalConflict`. The file stays unapplied or the staged load
+stays editable with its cursor, arrivals, pending rows and markers intact.
+The package accepts one side per exercise week. Choosing incoming keeps
+the source rows and clocks. Choosing local restamps those plans for push
+and requires a clock later than the competing choice. Neither choice
+rewrites actuals. The writer checks the resulting goals again after
+regeneration, before committing. A missing parent, mismatched exercise
+or sibling, reused slot, competing log version or insufficient authority
+blocks the choice. The review is tied to the connection, destination,
+revision and exact preview or load. Any intervening store write or reopen
+requires a new review. This is stricter than comparing only relevant
+web rows. Successful staged settlement clears scoped markers before
+ordinary sync can push.
+
+### Reproduce the goal comparisons
+
+```sh
+swift test --package-path ios/WorkoutKit --filter testRestoredGoal
+swift test --package-path ios/WorkoutKit --filter 'testLifecycle|testReplication|testFirstLoad|testSpaceRecovery|testRole'
+nvm use
+pnpm exec vitest run --config fixtures/replication/restored-goals/vitest.config.ts --mode check
+pnpm exec vitest run src/sync/restored-goals.test.ts
+```
+
+[RestoredGoalTests](WorkoutKit/Tests/WorkoutKitTests/RestoredGoalTests.swift)
+replays [all 11 web cases](../fixtures/replication/restored-goals/README.md)
+from empty SQLite files. Only inputs drive the 111 operations and 43 ID
+draws. The server starts with incoming rows and their revision head,
+advances its sequence on each attempted insert and retains winners through
+retry and a fresh peer pull. The terminal pull is suspended while the
+local edits run. The 35 observations compare ordered preview keys, all
+recorded programs, exercises, plans and logs, dirty flags, pending count,
+markers, staged envelopes, loading state and cursors. Retry and peer
+checks use separate reads. Cases cover discovery, staged edits,
+progression, explicit clear, swap and reswap, trained siblings, stale
+previews, interruption and explicit reaffirmation after restart.
+
+Additional tests exercise both choices for file and staged conflicts.
+They retain the 45 and 50 logged actuals with either the 60 or 80
+override, inject failure after regeneration, retry, compare a fresh peer,
+and reject an old review, an invalid clock, a competing log, a missing
+day and lost plan permission. Other controls cover a legacy plan without
+creation time, propagation, slot reuse, a newer log tombstone, a failed
+baseline insert and migration rollback.
+
+Discovery here is a test-only handoff into an empty synthetic account.
+Quick swap uses a temporary native workout session. The test server
+models owner writes and rejects divergent equal-time payloads outside
+the fixtures. It does not implement SQL hashing, authentication or a
+hosted service. The app remains offline. Signed-in restore and sign-in
+after restore remain disabled. No review UI ships in this slice. A
+held file conflict needs a separate review flow before the user can
+choose between the two histories.
 
 ## W1 offline workout
 
@@ -1516,6 +1590,13 @@ and `restored_programs` for the signed-in restore gate. Both start empty.
 A failed upgrade from version 8 rolls back both tables. Tests inspect
 the standalone recovery copy and reopen with staged rows and a pending
 program preserved. There was no signed-in app flow to backfill.
+
+Version 10 adds `restored_goals` keyed by owner, space and exact plan ID
+and a nullable source revision for staged rows. Pre-existing staged rows
+keep their payload and an unknown revision. There is no safe way to
+infer the original choice from a generated timestamp, so no baselines
+are invented for older restores. An upgrade test checks failure, the
+version 9 recovery copy, retry and preservation of unsent and staged rows.
 
 A local edit clears a refusal and sets the pending version from which dirty
 is derived. Settling a stale version leaves a newer edit intact.
