@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { strFromU8, unzlibSync } from 'fflate';
+import { Quaternion, Vector3, type SkinnedMesh } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { expect, test } from 'vitest';
 import manifest from '../data/howtos/rig.json';
 import clips from '../data/howtos/animations.json';
@@ -84,7 +86,14 @@ test('shared rig matches the dual quaternion shader inputs', () => {
   const weights = doc.accessors[doc.meshes[0].primitives[0].attributes.WEIGHTS_0];
   expect(weights).toMatchObject({ type: 'VEC4', componentType: 5121, normalized: true });
   const offset = start + doc.bufferViews[weights.bufferView].byteOffset;
+  const indices = doc.accessors[doc.meshes[0].primitives[0].attributes.JOINTS_0];
+  expect(indices).toMatchObject({ type: 'VEC4', componentType: 5121, count: weights.count });
+  const palette = start + doc.bufferViews[indices.bufferView].byteOffset;
   for (let i = offset; i < offset + 4 * weights.count; i += 4) {
+    const j = palette + i - offset;
+    if (data[j]! >= joints.length || data[j + 1]! >= joints.length) {
+      throw new Error('Joint outside the shader palette at vertex ' + (i - offset) / 4);
+    }
     const a = data[i]!, b = data[i + 1]!;
     if (a < b || a + b !== 255 || data.readUInt16LE(i + 2) !== 0) {
       throw new Error('Expected one or two ordered influences at vertex ' + (i - offset) / 4);
@@ -92,10 +101,81 @@ test('shared rig matches the dual quaternion shader inputs', () => {
   }
   // The shader strips a uniform 2x scale before extracting each rotation.
   const binds = doc.accessors[doc.skins[0].inverseBindMatrices];
+  expect(binds.count).toBe(joints.length);
   const base = start + doc.bufferViews[binds.bufferView].byteOffset;
   for (let i = 0; i < binds.count; i++) {
     const columns = Array.from({ length: 12 }, (_, j) => data.readFloatLE(base + i * 64 + j * 4));
     expect(columns).toEqual([2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0]);
+  }
+});
+
+test('lat pulldown leans from seated hips and draws both shoulder blades down and in', async () => {
+  const { scene } = await new GLTFLoader().parseAsync(new Uint8Array(media(rig.mannequin)).buffer, '');
+  const mesh = scene.getObjectByName('Athlete') as SkinnedMesh;
+  const bone = (name: string) => mesh.skeleton.getBoneByName(name)!;
+  const world = (name: string) => bone(name).getWorldPosition(new Vector3());
+  const rest = bone('pelvis').position.clone();
+  const track = motion(manifest.demos['lat pulldown']);
+  const bar = track.attachments.find((item) => item.prop === 'lat-bar')!;
+  const carrier = bone(bar.joint!);
+  const barRotation = bar.rotation ? new Quaternion().fromArray(bar.rotation).normalize() : new Quaternion();
+  // Probe actual rear skin inside the arm seams. On single-influence vertices
+  // Three's bone transform and the viewer's dual quaternion are identical.
+  const position = mesh.geometry.getAttribute('position');
+  const weights = mesh.geometry.getAttribute('skinWeight');
+  const blades = [-1, 1].map((side) => {
+    const vertices: number[] = [];
+    for (let i = 0; i < position.count; i++) {
+      const p = new Vector3().fromBufferAttribute(position, i).multiplyScalar(2);
+      if (side * p.x > 0.10 && side * p.x < 0.16 && p.y > 1.35 && p.y < 1.48 && p.z < -0.07
+          && weights.getX(i) === 1) vertices.push(i);
+    }
+    expect(vertices.length).toBeGreaterThanOrEqual(5);
+    return () => {
+      const sum = new Vector3();
+      for (const i of vertices) sum.add(mesh.getVertexPosition(i, new Vector3()));
+      return bone('spine').worldToLocal(sum.divideScalar(vertices.length));
+    };
+  });
+  const poses = track.root.map((root, i) => {
+    bone('pelvis').position.fromArray(root).multiplyScalar(0.0001).add(rest);
+    for (const [name, samples] of Object.entries(track.rotations)) {
+      bone(name).quaternion.fromArray(samples[i]!).normalize();
+    }
+    scene.updateMatrixWorld();
+    const hips = world('thigh1').lerp(world('thigh-1'), 0.5);
+    const torso = world('head').sub(hips);
+    const lean = Math.atan2(-torso.z, torso.y) * 180 / Math.PI;
+    const center = carrier.localToWorld(new Vector3().fromArray(bar.offset));
+    const cable = carrier.getWorldQuaternion(new Quaternion()).multiply(barRotation);
+    expect(cable.angleTo(new Quaternion())).toBeLessThan(0.002);
+    for (const side of [-1, 1]) {
+      // Rest grip centres from pose.py, in glTF axes.
+      const grip = bone('hand' + side).localToWorld(new Vector3(side * 0.006, -0.085, 0.003));
+      expect(Math.hypot(grip.y - center.y, grip.z - center.z)).toBeLessThan(0.002);
+      expect(side * (grip.x - center.x)).toBeCloseTo(0.355, 2);
+    }
+    return { hips, lean, center, feet: [world('foot1'), world('foot-1')], back: blades.map((sample) => sample()) };
+  });
+  const top = poses[0]!;
+  const peak = poses.reduce((a, b) => a.center.y < b.center.y ? a : b);
+  expect(track.loop).not.toBe(false);
+  expect(top.lean).toBeGreaterThan(0);
+  expect(peak.lean - top.lean).toBeGreaterThan(5);
+  expect(peak.lean).toBeLessThan(18);
+  expect(top.center.y - peak.center.y).toBeGreaterThan(0.6);
+  for (const [i, p] of top.back.entries()) {
+    expect(Math.abs(p.x) - Math.abs(peak.back[i]!.x)).toBeGreaterThan(0.025);
+    expect(p.y - peak.back[i]!.y).toBeGreaterThan(0.025);
+  }
+  for (const [i, pose] of poses.entries()) {
+    const next = poses[(i + 1) % poses.length]!;
+    expect(pose.hips.distanceTo(top.hips)).toBeLessThan(0.001);
+    for (const [j, foot] of pose.feet.entries()) expect(foot.distanceTo(top.feet[j]!)).toBeLessThan(0.001);
+    expect(Math.abs(pose.lean - next.lean)).toBeLessThan(1);
+    expect(pose.center.distanceTo(next.center)).toBeLessThan(0.055);
+    expect(Math.hypot(pose.center.x - top.center.x, pose.center.z - top.center.z)).toBeLessThan(0.002);
+    for (const [j, p] of pose.back.entries()) expect(p.distanceTo(next.back[j]!)).toBeLessThan(0.006);
   }
 });
 

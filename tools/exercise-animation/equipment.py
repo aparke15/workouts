@@ -214,13 +214,16 @@ def lat_bar():
 def pulldown_seat():
     """Seat and thigh rollers of a pulldown station. Origin on the floor below the seat."""
     rubber, steel = _materials()
+    # Fit the seated skin and the sloping tops of the thighs just above the knees.
+    pad_y, pad_z = -0.27, 0.667
+    column = pad_z + 0.025
     parts = [block("Base", (0.12, 0.9, 0.035), (0, -0.2, 0.0175), steel),
-             block("Post", (0.06, 0.06, 0.39), (0, 0, 0.23), steel),
-             block("Seat", (0.38, 0.36, 0.07), (0, 0, 0.445), rubber, 0.014),
-             block("Column", (0.05, 0.05, 0.76), (0, -0.56, 0.38), steel),
-             rod("Arm", (0, -0.56, 0.735), (0, -0.33, 0.735), 0.02, steel, 8)]
+             block("Post", (0.06, 0.06, 0.34), (0, 0, 0.205), steel),
+             block("Seat", (0.38, 0.36, 0.07), (0, 0, 0.41), rubber, 0.014),
+             block("Column", (0.05, 0.05, column), (0, -0.56, column / 2), steel),
+             rod("Arm", (0, -0.56, pad_z), (0, pad_y, pad_z), 0.02, steel, 8)]
     for end in (-1, 1):
-        parts.append(rod("Roller", (end * 0.035, -0.33, 0.735), (end * 0.24, -0.33, 0.735),
+        parts.append(rod("Roller", (end * 0.035, pad_y, pad_z), (end * 0.24, pad_y, pad_z),
                          0.052, rubber, 14))
     return parts
 
