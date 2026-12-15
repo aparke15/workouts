@@ -128,7 +128,16 @@ function mixedProgram(file: ProgramExport) {
     });
     return { ...prescription(ex), group, slots };
   });
-  return { program: program.name, weeks: program.weeks, day: days[0]!.name, rows };
+  const day = days[0]!;
+  expect(day.programId).toBe(program.id);
+  expect(isValidRecord('programs', program)).toBe(true);
+  expect(isValidRecord('days', day)).toBe(true);
+  return {
+    program: { name: program.name, weeks: program.weeks, type: program.type, isTemplate: program.isTemplate,
+      notes: program.notes, draft: program.draft, endedAt: program.endedAt, cycleWeeks: program.cycleWeeks },
+    day: { name: day.name, type: day.type, order: day.order, notes: day.notes },
+    rows,
+  };
 }
 
 const seedOnly = process.env.REPS_STAGE === 'seed';

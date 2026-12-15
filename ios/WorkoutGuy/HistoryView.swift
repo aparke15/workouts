@@ -296,6 +296,21 @@ private struct PickerZoneProbe: View {
 private struct RepsHistoryList: View {
     let histories: [RepsHistory]
 
+    private func result(_ log: RecordValue, session: RepsHistory.Session) -> String {
+        let side = session.perSide ? " per side" : ""
+        if session.metric == "time" {
+            return log["actualTime"].number == nil ? "Done" : "\(log["actualTime"].formatted) seconds\(side)"
+        }
+        if session.metric == "interval" {
+            var parts: [String] = []
+            if log["actualRounds"].number != nil { parts.append("\(log["actualRounds"].formatted) rounds") }
+            if log["actualReps"].number != nil { parts.append("\(log["actualReps"].formatted) reps") }
+            if log["actualTime"].number != nil { parts.append("\(log["actualTime"].formatted) seconds") }
+            return parts.isEmpty ? "Done" : parts.joined(separator: " + ")
+        }
+        return "\(log["actualReps"].formatted) reps\(side)"
+    }
+
     private func metricName(_ metric: String) -> String {
         switch metric {
         case "weight_reps": "Weight and reps"
@@ -318,9 +333,8 @@ private struct RepsHistoryList: View {
                                 .font(.subheadline).foregroundStyle(.secondary)
                             if item.mixed { Text(metricName(session.metric)).font(.subheadline) }
                             ForEach(session.logs, id: \.id) { log in
-                                let side = session.perSide ? " per side" : ""
                                 let type = log["type"].text.map { " · \($0)" } ?? ""
-                                Text("\(log["actualReps"].formatted) reps\(side)\(type)")
+                                Text("\(result(log, session: session))\(type)")
                             }
                         }
                         .accessibilityElement(children: .combine)
