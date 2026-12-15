@@ -11,23 +11,26 @@ extension TrainingDay {
 extension RecordValue {
     var unit: String { self["progression"]["unit"].text ?? "" }
     var formatted: String { number?.formatted(.number.precision(.fractionLength(0...4))) ?? "–" }
+
+    private var repsLabel: String {
+        phoneMetric == .repsOnly && Equipment.perSide(of: self)["amount"] == true ? "reps / side" : "reps"
+    }
+
     func summary(for exercise: RecordValue) -> String {
         let goal = Goals.effective(self)
         let manual = Goals.overridden(self) ? " · Manual" : ""
         let reps = goal["reps"].number == nil ? "?" : goal["reps"].formatted
-        let amount = Equipment.perSide(of: exercise)["amount"] == true ? " / side" : ""
         let values = exercise.phoneMetric == .weighted && goal["weight"].number != nil
-            ? "\(goal["weight"].formatted) \(exercise.unit) × \(reps)" : "\(reps) reps"
-        return "Set \(self["setNumber"].formatted) · \(values)\(amount)\(manual)"
+            ? "\(goal["weight"].formatted) \(exercise.unit) × \(reps)" : "\(reps) \(exercise.repsLabel)"
+        return "Set \(self["setNumber"].formatted) · \(values)\(manual)"
     }
 
     func actualSummary(for exercise: RecordValue) -> String {
         let reps = self["actualReps"].formatted
-        let amount = Equipment.perSide(of: exercise)["amount"] == true ? " / side" : ""
         if exercise.phoneMetric == .weighted, self["actualWeight"].number != nil {
-            return "\(self["actualWeight"].formatted) \(exercise.unit) × \(reps)\(amount) logged"
+            return "\(self["actualWeight"].formatted) \(exercise.unit) × \(reps) logged"
         }
-        return "\(reps) reps\(amount) logged"
+        return "\(reps) \(exercise.repsLabel) logged"
     }
 }
 
