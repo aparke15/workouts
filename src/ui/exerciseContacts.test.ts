@@ -30,20 +30,25 @@ for (const key of ['front squat', 'glute hyperextension'] as const) {
       const world = (name: string) => joint(name).getWorldPosition(new Vector3());
       const bench = key === 'glute hyperextension' ? triangles(joint('extension-bench') as Mesh) : [];
       const nearest = new Vector3();
-      let fingers = Infinity, forearms = Infinity, support = Infinity, elbowHeight = Infinity;
+      let gripClearance = Infinity, forearms = Infinity, support = Infinity;
       for (let ms = 0; ms < demo.duration; ms += 25) {
         demo.pose(ms / demo.duration);
         const arms = [-1, 1].map((side) => {
           const elbow = world('forearm' + side);
           const grip = joint('hand' + side).localToWorld(new Vector3(side * 0.006, -0.085, 0.003));
           expect(side * grip.x).toBeLessThan(0);
-          if (key === 'front squat') elbowHeight = Math.min(elbowHeight, elbow.y - world('barbell').y);
+          if (key === 'front squat') {
+            const aboveBar = elbow.y - world('barbell').y;
+            expect(aboveBar).toBeGreaterThanOrEqual(0);
+            expect(aboveBar).toBeLessThan(0.06);
+          }
           return { grip, upper: new Line3(world('arm' + side), elbow), lower: new Line3(elbow, world('hand' + side)) };
         });
         for (const [i, arm] of arms.entries()) {
           const other = arms[1 - i]!;
           for (const segment of [other.upper, other.lower]) {
-            fingers = Math.min(fingers, segment.closestPointToPoint(arm.grip, true, nearest).distanceTo(arm.grip));
+            const gap = segment.closestPointToPoint(arm.grip, true, nearest).distanceTo(arm.grip);
+            gripClearance = Math.min(gripClearance, gap);
           }
           // Probe the forearm axis at intervals shorter than the narrowest support.
           for (let j = 0; j <= 12; j++) {
@@ -54,10 +59,9 @@ for (const key of ['front squat', 'glute hyperextension'] as const) {
         }
       }
       // Allow space for the closed fist and the thickness of the two forearms.
-      expect(fingers).toBeGreaterThan(0.10);
+      expect(gripClearance).toBeGreaterThan(0.10);
       expect(forearms).toBeGreaterThan(0.07);
-      if (key === 'front squat') expect(elbowHeight).toBeGreaterThanOrEqual(0);
-      else expect(support).toBeGreaterThan(0.055);
+      if (key === 'glute hyperextension') expect(support).toBeGreaterThan(0.055);
     } finally {
       demo.dispose();
     }

@@ -21,11 +21,14 @@ def animate(rig):
         pose.bend("head", rotation("X", -5))
         for side in SIDES:
             # Bring both shoulders forward under the bar in the trunk's frame.
-            blade = rotation("Z", -side * 20) @ rotation("Y", side * 10)
+            blade = rotation("Z", -side * 20) @ rotation("Y", side * lerp(3.5, 10, depth))
             pose.bend(f"scapula{side}", trunk @ blade @ trunk.transposed())
-            # Stack the wrists, with the lower fist resting on the bar and
-            # the upper one on the opposite forearm. Keep the elbows level.
-            rise, slope, lift = (0.05, 0.2, 0.95) if side < 0 else (0.11, -0.15, 0.85)
+            # Stack the wrists and lift the elbows relative to the trunk
+            # as it inclines, keeping them just above the bar throughout.
+            if side < 0:
+                rise, slope, lift = 0.05, 0.2, lerp(0.25, 0.95, depth)
+            else:
+                rise, slope, lift = 0.11, -0.15, lerp(0.1, 0.85, depth)
             grip = trunk_point(pose, BAR + Vector((-side * 0.075, -0.045, rise)))
             pose.hold(side, grip, trunk @ Vector((-side * 0.85, 0.9, slope)),
                       trunk @ Vector((0, 0, -1)), trunk @ Vector((side * 0.6, -1, lift)))
