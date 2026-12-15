@@ -43,12 +43,29 @@ function patch(body: SkinnedMesh, name: string, select: (x: number, y: number) =
   return (axis: Vector3) => indices.map((i) => body.getVertexPosition(i, point).dot(axis));
 }
 
+// A saddle edge can cross the middle of a face while all its vertices are clear.
+// The triangles share their corner vectors so each vertex is transformed just once.
+function rigidFaces(body: SkinnedMesh, limb: string) {
+  const indices = [-1, 1].flatMap((s) => rigidVertices(body, limb + s));
+  const vertices = indices.map((i) => ({ i, world: new Vector3(), local: new Vector3() }));
+  const positions = new Map(vertices.map(({ i, local }) => [i, local]));
+  const index = body.geometry.index!;
+  const corner = (i: number) => positions.get(index.getX(i));
+  const faces: Triangle[] = [];
+  for (let i = 0; i < index.count; i += 3) {
+    const a = corner(i), b = corner(i + 1), c = corner(i + 2);
+    if (a && b && c) faces.push(new Triangle(a, b, c));
+  }
+  expect(faces.length).toBeGreaterThan(0);
+  return { vertices, faces };
+}
+
 for (const [key, limb] of [['stair climber', 'forearm'], ['stationary bike', 'thigh']] as const) {
   test(key + ' keeps both ' + limb + 's clear of the frame', async () => {
     const demo = await load(key);
     try {
       const body = demo.model.getObjectByName('Athlete') as SkinnedMesh;
-      const probes = [-1, 1].flatMap((s) => rigidVertices(body, limb + s));
+      const { vertices, faces } = rigidFaces(body, limb);
       demo.pose(0);
       demo.model.updateMatrixWorld();
       // Fixed parts sit in the frame's root group. Each fits a unit box
@@ -56,9 +73,8 @@ for (const [key, limb] of [['stair climber', 'forearm'], ['stationary bike', 'th
       const frame = demo.model.children.find((child) => child instanceof Group)!;
       const boxes = frame.children
         .filter((part): part is Mesh => part instanceof Mesh)
-        .map((part) => ({ inverse: part.matrixWorld.clone().invert(), scale: part.scale }));
+        .map((part) => ({ inverse: part.matrixWorld.clone().invert(), scale: part.scale, bounds: part.geometry.boundingBox! }));
       const point = new Vector3(), local = new Vector3();
-      let clearance = Infinity;
       for (let ms = 0; ms <= demo.duration; ms += 25) {
         demo.pose(ms / demo.duration);
         demo.model.updateMatrixWorld();
@@ -71,19 +87,14 @@ for (const [key, limb] of [['stair climber', 'forearm'], ['stationary bike', 'th
             return (0.5 - Math.abs(local.x)) * scale.x > 0.04 && Math.hypot(local.y * scale.y, local.z * scale.z) < 0.004;
           })).toBe(true);
         }
-        for (const i of probes) {
-          body.getVertexPosition(i, point);
-          for (const { inverse, scale } of boxes) {
-            local.copy(point).applyMatrix4(inverse);
-            clearance = Math.min(clearance, Math.max(
-              (Math.abs(local.x) - 0.5) * scale.x,
-              (Math.abs(local.y) - 0.5) * scale.y,
-              (Math.abs(local.z) - 0.5) * scale.z,
-            ));
-          }
+        for (const { i, world } of vertices) body.getVertexPosition(i, world);
+        for (const { inverse, bounds } of boxes) {
+          for (const { local, world } of vertices) local.copy(world).applyMatrix4(inverse);
+          // Keep isolated rigid vertices at the edge of blended faces covered too.
+          const hit = vertices.some(({ local }) => bounds.containsPoint(local)) || faces.some((face) => bounds.intersectsTriangle(face));
+          expect(hit, `${key} at ${ms} ms`).toBe(false);
         }
       }
-      expect(clearance).toBeGreaterThan(0);
     } finally {
       demo.dispose();
     }

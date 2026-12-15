@@ -450,7 +450,7 @@ e2e (playwright, production build) + physical devices:
    trial movements. Record physical-device results and trainer sign-off separately.
 
    The active 3D manifest totals 656,124 B before HTTP compression. The mannequin is
-   190,572 B (121,573 B gzip), the 36 props total 222,200 B (84,047 B gzip), and the
+   190,572 B (121,573 B gzip), the 36 props total 222,200 B (84,048 B gzip), and the
    64 tracks total 243,352 B. Walking lunge is the largest track at 9,363 B. The previous
    mannequin, pulldown seat and pulldown track are retained for clients awaiting reload
    and excluded from these figures.

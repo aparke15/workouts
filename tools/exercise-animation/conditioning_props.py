@@ -207,7 +207,7 @@ def cycle_frame(p):
     # down and in so each descending thigh clears it and the seat post.
     p.part((0, 0.228, 0.936), (0.156, 0.09, 0.048))
     p.part((0, 0.179, 0.915), (0.09, 0.078, 0.035), angle=22)
-    p.part((0, 0.141, 0.899), (0.044, 0.138, 0.03), angle=22)
+    p.part((0, 0.141, 0.899), (0.036, 0.138, 0.03), angle=22)
     p.part((0, bike.GRIP_Y, bike.GRIP_Z), (0.659, 0.042, 0.042))
     p.part((0, -0.518, 0.336), (0.105, 0.458, 0.458), TREAD, shape=12)
     p.part((0, -0.518, 0.336), (0.111, 0.34, 0.34), ALLOY, shape=12)
