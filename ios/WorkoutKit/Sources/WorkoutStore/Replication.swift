@@ -115,6 +115,16 @@ extension StoreCommand {
             // A permission reset may replay the exact old source. Only
             // that version is subject to the unacknowledged deletion.
             let key = space.bindings + [data.id.binding]
+            // A push winner can arrive after the queue has drained.
+            // Reconcile it at the next terminal page, before releasing
+            // the exact local log attached to the defeated plan.
+            try db.execute("""
+                INSERT INTO sync_regeneration(owner, space, program_id, editing_week)
+                SELECT owner, space, program_id, json_extract(draft, '$.week') FROM sync_returned_plans
+                WHERE owner = ? AND space = ? AND plan_id = ?
+                ON CONFLICT(owner, space, program_id) DO UPDATE SET editing_week = excluded.editing_week
+                    WHERE editing_week IS NULL OR excluded.editing_week < editing_week
+                """, key)
             let swaps = try db.rows("""
                 SELECT rowid, source FROM sync_swapped_plans WHERE owner = ? AND space = ? AND plan_id = ?
                 """, key) { ($0.integer(0), $0.blob(1)) }

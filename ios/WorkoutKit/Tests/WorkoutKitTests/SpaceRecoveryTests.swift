@@ -43,12 +43,12 @@ private func logged(_ store: WorkoutStore, staged: Bool, pending: RecordKind? = 
     }
 }
 
-private func payload(_ tx: borrowing StoreCommand, _ kind: RecordKind, _ id: RecordKey) throws -> JSON {
+func payload(_ tx: borrowing StoreCommand, _ kind: RecordKind, _ id: RecordKey) throws -> RecordValue {
     let row = try XCTUnwrap(tx.record(kind, key: id))
     return try JSON(json: Data(row.payload.utf8))
 }
 
-private func ordinary(_ store: WorkoutStore) async throws {
+func ordinary(_ store: WorkoutStore) async throws {
     try await store.command(in: home) { tx in
         try tx.acceptRemote(.programs, data: block("p"))
         try tx.acceptRemote(.days, data: day("d", "p"))
@@ -142,22 +142,27 @@ extension WorkoutStoreTests {
 // Model the relevant SQL rules: each key has one current server version.
 // Accepted newer writes replace that version and get a fresh revision.
 // Replaying a pull never returns a superseded version of the same key.
-private actor GoalServer: SyncTransport {
-    private var rows: [JSON]
+actor GoalServer: SyncTransport {
+    private var rows: [RecordValue]
     private var revision: Int64 = 7
     private var interrupt = false
-    private(set) var planWrites: [JSON] = []
+    private(set) var planWrites: [RecordValue] = []
     private(set) var writes = 0
 
-    init(_ kind: RecordKind, _ conflict: JSON) {
+    init(_ kind: RecordKind, _ conflict: RecordValue) {
         rows = [arrival(6, .setPlans, manualGoal), arrival(7, kind, conflict)]
     }
 
-    init(rows: [JSON]) {
+    init(rows: [RecordValue]) {
         self.rows = rows
         revision = Int64(rows.last?["rev"].int ?? 0)
     }
 
+    enum Decision: Sendable { case stop, delete, refuse, loseAck }
+    private var decisions = [Decision]()
+    private var stopPull = false
+    private(set) var sentLogs = [RecordValue]()
+    func decide(_ steps: [Decision]) { decisions = steps }
     private var stopDelete: Bool?
     private var plansAllowed = true
 
@@ -165,25 +170,46 @@ private actor GoalServer: SyncTransport {
     func allowPlans(_ allowed: Bool) { plansAllowed = allowed }
     func interruptNextPush() { interrupt = true }
 
-    func value(_ kind: RecordKind, _ id: RecordKey) -> JSON? {
+    func value(_ kind: RecordKind, _ id: RecordKey) -> RecordValue? {
         rows.first { $0["kind"].text == kind.rawValue && $0.id == id }?["data"]
     }
 
     func send(_ request: Data, in space: ShownSpace, set: RecordSet) async throws -> Data {
         XCTAssertEqual(space, home)
         XCTAssertEqual(set, .space)
-        let call = try JSON(json: request)
+        let call = try RecordValue(json: request)
         if let after = call["after"].int {
-            return try JSON.array(rows.filter { ($0["rev"].int ?? 0) > after }).jsonData()
+            if stopPull { stopPull = false; throw Interrupted.offline }
+            return try RecordValue.array(rows.filter { ($0["rev"].int ?? 0) > after }).jsonData()
         }
         XCTAssertEqual(call["rpc"], "push_records")
-        var winners = [JSON]()
+        var winners = [RecordValue]()
         for sent in try XCTUnwrap(call["rows"].elements) {
             writes += 1
             let kind = try XCTUnwrap(sent["kind"].text.flatMap(RecordKind.init(rawValue:)))
+            if kind == .setLogs, sent.id == "dependent" {
+                sentLogs.append(sent["data"])
+                let key = try XCTUnwrap(sent["data"]["setPlanId"].key)
+                let parent = value(.setPlans, key)
+                XCTAssertEqual(parent?.has("deletedAt"), false, "Log dispatched against a missing or deleted slot")
+                XCTAssertEqual(parent?["exerciseId"], sent["data"]["exerciseId"])
+            }
             if kind == .setPlans {
                 XCTAssertTrue(plansAllowed, "Unauthorized plan write")
                 planWrites.append(sent["data"])
+                if !decisions.isEmpty && !sent["data"].has("deletedAt") && sent["data"]["exerciseId"] == "e" {
+                    switch decisions.removeFirst() {
+                    case .stop: throw Interrupted.offline
+                    case .loseAck: interrupt = true
+                    case .refuse:
+                        winners.append(["kind": "setPlans", "id": sent["id"], "rev": 0, "refused": "denied"])
+                        continue
+                    case .delete:
+                        let now = Int64(try XCTUnwrap(sent["updated_at"].int)) + 50
+                        replacePlan(["id": sent["id"], "deletedAt": .integer(now)], at: now)
+                        stopPull = true
+                    }
+                }
                 if sent["data"].has("deletedAt"), let after = stopDelete {
                     stopDelete = nil
                     if !after { throw Interrupted.offline }
@@ -206,7 +232,7 @@ private actor GoalServer: SyncTransport {
             interrupt = false
             throw Interrupted.offline // server committed, acknowledgement lost
         }
-        return try JSON.array(winners).jsonData()
+        return try RecordValue.array(winners).jsonData()
     }
 }
 
@@ -383,7 +409,7 @@ extension WorkoutStoreTests {
     }
 }
 
-private func queued(_ tx: borrowing StoreCommand) throws -> [RecordKey] {
+func queued(_ tx: borrowing StoreCommand) throws -> [RecordKey] {
     try tx.db.rows("""
         SELECT program_id, typeof(program_id) FROM sync_regeneration WHERE owner = ? AND space = ?
         """, tx.space.bindings) { try $0.recordKey() }.sorted()
@@ -585,7 +611,7 @@ extension WorkoutStoreTests {
         XCTAssertEqual(try copy.integer("SELECT max(version) FROM migrations"), 3)
         XCTAssertEqual(try copy.integer("SELECT count(*) FROM records"), 3)
         try await store.command(in: home) { tx in
-            XCTAssertEqual(try tx.db.integer("SELECT max(version) FROM migrations"), 7)
+            XCTAssertEqual(try tx.db.integer("SELECT max(version) FROM migrations"), 8)
             XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM sync_regeneration"), 1)
             XCTAssertEqual(try queued(tx), ["p"])
             XCTAssertEqual(try tx.cursor(.space)?.revision, 9)
@@ -1014,6 +1040,9 @@ extension WorkoutStoreTests {
         }
         // Recreate the v4 queue from the interrupted two-day workout.
         let db = try Database(url: url)
+        try db.execute("DROP TRIGGER forget_removed_swap")
+        try db.execute("DROP TRIGGER forget_removed_return_log")
+        try db.execute("DROP TRIGGER forget_superseded_return_log")
         try db.execute("DROP TABLE workout_swap_slots")
         try db.execute("DROP TABLE sync_returned_plans")
         try db.execute("DROP TABLE sync_swapped_plans")
@@ -1109,7 +1138,7 @@ extension WorkoutStoreTests {
     }
 }
 
-private func queueKeptSwap(_ url: URL) async throws {
+func queueKeptSwap(_ url: URL) async throws {
     let store = try WorkoutStore(url: url, initialSpace: home)
     try await ordinary(store)
     try await store.command(in: home) { tx in
@@ -1292,8 +1321,8 @@ extension WorkoutStoreTests {
     }
 }
 
-private extension GoalServer {
-    func replacePlan(_ value: JSON, at time: Int64) {
+extension GoalServer {
+    func replacePlan(_ value: RecordValue, at time: Int64) {
         var fields = value.fields ?? [:]
         fields["updatedAt"] = .integer(time)
         rows.removeAll { $0["kind"] == "setPlans" && $0.id == value.id }
@@ -1307,6 +1336,9 @@ extension WorkoutStoreTests {
         let url = try temporaryStoreURL()
         try await queueKeptSwap(url)
         let db = try Database(url: url)
+        try db.execute("DROP TRIGGER forget_removed_swap")
+        try db.execute("DROP TRIGGER forget_removed_return_log")
+        try db.execute("DROP TRIGGER forget_superseded_return_log")
         try db.execute("DROP TABLE workout_swap_slots")
         try db.execute("DROP TABLE sync_returned_plans")
         try db.execute("DROP INDEX swapped_slot")
@@ -1365,7 +1397,7 @@ extension WorkoutStoreTests {
     }
 }
 
-private func swapBeforeLoad(_ store: WorkoutStore, count: Int, moved: Int, staged: Bool) async throws -> JSON {
+func swapBeforeLoad(_ store: WorkoutStore, count: Int, moved: Int, staged: Bool) async throws -> RecordValue {
     try await store.command(in: home) { tx in
         _ = try tx.createProgram(name: "A", weeks: 1, stamp("p", 1))
         try tx.activate("p", stamp("active", 1))
@@ -1391,7 +1423,7 @@ private func swapBeforeLoad(_ store: WorkoutStore, count: Int, moved: Int, stage
     }
 }
 
-private func manualSlot(_ n: Int, exercise: RecordKey = "e") throws -> JSON {
+func manualSlot(_ n: Int, exercise: RecordKey = "e") throws -> RecordValue {
     var fields = try XCTUnwrap(manual.fields)
     fields["exerciseId"] = .stringUnits(exercise)
     fields["id"] = .stringUnits(SlotID.plan(exercise, week: 1, set: n))
@@ -1588,10 +1620,15 @@ extension WorkoutStoreTests {
         let url = try temporaryStoreURL()
         try await queueKeptSwap(url)
         let db = try Database(url: url)
+        try db.execute("DROP TRIGGER forget_removed_swap")
+        try db.execute("DROP TRIGGER forget_removed_return_log")
+        try db.execute("DROP TRIGGER forget_superseded_return_log")
         try db.execute("DROP TABLE workout_swap_slots")
+        try db.execute("DROP INDEX returned_slot")
+        try db.execute("ALTER TABLE sync_returned_plans DROP COLUMN promote")
         try db.execute("ALTER TABLE sync_returned_plans DROP COLUMN local_log")
         try db.execute("ALTER TABLE sync_returned_plans DROP COLUMN deletion")
-        try db.execute("DELETE FROM migrations WHERE version = 7")
+        try db.execute("DELETE FROM migrations WHERE version >= 7")
         try db.execute("CREATE TABLE workout_swap_slots(sentinel INTEGER)")
         XCTAssertThrowsError(try WorkoutStore(url: url))
         XCTAssertEqual(try db.integer("SELECT max(version) FROM migrations"), 6)
@@ -1623,8 +1660,8 @@ extension WorkoutStoreTests {
             }
             try await store.withWriter { db in
                 try db.execute("""
-                    CREATE TEMP TRIGGER stop_return AFTER DELETE ON sync_returned_plans
-                    WHEN EXISTS (SELECT 1 FROM records WHERE kind = 'setPlans' AND id = OLD.plan_id
+                    CREATE TEMP TRIGGER stop_return AFTER UPDATE OF promote ON sync_returned_plans
+                    WHEN NEW.promote = 0 AND EXISTS (SELECT 1 FROM records WHERE kind = 'setPlans' AND id = OLD.plan_id
                         AND pending IS NOT NULL) BEGIN SELECT RAISE(ABORT, 'returned'); END
                     """)
             }

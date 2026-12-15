@@ -61,7 +61,7 @@ package struct Replicator: Sendable {
             // Match engine.ts MAX_ROUNDS. A pull may generate plans to push.
             for _ in 0..<3 {
                 _ = try await round(kinds, pass, writer, pullOnly: false, writable: writable, settlement: settlement)
-                let pending = try writer.replicationCommand(pass) { try $0.hasPendingSpaceRows() }
+                let pending = try writer.replicationCommand(pass) { try $0.hasPushableSpaceRows() }
                 if !pending { break }
             }
         }

@@ -621,12 +621,21 @@ normal pending priority. Only a replay of the exact recorded deletion
 is ignored for the unchanged draft. With no competing plan, authorized
 settlement queues it for push. Derived targets can remain stale offline.
 
-A different deletion keeps its own ID. If a separate plan is needed,
-the phone gives the returned set a fresh ID. A new log on a draft waits
-for plan reconciliation. If the ID changes during that pull, the phone
-can redirect just that unchanged, unsent log. Previously synced history
-is never reassigned. Plan permissions can delay the log while the draft
-is unresolved.
+Giving back a slot that was only hidden also records which plan the
+next log depends on. The existing plan keeps its pending or refused
+state. The phone does not use staged goals to train.
+
+A returned plan becoming pending does not release its log. The log
+waits for a matching live server plan or a successful push decision.
+If a deletion wins, the phone preserves that deletion, queues the
+program again and keeps the completed set visible using its local
+draft. This training view does not feed the generator or the transport.
+After the pull finishes the phone looks for a matching open slot or
+creates a fresh one. It redirects only the unchanged, unsent log and
+retains the dependency through the next plan decision. Permission loss
+can delay both writes. A refusal leaves the log local until the plan
+is accepted or replaced by a live winner. A waiting log by itself
+does not cause extra empty rounds.
 
 Discarding a replacement made before the interruption can temporarily
 leave no open sets in the workout week. The queue retains the earliest
@@ -759,6 +768,19 @@ before and after give-back, both kinds of refusal, and a newer set 2
 above a reduced count of one. A trigger aborts draft cleanup after
 marking the plan pending. Reopen recovers the exact deletion, draft
 and log together, with no request sent before the failed commit.
+
+[ReturnedPlanTests](WorkoutKit/Tests/WorkoutKitTests/ReturnedPlanTests.swift)
+adds nine tests under the same `testSpaceRecovery` filter. The synthetic
+server checks every dependent log against the live plan at dispatch.
+Cases cover a swap during loading with a staged or later deletion and
+a clean, pending or refused original. Others stop before plan acceptance,
+deliver two consecutive winning deletions, lose an acknowledgement,
+refuse a plan before or after logging and change permissions between
+fresh ID attempts. After reopen and successful retry, one completed
+set remains visible in training and history. SQL triggers abort the
+winner, log redirection, acknowledgement and permission reset. A replay
+reuses the replacement ID without picking up the old swap. Other owners
+and spaces retain their own entries.
 
 ### Differences and limits
 
@@ -1333,6 +1355,17 @@ entry. The draft table also records the expected deletion and a new
 local log, if any. The upgrade carries over live version 6 swap links.
 It cannot prove which sets moved in an older swap that has already lost
 its link. Tests check failed migration, recovery copy, retry and give-back.
+
+Version 8 keeps returned plans independent of the regeneration queue.
+The `promote` flag distinguishes a local draft that still needs a push
+from an observed plan. Upgrade preserves surviving version 7 drafts,
+their deletion records and unsent logs. It cannot reconstruct a link
+already discarded by an earlier build. A failed upgrade, recovery copy
+and successful retry are tested with an outstanding log. SQLite triggers
+retire swap links on physical exercise removal and clear a saved log
+when the log is removed or superseded. The app remains offline. These
+tests do not simulate a separate device deleting a plan after a successful
+server decision and before the log reaches the server.
 
 A local edit clears a refusal and sets the pending version from which dirty
 is derived. Settling a stale version leaves a newer edit intact.

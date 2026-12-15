@@ -295,24 +295,9 @@ extension StoreCommand {
             WHERE owner = ? AND space = ? AND kind = 'setPlans' AND id = ? AND pending = ?
             """, space.bindings + [row.id.binding, .integer(version)])
         try db.execute("""
-            INSERT OR REPLACE INTO sync_returned_plans(owner, space, program_id, plan_id, draft, deletion)
-            SELECT owner, space, program_id, id, payload, ? FROM records
+            INSERT OR REPLACE INTO sync_returned_plans(owner, space, program_id, plan_id, draft, deletion, promote)
+            SELECT owner, space, program_id, id, payload, ?, 1 FROM records
             WHERE owner = ? AND space = ? AND program_id = ? AND kind = 'setPlans' AND id = ?
             """, [deletion.map(Value.text) ?? .null] + space.bindings + [program.binding, row.id.binding])
-    }
-
-    func settleReturnedPlans(_ program: RecordKey) throws {
-        let scope = space.bindings + [program.binding]
-        try db.execute("""
-            UPDATE records AS r SET pending = ?
-            WHERE owner = ? AND space = ? AND program_id = ? AND kind = 'setPlans'
-                AND pending IS NULL AND refused IS NULL
-                AND EXISTS (SELECT 1 FROM sync_returned_plans d
-                    WHERE d.owner = r.owner AND d.space = r.space AND d.program_id = r.program_id
-                        AND d.plan_id = r.id AND d.draft = r.payload)
-            """, [.integer(version)] + scope)
-        try db.execute("""
-            DELETE FROM sync_returned_plans WHERE owner = ? AND space = ? AND program_id = ?
-            """, scope)
     }
 }

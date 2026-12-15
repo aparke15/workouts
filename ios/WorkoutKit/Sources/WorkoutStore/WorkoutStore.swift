@@ -190,6 +190,7 @@ public struct StoreCommand: ~Copyable {
                 AND kind = ? AND id = ? AND pending = ?
             """, [refused.map(Value.text) ?? .null] + space.key(kind, id) + [.integer(pending)])
         if kind == .setPlans, before != db.changes {
+            try decideReturnedPlan(id, refused: refused != nil)
             try db.execute("""
                 DELETE FROM sync_swapped_plans AS s WHERE owner = ? AND space = ? AND plan_id = ?
                     AND EXISTS (SELECT 1 FROM records p WHERE p.owner = s.owner AND p.space = s.space

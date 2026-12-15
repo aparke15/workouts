@@ -21,13 +21,19 @@ extension StoreCommand {
     }
 
     public func trainingProgram(_ id: RecordKey) throws -> TrainingProgram {
+        try trainingProgram(id, projectingReturns: true)
+    }
+
+    func trainingProgram(_ id: RecordKey, projectingReturns: Bool) throws -> TrainingProgram {
         guard let program = try liveRows(.programs, program: id).first else { throw StoreError.invalidRecord }
         let logs = try liveRows(.setLogs, program: id)
         var hidden = try swappedPlans(id)
         if !hidden.isEmpty { hidden.subtract(logs.compactMap { $0["setPlanId"].key }) }
+        var plans = try liveRows(.setPlans, program: id)
+        if projectingReturns { try includeUnresolvedReturns(id, plans: &plans, logs: logs) }
         return try TrainingProgram(program: program, days: liveRows(.days, program: id),
                                    exercises: liveRows(.exercises, program: id),
-                                   plans: liveRows(.setPlans, program: id).filter { !hidden.contains($0.id) },
+                                   plans: plans.filter { !hidden.contains($0.id) },
                                    logs: logs)
     }
 }

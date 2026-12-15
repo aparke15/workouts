@@ -83,7 +83,10 @@ extension StoreCommand {
             let deletion = try removed.map { try RecordValue(json: Data($0.utf8)) }
             // A queued swap may only have hidden the original, and a
             // server edit may already have replaced our deletion.
-            if let current, !current.has("deletedAt"), sameSlot(current, source) { continue }
+            if let current, sameSlot(current, source) {
+                if deferred { try observeReturnedPlan(source.id, program: program) }
+                continue
+            }
             guard var fields = source.fields else { throw StoreError.invalidRecord }
             let reusable = deletion != nil && current == deletion && !logged.contains(source.id)
                 && (incoming == nil || incoming == deletion || incoming.map { sameSlot($0, source) } == true)
@@ -126,6 +129,11 @@ extension StoreCommand {
     func rememberReturnedLog(_ log: RecordValue) throws {
         guard case .account = space.owner, let plan = log["setPlanId"].key,
               let program = log["programId"].key else { return }
+        // A refusal with no dependent log already retired the draft.
+        // A set logged later still needs a live server plan.
+        if try record(.setPlans, key: plan)?.refused != nil {
+            try observeReturnedPlan(plan, program: program)
+        }
         try db.execute("""
             UPDATE sync_returned_plans SET local_log = ?
             WHERE owner = ? AND space = ? AND program_id = ? AND plan_id = ?
@@ -139,48 +147,138 @@ extension StoreCommand {
                 SELECT local_log FROM sync_returned_plans WHERE owner = ? AND space = ?
                     AND program_id = ? AND plan_id = ? AND local_log IS NOT NULL
                 """, space.bindings + [program.binding, plan.binding], read: { $0.blob(0) }) else { return false }
-        return try RecordValue(json: saved) == log
+        return try !log.has("deletedAt") && RecordValue(json: saved).id == log.id
     }
 
-    // A different deletion supersedes the original slot. Fulfil the
-    // local give-back at a separate ID, preserving the remote tombstone
-    // and only redirecting the exact unsent log created on this draft.
+    // Live slots hidden by a queued swap need a dependency too, but
+    // must retain their current payload, pending version and refusal.
+    func observeReturnedPlan(_ plan: RecordKey, program: RecordKey) throws {
+        try db.execute("""
+            INSERT OR IGNORE INTO sync_returned_plans(owner, space, program_id, plan_id, draft, promote)
+            SELECT owner, space, program_id, id, payload, 0 FROM records
+            WHERE owner = ? AND space = ? AND program_id = ? AND kind = 'setPlans' AND id = ?
+            """, space.bindings + [program.binding, plan.binding])
+    }
+
+    // Restore a local view of the completed set across a pull failure
+    // after a winner or a permission reset. Never publish this projection.
+    func includeUnresolvedReturns(_ program: RecordKey, plans: inout [RecordValue], logs: [RecordValue]) throws {
+        guard case .account = space.owner, !logs.isEmpty else { return }
+        let drafts = try db.rows("""
+            SELECT draft, local_log FROM sync_returned_plans WHERE owner = ? AND space = ?
+                AND program_id = ? AND local_log IS NOT NULL
+            """, space.bindings + [program.binding]) { (try RecordValue(json: $0.blob(0)), try RecordValue(json: $0.blob(1))) }
+        for (draft, log) in drafts where logs.contains(log) && !plans.contains(where: { $0.id == draft.id }) {
+            plans.append(draft)
+        }
+        if !drafts.isEmpty { plans.sort { $0.id < $1.id } }
+    }
+
+    // A clean, unchanged draft becomes a push candidate. Observed slots
+    // already have their own sync state. Do not detach a log just because
+    // the push is now possible. A refusal also cannot authorize its log.
+    func settleReturnedPlans(_ program: RecordKey) throws {
+        let scope = space.bindings + [program.binding]
+        let rows = try db.rows("""
+            SELECT draft, promote, local_log FROM sync_returned_plans
+            WHERE owner = ? AND space = ? AND program_id = ?
+            """, scope) { (try RecordValue(json: $0.blob(0)), $0.integer(1) != 0, $0.text(2)) }
+        for (draft, promote, log) in rows {
+            let key = scope + [draft.id.binding]
+            guard let stored = try record(.setPlans, key: draft.id) else { continue }
+            let plan = try RecordValue(json: Data(stored.payload.utf8))
+            guard sameSlot(plan, draft) else { continue }
+            if promote && stored.pending == nil && stored.refused == nil && plan == draft {
+                try db.execute("""
+                    UPDATE records SET pending = ? WHERE owner = ? AND space = ? AND program_id = ?
+                        AND kind = 'setPlans' AND id = ?
+                    """, [.integer(version)] + key)
+            } else if stored.pending == nil {
+                if stored.refused == nil || log == nil {
+                    try db.execute("""
+                        DELETE FROM sync_returned_plans
+                        WHERE owner = ? AND space = ? AND program_id = ? AND plan_id = ?
+                        """, key)
+                }
+                continue
+            }
+            try db.execute("""
+                UPDATE sync_returned_plans SET promote = 0, draft = ?, deletion = NULL
+                WHERE owner = ? AND space = ? AND program_id = ? AND plan_id = ?
+                """, [.text(stored.payload)] + key)
+        }
+    }
+
+    func decideReturnedPlan(_ key: RecordKey, refused: Bool) throws {
+        let values = space.bindings + [key.binding]
+        let drafts = try db.rows("""
+            SELECT rowid, draft, local_log FROM sync_returned_plans WHERE owner = ? AND space = ? AND plan_id = ?
+            """, values) { ($0.integer(0), try RecordValue(json: $0.blob(1)), $0.text(2)) }
+        guard !drafts.isEmpty, let stored = try record(.setPlans, key: key) else { return }
+        let plan = try RecordValue(json: Data(stored.payload.utf8))
+        for (id, draft, log) in drafts {
+            guard sameSlot(plan, draft), !refused || log == nil else { continue }
+            try db.execute("DELETE FROM sync_returned_plans WHERE rowid = ?", [.integer(id)])
+        }
+    }
+
+    // A different deletion supersedes the original slot. The fresh slot
+    // and its unsent log share a dependency until that new slot settles.
     func separateSupersededReturns(_ program: RecordKey, _ stamp: TrainingWrite) throws {
         let rows = try db.rows("""
             SELECT d.draft, d.local_log, p.payload FROM sync_returned_plans d
-            JOIN records p ON p.owner = d.owner AND p.space = d.space AND p.kind = 'setPlans' AND p.id = d.plan_id
+            LEFT JOIN records p ON p.owner = d.owner AND p.space = d.space AND p.kind = 'setPlans' AND p.id = d.plan_id
             WHERE d.owner = ? AND d.space = ? AND d.program_id = ?
-                AND p.pending IS NULL AND p.refused IS NULL AND p.payload <> d.draft
+                AND p.pending IS NULL AND p.refused IS NULL AND (p.payload IS NULL OR p.payload <> d.draft)
             """, space.bindings + [program.binding]) { row -> (RecordValue, String?)? in
                 let draft = try RecordValue(json: row.blob(0))
-                let current = try RecordValue(json: row.blob(2))
-                return sameSlot(current, draft) ? nil : (draft, row.text(1))
+                if let payload = row.text(2), try sameSlot(RecordValue(json: Data(payload.utf8)), draft) { return nil }
+                return (draft, row.text(1))
             }.compactMap { $0 }
         guard !rows.isEmpty else { return }
-        let progress = try trainingProgram(program).progress
+        let progress = try trainingProgram(program, projectingReturns: false).progress
         for (draft, saved) in rows {
             try Task.checkCancellation()
             guard let ex = progress.exercises.first(where: { $0["id"] == draft["exerciseId"] }),
                   let week = draft["week"].int, ex.setCount(week: week) > 0, let fields = draft.fields else { continue }
-            let same = progress.plans.first {
-                $0["exerciseId"] == draft["exerciseId"] && $0["week"] == draft["week"]
-                    && $0["setNumber"] == draft["setNumber"]
+            // A changed pending log must not be redirected from a stale
+            // snapshot or dispatched against the defeated ID.
+            if let saved {
+                let log = try RecordValue(json: Data(saved.utf8))
+                if let current = try record(.setLogs, key: log.id), current.pending != nil {
+                    let data = try RecordValue(json: Data(current.payload.utf8))
+                    if data != log && !data.has("deletedAt") && data["setPlanId"] == draft["id"] { continue }
+                }
             }
-            let target: RecordKey
-            if let same {
+            let target: RecordValue
+            if let same = progress.plans.first(where: { sameSlot($0, draft) }) {
                 guard !progress.logs.contains(where: { $0["setPlanId"] == same["id"] }) else { continue }
-                target = same.id
+                target = same
             } else {
-                let fresh = stamp.newRow(fields)
+                var fresh = stamp.newRow(fields)
+                for _ in 0..<7 {
+                    if try record(.setPlans, key: fresh.id) == nil { break }
+                    fresh = stamp.newRow(fields)
+                }
                 try insert(.setPlans, fresh)
-                target = fresh.id
+                target = fresh
             }
-            guard let saved else { continue }
-            let log = try RecordValue(json: Data(saved.utf8))
-            guard let current = try record(.setLogs, key: log.id), current.pending != nil,
-                  try RecordValue(json: Data(current.payload.utf8)) == log, var fields = log.fields else { continue }
-            fields["setPlanId"] = .stringUnits(target)
-            try write(.setLogs, .object(fields))
+            var redirected = Value.null
+            if let saved {
+                let log = try RecordValue(json: Data(saved.utf8))
+                if let current = try record(.setLogs, key: log.id), current.pending != nil,
+                   try RecordValue(json: Data(current.payload.utf8)) == log, var fields = log.fields {
+                    fields["setPlanId"] = target["id"]
+                    let local = RecordValue.object(fields)
+                    try write(.setLogs, local)
+                    redirected = .text(String(decoding: try local.jsonData(), as: UTF8.self))
+                }
+            }
+            try db.execute("""
+                UPDATE sync_returned_plans SET plan_id = ?, draft = ?, local_log = ?, promote = 0, deletion = NULL
+                WHERE owner = ? AND space = ? AND program_id = ? AND plan_id = ?
+                """, [target.id.binding, .text(String(decoding: try target.jsonData(), as: UTF8.self)), redirected]
+                    + space.bindings + [program.binding, draft.id.binding])
         }
     }
 }

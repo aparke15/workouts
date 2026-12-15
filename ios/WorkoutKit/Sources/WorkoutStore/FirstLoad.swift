@@ -174,9 +174,9 @@ extension StoreCommand {
                     try Task.checkCancellation()
                     guard try canRegenerate(id) else { continue }
                     try separateSupersededReturns(id, write)
-                    try settleReturnedPlans(id)
                     try settleSwaps(id, write, loggedSlots: &loggedSlots)
                     _ = try regenerate(id, write, editingWeek: week, asClient: false, loggedSlots: &loggedSlots)
+                    try settleReturnedPlans(id)
                 }
                 // A pending giver deletion can still be dropped if its
                 // push fails and permission changes. Keep the swap link
@@ -194,6 +194,22 @@ extension StoreCommand {
             }
         }
         if receiving != nil { try setLoadingMarker(nil) }
+    }
+
+    // A refused plan can leave an unsent log through multiple runs.
+    // An extra empty round cannot unblock it. A later run still pulls.
+    package func hasPushableSpaceRows() throws -> Bool {
+        guard try hasPendingSpaceRows() else { return false }
+        if try db.integer("""
+            SELECT EXISTS(SELECT 1 FROM records WHERE owner = ? AND space = ?
+                AND pending IS NOT NULL AND kind <> 'setLogs')
+            """, space.bindings) != 0 { return true }
+        for key in try pendingKeys(.setLogs) {
+            try Task.checkCancellation()
+            guard let row = try record(.setLogs, key: key) else { continue }
+            if try !waitingForReturnedPlan(RecordValue(json: Data(row.payload.utf8))) { return true }
+        }
+        return false
     }
 
     package func hasPendingSpaceRows() throws -> Bool {

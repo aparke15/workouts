@@ -220,6 +220,61 @@ extension Database {
                     AND json_type(r.payload, '$.createdAt') = 'integer'
                     AND typeof(json_extract(r.payload, '$.createdAt')) = 'integer'
                 """)
+        },
+        { db, _ in
+            // A plan decision can outlive the completed pull. Clearing
+            // the regeneration queue must not release its dependent log.
+            try db.execute("ALTER TABLE sync_returned_plans RENAME TO returned_v7")
+            try db.execute("""
+                CREATE TABLE sync_returned_plans (
+                    owner TEXT NOT NULL, space TEXT NOT NULL, program_id ANY NOT NULL,
+                    plan_id ANY NOT NULL, draft TEXT NOT NULL, deletion TEXT, local_log TEXT,
+                    promote INTEGER NOT NULL CHECK (promote IN (0, 1)),
+                    PRIMARY KEY(owner, space, program_id, plan_id)
+                ) STRICT
+                """)
+            try db.execute("""
+                INSERT INTO sync_returned_plans
+                SELECT owner, space, program_id, plan_id, draft, deletion, local_log, 1 FROM returned_v7
+                """)
+            try db.execute("DROP TABLE returned_v7")
+            try db.execute("CREATE INDEX returned_slot ON sync_returned_plans(owner, space, plan_id)")
+            // A permission reset deletes pending exercises directly.
+            // Remove only the corresponding swap relationships, atomically.
+            try db.execute("""
+                CREATE TRIGGER forget_removed_swap AFTER DELETE ON records WHEN OLD.kind = 'exercises'
+                BEGIN
+                    DELETE FROM workout_swap_slots
+                    WHERE owner = OLD.owner AND space = OLD.space AND program_id = OLD.program_id
+                        AND (replacement = OLD.id OR giver = OLD.id);
+                    DELETE FROM sync_swapped_plans
+                    WHERE owner = OLD.owner AND space = OLD.space AND program_id = OLD.program_id
+                        AND (replacement = OLD.id OR giver = OLD.id);
+                END
+                """)
+            try db.execute("""
+                CREATE TRIGGER forget_removed_return_log AFTER DELETE ON records WHEN OLD.kind = 'setLogs'
+                BEGIN
+                    UPDATE sync_returned_plans SET local_log = NULL
+                    WHERE owner = OLD.owner AND space = OLD.space AND program_id = OLD.program_id
+                        AND local_log = OLD.payload;
+                END
+                """)
+            try db.execute("""
+                CREATE TRIGGER forget_superseded_return_log AFTER UPDATE OF payload ON records
+                WHEN OLD.kind = 'setLogs' AND (NEW.deleted_at IS NOT NULL OR NEW.pending IS NULL)
+                BEGIN
+                    UPDATE sync_returned_plans SET local_log = NULL
+                    WHERE owner = OLD.owner AND space = OLD.space AND program_id = OLD.program_id
+                        AND local_log = OLD.payload;
+                END
+                """)
+            try db.execute("""
+                DELETE FROM workout_swap_slots AS s WHERE NOT EXISTS (
+                    SELECT 1 FROM records r WHERE r.owner = s.owner AND r.space = s.space
+                        AND r.program_id = s.program_id AND r.id = s.replacement
+                        AND r.kind = 'exercises' AND r.deleted_at IS NULL)
+                """)
         }
     ]
 

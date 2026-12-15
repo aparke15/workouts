@@ -188,7 +188,7 @@ extension StoreCommand {
     func regenerate(_ id: RecordKey, _ stamp: TrainingWrite, editingWeek: Int? = nil, asClient: Bool,
                     loggedSlots: inout Set<RecordKey>?, createOnly: Set<RecordKey>? = nil,
                     givingBack: Bool = false, willInsert: () throws -> Void = {}) throws -> [RecordValue] {
-        let full = try trainingProgram(id)
+        let full = try trainingProgram(id, projectingReturns: false)
         let progress = full.progress
         // Moving the last open sets can briefly make this week look complete.
         // Keep it editable until the giver or replacement has its plans again.
