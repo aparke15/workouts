@@ -536,8 +536,8 @@
         "bench",
         "cable-bar"
       ],
-      "track": "seated-cable-row.d811e58631ab002f.track",
-      "trackBytes": 3957
+      "track": "seated-cable-row.0f6c5b8fbae3f2d4.track",
+      "trackBytes": 4451
     },
     "face pull": {
       "variant": "cable rope",
@@ -546,8 +546,8 @@
         "cable-pulley",
         "rope-grip"
       ],
-      "track": "face-pull.e59f0393a38844fa.track",
-      "trackBytes": 3774
+      "track": "face-pull.14a75053cb09a75b.track",
+      "trackBytes": 4297
     },
     "tricep pushdown": {
       "variant": "straight bar",
@@ -565,8 +565,8 @@
         "cable-pulley",
         "rope-grip"
       ],
-      "track": "cable-crunch.9743514247caeac2.track",
-      "trackBytes": 4072
+      "track": "cable-crunch.d2ffd6e5e79270ae.track",
+      "trackBytes": 4199
     },
     "lateral raise": {
       "variant": "dumbbells",
@@ -633,8 +633,8 @@
         "sliding-seat",
         "row-grip"
       ],
-      "track": "rowing-machine.17d23b957b691aff.track",
-      "trackBytes": 3827
+      "track": "rowing-machine.3b013bd76f47045a.track",
+      "trackBytes": 4004
     },
     "stair climber": {
       "variant": "revolving stairs",
@@ -650,8 +650,8 @@
         "cross-trainer",
         "glide-plate"
       ],
-      "track": "elliptical.9432e9b2632d6398.track",
-      "trackBytes": 3191
+      "track": "elliptical.ee37151f950985c1.track",
+      "trackBytes": 3577
     }
   }
 }

@@ -38,7 +38,10 @@ function patch(body: SkinnedMesh, name: string, select: (x: number, y: number) =
   return (axis: Vector3) => indices.map((i) => body.getVertexPosition(i, point).dot(axis));
 }
 
-for (const key of ['burpees', 'pull-up', 'chin-up', 'pull-up negatives'] as const) {
+for (const key of [
+  'burpees', 'pull-up', 'chin-up', 'pull-up negatives',
+  'seated cable row', 'face pull', 'cable crunch', 'rowing machine', 'elliptical',
+] as const) {
   test(key + ' keeps the two sides of each fold separate between keys', async () => {
     const demo = await load(key);
     try {

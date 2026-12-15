@@ -14,7 +14,7 @@ BOARD = -43
 
 
 def stroke(t):
-    """Return the carriage station, forward lean, handle station and wrist slope."""
+    """Return carriage station, forward lean, handle station, wrist slope and arm pull."""
     i = t * FRAMES
     legs = ease(i / 13) - ease((i - 32) / 22)
     body = ease((i - 8) / 9) - ease((i - 24) / 10)
@@ -28,11 +28,13 @@ def stroke(t):
     shoulder_z = 0.54 + 0.107 + 0.46 * math.cos(angle)
     drop = shoulder_z - GRIP_Z
     reach = math.sqrt((0.599 + 0.085) ** 2 - drop ** 2)
-    return seat, lean, shoulder_y - lerp(reach, 0.247, pull), lerp(drop / reach, -0.17, pull)
+    return seat, lean, shoulder_y - lerp(reach, 0.247, pull), lerp(drop / reach, -0.17, pull), pull
 
 
 def movement(pose, t):
-    seat, lean, bar, slope = stroke(t)
+    seat, lean, bar, slope, pull = stroke(t)
+    for side in SIDES:
+        pose.bend(f"scapula{side}", rotation("Z", side * 10 * pull))
     pose.bend("spine", rotation("X", lean))
     pose.delta["head"] = rotation("X", lean * 0.45)
     pose.hips((0, seat, 0.54))

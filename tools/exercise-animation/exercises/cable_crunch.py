@@ -35,9 +35,10 @@ def animate(rig):
         pose.bend("head", rotation("X", 5 + 11 * curl))
         head = pose.delta["head"]
         for side in (-1, 1):
-            # Hands follow the temples. The elbows travel with the rib cage.
-            grip = pose.point("head", (side * 0.16, -0.13, 1.714))
-            handle = rope(pose, side, grip, head @ Vector((-side * 0.35, 0.49, 0.8)),
+            # Hold beside the forehead with the wrists in front of the fists,
+            # leaving room at the elbows while the rib cage curls.
+            grip = pose.point("head", (side * 0.16, -0.17, 1.75))
+            handle = rope(pose, side, grip, head @ Vector((-side * 0.2, 0.93, 0.36)),
                           head @ Vector((0, -1, 0.6)),
                           pose.delta["spine"] @ Vector((side * 0.2, -1, -0.7)), thumb_at_stop=False)
             if frame == 1:

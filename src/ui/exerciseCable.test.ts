@@ -29,6 +29,8 @@ for (const key of ['seated cable row', 'face pull', 'tricep pushdown', 'cable cr
       const start = position(joint('hand1'));
       const elbow = position(joint('forearm1'));
       const hips = position(joint('pelvis'));
+      const shoulders = () => [-1, 1].map((side) => joint('spine').worldToLocal(position(joint('arm' + side))).z);
+      const reach = shoulders();
       const spread: number[] = [];
       for (let ms = 0; ms < demo.duration; ms += 25) {
         demo.pose(ms / demo.duration);
@@ -50,6 +52,10 @@ for (const key of ['seated cable row', 'face pull', 'tricep pushdown', 'cable cr
       }
       // Last interpolated half-frame leads into the same resting grip.
       expect(position(joint('hand1')).distanceTo(start)).toBeLessThan(0.001);
+      if (key === 'seated cable row' || key === 'face pull') {
+        demo.pose(0.5);
+        for (const [i, z] of shoulders().entries()) expect(reach[i]! - z).toBeGreaterThan(0.025);
+      }
       if (key === 'face pull') expect(Math.max(...spread) - Math.min(...spread)).toBeGreaterThan(0.25);
       if (key === 'cable crunch') {
         expect(Math.max(...spread) - Math.min(...spread)).toBeLessThan(0.001);

@@ -97,10 +97,40 @@ test('the rowing chain scales to the grip on the drive, recovery and backward se
     const [chain] = await animated(demo, 'rowing-erg', 'scale');
     const hand = (side: number) => demo.model.getObjectByName('hand' + side)!
       .localToWorld(new Vector3(side * 0.006, -0.085, 0.003));
+    const spine = demo.model.getObjectByName('spine')!;
+    const shoulders = () => [-1, 1].map((side) =>
+      spine.worldToLocal(demo.model.getObjectByName('arm' + side)!.getWorldPosition(new Vector3())).z);
+    demo.pose(0);
+    const catchPosition = shoulders();
     for (const phase of [0, 1 / 3, 0.81, 0.15, 0.999, 1]) {
       demo.pose(phase);
       const tip = chain!.localToWorld(new Vector3(0, 0, -1));
       expect(tip.distanceTo(hand(-1).lerp(hand(1), 0.5))).toBeLessThan(0.004);
+      if (phase === 1 / 3) {
+        for (const [i, z] of shoulders().entries()) expect(catchPosition[i]! - z).toBeGreaterThan(0.025);
+      }
+    }
+  } finally {
+    demo.dispose();
+  }
+});
+
+test('both elliptical grips stay aligned with the rocking handles between keys', async () => {
+  const demo = await load('elliptical');
+  try {
+    const pivots = await animated(demo, 'cross-trainer', 'quaternion');
+    for (const side of [-1, 1]) {
+      const pivot = pivots.find((node) => node.position.x * side > 0.25)!;
+      const hand = demo.model.getObjectByName('hand' + side)!;
+      for (let ms = 0; ms <= demo.duration; ms += 25) {
+        demo.pose(ms / demo.duration);
+        const grip = hand.localToWorld(new Vector3(side * 0.006, -0.085, 0.003));
+        const handle = pivot.localToWorld(new Vector3(0, 0.546, 0));
+        expect(grip.distanceTo(handle)).toBeLessThan(0.004);
+        const shaft = new Vector3(0, 1, 0).transformDirection(pivot.matrixWorld);
+        const throughFist = new Vector3(1, 0, 0).transformDirection(hand.matrixWorld);
+        expect(Math.abs(throughFist.dot(shaft))).toBeGreaterThan(0.99);
+      }
     }
   } finally {
     demo.dispose();
