@@ -567,11 +567,11 @@ extension TrainingModel {
         if case .save = action, Self.testing, staleTimerSave {
             staleTimerSave = false
             concurrent = .countdown(10)
-        } else if case .start(var draft, true) = action, Self.testing, staleTimerTrial,
-                  draft.id != nil {
+        } else if case .start(let draft, true) = action, Self.testing, staleTimerTrial,
+                  let id = draft.id, var saved = review?.saved.first(where: { $0.id == id }) {
             staleTimerTrial = false
-            draft.name = "Changed elsewhere"
-            concurrent = .save(draft)
+            saved.name = "Changed elsewhere"
+            concurrent = .save(saved)
         } else { concurrent = nil }
         let inject: Bool
         if case .save = action, Self.testing, failTimerSave, concurrent == nil {
