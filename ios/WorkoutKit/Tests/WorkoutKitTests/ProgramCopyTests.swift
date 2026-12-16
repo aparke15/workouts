@@ -161,9 +161,9 @@ extension WorkoutStoreTests {
             _ = try tx.copyProgram("p", name: "Saved", asTemplate: true, reviewing: tx.programLineup(), stamp("saved", 510))
             for id: RecordKey in ["row:w1:s1", "saved:w1:s1"] {
                 let plan = try payload(tx, .setPlans, id)
-                try tx.revise(.setPlans, plan, stamp("first", 520)) { $0["override"] = ["weight": 30] }
+                try tx.revise(.setPlans, plan, stamp("first", 520)) { $0["override"] = ["weight": 30, "propagate": false] }
                 var other = try XCTUnwrap(plan.fields)
-                other["override"] = ["weight": 40]
+                other["override"] = ["weight": 40, "propagate": false]
                 try tx.insert(.setPlans, copyStamp(530).newRow(other))
             }
             return try tx.programLineup()
@@ -171,15 +171,20 @@ extension WorkoutStoreTests {
         for key in ["duplicate", "template", "draft"] {
             do {
                 try await store.command(in: .local) { tx in
+                    // Exercise all three paths even if a preceding copy unexpectedly committed.
+                    let current = try tx.programLineup()
                     if key == "draft" {
-                        _ = try tx.beginDraft(name: key, from: .template("saved"), reviewing: review, stamp(key, 600))
+                        _ = try tx.beginDraft(name: key, from: .template("saved"), reviewing: current, stamp(key, 600))
                     } else {
                         _ = try tx.copyProgram("p", name: key, asTemplate: key == "template",
-                                               reviewing: review, stamp(key, 600))
+                                               reviewing: current, stamp(key, 600))
                     }
                 }
                 XCTFail("Accepted conflicting manual goals for \(key)")
             } catch StoreError.invalidRecord {}
+        }
+        try await store.command(in: .local) { tx in
+            XCTAssertNoThrow(try tx.checkLineup(review))
         }
         let peer = try WorkoutStore(url: url)
         try await peer.command(in: .local) { tx in
