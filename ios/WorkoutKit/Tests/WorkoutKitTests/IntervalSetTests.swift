@@ -667,5 +667,22 @@ extension WorkoutStoreTests {
             XCTAssertEqual(latest.session?.interval?.draft, .amrap(rounds: 0, extraReps: 7))
             XCTAssertTrue(try tx.pendingKeys(.setLogs).isEmpty)
         }
+        // Commit a source change independently. A stale confirmation cannot
+        // move focus, but reloading retires the now-incompatible draft.
+        let current = try await store.command(in: .local) { tx in
+            try XCTUnwrap(tx.trainingSnapshot().intervalDeparture(to: "other"))
+        }
+        try await peer.command(in: .local) { tx in
+            try tx.revise(.setPlans, payload(tx, .setPlans, plan), stamp("changed", 1001000)) { _ in }
+        }
+        let reopened = try WorkoutStore(url: url)
+        try await reopened.command(in: .local) { tx in
+            XCTAssertThrowsError(try tx.discardIntervalAndFocus(current))
+            XCTAssertEqual(try tx.session()?.interval?.draft, .amrap(rounds: 0, extraReps: 7))
+            let refreshed = try tx.trainingSnapshot()
+            XCTAssertNil(refreshed.session?.interval)
+            XCTAssertEqual(refreshed.workout?.next?.id, plan)
+            XCTAssertTrue(try tx.pendingKeys(.setLogs).isEmpty)
+        }
     }
 }
