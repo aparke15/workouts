@@ -27,6 +27,7 @@ extension StoreCommand {
 
     @discardableResult
     public func startOneOff(name: String, from: RecordKey? = nil, _ stamp: TrainingWrite) throws -> RecordKey {
+        guard try !hasStandaloneRun else { throw ProgramScheduleError.stale }
         guard try session() == nil else { throw StoreError.invalidRecord }
         let id = SlotID.oneOffs
         if let stored = try record(.programs, id: id.requireString()) {

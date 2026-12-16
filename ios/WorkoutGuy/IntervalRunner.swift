@@ -10,6 +10,7 @@ struct IntervalRunner: View {
     let title: String
     let timer: IntervalTimer
     let run: IntervalRun
+    var standalone = false
     let commit: (IntervalCommand, Int64) -> Void
     @State private var firstFinish: Int64?
 
@@ -68,15 +69,21 @@ struct IntervalRunner: View {
                     }
                 }
                 if p.finished {
-                    Text("Review the result and tap Log set to save it.").foregroundStyle(.secondary)
+                    if !standalone {
+                        Text("Review the result and tap Log set to save it.").foregroundStyle(.secondary)
+                    }
                     if run.stopped {
-                        Button("Use result") { send(.useResult) }.buttonStyle(.borderedProminent)
+                        Button(standalone ? "Done" : "Use result") { send(.useResult) }.buttonStyle(.borderedProminent)
                     } else if let firstFinish, !model.saving {
                         Button("Retry timer finish") { commit(.observeFinish, firstFinish) }
                     } else {
                         ProgressView("Saving timer finish")
                     }
-                    Button("Discard timer result", role: .destructive) { send(.cancel) }
+                    if !standalone {
+                        Button("Discard timer result", role: .destructive) { send(.cancel) }
+                    } else if !run.stopped {
+                        Button("Close timer", role: .cancel) { send(.cancel) }
+                    }
                 } else {
                     VStack(spacing: 12) {
                         HStack {

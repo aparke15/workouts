@@ -14,6 +14,7 @@ struct IntervalDraft {
 
     struct Block: Identifiable {
         let id = UUID()
+        var original: RecordValue?
         var kind: Kind
         var label = ""
         var duration: String
@@ -32,11 +33,25 @@ struct IntervalDraft {
             }
         }
 
+        init?(_ row: RecordValue) {
+            guard let kind = Kind(rawValue: row["kind"].text ?? "") else { return nil }
+            self.init(kind)
+            original = row
+            label = row["label"].text ?? ""
+            let key = kind == .tabata ? "work" : kind == .emom ? "every" : "time"
+            duration = row[key].entryText
+            if kind == .tabata { rest = row["rest"].entryText }
+            if kind == .tabata || kind == .emom { rounds = row["rounds"].entryText }
+        }
+
         var value: RecordValue? {
             guard let n = IntervalTimer.duration(duration), (1...3600).contains(n), label.utf16.count <= 60
             else { return nil }
-            var fields: RecordValue.Fields = ["kind": .string(kind.rawValue)]
-            if !label.isEmpty { fields["label"] = .string(label) }
+            var fields: RecordValue.Fields = original?.fields ?? [:]
+            fields["kind"] = .string(kind.rawValue)
+            if original?["label"].text ?? "" != label {
+                fields["label"] = label.isEmpty ? nil : .string(label)
+            }
             switch kind {
             case .tabata, .emom:
                 guard let count = Int64(rounds), (1...100).contains(count) else { return nil }
@@ -52,15 +67,28 @@ struct IntervalDraft {
         }
     }
 
+    private var original: RecordValue?
+    init() {}
+
+    init(_ timer: RecordValue) {
+        original = timer
+        blocks = timer["blocks"].elements?.compactMap(Block.init) ?? []
+        repeats = timer["repeat"].int ?? 1
+        rest = timer["restBetween"].entryText
+    }
+
     var blocks: [Block] = [Block(.tabata)]
     var repeats = 1
     var rest = "0"
     var value: RecordValue? {
         let rows = blocks.compactMap(\.value)
-        guard rows.count == blocks.count, let pause = IntervalTimer.duration(repeats > 1 ? rest : "0"),
-              pause <= 3600 else { return nil }
-        let timer: RecordValue = ["blocks": .array(rows), "repeat": .integer(Int64(repeats)),
-                                  "restBetween": .integer(Int64(pause))]
+        let pause = repeats > 1 ? IntervalTimer.duration(rest) : original?["restBetween"].int ?? 0
+        guard rows.count == blocks.count, let pause, pause <= 3600 else { return nil }
+        var fields: RecordValue.Fields = original?.fields ?? [:]
+        fields["blocks"] = .array(rows)
+        fields["repeat"] = .integer(Int64(repeats))
+        fields["restBetween"] = .integer(Int64(pause))
+        let timer = RecordValue.object(fields)
         return IntervalTimer(timer) == nil ? nil : timer
     }
 }
@@ -86,6 +114,7 @@ struct IntervalEditor: View {
                     }
                     .buttonStyle(.bordered).controlSize(.large)
                     TextField("Block name (optional)", text: $block.label).accessibilityLabel("\(title) name")
+                        .accessibilityIdentifier("\(title) name")
                     let field = block.kind == .tabata ? "Work" : block.kind == .emom ? "Every" : "Time"
                     duration(field, title: title, text: $block.duration)
                     if block.kind == .tabata { duration("Rest", title: title, text: $block.rest) }

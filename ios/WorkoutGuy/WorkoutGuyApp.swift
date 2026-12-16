@@ -35,7 +35,12 @@ struct WorkoutGuyApp: App {
                             .accessibilityValue(checkingLaunch ? "Network guard active" : "")
                         Spacer()
                         if model.saving { ProgressView() }
-                        if let snapshot = model.snapshot, snapshot.session == nil {
+                        if let snapshot = model.snapshot, snapshot.session == nil, model.timerLibrary == nil {
+                            Button { model.timers() } label: {
+                                Label("Timers", systemImage: "timer")
+                                    .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
+                                    .contentShape(Rectangle())
+                            }
                             if let lineup = snapshot.lineup {
                                 Button { model.editor = .programs(lineup) } label: {
                                     Label("Programs", systemImage: "list.bullet.rectangle")
@@ -65,7 +70,9 @@ struct WorkoutGuyApp: App {
                         }
                     }
                     .padding()
-                    if let snapshot = model.snapshot {
+                    if let library = model.timerLibrary {
+                        TimersView(library: library).id(model.timerScreenID)
+                    } else if let snapshot = model.snapshot {
                         if let program = snapshot.program, let session = snapshot.session,
                            let day = snapshot.workout, let target = snapshot.target {
                             if let interval = session.interval, let run = interval.run, let plan = day.next,
@@ -116,6 +123,9 @@ struct WorkoutGuyApp: App {
                 .alert("Workout changed", isPresented: $model.unsupportedMetric) {
                     Button("OK", role: .cancel) {}
                 } message: { Text("The set or exercise changed. Check the updated workout before logging again.") }
+                .alert("Timers changed", isPresented: $model.timersChanged) {
+                    Button("OK", role: .cancel) {}
+                } message: { Text("Check the latest timers before trying again.") }
                 .alert("Programs changed", isPresented: $model.lineupChanged) {
                     Button("OK", role: .cancel) {}
                 } message: { Text("Check the latest lineup before trying again.") }
@@ -213,6 +223,11 @@ final class TrainingModel {
     private(set) var intervalEditorGeneration: Int64 = 0
     private(set) var saving = false
     private(set) var openFailed = false
+    private(set) var timerLibrary: TimerLibrary?
+    private(set) var timerScreenID = UUID()
+    var timerEditor: TimerDraft?
+    var timersChanged = false
+    var timerNotice: String?
     var showProgramFiles = false
     var showFailure = false
     var lineupChanged = false
@@ -332,6 +347,7 @@ final class TrainingModel {
     private var failGoalRestore = ProcessInfo.processInfo.arguments.contains("-failGoalRestore")
     private var staleNextRestore = ProcessInfo.processInfo.arguments.contains("-staleFirstRestore")
     private var staleNextImport = ProcessInfo.processInfo.arguments.contains("-staleFirstImport")
+    private var failTimerSave = ProcessInfo.processInfo.arguments.contains("-failFirstTimerSave")
     private var failNextImport = ProcessInfo.processInfo.arguments.contains("-failFirstImport")
     private var failNextRestore = ProcessInfo.processInfo.arguments.contains("-failFirstRestore")
     private var failNextCorrection = ProcessInfo.processInfo.arguments.contains("-failFirstCorrection")
@@ -371,7 +387,12 @@ final class TrainingModel {
             guard shown.owner == .anonymous, shown.id == ShownSpace.local.id else {
                 throw StoreError.wrongSpace
             }
-            snapshot = try await writer.command(in: shown) { try $0.trainingSnapshot() }
+            let loaded = try await writer.command(in: shown) { tx in
+                let snapshot = try tx.trainingSnapshot()
+                return (snapshot, try snapshot.session == nil ? tx.resumedTimers() : nil)
+            }
+            snapshot = loaded.0
+            timerLibrary = loaded.1
             space = shown
             store = writer
             #if DEBUG
@@ -521,3 +542,67 @@ private final class LaunchNetworkGuard: URLProtocol, @unchecked Sendable {
     override func stopLoading() {}
 }
 #endif
+
+extension TrainingModel {
+    func timers(_ action: TimerAction? = nil, reviewing review: TimerLibrary? = nil,
+                at time: Int64? = nil, close: Bool = false) {
+        guard !saving, let store, let space, snapshot?.session == nil else { return }
+        saving = true
+        retry = nil
+        let stamp = TrainingWrite(at: time ?? Self.now, ids: RandomIDs())
+        #if DEBUG
+        let inject: Bool
+        if case .save = action, Self.testing, failTimerSave {
+            inject = true
+            failTimerSave = false
+        } else { inject = false }
+        #endif
+        Task {
+            defer { saving = false }
+            do {
+                let result = try await store.command(in: space) { tx -> (TimerLibrary?, TrainingSnapshot?) in
+                    guard try tx.activeSession() == nil else { throw TimerError.stale }
+                    if close {
+                        guard try tx.resumedTimers() == nil else { throw TimerError.stale }
+                        return (nil, try tx.trainingSnapshot())
+                    }
+                    guard let action, let review else { return (try tx.timerLibrary(), nil) }
+                    let library = try tx.changeTimer(action, reviewing: review, stamp)
+                    #if DEBUG
+                    if inject { throw CocoaError(.fileWriteOutOfSpace) }
+                    #endif
+                    return (library, nil)
+                }
+                if case .start = action { freshInterval = true }
+                if case .save = action {
+                    timerNotice = "Timer saved"
+                } else if case .undoDelete = action {
+                    timerNotice = "Timer restored"
+                } else { timerNotice = nil }
+                if let fresh = result.1 { snapshot = fresh }
+                if result.0?.editor != nil { timerScreenID = UUID() }
+                timerLibrary = result.0
+                timerEditor = result.0?.editor
+            } catch is TimerError {
+                await reloadTimers()
+            } catch StoreError.wrongSpace {
+                await reloadTimers()
+            } catch {
+                retry = { [weak self] in
+                    self?.timers(action, reviewing: review, at: stamp.at, close: close)
+                }
+                showFailure = true
+            }
+        }
+    }
+
+    private func reloadTimers() async {
+        timerEditor = nil
+        timerLibrary = nil
+        timerNotice = nil
+        timerScreenID = UUID()
+        snapshot = nil
+        await open()
+        timersChanged = snapshot != nil
+    }
+}

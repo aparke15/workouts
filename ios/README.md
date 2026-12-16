@@ -1288,6 +1288,67 @@ extension, tags, reports, templates or undo for program transitions.
 Physical VoiceOver, large text and one-handed checks remain open.
 Sign-in and signed-in restore stay disabled.
 
+## Standalone timers (#121)
+
+On Home, open **Timers** outside a workout. Choose Tabata, EMOM or AMRAP
+to try a preset, or **Build a HIIT timer** to start with alternating
+40-second work and 20-second rest blocks. Edit, label, repeat or reorder
+blocks with the same editor used for workout sets. **Start timer** runs
+even without a name. Name it and tap **Save timer** to keep it. **Back
+to timers** drops uncommitted edits. Edit a saved timer by name or start
+it directly with its play button. The most recently changed timers appear
+first. Confirm **Delete timer** and use **Undo delete** on the returned
+list to restore the original ID with a new pending version. Undo requires
+the unchanged review and is unavailable after another write, closing
+Timers or relaunching.
+
+**Get-ready countdown** offers Off, 3, 5 or 10 seconds. The web default
+of five seconds now applies when no setting exists. Timed sets and
+in-workout intervals share this preference. Rest starts immediately.
+A run takes a copy of the prescription and countdown at start. Pause,
+resume, skip, count rounds or end early. The first observed finish freezes
+elapsed time. **Done** returns to the trial editor or saved list. Clock
+changes and interruptions follow the interval rules below. Neither a
+timer nor its result creates a workout, log or history entry.
+
+Saved timers, deletions and settings use the owner's account records,
+including backup and pending versions. Only the active run and its trial
+draft survive locally outside those records. Relaunch resumes the run
+silently, including pauses and observed finishes. An external edit during
+a trial returns the draft as a new copy. Actions check owner, shown space,
+generation, connection and store revision. A stale review reloads instead
+of writing. A failed write can retry the captured action and timestamp.
+There is no background alarm, automatic save of an idle editor, or live
+account access. Test locked-screen behavior, audio interruptions, larger
+text and VoiceOver on hardware.
+
+[Store tests](WorkoutKit/Tests/WorkoutKitTests/StandaloneTimerTests.swift)
+use deterministic timestamps and SQLite for concurrent writers, crossover
+between timers and workouts, account isolation, versioned undo, failed
+writes, cancellation, reopen, migration and Files round trips. The two
+standalone [simulator journeys](WorkoutGuyUITests/TrainingTests.swift)
+cover a paused Tabata trial across relaunch, a failed save and retry,
+edit, delete, undo, expiry on rerun, and a labelled HIIT build with AMRAP
+and cancelled edits.
+
+Run the [synthetic comparison](scripts/standalone-timers.test.ts) from
+the repository root with web dependencies installed.
+
+```sh
+export TIMER_REPLAY_DIR="$(mktemp -d)"
+TIMER_STAGE=seed pnpm exec vitest run --dir ios ios/scripts/standalone-timers.test.ts
+swift test --package-path ios/WorkoutKit --filter StandaloneTimer
+pnpm exec vitest run --dir ios ios/scripts/standalone-timers.test.ts
+```
+
+Web uses its account repository, undo and phone backup against synthetic
+IndexedDB. Swift independently saves the four presets, edits one, deletes
+and restores it, then deletes another. The comparison checks list order,
+summaries, durations, timestamps, settings and tombstones. Independent
+creation ignores generated IDs only. Importing the web file twice and
+exporting again preserves the entire account section including IDs.
+The interval comparison below exercises the shared runner.
+
 ## In-workout intervals (#121)
 
 Choose **Timer** when adding an exercise to a program or a running
@@ -1341,7 +1402,7 @@ Advance, undo and discard drop the checkpoint. A failed save rolls back
 and leaves retry available. Pausing the workout or editing a note keeps
 the current set's typed values while refreshing the revision for submission.
 Typing after a fill is transient until logging or starting a new run. Timer sets have no manual goal, last-set type,
-per-side field or quick swap. Standalone timer management remains on web.
+per-side field or quick swap.
 Sign-in and signed-in restore stay disabled.
 
 [IntervalSetTests](WorkoutKit/Tests/WorkoutKitTests/IntervalSetTests.swift)
@@ -1396,7 +1457,7 @@ remains visible in history and never sets a record.
   An untouched goal keeps its stored precision. **Reset to goal** resets
   only the draft. Valid stored values run from 0 through 100000 seconds.
 - **Start timer** uses the saved countdown (0, 3, 5 or 10 seconds, default
-  0). Cancel during the countdown to keep the field. The timer counts up
+  5). Cancel during the countdown to keep the field. The timer counts up
   past the goal. **Stop timer** fills whole elapsed seconds. **Log set**
   saves the field, including when the timer is running. **Skip set**
   saves no actual values. Neither reaching the goal nor stopping commits.
@@ -1413,7 +1474,7 @@ remains visible in history and never sets a record.
   cue is only due in the first second after countdown. A later tick
   still measures elapsed time and can signal the goal once. Audio and
   accessibility announcements are foreground aids. There is no background
-  cue delivery guarantee or new countdown settings editor.
+  cue delivery guarantee. Change the countdown under **Timers**.
   Check sound, silent mode, interruption, large text and VoiceOver on a
   physical phone. Sign-in and signed-in restore remain disabled.
 
@@ -1531,7 +1592,7 @@ IDs and dates differ by design. The native creation comparison exercises
 the form's submitted values and the store. The simulator covers typing
 and saving. Ordinary Swift runs create local inputs without a replay folder.
 
-**Open work.** Use web for standalone timers, editing earlier logs,
+**Open work.** Use web for editing earlier logs,
 changing set types during a workout, and full history search and charts.
 The form filters library results to the selected metric. It starts with
 at least one set. Weighted goal reps remain positive whole numbers in the
@@ -2196,6 +2257,12 @@ instance identifier and lifecycle phase. Migration never infers authority
 from an existing owner. The first S5 claim on an older signed-in store
 requires fresh authentication. The upgrade test forces a DDL failure,
 then retries with the original pending account edit intact.
+
+Version 12 adds an owner-keyed standalone timer checkpoint. No existing
+account record or active workout changes during upgrade. The migration
+test forces a table creation failure, inspects the version 11 recovery
+copy, retries and verifies the pending timer survives. Forgetting an
+account clears its private run along with the account cache.
 
 A local edit clears a refusal and sets the pending version from which dirty
 is derived. Settling a stale version leaves a newer edit intact.

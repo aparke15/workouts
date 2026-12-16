@@ -628,7 +628,7 @@ extension WorkoutStoreTests {
             XCTAssertEqual(tx.spaceAvailability, .localPrograms)
             XCTAssertEqual(try tx.pendingKeys(.programs), ["local"])
             XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM staged"), 1)
-            XCTAssertEqual(try tx.db.integer("SELECT max(version) FROM migrations"), 11)
+            XCTAssertEqual(try tx.db.integer("SELECT max(version) FROM migrations"), 12)
         }
     }
 }
