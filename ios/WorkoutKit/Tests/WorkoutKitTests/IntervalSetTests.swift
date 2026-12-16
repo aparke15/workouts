@@ -534,9 +534,8 @@ extension WorkoutStoreTests {
             return try reviewed(tx)
         }
         let noted = try await reopened.command(in: .local) { tx in
-            let identity = try tx.session()?.intervalEditorID
             try tx.setWorkoutNote(editor, exercise: "e", text: "Note", stamp("note", 901000))
-            XCTAssertEqual(try tx.session()?.intervalEditorID, identity)
+            XCTAssertEqual(try tx.session()?.interval?.draft, .time(seconds: 487))
             return try reviewed(tx)
         }
         try await reopened.command(in: .local) { tx in

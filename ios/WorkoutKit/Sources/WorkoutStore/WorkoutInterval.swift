@@ -82,7 +82,6 @@ extension StoreCommand {
             try interval.update(command, timer: timer, at: now)
             session.interval = interval
         }
-        if session.interval?.run == nil { session.intervalEditorID = version }
         session.revision = version
         try setActiveSession(JSONEncoder().encode(session))
     }

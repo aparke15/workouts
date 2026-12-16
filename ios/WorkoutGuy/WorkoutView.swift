@@ -127,7 +127,7 @@ struct WorkoutView: View {
                 if exercise.phoneMetric == .interval, let timer = IntervalTimer(exercise["timer"]) {
                     IntervalEntry(title: day.title(exercise), exercise: exercise, plan: plan, target: target,
                                   timer: timer, draft: session.interval?.draft, countdown: model.snapshot?.countdown ?? 0)
-                        .id([plan, exercise, .integer(session.intervalEditorID ?? session.startedAt)])
+                        .id([plan, exercise, .integer(session.startedAt), .integer(model.intervalEditorGeneration)])
                         .disabled(session.pausedAt != nil)
                 } else {
                     SetEntry(title: day.title(exercise), plan: plan, exercise: exercise, target: target, open: open,

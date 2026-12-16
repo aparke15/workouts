@@ -30,7 +30,6 @@ extension StoreCommand {
         updated.nextExerciseId = focus?.string
         if let saved = updated.interval, try !saved.matches(updated.day(in: workoutProgram(updated))) {
             updated.interval = nil
-            updated.intervalEditorID = version
         }
         updated.revision = version
         try setActiveSession(JSONEncoder().encode(updated))

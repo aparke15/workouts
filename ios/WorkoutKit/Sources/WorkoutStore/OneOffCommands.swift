@@ -75,7 +75,7 @@ extension StoreCommand {
             try regenerate(id, stamp, creatingFor: copies)
         }
         let session = try WorkoutSession(programId: id.requireString(), dayId: day.requireString(),
-                                         week: 1, startedAt: stamp.at, revision: version, intervalEditorID: version)
+                                         week: 1, startedAt: stamp.at, revision: version)
         try setActiveSession(JSONEncoder().encode(session))
         return day
     }

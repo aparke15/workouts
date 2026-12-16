@@ -207,6 +207,10 @@ final class TrainingModel {
     private var store: WorkoutStore?
     private var space: ShownSpace?
     private(set) var snapshot: TrainingSnapshot?
+    // Lists can retain a removed editor through undo. A new workout,
+    // logged set or timer return retires it. Notes and pauses only
+    // refresh the submission target. This generation never goes to disk.
+    private(set) var intervalEditorGeneration: Int64 = 0
     private(set) var saving = false
     private(set) var openFailed = false
     var showProgramFiles = false
@@ -456,6 +460,10 @@ final class TrainingModel {
                         try? await Task.sleep(for: .milliseconds(500))
                         blockingRepeatTap = false
                     }
+                }
+                if logging || snapshot?.session == nil || committed.session == nil ||
+                    (snapshot?.session?.interval?.run != nil && committed.session?.interval?.run == nil) {
+                    intervalEditorGeneration += 1
                 }
                 if edit == .startInterval { freshInterval = true }
                 snapshot = committed
