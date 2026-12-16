@@ -148,7 +148,7 @@ After that it's automatic: sync runs when the app opens, when it comes back to t
 
 ## Using it
 - Three tabs: **workout**, **calendar**, **account** (who you're signed in as, which space is showing, sync, sign out).
-- **workout** has **current program**, which folds open to its weeks (tap a week to see its workouts) with the next workout marked **up next**, then **queued**, **inactive** and **past programs**, each folding open to its workouts, **report** and **options** (make current, queue, edit, duplicate, save as template, assign, export, delete). Tap a workout to look it over, then **start workout**, or **choose another workout**.
+- **workout** has **current program**, which folds open to its weeks (tap a week to see its workouts) with the next workout marked **up next**, then **queued**, **inactive** and **past programs**, each folding open to its workouts, **report** and **options** (make current, queue, edit, duplicate, save as template, assign, export, delete). Tap a workout to look it over, then **start workout**, **skip workout**, or **choose another workout**.
 - A started workout has a timer at the top (pausing it pauses the rest timer too). Open an exercise and tap **set complete** for each set; adjust weight or reps first if it went differently. Meeting or beating the goal gets a small cheer; misses just go in the report.
 - A workout stays open until you **end workout** (open sets are marked skipped), so you can keep going after the plan: **+ add set** on an exercise (this week only) or **+ add exercise** (just this time, or kept in that workout from this week on). **discard workout** clears the sets logged since it started and any one-off exercise. Both can be undone for a few seconds.
 - Each finished workout marks its day on the **calendar** (the week strip on the workout tab, or the calendar tab for the month). Finished workouts sync, so a trainer sees a client's calendar. Workouts logged before this existed have no mark.
@@ -171,7 +171,7 @@ After that it's automatic: sync runs when the app opens, when it comes back to t
   - *this week only*: later weeks keep progressing from the generated value.
   - *this week + all future*: later weeks progress from the new value (and later overrides on that set are cleared).
 - Weeks before the current week are frozen. So is any week where the exercise has logs. A logged current week still accepts added sets.
-- The current week is the first week with an unfinished day. Use "end workout" to skip the rest of a day.
+- The current week is the first week with an unfinished day. Use "end workout" to skip the rest of a day, or "skip workout" to skip all of it: every set is logged as skipped, the day reads **skipped**, nothing goes on the calendar, and the program moves on. "unskip workout", or starting it after all, opens the sets again.
 - Records are never hard-deleted: they get a `deletedAt`. A removed exercise moves to the day's **archived** list and can be restored. Removing a logged set or week keeps its logs.
 - **swap** retires the old exercise after its last logged week (history stays under the old name) and puts the new one in its slot.
 

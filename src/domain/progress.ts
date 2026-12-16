@@ -29,6 +29,13 @@ export function dayHasWork(s: ProgramSnapshot, dayId: ID, week: number): boolean
   return plansFor(s, dayId, week).length > 0;
 }
 
+/** A day is skipped when it's complete without a single set done. */
+export function isDaySkipped(s: ProgramSnapshot, dayId: ID, week: number): boolean {
+  if (!dayHasWork(s, dayId, week) || !isDayComplete(s, dayId, week)) return false;
+  const ids = new Set(plansFor(s, dayId, week).map((p) => p.id));
+  return !s.logs.some((l) => l.done && ids.has(l.setPlanId));
+}
+
 /**
  * First week that still has an unfinished day (or no planned sets at all yet);
  * the last week once everything is done.

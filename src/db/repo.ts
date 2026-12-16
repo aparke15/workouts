@@ -672,6 +672,19 @@ export async function finishDay(programId: ID, dayId: ID, week: number): Promise
   });
 }
 
+/** Takes back a skipped day/week: its skipped sets are open again. Sets that were done stay. */
+export async function unskipDay(programId: ID, dayId: ID, week: number): Promise<void> {
+  await tx(async () => {
+    const full = await mustLoad(programId);
+    const exIds = new Set(full.exercises.filter((e) => e.dayId === dayId).map((e) => e.id));
+    const t = now();
+    for (const l of full.logs) {
+      if (l.week === week && !l.done && exIds.has(l.exerciseId)) await db.setLogs.update(l.id, { deletedAt: t, updatedAt: t });
+    }
+    await regenerate(programId);
+  });
+}
+
 /** Most recent logged weight for an exercise name in a program (for prefilling sets with no goal weight). */
 export function lastWeightFor(full: FullProgram, exerciseId: ID): number | undefined {
   // Not a warm-up's or a drop set's weight: neither is the weight to work at.
