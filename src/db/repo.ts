@@ -3,7 +3,7 @@ import { generatePlans, setCountForWeek, isExerciseInWeek } from '../domain/goal
 import { planIdFor } from '../domain/ids';
 import { copyProgram as copyRecords, staysInCopy } from '../domain/programCopy';
 import { cleanTags } from '../domain/tags';
-import { currentWeek, frozenWeeksFor, type ProgramSnapshot } from '../domain/progress';
+import { canUnskip, currentWeek, frozenWeeksFor, type ProgramSnapshot } from '../domain/progress';
 import { activeOf, effectiveState, entriesOf, programType, resolved, transition, type ProgramAction, type ProgramEntry, type Transition } from '../domain/programState';
 import { normalizeName, recommendStartWeight, type LoggedSet, type Recommendation } from '../domain/recommend';
 import { parseRepRange } from '../domain/repRange';
@@ -667,6 +667,21 @@ export async function finishDay(programId: ID, dayId: ID, week: number): Promise
     const rows: SetPlan[] = full.plans.filter((p) => p.week === week && exIds.has(p.exerciseId) && !logged.has(p.id));
     for (const p of rows) {
       await db.setLogs.add({ id: newId(), programId, exerciseId: p.exerciseId, setPlanId: p.id, week, date: t, createdAt: t, updatedAt: t, done: false });
+    }
+    await regenerate(programId);
+  });
+}
+
+/** Takes back a skipped day/week: its skipped sets are open again. Sets that were done stay. Throws once a later week has logs (see canUnskip). */
+export async function unskipDay(programId: ID, dayId: ID, week: number): Promise<void> {
+  await tx(async () => {
+    const full = await mustLoad(programId);
+    const exIds = new Set(full.exercises.filter((e) => e.dayId === dayId).map((e) => e.id));
+    if (!canUnskip(full, week)) throw new Error('a later week is already logged');
+    const t = now();
+    // Every skip, not just the latest per set: two phones may both have skipped it.
+    for (const l of live(await db.setLogs.where('programId').equals(programId).toArray())) {
+      if (l.week === week && !l.done && exIds.has(l.exerciseId)) await db.setLogs.update(l.id, { deletedAt: t, updatedAt: t });
     }
     await regenerate(programId);
   });

@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { InsteadOf } from '../swap';
 import { effectiveGoal, setStatus, type SetStatus } from '../../domain/goals';
-import { dayHasWork, isDayComplete, nextDay, sortedExercisesFor } from '../../domain/progress';
+import { canUnskip, dayHasDoneSets, dayHasWork, isDayComplete, isDaySkipped, nextDay, sortedExercisesFor } from '../../domain/progress';
 import type { Exercise, SetLog, SetPlan } from '../../domain/types';
-import { addCycles, addExercise, endProgram, type FullProgram, type ProgramEntry } from '../../db/repo';
+import { addCycles, addExercise, endProgram, finishDay, unskipDay, type FullProgram, type ProgramEntry } from '../../db/repo';
 import { dayTypeLabel, isProgramComplete, lineup, programType } from '../../domain/programState';
 import { groupSupersets, supersetLabels, supersetRest } from '../../domain/superset';
 import { formatSeconds } from '../../domain/repRange';
@@ -218,7 +218,7 @@ function CurrentProgram({ full, week, pinned, next, several }: { full: FullProgr
                           {dayTypeLabel(full.program, d)} · {count} exercise{count === 1 ? '' : 's'}
                         </span>
                       </span>
-                      {done ? <span className="font-semibold text-hit">✓ done</span> : d.id === suggested?.id && <span className="text-sm font-semibold">up next</span>}
+                      {done ? <DoneMark skipped={isDaySkipped(full, d.id, week)} /> : d.id === suggested?.id && <span className="text-sm font-semibold">up next</span>}
                       <span className="text-2xl text-dim">›</span>
                     </button>
                   </li>
@@ -234,6 +234,11 @@ function CurrentProgram({ full, week, pinned, next, several }: { full: FullProgr
       <ProgramSheet program={options ? p : undefined} onClose={() => setOptions(false)} />
     </Accordion>
   );
+}
+
+/** On a workout with nothing left to do that week: it was done, or skipped. */
+function DoneMark({ skipped }: { skipped: boolean }) {
+  return skipped ? <span className="font-semibold text-dim">skipped</span> : <span className="font-semibold text-hit">✓ done</span>;
 }
 
 /** Every workout of the last week is logged: end the program (whatever's queued starts) or go round again. */
@@ -326,7 +331,7 @@ function Combined({ fulls, queuedAfter }: { fulls: FullProgram[]; queuedAfter: (
                     {programType(f.program)} · {f.program.name} · {count} exercise{count === 1 ? '' : 's'}
                   </span>
                 </span>
-                {done ? <span className="font-semibold text-hit">✓ done</span> : suggested && <span className="text-sm font-semibold">up next</span>}
+                {done ? <DoneMark skipped={isDaySkipped(f, d.id, week)} /> : suggested && <span className="text-sm font-semibold">up next</span>}
                 <span className="text-2xl text-dim">›</span>
               </button>
             </li>
@@ -338,29 +343,51 @@ function Combined({ fulls, queuedAfter }: { fulls: FullProgram[]; queuedAfter: (
   );
 }
 
-/** The chosen workout, before starting it. */
+/** The chosen workout, before starting it: start it, or skip it so the program moves on without it. */
 function Preview({ full, dayId, week }: { full: FullProgram; dayId: string; week: number }) {
   const day = full.days.find((d) => d.id === dayId);
   const logs = new Map(full.logs.map((l) => [l.setPlanId, l]));
-  const done = dayHasWork(full, dayId, week) && isDayComplete(full, dayId, week);
+  const hasWork = dayHasWork(full, dayId, week);
+  const done = hasWork && isDayComplete(full, dayId, week);
+  const skipped = isDaySkipped(full, dayId, week);
+  // Some of it is logged already (say, on another phone): only the rest is skipped.
+  const started = dayHasDoneSets(full, dayId, week);
+  // Not ahead of time: skipped sets fix their week's goals, so it would miss progress made before it.
+  const canSkip = hasWork && !done && week === full.currentWeek;
+  const reopens = skipped && canUnskip(full, week);
+  const name = day?.name ?? 'workout';
+  const start = async () => {
+    // Doing a skipped workout after all: its sets are open again.
+    if (reopens) await unskipDay(full.program.id, dayId, week);
+    await startWorkout(full.program.id, dayId, week);
+    go({ name: 'today' }, true);
+  };
+  const skip = async () => {
+    await withUndo(started ? `rest of ${name} skipped` : `${name} skipped`, () => finishDay(full.program.id, dayId, week));
+    // Not pinned to this week, so the tab moves on when that was its last workout.
+    go({ name: 'today' }, true);
+  };
   return (
     <>
       <Header title={day?.name ?? 'workout'} sub={`${full.program.name} · week ${week} of ${full.program.weeks}`} back={{ name: 'today', programId: full.program.id, week }} />
       <main className="flex flex-col gap-3 p-4">
-        {done && <div className="rounded-2xl border border-hit p-3 font-semibold text-hit">already done this week.</div>}
+        {done && !skipped && <div className="rounded-2xl border border-hit p-3 font-semibold text-hit">already done this week.</div>}
+        {skipped && <div className="rounded-2xl border border-line p-3 font-semibold text-dim">skipped this week.{reopens && ' start it to do it after all.'}</div>}
         <DayNotes full={full} dayId={dayId} week={week} />
-        {dayHasWork(full, dayId, week) && (
+        {hasWork && (
           <Button
             variant="primary"
             size="lg"
             onClick={() => {
               unlockAudio();
-              run(startWorkout(full.program.id, dayId, week).then(() => go({ name: 'today' }, true)));
+              run(start());
             }}
           >
             ▶ start workout
           </Button>
         )}
+        {canSkip && <Button onClick={() => run(skip())}>{started ? 'skip the rest' : 'skip workout'}</Button>}
+        {reopens && <Button onClick={() => run(withUndo(`${name} unskipped`, () => unskipDay(full.program.id, dayId, week)))}>unskip workout</Button>}
         <Button variant="ghost" onClick={() => go({ name: 'today', programId: full.program.id, week }, true)}>
           choose another workout
         </Button>

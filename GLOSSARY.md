@@ -108,6 +108,10 @@ Beginner, intermediate or advanced: the experience a built-in template or workou
 A workout that was ended: it marks the calendar with its start, end and time spent. Its times can be fixed afterwards (say it was ended the next morning), or it can be deleted; its logged sets stay either way.
 _Avoid_: completed session
 
+**Skipped workout**:
+A day of a program passed over for one week: every set planned on it is logged as skipped and none was done. The week can finish without it. Skipping makes no finished workout, so the calendar isn't marked (starting a workout and ending it with nothing done reads as skipped too, but does mark it). It can be unskipped until a later week has logs.
+_Avoid_: missed workout (that's a planned day nobody logged), rest day
+
 ### Programs
 
 **Set plan**:
