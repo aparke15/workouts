@@ -469,14 +469,30 @@ final class TrainingModel {
     // Only an explicit start should cue the first phase. Restored clocks open silently.
     @ObservationIgnored var freshInterval = false
     enum Edit { case swap, discard, finish, history, startInterval, plates, focus, finishDraft }
+    func readProgramReview<Value: Sendable>(
+        _ read: @Sendable (borrowing StoreCommand) throws -> Value
+    ) async throws -> Value {
+        guard let store, let space, !saving else { throw StoreError.wrongSpace }
+        return try await store.command(in: space, read)
+    }
+
+    func refreshPrograms() async {
+        guard !saving else { return }
+        editor = nil
+        snapshot = nil
+        await open()
+    }
+
     enum DraftRoute: Sendable {
         case begin(String, DraftSource, ProgramLineup)
         case resume(RecordKey, ProgramLineup)
+        case next(NextProgramReview, name: String, edits: [RecordKey: StartWeightEdit])
         case copy(RecordKey, name: ProgramCopyName, asTemplate: Bool, reviewing: ProgramLineup)
         case leave
 
         var isCopy: Bool {
             if case .copy = self { return true }
+            if case .next = self { return true }
             return false
         }
     }
@@ -525,6 +541,8 @@ final class TrainingModel {
                     next = id
                 case .copy(let id, let name, let template, let review):
                     _ = try tx.copyProgram(id, name: name.trimmed, asTemplate: template, reviewing: review, stamp)
+                case .next(let review, let name, let edits):
+                    next = try tx.beginNextProgram(review, name: name, edits: edits, stamp)
                 case .leave: next = nil
                 case nil: break
                 }

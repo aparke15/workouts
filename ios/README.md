@@ -1283,9 +1283,78 @@ weighted sets through the normal next and selected set APIs.
 
 **Limits.** The type groups programs. The simulator runs timed cardio
 alongside weighted strength. Changing type, deleting a completed program,
-adding cycles, editing tags, reports and undo for lineup transitions remain open.
+adding cycles, editing tags and undo for lineup transitions remain open.
 Physical VoiceOver, large text and one-handed checks remain open.
 Sign-in and signed-in restore stay disabled.
+
+## Program results and next draft (#121)
+
+Open **Programs**, select a current, queued, inactive or ended program
+and choose **Program results**. Finish or discard a running workout or
+standalone timer first. The report uses the latest live log for each slot.
+It compares actuals with the effective goal including manual changes.
+AMRAP and failure sets count toward goals. Warm-ups and drop sets appear
+separately. A skipped planned drop still counts as a drop. The percentage
+uses judged completed sets. The planned total includes all visible slots.
+
+The report groups lifts by day, including replaced exercises with history.
+Deleted exercises stay out. Each lift shows its highest positive work weight
+in the first and last weeks with such a weight. A log whose plan is gone
+can still contribute to this comparison and to recommendations. Only
+visible plans contribute to goal counts.
+
+For an ended program choose **Start next program**. Repeat its lasting
+structure or select a saved template. Switching source resets the proposed
+name and weights. Review each weighted lift, edit the number, enter zero
+or clear the field to leave its starting weight unset. **Cancel** closes
+the review without creating a draft. **Next: edit program** creates an
+independent [editable draft](#draft-programs-121) with fresh goals, even
+when there are no weighted lifts. All prior manual overrides, logs, current
+selections and queue entries stay with their originals. Leave and resume
+the draft after relaunch, then choose whether to make it current.
+
+Suggestions match normalized exercise names in the finished program.
+They use the most common working weight in the last logged week, breaking
+ties toward the heavier weight. The target range and increment determine
+whether to increase, repeat or lower it. When there is no usable history
+the source starting weight remains available. A changed review requires
+reselection. Copying uses the same transaction, pending marks, backup
+limits and collision checks as [personal copies](#personal-program-copies-121).
+
+**Open web difference.** The web repository currently compares raw
+weights across units. iPhone applies the web history converter first,
+rounding converted loads to half kilograms or whole pounds. For example,
+100 lb at the top of the range becomes 45.5 kg before adding a 2.5 kg
+increment. The web repository returns 102.5 for that kg template. This
+difference remains open for web review. No web behavior changed.
+
+### Reproduce the offline comparison
+
+With project dependencies installed, run from the repository root.
+
+```sh
+export RESULT_REPLAY_DIR="$(mktemp -d)"
+swift test --package-path ios/WorkoutKit --filter 'ProgramResults|NextProgram'
+pnpm exec vitest run --dir ios ios/scripts/program-results.test.ts
+```
+
+- [Store tests](WorkoutKit/Tests/WorkoutKitTests/ProgramResultsTests.swift)
+  exercise all four metrics, skipped and special sets, replacement history,
+  superseded logs, edited and cleared weights, an empty weight map, stale
+  history and template changes, cross-connection rejection, cancellation
+  after writes, rollback and retry, reopen and a full backup restore.
+- [Web comparison](scripts/program-results.test.ts) loads the pre-review
+  synthetic rows in IndexedDB, renders the real web results component,
+  checks repository recommendations and runs both web copies. It checks
+  converted suggestions separately with `weightIn` and `recommendStartWeight`.
+  Draft comparison normalizes generated IDs and timestamps.
+- `testProgramResultsNextDraftCancelRetryAndRelaunch` trains a week,
+  checks the active and ended reports, cancels a repeat, edits a saved
+  template suggestion, retries an injected storage failure, reopens the
+  draft and starts the new program with the edited weight and zero logs.
+
+This is an offline personal flow. Sign-in and signed-in restore stay
+disabled. Physical VoiceOver, large text and device checks remain open.
 
 ## Personal program copies (#121)
 
@@ -1332,9 +1401,8 @@ A failed write can be retried.
   source in the web repository. Swift and web each duplicate it, save a
   template and start a draft from that template.
 
-This slice covers personal offline copies. Reports, recommended starting
-weights, template management and trainer assignment remain separate.
-Physical VoiceOver and large-text checks remain open.
+Template management, trainer assignment, physical VoiceOver and
+large-text checks remain open.
 
 ## Draft programs (#121)
 
@@ -1413,7 +1481,7 @@ normalizing generated IDs and timestamps. The original has 582 live plans.
 The five-week copy has 485.
 
 **Limits.** Type is chosen at setup or inherited from the template.
-Post-creation resizing and recommended starting weights remain open. Physical VoiceOver, large text and
+Post-creation resizing remains open. Physical VoiceOver, large text and
 device checks remain open. Sign-in and signed-in restore stay disabled.
 
 ## Plates and warm-ups (#121)

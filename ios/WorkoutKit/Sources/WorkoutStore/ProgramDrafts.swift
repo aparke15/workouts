@@ -12,7 +12,7 @@ public enum DraftSource: Sendable, Equatable {
 private enum CopyDestination { case draft, inactive, template }
 
 extension StoreCommand {
-    private func checkSetup(_ review: ProgramLineup) throws {
+    func checkSetup(_ review: ProgramLineup) throws {
         try checkLineup(review)
         guard try !hasStandaloneRun else { throw ProgramScheduleError.stale }
         try checkRestoreReady()
@@ -134,10 +134,22 @@ extension StoreCommand {
         return id
     }
 
+    public func beginNextProgram(_ review: NextProgramReview, name: String,
+                                 edits: [RecordKey: StartWeightEdit], _ stamp: TrainingWrite) throws -> RecordKey {
+        let fresh = try nextProgramReview(after: review.finished, from: review.source, reviewing: review.lineup)
+        guard review.items == fresh.items, review.days == fresh.days else { throw ProgramScheduleError.stale }
+        guard let title = ProgramCopyName(name) else { throw ProgramScheduleError.invalidAction }
+        let weights = try fresh.weights(applying: edits)
+        let id = try copyStructure(trainingProgram(review.source), name: title.stored, into: .draft,
+                                   startWeights: weights, stamp)
+        try checkDraftBackup(stamp)
+        return id
+    }
+
     // Like web copyProgram, keep lasting structure and manual goals only.
     // Every source, including saved and built-in templates, uses this path.
     private func copyStructure(_ source: TrainingProgram, name: RecordKey, into destination: CopyDestination,
-                               _ stamp: TrainingWrite) throws -> RecordKey {
+                               startWeights: [RecordKey: RecordValue]? = nil, _ stamp: TrainingWrite) throws -> RecordKey {
         let full = source.progress
         var fields = source.program.fields ?? [:]
         fields["name"] = .stringUnits(name)
@@ -156,7 +168,10 @@ extension StoreCommand {
             try insert(.days, row)
             days[day.id] = row.id
         }
-        let overrides = Dictionary(grouping: full.plans.filter { $0["override"].fields != nil }) { $0["exerciseId"] }
+        // A next program always starts a new progression. Even an empty
+        // weight map drops every manual goal, including timed and reps goals.
+        let manual = startWeights == nil ? full.plans.filter { $0["override"].fields != nil } : []
+        let overrides = Dictionary(grouping: manual) { $0["exerciseId"] }
         let swaps = Dictionary(grouping: full.exercises.filter { $0.has("swapOf") }) { $0["swapOf"] }
         var remaining = try checkBackupRowCounts()
         let referenced = try liveLogPlanIDs()
@@ -166,6 +181,9 @@ extension StoreCommand {
             copy["programId"] = .stringUnits(id)
             copy["dayId"] = .stringUnits(day)
             copy["activeFromWeek"] = 1
+            if let weight = startWeights?[ex.id] {
+                copy["startWeight"] = weight == .null ? nil : weight
+            }
             // Web compares Number(key) so a legacy "02" is also week 2.
             let given = Set((swaps[ex["id"]] ?? []).compactMap { $0["activeFromWeek"].number })
             let counts = (ex["weekSetCounts"].fields ?? [:]).filter { key, _ in

@@ -73,10 +73,17 @@ extension Recommendations {
     /// Live source exercises, matched against the completed program including
     /// archived exercises. Preserve the input order of each exercise's logs.
     public static func forProgram(
-        days: [RecordValue], source: [RecordValue], finished: [RecordValue], logs: [RecordValue]
+        days: [RecordValue], source: [RecordValue], finished: [RecordValue], logs: [RecordValue],
+        convertUnits: Bool = false
     ) -> [RecordValue] {
         func key(_ e: RecordValue) -> String { normalizeName(e["name"].text ?? "") }
         let byName = Dictionary(grouping: finished, by: key)
+        let byID = Dictionary(finished.map { ($0["id"], $0) }, uniquingKeysWith: { first, _ in first })
+        var byLift = [String: [RecordValue]]()
+        for log in logs {
+            guard let ex = byID[log["exerciseId"]] else { continue }
+            byLift[key(ex), default: []].append(log)
+        }
         let order = Dictionary(days.map { ($0["id"], $0.order) }, uniquingKeysWith: { _, last in last })
         let lasting = source.filter {
             $0["metric"] == "weight_reps" && !$0.has("replacedById") && !$0.has("activeUntilWeek")
@@ -84,12 +91,25 @@ extension Recommendations {
         let sorted = lasting.sorted { (order[$0["dayId"]] ?? 0, $0.order) < (order[$1["dayId"]] ?? 0, $1.order) }
         return sorted.map { exercise in
             let matches = byName[key(exercise)] ?? []
-            let ids = Set(matches.map { $0["id"] })
-            let sets = logs.filter { ids.contains($0["exerciseId"]) }
+            let unit = exercise["progression"]["unit"]
+            var converted = false
+            let sets = (byLift[key(exercise)] ?? []).map { log -> RecordValue in
+                guard convertUnits, let weight = log["actualWeight"].number,
+                      let from = byID[log["exerciseId"]]?["progression"]["unit"], from != unit,
+                      var fields = log.fields else { return log }
+                // history.weightIn rounds to whole pounds or half kilos.
+                let value = unit == "kg" ? (weight * 0.45359237 * 2).rounded() / 2 : (weight / 0.45359237).rounded()
+                fields["actualWeight"] = .numeric(value)
+                if log["done"] == true, SetRules.judged(log["type"].text), value > 0, log.has("actualReps") {
+                    converted = true
+                }
+                return .object(fields)
+            }
             let range = RepRange(exercise["repRange"].text ?? "")
             let rec = startWeight(logs: sets, range: range, increment: exercise["progression"]["increment"].number ?? 0)
             var item: RecordValue.Fields = ["exercise": exercise, "rec": rec]
             item["matched"] = matches.first
+            if converted { item["converted"] = true }
             return .object(item)
         }
     }
