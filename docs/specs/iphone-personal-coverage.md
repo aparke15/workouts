@@ -2,6 +2,21 @@
 
 Static audit at `557ae3a` against [workout acceptance](iphone-workout.md) and [synthetic v2 fixtures](../../fixtures/parity/v2/manifest.json) from `b8ae2e6`. Web source and e2e are unchanged between those revisions. **No parity exceptions approved.** Keep each difference open until implemented or linked to an owner decision with scope, reason and web fallback.
 
+## Plates and warm-ups update
+
+[Native loading and ramp instructions](../../ios/README.md#plates-and-warm-ups-121)
+cover the first four gym-floor journeys. Account settings save both units
+explicitly. Weighted exercises support automatic and explicit bars. The
+logger follows weight changes and offers nearest loads and a temporary
+bar preview. The local session keeps warm-up ticks across exercise changes
+and relaunch until finish or discard. Ticks produce no set logs.
+
+[SQLite tests](../../ios/WorkoutKit/Tests/WorkoutKitTests/GymFloorTests.swift)
+cover account isolation, pending writes, rollback, stale edits, mixed days
+and progression. The [web comparison](../../ios/scripts/gym-floor.test.ts)
+checks 14 equipment decisions, 132 load and ramp cases, account settings,
+exercise load fields and Files round trips with synthetic data.
+
 ## Standalone timer update
 
 [Standalone timers](../../ios/README.md#standalone-timers-121) support
@@ -122,7 +137,7 @@ and discard available.
 | W3 · `gym-floor`, `superset` | Store `WorkoutEditTests.testSwapGiveBackDiscard`, `SupersetSwapTests.testSecondMemberThenUnevenChainWithSkip` | `testSwapGiveBackRetryAndDiscard`, `testQuickSwapKeepsSupersetRounds` | Library suggestions are in the library row below. Cover one-tap swap from a suggestion with its last weight, immediate undo swap, undo discard and trainer visibility (#122). [Give back](../../src/db/swap.ts) requires an unlogged replacement. Undo its only log first if still available. |
 | W3 · `one-off` | Store `WorkoutEditTests.testOneOffDays`, `SupersetSwapTests.testOneOffVisiblePairRollbackUnlinkAndCopy` | `testDiscardOneOffAfterRelaunch`, `testLinkVisibleOneOffPairAndRepeat` | Assert the finished one-off on the calendar, absence of copied notes alongside the tested zero log count, and trainer receipt (#122). |
 | W4 · `edit-workout`, `log-workout` | Store `WorkoutHistoryTests.testFinishTwiceMidnightEditDelete`, `WorkoutHistoryTests.testSpringGapAndFallFold` | `testFinishEarlyEditAndDeleteAcrossMidnight`, `testFinishEarlyThroughDaylightSavingChanges`, `testHistoryPickerKeepsOpeningZoneAcrossMidnight` | Web Today and EditWorkout offer undo after early finish and deletion. Native confirms first. Restore the session and skipped sets or deleted workout respectively on undo, then relaunch. Confirmation remains an open difference. |
-| `gym-floor` · plates and warm-up ramp | Rule `RuleTests.testPlateTiesNearestLoadsAndWarmups` | — | Save bars and plates per unit, respect exercise overrides, show per-side and nearest loads. Tick ramp steps, navigate away and back, verify no logs or progress changes. |
+| `gym-floor` · plates and warm-up ramp | `RuleTests.testPlateTiesNearestLoadsAndWarmups`, `GymFloorTests.swift` | `testGymFloorSettingsRetryAndRelaunch`, `testGymFloorPlateLineNearestPreviewAndSettings`, `testGymFloorKilogramExerciseOverride`, `testGymFloorWarmupNavigationResumeAndWorkOnly` | Verify VoiceOver, large text and second-phone settings sync on hardware. |
 | `timers` · standalone and in workout | `RuleTests.testIntervalBoundariesAndFinalRest`, `IntervalSetTests` and `StandaloneTimerTests.swift` above | `testStandaloneTimerQuickPauseSaveEditDeleteUndoAndRerun`, `testStandaloneTimerBuildHIITAndCancelEdit`, `testStandaloneTimerHiddenRestAndTrial`, `testStandaloneTimerNewTrialKeepsRawNameAndRestAcrossRelaunch`, `testStandaloneTimerStaleSaveAndStart`, `testIntervalAMRAPCountRelaunchFillRetryAndHistory`, `testIntervalTabataPauseSkipEndAndUndo`, `testIntervalEMOMForegroundExpiryDoesNotLog`, `testIntervalLateWakeDiscardAndDelayedAcceptance` | Check lock, interruptions, recovery and cue delivery on hardware. |
 
 ## #121 personal journeys
@@ -140,7 +155,7 @@ now has its own SQLite replay of all 16 `program-states` actions. It checks the 
 | `history`, `log-workout`, `timers` | Rule `RuleTests.testSupersetGoalsAndProgressAtCheckpoint` checks program progress only. The timed and reps-only updates above cover history and suggestions. | `testTimedSetStopFillRetryUndoAndRelaunch` and `testMixedRepsOnlyRetryUndoAndHistory` | Search and filter exercise history, verify remaining sessions, records, estimated 1RM, rounds, weekly counts/time, 12-week charts and CSV. W4 calendar edits do not cover these views. |
 | `body-map`, `local/new-week` | — | — | Test muscle bands, unclassified sets, figure/row/chip selection, theme and week navigation. Leave Progress open across midnight and week rollover. Refresh last trained and clear stale selection. |
 | `body` · measurements | — | — | Log dated weight and optional body fat, delete, verify conversion, seven-day average and 30-day change. Reopen locally, sync (#120) and check opt-in sharing (#122). |
-| `body`, `several-programs`, `gym-floor`, `timers` · settings | Shared countdown and preserved settings in `StandaloneTimerTests.swift` | `testStandaloneTimerQuickPauseSaveEditDeleteUndoAndRerun` | Workout view and countdown persist locally. Verify it on a second phone. Persist default units, calendar mark, preset/custom themes and contrast checks and equipment. Verify offline relaunch and second phone. Exercise units alone do not cover account settings. |
+| `body`, `several-programs`, `gym-floor`, `timers` · settings | Shared countdown and preserved settings in `StandaloneTimerTests.swift` | `testStandaloneTimerQuickPauseSaveEditDeleteUndoAndRerun` | Workout view, countdown and equipment persist locally. Verify them on a second phone. Persist default units, calendar mark and preset/custom themes, check contrast and verify offline relaunch. Exercise units alone do not cover account settings. |
 
 ## Reachable paths without a dedicated personal e2e scenario
 

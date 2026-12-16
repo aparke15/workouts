@@ -52,6 +52,8 @@ public struct WorkoutSession: Codable, Sendable, Equatable {
     public internal(set) var revision: Int64?
     // Local navigation only. Optional for sessions saved before this field.
     var nextExerciseId: String?
+    // Local checklist only. A missing field decodes older active workouts.
+    var warmupTicks: [String: Set<Int>]?
 
     func day(in program: TrainingProgram) -> TrainingDay {
         program.day(RecordKey(dayId), week: week, nextExercise: nextExerciseId.map { RecordKey($0) })
@@ -111,6 +113,7 @@ public struct WorkoutTarget: Sendable, Equatable {
 }
 
 public struct TrainingSnapshot: Sendable {
+    public let equipment: PlateSettings
     public let countdown: Int
     public let target: WorkoutTarget?
     public let pastOneOffs: [RecordValue]
@@ -167,7 +170,7 @@ extension StoreCommand {
                                  plans: program.map { session.day(in: $0).plans })
         }
         return try TrainingSnapshot(
-            countdown: session == nil ? 0 : countdownSeconds(),
+            equipment: plateSettings(), countdown: session == nil ? 0 : countdownSeconds(),
             target: target,
             pastOneOffs: session == nil ? pastOneOffs() : [], workoutNotes: notes,
             lineup: lineup, currentPrograms: programs,

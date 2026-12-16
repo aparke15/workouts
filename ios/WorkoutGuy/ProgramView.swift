@@ -4,6 +4,8 @@ import WorkoutStore
 
 enum Editor: Identifiable {
     case programs(ProgramLineup)
+    case plates(String?)
+    case load(WorkoutTarget, RecordValue)
     case day(RecordKey)
     case oneOff
     case swap(WorkoutTarget, RecordValue, Int)
@@ -21,6 +23,8 @@ enum Editor: Identifiable {
     var id: String {
         switch self {
         case .programs: "programs"
+        case .plates: "plates"
+        case .load: "load"
         case .day: "day"
         case .oneOff: "oneOff"
         case .swap: "swap"
@@ -59,18 +63,19 @@ struct NewProgramView: View {
         Form {
             ProgramCreation(lineup: lineup)
             OneOffButton()
-            ProgramFilesButton()
+            HomeTools()
         }
         .scrollDismissesKeyboard(.immediately)
     }
 }
 
-private struct ProgramFilesButton: View {
+private struct HomeTools: View {
     @Environment(TrainingModel.self) private var model
 
     var body: some View {
         Button("Program files", systemImage: "doc") { model.showProgramFiles = true }
             .accessibilityHint("Import a program or export one from this iPhone")
+        Button("Bar and plates", systemImage: "dumbbell") { model.editor = .plates(nil) }
     }
 }
 
@@ -135,7 +140,7 @@ struct ProgramView: View {
                 Button("Manage programs", systemImage: "list.bullet.rectangle") { model.editor = .programs(lineup) }
             }
             OneOffButton()
-            ProgramFilesButton()
+            HomeTools()
         }
     }
 
@@ -305,6 +310,7 @@ struct ProgramEditor: View {
     @State private var weight = ""
     @State private var unit = "kg"
     @State private var increment = "2.5"
+    @State private var bar: String?
     @State private var progression = "double_progression"
     @State private var reps = ""
     @State private var future = false
@@ -315,6 +321,10 @@ struct ProgramEditor: View {
     var body: some View {
         Form {
             switch editor {
+            case .plates(let unit):
+                if let settings = model.snapshot?.equipment { PlatesEditor(source: settings, unit: unit) }
+            case .load(let target, let exercise):
+                ExerciseLoadEditor(target: target, exercise: exercise)
             case .programs(let lineup):
                 ProgramLineupView(lineup: lineup)
             case .day:
@@ -429,12 +439,14 @@ struct ProgramEditor: View {
                         Text("kg").tag("kg")
                         Text("lb").tag("lb")
                     }.pickerStyle(.segmented)
+                    BarPicker(name: name, bar: $bar)
                     Picker("Progression", selection: $progression) {
                         Text("Double progression").tag("double_progression")
                         Text("Fixed increment").tag("fixed_increment")
                     }
                     LabeledContent("Increment") {
                         TextField("Increment", text: $increment).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                            .accessibilityIdentifier("exercise.increment")
                     }
                 } else if metric != .interval {
                     Picker("Last set", selection: $lastSet) {
@@ -592,7 +604,7 @@ struct ProgramEditor: View {
                                          unit: unit, increment: increment.weight, progression: progression,
                                          startWeight: weight.weight, repsPerSide: repsPerSide,
                                          lastSet: lastSet, notes: note.trimmed,
-                                         timer: metric == .interval ? interval.value : nil)
+                                         timer: metric == .interval ? interval.value : nil, bar: bar)
         let id = program
         switch editor {
         case .exercise(_, let day):

@@ -1288,6 +1288,83 @@ extension, tags, reports, templates or undo for program transitions.
 Physical VoiceOver, large text and one-handed checks remain open.
 Sign-in and signed-in restore stay disabled.
 
+## Plates and warm-ups (#121)
+
+Open **Bar and plates** from Home or Workout options. Set the barbell
+weight and available pairs separately for pounds and kilograms, then tap
+**Save plates**. Switching units keeps both drafts. Cancel drops both.
+The defaults are 45 lb and 20 kg. Choose from the common bars or enter
+0–1000. Keep 1–12 plate sizes per unit, including sizes already present
+from a file. The calculator assumes unlimited pairs of each size.
+
+The settings screen opens in the account unit (lb if unset) or the
+exercise unit when entered from the logger. It saves only changed units,
+merges unrelated account fields and checks the reviewed inventory in
+the write transaction. A changed inventory for the same unit requires
+review. A failed storage write can retry. Settings use the existing
+account pending versions, sync ownership and Files records. The app
+remains offline. The phone uses an explicit save where web applies each
+tap immediately.
+
+Choose a **Bar** when adding a weighted exercise. **Automatic** uses
+the name and built-in library. In a workout use **Workout options → Edit
+bar and weight** for the current weighted exercise, including imported
+and one-off exercises. This changes the bar, unit and starting weight,
+regenerates eligible goals and clears last-set undo. It leaves manual
+overrides, existing logs and the numeric progression increment alone.
+Changing the unit does not convert numbers. New native exercises still
+start in kg with a 2.5 increment. EZ bars weigh 25 lb or 10 kg and trap
+bars weigh 55 lb or 25 kg. **No bar**, per-side weight, and nonweighted
+metrics hide both the plate line and ramp.
+
+- The line follows the actual weight and the plus/minus buttons use the
+  exercise increment (5 if zero). A lighter weight shows the empty bar
+  warning. Tap a load to see plates per side or fill the field with a
+  nearest load. Previewing a different bar is temporary. **Change plates
+  in settings** opens the saved inventory. No load selection logs a set.
+  The web calculator limit is 2000. Longer stacks above 16 plates per
+  side use a grouped text breakdown in place of a drawing.
+- Expand **Warm-up** above the logger to check off the bar, then 50%,
+  70% and 85% of the first effective goal weight. With no goal, use
+  the last completed working weight for this exercise. Each step rounds
+  down to a loadable weight. Duplicate steps and steps at or above work
+  are omitted. A work log or skip hides the ramp.
+- **Go to** in Workout order changes the next exercise without logging.
+  The checkmarks follow step positions for that exercise within this
+  workout, including after navigation, pause and relaunch. They live
+  only in the local session checkpoint, which accepts older sessions
+  without ticks. Web uses tab storage. Finish or discard clears the
+  checklist. Ticks never affect progression, history, rest or backups.
+  Unsaved actuals are local to the displayed set.
+
+[GymFloorTests](WorkoutKit/Tests/WorkoutKitTests/GymFloorTests.swift)
+check real SQLite writes, stale inputs, rollback, ownership, pending
+versions, mixed days, relaunch, logs, goals and backup round trips.
+The four `testGymFloor…` [simulator journeys](WorkoutGuyUITests/TrainingTests.swift)
+exercise the first four [web scenarios](../e2e/gym-floor.spec.ts)
+with synthetic local workouts. They include failed settings save and
+retry, nearest loads, changing the preview bar, a dumbbell exercise,
+the kg EZ override and a four-step ramp across navigation and relaunch.
+Hardware VoiceOver, large-text checks and live second-phone sync remain open.
+
+Run the [independent comparison](scripts/gym-floor.test.ts) from the
+repository root with web dependencies installed.
+
+```sh
+export GYM_REPLAY_DIR="$(mktemp -d)"
+GYM_STAGE=seed pnpm exec vitest run --dir ios ios/scripts/gym-floor.test.ts
+swift test --package-path ios/WorkoutKit --filter GymFloor
+pnpm exec vitest run --dir ios ios/scripts/gym-floor.test.ts
+```
+
+Web runs the real account and exercise repository against synthetic
+IndexedDB. Swift independently creates its own settings and edits a
+weighted exercise. The comparison checks 14 equipment decisions, bar and
+plate options and 132 load and ramp results. It checks the independent
+exercise load fields and account rows, parses the native backup on web
+and compares the original web exercise rows including IDs after a Swift
+restore and re-export.
+
 ## Standalone timers (#121)
 
 On Home, open **Timers** outside a workout. Choose Tabata, EMOM or AMRAP
@@ -2145,8 +2222,8 @@ The equipment index in `WorkoutDomain` uses the normalized names and aliases
 from `src/domain/library.ts` and its imported catalog. Refresh it when the
 built-in catalog changes. It is separate from the bundled
 [exercise library](#offline-exercise-library-121), which `pnpm ios:library`
-refreshes. The index provides barbell detection and a fallback for
-per-side guesses if the catalog cannot load. Include barbell-first
+refreshes. The index provides fallback barbell and per-side
+guesses if the catalog cannot load. Include barbell-first
 entries and dumbbell-first entries that do not also list a barbell.
 
 ## SQLite decision for #118

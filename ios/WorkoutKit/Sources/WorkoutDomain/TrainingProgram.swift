@@ -9,7 +9,7 @@ public enum PhoneMetric: String, Sendable {
     public func exerciseInput(name: String, sets: Int, range: String, restSeconds: Int64,
                               unit: String, increment: Double?, progression: String,
                               startWeight: Double?, repsPerSide: Bool?, lastSet: String, notes: String,
-                              timer: RecordValue? = nil) -> RecordValue {
+                              timer: RecordValue? = nil, bar: String? = nil) -> RecordValue {
         let step = increment.flatMap { $0 <= 1000 ? $0 : nil } ?? (unit == "kg" ? 2.5 : 5)
         var fields: RecordValue.Fields = [
             "name": .string(name), "metric": .string(rawValue), "defaultSets": .integer(Int64(sets)),
@@ -23,7 +23,9 @@ public enum PhoneMetric: String, Sendable {
                 let description = parsed.describe(timer)
                 fields["repRange"] = .stringUnits(RecordKey(utf16: Array(description.utf16.prefix(40))))
             }
-        case .weighted: fields["startWeight"] = startWeight.map(RecordValue.numeric)
+        case .weighted:
+            fields["startWeight"] = startWeight.map(RecordValue.numeric)
+            fields["bar"] = bar.map(RecordValue.string)
         case .repsOnly, .time:
             if let repsPerSide { fields["perSide"] = ["amount": .bool(repsPerSide)] }
             if let type = SetRules.lastSetFor(rawValue, lastSet) { fields["lastSet"] = .string(type) }

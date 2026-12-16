@@ -36,9 +36,6 @@ public enum SetRules {
 }
 
 public enum Equipment {
-    private static func key(_ name: String) -> String {
-        name.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
-    }
     public static func guessPerSide(name: String, metric: String) -> RecordValue {
         guard metric != "interval", !ExerciseLibrary.key(name).isEmpty else { return [:] }
         let catalog = ExerciseLibrary.builtIn
@@ -72,7 +69,8 @@ public enum Equipment {
     public static func bar(of exercise: RecordValue) -> String {
         guard exercise["metric"] == "weight_reps" else { return "none" }
         if let bar = exercise["bar"].text { return bar }
-        let name = exercise["name"].text ?? ""
+        let original = exercise["name"].text ?? ""
+        let name = String(String.UnicodeScalarView(original.unicodeScalars.map { $0.isASCII ? $0 : "#" }))
         if name.matches(#"\bez\b|\bez[- ]?bar\b|\bcurl bar\b"#) { return "ez" }
         if name.matches(#"\b(trap|hex)[- ]?bar\b"#) { return "trap" }
         if name.matches(
@@ -80,8 +78,12 @@ public enum Equipment {
         ) {
             return "none"
         }
-        return name.matches(#"\b(barbell|bb|squats?|deadlifts?|bench press)\b"#)
-            || EquipmentIndex.barbell.contains(key(name)) ? "barbell" : "none"
+        if name.matches(#"\b(barbell|bb|squats?|deadlifts?|bench press)\b"#) { return "barbell" }
+        let library = ExerciseLibrary.builtIn
+        let barbell = library.entries.isEmpty
+            ? EquipmentIndex.barbell.contains(ExerciseLibrary.key(original))
+            : library.find(original)?.equipment.first == "barbell"
+        return barbell ? "barbell" : "none"
     }
     public static func usesBar(_ exercise: RecordValue) -> Bool {
         bar(of: exercise) != "none" && perSide(of: exercise)["weight"] != true
