@@ -49,6 +49,7 @@ final class LibraryTests: XCTestCase {
         app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
         launch()
         enter("Program name", "Library")
+        tap("Next: edit program")
         tap("Create program")
         tap("Add day")
         enter("Day name", "Pull")

@@ -2,49 +2,6 @@ import SwiftUI
 import WorkoutDomain
 import WorkoutStore
 
-struct ProgramCreation: View {
-    @Environment(TrainingModel.self) private var model
-    let lineup: ProgramLineup
-    @State private var name = ""
-    @State private var weeks = 4
-    @State private var type = ProgramType.strength
-    @State private var makeCurrent = true
-
-    var body: some View {
-        let current = lineup.schedule.current(type)
-        Section {
-            Text("New program").font(.title.bold()).accessibilityAddTraits(.isHeader)
-            TextField("Program name", text: $name).submitLabel(.done)
-            Stepper("\(weeks) weeks", value: $weeks, in: 1...Limits.weeks)
-            Picker("Program type", selection: $type) {
-                ForEach(ProgramType.allCases, id: \.self) { type in
-                    Text(type.rawValue.capitalized).tag(type)
-                }
-            }
-            .accessibilityIdentifier("program.type")
-            if current == nil {
-                Toggle("Make current", isOn: $makeCurrent)
-            }
-            Button("Create program") {
-                let title = name.trimmed, length = weeks, category = type, activate = makeCurrent && current == nil
-                let review = lineup
-                model.save { tx, stamp in
-                    try tx.checkLineup(review)
-                    let id = try tx.createProgram(name: title, weeks: length, type: category, stamp)
-                    if activate { try tx.activate(id, stamp) }
-                }
-            }
-            .disabled(!name.validName)
-        } footer: {
-            if let current {
-                Text("Saved as inactive. Open Programs to queue it after \(current.name) or make it current.")
-            } else {
-                Text("Current programs of different types run alongside each other. Saved on this iPhone.")
-            }
-        }
-    }
-}
-
 private extension ProgramStatus {
     var label: String {
         switch self {
@@ -56,23 +13,14 @@ private extension ProgramStatus {
     }
 }
 
-struct ProgramLineupView: View {
-    @Environment(TrainingModel.self) private var model
-    let lineup: ProgramLineup
-    @State private var selection: ProgramEntry?
-    @State private var creating = false
-    @State private var confirmation: ProgramAction?
-
-    private var schedule: ProgramSchedule { lineup.schedule }
-
+struct ProgramTitles {
     // Number same-named imports newest first, like Program files. The
     // same title follows a selection through displacement review.
     private let titles: [RecordKey: String]
 
-    init(lineup: ProgramLineup) {
-        self.lineup = lineup
+    init(_ schedule: ProgramSchedule) {
         var titles = [RecordKey: String]()
-        for matches in Dictionary(grouping: lineup.schedule.entries, by: { $0.type.rawValue + ":" + $0.name }).values
+        for matches in Dictionary(grouping: schedule.entries, by: { $0.type.rawValue + ":" + $0.name }).values
             where matches.count > 1 {
             let ordered = matches.sorted { $0.createdAt == $1.createdAt ? $0.id < $1.id : $0.createdAt > $1.createdAt }
             for (index, entry) in ordered.enumerated() {
@@ -82,7 +30,26 @@ struct ProgramLineupView: View {
         self.titles = titles
     }
 
-    private func title(_ entry: ProgramEntry) -> String { titles[entry.id] ?? entry.name }
+    var isEmpty: Bool { titles.isEmpty }
+
+    func callAsFunction(_ entry: ProgramEntry) -> String { titles[entry.id] ?? entry.name }
+}
+
+struct ProgramLineupView: View {
+    @Environment(TrainingModel.self) private var model
+    let lineup: ProgramLineup
+    @State private var selection: ProgramEntry?
+    @State private var creating = false
+    @State private var confirmation: ProgramAction?
+
+    private var schedule: ProgramSchedule { lineup.schedule }
+
+    private let title: ProgramTitles
+
+    init(lineup: ProgramLineup) {
+        self.lineup = lineup
+        title = ProgramTitles(lineup.schedule)
+    }
 
     var body: some View {
         if creating {
@@ -115,7 +82,7 @@ struct ProgramLineupView: View {
             }
         } else {
             Button("New program", systemImage: "plus") { creating = true }
-            if !titles.isEmpty {
+            if !title.isEmpty {
                 Text("Programs with the same name and type are numbered newest first.")
                     .font(.footnote).foregroundStyle(.secondary)
             }

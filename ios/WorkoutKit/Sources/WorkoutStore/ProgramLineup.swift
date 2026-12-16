@@ -6,6 +6,7 @@ public enum WorkoutListView: String, Sendable { case programs, combined }
 /// The exact choices displayed on the training screen. Never carry a
 /// confirmation into another database, visit to a space or store revision.
 public struct ProgramLineup: Sendable {
+    public let drafts, templates: [RecordValue]
     public let schedule: ProgramSchedule
     public let view: WorkoutListView
     fileprivate let space: ShownSpace
@@ -41,9 +42,16 @@ extension StoreCommand {
 
     public func programLineup() throws -> ProgramLineup {
         let settings = try settingsRow()
-        return try ProgramLineup(schedule: programSchedule(),
-                                 view: settings?["deletedAt"] == .null && settings?["workoutView"] == "combined" ? .combined : .programs,
-                                 space: space, source: db.connectionID, revision: snapshotRevision)
+        let rows = try programRowsForLineup(.programs)
+        let schedule = try ProgramSchedule(programs: rows, states: programRowsForLineup(.programStates))
+        let library = rows.filter { $0.id != SlotID.oneOffs }.sorted {
+            ($0["updatedAt"].number ?? 0, $0.id) > ($1["updatedAt"].number ?? 0, $1.id)
+        }
+        return ProgramLineup(drafts: library.filter { $0["draft"] == true && $0["isTemplate"] != true },
+                             templates: library.filter { $0["draft"] != true && $0["isTemplate"] == true },
+                             schedule: schedule,
+                             view: settings?["deletedAt"] == .null && settings?["workoutView"] == "combined" ? .combined : .programs,
+                             space: space, source: db.connectionID, revision: snapshotRevision)
     }
 
     public func checkLineup(_ review: ProgramLineup) throws {
@@ -107,7 +115,7 @@ extension StoreCommand {
             row["programId"] = .stringUnits(key)
             row["status"] = .string(status.rawValue)
             row["createdAt"] = row["createdAt"] ?? stamp.time
-            row["updatedAt"] = stamp.time
+            row["updatedAt"] = stamp.version(after: row["updatedAt"])
             row["deletedAt"] = nil
             row["after"] = status == .next ? change.after.map(RecordValue.stringUnits) : nil
             row["endedAt"] = status == .ended ? stamp.time : nil
@@ -119,13 +127,5 @@ extension StoreCommand {
         }
         if action == .reopen { try regenerate(id, stamp) }
         return change.started?.id
-    }
-
-    /// Finishing a draft cannot silently displace a current program.
-    package func finishDraft(_ id: RecordKey, makeActive: Bool, _ stamp: TrainingWrite) throws {
-        guard try activeSession() == nil, let row = try liveRows(.programs, program: id).first,
-              row["draft"] == true else { throw ProgramScheduleError.invalidAction }
-        try revise(.programs, row, stamp) { $0["draft"] = nil }
-        if makeActive { try activate(id, stamp) }
     }
 }

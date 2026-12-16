@@ -2,6 +2,30 @@
 
 Static audit at `557ae3a` against [workout acceptance](iphone-workout.md) and [synthetic v2 fixtures](../../fixtures/parity/v2/manifest.json) from `b8ae2e6`. Web source and e2e are unchanged between those revisions. **No parity exceptions approved.** Keep each difference open until implemented or linked to an owner decision with scope, reason and web fallback.
 
+## New program update
+
+The native [draft editor](../../ios/README.md#draft-programs-121) covers the
+offline `new-program` journey. Start from scratch or copy a built-in or
+saved template. Rename, resize and edit days before creation. Leave and
+continue a saved draft after relaunch, discard with confirmation, or
+create it as current or inactive. The phone asks before displacing the
+current program and its queued successor.
+
+- `ProgramDraftTests` uses SQLite to check backup and restore, saved
+  template isolation, preserved training and pending versions, workout
+  guards, stale reviews, collisions and rollback. Replays after reopening
+  cover fast source clocks, fractional dates and removed and reused plan
+  slots. The real phone clock bounds the backup window even on retry.
+- `testProgramDraftScratchResumeInactiveTemplateAndDiscard` exercises
+  both creation choices, cancellation, failed writes and retry in the
+  simulator. `testProgramDraftDisplacementNumbersBothMatchingNames`
+  checks the lineup, review and confirmation alert with duplicate names.
+  [Synthetic comparison](../../ios/scripts/program-drafts.test.ts) uses
+  real web creation, copy, resize and delete commands to compare both
+  built-in and saved template journeys with Swift phone backups.
+- Physical VoiceOver and large text, saving new templates, general
+  duplication, reports and suggested starting weights remain open.
+
 ## Plates and warm-ups update
 
 [Native loading and ramp instructions](../../ios/README.md#plates-and-warm-ups-121)
@@ -152,7 +176,7 @@ now has its own SQLite replay of all 16 `program-states` actions. It checks the 
 
 | Web journey | Package evidence | UI evidence | Still needed |
 | --- | --- | --- | --- |
-| `new-program`, `several-programs` | Store `ProgramScheduleTests.testProgramStatesV2`, `testLineupIndependentProgressSessionAndViewAcrossReopen`, `testLineupDisplacementRollbackStaleReviewAndHandoff`, `testLineupImportedActivationPreservesBothCompleteFiles` | `ProgramLineupTests` covers opt-in activation, confirmed displacement, queue and end, grouped and combined views, independent weeks, and offline relaunch. Strength uses weighted sets and cardio uses a timed jog. | Draft, resume, discard and resize UI. Verify physical accessibility and offline use. |
+| `new-program`, `several-programs` | Store `ProgramScheduleTests.testProgramStatesV2`, `testLineupIndependentProgressSessionAndViewAcrossReopen`, `testLineupDisplacementRollbackStaleReviewAndHandoff`, `testLineupImportedActivationPreservesBothCompleteFiles` | `ProgramLineupTests` covers opt-in activation, confirmed displacement, queue and end, grouped and combined views, independent weeks, and offline relaunch. Strength uses weighted sets and cardio uses a timed jog. | Draft, resume, discard and resize are covered above. Verify physical accessibility and offline use. |
 | `delete-program`, `restore-program` | — | — | Confirm only with training, undo, restore after toast expiry, recover logs, calendar and progress. Check role restrictions separately. |
 | `per-side`, `set-types` | Replay `per-side-sets` guesses and plate views, `set-types` allowed types, last set, drop weight and type views | — | Override weight and reps independently, label goals and inputs. Plan AMRAP, log plain, warm-up, failure and drop sets. Check rest, work totals, progression exclusions, CSV and JSON round trip. A logged warm-up differs from a ramp tick. |
 | `notes` | Store `WorkoutEditTests.testLastOpenSetsChainRollbackRetryCancellationAndStaleActions` edits a workout note | `testSwapGiveBackRetryAndDiscard` saves, displays and discards a note | Reopen, edit, clear, read earlier weeks and isolate by exercise/week. Keep exercise cues, client workout notes and coach replies distinct. Verify permissions and sync with #122. |
@@ -167,7 +191,7 @@ now has its own SQLite replay of all 16 `program-states` actions. It checks the 
 Inspect [web screens](../../src/ui/screens/) and [components](../../src/ui/components/) alongside the [native views](../../ios/WorkoutGuy/). Add paired rule/store and UI tests for these gaps.
 
 - **Program scheduling and editing** — Today, programs, ProgramEditor, DayEditor and ExerciseDetail expose make current with displacement, queue/unqueue, end, extend cycles, tags, program notes, reorder, archive/restore exercises, permanent swap and week-only versus future set changes. Exercise the next-program transition and regeneration with earlier training intact.
-- **Templates and reports** — NewProgram, ProgramResults and NextProgram expose built-in and saved templates, duplication, reports and recommended starting weights for a new draft. Built-in setup in e2e and trainer duplication do not verify personal save-as-template, copy isolation or completing this flow.
+- **Templates and reports** — NewProgram, ProgramResults and NextProgram expose built-in and saved templates, duplication, reports and recommended starting weights for a new draft. Native tests cover independent template copies. Personal save-as-template, duplication of a trained program and the results-to-next-program flow remain open.
 - **Files** — programs accepts JSON and XLSX via [sheet import](../../src/import/). Replay `program-export-import` checks JSON parsing/import rules. Add file selection, malformed sheet recovery, new IDs, preserved references and round-trip checks with #119.
 - **Scope checks** — The reps-only and timed updates cover planned failure. Cover changing the failure tag at log time. No separate RPE/RIR entry control was found. Clarify the effort requirement in the acceptance spec before claiming coverage. Weekly check-ins are client-only in [checkIn](../../src/ui/checkIn.tsx), exercised by `trainer` under #122.
 

@@ -35,7 +35,7 @@ struct WorkoutGuyApp: App {
                             .accessibilityValue(checkingLaunch ? "Network guard active" : "")
                         Spacer()
                         if model.saving { ProgressView() }
-                        if let snapshot = model.snapshot, snapshot.session == nil, model.timerLibrary == nil {
+                        if let snapshot = model.snapshot, snapshot.session == nil, model.timerLibrary == nil, snapshot.draft == nil {
                             Button { model.timers() } label: {
                                 Label("Timers", systemImage: "timer")
                                     .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
@@ -89,7 +89,9 @@ struct WorkoutGuyApp: App {
                                 .id(model.focusGeneration)
                             }
                         } else if let lineup = snapshot.lineup {
-                            if lineup.schedule.entries.isEmpty {
+                            if let draft = snapshot.draft {
+                                ProgramDraftView(lineup: lineup, program: draft).id(draft.program.id)
+                            } else if lineup.schedule.entries.isEmpty {
                                 NewProgramView(lineup: lineup)
                             } else {
                                 ProgramView(lineup: lineup, programs: snapshot.currentPrograms)
@@ -138,6 +140,11 @@ struct WorkoutGuyApp: App {
                 .alert("Plates changed", isPresented: $model.platesChanged) {
                     Button("OK", role: .cancel) {}
                 } message: { Text("Review the latest bar and plate choices before saving again.") }
+                .alert("Couldn’t save draft", isPresented: Binding(
+                    get: { model.draftProblem != nil }, set: { if !$0 { model.draftProblem = nil } }
+                )) {
+                    Button("OK", role: .cancel) {}
+                } message: { Text(model.draftProblem ?? "") }
                 .alert("Programs changed", isPresented: $model.lineupChanged) {
                     Button("OK", role: .cancel) {}
                 } message: { Text("Check the latest lineup before trying again.") }
@@ -243,6 +250,8 @@ final class TrainingModel {
     var showProgramFiles = false
     var showFailure = false
     var lineupChanged = false
+    var draftProblem: String?
+    var createdInactive: RecordKey?
     var platesChanged = false
     private(set) var focusGeneration = 0
     var unsupportedMetric = false
@@ -363,6 +372,7 @@ final class TrainingModel {
     private var staleNextImport = ProcessInfo.processInfo.arguments.contains("-staleFirstImport")
     private var staleTimerSave = ProcessInfo.processInfo.arguments.contains("-staleTimerSave")
     private var staleTimerTrial = ProcessInfo.processInfo.arguments.contains("-staleTimerTrial")
+    private var failDraft = ProcessInfo.processInfo.arguments.contains("-failFirstDraftFinish")
     private var failFocus = ProcessInfo.processInfo.arguments.contains("-failFirstFocus")
     private var failPlates = ProcessInfo.processInfo.arguments.contains("-failFirstPlates")
     private var failTimerSave = ProcessInfo.processInfo.arguments.contains("-failFirstTimerSave")
@@ -454,11 +464,17 @@ final class TrainingModel {
 
     // Only an explicit start should cue the first phase. Restored clocks open silently.
     @ObservationIgnored var freshInterval = false
-    enum Edit { case swap, discard, finish, history, startInterval, plates, focus }
+    enum Edit { case swap, discard, finish, history, startInterval, plates, focus, finishDraft }
+    enum DraftRoute: Sendable {
+        case begin(String, DraftSource, ProgramLineup)
+        case resume(RecordKey, ProgramLineup)
+        case leave
+    }
 
     /// An expiry may commit by itself or alongside the next user action.
-    func save(logging: Bool = false, change: PauseChange? = nil, edit: Edit? = nil, _ mutation: Mutation? = nil) {
-        guard let store, let space, !saving, mutation != nil || alerts.observed != nil else { return }
+    func save(logging: Bool = false, change: PauseChange? = nil, edit: Edit? = nil, draft: DraftRoute? = nil,
+              _ mutation: Mutation? = nil) {
+        guard let store, let space, !saving, mutation != nil || draft != nil || alerts.observed != nil else { return }
         saving = true
         retry = nil
         #if DEBUG
@@ -468,6 +484,8 @@ final class TrainingModel {
             || (Self.testing && ((edit == .finish && failNextFinish) || (edit == .history && failNextHistory)))
             || (Self.testing && edit == .plates && failPlates)
             || (Self.testing && edit == .focus && failFocus)
+            || (Self.testing && edit == .finishDraft && failDraft)
+        if edit == .finishDraft { failDraft = false }
         if edit == .focus { failFocus = false }
         if edit == .plates { failPlates = false }
         if edit == .finish { failNextFinish = false }
@@ -480,15 +498,27 @@ final class TrainingModel {
         #endif
         let stamp = TrainingWrite(at: Self.now, ids: RandomIDs())
         let lineup = snapshot?.lineup
+        let editing = snapshot?.draft?.program.id
         let pending = alerts.startChange(previous: snapshot?.session, change: change, at: stamp.at) { expired in
             try await store.command(in: space) { tx in
                 if let lineup, edit != .plates { try tx.checkLineup(lineup) }
                 if let expired { try tx.expireRest(expired) }
+                var next = editing
+                if let editing, let lineup { try tx.checkDraft(editing, reviewing: lineup) }
+                switch draft {
+                case .begin(let name, let source, let review):
+                    next = try tx.beginDraft(name: name, from: source, reviewing: review, stamp)
+                case .resume(let id, let review):
+                    try tx.checkDraft(id, reviewing: review)
+                    next = id
+                case .leave: next = nil
+                case nil: break
+                }
                 try mutation?(tx, stamp)
                 #if DEBUG
                 if inject { throw CocoaError(.fileWriteOutOfSpace) }
                 #endif
-                return try tx.trainingSnapshot()
+                return try tx.trainingSnapshot(draft: next)
             }
         }
         Task {
@@ -510,13 +540,20 @@ final class TrainingModel {
                 }
                 if edit == .startInterval { freshInterval = true }
                 if edit == .focus { focusGeneration += 1 }
+                createdInactive = nil
+                if edit == .finishDraft, let editing, let entry = committed.lineup?.schedule.entry(editing) {
+                    let inactive = entry.status == .inactive
+                    if inactive { createdInactive = editing }
+                    UIAccessibility.post(notification: .announcement,
+                                         argument: "\(entry.name) created. \(inactive ? "Inactive" : "Current").")
+                }
                 snapshot = committed
                 if edit == .history {
                     historyEditor = nil
                     historyRevision += 1
                 }
                 // A rest can expire while the person is typing in a sheet.
-                if mutation != nil {
+                if mutation != nil || draft != nil {
                     editor = nil
                     correction = nil
                 }
@@ -542,12 +579,20 @@ final class TrainingModel {
                 platesChanged = snapshot != nil && error is PlateSettingsError
                 lineupChanged = snapshot != nil && error is ProgramScheduleError
                 unsupportedMetric = snapshot != nil && error is WorkoutInputError
+            } catch let problem as PhoneBackupError {
+                saving = false
+                editor = nil
+                if case .rowsWouldBeSkipped(let skipped) = problem, (skipped["future"].int ?? 0) > 0 {
+                    draftProblem = "Nothing changed. This edit would date a record more than an hour ahead. Check the phone clock or wait and try again."
+                } else {
+                    draftProblem = "Nothing changed. " + BackupFiles.message(problem)
+                }
             } catch let request as DurationCorrection {
                 saving = false
                 correction = request
             } catch {
                 saving = false
-                retry = { [weak self] in self?.save(logging: logging, change: change, edit: edit, mutation) }
+                retry = { [weak self] in self?.save(logging: logging, change: change, edit: edit, draft: draft, mutation) }
                 showFailure = true
             }
         }

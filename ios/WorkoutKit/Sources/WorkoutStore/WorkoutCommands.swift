@@ -118,6 +118,7 @@ public struct TrainingSnapshot: Sendable {
     public let target: WorkoutTarget?
     public let pastOneOffs: [RecordValue]
     public let workoutNotes: [RecordKey: String]
+    public let draft: TrainingProgram?
     public let lineup: ProgramLineup?
     public let currentPrograms: [TrainingProgram]
     /// The running program, or the most recently activated current program.
@@ -139,7 +140,7 @@ extension StoreCommand {
         }
     }
 
-    public func trainingSnapshot() throws -> TrainingSnapshot {
+    public func trainingSnapshot(draft: RecordKey? = nil) throws -> TrainingSnapshot {
         var session = try session()
         let lineup = try session == nil ? programLineup() : nil
         let entries = lineup?.schedule.current ?? []
@@ -173,7 +174,11 @@ extension StoreCommand {
             equipment: plateSettings(), countdown: session == nil ? 0 : countdownSeconds(),
             target: target,
             pastOneOffs: session == nil ? pastOneOffs() : [], workoutNotes: notes,
-            lineup: lineup, currentPrograms: programs,
+            draft: try draft.map { id in
+                guard let lineup else { throw ProgramScheduleError.activeWorkout }
+                try checkDraft(id, reviewing: lineup)
+                return try trainingProgram(id)
+            }, lineup: lineup, currentPrograms: programs,
             program: program, session: session)
     }
 

@@ -46,7 +46,7 @@ final class ProgramScheduleTests: XCTestCase {
                         let drafts = try tx.programRowsForLineup(.programs).filter { $0["draft"] == true }
                         return .array(drafts.sorted { ($0["updatedAt"].number ?? 0) > ($1["updatedAt"].number ?? 0) }.map { $0["id"] })
                     case "repo.finishDraft":
-                        try tx.finishDraft(XCTUnwrap(args["id"].key), makeActive: args["makeActive"] == true, stamp)
+                        try tx.finishDraft(XCTUnwrap(args["id"].key), makeActive: args["makeActive"] == true, reviewing: review, confirmed: true, stamp)
                         return .null
                     case "repo.setActiveProgram": action = .makeCurrent
                     case "repo.queueNext": action = .queue

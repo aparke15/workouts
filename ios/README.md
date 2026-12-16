@@ -1214,10 +1214,9 @@ No live account UI or cross-process coordination ships in this slice.
 ## Offline program lineup (#121)
 
 Open **Programs** in the header or **Manage programs** below the workouts.
-**New program** supports strength, cardio and mobility. If that type has
-no current program, **Make current** starts on and can be turned off.
-Otherwise creation saves it as inactive. Import also leaves the current
-selection alone. Pick an inactive program to make it current or queue it.
+**New program** opens the [draft editor](#draft-programs-121) for
+strength, cardio or mobility. **Keep inactive** and program file import
+both leave the current selection alone. Pick an inactive program to make it current or queue it.
 The review names the current and queued programs that will move to
 inactive. Cancel keeps them in place. Queued programs can start now or
 leave the queue. **End program** names the successor before confirmation.
@@ -1283,10 +1282,89 @@ Both now start through the normal workout command. W3 also logs the
 weighted sets through the normal next and selected set APIs.
 
 **Limits.** The type groups programs. The simulator runs timed cardio
-alongside weighted strength. No new draft editor, type-change UI, deletion, cycle
-extension, tags, reports, templates or undo for program transitions.
+alongside weighted strength. Changing type, deleting a completed program,
+adding cycles, editing tags, reports and undo for lineup transitions remain open.
 Physical VoiceOver, large text and one-handed checks remain open.
 Sign-in and signed-in restore stay disabled.
+
+## Draft programs (#121)
+
+On an empty phone use **New program**. With a lineup, open **Programs**
+and choose **New program**. Start from scratch (1–104 weeks, default 6)
+or pick **From a template**. The built-in strength and cardio plan has
+five days and six weeks. Saved templates can come from Files. **Next:
+edit program** saves an independent draft on this phone.
+
+- **Rename program** and **Save name**, add or remove a week at the
+  end, add a day, or select a day to add exercises and edit first-week
+  goals. **Leave draft** returns home. Open **New program** and choose
+  **Continue** after relaunch. Same-named drafts are numbered with the
+  most recently updated first. Training is unavailable on a draft.
+- **Create program** uses the displayed choice. **Make current** starts
+  selected as on web. Review any current and queued programs of that
+  type before confirming their move to inactive. Other types, workouts
+  and history stay in place. **Keep inactive** creates the program under
+  **Inactive** without changing the lineup. The choice resets when you
+  leave the editor. **Discard draft** requires confirmation and marks
+  just the draft program deleted, as in web program deletion. There is
+  no native undo for discard.
+- [ProgramDrafts.swift](WorkoutKit/Sources/WorkoutStore/ProgramDrafts.swift)
+  copies lasting structure, notes, set counts and applicable manual goals
+  into new program, day, exercise and plan IDs. Plans regenerate locally.
+  Temporary swaps, training history and lineup state stay with the source.
+  Extending a draft carries forward the previous week's explicit set counts.
+  Shrinking removes the last week's plans through normal regeneration.
+- Commands check the reviewed store, owner, space, generation and revision.
+  Finish any workout or standalone run first. Each change and its pending
+  versions commit together. Anonymous edits check the phone backup limits
+  before commit. A full backup preserves drafts. Separate program file
+  import strips the draft flag as before.
+- A restored draft can have a later clock than this phone. Draft edits
+  advance each replaced row's update time past its previous value, even
+  for fractional dates. This includes changed set counts, manual and
+  generated goals, removed or reused slots and displaced lineup states.
+  The actual phone clock still sets the one-hour backup window. If the
+  next version would exceed that limit, the entire edit rolls back.
+  Check the clock or wait and try again. This rule applies to draft
+  editing and completion. It does not change the general restore policy.
+
+[ProgramDraftTests](WorkoutKit/Tests/WorkoutKitTests/ProgramDraftTests.swift)
+covers SQLite reopen and restore, independent copies, slot collisions,
+ownership, stale reviews, oversized copies, rollback, retry, pending
+versions and displacement with history. The offline simulator journey
+`testProgramDraftScratchResumeInactiveTemplateAndDiscard` exercises the
+two sources, relaunch, failed completion, retry and both confirmation
+dialogs. Existing creation journeys also use the two-step editor.
+`testProgramDraftDisplacementNumbersBothMatchingNames` checks that the
+review and confirmation alert use the lineup's newest-first numbering
+for same-named current and queued programs. The `testProgramDraftAhead`
+tests reopen SQLite and replay backups from ten minutes ahead after
+edits, shrinking, extending, both completion choices and discard. They
+also exercise rollback and retry at the one-hour limit.
+
+Run from the repository root with web dependencies installed.
+
+```sh
+export DRAFT_REPLAY_DIR="$(mktemp -d)"
+swift test --package-path ios/WorkoutKit --filter 'ProgramDraft|ProgramSchedule|Lineup'
+pnpm exec vitest run --dir ios ios/scripts/program-drafts.test.ts
+ios/scripts/verify.sh
+```
+
+The [comparison](scripts/program-drafts.test.ts) runs the web repository
+against synthetic IndexedDB and checks three Swift backups. Two capture
+the built-in and scratch journey before and after completion and discard.
+The third compares an independently built saved template and its extended
+copy, including a manual goal, per-week counts, a temporary exercise and
+template metadata. The checks cover structure, deterministic
+slot relationships, plan values and tombstones, and program states after
+normalizing generated IDs and timestamps. The original has 582 live plans.
+The five-week copy has 485.
+
+**Limits.** Type is chosen at setup or inherited from the template.
+There is no save-as-template, general duplication, post-creation resizing
+or recommended starting weight flow. Physical VoiceOver, large text and
+device checks remain open. Sign-in and signed-in restore stay disabled.
 
 ## Plates and warm-ups (#121)
 

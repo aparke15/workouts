@@ -5,10 +5,10 @@ final class ProgramLineupTests: XCTestCase {
     private let app = XCUIApplication()
     private let id = UUID().uuidString
 
-    private func launch() {
+    private func launch(_ flags: [String] = []) {
         continueAfterFailure = false
         app.launchEnvironment["WORKOUT_TEST_ID"] = id
-        app.launchArguments = ["-checkOfflineLaunch", "-testBackupFiles", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launchArguments = ["-checkOfflineLaunch", "-testBackupFiles", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"] + flags
         app.launch()
         let header = app.staticTexts["home.title"]
         XCTAssertTrue(header.waitForExistence(timeout: 10))
@@ -45,6 +45,8 @@ final class ProgramLineupTests: XCTestCase {
         }
         type("Program name", name)
         if !first { tap("Done") }
+        tap("Next: edit program")
+        if !first && !cardio { tap("Keep inactive") }
         tap("Create program")
         XCTAssertTrue(app.buttons["Programs"].wait(for: \.isHittable, toEqual: true, timeout: 5))
     }
@@ -129,11 +131,11 @@ final class ProgramLineupTests: XCTestCase {
         launch()
         XCTAssertFalse(app.buttons["Programs"].exists)
         tap("Finish workout")
-        see("Week 2 of 4")
+        see("Week 2 of 6")
         app.terminate()
         launch()
-        see("Week 2 of 4")
-        see("Week 1 of 4")
+        see("Week 2 of 6")
+        see("Week 1 of 6")
         XCTAssertTrue(app.buttons["Combined"].isSelected)
         for label in ["Start Lift, Strength · Base · Week 2", "Start Circuit, Cardio · Runs · Week 1"] {
             let start = app.buttons[label]
@@ -185,5 +187,133 @@ final class ProgramLineupTests: XCTestCase {
         XCTAssertTrue(copy.waitForExistence(timeout: 5))
         XCTAssertTrue((copy.value as? String)?.contains("Active") == true)
         XCTAssertTrue((app.buttons["program.export.1"].value as? String)?.contains("Inactive") == true)
+    }
+}
+
+extension ProgramLineupTests {
+    private func replaceField(_ label: String, _ old: String, _ value: String) {
+        let field = app.textFields[label]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, old)
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5)).tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + value)
+        XCTAssertEqual(field.value as? String, value)
+        tap("Done")
+    }
+
+    func testProgramDraftScratchResumeInactiveTemplateAndDiscard() {
+        launch()
+        let template = "strength + cardio, 5 days"
+        tap("From a template")
+        tap(template)
+        tap("Next: edit program")
+        see("New strength program · Not created yet")
+        see("6 weeks")
+        tap("Create program")
+        see("Week 1 of 6")
+
+        tap("Programs")
+        tap("New program")
+        type("Program name", "home block")
+        tap("Done")
+        replaceField("draft.weeks", "6", "4")
+        tap("Next: edit program")
+        see("4 weeks")
+        tap("Add day")
+        type("Day name", "full body")
+        tap("Save day")
+        tap("full body")
+        tap("Add exercise to full body")
+        type("Exercise name", "Row")
+        tap("Done")
+        tap("Save exercise")
+        see("Row")
+        XCTAssertFalse(app.buttons["Start full body"].exists)
+        app.swipeDown()
+        tap("Leave draft")
+        see("Week 1 of 6")
+        app.terminate()
+        launch(["-failFirstDraftFinish"])
+        tap("Programs")
+        XCTAssertFalse(app.buttons["Inactive strength program, home block"].exists)
+        tap("New program")
+        tap("Continue home block")
+        see("4 weeks")
+        see("\(template), the current strength program, will become inactive. Existing logs stay saved.")
+        tap("Keep inactive")
+        tap("Create program")
+        XCTAssertTrue(app.alerts["Couldn’t save"].waitForExistence(timeout: 5))
+        tap("Retry")
+        see("home block created. Find it under Inactive in Programs.")
+        see("Week 1 of 6")
+        tap("Programs")
+        XCTAssertTrue(app.buttons["Inactive strength program, home block"].waitForExistence(timeout: 5))
+        tap("New program")
+        XCTAssertFalse(app.buttons["Continue home block"].exists)
+        tap("From a template")
+        tap(template)
+        tap("Next: edit program")
+        tap("Rename program")
+        replaceField("Program name", template, "summer block")
+        tap("Save name")
+        see("summer block")
+        tap("Remove last week")
+        see("5 weeks")
+        tap("Create program")
+        tap("Keep editing")
+        see("New strength program · Not created yet")
+        tap("Create program")
+        tap("Create and make current")
+        see("Week 1 of 5")
+        see("summer block")
+
+        tap("Programs")
+        XCTAssertTrue(app.buttons["Inactive strength program, \(template)"].exists)
+        tap("New program")
+        type("Program name", "maybe later")
+        tap("Done")
+        tap("Next: edit program")
+        tap("Discard draft")
+        tap("Keep editing")
+        see("maybe later")
+        tap("Discard draft")
+        tap("Discard")
+        see("Week 1 of 5")
+        app.terminate()
+        launch()
+        tap("Programs")
+        tap("New program")
+        XCTAssertFalse(app.buttons["Continue maybe later"].exists)
+    }
+}
+
+extension ProgramLineupTests {
+    func testProgramDraftDisplacementNumbersBothMatchingNames() {
+        launch()
+        create("Block", first: true)
+        create("Block")
+        select("Inactive strength program, Block (1 of 2)")
+        tap("Queue after Block (2 of 2)")
+        tap("Programs")
+        XCTAssertTrue(app.buttons["Current strength program, Block (2 of 2)"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Queued strength program, Block (1 of 2)"].exists)
+        tap("New program")
+        type("Program name", "Replacement")
+        tap("Done")
+        tap("Next: edit program")
+        let review = "Block (2 of 2), the current strength program, will become inactive. "
+            + "Block (1 of 2) will leave the queue and become inactive. Existing logs stay saved."
+        let expected = NSPredicate(format: "label == %@", review)
+        XCTAssertTrue(app.staticTexts.matching(expected).firstMatch.waitForExistence(timeout: 5))
+        tap("Create program")
+        let alert = app.alerts["Make Replacement current?"]
+        XCTAssertTrue(alert.staticTexts.matching(expected).firstMatch.waitForExistence(timeout: 5))
+        tap("Create and make current")
+        see("Replacement")
+        tap("Programs")
+        XCTAssertTrue(app.buttons["Current strength program, Replacement"].waitForExistence(timeout: 5))
+        for n in 1...2 {
+            XCTAssertTrue(app.buttons["Inactive strength program, Block (\(n) of 2)"].exists)
+        }
     }
 }
