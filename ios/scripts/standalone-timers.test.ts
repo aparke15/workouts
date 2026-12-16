@@ -31,13 +31,18 @@ it.skipIf(!dir)('compares standalone account rows, summaries, order and backup r
     vi.setSystemTime(t + 40);
     await saveTimer('Rounds', single(newBlock('amrap')));
     vi.setSystemTime(t + 50);
-    await saveTimer('HIIT', {
+    const hiit = await saveTimer('HIIT', {
       blocks: [
         { kind: 'work', time: 40 }, { kind: 'rest', time: 20 },
         { kind: 'work', time: 40 }, { kind: 'rest', time: 20 },
       ],
       repeat: 3, restBetween: 60,
     });
+    // Hide the edited rest by reducing repeats. It is still part of
+    // the prescription, including in a phone backup.
+    vi.setSystemTime(t + 55);
+    const saved = (await listTimers()).find(row => row.id === hiit)!;
+    await saveTimer('HIIT ', { ...saved.timer, repeat: 1, restBetween: 30 }, hiit);
     vi.setSystemTime(t + 60);
     await saveTimer('Spin', single({ kind: 'tabata', work: 20, rest: 10, rounds: 2 }), bike);
     vi.setSystemTime(t + 70);

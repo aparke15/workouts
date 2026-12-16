@@ -75,14 +75,24 @@ struct IntervalDraft {
         blocks = timer["blocks"].elements?.compactMap(Block.init) ?? []
         repeats = timer["repeat"].int ?? 1
         rest = timer["restBetween"].entryText
+        lastValidRest = rest
     }
 
     var blocks: [Block] = [Block(.tabata)]
-    var repeats = 1
-    var rest = "0"
+    // Like the web duration input, retain the last usable value when an
+    // incomplete edit disappears. A single repeat still stores the rest.
+    private var lastValidRest = "0"
+    var repeats = 1 {
+        didSet { if repeats == 1 { rest = lastValidRest } }
+    }
+    var rest = "0" {
+        didSet {
+            if let seconds = IntervalTimer.duration(rest), seconds <= 3600 { lastValidRest = rest }
+        }
+    }
     var value: RecordValue? {
         let rows = blocks.compactMap(\.value)
-        let pause = repeats > 1 ? IntervalTimer.duration(rest) : original?["restBetween"].int ?? 0
+        let pause = IntervalTimer.duration(rest)
         guard rows.count == blocks.count, let pause, pause <= 3600 else { return nil }
         var fields: RecordValue.Fields = original?.fields ?? [:]
         fields["blocks"] = .array(rows)

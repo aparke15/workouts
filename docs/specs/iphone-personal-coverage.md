@@ -17,6 +17,11 @@ and settings travel in Files backups.
   uses independent account writes and a web backup round trip.
 - Simulator journeys exercise paused and expired runs across relaunch,
   retry, deletion and undo, a mixed build, cancellation and rerun.
+  Three more journeys check the hidden rest, raw trial name, stale
+  save and trial, and explicit copy after a conflicting edit.
+  SQLite tests check recovery scope and loss of authority. The
+  [forget test](../../ios/WorkoutKit/Tests/WorkoutKitTests/LifecycleTests.swift)
+  checks private run removal and anonymous isolation across reopen.
   Hardware cue delivery, interruption, VoiceOver, large text and
   second-phone sync remain open. Sign-in remains disabled.
 
@@ -118,7 +123,7 @@ and discard available.
 | W3 · `one-off` | Store `WorkoutEditTests.testOneOffDays`, `SupersetSwapTests.testOneOffVisiblePairRollbackUnlinkAndCopy` | `testDiscardOneOffAfterRelaunch`, `testLinkVisibleOneOffPairAndRepeat` | Assert the finished one-off on the calendar, absence of copied notes alongside the tested zero log count, and trainer receipt (#122). |
 | W4 · `edit-workout`, `log-workout` | Store `WorkoutHistoryTests.testFinishTwiceMidnightEditDelete`, `WorkoutHistoryTests.testSpringGapAndFallFold` | `testFinishEarlyEditAndDeleteAcrossMidnight`, `testFinishEarlyThroughDaylightSavingChanges`, `testHistoryPickerKeepsOpeningZoneAcrossMidnight` | Web Today and EditWorkout offer undo after early finish and deletion. Native confirms first. Restore the session and skipped sets or deleted workout respectively on undo, then relaunch. Confirmation remains an open difference. |
 | `gym-floor` · plates and warm-up ramp | Rule `RuleTests.testPlateTiesNearestLoadsAndWarmups` | — | Save bars and plates per unit, respect exercise overrides, show per-side and nearest loads. Tick ramp steps, navigate away and back, verify no logs or progress changes. |
-| `timers` · standalone and in workout | `RuleTests.testIntervalBoundariesAndFinalRest`, `IntervalSetTests` and `StandaloneTimerTests.swift` above | `testStandaloneTimerQuickPauseSaveEditDeleteUndoAndRerun`, `testStandaloneTimerBuildHIITAndCancelEdit`, `testIntervalAMRAPCountRelaunchFillRetryAndHistory`, `testIntervalTabataPauseSkipEndAndUndo`, `testIntervalEMOMForegroundExpiryDoesNotLog`, `testIntervalLateWakeDiscardAndDelayedAcceptance` | Check lock, interruptions, recovery and cue delivery on hardware. |
+| `timers` · standalone and in workout | `RuleTests.testIntervalBoundariesAndFinalRest`, `IntervalSetTests` and `StandaloneTimerTests.swift` above | `testStandaloneTimerQuickPauseSaveEditDeleteUndoAndRerun`, `testStandaloneTimerBuildHIITAndCancelEdit`, `testStandaloneTimerHiddenRestAndTrial`, `testStandaloneTimerNewTrialKeepsRawNameAndRestAcrossRelaunch`, `testStandaloneTimerStaleSaveAndStart`, `testIntervalAMRAPCountRelaunchFillRetryAndHistory`, `testIntervalTabataPauseSkipEndAndUndo`, `testIntervalEMOMForegroundExpiryDoesNotLog`, `testIntervalLateWakeDiscardAndDelayedAcceptance` | Check lock, interruptions, recovery and cue delivery on hardware. |
 
 ## #121 personal journeys
 

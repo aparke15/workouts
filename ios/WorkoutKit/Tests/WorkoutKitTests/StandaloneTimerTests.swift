@@ -277,7 +277,14 @@ extension WorkoutStoreTests {
         let bike = try await store.timer(.save(named(.tabata, " Bike ")), t + 20, id: "bike")
         try await store.timer(.save(named(.emom, "Minute")), t + 30, id: "minute")
         try await store.timer(.save(named(.amrap, "Rounds")), t + 40, id: "rounds")
-        try await store.timer(.save(named(.hiit, "HIIT")), t + 50, id: "hiit")
+        let hiit = try await store.timer(.save(named(.hiit, "HIIT")), t + 50, id: "hiit")
+        var single = try XCTUnwrap(hiit.editor)
+        single.name = "HIIT "
+        var fields = try XCTUnwrap(single.timer.fields)
+        fields["repeat"] = 1
+        fields["restBetween"] = 30
+        single.timer = .object(fields)
+        try await store.timer(.save(single), t + 55)
         var edit = try XCTUnwrap(bike.editor)
         edit.name = "Spin"
         edit.timer = ["repeat": 1, "restBetween": 0,
@@ -318,5 +325,132 @@ extension WorkoutStoreTests {
         let returned = try await restored.exportPhoneBackup(in: .local, at: t + 130)
         XCTAssertEqual(try RecordValue(json: returned)["account"], try RecordValue(json: data)["account"])
         if let dir { try returned.write(to: dir.appendingPathComponent("web-return.json")) }
+    }
+}
+
+extension WorkoutStoreTests {
+    func testStandaloneTimerRawTrialNameSurvivesFinishCancelAndRestart() async throws {
+        let url = try temporaryStoreURL()
+        let store = try WorkoutStore(url: url)
+        let draft = named(.emom, "Bike ")
+        let start = try await store.timer(.start(draft, fromEditor: true), 100)
+        XCTAssertEqual(start.running?.title, "Bike")
+        XCTAssertEqual(start.running?.draft.name, "Bike ")
+        let reopened = try WorkoutStore(url: url)
+        let returned = try await reopened.timer(.run(.cancel), 200)
+        XCTAssertEqual(returned.editor?.name, "Bike ")
+        try await reopened.timer(.start(draft, fromEditor: true), 300)
+        try await reopened.timer(.run(.observeFinish), 650000)
+        let after = try WorkoutStore(url: url)
+        let finished = try await after.timer(.run(.useResult), 680000)
+        let raw = try XCTUnwrap(finished.editor)
+        XCTAssertEqual(raw.name, "Bike ")
+        let saved = try await after.timer(.save(raw), 690000)
+        XCTAssertEqual(saved.saved.first?.name, "Bike")
+        let blank = try await after.timer(.start(named(.emom, "   "), fromEditor: true), 700000)
+        XCTAssertEqual(blank.running?.title, IntervalTimer(draft.timer)?.describe(draft.timer))
+        XCTAssertEqual(blank.running?.draft.name, "   ")
+    }
+}
+
+extension WorkoutStoreTests {
+    func testStandaloneTimerRecoveryRechecksSourceAndRequiresExplicitRetry() async throws {
+        let url = try temporaryStoreURL()
+        let store = try WorkoutStore(url: url)
+        let other = try WorkoutStore(url: url)
+        let saved = try await store.timer(.save(named(.emom, "Original")), 100)
+        var draft = try XCTUnwrap(saved.editor)
+        draft.name = "Bike "
+        draft.timer = TimerPreset.hiit.timer
+        let save = TimerAction.save(draft)
+        let trial = TimerAction.start(draft, fromEditor: true)
+        try await other.timer(.countdown(10), 200)
+        let fresh = try await store.command(in: .local) { tx in
+            XCTAssertThrowsError(try tx.changeTimer(save, reviewing: saved, stamp()))
+            let current = try XCTUnwrap(tx.recoverTimerEditor(save, reviewing: saved))
+            XCTAssertEqual(current.countdown, 10)
+            XCTAssertEqual(current.editor?.name, "Bike ")
+            XCTAssertEqual(current.editor?.id, "id")
+            XCTAssertEqual(current.editor?.timer, TimerPreset.hiit.timer)
+            XCTAssertEqual(current.saved.map(\.name), ["Original"])
+            XCTAssertNil(try tx.recoverTimerEditor(.start(TimerDraft(.amrap), fromEditor: false), reviewing: saved))
+            return current
+        }
+        try await other.timer(.delete("id"), 300)
+        let copy = try await store.command(in: .local) { tx in
+            XCTAssertThrowsError(try tx.changeTimer(trial, reviewing: fresh, stamp()))
+            let current = try XCTUnwrap(tx.recoverTimerEditor(trial, reviewing: fresh))
+            XCTAssertTrue(current.saved.isEmpty)
+            XCTAssertNil(current.running)
+            XCTAssertNil(current.editor?.id)
+            XCTAssertEqual(current.editor?.isCopy, true)
+            XCTAssertEqual(current.editor?.name, "Bike ")
+            XCTAssertEqual(try payload(tx, .timers, "id")["deletedAt"], 300)
+            return try XCTUnwrap(current.editor)
+        }
+        try await store.timer(.start(copy, fromEditor: true), 400)
+        let reopened = try WorkoutStore(url: url)
+        let back = try await reopened.timer(.run(.cancel), 500)
+        let recovered = try XCTUnwrap(back.editor)
+        XCTAssertTrue(recovered.isCopy)
+        do {
+            try await reopened.command(in: .local) { tx in
+                try tx.changeTimer(.save(recovered), reviewing: back, stamp("copy", 600))
+                throw Interrupted.offline
+            }
+            XCTFail()
+        } catch Interrupted.offline {}
+        try await reopened.command(in: .local) { tx in
+            XCTAssertTrue(try tx.timerLibrary().saved.isEmpty)
+            let retry = try tx.changeTimer(.save(recovered), reviewing: back, stamp("copy", 600))
+            XCTAssertEqual(retry.saved.map(\.name), ["Bike"])
+            XCTAssertEqual(retry.editor?.id, "copy")
+            XCTAssertEqual(retry.editor?.isCopy, false)
+            XCTAssertEqual(try payload(tx, .timers, "id")["deletedAt"], 300)
+        }
+    }
+
+    func testStandaloneTimerRecoveryRejectsConflictingActivityScopesAndLostAuthority() async throws {
+        let url = try temporaryStoreURL()
+        let store = try WorkoutStore(url: url, initialSpace: home)
+        let peer = try WorkoutStore(url: url)
+        let review = try await store.library(home)
+        let save = TimerAction.save(named(.hiit, "Mine"))
+        try await peer.timer(.countdown(10), 120, in: home)
+        let refreshed = try await store.command(in: home) { tx in
+            try XCTUnwrap(tx.recoverTimerEditor(save, reviewing: review)?.editor)
+        }
+        try await peer.command(in: home) { tx in
+            XCTAssertNil(try tx.recoverTimerEditor(save, reviewing: review))
+        }
+        try await peer.timer(.start(TimerDraft(.tabata), fromEditor: false), 150, in: home)
+        try await store.command(in: home) { tx in
+            XCTAssertNil(try tx.recoverTimerEditor(save, reviewing: review))
+        }
+        try await peer.timer(.run(.cancel), 160, in: home)
+        try await peer.command(in: home) { tx in
+            _ = try tx.startOneOff(name: "Busy", stamp())
+        }
+        try await store.command(in: home) { tx in
+            XCTAssertNil(try tx.recoverTimerEditor(save, reviewing: review))
+        }
+        try await peer.command(in: home) { tx in try tx.setActiveSession(nil) }
+        for (owner, id) in [(home.owner, "other"), (.account("lee"), home.id), (home.owner, home.id)] {
+            let moved = try await store.switchShownSpace(owner: owner, id: id)
+            try await store.command(in: moved) { tx in
+                XCTAssertNil(try tx.recoverTimerEditor(save, reviewing: review))
+                XCTAssertThrowsError(try tx.changeTimer(.save(refreshed), reviewing: tx.timerLibrary(), stamp()))
+            }
+        }
+        let current = try await store.shownSpace()
+        let latest = try await store.library(current)
+        try await peer.timer(.countdown(3), 200, in: current)
+        _ = try await peer.claimAccount()
+        do {
+            _ = try await store.command(in: current) { tx in
+                try tx.recoverTimerEditor(save, reviewing: latest)
+            }
+            XCTFail()
+        } catch ReplicationError.invalidated {}
     }
 }

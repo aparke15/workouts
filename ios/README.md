@@ -1296,7 +1296,10 @@ to try a preset, or **Build a HIIT timer** to start with alternating
 blocks with the same editor used for workout sets. **Start timer** runs
 even without a name. Name it and tap **Save timer** to keep it. **Back
 to timers** drops uncommitted edits. Edit a saved timer by name or start
-it directly with its play button. The most recently changed timers appear
+it directly with its play button. Reducing **Times through** to one hides
+the rest between repeats but keeps its last valid duration, including
+across a trial or save. An incomplete or out-of-range edit reverts to
+the last valid input when the field disappears. The most recently changed timers appear
 first. Confirm **Delete timer** and use **Undo delete** on the returned
 list to restore the original ID with a new pending version. Undo requires
 the unchanged review and is unavailable after another write, closing
@@ -1314,10 +1317,19 @@ timer nor its result creates a workout, log or history entry.
 Saved timers, deletions and settings use the owner's account records,
 including backup and pending versions. Only the active run and its trial
 draft survive locally outside those records. Relaunch resumes the run
-silently, including pauses and observed finishes. An external edit during
-a trial returns the draft as a new copy. Actions check owner, shown space,
-generation, connection and store revision. A stale review reloads instead
-of writing. A failed write can retry the captured action and timestamp.
+silently, including pauses and observed finishes. A trial retains the
+name exactly as typed. The runner title and saved name trim surrounding
+whitespace separately.
+
+If a write makes the editor stale, **Save** and **Start timer** return
+the draft for review without writing or starting anything. An unchanged
+source keeps its ID. A changed or deleted source offers **Save as copy**
+and cannot be overwritten or deleted from that draft. This also applies
+when returning from a trial. Recovery requires the same owner, space,
+generation, connection and authority, with no competing workout or run.
+A storage failure allows an explicit retry with the original timestamp
+and another review check. Forgetting an account removes its run and
+preserves the anonymous checkpoint.
 There is no background alarm, automatic save of an idle editor, or live
 account access. Test locked-screen behavior, audio interruptions, larger
 text and VoiceOver on hardware.
@@ -1325,11 +1337,14 @@ text and VoiceOver on hardware.
 [Store tests](WorkoutKit/Tests/WorkoutKitTests/StandaloneTimerTests.swift)
 use deterministic timestamps and SQLite for concurrent writers, crossover
 between timers and workouts, account isolation, versioned undo, failed
-writes, cancellation, reopen, migration and Files round trips. The two
+writes, cancellation, reopen, migration and Files round trips.
+[Lifecycle tests](WorkoutKit/Tests/WorkoutKitTests/LifecycleTests.swift)
+forget an account with a live run and check isolation after reopen. The five
 standalone [simulator journeys](WorkoutGuyUITests/TrainingTests.swift)
 cover a paused Tabata trial across relaunch, a failed save and retry,
-edit, delete, undo, expiry on rerun, and a labelled HIIT build with AMRAP
-and cancelled edits.
+edit, delete, undo, expiry on rerun, a labelled HIIT build with AMRAP,
+cancelled edits, hidden rest after reducing repeats, whitespace in trial
+names and stale submission recovery with an explicit copy.
 
 Run the [synthetic comparison](scripts/standalone-timers.test.ts) from
 the repository root with web dependencies installed.
@@ -1342,8 +1357,9 @@ pnpm exec vitest run --dir ios ios/scripts/standalone-timers.test.ts
 ```
 
 Web uses its account repository, undo and phone backup against synthetic
-IndexedDB. Swift independently saves the four presets, edits one, deletes
-and restores it, then deletes another. The comparison checks list order,
+IndexedDB. Swift independently saves the four presets, stores a hidden
+30-second rest at one repeat, edits and restores a deleted Tabata timer,
+then deletes another timer. The comparison checks list order,
 summaries, durations, timestamps, settings and tombstones. Independent
 creation ignores generated IDs only. Importing the web file twice and
 exporting again preserves the entire account section including IDs.

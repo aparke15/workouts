@@ -1440,3 +1440,111 @@ extension TrainingTests {
         XCTAssertTrue(app.textFields["Program name"].waitForExistence(timeout: 5))
     }
 }
+
+extension TrainingTests {
+    private func timerRepeats(_ increase: Bool) {
+        let stepper = app.steppers.firstMatch
+        for _ in 0..<4 where !stepper.isHittable { app.swipeUp() }
+        XCTAssertTrue(stepper.isHittable)
+        stepper.buttons.element(boundBy: increase ? 1 : 0).tap()
+    }
+
+    func testStandaloneTimerHiddenRestAndTrial() {
+        continueAfterFailure = false
+        app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
+        launch(minutes: 0)
+        tap("Timers")
+        tap("timers.Build a HIIT timer")
+        enter("Timer name", "Circuit")
+        tap("Done")
+        timerRepeats(false)
+        replace("Rest between", from: "60", with: "30")
+        tap("Done")
+        timerRepeats(false)
+        tap("Save timer")
+        tap("Back to timers")
+        tap("Edit Circuit")
+        timerRepeats(true)
+        replace("Rest between", from: "30", with: "45")
+        tap("Done")
+        timerRepeats(false)
+        for _ in 0..<4 where !app.buttons["Start timer"].isHittable { app.swipeDown() }
+        tap("Start timer")
+        tap("End timer")
+        tap("End early")
+        tap("Done")
+        timerRepeats(true)
+        let rest = app.textFields["Rest between"]
+        XCTAssertEqual(rest.value as? String, "45")
+        rest.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5)).tap()
+        rest.typeText("oops")
+        XCTAssertEqual(rest.value as? String, "45oops")
+        tap("Done")
+        timerRepeats(false)
+        tap("Save changes")
+        timerRepeats(true)
+        XCTAssertEqual(app.textFields["Rest between"].value as? String, "45")
+    }
+
+    func testStandaloneTimerNewTrialKeepsRawNameAndRestAcrossRelaunch() {
+        continueAfterFailure = false
+        app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
+        launch(minutes: 0)
+        tap("Timers")
+        tap("timers.Tabata")
+        enter("Timer name", "Bike ")
+        tap("Done")
+        timerRepeats(true)
+        replace("Rest between", from: "0", with: "30")
+        tap("Done")
+        timerRepeats(false)
+        app.swipeDown()
+        tap("Start timer")
+        see("Bike")
+        app.terminate()
+        launch(minutes: 5)
+        see("Timer complete")
+        tap("Done")
+        XCTAssertEqual(app.textFields["Timer name"].value as? String, "Bike ")
+        timerRepeats(true)
+        XCTAssertEqual(app.textFields["Rest between"].value as? String, "30")
+        tap("Save timer")
+        see("Timer saved")
+        XCTAssertEqual(app.textFields["Timer name"].value as? String, "Bike")
+    }
+
+    func testStandaloneTimerStaleSaveAndStart() {
+        continueAfterFailure = false
+        app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
+        launch(minutes: 0, flags: ["-staleTimerSave", "-failFirstTimerSave", "-staleTimerTrial"])
+        tap("Timers")
+        tap("timers.Tabata")
+        enter("Timer name", "Bike")
+        tap("Done")
+        replace("Block 1 rounds", from: "8", with: "2")
+        tap("Done")
+        tap("Save timer")
+        XCTAssertTrue(app.alerts["Timers changed"].waitForExistence(timeout: 5))
+        tap("OK")
+        XCTAssertEqual(app.textFields["Timer name"].value as? String, "Bike")
+        XCTAssertEqual(app.textFields["Block 1 rounds"].value as? String, "2")
+        tap("Save timer")
+        XCTAssertTrue(app.alerts["Couldn’t save"].waitForExistence(timeout: 5))
+        tap("Retry")
+        see("Timer saved")
+        replace("Timer name", from: "Bike", with: "Trial")
+        tap("Done")
+        tap("Start timer")
+        XCTAssertTrue(app.alerts["Timers changed"].waitForExistence(timeout: 5))
+        tap("OK")
+        XCTAssertEqual(app.textFields["Timer name"].value as? String, "Trial")
+        XCTAssertFalse(app.buttons["Delete timer"].exists)
+        tap("Save as copy")
+        see("Timer saved")
+        tap("Back to timers")
+        XCTAssertTrue(app.buttons["Edit Changed elsewhere"].exists)
+        XCTAssertEqual(app.buttons.matching(identifier: "Edit Trial").count, 1)
+        XCTAssertFalse(app.buttons["Edit Bike"].exists)
+        XCTAssertTrue(app.buttons["10s"].isSelected)
+    }
+}

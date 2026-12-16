@@ -125,7 +125,15 @@ struct WorkoutGuyApp: App {
                 } message: { Text("The set or exercise changed. Check the updated workout before logging again.") }
                 .alert("Timers changed", isPresented: $model.timersChanged) {
                     Button("OK", role: .cancel) {}
-                } message: { Text("Check the latest timers before trying again.") }
+                } message: {
+                    if model.timerEditor?.isCopy == true {
+                        Text("The original changed. Your draft is available to save as a new copy.")
+                    } else if model.timerEditor != nil {
+                        Text("Nothing was saved or started. Review your draft before trying again.")
+                    } else {
+                        Text("Check the latest timers before trying again.")
+                    }
+                }
                 .alert("Programs changed", isPresented: $model.lineupChanged) {
                     Button("OK", role: .cancel) {}
                 } message: { Text("Check the latest lineup before trying again.") }
@@ -347,6 +355,8 @@ final class TrainingModel {
     private var failGoalRestore = ProcessInfo.processInfo.arguments.contains("-failGoalRestore")
     private var staleNextRestore = ProcessInfo.processInfo.arguments.contains("-staleFirstRestore")
     private var staleNextImport = ProcessInfo.processInfo.arguments.contains("-staleFirstImport")
+    private var staleTimerSave = ProcessInfo.processInfo.arguments.contains("-staleTimerSave")
+    private var staleTimerTrial = ProcessInfo.processInfo.arguments.contains("-staleTimerTrial")
     private var failTimerSave = ProcessInfo.processInfo.arguments.contains("-failFirstTimerSave")
     private var failNextImport = ProcessInfo.processInfo.arguments.contains("-failFirstImport")
     private var failNextRestore = ProcessInfo.processInfo.arguments.contains("-failFirstRestore")
@@ -551,8 +561,20 @@ extension TrainingModel {
         retry = nil
         let stamp = TrainingWrite(at: time ?? Self.now, ids: RandomIDs())
         #if DEBUG
+        // A separate committed edit after the screen read, confined to
+        // the synthetic UI test database.
+        let concurrent: TimerAction?
+        if case .save = action, Self.testing, staleTimerSave {
+            staleTimerSave = false
+            concurrent = .countdown(10)
+        } else if case .start(var draft, true) = action, Self.testing, staleTimerTrial,
+                  draft.id != nil {
+            staleTimerTrial = false
+            draft.name = "Changed elsewhere"
+            concurrent = .save(draft)
+        } else { concurrent = nil }
         let inject: Bool
-        if case .save = action, Self.testing, failTimerSave {
+        if case .save = action, Self.testing, failTimerSave, concurrent == nil {
             inject = true
             failTimerSave = false
         } else { inject = false }
@@ -560,38 +582,54 @@ extension TrainingModel {
         Task {
             defer { saving = false }
             do {
-                let result = try await store.command(in: space) { tx -> (TimerLibrary?, TrainingSnapshot?) in
+                #if DEBUG
+                if let concurrent, let review {
+                    _ = try await store.command(in: space) { tx in
+                        try tx.changeTimer(concurrent, reviewing: review, stamp)
+                    }
+                }
+                #endif
+                let result = try await store.command(in: space) { tx -> (
+                    library: TimerLibrary?, snapshot: TrainingSnapshot?, recovered: Bool
+                ) in
                     guard try tx.activeSession() == nil else { throw TimerError.stale }
                     if close {
                         guard try tx.resumedTimers() == nil else { throw TimerError.stale }
-                        return (nil, try tx.trainingSnapshot())
+                        return (nil, try tx.trainingSnapshot(), false)
                     }
-                    guard let action, let review else { return (try tx.timerLibrary(), nil) }
+                    guard let action, let review else { return (try tx.timerLibrary(), nil, false) }
+                    if let recovered = try tx.recoverTimerEditor(action, reviewing: review) {
+                        return (recovered, nil, true)
+                    }
                     let library = try tx.changeTimer(action, reviewing: review, stamp)
                     #if DEBUG
                     if inject { throw CocoaError(.fileWriteOutOfSpace) }
                     #endif
-                    return (library, nil)
+                    return (library, nil, false)
                 }
-                if case .start = action { freshInterval = true }
-                if case .save = action {
+                if let fresh = result.snapshot { snapshot = fresh }
+                if result.library?.editor != nil { timerScreenID = UUID() }
+                timerLibrary = result.library
+                timerEditor = result.library?.editor
+                timerNotice = nil
+                if result.recovered {
+                    timersChanged = true
+                } else if case .start = action {
+                    freshInterval = true
+                } else if case .save = action {
                     timerNotice = "Timer saved"
                 } else if case .undoDelete = action {
                     timerNotice = "Timer restored"
-                } else { timerNotice = nil }
-                if let fresh = result.1 { snapshot = fresh }
-                if result.0?.editor != nil { timerScreenID = UUID() }
-                timerLibrary = result.0
-                timerEditor = result.0?.editor
-            } catch is TimerError {
-                await reloadTimers()
-            } catch StoreError.wrongSpace {
-                await reloadTimers()
-            } catch {
+                }
+            } catch StoreError.sqlite, is CocoaError {
                 retry = { [weak self] in
                     self?.timers(action, reviewing: review, at: stamp.at, close: close)
                 }
                 showFailure = true
+            } catch {
+                // Space, authority and lifecycle failures must also drop
+                // the draft and any retry closure before reopening.
+                await reloadTimers()
             }
         }
     }

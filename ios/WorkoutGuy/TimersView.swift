@@ -109,11 +109,14 @@ private struct TimerForm: View {
             HStack {
                 Button("Back to timers") { model.timerEditor = nil; model.timerNotice = nil }
                 Spacer()
-                Button(initial.id == nil ? "Save timer" : "Save changes") {
+                Button(initial.isCopy ? "Save as copy" : initial.id == nil ? "Save timer" : "Save changes") {
                     if let current { model.timers(.save(current), reviewing: library) }
                 }.disabled(current == nil || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }.frame(minHeight: 44).padding(.horizontal)
             Form {
+                if initial.isCopy {
+                    Text("The saved timer changed or was deleted. Save this draft as a separate copy or go back to discard it.")
+                }
                 if let notice = model.timerNotice, name == initial.name, draft.value == initial.timer {
                     Text(notice)
                 }

@@ -11,19 +11,22 @@ public struct TimerDraft: Sendable {
     fileprivate let original: RecordValue?
     fileprivate let origin: TimerOrigin?
     public var id: RecordKey? { original?.id }
+    public let isCopy: Bool
 
     public init(_ preset: TimerPreset) {
         name = ""
         timer = preset.timer
         original = nil
         origin = nil
+        isCopy = false
     }
 
-    fileprivate init(name: String, timer: RecordValue, original: RecordValue?, origin: TimerOrigin) {
+    fileprivate init(name: String, timer: RecordValue, original: RecordValue?, origin: TimerOrigin, isCopy: Bool = false) {
         self.name = name
         self.timer = timer
         self.original = original
         self.origin = origin
+        self.isCopy = isCopy
     }
 }
 
@@ -37,7 +40,8 @@ public struct StandaloneRun: Sendable {
     public let timeline: IntervalTimer
     public let clock: IntervalRun
     public var title: String {
-        draft.name.isEmpty ? IntervalTimer(draft.timer)?.describe(draft.timer) ?? "Timer" : draft.name
+        let title = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return title.isEmpty ? IntervalTimer(draft.timer)?.describe(draft.timer) ?? "Timer" : title
     }
 }
 
@@ -47,11 +51,13 @@ private struct RunCheckpoint: Codable {
     let original: Data?
     let countdown: Int
     let editing: Bool
+    let isCopy: Bool? // Absent in earlier checkpoints.
     var clock: IntervalRun
 
     func display(in origin: TimerOrigin) throws -> StandaloneRun {
         let draft = try TimerDraft(name: name, timer: RecordValue(json: timer),
-                                   original: original.map { try RecordValue(json: $0) }, origin: origin)
+                                   original: original.map { try RecordValue(json: $0) }, origin: origin,
+                                   isCopy: isCopy == true)
         guard let timeline = IntervalTimer(draft.timer, countdown: countdown) else { throw TimerError.invalid }
         return StandaloneRun(draft: draft, timeline: timeline, clock: clock)
     }
@@ -65,6 +71,14 @@ public struct TimerLibrary: Sendable {
     public let deleted: TimerDraft?
     fileprivate let origin: TimerOrigin
     fileprivate let revision: Int64
+
+    // An external change to the source removes update and delete authority.
+    // Bind even a new preset to the destination of its recovered review.
+    fileprivate func reviewedDraft(_ draft: TimerDraft) -> TimerDraft {
+        let changed = draft.original.map { old in !saved.contains { $0.original == old } } ?? false
+        return TimerDraft(name: draft.name, timer: draft.timer, original: changed ? nil : draft.original,
+                          origin: origin, isCopy: changed || draft.isCopy)
+    }
 }
 
 public enum TimerAction: Sendable {
@@ -116,6 +130,22 @@ extension StoreCommand {
                                 revision: snapshotRevision)
     }
 
+    // Rebind only submitted editor values after a revision conflict.
+    // No retry is dispatched and no records are written during recovery.
+    public func recoverTimerEditor(_ action: TimerAction, reviewing review: TimerLibrary) throws -> TimerLibrary? {
+        guard review.origin == timerOrigin, review.running == nil, review.revision != snapshotRevision,
+              try activeSession() == nil, try !hasStandaloneRun else { return nil }
+        let draft: TimerDraft
+        switch action {
+        case .save(let value), .start(let value, fromEditor: true): draft = value
+        default: return nil
+        }
+        try validateTimer(draft, reviewing: review, saving: false)
+        let latest = try timerLibrary()
+        let editor = latest.reviewedDraft(draft)
+        return try timers(saved: latest.saved, editor: editor)
+    }
+
     @discardableResult
     public func changeTimer(_ action: TimerAction, reviewing review: TimerLibrary,
                             _ stamp: TrainingWrite) throws -> TimerLibrary {
@@ -132,13 +162,7 @@ extension StoreCommand {
             case .useResult, .cancel:
                 if case .useResult = command, !saved.clock.stopped { throw TimerError.stale }
                 try db.execute("DELETE FROM standalone_runs WHERE owner = ?", timerOwner)
-                var editor = saved.editing ? running.draft : nil
-                // An external edit during the run leaves the draft available
-                // as a new copy, without granting it the old identifier.
-                if let draft = editor, let old = draft.original,
-                   !review.saved.contains(where: { $0.original == old }) {
-                    editor = TimerDraft(name: draft.name, timer: draft.timer, original: nil, origin: timerOrigin)
-                }
+                let editor = saved.editing ? review.reviewedDraft(running.draft) : nil
                 return try timers(saved: review.saved, editor: editor)
             case .start: throw TimerError.invalid
             }
@@ -171,9 +195,10 @@ extension StoreCommand {
         case .start(let draft, let editing):
             try validateTimer(draft, reviewing: review, saving: false)
             guard try activeSession() == nil else { throw TimerError.stale }
-            let saved = try RunCheckpoint(name: draft.name.trimmingCharacters(in: .whitespacesAndNewlines),
+            let saved = try RunCheckpoint(name: draft.name,
                                           timer: draft.timer.jsonData(), original: draft.original?.jsonData(),
-                                          countdown: review.countdown, editing: editing, clock: IntervalRun(at: stamp.at))
+                                          countdown: review.countdown, editing: editing,
+                                          isCopy: draft.isCopy, clock: IntervalRun(at: stamp.at))
             try db.execute("INSERT INTO standalone_runs(owner, data) VALUES (?, ?)",
                            timerOwner + [.blob(try JSONEncoder().encode(saved))])
             return try timers(saved: review.saved)
