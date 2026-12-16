@@ -50,6 +50,9 @@ public struct WorkoutSession: Codable, Sendable, Equatable {
     public var undoSequence: Int64?
     // Nil for workouts saved before W3. Timer expiry alone does not invalidate an editor.
     public internal(set) var revision: Int64?
+    // SwiftUI can retain a removed list row across undo. Rotate its identity
+    // on a new set or result, independently of note and pause revisions.
+    public internal(set) var intervalEditorID: Int64?
     // Local navigation only. Optional for sessions saved before this field.
     var nextExerciseId: String?
 
@@ -155,6 +158,7 @@ extension StoreCommand {
             // A pull can change the next set without changing the local
             // revision. Retire the old clock and any pending fill together.
             current.interval = nil
+            current.intervalEditorID = version
             current.revision = version
             try setActiveSession(JSONEncoder().encode(current))
             session = current
@@ -182,7 +186,7 @@ extension StoreCommand {
         }
         try training.requirePhoneLogging()
         let session = try WorkoutSession(programId: id.requireString(), dayId: day.requireString(),
-                                         week: week, startedAt: stamp.at, revision: version)
+                                         week: week, startedAt: stamp.at, revision: version, intervalEditorID: version)
         try setActiveSession(JSONEncoder().encode(session))
     }
 
@@ -348,6 +352,7 @@ extension StoreCommand {
         }
         let log = try insertLog(row, actual: actual, type: planned, stamp)
         session.interval = nil
+        session.intervalEditorID = version
         let before = try regenerate(RecordKey(session.programId), stamp)
         // Undo may restore only the exact post-log plans. Include the set
         // just logged even when regeneration left its goal unchanged.
@@ -442,6 +447,7 @@ extension StoreCommand {
         try removeUndo(sequence)
         session.rest = nil
         session.interval = nil
+        session.intervalEditorID = version
         session.nextExerciseId = undo["nextExerciseId"].text
         session.revision = version
         session.undoSequence = nil

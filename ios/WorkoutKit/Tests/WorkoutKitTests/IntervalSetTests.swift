@@ -56,6 +56,7 @@ extension WorkoutStoreTests {
         let done = run.reading(timer, at: 104001)
         XCTAssertTrue(done.completed)
         XCTAssertEqual(done.seconds, 50)
+        XCTAssertTrue(run.observeFinish(timer, at: 104001))
         XCTAssertEqual(cues.observe(done), [.finish])
         XCTAssertEqual(cues.observe(run.reading(timer, at: 500000)), [])
         XCTAssertFalse(run.apply(.pause, timer: timer, at: 500000))
@@ -139,7 +140,8 @@ extension WorkoutStoreTests {
         let editor = try await expired.command(in: .local) { tx in
             XCTAssertEqual(try tx.session()?.interval?.run?.rounds, 3)
             XCTAssertTrue(try tx.pendingKeys(.setLogs).isEmpty)
-            try tx.interval(.useResult, target: reviewed(tx), plan: id, at: 546000)
+            try tx.interval(.observeFinish, target: reviewed(tx), plan: id, at: 546000)
+            try tx.interval(.useResult, target: reviewed(tx), plan: id, at: 546100)
             XCTAssertTrue(try tx.pendingKeys(.setLogs).isEmpty)
             return try reviewed(tx)
         }
@@ -205,7 +207,61 @@ private func createIntervals(_ tx: borrowing StoreCommand) throws {
     }
 }
 
+private struct Step: Codable, Sendable {
+    let at: Int64
+    let action: String
+    init(_ at: Int64, _ action: String) { self.at = at; self.action = action }
+}
+
+// Send only clock readings and button presses to the web component.
+// The two platforms separately build prescriptions and calculate results.
+private let scripts: [String: [Step]] = [
+    "Bike": [Step(3000, "tick"), Step(5000, "pause"), Step(6000, "skip"), Step(11000, "resume"),
+             Step(41000, "tick"), Step(490000, "accept")],
+    "Minute": [Step(140000, "end"), Step(490000, "accept")],
+    "Circuit": [Step(5000, "+1 round"), Step(8000, "+1 round"), Step(9000, "+1 round"),
+                Step(12000, "+1 round"), Step(14000, "one round less"), Step(483000, "tick"), Step(490000, "accept")],
+    "OnTime": [Step(283000, "tick"), Step(495000, "accept")],
+    "Mixed": [Step(490000, "tick"), Step(495000, "accept")],
+]
+
+private struct Observation: Codable, Sendable {
+    let completed: Bool
+    let seconds, rounds, emomRounds: Int
+}
+
+private func drive(_ tx: borrowing StoreCommand, _ key: String, raw: RecordValue, slot: RecordKey,
+                   at start: Int64) throws -> Observation {
+    let timer = try XCTUnwrap(IntervalTimer(raw, countdown: 3))
+    let initial = IntervalActual(defaults: try XCTUnwrap(IntervalTimer(raw)))
+    try tx.interval(.start(initial, countdown: 3), target: reviewed(tx), plan: slot, at: start)
+    for step in try XCTUnwrap(scripts[key]) {
+        let time = start + step.at
+        let run = try XCTUnwrap(tx.session()?.interval?.run)
+        let p = run.reading(timer, at: time)
+        let command: IntervalCommand
+        switch step.action {
+        case "tick":
+            if !p.completed { continue }
+            command = .observeFinish
+        case "end": command = .control(.end)
+        case "pause": command = .control(.pause)
+        case "skip": command = .control(.skip(index: p.index))
+        case "resume": command = .control(.resume)
+        case "+1 round": command = .control(.addRound)
+        case "one round less": command = .control(.subtractRound)
+        case "accept":
+            try tx.interval(.useResult, target: reviewed(tx), plan: slot, at: time)
+            return Observation(completed: p.completed, seconds: p.seconds, rounds: run.rounds, emomRounds: p.emomRounds)
+        default: throw StoreError.invalidRecord
+        }
+        try tx.interval(command, target: reviewed(tx), plan: slot, at: time)
+    }
+    throw StoreError.invalidRecord
+}
+
 private func exportClocks(_ directory: URL) throws {
+    try JSONEncoder().encode(scripts).write(to: directory.appendingPathComponent("actions.json"))
     var result = [String: Any]()
     for (name, raw) in timers {
         let timer = try XCTUnwrap(IntervalTimer(raw, countdown: 3))
@@ -251,7 +307,8 @@ extension WorkoutStoreTests {
         }
         for (id, source, name) in [(RecordKey("p"), url, "native"), (copy, importedURL, "imported")] {
             let store = try WorkoutStore(url: source)
-            try await store.command(in: .local) { tx in
+            let observations = try await store.command(in: .local) { tx in
+                var observations = [String: Observation]()
                 let progress = try tx.trainingProgram(id).progress
                 try tx.startWorkout(program: id, day: XCTUnwrap(progress.days.first).id, week: 1, stamp("start", 200))
                 for (index, pair) in timers.enumerated() {
@@ -260,19 +317,12 @@ extension WorkoutStoreTests {
                     XCTAssertEqual(ex["timer"], raw)
                     XCTAssertFalse(ex.has("startWeight") || ex.has("perSide") || ex.has("lastSet"))
                     let slot = SlotID.plan(ex.id, week: 1, set: 1)
-                    let timer = try XCTUnwrap(IntervalTimer(ex["timer"]))
-                    let time = Int64(index + 1) * 600000
-                    let initial = IntervalActual(defaults: timer)
-                    try tx.interval(.start(initial, countdown: 3), target: reviewed(tx), plan: slot, at: time)
-                    if title == "Circuit" {
-                        for _ in 1...3 {
-                            try tx.interval(.control(.addRound), target: reviewed(tx), plan: slot, at: time + 5000)
-                        }
+                    let time = Int64(index + 1) * 600000 + (title == "Mixed" ? 600000 : 0)
+                    if title == "Mixed" {
+                        observations["OnTime"] = try drive(tx, "OnTime", raw: raw, slot: slot, at: time - 600000)
+                        XCTAssertEqual(try tx.session()?.interval?.draft, .time(seconds: 280))
                     }
-                    if title == "Minute" {
-                        try tx.interval(.control(.end), target: reviewed(tx), plan: slot, at: time + 140000)
-                    }
-                    try tx.interval(.useResult, target: reviewed(tx), plan: slot, at: time + 490000)
+                    observations[title] = try drive(tx, title, raw: raw, slot: slot, at: time)
                     let draft = try XCTUnwrap(tx.session()?.interval?.draft)
                     let actual: IntervalActual
                     switch draft {
@@ -288,7 +338,7 @@ extension WorkoutStoreTests {
                 for (index, ex) in try progress.sortedExercises(day: XCTUnwrap(progress.days.first).id, week: 1).enumerated()
                     where ex.phoneMetric != .interval {
                     let slot = SlotID.plan(ex.id, week: 1, set: 1)
-                    let write = stamp("other-\(index)", 3000000 + Int64(index))
+                    let write = stamp("other-\(index)", 3600000 + Int64(index))
                     switch ex.phoneMetric {
                     case .weighted: try tx.logSet(plan: slot, weight: 20, reps: 12, write)
                     case .repsOnly: try tx.logSet(plan: slot, reps: 8, write)
@@ -296,9 +346,13 @@ extension WorkoutStoreTests {
                     default: XCTFail()
                     }
                 }
-                try tx.finishWorkout(stamp("finish", 3100000))
+                try tx.finishWorkout(stamp("finish", 3700000))
                 XCTAssertEqual(try tx.trainingProgram(id).progress.currentWeek, 2)
                 XCTAssertEqual(try tx.pendingKeys(.setLogs).count, 8)
+                return observations
+            }
+            if let directory {
+                try JSONEncoder().encode(observations).write(to: directory.appendingPathComponent(name + "-results.json"))
             }
             let reopened = try WorkoutStore(url: source)
             try await reopened.command(in: .local) { tx in
@@ -307,10 +361,10 @@ extension WorkoutStoreTests {
                 XCTAssertEqual(items.first { $0.name == "Minute" }?.bestRounds?.rounds, 4)
                 XCTAssertEqual(items.first { $0.name == "Circuit" }?.bestRounds?.rounds, 3)
                 XCTAssertEqual(items.first { $0.name == "Circuit" }?.bestRounds?.extra, 2)
-                XCTAssertEqual(items.first { $0.name == "Mixed" }?.longest, 280)
+                XCTAssertEqual(items.first { $0.name == "Mixed" }?.longest, 487)
             }
             let entries = try await reopened.programFiles(in: .local)
-            let file = try await reopened.exportProgram(XCTUnwrap(entries.first), at: 3200000)
+            let file = try await reopened.exportProgram(XCTUnwrap(entries.first), at: 3800000)
             if let directory { try file.write(to: directory.appendingPathComponent(name + ".json")) }
         }
     }
@@ -409,6 +463,112 @@ extension WorkoutStoreTests {
             XCTAssertNotEqual(snapshot.workout?.exercises.first?.id, "e")
             XCTAssertNil(snapshot.session?.interval)
             XCTAssertEqual(snapshot.workout?.logs.count, 0)
+        }
+    }
+}
+
+extension WorkoutStoreTests {
+    func testIntervalDelayedWakeAndPausedSkipCue() throws {
+        let mixed = try XCTUnwrap(IntervalTimer(hiit, countdown: 3))
+        var run = IntervalRun(at: 0)
+        let late = run.reading(mixed, at: 490000)
+        XCTAssertEqual(late.seconds, 487)
+        XCTAssertEqual(late.remaining, 0)
+        XCTAssertEqual(late.index, mixed.phases.count - 1)
+        let timer = try XCTUnwrap(IntervalTimer(tabata))
+        var cues = IntervalCues()
+        XCTAssertEqual(cues.observe(run.reading(timer, at: 0)), [.work])
+        XCTAssertTrue(run.apply(.pause, timer: timer, at: 1000))
+        XCTAssertEqual(cues.observe(run.reading(timer, at: 1000)), [])
+        XCTAssertTrue(run.apply(.skip(index: 0), timer: timer, at: 2000))
+        XCTAssertEqual(cues.observe(run.reading(timer, at: 2000)), [])
+        XCTAssertEqual(cues.observe(run.reading(timer, at: 2500), silent: true), [])
+        XCTAssertTrue(run.apply(.resume, timer: timer, at: 3000))
+        XCTAssertEqual(cues.observe(run.reading(timer, at: 3000)), [.rest])
+        XCTAssertEqual(cues.observe(run.reading(timer, at: 3100)), [])
+        // Resume the app during the second work interval. Don't play
+        // a missed phase transition or countdown on the next refresh.
+        XCTAssertEqual(cues.observe(run.reading(timer, at: 30000), silent: true), [])
+        XCTAssertEqual(cues.observe(run.reading(timer, at: 30100)), [])
+    }
+}
+
+extension WorkoutStoreTests {
+    func testIntervalFirstFinishRollsBackRetriesAndFreezesAcrossReopen() async throws {
+        let url = try temporaryStoreURL()
+        let store = try WorkoutStore(url: url)
+        let id: RecordKey = "e:w1:s1"
+        let running = try await store.command(in: .local) { tx in
+            try tx.startOneOff(name: "Test", stamp("day"))
+            try tx.addWorkoutExercise(reviewed(tx), input: prescription(hiit), stamp("e"))
+            try tx.interval(.start(.time(seconds: 250), countdown: 3), target: reviewed(tx), plan: id, at: 1000)
+            return try reviewed(tx)
+        }
+        do {
+            try await store.command(in: .local) { tx in
+                XCTAssertThrowsError(try tx.interval(.observeFinish, target: running, plan: id, at: 283999))
+                try tx.interval(.observeFinish, target: running, plan: id, at: 491000)
+                throw Interrupted.offline
+            }
+            XCTFail("Finish should roll back")
+        } catch Interrupted.offline {}
+        let retry = try WorkoutStore(url: url)
+        let finished = try await retry.command(in: .local) { tx in
+            XCTAssertEqual(try reviewed(tx), running)
+            XCTAssertEqual(try tx.session()?.interval?.run?.stopped, false)
+            try tx.interval(.observeFinish, target: running, plan: id, at: 491000)
+            XCTAssertTrue(try tx.pendingKeys(.setLogs).isEmpty)
+            return try reviewed(tx)
+        }
+        let reopened = try WorkoutStore(url: url)
+        let editor = try await reopened.command(in: .local) { tx in
+            let timer = try XCTUnwrap(IntervalTimer(hiit, countdown: 3))
+            let run = try XCTUnwrap(tx.session()?.interval?.run)
+            XCTAssertEqual(run.reading(timer, at: 0).seconds, 487)
+            XCTAssertEqual(run.reading(timer, at: 900000).seconds, 487)
+            XCTAssertThrowsError(try tx.interval(.observeFinish, target: finished, plan: id, at: 900000))
+            XCTAssertThrowsError(try tx.interval(.useResult, target: running, plan: id, at: 900000))
+            try tx.interval(.useResult, target: finished, plan: id, at: 900000)
+            XCTAssertEqual(try tx.session()?.interval?.draft, .time(seconds: 487))
+            XCTAssertTrue(try tx.pendingKeys(.setLogs).isEmpty)
+            return try reviewed(tx)
+        }
+        let noted = try await reopened.command(in: .local) { tx in
+            let identity = try tx.session()?.intervalEditorID
+            try tx.setWorkoutNote(editor, exercise: "e", text: "Note", stamp("note", 901000))
+            XCTAssertEqual(try tx.session()?.intervalEditorID, identity)
+            return try reviewed(tx)
+        }
+        try await reopened.command(in: .local) { tx in
+            XCTAssertThrowsError(try tx.logSet(target: editor, plan: id, interval: .time(seconds: 487), stamp()))
+            try tx.logSet(target: noted, plan: id, interval: .time(seconds: 487), stamp("logged", 902000))
+            XCTAssertEqual(try payload(tx, .setLogs, "logged")["actualTime"], 487)
+        }
+    }
+
+    func testIntervalLongInterruptionCanDiscardOrCorrectBeforeLogging() async throws {
+        let url = try temporaryStoreURL()
+        let store = try WorkoutStore(url: url)
+        let id: RecordKey = "e:w1:s1"
+        try await store.command(in: .local) { tx in
+            try tx.startOneOff(name: "Test", stamp("day"))
+            try tx.addWorkoutExercise(reviewed(tx), input: prescription(hiit), stamp("e"))
+            try tx.interval(.start(.time(seconds: 180)), target: reviewed(tx), plan: id, at: 1000)
+            try tx.interval(.observeFinish, target: reviewed(tx), plan: id, at: Int64.max)
+            try tx.interval(.cancel, target: reviewed(tx), plan: id, at: Int64.max)
+            XCTAssertEqual(try tx.session()?.interval?.draft, .time(seconds: 180))
+            try tx.interval(.start(.time(seconds: 180)), target: reviewed(tx), plan: id, at: 2000)
+            try tx.interval(.observeFinish, target: reviewed(tx), plan: id, at: 100003000)
+            try tx.interval(.useResult, target: reviewed(tx), plan: id, at: 100005000)
+        }
+        let reopened = try WorkoutStore(url: url)
+        try await reopened.command(in: .local) { tx in
+            let draft = try XCTUnwrap(tx.session()?.interval?.draft)
+            XCTAssertEqual(draft, .time(seconds: 100001))
+            XCTAssertThrowsError(try tx.logSet(target: reviewed(tx), plan: id, interval: draft, stamp()))
+            XCTAssertTrue(try tx.pendingKeys(.setLogs).isEmpty)
+            try tx.logSet(target: reviewed(tx), plan: id, interval: .time(seconds: 280), stamp("log", 100006000))
+            XCTAssertEqual(try payload(tx, .setLogs, "log")["actualTime"], 280)
         }
     }
 }

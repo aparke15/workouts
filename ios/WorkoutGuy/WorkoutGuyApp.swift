@@ -71,9 +71,9 @@ struct WorkoutGuyApp: App {
                             if let interval = session.interval, let run = interval.run, let plan = day.next,
                                let ex = day.exercises.first(where: { $0["id"] == plan["exerciseId"] }),
                                let timer = IntervalTimer(ex["timer"], countdown: interval.countdown) {
-                                IntervalRunner(title: day.title(ex), timer: timer, run: run) { command in
-                                    model.save { tx, stamp in
-                                        try tx.interval(command, target: target, plan: plan.id, at: stamp.at)
+                                IntervalRunner(title: day.title(ex), timer: timer, run: run) { command, observedAt in
+                                    model.save { tx, _ in
+                                        try tx.interval(command, target: target, plan: plan.id, at: observedAt)
                                     }
                                 }
                                 .id(plan.id)

@@ -19,7 +19,9 @@ struct IntervalEntry: View {
 
     private var actual: IntervalActual? {
         func number(_ text: String?, _ key: String) -> Double? {
-            SetTimer.actual(draft: text, goal: initial[key].number)
+            guard let value = SetTimer.actual(draft: text, goal: initial[key].number),
+                  (0...Double(Limits.value)).contains(value) else { return nil }
+            return value
         }
         switch timer.resultKind {
         case "amrap":
@@ -63,7 +65,9 @@ struct IntervalEntry: View {
             default:
                 input("Seconds", key: "actualTime", $seconds, step: 5)
             }
-            if actual == nil { Text("Enter a number from 0 to 100000.").foregroundStyle(.red) }
+            if actual == nil {
+                Text("Enter a number from 0 to 100000 before starting or logging.").foregroundStyle(.red)
+            }
             HStack {
                 Button("Log set") {
                     guard let actual else { return }

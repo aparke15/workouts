@@ -30,7 +30,12 @@ public struct WorkoutInterval: Codable, Equatable, Sendable {
         case .control(let action):
             guard run.apply(action, timer: timer, at: now) else { throw WorkoutInputError.staleSet }
             self.run = run
+        case .observeFinish:
+            guard run.observeFinish(timer, at: now) else { throw WorkoutInputError.staleSet }
+            self.run = run
         case .useResult:
+            // A direct caller can observe and accept in the same command.
+            // The runner checkpoints separately before enabling acceptance.
             let reading = run.reading(timer, at: now)
             guard reading.finished else { throw WorkoutInputError.staleSet }
             draft = draft.filling(from: run, at: reading)
@@ -44,12 +49,13 @@ public struct WorkoutInterval: Codable, Equatable, Sendable {
 public enum IntervalCommand: Sendable {
     case start(IntervalActual, countdown: Int? = nil)
     case control(IntervalRun.Action)
+    case observeFinish
     case useResult
     case cancel
 }
 
 extension StoreCommand {
-    /// Persist only deliberate transitions. Clock ticks need no SQL and
+    /// Persist transitions including the first finish. Ordinary ticks need no SQL and
     /// returning a result to the editor never inserts a log.
     public func interval(_ command: IntervalCommand, target: WorkoutTarget, plan id: RecordKey,
                          at now: Int64) throws {
@@ -76,6 +82,7 @@ extension StoreCommand {
             try interval.update(command, timer: timer, at: now)
             session.interval = interval
         }
+        if session.interval?.run == nil { session.intervalEditorID = version }
         session.revision = version
         try setActiveSession(JSONEncoder().encode(session))
     }

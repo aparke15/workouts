@@ -26,9 +26,12 @@ extension StoreCommand {
                        creatingFor: exercise.map { [$0] } ?? [], givingBack: givingBack)
         try removeUndo(session.undoSequence)
         var updated = session
-        updated.interval = nil
         updated.undoSequence = nil
         updated.nextExerciseId = focus?.string
+        if let saved = updated.interval, try !saved.matches(updated.day(in: workoutProgram(updated))) {
+            updated.interval = nil
+            updated.intervalEditorID = version
+        }
         updated.revision = version
         try setActiveSession(JSONEncoder().encode(updated))
     }

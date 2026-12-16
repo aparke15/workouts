@@ -10,13 +10,17 @@ struct IntervalRunner: View {
     let title: String
     let timer: IntervalTimer
     let run: IntervalRun
-    let send: (IntervalCommand) -> Void
+    let commit: (IntervalCommand, Int64) -> Void
+    @State private var firstFinish: Int64?
+
     @State private var now = TrainingModel.now
     @State private var cues = IntervalCues()
     @State private var confirmEnd = false
     @State private var silent = true
     @State private var player: AVAudioPlayer?
     @State private var previousIdleSetting: Bool?
+
+    private func send(_ command: IntervalCommand) { commit(command, TrainingModel.now) }
 
     var body: some View {
         let p = run.reading(timer, at: now)
@@ -65,7 +69,13 @@ struct IntervalRunner: View {
                 }
                 if p.finished {
                     Text("Review the result and tap Log set to save it.").foregroundStyle(.secondary)
-                    Button("Use result") { send(.useResult) }.buttonStyle(.borderedProminent)
+                    if run.stopped {
+                        Button("Use result") { send(.useResult) }.buttonStyle(.borderedProminent)
+                    } else if let firstFinish, !model.saving {
+                        Button("Retry timer finish") { commit(.observeFinish, firstFinish) }
+                    } else {
+                        ProgressView("Saving timer finish")
+                    }
                     Button("Discard timer result", role: .destructive) { send(.cancel) }
                 } else {
                     VStack(spacing: 12) {
@@ -91,6 +101,9 @@ struct IntervalRunner: View {
             refresh()
         }
         .onChange(of: run) { refresh() }
+        .onChange(of: model.saving || model.showFailure) {
+            if firstFinish == nil { refresh() }
+        }
         .onReceive(Timer.publish(every: 0.1, on: .main, in: .common).autoconnect()) { _ in
             if !run.paused && !p.finished { refresh() }
         }
@@ -104,10 +117,19 @@ struct IntervalRunner: View {
     }
 
     private func refresh() {
-        guard scene == .active else { return }
-        now = TrainingModel.now
-        signal(cues.observe(run.reading(timer, at: now), silent: silent || run.paused))
+        // Do not observe a superseded run while a control is committing,
+        // or replace the pending retry of a failed control.
+        guard scene == .active, !model.saving, !model.showFailure else { return }
+        now = firstFinish ?? TrainingModel.now
+        let reading = run.reading(timer, at: now)
+        signal(cues.observe(reading, silent: silent))
         silent = false
+        // Capture before dispatch. Retry uses the same instant, including
+        // after dismissing the storage alert. This never writes a set log.
+        if reading.completed && !run.stopped && firstFinish == nil {
+            firstFinish = now
+            commit(.observeFinish, now)
+        }
     }
 
     private func name(_ phase: IntervalTimer.Phase) -> String {

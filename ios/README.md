@@ -1319,19 +1319,28 @@ Rounds rank before extras, which do not count toward a separate reps best.
 [IntervalRun](WorkoutKit/Sources/WorkoutDomain/IntervalRun.swift) takes
 timestamps in milliseconds and a validated timeline. It has no dependency
 on SwiftUI or a workout. [WorkoutInterval](WorkoutKit/Sources/WorkoutStore/WorkoutInterval.swift)
-checkpoints starts, transitions, round counts and returned results in the
-existing local active session, outside export and sync. Clock ticks require
-no database writes. A paused run stays frozen across relaunch. A running
-one catches up from wall time. A late wake caps the time fill at prescribed
-duration, even if a delayed web tick could report a longer run. Changing
-the device clock can change elapsed time. Foreground cues do not replay
-missed phases on return. Alert delivery in the background is not promised.
+checkpoints starts, transitions, round counts and results in the local
+active session, outside export and sync. A paused run stays frozen across
+relaunch. Skipping while paused defers the new phase cue until resume.
+Returning to the foreground does not replay missed cues. Background
+delivery is not guaranteed. Changing the device clock can affect elapsed time.
+
+Ordinary ticks do not write to SQLite. The first observed finish freezes
+the result before **Use result** becomes available. A 280-second timer
+with three seconds of countdown reports 487 seconds if the first tick
+past the end arrives at 490 seconds. A finish observed at 283 seconds
+still reports 280 after a later relaunch. Remaining time stops at zero
+in both cases. A failed checkpoint can retry the same observation. If the
+process terminates before it commits, the next launch can recover only the
+previous checkpoint. An elapsed result above 100000 seconds can be
+discarded or corrected in the editor before logging.
 
 The transaction checks the shown space, workout revision, next slot,
 exercise and plan again. A changed prescription retires the old clock.
 Advance, undo and discard drop the checkpoint. A failed save rolls back
-and leaves retry available. Typing after a fill is transient until logging
-or starting a new run. Timer sets have no manual goal, last-set type,
+and leaves retry available. Pausing the workout or editing a note keeps
+the current set's typed values while refreshing the revision for submission.
+Typing after a fill is transient until logging or starting a new run. Timer sets have no manual goal, last-set type,
 per-side field or quick swap. Standalone timer management remains on web.
 Sign-in and signed-in restore stay disabled.
 
@@ -1339,11 +1348,12 @@ Sign-in and signed-in restore stay disabled.
 cover injected clocks, real SQLite reopen, mixed metrics, repeated one-offs,
 changed rows, wrong space, rollback, retry, undo and history.
 [TrainingTests](WorkoutGuyUITests/TrainingTests.swift) exercise Tabata
-pause and resume, AMRAP counting across launch and failed logging, and
-a short foreground EMOM under the offline launch guard. Verify lock,
+pause and resume, AMRAP counting across launch, note edits and failed
+logging, a short foreground EMOM, and late wake, discard and delayed
+acceptance under the offline launch guard. Verify lock,
 audio, interruption, VoiceOver and large text on a physical phone.
 
-From the repository root with web dependencies installed, use a fresh
+From the repository root with web dependencies and Playwright Chromium installed, use a fresh
 directory for the synthetic [comparison](scripts/interval-sets.test.ts).
 
 ```sh
@@ -1355,7 +1365,13 @@ pnpm exec vitest run --dir ios ios/scripts/interval-sets.test.ts
 
 The seed uses web forms' defaults and repository writes. Swift separately
 creates the mixed program, imports the web file into another database and
-exports both after training. The web test compares four timelines with a
+exports both after training. A [test harness](scripts/interval-runner.tsx)
+bundles the production React IntervalRunner into an offline Chromium page.
+Both platforms receive the same synthetic timestamps and button presses.
+Five runs compare completion, seconds, counted rounds and EMOM rounds,
+including paused skip, early stop, ordinary expiry, delayed wake and delayed
+acceptance. The web logs use the component's returned results plus manual
+Tabata reps and AMRAP extras. The test also compares four timelines with a
 three-second countdown at every whole second through one past expiry. It
 checks seven exercises, sixteen plans and eight logs per path, including
 the return through web import. IDs and dates differ. Membership and slot

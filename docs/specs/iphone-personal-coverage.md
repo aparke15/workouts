@@ -14,9 +14,15 @@ confirmation. Logging or skipping is separate.
   copies and history. The [web comparison](../../ios/scripts/interval-sets.test.ts)
   checks Tabata, repeated EMOM, AMRAP and mixed HIIT timelines and results,
   independent native creation, web import and both files back on web.
-- The simulator journeys cover AMRAP counting, extra reps, retry and
-  history, Tabata across paused relaunch and undo, and foreground EMOM
-  expiry without automatic logging. Standalone saved timers and physical
+  Five scripts run through SQLite and the production React runner in
+  offline Chromium. They include a paused skip, early stop, round counting
+  and the difference between delayed wake and delayed acceptance. A
+  checkpoint rollback and reopen test verifies the frozen result before logging.
+- The simulator journeys check AMRAP extras across note edits, retry and
+  history, Tabata reps across workout pause and resume, timer relaunch
+  and undo, and foreground EMOM expiry without automatic logging.
+  `testIntervalLateWakeDiscardAndDelayedAcceptance` checks the original
+  draft on discard and a frozen finish after relaunch. Standalone saved timers and physical
   device interruption and accessibility checks remain open.
 
 ## Timed set update
@@ -94,7 +100,7 @@ and discard available.
 | W3 · `one-off` | Store `WorkoutEditTests.testOneOffDays`, `SupersetSwapTests.testOneOffVisiblePairRollbackUnlinkAndCopy` | `testDiscardOneOffAfterRelaunch`, `testLinkVisibleOneOffPairAndRepeat` | Assert the finished one-off on the calendar, absence of copied notes alongside the tested zero log count, and trainer receipt (#122). |
 | W4 · `edit-workout`, `log-workout` | Store `WorkoutHistoryTests.testFinishTwiceMidnightEditDelete`, `WorkoutHistoryTests.testSpringGapAndFallFold` | `testFinishEarlyEditAndDeleteAcrossMidnight`, `testFinishEarlyThroughDaylightSavingChanges`, `testHistoryPickerKeepsOpeningZoneAcrossMidnight` | Web Today and EditWorkout offer undo after early finish and deletion. Native confirms first. Restore the session and skipped sets or deleted workout respectively on undo, then relaunch. Confirmation remains an open difference. |
 | `gym-floor` · plates and warm-up ramp | Rule `RuleTests.testPlateTiesNearestLoadsAndWarmups` | — | Save bars and plates per unit, respect exercise overrides, show per-side and nearest loads. Tick ramp steps, navigate away and back, verify no logs or progress changes. |
-| `timers` · standalone and in workout | `RuleTests.testIntervalBoundariesAndFinalRest` and `IntervalSetTests` above | `testIntervalAMRAPCountRelaunchFillRetryAndHistory`, `testIntervalTabataPauseSkipEndAndUndo`, `testIntervalEMOMForegroundExpiryDoesNotLog` | Standalone creation, save, edit, delete and rerun. Check lock, interruptions, recovery and cue delivery on hardware. |
+| `timers` · standalone and in workout | `RuleTests.testIntervalBoundariesAndFinalRest` and `IntervalSetTests` above | `testIntervalAMRAPCountRelaunchFillRetryAndHistory`, `testIntervalTabataPauseSkipEndAndUndo`, `testIntervalEMOMForegroundExpiryDoesNotLog`, `testIntervalLateWakeDiscardAndDelayedAcceptance` | Standalone creation, save, edit, delete and rerun. Check lock, interruptions, recovery and cue delivery on hardware. |
 
 ## #121 personal journeys
 

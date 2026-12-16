@@ -11,7 +11,7 @@ public struct IntervalRun: Codable, Equatable, Sendable {
         public let phase: IntervalTimer.Phase
         public let left, remaining: Int
         public let elapsed: Double
-        public let completed, finished: Bool
+        public let completed, finished, paused: Bool
         public let seconds, emomRounds: Int
     }
 
@@ -20,22 +20,32 @@ public struct IntervalRun: Codable, Equatable, Sendable {
     public private(set) var paused = false
     public private(set) var ended = false
     public private(set) var rounds = 0
+    private var finishedAt: Int64?
+    public var stopped: Bool { ended || finishedAt != nil }
+
+    // The first tick at or beyond the end stops the web runner. Persist
+    // that observation, even if it came well after the planned end.
+    public mutating func observeFinish(_ timer: IntervalTimer, at now: Int64) -> Bool {
+        guard !stopped, reading(timer, at: now).completed else { return false }
+        finishedAt = now
+        return true
+    }
 
     public init(at milliseconds: Int64) { anchor = milliseconds }
 
     public func reading(_ timer: IntervalTimer, at now: Int64) -> Reading {
-        let deltaMs = paused || ended ? 0 : max(0, Double(now) - Double(anchor))
-        // An interrupted app can wake long after expiry. Count the program,
-        // including skipped phases, but never add time past the finish.
-        let elapsed = min(Double(timer.seconds), (Double(accumulatedMs) + deltaMs) / 1000)
+        // Convert before subtracting so extreme clock jumps cannot overflow.
+        // Only the phase position clamps to the timeline.
+        let deltaMs = paused || ended ? 0 : max(0, Double(finishedAt ?? now) - Double(anchor))
+        let elapsed = (Double(accumulatedMs) + deltaMs) / 1000
         let p = timer.position(at: elapsed)
         let lead = timer.phases.first?.kind == "ready" ? timer.phases[0].seconds : 0
         let finishedPhases = p.done ? timer.phases.count : p.index
         let emom = timer.phases.prefix(finishedPhases).count { $0.kind == "emom" }
         return Reading(index: p.index, phase: timer.phases[p.index],
                        left: Int(ceil(p.left - 1e-9)), remaining: Int(ceil(p.remaining - 1e-9)),
-                       elapsed: elapsed, completed: p.done, finished: p.done || ended,
-                       seconds: max(0, Int(elapsed.rounded()) - lead), emomRounds: emom)
+                       elapsed: elapsed, completed: p.done, finished: p.done || ended, paused: paused,
+                       seconds: Int(max(0, elapsed - Double(lead)).rounded()), emomRounds: emom)
     }
 
     /// Reject a stale skip instead of skipping the phase that just started.
@@ -89,12 +99,15 @@ public struct IntervalCues: Sendable {
     public init() {}
 
     public mutating func observe(_ p: IntervalRun.Reading, silent: Bool = false) -> [Cue] {
+        // A paused skip changes the display, not the heard phase. On a
+        // silent relaunch establish a baseline if we have none yet.
+        if p.paused && index >= 0 { return [] }
         defer {
             index = p.index
             left = p.left
             finished = p.finished
         }
-        guard !silent, !finished else { return [] }
+        guard !silent, !p.paused, !finished else { return [] }
         if p.finished { return p.completed ? [.finish] : [] }
         var cues: [Cue] = []
         if p.index != index && p.phase.kind != "ready" {

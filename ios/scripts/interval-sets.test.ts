@@ -1,4 +1,8 @@
 import 'fake-indexeddb/auto';
+import { chromium } from '@playwright/test';
+import { build } from 'vite';
+import type { Script } from './interval-runner';
+import type { RunResult } from '../../src/ui/components/IntervalRunner';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
@@ -21,6 +25,28 @@ const timers: Record<string, IntervalTimer> = {
     { kind: 'amrap', time: 60 }, { kind: 'rest', time: 30 },
   ] },
 };
+
+async function webRuns(scripts: Record<string, Script>) {
+  const bundle = await build({
+    configFile: false, logLevel: 'error', oxc: { jsx: { development: false } }, define: { 'process.env.NODE_ENV': '"production"' },
+    build: { write: false, lib: { entry: 'ios/scripts/interval-runner.tsx', formats: ['iife'], name: 'Runner' } },
+  });
+  const output = Array.isArray(bundle) ? bundle[0] : bundle;
+  if (!output || !('output' in output)) throw new Error('Runner build failed');
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ offline: true });
+    await page.addScriptTag({ content: output.output[0].code });
+    return await page.evaluate(({ timers, scripts }) => {
+      const runner = (window as unknown as { Runner: typeof import('./interval-runner') }).Runner;
+      return Object.fromEntries(Object.entries(scripts).map(([name, steps]) => [
+        name, runner.run(timers[name === 'OnTime' ? 'Mixed' : name]!, steps),
+      ])) as Record<string, RunResult>;
+    }, { timers, scripts });
+  } finally {
+    await browser.close();
+  }
+}
 
 function observations({ exercises, days, program, setPlans, setLogs }: ProgramExport) {
   expect(days).toHaveLength(1);
@@ -60,6 +86,13 @@ function observations({ exercises, days, program, setPlans, setLogs }: ProgramEx
 it('matches interval phases, boundary readings, native creation and import, and both returns to web', async () => {
   const directory = process.env.INTERVAL_REPLAY_DIR!;
   const read = (name: string) => JSON.parse(readFileSync(join(directory, name + '.json'), 'utf8'));
+  const seedOnly = process.env.INTERVAL_STAGE === 'seed';
+  const runs: Record<string, RunResult> = seedOnly ? {} : await webRuns(read('actions'));
+  if (!seedOnly) {
+    writeFileSync(join(directory, 'web-results.json'), JSON.stringify(runs));
+    expect(Object.keys(runs).sort()).toEqual(['Bike', 'Circuit', 'Minute', 'Mixed', 'OnTime']);
+    for (const source of ['native', 'imported']) expect(read(source + '-results')).toStrictEqual(runs);
+  }
   await db.delete();
   await db.open();
   vi.useFakeTimers({ toFake: ['Date'], now: 1_800_000_000_000 });
@@ -75,7 +108,7 @@ it('matches interval phases, boundary readings, native creation and import, and 
     await addExercise(day, { ...base, name: 'Chin-up', metric: 'reps_only', repRange: defaultRange('reps_only') });
     await addExercise(day, { ...base, name: 'Hold', metric: 'time', repRange: defaultRange('time') });
     const seed = await exportProgram(program);
-    if (process.env.INTERVAL_STAGE === 'seed') {
+    if (seedOnly) {
       writeFileSync(join(directory, 'web.json'), JSON.stringify(seed));
       return;
     }
@@ -89,7 +122,8 @@ it('matches interval phases, boundary readings, native creation and import, and 
       expect(clocks[name]).toEqual({ phases, samples, kind: resultKind(timer), rounds: emomRounds(timer) });
     }
     const results: Record<string, Partial<ReturnType<typeof goalValues>>> = {
-      Bike: { reps: 12 }, Minute: { rounds: 4 }, Circuit: { rounds: 3, reps: 2 }, Mixed: {},
+      Bike: { reps: 12 }, Minute: { rounds: runs.Minute!.emomRounds },
+      Circuit: { rounds: runs.Circuit!.rounds, reps: 2 }, Mixed: { time: runs.Mixed!.seconds },
       Row: { weight: 20, reps: 12 }, 'Chin-up': { reps: 8 }, Hold: { time: 45 },
     };
     for (const ex of [...seed.exercises].sort((a, b) => a.order - b.order)) {
@@ -110,4 +144,4 @@ it('matches interval phases, boundary readings, native creation and import, and 
     vi.useRealTimers();
     db.close();
   }
-});
+}, 30000);
