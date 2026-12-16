@@ -119,9 +119,13 @@ extension StoreCommand {
                     "restSeconds", "perSide", "lastSet", "notes", "timer", "bar"] {
             fields[key] = input.fields?[key]
         }
-        if input.phoneMetric == .repsOnly || input.phoneMetric == .time {
+        if input.phoneMetric != .weighted {
             fields["startWeight"] = nil
             fields["bar"] = nil
+        }
+        if input.phoneMetric == .interval {
+            fields["lastSet"] = nil
+            fields["perSide"] = nil
         }
         let row = stamp.newRow(fields)
         try insert(.exercises, row)
@@ -172,6 +176,7 @@ extension StoreCommand {
     }
 
     public func clearGoal(program id: RecordKey, plan: RecordKey, metric: PhoneMetric, _ stamp: TrainingWrite) throws {
+        guard metric != .interval else { throw WorkoutInputError.unsupportedMetric }
         try setGoalOverride(program: id, plan: plan, values: nil, future: false, allowLogged: false,
                             metric: metric, stamp)
     }

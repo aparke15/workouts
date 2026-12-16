@@ -1283,11 +1283,99 @@ Both now start through the normal workout command. W3 also logs the
 weighted sets through the normal next and selected set APIs.
 
 **Limits.** The type groups programs. The simulator runs timed cardio
-alongside weighted strength. Use web for a day with a visible interval
-set. No new draft editor, type-change UI, deletion, cycle
+alongside weighted strength. No new draft editor, type-change UI, deletion, cycle
 extension, tags, reports, templates or undo for program transitions.
 Physical VoiceOver, large text and one-handed checks remain open.
 Sign-in and signed-in restore stay disabled.
+
+## In-workout intervals (#121)
+
+Choose **Timer** when adding an exercise to a program or a running
+workout, including a one-off. Each set runs the full prescription.
+Start with Tabata or add a block, then remove, reorder or label blocks.
+Use seconds, minutes or m:ss. The editor allows up to 30 blocks, 100
+rounds, 20 repeats and four hours of phases. A final rest is trimmed.
+Each new timer exercise starts with one set. Imported timers and repeated
+one-offs use their saved prescriptions.
+
+| Prescription | Editable result |
+| --- | --- |
+| Tabata | Reps in the lowest round, entered by hand |
+| EMOM | Completed rounds across repeats, initially all rounds |
+| AMRAP | Counted rounds plus manually entered extra reps |
+| Plain work or several non-rest blocks (HIIT) | Seconds excluding countdown and pauses, initially the full timer |
+
+Rest blocks around a single distinctive block keep its result type.
+The workout stopwatch continues during interval pauses. Starting the
+timer dismisses any set rest. Choose **Get ready** to override the saved
+countdown for this run. **Skip phase** advances to the next boundary,
+counting the skipped time and any skipped EMOM round. Skipping the last
+phase ends early. **Use result** fills the fields. **Discard timer result**
+returns to the pre-run draft. Only **Log set** or **Skip set** writes a
+set log. A skipped set has no actuals. Zero is a recorded attempt.
+The history shows seconds, reps or rounds with extra reps where present.
+Rounds rank before extras, which do not count toward a separate reps best.
+
+[IntervalRun](WorkoutKit/Sources/WorkoutDomain/IntervalRun.swift) takes
+timestamps in milliseconds and a validated timeline. It has no dependency
+on SwiftUI or a workout. [WorkoutInterval](WorkoutKit/Sources/WorkoutStore/WorkoutInterval.swift)
+checkpoints starts, transitions, round counts and results in the local
+active session, outside export and sync. A paused run stays frozen across
+relaunch. Skipping while paused defers the new phase cue until resume.
+Returning to the foreground does not replay missed cues. Background
+delivery is not guaranteed. Changing the device clock can affect elapsed time.
+
+Ordinary ticks do not write to SQLite. The first observed finish freezes
+the result before **Use result** becomes available. A 280-second timer
+with three seconds of countdown reports 487 seconds if the first tick
+past the end arrives at 490 seconds. A finish observed at 283 seconds
+still reports 280 after a later relaunch. Remaining time stops at zero
+in both cases. A failed checkpoint can retry the same observation. If the
+process terminates before it commits, the next launch can recover only the
+previous checkpoint. An elapsed result above 100000 seconds can be
+discarded or corrected in the editor before logging.
+
+The transaction checks the shown space, workout revision, next slot,
+exercise and plan again. A changed prescription retires the old clock.
+Advance, undo and discard drop the checkpoint. A failed save rolls back
+and leaves retry available. Pausing the workout or editing a note keeps
+the current set's typed values while refreshing the revision for submission.
+Typing after a fill is transient until logging or starting a new run. Timer sets have no manual goal, last-set type,
+per-side field or quick swap. Standalone timer management remains on web.
+Sign-in and signed-in restore stay disabled.
+
+[IntervalSetTests](WorkoutKit/Tests/WorkoutKitTests/IntervalSetTests.swift)
+cover injected clocks, real SQLite reopen, mixed metrics, repeated one-offs,
+changed rows, wrong space, rollback, retry, undo and history.
+[TrainingTests](WorkoutGuyUITests/TrainingTests.swift) exercise Tabata
+pause and resume, AMRAP counting across launch, note edits and failed
+logging, a short foreground EMOM, and late wake, discard and delayed
+acceptance under the offline launch guard. Verify lock,
+audio, interruption, VoiceOver and large text on a physical phone.
+
+From the repository root with web dependencies and Playwright Chromium installed, use a fresh
+directory for the synthetic [comparison](scripts/interval-sets.test.ts).
+
+```sh
+export INTERVAL_REPLAY_DIR="$(mktemp -d)"
+INTERVAL_STAGE=seed pnpm exec vitest run --dir ios ios/scripts/interval-sets.test.ts
+swift test --package-path ios/WorkoutKit --filter Interval
+pnpm exec vitest run --dir ios ios/scripts/interval-sets.test.ts
+```
+
+The seed uses web forms' defaults and repository writes. Swift separately
+creates the mixed program, imports the web file into another database and
+exports both after training. A [test harness](scripts/interval-runner.tsx)
+bundles the production React IntervalRunner into an offline Chromium page.
+Both platforms receive the same synthetic timestamps and button presses.
+Five runs compare completion, seconds, counted rounds and EMOM rounds,
+including paused skip, early stop, ordinary expiry, delayed wake and delayed
+acceptance. The web logs use the component's returned results plus manual
+Tabata reps and AMRAP extras. The test also compares four timelines with a
+three-second countdown at every whole second through one past expiry. It
+checks seven exercises, sixteen plans and eight logs per path, including
+the return through web import. IDs and dates differ. Membership and slot
+references are verified before comparison by order, week and set number.
 
 ## Timed sets (#121)
 
@@ -1325,7 +1413,7 @@ remains visible in history and never sets a record.
   cue is only due in the first second after countdown. A later tick
   still measures elapsed time and can signal the goal once. Audio and
   accessibility announcements are foreground aids. There is no background
-  cue delivery guarantee, new countdown settings editor or interval logger.
+  cue delivery guarantee or new countdown settings editor.
   Check sound, silent mode, interruption, large text and VoiceOver on a
   physical phone. Sign-in and signed-in restore remain disabled.
 
@@ -1443,7 +1531,7 @@ IDs and dates differ by design. The native creation comparison exercises
 the form's submitted values and the store. The simulator covers typing
 and saving. Ordinary Swift runs create local inputs without a replay folder.
 
-**Open work.** Use web for interval timers, editing earlier logs,
+**Open work.** Use web for standalone timers, editing earlier logs,
 changing set types during a workout, and full history search and charts.
 The form filters library results to the selected metric. It starts with
 at least one set. Weighted goal reps remain positive whole numbers in the

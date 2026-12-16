@@ -1,4 +1,4 @@
-/// Histories used by the reps-only and timed loggers. A web history key can span
+/// Histories used by the phone goal editors and interval logger. A web history key can span
 /// several metrics. The newest exercise determines how to suggest goals.
 public struct RepsHistory: Identifiable, Sendable {
     public struct Session: Identifiable, Sendable {
@@ -54,6 +54,19 @@ public struct RepsHistory: Identifiable, Sendable {
     public var best: Double? { sessions.compactMap(\.mostReps).max() }
     public let includesRepsOnly: Bool
     public let mixed: Bool
+    public var bestRounds: (rounds: Double, extra: Double?)? {
+        var best: (rounds: Double, extra: Double?)?
+        for session in sessions {
+            for log in session.logs where log["type"] != "warmup" {
+                guard let rounds = log["actualRounds"].number else { continue }
+                let extra = log["actualReps"].number
+                if let old = best, (old.rounds, old.extra ?? 0) >= (rounds, extra ?? 0) { continue }
+                best = (rounds, extra)
+            }
+        }
+        return best
+    }
+
     public var longest: Double? { sessions.compactMap(\.longest).max() }
     public var timeSuggestions: (last: Double?, best: Double?) {
         guard metric == "time" else { return (nil, nil) }
@@ -89,7 +102,7 @@ public struct RepsHistory: Identifiable, Sendable {
         let eligible = exercises.filter {
             $0["name"].text != nil && $0["programId"].key.flatMap { live[$0] }?["isTemplate"] == false
         }
-        guard eligible.contains(where: { $0.phoneMetric == .repsOnly || $0.phoneMetric == .time }) else { return [] }
+        guard eligible.contains(where: { $0.phoneMetric == .repsOnly || $0.phoneMetric == .time || $0.phoneMetric == .interval }) else { return [] }
         let training = logs.filter { !$0.has("deletedAt") && $0["programId"].key.flatMap { live[$0] } != nil }
         let latest = Dictionary(training.map { ($0["setPlanId"], $0) }, uniquingKeysWith: { a, b in
             (a["updatedAt"].number ?? 0, a.id) > (b["updatedAt"].number ?? 0, b.id) ? a : b
@@ -101,7 +114,7 @@ public struct RepsHistory: Identifiable, Sendable {
         return groups.compactMap { key, members -> Self? in
             // Keep groups relevant to a phone goal editor even if the
             // newest member has a different metric or has never been logged.
-            guard members.contains(where: { $0.phoneMetric == .repsOnly || $0.phoneMetric == .time }),
+            guard members.contains(where: { $0.phoneMetric == .repsOnly || $0.phoneMetric == .time || $0.phoneMetric == .interval }),
                   let head = members.max(by: { ($0["updatedAt"].number ?? 0) < ($1["updatedAt"].number ?? 0) }),
                   let name = head["name"].text, let metric = head["metric"].text,
                   let unit = head["progression"]["unit"].text else { return nil }

@@ -121,10 +121,16 @@ struct TimedInput: View {
 
     // Mono 16-bit PCM with the web countdown, start and double goal tones.
     private static func tone(_ cue: SetTimer.Cue) -> Data {
-        let rate = 16000
         let frequency = switch cue { case .ready: 660.0; default: 880.0 }
         let duration = cue == .goal ? 0.2 : cue == .start ? 0.45 : 0.12
-        let frames = Int((duration + (cue == .goal ? 0.3 : 0)) * Double(rate))
+        return TimerTone.data(frequency, duration: duration, repeats: cue == .goal ? 2 : 1)
+    }
+}
+
+enum TimerTone {
+    static func data(_ frequency: Double, duration: Double, repeats: Int = 1) -> Data {
+        let rate = 16000
+        let frames = Int((duration + Double(repeats - 1) * 0.3) * Double(rate))
         var data = Data()
         func write<T: FixedWidthInteger>(_ value: T) {
             withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) }
@@ -138,7 +144,7 @@ struct TimedInput: View {
         write(UInt32(frames * 2))
         for i in 0..<frames {
             let t = Double(i) / Double(rate)
-            let offset = cue == .goal && t >= 0.3 ? t - 0.3 : t
+            let offset = repeats > 1 ? t.truncatingRemainder(dividingBy: 0.3) : t
             let envelope = max(0, min(offset / 0.01, 1 - offset / duration))
             write(Int16(10000 * envelope * sin(2 * .pi * frequency * offset)))
         }

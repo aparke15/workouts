@@ -245,7 +245,7 @@ private struct DaySection: View {
                     ForEach(supported ? plans : [], id: \.id) { plan in
                         Text(plan.summary(for: exercise)).font(.subheadline)
                     }
-                    if supported, !plans.isEmpty {
+                    if supported, !plans.isEmpty, exercise.phoneMetric != .interval {
                         Button("Set manual goal") { model.editor = .goal(id, exercise, plans) }
                             .buttonStyle(.borderless)
                     }
@@ -264,7 +264,7 @@ private struct DaySection: View {
             Button("Add exercise", systemImage: "plus") { model.editor = .exercise(id, day.id) }
                 .accessibilityLabel(context.map { "Add exercise to \(name), \($0)" } ?? "Add exercise to \(name)")
             if !supported, training.next != nil {
-                Text("Use the web app for days with interval sets.")
+                Text("This day contains a set the phone cannot log.")
             } else if training.next != nil {
                 Button("Start workout", systemImage: "play.fill") {
                     let dayID = day.id, number = week
@@ -297,6 +297,7 @@ struct ProgramEditor: View {
     @State private var rest = "90"
     @State private var note = ""
     @State private var metric = PhoneMetric.weighted
+    @State private var interval = IntervalDraft()
     @State private var repsPerSide: Bool?
     @State private var lastSet = ""
     @State private var history: RepsHistory?
@@ -389,25 +390,33 @@ struct ProgramEditor: View {
                     Text("Weight and reps").tag(PhoneMetric.weighted)
                     Text("Reps only").tag(PhoneMetric.repsOnly)
                     Text("Time").tag(PhoneMetric.time)
+                    Text("Timer").tag(PhoneMetric.interval)
                 }
                 .pickerStyle(.segmented)
                 .onChange(of: metric) {
+                    if metric == .interval { sets = 1 }
                     range = metric == .time ? "30s-45s" : metric == .weighted ? "8-12" : "8-15"
                     lastSet = SetRules.lastSetFor(metric.rawValue, lastSet) ?? ""
                 }
                 TextField("Exercise name", text: $name).autocorrectionDisabled()
-                LibraryHelp(match: match, showCues: $showCues) { name = $0.name }
+                if metric == .interval {
+                    IntervalEditor(draft: $interval)
+                } else {
+                    LibraryHelp(match: match, showCues: $showCues) { name = $0.name }
+                }
                 if metric == .weighted {
                     TextField("Starting weight", text: $weight).keyboardType(.decimalPad)
-                } else {
+                } else if metric != .interval {
                     Toggle(metric == .time ? "Seconds per side" : "Reps per side", isOn: Binding(
                         get: { repsPerSide ?? (Equipment.guessPerSide(name: name, metric: metric.rawValue)["amount"] == true) },
                         set: { repsPerSide = $0 }
                     ))
                 }
                 Stepper("\(sets) sets", value: $sets, in: 1...Limits.sets)
-                let rangeLabel = metric == .time ? "Time range" : "Rep range"
-                LabeledContent(rangeLabel) { TextField(rangeLabel, text: $range).multilineTextAlignment(.trailing) }
+                if metric != .interval {
+                    let rangeLabel = metric == .time ? "Time range" : "Rep range"
+                    LabeledContent(rangeLabel) { TextField(rangeLabel, text: $range).multilineTextAlignment(.trailing) }
+                }
                 if metric == .time && !validRange {
                     Text("Use seconds or minutes, like 30s-45s or 1m.").font(.footnote)
                 }
@@ -427,7 +436,7 @@ struct ProgramEditor: View {
                     LabeledContent("Increment") {
                         TextField("Increment", text: $increment).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                     }
-                } else {
+                } else if metric != .interval {
                     Picker("Last set", selection: $lastSet) {
                         Text("Normal").tag("")
                         if metric == .repsOnly { Text("As many reps as possible").tag("amrap") }
@@ -442,7 +451,7 @@ struct ProgramEditor: View {
                         .font(.footnote).foregroundStyle(.red)
                 }
                 // Never over notes already written. A name the library knows by an alias counts too.
-                if note.trimmed.isEmpty, let entry = match.entry, !entry.cues.isEmpty {
+                if metric != .interval, note.trimmed.isEmpty, let entry = match.entry, !entry.cues.isEmpty {
                     Button("Use coaching cues") {
                         if note.trimmed.isEmpty { note = entry.cuesAsNotes }
                     }
@@ -553,6 +562,7 @@ struct ProgramEditor: View {
     }
 
     private var validRange: Bool {
+        if metric == .interval { return interval.value != nil }
         guard let parsed = RepRange(range), parsed.seconds == (metric == .time), parsed.maximum <= Double(Limits.value),
               metric != .weighted || (Int(exactly: parsed.maximum) != nil && Int(exactly: parsed.minimum) != nil)
         else { return false }
@@ -581,7 +591,8 @@ struct ProgramEditor: View {
         let input = metric.exerciseInput(name: name.trimmed, sets: sets, range: range, restSeconds: restSeconds,
                                          unit: unit, increment: increment.weight, progression: progression,
                                          startWeight: weight.weight, repsPerSide: repsPerSide,
-                                         lastSet: lastSet, notes: note.trimmed)
+                                         lastSet: lastSet, notes: note.trimmed,
+                                         timer: metric == .interval ? interval.value : nil)
         let id = program
         switch editor {
         case .exercise(_, let day):

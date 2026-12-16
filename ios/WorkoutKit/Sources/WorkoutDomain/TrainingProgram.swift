@@ -1,14 +1,15 @@
-/// Inputs the offline logger can capture. Other metrics remain valid
-/// file and sync data, but require a different logger.
+/// Inputs the offline logger can capture.
 public enum PhoneMetric: String, Sendable {
     case weighted = "weight_reps"
     case repsOnly = "reps_only"
     case time
+    case interval
 
     /// Submitted by both program and one-off forms after input validation.
     public func exerciseInput(name: String, sets: Int, range: String, restSeconds: Int64,
                               unit: String, increment: Double?, progression: String,
-                              startWeight: Double?, repsPerSide: Bool?, lastSet: String, notes: String) -> RecordValue {
+                              startWeight: Double?, repsPerSide: Bool?, lastSet: String, notes: String,
+                              timer: RecordValue? = nil) -> RecordValue {
         let step = increment.flatMap { $0 <= 1000 ? $0 : nil } ?? (unit == "kg" ? 2.5 : 5)
         var fields: RecordValue.Fields = [
             "name": .string(name), "metric": .string(rawValue), "defaultSets": .integer(Int64(sets)),
@@ -16,6 +17,12 @@ public enum PhoneMetric: String, Sendable {
             "progression": ["unit": .string(unit), "increment": .numeric(step), "type": .string(progression)],
         ]
         switch self {
+        case .interval:
+            fields["timer"] = timer
+            if let timer, let parsed = IntervalTimer(timer) {
+                let description = parsed.describe(timer)
+                fields["repRange"] = .stringUnits(RecordKey(utf16: Array(description.utf16.prefix(40))))
+            }
         case .weighted: fields["startWeight"] = startWeight.map(RecordValue.numeric)
         case .repsOnly, .time:
             if let repsPerSide { fields["perSide"] = ["amount": .bool(repsPerSide)] }

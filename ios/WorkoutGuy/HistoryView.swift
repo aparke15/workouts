@@ -301,13 +301,7 @@ private struct RepsHistoryList: View {
         if session.metric == "time" {
             return log["actualTime"].number == nil ? "Done" : "\(log["actualTime"].formatted) seconds\(side)"
         }
-        if session.metric == "interval" {
-            var parts: [String] = []
-            if log["actualRounds"].number != nil { parts.append("\(log["actualRounds"].formatted) rounds") }
-            if log["actualReps"].number != nil { parts.append("\(log["actualReps"].formatted) reps") }
-            if log["actualTime"].number != nil { parts.append("\(log["actualTime"].formatted) seconds") }
-            return parts.isEmpty ? "Done" : parts.joined(separator: " + ")
-        }
+        if session.metric == "interval" { return log.intervalResult }
         return "\(log["actualReps"].formatted) reps\(side)"
     }
 
@@ -345,7 +339,10 @@ private struct RepsHistoryList: View {
                     VStack(alignment: .leading) {
                         Text(item.name).font(.headline)
                         if item.mixed { Text("Shared history · Latest metric · \(metricName(item.metric))") }
-                        if item.metric == "time", let best = item.longest {
+                        if item.metric == "interval", let best = item.bestRounds {
+                            let extra = best.extra.map { " + \(RecordValue.numeric($0).formatted) reps" } ?? ""
+                            Text("Best · \(RecordValue.numeric(best.rounds).formatted) rounds\(extra)")
+                        } else if (item.metric == "time" || item.metric == "interval"), let best = item.longest {
                             let side = item.sessions.first { $0.longest == best }?.perSide == true
                             Text("Best · \(RecordValue.numeric(best).formatted) seconds\(side ? " per side" : "")")
                         } else if item.metric != "time", let best = item.best {

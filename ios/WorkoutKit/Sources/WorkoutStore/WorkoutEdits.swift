@@ -28,6 +28,9 @@ extension StoreCommand {
         var updated = session
         updated.undoSequence = nil
         updated.nextExerciseId = focus?.string
+        if let saved = updated.interval, try !saved.matches(updated.day(in: workoutProgram(updated))) {
+            updated.interval = nil
+        }
         updated.revision = version
         try setActiveSession(JSONEncoder().encode(updated))
     }
@@ -43,7 +46,7 @@ extension StoreCommand {
               let ex = day.exercises.first(where: { $0.id == exercise }),
               !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw StoreError.invalidRecord }
         try target.checkMetric(ex)
-        guard let metric = ex.phoneMetric, metric == .weighted || startWeight == nil
+        guard let metric = ex.phoneMetric, metric != .interval, metric == .weighted || startWeight == nil
         else { throw WorkoutInputError.unsupportedMetric }
         let sets = day.plans.filter { $0["exerciseId"].key == exercise }
         let open = sets.filter { day.logs[$0.id] == nil }
