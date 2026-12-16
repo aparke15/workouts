@@ -25,6 +25,7 @@ import { go } from '../router';
 import { WeekStrip } from './Calendar';
 import { BackupNudge } from '../components/BackupNudge';
 import { QuickLogWeight } from '../components/Body';
+import { WeekPicker } from '../components/WeekPicker';
 import { CheckInCard } from '../checkIn';
 import { ExerciseForm, blankExercise } from './ExerciseForm';
 import { AddProgram, ProgramGroup, ProgramSheet, RecentlyDeleted, TagFilter, groupPrograms } from '../components/programs';
@@ -197,7 +198,7 @@ function CurrentProgram({ full, week, pinned, next, several }: { full: FullProgr
 
         {!ended && (
           <>
-            <WeekPills full={full} week={week} />
+            <WeekPicker full={full} week={week} />
             {allDone && !pinned && week !== p.weeks && <div className="font-semibold text-hit">week {week} done. nice.</div>}
             {!pinned && isProgramComplete(full) && <Finished full={full} next={next} />}
             <ul className="flex flex-col gap-2" aria-label={`week ${week} workouts`}>
@@ -334,34 +335,6 @@ function Combined({ fulls, queuedAfter }: { fulls: FullProgram[]; queuedAfter: (
       </ul>
       <ProgramSheet program={options?.program} onClose={() => setOptions(null)} />
     </section>
-  );
-}
-
-/** Every week of the program; tap one to see its workouts. They wrap rather than scroll. */
-function WeekPills({ full, week }: { full: FullProgram; week: number }) {
-  const weeks = Array.from({ length: full.program.weeks }, (_, i) => i + 1);
-  return (
-    <div role="group" aria-label="weeks" className="flex flex-wrap gap-1.5">
-      {weeks.map((w) => {
-        const done = full.days.some((d) => dayHasWork(full, d.id, w)) && full.days.every((d) => isDayComplete(full, d.id, w));
-        return (
-          <button
-            key={w}
-            type="button"
-            aria-pressed={w === week}
-            aria-label={`week ${w}${w === full.currentWeek ? ' (this week)' : ''}${done ? ', done' : ''}`}
-            onClick={() => go(w === full.currentWeek ? { name: 'today' } : { name: 'today', programId: full.program.id, week: w }, true)}
-            className={cx(
-              'flex h-10 min-w-10 items-center justify-center rounded-full border px-3 text-sm font-semibold',
-              w === week ? 'border-ink bg-ink text-on-ink' : done ? 'border-hit text-hit' : 'border-line text-ink',
-              w === full.currentWeek && w !== week && 'border-ink',
-            )}
-          >
-            {w === full.currentWeek ? `wk ${w}` : w}
-          </button>
-        );
-      })}
-    </div>
   );
 }
 

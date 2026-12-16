@@ -56,6 +56,10 @@ test("during a slow switch the space shows as loading: never empty, never on the
   await page.getByRole('list', { name: 'inactive' }).getByRole('button', { name: 'options' }).click();
   await page.getByRole('button', { name: 'make current program' }).click();
   await expect(page.getByText('on week 6 of 8')).toBeVisible();
+  // The week picker marks the weeks already done.
+  await page.getByRole('button', { name: 'week 6 (this week)' }).click();
+  await expect(page.getByRole('dialog', { name: 'weeks' }).getByRole('button', { name: /^week \d, done$/ })).toHaveCount(5);
+  await page.keyboard.press('Escape');
   await page.goto('/#/sync');
   await expect(page.getByText('nothing waiting')).toBeVisible();
 

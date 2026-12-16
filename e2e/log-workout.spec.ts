@@ -21,9 +21,22 @@ test('a workout on a phone: pick it, start it, log and add sets, add an exercise
 
   // The current program is open: its weeks, and this week's workouts. The first unfinished one is suggested.
   await expect(page.getByText('on week 1 of 6')).toBeVisible();
-  await page.getByRole('button', { name: 'week 2' }).click();
+  const weeks = page.getByRole('group', { name: /^weeks of / });
+  const allWeeks = page.getByRole('dialog', { name: 'weeks' });
+  await expect(weeks.getByRole('button', { name: 'earlier week' })).toBeDisabled();
+  await weeks.getByRole('button', { name: 'later week' }).click();
   await expect(page.getByRole('list', { name: 'week 2 workouts' })).toBeVisible();
-  await page.getByRole('button', { name: /^week 1/ }).click();
+  // Any week from the sheet, then straight back to this week.
+  await weeks.getByRole('button', { name: 'week 2', exact: true }).click();
+  await expect(allWeeks.getByRole('button', { name: /^week / })).toHaveCount(6);
+  await expect(allWeeks.getByRole('button', { name: 'week 2', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await allWeeks.getByRole('button', { name: 'week 6' }).click();
+  await expect(allWeeks).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'week 6 workouts' })).toBeVisible();
+  await expect(weeks.getByRole('button', { name: 'later week' })).toBeDisabled();
+  await weeks.getByRole('button', { name: 'this week' }).click();
+  await expect(weeks.getByRole('button', { name: 'week 1 (this week)' })).toBeFocused();
+  await expect(page.getByRole('list', { name: 'week 1 workouts' })).toBeVisible();
   await expect(page.getByRole('button', { name: /^strength a.*up next/ })).toBeVisible();
   await startWorkout(page, 'strength a');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('strength a');
