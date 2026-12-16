@@ -26,6 +26,7 @@ extension StoreCommand {
                        creatingFor: exercise.map { [$0] } ?? [], givingBack: givingBack)
         try removeUndo(session.undoSequence)
         var updated = session
+        updated.interval = nil
         updated.undoSequence = nil
         updated.nextExerciseId = focus?.string
         updated.revision = version
@@ -43,7 +44,7 @@ extension StoreCommand {
               let ex = day.exercises.first(where: { $0.id == exercise }),
               !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw StoreError.invalidRecord }
         try target.checkMetric(ex)
-        guard let metric = ex.phoneMetric, metric == .weighted || startWeight == nil
+        guard let metric = ex.phoneMetric, metric != .interval, metric == .weighted || startWeight == nil
         else { throw WorkoutInputError.unsupportedMetric }
         let sets = day.plans.filter { $0["exerciseId"].key == exercise }
         let open = sets.filter { day.logs[$0.id] == nil }

@@ -187,7 +187,7 @@ extension WorkoutStoreTests {
 }
 
 extension WorkoutStoreTests {
-    func testLineupOnlyStartsSupportedPlannedDays() async throws {
+    func testLineupStartsMixedDaysWithIntervalPlans() async throws {
         let store = try WorkoutStore(url: temporaryStoreURL())
         try await store.command(in: .local) { tx in
             _ = try tx.createProgram(name: "P", weeks: 2, stamp("p"))
@@ -201,16 +201,16 @@ extension WorkoutStoreTests {
             try tx.addExercise(program: "p", day: "mixed", input: .object(input), stamp("other"))
             XCTAssertThrowsError(try tx.setGoal(program: "p", plan: "other:w1:s1", weight: 10,
                                                 reps: 8, future: true, stamp()))
-            XCTAssertThrowsError(try tx.startWorkout(program: "p", day: "mixed", week: 1, stamp()))
-            XCTAssertNil(try tx.session())
-            // An unsupported plan in week two cannot block week one of the same day.
+            try tx.startWorkout(program: "p", day: "mixed", week: 1, stamp())
+            try tx.discardWorkout(XCTUnwrap(tx.trainingSnapshot().target), stamp())
+            // Interval exercises can also start in a later week.
             input["id"] = "later"
             input["dayId"] = "supported"
             input["activeFromWeek"] = 2
             try tx.write(.exercises, .object(input))
             try tx.regenerate("p", stamp())
             let full = try tx.trainingProgram("p")
-            XCTAssertFalse(full.day("supported", week: 2).supportsPhoneLogging)
+            XCTAssertTrue(full.day("supported", week: 2).supportsPhoneLogging)
             XCTAssertTrue(full.day("supported", week: 1).supportsPhoneLogging)
             try tx.startWorkout(program: "p", day: "supported", week: 1, stamp())
             try tx.logSet(plan: "supported-row:w1:s1", weight: 20, reps: 8, stamp("ok"))

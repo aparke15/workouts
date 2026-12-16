@@ -22,6 +22,9 @@ extension RecordValue {
     }
 
     func summary(for exercise: RecordValue) -> String {
+        if exercise.phoneMetric == .interval, let timer = IntervalTimer(exercise["timer"]) {
+            return "Set \(self["setNumber"].formatted) · \(timer.describe(exercise["timer"]))"
+        }
         let goal = Goals.effective(self)
         let manual = Goals.overridden(self) ? " · Manual" : ""
         if exercise.phoneMetric == .time {
@@ -33,7 +36,16 @@ extension RecordValue {
         return "Set \(self["setNumber"].formatted) · \(values)\(manual)"
     }
 
+    var intervalResult: String {
+        var parts = [String]()
+        if has("actualRounds") { parts.append("\(self["actualRounds"].formatted) rounds") }
+        if has("actualReps") { parts.append("\(self["actualReps"].formatted) reps") }
+        if has("actualTime") { parts.append("\(self["actualTime"].formatted) seconds") }
+        return parts.isEmpty ? "Done" : parts.joined(separator: " + ")
+    }
+
     func actualSummary(for exercise: RecordValue) -> String {
+        if exercise.phoneMetric == .interval { return intervalResult + " logged" }
         if exercise.phoneMetric == .time {
             return "\(exercise.duration(self["actualTime"])) logged"
         }
@@ -101,7 +113,7 @@ struct WorkoutView: View {
             }
             if !day.supportsPhoneLogging, day.next != nil {
                 Section("Workout changed") {
-                    Text("This day includes interval sets. Finish early to keep logged sets and skip the rest, or discard this workout.")
+                    Text("This day contains a set the phone cannot log. Finish early to keep logged sets and skip the rest, or discard this workout.")
                     Button("Finish early") { finishEarly = target }
                         .disabled(model.blockingRepeatTap)
                     Button("Discard workout", role: .destructive) { discard = target }
@@ -112,10 +124,17 @@ struct WorkoutView: View {
                 let last = exercise.phoneMetric == .weighted && Goals.effective(plan)["weight"].number == nil
                     ? program.lastWeight(for: exercise.id) : nil
                 let plannedType = SetRules.plannedType(exercise, plan: plan, plans: sets)
-                SetEntry(title: day.title(exercise), plan: plan, exercise: exercise, target: target, open: open,
-                         lastWeight: last, plannedType: plannedType)
-                    .id([plan, exercise, .string(plannedType ?? "")])
-                    .id(session.startedAt)
+                if exercise.phoneMetric == .interval, let timer = IntervalTimer(exercise["timer"]) {
+                    IntervalEntry(title: day.title(exercise), exercise: exercise, plan: plan, target: target,
+                                  timer: timer, draft: session.interval?.draft, countdown: model.snapshot?.countdown ?? 0)
+                        .id([plan, exercise]).id(session.revision)
+                        .disabled(session.pausedAt != nil)
+                } else {
+                    SetEntry(title: day.title(exercise), plan: plan, exercise: exercise, target: target, open: open,
+                             lastWeight: last, plannedType: plannedType)
+                        .id([plan, exercise, .string(plannedType ?? "")])
+                        .id(session.startedAt)
+                }
                 if exercise.has("swapOf") {
                     ReplacementControls(program: program, exercise: exercise, target: target,
                                         open: open, unlogged: open == sets.count)

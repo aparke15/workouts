@@ -68,7 +68,18 @@ struct WorkoutGuyApp: App {
                     if let snapshot = model.snapshot {
                         if let program = snapshot.program, let session = snapshot.session,
                            let day = snapshot.workout, let target = snapshot.target {
-                            WorkoutView(program: program, day: day, session: session, target: target)
+                            if let interval = session.interval, let run = interval.run, let plan = day.next,
+                               let ex = day.exercises.first(where: { $0["id"] == plan["exerciseId"] }),
+                               let timer = IntervalTimer(ex["timer"], countdown: interval.countdown) {
+                                IntervalRunner(title: day.title(ex), timer: timer, run: run) { command in
+                                    model.save { tx, stamp in
+                                        try tx.interval(command, target: target, plan: plan.id, at: stamp.at)
+                                    }
+                                }
+                                .id(plan.id)
+                            } else {
+                                WorkoutView(program: program, day: day, session: session, target: target)
+                            }
                         } else if let lineup = snapshot.lineup {
                             if lineup.schedule.entries.isEmpty {
                                 NewProgramView(lineup: lineup)
@@ -398,9 +409,11 @@ final class TrainingModel {
 
     typealias Mutation = @Sendable (borrowing StoreCommand, TrainingWrite) throws -> Void
 
-    /// An expiry may commit by itself or alongside the next user action.
-    enum Edit { case swap, discard, finish, history }
+    // Only an explicit start should cue the first phase. Restored clocks open silently.
+    @ObservationIgnored var freshInterval = false
+    enum Edit { case swap, discard, finish, history, startInterval }
 
+    /// An expiry may commit by itself or alongside the next user action.
     func save(logging: Bool = false, change: PauseChange? = nil, edit: Edit? = nil, _ mutation: Mutation? = nil) {
         guard let store, let space, !saving, mutation != nil || alerts.observed != nil else { return }
         saving = true
@@ -444,6 +457,7 @@ final class TrainingModel {
                         blockingRepeatTap = false
                     }
                 }
+                if edit == .startInterval { freshInterval = true }
                 snapshot = committed
                 if edit == .history {
                     historyEditor = nil

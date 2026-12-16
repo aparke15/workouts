@@ -10,12 +10,14 @@ private enum SetActual {
     case weighted(Double, Int)
     case repsOnly(Double)
     case time(Double)
+    case interval(IntervalActual)
 
     var metric: PhoneMetric {
         switch self {
         case .weighted: .weighted
         case .repsOnly: .repsOnly
         case .time: .time
+        case .interval: .interval
         }
     }
 }
@@ -33,6 +35,7 @@ public struct WorkoutSession: Codable, Sendable, Equatable {
     public var pausedAt: Int64?
     public var pausedMs: Int64 = 0
     public var rest: WorkoutRest?
+    public internal(set) var interval: WorkoutInterval?
 
     public var runningRest: WorkoutRest? {
         guard pausedAt == nil, let rest, !rest.isExpired else { return nil }
@@ -46,7 +49,7 @@ public struct WorkoutSession: Codable, Sendable, Equatable {
     // A local reference, never exported. An old undo tap cannot undo another set.
     public var undoSequence: Int64?
     // Nil for workouts saved before W3. Timer expiry alone does not invalidate an editor.
-    var revision: Int64?
+    public internal(set) var revision: Int64?
     // Local navigation only. Optional for sessions saved before this field.
     var nextExerciseId: String?
 
@@ -134,7 +137,7 @@ extension StoreCommand {
     }
 
     public func trainingSnapshot() throws -> TrainingSnapshot {
-        let session = try session()
+        var session = try session()
         let lineup = try session == nil ? programLineup() : nil
         let entries = lineup?.schedule.current ?? []
         let programs = try entries.map { try trainingProgram($0.id) }
@@ -147,6 +150,15 @@ extension StoreCommand {
             }
         }
         let program = try id.map { try trainingProgram($0) } ?? programs.first { $0.program.id == selected }
+        if var current = session, let saved = current.interval, let program,
+           !saved.matches(current.day(in: program)) {
+            // A pull can change the next set without changing the local
+            // revision. Retire the old clock and any pending fill together.
+            current.interval = nil
+            current.revision = version
+            try setActiveSession(JSONEncoder().encode(current))
+            session = current
+        }
         let target = session.map { session in
             // Give-back also checks a giver with no remaining visible plans.
             let day = RecordKey(session.dayId)
@@ -154,9 +166,8 @@ extension StoreCommand {
             return WorkoutTarget(space: space, revision: session.revision, exercises: exercises,
                                  plans: program.map { session.day(in: $0).plans })
         }
-        let settings = try session == nil ? nil : settingsRow()
         return try TrainingSnapshot(
-            countdown: settings?["deletedAt"] == .null ? settings?["countdown"].int ?? 0 : 0,
+            countdown: session == nil ? 0 : countdownSeconds(),
             target: target,
             pastOneOffs: session == nil ? pastOneOffs() : [], workoutNotes: notes,
             lineup: lineup, currentPrograms: programs,
@@ -176,7 +187,7 @@ extension StoreCommand {
     }
 
     public func pauseWorkout(_ stamp: TrainingWrite) throws {
-        guard var session = try session(), session.pausedAt == nil else { return }
+        guard var session = try session(), session.pausedAt == nil, session.interval?.run == nil else { return }
         var clock = session.stopwatch
         if let rest = session.runningRest, rest.deadline <= stamp.at {
             session.rest = rest.completed()
@@ -235,6 +246,15 @@ extension StoreCommand {
         try recordSet(target: target, plan: plan, actual: .time(seconds), stamp)
     }
 
+    public func logSet(target: WorkoutTarget, plan: RecordKey, interval: IntervalActual, _ stamp: TrainingWrite) throws {
+        try recordSet(target: target, plan: plan, actual: .interval(interval), stamp)
+    }
+
+    public func logSelectedSet(_ target: WorkoutTarget, plan: RecordKey, interval: IntervalActual,
+                               _ stamp: TrainingWrite) throws {
+        try recordSet(target: target, plan: plan, actual: .interval(interval), selected: true, stamp)
+    }
+
     public func skipSet(target: WorkoutTarget? = nil, plan: RecordKey, _ stamp: TrainingWrite) throws {
         try recordSet(target: target, plan: plan, actual: nil, stamp)
     }
@@ -250,6 +270,7 @@ extension StoreCommand {
             session = current
         }
         let day = try session.day(in: workoutProgram(session))
+        guard session.interval?.run == nil else { throw WorkoutInputError.staleSet }
         // Bind the tap to the open set the user saw. A stale submission must
         // never log the next set or replace one already committed.
         let candidate = selected ? day.plans.first(where: { $0.id == plan }) : day.next
@@ -275,6 +296,8 @@ extension StoreCommand {
             fields["actualReps"] = .numeric(reps)
         case .time(let seconds):
             fields["actualTime"] = .numeric(seconds)
+        case .interval(let result):
+            for (key, value) in result.fields { fields[key] = value }
         case nil: break
         }
         if actual != nil, let type { fields["type"] = .string(type) }
@@ -318,7 +341,13 @@ extension StoreCommand {
         else { throw WorkoutInputError.unsupportedMetric }
         let planned = metric != .weighted ? SetRules.plannedType(exercise, plan: row, plans: day.plans) : nil
         try target?.checkSet(row, exercise: exercise, plannedType: planned)
+        if case .interval(let result) = actual {
+            guard let timer = IntervalTimer(exercise["timer"]), result.isValid(for: timer) else {
+                throw WorkoutInputError.unsupportedMetric
+            }
+        }
         let log = try insertLog(row, actual: actual, type: planned, stamp)
+        session.interval = nil
         let before = try regenerate(RecordKey(session.programId), stamp)
         // Undo may restore only the exact post-log plans. Include the set
         // just logged even when regeneration left its goal unchanged.
@@ -412,6 +441,7 @@ extension StoreCommand {
         }
         try removeUndo(sequence)
         session.rest = nil
+        session.interval = nil
         session.nextExerciseId = undo["nextExerciseId"].text
         session.revision = version
         session.undoSequence = nil

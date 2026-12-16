@@ -82,3 +82,45 @@ public struct IntervalTimer: Sendable {
         return (max(0, phases.count - 1), Double(phases.last?.seconds ?? 0), 0, 0, true)
     }
 }
+
+extension IntervalTimer {
+    public static func duration(_ text: String) -> Int? {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if let m = value.wholeMatch(of: /([0-9]{1,3}):([0-5][0-9])/) {
+            return Int(m.1)! * 60 + Int(m.2)!
+        }
+        if let m = value.wholeMatch(of: /([0-9]{1,4})\s*(?:s|sec|secs|seconds?)?/) { return Int(m.1) }
+        if let m = value.wholeMatch(of: /([0-9]{1,3}(?:\.[0-9]+)?)\s*(?:m|min|mins|minutes?)/),
+           let minutes = Double(m.1) { return Int((minutes * 60).rounded()) }
+        return nil
+    }
+
+    public static func clock(_ seconds: Int) -> String {
+        String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+
+    /// Same prescription summary used for the web exercise's repRange.
+    public func describe(_ timer: RecordValue) -> String {
+        func duration(_ n: Int) -> String {
+            if n < 60 { return "\(n)s" }
+            return n % 60 == 0 ? "\(n / 60) min" : Self.clock(n)
+        }
+        guard let blocks = timer["blocks"].elements, let b = blocks.first, let count = timer["repeat"].int
+        else { return "" }
+        let label = b["label"].text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let name = label.isEmpty ? "" : " \(label)"
+        let detail: String
+        switch b["kind"] {
+        case "tabata": detail = "tabata\(name) \(b["work"].int ?? 0)/\(b["rest"].int ?? 0) × \(b["rounds"].int ?? 0)"
+        case "emom":
+            let every = b["every"].int ?? 0
+            detail = (every == 60 ? "EMOM" : "every \(duration(every))") + name + " × \(b["rounds"].int ?? 0)"
+        case "amrap": detail = "AMRAP\(name) \(duration(b["time"].int ?? 0))"
+        default: detail = "\(label.isEmpty ? b["kind"].text ?? "" : label) \(duration(b["time"].int ?? 0))"
+        }
+        if blocks.count == 1 && count == 1 { return detail }
+        let summary = blocks.count == 1 ? detail : "\(blocks.count) blocks"
+        let total = seconds >= 60 ? "\((seconds + 30) / 60) min" : "\(seconds)s"
+        return summary + (count > 1 ? " × \(count)" : "") + " · " + total
+    }
+}

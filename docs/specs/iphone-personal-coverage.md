@@ -2,12 +2,29 @@
 
 Static audit at `557ae3a` against [workout acceptance](iphone-workout.md) and [synthetic v2 fixtures](../../fixtures/parity/v2/manifest.json) from `b8ae2e6`. Web source and e2e are unchanged between those revisions. **No parity exceptions approved.** Keep each difference open until implemented or linked to an owner decision with scope, reason and web fallback.
 
+## In-workout interval update
+
+[Timer exercises](../../ios/README.md#in-workout-intervals-121) run offline
+on mixed days and one-offs. Finishing a timer fills a draft only after
+confirmation. Logging or skipping is separate.
+
+- [IntervalSetTests](../../ios/WorkoutKit/Tests/WorkoutKitTests/IntervalSetTests.swift)
+  check countdown, clock jumps, pauses, phase skipping, early end, relaunch,
+  stale actions, wrong space, rollback and retry, set identity, one-off
+  copies and history. The [web comparison](../../ios/scripts/interval-sets.test.ts)
+  checks Tabata, repeated EMOM, AMRAP and mixed HIIT timelines and results,
+  independent native creation, web import and both files back on web.
+- The simulator journeys cover AMRAP counting, extra reps, retry and
+  history, Tabata across paused relaunch and undo, and foreground EMOM
+  expiry without automatic logging. Standalone saved timers and physical
+  device interruption and accessibility checks remain open.
+
 ## Timed set update
 
 [Timed sets](../../ios/README.md#timed-sets-121) cover offline time goals
 and actuals in seconds. The set stopwatch fills the field on stop. Only
 explicit logging or skipping commits. The workout clock and rest remain
-independent. Intervals still require web.
+independent.
 
 - **Rule and store** · [TimedSetTests](../../ios/WorkoutKit/Tests/WorkoutKitTests/TimedSetTests.swift)
   covers injected countdown and elapsed time, one-shot cues, mixed
@@ -29,7 +46,7 @@ independent. Intervals still require web.
   runs weighted strength and timed cardio. `testMetricChangeAfterReadRefreshesAndAllowsExitAcrossReopen`
   covers a stale submission and safe exit after a change to interval.
 - **Remaining** · Test physical cues, interruptions, accessibility,
-  countdown settings UI, interval logging and full history separately.
+  countdown settings UI and full history separately.
 
 ## Reps-only logging update
 
@@ -37,7 +54,7 @@ independent. Intervals still require web.
 supplement the original inventory below. The offline phone can create and
 log reps-only and mixed days, activate an imported mixed program, repeat a
 one-off, swap and give back sets, propagate and reset reps goals, and show
-exercise history and last/best goal suggestions. Interval sets still block starting that day. A change during training leaves finish early
+exercise history and last/best goal suggestions. A change during training leaves finish early
 and discard available.
 
 - **Store** · [RepsOnlyTests](../../ios/WorkoutKit/Tests/WorkoutKitTests/RepsOnlyTests.swift)
@@ -59,7 +76,7 @@ and discard available.
   without relabeling historical reps and logs after relaunch.
 - **Remaining** · Test imported mixed programs through the system picker on a
   phone. Check VoiceOver and large text, set-type changes at log time, earlier
-  log edits, full history and intervals separately.
+  log edits and full history separately.
 
 ## Reading the evidence
 
@@ -77,7 +94,7 @@ and discard available.
 | W3 · `one-off` | Store `WorkoutEditTests.testOneOffDays`, `SupersetSwapTests.testOneOffVisiblePairRollbackUnlinkAndCopy` | `testDiscardOneOffAfterRelaunch`, `testLinkVisibleOneOffPairAndRepeat` | Assert the finished one-off on the calendar, absence of copied notes alongside the tested zero log count, and trainer receipt (#122). |
 | W4 · `edit-workout`, `log-workout` | Store `WorkoutHistoryTests.testFinishTwiceMidnightEditDelete`, `WorkoutHistoryTests.testSpringGapAndFallFold` | `testFinishEarlyEditAndDeleteAcrossMidnight`, `testFinishEarlyThroughDaylightSavingChanges`, `testHistoryPickerKeepsOpeningZoneAcrossMidnight` | Web Today and EditWorkout offer undo after early finish and deletion. Native confirms first. Restore the session and skipped sets or deleted workout respectively on undo, then relaunch. Confirmation remains an open difference. |
 | `gym-floor` · plates and warm-up ramp | Rule `RuleTests.testPlateTiesNearestLoadsAndWarmups` | — | Save bars and plates per unit, respect exercise overrides, show per-side and nearest loads. Tick ramp steps, navigate away and back, verify no logs or progress changes. |
-| `timers` · standalone and in workout | Rule `RuleTests.testIntervalBoundariesAndFinalRest` | — | Build, save, edit, delete and rerun timers. Check countdown, Tabata, HIIT blocks, EMOM and AMRAP rounds plus extra reps. Test pause, lock, interruption and relaunch across phases, missed cues and expiry without auto-finishing. Rest recovery does not exercise intervals. |
+| `timers` · standalone and in workout | `RuleTests.testIntervalBoundariesAndFinalRest` and `IntervalSetTests` above | `testIntervalAMRAPCountRelaunchFillRetryAndHistory`, `testIntervalTabataPauseSkipEndAndUndo`, `testIntervalEMOMForegroundExpiryDoesNotLog` | Standalone creation, save, edit, delete and rerun. Check lock, interruptions, recovery and cue delivery on hardware. |
 
 ## #121 personal journeys
 
@@ -111,4 +128,4 @@ Other suites remain open in their owning slices. **#119** covers `backup`, `rest
 
 From the repository root, list sources with `git ls-files 'e2e/*.spec.ts' 'ios/*Tests.swift'` and methods (including extensions in `DiskFullTests.swift` and `TrainingRecoveryTests.swift`) with `rg 'func test' ios/WorkoutKit/Tests ios/WorkoutGuyUITests`. For runtime checks use `nvm use`, `pnpm install --frozen-lockfile`, `pnpm parity:check`, `pnpm e2e` with local synthetic services and [ios/scripts/verify.sh](../../ios/scripts/verify.sh) on a Mac with Xcode. This desktop audit ran no runtime suites.
 
-**Physical evidence outstanding.** On a small supported iPhone run W1–W4 signed out in airplane mode. Lock and terminate during pause and rest, reopen in the originating space, check eight active minutes for W2, clamped expiry, one real alert when allowed and usable recovery when denied. Repeat for intervals once available. Test one-handed decimal entry in comma and point locales, keyboard dismissal, rapid double taps, VoiceOver order and announcements, large text, reduced motion and cues without color or sound. Record device, OS, revision, journey and result. Inaccessible logging or recovery blocks release.
+**Physical evidence outstanding.** On a small supported iPhone run W1–W4 signed out in airplane mode. Lock and terminate during pause and rest, reopen in the originating space, check eight active minutes for W2, clamped expiry, one real alert when allowed and usable recovery when denied. Repeat for in-workout intervals. Test one-handed decimal entry in comma and point locales, keyboard dismissal, rapid double taps, VoiceOver order and announcements, large text, reduced motion and cues without color or sound. Record device, OS, revision, journey and result. Inaccessible logging or recovery blocks release.
