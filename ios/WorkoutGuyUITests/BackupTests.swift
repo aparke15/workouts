@@ -483,3 +483,35 @@ extension BackupTests {
         }
     }
 }
+
+extension BackupTests {
+    func testProgramResultsWeightAndRepCountingAfterRestore() {
+        launch(["-resultsFile"])
+        openFile()
+        confirm()
+        XCTAssertTrue(app.staticTexts["backup.restored"].waitForExistence(timeout: 6))
+        tap("Done")
+        app.terminate()
+        launch()
+        tap("Programs")
+        tap("Ended strength program, Winter")
+        tap("Program results")
+        let row = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Dumbbell row")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        for text in ["15 kg per side", "20 kg per side", "Change · +5 kg per side"] {
+            XCTAssertTrue(row.label.contains(text), row.label)
+        }
+        tap("Start next program")
+        tap("Summer · Template · 2 weeks")
+        app.swipeUp()
+        let weight = app.textFields["next.weight.Lift.1"]
+        XCTAssertTrue(weight.waitForExistence(timeout: 5))
+        XCTAssertEqual(weight.value as? String, "12")
+        XCTAssertTrue(weight.label.contains("kg per side"))
+        XCTAssertTrue(app.staticTexts["Excluded sets logged with total weight."].exists)
+        XCTAssertTrue(app.staticTexts["Original weight 12 kg per side"].exists)
+        XCTAssertTrue(app.staticTexts["Excluded sets logged with total reps."].exists)
+        XCTAssertTrue(app.staticTexts["No original weight. Enter a weight or leave blank."].exists)
+        XCTAssertTrue(app.textFields["next.weight.Lift.2"].label.contains("reps per side"))
+    }
+}

@@ -17,9 +17,15 @@ Manual goals and logs remain with the source. Activation is a separate choice.
   retry and the first unlogged set in a new program on the simulator.
 - [Synthetic web comparison](../../ios/scripts/program-results.test.ts)
   compares rendered results, recommendations and both generated drafts.
-  Cross-unit parity remains open. Native suggestions apply web `weightIn`
-  before the target increment. Web `recommendationsFor` uses raw weights.
-  Physical VoiceOver and large-text checks remain open.
+  Native suggestions check effective weight and rep counting with the
+  same explicit and inferred settings as web `perSideOf`. They apply
+  `weightIn` before the target increment and disclose conversions only
+  for the contributing week. Web `recommendationsFor` and raw fixture
+  replay compare unconverted numbers across counting conventions.
+- `testProgramResultsWeightAndRepCountingAfterRestore` checks both
+  per-side top sets and their change, excluded history and original or
+  blank template weights. The web report omits the per-side qualifier.
+  These web differences, physical VoiceOver and large text remain open.
 
 ## Personal program copies update
 
@@ -226,7 +232,7 @@ now has its own SQLite replay of all 16 `program-states` actions. It checks the 
 Inspect [web screens](../../src/ui/screens/) and [components](../../src/ui/components/) alongside the [native views](../../ios/WorkoutGuy/). Add paired rule/store and UI tests for these gaps.
 
 - **Program scheduling and editing** — Today, programs, ProgramEditor, DayEditor and ExerciseDetail expose make current with displacement, queue/unqueue, end, extend cycles, tags, program notes, reorder, archive/restore exercises, permanent swap and week-only versus future set changes. Exercise the next-program transition and regeneration with earlier training intact.
-- **Templates and reports** — NewProgram, ProgramResults and NextProgram expose built-in and saved templates, duplication, reports and recommended starting weights for a new draft. Native tests cover personal duplication, saving and reusing a template and starting the next draft from results. Cross-unit matching remains under review above.
+- **Templates and reports** — NewProgram, ProgramResults and NextProgram expose built-in and saved templates, duplication, reports and recommended starting weights for a new draft. Native tests cover personal duplication, saving and reusing a template and starting the next draft from results. Cross-unit and per-side matching remain under review above.
 - **Files** — programs accepts JSON and XLSX via [sheet import](../../src/import/). Replay `program-export-import` checks JSON parsing/import rules. Add file selection, malformed sheet recovery, new IDs, preserved references and round-trip checks with #119.
 - **Scope checks** — The reps-only and timed updates cover planned failure. Cover changing the failure tag at log time. No separate RPE/RIR entry control was found. Clarify the effort requirement in the acceptance spec before claiming coverage. Weekly check-ins are client-only in [checkIn](../../src/ui/checkIn.tsx), exercised by `trainer` under #122.
 

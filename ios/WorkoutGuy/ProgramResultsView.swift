@@ -30,6 +30,10 @@ private struct ProgramReview<Value: Sendable, Content: View>: View {
     }
 }
 
+private func weightUnit(_ exercise: RecordValue, sides: RecordValue) -> String {
+    (exercise["progression"]["unit"].text ?? "") + (sides["weight"] == true ? " per side" : "")
+}
+
 struct ProgramResultsView: View {
     let entry: ProgramEntry
     let lineup: ProgramLineup
@@ -56,7 +60,7 @@ struct ProgramResultsView: View {
                             Text(row.exercise["name"].text ?? "Exercise").font(.headline)
                             if row.exercise.has("replacedById") { Text("Replaced").foregroundStyle(.secondary) }
                             if let first = row.first, let last = row.last {
-                                let unit = row.exercise["progression"]["unit"].text ?? ""
+                                let unit = weightUnit(row.exercise, sides: Equipment.perSide(of: row.exercise))
                                 Text("Week \(first.week) top set · \(first.weight.formatted()) \(unit)")
                                 if last.week != first.week {
                                     let delta = last.weight - first.weight
@@ -180,14 +184,25 @@ private struct StartingWeights: View {
     private func field(_ item: RecordValue, day: String, position: Int) -> some View {
         let exercise = item["exercise"], rec = item["rec"]
         let name = exercise["name"].text ?? "Lift"
-        let unit = (exercise["progression"]["unit"].text ?? "") + (Equipment.perSide(of: exercise)["weight"] == true ? " per side" : "")
+        let sides = Equipment.perSide(of: exercise)
+        let unit = weightUnit(exercise, sides: sides)
+        let weightPerSide = sides["weight"] == true, repsPerSide = sides["amount"] == true
+        let reason = item["excluded"].text
         let input = Binding(get: { value(item) }, set: { inputs[exercise.id] = $0 })
         return VStack(alignment: .leading, spacing: 6) {
             Text(name).font(.headline)
+            if repsPerSide { Text("Reps per side") }
+            if reason == "weight" || reason == "both" {
+                Text(weightPerSide ? "Excluded sets logged with total weight." : "Excluded sets logged with weight per side.")
+            }
+            if reason == "amount" || reason == "both" {
+                Text(repsPerSide ? "Excluded sets logged with total reps." : "Excluded sets logged with reps per side.")
+            }
             if rec["kind"] == "none" {
+                if reason == nil { Text("No history") }
                 if exercise.has("startWeight") {
-                    Text("No history · Original weight \(exercise["startWeight"].formatted) \(unit)")
-                } else { Text("No history") }
+                    Text("Original weight \(exercise["startWeight"].formatted) \(unit)")
+                } else if reason != nil { Text("No original weight. Enter a weight or leave blank.") }
             } else {
                 Text(rec["reason"].text ?? "")
                 if let last = rec["lastWeek"].text { Text(last).foregroundStyle(.secondary) }
@@ -195,7 +210,7 @@ private struct StartingWeights: View {
             }
             HStack {
                 TextField("Start weight", text: input).keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
-                    .accessibilityLabel("\(day), lift \(position), \(name) start weight, \(unit)")
+                    .accessibilityLabel("\(day), lift \(position), \(name) start weight, \(unit)\(repsPerSide ? ", reps per side" : "")")
                     .accessibilityIdentifier("next.weight.\(day).\(position)")
                 Text(unit)
             }

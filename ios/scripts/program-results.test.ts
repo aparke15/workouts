@@ -9,6 +9,8 @@ import { copyProgram, mustLoad, recommendationsFor, type ExerciseRecommendation 
 import { parseBackup, type Backup } from '../../src/domain/backup';
 import { RECORD_KINDS, programOf } from '../../src/domain/kinds';
 import { weightIn } from '../../src/domain/history';
+import { perSideOf } from '../../src/domain/perSide';
+import { judgedAgainstGoal } from '../../src/domain/setTypes';
 import { normalizeName, recommendStartWeight } from '../../src/domain/recommend';
 import { parseRepRange } from '../../src/domain/repRange';
 import type { Day, Exercise, Program, SetPlan } from '../../src/domain/types';
@@ -121,4 +123,55 @@ it.skipIf(!dir)('compares repeat and template recommendations and both independe
   const web = JSON.parse(JSON.stringify(await phoneSnapshot(db)));
   const native = backup('drafts');
   for (const name of ['Repeat', 'From template']) expect(draft(native, name)).toEqual(draft(web, name));
+});
+
+it.skipIf(!dir)('checks counting differences and conversions against web rules and independent copies', async () => {
+  const input = backup('side-input').spaces[0]!.records;
+  for (const kind of RECORD_KINDS) await db.recordTable(kind).bulkPut(input[kind] ?? []);
+  const full = await mustLoad('block');
+  const repeat = await recommendationsFor('block', 'block');
+  const saved = await recommendationsFor('routine', 'block');
+  // Pin what the current web repository does without a counting check.
+  expect(saved.find(r => r.exercise.id === 'target')!.rec.weight).toBe(42.5);
+  expect(repeat.find(r => r.exercise.id === 'hands')!.rec.weight).toBe(42.5);
+
+  // Use the real web per-side resolver, history converter and recommender
+  // on the input rows. No native result is used to build either web draft.
+  function review({ exercise }: ExerciseRecommendation) {
+    const target = perSideOf(exercise);
+    const sameName = full.exercises.filter(e => normalizeName(e.name) === normalizeName(exercise.name));
+    const compatible = sameName.filter(e => {
+      const side = perSideOf(e);
+      return !!side.weight === !!target.weight && !!side.amount === !!target.amount;
+    });
+    const eligible = full.logs.filter(l => l.done && judgedAgainstGoal(l.type) &&
+      l.actualWeight !== undefined && l.actualWeight > 0 && l.actualReps !== undefined);
+    const sets = eligible.flatMap(l => {
+      const source = compatible.find(e => e.id === l.exerciseId);
+      if (!source) return [];
+      const weight = weightIn(l.actualWeight!, source.progression.unit, exercise.progression.unit);
+      return weight > 0 ? [{ week: l.week, weight, reps: l.actualReps, done: true, type: l.type,
+        converted: source.progression.unit !== exercise.progression.unit }] : [];
+    });
+    const rec = recommendStartWeight(sets, parseRepRange(exercise.repRange), exercise.progression.increment);
+    const week = Math.max(...sets.map(s => s.week));
+    const converted = rec.kind !== 'none' && sets.some(s => s.week === week && s.converted);
+    const differences = (['weight', 'amount'] as const).filter(key =>
+      sameName.some(e => !!perSideOf(e)[key] !== !!target[key] && eligible.some(l => l.exerciseId === e.id)));
+    return { exercise, rec, matched: compatible[0], converted, excluded: differences.length === 2 ? 'both' : differences[0] };
+  }
+  type Reviewed = ExerciseRecommendation & { converted?: boolean; excluded?: string };
+  const observed = ({ exercise, rec, matched, converted, excluded }: Reviewed) =>
+    [exercise.id, rec, matched?.id, !!converted, excluded];
+  const native = read('side-review');
+  const same = repeat.map(review);
+  const template = saved.map(review);
+  expect(native.repeat.map(observed)).toEqual(same.map(observed));
+  expect(native.saved.map(observed)).toEqual(template.map(observed));
+  await copyProgram('block', { name: 'Repeat counting', draft: true, isTemplate: false, startWeights: starts(same) });
+  await copyProgram('routine', { name: 'Edited counting', draft: true, isTemplate: false,
+    startWeights: { ...starts(template), pairTotal: undefined, each: 9 } });
+  const web = JSON.parse(JSON.stringify(await phoneSnapshot(db)));
+  const file = backup('side-drafts');
+  for (const name of ['Repeat counting', 'Edited counting']) expect(draft(file, name)).toEqual(draft(web, name));
 });

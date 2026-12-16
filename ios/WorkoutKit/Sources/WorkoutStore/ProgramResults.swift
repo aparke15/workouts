@@ -68,7 +68,7 @@ extension StoreCommand {
             $0.has("deletedAt") && $0.has("name") && days.contains($0["dayId"].key ?? "")
         }
         let items = Recommendations.forProgram(days: shape.progress.days, source: shape.progress.exercises,
-            finished: history.exercises + deleted, logs: history.logs, convertUnits: true)
+            finished: history.exercises + deleted, logs: history.logs, history: .nextDraft)
         return NextProgramReview(lineup: review, finished: id, source: source, days: shape.progress.days, items: items)
     }
 }

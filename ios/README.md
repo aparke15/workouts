@@ -1299,7 +1299,8 @@ uses judged completed sets. The planned total includes all visible slots.
 
 The report groups lifts by day, including replaced exercises with history.
 Deleted exercises stay out. Each lift shows its highest positive work weight
-in the first and last weeks with such a weight. A log whose plan is gone
+in the first and last weeks with such a weight. Top sets and their change
+show “per side” when the exercise uses a weight per side. A log whose plan is gone
 can still contribute to this comparison and to recommendations. Only
 visible plans contribute to goal counts.
 
@@ -1314,19 +1315,31 @@ selections and queue entries stay with their originals. Leave and resume
 the draft after relaunch, then choose whether to make it current.
 
 Suggestions match normalized exercise names in the finished program.
-They use the most common working weight in the last logged week, breaking
-ties toward the heavier weight. The target range and increment determine
-whether to increase, repeat or lower it. When there is no usable history
-the source starting weight remains available. A changed review requires
-reselection. Copying uses the same transaction, pending marks, backup
-limits and collision checks as [personal copies](#personal-program-copies-121).
+Both weight and rep counting must agree with the target. Explicit choices
+take precedence, including an empty per-side setting. When the setting is
+absent the exercise name and catalog supply the usual defaults. The review
+explains which sets it excluded. If no compatible history remains, it shows
+the original starting weight or leaves the field blank. It never halves
+or doubles a weight to reconcile different ways of counting.
 
-**Open web difference.** The web repository currently compares raw
-weights across units. iPhone applies the web history converter first,
-rounding converted loads to half kilograms or whole pounds. For example,
-100 lb at the top of the range becomes 45.5 kg before adding a 2.5 kg
-increment. The web repository returns 102.5 for that kg template. This
-difference remains open for web review. No web behavior changed.
+The most common working weight in the last usable week wins, breaking
+ties toward the heavier weight. The target range and increment determine
+whether to increase, repeat or lower it. A conversion notice appears only
+when that week's summary includes a converted set. Skips, warm-ups, drops,
+sets without reps and weights that round to zero do not contribute. A
+changed review requires reselection. Copying uses the same transaction,
+pending marks, backup limits and collision checks as
+[personal copies](#personal-program-copies-121).
+
+**Open web differences.** The web repository compares raw weights across
+units and per-side settings. Raw fixture replay retains that behavior.
+For a 40 kg total press at 12 reps with an 8–12 range and a 2.5 kg step,
+web suggests 42.5 for a per-side target. The native draft excludes that
+set. For compatible counting, iPhone applies the web history converter,
+rounding to half kilograms or whole pounds. For example, 100 lb becomes
+45.5 kg before adding a 2.5 kg increment. Web returns 102.5 for that kg
+template. The web report also omits per-side weight labels. No web
+runtime behavior changed.
 
 ### Reproduce the offline comparison
 
@@ -1346,8 +1359,13 @@ pnpm exec vitest run --dir ios ios/scripts/program-results.test.ts
 - [Web comparison](scripts/program-results.test.ts) loads the pre-review
   synthetic rows in IndexedDB, renders the real web results component,
   checks repository recommendations and runs both web copies. It checks
-  converted suggestions separately with `weightIn` and `recommendStartWeight`.
-  Draft comparison normalizes generated IDs and timestamps.
+  side compatibility and converted suggestions independently with `perSideOf`,
+  `weightIn` and `recommendStartWeight`. Draft comparison normalizes generated
+  IDs and timestamps. SQLite and web cases include both directions, mixed
+  same-name history, prior-week and mixed-week units, edits and reopen.
+- `testProgramResultsWeightAndRepCountingAfterRestore` restores a synthetic
+  file and reopens it to check both top-set labels, the change, exclusion
+  notices, the template fallback and a blank starting weight.
 - `testProgramResultsNextDraftCancelRetryAndRelaunch` trains a week,
   checks the active and ended reports, cancels a repeat, edits a saved
   template suggestion, retries an injected storage failure, reopens the

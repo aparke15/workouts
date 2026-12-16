@@ -256,3 +256,141 @@ extension WorkoutStoreTests {
         }
     }
 }
+
+// Synthetic inputs for both SQLite and the web replay. Keep normalized
+// names identical while changing counting conventions or units.
+private func countingInput(_ tx: borrowing StoreCommand) throws {
+    _ = try tx.createProgram(name: "Counting", weeks: 2, stamp("block"))
+    try tx.activate("block", stamp())
+    try tx.addDay(program: "block", name: "Lift", stamp("lift"))
+    try tx.insert(.programs, stamp("routine").newRow(["isTemplate": true, "name": "Routine", "weeks": 2, "type": "strength"]))
+    try tx.insert(.days, stamp("upper").newRow(["programId": "routine", "order": 0, "type": "strength", "name": "Upper"]))
+    var order: Int64 = 0
+    let hand: RecordValue = ["weight": true], reps: RecordValue = ["amount": true]
+    func add(_ id: String, _ name: String, _ side: RecordValue? = nil, unit: RecordValue = "kg",
+             template: Bool = false, fallback: RecordValue? = nil) throws {
+        var fields: RecordValue.Fields = [
+            "name": .string(name), "programId": template ? "routine" : "block", "dayId": template ? "upper" : "lift",
+            "order": .integer(order), "metric": "weight_reps", "activeFromWeek": 1, "weekSetCounts": [:],
+            "defaultSets": 1, "restSeconds": 30, "repRange": "8-12",
+            "progression": ["type": "double_progression", "increment": .numeric(2.5), "unit": unit],
+        ]
+        order += 1
+        fields["perSide"] = side
+        fields["startWeight"] = fallback
+        try tx.insert(.exercises, stamp(id).newRow(fields))
+    }
+    try add("total", "Press", ["weight": false])
+    try add("hands", "Press", hand, fallback: 11)
+    try add("target", "Press", hand, template: true, fallback: 12)
+    try add("unilateral", "Split squat")
+    try add("bilateral", "Split squat", [:], template: true)
+    try add("single", "Curl", [:])
+    try add("each", "Curl", reps, template: true)
+    try add("pair", "Dumbbell row")
+    try add("pairTotal", "Dumbbell row", ["weight": false], template: true, fallback: 7)
+    try add("pairExplicit", "Dumbbell row", hand, template: true)
+    try add("benchSide", "Bench", hand)
+    try add("benchBoth", "Bench", [:], unit: "lb")
+    try add("benchTarget", "Bench", hand, template: true)
+    try add("lb", "Pull", [:], unit: "lb")
+    try add("kg", "Pull", [:])
+    try add("lbTarget", "Pull", [:], unit: "lb", template: true)
+    try add("kgTarget", "Pull", [:], template: true)
+    try add("kgEarly", "Raise")
+    try add("lbLate", "Raise", unit: "lb")
+    try add("raise", "Raise", unit: "lb", template: true)
+    try add("kgMixed", "Deadlift")
+    try add("lbMixed", "Deadlift", unit: "lb")
+    try add("mixed", "Deadlift", template: true)
+    try add("both", "Press", ["weight": true, "amount": true], template: true)
+    try tx.regenerate("block", stamp())
+    func log(_ id: String, _ week: Int, _ weight: RecordValue, _ set: Int = 1, type: RecordValue? = nil,
+             done: Bool = true, reps: RecordValue? = 12) throws {
+        var fields: RecordValue.Fields = [
+            "programId": "block", "exerciseId": .string(id), "setPlanId": .string("\(id):w\(week):s\(set)"),
+            "week": .integer(Int64(week)), "date": 200, "done": .bool(done), "actualWeight": weight,
+        ]
+        fields["actualReps"] = reps
+        fields["type"] = type
+        try tx.insert(.setLogs, stamp("log-\(id)-\(week)-\(set)", 200).newRow(fields))
+    }
+    try log("total", 1, 40)
+    try log("unilateral", 1, 40)
+    try log("single", 1, 30)
+    try log("pair", 1, 16)
+    try log("benchSide", 1, 20)
+    try log("benchBoth", 2, 150)
+    try log("lb", 1, 100)
+    try log("kg", 2, 50)
+    try log("lb", 2, 110, type: "warmup")
+    try log("lb", 2, 120, 2, type: "drop")
+    try log("lb", 2, 130, 3, done: false)
+    try log("lb", 2, 140, 4, reps: nil)
+    try log("lb", 2, .numeric(0.1), 5) // rounds to zero kg
+    try log("kgEarly", 1, 20)
+    try log("lbLate", 2, 60)
+    try log("kgMixed", 2, 40)
+    try log("lbMixed", 2, 100)
+    try tx.changeProgram("block", action: .end, reviewing: tx.programLineup(), confirmed: true, stamp("end", 500))
+}
+
+extension WorkoutStoreTests {
+    func testNextProgramCountingCompatibilityAndConversionWeek() async throws {
+        let url = try temporaryStoreURL()
+        let store = try WorkoutStore(url: url)
+        try await store.command(in: .local) { try countingInput($0) }
+        try output(await store.exportPhoneBackup(in: .local, at: 700), "side-input")
+        let ids = try await store.command(in: .local) { tx in
+            let lineup = try tx.programLineup()
+            let repeatReview = try tx.nextProgramReview(after: "block", from: "block", reviewing: lineup)
+            let saved = try tx.nextProgramReview(after: "block", from: "routine", reviewing: lineup)
+            let items = Dictionary(uniqueKeysWithValues: (saved.items + repeatReview.items).map { ($0["exercise"].id, $0) })
+            func check(_ id: RecordKey, _ weight: RecordValue, excluded: RecordValue = .null, converted: Bool = false,
+                       line: UInt = #line) throws {
+                let item = try XCTUnwrap(items[id])
+                XCTAssertEqual(item["rec"]["weight"], weight, line: line)
+                XCTAssertEqual(item["excluded"], excluded, line: line)
+                XCTAssertEqual(item["converted"] == true, converted, line: line)
+            }
+            try check("target", .null, excluded: "weight")
+            try check("hands", .null, excluded: "weight")
+            try check("total", .numeric(42.5))
+            try check("bilateral", .null, excluded: "amount")
+            try check("each", .null, excluded: "amount")
+            try check("pairTotal", .null, excluded: "weight")
+            try check("pairExplicit", .numeric(18.5))
+            try check("benchTarget", .numeric(22.5), excluded: "weight")
+            try check("benchBoth", .numeric(152.5), excluded: "weight")
+            try check("kgTarget", .numeric(52.5))
+            try check("lbTarget", .numeric(112.5), converted: true)
+            try check("raise", .numeric(62.5))
+            try check("mixed", 48, converted: true)
+            try check("both", .null, excluded: "both")
+            XCTAssertEqual(NextProgramReview.initialWeight(try XCTUnwrap(items["target"])), 12)
+            XCTAssertNil(NextProgramReview.initialWeight(try XCTUnwrap(items["bilateral"])))
+            let raw = try tx.trainingProgram("block").recommendations
+            XCTAssertEqual(raw.first { $0["exercise"].id == "hands" }?["rec"]["weight"], .numeric(42.5))
+            let observations: RecordValue = ["repeat": .array(repeatReview.items), "saved": .array(saved.items)]
+            try output(observations.jsonData(), "side-review")
+            let first = try tx.beginNextProgram(repeatReview, name: "Repeat counting", edits: [:], nextStamp())
+            let updated = try tx.nextProgramReview(after: "block", from: "routine", reviewing: tx.programLineup())
+            let second = try tx.beginNextProgram(updated, name: "Edited counting",
+                                                 edits: ["pairTotal": .clear, "each": .set(9)], nextStamp())
+            return (first, second)
+        }
+        let reopened = try WorkoutStore(url: url)
+        try await reopened.command(in: .local) { tx in
+            let hands = try XCTUnwrap(tx.trainingProgram(ids.0).progress.exercises.first {
+                $0["name"] == "Press" && $0["perSide"]["weight"] == true
+            })
+            XCTAssertEqual(hands["startWeight"], 11)
+            let full = try tx.trainingProgram(ids.1)
+            let ex = full.progress.exercises.sorted { ($0["order"].int ?? 0) < ($1["order"].int ?? 0) }
+            XCTAssertEqual(ex.prefix(6).map { $0["startWeight"] }, [12, .null, 9, .null, .numeric(18.5), .numeric(22.5)])
+            XCTAssertEqual(try payload(tx, .setPlans, SlotID.plan(ex[0].id, week: 1, set: 1))["goalWeight"], 12)
+            XCTAssertEqual(try payload(tx, .setLogs, "log-total-1-1")["actualWeight"], 40)
+        }
+        try output(await reopened.exportPhoneBackup(in: .local, at: 900), "side-drafts")
+    }
+}
