@@ -282,6 +282,7 @@ extension WorkoutStore {
             "DELETE FROM restored_programs WHERE owner <> 'anonymous'",
             "DELETE FROM undo WHERE owner <> 'anonymous'",
             "DELETE FROM active_session WHERE owner <> 'anonymous'",
+            "DELETE FROM standalone_runs WHERE owner <> 'anonymous'",
             "DELETE FROM workout_swap_slots WHERE owner <> 'anonymous'",
             "DELETE FROM sync_returned_plans WHERE owner <> 'anonymous'",
             "DELETE FROM sync_regeneration WHERE owner <> 'anonymous'",

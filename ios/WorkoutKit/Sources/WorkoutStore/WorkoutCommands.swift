@@ -175,6 +175,7 @@ extension StoreCommand {
     }
 
     public func startWorkout(program id: RecordKey, day: RecordKey, week: Int, _ stamp: TrainingWrite) throws {
+        guard try !hasStandaloneRun else { throw ProgramScheduleError.stale }
         let full = try editable(id)
         let training = full.day(day, week: week)
         guard try programSchedule().current.contains(where: { $0.id == id }), training.next != nil else {

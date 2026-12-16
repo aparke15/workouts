@@ -1,0 +1,140 @@
+import SwiftUI
+import WorkoutDomain
+import WorkoutStore
+
+struct TimersView: View {
+    @Environment(TrainingModel.self) private var model
+    let library: TimerLibrary
+
+    var body: some View {
+        if let active = library.running {
+            IntervalRunner(title: active.title, timer: active.timeline, run: active.clock, standalone: true) { command, at in
+                model.timers(.run(command), reviewing: library, at: at)
+            }
+        } else if let editing = model.timerEditor {
+            TimerForm(library: library, initial: editing)
+        } else {
+            list
+        }
+    }
+
+    private func edit(_ draft: TimerDraft) {
+        model.timerNotice = nil
+        model.timerEditor = draft
+    }
+
+    private var list: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Timers").font(.title.bold()).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("Close timers") { model.timers(close: true) }.frame(minHeight: 44)
+            }.padding(.horizontal)
+            List {
+                if let deleted = library.deleted {
+                    Section {
+                        Text("\(deleted.name) deleted")
+                        Button("Undo delete") { model.timers(.undoDelete, reviewing: library) }
+                    }
+                } else if let notice = model.timerNotice { Text(notice) }
+                Section("Quick start") {
+                    ForEach(TimerPreset.allCases, id: \.self) { preset in
+                        Button { edit(TimerDraft(preset)) } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(preset.rawValue).font(.headline)
+                                Text(IntervalTimer(preset.timer)?.describe(preset.timer) ?? "")
+                                    .foregroundStyle(.secondary)
+                            }.frame(minHeight: 44)
+                        }.accessibilityIdentifier("timers.\(preset.rawValue)")
+                    }
+                }
+                Section {
+                    Picker("Get ready", selection: Binding(get: { library.countdown }, set: { seconds in
+                        model.timers(.countdown(seconds), reviewing: library)
+                    })) {
+                        Text("Off").tag(0)
+                        ForEach([3, 5, 10], id: \.self) { Text("\($0)s").tag($0) }
+                    }.pickerStyle(.segmented)
+                } header: { Text("Get-ready countdown") } footer: {
+                    Text("Applies to timers and timed sets. Rest starts immediately.")
+                }
+                Section("Your timers") {
+                    if library.saved.isEmpty { Text("Name a timer and save it to start it again here.").foregroundStyle(.secondary) }
+                    ForEach(library.saved, id: \.id) { item in
+                        HStack {
+                            Button { edit(item) } label: {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(item.name).font(.headline)
+                                    Text(IntervalTimer(item.timer)?.describe(item.timer) ?? "").foregroundStyle(.secondary)
+                                }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            }.accessibilityLabel("Edit \(item.name)")
+                            Button {
+                                model.timers(.start(item, fromEditor: false), reviewing: library)
+                            } label: {
+                                Image(systemName: "play.fill").frame(minWidth: 44, minHeight: 44)
+                            }.accessibilityLabel("Start \(item.name)")
+                        }.buttonStyle(.borderless)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct TimerForm: View {
+    @Environment(TrainingModel.self) private var model
+    let library: TimerLibrary
+    let initial: TimerDraft
+    @State private var name: String
+    @State private var draft: IntervalDraft
+    @State private var deleting = false
+
+    init(library: TimerLibrary, initial: TimerDraft) {
+        self.library = library
+        self.initial = initial
+        _name = State(initialValue: initial.name)
+        _draft = State(initialValue: IntervalDraft(initial.timer))
+    }
+
+    private var current: TimerDraft? {
+        guard let value = draft.value, name.utf16.count <= Limits.name else { return nil }
+        var result = initial
+        result.name = name
+        result.timer = value
+        return result
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Button("Back to timers") { model.timerEditor = nil; model.timerNotice = nil }
+                Spacer()
+                Button(initial.isCopy ? "Save as copy" : initial.id == nil ? "Save timer" : "Save changes") {
+                    if let current { model.timers(.save(current), reviewing: library) }
+                }.disabled(current == nil || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }.frame(minHeight: 44).padding(.horizontal)
+            Form {
+                if initial.isCopy {
+                    Text("The saved timer changed or was deleted. Save this draft as a separate copy or go back to discard it.")
+                }
+                if let notice = model.timerNotice, name == initial.name, draft.value == initial.timer {
+                    Text(notice)
+                }
+                Button("Start timer", systemImage: "play.fill") {
+                    if let current { model.timers(.start(current, fromEditor: true), reviewing: library) }
+                }.buttonStyle(.borderedProminent).controlSize(.large).disabled(current == nil)
+                TextField("Timer name", text: $name)
+                if name.utf16.count > Limits.name { Text("Use up to \(Limits.name) characters.").foregroundStyle(.red) }
+                IntervalEditor(draft: $draft)
+                if let id = initial.id {
+                    Button("Delete timer", role: .destructive) { deleting = true }
+                        .alert("Delete \(initial.name)?", isPresented: $deleting) {
+                            Button("Delete", role: .destructive) { model.timers(.delete(id), reviewing: library) }
+                            Button("Cancel", role: .cancel) {}
+                        }
+                }
+            }
+            .toolbar { ToolbarItem(placement: .keyboard) { DismissKeyboard() } }
+        }
+    }
+}

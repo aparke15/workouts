@@ -628,7 +628,7 @@ extension WorkoutStoreTests {
             XCTAssertEqual(tx.spaceAvailability, .localPrograms)
             XCTAssertEqual(try tx.pendingKeys(.programs), ["local"])
             XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM staged"), 1)
-            XCTAssertEqual(try tx.db.integer("SELECT max(version) FROM migrations"), 11)
+            XCTAssertEqual(try tx.db.integer("SELECT max(version) FROM migrations"), 12)
         }
     }
 }
@@ -899,6 +899,45 @@ extension WorkoutStoreTests {
             let review = try await peer.previewRoleRestore(newer, in: home, selection: .accountOnly, now: 100)
             let applied = try await peer.confirmRoleRestore(review, confirmedOwner: "sam", selection: .accountOnly, stamp())
             XCTAssertEqual(applied, 1)
+        }
+    }
+}
+
+extension WorkoutStoreTests {
+    func testStandaloneTimerForgetRemovesOnlyAccountRunsAcrossReopen() async throws {
+        let url = try temporaryStoreURL()
+        let store = try WorkoutStore(url: url)
+        try await store.command(in: .local) { tx in
+            _ = try tx.changeTimer(.start(TimerDraft(.emom), fromEditor: true),
+                                   reviewing: tx.timerLibrary(), stamp())
+        }
+        let original = try await store.switchShownSpace(owner: home.owner, id: home.id)
+        let privateRun = try await store.command(in: original) { tx in
+            var draft = TimerDraft(.tabata)
+            draft.name = "Private"
+            return try tx.changeTimer(.start(draft, fromEditor: true), reviewing: tx.timerLibrary(), stamp())
+        }
+        let reopened = try WorkoutStore(url: url)
+        try await reopened.command(in: original) { tx in
+            XCTAssertEqual(try tx.resumedTimers()?.running?.title, "Private")
+            XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM standalone_runs"), 2)
+        }
+        let binding = try await reopened.bindSync(account: "sam", in: original)
+        let lee = try await Wire(binding, []).runner(reopened).forget(replacingWith: "lee")
+        let after = try WorkoutStore(url: url)
+        try await after.command(in: lee) { tx in
+            XCTAssertNil(try tx.resumedTimers())
+            XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM standalone_runs"), 1)
+            XCTAssertThrowsError(try tx.changeTimer(.run(.cancel), reviewing: privateRun, stamp()))
+        }
+        let other = try await after.bindSync(account: "lee", in: lee)
+        let local = try await Wire(other, []).runner(after).forget()
+        try await WorkoutStore(url: url).command(in: local) { tx in
+            XCTAssertEqual(try tx.resumedTimers()?.running?.draft.timer, TimerPreset.emom.timer)
+        }
+        let again = try await after.switchShownSpace(owner: home.owner, id: home.id)
+        try await WorkoutStore(url: url).command(in: again) { tx in
+            XCTAssertNil(try tx.resumedTimers())
         }
     }
 }

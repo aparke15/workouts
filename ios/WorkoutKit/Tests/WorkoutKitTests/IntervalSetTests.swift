@@ -556,7 +556,7 @@ extension WorkoutStoreTests {
             try tx.interval(.observeFinish, target: reviewed(tx), plan: id, at: Int64.max)
             try tx.interval(.cancel, target: reviewed(tx), plan: id, at: Int64.max)
             XCTAssertEqual(try tx.session()?.interval?.draft, .time(seconds: 180))
-            try tx.interval(.start(.time(seconds: 180)), target: reviewed(tx), plan: id, at: 2000)
+            try tx.interval(.start(.time(seconds: 180), countdown: 0), target: reviewed(tx), plan: id, at: 2000)
             try tx.interval(.observeFinish, target: reviewed(tx), plan: id, at: 100003000)
             try tx.interval(.useResult, target: reviewed(tx), plan: id, at: 100005000)
         }

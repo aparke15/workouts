@@ -313,6 +313,15 @@ extension Database {
                     phase TEXT NOT NULL CHECK (phase IN ('active', 'denied', 'signOut', 'clearing'))
                 ) STRICT
                 """)
+        },
+        { db, _ in
+            // One local stopwatch per owner. Saved prescriptions remain
+            // ordinary account records. Neither space nor workout owns a run.
+            try db.execute("""
+                CREATE TABLE standalone_runs (
+                    owner TEXT PRIMARY KEY, data BLOB NOT NULL
+                ) STRICT
+                """)
         }
     ]
 
@@ -369,8 +378,8 @@ extension Database {
             guard try integer("""
                 SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name IN
                 ('shown_space', 'records', 'active_session', 'undo', 'loading', 'staged', 'cursors', 'sync_regeneration', 'sync_swapped_plans', 'sync_returned_plans',
-                 'workout_swap_slots', 'lifecycle_pending', 'restored_programs', 'restored_goals', 'account_session')
-                """) == 15, try integer("SELECT count(*) FROM shown_space WHERE singleton = 1") == 1 else {
+                 'workout_swap_slots', 'lifecycle_pending', 'restored_programs', 'restored_goals', 'account_session', 'standalone_runs')
+                """) == 16, try integer("SELECT count(*) FROM shown_space WHERE singleton = 1") == 1 else {
                 throw StoreError.unrecognizedDatabase
             }
         }

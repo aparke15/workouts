@@ -87,8 +87,8 @@ extension StoreCommand {
     }
 
     func countdownSeconds() throws -> Int {
-        guard let settings = try settingsRow(), !settings.has("deletedAt") else { return 0 }
-        return settings["countdown"].int ?? 0
+        guard let settings = try settingsRow(), !settings.has("deletedAt") else { return 5 }
+        return settings["countdown"].int ?? 5
     }
 }
 
