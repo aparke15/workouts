@@ -9,6 +9,8 @@ public enum DraftSource: Sendable, Equatable {
     public static let builtInName = "strength + cardio, 5 days"
 }
 
+private enum CopyDestination { case draft, inactive, template }
+
 extension StoreCommand {
     private func checkSetup(_ review: ProgramLineup) throws {
         try checkLineup(review)
@@ -47,11 +49,11 @@ extension StoreCommand {
             guard (1...Limits.weeks).contains(weeks) else { throw ProgramScheduleError.invalidAction }
             id = try createProgram(name: name, weeks: weeks, type: type, draft: true, stamp)
         case .builtIn:
-            id = try copyTemplate(builtIn(unit: plateSettings().unit), name: name, stamp)
+            id = try copyStructure(builtIn(unit: plateSettings().unit), name: RecordKey(name), into: .draft, stamp)
         case .template(let key):
             guard let row = review.templates.first(where: { $0.id == key }),
                   try liveRows(.programs, program: key).first == row else { throw ProgramScheduleError.invalidAction }
-            id = try copyTemplate(trainingProgram(key), name: name, stamp)
+            id = try copyStructure(trainingProgram(key), name: RecordKey(name), into: .draft, stamp)
         }
         try checkDraftBackup(stamp)
         return id
@@ -114,20 +116,40 @@ extension StoreCommand {
         try checkDraftBackup(stamp)
     }
 
-    // A saved template contributes its lasting structure and manual goals.
-    // Never copy its state, history, temporary swaps or generated goals.
-    private func copyTemplate(_ source: TrainingProgram, name: String, _ stamp: TrainingWrite) throws -> RecordKey {
+    /// Copy a reviewed lineup entry in the offline personal space. Both
+    /// destinations start without state. Activation is a separate action.
+    public func copyProgram(_ source: RecordKey, name: String, asTemplate: Bool,
+                            reviewing review: ProgramLineup, _ stamp: TrainingWrite) throws -> RecordKey {
+        try checkSetup(review)
+        guard space.owner == .anonymous, space.id == ShownSpace.local.id else {
+            throw PhoneBackupError.unsupportedDestination
+        }
+        guard review.schedule.entry(source) != nil, review.schedule == (try programSchedule()) else {
+            throw ProgramScheduleError.invalidAction
+        }
+        guard let title = ProgramCopyName(name) else { throw ProgramScheduleError.invalidAction }
+        let id = try copyStructure(trainingProgram(source), name: title.stored,
+                                   into: asTemplate ? .template : .inactive, stamp)
+        try checkDraftBackup(stamp)
+        return id
+    }
+
+    // Like web copyProgram, keep lasting structure and manual goals only.
+    // Every source, including saved and built-in templates, uses this path.
+    private func copyStructure(_ source: TrainingProgram, name: RecordKey, into destination: CopyDestination,
+                               _ stamp: TrainingWrite) throws -> RecordKey {
         let full = source.progress
-        let id = try createProgram(name: name, weeks: full.weeks, draft: true, stamp)
         var fields = source.program.fields ?? [:]
-        fields["name"] = .string(name)
+        fields["name"] = .stringUnits(name)
         fields["endedAt"] = nil
-        fields["isTemplate"] = false
-        fields["draft"] = true
+        fields["deletedAt"] = nil
+        fields["isTemplate"] = .bool(destination == .template)
+        fields["draft"] = destination == .draft ? true : nil
         if fields["tags"]?.elements?.isEmpty == true { fields["tags"] = nil }
-        try write(.programs, stamp.newRow(fields, id: id))
+        let id = try insertProgram(stamp.newRow(fields))
         var days = [RecordKey: RecordKey]()
         for day in full.days {
+            try Task.checkCancellation()
             var copy = day.fields ?? [:]
             copy["programId"] = .stringUnits(id)
             let row = stamp.newRow(copy)
@@ -137,31 +159,62 @@ extension StoreCommand {
         let overrides = Dictionary(grouping: full.plans.filter { $0["override"].fields != nil }) { $0["exerciseId"] }
         let swaps = Dictionary(grouping: full.exercises.filter { $0.has("swapOf") }) { $0["swapOf"] }
         var remaining = try checkBackupRowCounts()
+        let referenced = try liveLogPlanIDs()
         for ex in full.exercises where !ex.has("replacedById") && !ex.has("activeUntilWeek") {
             try Task.checkCancellation()
             guard let old = ex["dayId"].key, let day = days[old], var copy = ex.fields else { continue }
             copy["programId"] = .stringUnits(id)
             copy["dayId"] = .stringUnits(day)
             copy["activeFromWeek"] = 1
-            var counts = ex["weekSetCounts"].fields ?? [:]
-            for swap in swaps[ex["id"]] ?? [] {
-                if let week = swap["activeFromWeek"].int { counts[String(week)] = nil }
+            // Web compares Number(key) so a legacy "02" is also week 2.
+            let given = Set((swaps[ex["id"]] ?? []).compactMap { $0["activeFromWeek"].number })
+            let counts = (ex["weekSetCounts"].fields ?? [:]).filter { key, _ in
+                guard let text = key.string, let week = Double(text.trimmingCharacters(in: .whitespacesAndNewlines))
+                else { return true }
+                return !given.contains(week)
             }
             copy["weekSetCounts"] = .object(counts)
             let row = stamp.newRow(copy)
             remaining -= 1 + (1...full.weeks).reduce(0) { $0 + row.setCount(week: $1) }
             guard remaining >= 0 else { throw PhoneBackupError.tooManyRows(.space) }
             try insert(.exercises, row)
-            for goal in overrides[ex["id"]] ?? [] {
-                guard let week = goal["week"].int, week <= full.weeks, let n = goal["setNumber"].int,
-                      n <= row.setCount(week: week), var slot = goal.fields else { continue }
-                slot["programId"] = .stringUnits(id)
-                slot["exerciseId"] = row["id"]
-                try insert(.setPlans, stamp.newRow(slot, id: SlotID.plan(row.id, week: week, set: n)))
-            }
+            try insertCopyPlans(for: row, weeks: full.weeks, overrides: overrides[ex["id"]] ?? [],
+                                referenced: referenced, stamp)
         }
-        try regenerate(id, stamp)
         return id
+    }
+
+    // Plan from week one without source logs or frozen weeks. Insert only:
+    // an ID collision must never revive or overwrite an existing plan, or
+    // attach an unrelated log to a new slot.
+    private func insertCopyPlans(for exercise: RecordValue, weeks: Int, overrides: [RecordValue],
+                                 referenced: Set<RecordKey>, _ stamp: TrainingWrite) throws {
+        func slot(_ plan: RecordValue) throws -> RecordValue {
+            guard let week = plan["week"].int, let n = plan["setNumber"].int, var fields = plan.fields
+            else { throw StoreError.invalidRecord }
+            fields["programId"] = exercise["programId"]
+            fields["exerciseId"] = exercise["id"]
+            return stamp.newRow(fields, id: SlotID.plan(exercise.id, week: week, set: n))
+        }
+        let manual = try overrides.map(slot)
+        let changes = Goals.generate(exercise: exercise, weeks: weeks, plans: manual,
+                                     logs: [], frozen: [], current: 1)
+        let removed = Set(changes.remove)
+        let updated = Dictionary(uniqueKeysWithValues: changes.update.map { ($0.id, $0.goals) })
+        for plan in manual where !removed.contains(plan.id) {
+            try Task.checkCancellation()
+            guard var fields = plan.fields, !referenced.contains(plan.id) else { throw StoreError.invalidRecord }
+            if let goals = updated[plan.id] {
+                for key in ["goalWeight", "goalReps", "goalTime"] { fields[key] = goals.fields?[key] }
+            }
+            try insert(.setPlans, .object(fields))
+        }
+        for generated in changes.create {
+            try Task.checkCancellation()
+            let plan = try slot(generated)
+            guard !referenced.contains(plan.id) else { throw StoreError.invalidRecord }
+            try insert(.setPlans, plan)
+        }
     }
 }
 

@@ -86,7 +86,10 @@ extension StoreCommand {
                                           "isTemplate": false, "notes": ""]
         if type != .strength { fields["type"] = .string(type.rawValue) }
         if draft { fields["draft"] = true }
-        let row = stamp.newRow(fields)
+        return try insertProgram(stamp.newRow(fields))
+    }
+
+    func insertProgram(_ row: RecordValue) throws -> RecordKey {
         guard row.id != SlotID.oneOffs, try record(.programStates, key: row.id) == nil,
               try db.integer("SELECT count(*) FROM records WHERE owner = ? AND space = ? AND program_id = ?",
                              space.bindings + [row.id.binding]) == 0 else {

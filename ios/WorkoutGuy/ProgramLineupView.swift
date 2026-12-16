@@ -40,7 +40,11 @@ struct ProgramLineupView: View {
     let lineup: ProgramLineup
     @State private var selection: ProgramEntry?
     @State private var creating = false
+    @State private var copyKind: CopyKind?
+    @State private var copyName = ""
     @State private var confirmation: ProgramAction?
+
+    private enum CopyKind: String { case duplicate = "Duplicate", template = "Save as template" }
 
     private var schedule: ProgramSchedule { lineup.schedule }
 
@@ -62,7 +66,9 @@ struct ProgramLineupView: View {
                     Text("Starts when \(title(current)) ends.")
                 }
             }
-            if let confirmation, let result = try? schedule.transition(confirmation, for: selected.id) {
+            if let copyKind {
+                naming(selected, kind: copyKind)
+            } else if let confirmation, let result = try? schedule.transition(confirmation, for: selected.id) {
                 Section {
                     ForEach(result.displaced) { other in
                         Text("\(title(other)) (\(other.status.label.lowercased())) will become inactive. Its logs stay saved.")
@@ -78,6 +84,17 @@ struct ProgramLineupView: View {
                 } header: { Text("Review changes") }
             } else {
                 actions(selected)
+                Section {
+                    ForEach([CopyKind.duplicate, .template], id: \.rawValue) { kind in
+                        Button(kind.rawValue) {
+                            copyName = selected.name + (kind == .duplicate ? " copy" : "")
+                            copyKind = kind
+                        }
+                        .accessibilityHint(kind == .duplicate
+                            ? "Name an independent inactive program"
+                            : "Keep this structure for future programs")
+                    }
+                }
                 Button("All programs") { selection = nil }
             }
         } else {
@@ -105,6 +122,33 @@ struct ProgramLineupView: View {
                 }
             }
         }
+    }
+
+    private func naming(_ entry: ProgramEntry, kind: CopyKind) -> some View {
+        let template = kind == .template
+        let name = ProgramCopyName(copyName)
+        return Section {
+            TextField(template ? "Template name" : "Program name", text: $copyName)
+                .submitLabel(.done)
+            if let name, name.trimmed.utf16.count > Limits.name {
+                if let title = name.stored.string {
+                    Text("Saved name: \(title)").foregroundStyle(.secondary)
+                } else {
+                    Text("Shorten the name to avoid splitting a character at the name limit.")
+                }
+            }
+            Text(template
+                 ? "Use it later in New program under From a template."
+                 : "Find it under Inactive in Programs. Your current program stays in place.")
+            Text("Starts at week 1 with starting weights and manual goals. Workouts, logs and temporary swaps stay with the original.")
+            Button("Save") {
+                guard let name else { return }
+                model.save(draft: .copy(entry.id, name: name, asTemplate: template, reviewing: lineup))
+            }
+            .disabled(name?.stored.string == nil)
+            .accessibilityHint(template ? "Save this template" : "Save this inactive program")
+            Button("Go back") { copyKind = nil }
+        } header: { Text(kind.rawValue) }
     }
 
     @ViewBuilder private func actions(_ entry: ProgramEntry) -> some View {

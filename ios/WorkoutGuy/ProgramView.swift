@@ -95,7 +95,9 @@ struct ProgramView: View {
 
     var body: some View {
         List {
-            if let id = model.createdInactive, let entry = lineup.schedule.entry(id), entry.status == .inactive {
+            if let notice = model.copyNotice {
+                Label(notice, systemImage: "checkmark.circle")
+            } else if let id = model.createdInactive, let entry = lineup.schedule.entry(id), entry.status == .inactive {
                 Label("\(entry.name) created. Find it under Inactive in Programs.", systemImage: "checkmark.circle")
             }
             if programs.isEmpty {

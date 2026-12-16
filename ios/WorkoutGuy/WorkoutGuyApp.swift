@@ -47,7 +47,7 @@ struct WorkoutGuyApp: App {
                                         .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
                                         .contentShape(Rectangle())
                                 }
-                                .accessibilityHint("Create, activate, queue or end a program")
+                                .accessibilityHint("Create, copy, activate, queue or end a program")
                             }
                             Button { showBackups = true } label: {
                                 Label("Backups", systemImage: "externaldrive")
@@ -140,7 +140,7 @@ struct WorkoutGuyApp: App {
                 .alert("Plates changed", isPresented: $model.platesChanged) {
                     Button("OK", role: .cancel) {}
                 } message: { Text("Review the latest bar and plate choices before saving again.") }
-                .alert("Couldn’t save draft", isPresented: Binding(
+                .alert("Couldn’t save program", isPresented: Binding(
                     get: { model.draftProblem != nil }, set: { if !$0 { model.draftProblem = nil } }
                 )) {
                     Button("OK", role: .cancel) {}
@@ -235,7 +235,9 @@ final class TrainingModel {
 
     private var store: WorkoutStore?
     private var space: ShownSpace?
-    private(set) var snapshot: TrainingSnapshot?
+    private(set) var snapshot: TrainingSnapshot? {
+        willSet { copyNotice = nil }
+    }
     // Lists can retain a removed editor through undo. A new workout,
     // logged set or timer return retires it. Notes and pauses only
     // refresh the submission target. This generation never goes to disk.
@@ -252,6 +254,7 @@ final class TrainingModel {
     var lineupChanged = false
     var draftProblem: String?
     var createdInactive: RecordKey?
+    var copyNotice: String?
     var platesChanged = false
     private(set) var focusGeneration = 0
     var unsupportedMetric = false
@@ -372,6 +375,7 @@ final class TrainingModel {
     private var staleNextImport = ProcessInfo.processInfo.arguments.contains("-staleFirstImport")
     private var staleTimerSave = ProcessInfo.processInfo.arguments.contains("-staleTimerSave")
     private var staleTimerTrial = ProcessInfo.processInfo.arguments.contains("-staleTimerTrial")
+    private var failCopy = ProcessInfo.processInfo.arguments.contains("-failFirstProgramCopy")
     private var failDraft = ProcessInfo.processInfo.arguments.contains("-failFirstDraftFinish")
     private var failFocus = ProcessInfo.processInfo.arguments.contains("-failFirstFocus")
     private var failPlates = ProcessInfo.processInfo.arguments.contains("-failFirstPlates")
@@ -468,7 +472,13 @@ final class TrainingModel {
     enum DraftRoute: Sendable {
         case begin(String, DraftSource, ProgramLineup)
         case resume(RecordKey, ProgramLineup)
+        case copy(RecordKey, name: ProgramCopyName, asTemplate: Bool, reviewing: ProgramLineup)
         case leave
+
+        var isCopy: Bool {
+            if case .copy = self { return true }
+            return false
+        }
     }
 
     /// An expiry may commit by itself or alongside the next user action.
@@ -485,6 +495,8 @@ final class TrainingModel {
             || (Self.testing && edit == .plates && failPlates)
             || (Self.testing && edit == .focus && failFocus)
             || (Self.testing && edit == .finishDraft && failDraft)
+            || (Self.testing && draft?.isCopy == true && failCopy)
+        if draft?.isCopy == true { failCopy = false }
         if edit == .finishDraft { failDraft = false }
         if edit == .focus { failFocus = false }
         if edit == .plates { failPlates = false }
@@ -511,6 +523,8 @@ final class TrainingModel {
                 case .resume(let id, let review):
                     try tx.checkDraft(id, reviewing: review)
                     next = id
+                case .copy(let id, let name, let template, let review):
+                    _ = try tx.copyProgram(id, name: name.trimmed, asTemplate: template, reviewing: review, stamp)
                 case .leave: next = nil
                 case nil: break
                 }
@@ -548,6 +562,13 @@ final class TrainingModel {
                                          argument: "\(entry.name) created. \(inactive ? "Inactive" : "Current").")
                 }
                 snapshot = committed
+                if case .copy(_, let name, let template, _) = draft, let title = name.stored.string {
+                    let notice = template
+                        ? "\(title) saved as a template. Find it in New program."
+                        : "\(title) created. Find it under Inactive in Programs."
+                    copyNotice = notice
+                    UIAccessibility.post(notification: .announcement, argument: notice)
+                }
                 if edit == .history {
                     historyEditor = nil
                     historyRevision += 1
@@ -579,6 +600,10 @@ final class TrainingModel {
                 platesChanged = snapshot != nil && error is PlateSettingsError
                 lineupChanged = snapshot != nil && error is ProgramScheduleError
                 unsupportedMetric = snapshot != nil && error is WorkoutInputError
+            } catch StoreError.invalidRecord where draft?.isCopy == true {
+                saving = false
+                editor = nil
+                draftProblem = "Nothing changed. The program contains an incompatible record or a conflicting ID. Review the source before copying again."
             } catch let problem as PhoneBackupError {
                 saving = false
                 editor = nil
