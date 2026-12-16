@@ -35,6 +35,11 @@ test('a strength and a cardio program run side by side, shown by program or as o
   await expect(page.getByRole('button', { name: 'current cardio program' })).toBeVisible();
   await expect(page.getByRole('radio', { name: 'by program' })).toHaveAttribute('aria-checked', 'true');
 
+  // Each program has its own week picker.
+  await page.getByRole('group', { name: 'weeks of easy runs' }).getByRole('button', { name: 'later week' }).click();
+  await expect(page.getByRole('list', { name: 'week 2 workouts' }).getByRole('button', { name: /run day/ })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'week 1 workouts' }).getByRole('button', { name: /strength a/ })).toBeVisible();
+
   // Combined: this week's workouts from both, tagged; the choice sticks.
   await page.getByRole('radio', { name: 'combined' }).click();
   const list = page.getByRole('list', { name: "this week's workouts" });
