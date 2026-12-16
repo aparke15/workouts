@@ -65,6 +65,7 @@ struct WorkoutView: View {
     let target: WorkoutTarget
     @State private var discard: WorkoutTarget?
     @State private var finishEarly: WorkoutTarget?
+    @State private var departure: (review: IntervalDeparture, title: String)?
 
     var body: some View {
         @Bindable var model = model
@@ -77,6 +78,11 @@ struct WorkoutView: View {
                         Button("Add exercise for today") { model.editor = .workoutExercise(target) }
                             .disabled(session.pausedAt != nil || !day.supportsPhoneLogging)
                         if day.supportsPhoneLogging, let next = day.next, let ex = day.exercises.first(where: { $0["id"] == next["exerciseId"] }) {
+                            if ex.phoneMetric == .weighted {
+                                Button("Edit bar and weight") { model.editor = .load(target, ex) }
+                                    .disabled(session.pausedAt != nil)
+                            }
+                            Button("Bar and plates") { model.editor = .plates(ex.unit) }
                             Button("Workout note") {
                                 model.editor = .workoutNote(target, ex, model.snapshot?.workoutNotes[ex.id] ?? "")
                             }
@@ -124,6 +130,13 @@ struct WorkoutView: View {
                 let last = exercise.phoneMetric == .weighted && Goals.effective(plan)["weight"].number == nil
                     ? program.lastWeight(for: exercise.id) : nil
                 let plannedType = SetRules.plannedType(exercise, plan: plan, plans: sets)
+                if let plates = model.snapshot?.equipment.plates(for: exercise) {
+                    let steps = program.warmup(for: exercise, in: day, using: plates)
+                    if !steps.isEmpty {
+                        WarmupRow(exercise: exercise, steps: steps, ticks: session.ticks(for: exercise.id), target: target)
+                            .id(exercise.id).disabled(session.pausedAt != nil)
+                    }
+                }
                 if exercise.phoneMetric == .interval, let timer = IntervalTimer(exercise["timer"]) {
                     IntervalEntry(title: day.title(exercise), exercise: exercise, plan: plan, target: target,
                                   timer: timer, draft: session.interval?.draft, countdown: model.snapshot?.countdown ?? 0)
@@ -178,7 +191,21 @@ struct WorkoutView: View {
                                     Label(log.actualSummary(for: ex), systemImage: "checkmark.circle.fill")
                                 }
                             } else {
-                                Text(plan.id == day.next?.id ? "Up next" : "Open").foregroundStyle(.secondary)
+                                if day.supportsPhoneLogging, day.next?["exerciseId"] != ex["id"],
+                                   day.plans.first(where: { $0["exerciseId"] == ex["id"] && day.logs[$0.id] == nil })?.id == plan.id,
+                                   ex.id.string != nil {
+                                    Button("Go to \(day.title(ex))") {
+                                        if session.interval != nil {
+                                            guard let snapshot = model.snapshot, snapshot.target == target,
+                                                  let review = snapshot.intervalDeparture(to: ex.id) else { return }
+                                            departure = (review, day.title(ex))
+                                        } else {
+                                            model.save(edit: .focus) { tx, _ in try tx.focusExercise(ex.id, target: target) }
+                                        }
+                                    }.disabled(session.pausedAt != nil)
+                                } else {
+                                    Text(plan.id == day.next?.id ? "Up next" : "Open").foregroundStyle(.secondary)
+                                }
                             }
                         }
                     }
@@ -213,6 +240,16 @@ struct WorkoutView: View {
                     }
                 }
             }
+        }
+        .alert("Discard interval result?", isPresented: Binding(
+            get: { departure != nil }, set: { if !$0 { departure = nil } }
+        ), presenting: departure) { choice in
+            Button("Keep result", role: .cancel) {}
+            Button("Discard and go", role: .destructive) {
+                model.save(edit: .focus) { tx, _ in try tx.discardIntervalAndFocus(choice.review) }
+            }
+        } message: { choice in
+            Text("Going to \(choice.title) discards this unlogged interval result. Keep it here to log the set first.")
         }
         .alert("Finish early?", isPresented: Binding(
             get: { finishEarly != nil }, set: { if !$0 { finishEarly = nil } }
@@ -395,8 +432,22 @@ private struct SetEntry: View {
                     Text("Weight (\(exercise.unit))")
                     TextField(RecordValue.numeric(goal["weight"].number ?? lastWeight ?? 0).formatted, text: $weight)
                         .keyboardType(.decimalPad).accessibilityLabel("Actual weight").accessibilityIdentifier("actual.weight")
+                    let increment = exercise["progression"]["increment"].number ?? 0
+                    ForEach([-1, 1], id: \.self) { sign in
+                        Button {
+                            let next = (w ?? 0) + Double(sign) * (increment > 0 ? increment : 5)
+                            weight = RecordValue.numeric(min(Double(Limits.value), max(0, (next * 100).rounded() / 100))).entryText
+                        } label: {
+                            Image(systemName: sign > 0 ? "plus" : "minus").frame(width: 44, height: 44)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel(sign > 0 ? "Increase weight" : "Decrease weight")
+                    }
                 }
                 .multilineTextAlignment(.trailing).focused($focused).disabled(paused)
+                if let w, let set = model.snapshot?.equipment.plates(for: exercise) {
+                    PlateLine(set: set, unit: exercise.unit, weight: w, draft: $weight).disabled(paused)
+                }
             }
             if timed {
                 TimedInput(draft: $seconds, timer: $timer, goal: goal["time"].number,

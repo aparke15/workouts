@@ -1,6 +1,6 @@
 import Foundation
 
-public struct PlateSet: Sendable {
+public struct PlateSet: Equatable, Sendable {
     public static let pounds = PlateSet(bar: 45, plates: [45, 35, 25, 10, 5, 2.5])
     public static let kilograms = PlateSet(bar: 20, plates: [25, 20, 15, 10, 5, 2.5, 1.25])
     public let bar: Double
@@ -89,5 +89,42 @@ public struct PlateSet: Sendable {
             }
         }
         return ramp
+    }
+}
+
+extension PlateSet {
+    public static func commonBars(_ unit: String) -> [Double] {
+        unit == "kg" ? [20, 15, 10] : [45, 35, 15]
+    }
+
+    public static func choices(_ unit: String) -> [Double] {
+        unit == "kg" ? [25, 20, 15, 10, 5, 2.5, 2, 1.5, 1.25, 1, 0.5] : [55, 45, 35, 25, 15, 10, 5, 2.5, 1.25]
+    }
+
+    /// Account settings can contain only one unit. Resolve the other
+    /// independently without materializing defaults in the stored row.
+    public static func configured(_ settings: RecordValue, unit: String) -> Self {
+        let row = settings["plates"][unit]
+        guard !settings.has("deletedAt"), settings["plates"].validPlates, let bar = row["bar"].number,
+              let sizes = row["plates"].elements else { return unit == "kg" ? .kilograms : .pounds }
+        return Self(bar: bar, plates: sizes.compactMap(\.number))
+    }
+}
+
+public struct WarmupStep: Equatable, Sendable {
+    public let load: PlateSet.Load
+    public let reps: Int
+}
+
+extension TrainingProgram {
+    public func warmup(for exercise: RecordValue, in day: TrainingDay, using plates: PlateSet) -> [WarmupStep] {
+        guard Equipment.usesBar(exercise) else { return [] }
+        let sets = day.plans.filter { $0["exerciseId"].key == exercise.id }
+        guard let first = sets.first, !sets.contains(where: { plan in
+            guard let log = day.logs[plan.id] else { return false }
+            return log["type"] != "warmup"
+        }), let work = Goals.effective(first)["weight"].number ?? lastWeight(for: exercise.id)
+        else { return [] }
+        return plates.warmupRamp(work: work).map { WarmupStep(load: $0.load, reps: $0.reps) }
     }
 }

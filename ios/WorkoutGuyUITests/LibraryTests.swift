@@ -34,6 +34,8 @@ final class LibraryTests: XCTestCase {
     private func enter(_ label: String, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
         let field = app.textFields[label].firstMatch
         XCTAssertTrue(field.exists || field.waitForExistence(timeout: 5), label, file: file, line: line)
+        // The weighted form can leave just the top edge of Notes visible.
+        if field.frame.maxY > app.frame.maxY - 34 { app.swipeUp(velocity: .slow) }
         field.tap()
         field.typeText(text)
     }

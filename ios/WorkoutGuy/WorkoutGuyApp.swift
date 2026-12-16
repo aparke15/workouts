@@ -86,6 +86,7 @@ struct WorkoutGuyApp: App {
                                 .id(plan.id)
                             } else {
                                 WorkoutView(program: program, day: day, session: session, target: target)
+                                .id(model.focusGeneration)
                             }
                         } else if let lineup = snapshot.lineup {
                             if lineup.schedule.entries.isEmpty {
@@ -134,6 +135,9 @@ struct WorkoutGuyApp: App {
                         Text("Check the latest timers before trying again.")
                     }
                 }
+                .alert("Plates changed", isPresented: $model.platesChanged) {
+                    Button("OK", role: .cancel) {}
+                } message: { Text("Review the latest bar and plate choices before saving again.") }
                 .alert("Programs changed", isPresented: $model.lineupChanged) {
                     Button("OK", role: .cancel) {}
                 } message: { Text("Check the latest lineup before trying again.") }
@@ -239,6 +243,8 @@ final class TrainingModel {
     var showProgramFiles = false
     var showFailure = false
     var lineupChanged = false
+    var platesChanged = false
+    private(set) var focusGeneration = 0
     var unsupportedMetric = false
     var retry: (() -> Void)?
     var editor: Editor?
@@ -357,6 +363,8 @@ final class TrainingModel {
     private var staleNextImport = ProcessInfo.processInfo.arguments.contains("-staleFirstImport")
     private var staleTimerSave = ProcessInfo.processInfo.arguments.contains("-staleTimerSave")
     private var staleTimerTrial = ProcessInfo.processInfo.arguments.contains("-staleTimerTrial")
+    private var failFocus = ProcessInfo.processInfo.arguments.contains("-failFirstFocus")
+    private var failPlates = ProcessInfo.processInfo.arguments.contains("-failFirstPlates")
     private var failTimerSave = ProcessInfo.processInfo.arguments.contains("-failFirstTimerSave")
     private var failNextImport = ProcessInfo.processInfo.arguments.contains("-failFirstImport")
     private var failNextRestore = ProcessInfo.processInfo.arguments.contains("-failFirstRestore")
@@ -446,7 +454,7 @@ final class TrainingModel {
 
     // Only an explicit start should cue the first phase. Restored clocks open silently.
     @ObservationIgnored var freshInterval = false
-    enum Edit { case swap, discard, finish, history, startInterval }
+    enum Edit { case swap, discard, finish, history, startInterval, plates, focus }
 
     /// An expiry may commit by itself or alongside the next user action.
     func save(logging: Bool = false, change: PauseChange? = nil, edit: Edit? = nil, _ mutation: Mutation? = nil) {
@@ -458,6 +466,10 @@ final class TrainingModel {
             || (correction != nil && failNextCorrection)
             || (Self.testing && ((edit == .swap && failNextSwap) || (edit == .discard && failNextDiscard)))
             || (Self.testing && ((edit == .finish && failNextFinish) || (edit == .history && failNextHistory)))
+            || (Self.testing && edit == .plates && failPlates)
+            || (Self.testing && edit == .focus && failFocus)
+        if edit == .focus { failFocus = false }
+        if edit == .plates { failPlates = false }
         if edit == .finish { failNextFinish = false }
         if edit == .history { failNextHistory = false }
         if edit == .swap { failNextSwap = false }
@@ -470,7 +482,7 @@ final class TrainingModel {
         let lineup = snapshot?.lineup
         let pending = alerts.startChange(previous: snapshot?.session, change: change, at: stamp.at) { expired in
             try await store.command(in: space) { tx in
-                if let lineup { try tx.checkLineup(lineup) }
+                if let lineup, edit != .plates { try tx.checkLineup(lineup) }
                 if let expired { try tx.expireRest(expired) }
                 try mutation?(tx, stamp)
                 #if DEBUG
@@ -497,6 +509,7 @@ final class TrainingModel {
                     intervalEditorGeneration += 1
                 }
                 if edit == .startInterval { freshInterval = true }
+                if edit == .focus { focusGeneration += 1 }
                 snapshot = committed
                 if edit == .history {
                     historyEditor = nil
@@ -520,12 +533,13 @@ final class TrainingModel {
                 self.space = nil
                 self.store = nil
                 openFailed = true
-            } catch let error where error is ProgramScheduleError || error is WorkoutInputError {
+            } catch let error where error is ProgramScheduleError || error is WorkoutInputError || error is PlateSettingsError {
                 editor = nil
                 historyEditor = nil
                 snapshot = nil
                 await open()
                 saving = false
+                platesChanged = snapshot != nil && error is PlateSettingsError
                 lineupChanged = snapshot != nil && error is ProgramScheduleError
                 unsupportedMetric = snapshot != nil && error is WorkoutInputError
             } catch let request as DurationCorrection {
