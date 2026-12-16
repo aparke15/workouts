@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isDaySkipped, sortedExercisesFor, type ProgramSnapshot } from './progress';
+import { canUnskip, isDaySkipped, sortedExercisesFor, type ProgramSnapshot } from './progress';
 import type { Exercise, SetLog, SetPlan } from './types';
 
 const T = 1;
@@ -46,6 +46,16 @@ describe('isDaySkipped', () => {
     expect(isDaySkipped(snap([log('squat', false), log('row', false)]), 'a', 1)).toBe(true);
     expect(isDaySkipped(snap([log('squat', true), log('row', false)]), 'a', 1)).toBe(false);
     expect(isDaySkipped(snap([log('squat', false)]), 'a', 1)).toBe(false);
+  });
+
+  it('is false when a set was done and then removed', () => {
+    const s = snap([log('squat', false), log('row', false), { ...log('squat', true), id: 'removed', setPlanId: 'gone' }]);
+    expect(isDaySkipped(s, 'a', 1)).toBe(false);
+  });
+
+  it('can be taken back until a later week has logs', () => {
+    expect(canUnskip(snap([log('squat', false)]), 1)).toBe(true);
+    expect(canUnskip(snap([log('squat', false), { ...log('squat', true), id: 'later', setPlanId: 'squat-2', week: 2 }]), 1)).toBe(false);
   });
 
   it('looks at one week, and a day with nothing planned is never skipped', () => {

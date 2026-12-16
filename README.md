@@ -171,7 +171,7 @@ After that it's automatic: sync runs when the app opens, when it comes back to t
   - *this week only*: later weeks keep progressing from the generated value.
   - *this week + all future*: later weeks progress from the new value (and later overrides on that set are cleared).
 - Weeks before the current week are frozen. So is any week where the exercise has logs. A logged current week still accepts added sets.
-- The current week is the first week with an unfinished day. Use "end workout" to skip the rest of a day, or "skip workout" to skip all of it: every set is logged as skipped, the day reads **skipped**, nothing goes on the calendar, and the program moves on. "unskip workout", or starting it after all, opens the sets again.
+- The current week is the first week with an unfinished day. Use "end workout" to skip the rest of a day, or "skip workout" on a workout of the current week to skip all of it ("skip the rest" if some of it is logged): every open set is logged as skipped, nothing goes on the calendar, and the program moves on. A day with no set done reads **skipped**. "unskip workout", or starting it after all, opens the sets again, until a later week has logs.
 - Records are never hard-deleted: they get a `deletedAt`. A removed exercise moves to the day's **archived** list and can be restored. Removing a logged set or week keeps its logs.
 - **swap** retires the old exercise after its last logged week (history stays under the old name) and puts the new one in its slot.
 

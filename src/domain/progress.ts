@@ -29,11 +29,24 @@ export function dayHasWork(s: ProgramSnapshot, dayId: ID, week: number): boolean
   return plansFor(s, dayId, week).length > 0;
 }
 
+/** Whether any set of the day was done that week, including one removed since. */
+export function dayHasDoneSets(s: ProgramSnapshot, dayId: ID, week: number): boolean {
+  const exIds = new Set(s.exercises.filter((e) => e.dayId === dayId).map((e) => e.id));
+  return s.logs.some((l) => l.done && l.week === week && exIds.has(l.exerciseId));
+}
+
 /** A day is skipped when it's complete without a single set done. */
 export function isDaySkipped(s: ProgramSnapshot, dayId: ID, week: number): boolean {
-  if (!dayHasWork(s, dayId, week) || !isDayComplete(s, dayId, week)) return false;
-  const ids = new Set(plansFor(s, dayId, week).map((p) => p.id));
-  return !s.logs.some((l) => l.done && ids.has(l.setPlanId));
+  return dayHasWork(s, dayId, week) && isDayComplete(s, dayId, week) && !dayHasDoneSets(s, dayId, week);
+}
+
+/**
+ * Whether a week's skipped sets can be opened again: only until a later week has logs. Opening one
+ * makes its week the current one, and weeks after the current one aren't frozen: regenerating
+ * could add sets to weeks already finished.
+ */
+export function canUnskip(s: ProgramSnapshot, week: number): boolean {
+  return !s.logs.some((l) => l.week > week);
 }
 
 /**

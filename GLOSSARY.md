@@ -109,7 +109,7 @@ A workout that was ended: it marks the calendar with its start, end and time spe
 _Avoid_: completed session
 
 **Skipped workout**:
-A day of a program passed over for one week: every set planned on it is logged as skipped and none is done. The week can finish without it. It isn't a finished workout, so it leaves no mark on the calendar, and it can be unskipped.
+A day of a program passed over for one week: every set planned on it is logged as skipped and none was done. The week can finish without it. Skipping makes no finished workout, so the calendar isn't marked (starting a workout and ending it with nothing done reads as skipped too, but does mark it). It can be unskipped until a later week has logs.
 _Avoid_: missed workout (that's a planned day nobody logged), rest day
 
 ### Programs

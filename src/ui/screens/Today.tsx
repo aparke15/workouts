@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { InsteadOf } from '../swap';
 import { effectiveGoal, setStatus, type SetStatus } from '../../domain/goals';
-import { dayHasWork, isDayComplete, isDaySkipped, nextDay, sortedExercisesFor } from '../../domain/progress';
+import { canUnskip, dayHasDoneSets, dayHasWork, isDayComplete, isDaySkipped, nextDay, sortedExercisesFor } from '../../domain/progress';
 import type { Exercise, SetLog, SetPlan } from '../../domain/types';
 import { addCycles, addExercise, endProgram, finishDay, unskipDay, type FullProgram, type ProgramEntry } from '../../db/repo';
 import { dayTypeLabel, isProgramComplete, lineup, programType } from '../../domain/programState';
@@ -378,25 +378,28 @@ function Preview({ full, dayId, week }: { full: FullProgram; dayId: string; week
   const done = hasWork && isDayComplete(full, dayId, week);
   const skipped = isDaySkipped(full, dayId, week);
   // Some of it is logged already (say, on another phone): only the rest is skipped.
-  const started = sortedExercisesFor(full, dayId, week).some((e) => full.logs.some((l) => l.exerciseId === e.id && l.week === week && l.done));
+  const started = dayHasDoneSets(full, dayId, week);
+  // Not ahead of time: skipped sets fix their week's goals, so it would miss progress made before it.
+  const canSkip = hasWork && !done && week === full.currentWeek;
+  const reopens = skipped && canUnskip(full, week);
   const name = day?.name ?? 'workout';
   const start = async () => {
     // Doing a skipped workout after all: its sets are open again.
-    if (skipped) await unskipDay(full.program.id, dayId, week);
+    if (reopens) await unskipDay(full.program.id, dayId, week);
     await startWorkout(full.program.id, dayId, week);
     go({ name: 'today' }, true);
   };
   const skip = async () => {
     await withUndo(started ? `rest of ${name} skipped` : `${name} skipped`, () => finishDay(full.program.id, dayId, week));
     // Not pinned to this week, so the tab moves on when that was its last workout.
-    go(week === full.currentWeek ? { name: 'today' } : { name: 'today', programId: full.program.id, week }, true);
+    go({ name: 'today' }, true);
   };
   return (
     <>
       <Header title={day?.name ?? 'workout'} sub={`${full.program.name} · week ${week} of ${full.program.weeks}`} back={{ name: 'today', programId: full.program.id, week }} />
       <main className="flex flex-col gap-3 p-4">
         {done && !skipped && <div className="rounded-2xl border border-hit p-3 font-semibold text-hit">already done this week.</div>}
-        {skipped && <div className="rounded-2xl border border-line p-3 font-semibold text-dim">skipped this week. start it to do it after all.</div>}
+        {skipped && <div className="rounded-2xl border border-line p-3 font-semibold text-dim">skipped this week.{reopens && ' start it to do it after all.'}</div>}
         <DayNotes full={full} dayId={dayId} week={week} />
         {hasWork && (
           <Button
@@ -410,8 +413,8 @@ function Preview({ full, dayId, week }: { full: FullProgram; dayId: string; week
             ▶ start workout
           </Button>
         )}
-        {hasWork && !done && <Button onClick={() => run(skip())}>{started ? 'skip the rest' : 'skip workout'}</Button>}
-        {skipped && <Button onClick={() => run(unskipDay(full.program.id, dayId, week))}>unskip workout</Button>}
+        {canSkip && <Button onClick={() => run(skip())}>{started ? 'skip the rest' : 'skip workout'}</Button>}
+        {reopens && <Button onClick={() => run(withUndo(`${name} unskipped`, () => unskipDay(full.program.id, dayId, week)))}>unskip workout</Button>}
         <Button variant="ghost" onClick={() => go({ name: 'today', programId: full.program.id, week }, true)}>
           choose another workout
         </Button>

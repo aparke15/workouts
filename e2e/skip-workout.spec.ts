@@ -31,6 +31,14 @@ test('skipping a workout: undo it, unskip it, do it after all, and skipping a wh
   await page.getByRole('button', { name: 'discard workout' }).click();
   await expect(strengthA).toContainText('up next');
 
+  // Not ahead of time: only the week the program is on can be skipped.
+  await page.getByRole('button', { name: 'week 2' }).click();
+  await page.getByRole('list', { name: 'week 2 workouts' }).getByRole('button', { name: /^strength a/ }).click();
+  await expect(page.getByRole('button', { name: '▶ start workout' })).toBeVisible();
+  await expect(skip).toHaveCount(0);
+  await page.getByRole('button', { name: 'choose another workout' }).click();
+  await page.getByRole('button', { name: /^week 1/ }).click();
+
   // Skip every workout of the week: on to week 2, with nothing on the calendar.
   // Picked by name: "up next" can still be on the one just skipped for a moment.
   for (const name of ['strength a', 'cardio a', 'strength b', 'cardio b', 'strength c']) {
