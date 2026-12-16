@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures';
+import { expect, stubGoogle, test } from './fixtures';
 import { createFromTemplate, signIn, startWorkout, uniqueEmail } from './helpers';
 
 test('skipping a workout: undo it, unskip it, do it after all, and skipping a whole week moves the program on', async ({ page }) => {
@@ -49,4 +49,41 @@ test('skipping a workout: undo it, unskip it, do it after all, and skipping a wh
   await expect(page.getByText('on week 2 of 6')).toBeVisible();
   await expect(page.getByRole('list', { name: 'week 2 workouts' }).getByRole('button', { name: /^strength a.*up next/ })).toBeVisible();
   await expect(page.getByLabel('1 workout', { exact: true })).toHaveCount(0);
+});
+
+test('a workout partly logged on another phone: the rest of it can be skipped, and the logged set stays', async ({ page, browser }) => {
+  const email = uniqueEmail('two-phones');
+  await signIn(page, email);
+  await createFromTemplate(page);
+  await startWorkout(page, 'strength a');
+  await page.getByRole('button', { name: /dumbbell back squat/ }).click();
+  await page.getByLabel('weight', { exact: true }).fill('65');
+  await page.getByRole('button', { name: '✓ set complete' }).click();
+  await page.goto('/#/sync');
+  await expect(page.getByText('nothing waiting')).toBeVisible();
+
+  // The other phone has the logged set, but not the workout in progress.
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await stubGoogle(context);
+  const other = await context.newPage();
+  await other.goto('/');
+  await other.getByLabel('email').fill(email);
+  await other.getByRole('button', { name: 'email me a code' }).click();
+  await other.getByLabel('code from the email').fill('123456');
+  await other.getByRole('button', { name: 'sign in' }).click();
+  const strengthA = other.getByRole('list', { name: 'week 1 workouts' }).getByRole('button', { name: /^strength a/ });
+  await strengthA.click();
+  await expect(other.getByRole('button', { name: 'skip workout', exact: true })).toHaveCount(0);
+  await other.getByRole('button', { name: 'skip the rest' }).click();
+  await expect(other.getByRole('status')).toContainText('rest of strength a skipped');
+
+  // Some of it was done, so it reads done, and can't be unskipped.
+  await expect(strengthA).toContainText('✓ done');
+  await strengthA.click();
+  await expect(other.getByText('already done this week.')).toBeVisible();
+  await expect(other.getByRole('button', { name: 'unskip workout' })).toHaveCount(0);
+  await other.getByRole('button', { name: 'choose another workout' }).click();
+  await other.getByRole('button', { name: 'report' }).click();
+  await expect(other.getByText(/^1 of \d+ sets done/)).toBeVisible();
+  await context.close();
 });
