@@ -1307,6 +1307,8 @@ including set-count reductions for weeks lent to quick swaps. Copies keep
 library tags, program and exercise instructions, starting weights, per-side
 settings, superset labels, timer prescriptions and applicable manual goals.
 The goal generator starts at week one without logs or frozen weeks.
+If multiple live manual goals map to the same exercise, week and set,
+iPhone rejects the entire copy. The web copier can omit that set.
 Workouts, logged results, workout notes and lineup state stay on the original.
 
 Finish or discard any running workout or standalone timer first. The store

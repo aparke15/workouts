@@ -197,6 +197,9 @@ extension StoreCommand {
             return stamp.newRow(fields, id: SlotID.plan(exercise.id, week: week, set: n))
         }
         let manual = try overrides.map(slot)
+        // Distinct source IDs can collapse onto one deterministic slot.
+        // Generator cleanup would then remove both manual goals by ID.
+        guard Set(manual.map(\.id)).count == manual.count else { throw StoreError.invalidRecord }
         let changes = Goals.generate(exercise: exercise, weeks: weeks, plans: manual,
                                      logs: [], frozen: [], current: 1)
         let removed = Set(changes.remove)

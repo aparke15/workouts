@@ -152,6 +152,47 @@ extension WorkoutStoreTests {
         }
     }
 
+    func testProgramCopyRejectsAmbiguousManualSlotsAtomically() async throws {
+        let url = try temporaryStoreURL()
+        let store = try WorkoutStore(url: url)
+        let review = try await store.command(in: .local) { tx in
+            try trainSource(tx)
+            try tx.changeProgram("p", action: .end, reviewing: tx.programLineup(), confirmed: true, stamp("end", 500))
+            _ = try tx.copyProgram("p", name: "Saved", asTemplate: true, reviewing: tx.programLineup(), stamp("saved", 510))
+            for id: RecordKey in ["row:w1:s1", "saved:w1:s1"] {
+                let plan = try payload(tx, .setPlans, id)
+                try tx.revise(.setPlans, plan, stamp("first", 520)) { $0["override"] = ["weight": 30] }
+                var other = try XCTUnwrap(plan.fields)
+                other["override"] = ["weight": 40]
+                try tx.insert(.setPlans, copyStamp(530).newRow(other))
+            }
+            return try tx.programLineup()
+        }
+        for key in ["duplicate", "template", "draft"] {
+            do {
+                try await store.command(in: .local) { tx in
+                    if key == "draft" {
+                        _ = try tx.beginDraft(name: key, from: .template("saved"), reviewing: review, stamp(key, 600))
+                    } else {
+                        _ = try tx.copyProgram("p", name: key, asTemplate: key == "template",
+                                               reviewing: review, stamp(key, 600))
+                    }
+                }
+                XCTFail("Accepted conflicting manual goals for \(key)")
+            } catch StoreError.invalidRecord {}
+        }
+        let peer = try WorkoutStore(url: url)
+        try await peer.command(in: .local) { tx in
+            for id in ["duplicate", "template", "draft"] {
+                for kind: RecordKind in [.programs, .days, .exercises] {
+                    XCTAssertNil(try tx.record(kind, id: id))
+                }
+            }
+            XCTAssertEqual(try tx.pendingKeys(.setPlans).count, 8)
+            XCTAssertEqual(try tx.pendingKeys(.setLogs).count, 1)
+        }
+    }
+
     func testProgramCopyCollisionLimitsRollbackAndRetry() async throws {
         let url = try temporaryStoreURL()
         let store = try WorkoutStore(url: url)
