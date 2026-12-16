@@ -13,12 +13,16 @@ current program and its queued successor.
 
 - `ProgramDraftTests` uses SQLite to check backup and restore, saved
   template isolation, preserved training and pending versions, workout
-  guards, stale reviews, collisions and rollback.
+  guards, stale reviews, collisions and rollback. Replays after reopening
+  cover fast source clocks, fractional dates and removed and reused plan
+  slots. The real phone clock bounds the backup window even on retry.
 - `testProgramDraftScratchResumeInactiveTemplateAndDiscard` exercises
   both creation choices, cancellation, failed writes and retry in the
-  simulator. [Synthetic comparison](../../ios/scripts/program-drafts.test.ts)
-  uses real web creation, copy, resize and delete commands and compares
-  the saved and completed lineups with Swift phone backups.
+  simulator. `testProgramDraftDisplacementNumbersBothMatchingNames`
+  checks the lineup, review and confirmation alert with duplicate names.
+  [Synthetic comparison](../../ios/scripts/program-drafts.test.ts) uses
+  real web creation, copy, resize and delete commands to compare both
+  built-in and saved template journeys with Swift phone backups.
 - Physical VoiceOver and large text, saving new templates, general
   duplication, reports and suggested starting weights remain open.
 

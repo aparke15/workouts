@@ -286,3 +286,34 @@ extension ProgramLineupTests {
         XCTAssertFalse(app.buttons["Continue maybe later"].exists)
     }
 }
+
+extension ProgramLineupTests {
+    func testProgramDraftDisplacementNumbersBothMatchingNames() {
+        launch()
+        create("Block", first: true)
+        create("Block")
+        select("Inactive strength program, Block (1 of 2)")
+        tap("Queue after Block (2 of 2)")
+        tap("Programs")
+        XCTAssertTrue(app.buttons["Current strength program, Block (2 of 2)"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Queued strength program, Block (1 of 2)"].exists)
+        tap("New program")
+        type("Program name", "Replacement")
+        tap("Done")
+        tap("Next: edit program")
+        let review = "Block (2 of 2), the current strength program, will become inactive. "
+            + "Block (1 of 2) will leave the queue and become inactive. Existing logs stay saved."
+        let expected = NSPredicate(format: "label == %@", review)
+        XCTAssertTrue(app.staticTexts.matching(expected).firstMatch.waitForExistence(timeout: 5))
+        tap("Create program")
+        let alert = app.alerts["Make Replacement current?"]
+        XCTAssertTrue(alert.staticTexts.matching(expected).firstMatch.waitForExistence(timeout: 5))
+        tap("Create and make current")
+        see("Replacement")
+        tap("Programs")
+        XCTAssertTrue(app.buttons["Current strength program, Replacement"].waitForExistence(timeout: 5))
+        for n in 1...2 {
+            XCTAssertTrue(app.buttons["Inactive strength program, Block (\(n) of 2)"].exists)
+        }
+    }
+}

@@ -115,7 +115,7 @@ extension StoreCommand {
             row["programId"] = .stringUnits(key)
             row["status"] = .string(status.rawValue)
             row["createdAt"] = row["createdAt"] ?? stamp.time
-            row["updatedAt"] = stamp.time
+            row["updatedAt"] = stamp.version(after: row["updatedAt"])
             row["deletedAt"] = nil
             row["after"] = status == .next ? change.after.map(RecordValue.stringUnits) : nil
             row["endedAt"] = status == .ended ? stamp.time : nil

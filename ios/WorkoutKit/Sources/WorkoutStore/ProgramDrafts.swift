@@ -67,7 +67,7 @@ extension StoreCommand {
                             _ stamp: TrainingWrite) throws {
         let row = try checkDraft(id, reviewing: review)
         let title = try draftName(name)
-        try revise(.programs, row, stamp) { $0["name"] = .string(title) }
+        try revise(.programs, row, stamp.draftEdit) { $0["name"] = .string(title) }
         try checkDraftBackup(stamp)
     }
 
@@ -75,6 +75,7 @@ extension StoreCommand {
                             _ stamp: TrainingWrite) throws {
         let row = try checkDraft(id, reviewing: review)
         guard let weeks = row["weeks"].int else { throw ProgramScheduleError.invalidAction }
+        let stamp = stamp.draftEdit
         let length = weeks + (adding ? 1 : -1)
         guard (1...Limits.weeks).contains(length) else { throw ProgramScheduleError.invalidAction }
         if adding {
@@ -93,7 +94,7 @@ extension StoreCommand {
                              _ stamp: TrainingWrite) throws {
         let row = try checkDraft(id, reviewing: review)
         guard confirmed else { throw ProgramScheduleError.needsConfirmation }
-        try revise(.programs, row, stamp) { $0["deletedAt"] = stamp.time }
+        try revise(.programs, row, stamp.draftEdit) { $0["deletedAt"] = stamp.time }
         try checkDraftBackup(stamp)
     }
 
@@ -105,6 +106,7 @@ extension StoreCommand {
         if makeActive && !confirmed && review.schedule.current(type) != nil {
             throw ProgramScheduleError.needsConfirmation
         }
+        let stamp = stamp.draftEdit
         try revise(.programs, row, stamp) { $0["draft"] = nil }
         if makeActive {
             try changeProgram(id, action: .makeCurrent, reviewing: programLineup(), confirmed: confirmed, stamp)

@@ -1319,6 +1319,14 @@ edit program** saves an independent draft on this phone.
   versions commit together. Anonymous edits check the phone backup limits
   before commit. A full backup preserves drafts. Separate program file
   import strips the draft flag as before.
+- A restored draft can have a later clock than this phone. Draft edits
+  advance each replaced row's update time past its previous value, even
+  for fractional dates. This includes changed set counts, manual and
+  generated goals, removed or reused slots and displaced lineup states.
+  The actual phone clock still sets the one-hour backup window. If the
+  next version would exceed that limit, the entire edit rolls back.
+  Check the clock or wait and try again. This rule applies to draft
+  editing and completion. It does not change the general restore policy.
 
 [ProgramDraftTests](WorkoutKit/Tests/WorkoutKitTests/ProgramDraftTests.swift)
 covers SQLite reopen and restore, independent copies, slot collisions,
@@ -1327,6 +1335,12 @@ versions and displacement with history. The offline simulator journey
 `testProgramDraftScratchResumeInactiveTemplateAndDiscard` exercises the
 two sources, relaunch, failed completion, retry and both confirmation
 dialogs. Existing creation journeys also use the two-step editor.
+`testProgramDraftDisplacementNumbersBothMatchingNames` checks that the
+review and confirmation alert use the lineup's newest-first numbering
+for same-named current and queued programs. The `testProgramDraftAhead`
+tests reopen SQLite and replay backups from ten minutes ahead after
+edits, shrinking, extending, both completion choices and discard. They
+also exercise rollback and retry at the one-hour limit.
 
 Run from the repository root with web dependencies installed.
 
@@ -1338,8 +1352,11 @@ ios/scripts/verify.sh
 ```
 
 The [comparison](scripts/program-drafts.test.ts) runs the web repository
-against synthetic IndexedDB and checks two Swift backups, while a draft
-waits and after completion and discard. It compares structure, deterministic
+against synthetic IndexedDB and checks three Swift backups. Two capture
+the built-in and scratch journey before and after completion and discard.
+The third compares an independently built saved template and its extended
+copy, including a manual goal, per-week counts, a temporary exercise and
+template metadata. The checks cover structure, deterministic
 slot relationships, plan values and tombstones, and program states after
 normalizing generated IDs and timestamps. The original has 582 live plans.
 The five-week copy has 485.

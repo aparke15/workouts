@@ -582,7 +582,11 @@ final class TrainingModel {
             } catch let problem as PhoneBackupError {
                 saving = false
                 editor = nil
-                draftProblem = "Nothing changed. " + BackupFiles.message(problem)
+                if case .rowsWouldBeSkipped(let skipped) = problem, (skipped["future"].int ?? 0) > 0 {
+                    draftProblem = "Nothing changed. This edit would date a record more than an hour ahead. Check the phone clock or wait and try again."
+                } else {
+                    draftProblem = "Nothing changed. " + BackupFiles.message(problem)
+                }
             } catch let request as DurationCorrection {
                 saving = false
                 correction = request

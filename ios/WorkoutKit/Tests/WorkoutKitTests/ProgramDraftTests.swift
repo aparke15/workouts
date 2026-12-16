@@ -115,6 +115,7 @@ extension WorkoutStoreTests {
             try tx.revise(.exercises, payload(tx, .exercises, "temporary"), stamp()) {
                 $0["activeUntilWeek"] = 1
             }
+            try tx.regenerate("t", stamp())
             try tx.revise(.programs, payload(tx, .programs, "t"), stamp()) {
                 $0["isTemplate"] = true
                 $0["endedAt"] = 90
@@ -154,6 +155,11 @@ extension WorkoutStoreTests {
             XCTAssertEqual(try tx.trainingProgram("t").program, before.program)
             XCTAssertThrowsError(try tx.renameDraft("t", to: "Bad", reviewing: tx.programLineup(), stamp()))
             XCTAssertThrowsError(try tx.discardDraft("t", reviewing: tx.programLineup(), confirmed: true, stamp()))
+        }
+        if let path = ProcessInfo.processInfo.environment["DRAFT_REPLAY_DIR"] {
+            let dir = URL(fileURLWithPath: path)
+            let file = try await store.exportPhoneBackup(in: .local, at: 140)
+            try file.write(to: dir.appendingPathComponent("saved.json"))
         }
     }
 
@@ -277,5 +283,148 @@ extension WorkoutStoreTests {
             try tx.checkLineup(review)
             _ = try tx.checkedPhoneBackup(at: 305)
         }
+    }
+}
+
+extension WorkoutStoreTests {
+    private func aheadDraftFile(at time: Double) async throws -> Data {
+        let source = try WorkoutStore(url: temporaryStoreURL())
+        try await source.command(in: .local) { tx in
+            _ = try tx.createProgram(name: "Current", weeks: 2, stamp("current"))
+            try tx.activate("current", stamp())
+            _ = try tx.createProgram(name: "Next", weeks: 2, stamp("next"))
+            try tx.changeProgram("next", action: .queue, reviewing: tx.programLineup(), stamp())
+            for name in ["edit", "complete", "inactive", "discard"] {
+                _ = try tx.beginDraft(name: name, from: .scratch(weeks: 2, type: .strength),
+                                      reviewing: tx.programLineup(), stamp(name))
+            }
+            try tx.addDay(program: "edit", name: "Pull", stamp("day"))
+            try tx.addExercise(program: "edit", day: "day", input: rowInput, stamp("row"))
+            try tx.addExercise(program: "edit", day: "day", input: rowInput, stamp("pair"))
+            try tx.revise(.exercises, payload(tx, .exercises, "row"), stamp()) {
+                $0["weekSetCounts"] = ["1": 2]
+            }
+            try tx.regenerate("edit", stamp())
+            for kind: RecordKind in [.programs, .days, .programStates, .exercises, .setPlans] {
+                for row in try tx.programRowsForLineup(kind) {
+                    var fields = try XCTUnwrap(row.fields)
+                    fields["updatedAt"] = .numeric(time)
+                    try tx.write(kind, .object(fields))
+                }
+            }
+        }
+        return try await source.exportPhoneBackup(in: .local, at: Int64(time))
+    }
+
+    private func replayDraft(_ file: Data, at url: URL, now: Int64, unchanged: Bool) async throws {
+        let store = try WorkoutStore(url: url)
+        let preview = try await store.previewPhoneRestore(file, in: .local, includeAccount: false, now: now)
+        XCTAssertEqual(preview.skipped["future"], 0)
+        let merged = try await store.confirmPhoneRestore(preview, writeAt(now))
+        if unchanged { XCTAssertEqual(merged, 0) } else { XCTAssertGreaterThan(merged, 0) }
+    }
+
+    func testProgramDraftAheadCompletionAndDiscardSurviveReopenAndRepeatedRestore() async throws {
+        let url = try temporaryStoreURL()
+        let file = try await aheadDraftFile(at: 601_000)
+        try await replayDraft(file, at: url, now: 1000, unchanged: false)
+        let store = try WorkoutStore(url: url)
+        let revision = try await store.command(in: .local) { tx in
+            try tx.finishDraft("complete", makeActive: true, reviewing: tx.programLineup(),
+                               confirmed: true, writeAt(1100))
+            try tx.finishDraft("inactive", makeActive: false, reviewing: tx.programLineup(), writeAt(1200))
+            try tx.discardDraft("discard", reviewing: tx.programLineup(), confirmed: true, writeAt(1300))
+            return try XCTUnwrap(tx.record(.programs, id: "complete")?.pending)
+        }
+        for now: Int64 in [1400, 1500] {
+            try await replayDraft(file, at: url, now: now, unchanged: true)
+            let reopened = try WorkoutStore(url: url)
+            try await reopened.command(in: .local) { tx in
+                let review = try tx.programLineup()
+                XCTAssertEqual(review.drafts.map(\.id), ["edit"])
+                XCTAssertEqual(review.schedule.current(.strength)?.id, "complete")
+                for key: RecordKey in ["current", "next", "inactive"] {
+                    XCTAssertEqual(review.schedule.entry(key)?.status, .inactive)
+                }
+                XCTAssertNotNil(try tx.record(.programs, id: "discard")?.deletedAt)
+                XCTAssertEqual(try tx.record(.programs, id: "complete")?.pending, revision)
+                XCTAssertEqual(try tx.record(.programStates, id: "current")?.pending, revision)
+            }
+        }
+    }
+
+    func testProgramDraftAheadFractionalResizeReusesRemovedSlotsAndKeepsEdits() async throws {
+        let url = try temporaryStoreURL()
+        let file = try await aheadDraftFile(at: 601_000.875)
+        try await replayDraft(file, at: url, now: 1000, unchanged: false)
+        let store = try WorkoutStore(url: url)
+        try await store.command(in: .local) { tx in
+            try tx.renameDraft("edit", to: "Changed", reviewing: tx.programLineup(), writeAt(1100))
+            try tx.linkToNext(program: "edit", day: "day", week: 1, exercise: "row", next: "pair",
+                              link: true, stamp("group", 1100))
+            try tx.setGoal(program: "edit", plan: "row:w1:s1", weight: 55, reps: 9, future: true, writeAt(1100))
+            XCTAssertEqual(try payload(tx, .setPlans, "row:w2:s1")["goalWeight"], 55)
+        }
+        let edited = try await store.exportPhoneBackup(in: .local, at: 1100)
+        try await replayDraft(file, at: url, now: 1100, unchanged: true)
+        try await store.command(in: .local) { tx in
+            let derived = try payload(tx, .setPlans, "row:w2:s1")
+            XCTAssertEqual(derived["goalWeight"], 55)
+            XCTAssertGreaterThan(try XCTUnwrap(derived["updatedAt"].number), 601_000.875)
+            try tx.resizeDraft("edit", adding: false, reviewing: tx.programLineup(), writeAt(1100))
+        }
+        let smaller = try await store.exportPhoneBackup(in: .local, at: 1100)
+        try await replayDraft(edited, at: url, now: 1100, unchanged: true)
+        try await replayDraft(file, at: url, now: 1100, unchanged: true)
+        let reopened = try WorkoutStore(url: url)
+        try await reopened.command(in: .local) { tx in
+            let draft = try tx.checkDraft("edit", reviewing: tx.programLineup())
+            XCTAssertEqual(draft["name"], "Changed")
+            XCTAssertEqual(draft["weeks"], 1)
+            XCTAssertNotNil(try tx.record(.setPlans, id: "row:w2:s1")?.deletedAt)
+            try tx.resizeDraft("edit", adding: true, reviewing: tx.programLineup(), writeAt(1100))
+        }
+        for old in [smaller, file, edited, smaller] {
+            try await replayDraft(old, at: url, now: 1100, unchanged: true)
+            let check = try WorkoutStore(url: url)
+            try await check.command(in: .local) { tx in
+                let draft = try tx.checkDraft("edit", reviewing: tx.programLineup())
+                XCTAssertEqual(draft["weeks"], 2)
+                XCTAssertEqual(try payload(tx, .exercises, "row")["weekSetCounts"]["2"], 2)
+                XCTAssertEqual(try payload(tx, .exercises, "pair")["supersetId"], "group")
+                XCTAssertEqual(try payload(tx, .setPlans, "row:w1:s1")["override"]["weight"], 55)
+                let plan = try payload(tx, .setPlans, "row:w2:s1")
+                XCTAssertFalse(plan.has("deletedAt"))
+                XCTAssertEqual(plan["goalWeight"], 55)
+                XCTAssertGreaterThan(try XCTUnwrap(plan["updatedAt"].number), 601_000.875)
+            }
+        }
+    }
+
+    func testProgramDraftAheadLimitChecksRealClockAndRollsBackActivation() async throws {
+        let url = try temporaryStoreURL()
+        let file = try await aheadDraftFile(at: Double(1000 + BackupRules.maxAhead))
+        try await replayDraft(file, at: url, now: 1000, unchanged: false)
+        let store = try WorkoutStore(url: url)
+        let before = try await store.command(in: .local) { tx in
+            (try tx.programLineup(), try tx.record(.programs, id: "complete")?.pending)
+        }
+        do {
+            try await store.command(in: .local) { tx in
+                try tx.finishDraft("complete", makeActive: true, reviewing: before.0, confirmed: true, writeAt(1000))
+            }
+            XCTFail("A newer version no longer fits in this phone's restore window")
+        } catch PhoneBackupError.rowsWouldBeSkipped(let skipped) {
+            XCTAssertGreaterThan(skipped["future"].int ?? 0, 0)
+        }
+        let reopened = try WorkoutStore(url: url)
+        try await reopened.command(in: .local) { tx in
+            let review = try tx.programLineup()
+            XCTAssertEqual(review.schedule, before.0.schedule)
+            XCTAssertEqual(try tx.record(.programs, id: "complete")?.pending, before.1)
+            XCTAssertNil(try tx.record(.programStates, id: "complete"))
+            try tx.finishDraft("complete", makeActive: true, reviewing: review, confirmed: true, writeAt(1001))
+        }
+        try await replayDraft(file, at: url, now: 1002, unchanged: true)
     }
 }

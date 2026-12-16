@@ -3,7 +3,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { db } from '../../src/db/db';
-import { addDay, createProgram, deleteProgram, finishDraft, listDrafts, listPrograms, removeLastWeek, updateProgram } from '../../src/db/repo';
+import {
+  addDay, addExercise, addWeek, copyProgram, createProgram, deleteProgram, finishDraft, listDrafts,
+  listPrograms, regenerate, removeLastWeek, setGoalOverride, updateProgram,
+} from '../../src/db/repo';
 import { BUILTIN_TEMPLATES, createFromTemplate } from '../../src/db/templates';
 import { parseBackup, type Backup } from '../../src/domain/backup';
 import { planIdFor } from '../../src/domain/ids';
@@ -51,15 +54,16 @@ function normalized(file: Backup) {
   return Object.fromEntries(byKey);
 }
 
+async function compare(name: string) {
+  const native = JSON.parse(readFileSync(join(dir!, name + '.json'), 'utf8'));
+  const parsed = parseBackup(native, Date.now());
+  expect(parsed.backup).toEqual(native);
+  expect(normalized(native)).toEqual(normalized(JSON.parse(JSON.stringify(await phoneSnapshot(db)))));
+}
+
 it.skipIf(!dir)('matches native waiting and completed drafts against real offline repository operations', async () => {
   await db.delete();
   await db.open();
-  async function compare(name: string) {
-    const native = JSON.parse(readFileSync(join(dir!, name + '.json'), 'utf8'));
-    const parsed = parseBackup(native, Date.now());
-    expect(parsed.backup).toEqual(native);
-    expect(normalized(native)).toEqual(normalized(JSON.parse(JSON.stringify(await phoneSnapshot(db)))));
-  }
   try {
     const builtin = BUILTIN_TEMPLATES[0]!;
     const base = await createFromTemplate(builtin, builtin.name, { draft: true });
@@ -78,6 +82,33 @@ it.skipIf(!dir)('matches native waiting and completed drafts against real offlin
     expect(await listDrafts()).toEqual([]);
     expect((await listPrograms()).filter(e => e.status === 'active').map(e => e.program.id)).toEqual([summer]);
     await compare('completed');
+  } finally {
+    await db.delete();
+  }
+});
+
+it.skipIf(!dir)('copies and extends a saved template while keeping its source intact', async () => {
+  await db.delete();
+  await db.open();
+  try {
+    const source = await createProgram({ name: 'Source', type: 'cardio', weeks: 2, isTemplate: true });
+    const day = await addDay(source, 'Pull', 'cardio');
+    const input = {
+      name: 'Row', metric: 'weight_reps', repRange: '8-12', defaultSets: 1, startWeight: 20, restSeconds: 0,
+      progression: { type: 'double_progression', unit: 'kg', increment: 2.5 },
+    } as const;
+    const row = await addExercise(day, input);
+    await setGoalOverride(planIdFor(row, 1, 1), { weight: 50, reps: 9 }, 'future');
+    await db.exercises.update(row, { weekSetCounts: { 2: 2 }, supersetId: 'pair' });
+    const temporary = await addExercise(day, input);
+    await db.exercises.update(temporary, { activeUntilWeek: 1 });
+    await regenerate(source);
+    const saved = { ...(await db.programs.get(source))!, endedAt: 90, tags: ['test'], future: true };
+    await db.programs.put(saved);
+    const copy = await copyProgram(source, { name: 'Copy', isTemplate: false, draft: true });
+    await addWeek(copy);
+    expect((await listDrafts()).map(p => p.id)).toEqual([copy]);
+    await compare('saved');
   } finally {
     await db.delete();
   }

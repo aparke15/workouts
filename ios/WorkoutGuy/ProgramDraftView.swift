@@ -108,9 +108,10 @@ struct ProgramDraftView: View {
     private var type: ProgramType { program.program["type"].text.flatMap(ProgramType.init) ?? .strength }
     private var displacement: String? {
         guard let current = lineup.schedule.current(type) else { return nil }
-        var message = "\(current.name), the current \(type.rawValue) program, will become inactive."
+        let title = ProgramTitles(lineup.schedule)
+        var message = "\(title(current)), the current \(type.rawValue) program, will become inactive."
         if let next = lineup.schedule.next(after: current.id) {
-            message += " \(next.name) will leave the queue and become inactive."
+            message += " \(title(next)) will leave the queue and become inactive."
         }
         return message + " Existing logs stay saved."
     }

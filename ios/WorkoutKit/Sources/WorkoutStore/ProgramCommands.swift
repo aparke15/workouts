@@ -12,11 +12,28 @@ public struct TrainingWrite: Sendable {
 
     var time: RecordValue { .integer(at) }
 
-    func newRow(_ fields: RecordValue.Fields, id: RecordKey? = nil) -> RecordValue {
+    // Draft edits can follow a restore from a faster clock. Only advance
+    // versions of rows we replace. Keep the actual clock for backup checks,
+    // creation dates and unrelated writes (including restore regeneration).
+    private var advancesVersions = false
+    var draftEdit: Self {
+        var edit = self
+        edit.advancesVersions = true
+        return edit
+    }
+
+    func version(after previous: RecordValue?) -> RecordValue {
+        guard advancesVersions, let prior = previous?.number, prior >= Double(at) else { return time }
+        // Next whole millisecond, even for fractional web dates. Above
+        // 2^53 one millisecond may no longer change a JavaScript number.
+        return .numeric(max(prior.rounded(.down) + 1, prior.nextUp))
+    }
+
+    func newRow(_ fields: RecordValue.Fields, id: RecordKey? = nil, replacing old: RecordValue? = nil) -> RecordValue {
         var row = fields
         row["id"] = .stringUnits(id ?? RecordKey(ids.nextID()))
         row["createdAt"] = time
-        row["updatedAt"] = time
+        row["updatedAt"] = version(after: old?["updatedAt"])
         return .object(row)
     }
 }
@@ -43,7 +60,7 @@ extension StoreCommand {
                 _ change: (inout RecordValue.Fields) -> Void) throws {
         guard var fields = row.fields else { throw StoreError.invalidRecord }
         change(&fields)
-        fields["updatedAt"] = stamp.time
+        fields["updatedAt"] = stamp.version(after: row["updatedAt"])
         try write(kind, .object(fields))
     }
 
@@ -103,7 +120,7 @@ extension StoreCommand {
         let progress = full.progress
         let result = try insertExercise(progress, program: id, day: day, input: input,
                                         week: progress.currentWeek, onlyThisWeek: false, stamp)
-        try regenerate(id, stamp, creatingFor: [result])
+        try regenerate(id, full.program["draft"] == true ? stamp.draftEdit : stamp, creatingFor: [result])
         if full.program["draft"] == true { try checkDraftBackup(stamp) }
         return result
     }
@@ -139,7 +156,8 @@ extension StoreCommand {
                            next: RecordKey, link: Bool, _ stamp: TrainingWrite) throws {
         let full = try editable(id)
         guard week == full.progress.currentWeek else { throw StoreError.invalidRecord }
-        try linkToNext(in: full.day(day, week: week), exercise: exercise, next: next, link: link, stamp)
+        try linkToNext(in: full.day(day, week: week), exercise: exercise, next: next, link: link,
+                       full.program["draft"] == true ? stamp.draftEdit : stamp)
         if full.program["draft"] == true { try checkDraftBackup(stamp) }
     }
 
@@ -191,6 +209,7 @@ extension StoreCommand {
                          future: Bool, allowLogged: Bool, metric: PhoneMetric? = nil, _ stamp: TrainingWrite) throws {
         let full = try editable(id)
         let progress = full.progress
+        let stamp = full.program["draft"] == true ? stamp.draftEdit : stamp
         let logged = Set(progress.logs.map { $0["setPlanId"] })
         guard let row = progress.plans.first(where: { $0.id == plan }), allowLogged || !logged.contains(row["id"])
         else { throw StoreError.invalidRecord }
@@ -311,7 +330,7 @@ extension StoreCommand {
                 } else {
                     try willInsert()
                 }
-                let row = stamp.newRow(fields, id: slot)
+                let row = stamp.newRow(fields, id: slot, replacing: old)
                 if old != nil { try retireBaseline(slot) }
                 if before[slot] == nil { before[slot] = old ?? ["id": row["id"]] }
                 try write(.setPlans, row)
