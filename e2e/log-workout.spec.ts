@@ -30,9 +30,17 @@ test('a workout on a phone: pick it, start it, log and add sets, add an exercise
   await weeks.getByRole('button', { name: 'week 2', exact: true }).click();
   await expect(allWeeks.getByRole('button', { name: /^week / })).toHaveCount(6);
   await expect(allWeeks.getByRole('button', { name: 'week 2', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(allWeeks.getByRole('button', { name: 'week 2', exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(weeks.getByRole('button', { name: 'week 2', exact: true })).toBeFocused();
+  // Stepping onto the first week disables the arrow: focus goes to the week instead of getting lost.
+  await weeks.getByRole('button', { name: 'earlier week' }).press('Enter');
+  await expect(weeks.getByRole('button', { name: 'week 1 (this week)' })).toBeFocused();
+  await page.keyboard.press('Enter');
   await allWeeks.getByRole('button', { name: 'week 6' }).click();
   await expect(allWeeks).toHaveCount(0);
   await expect(page.getByRole('list', { name: 'week 6 workouts' })).toBeVisible();
+  await expect(weeks.getByRole('button', { name: 'week 6' })).toBeFocused();
   await expect(weeks.getByRole('button', { name: 'later week' })).toBeDisabled();
   await weeks.getByRole('button', { name: 'this week' }).click();
   await expect(weeks.getByRole('button', { name: 'week 1 (this week)' })).toBeFocused();

@@ -24,10 +24,15 @@ export function WeekPicker({ full, week }: { full: FullProgram; week: number }) 
     setOpen(false);
     trigger.current?.focus();
   };
+  // At either end the arrow just used is disabled, which would drop focus.
+  const stepTo = (w: number) => {
+    show(w);
+    if (w === 1 || w === program.weeks) trigger.current?.focus();
+  };
   const step = 'w-11 shrink-0 text-2xl leading-none active:bg-raised disabled:opacity-30';
   return (
-    <div role="group" aria-label={`weeks of ${program.name}`} className="flex h-12 items-stretch overflow-hidden rounded-xl border border-line bg-base/30">
-      <button type="button" aria-label="earlier week" disabled={week <= 1} onClick={() => show(week - 1)} className={step}>
+    <div role="group" aria-label={`weeks of ${program.name}`} className="relative flex h-12 items-stretch overflow-hidden rounded-xl border border-line bg-base/30">
+      <button type="button" aria-label="earlier week" disabled={week <= 1} onClick={() => stepTo(week - 1)} className={step}>
         ‹
       </button>
       <button
@@ -56,10 +61,14 @@ export function WeekPicker({ full, week }: { full: FullProgram; week: number }) 
           this week
         </button>
       )}
-      <button type="button" aria-label="later week" disabled={week >= program.weeks} onClick={() => show(week + 1)} className={step}>
+      <button type="button" aria-label="later week" disabled={week >= program.weeks} onClick={() => stepTo(week + 1)} className={step}>
         ›
       </button>
-      <BottomSheet open={open} onClose={close} title="weeks">
+      {/* The arrows keep their names, so a step is said here. */}
+      <span className="sr-only" aria-live="polite">
+        {weekLabel(full, week, done)}
+      </span>
+      <BottomSheet open={open} onClose={close} title={`weeks of ${program.name}`}>
         <AllWeeks
           full={full}
           week={week}
