@@ -92,16 +92,19 @@ extension StoreCommand {
                                 "type": program.program["type"] == "cardio" ? "cardio" : "strength",
                                 "order": .numeric(order)])
         try insert(.days, row)
+        if program.program["draft"] == true { try checkDraftBackup(stamp) }
         return row.id
     }
 
     @discardableResult
     public func addExercise(program id: RecordKey, day: RecordKey, input: RecordValue,
                             _ stamp: TrainingWrite) throws -> RecordKey {
-        let progress = try editable(id).progress
+        let full = try editable(id)
+        let progress = full.progress
         let result = try insertExercise(progress, program: id, day: day, input: input,
                                         week: progress.currentWeek, onlyThisWeek: false, stamp)
         try regenerate(id, stamp, creatingFor: [result])
+        if full.program["draft"] == true { try checkDraftBackup(stamp) }
         return result
     }
 
@@ -137,6 +140,7 @@ extension StoreCommand {
         let full = try editable(id)
         guard week == full.progress.currentWeek else { throw StoreError.invalidRecord }
         try linkToNext(in: full.day(day, week: week), exercise: exercise, next: next, link: link, stamp)
+        if full.program["draft"] == true { try checkDraftBackup(stamp) }
     }
 
     // Only the ordered exercises visible in this day and week can participate.
@@ -185,7 +189,8 @@ extension StoreCommand {
     // The app editor continues to reject changes to completed sets.
     func setGoalOverride(program id: RecordKey, plan: RecordKey, values: RecordValue.Fields?,
                          future: Bool, allowLogged: Bool, metric: PhoneMetric? = nil, _ stamp: TrainingWrite) throws {
-        let progress = try editable(id).progress
+        let full = try editable(id)
+        let progress = full.progress
         let logged = Set(progress.logs.map { $0["setPlanId"] })
         guard let row = progress.plans.first(where: { $0.id == plan }), allowLogged || !logged.contains(row["id"])
         else { throw StoreError.invalidRecord }
@@ -203,6 +208,7 @@ extension StoreCommand {
             }
         }
         try regenerate(id, stamp)
+        if full.program["draft"] == true { try checkDraftBackup(stamp) }
     }
 
     /// Run explicitly inside goal-changing commands. Return prior rows for
@@ -292,7 +298,9 @@ extension StoreCommand {
                 // An existing deletion marker without a parent is not an empty
                 // slot. A client may only reuse a slot owned by this program.
                 if let old {
-                    let protected = createOnly != nil || (asClient && old["programId"].key != id)
+                    let foreignSlot = full.program["draft"] == true && (old["programId"].key != id
+                        || old["exerciseId"].key != ex.id || old["week"].int != week || old["setNumber"].int != number)
+                    let protected = createOnly != nil || foreignSlot || (asClient && old["programId"].key != id)
                     if !protected, loggedSlots == nil { loggedSlots = try liveLogPlanIDs() }
                     if protected || loggedSlots?.contains(slot) == true {
                         try willInsert()

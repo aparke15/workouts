@@ -4,6 +4,7 @@ import WorkoutStore
 
 enum Editor: Identifiable {
     case programs(ProgramLineup)
+    case renameDraft(RecordValue, ProgramLineup)
     case plates(String?)
     case load(WorkoutTarget, RecordValue)
     case day(RecordKey)
@@ -23,6 +24,7 @@ enum Editor: Identifiable {
     var id: String {
         switch self {
         case .programs: "programs"
+        case .renameDraft: "renameDraft"
         case .plates: "plates"
         case .load: "load"
         case .day: "day"
@@ -93,6 +95,9 @@ struct ProgramView: View {
 
     var body: some View {
         List {
+            if let id = model.createdInactive, let entry = lineup.schedule.entry(id), entry.status == .inactive {
+                Label("\(entry.name) created. Find it under Inactive in Programs.", systemImage: "checkmark.circle")
+            }
             if programs.isEmpty {
                 Section("No current program") {
                     Button("Choose or create a program") { model.editor = .programs(lineup) }
@@ -229,7 +234,7 @@ struct ProgramView: View {
     }
 }
 
-private struct DaySection: View {
+struct DaySection: View {
     @Environment(TrainingModel.self) private var model
     let program: TrainingProgram
     let day: RecordValue
@@ -268,7 +273,9 @@ private struct DaySection: View {
             }
             Button("Add exercise", systemImage: "plus") { model.editor = .exercise(id, day.id) }
                 .accessibilityLabel(context.map { "Add exercise to \(name), \($0)" } ?? "Add exercise to \(name)")
-            if !supported, training.next != nil {
+            if program.program["draft"] == true {
+                if let note = day["notes"].text { Text(note).foregroundStyle(.secondary) }
+            } else if !supported, training.next != nil {
                 Text("This day contains a set the phone cannot log.")
             } else if training.next != nil {
                 Button("Start workout", systemImage: "play.fill") {
@@ -325,6 +332,12 @@ struct ProgramEditor: View {
                 if let settings = model.snapshot?.equipment { PlatesEditor(source: settings, unit: unit) }
             case .load(let target, let exercise):
                 ExerciseLoadEditor(target: target, exercise: exercise)
+            case .renameDraft(let row, let review):
+                TextField("Program name", text: $name).onAppear { name = row["name"].text ?? "" }
+                Button("Save name") {
+                    let title = name
+                    model.save { tx, stamp in try tx.renameDraft(row.id, to: title, reviewing: review, stamp) }
+                }.disabled(!name.validName)
             case .programs(let lineup):
                 ProgramLineupView(lineup: lineup)
             case .day:

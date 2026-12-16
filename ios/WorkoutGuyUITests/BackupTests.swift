@@ -213,6 +213,7 @@ extension BackupTests {
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         field.typeText("Strength")
+        tap("Next: edit program")
         tap("Create program")
         XCTAssertTrue(app.staticTexts["Strength"].waitForExistence(timeout: 5))
         tap("home.backups")
