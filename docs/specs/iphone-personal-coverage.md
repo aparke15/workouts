@@ -2,6 +2,23 @@
 
 Static audit at `557ae3a` against [workout acceptance](iphone-workout.md) and [synthetic v2 fixtures](../../fixtures/parity/v2/manifest.json) from `b8ae2e6`. Web source and e2e are unchanged between those revisions. **No parity exceptions approved.** Keep each difference open until implemented or linked to an owner decision with scope, reason and web fallback.
 
+## Personal program copies update
+
+The [offline copy actions](../../ios/README.md#personal-program-copies-121)
+cover **Duplicate** and **Save as template** for a trained program.
+Duplicates start inactive. The template picker can create a new draft from
+a saved result after relaunch. The original keeps its workouts and logs.
+
+- `ProgramCopyTests` exercises SQLite rollback, retry, cancellation,
+  stale selection, backup limits and restore, mixed metrics, both swap
+  types, lineup isolation, original history and independent edits.
+- `testProgramCopyTrainedDuplicateRetryAndTemplateRelaunch` exercises
+  naming, cancellation, retry and a new week-one workout on the simulator.
+- [Web comparison](../../ios/scripts/program-drafts.test.ts) checks the
+  duplicate, saved template and draft against independent web repository
+  operations. It compares structure, settings, override and generated
+  values and checks that training records and state stay out of copies.
+
 ## New program update
 
 The native [draft editor](../../ios/README.md#draft-programs-121) covers the
@@ -23,8 +40,8 @@ current program and its queued successor.
   [Synthetic comparison](../../ios/scripts/program-drafts.test.ts) uses
   real web creation, copy, resize and delete commands to compare both
   built-in and saved template journeys with Swift phone backups.
-- Physical VoiceOver and large text, saving new templates, general
-  duplication, reports and suggested starting weights remain open.
+- Physical VoiceOver and large text, reports and suggested starting
+  weights remain open.
 
 ## Plates and warm-ups update
 
@@ -191,7 +208,7 @@ now has its own SQLite replay of all 16 `program-states` actions. It checks the 
 Inspect [web screens](../../src/ui/screens/) and [components](../../src/ui/components/) alongside the [native views](../../ios/WorkoutGuy/). Add paired rule/store and UI tests for these gaps.
 
 - **Program scheduling and editing** — Today, programs, ProgramEditor, DayEditor and ExerciseDetail expose make current with displacement, queue/unqueue, end, extend cycles, tags, program notes, reorder, archive/restore exercises, permanent swap and week-only versus future set changes. Exercise the next-program transition and regeneration with earlier training intact.
-- **Templates and reports** — NewProgram, ProgramResults and NextProgram expose built-in and saved templates, duplication, reports and recommended starting weights for a new draft. Native tests cover independent template copies. Personal save-as-template, duplication of a trained program and the results-to-next-program flow remain open.
+- **Templates and reports** — NewProgram, ProgramResults and NextProgram expose built-in and saved templates, duplication, reports and recommended starting weights for a new draft. Native tests cover personal duplication and saving and reusing a template. The results-to-next-program flow remains open.
 - **Files** — programs accepts JSON and XLSX via [sheet import](../../src/import/). Replay `program-export-import` checks JSON parsing/import rules. Add file selection, malformed sheet recovery, new IDs, preserved references and round-trip checks with #119.
 - **Scope checks** — The reps-only and timed updates cover planned failure. Cover changing the failure tag at log time. No separate RPE/RIR entry control was found. Clarify the effort requirement in the acceptance spec before claiming coverage. Weekly check-ins are client-only in [checkIn](../../src/ui/checkIn.tsx), exercised by `trainer` under #122.
 

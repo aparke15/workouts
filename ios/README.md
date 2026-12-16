@@ -1287,12 +1287,61 @@ adding cycles, editing tags, reports and undo for lineup transitions remain open
 Physical VoiceOver, large text and one-handed checks remain open.
 Sign-in and signed-in restore stay disabled.
 
+## Personal program copies (#121)
+
+Open **Programs** and select a current, queued, inactive or ended program.
+**Duplicate** suggests the original name followed by “copy” and puts the
+result under **Inactive**. **Save as template** suggests the original name.
+Find the result in **New program → From a template** and give the new
+draft its own name. Neither action switches the current program or changes
+the queue. Save requires a nonblank name. The editor previews the saved
+name if it exceeds the web limit of 200 UTF-16 units. If the cut would
+split a surrogate pair, shorten the name before saving. **Go back** or
+**Cancel** leaves the source alone.
+
+[ProgramDrafts.swift](WorkoutKit/Sources/WorkoutStore/ProgramDrafts.swift)
+uses the same copy path for these actions and for starting from templates.
+Days and lasting exercises receive fresh IDs. The replacement in a permanent
+swap starts in week one. Temporary exercises and quick swaps stay behind,
+including set-count reductions for weeks lent to quick swaps. Copies keep
+library tags, program and exercise instructions, starting weights, per-side
+settings, superset labels, timer prescriptions and applicable manual goals.
+The goal generator starts at week one without logs or frozen weeks.
+If multiple live manual goals map to the same exercise, week and set,
+iPhone rejects the entire copy. The web copier can omit that set.
+Workouts, logged results, workout notes and lineup state stay on the original.
+
+Finish or discard any running workout or standalone timer first. The store
+checks the reviewed connection, owner, space, generation and revision. It
+inserts new slots without replacing existing records or taking over a live
+log reference. The copy and its pending versions commit together after
+checking phone backup limits. A stale review requires a fresh selection.
+A failed write can be retried.
+
+- [ProgramCopyTests](WorkoutKit/Tests/WorkoutKitTests/ProgramCopyTests.swift)
+  covers a trained source, all four metrics, both swap types, independent
+  edits, backup restore, reopen, pending versions and preservation of the
+  original history, queue and existing draft. It also exercises cancellation
+  after writes, stale selection, wrong space, ID collisions, oversized rows
+  and a simulated storage failure.
+- `testProgramCopyTrainedDuplicateRetryAndTemplateRelaunch` trains one
+  week, cancels a duplicate, retries a failed save, saves a template and
+  restarts the app. It creates and activates a program from the saved
+  template and checks the first set starts unlogged at the original weight.
+- The [draft comparison below](#draft-programs-121) also builds a trained
+  source in the web repository. Swift and web each duplicate it, save a
+  template and start a draft from that template.
+
+This slice covers personal offline copies. Reports, recommended starting
+weights, template management and trainer assignment remain separate.
+Physical VoiceOver and large-text checks remain open.
+
 ## Draft programs (#121)
 
 On an empty phone use **New program**. With a lineup, open **Programs**
 and choose **New program**. Start from scratch (1–104 weeks, default 6)
 or pick **From a template**. The built-in strength and cardio plan has
-five days and six weeks. Saved templates can come from Files. **Next:
+five days and six weeks. Saved templates come from **Save as template** or Files. **Next:
 edit program** saves an independent draft on this phone.
 
 - **Rename program** and **Save name**, add or remove a week at the
@@ -1346,24 +1395,25 @@ Run from the repository root with web dependencies installed.
 
 ```sh
 export DRAFT_REPLAY_DIR="$(mktemp -d)"
-swift test --package-path ios/WorkoutKit --filter 'ProgramDraft|ProgramSchedule|Lineup'
+swift test --package-path ios/WorkoutKit --filter 'ProgramCopy|ProgramDraft|ProgramSchedule|Lineup'
 pnpm exec vitest run --dir ios ios/scripts/program-drafts.test.ts
 ios/scripts/verify.sh
 ```
 
 The [comparison](scripts/program-drafts.test.ts) runs the web repository
-against synthetic IndexedDB and checks three Swift backups. Two capture
+against synthetic IndexedDB and checks four Swift backups. Two capture
 the built-in and scratch journey before and after completion and discard.
 The third compares an independently built saved template and its extended
 copy, including a manual goal, per-week counts, a temporary exercise and
-template metadata. The checks cover structure, deterministic
+template metadata. The fourth compares all three copy destinations from
+a trained source with mixed metrics, a permanent replacement and a quick
+swap. The checks cover structure, deterministic
 slot relationships, plan values and tombstones, and program states after
 normalizing generated IDs and timestamps. The original has 582 live plans.
 The five-week copy has 485.
 
 **Limits.** Type is chosen at setup or inherited from the template.
-There is no save-as-template, general duplication, post-creation resizing
-or recommended starting weight flow. Physical VoiceOver, large text and
+Post-creation resizing and recommended starting weights remain open. Physical VoiceOver, large text and
 device checks remain open. Sign-in and signed-in restore stay disabled.
 
 ## Plates and warm-ups (#121)

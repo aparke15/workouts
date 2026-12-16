@@ -7,6 +7,20 @@ public enum ProgramAction: Sendable, Equatable {
     case changeType(ProgramType)
 }
 
+/// Use the web naming sheet's trim rules before applying its UTF-16 limit.
+public struct ProgramCopyName: Sendable {
+    public let trimmed: String
+    public let stored: RecordKey
+
+    public init?(_ input: String) {
+        let scalars = input.unicodeScalars
+        guard let start = scalars.firstIndex(where: { !isWebWhitespace($0.value) }),
+              let end = scalars.lastIndex(where: { !isWebWhitespace($0.value) }) else { return nil }
+        trimmed = String(scalars[start...end])
+        stored = RecordKey(utf16: Array(trimmed.utf16.prefix(Limits.name)))
+    }
+}
+
 public struct ProgramEntry: Identifiable, Sendable, Equatable {
     public let id: RecordKey
     public let name: String
