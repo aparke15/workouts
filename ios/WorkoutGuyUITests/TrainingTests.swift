@@ -1648,6 +1648,7 @@ extension TrainingTests {
         enter("actual.weight", "50")
         tap("Done")
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Plates:")).count, 0)
+        XCTAssertEqual(warmupDisclosures.count, 0)
         see("0 of 6 sets logged")
     }
 
@@ -1670,14 +1671,95 @@ extension TrainingTests {
         seeLog("62.5 kg × 12 logged")
     }
 
+    private var warmupDisclosures: XCUIElementQuery {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Warm-up"))
+    }
+
+    func testGymFloorWarmupCountsOnlyVisibleSteps() {
+        openGym()
+        let bar = app.buttons["Bar × 10 · 45 lb"]
+        let last = app.buttons["190 × 1 · 45 · 25 · 2.5 / side"]
+        func change(_ old: String, to new: String) {
+            tap("Workout options")
+            tap("Edit bar and weight")
+            if old.isEmpty { enter("load.start", new) }
+            else { replace("load.start", from: old, with: new) }
+            tap("Done")
+            tap("Save load")
+        }
+        change("", to: "225")
+        tap("Warm-up · 4 sets")
+        tap(last.label)
+        XCTAssertTrue(last.isSelected)
+        tap("Warm-up · 4 sets · 1 done")
+        change("225", to: "50")
+        XCTAssertTrue(app.buttons["Warm-up · 1 set"].waitForExistence(timeout: 5))
+        tap("Warm-up · 1 set")
+        XCTAssertTrue(bar.exists)
+        XCTAssertFalse(bar.isSelected)
+        XCTAssertFalse(last.exists)
+        tap("Warm-up · 1 set")
+        change("50", to: "225")
+        tap("Warm-up · 4 sets · 1 done")
+        XCTAssertTrue(last.isSelected)
+        XCTAssertFalse(bar.isSelected)
+        tap(last.label)
+        XCTAssertTrue(app.buttons["Warm-up · 4 sets"].exists)
+    }
+
+    func testGymFloorIntervalDepartureCancelRetryAndRelaunch() {
+        startIntervalOneOff("Steps")
+        tap("Add block")
+        tap("Work")
+        tap("Remove Block 1")
+        tap("Save exercise")
+        tap("Workout options")
+        tap("Add exercise for today")
+        tap("Reps only")
+        enter("Exercise name", "Squat")
+        tap("Done")
+        tap("Save exercise")
+        see("0 of 4 sets logged")
+        tap("Start timer")
+        see("Get ready")
+        XCTAssertFalse(app.buttons["Go to Squat"].exists)
+        app.terminate()
+        launch(minutes: 1)
+        see("Timer complete")
+        tap("Use result")
+        XCTAssertEqual(app.textFields["interval.actualTime"].value as? String, "55")
+        tap("Go to Squat")
+        XCTAssertTrue(app.alerts["Discard interval result?"].waitForExistence(timeout: 4))
+        tap("Keep result")
+        app.terminate()
+        launch(minutes: 2, flags: ["-failFirstFocus"])
+        XCTAssertEqual(app.textFields["interval.actualTime"].value as? String, "55")
+        tap("Go to Squat")
+        tap("Discard and go")
+        XCTAssertTrue(app.alerts["Couldn’t save"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.textFields["interval.actualTime"].value as? String, "55")
+        tap("Retry")
+        see("Squat")
+        XCTAssertFalse(app.textFields["interval.actualTime"].exists)
+        tap("Go to Steps")
+        XCTAssertEqual(app.textFields["interval.actualTime"].value as? String, "45")
+        see("0 of 4 sets logged")
+    }
+
     func testGymFloorWarmupNavigationResumeAndWorkOnly() {
         openGym()
-        XCTAssertFalse(app.buttons["Warm-up · 4 sets"].exists)
+        XCTAssertEqual(warmupDisclosures.count, 0)
         tap("Workout options")
         tap("Edit bar and weight")
         enter("load.start", "225")
         tap("Done")
         tap("Save load")
+        XCTAssertTrue(app.buttons["Warm-up · 4 sets"].waitForExistence(timeout: 5))
+        XCTAssertEqual(warmupDisclosures.count, 1)
+        XCTAssertFalse(app.buttons["Bar × 10 · 45 lb"].exists)
+        XCTAssertFalse(app.buttons["110 × 5 · 25 · 5 · 2.5 / side"].exists)
+        XCTAssertFalse(app.buttons["155 × 3 · 45 · 10 / side"].exists)
+        XCTAssertFalse(app.buttons["190 × 1 · 45 · 25 · 2.5 / side"].exists)
         tap("Warm-up · 4 sets")
         tap("Bar × 10 · 45 lb")
         tap("110 × 5 · 25 · 5 · 2.5 / side")
@@ -1695,7 +1777,7 @@ extension TrainingTests {
         tap("Go to Squat")
         see("Squat")
         XCTAssertFalse(app.textFields["actual.weight"].exists)
-        XCTAssertFalse(app.buttons["Warm-up · 4 sets · 2 done"].exists)
+        XCTAssertEqual(warmupDisclosures.count, 0)
         tap("Go to Overhead press")
         see("Overhead press")
         app.terminate()
@@ -1704,7 +1786,7 @@ extension TrainingTests {
         see("0 of 6 sets logged")
         tap("Log set")
         see("1 of 6 sets logged")
-        XCTAssertFalse(app.buttons["Warm-up · 4 sets · 2 done"].exists)
+        XCTAssertEqual(warmupDisclosures.count, 0)
         seeLog("225 lb × 12 logged")
     }
 }

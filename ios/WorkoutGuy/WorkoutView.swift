@@ -65,6 +65,7 @@ struct WorkoutView: View {
     let target: WorkoutTarget
     @State private var discard: WorkoutTarget?
     @State private var finishEarly: WorkoutTarget?
+    @State private var departure: (review: IntervalDeparture, title: String)?
 
     var body: some View {
         @Bindable var model = model
@@ -194,7 +195,13 @@ struct WorkoutView: View {
                                    day.plans.first(where: { $0["exerciseId"] == ex["id"] && day.logs[$0.id] == nil })?.id == plan.id,
                                    ex.id.string != nil {
                                     Button("Go to \(day.title(ex))") {
-                                        model.save(edit: .focus) { tx, _ in try tx.focusExercise(ex.id, target: target) }
+                                        if session.interval != nil {
+                                            guard let snapshot = model.snapshot, snapshot.target == target,
+                                                  let review = snapshot.intervalDeparture(to: ex.id) else { return }
+                                            departure = (review, day.title(ex))
+                                        } else {
+                                            model.save(edit: .focus) { tx, _ in try tx.focusExercise(ex.id, target: target) }
+                                        }
                                     }.disabled(session.pausedAt != nil)
                                 } else {
                                     Text(plan.id == day.next?.id ? "Up next" : "Open").foregroundStyle(.secondary)
@@ -233,6 +240,16 @@ struct WorkoutView: View {
                     }
                 }
             }
+        }
+        .alert("Discard interval result?", isPresented: Binding(
+            get: { departure != nil }, set: { if !$0 { departure = nil } }
+        ), presenting: departure) { choice in
+            Button("Keep result", role: .cancel) {}
+            Button("Discard and go", role: .destructive) {
+                model.save(edit: .focus) { tx, _ in try tx.discardIntervalAndFocus(choice.review) }
+            }
+        } message: { choice in
+            Text("Going to \(choice.title) discards this unlogged interval result. Keep it here to log the set first.")
         }
         .alert("Finish early?", isPresented: Binding(
             get: { finishEarly != nil }, set: { if !$0 { finishEarly = nil } }

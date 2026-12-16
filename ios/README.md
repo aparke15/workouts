@@ -1335,16 +1335,31 @@ metrics hide both the plate line and ramp.
   only in the local session checkpoint, which accepts older sessions
   without ticks. Web uses tab storage. Finish or discard clears the
   checklist. Ticks never affect progression, history, rest or backups.
-  Unsaved actuals are local to the displayed set.
+  The summary counts only checked steps still on screen. For example,
+  check only step four at 225 lb, then reduce the starting weight to
+  50 lb. The remaining bar step is unchecked, with no steps done.
+  Restoring 225 lb shows the fourth check again. This corrects the web
+  summary, which counts hidden checks up to the current ramp length.
+- After **Use result** or a return to the pre-run interval draft, **Go
+  to** asks before discarding that unlogged result. **Keep result** stays
+  on the current set. **Discard and go** changes focus and removes the
+  checkpoint in one write. The store checks the space, workout revision,
+  source result, exercise and plan, and the exact destination set before
+  each attempt, including retries. An active timer prevents navigation.
+  Typed edits after a fill remain local to the displayed set until saved.
 
 [GymFloorTests](WorkoutKit/Tests/WorkoutKitTests/GymFloorTests.swift)
 check real SQLite writes, stale inputs, rollback, ownership, pending
 versions, mixed days, relaunch, logs, goals and backup round trips.
-The four `testGymFloor…` [simulator journeys](WorkoutGuyUITests/TrainingTests.swift)
+The six `testGymFloor…` [simulator journeys](WorkoutGuyUITests/TrainingTests.swift)
 exercise the first four [web scenarios](../e2e/gym-floor.spec.ts)
 with synthetic local workouts. They include failed settings save and
 retry, nearest loads, changing the preview bar, a dumbbell exercise,
-the kg EZ override and a four-step ramp across navigation and relaunch.
+the kg EZ override, initial collapse, ramp changes, navigation and relaunch.
+They also check interval cancellation, failed discard and retry.
+[IntervalSetTests](WorkoutKit/Tests/WorkoutKitTests/IntervalSetTests.swift)
+exercise rollback across reopen, stale confirmations after a new result
+or a change to either slot, and navigation between two AMRAP exercises.
 Hardware VoiceOver, large-text checks and live second-phone sync remain open.
 
 Run the [independent comparison](scripts/gym-floor.test.ts) from the

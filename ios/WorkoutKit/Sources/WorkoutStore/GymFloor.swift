@@ -34,6 +34,31 @@ extension WorkoutSession {
     }
 }
 
+/// Only a reviewed, unlogged result may be discarded by Go to.
+/// The target binds the space, revision and reviewed rows. A pull can
+/// change either open slot without changing that revision.
+public struct IntervalDeparture: Sendable {
+    fileprivate let target: WorkoutTarget
+    fileprivate let source: WorkoutInterval
+    fileprivate let exercise: RecordKey
+    fileprivate let destination: RecordKey
+}
+
+extension TrainingSnapshot {
+    public func intervalDeparture(to exercise: RecordKey) -> IntervalDeparture? {
+        guard let target, let source = session?.interval, source.run == nil,
+              let day = workout, source.matches(day), day.next?["exerciseId"].key != exercise,
+              let plan = day.firstOpenPlan(for: exercise) else { return nil }
+        return IntervalDeparture(target: target, source: source, exercise: exercise, destination: plan.id)
+    }
+}
+
+private extension TrainingDay {
+    func firstOpenPlan(for exercise: RecordKey) -> RecordValue? {
+        plans.first { $0["exerciseId"].key == exercise && logs[$0.id] == nil }
+    }
+}
+
 extension StoreCommand {
     public func plateSettings() throws -> PlateSettings {
         try PlateSettings(space: space, connection: db.connectionID, row: settingsRow() ?? .null)
@@ -70,14 +95,25 @@ extension StoreCommand {
     }
 
     public func focusExercise(_ exercise: RecordKey, target: WorkoutTarget) throws {
+        try focus(exercise, target: target, discarding: nil)
+    }
+
+    public func discardIntervalAndFocus(_ review: IntervalDeparture) throws {
+        try focus(review.exercise, target: review.target, discarding: review)
+    }
+
+    private func focus(_ exercise: RecordKey, target: WorkoutTarget, discarding review: IntervalDeparture?) throws {
         var session = try gymSession(target)
         let day = try session.day(in: workoutProgram(session))
         guard day.supportsPhoneLogging, let selected = day.exercises.first(where: { $0.id == exercise }),
-              let plan = day.plans.first(where: { $0["exerciseId"].key == exercise && day.logs[$0.id] == nil })
+              let plan = day.firstOpenPlan(for: exercise), session.interval == review?.source
         else { throw WorkoutInputError.staleSet }
+        if let review {
+            guard review.source.matches(day), review.destination == plan.id else { throw WorkoutInputError.staleSet }
+            session.interval = nil
+        }
         try target.checkSet(plan, exercise: selected, plannedType: SetRules.plannedType(selected, plan: plan, plans: day.plans))
         session.nextExerciseId = try exercise.requireString()
-        session.interval = nil
         session.revision = version
         try setActiveSession(JSONEncoder().encode(session))
     }

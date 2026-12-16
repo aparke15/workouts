@@ -363,6 +363,7 @@ final class TrainingModel {
     private var staleNextImport = ProcessInfo.processInfo.arguments.contains("-staleFirstImport")
     private var staleTimerSave = ProcessInfo.processInfo.arguments.contains("-staleTimerSave")
     private var staleTimerTrial = ProcessInfo.processInfo.arguments.contains("-staleTimerTrial")
+    private var failFocus = ProcessInfo.processInfo.arguments.contains("-failFirstFocus")
     private var failPlates = ProcessInfo.processInfo.arguments.contains("-failFirstPlates")
     private var failTimerSave = ProcessInfo.processInfo.arguments.contains("-failFirstTimerSave")
     private var failNextImport = ProcessInfo.processInfo.arguments.contains("-failFirstImport")
@@ -466,6 +467,8 @@ final class TrainingModel {
             || (Self.testing && ((edit == .swap && failNextSwap) || (edit == .discard && failNextDiscard)))
             || (Self.testing && ((edit == .finish && failNextFinish) || (edit == .history && failNextHistory)))
             || (Self.testing && edit == .plates && failPlates)
+            || (Self.testing && edit == .focus && failFocus)
+        if edit == .focus { failFocus = false }
         if edit == .plates { failPlates = false }
         if edit == .finish { failNextFinish = false }
         if edit == .history { failNextHistory = false }

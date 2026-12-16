@@ -571,3 +571,101 @@ extension WorkoutStoreTests {
         }
     }
 }
+
+extension WorkoutStoreTests {
+    func testGymFloorFocusCannotSilentlyDiscardIntervalResult() async throws {
+        let url = try temporaryStoreURL()
+        let store = try WorkoutStore(url: url)
+        let plan: RecordKey = "e:w1:s1"
+        try await store.command(in: .local) { tx in
+            try tx.startOneOff(name: "Mixed", stamp("d"))
+            try tx.addWorkoutExercise(reviewed(tx), input: prescription(amrap), stamp("e"))
+            try tx.addWorkoutExercise(reviewed(tx), input: prescription(amrap, name: "Other", sets: 2), stamp("other"))
+            try tx.interval(.start(.amrap(rounds: 0, extraReps: 2)), target: reviewed(tx), plan: plan, at: 1000)
+            XCTAssertNil(try tx.trainingSnapshot().intervalDeparture(to: "other"))
+            XCTAssertThrowsError(try tx.focusExercise("other", target: reviewed(tx)))
+            try tx.interval(.control(.addRound), target: reviewed(tx), plan: plan, at: 12000)
+            try tx.interval(.useResult, target: reviewed(tx), plan: plan, at: 500000)
+        }
+        let reopened = try WorkoutStore(url: url)
+        let review = try await reopened.command(in: .local) { tx in
+            let target = try reviewed(tx)
+            XCTAssertThrowsError(try tx.focusExercise("other", target: target))
+            XCTAssertEqual(try tx.trainingSnapshot().workout?.next?.id, plan)
+            XCTAssertEqual(try tx.session()?.interval?.draft, .amrap(rounds: 1, extraReps: 2))
+            XCTAssertTrue(try tx.pendingKeys(.setLogs).isEmpty)
+            XCTAssertNil(try tx.trainingSnapshot().intervalDeparture(to: "e"))
+            return try XCTUnwrap(tx.trainingSnapshot().intervalDeparture(to: "other"))
+        }
+
+        // Roll back after changing focus. Reopen and retry against the original result.
+        do {
+            try await reopened.command(in: .local) { tx in
+                try tx.discardIntervalAndFocus(review)
+                XCTAssertNil(try tx.session()?.interval)
+                throw Interrupted.offline
+            }
+            XCTFail()
+        } catch Interrupted.offline {}
+        let retry = try WorkoutStore(url: url)
+        try await retry.command(in: .local) { tx in
+            XCTAssertEqual(try tx.session()?.interval?.draft, .amrap(rounds: 1, extraReps: 2))
+            try tx.discardIntervalAndFocus(review)
+            let other = try tx.trainingSnapshot()
+            XCTAssertEqual(other.workout?.next?.id, "other:w1:s1")
+            XCTAssertNil(other.session?.interval)
+            try tx.focusExercise("e", target: XCTUnwrap(other.target))
+            XCTAssertNil(try tx.trainingSnapshot().session?.interval)
+            XCTAssertTrue(try tx.pendingKeys(.setLogs).isEmpty)
+        }
+    }
+
+    func testGymFloorDepartureRetryRejectsChangedSourceDestinationAndNewDraft() async throws {
+        let url = try temporaryStoreURL()
+        let store = try WorkoutStore(url: url)
+        let plan: RecordKey = "e:w1:s1"
+        let review = try await store.command(in: .local) { tx in
+            try tx.startOneOff(name: "Mixed", stamp("d"))
+            try tx.addWorkoutExercise(reviewed(tx), input: prescription(amrap), stamp("e"))
+            try tx.addWorkoutExercise(reviewed(tx), input: prescription(amrap, name: "Other", sets: 2), stamp("other"))
+            try tx.interval(.start(.amrap(rounds: 0, extraReps: 2)), target: reviewed(tx), plan: plan, at: 1000)
+            try tx.interval(.useResult, target: reviewed(tx), plan: plan, at: 500000)
+            return try XCTUnwrap(tx.trainingSnapshot().intervalDeparture(to: "other"))
+        }
+        // Remote changes need not bump the local workout revision. In
+        // particular, removing s1 must not redirect confirmation to s2.
+        for id in ["e:w1:s1", "other:w1:s1"] {
+            do {
+                try await store.command(in: .local) { tx in
+                    try tx.revise(.setPlans, payload(tx, .setPlans, RecordKey(id)), stamp("changed", 501000)) {
+                        if id == "other:w1:s1" { $0["deletedAt"] = 501000 }
+                    }
+                    XCTAssertThrowsError(try tx.discardIntervalAndFocus(review))
+                    XCTAssertEqual(try tx.session()?.interval?.draft, .amrap(rounds: 0, extraReps: 2))
+                    throw Interrupted.offline
+                }
+                XCTFail()
+            } catch Interrupted.offline {}
+        }
+        do {
+            try await store.command(in: .local) { tx in
+                try tx.discardIntervalAndFocus(review)
+                throw Interrupted.offline
+            }
+            XCTFail()
+        } catch Interrupted.offline {}
+        let peer = try WorkoutStore(url: url)
+        try await peer.command(in: .local) { tx in
+            try tx.interval(.start(.amrap(rounds: 0, extraReps: 7)), target: reviewed(tx), plan: plan, at: 510000)
+            XCTAssertThrowsError(try tx.discardIntervalAndFocus(review))
+            try tx.interval(.useResult, target: reviewed(tx), plan: plan, at: 1000000)
+        }
+        try await store.command(in: .local) { tx in
+            XCTAssertThrowsError(try tx.discardIntervalAndFocus(review))
+            let latest = try tx.trainingSnapshot()
+            XCTAssertEqual(latest.workout?.next?.id, plan)
+            XCTAssertEqual(latest.session?.interval?.draft, .amrap(rounds: 0, extraReps: 7))
+            XCTAssertTrue(try tx.pendingKeys(.setLogs).isEmpty)
+        }
+    }
+}

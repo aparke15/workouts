@@ -10,6 +10,11 @@ explicitly. Weighted exercises support automatic and explicit bars. The
 logger follows weight changes and offers nearest loads and a temporary
 bar preview. The local session keeps warm-up ticks across exercise changes
 and relaunch until finish or discard. Ticks produce no set logs.
+The native summary excludes checked steps hidden by a shorter ramp,
+correcting the web overcount. Expanding the ramp restores those checks.
+Leaving a checkpointed interval result via **Go to** requires explicit
+discard. [Store tests](../../ios/WorkoutKit/Tests/WorkoutKitTests/IntervalSetTests.swift)
+cover stale retries, rollback and exact slot identity.
 
 [SQLite tests](../../ios/WorkoutKit/Tests/WorkoutKitTests/GymFloorTests.swift)
 cover account isolation, pending writes, rollback, stale edits, mixed days
@@ -137,7 +142,7 @@ and discard available.
 | W3 · `gym-floor`, `superset` | Store `WorkoutEditTests.testSwapGiveBackDiscard`, `SupersetSwapTests.testSecondMemberThenUnevenChainWithSkip` | `testSwapGiveBackRetryAndDiscard`, `testQuickSwapKeepsSupersetRounds` | Library suggestions are in the library row below. Cover one-tap swap from a suggestion with its last weight, immediate undo swap, undo discard and trainer visibility (#122). [Give back](../../src/db/swap.ts) requires an unlogged replacement. Undo its only log first if still available. |
 | W3 · `one-off` | Store `WorkoutEditTests.testOneOffDays`, `SupersetSwapTests.testOneOffVisiblePairRollbackUnlinkAndCopy` | `testDiscardOneOffAfterRelaunch`, `testLinkVisibleOneOffPairAndRepeat` | Assert the finished one-off on the calendar, absence of copied notes alongside the tested zero log count, and trainer receipt (#122). |
 | W4 · `edit-workout`, `log-workout` | Store `WorkoutHistoryTests.testFinishTwiceMidnightEditDelete`, `WorkoutHistoryTests.testSpringGapAndFallFold` | `testFinishEarlyEditAndDeleteAcrossMidnight`, `testFinishEarlyThroughDaylightSavingChanges`, `testHistoryPickerKeepsOpeningZoneAcrossMidnight` | Web Today and EditWorkout offer undo after early finish and deletion. Native confirms first. Restore the session and skipped sets or deleted workout respectively on undo, then relaunch. Confirmation remains an open difference. |
-| `gym-floor` · plates and warm-up ramp | `RuleTests.testPlateTiesNearestLoadsAndWarmups`, `GymFloorTests.swift` | `testGymFloorSettingsRetryAndRelaunch`, `testGymFloorPlateLineNearestPreviewAndSettings`, `testGymFloorKilogramExerciseOverride`, `testGymFloorWarmupNavigationResumeAndWorkOnly` | Verify VoiceOver, large text and second-phone settings sync on hardware. |
+| `gym-floor` · plates and warm-up ramp | `RuleTests.testPlateTiesNearestLoadsAndWarmups`, `GymFloorTests.swift` | `testGymFloorSettingsRetryAndRelaunch`, `testGymFloorPlateLineNearestPreviewAndSettings`, `testGymFloorKilogramExerciseOverride`, `testGymFloorWarmupNavigationResumeAndWorkOnly`, `testGymFloorWarmupCountsOnlyVisibleSteps`, `testGymFloorIntervalDepartureCancelRetryAndRelaunch` | Verify VoiceOver, large text and second-phone settings sync on hardware. |
 | `timers` · standalone and in workout | `RuleTests.testIntervalBoundariesAndFinalRest`, `IntervalSetTests` and `StandaloneTimerTests.swift` above | `testStandaloneTimerQuickPauseSaveEditDeleteUndoAndRerun`, `testStandaloneTimerBuildHIITAndCancelEdit`, `testStandaloneTimerHiddenRestAndTrial`, `testStandaloneTimerNewTrialKeepsRawNameAndRestAcrossRelaunch`, `testStandaloneTimerStaleSaveAndStart`, `testIntervalAMRAPCountRelaunchFillRetryAndHistory`, `testIntervalTabataPauseSkipEndAndUndo`, `testIntervalEMOMForegroundExpiryDoesNotLog`, `testIntervalLateWakeDiscardAndDelayedAcceptance` | Check lock, interruptions, recovery and cue delivery on hardware. |
 
 ## #121 personal journeys

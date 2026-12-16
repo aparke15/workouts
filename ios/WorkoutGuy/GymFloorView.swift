@@ -287,7 +287,7 @@ struct WarmupRow: View {
     @State private var expanded = false
 
     var body: some View {
-        let count = min(ticks.count, steps.count)
+        let count = steps.indices.filter(ticks.contains).count
         let summary = "Warm-up · \(steps.count) \(steps.count == 1 ? "set" : "sets")"
             + (count == 0 ? "" : " · \(count) done")
         DisclosureGroup(summary, isExpanded: $expanded) {
