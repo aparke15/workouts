@@ -53,8 +53,9 @@ describe('skipping a workout', () => {
 
   it('unskipping brings its goals in line with changes made while it was skipped', async () => {
     const day = dayNamed('strength a');
-    const first = plansFor(full, day.id, 1)[0]!;
-    const ex = full.exercises.find((e) => e.id === first.exerciseId)!;
+    // IndexedDB key order can put the timed plank first. Exercise a rep goal.
+    const ex = full.exercises.find((e) => e.dayId === day.id && e.name === 'dumbbell back squat')!;
+    const first = plansFor(full, day.id, 1).find((p) => p.exerciseId === ex.id)!;
     const reps = async () => (await loadProgram(pid))!.plans.find((p) => p.id === first.id)!.goalReps;
     await finishDay(pid, day.id, 1);
     await updateExercise(ex.id, { ...ex, repRange: '5' });

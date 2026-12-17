@@ -172,6 +172,12 @@ async function run(confirmation?: Confirmation): Promise<void> {
       }
       return;
     }
+    // The shown space changed under this run (a switch in another tab, a refresh that rewrote
+    // the marker): run again for the new one. An unchanged identity is a real error, not retried.
+    if (e instanceof SpaceChanged && (await spaceIdentity()).token !== origin.token) {
+      again = true;
+      return;
+    }
     setSyncStatus({ goalReview: undefined });
     console.error('sync failed', e);
     setSyncStatus({ phase: offline() ? 'offline' : 'error', message: describe(e) });

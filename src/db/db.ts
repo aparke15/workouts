@@ -384,8 +384,12 @@ export async function savedSpace(d: LiftDB) {
 export async function spaceIdentity(d: LiftDB = db) {
   const saved = await savedSpace(d);
   if (!saved) return { id: undefined, role: undefined, personal: undefined, token: 'none' };
-  const { id, generation, role, personal } = saved;
-  return { id, role: role === 'client' ? 'client' : 'trainer', personal: personal === true, token: JSON.stringify([id, generation, role, personal]) };
+  const { id, generation } = saved;
+  // Normalize before building the token: a legacy marker without role or personal is the same
+  // destination after a refresh fills them in.
+  const role = saved.role === 'client' ? 'client' : 'trainer';
+  const personal = saved.personal === true;
+  return { id, role, personal, token: JSON.stringify([id, generation, role, personal]) };
 }
 
 /** The id of the space this phone shows, if any. */
