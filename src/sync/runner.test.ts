@@ -71,6 +71,30 @@ beforeEach(async () => {
   setSyncStatus({ spaces: undefined });
 });
 
+it('never assigns client records to a personal space when the saved destination is damaged', async () => {
+  await db.syncWrite(async () => { await db.programs.put(program); });
+  const original = await db.programs.get(program.id);
+  await setSetting(SHOWN_SPACE, '{');
+  const home = { ...client('home'), personal: true };
+  vi.mocked(sb.supabaseSpaces.mySpaces).mockResolvedValue([home, client('ann')]);
+  await syncNow();
+  await syncNow();
+  expect(sb.supabaseRemote).not.toHaveBeenCalled();
+  expect((await db.settings.get(SHOWN_SPACE))?.value).toBe('{');
+  expect(await db.programs.get(program.id)).toEqual(original);
+  expect(getSyncStatus().phase).toBe('error');
+  vi.mocked(sb.supabaseSpaces.mySpaces).mockResolvedValue([]);
+});
+
+it('keeps onboarding completed in another tab while an older null response was pending', async () => {
+  vi.mocked(sb.supabaseSpaces.myAccountType).mockImplementationOnce(async () => {
+    await setSetting('account.type', 'trainer');
+    return null;
+  });
+  await syncNow();
+  expect(getSyncStatus().accountType).toBe('trainer');
+});
+
 it('repairs malformed space JSON during sync and retains the new generation on refresh', async () => {
   const home = { ...client('home'), personal: true };
   await setSetting(SHOWN_SPACE, '{');

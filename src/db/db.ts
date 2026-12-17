@@ -375,7 +375,7 @@ export async function savedSpace(d: LiftDB) {
       return { ...saved, id: saved.id, name: saved.name };
     }
   } catch {
-    // The next membership refresh replaces an unreadable marker.
+    // Membership refresh can repair an unreadable marker only on an empty phone.
   }
   return undefined;
 }

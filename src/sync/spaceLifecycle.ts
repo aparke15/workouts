@@ -157,6 +157,14 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList =
     try {
       const result = await d.syncWrite(async () => {
         if ((await spaceIdentity(d)).token !== expected) throw new SpaceChanged();
+        // A damaged destination is not evidence of first use. Only an empty
+        // space can be repaired without guessing who owns the local records.
+        if ((await getSetting(SHOWN_SPACE, d)) !== undefined && !(await savedSpace(d))) {
+          const occupied = (await Promise.all(RECORD_KINDS.map(k => d.recordTable(k).count()))).some(Boolean);
+          if (occupied || await d.staged.count() || await storedSession(d) || await d.loadingNow()) {
+            throw new Error("sync paused: can't identify the space for these workouts. Your local records are unchanged.");
+          }
+        }
         const space = await write();
         if (space) await store(space);
         return { space, destination: (await spaceIdentity(d)).token };
@@ -265,8 +273,10 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList =
     async learnAccountType() {
       const known = await life.accountType();
       if (known) return known;
-      const t = await server.myAccountType();
-      if (t) await setSetting('account.type', t, d);
+      const remote = await server.myAccountType();
+      if (remote) await setSetting('account.type', remote, d);
+      // Another tab may have completed setup before this older reply arrived.
+      const t = remote ?? await life.accountType() ?? null;
       setSyncStatus({ accountType: t });
       return t;
     },
