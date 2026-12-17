@@ -31,7 +31,9 @@ at `/tmp/review-2.xcresult`. Use fresh paths. Swift xUnit XML and Xcode
 discovery JSON remain in the printed verification directory.
 
 Focused review runs once. Supply either selector or combine them to run
-both platforms. Repeat selectors to include more tests.
+both platforms. Repeat selectors to include more tests. Each Swift filter must match
+a discovered Module.Class/method name. Use regex syntax supported by
+both Python and SwiftPM.
 
 ```sh
 ios/scripts/verify.sh --filter 'testReplayV2|testKillBeforeCommit'
@@ -39,15 +41,15 @@ ios/scripts/verify.sh -only-testing:WorkoutGuyUITests/GymTrainingTests/testGymFl
 ```
 
 The starting inventory has 458 distinct tests. Each full pass checks 390
-host results against Swift discovery and 350 simulator units plus 68 UI
-results against Xcode discovery after excluding 36 host-tested pure cases.
+host results against Swift discovery and 354 simulator units plus 68 UI
+results against Xcode discovery after excluding 32 host-tested pure cases.
 See [verify.py](scripts/verify.py) for the selection. Keep rule, JSON,
 clock and formatting tests on the host. Keep bundle loading, simulator
 Keychain and SQLite integration on iOS too, including tests that reach
 SQLite through helpers. Three process-kill tests and a temporary Keychain
 test require macOS. The runner fails on missing results or duplicate IDs.
 When moving tests, compare identities and review exclusions and minimum
-counts. Keep new integration tests out of pure suites.
+counts. New methods run on the simulator by default.
 
 For changes outside `ios/` and `fixtures/`, skip Gaius when the desktop
 checks also confirm that generated parity and replication inputs are

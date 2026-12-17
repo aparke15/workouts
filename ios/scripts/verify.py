@@ -12,10 +12,6 @@ import xml.etree.ElementTree as ET
 
 # Exclude only reviewed pure cases that actually passed on this host.
 # Keep resource bundles, Keychain and whole integration suites (some use SQLite indirectly).
-PURE_SUITES = (
-    "WorkoutDomainTests/RuleTests/", "WorkoutDomainTests/RestTests/",
-    "WorkoutDomainTests/ReviewRegressionTests/", "WorkoutKitTests/WorkoutStartTests/",
-)
 PURE_METHODS = {"WorkoutKitTests/WorkoutStoreTests/" + name for name in (
     "testFractionalWeightEntryRoundTripsLocalizedSeparators", "testGymFloorEquipmentAndWarmupEligibility",
     "testIntervalClockCountdownPauseSkipAndNoMissedCues", "testIntervalDelayedWakeAndPausedSkipCue",
@@ -24,6 +20,30 @@ PURE_METHODS = {"WorkoutKitTests/WorkoutStoreTests/" + name for name in (
     "testTimedSetMissedCountdownCuesOnlyStartInFirstSecond",
 )}
 PURE_METHODS.add("WorkoutDomainTests/WorkoutHistoryTests/testDraftPreservesSecondsAndUsesLocalMinutesWhenMoved")
+PURE_METHODS.update({
+    "WorkoutDomainTests/RuleTests/testPerSideCatalogAndExplicitSettingsMatchWeb",
+    "WorkoutDomainTests/RuleTests/testNumbersMissingNullAndNestedReferences",
+    "WorkoutDomainTests/RuleTests/testFrozenWeekAndPropagatingOverride",
+    "WorkoutDomainTests/RuleTests/testIntervalBoundariesAndFinalRest",
+    "WorkoutDomainTests/RuleTests/testPlateTiesNearestLoadsAndWarmups",
+    "WorkoutDomainTests/RestTests/testRestDecisionsForUnevenRoundsDropsSkipsAndEdits",
+    "WorkoutDomainTests/RestTests/testReconcileOneAlertOnRelaunchPauseDenialReplacementAndExpiry",
+    "WorkoutDomainTests/ReviewRegressionTests/testFractionalWorkoutEditsPreserveDurationAndFixtureInput",
+    "WorkoutDomainTests/ReviewRegressionTests/testCheckInWithUnpairedSurrogateSurvivesBackup",
+    "WorkoutDomainTests/ReviewRegressionTests/testNullGoalWeightIsComparedAsZeroOnlyWhenPresent",
+    "WorkoutDomainTests/ReviewRegressionTests/testSeparateObjectAndArraySupersetIDsDoNotLink",
+    "WorkoutDomainTests/ReviewRegressionTests/testJSONKeepsDistinctStringsAndKeysThroughReferencesAndRoundTrip",
+    "WorkoutDomainTests/ReviewRegressionTests/testJSONRejectsTruncatedTokensAndTrailingData",
+    "WorkoutDomainTests/ReviewRegressionTests/testOverlayBackupAndRestoreKeepBothIDsAndUnknownFields",
+    "WorkoutDomainTests/ReviewRegressionTests/testProgramImportPreservesExactReferencesAndUnknownKeys",
+    "WorkoutDomainTests/ReviewRegressionTests/testNullStartWeightParticipatesInArithmeticWhileMissingStaysAbsent",
+    "WorkoutDomainTests/ReviewRegressionTests/testNullAndMissingSupersetIDsStaySeparateInBothOrders",
+    "WorkoutDomainTests/ReviewRegressionTests/testFractionalTimesOrderWithinMillisecondAndKeepDistinctIDs",
+    "WorkoutDomainTests/ReviewRegressionTests/testLoneSurrogatesStayDistinctThroughBackupAndFailLossyStringConversion",
+    "WorkoutDomainTests/ReviewRegressionTests/testRawDayIDsRemapWithoutRepairingReferences",
+    "WorkoutDomainTests/ReviewRegressionTests/testProgressAndRestUseExactExerciseAndPlanKeys",
+    "WorkoutKitTests/WorkoutStartTests/testUsesInjectedIDClockAndLocalDay",
+})
 
 
 def run(label, *cmd):
@@ -57,13 +77,27 @@ def template():
     return device["udid"], device["deviceTypeIdentifier"], runtime
 
 
+def host_selection(discovered, filters):
+    # Match SwiftPM's Module.Class/method names before normalizing to xUnit IDs.
+    selected = set()
+    for pattern in filters:
+        try:
+            regex = re.compile(pattern)
+        except re.error as error:
+            sys.exit(f"Invalid Swift filter {pattern!r}: {error}")
+        matches = {name for name in discovered if regex.search(name)}
+        if not matches:
+            sys.exit(f"No Swift tests matched {pattern!r}")
+        selected.update(matches)
+    return {name.replace(".", "/", 1) for name in (selected if filters else discovered)}
+
+
 def host_tests(swift, filters, path, repeat):
     run("Swift test", *swift, "--parallel", "--num-workers", "4", "--xunit-output", path,
-        *(["--skip-build"] if repeat else []), *filters)
+        *(["--skip-build"] if repeat else []), *(arg for f in filters for arg in ("--filter", f)))
     passed = [t.get("classname").replace(".", "/") + "/" + t.get("name")
               for t in ET.parse(path).iter("testcase") if not len(t)]
-    expected = set(passed) if filters else {s.replace(".", "/", 1) for s in
-                                           output(*swift, "list", "--skip-build").splitlines()}
+    expected = host_selection(output(*swift, "list", "--skip-build").splitlines(), filters)
     check("Swift", expected, passed)
     return expected
 
@@ -91,7 +125,7 @@ def selection(discovered, host, only):
                 sys.exit(f"No tests matched {arg}")
             selected.update(matches)
         return selected
-    skip = {t for t in host & discovered if t.startswith(PURE_SUITES) or t in PURE_METHODS}
+    skip = host & discovered & PURE_METHODS
     print(f"Host covered {len(skip)} pure tests omitted from simulator")
     return discovered - skip
 
@@ -160,5 +194,5 @@ if __name__ == "__main__":
     print("Verification results:", results)
     print(output("xcode-select", "-p"), output("xcodebuild", "-version"), output("swift", "--version"), sep="\n")
     with tempfile.TemporaryDirectory(dir=results) as scratch:
-        verify(Path(scratch), results, [arg for f in args.filter for arg in ("--filter", f)], only)
+        verify(Path(scratch), results, args.filter, only)
     print(f"Verification wall {time.monotonic() - start:.2f}s")
