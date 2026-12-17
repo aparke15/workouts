@@ -2982,9 +2982,16 @@
               "type": "strength"
             }
           ],
-          "description": "synthetic, for fixtures/parity",
+          "equipment": [
+            "barbell",
+            "dumbbell",
+            "cable",
+            "bench"
+          ],
           "id": "parity",
+          "level": "beginner",
           "name": "parity program",
+          "summary": "synthetic, for fixtures/parity",
           "weeks": 3
         }
       },
@@ -3090,9 +3097,16 @@
               "type": "strength"
             }
           ],
-          "description": "synthetic, for fixtures/parity",
+          "equipment": [
+            "barbell",
+            "dumbbell",
+            "cable",
+            "bench"
+          ],
           "id": "parity",
+          "level": "beginner",
           "name": "parity program",
+          "summary": "synthetic, for fixtures/parity",
           "weeks": 3
         }
       },
@@ -3136,8 +3150,8 @@
     }
   ],
   "source": {
-    "commit": "b8ae2e6b2a55ef7921d081eaba47063f80431a9c",
-    "tree": "950b9c3fda514a812a3558c6bcc1bcea4a3cef50"
+    "commit": "9b9b2e79b5e79b77ee65674a8404450da40d6bdc",
+    "tree": "877014fb4bdf5a6e7cdd0ce597b66791cf410ae2"
   },
   "title": "Program states: active per type, up next, ended, reopened, inactive, type change, drafts",
   "zone": "America/Los_Angeles"

@@ -370,6 +370,8 @@ Deliberately out of scope (see the deferred journeys below and `notes` in each c
 | superset | e2e/superset.spec.ts | [w1-superset-round-undo-retry](v2/cases/w1-superset-round-undo-retry.json), [one-off-days](v2/cases/one-off-days.json) |
 | switch | e2e/switch.spec.ts | [w2-workout-timing-pause-resume](v2/cases/w2-workout-timing-pause-resume.json) |
 | sync | e2e/sync.spec.ts | deferred: live sync: needs a server and two clients; covered by src/sync/*.test.ts against the real schema in PGlite and by #120 |
+| skip-workout | e2e/skip-workout.spec.ts | deferred: Whole-day skip and reversal need new replay actions. Web workout tests cover the rules pending #121. |
+| templates | e2e/templates.spec.ts | deferred: Catalog selection and one-off templates need new replay inputs. Web template tests cover the rules pending #121. |
 | timers | e2e/timers.spec.ts | [every-kind-written-by-the-app](v2/cases/every-kind-written-by-the-app.json), [tombstones-and-deletions](v2/cases/tombstones-and-deletions.json), [w2-workout-timing-pause-resume](v2/cases/w2-workout-timing-pause-resume.json) |
 | trainer | e2e/trainer.spec.ts | deferred: trainer workflow: needs a server and two clients; covered by src/sync/*.test.ts against the real schema in PGlite and by #120 (#122) |
 | local/goal-review | e2e/local/goal-review.spec.ts | deferred: interactive conflict choices need the S4 restored-goals replay and native UI (#120) |

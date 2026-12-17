@@ -58,6 +58,8 @@ export const JOURNEYS: Journey[] = [
   { id: 'superset', source: 'e2e/superset.spec.ts' },
   { id: 'switch', source: 'e2e/switch.spec.ts' },
   { id: 'sync', source: 'e2e/sync.spec.ts', deferred: `live sync: ${sync}` },
+  { id: 'skip-workout', source: 'e2e/skip-workout.spec.ts', deferred: 'Whole-day skip and reversal need new replay actions. Web workout tests cover the rules pending #121.' },
+  { id: 'templates', source: 'e2e/templates.spec.ts', deferred: 'Catalog selection and one-off templates need new replay inputs. Web template tests cover the rules pending #121.' },
   { id: 'timers', source: 'e2e/timers.spec.ts' },
   { id: 'trainer', source: 'e2e/trainer.spec.ts', deferred: `trainer workflow: ${sync} (#122)` },
   { id: 'local/goal-review', source: 'e2e/local/goal-review.spec.ts', deferred: 'interactive conflict choices need the S4 restored-goals replay and native UI (#120)' },
