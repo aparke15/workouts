@@ -11,6 +11,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test",
+    "e2e:tabs": "playwright test -c e2e/s4/playwright.config.ts",
     "import-exercises": "node scripts/import-exercises.ts",
     "howto-status": "node scripts/howto-status.ts"
   },

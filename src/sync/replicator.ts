@@ -51,6 +51,8 @@ export interface Remote<K extends SyncKind = SyncKind> {
 }
 
 export interface RecordSet<K extends SyncKind> {
+  /** Revalidate the destination before dispatch and inside each committing transaction. */
+  checkDestination?: () => Promise<void>;
   kinds: readonly K[];
   /** The settings key holding the pull cursor (see Cursor). Never rename one: phones would pull everything again. */
   cursorKey: string;
@@ -166,6 +168,7 @@ async function dropUnwritable<K extends SyncKind>(d: LiftDB, set: RecordSet<K>, 
   const kinds = set.kinds.filter((k) => !writable.includes(k));
   if ((await pendingIn(d, kinds)) === 0) return;
   await d.syncWrite(async () => {
+    await set.checkDestination?.();
     for (const k of kinds) await d.recordTable(k).where('dirty').equals(1).delete();
     await d.settings.delete(set.cursorKey);
   });
@@ -178,10 +181,12 @@ async function push<K extends SyncKind>(d: LiftDB, set: RecordSet<K>, remote: Re
     for (let i = 0; i < keys.length; i += PUSH_BATCH) {
       const rows = (await table.bulkGet(keys.slice(i, i + PUSH_BATCH))).filter((r): r is Row => r !== undefined && r.dirty === 1);
       if (!rows.length) continue;
+      await set.checkDestination?.();
       const back = (await remote.push(rows.map((r) => ({ kind, id: r.id, data: withoutSyncMark(r), updated_at: r.updatedAt })))).filter((l) => l.kind === kind);
       const refused = new Map(back.filter((l) => l.refused).map((l) => [l.id, l.refused!]));
       const winners = new Map(back.filter((l) => !l.refused && storable(set, l)).map((l) => [l.id, l]));
       await d.syncWrite(async () => {
+        await set.checkDestination?.();
         const settled = new Set<ID>();
         const nowRefused: Refused[] = [];
         for (const sent of rows) {
@@ -253,11 +258,12 @@ function startCursor(raw: string | undefined, kinds: readonly string[]): Cursor 
  * isn't written again.
  * Returns the rows written. Call inside syncWrite.
  */
-export async function mergeRows<K extends SyncKind>(d: LiftDB, kind: K, list: readonly RemoteRow<K>[], refused: ReadonlySet<ID>): Promise<RemoteRow<K>[]> {
+export async function mergeRows<K extends SyncKind>(d: LiftDB, kind: K, list: readonly RemoteRow<K>[], refused: ReadonlySet<ID>, preferred?: ReadonlySet<ID>): Promise<RemoteRow<K>[]> {
   const table = d.recordTable(kind);
   const locals = await table.bulkGet(list.map((r) => r.id));
   const keep = list.filter((row, i) => {
     const local = locals[i];
+    if (preferred?.has(row.id)) return true;
     if (local && (local.dirty === 1 || refused.has(row.id)) && local.updatedAt >= row.updated_at) return false; // ours stays
     return !(local && local.dirty !== 1 && same(withoutSyncMark(local), row.data)); // our own echo
   });
@@ -269,7 +275,7 @@ export async function mergeRows<K extends SyncKind>(d: LiftDB, kind: K, list: re
  * Merges rows from the server into `set`'s tables (mergeRows, a kind at a time) and takes any it
  * replaced off the refused list. Call inside syncWrite.
  */
-export async function mergeAll<K extends SyncKind>(d: LiftDB, set: RecordSet<K>, rows: readonly RemoteRow<K>[], out: Replicated<K>): Promise<void> {
+export async function mergeAll<K extends SyncKind>(d: LiftDB, set: RecordSet<K>, rows: readonly RemoteRow<K>[], out: Replicated<K>, preferredPlans?: ReadonlySet<ID>): Promise<void> {
   // A page is read and written a kind at a time. A row at a time costs three trips to the
   // database each, since a put reads the old row again for the dirty hooks (db.ts).
   const byKind = new Map<K, RemoteRow<K>[]>();
@@ -283,7 +289,7 @@ export async function mergeAll<K extends SyncKind>(d: LiftDB, set: RecordSet<K>,
   for (const kind of set.kinds) {
     const list = byKind.get(kind);
     if (!list) continue;
-    const keep = await mergeRows(d, kind, list, new Set(refused.filter((r) => r.kind === kind).map((r) => r.id)));
+    const keep = await mergeRows(d, kind, list, new Set(refused.filter((r) => r.kind === kind).map((r) => r.id)), kind === 'setPlans' ? preferredPlans : undefined);
     if (!keep.length) continue;
     out.pulled += keep.length;
     for (const { data } of keep) out.changed.push({ kind, data });
@@ -300,13 +306,18 @@ async function pull<K extends SyncKind>(d: LiftDB, set: RecordSet<K>, remote: Re
     saved = JSON.stringify(c);
     await d.settings.put({ key: set.cursorKey, value: saved });
   };
+  await set.checkDestination?.();
   let next = remote.pull(c.rev, PULL_BATCH, set.kinds);
   for (;;) {
     const rows = await next;
+    await set.checkDestination?.();
     if (!rows.length) {
       // Done. A catch-up may not reach its `until` (that row has since changed again): it's over too.
       delete c.catchUp;
-      if (JSON.stringify(c) !== saved) await d.syncWrite(save);
+      if (JSON.stringify(c) !== saved) await d.syncWrite(async () => {
+        await set.checkDestination?.();
+        await save();
+      });
       return;
     }
     // The next page is asked for while this one is written. If it fails, it's thrown when it's
@@ -314,6 +325,7 @@ async function pull<K extends SyncKind>(d: LiftDB, set: RecordSet<K>, remote: Re
     next = remote.pull(rows.reduce((m, r) => Math.max(m, r.rev), c.rev), PULL_BATCH, set.kinds);
     next.catch(() => undefined);
     await d.syncWrite(async () => {
+      await set.checkDestination?.();
       const refused = c.catchUp ? new Set((await readRefused(d, set.refusedKey)).map((r) => `${r.kind}:${r.id}`)) : undefined;
       const page: RemoteRow<K>[] = [];
       for (const row of rows) {

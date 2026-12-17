@@ -1,4 +1,5 @@
-import { RECORD_KINDS, SPACE_LOADING, TABLES, getSetting, stagesPages, type LiftDB, type Loading, type RecordKind } from '../db/db';
+import { RECORD_KINDS, SPACE_LOADING, SpaceChanged, spaceIdentity, TABLES, getSetting, stagesPages, type LiftDB, type Loading, type RecordKind } from '../db/db';
+import { GoalsChanged, reconcileRestoredGoals, verifyResolution, type GoalResolution } from '../db/restoredGoals';
 import { CLIENT_WRITABLE, programOf } from '../domain/kinds';
 import type { ID } from '../domain/types';
 import { isValidRecord } from '../domain/validate';
@@ -51,8 +52,8 @@ export function changedPrograms(changes: Change<RecordKind>[]): Set<ID> {
 }
 
 /** Syncs one space. `remote` is bound to the same space. */
-export async function syncOnce(d: LiftDB, remote: Remote<RecordKind>, space: ID, opts: { writable?: readonly RecordKind[]; pullOnly?: boolean; staged?: boolean } = {}): Promise<SyncResult> {
-  const r = await replicate(d, spaceRecordSet(space), remote, opts);
+export async function syncOnce(d: LiftDB, remote: Remote<RecordKind>, space: ID, opts: { writable?: readonly RecordKind[]; pullOnly?: boolean; staged?: boolean; checkDestination?: () => Promise<void> } = {}): Promise<SyncResult> {
+  const r = await replicate(d, { ...spaceRecordSet(space), checkDestination: opts.checkDestination }, remote, opts);
   return { pushed: r.pushed, pulled: r.pulled, refused: r.refused, changedPrograms: changedPrograms(r.changed) };
 }
 
@@ -60,6 +61,10 @@ export async function syncOnce(d: LiftDB, remote: Remote<RecordKind>, space: ID,
 export const MAX_ROUNDS = 3;
 
 export interface SpaceSyncOptions {
+  /** The runner's persisted destination when membership settled, before other requests completed. */
+  destination?: string;
+  resolution?: GoalResolution;
+  checkAccount?: () => void;
   writable?: readonly RecordKind[];
   /**
    * The sync run's follow-up to each round, such as regenerating the programs it changed. It may
@@ -81,14 +86,23 @@ export interface SpaceSyncOptions {
  * and the space here: it isn't a first load.
  */
 export async function syncSpace(d: LiftDB, remote: Remote<RecordKind>, space: ID, opts: SpaceSyncOptions = {}): Promise<void> {
+  const initial = await spaceIdentity(d);
+  if (opts.destination !== undefined && (initial.id !== space || initial.token !== opts.destination)) throw new SpaceChanged();
+  if (initial.id !== undefined && initial.id !== space) throw new SpaceChanged();
+  const checkDestination = async () => {
+    opts.checkAccount?.();
+    if ((await spaceIdentity(d)).token !== initial.token) throw new SpaceChanged();
+  };
   const settle = opts.settle;
   let loading = await d.loadingNow();
+  if (opts.resolution && (!loading || !stagesPages(loading))) throw new GoalsChanged();
   // Another space's load (or one not yet given its space) isn't this one's to carry on.
   if (loading && loading.space !== space) throw new Error("this phone is still loading another space. it'll carry on with that one first.");
   if (!loading) {
     // The programs here are read in the transaction that starts the load, so one made just then
     // is either among them or made during the load, never neither (and unwritable till it ends).
     await d.syncWrite(async () => {
+      await checkDestination();
       if ((await d.loadingNow()) || (await getSetting(cursorKey(space), d)) !== undefined) return;
       const here = (await d.programs.toCollection().primaryKeys()).map(String);
       await d.settings.put({ key: SPACE_LOADING, value: JSON.stringify({ space, ...(here.length ? { local: here } : {}) } satisfies Loading) });
@@ -98,19 +112,25 @@ export async function syncSpace(d: LiftDB, remote: Remote<RecordKind>, space: ID
     if (loading && loading.space !== space) throw new Error("this phone is still loading another space. it'll carry on with that one first.");
   }
   if (loading) {
-    const r = await syncOnce(d, remote, space, { pullOnly: true, staged: stagesPages(loading) });
+    const r = await syncOnce(d, remote, space, { checkDestination, pullOnly: true, staged: stagesPages(loading) });
     await d.transaction('rw', [...TABLES], async () => {
-      await d.syncWrite(() => unstage(d, space));
+      await checkDestination();
+      await d.syncWrite(() => unstage(d, space, opts));
       // Every program, not just those this run pulled: an earlier run may have pulled the rest.
       for (const id of await d.programs.toCollection().primaryKeys()) r.changedPrograms.add(id);
       if (settle) await d.asSyncRun(() => settle(r));
+      await verifyResolution(d, opts.resolution);
       await d.settings.delete(SPACE_LOADING);
+      opts.checkAccount?.();
     });
     await d.readLoading();
   }
   for (let round = 0; round < MAX_ROUNDS; round++) {
-    const r = await syncOnce(d, remote, space, { writable: opts.writable });
-    if (settle) await d.asSyncRun(() => settle(r));
+    const r = await syncOnce(d, remote, space, { checkDestination, writable: opts.writable });
+    if (settle) await d.asSyncRun(async () => {
+      await checkDestination();
+      await settle(r);
+    });
     if ((await pendingCount(d)) === 0) break;
   }
   await d.readLoading();
@@ -121,9 +141,11 @@ export async function syncSpace(d: LiftDB, remote: Remote<RecordKind>, space: ID
  * own records stay where they're at least as new and not yet pushed, otherwise the server's copy
  * wins. Call inside syncWrite, in the transaction that settles the load.
  */
-async function unstage(d: LiftDB, space: ID): Promise<void> {
+async function unstage(d: LiftDB, space: ID, opts: SpaceSyncOptions): Promise<void> {
   const out = { pushed: 0, pulled: 0, refused: 0, changed: [] };
-  await mergeAll(d, spaceRecordSet(space), await d.staged.toArray(), out);
+  const rows = await d.staged.toArray();
+  const preferred = await reconcileRestoredGoals(d, rows, await getSetting(cursorKey(space), d), opts.writable?.includes('setPlans') ?? true, opts.resolution);
+  await mergeAll(d, spaceRecordSet(space), rows, out, preferred);
   await d.staged.clear();
 }
 

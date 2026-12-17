@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { db, getSetting, setSetting } from './db';
+import { db, getSetting, setSetting, SHOWN_SPACE, spaceIdentity } from './db';
 import { TEST_TEMPLATE } from './testFixtures';
 import { createFromTemplate } from './templates';
 import { clearLog, deleteProgram, getActiveProgramId, loadProgram, logSet, setActiveProgram, tx, type FullProgram } from './repo';
@@ -73,6 +73,17 @@ afterEach(() => {
 const tick = () => vi.setSystemTime((clock += 1000));
 
 describe('undoable', () => {
+  it.each(['{', 'null', '{"id":42}'])('allows local edits and undo with a damaged space setting %s', async raw => {
+    const { program } = await active();
+    await setSetting(SHOWN_SPACE, raw);
+    expect((await spaceIdentity()).token).toBe('none');
+    tick();
+    const { undo } = await undoable(() => deleteProgram(program.id));
+    tick();
+    await undo();
+    expect((await db.programs.get(program.id))?.deletedAt).toBeUndefined();
+  });
+
   it('action → undo leaves the database as it was (deleting a program)', async () => {
     const p = await active();
     const before = await snapshot();
