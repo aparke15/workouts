@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
-import { baseline } from '../db/restoredGoals';
+import { baseline, GoalConflict } from '../db/restoredGoals';
+import * as engine from './engine';
 import { createFromTemplate } from '../db/templates';
 import { TEST_TEMPLATE } from '../db/testFixtures';
 import { logSet } from '../db/repo';
@@ -407,6 +408,24 @@ describe('a switch', () => {
       vi.mocked(sb.supabaseRemote).mockImplementation(() => ({ push: async () => [], pull: async () => [] }));
     }
   });
+});
+
+it('runs again when a goal conflict belongs to an earlier space generation', async () => {
+  const home = { ...client('home'), personal: true };
+  await setSetting(SHOWN_SPACE, JSON.stringify({ ...home, generation: 'first' }));
+  vi.mocked(sb.supabaseSpaces.mySpaces).mockResolvedValueOnce([home]).mockResolvedValueOnce([home]);
+  const sync = vi.spyOn(engine, 'syncSpace').mockImplementationOnce(async () => {
+    await setSetting(SHOWN_SPACE, JSON.stringify({ ...home, generation: 'second' }));
+    throw new GoalConflict([]);
+  });
+  try {
+    await syncNow();
+    await vi.waitFor(() => expect(getSyncStatus().phase).toBe('idle'));
+    expect(sync).toHaveBeenCalledTimes(2);
+    expect(getSyncStatus().goalReview).toBeUndefined();
+  } finally {
+    sync.mockRestore();
+  }
 });
 
 it('reviews a staged conflict through the runner and rechecks the stored account before confirmation', async () => {

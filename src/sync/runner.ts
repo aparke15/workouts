@@ -166,6 +166,9 @@ async function run(confirmation?: Confirmation): Promise<void> {
     if (e instanceof GoalConflict && target) {
       if (listed.session() === session && (await spaceIdentity()).token === target.destination) {
         setSyncStatus({ phase: 'error', message: e.message, goalReview: { ...target, conflict: e, account: user.id, session } });
+      } else {
+        // The old review cannot be applied. Refresh the current destination.
+        again = true;
       }
       return;
     }
