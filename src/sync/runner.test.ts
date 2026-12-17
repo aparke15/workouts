@@ -71,6 +71,20 @@ beforeEach(async () => {
   setSyncStatus({ spaces: undefined });
 });
 
+it('repairs malformed space JSON during sync and retains the new generation on refresh', async () => {
+  const home = { ...client('home'), personal: true };
+  await setSetting(SHOWN_SPACE, '{');
+  vi.mocked(sb.supabaseSpaces.mySpaces).mockResolvedValueOnce([home]).mockResolvedValueOnce([home]);
+  await syncNow();
+  expect(getSyncStatus().phase).toBe('idle');
+  expect(await storedSpace(db)).toMatchObject(home);
+  const saved = (await db.settings.get(SHOWN_SPACE))!.value;
+  expect(JSON.parse(saved).generation).toBeTruthy();
+  await syncNow();
+  expect(getSyncStatus().phase).toBe('idle');
+  expect((await db.settings.get(SHOWN_SPACE))!.value).toBe(saved);
+});
+
 describe('the list of clients', () => {
   it("is kept and summed up when it's still wanted", async () => {
     vi.mocked(sb.mySpaces).mockResolvedValue([client('ann')]);
