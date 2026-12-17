@@ -189,6 +189,11 @@ extension StoreCommand {
             }
         }
         let program = try id.map { try trainingProgram($0) } ?? programs.first { $0.program.id == selected }
+        // Sessions saved by older versions may still offer a superseded edit.
+        if var current = session, current.undoingType {
+            _ = try currentUndo(&current, program: program)
+            session = current
+        }
         if var current = session, let saved = current.interval, let program,
            !saved.matches(current.day(in: program)) {
             // A pull can change the next set without changing the local
@@ -470,15 +475,15 @@ extension StoreCommand {
         try saveUndo(RecordValue.object(undo).jsonData())
     }
 
-    // Check both at the sync commit and at the tap. The latter covers
-    // sessions already on disk when the app upgrades and other local edits.
-    func currentUndo(_ session: inout WorkoutSession) throws -> RecordValue? {
+    // Check at sync commit and at the tap. Snapshots also validate a saved
+    // type edit before offering undo on a reopened workout.
+    func currentUndo(_ session: inout WorkoutSession, program: TrainingProgram? = nil) throws -> RecordValue? {
         guard let sequence = session.undoSequence else { return nil }
         let data = try db.first("SELECT data FROM undo WHERE owner = ? AND space = ? AND sequence = ?",
                                 space.bindings + [.integer(sequence)], read: { $0.blob(0) })
         if let data {
             let undo = try RecordValue(json: data)
-            if try undoStillApplies(undo, session: session) { return undo }
+            if try undoStillApplies(undo, session: session, program: program) { return undo }
         }
         try removeUndo(sequence)
         session.undoSequence = nil
@@ -487,12 +492,19 @@ extension StoreCommand {
         return nil
     }
 
-    private func undoStillApplies(_ undo: RecordValue, session: WorkoutSession) throws -> Bool {
+    private func undoStillApplies(_ undo: RecordValue, session: WorkoutSession,
+                                  program: TrainingProgram?) throws -> Bool {
         let log = undo["log"]
         guard log["programId"].key == RecordKey(session.programId),
               let stored = try record(.setLogs, key: log.id),
               try RecordValue(json: Data(stored.payload.utf8)) == log,
               let plans = undo["plans"].elements else { return false }
+        if undo.has("priorType") {
+            // Restoring the type re-stamps the log. A different ID may now
+            // win this slot even though the edited row itself is unchanged.
+            let full = try program ?? trainingProgram(RecordKey(session.programId))
+            guard let slot = log["setPlanId"].key, session.day(in: full).logs[slot] == log else { return false }
+        }
         if let exercise = log["exerciseId"].key, let stored = try record(.exercises, key: exercise),
            stored.deletedAt == nil {
             let metric = try RecordValue(json: Data(stored.payload.utf8))["metric"]

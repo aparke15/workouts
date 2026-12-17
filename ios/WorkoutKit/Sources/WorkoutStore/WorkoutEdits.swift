@@ -41,7 +41,8 @@ extension StoreCommand {
         var session = try checkedSetSession(target)
         let day = try session.day(in: workoutProgram(session))
         try target.checkAppend(exercise, in: day)
-        guard session.interval == nil, day.exercises.contains(exercise), day.canAppendDrop(to: exercise)
+        guard session.interval == nil, day.exercises.contains(exercise),
+              let nextNumber = day.nextDropSetNumber(for: exercise)
         else { throw WorkoutInputError.staleSet }
         let week = session.week, count = exercise.setCount(week: week) + 1
         try revise(.exercises, exercise, stamp.draftEdit) {
@@ -51,7 +52,7 @@ extension StoreCommand {
                        creatingFor: [exercise.id], protectForeignSlots: true)
         session.nextExerciseId = try exercise.id.requireString()
         guard let slot = try session.day(in: workoutProgram(session)).next,
-              slot["exerciseId"] == exercise["id"], slot["setNumber"].int == count,
+              slot["exerciseId"] == exercise["id"], slot["setNumber"].int == nextNumber,
               !day.plans.contains(where: { $0.id == slot.id }) else { throw WorkoutInputError.staleSet }
         try removeUndo(session.undoSequence)
         session.undoSequence = nil

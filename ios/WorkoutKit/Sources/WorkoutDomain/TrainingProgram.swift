@@ -144,13 +144,22 @@ public struct TrainingDay: Sendable, Equatable {
     }
 
     public func canAppendDrop(to exercise: RecordValue) -> Bool {
-        guard exercise.phoneMetric == .weighted, exercise.id.string != nil else { return false }
+        nextDropSetNumber(for: exercise) != nil
+    }
+
+    // Removing a logged set archives its plan without renumbering the
+    // remaining sets. Frozen weeks append after the highest live number.
+    package func nextDropSetNumber(for exercise: RecordValue) -> Int? {
+        guard exercise.phoneMetric == .weighted, exercise.id.string != nil else { return nil }
         let sets = plans.filter { $0["exerciseId"] == exercise["id"] }
-        guard let last = sets.last, let week = last["week"].int, sets.count < Limits.sets,
-              sets.count == exercise.setCount(week: week), last["setNumber"].int == sets.count else { return false }
-        return sets.enumerated().allSatisfy { index, plan in
-            plan["setNumber"].int == index + 1 && logs[plan.id] != nil
+        guard let week = sets.first?["week"].int, sets.count < Limits.sets,
+              sets.count == exercise.setCount(week: week) else { return nil }
+        var numbers = Set<Int>()
+        for plan in sets {
+            guard logs[plan.id] != nil, let number = plan["setNumber"].int,
+                  (1..<Limits.sets).contains(number), numbers.insert(number).inserted else { return nil }
         }
+        return numbers.max().map { $0 + 1 }
     }
 
     public func afterSet(_ plan: RecordValue, done: Bool = true) -> RecordValue {

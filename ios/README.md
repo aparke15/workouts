@@ -1308,8 +1308,12 @@ Warm-ups cannot be planned. Ramp ticks remain a separate local checklist.
 Interval timers have no set-type picker. In **Workout order**, the pencil
 on a completed set changes only the type. **Undo type change** restores
 the previous type and affected goals without deleting the set or resetting
-rest. This is the workout’s single undo slot. Historical editing after
-finishing, record celebrations, dashboards and CSV are separate work.
+rest. This is the workout’s single undo slot. Sync, reload and the undo
+action check which live log the logger displays for that slot. A newer
+log under a different ID invalidates the type edit’s undo. Timestamp
+ties use UTF-16 ID order. An older losing log leaves undo available.
+Historical editing after finishing, record celebrations, dashboards
+and CSV are separate work.
 
 A planned drop suppresses the preceding rest outside a superset. Opening
 a drop suggests 80% of the previous numbered set’s actual load, falling
@@ -1318,8 +1322,11 @@ Changing an open set’s type keeps the current numbers. **Add drop set**
 stops rest and appends one weighted set to this week. Its opening type
 survives relaunch and the log travels in program JSON. As with other
 structure changes, appending replaces the previous undo opportunity.
-The phone requires a completed exercise with a consistent set count below
-50. An accepted interval result must be logged or discarded first. A live
+The phone requires a completed exercise with a consistent count and
+unique live set numbers. If removing a logged set left numbers 1 and 3,
+the next drop is set 4 and the weekly count becomes 3. The archived
+log stays in history. The next number must be at most 50.
+An accepted interval result must be logged or discarded first. A live
 phone session keeps its week editable through the final set. Web
 regeneration can already freeze that week if every exercise is complete.
 A type or numeric choice before logging is an editor draft and does not
@@ -1347,6 +1354,11 @@ another exercise open during the drop, and compares live slots before
 and after importing the Swift JSON. A 150 kg warm-up stays out of the
 103 kg top set. The 80 kg drop contributes to 3,065 kg of volume.
 Week two reaches 102.5 kg and the suggested start is 105.5 kg.
+A second comparison runs web `removeSet` and `changeSetCount` against
+the SQLite case with a gap. It checks live numbers, count, archived
+reps, previous load, drop weight and saved type. The SQLite suite also
+pulls a competing 110 kg × 10 log over a 100 kg × 12 warm-up, reopens,
+and verifies that a stale undo leaves actuals, goals and pending marks intact.
 The simulator tests `testSetTypesWarmupAMRAPDropRetryAndRelaunch`
 and `testSetTypesRepsAndTimeChoicesPreserveTypedValues` exercise
 the real pickers, normal override, undo, failed-save retry, stored

@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { exportProgram, importProgram, parseExport, type ProgramExport } from '../../src/db/io';
-import { addDay, addExercise, changeSetCount, createProgram, logSet, recommendationsFor } from '../../src/db/repo';
-import { effectiveGoal, goalValues, setStatus } from '../../src/domain/goals';
+import { addDay, addExercise, changeSetCount, createProgram, logSet, recommendationsFor, removeSet } from '../../src/db/repo';
+import { effectiveGoal, goalValues, setCountForWeek, setStatus } from '../../src/domain/goals';
 import { countsAsWork, judgedAgainstGoal, plannedType, typeOf } from '../../src/domain/setTypes';
 import { buildHistories } from '../../src/domain/stats';
 import { blankExercise } from '../../src/ui/screens/ExerciseForm';
@@ -73,4 +73,37 @@ it.skipIf(!dir)('compares independently logged set types, drop prefill, progress
   const imported = await importProgram(file);
   expect(observe(await exportProgram(imported))).toStrictEqual(web);
   for (const key of [id, imported]) expect((await recommendationsFor(key, key))[0]!.rec?.weight).toBe(105.5);
+});
+
+it.skipIf(!dir)('appends after the last live number when web archives a logged middle set', async () => {
+  const id = await createProgram({ name: 'Volume', weeks: 2, isTemplate: false });
+  const day = await addDay(id, 'Push', 'strength');
+  const exercise = await addExercise(day, { ...blankExercise('kg'), name: 'Bench press',
+    defaultSets: 3, repRange: '8-12', startWeight: 100 });
+  await addExercise(day, { ...blankExercise('kg'), metric: 'reps_only', name: 'Chin-up',
+    defaultSets: 1, repRange: '8-12', lastSet: 'amrap' });
+  const before = (await exportProgram(id)).setPlans.filter(p => p.week === 1 && p.exerciseId === exercise);
+  for (const p of before.sort((a, b) => a.setNumber - b.setNumber)) {
+    await logSet(p.id, { weight: p.setNumber === 3 ? 103 : 100, reps: 10 });
+  }
+  const middle = before[1]!;
+  await removeSet(middle.id, 'week');
+  const reduced = await exportProgram(id);
+  expect(reduced.setPlans.find(p => p.id === middle.id)?.deletedAt).toBeDefined();
+  expect(setCountForWeek(reduced.exercises.find(e => e.id === exercise)!, 1)).toBe(2);
+  await changeSetCount(exercise, 1, 1, 'week');
+  const file = await exportProgram(id);
+  const ex = file.exercises.find(e => e.id === exercise)!;
+  const plans = file.setPlans.filter(p => p.week === 1 && p.exerciseId === exercise && p.deletedAt === undefined)
+    .sort((a, b) => a.setNumber - b.setNumber);
+  const slot = plans.find(p => !file.setLogs.some(l => l.setPlanId === p.id))!;
+  const previous = file.setLogs.find(l => l.setPlanId === before[2]!.id)!.actualWeight;
+  const { weight } = goalValues(ex, slot, undefined, { previous, type: 'drop' });
+  await logSet(slot.id, { weight, reps: 4, type: 'drop' });
+  const logs = (await exportProgram(id)).setLogs.filter(l => l.deletedAt === undefined);
+  const drop = logs.find(l => l.setPlanId === slot.id)!;
+  expect(JSON.parse(readFileSync(join(dir!, 'sparse.json'), 'utf8'))).toStrictEqual({
+    count: setCountForWeek(ex, 1), live: plans.map(p => p.setNumber), number: slot.setNumber, previous,
+    weight: drop.actualWeight, type: drop.type, archivedReps: logs.find(l => l.setPlanId === middle.id)!.actualReps,
+  });
 });
