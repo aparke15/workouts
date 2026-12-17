@@ -1,10 +1,14 @@
 import 'fake-indexeddb/auto';
+import { baseline } from '../db/restoredGoals';
+import { createFromTemplate } from '../db/templates';
+import { TEST_TEMPLATE } from '../db/testFixtures';
+import { logSet } from '../db/repo';
 import Dexie from 'dexie';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { RECORD_KINDS, SHOWN_SPACE, db, setSetting } from '../db/db';
+import { RECORD_KINDS, SHOWN_SPACE, SPACE_LOADING, db, setSetting, withoutSyncMark, type Staged } from '../db/db';
 import type { Program } from '../domain/types';
 import { cursorKey, pendingCount } from './engine';
-import { clientOverview, deleteClientSpace, leaveTrainer, newInviteCode, removeClient, switchSpace, syncNow } from './runner';
+import { confirmGoals, clientOverview, deleteClientSpace, leaveTrainer, newInviteCode, removeClient, switchSpace, syncNow } from './runner';
 import { clearSpace, spaceLifecycle, storedSpace } from './spaceLifecycle';
 import { getSyncStatus, setSyncStatus, type SpaceInfo } from './status';
 import * as sb from './supabase';
@@ -403,4 +407,41 @@ describe('a switch', () => {
       vi.mocked(sb.supabaseRemote).mockImplementation(() => ({ push: async () => [], pull: async () => [] }));
     }
   });
+});
+
+it('reviews a staged conflict through the runner and rechecks the stored account before confirmation', async () => {
+  const personal = { ...client('home'), personal: true };
+  const day = TEST_TEMPLATE.days[0]!;
+  const pid = await createFromTemplate({ ...TEST_TEMPLATE, days: [{ ...day, exercises: [day.exercises![1]!] }] }, 'synthetic');
+  const plan = (await db.setPlans.where('programId').equals(pid).first())!;
+  await db.settings.put(baseline(plan));
+  await logSet(plan.id, { weight: 45, reps: 8 });
+  await setSetting(SHOWN_SPACE, JSON.stringify({ ...personal, generation: 'first' }));
+  await setSetting(SPACE_LOADING, JSON.stringify({ space: personal.id, local: [pid] }));
+  const rows: Staged[] = [];
+  for (const kind of ['programs', 'days', 'exercises', 'setPlans'] as const) {
+    for (const row of await db.recordTable(kind).toArray()) {
+      const data = row.id === plan.id
+        ? { ...withoutSyncMark(row), override: { weight: 65, propagate: false }, updatedAt: plan.updatedAt + 1 }
+        : withoutSyncMark(row);
+      rows.push({ kind, id: row.id, data, rev: rows.length + 1, updated_at: data.updatedAt });
+    }
+  }
+  await db.syncWrite(() => db.stage(rows));
+  vi.mocked(sb.supabaseSpaces.mySpaces).mockResolvedValueOnce([personal]).mockResolvedValueOnce([personal]);
+  await syncNow();
+  const review = getSyncStatus().goalReview!;
+  expect(review.conflict.blocked).toBeUndefined();
+  expect(review.conflict.groups[0]?.sets[0]?.incoming.override?.weight).toBe(65);
+  signedIn('another');
+  await expect(confirmGoals(review, ['incoming'])).rejects.toThrow(/account changed/);
+  expect(await db.staged.count()).toBe(rows.length);
+  expect((await db.setPlans.get(plan.id))?.override).toBeUndefined();
+  signedIn('a');
+  await confirmGoals(review, ['incoming']);
+  expect(getSyncStatus().goalReview).toBeUndefined();
+  expect(getSyncStatus().phase).toBe('idle');
+  expect((await db.setPlans.get(plan.id))?.override?.weight).toBe(65);
+  expect(await db.staged.count()).toBe(0);
+  expect(await db.setLogs.count()).toBe(1);
 });
