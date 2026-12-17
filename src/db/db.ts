@@ -361,18 +361,25 @@ export class SpaceChanged extends Error {
   }
 }
 
+/** Read a legacy or current marker without swallowing database errors. */
+export async function savedSpace(d: LiftDB) {
+  const raw = await getSetting(SHOWN_SPACE, d);
+  if (!raw) return undefined;
+  try {
+    const saved = JSON.parse(raw) as Partial<import('../sync/status').SpaceInfo> & { generation?: string };
+    if (typeof saved?.id === 'string' && typeof saved.name === 'string') {
+      return { ...saved, id: saved.id, name: saved.name };
+    }
+  } catch {
+    // The next membership refresh replaces an unreadable marker.
+  }
+  return undefined;
+}
+
 /** A fresh generation on each entry distinguishes a return to the same space. */
 export async function spaceIdentity(d: LiftDB = db) {
-  const raw = await getSetting(SHOWN_SPACE, d);
-  const absent = { id: undefined, role: undefined, personal: undefined, token: 'none' };
-  if (!raw) return absent;
-  let saved: { id?: unknown; generation?: unknown; role?: unknown; personal?: unknown } | null;
-  try {
-    saved = JSON.parse(raw);
-  } catch {
-    return absent;
-  }
-  if (typeof saved?.id !== 'string') return absent;
+  const saved = await savedSpace(d);
+  if (!saved) return { id: undefined, role: undefined, personal: undefined, token: 'none' };
   const { id, generation, role, personal } = saved;
   return { id, role: role === 'client' ? 'client' : 'trainer', personal: personal === true, token: JSON.stringify([id, generation, role, personal]) };
 }
