@@ -1,9 +1,12 @@
 import XCTest
 
+// XCTest distributes UI classes across parallel simulator workers.
 @MainActor
-final class TrainingTests: XCTestCase {
-    private lazy var app = XCUIApplication()
+class TrainingCase: XCTestCase {
+    fileprivate lazy var app = XCUIApplication()
+}
 
+final class TrainingTests: TrainingCase {
     func testOfflineRoundRetryReopenAndUndo() {
         continueAfterFailure = false
         app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
@@ -92,10 +95,12 @@ final class TrainingTests: XCTestCase {
         }
         XCTAssertTrue(app.buttons["Finish workout"].waitForExistence(timeout: 3))
     }
+}
 
+extension TrainingCase {
     // The workout order follows the timer controls. Bring its lazy rows
     // into view, then return to the same logging position for double taps.
-    private func seeLog(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
+    fileprivate func seeLog(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
         if !app.staticTexts[label].firstMatch.exists {
             app.swipeUp(velocity: .slow)
             see(label, file: file, line: line)
@@ -105,11 +110,11 @@ final class TrainingTests: XCTestCase {
         }
     }
 
-    private func see(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
+    fileprivate func see(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
         let text = app.staticTexts[label].firstMatch
         XCTAssertTrue(text.exists || text.waitForExistence(timeout: 5), label, file: file, line: line)
     }
-    private func tap(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
+    fileprivate func tap(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
         let button = app.buttons[label].firstMatch
         if !button.exists || !button.isHittable {
             app.swipeUp()
@@ -118,19 +123,19 @@ final class TrainingTests: XCTestCase {
         XCTAssertTrue(button.isEnabled || button.wait(for: \.isEnabled, toEqual: true, timeout: 3))
         button.tap()
     }
-    private func enter(_ label: String, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
+    fileprivate func enter(_ label: String, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
         let field = app.textFields[label].firstMatch
         XCTAssertTrue(field.exists || field.waitForExistence(timeout: 5), label, file: file, line: line)
         field.tap()
         field.typeText(text)
     }
-    private func checkGuard() {
+    fileprivate func checkGuard() {
         let title = app.staticTexts["home.title"]
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         XCTAssertEqual(title.value as? String, "Network guard active")
     }
 
-    private func replace(_ label: String, from old: String, with text: String) {
+    fileprivate func replace(_ label: String, from old: String, with text: String) {
         let field = app.textFields[label]
         XCTAssertTrue(field.exists || field.waitForExistence(timeout: 3))
         XCTAssertEqual(field.value as? String, old)
@@ -138,7 +143,9 @@ final class TrainingTests: XCTestCase {
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + text)
         XCTAssertEqual(field.value as? String, text)
     }
+}
 
+extension TrainingTests {
     func testGoalPickerZeroRepsAndCorrectedFinish() {
         continueAfterFailure = false
         app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
@@ -221,8 +228,8 @@ final class TrainingTests: XCTestCase {
     }
 }
 
-extension TrainingTests {
-    private func launch(minutes: Int64, flags: [String] = []) {
+extension TrainingCase {
+    fileprivate func launch(minutes: Int64, flags: [String] = []) {
         let start: Int64 = 1_778_594_400_000
         app.launchEnvironment["WORKOUT_TEST_NOW"] = String(start + minutes * 60_000)
         app.launchArguments = ["-checkOfflineLaunch"] + flags
@@ -230,7 +237,7 @@ extension TrainingTests {
         checkGuard()
     }
 
-    private func startTimedWorkout() {
+    fileprivate func startTimedWorkout() {
         continueAfterFailure = false
         app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
         launch(minutes: 0)
@@ -238,7 +245,7 @@ extension TrainingTests {
         see("Active 0:00")
     }
 
-    private func createPullWorkout(shortRest: Bool = false) {
+    fileprivate func createPullWorkout(shortRest: Bool = false) {
         enter("Program name", "Timing")
         tap("Next: edit program")
         tap("Create program")
@@ -256,7 +263,9 @@ extension TrainingTests {
         tap("Save exercise")
         tap("Start Pull")
     }
+}
 
+extension TrainingTests {
     func testForegroundExpiryThenRelaunchWithEarlierClock() {
         continueAfterFailure = false
         app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
@@ -522,14 +531,16 @@ extension TrainingTests {
     }
 }
 
-extension TrainingTests {
-    private func addStrengthExercise(_ name: String, weight: String) {
+extension TrainingCase {
+    fileprivate func addStrengthExercise(_ name: String, weight: String) {
         enter("Exercise name", name)
         enter("Starting weight", weight)
         tap("Done")
         tap("Save exercise")
     }
+}
 
+extension TrainingTests {
     func testQuickSwapKeepsSupersetRounds() {
         continueAfterFailure = false
         app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
@@ -624,7 +635,7 @@ extension TrainingTests {
     }
 }
 
-extension TrainingTests {
+final class HistoryTrainingTests: TrainingCase {
     private func launchHistory(at instant: Int64, flags: [String] = []) {
         app.launchEnvironment["WORKOUT_TEST_ZONE"] = "America/New_York"
         app.launchEnvironment["WORKOUT_TEST_NOW"] = String(instant)
@@ -736,7 +747,7 @@ extension TrainingTests {
     }
 }
 
-extension TrainingTests {
+extension HistoryTrainingTests {
     func testHistoryPickerKeepsOpeningZoneAcrossMidnight() {
         continueAfterFailure = false
         app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
@@ -809,7 +820,7 @@ extension TrainingTests {
     }
 }
 
-extension TrainingTests {
+extension HistoryTrainingTests {
     func testMetricChangeAfterReadRefreshesAndAllowsExitAcrossReopen() {
         startTimedWorkout()
         tap("Log set")
@@ -836,7 +847,7 @@ extension TrainingTests {
     }
 }
 
-extension TrainingTests {
+extension HistoryTrainingTests {
     private func addRepsOnly(perSide: Bool = false) {
         tap("Reps only")
         XCTAssertFalse(app.textFields["Starting weight"].exists)
@@ -946,7 +957,7 @@ extension TrainingTests {
     }
 }
 
-extension TrainingTests {
+extension HistoryTrainingTests {
     func testRepsOnlySharedHistoryFillsRepsWithoutWeight() {
         continueAfterFailure = false
         app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
@@ -998,7 +1009,7 @@ extension TrainingTests {
     }
 }
 
-extension TrainingTests {
+final class TimerTrainingTests: TrainingCase {
     func testTimedSetStopFillRetryUndoAndRelaunch() {
         continueAfterFailure = false
         app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
@@ -1089,7 +1100,7 @@ extension TrainingTests {
     }
 }
 
-extension TrainingTests {
+extension TimerTrainingTests {
     func testTimedSetHistoryKeepsBilateralSuggestionNeutralForPerSideGoal() {
         continueAfterFailure = false
         app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
@@ -1144,7 +1155,7 @@ extension TrainingTests {
     }
 }
 
-extension TrainingTests {
+extension TimerTrainingTests {
     func testTimedSetStaleLastSetRefreshesDraft() {
         continueAfterFailure = false
         app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
@@ -1183,8 +1194,8 @@ extension TrainingTests {
     }
 }
 
-extension TrainingTests {
-    private func startIntervalOneOff(_ name: String, liveClock: Bool = false) {
+extension TrainingCase {
+    fileprivate func startIntervalOneOff(_ name: String, liveClock: Bool = false) {
         continueAfterFailure = false
         app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
         if liveClock {
@@ -1202,7 +1213,9 @@ extension TrainingTests {
         tap("Done")
         XCTAssertFalse(app.textFields["Starting weight"].exists)
     }
+}
 
+extension TimerTrainingTests {
     func testIntervalAMRAPCountRelaunchFillRetryAndHistory() {
         startIntervalOneOff("Kettlebell AMRAP")
         tap("Add block")
@@ -1353,7 +1366,7 @@ extension TrainingTests {
     }
 }
 
-extension TrainingTests {
+extension TimerTrainingTests {
     func testStandaloneTimerQuickPauseSaveEditDeleteUndoAndRerun() {
         continueAfterFailure = false
         app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
@@ -1454,7 +1467,7 @@ extension TrainingTests {
     }
 }
 
-extension TrainingTests {
+extension TimerTrainingTests {
     private func timerRepeats(_ increase: Bool) {
         let stepper = app.steppers.firstMatch
         for _ in 0..<4 where !stepper.isHittable { app.swipeUp() }
@@ -1570,7 +1583,7 @@ extension TrainingTests {
     }
 }
 
-extension TrainingTests {
+final class GymTrainingTests: TrainingCase {
     private func openGym(step: Bool = false) {
         continueAfterFailure = false
         app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
@@ -1804,7 +1817,7 @@ extension TrainingTests {
     }
 }
 
-extension TrainingTests {
+extension GymTrainingTests {
     func testSetTypesWarmupAMRAPDropRetryAndRelaunch() {
         continueAfterFailure = false
         app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
