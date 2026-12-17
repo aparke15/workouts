@@ -16,3 +16,6 @@ dist-local
 /ios/build/
 DerivedData/
 *.xcresult
+
+# Exercise animation review renders and screenshots
+tools/exercise-animation/out

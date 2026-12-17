@@ -1,36 +1,51 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import { expect, test } from './fixtures';
 import { createFromTemplate, signIn, startWorkout, uniqueEmail } from './helpers';
 
-test('how-tos stay out of the main bundle and are precached for offline', () => {
+test('text how-tos are precached, while the 3D viewer stays lazy and works under the production CSP', () => {
   const assetsDir = join(process.cwd(), 'dist', 'assets');
   const files = readdirSync(assetsDir);
   const mainJs = files.find((f) => /^index-.*\.js$/.test(f));
   const howtosJs = files.find((f) => /^howtos-.*\.js$/.test(f));
+  const viewer = files.find((f) => /^exerciseViewer-.*\.js$/.test(f));
   expect(mainJs).toBeTruthy();
   expect(howtosJs).toBeTruthy();
-  // Main chunk must not include how-to body copy.
+  expect(viewer).toBeTruthy();
+
+  // The entry is ~202 kB gzip. Leave room for build variation without absorbing Three.js.
   const mainText = readFileSync(join(assetsDir, mainJs!), 'utf8');
+  expect(gzipSync(mainText).length).toBeLessThanOrEqual(210_000);
   expect(mainText).not.toContain('elbows track inside your knees');
+  expect(mainText).not.toContain('WebGLRenderer');
+  const viewerText = readFileSync(join(assetsDir, viewer!), 'utf8');
+  expect(viewerText).not.toContain('WebAssembly');
+  expect(viewerText).not.toMatch(/\bnew\s+Worker\b/);
+
   // How-to chunk stays under the 600 KB raw budget and is precached by the service worker.
   expect(statSync(join(assetsDir, howtosJs!)).size).toBeLessThan(600_000);
   const sw = readFileSync(join(process.cwd(), 'dist', 'sw.js'), 'utf8');
-  expect(sw).toContain(howtosJs!);
-  // MP4 demos are never precached at install, and the SW includes the range-enabled CacheFirst route.
-  expect(sw).not.toMatch(/exercise-media\/[^"']+\.mp4/);
+  // Only the precache list controls installation. Activation cleanup may name current assets.
+  const precache = sw.match(/precacheAndRoute\(\s*(\[[^\]]*\])/)?.[1];
+  expect(precache).toContain(howtosJs!);
+  expect(precache).not.toContain('exerciseViewer-');
+  expect(precache).not.toContain('exercise-media/');
+  const demoRoute = sw.split('.registerRoute(').slice(1)
+    .find((route) => /cacheName:\s*["']exercise-3d-v1["']/.test(route));
+  expect(demoRoute).toContain('CacheFirst');
+  expect(demoRoute).toContain('exercise-media');
+  expect(demoRoute).toContain('exerciseViewer-');
   expect(sw).toContain('exercise-clips-v1');
   expect(sw).toContain('RangeRequestsPlugin');
-  const viewer = files.find((f) => /^exerciseViewer-.*\.js$/.test(f));
-  expect(viewer).toBeTruthy();
-  expect(sw).not.toContain(viewer!);
-  expect(sw).not.toMatch(/exercise-media\/[^"']+\.(glb|track)/);
-  expect(sw).toContain('exercise-3d-v1');
-  expect(mainText).not.toContain('WebGLRenderer');
+
   const headers = readFileSync(join(process.cwd(), 'dist', '_headers'), 'utf8');
-  expect(headers).toContain("media-src 'self'");
-  expect(headers).toContain("worker-src 'self'");
-  expect(headers).not.toContain('wasm-unsafe-eval');
+  const csp = headers.match(/Content-Security-Policy: (.+)/)?.[1]?.split(/;\s*/);
+  expect(csp).toContain("media-src 'self'");
+  expect(csp).toContain("worker-src 'self'");
+  // Existing sign-in providers also appear in script-src.
+  expect(csp?.find((directive) => directive.startsWith('script-src '))).toMatch(/^script-src 'self'(?: |$)/);
+  expect(headers).not.toMatch(/'(?:wasm-)?unsafe-eval'/);
 });
 
 test('exercise how-tos: lazy in logger, works offline, fills cues in form, opens in swap sheet', async ({ context, page }) => {
@@ -182,47 +197,115 @@ test('exercise how-tos: lazy in logger, works offline, fills cues in form, opens
   await expect(curlSheet.getByRole('button', { name: 'resume demo' })).toBeVisible();
 });
 
-for (const exercise of ['bicep curl', 'romanian deadlift']) {
-  test(exercise + ' · inspect one pose across angles and live themes', async ({ page }, info) => {
-    const shaderErrors: string[] = [];
+test('a 3D-only exercise can retry and play without offering a missing video', async ({ page }) => {
+  await page.route('**/assets/animations-*.js', (route) => route.fulfill({
+    contentType: 'application/javascript',
+    body: 'export default {format: "workout-guy/exercise-animations@1", clips: {}}',
+  }));
+  await page.route('**/exercise-media/*.track', (route) => route.abort(), { times: 1 });
+  await signIn(page, uniqueEmail('track-only'));
+  await createFromTemplate(page);
+  await startWorkout(page, 'strength a');
+  await page.getByRole('button', { name: /romanian deadlift/ }).click();
+  const region = page.getByRole('region', { name: 'how to' });
+  await region.getByRole('button', { name: 'how to' }).click();
+  await region.getByRole('button', { name: /play demo/ }).click();
+  await expect(region.getByRole('status')).toContainText('couldn’t load 3D demo');
+  await expect(region.getByRole('button', { name: 'use video' })).toHaveCount(0);
+  await region.getByRole('button', { name: 'retry' }).click();
+  await expect(region.getByRole('img', { name: 'romanian deadlift (barbell) demo' })).toBeVisible();
+});
+
+// Slider position (of 1000) for each demo's key pose: the deepest bend unless noted.
+const keyPose: Record<string, number> = {
+  'kettlebell swing': 480, // backswing, bell between the thighs
+  'dead bug': 250, // one side fully extended
+  plank: 1000, // the held position at the end of the setup
+  'side plank': 1000,
+  'hollow body hold': 1000,
+  'russian twists': 250, // full turn
+  'mountain climbers': 219, // knee tucked under the chest
+  'high-plank shoulder taps': 250, // hand at the opposite shoulder
+  burpees: 800, // jump
+  'walking lunge': 280, // bottom of the first stride
+  'step-up': 260, // driving up, trailing foot just off the floor
+  'jump squats': 890, // top of the flight
+  'dumbbell thrusters': 720, // overhead lockout
+  'high knees': 167, // knee at hip height
+  'jump rope': 0, // rope beneath the shoes
+  treadmill: 375, // flight after push-off
+  'stationary bike': 375, // crank between top and bottom
+  'rowing machine': 333, // finish at the lower ribs
+  'stair climber': 250, // passing the planted foot
+  elliptical: 250, // longest stride
+};
+const rig = JSON.parse(readFileSync(join(process.cwd(), 'src', 'data', 'howtos', 'rig.json'), 'utf8')) as {
+  demos: Record<string, unknown>;
+};
+
+// One login covers a group, so the sweep grows by whole tests instead of outgrowing one timeout.
+// The ten pilot demos stay in a single session, to keep opening many viewers in a row covered.
+const PILOT = 10;
+const GROUP = 8;
+const keys = Object.keys(rig.demos);
+const groups = [keys.slice(0, PILOT)];
+for (let i = PILOT; i < keys.length; i += GROUP) groups.push(keys.slice(i, i + GROUP));
+
+for (const [index, group] of groups.entries()) {
+  test(`3D demos render cleanly across angles and live themes, group ${index + 1}: ${group[0]} to ${group.at(-1)}`, async ({ page }, info) => {
+    test.setTimeout(120_000);
+    let current = 'sign-in';
+    const problems: string[] = [];
     page.on('console', (msg) => {
-      if (msg.type() === 'error' && /shader|WebGLProgram/i.test(msg.text())) shaderErrors.push(msg.text());
+      if (msg.type() === 'error' && /shader|WebGLProgram/i.test(msg.text())) problems.push(`${current}: ${msg.text()}`);
     });
+    page.on('pageerror', (error) => problems.push(`${current}: ${error.message}`));
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await signIn(page, uniqueEmail('orbit'));
     await createFromTemplate(page);
     await startWorkout(page, 'strength a');
-    await page.getByRole('button', { name: '+ add exercise' }).click();
-    const add = page.getByRole('dialog', { name: 'add exercise' });
-    await add.getByLabel('name').fill(exercise);
-    await add.getByRole('button', { name: 'how to ›' }).click();
-    const sheet = page.getByRole('dialog', { name: 'how to · ' + exercise });
-    await sheet.getByRole('button', { name: /play demo/ }).click();
-    const canvas = sheet.locator('canvas');
-    await expect(canvas).toBeVisible();
-    const player = canvas.locator('../..');
-    await player.scrollIntoViewIfNeeded();
-    await expect.poll(() => canvas.evaluate((el: HTMLCanvasElement) => el.width)).toBeGreaterThan(400);
-    const slider = sheet.getByRole('slider', { name: 'demo position' });
-    // Both motions reach their deepest bend at sample 36 of 72.
-    await slider.fill('500');
-    let previous: Buffer | undefined;
-    for (const theme of ['midnight', 'paper']) {
-      await page.evaluate((value) => {
-        document.documentElement.dataset.theme = value;
-        document.documentElement.dataset.scheme = value === 'paper' ? 'light' : 'dark';
-      }, theme);
-      for (const angle of ['front', '3/4', 'side', 'back']) {
-        const pill = sheet.getByRole('button', { name: angle, exact: true });
-        await pill.click();
-        await expect(pill).toHaveAttribute('aria-pressed', 'true');
-        const name = [exercise.replace(' ', '-'), theme, angle.replace('/', '-')].join('-');
-        await player.screenshot({ path: info.outputPath(name + '.png') });
-        const shot = await canvas.screenshot();
-        expect(shot.equals(previous ?? Buffer.alloc(0))).toBe(false);
-        previous = shot;
-      }
+    for (const exercise of group) {
+      current = exercise;
+      await test.step(exercise, async () => {
+        await page.getByRole('button', { name: '+ add exercise' }).click();
+        const add = page.getByRole('dialog', { name: 'add exercise' });
+        await expect(add).toBeVisible();
+        await add.getByLabel('name').fill(exercise);
+        await add.getByRole('button', { name: 'how to ›' }).click();
+        const sheet = page.getByRole('dialog', { name: 'how to · ' + exercise });
+        await sheet.getByRole('button', { name: /play demo/ }).click();
+        const canvas = sheet.locator('canvas');
+        await expect(canvas).toBeVisible();
+        const player = canvas.locator('../..');
+        await player.scrollIntoViewIfNeeded();
+        await expect.poll(() => canvas.evaluate((el: HTMLCanvasElement) => el.width)).toBeGreaterThan(400);
+        const slider = sheet.getByRole('slider', { name: 'demo position' });
+        await slider.fill(String(keyPose[exercise] ?? 500));
+        let previous: Buffer | undefined;
+        for (const theme of ['midnight', 'paper']) {
+          await page.evaluate((value) => {
+            document.documentElement.dataset.theme = value;
+            document.documentElement.dataset.scheme = value === 'paper' ? 'light' : 'dark';
+          }, theme);
+          for (const angle of ['front', '3/4', 'side', 'back']) {
+            const pill = sheet.getByRole('button', { name: angle, exact: true });
+            await pill.click();
+            await expect(pill).toHaveAttribute('aria-pressed', 'true');
+            const name = [exercise.replaceAll(' ', '-'), theme, angle.replace('/', '-')].join('-');
+            await player.screenshot({ path: info.outputPath(name + '.png') });
+            const shot = await canvas.screenshot();
+            expect(shot.equals(previous ?? Buffer.alloc(0)), `${exercise} ${theme} ${angle}`).toBe(false);
+            previous = shot;
+          }
+        }
+        // Closing the sheet frees its context, so a long sweep never runs the browser out of them.
+        const gl = await canvas.evaluateHandle((el: HTMLCanvasElement) => el.getContext('webgl2')!);
+        await page.keyboard.press('Escape');
+        await expect(sheet).toHaveCount(0);
+        await expect.poll(() => gl.evaluate((ctx) => ctx.isContextLost()), `${exercise} viewer released`).toBe(true);
+        await gl.dispose();
+        expect(problems, exercise).toEqual([]);
+      });
     }
-    expect(shaderErrors).toEqual([]);
   });
 }

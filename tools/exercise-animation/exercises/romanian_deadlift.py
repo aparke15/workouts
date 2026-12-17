@@ -4,6 +4,8 @@ import math
 
 from mathutils import Matrix, Vector
 
+NAME = "romanian deadlift"
+VARIANT = "barbell"
 FRAMES = 72
 ACTIVE = {"hamstrings", "glutes"}
 
@@ -51,3 +53,5 @@ def animate(rig):
             rotate(f"shin{side}", shin - thigh)
             rotate(f"foot{side}", -shin)
             rotate(f"arm{side}", arm - hinge)
+    # One level bar follows the right hand.
+    return [("barbell", "hand1", Matrix.Translation((0, handle.y, handle.z)))]

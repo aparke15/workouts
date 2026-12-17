@@ -1,46 +1,63 @@
 import { useEffect, useRef, useState } from 'react';
 import { strFromU8, unzlibSync } from 'fflate';
 import {
-  CanvasTexture, DirectionalLight, HemisphereLight, Mesh, MeshStandardMaterial, OrthographicCamera,
-  Quaternion, RepeatWrapping, Scene, SkinnedMesh, SRGBColorSpace, Vector3, WebGLRenderer,
+  CanvasTexture, CircleGeometry, Color, DirectionalLight, HemisphereLight, Mesh, MeshBasicMaterial, MeshStandardMaterial,
+  OrthographicCamera, Quaternion, RepeatWrapping, Scene, SkinnedMesh, SRGBColorSpace, Vector3, WebGLRenderer,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { cableLines } from './exerciseCable';
+import { equipmentFor } from './exerciseEquipment';
 import { preserveVolume } from './exerciseSkinning';
 import { paintAtlas } from './exerciseTexture';
 
 interface Track {
   version: number;
   durationMs: number;
+  /** Version 2. Holds play once and stay on their last sample. */
+  loop?: boolean;
+  /** Version 2. Orbit centre and orthographic half size in metres. */
+  view?: number[];
   muscles: string[];
-  attachments: { joint: string; offset: number[] }[];
+  // Version 1 attachments name only a joint and use the demo's single prop.
+  attachments: { prop?: string; joint?: string; offset: number[]; rotation?: number[] }[];
   root: number[][];
   rotations: Record<string, number[][]>;
 }
 
 export const viewerUrl = import.meta.url;
 
-export async function loadDemo([body, prop, motion]: ArrayBuffer[]) {
-  const track: Track = JSON.parse(strFromU8(unzlibSync(new Uint8Array(motion!))));
-  if (track.version !== 1 || !track.root.length || !(track.durationMs > 0)) throw new Error('Invalid motion');
+export async function loadDemo(body: ArrayBuffer, motion: ArrayBuffer, props: Record<string, ArrayBuffer>) {
+  const track: Track = JSON.parse(strFromU8(unzlibSync(new Uint8Array(motion))));
+  if (![1, 2].includes(track.version) || !track.root.length || !(track.durationMs > 0)) throw new Error('Invalid motion');
   const loader = new GLTFLoader();
-  const [rig, equipment] = await Promise.all([loader.parseAsync(body!, ''), loader.parseAsync(prop!, '')]);
-  const model = rig.scene;
+  const names = Object.keys(props);
+  const [rig, ...equipment] = await Promise.all([body, ...Object.values(props)].map((data) => loader.parseAsync(data, '')));
+  const model = rig!.scene;
   const athlete = model.getObjectByName('Athlete') as SkinnedMesh;
   const joint = (name: string) => {
     const bone = athlete.skeleton.getBoneByName(name);
     if (!bone) throw new Error('Missing joint ' + name);
     return bone;
   };
-  const propMesh = equipment.scene.children[0] as Mesh;
-  const material = propMesh.material as MeshStandardMaterial;
-  material.vertexColors = true;
-  material.metalness = 0.24;
-  material.roughness = 0.45;
-  for (const { joint: name, offset } of track.attachments) {
-    const item = propMesh.clone();
+  const gear = equipmentFor(names, equipment);
+  for (const { prop = names[0], joint: name, offset, rotation } of track.attachments) {
+    const item = gear.instance(prop);
     item.position.fromArray(offset);
-    joint(name).add(item);
+    if (rotation) item.quaternion.fromArray(rotation).normalize();
+    // Furniture and floor props stay put. Held props follow their joint.
+    (name ? joint(name) : model).add(item);
   }
+  const cable = cableLines(model);
+  const [x = 0, y = 0.91, z = 0, size = 1.1] = track.view ?? [];
+  const center = new Vector3(x, y, z);
+  const floorPaint = document.createElement('canvas');
+  const floorTexture = new CanvasTexture(floorPaint);
+  floorTexture.colorSpace = SRGBColorSpace;
+  const floor = new Mesh(new CircleGeometry(1, 48), new MeshBasicMaterial({ map: floorTexture, transparent: true, depthWrite: false }));
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.set(x, -0.002, z);
+  floor.scale.setScalar(size * 0.8);
+  model.add(floor);
   // The static bounds of the quantized mesh don't include the full range of motion.
   athlete.frustumCulled = false;
   const skin = athlete.material as MeshStandardMaterial;
@@ -61,29 +78,50 @@ export async function loadDemo([body, prop, motion]: ArrayBuffer[]) {
     if (values.length !== positions.length) throw new Error('Mismatched sample count');
     return { bone: joint(name), samples: values.map((q) => new Quaternion().fromArray(q).normalize()) };
   });
+  const loop = track.loop !== false;
+  const last = positions.length - 1;
   return {
-    model, duration: track.durationMs, muscles: track.muscles,
+    model, duration: track.durationMs, muscles: track.muscles, loop, center, size,
     theme() {
       // Allow for the highlights of the studio lights on pale surfaces.
       skin.color.setScalar(document.documentElement.dataset.scheme === 'light' ? 0.78 : 1);
       paintAtlas(atlas, track.muscles);
       texture.needsUpdate = true;
+      // A soft contact patch so floor work and planted feet read as grounded.
+      floorPaint.width = floorPaint.height = 64;
+      const ctx = floorPaint.getContext('2d')!;
+      const shade = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+      const css = getComputedStyle(document.documentElement).getPropertyValue('--color-line').trim();
+      const line = '#' + new Color().setStyle(css || '#404040').getHexString();
+      shade.addColorStop(0, line + 'c0');
+      shade.addColorStop(0.5, line + '70');
+      shade.addColorStop(1, line + '00');
+      ctx.fillStyle = shade;
+      ctx.fillRect(0, 0, 64, 64);
+      floorTexture.needsUpdate = true;
     },
     pose(progress: number) {
-      const frame = progress * positions.length;
-      const i = Math.floor(frame) % positions.length;
-      const next = (i + 1) % positions.length;
-      const t = frame % 1;
+      // Loops wrap to sample zero. Holds span one interval fewer and end on their last sample.
+      const phase = loop ? progress % 1 : Math.min(progress, 1);
+      const frame = phase * (loop ? positions.length : last);
+      const i = Math.min(Math.floor(frame), last) % positions.length;
+      const next = loop ? (i + 1) % positions.length : Math.min(i + 1, last);
+      const t = frame - Math.floor(frame);
       pelvis.position.lerpVectors(positions[i]!, positions[next]!, t);
       for (const { bone, samples } of channels) bone.quaternion.slerpQuaternions(samples[i]!, samples[next]!, t);
+      gear.pose(phase);
+      cable?.update();
     },
     dispose() {
+      cable?.dispose();
       texture.dispose();
+      floorTexture.dispose();
+      floor.geometry.dispose();
+      (floor.material as MeshBasicMaterial).dispose();
       athlete.skeleton.dispose();
       athlete.geometry.dispose();
-      propMesh.geometry.dispose();
       skin.dispose();
-      material.dispose();
+      gear.dispose();
     },
   };
 }
@@ -96,7 +134,8 @@ const reduced = () => matchMedia('(prefers-reduced-motion: reduce)');
 function mount(canvas: HTMLCanvasElement, scrub: HTMLInputElement, demo: Demo,
                setPlaying: (value: boolean) => void, setLost: (value: boolean) => void) {
   const scene = new Scene();
-  const camera = new OrthographicCamera(-1.1, 1.1, 1.1, -1.1, 0.1, 12);
+  const { center, size } = demo;
+  const camera = new OrthographicCamera(-size, size, size, -size, 0.1, 12);
   const key = new DirectionalLight(0xffffff, 2.1);
   key.position.set(3, 5, 4);
   const rim = new DirectionalLight(0xffffff, 1.7);
@@ -108,7 +147,8 @@ function mount(canvas: HTMLCanvasElement, scrub: HTMLInputElement, demo: Demo,
   let playing = !motion.matches;
   let visible = false;
   let lost = false;
-  let progress = playing ? 0 : 0.25;
+  // Reduced motion shows a representative pose: a quarter into a loop, or the held position.
+  let progress = playing ? 0 : demo.loop ? 0.25 : 1;
   let yaw = angles['3/4'];
   let target = yaw;
   let frame = 0;
@@ -126,19 +166,29 @@ function mount(canvas: HTMLCanvasElement, scrub: HTMLInputElement, demo: Demo,
     frame = 0;
     const dt = last ? Math.min(now - last, 100) : 0;
     last = now;
-    if (playing) progress = (progress + dt / demo.duration) % 1;
+    if (playing) {
+      progress += dt / demo.duration;
+      if (demo.loop) progress %= 1;
+      else if (progress >= 1) {
+        progress = 1;
+        playing = false;
+        setPlaying(false);
+      }
+    }
     scrub.value = String(Math.round(progress * 1000));
     demo.pose(progress);
     // Fixed elevation keeps feet, head and both ends of the bar inside the viewport.
     yaw += (target - yaw) * (1 - Math.exp(-dt / 72));
     if (motion.matches || Math.abs(target - yaw) < 0.002) yaw = target;
-    camera.position.set(4 * Math.sin(yaw), 1.52, 4 * Math.cos(yaw));
-    camera.lookAt(0, 0.91, 0);
+    camera.position.set(center.x + 4 * Math.sin(yaw), center.y + 0.61, center.z + 4 * Math.cos(yaw));
+    camera.lookAt(center);
     renderer.render(scene, camera);
     if (playing || target !== yaw) schedule();
     else last = 0;
   }
   function play(value: boolean) {
+    // Replaying a finished hold starts its setup again.
+    if (value && !demo.loop && progress >= 1) progress = 0;
     playing = value;
     setPlaying(value);
     schedule();
@@ -267,7 +317,9 @@ export function ExerciseViewer({ demo, label, onError }: { demo: Demo; label: st
           </button>
         ))}
       </div>
-      <p className="px-1 pb-1 text-xs text-dim">drag to rotate · <span className="text-hit">{demo.muscles.join(', ')}</span></p>
+      <p className="px-1 pb-1 text-xs text-dim">
+        drag to rotate{demo.muscles.length > 0 && <> · <span className="text-hit">{demo.muscles.join(', ')}</span></>}
+      </p>
     </div>
   );
 }

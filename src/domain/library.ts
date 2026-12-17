@@ -120,7 +120,7 @@ const e = (name: string, metric: LibraryMetric, main: Muscle[], others: Muscle[]
 });
 
 /** Hand-written: the exercises the templates use and the most common lifts, with aliases. Main muscles, then the others. */
-const CURATED: LibraryEntry[] = [
+export const CURATED: LibraryEntry[] = [
   // legs
   e('back squat', W, ['quads', 'glutes'], ['adductors', 'lower back'], ['barbell'], ['squat', 'barbell squat', 'barbell back squat']),
   e('front squat', W, ['quads', 'glutes'], ['abs'], ['barbell']),

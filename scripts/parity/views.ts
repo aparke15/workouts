@@ -30,7 +30,9 @@ export const PLANK: ExerciseInput = { name: 'plank', metric: 'time', repRange: '
 export const PARITY_TEMPLATE: BuiltinTemplate = {
   id: 'parity',
   name: 'parity program',
-  description: 'synthetic, for fixtures/parity',
+  summary: 'synthetic, for fixtures/parity',
+  level: 'beginner',
+  equipment: ['barbell', 'dumbbell', 'cable', 'bench'],
   weeks: 3,
   days: [
     { name: 'upper a', type: 'strength', exercises: [BENCH, ROW] },

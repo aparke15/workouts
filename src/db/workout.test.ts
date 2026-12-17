@@ -1,12 +1,12 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from './db';
-import { addExercise, changeSetCount, loadProgram, logSet, type FullProgram } from './repo';
+import { addExercise, changeSetCount, finishDay, loadProgram, logSet, unskipDay, updateExercise, type FullProgram } from './repo';
 import { TEST_TEMPLATE } from './testFixtures';
 import { createFromTemplate } from './templates';
 import { activeMs, currentSession, deleteWorkout, discardWorkout, finishedWorkout, finishWorkout, pauseWorkout, resumeWorkout, startWorkout, updateWorkoutTimes } from './workout';
 import { effectiveGoal } from '../domain/goals';
-import { plansFor } from '../domain/progress';
+import { dayHasWork, isDaySkipped, plansFor } from '../domain/progress';
 import { startOneOff } from './oneOff';
 
 let pid = '';
@@ -23,6 +23,62 @@ beforeEach(async () => {
 async function logAll(dayId: string) {
   for (const p of plansFor((await loadProgram(pid))!, dayId, 1)) await logSet(p.id, { weight: effectiveGoal(p).weight, reps: effectiveGoal(p).reps, time: effectiveGoal(p).time });
 }
+
+describe('skipping a workout', () => {
+  it('moves the program to the next week once every day is done or skipped, without a finished workout', async () => {
+    for (const d of full.days.filter((x) => dayHasWork(full, x.id, 1))) {
+      expect((await loadProgram(pid))!.currentWeek).toBe(1);
+      await finishDay(pid, d.id, 1);
+    }
+    const after = (await loadProgram(pid))!;
+    expect(after.currentWeek).toBe(2);
+    expect(isDaySkipped(after, dayNamed('strength a').id, 1)).toBe(true);
+    expect(await db.workouts.count()).toBe(0);
+  });
+
+  it('unskipping opens the skipped sets again and keeps the ones that were done', async () => {
+    const day = dayNamed('strength a');
+    const other = dayNamed('cardio a');
+    const first = plansFor(full, day.id, 1)[0]!;
+    await logSet(first.id, { weight: 65, reps: 12 });
+    await finishDay(pid, day.id, 1);
+    await finishDay(pid, other.id, 1);
+    await unskipDay(pid, day.id, 1);
+    const after = (await loadProgram(pid))!;
+    const ids = new Set(plansFor(after, day.id, 1).map((p) => p.id));
+    expect(after.logs.filter((l) => ids.has(l.setPlanId)).map((l) => l.setPlanId)).toEqual([first.id]);
+    expect(isDaySkipped(after, other.id, 1)).toBe(true);
+    expect(after.currentWeek).toBe(1);
+  });
+
+  it('unskipping brings its goals in line with changes made while it was skipped', async () => {
+    const day = dayNamed('strength a');
+    const first = plansFor(full, day.id, 1)[0]!;
+    const ex = full.exercises.find((e) => e.id === first.exerciseId)!;
+    const reps = async () => (await loadProgram(pid))!.plans.find((p) => p.id === first.id)!.goalReps;
+    await finishDay(pid, day.id, 1);
+    await updateExercise(ex.id, { ...ex, repRange: '5' });
+    expect(await reps()).toBe(first.goalReps);
+    await unskipDay(pid, day.id, 1);
+    expect(await reps()).toBe(5);
+  });
+
+  it('unskipping clears the skips of both phones that skipped it', async () => {
+    const day = dayNamed('strength a');
+    await finishDay(pid, day.id, 1);
+    for (const l of await db.setLogs.toArray()) await db.setLogs.add({ ...l, id: `other-${l.id}`, updatedAt: l.updatedAt - 1 });
+    await unskipDay(pid, day.id, 1);
+    expect((await loadProgram(pid))!.logs).toEqual([]);
+  });
+
+  it("can't be unskipped once a later week has logs, so finished weeks stay finished", async () => {
+    const day = dayNamed('strength a');
+    await finishDay(pid, day.id, 1);
+    await logSet(plansFor(full, day.id, 2)[0]!.id, { weight: 65, reps: 12 });
+    await expect(unskipDay(pid, day.id, 1)).rejects.toThrow('later week');
+    expect(isDaySkipped((await loadProgram(pid))!, day.id, 1)).toBe(true);
+  });
+});
 
 describe('workout session', () => {
   it('times the workout without its pauses and keeps it open after the last set until it is ended', async () => {
