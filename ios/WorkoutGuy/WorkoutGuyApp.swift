@@ -227,7 +227,15 @@ final class TrainingModel {
         alerts.onExpiry = { [weak self] _ in self?.persistExpiry() }
     }
 
+    private(set) var recoveryClock = TrainingModel.now
+
+    func refreshRecoveryClock() {
+        recoveryClock = Self.now
+    }
+
     func activate() {
+        // Clock corrections can make an empty Recently deleted list visible again.
+        refreshRecoveryClock()
         alerts.refresh()
         persistExpiry()
     }

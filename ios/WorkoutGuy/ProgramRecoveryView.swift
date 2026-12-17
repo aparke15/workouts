@@ -38,11 +38,10 @@ struct RecentlyDeleted: View {
     @Environment(TrainingModel.self) private var model
     let lineup: ProgramLineup
     @State private var expanded = false
-    @State private var now = TrainingModel.now
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
-        let rows = lineup.recentlyDeleted(at: now)
+        let rows = lineup.recentlyDeleted(at: model.recoveryClock)
         if !rows.isEmpty {
             Section {
                 Button {
@@ -61,7 +60,7 @@ struct RecentlyDeleted: View {
                 .task(id: phase) {
                     guard phase == .active else { return }
                     while !Task.isCancelled {
-                        now = TrainingModel.now
+                        model.refreshRecoveryClock()
                         try? await Task.sleep(for: .seconds(60))
                     }
                 }

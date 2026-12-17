@@ -119,7 +119,8 @@ struct ProgramLineupView: View {
                         Button("Delete", role: .destructive) { remove(selected, confirmed: true) }
                         Button("Cancel", role: .cancel) {}
                     } message: {
-                        Text("\(selected.type.rawValue.capitalized) · \(selected.status.label)\nWorkouts and logged sets will disappear from the calendar and progress. To keep them visible, end the program instead. You can restore this program from Recently deleted for 30 days.")
+                        let advice = selected.status == .active ? " To keep them visible, end the program instead." : ""
+                        Text("\(selected.type.rawValue.capitalized) · \(selected.status.label)\nWorkouts and logged sets will disappear from the calendar and progress.\(advice) You can restore this program from Recently deleted for 30 days.")
                     }
                 }
             }

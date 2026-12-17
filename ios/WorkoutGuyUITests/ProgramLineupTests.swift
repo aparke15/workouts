@@ -421,6 +421,12 @@ extension ProgramLineupTests {
         app.terminate()
         launch(["-failFirstProgramCopy"])
         select("Ended strength program, Block")
+        tap("Delete program")
+        let endedAlert = app.alerts["Delete Block?"]
+        XCTAssertTrue(endedAlert.waitForExistence(timeout: 5))
+        XCTAssertTrue(endedAlert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "calendar and progress")).firstMatch.exists)
+        XCTAssertFalse(endedAlert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "end the program instead")).firstMatch.exists)
+        endedAlert.buttons["Cancel"].tap()
         tap("Program results")
         see("3 of 18 sets done")
         tap("Start next program")
@@ -505,6 +511,7 @@ extension ProgramLineupTests {
         let alert = app.alerts["Delete Block (2 of 2)?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
         XCTAssertTrue(alert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "calendar and progress")).firstMatch.exists)
+        XCTAssertTrue(alert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "end the program instead")).firstMatch.exists)
         alert.buttons["Cancel"].tap()
         tap("Delete program")
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
