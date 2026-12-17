@@ -1,11 +1,15 @@
 import math
 
+NAME = "bicep curl"
+VARIANT = "dumbbells"
 FRAMES = 72
 ACTIVE = {"biceps"}
 
 
 def animate(rig):
     from mathutils import Matrix
+
+    import equipment
 
     for frame in range(1, FRAMES + 2):
         phase = (frame - 1) / FRAMES
@@ -24,3 +28,5 @@ def animate(rig):
                 @ rest
             ).to_quaternion()
             bone.keyframe_insert("rotation_quaternion", frame=frame)
+    return [("dumbbell", f"hand{side}", Matrix.Translation(equipment.handle(rig, side)))
+            for side in (-1, 1)]

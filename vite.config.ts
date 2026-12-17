@@ -5,6 +5,53 @@ import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import rig from './src/data/howtos/rig.json' with { type: 'json' };
+
+// Runs in the service worker. Only activation retires the old release: while the
+// reload prompt is up the waiting worker must leave the running app's files alone.
+async function pruneExerciseCache(paths: string[]) {
+  const name = 'exercise-3d-v1';
+  if (!(await caches.has(name))) return;
+  const cache = await caches.open(name);
+  const current = new Set(paths);
+  for (const request of await cache.keys()) {
+    const { origin, pathname, search } = new URL(request.url);
+    if (origin !== self.location.origin) continue;
+    const marker = /^\/assets\/exerciseAnimation-[\w-]+\.js$/.test(pathname) && search === '?viewer';
+    const asset = /^\/exercise-media\/[a-z0-9-]+\.[a-f0-9]{16}\.(glb|track)$/.test(pathname)
+      || /^\/assets\/exerciseViewer-[\w-]+\.js$/.test(pathname);
+    if ((marker || asset) && !current.has(marker ? pathname + search : pathname)) {
+      await cache.delete(request, { ignoreVary: true });
+    }
+  }
+}
+
+// Pin the allowlist to the worker's own build, even if it activates offline.
+// Workbox imports this hashed script without precaching any of the demos.
+const swImports: string[] = [];
+function exerciseCacheCleanup(): Plugin {
+  return {
+    name: 'exercise-cache-cleanup',
+    generateBundle(_, bundle) {
+      const files = Object.keys(bundle);
+      const viewer = files.find((f) => /^assets\/exerciseViewer-[\w-]+\.js$/.test(f));
+      const player = files.find((f) => /^assets\/exerciseAnimation-[\w-]+\.js$/.test(f));
+      if (!viewer || !player) throw new Error('Missing exercise demo chunks');
+      const media = new Set([
+        rig.mannequin,
+        ...Object.values(rig.props).map(({ file }) => file),
+        ...Object.values(rig.demos).map(({ track }) => track),
+      ]);
+      const paths = ['/' + viewer, '/' + player + '?viewer', ...Array.from(media, (file) => '/exercise-media/' + file)];
+      // Cache Storage failures must never block an app update.
+      const source = `self.addEventListener('activate', event => {
+        event.waitUntil((${pruneExerciseCache})(${JSON.stringify(paths)}).catch(() => {}));
+      });`;
+      const id = this.emitFile({ type: 'asset', name: 'exerciseCache.js', source });
+      swImports[0] = this.getFileName(id);
+    },
+  };
+}
 
 /*
  * Security headers for Cloudflare Pages (written to dist/_headers). The content security policy
@@ -126,6 +173,7 @@ export default defineConfig(({ mode }) => ({
     privacyPage(env(mode).VITE_CONTACT_EMAIL),
     react(),
     tailwindcss(),
+    exerciseCacheCleanup(),
     VitePWA({
       // A new version waits until the user taps "reload" (see src/ui/updates.ts).
       registerType: 'prompt',
@@ -146,9 +194,10 @@ export default defineConfig(({ mode }) => ({
         ],
       },
       workbox: {
+        importScripts: swImports,
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         // The host may answer for this page with a 404, which would fail every install.
-        globIgnores: ['404.html', '**/exerciseViewer-*.js'],
+        globIgnores: ['404.html', '**/exerciseViewer-*.js', '**/exerciseCache-*.js'],
         runtimeCaching: [
           {
             // Only fetch the renderer, geometry and motion on explicit play.

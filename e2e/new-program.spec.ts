@@ -38,8 +38,9 @@ test('a new program is edited before it is created, and only becomes active if y
   await page.getByRole('button', { name: '+ new program' }).click();
   await expect(page.getByRole('region', { name: 'not created yet' })).toHaveCount(0);
   await page.getByRole('radio', { name: 'from a template' }).click();
-  await page.getByRole('button', { name: /strength \+ cardio, 5 days/ }).click();
-  await page.getByRole('button', { name: 'next: edit program' }).click();
+  await page.getByRole('button', { name: /^strength \+ cardio, 5 days/ }).click();
+  await page.getByRole('button', { name: 'next: start weights' }).click();
+  await page.getByRole('button', { name: /^skip/ }).click();
   await expect(page.getByText('new strength program · not created yet')).toBeVisible();
   const nameBox = page.getByLabel('name');
   await nameBox.fill('summer block');

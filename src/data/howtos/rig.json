@@ -1,18 +1,657 @@
 {
-  "mannequin": "mannequin.7baf44e6078bc9bf.glb",
-  "mannequinBytes": 190308,
+  "mannequin": "mannequin.2b97a750f7b7e72d.glb",
+  "mannequinBytes": 190572,
+  "props": {
+    "dumbbell": {
+      "file": "dumbbell.2e9d895aacc7db02.glb",
+      "bytes": 26604
+    },
+    "barbell": {
+      "file": "barbell.7c40514583f519fb.glb",
+      "bytes": 33104
+    },
+    "bench": {
+      "file": "bench.923b4dcaea465ec1.glb",
+      "bytes": 5444
+    },
+    "kettlebell": {
+      "file": "kettlebell.710be22f1368f607.glb",
+      "bytes": 13328
+    },
+    "lat-bar": {
+      "file": "lat-bar.2fd135a94a6cecc2.glb",
+      "bytes": 7796
+    },
+    "pulldown-seat": {
+      "file": "pulldown-seat.c5f7d17613055db3.glb",
+      "bytes": 8188
+    },
+    "foam-roller": {
+      "file": "foam-roller.e5af4c241738b5d3.glb",
+      "bytes": 2460
+    },
+    "extension-bench": {
+      "file": "extension-bench.e0beab2c8a23bac0.glb",
+      "bytes": 4704
+    },
+    "calf-block": {
+      "file": "calf-block.b60525643c31c09a.glb",
+      "bytes": 2820
+    },
+    "leg-seat": {
+      "file": "leg-seat.1cc18433cbb88cc3.glb",
+      "bytes": 4244
+    },
+    "seat-pad": {
+      "file": "seat-pad.38ccda9bdcb76e65.glb",
+      "bytes": 1740
+    },
+    "leg-base": {
+      "file": "leg-base.4b268a16313f7a85.glb",
+      "bytes": 2408
+    },
+    "knee-arm": {
+      "file": "knee-arm.3551ccbaeb7300d9.glb",
+      "bytes": 3928
+    },
+    "leg-link": {
+      "file": "leg-link.b1095568c177625d.glb",
+      "bytes": 1492
+    },
+    "hip-pad": {
+      "file": "hip-pad.b2c328f75b69284f.glb",
+      "bytes": 2604
+    },
+    "press-frame": {
+      "file": "press-frame.1b15e2d2d0cd8f06.glb",
+      "bytes": 3332
+    },
+    "press-sled": {
+      "file": "press-sled.60ff9d9e1c2e38e2.glb",
+      "bytes": 4244
+    },
+    "adjustable-bench": {
+      "file": "adjustable-bench.363a80fd58e2c82e.glb",
+      "bytes": 3984
+    },
+    "backrest": {
+      "file": "backrest.02c78d5b6e7dee14.glb",
+      "bytes": 2384
+    },
+    "dip-bar": {
+      "file": "dip-bar.33628f4e96c0ba20.glb",
+      "bytes": 4048
+    },
+    "pull-up-bar": {
+      "file": "pull-up-bar.841b8b7ba109543b.glb",
+      "bytes": 4844
+    },
+    "cable-station": {
+      "file": "cable-station.77ae3c9337565646.glb",
+      "bytes": 1956
+    },
+    "cable-pulley": {
+      "file": "cable-pulley.ea157888db503f84.glb",
+      "bytes": 3352
+    },
+    "row-platform": {
+      "file": "row-platform.7b29a7cdfe214572.glb",
+      "bytes": 2872
+    },
+    "cable-bar": {
+      "file": "cable-bar.4bff0f36de7da9e7.glb",
+      "bytes": 4792
+    },
+    "rope-grip": {
+      "file": "rope-grip.6573fe518036ff5f.glb",
+      "bytes": 3852
+    },
+    "skipping-rope": {
+      "file": "skipping-rope.81cf0f913c7e014b.glb",
+      "bytes": 5500
+    },
+    "running-deck": {
+      "file": "running-deck.65ded44ae7ea2dbe.glb",
+      "bytes": 9864
+    },
+    "cycle-frame": {
+      "file": "cycle-frame.282eac02a5ae2485.glb",
+      "bytes": 7256
+    },
+    "cycle-pedal": {
+      "file": "cycle-pedal.382d51bbd7e6cd20.glb",
+      "bytes": 1900
+    },
+    "rowing-erg": {
+      "file": "rowing-erg.461c15df2bd7f5bc.glb",
+      "bytes": 9624
+    },
+    "sliding-seat": {
+      "file": "sliding-seat.ae000b0d7c233bd6.glb",
+      "bytes": 1912
+    },
+    "row-grip": {
+      "file": "row-grip.0fd2cf48e3063653.glb",
+      "bytes": 1896
+    },
+    "stepmill": {
+      "file": "stepmill.be17f78b7ebb61c1.glb",
+      "bytes": 9104
+    },
+    "cross-trainer": {
+      "file": "cross-trainer.b36351c648500589.glb",
+      "bytes": 12316
+    },
+    "glide-plate": {
+      "file": "glide-plate.cf2933f67d4965a0.glb",
+      "bytes": 2304
+    }
+  },
   "demos": {
     "bicep curl": {
-      "prop": "dumbbell.2e9d895aacc7db02.glb",
-      "propBytes": 26604,
-      "track": "bicep-curl.478f46187be06472.track",
-      "trackBytes": 1372
+      "variant": "dumbbells",
+      "props": [
+        "dumbbell"
+      ],
+      "track": "bicep-curl.337e2ed5f1c27511.track",
+      "trackBytes": 1382
     },
     "romanian deadlift": {
-      "prop": "barbell.7c40514583f519fb.glb",
-      "propBytes": 33104,
-      "track": "romanian-deadlift.89bc93596e809af1.track",
-      "trackBytes": 1729
+      "variant": "barbell",
+      "props": [
+        "barbell"
+      ],
+      "track": "romanian-deadlift.15e4c8b9733402f0.track",
+      "trackBytes": 1738
+    },
+    "goblet squat": {
+      "variant": "dumbbell",
+      "props": [
+        "dumbbell"
+      ],
+      "track": "goblet-squat.6f2c9d3803929c8d.track",
+      "trackBytes": 4584
+    },
+    "bench press": {
+      "props": [
+        "bench",
+        "barbell"
+      ],
+      "track": "bench-press.f130981c3f58a91c.track",
+      "trackBytes": 3546
+    },
+    "push-up": {
+      "props": [],
+      "track": "push-up.16e25bbc97a4532c.track",
+      "trackBytes": 4347
+    },
+    "bulgarian split squat": {
+      "variant": "dumbbells",
+      "props": [
+        "bench",
+        "dumbbell"
+      ],
+      "track": "bulgarian-split-squat.73460c88891ac3f0.track",
+      "trackBytes": 5477
+    },
+    "lat pulldown": {
+      "props": [
+        "pulldown-seat",
+        "lat-bar"
+      ],
+      "track": "lat-pulldown.73cfede0306ff4cc.track",
+      "trackBytes": 6137
+    },
+    "kettlebell swing": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "kettlebell-swing.40976783145a1716.track",
+      "trackBytes": 3266
+    },
+    "dead bug": {
+      "props": [],
+      "track": "dead-bug.8663649aff00f4c2.track",
+      "trackBytes": 2389
+    },
+    "plank": {
+      "props": [],
+      "track": "plank.be8480135b2c5425.track",
+      "trackBytes": 2805
+    },
+    "back squat": {
+      "props": [
+        "barbell"
+      ],
+      "track": "back-squat.03e1f00bb309e2c0.track",
+      "trackBytes": 4541
+    },
+    "front squat": {
+      "variant": "arms crossed",
+      "props": [
+        "barbell"
+      ],
+      "track": "front-squat.28099cef6101cfd3.track",
+      "trackBytes": 9209
+    },
+    "dumbbell back squat": {
+      "variant": "dumbbells at sides",
+      "props": [
+        "dumbbell"
+      ],
+      "track": "dumbbell-back-squat.4e3ba415d12defd8.track",
+      "trackBytes": 7230
+    },
+    "walking lunge": {
+      "variant": "dumbbells",
+      "props": [
+        "dumbbell"
+      ],
+      "track": "walking-lunge.a262f82b1d05d9d8.track",
+      "trackBytes": 9363
+    },
+    "step-up": {
+      "variant": "dumbbells",
+      "props": [
+        "bench",
+        "dumbbell"
+      ],
+      "track": "step-up.9c64015527c27b8b.track",
+      "trackBytes": 7345
+    },
+    "bodyweight squats": {
+      "props": [],
+      "track": "bodyweight-squats.39989e256694aa62.track",
+      "trackBytes": 5125
+    },
+    "jump squats": {
+      "props": [],
+      "track": "jump-squats.ac672ecfa763d674.track",
+      "trackBytes": 3822
+    },
+    "dumbbell thrusters": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "dumbbell-thrusters.437f9957b1adabd1.track",
+      "trackBytes": 4894
+    },
+    "deadlift": {
+      "props": [
+        "barbell"
+      ],
+      "track": "deadlift.d387ead8146e42ec.track",
+      "trackBytes": 4838
+    },
+    "hip thrust": {
+      "variant": "barbell",
+      "props": [
+        "bench",
+        "barbell",
+        "foam-roller"
+      ],
+      "track": "hip-thrust.b6188ef8b29259b4.track",
+      "trackBytes": 7078
+    },
+    "glute bridge": {
+      "variant": "bodyweight",
+      "props": [],
+      "track": "glute-bridge.e19ac22f66d15eff.track",
+      "trackBytes": 6333
+    },
+    "glute hyperextension": {
+      "variant": "45\u00b0 bench",
+      "props": [
+        "extension-bench",
+        "foam-roller"
+      ],
+      "track": "glute-hyperextension.d57b4af545979def.track",
+      "trackBytes": 2078
+    },
+    "calf raise": {
+      "variant": "dumbbells",
+      "props": [
+        "calf-block",
+        "dumbbell"
+      ],
+      "track": "calf-raise.a0372480fb305e23.track",
+      "trackBytes": 1832
+    },
+    "leg press": {
+      "variant": "45\u00b0 sled",
+      "props": [
+        "leg-seat",
+        "seat-pad",
+        "press-frame",
+        "press-sled"
+      ],
+      "track": "leg-press.cea5f875b81dcd57.track",
+      "trackBytes": 3593
+    },
+    "leg extension": {
+      "props": [
+        "leg-seat",
+        "seat-pad",
+        "leg-base",
+        "leg-link",
+        "knee-arm"
+      ],
+      "track": "leg-extension.2a9d7d88072e10b0.track",
+      "trackBytes": 984
+    },
+    "leg curl": {
+      "variant": "seated machine",
+      "props": [
+        "leg-seat",
+        "seat-pad",
+        "leg-base",
+        "leg-link",
+        "knee-arm"
+      ],
+      "track": "leg-curl.51ea747293cc949f.track",
+      "trackBytes": 1046
+    },
+    "abduction machine": {
+      "props": [
+        "leg-seat",
+        "seat-pad",
+        "leg-base",
+        "leg-link",
+        "hip-pad"
+      ],
+      "track": "abduction-machine.2e330bef7b5f4314.track",
+      "trackBytes": 1619
+    },
+    "adduction machine": {
+      "props": [
+        "leg-seat",
+        "seat-pad",
+        "leg-base",
+        "leg-link",
+        "hip-pad"
+      ],
+      "track": "adduction-machine.08a52fe2742694b0.track",
+      "trackBytes": 1630
+    },
+    "dumbbell bench press": {
+      "props": [
+        "bench",
+        "dumbbell"
+      ],
+      "track": "dumbbell-bench-press.c5423671917a189d.track",
+      "trackBytes": 3531
+    },
+    "incline dumbbell press": {
+      "props": [
+        "adjustable-bench",
+        "backrest",
+        "dumbbell"
+      ],
+      "track": "incline-dumbbell-press.22bae32ee423d8e8.track",
+      "trackBytes": 3555
+    },
+    "chest fly": {
+      "variant": "dumbbells",
+      "props": [
+        "bench",
+        "dumbbell"
+      ],
+      "track": "chest-fly.8cb4f1b9c962b7e5.track",
+      "trackBytes": 3077
+    },
+    "dip": {
+      "props": [
+        "dip-bar"
+      ],
+      "track": "dip.3a9a9f9c1ba188e5.track",
+      "trackBytes": 4971
+    },
+    "overhead press": {
+      "variant": "barbell",
+      "props": [
+        "barbell"
+      ],
+      "track": "overhead-press.3e25ce756771d79b.track",
+      "trackBytes": 4575
+    },
+    "dumbbell shoulder press": {
+      "variant": "upright bench",
+      "props": [
+        "adjustable-bench",
+        "backrest",
+        "dumbbell"
+      ],
+      "track": "dumbbell-shoulder-press.5ddf0b15fbb7989e.track",
+      "trackBytes": 3636
+    },
+    "skull crusher": {
+      "variant": "barbell",
+      "props": [
+        "bench",
+        "barbell"
+      ],
+      "track": "skull-crusher.de476bb5a016d308.track",
+      "trackBytes": 1672
+    },
+    "pull-up": {
+      "variant": "an overhand grip",
+      "props": [
+        "pull-up-bar"
+      ],
+      "track": "pull-up.f97504aeb6bbd800.track",
+      "trackBytes": 6180
+    },
+    "chin-up": {
+      "variant": "an underhand grip",
+      "props": [
+        "pull-up-bar"
+      ],
+      "track": "chin-up.43d29df1eceeba09.track",
+      "trackBytes": 5650
+    },
+    "pull-up negatives": {
+      "variant": "an overhand grip",
+      "props": [
+        "pull-up-bar"
+      ],
+      "track": "pull-up-negatives.a25eee6c56a98251.track",
+      "trackBytes": 7243
+    },
+    "hanging leg raise": {
+      "props": [
+        "pull-up-bar"
+      ],
+      "track": "hanging-leg-raise.ad80fb7df6aed039.track",
+      "trackBytes": 2433
+    },
+    "barbell row": {
+      "props": [
+        "barbell"
+      ],
+      "track": "barbell-row.3f868298ad53af1d.track",
+      "trackBytes": 4237
+    },
+    "dumbbell row": {
+      "variant": "bench support",
+      "props": [
+        "bench",
+        "dumbbell"
+      ],
+      "track": "dumbbell-row.a5c43a658ffe4afc.track",
+      "trackBytes": 4375
+    },
+    "hammer curl": {
+      "variant": "dumbbells",
+      "props": [
+        "dumbbell"
+      ],
+      "track": "hammer-curl.f58e4e07b218fe4c.track",
+      "trackBytes": 3062
+    },
+    "side plank": {
+      "variant": "feet stacked",
+      "props": [],
+      "track": "side-plank.818b99f1b29c4262.track",
+      "trackBytes": 3708
+    },
+    "hollow body hold": {
+      "variant": "arms overhead",
+      "props": [],
+      "track": "hollow-body-hold.8e0d95a720abeb13.track",
+      "trackBytes": 2717
+    },
+    "crunches": {
+      "variant": "arms crossed",
+      "props": [],
+      "track": "crunches.fe6e6531e2fb27b7.track",
+      "trackBytes": 3015
+    },
+    "russian twists": {
+      "variant": "heels down",
+      "props": [],
+      "track": "russian-twists.e12ab8c638be8f7e.track",
+      "trackBytes": 2984
+    },
+    "mountain climbers": {
+      "props": [],
+      "track": "mountain-climbers.2d7f3a78a6e44404.track",
+      "trackBytes": 2073
+    },
+    "high-plank shoulder taps": {
+      "props": [],
+      "track": "high-plank-shoulder-taps.a9a931db4b9de492.track",
+      "trackBytes": 5408
+    },
+    "burpees": {
+      "variant": "no push-up",
+      "props": [],
+      "track": "burpees.a734cb7ba3dd91e7.track",
+      "trackBytes": 6853
+    },
+    "seated cable row": {
+      "variant": "straight bar",
+      "props": [
+        "row-platform",
+        "cable-pulley",
+        "bench",
+        "cable-bar"
+      ],
+      "track": "seated-cable-row.0f6c5b8fbae3f2d4.track",
+      "trackBytes": 4451
+    },
+    "face pull": {
+      "variant": "cable rope",
+      "props": [
+        "cable-station",
+        "cable-pulley",
+        "rope-grip"
+      ],
+      "track": "face-pull.14a75053cb09a75b.track",
+      "trackBytes": 4297
+    },
+    "tricep pushdown": {
+      "variant": "straight bar",
+      "props": [
+        "cable-station",
+        "cable-pulley",
+        "cable-bar"
+      ],
+      "track": "tricep-pushdown.381b9276930123c2.track",
+      "trackBytes": 1638
+    },
+    "cable crunch": {
+      "props": [
+        "cable-station",
+        "cable-pulley",
+        "rope-grip"
+      ],
+      "track": "cable-crunch.d2ffd6e5e79270ae.track",
+      "trackBytes": 4199
+    },
+    "lateral raise": {
+      "variant": "dumbbells",
+      "props": [
+        "dumbbell"
+      ],
+      "track": "lateral-raise.863a43353ba7d0fd.track",
+      "trackBytes": 1059
+    },
+    "rear delt fly": {
+      "variant": "dumbbells",
+      "props": [
+        "dumbbell"
+      ],
+      "track": "rear-delt-fly.b1d90be4b4309b66.track",
+      "trackBytes": 1676
+    },
+    "overhead tricep extension": {
+      "variant": "dumbbell",
+      "props": [
+        "dumbbell"
+      ],
+      "track": "overhead-tricep-extension.16c20944ed421b99.track",
+      "trackBytes": 3671
+    },
+    "jumping jacks": {
+      "props": [],
+      "track": "jumping-jacks.8c3c367347a7bf01.track",
+      "trackBytes": 1573
+    },
+    "high knees": {
+      "props": [],
+      "track": "high-knees.404a80480793f819.track",
+      "trackBytes": 1648
+    },
+    "jump rope": {
+      "variant": "two-foot bounce",
+      "props": [
+        "skipping-rope"
+      ],
+      "track": "jump-rope.de580b91a36b7b71.track",
+      "trackBytes": 1402
+    },
+    "treadmill": {
+      "variant": "running",
+      "props": [
+        "running-deck"
+      ],
+      "track": "treadmill.4cc398e75dcff5d5.track",
+      "trackBytes": 1480
+    },
+    "stationary bike": {
+      "variant": "seated",
+      "props": [
+        "cycle-frame",
+        "cycle-pedal"
+      ],
+      "track": "stationary-bike.84824086b6bb57bc.track",
+      "trackBytes": 1614
+    },
+    "rowing machine": {
+      "props": [
+        "rowing-erg",
+        "sliding-seat",
+        "row-grip"
+      ],
+      "track": "rowing-machine.f6e6831442f12e2a.track",
+      "trackBytes": 4006
+    },
+    "stair climber": {
+      "variant": "revolving stairs",
+      "props": [
+        "stepmill"
+      ],
+      "track": "stair-climber.ea667458ed6262e4.track",
+      "trackBytes": 3875
+    },
+    "elliptical": {
+      "variant": "moving handles",
+      "props": [
+        "cross-trainer",
+        "glide-plate"
+      ],
+      "track": "elliptical.ee37151f950985c1.track",
+      "trackBytes": 3577
     }
   }
 }

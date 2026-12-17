@@ -1,5 +1,33 @@
 # phase 34: more built-in templates
 
+## as built (2026-12-15)
+Slices 1 to 3 are built, with these differences from the rest of this document:
+- **two more programs** (11 in all): `full-body-2` (short, supersetted) and `bodyweight-3` (no
+  equipment; without it the "no equipment" filter had no strength program).
+- **workout templates** (new scope): 17 whole workouts to start as a one-off, in
+  `src/db/workoutTemplates.ts`, picked on their own screen from the one-off sheet. A lift gets a
+  goal weight from history only when it was last trained in that rep range.
+- **supersets** are used: they've shipped since this was written. `supersetWithNext` on a template's
+  exercise; pairs never share a main muscle (tested).
+- **no `mobility` day type** (open question 3). The update toast doesn't cover old phones: the
+  replicator skips a record it can't store and still moves its pull cursor on, so a phone that
+  pulled a mobility day before updating would never get it. Days stay `strength`/`cardio`; in a
+  mobility program the app says "mobility" (`dayTypeLabel`) and hides the day's type picker.
+- upper/lower b gains 2 sets of chest fly (chest was at 7 sets a week); push/pull/legs has its
+  barbell row on pull b, not the day with deadlifts before squats.
+- filters: "dumbbells" and "no equipment"; no "full gym" chip, since it would do nothing.
+- start weights: history counts only when it's loaded the same way (a barbell's total never fills in
+  a per-hand dumbbell weight, or the other way round), and a lift last done heavier than the rep
+  range stays blank, with the reason, instead of one step lighter.
+- a workout template can't be started while a workout is in progress.
+- time estimates add a minute of setup per weighted lift and count both sides of per-side sets.
+
+Sources for the structures and doses: Iversen et al. 2021 (time-efficient training: at least 4 sets
+a muscle a week, 6-15 reps, supersets of different muscles), the 2026 ACSM position stand (about 10
+sets a muscle a week for size, every muscle twice), Zhang et al. 2025 (supersets save time without
+costing results), the r/Fitness wiki's beginner routine, NTNU's 4 × 4 intervals, Gibala's 10 × 1
+minute, the WHO's 150 minutes, and ACSM's stretching guidance (about 60 seconds a muscle).
+
 ## goal
 Give someone starting out (or starting over) a good program in two taps instead of an empty
 editor. Today the app ships one built-in template, "strength + cardio, 5 days"

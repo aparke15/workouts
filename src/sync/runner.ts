@@ -166,6 +166,9 @@ async function run(confirmation?: Confirmation): Promise<void> {
     if (e instanceof GoalConflict && target) {
       if (listed.session() === session && (await spaceIdentity()).token === target.destination) {
         setSyncStatus({ phase: 'error', message: e.message, goalReview: { ...target, conflict: e, account: user.id, session } });
+      } else {
+        // The old review cannot be applied. Refresh the current destination.
+        again = true;
       }
       return;
     }
@@ -232,6 +235,11 @@ export function startSync(): () => void {
     }
   });
   const refused = liveQuery(() => refusedRecords(db)).subscribe((r) => setSyncStatus({ refused: r }));
+  // Another tab can complete onboarding after this tab already saw an
+  // unconfigured account. Re-read the current session before showing it.
+  const account = liveQuery(() => life.accountType()).subscribe((type) => {
+    if (type && getSyncStatus().accountType === null) void syncNow();
+  });
   const offAuth = sb.onAuthChange((user) => {
     listed.signedIn(user);
     void syncNow();
@@ -248,6 +256,7 @@ export function startSync(): () => void {
     clearInterval(timer);
     pending.unsubscribe();
     refused.unsubscribe();
+    account.unsubscribe();
     offAuth();
     document.removeEventListener('visibilitychange', onVisible);
     window.removeEventListener('online', onOnline);

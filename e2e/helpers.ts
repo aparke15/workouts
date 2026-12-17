@@ -24,8 +24,9 @@ export async function startWorkout(page: Page, day: string) {
 export async function createFromTemplate(page: Page) {
   await page.getByRole('button', { name: 'create a program' }).click();
   await page.getByRole('radio', { name: 'from a template' }).click();
-  await page.getByRole('button', { name: /strength \+ cardio, 5 days/ }).click();
-  await page.getByRole('button', { name: 'next: edit program' }).click();
+  await page.getByRole('button', { name: /^strength \+ cardio, 5 days/ }).click();
+  await page.getByRole('button', { name: 'next: start weights' }).click();
+  await page.getByRole('button', { name: /^skip/ }).click();
   await page.getByRole('region', { name: 'create program' }).getByRole('button', { name: 'create program' }).click();
 }
 

@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
-import { baseline } from '../db/restoredGoals';
+import { baseline, GoalConflict } from '../db/restoredGoals';
+import * as engine from './engine';
 import { createFromTemplate } from '../db/templates';
 import { TEST_TEMPLATE } from '../db/testFixtures';
 import { logSet } from '../db/repo';
@@ -68,6 +69,44 @@ beforeEach(async () => {
   await db.open();
   vi.clearAllMocks();
   setSyncStatus({ spaces: undefined });
+});
+
+it('never assigns client records to a personal space when the saved destination is damaged', async () => {
+  await db.syncWrite(async () => { await db.programs.put(program); });
+  const original = await db.programs.get(program.id);
+  await setSetting(SHOWN_SPACE, '{');
+  const home = { ...client('home'), personal: true };
+  vi.mocked(sb.supabaseSpaces.mySpaces).mockResolvedValue([home, client('ann')]);
+  await syncNow();
+  await syncNow();
+  expect(sb.supabaseRemote).not.toHaveBeenCalled();
+  expect((await db.settings.get(SHOWN_SPACE))?.value).toBe('{');
+  expect(await db.programs.get(program.id)).toEqual(original);
+  expect(getSyncStatus().phase).toBe('error');
+  vi.mocked(sb.supabaseSpaces.mySpaces).mockResolvedValue([]);
+});
+
+it('keeps onboarding completed in another tab while an older null response was pending', async () => {
+  vi.mocked(sb.supabaseSpaces.myAccountType).mockImplementationOnce(async () => {
+    await setSetting('account.type', 'trainer');
+    return null;
+  });
+  await syncNow();
+  expect(getSyncStatus().accountType).toBe('trainer');
+});
+
+it('repairs malformed space JSON during sync and retains the new generation on refresh', async () => {
+  const home = { ...client('home'), personal: true };
+  await setSetting(SHOWN_SPACE, '{');
+  vi.mocked(sb.supabaseSpaces.mySpaces).mockResolvedValueOnce([home]).mockResolvedValueOnce([home]);
+  await syncNow();
+  expect(getSyncStatus().phase).toBe('idle');
+  expect(await storedSpace(db)).toMatchObject(home);
+  const saved = (await db.settings.get(SHOWN_SPACE))!.value;
+  expect(JSON.parse(saved).generation).toBeTruthy();
+  await syncNow();
+  expect(getSyncStatus().phase).toBe('idle');
+  expect((await db.settings.get(SHOWN_SPACE))!.value).toBe(saved);
 });
 
 describe('the list of clients', () => {
@@ -407,6 +446,24 @@ describe('a switch', () => {
       vi.mocked(sb.supabaseRemote).mockImplementation(() => ({ push: async () => [], pull: async () => [] }));
     }
   });
+});
+
+it('runs again when a goal conflict belongs to an earlier space generation', async () => {
+  const home = { ...client('home'), personal: true };
+  await setSetting(SHOWN_SPACE, JSON.stringify({ ...home, generation: 'first' }));
+  vi.mocked(sb.supabaseSpaces.mySpaces).mockResolvedValueOnce([home]).mockResolvedValueOnce([home]);
+  const sync = vi.spyOn(engine, 'syncSpace').mockImplementationOnce(async () => {
+    await setSetting(SHOWN_SPACE, JSON.stringify({ ...home, generation: 'second' }));
+    throw new GoalConflict([]);
+  });
+  try {
+    await syncNow();
+    await vi.waitFor(() => expect(getSyncStatus().phase).toBe('idle'));
+    expect(sync).toHaveBeenCalledTimes(2);
+    expect(getSyncStatus().goalReview).toBeUndefined();
+  } finally {
+    sync.mockRestore();
+  }
 });
 
 it('reviews a staged conflict through the runner and rechecks the stored account before confirmation', async () => {

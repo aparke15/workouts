@@ -1,4 +1,4 @@
-import { RESTORED_GOAL, ACCOUNT_KINDS, ACTIVE_PROGRAM, RECORD_KINDS, SHOWN_SPACE, SPACE_LOADING, SpaceChanged, getSetting, newId, spaceIdentity, setSetting, type LiftDB, type Loading } from '../db/db';
+import { RESTORED_GOAL, ACCOUNT_KINDS, ACTIVE_PROGRAM, RECORD_KINDS, SHOWN_SPACE, SPACE_LOADING, SpaceChanged, getSetting, newId, savedSpace, spaceIdentity, setSetting, type LiftDB, type Loading } from '../db/db';
 import { BACKUP_PREFIX } from '../db/backup';
 import { dropLegacySample } from '../db/legacy';
 import { SESSION_KEY, saveSession, storedSession } from '../db/workout';
@@ -82,17 +82,11 @@ export async function clearAccount(d: LiftDB): Promise<void> {
 }
 
 export async function storedSpace(d: LiftDB): Promise<SpaceInfo | undefined> {
-  const raw = await getSetting(SHOWN_SPACE, d);
-  if (!raw) return undefined;
-  try {
-    const s = JSON.parse(raw) as Partial<SpaceInfo>;
-    if (typeof s.id !== 'string' || typeof s.name !== 'string') return undefined;
-    // Saved before roles existed: it was ours, so we're its trainer. Refreshed from the server on the next sync.
-    const role: SpaceRole = s.role === 'client' ? 'client' : 'trainer';
-    return { id: s.id, name: s.name, inviteCode: s.inviteCode, inviteExpiresAt: s.inviteExpiresAt, role, personal: s.personal === true, trainerEmail: s.trainerEmail, members: s.members ?? 1 };
-  } catch {
-    return undefined;
-  }
+  const s = await savedSpace(d);
+  if (!s) return undefined;
+  // Saved before roles existed: it was ours, so we're its trainer. Refreshed from the server on the next sync.
+  const role: SpaceRole = s.role === 'client' ? 'client' : 'trainer';
+  return { id: s.id, name: s.name, inviteCode: s.inviteCode, inviteExpiresAt: s.inviteExpiresAt, role, personal: s.personal === true, trainerEmail: s.trainerEmail, members: s.members ?? 1 };
 }
 
 export interface SpaceTarget {
@@ -153,8 +147,7 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList =
   let looked = false;
   // Only call inside the writer that checked the previous destination.
   async function store(space: SpaceInfo): Promise<void> {
-    const raw = await getSetting(SHOWN_SPACE, d);
-    const prior = raw && JSON.parse(raw);
+    const prior = await savedSpace(d);
     const generation = prior?.id === space.id ? prior.generation : newId();
     await setSetting(SHOWN_SPACE, JSON.stringify({ ...space, generation }), d);
     await tagWorkout(space.id);
@@ -164,6 +157,14 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList =
     try {
       const result = await d.syncWrite(async () => {
         if ((await spaceIdentity(d)).token !== expected) throw new SpaceChanged();
+        // A damaged destination is not evidence of first use. Only an empty
+        // space can be repaired without guessing who owns the local records.
+        if ((await getSetting(SHOWN_SPACE, d)) !== undefined && !(await savedSpace(d))) {
+          const occupied = (await Promise.all(RECORD_KINDS.map(k => d.recordTable(k).count()))).some(Boolean);
+          if (occupied || await d.staged.count() || await storedSession(d) || await d.loadingNow()) {
+            throw new Error("sync paused: can't identify the space for these workouts. Your local records are unchanged.");
+          }
+        }
         const space = await write();
         if (space) await store(space);
         return { space, destination: (await spaceIdentity(d)).token };
@@ -272,8 +273,10 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList =
     async learnAccountType() {
       const known = await life.accountType();
       if (known) return known;
-      const t = await server.myAccountType();
-      if (t) await setSetting('account.type', t, d);
+      const remote = await server.myAccountType();
+      if (remote) await setSetting('account.type', remote, d);
+      // Another tab may have completed setup before this older reply arrived.
+      const t = remote ?? await life.accountType() ?? null;
       setSyncStatus({ accountType: t });
       return t;
     },

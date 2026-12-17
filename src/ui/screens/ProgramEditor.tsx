@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { PROGRAM_TYPES, displacedText, entriesOf, programType, transition } from '../../domain/programState';
+import { PROGRAM_TYPES, dayTypeLabel, displacedText, entriesOf, programType, transition } from '../../domain/programState';
 import type { DayType, Program, ProgramType } from '../../domain/types';
 import { activeOf, addDay, addWeek, deleteProgram, endProgram, finishDraft, removeLastWeek, reopenProgram, reorder, setProgramType, updateProgram, type ProgramEntry } from '../../db/repo';
 import { useCanEdit } from '../../sync/status';
@@ -114,7 +114,7 @@ export function ProgramEditor({ programId }: { programId?: string }) {
                   <span className="flex-1">
                     <span className="block text-lg font-bold">{d.name}</span>
                     <span className="text-sm text-dim">
-                      {d.type} · {count} exercise{count === 1 ? '' : 's'}
+                      {dayTypeLabel(p, d)} · {count} exercise{count === 1 ? '' : 's'}
                     </span>
                   </span>
                   <span className="text-2xl text-dim">›</span>
@@ -145,7 +145,7 @@ export function ProgramEditor({ programId }: { programId?: string }) {
           </Button>
         )}
       </main>
-      <AddDaySheet open={adding} onClose={() => setAdding(false)} programId={p.id} />
+      <AddDaySheet open={adding} onClose={() => setAdding(false)} programId={p.id} mobility={programType(p) === 'mobility'} />
     </>
   );
 }
@@ -206,7 +206,7 @@ function CreateDraft({ program, entries }: { program: Program; entries: ProgramE
   );
 }
 
-function AddDaySheet({ open, onClose, programId }: { open: boolean; onClose: () => void; programId: string }) {
+function AddDaySheet({ open, onClose, programId, mobility }: { open: boolean; onClose: () => void; programId: string; mobility: boolean }) {
   const [name, setName] = useState('');
   const [type, setType] = useState<DayType>('strength');
   return (
@@ -214,15 +214,17 @@ function AddDaySheet({ open, onClose, programId }: { open: boolean; onClose: () 
       <Field label="name">
         <input className={inputCls} value={name} autoFocus onChange={(e) => setName(e.target.value)} placeholder="e.g. strength d" />
       </Field>
-      <Segmented<DayType>
-        label="type"
-        value={type}
-        onChange={setType}
-        options={[
-          { value: 'strength', label: 'strength' },
-          { value: 'cardio', label: 'cardio' },
-        ]}
-      />
+      {!mobility && (
+        <Segmented<DayType>
+          label="type"
+          value={type}
+          onChange={setType}
+          options={[
+            { value: 'strength', label: 'strength' },
+            { value: 'cardio', label: 'cardio' },
+          ]}
+        />
+      )}
       <Button
         variant="primary"
         size="lg"

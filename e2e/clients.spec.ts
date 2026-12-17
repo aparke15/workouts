@@ -246,42 +246,58 @@ test('a client who joins elsewhere shows as joined on the account tab too', asyn
   await expect(page.getByRole('button', { name: /^invite code / })).toHaveCount(0);
 });
 
-test("a sign-in in another tab takes the last account's clients off this one", async ({ page, context }) => {
-  const calls = server(page);
-  const api = await trainer(page);
-  await addElsewhere(page, api, 'ann');
-  // A sync of this account's that's held partway.
-  const held: Route[] = [];
-  const accountRecords = `${api}/rest/v1/account_records?*`;
-  await page.route(accountRecords, (route) => void held.push(route));
-  await page.getByRole('button', { name: 'account', exact: true }).click();
-  await page.getByRole('button', { name: 'sync now' }).click();
-  await expect.poll(() => held.length).toBe(1);
-  await openClients(page);
-  await expect(page.getByRole('button', { name: /^ann: / })).toBeVisible();
+for (const locks of [true, false]) {
+  test(`a sign-in in another tab takes the last account's clients off this one (${locks ? 'queued' : 'without Web Locks'})`, async ({ page, context }) => {
+    if (!locks) await context.addInitScript(() => {
+      Object.defineProperty(navigator, 'locks', { value: undefined });
+    });
+    const calls = server(page);
+    const api = await trainer(page);
+    await addElsewhere(page, api, 'ann');
+    // A sync of this account's that's held partway.
+    const held: Route[] = [];
+    const accountRecords = `${api}/rest/v1/account_records?*`;
+    await page.route(accountRecords, (route) => void held.push(route));
+    await page.getByRole('button', { name: 'account', exact: true }).click();
+    await page.getByRole('button', { name: 'sync now' }).click();
+    await expect.poll(() => held.length).toBe(1);
+    await openClients(page);
+    await expect(page.getByRole('button', { name: /^ann: / })).toBeVisible();
 
-  const other = await context.newPage();
-  await stubGoogle(other);
-  await other.goto('/#/sync');
-  await other.getByRole('button', { name: 'sign out' }).click();
-  await expect(other.getByRole('button', { name: 'email me a code' })).toBeVisible();
-  // The next account's list can't be had here: nothing may stand in for it.
-  await page.route(`${api}/rest/v1/rpc/my_spaces`, (route) => route.abort());
-  await expect(page.getByRole('button', { name: /^ann/ })).toHaveCount(0);
-  const email = uniqueEmail('other');
-  await signIn(other, email, 'trainer');
+    const other = await context.newPage();
+    await stubGoogle(other);
+    await other.goto('/#/sync');
+    const release = async () => {
+      await page.unroute(accountRecords);
+      for (const route of held) await route.continue();
+    };
+    // With Web Locks the second tab cannot finish startup until the held
+    // sync completes. Without them, keep the old response until after sign-in.
+    if (locks) {
+      await expect.poll(() => other.evaluate(async () =>
+        (await navigator.locks.query()).pending?.some(lock => lock.name === 'workout-guy:sync'),
+      )).toBe(true);
+      await release();
+    }
+    await other.getByRole('button', { name: 'sign out' }).click();
+    await expect(other.getByRole('button', { name: 'email me a code' })).toBeVisible();
+    // The next account's list can't be had here: nothing may stand in for it.
+    await page.route(`${api}/rest/v1/rpc/my_spaces`, (route) => route.abort());
+    await expect(page.getByRole('button', { name: /^ann/ })).toHaveCount(0);
+    const email = uniqueEmail('other');
+    await signIn(other, email, 'trainer');
 
-  await page.unroute(accountRecords);
-  for (const route of held) await route.continue();
-  await calls.settled();
-  await expect(page.getByRole('button', { name: /^ann/ })).toHaveCount(0);
-  await page.evaluate(() => void (location.hash = '#/sync'));
-  await expect(page.getByText(email)).toBeVisible();
-  await page.getByRole('button', { name: 'switch' }).click();
-  const sheet = page.getByRole('dialog', { name: 'switch' });
-  await expect(sheet.getByRole('button', { name: '+ add a client' })).toBeVisible();
-  await expect(sheet.getByRole('button', { name: /ann/ })).toHaveCount(0);
-});
+    if (!locks) await release();
+    await calls.settled();
+    await expect(page.getByRole('button', { name: /^ann/ })).toHaveCount(0);
+    await page.evaluate(() => void (location.hash = '#/sync'));
+    await expect(page.getByText(email)).toBeVisible();
+    await page.getByRole('button', { name: 'switch' }).click();
+    const sheet = page.getByRole('dialog', { name: 'switch' });
+    await expect(sheet.getByRole('button', { name: '+ add a client' })).toBeVisible();
+    await expect(sheet.getByRole('button', { name: /ann/ })).toHaveCount(0);
+  });
+}
 
 /** Opens the clients overview and leaves again with its list still on the way; gives the way to answer it. */
 async function openAndLeave(page: Page, api: string, goOn: () => Promise<unknown>) {
