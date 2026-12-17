@@ -4,6 +4,10 @@ import { gzipSync } from 'node:zlib';
 import { expect, test } from './fixtures';
 import { createFromTemplate, signIn, startWorkout, uniqueEmail } from './helpers';
 
+// The 3D sweep is over a quarter of the suite. Every test signs in as its own user, so they can run
+// side by side, and sharding splits this file by test instead of sending it all to one shard.
+test.describe.configure({ mode: 'parallel' });
+
 test('text how-tos are precached, while the 3D viewer stays lazy and works under the production CSP', () => {
   const assetsDir = join(process.cwd(), 'dist', 'assets');
   const files = readdirSync(assetsDir);
