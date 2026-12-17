@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { applyRestore, localLookup, setLastExportAt } from '../../db/backup';
+import { acrossTabs } from '../../sync/acrossTabs';
+import { applyRestore, localLookup, previewRestore, setLastExportAt } from '../../db/backup';
 import { shareOrDownload } from '../../db/io';
 import {
   BackupError,
@@ -9,12 +10,10 @@ import {
   describeSkipped,
   notABackup,
   parseBackup,
-  planRestore,
   restoreTarget,
   sectionLabel,
   summarize,
   type Backup,
-  type RestorePlan,
   type SkipCounts,
 } from '../../domain/backup';
 import { syncConfigured } from '../../sync/config';
@@ -188,7 +187,7 @@ function RestoreSheet({ picked, onClose }: { picked: Picked; onClose: () => void
     const first = targets.findIndex((t) => t.ok);
     return same >= 0 ? same : personal >= 0 ? personal : first;
   });
-  const [plan, setPlan] = useState<RestorePlan>();
+  const [plan, setPlan] = useState<ReturnType<typeof previewRestore>>();
   const [planError, setPlanError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const target = targets[at];
@@ -201,23 +200,23 @@ function RestoreSheet({ picked, onClose }: { picked: Picked; onClose: () => void
     let live = true;
     setPlan(undefined);
     setPlanError(undefined);
-    localLookup().then(
+    localLookup(undefined, ctx.shown ?? {}).then(
       (local) => {
         // With no section it can restore here, the account's own records still can be.
         const sec = target?.ok ? backup.spaces[at] : undefined;
-        if (live) setPlan(planRestore(local, sec, backup.account, { asClient: target?.ok === true && target.asClient }));
+        if (live) setPlan(previewRestore(local, sec, backup.account, { asClient: target?.ok === true && target.asClient }));
       },
       (e: unknown) => live && setPlanError(e instanceof Error ? e.message : String(e)),
     );
     return () => {
       live = false;
     };
-  }, [backup, at, target?.ok, loading, shownId]);
+  }, [backup, at, target?.ok, loading, shownId, s.space?.role, s.space?.personal]);
 
-  const restore = async (p: RestorePlan) => {
+  const restore = async (p: ReturnType<typeof previewRestore>) => {
     setBusy(true);
     try {
-      const { value: n, undo } = await undoable(() => applyRestore(p));
+      const { value: n, undo } = await acrossTabs(() => undoable(() => applyRestore(p)));
       showToast(`restored ${n.toLocaleString('en-US')} record${n === 1 ? '' : 's'}`, undo);
       onClose();
     } catch (e) {

@@ -355,6 +355,39 @@ export const ACTIVE_PROGRAM = 'activeProgramId';
 /** The space this phone shows (a SpaceInfo as JSON). Kept by the space lifecycle (sync/spaceLifecycle.ts). */
 export const SHOWN_SPACE = 'sync.space';
 
+export class SpaceChanged extends Error {
+  constructor() {
+    super('the space changed. reopen it and try again.');
+  }
+}
+
+/** Read a legacy or current marker without swallowing database errors. */
+export async function savedSpace(d: LiftDB) {
+  const raw = await getSetting(SHOWN_SPACE, d);
+  if (!raw) return undefined;
+  try {
+    const saved = JSON.parse(raw) as Partial<import('../sync/status').SpaceInfo> & { generation?: string };
+    if (typeof saved?.id === 'string' && typeof saved.name === 'string') {
+      return { ...saved, id: saved.id, name: saved.name };
+    }
+  } catch {
+    // Membership refresh can repair an unreadable marker only on an empty phone.
+  }
+  return undefined;
+}
+
+/** A fresh generation on each entry distinguishes a return to the same space. */
+export async function spaceIdentity(d: LiftDB = db) {
+  const saved = await savedSpace(d);
+  if (!saved) return { id: undefined, role: undefined, personal: undefined, token: 'none' };
+  const { id, generation } = saved;
+  // Normalize before building the token: a legacy marker without role or personal is the same
+  // destination after a refresh fills them in.
+  const role = saved.role === 'client' ? 'client' : 'trainer';
+  const personal = saved.personal === true;
+  return { id, role, personal, token: JSON.stringify([id, generation, role, personal]) };
+}
+
 /** The id of the space this phone shows, if any. */
 export async function shownSpaceId(d: LiftDB = db): Promise<string | undefined> {
   const raw = await getSetting(SHOWN_SPACE, d);

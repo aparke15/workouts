@@ -13,7 +13,6 @@ import { WorkoutTemplatesScreen } from './ui/screens/WorkoutTemplates';
 import { ProgramReport } from './ui/screens/ProgramResults';
 import { CalendarScreen } from './ui/screens/Calendar';
 import { EditWorkout } from './ui/screens/EditWorkout';
-import { ExerciseProgress, ProgressScreen } from './ui/screens/Progress';
 import { useSyncStatus } from './sync/status';
 import { Today } from './ui/screens/Today';
 import { TimersScreen } from './ui/screens/Timers';
@@ -22,6 +21,10 @@ import { HistoryDock } from './ui/history';
 import { SpaceLoading } from './ui/components/SpaceLoading';
 import { useSpaceLoading } from './ui/hooks';
 import type { Route } from './ui/router';
+
+// The service worker precaches both progress views for offline use.
+const ProgressScreen = lazy(() => import('./ui/screens/Progress').then(m => ({ default: m.ProgressScreen })));
+const ExerciseProgress = lazy(() => import('./ui/screens/Progress').then(m => ({ default: m.ExerciseProgress })));
 
 // Loaded on demand: they bring in the Supabase client.
 const AccountScreen = lazy(() => import('./ui/screens/Sync'));
@@ -93,10 +96,10 @@ function Main() {
       screen = <ProgramReport programId={r.programId} />;
       break;
     case 'progress':
-      screen = <ProgressScreen />;
+      screen = <Suspense fallback={null}><ProgressScreen /></Suspense>;
       break;
     case 'exercise':
-      screen = <ExerciseProgress exerciseKey={r.key} />;
+      screen = <Suspense fallback={null}><ExerciseProgress exerciseKey={r.key} /></Suspense>;
       break;
     case 'calendar':
       screen = <CalendarScreen />;
