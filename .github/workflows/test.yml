@@ -33,17 +33,27 @@ jobs:
       # Includes the sync tests, which run supabase/schema.sql in PGlite (docs/adr/0001).
       - run: pnpm test
 
-  # The browser tests split four ways by file, each shard on its own runner with its own builds and
-  # fake Supabase. Each shard uploads a blob report; the e2e job below merges them into one.
+  # The browser tests split across runners, each with its own builds and fake Supabase. The rest of
+  # the suite runs in four shards. The 3D demo sweep (tagged @3d in e2e/howto.spec.ts) is a quarter
+  # of the suite and CPU-bound, so two at once on one runner each take ~1.6x as long: it gets three
+  # runners of its own, one test at a time. Each job uploads a blob report; the e2e job below merges
+  # them into one.
   e2e-shard:
-    name: e2e shard ${{ matrix.shard }}/4
+    name: e2e ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       # Let every shard finish, so the merged report shows all failures.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        include:
+          - { name: shard 1/4, id: 1, args: --shard=1/4 --grep-invert @3d }
+          - { name: shard 2/4, id: 2, args: --shard=2/4 --grep-invert @3d }
+          - { name: shard 3/4, id: 3, args: --shard=3/4 --grep-invert @3d }
+          - { name: shard 4/4, id: 4, args: --shard=4/4 --grep-invert @3d }
+          - { name: 3D 1/3, id: 3d-1, args: --shard=1/3 --grep @3d --workers=1 }
+          - { name: 3D 2/3, id: 3d-2, args: --shard=2/3 --grep @3d --workers=1 }
+          - { name: 3D 3/3, id: 3d-3, args: --shard=3/3 --grep @3d --workers=1 }
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -55,11 +65,11 @@ jobs:
       # playwright.config.ts uses the default project, Chromium.
       - run: pnpm exec playwright install --with-deps chromium
       # Starts e2e/fake-supabase.ts and a production build itself (CI=true: never reuses a server).
-      - run: pnpm e2e --shard=${{ matrix.shard }}/4 --reporter=blob,dot
+      - run: pnpm e2e ${{ matrix.args }} --reporter=blob,dot
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: blob-report-${{ matrix.shard }}
+          name: blob-report-${{ matrix.id }}
           path: blob-report/
           retention-days: 1
 
@@ -108,7 +118,13 @@ jobs:
         with:
           pattern: blob-report-*
           path: all-blob-reports
-          merge-multiple: true
+      # Blobs are named after their shard number ("shard 1/4" and "3D 1/3" both end in -1.zip), so
+      # prefix each with its artifact's name to be sure none overwrites another.
+      - run: |
+          for dir in all-blob-reports/*/; do
+            for zip in "$dir"*.zip; do mv "$zip" "all-blob-reports/$(basename "$dir")-$(basename "$zip")"; done
+            rmdir "$dir"
+          done
       - if: ${{ hashFiles('all-blob-reports/*') != '' }}
         run: pnpm exec playwright merge-reports --reporter html ./all-blob-reports
       - if: ${{ hashFiles('playwright-report/index.html') != '' }}
