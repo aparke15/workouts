@@ -9,7 +9,7 @@ pnpm exec vitest run --config fixtures/replication/restored-goals/vitest.config.
 pnpm exec vitest run --config fixtures/replication/restored-goals/vitest.config.ts --mode write
 ```
 
-Both commands run the selected [web cases](../../../src/sync/restored-goals.test.ts) twice, with fresh LiftDB stores, synthetic accounts and spaces, and the real schema in disposable PGlite. Both compare bytes between runs and read every file back. Write checks the tracked app and schema against `source`, excluding the instrumented test. Review the source pin and manifest before intentional updates. Ordinary `pnpm test` retains the full web suite without recording.
+Both commands run the [v1 recording driver](capture.ts) for the selected [web cases](../../../src/sync/restored-goals.test.ts) twice, with fresh LiftDB stores, synthetic accounts and spaces, and the real schema in disposable PGlite. Both compare bytes between runs and read every file back. Write checks the tracked app and schema against `source`, excluding the original web test. Review the source pin and manifest before intentional updates. Ordinary `pnpm test` retains the full web suite without recording.
 
 The [recorder](record.ts) observes real calls and store reads. It fixes SQL time and restarts the revision sequence per isolated case. Web UUID draws use a deterministic sequence. Only the random personal space ID is replaced, consistently throughout each file. Setup draws are already reflected in the input rows. The SQL user identity stays private to the harness. No network, credentials or hosted data are needed.
 
