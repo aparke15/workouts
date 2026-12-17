@@ -4,6 +4,10 @@ import { gzipSync } from 'node:zlib';
 import { expect, test } from './fixtures';
 import { createFromTemplate, signIn, startWorkout, uniqueEmail } from './helpers';
 
+// Every test signs in as its own user, so they can run side by side. The 3D sweep below is over a
+// quarter of the suite and CPU-bound (software WebGL), so CI gives its @3d tests their own runners.
+test.describe.configure({ mode: 'parallel' });
+
 test('text how-tos are precached, while the 3D viewer stays lazy and works under the production CSP', () => {
   const assetsDir = join(process.cwd(), 'dist', 'assets');
   const files = readdirSync(assetsDir);
@@ -252,7 +256,7 @@ const groups = [keys.slice(0, PILOT)];
 for (let i = PILOT; i < keys.length; i += GROUP) groups.push(keys.slice(i, i + GROUP));
 
 for (const [index, group] of groups.entries()) {
-  test(`3D demos render cleanly across angles and live themes, group ${index + 1}: ${group[0]} to ${group.at(-1)}`, async ({ page }, info) => {
+  test(`3D demos render cleanly across angles and live themes, group ${index + 1}: ${group[0]} to ${group.at(-1)}`, { tag: '@3d' }, async ({ page }, info) => {
     test.setTimeout(120_000);
     let current = 'sign-in';
     const problems: string[] = [];
