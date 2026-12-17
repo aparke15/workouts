@@ -9,6 +9,9 @@ public struct RepsHistory: Identifiable, Sendable {
         public let logs: [RecordValue]
         public let metric: String
         public let perSide: Bool
+        public let weightPerSide: Bool
+        public let sourceUnit: String
+        public let volume: Double
         public let longest: Double?
         public let mostReps: Double?
         fileprivate let top: Load?
@@ -21,13 +24,16 @@ public struct RepsHistory: Identifiable, Sendable {
             logs = rows.sorted { ($0["date"].number ?? 0) < ($1["date"].number ?? 0) }
             date = logs[0]["date"].number ?? 0
             metric = exercise["metric"].text ?? ""
-            perSide = Equipment.perSide(of: exercise)["amount"] == true
+            let sides = Equipment.perSide(of: exercise)
+            perSide = sides["amount"] == true
+            weightPerSide = sides["weight"] == true
+            sourceUnit = exercise["progression"]["unit"].text ?? ""
             longest = rows.filter { $0["type"] != "warmup" }
                 .compactMap { $0["actualTime"].number }.filter { $0 > 0 }.max()
             let work = rows.filter { $0["type"] != "warmup" && !$0.has("actualRounds") }
             mostReps = work.compactMap { $0["actualReps"].number }.filter { $0 > 0 }.max()
             let from = exercise["progression"]["unit"].text
-            top = work.compactMap { row -> Load? in
+            let loads = work.compactMap { row -> Load? in
                 guard let weight = row["actualWeight"].number else { return nil }
                 // buildHistories converts to the latest exercise's unit and
                 // rounds each set before ranking by weight and then reps.
@@ -35,7 +41,9 @@ public struct RepsHistory: Identifiable, Sendable {
                 let rounded = (converted * 10).rounded() / 10
                 guard rounded > 0 else { return nil }
                 return Load(weight: rounded, reps: row["actualReps"].number ?? 0)
-            }.max()
+            }
+            top = loads.max()
+            volume = (loads.reduce(0) { $0 + $1.weight * $1.reps } * 10).rounded() / 10
         }
     }
 
@@ -48,6 +56,12 @@ public struct RepsHistory: Identifiable, Sendable {
 
     public let id: RecordKey
     public let name: String
+    public let unit: String
+    public var topWeight: (weight: Double, reps: Double, weightPerSide: Bool, repsPerSide: Bool)? {
+        guard let top = sessions.compactMap(\.top).max(),
+              let source = sessions.first(where: { $0.top == top }) else { return nil }
+        return (top.weight, top.reps, source.weightPerSide, source.perSide)
+    }
     public let metric: String
     public let sessions: [Session]
     public var last: Double? { sessions.first?.mostReps }
@@ -102,7 +116,6 @@ public struct RepsHistory: Identifiable, Sendable {
         let eligible = exercises.filter {
             $0["name"].text != nil && $0["programId"].key.flatMap { live[$0] }?["isTemplate"] == false
         }
-        guard eligible.contains(where: { $0.phoneMetric == .repsOnly || $0.phoneMetric == .time || $0.phoneMetric == .interval }) else { return [] }
         let training = logs.filter { !$0.has("deletedAt") && $0["programId"].key.flatMap { live[$0] } != nil }
         let latest = Dictionary(training.map { ($0["setPlanId"], $0) }, uniquingKeysWith: { a, b in
             (a["updatedAt"].number ?? 0, a.id) > (b["updatedAt"].number ?? 0, b.id) ? a : b
@@ -112,10 +125,7 @@ public struct RepsHistory: Identifiable, Sendable {
         }) { $0["exerciseId"] }
         let groups = Dictionary(grouping: eligible) { key($0["name"].text ?? "", metric: $0["metric"].text ?? "") }
         return groups.compactMap { key, members -> Self? in
-            // Keep groups relevant to a phone goal editor even if the
-            // newest member has a different metric or has never been logged.
-            guard members.contains(where: { $0.phoneMetric == .repsOnly || $0.phoneMetric == .time || $0.phoneMetric == .interval }),
-                  let head = members.max(by: { ($0["updatedAt"].number ?? 0) < ($1["updatedAt"].number ?? 0) }),
+            guard let head = members.max(by: { ($0["updatedAt"].number ?? 0) < ($1["updatedAt"].number ?? 0) }),
                   let name = head["name"].text, let metric = head["metric"].text,
                   let unit = head["progression"]["unit"].text else { return nil }
             var sessions = [Session]()
@@ -131,7 +141,7 @@ public struct RepsHistory: Identifiable, Sendable {
             let scalars = name.unicodeScalars
             guard let start = scalars.firstIndex(where: { !isWebWhitespace($0.value) }),
                   let end = scalars.lastIndex(where: { !isWebWhitespace($0.value) }) else { return nil }
-            return Self(id: key, name: String(scalars[start...end]), metric: metric, sessions: sessions,
+            return Self(id: key, name: String(scalars[start...end]), unit: unit, metric: metric, sessions: sessions,
                         includesRepsOnly: members.contains { $0.phoneMetric == .repsOnly },
                         mixed: members.contains { $0["metric"].text != metric })
         }.sorted { ($0.sessions[0].date, $0.id) > ($1.sessions[0].date, $1.id) }

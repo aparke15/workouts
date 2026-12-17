@@ -28,8 +28,8 @@ public enum PhoneMetric: String, Sendable {
             fields["bar"] = bar.map(RecordValue.string)
         case .repsOnly, .time:
             if let repsPerSide { fields["perSide"] = ["amount": .bool(repsPerSide)] }
-            if let type = SetRules.lastSetFor(rawValue, lastSet) { fields["lastSet"] = .string(type) }
         }
+        if let type = SetRules.lastSetFor(rawValue, lastSet) { fields["lastSet"] = .string(type) }
         if !notes.isEmpty { fields["notes"] = .string(notes) }
         return .object(fields)
     }
@@ -84,7 +84,7 @@ public struct TrainingProgram: Sendable {
     }
 }
 
-public struct TrainingDay: Sendable {
+public struct TrainingDay: Sendable, Equatable {
     public let exercises, plans: [RecordValue]
     public let labels: [RecordKey: String]
     public let logs: [RecordKey: RecordValue]
@@ -129,6 +129,28 @@ public struct TrainingDay: Sendable {
         // Old sessions and a removed or exhausted destination use round order.
         let open = plans.lazy.filter { logged[$0.id] == nil }
         next = nextExercise.flatMap { id in open.first { $0["exerciseId"].key == id } } ?? open.first
+    }
+
+    public var workCount: Int {
+        logs.values.filter { $0["done"] == true && $0["type"] != "warmup" }.count
+    }
+
+    public func previousWeight(for plan: RecordValue) -> Double? {
+        guard let prior = plans.last(where: {
+            $0["exerciseId"] == plan["exerciseId"] && ($0["setNumber"].int ?? 0) < (plan["setNumber"].int ?? 0)
+        }) else { return nil }
+        if let log = logs[prior.id], log["done"] == true, let weight = log["actualWeight"].number { return weight }
+        return Goals.effective(prior)["weight"].number
+    }
+
+    public func canAppendDrop(to exercise: RecordValue) -> Bool {
+        guard exercise.phoneMetric == .weighted, exercise.id.string != nil else { return false }
+        let sets = plans.filter { $0["exerciseId"] == exercise["id"] }
+        guard let last = sets.last, let week = last["week"].int, sets.count < Limits.sets,
+              sets.count == exercise.setCount(week: week), last["setNumber"].int == sets.count else { return false }
+        return sets.enumerated().allSatisfy { index, plan in
+            plan["setNumber"].int == index + 1 && logs[plan.id] != nil
+        }
     }
 
     public func afterSet(_ plan: RecordValue, done: Bool = true) -> RecordValue {

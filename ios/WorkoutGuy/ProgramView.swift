@@ -13,11 +13,11 @@ enum Editor: Identifiable {
     case workoutExercise(WorkoutTarget)
     case workoutNote(WorkoutTarget, RecordValue, String)
     case exercise(RecordKey, RecordKey)
-    case goal(RecordKey, RecordValue, [RecordValue])
+    case goal(RecordKey, RecordValue, [RecordValue], [RecordValue])
 
     var programID: RecordKey? {
         switch self {
-        case .day(let id), .exercise(let id, _), .goal(let id, _, _): id
+        case .day(let id), .exercise(let id, _), .goal(let id, _, _, _): id
         default: nil
         }
     }
@@ -255,12 +255,31 @@ struct DaySection: View {
             ForEach(training.exercises, id: \.id) { exercise in
                 let plans = training.plans.filter { $0["exerciseId"].key == exercise.id && training.logs[$0.id] == nil }
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(training.title(exercise)).font(.headline)
+                    HStack {
+                        Text(training.title(exercise)).font(.headline)
+                        Spacer()
+                        if supported, let metric = exercise.phoneMetric, metric != .interval {
+                            let last = SetChoice.named(SetRules.lastSetFor(metric.rawValue, exercise["lastSet"].text))
+                            Menu {
+                                ForEach([SetChoice.normal] + SetRules.allowedLastSet(metric.rawValue).compactMap(SetChoice.init(rawValue:)), id: \.self) { option in
+                                    Button(option.title) {
+                                        model.save { tx, stamp in
+                                            try tx.planLastSet(program: id, exercise: exercise, type: option, stamp)
+                                        }
+                                    }.accessibilityHint(option.hint)
+                                }
+                            } label: {
+                                Text("Last set · \(last.title)").frame(minHeight: 44)
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("\(training.title(exercise)), last set each week, \(last.title)")
+                        }
+                    }
                     ForEach(supported ? plans : [], id: \.id) { plan in
-                        Text(plan.summary(for: exercise)).font(.subheadline)
+                        Text(plan.plannedSummary(for: exercise, in: training.plans)).font(.subheadline)
                     }
                     if supported, !plans.isEmpty, exercise.phoneMetric != .interval {
-                        Button("Set manual goal") { model.editor = .goal(id, exercise, plans) }
+                        Button("Set manual goal") { model.editor = .goal(id, exercise, plans, training.plans) }
                             .buttonStyle(.borderless)
                     }
                 }
@@ -465,13 +484,18 @@ struct ProgramEditor: View {
                         TextField("Increment", text: $increment).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                             .accessibilityIdentifier("exercise.increment")
                     }
-                } else if metric != .interval {
+                }
+                if metric != .interval {
                     Picker("Last set", selection: $lastSet) {
                         Text("Normal").tag("")
-                        if metric == .repsOnly { Text("As many reps as possible").tag("amrap") }
-                        Text("To failure").tag("failure")
+                        ForEach(SetRules.allowedLastSet(metric.rawValue), id: \.self) { type in
+                            Text(SetChoice.named(type).title).tag(type)
+                        }
                     }
                     .accessibilityIdentifier("exercise.lastSet")
+                    if !lastSet.isEmpty {
+                        Text("Last set each week · " + SetChoice.named(lastSet).hint).font(.footnote)
+                    }
                 }
                 TextField("Notes", text: $note, prompt: Text("Notes: cues, setup, tempo"), axis: .vertical)
                     .lineLimit(2...6)
@@ -487,14 +511,15 @@ struct ProgramEditor: View {
                     .accessibilityHint("Fills the notes with cues for \(entry.name)")
                 }
                 Button("Save exercise") { saveExercise() }.disabled(!canSaveExercise)
-            case .goal(_, let exercise, let plans):
+            case .goal(_, let exercise, let plans, let weekPlans):
+                let planned = SetRules.plannedType(exercise, plan: plans[index], plans: weekPlans)
                 let weighted = exercise.phoneMetric == .weighted
                 let timed = exercise.phoneMetric == .time
                 let perSide = Equipment.perSide(of: exercise)["amount"] == true
                 Text(exercise["name"].text ?? "").font(.headline)
                 Picker("Set", selection: $index) {
                     ForEach(plans.indices, id: \.self) { i in
-                        Text(plans[i].summary(for: exercise)).tag(i)
+                        Text(plans[i].plannedSummary(for: exercise, in: weekPlans)).tag(i)
                     }
                 }
                 .pickerStyle(.menu)
@@ -516,7 +541,10 @@ struct ProgramEditor: View {
                 // Historical sets can use a different counting convention.
                 let units = timed ? "seconds" : "reps"
                 let goalUnits = units + (perSide ? " per side" : "")
-                let label = "Goal \(goalUnits)"
+                let label = "Goal \(goalUnits)" + (planned == "amrap" ? " (at least)" : "")
+                if planned == "drop" {
+                    Text("The logger suggests about 80% of the previous set’s weight.").font(.footnote)
+                }
                 HStack {
                     Text(label)
                     TextField(timed ? "Seconds" : "Reps", text: $reps).keyboardType(weighted ? .numberPad : .decimalPad)

@@ -302,7 +302,12 @@ private struct RepsHistoryList: View {
             return log["actualTime"].number == nil ? "Done" : "\(log["actualTime"].formatted) seconds\(side)"
         }
         if session.metric == "interval" { return log.intervalResult }
-        return "\(log["actualReps"].formatted) reps\(side)"
+        let reps = "\(log["actualReps"].formatted) reps\(side)"
+        if session.metric == "weight_reps", log.has("actualWeight") {
+            let suffix = session.weightPerSide ? " per side" : ""
+            return "\(log["actualWeight"].formatted) \(session.sourceUnit)\(suffix) × \(reps)"
+        }
+        return reps
     }
 
     private func metricName(_ metric: String) -> String {
@@ -327,9 +332,16 @@ private struct RepsHistoryList: View {
                             Text("\(session.program) · Week \(session.week) · \(day.formatted(date: .abbreviated, time: .omitted))")
                                 .font(.subheadline).foregroundStyle(.secondary)
                             if item.mixed { Text(metricName(session.metric)).font(.subheadline) }
-                            ForEach(session.logs, id: \.id) { log in
-                                let type = log["type"].text.map { " · \($0)" } ?? ""
+                            let warmups = session.logs.filter { $0["type"] == "warmup" }
+                            let work = session.logs.filter { $0["type"] != "warmup" }
+                            Text("Work sets · \(work.count)").font(.subheadline)
+                            if session.volume > 0 {
+                                Text("Volume · \(RecordValue.numeric(session.volume).formatted) \(item.unit)")
+                            }
+                            ForEach(warmups + work, id: \.id) { log in
+                                let type = log["type"].text.map { " · " + SetChoice.named($0).title } ?? ""
                                 Text("\(result(log, session: session))\(type)")
+                                    .foregroundStyle(log["type"] == "warmup" ? Color.secondary : Color.primary)
                             }
                         }
                         .accessibilityElement(children: .combine)
@@ -339,7 +351,11 @@ private struct RepsHistoryList: View {
                     VStack(alignment: .leading) {
                         Text(item.name).font(.headline)
                         if item.mixed { Text("Shared history · Latest metric · \(metricName(item.metric))") }
-                        if item.metric == "interval", let best = item.bestRounds {
+                        if item.metric == "weight_reps", let top = item.topWeight {
+                            let load = top.weightPerSide ? " per side" : ""
+                            let amount = top.repsPerSide ? " per side" : ""
+                            Text("Top · \(RecordValue.numeric(top.weight).formatted) \(item.unit)\(load) × \(RecordValue.numeric(top.reps).formatted)\(amount)")
+                        } else if item.metric == "interval", let best = item.bestRounds {
                             let extra = best.extra.map { " + \(RecordValue.numeric($0).formatted) reps" } ?? ""
                             Text("Best · \(RecordValue.numeric(best.rounds).formatted) rounds\(extra)")
                         } else if (item.metric == "time" || item.metric == "interval"), let best = item.longest {

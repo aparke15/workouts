@@ -1,0 +1,303 @@
+import Foundation
+import WorkoutDomain
+import XCTest
+@testable import WorkoutStore
+
+private struct SetTypeIDs: IDSource {
+    func nextID() -> String { UUID().uuidString }
+}
+
+private func exercise(_ metric: PhoneMetric, _ last: String, sets: Int = 3) -> RecordValue {
+    metric.exerciseInput(name: "Bench press", sets: sets, range: metric == .time ? "30s-45s" : "8-12",
+                         restSeconds: 90, unit: "kg", increment: 2.5, progression: "double_progression",
+                         startWeight: 100, repsPerSide: nil, lastSet: last, notes: "")
+}
+
+private func prepare(_ tx: borrowing StoreCommand, _ last: String, metric: PhoneMetric = .weighted, another: Bool = false) throws {
+    _ = try tx.createProgram(name: "Volume", weeks: 2, stamp("p"))
+    try tx.activate("p", stamp())
+    try tx.addDay(program: "p", name: "Push", stamp("d"))
+    try tx.addExercise(program: "p", day: "d", input: exercise(metric, last), stamp("e", 110))
+    if another {
+        let input = PhoneMetric.repsOnly.exerciseInput(name: "Chin-up", sets: 1, range: "8-12", restSeconds: 90,
+            unit: "kg", increment: 2.5, progression: "double_progression", startWeight: nil,
+            repsPerSide: nil, lastSet: "amrap", notes: "")
+        try tx.addExercise(program: "p", day: "d", input: input, stamp("r", 115))
+    }
+    try tx.startWorkout(program: "p", day: "d", week: 1, stamp("start", 120))
+}
+
+extension WorkoutStoreTests {
+    func testSetTypesWorkProgressionReportDropAndJSONReplay() async throws {
+        let url = try temporaryStoreURL()
+        let store = try WorkoutStore(url: url)
+        let review = try await store.command(in: .local) { tx in
+            try prepare(tx, "amrap", another: true)
+            let input = try tx.trainingSnapshot()
+            let ex = try XCTUnwrap(input.workout?.exercises.first)
+            let plates = try XCTUnwrap(input.equipment.plates(for: ex))
+            let ramp = try XCTUnwrap(input.program?.warmup(for: ex, in: XCTUnwrap(input.workout), using: plates))
+            try tx.toggleWarmup(0, exercise: "e", steps: ramp, target: XCTUnwrap(input.target))
+            XCTAssertEqual(try tx.pendingKeys(.setLogs).count, 0)
+            try tx.logSet(plan: "e:w1:s1", weight: 150, reps: 2, type: .warmup, stamp("warm", 130))
+            let first = try tx.trainingSnapshot()
+            XCTAssertEqual(first.workout?.workCount, 0)
+            XCTAssertEqual(first.session?.ticks(for: "e"), [0])
+            XCTAssertNotNil(first.session?.runningRest)
+            XCTAssertEqual(try first.program?.warmup(for: ex, in: XCTUnwrap(first.workout), using: plates), ramp)
+            XCTAssertTrue(try tx.workoutHistory(LocalDates(calendar: .current)).days.isEmpty)
+            try tx.logSet(plan: "e:w1:s2", weight: 100, reps: 12, type: .failure, stamp("work", 140))
+            let second = try tx.trainingSnapshot()
+            XCTAssertEqual(try second.program?.warmup(for: ex, in: XCTUnwrap(second.workout), using: plates), [])
+            try tx.logSet(target: second.target, plan: "e:w1:s3", weight: 103, reps: 15, stamp("plus", 150))
+            XCTAssertEqual(try payload(tx, .setLogs, "plus")["type"], "amrap")
+            XCTAssertEqual(try payload(tx, .setPlans, "e:w2:s1")["goalWeight"].number, 102.5)
+            XCTAssertNotNil(try tx.session()?.runningRest)
+            return try XCTUnwrap(tx.trainingSnapshot().target)
+        }
+        do {
+            try await store.command(in: .local) { tx in
+                try tx.appendDrop(review, exercise: payload(tx, .exercises, "e"), stamp("added", 160))
+                XCTAssertEqual(try tx.trainingSnapshot().workout?.next?.id, "e:w1:s4")
+                throw Interrupted.offline
+            }
+            XCTFail("Expected rollback")
+        } catch Interrupted.offline {}
+        try await store.command(in: .local) { tx in
+            XCTAssertEqual(try tx.trainingSnapshot().target, review)
+            XCTAssertNil(try tx.record(.setPlans, id: "e:w1:s4"))
+            let ex = try payload(tx, .exercises, "e")
+            try tx.appendDrop(review, exercise: ex, stamp("added", 160))
+            XCTAssertThrowsError(try tx.appendDrop(review, exercise: ex, stamp("dup", 161)))
+        }
+        let reopened = try WorkoutStore(url: url)
+        try await reopened.command(in: .local) { tx in
+            let snapshot = try tx.trainingSnapshot()
+            let day = try XCTUnwrap(snapshot.workout)
+            let ex = try XCTUnwrap(day.exercises.first)
+            let plan = try XCTUnwrap(day.next)
+            XCTAssertEqual(snapshot.session?.openingType(ex, plan: plan, in: day), "drop")
+            XCTAssertNil(snapshot.session?.rest)
+            XCTAssertEqual(day.previousWeight(for: plan), 103)
+            let weight = SetRules.dropWeight(from: try XCTUnwrap(day.previousWeight(for: plan)), increment: 2.5, unit: "kg")
+            XCTAssertEqual(weight, 80)
+            try tx.logSet(target: snapshot.target, plan: plan.id, weight: weight, reps: 4, stamp("d1", 170))
+            try tx.undoLastSet(sequence: XCTUnwrap(tx.session()?.undoSequence), stamp("undo", 180))
+            XCTAssertEqual(try tx.trainingSnapshot().session?.openingType(ex, plan: plan, in: day), "drop")
+            try tx.logSet(plan: plan.id, weight: weight, reps: 4, stamp("drop", 190))
+            let full = try tx.trainingProgram("p")
+            XCTAssertEqual(full.day("d", week: 1).workCount, 3)
+            XCTAssertEqual(full.lastWeight(for: "e"), 103)
+            XCTAssertEqual(try payload(tx, .setPlans, "e:w2:s1")["goalWeight"].number, 102.5)
+            XCTAssertNil(try tx.record(.setPlans, id: "e:w2:s4"))
+            let counts = ProgramResults(full).total
+            XCTAssertEqual([counts.warmup, counts.drop, counts.above, counts.at, counts.below], [1, 1, 1, 1, 0])
+            let history = try tx.workoutHistory(LocalDates(calendar: .current))
+            XCTAssertEqual(history.days.first?.1.first?["sets"], 3)
+            XCTAssertEqual(history.exerciseHistories.first?.topWeight?.weight, 103)
+            XCTAssertEqual(history.exerciseHistories.first?.sessions.first?.logs.count, 4)
+            XCTAssertEqual(history.exerciseHistories.first?.sessions.first?.volume, 3065)
+            XCTAssertEqual(full.recommendations.first?["rec"]["weight"].number, 105.5)
+            try tx.finishWorkout(TrainingWrite(at: 200, ids: SetTypeIDs()), skippingOpen: true)
+        }
+        let entries = try await reopened.programFiles(in: .local)
+        let data = try await reopened.exportProgram(XCTUnwrap(entries.first), at: 210)
+        if let dir = ProcessInfo.processInfo.environment["SET_TYPE_REPLAY_DIR"] {
+            try data.write(to: URL(fileURLWithPath: dir).appendingPathComponent("native.json"))
+        }
+        let other = try WorkoutStore(url: temporaryStoreURL())
+        let preview = try await other.previewProgramImport(data, in: .local)
+        let copy = try await other.confirmProgramImport(preview, TrainingWrite(at: 220, ids: SetTypeIDs())).id
+        let observations = try await other.command(in: .local) { tx -> RecordValue in
+            let full = try tx.trainingProgram(copy)
+            XCTAssertEqual(full.progress.exercises.map { $0["lastSet"] }, ["amrap", "amrap"])
+            XCTAssertEqual(full.progress.logs.sorted { ($0["date"].int ?? 0) < ($1["date"].int ?? 0) }.map { $0["type"] },
+                           ["warmup", "failure", "amrap", "drop", .null])
+            let report = ProgramResults(full).total
+            XCTAssertEqual(report.done, 2)
+            let day = full.day(try XCTUnwrap(full.progress.days.first).id, week: 1)
+            let rows = try day.plans.map { plan -> RecordValue in
+                let ex = try XCTUnwrap(day.exercises.first { $0["id"] == plan["exerciseId"] })
+                let log = day.logs[plan.id]
+                let kind = SetRules.typeOf(ex, plan: plan, plans: day.plans, log: log)
+                let status = Goals.status(metric: ex["metric"].text ?? "", goal: Goals.effective(plan), log: log)
+                return ["name": ex["name"], "set": plan["setNumber"], "type": kind.map(RecordValue.string) ?? .null,
+                        "status": .string(status)]
+            }
+            let history = try XCTUnwrap(tx.workoutHistory(LocalDates(calendar: .current)).exerciseHistories.first)
+            let top = try XCTUnwrap(history.topWeight)
+            return ["rows": .array(rows), "work": .integer(Int64(day.workCount)),
+                    "volume": .numeric(try XCTUnwrap(history.sessions.first?.volume)),
+                    "top": ["weight": .numeric(top.weight), "reps": .numeric(top.reps)],
+                    "recommendation": try XCTUnwrap(full.recommendations.first)["rec"]["weight"],
+                    "judged": .integer(Int64(report.done))]
+        }
+        if let dir = ProcessInfo.processInfo.environment["SET_TYPE_REPLAY_DIR"] {
+            try observations.jsonData().write(to: URL(fileURLWithPath: dir).appendingPathComponent("history.json"))
+        }
+    }
+
+    func testSetTypesDropRestNormalOverrideAndSkip() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        try await store.command(in: .local) { tx in
+            try prepare(tx, "drop")
+            try tx.logSet(plan: "e:w1:s1", weight: 100, reps: 12, stamp("one", 130))
+            XCTAssertNotNil(try tx.session()?.rest)
+            try tx.skipSet(plan: "e:w1:s2", stamp("skip", 140))
+            XCTAssertNil(try tx.session()?.rest)
+            let snapshot = try tx.trainingSnapshot()
+            let day = try XCTUnwrap(snapshot.workout)
+            XCTAssertEqual(try day.previousWeight(for: XCTUnwrap(day.next)), 100)
+            let plan: RecordKey = "e:w1:s3"
+            try tx.logSelectedSet(XCTUnwrap(snapshot.target), plan: plan, weight: 80, reps: 8,
+                                  type: .normal, stamp("normal", 150))
+            let log = try payload(tx, .setLogs, "normal")
+            XCTAssertFalse(log.has("type"))
+            let ex = try XCTUnwrap(day.exercises.first), row = try XCTUnwrap(day.next)
+            XCTAssertNil(SetRules.typeOf(ex, plan: row, plans: day.plans, log: log))
+            try tx.undoLastSet(sequence: XCTUnwrap(tx.session()?.undoSequence), stamp("undo", 160))
+            try tx.skipSet(plan: plan, stamp("last", 170))
+            let skip = try payload(tx, .setLogs, "last")
+            XCTAssertFalse(skip.has("type") || skip.has("actualWeight"))
+            XCTAssertEqual(SetRules.typeOf(ex, plan: row, plans: day.plans, log: skip), "drop")
+            XCTAssertEqual(ProgramResults(try tx.trainingProgram("p")).total.drop, 1)
+        }
+    }
+
+    func testSetTypesRestrictionsAndWeightedSiblingChange() async throws {
+        for metric in [PhoneMetric.time, .repsOnly, .weighted] {
+            let store = try WorkoutStore(url: temporaryStoreURL())
+            try await store.command(in: .local) { tx in
+                try prepare(tx, "failure", metric: metric)
+                let target = try XCTUnwrap(tx.trainingSnapshot().target)
+                let id: RecordKey = "e:w1:s1"
+                switch metric {
+                case .time:
+                    for choice in [SetChoice.amrap, .drop] {
+                        XCTAssertThrowsError(try tx.logSet(target: target, plan: id, seconds: 32, type: choice, stamp()))
+                    }
+                    try tx.logSet(target: target, plan: id, seconds: 32, type: .warmup, stamp("test", 130))
+                case .repsOnly:
+                    XCTAssertThrowsError(try tx.logSelectedSet(target, plan: id, reps: 10, type: .drop, stamp()))
+                    try tx.logSet(target: target, plan: id, reps: 10, type: .amrap, stamp("test", 130))
+                case .weighted:
+                    let sibling = try payload(tx, .setPlans, "e:w1:s3")
+                    try tx.revise(.setPlans, sibling, stamp("delete", 130)) { $0["deletedAt"] = 130 }
+                    XCTAssertThrowsError(try tx.logSelectedSet(target, plan: "e:w1:s2", weight: 90, reps: 5,
+                                                              type: .normal, stamp("bad", 140)))
+                    XCTAssertTrue(try tx.pendingKeys(.setLogs).isEmpty)
+                    try tx.logSelectedSet(XCTUnwrap(tx.trainingSnapshot().target), plan: "e:w1:s2",
+                                          weight: 90, reps: 5, stamp("test", 150))
+                case .interval: XCTFail()
+                }
+                let log = try payload(tx, .setLogs, "test")
+                XCTAssertEqual(log["type"], metric == .weighted ? "failure" : metric == .time ? "warmup" : "amrap")
+                XCTAssertEqual(log.has("actualWeight"), metric == .weighted)
+                XCTAssertEqual(try tx.pendingKeys(.setLogs).count, 1)
+            }
+        }
+    }
+}
+
+extension WorkoutStoreTests {
+    func testSetTypesRetagCorrectsProgressionAndUndoRestoresPriorType() async throws {
+        let url = try temporaryStoreURL()
+        let store = try WorkoutStore(url: url)
+        let old = try await store.command(in: .local) { tx in
+            try prepare(tx, "amrap", another: true)
+            for n in 1...3 {
+                try tx.logSet(plan: SlotID.plan("e", week: 1, set: n), weight: 100, reps: n == 1 ? 2 : 12,
+                              stamp("s\(n)", 120 + Int64(n)))
+            }
+            let snapshot = try tx.trainingSnapshot()
+            let target = try XCTUnwrap(snapshot.target)
+            XCTAssertEqual(try payload(tx, .setPlans, "e:w2:s1")["goalWeight"], 100)
+            try tx.changeSetType(target, plan: "e:w1:s1", to: .warmup, stamp("edit", 180))
+            XCTAssertEqual(try tx.session()?.runningRest, snapshot.session?.runningRest)
+            XCTAssertEqual(try tx.trainingSnapshot().workout?.next, snapshot.workout?.next)
+            XCTAssertEqual(try payload(tx, .setPlans, "e:w2:s1")["goalWeight"].number, 102.5)
+            let log = try payload(tx, .setLogs, "s1")
+            XCTAssertEqual(log["date"], 121)
+            XCTAssertEqual(log["actualWeight"], 100)
+            XCTAssertEqual(log["type"], "warmup")
+            return target
+        }
+        let reopened = try WorkoutStore(url: url)
+        try await reopened.command(in: .local) { tx in
+            XCTAssertThrowsError(try tx.changeSetType(old, plan: "e:w1:s1", to: .drop, stamp("late", 185)))
+            let session = try XCTUnwrap(tx.session())
+            XCTAssertTrue(session.undoingType)
+            try tx.undoLastSet(sequence: XCTUnwrap(session.undoSequence), stamp("undo", 190))
+            let log = try payload(tx, .setLogs, "s1")
+            XCTAssertFalse(log.has("deletedAt") || log.has("type"))
+            XCTAssertEqual(try tx.session()?.runningRest, session.runningRest)
+            XCTAssertEqual(try payload(tx, .setPlans, "e:w2:s1")["goalWeight"], 100)
+            let stale = try XCTUnwrap(tx.trainingSnapshot().target)
+            let earlier = try payload(tx, .setLogs, "s3")
+            try tx.revise(.setLogs, earlier, stamp("concurrent", 195)) { $0["actualReps"] = 14 }
+            XCTAssertThrowsError(try tx.changeSetType(stale, plan: "e:w1:s3", to: .drop, stamp("bad", 198)))
+            let target = try XCTUnwrap(tx.trainingSnapshot().target)
+            try tx.changeSetType(target, plan: "e:w1:s3", to: .normal, stamp("normal", 200))
+            XCTAssertEqual(try payload(tx, .setLogs, "s3")["actualReps"], 14)
+            XCTAssertFalse(try payload(tx, .setLogs, "s3").has("type"))
+            try tx.undoLastSet(sequence: XCTUnwrap(tx.session()?.undoSequence), stamp("undo", 220))
+            XCTAssertEqual(try payload(tx, .setLogs, "s3")["type"], "amrap")
+        }
+    }
+
+    func testSetTypesPlanEditAndStalePreviousWeight() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        try await store.command(in: .local) { tx in
+            _ = try tx.createProgram(name: "Volume", weeks: 2, stamp("p"))
+            try tx.activate("p", stamp())
+            try tx.addDay(program: "p", name: "Push", stamp("d"))
+            try tx.addExercise(program: "p", day: "d", input: exercise(.weighted, "", sets: 2), stamp("e", 110))
+            let original = try payload(tx, .exercises, "e")
+            XCTAssertThrowsError(try tx.planLastSet(program: "p", exercise: original, type: .warmup, stamp()))
+            try tx.planLastSet(program: "p", exercise: original, type: .drop, stamp("update", 115))
+            XCTAssertThrowsError(try tx.planLastSet(program: "p", exercise: original, type: .normal, stamp()))
+            try tx.startWorkout(program: "p", day: "d", week: 1, stamp("start", 120))
+            try tx.logSet(plan: "e:w1:s1", weight: 105, reps: 12, stamp("prior", 130))
+            let snapshot = try tx.trainingSnapshot()
+            XCTAssertNil(snapshot.session?.rest)
+            let prior = try payload(tx, .setLogs, "prior")
+            try tx.revise(.setLogs, prior, stamp("changed", 140)) { $0["actualWeight"] = 75 }
+            XCTAssertThrowsError(try tx.logSet(target: snapshot.target, plan: "e:w1:s2", weight: 82.5,
+                                               reps: 10, stamp("stale", 150)))
+            let fresh = try tx.trainingSnapshot()
+            XCTAssertEqual(try fresh.workout?.previousWeight(for: XCTUnwrap(fresh.workout?.next)), 75)
+            try tx.logSet(target: fresh.target, plan: "e:w1:s2", weight: 60, reps: 10, stamp("last", 160))
+            XCTAssertEqual(try payload(tx, .setLogs, "last")["type"], "drop")
+            XCTAssertEqual(try payload(tx, .setPlans, "e:w2:s1")["goalWeight"].number, 102.5)
+        }
+    }
+}
+
+extension WorkoutStoreTests {
+    func testSetTypesAppendProtectsForeignSlotAndRejectsChangedReview() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        try await store.command(in: .local) { tx in
+            try prepare(tx, "")
+            for n in 1...3 {
+                try tx.logSet(plan: SlotID.plan("e", week: 1, set: n), weight: 100, reps: 12,
+                              stamp("s\(n)", 120 + Int64(n)))
+            }
+            let ex = try payload(tx, .exercises, "e")
+            let old = try XCTUnwrap(tx.trainingSnapshot().target)
+            let log = try payload(tx, .setLogs, "s3")
+            try tx.revise(.setLogs, log, stamp("changed", 140)) { $0["actualWeight"] = 90 }
+            XCTAssertThrowsError(try tx.appendDrop(old, exercise: ex, stamp("bad", 142)))
+            let foreign: RecordValue = ["id": "e:w1:s4", "programId": "other", "exerciseId": "foreign",
+                                        "week": 1, "setNumber": 1, "goalWeight": 45, "updatedAt": 90]
+            try tx.write(.setPlans, foreign)
+            let current = try XCTUnwrap(tx.trainingSnapshot().target)
+            try tx.appendDrop(current, exercise: ex, stamp("fresh", 150))
+            let day = try XCTUnwrap(tx.trainingSnapshot().workout)
+            XCTAssertEqual(day.next?.id, "fresh")
+            XCTAssertNil(try tx.session()?.rest)
+            try tx.logSet(plan: "fresh", weight: 70, reps: 8, stamp("logged", 160))
+            XCTAssertEqual(try payload(tx, .setLogs, "logged")["type"], "drop")
+            XCTAssertEqual(try payload(tx, .setPlans, "e:w1:s4"), foreign)
+        }
+    }
+}

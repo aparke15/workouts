@@ -2,6 +2,17 @@
 
 Static audit at `557ae3a` against [workout acceptance](iphone-workout.md) and [synthetic v2 fixtures](../../fixtures/parity/v2/manifest.json) from `b8ae2e6`. Web source and e2e are unchanged between those revisions. **No parity exceptions approved.** Keep each difference open until implemented or linked to an owner decision with scope, reason and web fallback.
 
+## Set types update
+
+[Set types and the last set](../../ios/README.md#set-types-and-the-last-set-121)
+covers the offline picker, the normal override, planned and appended drops,
+logged warm-ups, rest, corrections and one-step undo. A finished normal log
+wins over the plan. Skips carry no type. Weighted sessions now appear in
+exercise history with top load and volume. The [web comparison](../../ios/scripts/set-types.test.ts)
+uses a second open exercise, as the web journey does. The phone also allows
+appending a drop while the final day is still running after all sets are
+logged. The web repository can already treat that week as past.
+
 ## Program recovery update
 
 [Personal program recovery](../../ios/README.md#delete-and-restore-a-program-121)
@@ -231,7 +242,8 @@ now has its own SQLite replay of all 16 `program-states` actions. It checks the 
 | --- | --- | --- | --- |
 | `new-program`, `several-programs` | Store `ProgramScheduleTests.testProgramStatesV2`, `testLineupIndependentProgressSessionAndViewAcrossReopen`, `testLineupDisplacementRollbackStaleReviewAndHandoff`, `testLineupImportedActivationPreservesBothCompleteFiles` | `ProgramLineupTests` covers opt-in activation, confirmed displacement, queue and end, grouped and combined views, independent weeks, and offline relaunch. Strength uses weighted sets and cardio uses a timed jog. | Draft, resume, discard and resize are covered above. Verify physical accessibility and offline use. |
 | `delete-program`, `restore-program` | `ProgramRecoveryTests` checks trained and untrained rows, 30-day cutoff, pending marks, clock-ahead replay, stale selection, scope, rollback and reopen. Web comparison covers calendar, logs, progress and queue. | `ProgramLineupTests.testProgramRecovery*` covers confirmation, cancellation, Undo, retry, duplicate names, History and recovery after expiry and relaunch. | Check role restrictions separately, physical VoiceOver and the full Progress dashboard. |
-| `per-side`, `set-types` | Replay `per-side-sets` guesses and plate views, `set-types` allowed types, last set, drop weight and type views | — | Override weight and reps independently, label goals and inputs. Plan AMRAP, log plain, warm-up, failure and drop sets. Check rest, work totals, progression exclusions, CSV and JSON round trip. A logged warm-up differs from a ramp tick. |
+| `per-side` | Replay `per-side-sets` guesses and plate views | Timed and reps-only goals | Override weight and reps independently across all weighted inputs. |
+| `set-types` | Domain replay plus SQLite `SetTypeTests.swift`, reports, progression, recommendations, rest, JSON replay | `testSetTypesWarmupAMRAPDropRetryAndRelaunch` and `testSetTypesRepsAndTimeChoicesPreserveTypedValues` | CSV, dashboard records and editing after finishing remain separate. |
 | `notes` | Store `WorkoutEditTests.testLastOpenSetsChainRollbackRetryCancellationAndStaleActions` edits a workout note | `testSwapGiveBackRetryAndDiscard` saves, displays and discards a note | Reopen, edit, clear, read earlier weeks and isolate by exercise/week. Keep exercise cues, client workout notes and coach replies distinct. Verify permissions and sync with #122. |
 | `library`, `howto`, `gym-floor` | Rule `ExerciseLibraryTests.testBundledCatalogIsTheWebCatalog`, `testKeysAndExactNamesMatchWeb`, `testSearchMatchesWeb`, `testSwapSuggestionsMatchWeb`, `testCuesAsNotesMatchWeb`, `testNameFieldKeepsFreeTextAndOffersProperNames`, `testGuidancePrefersTheExercisesOwnNotes` against web answers from `pnpm ios:library` | `LibraryTests.testSuggestionsCuesCustomNamesAndCancel`, `testSwapSuggestionsCancelCustomNameAndOfflineCues` | Built-in search, aliases, similar exercises for a swap, cues as notes and the notes-first rule are [bundled offline](../../ios/README.md#offline-exercise-library-121). Still needed: the shared library (submit for review, approve, shared and pending results by role, #122), a swap in one tap with the last weight and undo, "done before" names from history, and the rest of the how-to (set up, steps, mistakes, muscles worked, demo search). Check animation assets, playback, angle, theme, offline fallback and recovery. Run VoiceOver and large text over the suggestions on a phone. |
 | `history`, `log-workout`, `timers` | Rule `RuleTests.testSupersetGoalsAndProgressAtCheckpoint` checks program progress only. The timed and reps-only updates above cover history and suggestions. | `testTimedSetStopFillRetryUndoAndRelaunch` and `testMixedRepsOnlyRetryUndoAndHistory` | Search and filter exercise history, verify remaining sessions, records, estimated 1RM, rounds, weekly counts/time, 12-week charts and CSV. W4 calendar edits do not cover these views. |
@@ -246,7 +258,7 @@ Inspect [web screens](../../src/ui/screens/) and [components](../../src/ui/compo
 - **Program scheduling and editing** — Today, programs, ProgramEditor, DayEditor and ExerciseDetail expose make current with displacement, queue/unqueue, end, extend cycles, tags, program notes, reorder, archive/restore exercises, permanent swap and week-only versus future set changes. Exercise the next-program transition and regeneration with earlier training intact.
 - **Templates and reports** — NewProgram, ProgramResults and NextProgram expose built-in and saved templates, duplication, reports and recommended starting weights for a new draft. Native tests cover personal duplication, saving and reusing a template and starting the next draft from results. Cross-unit and per-side matching remain under review above.
 - **Files** — programs accepts JSON and XLSX via [sheet import](../../src/import/). Replay `program-export-import` checks JSON parsing/import rules. Add file selection, malformed sheet recovery, new IDs, preserved references and round-trip checks with #119.
-- **Scope checks** — The reps-only and timed updates cover planned failure. Cover changing the failure tag at log time. No separate RPE/RIR entry control was found. Clarify the effort requirement in the acceptance spec before claiming coverage. Weekly check-ins are client-only in [checkIn](../../src/ui/checkIn.tsx), exercised by `trainer` under #122.
+- **Scope checks** — Set types include changing the failure tag at log time. No separate RPE/RIR entry control was found. Clarify the effort requirement in the acceptance spec before claiming coverage. Weekly check-ins are client-only in [checkIn](../../src/ui/checkIn.tsx), exercised by `trainer` under #122.
 
 Other suites remain open in their owning slices. **#119** covers `backup`, `restore`, `local/nudge`. **#120** covers `google`, `loading-space`, `refused`, `switch`, `sync`. **#122** covers `assign`, `clients`, `trainer`. **#123** covers `local/update` through an installed upgrade retaining pending edits.
 

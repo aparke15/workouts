@@ -2,6 +2,33 @@ import SwiftUI
 import WorkoutDomain
 import WorkoutStore
 
+extension SetChoice {
+    var title: String {
+        switch self {
+        case .planned: "As planned"
+        case .normal: "Normal"
+        case .warmup: "Warm-up"
+        case .drop: "Drop set"
+        case .failure: "To failure"
+        case .amrap: "AMRAP"
+        }
+    }
+
+    var hint: String {
+        switch self {
+        case .planned, .normal: ""
+        case .warmup: "Logged, but excluded from work totals and progression."
+        case .drop: "Lighter, with no rest before it. Counts as work, without a goal check."
+        case .failure: "Go as far as you can."
+        case .amrap: "As many reps as possible. Goal reps are the minimum."
+        }
+    }
+
+    static func named(_ type: String?) -> Self {
+        type.flatMap(Self.init(rawValue:)) ?? .normal
+    }
+}
+
 extension TrainingDay {
     func title(_ exercise: RecordValue) -> String {
         [labels[exercise.id], exercise["name"].text].compactMap { $0 }.joined(separator: " · ")
@@ -21,7 +48,7 @@ extension RecordValue {
         return "\(seconds.formatted) \(seconds.number == 1 ? "second" : "seconds")\(side)"
     }
 
-    func summary(for exercise: RecordValue) -> String {
+    func summary(for exercise: RecordValue, type: String? = nil) -> String {
         if exercise.phoneMetric == .interval, let timer = IntervalTimer(exercise["timer"]) {
             return "Set \(self["setNumber"].formatted) · \(timer.describe(exercise["timer"]))"
         }
@@ -30,10 +57,15 @@ extension RecordValue {
         if exercise.phoneMetric == .time {
             return "Set \(self["setNumber"].formatted) · \(exercise.duration(goal["time"]))\(manual)"
         }
-        let reps = goal["reps"].number == nil ? "?" : goal["reps"].formatted
+        let reps = (goal["reps"].number == nil ? "?" : goal["reps"].formatted) + (type == "amrap" ? "+" : "")
         let values = exercise.phoneMetric == .weighted && goal["weight"].number != nil
             ? "\(goal["weight"].formatted) \(exercise.unit) × \(reps)" : "\(reps) \(exercise.repsLabel)"
         return "Set \(self["setNumber"].formatted) · \(values)\(manual)"
+    }
+
+    func plannedSummary(for exercise: RecordValue, in plans: [RecordValue]) -> String {
+        let type = SetRules.plannedType(exercise, plan: self, plans: plans)
+        return summary(for: exercise, type: type) + (type.map { " · " + SetChoice.named($0).title } ?? "")
     }
 
     var intervalResult: String {
@@ -65,6 +97,8 @@ struct WorkoutView: View {
     let target: WorkoutTarget
     @State private var discard: WorkoutTarget?
     @State private var finishEarly: WorkoutTarget?
+    @State private var editedPlan: RecordKey?
+    @State private var pendingDrop: (target: WorkoutTarget, exercise: RecordValue)?
     @State private var departure: (review: IntervalDeparture, title: String)?
 
     var body: some View {
@@ -102,9 +136,12 @@ struct WorkoutView: View {
                 if !day.plans.isEmpty {
                     ProgressView(value: Double(day.logs.count), total: Double(day.plans.count))
                 }
+                if day.logs.values.contains(where: { $0["type"] == "warmup" || $0["type"] == "drop" }) {
+                    Text("Work sets · \(day.workCount)").foregroundStyle(.secondary)
+                }
                 WorkoutTiming(session: session)
                 if day.supportsPhoneLogging, let sequence = session.undoSequence {
-                    Button("Undo last set", systemImage: "arrow.uturn.backward") {
+                    Button(session.undoingType ? "Undo type change" : "Undo last set", systemImage: "arrow.uturn.backward") {
                         model.save { tx, stamp in try tx.undoLastSet(sequence: sequence, stamp) }
                     }
                 }
@@ -129,7 +166,8 @@ struct WorkoutView: View {
                 let open = sets.filter { day.logs[$0.id] == nil }.count
                 let last = exercise.phoneMetric == .weighted && Goals.effective(plan)["weight"].number == nil
                     ? program.lastWeight(for: exercise.id) : nil
-                let plannedType = SetRules.plannedType(exercise, plan: plan, plans: sets)
+                let plannedType = session.openingType(exercise, plan: plan, in: day)
+                let previous = plannedType == "drop" ? day.previousWeight(for: plan) : nil
                 if let plates = model.snapshot?.equipment.plates(for: exercise) {
                     let steps = program.warmup(for: exercise, in: day, using: plates)
                     if !steps.isEmpty {
@@ -140,13 +178,13 @@ struct WorkoutView: View {
                 if exercise.phoneMetric == .interval, let timer = IntervalTimer(exercise["timer"]) {
                     IntervalEntry(title: day.title(exercise), exercise: exercise, plan: plan, target: target,
                                   timer: timer, draft: session.interval?.draft, countdown: model.snapshot?.countdown ?? 0)
-                        .id([plan, exercise, .integer(session.startedAt), .integer(model.intervalEditorGeneration)])
+                        .id([plan, exercise, .integer(session.startedAt), .integer(model.setEditorGeneration)])
                         .disabled(session.pausedAt != nil)
                 } else {
                     SetEntry(title: day.title(exercise), plan: plan, exercise: exercise, target: target, open: open,
-                             lastWeight: last, plannedType: plannedType)
-                        .id([plan, exercise, .string(plannedType ?? "")])
-                        .id(session.startedAt)
+                             lastWeight: last, plannedType: plannedType, previous: previous, editedPlan: $editedPlan)
+                        .id([plan, exercise, .integer(session.startedAt), .integer(model.setEditorGeneration),
+                             .string(plannedType ?? ""), previous.map(RecordValue.numeric) ?? .null])
                 }
                 if exercise.has("swapOf") {
                     ReplacementControls(program: program, exercise: exercise, target: target,
@@ -177,18 +215,61 @@ struct WorkoutView: View {
                     }
                 }.disabled(session.pausedAt != nil)
             }
+            if day.supportsPhoneLogging, session.interval == nil {
+                ForEach(day.exercises.filter { day.canAppendDrop(to: $0) }, id: \.id) { ex in
+                    Button("Add drop set · \(day.title(ex))", systemImage: "plus") {
+                        if let next = day.next, editedPlan == next.id ||
+                            day.exercises.first(where: { $0["id"] == next["exerciseId"] })?.phoneMetric == .interval {
+                            pendingDrop = (target, ex)
+                        } else {
+                            model.save { tx, stamp in try tx.appendDrop(target, exercise: ex, stamp) }
+                        }
+                    }
+                    .accessibilityHint("Stops rest and adds one lighter set this week. Log it when ready.")
+                    .disabled(session.pausedAt != nil || model.blockingRepeatTap)
+                }
+            }
             Section("Workout order") {
                 ForEach(day.plans, id: \.id) { plan in
                     if let ex = day.exercises.first(where: { $0["id"] == plan["exerciseId"] }) {
                         VStack(alignment: .leading) {
-                            Text("\(day.title(ex)) · Set \(plan["setNumber"].formatted)")
+                            let log = day.logs[plan.id]
+                            let type = log == nil ? session.openingType(ex, plan: plan, in: day)
+                                : SetRules.typeOf(ex, plan: plan, plans: day.plans, log: log)
+                            Text("\(day.title(ex)) · Set \(plan["setNumber"].formatted)" +
+                                 (type.map { " · " + SetChoice.named($0).title } ?? ""))
                             if let log = day.logs[plan.id] {
                                 if log["done"] == false {
                                     Label("Skipped", systemImage: "forward.end")
                                 } else if ex.phoneMetric == nil {
                                     Label("Logged", systemImage: "checkmark.circle.fill")
                                 } else {
-                                    Label(log.actualSummary(for: ex), systemImage: "checkmark.circle.fill")
+                                    HStack {
+                                        Text(log.actualSummary(for: ex))
+                                        Spacer()
+                                        if ex.phoneMetric != .interval {
+                                            Menu {
+                                                TypeOptions(exercise: ex, type: type) { option in
+                                                    model.save { tx, stamp in
+                                                        try tx.changeSetType(target, plan: plan.id, to: option, stamp)
+                                                    }
+                                                }
+                                            } label: {
+                                                Label("Change type", systemImage: "pencil")
+                                                    .labelStyle(.iconOnly).frame(width: 44, height: 44)
+                                            }
+                                            .buttonStyle(.borderless)
+                                            .accessibilityLabel("Change type for \(day.title(ex)), set \(plan["setNumber"].formatted), \(SetChoice.named(type).title)")
+                                            .disabled(session.pausedAt != nil)
+                                        }
+                                    }
+                                    if let metric = ex.phoneMetric, metric != .interval, SetRules.judged(type) {
+                                        let goal = Goals.effective(plan)
+                                        let hit = Goals.status(metric: metric.rawValue, goal: goal, log: log) == "hit"
+                                        let floor = type == "amrap" ? " · Goal \(goal["reps"].formatted)+" : ""
+                                        Text((hit ? "Goal met" : "Below goal") + floor)
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
                                 }
                             } else {
                                 if day.supportsPhoneLogging, day.next?["exerciseId"] != ex["id"],
@@ -218,7 +299,7 @@ struct WorkoutView: View {
                 if !next.isEmpty {
                     Section(day.title(ex)) {
                         Text("Week \(session.week + 1) goals").font(.headline)
-                        ForEach(next, id: \.id) { Text($0.summary(for: ex)) }
+                        ForEach(next, id: \.id) { Text($0.plannedSummary(for: ex, in: next)) }
                     }
                 }
             }
@@ -236,10 +317,22 @@ struct WorkoutView: View {
                     }.sorted { ($0["setNumber"].int ?? 0) < ($1["setNumber"].int ?? 0) }
                     if !next.isEmpty {
                         Text("Week \(session.week + 1) goals").font(.headline)
-                        ForEach(next, id: \.id) { Text($0.summary(for: ex)) }
+                        ForEach(next, id: \.id) { Text($0.plannedSummary(for: ex, in: next)) }
                     }
                 }
             }
+        }
+        .alert("Leave this set?", isPresented: Binding(
+            get: { pendingDrop != nil }, set: { if !$0 { pendingDrop = nil } }
+        ), presenting: pendingDrop) { reviewed in
+            Button("Keep editing", role: .cancel) {}
+            Button("Discard entry and add drop", role: .destructive) {
+                model.save { tx, stamp in
+                    try tx.appendDrop(reviewed.target, exercise: reviewed.exercise, stamp)
+                }
+            }
+        } message: { _ in
+            Text("Adding a drop set stops rest and leaves the current entry. Unsaved values and any running set timer will be lost.")
         }
         .alert("Discard interval result?", isPresented: Binding(
             get: { departure != nil }, set: { if !$0 { departure = nil } }
@@ -383,6 +476,23 @@ private struct RestControls: View {
     }
 }
 
+private struct TypeOptions: View {
+    let exercise: RecordValue
+    let type: String?
+    let pick: (SetChoice) -> Void
+
+    var body: some View {
+        let allowed = SetRules.allowedTypes(exercise["metric"].text ?? "")
+        ForEach([SetChoice.normal] + allowed.compactMap(SetChoice.init(rawValue:)), id: \.self) { option in
+            Button { pick(option) } label: {
+                if option == SetChoice.named(type) { Label(option.title, systemImage: "checkmark") }
+                else { Text(option.title) }
+            }
+            .accessibilityHint(option.hint)
+        }
+    }
+}
+
 private struct SetEntry: View {
     @Environment(TrainingModel.self) private var model
     let title: String
@@ -391,6 +501,9 @@ private struct SetEntry: View {
     let open: Int
     let lastWeight: Double?
     let plannedType: String?
+    let previous: Double?
+    @Binding var editedPlan: RecordKey?
+    @State private var choice = SetChoice.planned
     @State private var weight = ""
     @State private var reps = ""
     @State private var seconds: String?
@@ -403,22 +516,47 @@ private struct SetEntry: View {
         let timed = exercise.phoneMetric == .time
         let paused = model.snapshot?.session?.pausedAt != nil
         let actualTime = SetTimer.actual(draft: seconds, goal: goal["time"].number)
-        let w = weight.isEmpty ? (goal["weight"].number ?? lastWeight ?? 0) : weight.weight
+        let selected = choice
+        let type = selected.resolved(plannedType)
+        let suggestion = previous.map { SetRules.dropWeight(from: $0, increment: exercise["progression"]["increment"].number ?? 0, unit: exercise.unit) }
+        let initial = suggestion ?? goal["weight"].number ?? lastWeight ?? 0
+        let w = weight.isEmpty ? initial : weight.weight
         let r = reps.isEmpty ? (goal["reps"].number ?? 0) : reps.amount
         let side = Equipment.perSide(of: exercise)
         let label = side["amount"] == true ? "Reps per side" : "Reps"
         Section {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
-                    Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                        if type == "drop", let suggestion {
+                            Text("Set \(plan["setNumber"].formatted) · Drop ≈ \(RecordValue.numeric(suggestion).formatted) \(exercise.unit)")
+                        } else {
+                            Text(plan.summary(for: exercise, type: type))
+                        }
+                    }
                     Spacer()
-                    Button("Swap for today") { model.editor = .swap(target, exercise, open) }
-                        .buttonStyle(.borderless).disabled(paused)
+                    Menu {
+                        TypeOptions(exercise: exercise, type: type) { choice = $0 }
+                    } label: {
+                        Label(SetChoice.named(type).title, systemImage: "chevron.down.circle")
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Set \(plan["setNumber"].formatted), \(SetChoice.named(type).title), change type")
+                    .accessibilityIdentifier("workout.setType")
+                    .disabled(paused)
+                    Button {
+                        model.editor = .swap(target, exercise, open)
+                    } label: {
+                        Label("Swap for today", systemImage: "arrow.left.arrow.right")
+                            .labelStyle(.iconOnly).frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(.borderless).disabled(paused)
                 }
-                Text(plan.summary(for: exercise))
-                if !weighted, let plannedType {
-                    Text(plannedType == "amrap" ? "As many reps as possible" : "To failure")
-                        .foregroundStyle(.secondary)
+                if let type {
+                    Text(type == "failure" ? "To failure" : SetChoice.named(type).hint)
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
                 if let note = model.snapshot?.workoutNotes[exercise.id] {
                     Label(note, systemImage: "note.text")
@@ -430,7 +568,7 @@ private struct SetEntry: View {
             if weighted {
                 HStack {
                     Text("Weight (\(exercise.unit))")
-                    TextField(RecordValue.numeric(goal["weight"].number ?? lastWeight ?? 0).formatted, text: $weight)
+                    TextField(RecordValue.numeric(initial).formatted, text: $weight)
                         .keyboardType(.decimalPad).accessibilityLabel("Actual weight").accessibilityIdentifier("actual.weight")
                     let increment = exercise["progression"]["increment"].number ?? 0
                     ForEach([-1, 1], id: \.self) { sign in
@@ -468,7 +606,7 @@ private struct SetEntry: View {
                         guard let actualTime else { return }
                         let id = plan.id
                         model.save(logging: true) { tx, stamp in
-                            try tx.logSet(target: target, plan: id, seconds: actualTime, stamp)
+                            try tx.logSet(target: target, plan: id, seconds: actualTime, type: selected, stamp)
                         }
                         return
                     }
@@ -478,10 +616,10 @@ private struct SetEntry: View {
                     if weighted {
                         guard let w, let count = Int(exactly: r) else { return }
                         model.save(logging: true) { tx, stamp in
-                            try tx.logSet(target: target, plan: id, weight: w, reps: count, stamp)
+                            try tx.logSet(target: target, plan: id, weight: w, reps: count, type: selected, stamp)
                         }
                     } else {
-                        model.save(logging: true) { tx, stamp in try tx.logSet(target: target, plan: id, reps: r, stamp) }
+                        model.save(logging: true) { tx, stamp in try tx.logSet(target: target, plan: id, reps: r, type: selected, stamp) }
                     }
                 }
                 .buttonStyle(.borderedProminent)
@@ -496,6 +634,10 @@ private struct SetEntry: View {
             }
             .controlSize(.large)
             .disabled(paused || model.blockingRepeatTap)
+            .onChange(of: choice != .planned || !weight.isEmpty || !reps.isEmpty || seconds != nil || timer.running,
+                      initial: true) { _, editing in
+                editedPlan = editing ? plan.id : nil
+            }
             // Below the buttons, so opening cues or a long note never moves Log set.
             ExerciseGuidanceRow(exercise: exercise)
         }
