@@ -1,4 +1,4 @@
-import { RESTORED_GOAL, ACCOUNT_KINDS, ACTIVE_PROGRAM, RECORD_KINDS, SHOWN_SPACE, SPACE_LOADING, SpaceChanged, getSetting, newId, spaceIdentity, setSetting, type LiftDB, type Loading } from '../db/db';
+import { RESTORED_GOAL, ACCOUNT_KINDS, ACTIVE_PROGRAM, RECORD_KINDS, SHOWN_SPACE, SPACE_LOADING, SpaceChanged, getSetting, newId, savedSpace, spaceIdentity, setSetting, type LiftDB, type Loading } from '../db/db';
 import { BACKUP_PREFIX } from '../db/backup';
 import { dropLegacySample } from '../db/legacy';
 import { SESSION_KEY, saveSession, storedSession } from '../db/workout';
@@ -82,17 +82,11 @@ export async function clearAccount(d: LiftDB): Promise<void> {
 }
 
 export async function storedSpace(d: LiftDB): Promise<SpaceInfo | undefined> {
-  const raw = await getSetting(SHOWN_SPACE, d);
-  if (!raw) return undefined;
-  try {
-    const s = JSON.parse(raw) as Partial<SpaceInfo>;
-    if (typeof s.id !== 'string' || typeof s.name !== 'string') return undefined;
-    // Saved before roles existed: it was ours, so we're its trainer. Refreshed from the server on the next sync.
-    const role: SpaceRole = s.role === 'client' ? 'client' : 'trainer';
-    return { id: s.id, name: s.name, inviteCode: s.inviteCode, inviteExpiresAt: s.inviteExpiresAt, role, personal: s.personal === true, trainerEmail: s.trainerEmail, members: s.members ?? 1 };
-  } catch {
-    return undefined;
-  }
+  const s = await savedSpace(d);
+  if (!s) return undefined;
+  // Saved before roles existed: it was ours, so we're its trainer. Refreshed from the server on the next sync.
+  const role: SpaceRole = s.role === 'client' ? 'client' : 'trainer';
+  return { id: s.id, name: s.name, inviteCode: s.inviteCode, inviteExpiresAt: s.inviteExpiresAt, role, personal: s.personal === true, trainerEmail: s.trainerEmail, members: s.members ?? 1 };
 }
 
 export interface SpaceTarget {
@@ -153,8 +147,7 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList =
   let looked = false;
   // Only call inside the writer that checked the previous destination.
   async function store(space: SpaceInfo): Promise<void> {
-    const raw = await getSetting(SHOWN_SPACE, d);
-    const prior = raw && JSON.parse(raw);
+    const prior = await savedSpace(d);
     const generation = prior?.id === space.id ? prior.generation : newId();
     await setSetting(SHOWN_SPACE, JSON.stringify({ ...space, generation }), d);
     await tagWorkout(space.id);
