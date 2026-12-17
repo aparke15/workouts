@@ -16,36 +16,42 @@ runtime under iOS 26.3.
 ios/scripts/verify.sh
 ```
 
-The script logs the developer directory, tool versions and available devices.
-It uses `/usr/bin/python3` to select exactly one available iPhone 17 on iOS
-26.3.x. If none or several match, set `SIMULATOR_UDID` to an available
-iOS simulator's UDID from the log. The script uses that same device for
-boot and testing. To keep the result bundle at a specific location, set
-`RESULT_BUNDLE` to a new `.xcresult` path.
+Run once before merging. The default runs two serial passes from a single
+checkout. It builds into empty scratch directories, runs SwiftPM with four
+workers, and reuses the binaries with `--skip-build` and Xcode
+`test-without-building`. Each pass creates and deletes a fresh simulator.
+The UI target distributes classes across up to three workers. Training
+journeys share helpers and have four classes so long tests can overlap.
 
-To run the steps manually, choose a UDID from the device list.
+`SIMULATOR_UDID` selects the build device and the device type and runtime
+for the disposable test devices. The selected device is never erased.
+By default select the only available iPhone 17 on iOS 26.3.x.
+`RESULT_BUNDLE=/tmp/review.xcresult` puts the two Xcode results there and
+at `/tmp/review-2.xcresult`. Use fresh paths. Swift xUnit XML and Xcode
+discovery JSON remain in the printed verification directory.
+
+Focused review runs once. Supply either selector or combine them to run
+both platforms. Repeat selectors to include more tests.
 
 ```sh
-xcrun simctl list devices available
-udid="${SIMULATOR_UDID:?Set SIMULATOR_UDID to the chosen device}"
-swift test --package-path ios/WorkoutKit
-xcrun simctl bootstatus "$udid" -b
-result_bundle="${RESULT_BUNDLE:-$(mktemp -d)/WorkoutGuy.xcresult}"
-echo "Result bundle: $result_bundle"
-xcodebuild test -project ios/WorkoutGuy.xcodeproj -scheme WorkoutGuy \
-    -destination "id=$udid" -resultBundlePath "$result_bundle" \
-    CODE_SIGNING_ALLOWED=NO
+ios/scripts/verify.sh --filter 'testReplayV2|testKillBeforeCommit'
+ios/scripts/verify.sh -only-testing:WorkoutGuyUITests/GymTrainingTests/testGymFloorKilogramExerciseOverride
 ```
 
-The boot step waits for SpringBoard so it can accept the test runner launch
-on a cold simulator. For a clean check, run the script in two fresh clones.
-The package tests run on macOS and again against the simulator's SQLite.
-They use synthetic values and a separate temporary directory for each database.
-Two additional macOS tests launch a child XCTest process and verify SIGKILL
-before and after commit. Both reopen the store and check records, pending
-versions, the workout in progress, undo and the committed version. Before
-commit, the child has already spilled uncommitted pages into the WAL, and the
-test checks they are there for the reopen to discard.
+The starting inventory has 458 distinct tests. Each full pass checks 390
+host results against Swift discovery and 350 simulator units plus 68 UI
+results against Xcode discovery after excluding 36 host-tested pure cases.
+See [verify.py](scripts/verify.py) for the selection. Keep rule, JSON,
+clock and formatting tests on the host. Keep bundle loading, simulator
+Keychain and SQLite integration on iOS too, including tests that reach
+SQLite through helpers. Three process-kill tests and a temporary Keychain
+test require macOS. The runner fails on missing results or duplicate IDs.
+When moving tests, compare identities and review exclusions and minimum
+counts. Keep new integration tests out of pure suites.
+
+For changes outside `ios/` and `fixtures/`, skip Gaius when the desktop
+checks also confirm that generated parity and replication inputs are
+unchanged. Run native verification if either input changes.
 
 The guarded UI tests check the visible `home.title` heading and launch with
 `-checkOfflineLaunch`. In Debug this installs a URLProtocol before the first
@@ -2480,13 +2486,13 @@ The following synthetic checks supplement the domain-only replay below.
   pauses, rollback, cancellation, retries, stale taps and changes of
   owner, space and visit. `RestAlertTests.testEarlyFinishRetiresUndoAndRestOnlyAfterCommit`
   checks failed and committed finishes with an active alert.
-- `TrainingTests.testFinishEarlyEditAndDeleteAcrossMidnight` uses a real
+- `HistoryTrainingTests.testFinishEarlyEditAndDeleteAcrossMidnight` uses a real
   SwiftUI workout, cancels and retries early finish, edits active minutes,
   cancels and retries deletion and checks the remaining set after relaunch.
   `testFinishEarlyThroughDaylightSavingChanges` checks both elapsed times
   after relaunch. Debug-only `WORKOUT_TEST_ZONE`, `-failFirstFinish` and
   `-failFirstHistory` require UUID-scoped test databases.
-- `TrainingTests.testHistoryPickerKeepsOpeningZoneAcrossMidnight` opens the
+- `HistoryTrainingTests.testHistoryPickerKeepsOpeningZoneAcrossMidnight` opens the
   editor in New York, switches the surrounding SwiftUI environment to
   Los Angeles with the sheet open and uses the native **Ended** date
   picker to move October 31, 2026 at 00:15 back to October 30 at 00:15.
