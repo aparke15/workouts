@@ -61,7 +61,7 @@ export interface FullProgram extends ProgramSnapshot {
 export async function loadProgram(programId: ID, d: LiftDB = db): Promise<FullProgram | undefined> {
   const stored = await d.programs.get(programId);
   if (!stored || stored.deletedAt !== undefined) return undefined;
-  const program = withState(stored, await d.programStates.get(programId));
+  const program = withState(stored, await liveState(d, programId));
   const days = live(await d.days.where('programId').equals(programId).toArray());
   const dayIds = new Set(days.map((d) => d.id));
   const allEx = await d.exercises.where('programId').equals(programId).toArray();
@@ -92,7 +92,7 @@ export async function mustLoad(programId: ID): Promise<FullProgram> {
 export async function regenerate(programId: ID): Promise<void> {
   await tx(async () => {
     const program = await db.programs.get(programId);
-    if (!program || program.deletedAt !== undefined || effectiveState(program, await db.programStates.get(programId)).status === 'ended') return;
+    if (!program || program.deletedAt !== undefined || effectiveState(program, await liveState(db, programId)).status === 'ended') return;
     const full = await mustLoad(programId);
     // Use all live plans of each exercise (not just in-window) so out-of-window ones get cleaned up.
     const allPlans = live(await db.setPlans.where('programId').equals(programId).toArray());
@@ -161,14 +161,34 @@ export async function getActiveProgramId(type?: ProgramType): Promise<ID | undef
   return (type ? active.find((e) => programType(e.program) === type) : [...active].sort((a, b) => b.stateAt - a.stateAt)[0])?.program.id;
 }
 
+// Equal index keys are ordered by primary key. Match entriesOf's last live row.
+function liveState(d: LiftDB, programId: ID) {
+  return d.programStates.where('programId').equals(programId).reverse().filter((s) => s.deletedAt === undefined).first();
+}
+
+async function stateForWrite(programId: ID): Promise<{ id: ID; createdAt?: number }> {
+  const live = await liveState(db, programId);
+  if (live) return live;
+  const existing = await db.programStates.get(programId);
+  if (!existing) return { id: programId };
+  if (existing.programId === programId) return existing;
+  // Preserve foreign states and deletion markers with no known owner.
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const id = newId();
+    if (!(await db.programStates.get(id)) && !(await db.programs.get(id)) &&
+        !(await db.staged.get(['programStates', id])) && !(await db.staged.get(['programs', id]))) return { id };
+  }
+  throw new Error('Could not allocate a separate program state');
+}
+
 /** Works out `action` from this space's programs and writes the states it gives. */
 async function apply(action: ProgramAction): Promise<Transition> {
   return tx(async () => {
     const t = transition(await rawEntries(), action);
     const at = now();
     for (const w of t.writes) {
-      const old = await db.programStates.get(w.programId);
-      await db.programStates.put({ id: w.programId, programId: w.programId, ...w.state, createdAt: old?.createdAt ?? at, updatedAt: at });
+      const old = await stateForWrite(w.programId);
+      await db.programStates.put({ id: old.id, programId: w.programId, ...w.state, createdAt: old.createdAt ?? at, updatedAt: at });
     }
     return t;
   });
