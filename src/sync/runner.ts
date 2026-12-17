@@ -195,6 +195,11 @@ export function startSync(): () => void {
     }
   });
   const refused = liveQuery(() => refusedRecords(db)).subscribe((r) => setSyncStatus({ refused: r }));
+  // Another tab can complete onboarding after this tab already saw an
+  // unconfigured account. Re-read the current session before showing it.
+  const account = liveQuery(() => life.accountType()).subscribe((type) => {
+    if (type && getSyncStatus().accountType === null) void syncNow();
+  });
   const offAuth = sb.onAuthChange((user) => {
     listed.signedIn(user);
     void syncNow();
@@ -211,6 +216,7 @@ export function startSync(): () => void {
     clearInterval(timer);
     pending.unsubscribe();
     refused.unsubscribe();
+    account.unsubscribe();
     offAuth();
     document.removeEventListener('visibilitychange', onVisible);
     window.removeEventListener('online', onOnline);
