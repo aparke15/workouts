@@ -521,7 +521,7 @@ it('numbers repeated exercises after a fully swapped giver like the workout', as
     days: [{ ...day, exercises: [{ ...press, name: 'row' }, press] }] }, 'synthetic');
   const original = (await loadProgram(pid))!;
   const giver = original.exercises.find(e => e.name === 'row')!;
-  await swap(giver.id, 1, press.name, 35);
+  await quickSwap(giver.id, 1, press.name, 35);
   const full = (await loadProgram(pid))!;
   const plans = full.plans.filter(p => p.week === 1 && p.setNumber === 1);
   expect(plans).toHaveLength(2);
