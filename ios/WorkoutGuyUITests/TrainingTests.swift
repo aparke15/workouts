@@ -1895,12 +1895,21 @@ extension TrainingTests {
         tap("Go to Hold")
         app.swipeDown()
         tap("Add five seconds")
+        XCTAssertEqual(app.textFields["actual.seconds"].value as? String, "50")
         tap("workout.setType")
         XCTAssertFalse(app.buttons["Drop set"].exists)
         XCTAssertFalse(app.buttons["AMRAP"].exists)
         tap("To failure")
+        XCTAssertEqual(app.textFields["actual.seconds"].value as? String, "50")
         tap("Log set")
-        seeLog("50 seconds logged")
-        seeLog("Hold · Set 1 · To failure")
+        see("2 of 6 sets logged")
+        app.terminate()
+        launch(minutes: 1)
+        see("2 of 6 sets logged")
+        // Hold follows all three Pull-up rows in the lazy workout list.
+        let saved = app.staticTexts["Hold · Set 1 · To failure"]
+        for _ in 0..<3 where !saved.isHittable { app.swipeUp() }
+        XCTAssertTrue(saved.waitForExistence(timeout: 5))
+        see("50 seconds logged")
     }
 }
