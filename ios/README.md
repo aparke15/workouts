@@ -1287,6 +1287,93 @@ and undo for lineup transitions remain open.
 Physical VoiceOver, large text and one-handed checks remain open.
 Sign-in and signed-in restore stay disabled.
 
+## Set types and the last set (#121)
+
+In a program or a one-off, use **Last set** when creating an exercise.
+On a program day, the last-set menu changes the prescription for every
+week. The highest live set number gets it. **Normal** removes the plan.
+Use the type menu beside the open set to override this one entry. The
+picker leaves entered numbers alone. Only **Log set** saves the type.
+**Skip set** stores no type and still displays the prescription. A completed
+normal set stays normal even if the exercise has an AMRAP last set.
+
+| Type | Available on | What changes |
+| --- | --- | --- |
+| Warm-up | Weighted, reps only, timed | Log only. Rests as usual. Excluded from work sets, top sets, volume and goals. |
+| Drop set | Weighted | Counts as work. Excluded from goal checks, double progression and recommendations. |
+| To failure | Weighted, reps only, timed | Counts as work and is judged against the goal. |
+| AMRAP | Weighted, reps only | Goal reps are the minimum, shown with a plus. Counts as work and is judged. |
+
+Warm-ups cannot be planned. Ramp ticks remain a separate local checklist.
+Interval timers have no set-type picker. In **Workout order**, the pencil
+on a completed set changes only the type. **Undo type change** restores
+the previous type and affected goals without deleting the set or resetting
+rest. This is the workout’s single undo slot. Sync, reload and the undo
+action check which live log the logger displays for that slot. A newer
+log under a different ID invalidates the type edit’s undo. Timestamp
+ties use UTF-16 ID order. An older losing log leaves undo available.
+Historical editing after finishing, record celebrations, dashboards
+and CSV are separate work.
+
+A planned drop suppresses the preceding rest outside a superset. Opening
+a drop suggests 80% of the previous numbered set’s actual load, falling
+back to its effective goal, rounded down to the exercise increment.
+Changing an open set’s type keeps the current numbers. **Add drop set**
+stops rest and appends one weighted set to this week. Its opening type
+survives relaunch and the log travels in program JSON. As with other
+structure changes, appending replaces the previous undo opportunity.
+The phone requires a completed exercise with a consistent count and
+unique live set numbers. If removing a logged set left numbers 1 and 3,
+the next drop is set 4 and the weekly count becomes 3. The archived
+log stays in history. The next number must be at most 50.
+Undoing the log or correcting an earlier set can make goal generation
+remove and recreate the same numbered slot in one pass. For an open
+drop in this workout, the store keeps the exact plan and pending version
+through that pair of operations. A real reduction or swap can still
+remove it. Reusing the ID with a new creation time does not inherit the
+old drop suggestion.
+An accepted interval result must be logged or discarded first. A live
+phone session keeps its week editable through the final set. Web
+regeneration can already freeze that week if every exercise is complete.
+A type or numeric choice before logging is an editor draft and does not
+survive process exit. Completed logs, plans and the running session do.
+
+### Reproduce the set-type comparison
+
+From the repository root with dependencies installed, use only synthetic data.
+
+```sh
+nvm use
+export SET_TYPE_REPLAY_DIR="$(mktemp -d)"
+swift test --package-path ios/WorkoutKit --filter SetTypes
+pnpm exec vitest run --dir ios ios/scripts/set-types.test.ts
+pnpm exec vitest run src/domain/{setTypes,goals,afterSet,stats,recommend,calendar}.test.ts src/db/{repo,stats,io,undo}.test.ts
+```
+
+The SQLite tests cover stale siblings, stale previous loads, plan changes,
+corrections, rollback, retry, reopening, actual versus skipped types,
+calendar work, counted sets and an independent copy through Files. A
+collision with a foreign plan gives the new drop its own ID. The comparison
+reads both the Swift export and the observations from the imported copy.
+The web comparison creates its own program in fake IndexedDB, keeps
+another exercise open during the drop, and compares live slots before
+and after importing the Swift JSON. A 150 kg warm-up stays out of the
+103 kg top set. The 80 kg drop contributes to 3,065 kg of volume.
+Week two reaches 102.5 kg and the suggested start is 105.5 kg.
+A second comparison runs web `removeSet`, `changeSetCount`, undo and
+relogging against the SQLite case with a gap. After a 103 kg set, the
+80 kg drop leaves the next goal at 102.5 kg. Web keeps the appended ID
+in the mounted logger. The phone also checks creation time and preserves
+the suggestion across relaunch. SQLite regressions exercise an interrupted
+undo and retry, a sibling type edit, another drop at 62.5 kg, a collision
+with a foreign plan, a real reduction, ID reuse and a quick swap.
+The suite also pulls a 110 kg × 10 log over a 100 kg × 12 warm-up, reopens,
+and verifies that a stale undo leaves actuals, goals and pending marks intact.
+The simulator tests `testSetTypesWarmupAMRAPDropRetryAndRelaunch`
+and `testSetTypesRepsAndTimeChoicesPreserveTypedValues` exercise
+the real pickers, normal override, undo, failed-save retry, stored
+weights, history and metric-specific choices.
+
 ## Delete and restore a program (#121)
 
 In **Programs**, select a program and choose **Delete program**. With a
@@ -2042,6 +2129,8 @@ Run `ios/scripts/verify.sh` for these synthetic tests on Gaius.
   undoes, logs different actuals and reopens again. This injection does not
   fill the simulator disk. It also double-taps Log set with the undo row
   already visible, checks the button position, and repeats through the last set.
+  It compares the offset from Undo across relaunch and scrolling, then
+  checks absolute position within one point during repeated logging.
 - `TrainingTests.testGoalPickerZeroRepsAndCorrectedFinish` edits a propagated
   goal, switches sets, records zero reps and reopens eight days later. It
   cancels a correction, confirms another and checks the next week on relaunch.

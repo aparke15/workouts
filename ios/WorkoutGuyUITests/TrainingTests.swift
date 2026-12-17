@@ -52,6 +52,7 @@ final class TrainingTests: XCTestCase {
         let logButton = app.buttons["Log set"]
         XCTAssertTrue(logButton.wait(for: \.isEnabled, toEqual: true, timeout: 3))
         let position = logButton.frame.midY
+        let offset = position - app.buttons["Undo last set"].frame.midY
         logButton.doubleTap()
         XCTAssertEqual(logButton.frame.midY, position, accuracy: 1)
         see("2 of 6 sets logged")
@@ -79,11 +80,15 @@ final class TrainingTests: XCTestCase {
         see("2 of 6 sets logged")
         seeLog("12.5 kg × 11 logged")
         see("Set 2 · 20 kg × 12")
+        // Relaunch and manual history scrolling can shift the entire list.
+        // Check the same layout, then absolute position across every double tap.
+        let resumed = logButton.frame.midY
+        XCTAssertEqual(resumed - app.buttons["Undo last set"].frame.midY, offset, accuracy: 1)
         for count in 3...6 {
             XCTAssertTrue(logButton.wait(for: \.isEnabled, toEqual: true, timeout: 3))
             logButton.doubleTap()
             see("\(count) of 6 sets logged")
-            if count < 6 { XCTAssertEqual(logButton.frame.midY, position, accuracy: 1) }
+            if count < 6 { XCTAssertEqual(logButton.frame.midY, resumed, accuracy: 1) }
         }
         XCTAssertTrue(app.buttons["Finish workout"].waitForExistence(timeout: 3))
     }
@@ -911,7 +916,7 @@ extension TrainingTests {
         see("Set 1 · 15 reps")
         tap("History")
         app.swipeUp()
-        see("Reps only · All dates")
+        see("Exercise history · All dates")
         see("Best · 15 reps")
     }
 
@@ -1796,5 +1801,115 @@ extension TrainingTests {
         see("1 of 6 sets logged")
         XCTAssertEqual(warmupDisclosures.count, 0)
         seeLog("225 lb × 12 logged")
+    }
+}
+
+extension TrainingTests {
+    func testSetTypesWarmupAMRAPDropRetryAndRelaunch() {
+        continueAfterFailure = false
+        app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
+        launch(minutes: 0, flags: ["-failFirstLog"])
+        enter("Program name", "Volume")
+        tap("Next: edit program")
+        tap("Create program")
+        tap("Add day")
+        enter("Day name", "Pull")
+        tap("Save day")
+        tap("Add exercise to Pull")
+        enter("Exercise name", "Row")
+        enter("Starting weight", "100")
+        tap("Done")
+        tap("exercise.lastSet")
+        tap("AMRAP")
+        tap("Save exercise")
+        see("Set 3 · 100 kg × 12+ · AMRAP")
+        tap("Start Pull")
+        tap("workout.setType")
+        tap("Warm-up")
+        enter("actual.weight", "50")
+        tap("Done")
+        tap("Log set")
+        XCTAssertTrue(app.alerts["Couldn’t save"].waitForExistence(timeout: 5))
+        tap("Retry")
+        see("Work sets · 0")
+        tap("Log set")
+        see("Set 3 · 100 kg × 12+")
+        tap("workout.setType")
+        tap("Normal")
+        see("Set 3 · 100 kg × 12")
+        tap("Log set")
+        seeLog("Row · Set 3")
+        tap("Undo last set")
+        see("2 of 3 sets logged")
+        see("Set 3 · 100 kg × 12+")
+        enter("actual.reps", "15")
+        tap("Done")
+        tap("Log set")
+        seeLog("Row · Set 3 · AMRAP")
+        tap("Add drop set · Row")
+        see("Set 4 · Drop ≈ 80 kg")
+        app.terminate()
+        launch(minutes: 1)
+        see("Set 4 · Drop ≈ 80 kg")
+        tap("Log set")
+        see("Work sets · 3")
+        seeLog("Row · Set 4 · Drop set")
+        seeLog("80 kg × 12 logged")
+        tap("Change type for Row, set 4, Drop set")
+        tap("Normal")
+        app.swipeDown()
+        tap("Undo type change")
+        seeLog("Row · Set 4 · Drop set")
+        tap("Finish workout")
+        see("Week 2 of 6")
+        see("Set 3 · 102.5 kg × 12+ · AMRAP")
+        tap("History")
+        app.swipeUp()
+        see("Top · 100 kg × 15")
+    }
+
+    func testSetTypesRepsAndTimeChoicesPreserveTypedValues() {
+        continueAfterFailure = false
+        app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
+        launch(minutes: 0)
+        tap("Start one-off workout")
+        tap("Start blank workout")
+        tap("Add exercise for today")
+        tap("Reps only")
+        enter("Exercise name", "Pull-up")
+        tap("Done")
+        tap("Save exercise")
+        enter("actual.reps", "13")
+        tap("Done")
+        tap("workout.setType")
+        XCTAssertFalse(app.buttons["Drop set"].exists)
+        tap("AMRAP")
+        tap("Log set")
+        seeLog("13 reps logged")
+        tap("Workout options")
+        tap("Add exercise for today")
+        tap("Time")
+        enter("Exercise name", "Hold")
+        tap("Done")
+        tap("Save exercise")
+        tap("Go to Hold")
+        app.swipeDown()
+        tap("Add five seconds")
+        XCTAssertEqual(app.textFields["actual.seconds"].value as? String, "50")
+        tap("workout.setType")
+        XCTAssertFalse(app.buttons["Drop set"].exists)
+        XCTAssertFalse(app.buttons["AMRAP"].exists)
+        tap("To failure")
+        XCTAssertEqual(app.textFields["actual.seconds"].value as? String, "50")
+        tap("Log set")
+        see("2 of 6 sets logged")
+        app.terminate()
+        launch(minutes: 1)
+        see("2 of 6 sets logged")
+        // Hold follows all three Pull-up rows in the lazy workout list.
+        let saved = app.staticTexts["Hold · Set 1 · To failure"]
+        for _ in 0..<3 where !saved.isHittable { app.swipeUp() }
+        XCTAssertTrue(saved.waitForExistence(timeout: 5))
+        see("50 seconds logged")
     }
 }

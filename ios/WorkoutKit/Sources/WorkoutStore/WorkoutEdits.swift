@@ -35,6 +35,33 @@ extension StoreCommand {
         try setActiveSession(JSONEncoder().encode(updated))
     }
 
+    /// Grow this week only. Focus the actual generated slot, which can
+    /// have a fresh ID when the deterministic ID has archived history.
+    public func appendDrop(_ target: WorkoutTarget, exercise: RecordValue, _ stamp: TrainingWrite) throws {
+        var session = try checkedSetSession(target)
+        let day = try session.day(in: workoutProgram(session))
+        try target.checkAppend(exercise, in: day)
+        guard session.interval == nil, day.exercises.contains(exercise),
+              let nextNumber = day.nextDropSetNumber(for: exercise)
+        else { throw WorkoutInputError.staleSet }
+        let week = session.week, count = exercise.setCount(week: week) + 1
+        try revise(.exercises, exercise, stamp.draftEdit) {
+            $0["weekSetCounts"] = Swaps.withWeekCount(exercise, week: week, count: count)
+        }
+        try regenerate(RecordKey(session.programId), stamp.draftEdit, editingWeek: week,
+                       creatingFor: [exercise.id], protectForeignSlots: true)
+        session.nextExerciseId = try exercise.id.requireString()
+        guard let slot = try session.day(in: workoutProgram(session)).next,
+              slot["exerciseId"] == exercise["id"], slot["setNumber"].int == nextNumber,
+              !day.plans.contains(where: { $0.id == slot.id }) else { throw WorkoutInputError.staleSet }
+        try removeUndo(session.undoSequence)
+        session.undoSequence = nil
+        session.rest = nil
+        session.revision = version
+        session.addedDrops = (session.addedDrops ?? []) + [.init(slot)]
+        try setActiveSession(JSONEncoder().encode(session))
+    }
+
     @discardableResult
     public func quickSwap(_ target: WorkoutTarget, exercise: RecordKey, name: String,
                           startWeight: Double?, _ stamp: TrainingWrite) throws -> RecordKey {

@@ -33,6 +33,7 @@ final class LibraryTests: XCTestCase {
 
     private func enter(_ label: String, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
         let field = app.textFields[label].firstMatch
+        if label == "Notes: cues, setup, tempo", !field.exists { app.swipeUp() }
         XCTAssertTrue(field.exists || field.waitForExistence(timeout: 5), label, file: file, line: line)
         // The weighted form can leave just the top edge of Notes visible.
         if field.frame.maxY > app.frame.maxY - 34 { app.swipeUp(velocity: .slow) }
@@ -107,6 +108,9 @@ final class LibraryTests: XCTestCase {
         let expected = "\(cue)\nkeep your whole foot planted on the floor\nchest stays tall out of the bottom"
         XCTAssertTrue(app.textFields.matching(NSPredicate(format: "value == %@", expected)).firstMatch.exists)
         gone(app.buttons["Use coaching cues"])
+        // With Last set above Notes, the form can unload the name row
+        // while the multiline cues are in view. Review both ends.
+        app.swipeDown()
         XCTAssertEqual(value("Exercise name"), "Goblet squat")
         tap("Save exercise")
         see("Goblet squat")
@@ -117,12 +121,14 @@ final class LibraryTests: XCTestCase {
         tap("Done")
         enter("Notes: cues, setup, tempo", "My own cue")
         tap("Done")
+        app.swipeDown()
         tap("bench press")
         XCTAssertEqual(value("Exercise name"), "bench press")
-        XCTAssertTrue(app.textFields.matching(NSPredicate(format: "value == %@", "My own cue")).firstMatch.exists)
-        XCTAssertFalse(app.buttons["Use coaching cues"].exists)
         enter("Starting weight", "40")
         tap("Done")
+        app.swipeUp()
+        XCTAssertTrue(app.textFields.matching(NSPredicate(format: "value == %@", "My own cue")).firstMatch.exists)
+        XCTAssertFalse(app.buttons["Use coaching cues"].exists)
         tap("Save exercise")
         see("bench press")
 

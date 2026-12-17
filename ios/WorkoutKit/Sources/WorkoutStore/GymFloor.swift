@@ -128,7 +128,7 @@ extension StoreCommand {
               let set = try plateSettings().plates(for: ex),
               steps.indices.contains(index), program.warmup(for: ex, in: day, using: set) == steps
         else { throw WorkoutInputError.staleSet }
-        try target.checkSet(plan, exercise: ex, plannedType: nil)
+        try target.checkSet(plan, exercise: ex, plannedType: SetRules.plannedType(ex, plan: plan, plans: day.plans))
         session.toggle(index, for: exercise)
         session.revision = version
         try setActiveSession(JSONEncoder().encode(session))
@@ -143,7 +143,7 @@ extension StoreCommand {
         guard exercise.phoneMetric == .weighted, let plan = day.next, plan["exerciseId"].key == exercise.id,
               day.exercises.contains(exercise), var progression = exercise["progression"].fields
         else { throw WorkoutInputError.staleSet }
-        try target.checkSet(plan, exercise: exercise, plannedType: nil)
+        try target.checkSet(plan, exercise: exercise, plannedType: SetRules.plannedType(exercise, plan: plan, plans: day.plans))
         progression["unit"] = .string(unit)
         try revise(.exercises, exercise, stamp) {
             $0["progression"] = .object(progression)

@@ -155,6 +155,19 @@ extension StoreCommand {
         return row.id
     }
 
+    public func planLastSet(program id: RecordKey, exercise: RecordValue, type: SetChoice,
+                            _ stamp: TrainingWrite) throws {
+        let full = try editable(id)
+        guard full.progress.exercises.contains(exercise), let metric = exercise.phoneMetric,
+              metric != .interval, type == .normal || SetRules.allowedLastSet(metric.rawValue).contains(type.rawValue)
+        else { throw WorkoutInputError.staleSet }
+        try revise(.exercises, exercise, stamp.draftEdit) {
+            $0["lastSet"] = type.resolved(nil).map(RecordValue.string)
+        }
+        try regenerate(id, stamp.draftEdit)
+        if full.program["draft"] == true { try checkDraftBackup(stamp) }
+    }
+
     public func linkToNext(program id: RecordKey, day: RecordKey, week: Int, exercise: RecordKey,
                            next: RecordKey, link: Bool, _ stamp: TrainingWrite) throws {
         let full = try editable(id)
@@ -237,7 +250,8 @@ extension StoreCommand {
     /// undo, including a marker for a slot which did not exist before.
     @discardableResult
     func regenerate(_ id: RecordKey, _ stamp: TrainingWrite, editingWeek: Int? = nil,
-                    creatingFor: Set<RecordKey> = [], givingBack: Bool = false) throws -> [RecordValue] {
+                    creatingFor: Set<RecordKey> = [], givingBack: Bool = false,
+                    protectForeignSlots: Bool = false) throws -> [RecordValue] {
         // Logs, skips, exits and explicit edits can commit while waiting
         // for other pages. Only materialize the slots required to train
         // a newly added exercise or give sets back to a giver.
@@ -245,7 +259,8 @@ extension StoreCommand {
         if deferred && creatingFor.isEmpty { return [] }
         var loggedSlots: Set<RecordKey>?
         return try regenerate(id, stamp, editingWeek: editingWeek, asClient: false, loggedSlots: &loggedSlots,
-                              createOnly: deferred ? creatingFor : nil, givingBack: deferred && givingBack)
+                              createOnly: deferred ? creatingFor : nil, givingBack: deferred && givingBack,
+                              protectForeignSlots: protectForeignSlots)
     }
 
     // Do not overwrite another row if the ID source collides. Bound retries
@@ -266,11 +281,35 @@ extension StoreCommand {
         throw StoreError.invalidRecord
     }
 
+    // In a frozen week with gaps, the generator can remove an open set
+    // above the count and immediately recreate the same numbered slot.
+    // Keep the actual appended row (including a collision-safe ID) only
+    // for that pair. A count reduction or swap still removes the slot.
+    private func unchangedDrops(_ changes: Goals.Changes, plans: [RecordKey: RecordValue],
+                                exercise: RecordValue, program: RecordKey) throws -> [Int: RecordKey] {
+        guard !changes.remove.isEmpty, !changes.create.isEmpty, exercise.phoneMetric == .weighted,
+              let workout = try session(), RecordKey(workout.programId) == program,
+              exercise["dayId"].key == RecordKey(workout.dayId),
+              let drops = workout.addedDrops, !drops.isEmpty else { return [:] }
+        let numbers = Set(changes.create.compactMap { draft in
+            draft["week"].int == workout.week ? draft["setNumber"].int : nil
+        })
+        var kept = [Int: RecordKey]()
+        for id in changes.remove {
+            guard let plan = plans[id], plan["week"].int == workout.week,
+                  let number = plan["setNumber"].int, numbers.contains(number),
+                  drops.contains(.init(plan)) else { continue }
+            kept[number] = id
+        }
+        return kept
+    }
+
     // A restore can regenerate many programs after all logs have landed.
     // Share the lazy reference set only for that fixed view of the logs.
     func regenerate(_ id: RecordKey, _ stamp: TrainingWrite, editingWeek: Int? = nil, asClient: Bool,
                     loggedSlots: inout Set<RecordKey>?, createOnly: Set<RecordKey>? = nil,
-                    givingBack: Bool = false, willInsert: () throws -> Void = {}) throws -> [RecordValue] {
+                    givingBack: Bool = false, protectForeignSlots: Bool = false,
+                    willInsert: () throws -> Void = {}) throws -> [RecordValue] {
         let full = try trainingProgram(id, projectingReturns: false)
         let progress = full.progress
         // Moving the last open sets can briefly make this week look complete.
@@ -284,7 +323,8 @@ extension StoreCommand {
                 exercise: ex, weeks: progress.weeks, plans: full.allPlans.filter { $0["exerciseId"].key == ex.id },
                 logs: progress.logs.filter { $0["exerciseId"].key == ex.id },
                 frozen: progress.frozenWeeks(for: ex.id, current: current), current: current)
-            for key in changes.remove where createOnly == nil && !moved.contains(key) {
+            let kept = try unchangedDrops(changes, plans: byID, exercise: ex, program: id)
+            for key in changes.remove where createOnly == nil && !moved.contains(key) && !kept.values.contains(key) {
                 guard let row = byID[key] else { throw StoreError.invalidRecord }
                 before[key] = row
                 try revise(.setPlans, row, stamp) { $0["deletedAt"] = stamp.time }
@@ -293,6 +333,7 @@ extension StoreCommand {
                 try Task.checkCancellation()
                 guard let week = draft["week"].int, let number = draft["setNumber"].int,
                       var fields = draft.fields else { throw StoreError.invalidRecord }
+                if let key = kept[number], byID[key]?["week"].int == week { continue }
                 fields["programId"] = .stringUnits(id)
                 fields["exerciseId"] = ex["id"]
                 let slot = SlotID.plan(ex.id, week: week, set: number)
@@ -320,7 +361,7 @@ extension StoreCommand {
                 // An existing deletion marker without a parent is not an empty
                 // slot. A client may only reuse a slot owned by this program.
                 if let old {
-                    let foreignSlot = full.program["draft"] == true && (old["programId"].key != id
+                    let foreignSlot = (protectForeignSlots || full.program["draft"] == true) && (old["programId"].key != id
                         || old["exerciseId"].key != ex.id || old["week"].int != week || old["setNumber"].int != number)
                     let protected = createOnly != nil || foreignSlot || (asClient && old["programId"].key != id)
                     if !protected, loggedSlots == nil { loggedSlots = try liveLogPlanIDs() }

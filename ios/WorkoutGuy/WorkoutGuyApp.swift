@@ -254,7 +254,7 @@ final class TrainingModel {
     // Lists can retain a removed editor through undo. A new workout,
     // logged set or timer return retires it. Notes and pauses only
     // refresh the submission target. This generation never goes to disk.
-    private(set) var intervalEditorGeneration: Int64 = 0
+    private(set) var setEditorGeneration: Int64 = 0
     private(set) var saving = false
     private(set) var openFailed = false
     private(set) var timerLibrary: TimerLibrary?
@@ -595,7 +595,7 @@ final class TrainingModel {
                 }
                 if logging || snapshot?.session == nil || committed.session == nil ||
                     (snapshot?.session?.interval?.run != nil && committed.session?.interval?.run == nil) {
-                    intervalEditorGeneration += 1
+                    setEditorGeneration += 1
                 }
                 if edit == .startInterval { freshInterval = true }
                 if edit == .focus { focusGeneration += 1 }

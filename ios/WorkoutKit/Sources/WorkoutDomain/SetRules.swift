@@ -1,5 +1,18 @@
 import Foundation
 
+/// A deliberate normal set must not inherit a planned last-set type.
+public enum SetChoice: String, Sendable {
+    case planned, normal, warmup, drop, failure, amrap
+
+    public func resolved(_ planned: String?) -> String? {
+        switch self {
+        case .planned: planned
+        case .normal: nil
+        default: rawValue
+        }
+    }
+}
+
 public enum SetRules {
     public static let types = ["warmup", "drop", "failure", "amrap"]
     public static let lastTypes = ["amrap", "drop", "failure"]
