@@ -245,10 +245,10 @@ and discard available.
 
 These checks remain open on iPhone. The web tests provide reference behavior.
 
-- [ ] #162 ? Filter and inspect built-in programs, set starting weights, run mobility alongside strength and start a one-off from a workout template. Compare against `e2e/templates.spec.ts` and both template unit suites.
-- [ ] #164 ? Exercise the single-row week picker, current week and navigation on a narrow screen with large text.
-- [ ] #165 and #166 ? Skip a workout from individual and combined views, undo, unskip, train afterward and advance after a skipped week. Preserve sets already logged on a peer when skipping the rest. See `e2e/skip-workout.spec.ts`.
-- [ ] Phase 40 (#136, #137, #149, #150, #152, #153) ? Check the 64 curated demos, shared rig, equipment motion, offline fallback and cache updates against the web how-to and update journeys.
+- [ ] #162 — Filter and inspect built-in programs, set starting weights, run mobility alongside strength and start a one-off from a workout template. Compare against `e2e/templates.spec.ts` and both template unit suites.
+- [ ] #164 — Exercise the single-row week picker, current week and navigation on a narrow screen with large text.
+- [ ] #165 and #166 — Skip a workout from individual and combined views, undo, unskip, train afterward and advance after a skipped week. Preserve sets already logged on a peer when skipping the rest. See `e2e/skip-workout.spec.ts`.
+- [ ] Phase 40 (#136, #137, #149, #150, #152, #153) — Check the 64 curated demos, shared rig, equipment motion, offline fallback and cache updates against the web how-to and update journeys.
 
 **Lineup update after the static audit.** The [offline program lineup](../../ios/README.md#offline-program-lineup-121)
 now has its own SQLite replay of all 16 `program-states` actions. It checks the final records and pending marks separately from the general parity registry. The original counts above describe the audit, before this addition.
