@@ -241,6 +241,16 @@ and discard available.
 
 ## #121 personal journeys
 
+### Web changes through 91e7f4a
+
+- [x] #175 Web Locks coordinate browser tabs. They do not apply to the single-process iPhone app. The native equivalent serializes access to the same store across handles. Cross-process access remains outside this scope.
+- [x] #175 Account and space changes invalidate stale work. In [LifecycleTests.swift](../../ios/WorkoutKit/Tests/WorkoutKitTests/LifecycleTests.swift), `testLifecycleSwitchRechecksEditsAndStaleRestoreAcrossRoundTrip` covers switching away and back, `testLifecycleStaleMembershipAndDestructiveRepliesCannotClearNextAccount` protects a successor account, and `testLifecycleLateClientPageCannotReachPersonalSpaceDuringOrAfterLoading` checks isolation.
+- [ ] #175 The web [space identity token](../../src/db/db.ts) treats missing legacy role and personal fields as trainer and false before comparison. Filling those defaults must preserve the destination. A real identity change invalidates the run and queues another sync. Swift does not read the browser marker. Under #120, verify that equivalent membership refreshes preserve access and genuine changes trigger a fresh authorized run in the signed-in app.
+- [x] #176 The web [goal comparison](../../src/ui/components/GoalReview.tsx) serves both backup restore and first-load sync. The iPhone Files flow already offers both choices. [BackupTests.swift](../../ios/WorkoutGuyUITests/BackupTests.swift) covers cancellation, stale review, retry, relaunch, one choice per week and unsafe comparisons in its five `testGoalReview` journeys.
+- [ ] #176 Signed-in review still needs app integration under #120. The S4 package covers both choices and stale decisions in [RestoredGoalTests.swift](../../ios/WorkoutKit/Tests/WorkoutKitTests/RestoredGoalTests.swift) with `testRestoredGoalChooseEitherSideAfterReopenAndCommitFailure` and `testRestoredGoalStaleAndIncompatibleReviewNeverAuthorizesMerge`. Verify cancellation, retry and convergence with a second signed-in device before enabling the flow.
+- [x] #177 Local lineup transitions update the greatest live state ID in UTF-16 order for each program, regardless of timestamp. [ProgramLineupTests.swift](../../ios/WorkoutKit/Tests/WorkoutKitTests/ProgramLineupTests.swift) covers newer lower keys and higher tombstones in `testLineupTidyUsesEffectiveStateIDAndLeavesDuplicatesAlone` and foreign ownership in `testLineupCanonicalKeyCollisionCannotOverwriteUnrelatedRecords`.
+- [ ] #177 Under #122, compare native trainer overview, activation and queue replacement with [web assignment](../../src/sync/assign.test.ts). Deliver duplicate states in different revision orders and verify the same live key wins without overwriting another program's state.
+
 ### Web additions through de6ab03
 
 These checks remain open on iPhone. The web tests provide reference behavior.
