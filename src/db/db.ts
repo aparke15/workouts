@@ -368,9 +368,16 @@ export class SpaceChanged extends Error {
 /** A fresh generation on each entry distinguishes a return to the same space. */
 export async function spaceIdentity(d: LiftDB = db) {
   const raw = await getSetting(SHOWN_SPACE, d);
-  if (!raw) return { id: undefined, role: undefined, personal: undefined, token: 'none' };
-  const { id, generation, role, personal } = JSON.parse(raw);
-  if (typeof id !== 'string') throw new SpaceChanged();
+  const absent = { id: undefined, role: undefined, personal: undefined, token: 'none' };
+  if (!raw) return absent;
+  let saved: { id?: unknown; generation?: unknown; role?: unknown; personal?: unknown } | null;
+  try {
+    saved = JSON.parse(raw);
+  } catch {
+    return absent;
+  }
+  if (typeof saved?.id !== 'string') return absent;
+  const { id, generation, role, personal } = saved;
   return { id, role: role === 'client' ? 'client' : 'trainer', personal: personal === true, token: JSON.stringify([id, generation, role, personal]) };
 }
 
