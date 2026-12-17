@@ -12,7 +12,7 @@ struct ProgramCreation: View {
     @State private var choice: DraftSource?
 
     // Use the same newest-first order for visible names and VoiceOver.
-    private func titles(_ rows: [RecordValue]) -> [RecordKey: String] {
+    static func titles(_ rows: [RecordValue]) -> [RecordKey: String] {
         var result = [RecordKey: String]()
         for (name, group) in Dictionary(grouping: rows, by: { $0["name"].text ?? "Untitled program" }) {
             for (index, row) in group.enumerated() {
@@ -30,7 +30,7 @@ struct ProgramCreation: View {
 
     var body: some View {
         if !lineup.drafts.isEmpty {
-            let labels = titles(lineup.drafts)
+            let labels = Self.titles(lineup.drafts)
             Section("Not created yet") {
                 ForEach(lineup.drafts, id: \.id) { draft in
                     Button("Continue \(labels[draft.id] ?? "draft")") {
@@ -48,7 +48,7 @@ struct ProgramCreation: View {
             }.pickerStyle(.segmented)
             if usingTemplate {
                 template(DraftSource.builtInName, detail: "Built-in · 6 weeks · 5 days", source: .builtIn)
-                let labels = titles(lineup.templates)
+                let labels = Self.titles(lineup.templates)
                 ForEach(lineup.templates, id: \.id) { row in
                     template(labels[row.id] ?? "Template", name: row["name"].text, detail: "Saved · \(row["weeks"].formatted) weeks",
                              source: .template(row.id))

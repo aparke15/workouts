@@ -40,6 +40,8 @@ struct ProgramLineupView: View {
     let lineup: ProgramLineup
     @State private var selection: ProgramEntry?
     @State private var creating = false
+    @State private var report = false
+    @State private var planning = false
     @State private var copyKind: CopyKind?
     @State private var copyName = ""
     @State private var confirmation: ProgramAction?
@@ -66,7 +68,11 @@ struct ProgramLineupView: View {
                     Text("Starts when \(title(current)) ends.")
                 }
             }
-            if let copyKind {
+            if planning {
+                NextProgramView(finished: selected, lineup: lineup) { planning = false }
+            } else if report {
+                ProgramResultsView(entry: selected, lineup: lineup, back: { report = false }, start: { planning = true })
+            } else if let copyKind {
                 naming(selected, kind: copyKind)
             } else if let confirmation, let result = try? schedule.transition(confirmation, for: selected.id) {
                 Section {
@@ -84,6 +90,12 @@ struct ProgramLineupView: View {
                 } header: { Text("Review changes") }
             } else {
                 actions(selected)
+                Section {
+                    Button("Program results") { report = true }
+                    if selected.status == .ended {
+                        Button("Start next program") { planning = true }
+                    }
+                }
                 Section {
                     ForEach([CopyKind.duplicate, .template], id: \.rawValue) { kind in
                         Button(kind.rawValue) {

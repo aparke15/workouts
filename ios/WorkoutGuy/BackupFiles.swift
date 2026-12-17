@@ -120,6 +120,10 @@ enum BackupTestFiles {
         let flags = ProcessInfo.processInfo.arguments
         if flags.contains("-readTestExport") { return directory.appending(path: "export.json") }
         let file = directory.appending(path: "source.json")
+        if flags.contains("-resultsFile") {
+            try results().write(to: file, options: .atomic)
+            return file
+        }
         if flags.contains("-localGoalFile") || flags.contains("-incomingGoalFile") {
             let data = try goals(incoming: flags.contains("-incomingGoalFile"),
                                  competing: flags.contains("-competingLog"), multiple: flags.contains("-multipleGoals"),
@@ -166,6 +170,42 @@ enum BackupTestFiles {
 
     // Two real anonymous files. A logged second set freezes the local
     // week. The backup adds a third result and changes the first goal.
+    private static func results() throws -> Data {
+        var rows: [RecordKind: [RecordValue]] = [
+            .programs: [
+                ["id": "p", "name": "Winter", "weeks": 2, "isTemplate": false, "endedAt": 10, "updatedAt": 10],
+                ["id": "t", "name": "Summer", "weeks": 2, "isTemplate": true, "updatedAt": 1],
+            ],
+        ]
+        for id in ["p", "t"] {
+            rows[.days, default: []].append(["id": .string(id), "programId": .string(id), "name": "Lift",
+                                             "type": "strength", "order": 0, "updatedAt": 1])
+        }
+        for (index, key) in ["row", "press", "target", "blank"].enumerated() {
+            let program: RecordValue = index < 2 ? "p" : "t"
+            var ex: RecordValue.Fields = [
+                "id": .string(key), "programId": program, "dayId": program, "order": .integer(Int64(index)),
+                "name": key == "row" ? "Dumbbell row" : "Press", "metric": "weight_reps", "activeFromWeek": 1,
+                "weekSetCounts": [:], "repRange": "8-12", "defaultSets": 1, "restSeconds": 30,
+                "progression": ["type": "double_progression", "unit": "kg", "increment": .numeric(2.5)], "updatedAt": 1,
+            ]
+            if key == "target" { ex["perSide"] = ["weight": true]; ex["startWeight"] = 12 }
+            if key == "blank" { ex["perSide"] = ["amount": true] }
+            rows[.exercises, default: []].append(.object(ex))
+            guard program == "p" else { continue }
+            for week in 1...2 {
+                let id = RecordValue.string("\(key):w\(week):s1")
+                let weight: RecordValue = key == "press" ? 40 : (week == 1 ? 15 : 20)
+                rows[.setPlans, default: []].append(["id": id, "programId": "p", "exerciseId": .string(key),
+                    "week": .integer(Int64(week)), "setNumber": 1, "goalWeight": weight, "goalReps": 12, "updatedAt": 1])
+                rows[.setLogs, default: []].append(["id": id, "programId": "p", "exerciseId": .string(key),
+                    "week": .integer(Int64(week)), "setPlanId": id, "date": 2, "done": true, "actualWeight": weight,
+                    "actualReps": 12, "updatedAt": 2])
+            }
+        }
+        return try BackupRules.phoneSnapshot(rows, at: 100).jsonData()
+    }
+
     private static func goals(incoming: Bool, competing: Bool, multiple: Bool, changedCounting: Bool) throws -> Data {
         var rows: [RecordKind: [RecordValue]] = [
             .programs: [["id": "p", "name": "Strength", "weeks": 1, "isTemplate": false, "createdAt": 1, "updatedAt": 1]],
