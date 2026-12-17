@@ -1,5 +1,6 @@
+import { GoalReview } from '../components/GoalReview';
 import * as sync from '../../sync/runner';
-import { useSyncStatus, type AccountType } from '../../sync/status';
+import { useSyncStatus, type AccountType, type SyncReview } from '../../sync/status';
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { lastExportAt } from '../../db/backup';
@@ -50,6 +51,7 @@ export default function AccountScreen() {
         <section className="flex flex-col gap-2">
           <div className="text-sm font-semibold uppercase tracking-wide text-dim">sync</div>
           <Status />
+          {s.goalReview && <SyncGoals review={s.goalReview} />}
         </section>
         <BackupSection openBackUp={route.name === 'account' && route.backup === true} />
         {s.email && (
@@ -250,6 +252,26 @@ function StorageLine() {
       </div>
       {kept !== undefined && <div>storage: {kept ? 'kept' : 'Safari may clear it if unused'}</div>}
     </div>
+  );
+}
+
+function SyncGoals({ review }: { review: SyncReview }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setOpen(false), [review]);
+  return (
+    <>
+      <Button onClick={() => setOpen(true)}>review goals</Button>
+      <BottomSheet open={open} onClose={() => !busy && setOpen(false)} title="review goals">
+        <GoalReview review={review.conflict} source="server" busy={busy} onCancel={() => setOpen(false)}
+          onConfirm={sides => {
+            setBusy(true);
+            void sync.confirmGoals(review, sides)
+              .catch(e => showToast(e instanceof Error ? e.message : String(e)))
+              .finally(() => { setBusy(false); setOpen(false); });
+          }} />
+      </BottomSheet>
+    </>
   );
 }
 

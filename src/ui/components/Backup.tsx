@@ -1,6 +1,8 @@
+import { GoalConflict, GoalsChanged, type GoalResolution } from '../../db/restoredGoals';
+import { GoalReview } from './GoalReview';
 import { useEffect, useRef, useState } from 'react';
 import { acrossTabs } from '../../sync/acrossTabs';
-import { applyRestore, localLookup, previewRestore, setLastExportAt } from '../../db/backup';
+import { RestorePreviewChanged, applyRestore, localLookup, previewRestore, setLastExportAt } from '../../db/backup';
 import { shareOrDownload } from '../../db/io';
 import {
   BackupError,
@@ -18,7 +20,7 @@ import {
 } from '../../domain/backup';
 import { syncConfigured } from '../../sync/config';
 import type { BackupProgress } from '../../sync/backup';
-import { makeBackup } from '../../sync/runner';
+import { accountGuard, makeBackup } from '../../sync/runner';
 import { useSyncStatus } from '../../sync/status';
 import { go } from '../router';
 import { showToast } from '../toast';
@@ -187,7 +189,9 @@ function RestoreSheet({ picked, onClose }: { picked: Picked; onClose: () => void
     const first = targets.findIndex((t) => t.ok);
     return same >= 0 ? same : personal >= 0 ? personal : first;
   });
-  const [plan, setPlan] = useState<ReturnType<typeof previewRestore>>();
+  const [plan, setPlan] = useState<ReturnType<typeof previewRestore> & { checkAccount: () => void }>();
+  const [review, setReview] = useState<GoalConflict>();
+  const [previewVersion, setPreviewVersion] = useState(0);
   const [planError, setPlanError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const target = targets[at];
@@ -199,27 +203,37 @@ function RestoreSheet({ picked, onClose }: { picked: Picked; onClose: () => void
     if (!backup) return;
     let live = true;
     setPlan(undefined);
+    setReview(undefined);
     setPlanError(undefined);
+    const checkAccount = accountGuard(s.accountId);
     localLookup(undefined, ctx.shown ?? {}).then(
       (local) => {
         // With no section it can restore here, the account's own records still can be.
         const sec = target?.ok ? backup.spaces[at] : undefined;
-        if (live) setPlan(previewRestore(local, sec, backup.account, { asClient: target?.ok === true && target.asClient }));
+        if (live) setPlan({ ...previewRestore(local, sec, backup.account, { asClient: target?.ok === true && target.asClient }), checkAccount });
       },
       (e: unknown) => live && setPlanError(e instanceof Error ? e.message : String(e)),
     );
     return () => {
       live = false;
     };
-  }, [backup, at, target?.ok, loading, shownId, s.space?.role, s.space?.personal]);
+  }, [backup, at, target?.ok, loading, shownId, previewVersion, s.accountId, s.space?.role, s.space?.personal]);
 
-  const restore = async (p: ReturnType<typeof previewRestore>) => {
+  const restore = async (p: NonNullable<typeof plan>, resolution?: GoalResolution) => {
     setBusy(true);
     try {
-      const { value: n, undo } = await acrossTabs(() => undoable(() => applyRestore(p)));
+      const { value: n, undo } = await acrossTabs(() => undoable(() => applyRestore(p, resolution, p.checkAccount)));
       showToast(`restored ${n.toLocaleString('en-US')} record${n === 1 ? '' : 's'}`, undo);
       onClose();
     } catch (e) {
+      if (e instanceof GoalConflict) {
+        setReview(e);
+        return;
+      }
+      if (e instanceof RestorePreviewChanged || e instanceof GoalsChanged) {
+        setPlan(undefined);
+        setPreviewVersion(version => version + 1);
+      }
       showToast(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
@@ -235,9 +249,17 @@ function RestoreSheet({ picked, onClose }: { picked: Picked; onClose: () => void
       </BottomSheet>
     );
   }
+  if (review && plan) {
+    return (
+      <BottomSheet open onClose={() => !busy && onClose()} title="review goals">
+        <GoalReview review={review} source="backup" busy={busy} onCancel={onClose}
+          onConfirm={sides => void restore(plan, { review, sides })} />
+      </BottomSheet>
+    );
+  }
   const skipped = 'skipped' in picked ? describeSkipped(picked.skipped) : undefined;
   return (
-    <BottomSheet open onClose={onClose} title="restore">
+    <BottomSheet open onClose={() => !busy && onClose()} title="restore">
       <p className="text-sm text-dim">merges the file into what's here: whichever copy of a record is newer wins, and nothing here is deleted for being missing from it.</p>
       {backup.spaces.length > 1 && (
         <fieldset className="flex flex-col gap-2">

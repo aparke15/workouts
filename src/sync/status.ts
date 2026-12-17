@@ -1,3 +1,4 @@
+import type { GoalConflict } from '../db/restoredGoals';
 import { useSyncExternalStore } from 'react';
 import { syncConfigured } from './config';
 import type { RefusedRecord } from './replicator';
@@ -37,7 +38,16 @@ export function assignableSpaces(s: Pick<SyncStatus, 'spaces' | 'space' | 'accou
   return (s.spaces ?? []).filter((x) => x.role === 'trainer' && !x.personal && x.id !== s.space?.id);
 }
 
+export interface SyncReview {
+  conflict: GoalConflict;
+  destination: string;
+  account: string;
+  session: number;
+  space: string;
+}
+
 export interface SyncStatus {
+  goalReview?: SyncReview;
   phase: SyncPhase;
   message: string;
   email?: string;
@@ -71,6 +81,9 @@ export const getSyncStatus = (): SyncStatus => status;
 
 export function setSyncStatus(patch: Partial<SyncStatus>): void {
   status = { ...status, ...patch };
+  const review = status.goalReview;
+  if (review && (review.account !== status.accountId || review.space !== status.space?.id ||
+      status.phase === 'signed-out' || status.phase === 'idle' || status.phase === 'no-space')) status.goalReview = undefined;
   for (const l of listeners) l();
 }
 

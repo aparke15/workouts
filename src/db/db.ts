@@ -31,6 +31,10 @@ const loaders = new WeakSet<object>();
  */
 export const SPACE_LOADING = 'sync.loading';
 
+// These settings are local to the space. Never add them to a plan or portable file.
+export const RESTORED_GOAL = 'restore.goal:';
+export const restoredGoalKey = (id: string) => RESTORED_GOAL + id;
+
 /**
  * A first load under way (SPACE_LOADING, as JSON), of `space`.
  *
