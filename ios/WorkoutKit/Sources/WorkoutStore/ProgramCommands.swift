@@ -281,6 +281,29 @@ extension StoreCommand {
         throw StoreError.invalidRecord
     }
 
+    // In a frozen week with gaps, the generator can remove an open set
+    // above the count and immediately recreate the same numbered slot.
+    // Keep the actual appended row (including a collision-safe ID) only
+    // for that pair. A count reduction or swap still removes the slot.
+    private func unchangedDrops(_ changes: Goals.Changes, plans: [RecordKey: RecordValue],
+                                exercise: RecordValue, program: RecordKey) throws -> [Int: RecordKey] {
+        guard !changes.remove.isEmpty, !changes.create.isEmpty, exercise.phoneMetric == .weighted,
+              let workout = try session(), RecordKey(workout.programId) == program,
+              exercise["dayId"].key == RecordKey(workout.dayId),
+              let drops = workout.addedDrops, !drops.isEmpty else { return [:] }
+        let numbers = Set(changes.create.compactMap { draft in
+            draft["week"].int == workout.week ? draft["setNumber"].int : nil
+        })
+        var kept = [Int: RecordKey]()
+        for id in changes.remove {
+            guard let plan = plans[id], plan["week"].int == workout.week,
+                  let number = plan["setNumber"].int, numbers.contains(number),
+                  drops.contains(.init(plan)) else { continue }
+            kept[number] = id
+        }
+        return kept
+    }
+
     // A restore can regenerate many programs after all logs have landed.
     // Share the lazy reference set only for that fixed view of the logs.
     func regenerate(_ id: RecordKey, _ stamp: TrainingWrite, editingWeek: Int? = nil, asClient: Bool,
@@ -300,7 +323,8 @@ extension StoreCommand {
                 exercise: ex, weeks: progress.weeks, plans: full.allPlans.filter { $0["exerciseId"].key == ex.id },
                 logs: progress.logs.filter { $0["exerciseId"].key == ex.id },
                 frozen: progress.frozenWeeks(for: ex.id, current: current), current: current)
-            for key in changes.remove where createOnly == nil && !moved.contains(key) {
+            let kept = try unchangedDrops(changes, plans: byID, exercise: ex, program: id)
+            for key in changes.remove where createOnly == nil && !moved.contains(key) && !kept.values.contains(key) {
                 guard let row = byID[key] else { throw StoreError.invalidRecord }
                 before[key] = row
                 try revise(.setPlans, row, stamp) { $0["deletedAt"] = stamp.time }
@@ -309,6 +333,7 @@ extension StoreCommand {
                 try Task.checkCancellation()
                 guard let week = draft["week"].int, let number = draft["setNumber"].int,
                       var fields = draft.fields else { throw StoreError.invalidRecord }
+                if let key = kept[number], byID[key]?["week"].int == week { continue }
                 fields["programId"] = .stringUnits(id)
                 fields["exerciseId"] = ex["id"]
                 let slot = SlotID.plan(ex.id, week: week, set: number)

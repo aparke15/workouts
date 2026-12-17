@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { exportProgram, importProgram, parseExport, type ProgramExport } from '../../src/db/io';
 import { addDay, addExercise, changeSetCount, createProgram, logSet, recommendationsFor, removeSet } from '../../src/db/repo';
+import { undoable } from '../../src/db/undo';
 import { effectiveGoal, goalValues, setCountForWeek, setStatus } from '../../src/domain/goals';
 import { countsAsWork, judgedAgainstGoal, plannedType, typeOf } from '../../src/domain/setTypes';
 import { buildHistories } from '../../src/domain/stats';
@@ -84,7 +85,7 @@ it.skipIf(!dir)('appends after the last live number when web archives a logged m
     defaultSets: 1, repRange: '8-12', lastSet: 'amrap' });
   const before = (await exportProgram(id)).setPlans.filter(p => p.week === 1 && p.exerciseId === exercise);
   for (const p of before.sort((a, b) => a.setNumber - b.setNumber)) {
-    await logSet(p.id, { weight: p.setNumber === 3 ? 103 : 100, reps: 10 });
+    await logSet(p.id, { weight: p.setNumber === 3 ? 103 : 100, reps: p.setNumber === 2 ? 10 : 12 });
   }
   const middle = before[1]!;
   await removeSet(middle.id, 'week');
@@ -99,11 +100,26 @@ it.skipIf(!dir)('appends after the last live number when web archives a logged m
   const slot = plans.find(p => !file.setLogs.some(l => l.setPlanId === p.id))!;
   const previous = file.setLogs.find(l => l.setPlanId === before[2]!.id)!.actualWeight;
   const { weight } = goalValues(ex, slot, undefined, { previous, type: 'drop' });
-  await logSet(slot.id, { weight, reps: 4, type: 'drop' });
-  const logs = (await exportProgram(id)).setLogs.filter(l => l.deletedAt === undefined);
-  const drop = logs.find(l => l.setPlanId === slot.id)!;
+  const first = await undoable(() => logSet(slot.id, { weight, reps: 4, type: 'drop' }));
+  await first.undo();
+  // A sibling correction also regenerates the open sparse slot. The web
+  // logger remembers appended drops by ID while this screen stays mounted.
+  await logSet(before[0]!.id, { weight: 100, reps: 12, type: 'failure' });
+  const reopened = await exportProgram(id);
+  const open = reopened.setPlans.find(p => p.id === slot.id && p.deletedAt === undefined)!;
+  expect(reopened.setLogs.some(l => l.setPlanId === open.id && l.deletedAt === undefined)).toBe(false);
+  const prefill = goalValues(ex, open, undefined, { previous, type: 'drop' });
+  await logSet(open.id, { weight: prefill.weight, reps: 4, type: 'drop' });
+  const final = await exportProgram(id);
+  const logs = final.setLogs.filter(l => l.deletedAt === undefined);
+  const live = final.setPlans.filter(p => p.exerciseId === exercise && p.week === 1 && p.deletedAt === undefined)
+    .map(p => p.setNumber).sort((a, b) => a - b);
+  const count = setCountForWeek(final.exercises.find(e => e.id === exercise)!, 1);
+  const drop = logs.find(l => l.setPlanId === open.id)!;
+  const nextGoal = final.setPlans.find(p => p.exerciseId === exercise && p.week === 2
+    && p.setNumber === 1 && p.deletedAt === undefined)!.goalWeight;
   expect(JSON.parse(readFileSync(join(dir!, 'sparse.json'), 'utf8'))).toStrictEqual({
-    count: setCountForWeek(ex, 1), live: plans.map(p => p.setNumber), number: slot.setNumber, previous,
+    count, live, number: open.setNumber, previous, nextGoal,
     weight: drop.actualWeight, type: drop.type, archivedReps: logs.find(l => l.setPlanId === middle.id)!.actualReps,
   });
 });

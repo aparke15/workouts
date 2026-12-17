@@ -1326,6 +1326,12 @@ The phone requires a completed exercise with a consistent count and
 unique live set numbers. If removing a logged set left numbers 1 and 3,
 the next drop is set 4 and the weekly count becomes 3. The archived
 log stays in history. The next number must be at most 50.
+Undoing the log or correcting an earlier set can make goal generation
+remove and recreate the same numbered slot in one pass. For an open
+drop in this workout, the store keeps the exact plan and pending version
+through that pair of operations. A real reduction or swap can still
+remove it. Reusing the ID with a new creation time does not inherit the
+old drop suggestion.
 An accepted interval result must be logged or discarded first. A live
 phone session keeps its week editable through the final set. Web
 regeneration can already freeze that week if every exercise is complete.
@@ -1341,7 +1347,7 @@ nvm use
 export SET_TYPE_REPLAY_DIR="$(mktemp -d)"
 swift test --package-path ios/WorkoutKit --filter SetTypes
 pnpm exec vitest run --dir ios ios/scripts/set-types.test.ts
-pnpm exec vitest run src/domain/{setTypes,goals,afterSet,stats,recommend,calendar}.test.ts src/db/{repo,stats,io}.test.ts
+pnpm exec vitest run src/domain/{setTypes,goals,afterSet,stats,recommend,calendar}.test.ts src/db/{repo,stats,io,undo}.test.ts
 ```
 
 The SQLite tests cover stale siblings, stale previous loads, plan changes,
@@ -1354,10 +1360,14 @@ another exercise open during the drop, and compares live slots before
 and after importing the Swift JSON. A 150 kg warm-up stays out of the
 103 kg top set. The 80 kg drop contributes to 3,065 kg of volume.
 Week two reaches 102.5 kg and the suggested start is 105.5 kg.
-A second comparison runs web `removeSet` and `changeSetCount` against
-the SQLite case with a gap. It checks live numbers, count, archived
-reps, previous load, drop weight and saved type. The SQLite suite also
-pulls a competing 110 kg × 10 log over a 100 kg × 12 warm-up, reopens,
+A second comparison runs web `removeSet`, `changeSetCount`, undo and
+relogging against the SQLite case with a gap. After a 103 kg set, the
+80 kg drop leaves the next goal at 102.5 kg. Web keeps the appended ID
+in the mounted logger. The phone also checks creation time and preserves
+the suggestion across relaunch. SQLite regressions exercise an interrupted
+undo and retry, a sibling type edit, another drop at 62.5 kg, a collision
+with a foreign plan, a real reduction, ID reuse and a quick swap.
+The suite also pulls a 110 kg × 10 log over a 100 kg × 12 warm-up, reopens,
 and verifies that a stale undo leaves actuals, goals and pending marks intact.
 The simulator tests `testSetTypesWarmupAMRAPDropRetryAndRelaunch`
 and `testSetTypesRepsAndTimeChoicesPreserveTypedValues` exercise

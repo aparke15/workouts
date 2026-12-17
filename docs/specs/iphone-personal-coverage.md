@@ -11,11 +11,13 @@ wins over the plan. Skips carry no type. Weighted sessions now appear in
 exercise history with top load and volume. The [web comparison](../../ios/scripts/set-types.test.ts)
 uses a second open exercise, as the web journey does, and checks that a
 drop follows the highest live number after a logged middle set is removed.
-SQLite tests cover rollback and retry, and prevent a stale type undo from
-superseding a newer log for the same slot after sync or relaunch.
-The phone also allows
-appending a drop while the final day is still running after all sets are
-logged. The web repository can already treat that week as past.
+The open drop keeps its identity, suggested weight and default type through
+undo, sibling corrections and relaunch. Reducing the count or swapping
+the open set still removes it. SQLite tests cover rollback and retry,
+and prevent a stale type undo from superseding a newer log for the same
+slot after sync or relaunch. The phone also allows appending a drop while
+the final day is still running after all sets are logged. The web repository
+can already treat that week as past.
 
 ## Program recovery update
 
