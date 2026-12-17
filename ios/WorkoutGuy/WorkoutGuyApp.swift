@@ -47,7 +47,7 @@ struct WorkoutGuyApp: App {
                                         .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
                                         .contentShape(Rectangle())
                                 }
-                                .accessibilityHint("Create, copy, activate, queue or end a program")
+                                .accessibilityHint("Create, copy, schedule, delete or restore a program")
                             }
                             Button { showBackups = true } label: {
                                 Label("Backups", systemImage: "externaldrive")
@@ -91,10 +91,15 @@ struct WorkoutGuyApp: App {
                         } else if let lineup = snapshot.lineup {
                             if let draft = snapshot.draft {
                                 ProgramDraftView(lineup: lineup, program: draft).id(draft.program.id)
-                            } else if lineup.schedule.entries.isEmpty {
-                                NewProgramView(lineup: lineup)
                             } else {
-                                ProgramView(lineup: lineup, programs: snapshot.currentPrograms)
+                                if let notice = model.recoveryNotice {
+                                    ProgramRecoveryNotice(notice: notice, lineup: lineup)
+                                }
+                                if lineup.schedule.entries.isEmpty {
+                                    NewProgramView(lineup: lineup)
+                                } else {
+                                    ProgramView(lineup: lineup, programs: snapshot.currentPrograms)
+                                }
                             }
                         }
                     } else if model.openFailed {
@@ -236,7 +241,7 @@ final class TrainingModel {
     private var store: WorkoutStore?
     private var space: ShownSpace?
     private(set) var snapshot: TrainingSnapshot? {
-        willSet { copyNotice = nil }
+        willSet { copyNotice = nil; recoveryNotice = nil }
     }
     // Lists can retain a removed editor through undo. A new workout,
     // logged set or timer return retires it. Notes and pauses only
@@ -255,6 +260,7 @@ final class TrainingModel {
     var draftProblem: String?
     var createdInactive: RecordKey?
     var copyNotice: String?
+    private(set) var recoveryNotice: RecoveryNotice?
     var platesChanged = false
     private(set) var focusGeneration = 0
     var unsupportedMetric = false
@@ -375,6 +381,7 @@ final class TrainingModel {
     private var staleNextImport = ProcessInfo.processInfo.arguments.contains("-staleFirstImport")
     private var staleTimerSave = ProcessInfo.processInfo.arguments.contains("-staleTimerSave")
     private var staleTimerTrial = ProcessInfo.processInfo.arguments.contains("-staleTimerTrial")
+    private var failRecovery = ProcessInfo.processInfo.arguments.contains("-failFirstRecovery")
     private var failCopy = ProcessInfo.processInfo.arguments.contains("-failFirstProgramCopy")
     private var failDraft = ProcessInfo.processInfo.arguments.contains("-failFirstDraftFinish")
     private var failFocus = ProcessInfo.processInfo.arguments.contains("-failFirstFocus")
@@ -489,6 +496,12 @@ final class TrainingModel {
         case next(NextProgramReview, name: String, edits: [RecordKey: StartWeightEdit])
         case copy(RecordKey, name: ProgramCopyName, asTemplate: Bool, reviewing: ProgramLineup)
         case leave
+        case recovery(ProgramRecoveryAction, title: String, reviewing: ProgramLineup)
+
+        var isRecovery: Bool {
+            if case .recovery = self { return true }
+            return false
+        }
 
         var isCopy: Bool {
             if case .copy = self { return true }
@@ -512,6 +525,8 @@ final class TrainingModel {
             || (Self.testing && edit == .focus && failFocus)
             || (Self.testing && edit == .finishDraft && failDraft)
             || (Self.testing && draft?.isCopy == true && failCopy)
+            || (Self.testing && draft?.isRecovery == true && failRecovery)
+        if draft?.isRecovery == true { failRecovery = false }
         if draft?.isCopy == true { failCopy = false }
         if edit == .finishDraft { failDraft = false }
         if edit == .focus { failFocus = false }
@@ -533,6 +548,7 @@ final class TrainingModel {
                 if let expired { try tx.expireRest(expired) }
                 var next = editing
                 if let editing, let lineup { try tx.checkDraft(editing, reviewing: lineup) }
+                var recovered: TrainingSnapshot?
                 switch draft {
                 case .begin(let name, let source, let review):
                     next = try tx.beginDraft(name: name, from: source, reviewing: review, stamp)
@@ -543,6 +559,8 @@ final class TrainingModel {
                     _ = try tx.copyProgram(id, name: name.trimmed, asTemplate: template, reviewing: review, stamp)
                 case .next(let review, let name, let edits):
                     next = try tx.beginNextProgram(review, name: name, edits: edits, stamp)
+                case .recovery(let action, _, let review):
+                    recovered = try tx.recoverProgram(action, reviewing: review, stamp)
                 case .leave: next = nil
                 case nil: break
                 }
@@ -550,6 +568,7 @@ final class TrainingModel {
                 #if DEBUG
                 if inject { throw CocoaError(.fileWriteOutOfSpace) }
                 #endif
+                if let recovered { return recovered }
                 return try tx.trainingSnapshot(draft: next)
             }
         }
@@ -587,6 +606,18 @@ final class TrainingModel {
                     copyNotice = notice
                     UIAccessibility.post(notification: .announcement, argument: notice)
                 }
+                if case .recovery(_, let title, _) = draft {
+                    historyRevision += 1
+                    let notice = RecoveryNotice(title: title, deletion: committed.deletion)
+                    recoveryNotice = notice
+                    UIAccessibility.post(notification: .announcement, argument: notice.text)
+                    // A retry keeps the original receipt once Undo has
+                    // been tapped, even if the offer expires meanwhile.
+                    Task { [weak self] in
+                        try? await Task.sleep(for: .seconds(5))
+                        if self?.recoveryNotice?.id == notice.id { self?.recoveryNotice = nil }
+                    }
+                }
                 if edit == .history {
                     historyEditor = nil
                     historyRevision += 1
@@ -618,6 +649,10 @@ final class TrainingModel {
                 platesChanged = snapshot != nil && error is PlateSettingsError
                 lineupChanged = snapshot != nil && error is ProgramScheduleError
                 unsupportedMetric = snapshot != nil && error is WorkoutInputError
+            } catch StoreError.invalidRecord where draft?.isRecovery == true {
+                saving = false
+                editor = nil
+                draftProblem = "Nothing changed. This program contains an incompatible record."
             } catch StoreError.invalidRecord where draft?.isCopy == true {
                 saving = false
                 editor = nil

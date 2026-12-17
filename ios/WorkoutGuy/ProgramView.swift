@@ -63,6 +63,7 @@ struct NewProgramView: View {
 
     var body: some View {
         Form {
+            RecentlyDeleted(lineup: lineup)
             ProgramCreation(lineup: lineup)
             OneOffButton()
             HomeTools()
@@ -100,6 +101,7 @@ struct ProgramView: View {
             } else if let id = model.createdInactive, let entry = lineup.schedule.entry(id), entry.status == .inactive {
                 Label("\(entry.name) created. Find it under Inactive in Programs.", systemImage: "checkmark.circle")
             }
+            RecentlyDeleted(lineup: lineup)
             if programs.isEmpty {
                 Section("No current program") {
                     Button("Choose or create a program") { model.editor = .programs(lineup) }

@@ -2,6 +2,18 @@
 
 Static audit at `557ae3a` against [workout acceptance](iphone-workout.md) and [synthetic v2 fixtures](../../fixtures/parity/v2/manifest.json) from `b8ae2e6`. Web source and e2e are unchanged between those revisions. **No parity exceptions approved.** Keep each difference open until implemented or linked to an owner decision with scope, reason and web fallback.
 
+## Program recovery update
+
+[Personal program recovery](../../ios/README.md#delete-and-restore-a-program-121)
+changes only the anonymous program row. The existing calendar, history and
+lineup reads hide deleted training and recover it with the same IDs.
+Undo lasts five seconds. A trained program stays recoverable for 30 days
+from deletion. Drafts, templates and one-offs remain separate. Native
+actions reject stale revisions and use increasing
+merge versions on a slow phone clock. The web repository uses wall time
+directly. See the [independent replay](../../ios/scripts/program-recovery.test.ts)
+for the five matching checkpoints on synchronized clocks.
+
 ## Program results and next draft update
 
 The [offline results flow](../../ios/README.md#program-results-and-next-draft-121)
@@ -218,7 +230,7 @@ now has its own SQLite replay of all 16 `program-states` actions. It checks the 
 | Web journey | Package evidence | UI evidence | Still needed |
 | --- | --- | --- | --- |
 | `new-program`, `several-programs` | Store `ProgramScheduleTests.testProgramStatesV2`, `testLineupIndependentProgressSessionAndViewAcrossReopen`, `testLineupDisplacementRollbackStaleReviewAndHandoff`, `testLineupImportedActivationPreservesBothCompleteFiles` | `ProgramLineupTests` covers opt-in activation, confirmed displacement, queue and end, grouped and combined views, independent weeks, and offline relaunch. Strength uses weighted sets and cardio uses a timed jog. | Draft, resume, discard and resize are covered above. Verify physical accessibility and offline use. |
-| `delete-program`, `restore-program` | — | — | Confirm only with training, undo, restore after toast expiry, recover logs, calendar and progress. Check role restrictions separately. |
+| `delete-program`, `restore-program` | `ProgramRecoveryTests` checks trained and untrained rows, 30-day cutoff, pending marks, clock-ahead replay, stale selection, scope, rollback and reopen. Web comparison covers calendar, logs, progress and queue. | `ProgramLineupTests.testProgramRecovery*` covers confirmation, cancellation, Undo, retry, duplicate names, History and recovery after expiry and relaunch. | Check role restrictions separately, physical VoiceOver and the full Progress dashboard. |
 | `per-side`, `set-types` | Replay `per-side-sets` guesses and plate views, `set-types` allowed types, last set, drop weight and type views | — | Override weight and reps independently, label goals and inputs. Plan AMRAP, log plain, warm-up, failure and drop sets. Check rest, work totals, progression exclusions, CSV and JSON round trip. A logged warm-up differs from a ramp tick. |
 | `notes` | Store `WorkoutEditTests.testLastOpenSetsChainRollbackRetryCancellationAndStaleActions` edits a workout note | `testSwapGiveBackRetryAndDiscard` saves, displays and discards a note | Reopen, edit, clear, read earlier weeks and isolate by exercise/week. Keep exercise cues, client workout notes and coach replies distinct. Verify permissions and sync with #122. |
 | `library`, `howto`, `gym-floor` | Rule `ExerciseLibraryTests.testBundledCatalogIsTheWebCatalog`, `testKeysAndExactNamesMatchWeb`, `testSearchMatchesWeb`, `testSwapSuggestionsMatchWeb`, `testCuesAsNotesMatchWeb`, `testNameFieldKeepsFreeTextAndOffersProperNames`, `testGuidancePrefersTheExercisesOwnNotes` against web answers from `pnpm ios:library` | `LibraryTests.testSuggestionsCuesCustomNamesAndCancel`, `testSwapSuggestionsCancelCustomNameAndOfflineCues` | Built-in search, aliases, similar exercises for a swap, cues as notes and the notes-first rule are [bundled offline](../../ios/README.md#offline-exercise-library-121). Still needed: the shared library (submit for review, approve, shared and pending results by role, #122), a swap in one tap with the last weight and undo, "done before" names from history, and the rest of the how-to (set up, steps, mistakes, muscles worked, demo search). Check animation assets, playback, angle, theme, offline fallback and recovery. Run VoiceOver and large text over the suggestions on a phone. |
