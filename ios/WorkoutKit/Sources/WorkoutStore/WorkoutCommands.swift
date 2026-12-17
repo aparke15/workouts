@@ -113,6 +113,8 @@ public struct WorkoutTarget: Sendable, Equatable {
 }
 
 public struct TrainingSnapshot: Sendable {
+    /// Only the committed deletion returns an undo receipt. Never persisted.
+    public internal(set) var deletion: ProgramDeletion?
     public let equipment: PlateSettings
     public let countdown: Int
     public let target: WorkoutTarget?

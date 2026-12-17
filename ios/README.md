@@ -1282,10 +1282,77 @@ Both now start through the normal workout command. W3 also logs the
 weighted sets through the normal next and selected set APIs.
 
 **Limits.** The type groups programs. The simulator runs timed cardio
-alongside weighted strength. Changing type, deleting a completed program,
-adding cycles, editing tags and undo for lineup transitions remain open.
+alongside weighted strength. Changing type, adding cycles, editing tags
+and undo for lineup transitions remain open.
 Physical VoiceOver, large text and one-handed checks remain open.
 Sign-in and signed-in restore stay disabled.
+
+## Delete and restore a program (#121)
+
+In **Programs**, select a program and choose **Delete program**. With a
+finished workout or any completed set, the app first explains the effect
+on the calendar and progress. Cancel keeps everything visible. **End
+program** keeps training visible after you stop using the program.
+Skipped sets alone do not trigger confirmation. Deleting an untrained
+program takes effect immediately.
+
+- **Undo** is available for five seconds on the home screen, including
+  after deleting the last program. A new edit or relaunch retires the
+  offer. A retry of an undo you already tapped still checks the original
+  deletion and destination.
+- **Recently deleted** appears on the home screen and in **Programs**.
+  It lists trained programs for 30 days from deletion, newest deletion
+  first. Expand it and choose **Restore**. Equal names are numbered in
+  list order for both sighted users and VoiceOver. The list refreshes
+  on return to the app and checks expiry every minute. The writer checks
+  the exact cutoff on every attempt. Expiry removes the listing only.
+- Deletion hides training from the calendar, exercise history, program
+  results and current week. Recovery brings back the old name, days,
+  workouts, sets and progress. Only the program row changes. Its state
+  remains attached to its original ID, even if another program now uses
+  the name. Deleting a current program leaves its queued successor inactive
+  while its parent is missing. On restore, the usual state rules apply.
+  A newer current program can keep the recovered one inactive.
+
+[ProgramRecovery](WorkoutKit/Sources/WorkoutStore/ProgramRecovery.swift)
+checks the writer, owner, space, generation, revision and running workout
+or timer. The program, pending version, backup checks and refreshed
+training screen share one SQLite transaction. The deletion date follows
+the phone clock. The merge version advances past a clock-ahead or
+fractional version so replaying an older file cannot undo the action.
+A version outside the real one-hour backup window rolls the action back.
+
+**Differences and limits.** Web uses the current timestamp directly and
+its program undo can replay an earlier row. iPhone rejects stale reviews
+and undo receipts, checks expiry at restore time and excludes incomplete
+deletion markers. Drafts, templates and the hidden one-off container stay
+outside these actions. This is anonymous personal recovery only. Client
+and trainer permissions, sign-in, signed-in restore, the full web progress
+dashboard and physical-device accessibility checks remain separate.
+
+### Reproduce program recovery
+
+With the project dependencies installed, run from the repository root.
+
+```sh
+export RECOVERY_REPLAY_DIR="$(mktemp -d)"
+swift test --package-path ios/WorkoutKit --filter ProgramRecovery
+pnpm exec vitest run --dir ios ios/scripts/program-recovery.test.ts
+pnpm exec vitest run src/db/deletedProgram.test.ts src/db/recentlyDeleted.test.ts
+```
+
+[SQLite tests](WorkoutKit/Tests/WorkoutKitTests/ProgramRecoveryTests.swift)
+exercise confirmation, undo, expiry, state ownership, calendar and history,
+lineup conflicts, cancellation, stale actions, storage failure and retry,
+reopen, space isolation and repeated backup merges. The
+[web comparison](scripts/program-recovery.test.ts) starts from the same
+synthetic input in IndexedDB. It compares five snapshots before and after
+delete, undo, a second deletion and next-day recovery. It uses web
+repository, calendar and stats reads, comparing portable log fields
+without local sync bookkeeping. [Simulator tests](WorkoutGuyUITests/ProgramLineupTests.swift)
+exercise immediate deletion and undo, cancellation, the expired offer,
+failed delete and restore with retry, duplicate names, progress, history
+and relaunch.
 
 ## Program results and next draft (#121)
 

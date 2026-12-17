@@ -9,9 +9,20 @@ public struct ProgramLineup: Sendable {
     public let drafts, templates: [RecordValue]
     public let schedule: ProgramSchedule
     public let view: WorkoutListView
+    fileprivate let trained: Set<RecordKey>
+    fileprivate let deleted: [RecordValue]
     fileprivate let space: ShownSpace
     fileprivate let source: UUID
     fileprivate let revision: Int64
+
+    public func hasTraining(_ id: RecordKey) -> Bool { trained.contains(id) }
+
+    public func recentlyDeleted(at now: Int64) -> [RecordValue] {
+        deleted.filter { row in
+            guard let at = row["deletedAt"].number else { return false }
+            return Double(now) - at < 30 * 86_400_000
+        }
+    }
 }
 
 extension StoreCommand {
@@ -42,7 +53,7 @@ extension StoreCommand {
 
     public func programLineup() throws -> ProgramLineup {
         let settings = try settingsRow()
-        let rows = try programRowsForLineup(.programs)
+        let (rows, trained, deleted) = try recoveryRows()
         let schedule = try ProgramSchedule(programs: rows, states: programRowsForLineup(.programStates))
         let library = rows.filter { $0.id != SlotID.oneOffs }.sorted {
             ($0["updatedAt"].number ?? 0, $0.id) > ($1["updatedAt"].number ?? 0, $1.id)
@@ -51,6 +62,7 @@ extension StoreCommand {
                              templates: library.filter { $0["draft"] != true && $0["isTemplate"] == true },
                              schedule: schedule,
                              view: settings?["deletedAt"] == .null && settings?["workoutView"] == "combined" ? .combined : .programs,
+                             trained: trained, deleted: deleted,
                              space: space, source: db.connectionID, revision: snapshotRevision)
     }
 

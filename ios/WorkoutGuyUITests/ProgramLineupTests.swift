@@ -421,6 +421,12 @@ extension ProgramLineupTests {
         app.terminate()
         launch(["-failFirstProgramCopy"])
         select("Ended strength program, Block")
+        tap("Delete program")
+        let endedAlert = app.alerts["Delete Block?"]
+        XCTAssertTrue(endedAlert.waitForExistence(timeout: 5))
+        XCTAssertTrue(endedAlert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "calendar and progress")).firstMatch.exists)
+        XCTAssertFalse(endedAlert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "end the program instead")).firstMatch.exists)
+        endedAlert.buttons["Cancel"].tap()
         tap("Program results")
         see("3 of 18 sets done")
         tap("Start next program")
@@ -456,5 +462,132 @@ extension ProgramLineupTests {
         tap("Start Lift")
         see("0 of 3 sets logged")
         XCTAssertEqual(app.textFields["actual.weight"].value as? String, "33")
+    }
+}
+
+extension ProgramLineupTests {
+    func testProgramRecoveryUntrainedImmediateDeleteAndUndo() {
+        launch()
+        create("Spare", first: true)
+        select("Current strength program, Spare")
+        tap("Delete program")
+        see("Spare deleted.")
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertFalse(app.buttons["Recently deleted"].exists)
+        tap("Undo")
+        see("Spare restored.")
+        select("Current strength program, Spare")
+        tap("Delete program")
+        see("Spare deleted.")
+        app.terminate()
+        launch()
+        XCTAssertTrue(app.textFields["Program name"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Undo"].exists)
+        XCTAssertFalse(app.buttons["Recently deleted"].exists)
+    }
+
+    func testProgramRecoveryConfirmationExpiryRetryHistoryAndRelaunch() {
+        launch(["-failFirstRecovery"])
+        create("Block", first: true)
+        tap("Add day")
+        type("Day name", "Lift")
+        tap("Save day")
+        tap("Add exercise to Lift")
+        type("Exercise name", "Row")
+        type("Starting weight", "20")
+        tap("Done")
+        tap("Save exercise")
+        tap("Start Lift")
+        XCTAssertFalse(app.buttons["Programs"].exists)
+        for count in 1...3 {
+            tap("Log set")
+            see("\(count) of 3 sets logged")
+        }
+        tap("Finish workout")
+        see("Week 2 of 6")
+        create("Block")
+        select("Current strength program, Block (2 of 2)")
+        tap("Delete program")
+        let alert = app.alerts["Delete Block (2 of 2)?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        XCTAssertTrue(alert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "calendar and progress")).firstMatch.exists)
+        XCTAssertTrue(alert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "end the program instead")).firstMatch.exists)
+        alert.buttons["Cancel"].tap()
+        tap("Delete program")
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.buttons["Delete"].tap()
+        XCTAssertTrue(app.alerts["Couldn’t save"].waitForExistence(timeout: 5))
+        tap("Retry")
+        see("Block (2 of 2) deleted.")
+        let undo = app.buttons["Undo"]
+        XCTAssertTrue(undo.exists)
+        XCTAssertTrue(undo.waitForNonExistence(timeout: 8))
+        tap("History")
+        see("No workouts")
+        app.terminate()
+        launch(["-failFirstRecovery"])
+        tap("Recently deleted")
+        tap("Restore strength program, Block")
+        XCTAssertTrue(app.alerts["Couldn’t save"].waitForExistence(timeout: 5))
+        tap("Retry")
+        see("Week 2 of 6")
+        XCTAssertFalse(app.buttons["Recently deleted"].exists)
+        app.terminate()
+        launch()
+        see("Week 2 of 6")
+        select("Current strength program, Block (2 of 2)")
+        tap("Program results")
+        see("3 of 18 sets done")
+        tap("Cancel")
+        tap("History")
+        see("1 workout this month")
+        XCTAssertTrue(app.buttons["Edit Lift"].waitForExistence(timeout: 5))
+    }
+}
+
+extension ProgramLineupTests {
+    func testProgramRecoveryDuplicateDeletedNamesStayDistinct() {
+        launch()
+        for day in ["Pull", "Push"] {
+            create("Block", first: true)
+            tap("Add day")
+            type("Day name", day)
+            tap("Save day")
+            tap("Add exercise to \(day)")
+            type("Exercise name", "Row")
+            type("Starting weight", "20")
+            tap("Done")
+            tap("Save exercise")
+            tap("Start \(day)")
+            for count in 1...3 {
+                tap("Log set")
+                see("\(count) of 3 sets logged")
+            }
+            tap("Finish workout")
+            see("Week 2 of 6")
+            select("Current strength program, Block")
+            tap("Delete program")
+            let alert = app.alerts["Delete Block?"]
+            XCTAssertTrue(alert.waitForExistence(timeout: 5))
+            alert.buttons["Delete"].tap()
+            see("Block deleted.")
+        }
+        app.terminate()
+        launch()
+        tap("Recently deleted")
+        XCTAssertTrue(app.buttons["Restore strength program, Block (1 of 2)"].waitForExistence(timeout: 5))
+        tap("Restore strength program, Block (2 of 2)")
+        see("Week 2 of 6")
+        XCTAssertTrue(app.buttons["Start Pull"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Start Push"].exists)
+        // The first recovery switches from setup to the current program.
+        // Its Recently deleted section starts collapsed again.
+        tap("Recently deleted")
+        tap("Restore strength program, Block")
+        XCTAssertTrue(app.buttons["Start Push"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Recently deleted"].exists)
+        tap("Programs")
+        XCTAssertTrue(app.buttons["Current strength program, Block (1 of 2)"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Inactive strength program, Block (2 of 2)"].exists)
     }
 }

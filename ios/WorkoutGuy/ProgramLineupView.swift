@@ -45,6 +45,7 @@ struct ProgramLineupView: View {
     @State private var copyKind: CopyKind?
     @State private var copyName = ""
     @State private var confirmation: ProgramAction?
+    @State private var deleting = false
 
     private enum CopyKind: String { case duplicate = "Duplicate", template = "Save as template" }
 
@@ -108,9 +109,24 @@ struct ProgramLineupView: View {
                     }
                 }
                 Button("All programs") { selection = nil }
+                Section {
+                    Button("Delete program", role: .destructive) {
+                        if lineup.hasTraining(selected.id) { deleting = true }
+                        else { remove(selected, confirmed: false) }
+                    }
+                    .accessibilityHint("Delete \(title(selected)), \(selected.type.rawValue)")
+                    .alert("Delete \(title(selected))?", isPresented: $deleting) {
+                        Button("Delete", role: .destructive) { remove(selected, confirmed: true) }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        let advice = selected.status == .active ? " To keep them visible, end the program instead." : ""
+                        Text("\(selected.type.rawValue.capitalized) · \(selected.status.label)\nWorkouts and logged sets will disappear from the calendar and progress.\(advice) You can restore this program from Recently deleted for 30 days.")
+                    }
+                }
             }
         } else {
             Button("New program", systemImage: "plus") { creating = true }
+            RecentlyDeleted(lineup: lineup)
             if !title.isEmpty {
                 Text("Programs with the same name and type are numbered newest first.")
                     .font(.footnote).foregroundStyle(.secondary)
@@ -134,6 +150,10 @@ struct ProgramLineupView: View {
                 }
             }
         }
+    }
+
+    private func remove(_ entry: ProgramEntry, confirmed: Bool) {
+        model.save(draft: .recovery(.delete(entry.id, confirmed: confirmed), title: title(entry), reviewing: lineup))
     }
 
     private func naming(_ entry: ProgramEntry, kind: CopyKind) -> some View {
