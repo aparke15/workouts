@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { RECORD_KINDS, SHOWN_SPACE, db, setSetting } from '../db/db';
+import { RECORD_KINDS, SHOWN_SPACE, db, setSetting, spaceIdentity } from '../db/db';
 import type { Program } from '../domain/types';
 import { cursorKey, pendingCount } from './engine';
 import { clientOverview, deleteClientSpace, leaveTrainer, newInviteCode, removeClient, switchSpace, syncNow } from './runner';
@@ -88,6 +88,19 @@ it('keeps onboarding completed in another tab while an older null response was p
   });
   await syncNow();
   expect(getSyncStatus().accountType).toBe('trainer');
+});
+
+it('syncs a space saved before roles existed on the first try, keeping the same destination', async () => {
+  const home = { ...client('home'), personal: true };
+  // An old marker: no role, personal or generation. The refresh fills them in.
+  await setSetting(SHOWN_SPACE, JSON.stringify({ id: home.id, name: home.name }));
+  const before = await spaceIdentity();
+  vi.mocked(sb.supabaseSpaces.mySpaces).mockResolvedValue([{ ...home, personal: false }]);
+  await syncNow();
+  expect(getSyncStatus().phase).toBe('idle');
+  expect(sb.supabaseRemote).toHaveBeenCalledWith(home.id);
+  expect((await spaceIdentity()).token).toBe(before.token);
+  vi.mocked(sb.supabaseSpaces.mySpaces).mockResolvedValue([]);
 });
 
 it('repairs malformed space JSON during sync and retains the new generation on refresh', async () => {
@@ -383,6 +396,8 @@ describe('a switch', () => {
       if (action === 're-enter') await setSetting(SHOWN_SPACE, JSON.stringify({ ...b, generation: 'second' }));
       release();
       await sync;
+      // The run that hit the change is followed by one for the new destination: let it finish.
+      await syncNow();
       expect(await db.programs.count()).toBe(0);
       expect(await db.settings.get(cursorKey('B'))).toBeUndefined();
       expect(await db.loadingNow()).toBeUndefined();
