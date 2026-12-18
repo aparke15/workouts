@@ -37,3 +37,34 @@ extension TrainingModel {
         }
     }
 }
+
+extension TrainingModel {
+    /// The snapshot and Undo receipt must come from the same transaction.
+    /// Retry keeps the reviewed lineup, even if the notice has since expired.
+    func changeWorkoutSkip(_ action: WorkoutSkipAction, reviewing review: ProgramLineup) {
+        guard let store, let space, !saving, snapshot?.session == nil,
+              snapshot?.draft == nil, timerLibrary == nil else { return }
+        saving = true
+        retry = nil
+        let stamp = TrainingWrite(at: Self.now, ids: RandomIDs())
+        Task {
+            defer { saving = false }
+            do {
+                snapshot = try await store.command(in: space) { tx in
+                    try tx.changeWorkoutSkip(action, reviewing: review, stamp)
+                }
+                createdInactive = nil
+                historyRevision += 1
+            } catch let problem as PhoneBackupError {
+                draftProblem = "Nothing changed. " + BackupFiles.message(problem)
+            } catch StoreError.sqlite, is CocoaError {
+                retry = { [weak self] in self?.changeWorkoutSkip(action, reviewing: review) }
+                showFailure = true
+            } catch {
+                snapshot = nil
+                await open()
+                lineupChanged = snapshot != nil
+            }
+        }
+    }
+}

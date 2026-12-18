@@ -146,6 +146,7 @@ public struct WorkoutTarget: Sendable, Equatable {
 }
 
 public struct TrainingSnapshot: Sendable {
+    public internal(set) var workoutSkip: WorkoutSkipReceipt?
     /// Only the committed deletion returns an undo receipt. Never persisted.
     public internal(set) var deletion: ProgramDeletion?
     public let equipment: PlateSettings
@@ -223,10 +224,20 @@ extension StoreCommand {
     }
 
     public func startWorkout(program id: RecordKey, day: RecordKey, week: Int, _ stamp: TrainingWrite) throws {
+        try beginWorkout(program: id, day: day, week: week, reopening: false, stamp)
+    }
+
+    func beginWorkout(program id: RecordKey, day: RecordKey, week: Int, reopening: Bool,
+                      _ stamp: TrainingWrite) throws {
         guard try !hasStandaloneRun else { throw ProgramScheduleError.stale }
         let full = try editable(id)
         let training = full.day(day, week: week)
-        guard try programSchedule().current.contains(where: { $0.id == id }), training.next != nil else {
+        // Removing newer peer skips may reveal a completed result for every plan.
+        // Only the reviewed reopen path may start such a day.
+        let revealedCompletion = reopening && !training.plans.isEmpty
+            && training.plans.allSatisfy { training.logs[$0.id]?["done"] == true }
+        guard try programSchedule().current.contains(where: { $0.id == id }),
+              training.next != nil || revealedCompletion else {
             throw StoreError.invalidRecord
         }
         try training.requirePhoneLogging()
@@ -333,6 +344,10 @@ extension StoreCommand {
         }
         try day.requirePhoneLogging()
         try recordSet(row, day: day, session: &session, target: target, actual: actual, choice: type, stamp)
+    }
+
+    func insertSkip(_ plan: RecordValue, _ stamp: TrainingWrite) throws -> RecordValue {
+        try insertLog(plan, actual: nil, stamp)
     }
 
     private func insertLog(_ row: RecordValue, actual: SetActual?, type: String? = nil,
@@ -603,7 +618,7 @@ extension StoreCommand {
         let logged = Set(full.progress.logs.map { $0["setPlanId"] })
         for plan in full.progress.plansFor(day: RecordKey(session.dayId), week: session.week)
         where !logged.contains(plan["id"]) {
-            _ = try insertLog(plan, actual: nil, stamp)
+            _ = try insertSkip(plan, stamp)
         }
         try regenerate(full.program.id, stamp)
         var fields = times.fields

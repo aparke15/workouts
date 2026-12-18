@@ -257,7 +257,8 @@ These checks remain open on iPhone. The web tests provide reference behavior.
 
 - [ ] #162 — Filter and inspect built-in programs, set starting weights, run mobility alongside strength and start a one-off from a workout template. Compare against `e2e/templates.spec.ts` and both template unit suites.
 - [ ] #164 — Exercise the single-row week picker, current week and navigation on a narrow screen with large text.
-- [ ] #165 and #166 — Skip a workout from individual and combined views, undo, unskip, train afterward and advance after a skipped week. Preserve sets already logged on a peer when skipping the rest. See `e2e/skip-workout.spec.ts`.
+- [x] #165 and #166 offline flow. [WorkoutSkipTests](../../ios/WorkoutGuyUITests/WorkoutSkipTests.swift) covers skipping from individual and combined views, Undo, week advancement, unskipping, training after relaunch and keeping an imported set when skipping the rest. Undo expires with the in-memory receipt. A fully skipped workout can still be reopened until a later week has logs.
+- [ ] #120 Live peer verification remains open. [SQLite tests](../../ios/WorkoutKit/Tests/WorkoutKitTests/WorkoutSkipTests.swift) use synthetic peer logs and check stale actions, duplicate skips, preserved actuals, pending versions and rollback. The [web comparison](../../ios/scripts/skip-workout.test.ts) checks 13 observations against the same rules as [the web journey](../../e2e/skip-workout.spec.ts). This independent replay runs separately from the v2 parity manifest.
 - [ ] Phase 40 (#136, #137, #149, #150, #152, #153) — Check the 64 curated demos, shared rig, equipment motion, offline fallback and cache updates against the web how-to and update journeys.
 
 **Lineup update after the static audit.** The [offline program lineup](../../ios/README.md#offline-program-lineup-121)

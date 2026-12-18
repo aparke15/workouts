@@ -9,12 +9,14 @@ struct DaySection: View {
     let week: Int
     let context: String?
     let suggested: Bool
+    var lineup: ProgramLineup?
 
     var body: some View {
         let training = program.day(day.id, week: week)
         let name = day["name"].text ?? ""
         let id = program.program.id
         let supported = training.supportsPhoneLogging
+        let state = program.progress.skipState(day: day.id, week: week)
         Section {
             ForEach(training.exercises, id: \.id) { exercise in
                 let plans = training.plans.filter { $0["exerciseId"].key == exercise.id && training.logs[$0.id] == nil }
@@ -73,8 +75,13 @@ struct DaySection: View {
                 }
                 .accessibilityLabel(context.map { "Start \(name), \($0)" } ?? "Start \(name)")
                 .buttonStyle(.borderedProminent)
+            } else if case .skipped = state {
+                Label("Skipped this week", systemImage: "forward.end")
             } else if !training.plans.isEmpty {
-                Label("All sets logged", systemImage: "checkmark.circle")
+                Label("Done this week", systemImage: "checkmark.circle")
+            }
+            if let lineup {
+                WorkoutSkipControls(lineup: lineup, program: program, day: day, week: week, state: state)
             }
         } header: {
             VStack(alignment: .leading, spacing: 3) {
