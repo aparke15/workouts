@@ -6,7 +6,21 @@ Draft for [epic #115](https://github.com/aparke15/workouts/issues/115) against b
 
 Track web changes through de6ab03 in [personal coverage](iphone-personal-coverage.md#web-additions-through-de6ab03). Under #121 add program and workout templates (#162), single-row week selection (#164), whole and partial workout skipping with Undo (#165, #166), and the Phase 40 demo catalog. Pair the new template and skip journeys with native replay and UI tests before counting them as covered.
 
-As each screen changes, extract feature views and move debug fault injection out of TrainingModel. Record the typed-model versus JSON decision in an ADR. Move verification logs into area guides linked by a short iOS README. Check these items against the [December audit](../audits/2026-12-17-iphone-refactor.md) before beta. Live sign-in, mixed-client convergence, coaching, signing and device recovery still require separate evidence.
+As each screen changes, extract feature views and move debug fault injection out of TrainingModel. Use [ADR 0010](../adr/0010-native-record-models.md) for record and presentation boundaries. Move verification logs into area guides linked by a short iOS README. Check these items against the [December audit](../audits/2026-12-17-iphone-refactor.md) before beta. Live sign-in, mixed-client convergence, coaching, signing and device recovery still require separate evidence.
+
+## Parallel implementation and visual review
+
+1. Split the app shell, training model, program and workout views by feature. Isolate debug fault injection. Review the move and verify unchanged behavior before changing presentation.
+2. The design lane owns shared SwiftUI components and the app shell. Start with the web default dark palette, type scale, spacing and radii from `src/index.css` and `src/domain/theme.ts`. Prioritize centered full-width and prominent buttons and editable fields with 44 pt minimum targets. Weight and rep fields select once on focus, allow subsequent caret placement and use the appropriate keyboard. Add the set row, card and day header.
+3. The logic lane owns WorkoutKit and new screens for #120, #121 and #122. Use shared components as they land. The coordinator assigns one owner per screen and its tests before either lane edits them. Migrate the 68 existing UI journeys to stable accessibility identifiers alongside each screen, preserving spoken labels and checking user-visible values separately.
+4. Match Today, Progress, Calendar, Timers and Account navigation. Restyle one assigned screen at a time. Keep native sheets, swipe actions and haptics where useful. Track deliberate differences and their approval under #123. Additional theme choices come later.
+
+### Design review evidence
+
+- Record reference PNGs only on Gaius. Pin device, OS build, scale, locale, time zone and clock. Use deterministic fixtures and disable animations. Exercise empty, typical and long content in dark and light appearances at default and large Dynamic Type. Light appearance checks are independent of theme selection.
+- For each design PR, provide a reviewable gallery pairing web Playwright captures at 390 by 844 with simulator captures of the same states. Include before, after and difference images for changed references. Fail comparisons on unapproved changes. Keep candidate images separate until independent visual review approves the references.
+- Run `XCUIApplication.performAccessibilityAudit()` on the main journeys. Review alignment, spacing, hierarchy, hit areas, truncation, contrast, Dynamic Type and consistency with web. Verify cursor placement and selection on a phone. Simulator evidence alone cannot establish touch behavior on hardware.
+- Use focused selectors during iteration. Schedule one full two-pass verification per final merge candidate on Gaius. Keep the desktop-only path for changes with no native or fixture impact.
 
 ## Work order
 
