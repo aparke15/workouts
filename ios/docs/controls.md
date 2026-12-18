@@ -116,3 +116,24 @@ Record the revision, runtime, toolchain and exceptions with the gallery.
 Check VoiceOver order, keyboard dismissal and caret movement on a phone
 before release. The simulator audit covers the visible screen, including
 surrounding controls that predate this slice.
+
+## Desktop comparison and approval
+
+From the root with Playwright Chromium and Python 3 with Pillow installed,
+use a fresh output directory. The web capture uses the local Vite app with
+sync disabled. A 165% root size approximates larger text for web review.
+Only the native images participate in the snapshot gate.
+
+```sh
+out=$(mktemp -d)
+CONTROLS_WEB_DIR="$out/web" pnpm exec playwright test -c ios/VisualTests/playwright.config.ts
+python3 ios/VisualTests/gallery.py "$after" --before "$before" --web "$out/web" --gallery "$out/review.html"
+python3 ios/VisualTests/gallery.py "$after"
+```
+
+Set `before` and `after` to the two Gaius export directories containing the
+18 named PNGs each. The gallery is self-contained and always available for
+review even when snapshots change. The last command separately fails on
+missing, extra or changed images against `ios/VisualTests/References`.
+Only promote Gaius captures after visual approval. Include the simulator
+manifest, comparison result and approval reason with each reference change.
