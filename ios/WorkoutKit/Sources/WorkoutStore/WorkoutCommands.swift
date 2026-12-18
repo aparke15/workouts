@@ -146,6 +146,7 @@ public struct WorkoutTarget: Sendable, Equatable {
 }
 
 public struct TrainingSnapshot: Sendable {
+    public internal(set) var workoutSkip: WorkoutSkipReceipt?
     /// Only the committed deletion returns an undo receipt. Never persisted.
     public internal(set) var deletion: ProgramDeletion?
     public let equipment: PlateSettings
@@ -333,6 +334,10 @@ extension StoreCommand {
         }
         try day.requirePhoneLogging()
         try recordSet(row, day: day, session: &session, target: target, actual: actual, choice: type, stamp)
+    }
+
+    func insertSkip(_ plan: RecordValue, _ stamp: TrainingWrite) throws -> RecordValue {
+        try insertLog(plan, actual: nil, stamp)
     }
 
     private func insertLog(_ row: RecordValue, actual: SetActual?, type: String? = nil,
@@ -603,7 +608,7 @@ extension StoreCommand {
         let logged = Set(full.progress.logs.map { $0["setPlanId"] })
         for plan in full.progress.plansFor(day: RecordKey(session.dayId), week: session.week)
         where !logged.contains(plan["id"]) {
-            _ = try insertLog(plan, actual: nil, stamp)
+            _ = try insertSkip(plan, stamp)
         }
         try regenerate(full.program.id, stamp)
         var fields = times.fields

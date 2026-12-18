@@ -71,7 +71,10 @@ struct ProgramView: View {
                 }
                 Section("This week’s workouts") {
                     ForEach(combinedDays, id: \.day.id) { item in
-                        combinedRow(item)
+                        let state = item.program.progress.skipState(day: item.day.id, week: item.program.progress.currentWeek)
+                        combinedRow(item, status: state)
+                        WorkoutSkipControls(lineup: lineup, program: item.program, day: item.day,
+                                            week: item.program.progress.currentWeek, state: state)
                     }
                 }
             } else {
@@ -85,15 +88,23 @@ struct ProgramView: View {
                     ForEach(progress.days, id: \.id) { day in
                         DaySection(program: program, day: day, week: week,
                                    context: programs.count > 1 ? context : nil,
-                                   suggested: day.id == next)
+                                   suggested: day.id == next, lineup: lineup)
                     }
                 }
+            }
+            ForEach(programs, id: \.program.id) { program in
+                PreviousWorkoutSkips(lineup: lineup, program: program)
             }
             if !programs.isEmpty {
                 Button("Manage programs", systemImage: "list.bullet.rectangle") { model.editor = .programs(lineup) }
             }
             OneOffButton()
             HomeTools()
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let receipt = model.snapshot?.workoutSkip {
+                WorkoutSkipNotice(receipt: receipt, lineup: lineup).id(receipt.id)
+            }
         }
     }
 
@@ -109,14 +120,16 @@ struct ProgramView: View {
         }
     }
 
-    private func combinedRow(_ item: ScheduledDay) -> some View {
+    private func combinedRow(_ item: ScheduledDay, status: WorkoutSkipState) -> some View {
         let day = item.day.id
         let name = item.day["name"].text ?? ""
         let id = item.program.program.id
         let week = item.program.progress.currentWeek
         let training = item.program.day(day, week: week)
         let supported = training.supportsPhoneLogging
-        let state = item.done ? "Done" : (item.suggested ? "Up next" : "Planned")
+        let state: String
+        if case .skipped = status { state = "Skipped" }
+        else { state = item.done ? "Done" : (item.suggested ? "Up next" : "Planned") }
         return Button {
             model.save { tx, stamp in
                 try tx.startWorkout(program: id, day: day, week: week, stamp)
@@ -125,7 +138,9 @@ struct ProgramView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(name).font(.headline)
                 Text(item.context).foregroundStyle(.secondary)
-                if item.done {
+                if case .skipped = status {
+                    Label("Skipped", systemImage: "forward.end")
+                } else if item.done {
                     Label("Done", systemImage: "checkmark.circle")
                 } else if !supported {
                     Text("Use the web app to log this day.")
