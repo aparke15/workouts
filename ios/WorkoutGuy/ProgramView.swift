@@ -6,13 +6,40 @@ struct NewProgramView: View {
     let lineup: ProgramLineup
 
     var body: some View {
-        Form {
-            OneOffButton()
-            RecentlyDeleted(lineup: lineup)
-            ProgramCreation(lineup: lineup)
-            HomeTools()
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                OneOffButton()
+                RecentlyDeleted(lineup: lineup)
+                WorkoutCard {
+                    VStack(alignment: .leading, spacing: 10) {
+                        ProgramCreation(lineup: lineup)
+                    }
+                    .textFieldStyle(.roundedBorder)
+                    .buttonStyle(CreationButtonStyle())
+                }
+                HomeTools()
+                    .buttonStyle(WorkoutButtonStyle(variant: .secondary))
+            }.padding(.horizontal).padding(.bottom)
         }
         .scrollDismissesKeyboard(.immediately)
+    }
+}
+
+// Keep the disabled action legible at both appearances and all text sizes.
+private struct CreationButtonStyle: ButtonStyle {
+    @Environment(\.workoutTheme) private var theme
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.headline)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 12).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: 45)
+            .foregroundStyle(enabled ? theme.onInk : theme.dim)
+            .background(enabled ? (configuration.isPressed ? theme.inkPressed : theme.ink) : theme.raised,
+                        in: .rect(cornerRadius: 12))
+            .contentShape(Rectangle())
     }
 }
 
@@ -30,11 +57,16 @@ private struct HomeTools: View {
 private struct OneOffButton: View {
     @Environment(TrainingModel.self) private var model
     var body: some View {
-        Button("Start one-off workout", systemImage: "bolt") { model.editor = .oneOff }
-            .buttonStyle(WorkoutButtonStyle(variant: .primary))
-            .listRowInsets(EdgeInsets())
-            .listRowBackground(Color.clear)
-            .accessibilityIdentifier("workout.oneOff")
+        Button { model.editor = .oneOff } label: {
+            HStack {
+                Image(systemName: "bolt").accessibilityHidden(true)
+                Text("Start one-off workout").fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .buttonStyle(WorkoutButtonStyle(variant: .primary))
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Color.clear)
+        .accessibilityIdentifier("workout.oneOff")
     }
 }
 

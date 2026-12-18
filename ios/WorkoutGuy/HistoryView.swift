@@ -16,8 +16,12 @@ struct HistoryView: View {
     @Environment(TrainingModel.self) private var model
     @Environment(\.timeZone) private var zone
     @State private var selected = Date(timeIntervalSince1970: Double(TrainingModel.now) / 1000)
-    @State private var history: WorkoutHistory?
-    @State private var failed = false
+    @Observable final class Cache {
+        fileprivate var history: WorkoutHistory?
+        fileprivate var revision: Load?
+        fileprivate var failed = false
+    }
+    let cache: Cache
 
     private var calendar: Calendar {
         var value = Calendar(identifier: .gregorian)
@@ -25,7 +29,7 @@ struct HistoryView: View {
         return value
     }
 
-    private struct Load: Equatable {
+    fileprivate struct Load: Equatable {
         let revision: Int
         let zone: TimeZone
     }
@@ -33,12 +37,10 @@ struct HistoryView: View {
     var body: some View {
         @Bindable var model = model
         Group {
-            if let history {
-                ZStack {
-                    contents(history).tabVisible(tab == .calendar)
-                    progress(history).tabVisible(tab == .progress)
-                }
-            } else if failed {
+            if let history = cache.history {
+                if tab == .calendar { contents(history) }
+                else { progress(history) }
+            } else if cache.failed {
                 ContentUnavailableView {
                     Label("Couldn’t load history", systemImage: "calendar.badge.exclamationmark")
                 } actions: {
@@ -51,7 +53,7 @@ struct HistoryView: View {
         .environment(\.calendar, calendar)
         .environment(\.timeZone, calendar.timeZone)
         .task(id: Load(revision: model.historyRevision, zone: calendar.timeZone)) { await load() }
-        .sheet(item: $model.historyEditor) { target in
+        .sheet(item: tab == .calendar ? $model.historyEditor : .constant(nil)) { target in
             NavigationStack {
                 if let times = WorkoutTimes(workout: target.row) {
                     WorkoutTimeEditor(target: target, times: times, calendar: calendar)
@@ -66,15 +68,20 @@ struct HistoryView: View {
     }
 
     private func load() async {
-        failed = false
+        let request = Load(revision: model.historyRevision, zone: calendar.timeZone)
+        guard cache.revision != request else { return }
+        cache.failed = false
         do {
             let loaded = try await model.history(LocalDates(calendar: calendar))
             try Task.checkCancellation()
-            history = loaded
+            cache.history = loaded
+            cache.revision = request
         } catch is CancellationError {
         } catch {
-            history = nil
-            failed = true
+            guard !Task.isCancelled else { return }
+            cache.history = nil
+            cache.revision = nil
+            cache.failed = true
         }
     }
 
@@ -93,7 +100,7 @@ struct HistoryView: View {
                     }
                 }.padding()
             } else {
-                RepsHistoryList(histories: history.exerciseHistories).padding()
+                RepsHistoryList(histories: history.exerciseHistories).tint(theme.ink).padding()
             }
         }
     }
@@ -143,11 +150,11 @@ struct HistoryView: View {
                     }
                 }
                 Text("\(total) \(total == 1 ? "workout" : "workouts") this month")
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(theme.dim)
                 Divider()
                 Text(selected, format: .dateTime.weekday(.wide).month(.wide).day())
                     .font(.headline).frame(maxWidth: .infinity, alignment: .leading)
-                if entries.isEmpty { Text("No workouts").foregroundStyle(.secondary) }
+                if entries.isEmpty { Text("No workouts").foregroundStyle(theme.dim) }
                 ForEach(entries, id: \.id) { entry in
                     let name = entry["dayName"].text ?? "Workout"
                     let subtitle = entry["oneOff"] == true ? "One-off"
@@ -158,7 +165,7 @@ struct HistoryView: View {
                             HStack {
                                 VStack(alignment: .leading) {
                                     Text(name).bold()
-                                    Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
+                                    Text(subtitle).font(.subheadline).foregroundStyle(theme.dim)
                                 }
                                 Spacer()
                                 Text(time).monospacedDigit()
@@ -171,7 +178,7 @@ struct HistoryView: View {
                     } else {
                         VStack(alignment: .leading) {
                             Text(name).bold()
-                            Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
+                            Text(subtitle).font(.subheadline).foregroundStyle(theme.dim)
                             let n = entry["sets"].int ?? 0
                             Text("\(n) \(n == 1 ? "set" : "sets") logged")
                         }
@@ -312,6 +319,7 @@ private struct PickerZoneProbe: View {
 #endif
 
 private struct RepsHistoryList: View {
+    @Environment(\.workoutTheme) private var theme
     let histories: [RepsHistory]
 
     private func result(_ log: RecordValue, session: RepsHistory.Session) -> String {
@@ -348,7 +356,7 @@ private struct RepsHistoryList: View {
                         VStack(alignment: .leading, spacing: 4) {
                             let day = Date(timeIntervalSince1970: session.date / 1000)
                             Text("\(session.program) · Week \(session.week) · \(day.formatted(date: .abbreviated, time: .omitted))")
-                                .font(.subheadline).foregroundStyle(.secondary)
+                                .font(.subheadline).foregroundStyle(theme.dim)
                             if item.mixed { Text(metricName(session.metric)).font(.subheadline) }
                             let warmups = session.logs.filter { $0["type"] == "warmup" }
                             let work = session.logs.filter { $0["type"] != "warmup" }

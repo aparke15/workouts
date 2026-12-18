@@ -36,14 +36,6 @@ struct WorkoutTools: View {
     }
 }
 
-extension View {
-    // Keep local drafts, disclosures and scroll positions alive. Inactive
-    // pages must not intercept touches or appear in the accessibility tree.
-    func tabVisible(_ visible: Bool) -> some View {
-        opacity(visible ? 1 : 0).allowsHitTesting(visible).accessibilityHidden(!visible)
-    }
-}
-
 struct WorkoutTabs: View {
     @Environment(TrainingModel.self) private var model
     @Environment(\.workoutTheme) private var theme
@@ -52,10 +44,12 @@ struct WorkoutTabs: View {
     @Binding var showBackups: Bool
     let lineup: ProgramLineup
     let programs: [TrainingProgram]
-    @State private var visitedHistory = false
+    @State private var history = HistoryView.Cache()
 
     var body: some View {
-        ZStack {
+        // Use the system tab containers to retain scroll and editor state.
+        // Hiding a List with opacity still exposes its UIKit cells to VoiceOver.
+        TabView(selection: $tab) {
             VStack(spacing: 0) {
                 if let notice = model.recoveryNotice {
                     ProgramRecoveryNotice(notice: notice, lineup: lineup)
@@ -67,17 +61,20 @@ struct WorkoutTabs: View {
                 }
             }
             .scrollContentBackground(.hidden)
-            .tabVisible(tab == .workout)
-            if visitedHistory {
-                HistoryView(tab: tab)
+            .tag(WorkoutTab.workout)
+            .toolbar(.hidden, for: .tabBar)
+            ForEach([WorkoutTab.progress, .calendar], id: \.self) { page in
+                HistoryView(tab: page, cache: history)
                     #if DEBUG
                     .transformEnvironment(\.timeZone) { [zone = model.testHistoryZone] value in
                         if let zone { value = zone }
                     }
                     #endif
-                    .tabVisible(tab == .calendar || tab == .progress)
+                    .tag(page)
+                    .toolbar(.hidden, for: .tabBar)
             }
-            account.tabVisible(tab == .account)
+            account.tag(WorkoutTab.account)
+                .toolbar(.hidden, for: .tabBar)
         }
         .background(theme.base)
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -88,7 +85,6 @@ struct WorkoutTabs: View {
                         Button {
                             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder),
                                                           to: nil, from: nil, for: nil)
-                            if item == .calendar || item == .progress { visitedHistory = true }
                             tab = item
                         } label: {
                             VStack(spacing: 4) {

@@ -35,7 +35,7 @@ final class NavigationTests: XCTestCase {
         field.typeText("Winter")
         select("calendar")
         XCTAssertFalse(field.exists)
-        let day = app.buttons["calendar.2027-01-02"]
+        let day = app.buttons["calendar.2027-1-2"]
         XCTAssertTrue(day.waitForExistence(timeout: 5))
         day.tap()
         XCTAssertTrue(day.isSelected)
@@ -47,6 +47,7 @@ final class NavigationTests: XCTestCase {
         app.buttons["account.backups"].tap()
         XCTAssertTrue(app.buttons["Restore from Files"].waitForExistence(timeout: 5))
         app.buttons["Done"].tap()
+        XCTAssertTrue(app.buttons["tab.account"].isSelected)
         select("calendar")
         XCTAssertTrue(day.isSelected)
         select("workout")

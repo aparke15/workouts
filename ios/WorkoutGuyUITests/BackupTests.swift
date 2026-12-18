@@ -515,3 +515,25 @@ extension BackupTests {
         XCTAssertTrue(app.textFields["next.weight.Lift.2"].label.contains("reps per side"))
     }
 }
+
+extension BackupTests {
+    func testAccountSettingsCancelAndCommittedRestoreReturnsToWorkout() {
+        launch()
+        tap("tab.account")
+        tap("account.plates")
+        XCTAssertTrue(app.buttons["45 lb bar"].waitForExistence(timeout: 5))
+        tap("Cancel")
+        XCTAssertTrue(app.buttons["tab.account"].isSelected)
+        tap("account.backups")
+        tap("Restore from Files")
+        tap("Skip account records")
+        confirm()
+        XCTAssertTrue(app.staticTexts["backup.restored"].waitForExistence(timeout: 6))
+        tap("Done")
+        XCTAssertTrue(app.staticTexts["Restored strength"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["tab.workout"].isSelected)
+        tap("tab.progress")
+        XCTAssertFalse(app.staticTexts["Restored strength"].exists)
+        XCTAssertFalse(app.buttons["workout.oneOff"].exists)
+    }
+}
