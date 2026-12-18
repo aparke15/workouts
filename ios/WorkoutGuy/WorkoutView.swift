@@ -144,6 +144,9 @@ struct WorkoutView: View {
                 }
             }
             Section {
+                // Keep the heading in the same Dynamic Type layout as its rows.
+                Text("Workout order").font(.headline)
+                    .accessibilityAddTraits(.isHeader)
                 ForEach(day.plans, id: \.id) { plan in
                     if let ex = day.exercises.first(where: { $0["id"] == plan["exerciseId"] }) {
                         VStack(alignment: .leading) {
@@ -205,8 +208,6 @@ struct WorkoutView: View {
                         }
                     }
                 }
-            } header: {
-                Text("Workout order").foregroundStyle(theme.dim)
             }
             ForEach(day.exercises.filter { $0.phoneMetric == .repsOnly || $0.phoneMetric == .time }, id: \.id) { ex in
                 let next = program.progress.plans.filter {

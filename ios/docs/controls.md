@@ -1,7 +1,8 @@
 # #123 · iPhone set controls
 
 This slice covers the active SetEntry card. The surrounding list uses the theme’s
-contrast colors on Pause, No rest, section headers and the open-set label.
+contrast colors on Pause, No rest, the week header and the open-set label. Workout order
+is a heading row so it scales with the sets beneath it.
 Navigation, interval entry, program editors and the data model stay on their existing paths.
 Timed sets share the header and Log/Skip actions and keep their TimedInput.
 
@@ -19,6 +20,8 @@ Timed sets share the header and Log/Skip actions and keep their TimedInput.
   Here the field and main actions have 48 pt minimum height, and step
   buttons have at least 44 pt each way. Log and Skip share one row at
   standard sizes to keep them in reach. At accessibility sizes they stack.
+  At Accessibility 2 and above the numeric field gets a full line above
+  its two step buttons so long decimal values can grow.
   The goal has its own line to keep Log steady across superset changes.
 - The iPhone keeps an empty draft until the person types or taps a fill.
   Use copies the displayed suggestion, including a drop suggestion. Blank
@@ -107,7 +110,12 @@ xcodebuild test -project "$source_dir/ios/WorkoutGuy.xcodeproj" \
 Each state starts a fresh UUID-scoped offline one-off workout at
 1800000000000 ms in America/New_York. The fixture requests Accessibility 1
 through UIKit for large captures so XCTest can still vary Dynamic Type.
-Attachments contain the original PNG data. No workout is logged. Use these inputs for web comparisons.
+After keyboard scrolling, XCTest reported Dynamic Type and clipping issues
+without matching elements. The matrix now backgrounds and reactivates the
+same workout, checks the typed values and requires a byte-identical frame
+before capturing or auditing it. All audit types run without an issue filter.
+This covers the foregrounded screen. Check live scrolling with VoiceOver
+separately. Attachments contain the original PNG data. No workout is logged. Use these inputs for web comparisons.
 
 | State | Exercise | Drafts |
 | --- | --- | --- |

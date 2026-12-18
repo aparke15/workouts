@@ -103,11 +103,17 @@ struct WorkoutSetRow: View {
                     .accessibilityLabel("Use \(suggestion) for \(title)")
                     .accessibilityIdentifier("\(id).fill")
             }
-            HStack(spacing: 8) {
-                step(-1)
+            // Allow room for long numeric drafts at the largest text sizes.
+            let wide = size >= .accessibility2
+            let fields = wide ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+            fields {
+                if !wide { step(-1) }
                 WorkoutField(label: label, id: id, prompt: suggestion, text: $draft,
                              focus: focus, keyboard: keyboard)
-                step(1)
+                HStack(spacing: 8) {
+                    if wide { step(-1) }
+                    step(1)
+                }
             }
         }
     }
