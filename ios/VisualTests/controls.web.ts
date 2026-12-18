@@ -23,13 +23,14 @@ for (const mode of ['dark', 'light'] as const) {
         await addExercise(day, {
           name: title, metric: state === 'long' ? 'reps_only' : 'weight_reps',
           ...(state === 'long' ? {} : { startWeight: 20 }),
-          defaultSets: 3, repRange: '8-12', restSeconds: 90,
+          defaultSets: 3, repRange: state === 'long' ? '8-15' : '8-12', restSeconds: 90,
           progression: { type: 'double_progression', increment: 2.5, unit: 'kg' },
         });
       }, { title, theme, state });
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       await page.getByRole('button', { name: new RegExp(title, 'i') }).first().click();
       const reps = page.getByLabel('reps', { exact: true });
+      await expect(reps).toHaveValue(state === 'long' ? '15' : '12');
       if (state === 'typical') await page.getByLabel('weight', { exact: true }).fill('42.5');
       if (state !== 'empty') await reps.fill(state === 'long' ? '1234.5' : '8');
       await reps.blur();
