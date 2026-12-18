@@ -116,7 +116,11 @@ struct SetEntry: View {
                         WorkoutSetRow(title: label, label: side["amount"] == true ? "Actual reps per side" : "Actual reps",
                                       id: "actual.reps", suggestion: RecordValue.numeric(goal["reps"].number ?? 0).entryText,
                                       draft: $reps, focus: $focused, keyboard: weighted ? .numberPad : .decimalPad) { sign in
-                            reps = RecordValue.numeric(min(Double(Limits.value), max(0, (r ?? 0) + Double(sign)))).entryText
+                            // Step the displayed decimal, avoiding binary tails such as 4.1 - 1.
+                            let current = Decimal(string: String(r ?? 0), locale: Locale(identifier: "en_US_POSIX")) ?? 0
+                            let next = min(Decimal(Limits.value), max(0, current + Decimal(sign)))
+                            reps = NSDecimalNumber(decimal: next).stringValue
+                                .replacingOccurrences(of: ".", with: Locale.current.decimalSeparator ?? ".")
                         }
                         .disabled(paused)
                     }
