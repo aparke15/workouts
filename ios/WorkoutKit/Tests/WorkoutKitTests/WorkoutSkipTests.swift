@@ -168,6 +168,7 @@ extension WorkoutStoreTests {
                 XCTAssertEqual(log["updatedAt"], 140)
             }
             try tx.discardWorkout(XCTUnwrap(view.target), writeAt(250))
+            XCTAssertNil(try tx.session())
             XCTAssertEqual(try tx.liveRows(.setLogs, program: "p").count, 3)
             XCTAssertThrowsError(try tx.startWorkout(program: "p", day: "a", week: 1, writeAt(300)))
         }
