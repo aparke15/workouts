@@ -62,7 +62,7 @@ struct WorkoutButtonStyle: ButtonStyle {
             .padding(.horizontal, size == .small ? 8 : 12)
             .padding(.vertical, 6)
             .frame(minWidth: 44, maxWidth: expand ? .infinity : nil,
-                   minHeight: size == .large ? 64 : size == .medium ? 48 : 44, alignment: .center)
+                   minHeight: size == .large ? 64 : size == .medium ? 48 : 45, alignment: .center)
             .background(colors.fill, in: shape)
             .overlay(shape.strokeBorder(colors.border))
             .contentShape(Rectangle())

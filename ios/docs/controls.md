@@ -11,7 +11,8 @@ Timed sets share the header and Log/Skip actions and keep their TimedInput.
   colors come from src/index.css (default and paper) and src/domain/theme.ts.
   There is no account setting or theme chooser in this slice.
 - WorkoutButtonStyle follows src/ui/components/ui.tsx. It centers the label
-  inside the painted bounds and raises the small target from 40 to 44 pt.
+  inside the painted bounds and raises the small target from 40 to at least 44 pt. The fill button uses a 45 pt minimum
+  to keep its measured frame above 44 pt on fractional coordinates.
   System text styles scale with Dynamic Type. The card uses 16 pt padding
   and corners, a 2 pt active border and 12 pt control corners.
 - The web logger uses 64 px steppers and a full-width completion action.
@@ -87,12 +88,12 @@ for version in before HEAD; do
   echo "$source_dir"
   for pass in 1 2; do
     xcodebuild test -project "$source_dir/ios/WorkoutGuy.xcodeproj" \
-    -scheme WorkoutGuy -destination "id=$udid" -configuration Debug \
-    -derivedDataPath "$out/$version-build" -parallel-testing-enabled NO \
-    -only-testing:WorkoutGuyUITests/ControlsVisualTests/testScreenshots \
-    -resultBundlePath "$out/$version-$pass.xcresult" CODE_SIGNING_ALLOWED=NO
-  xcrun xcresulttool export attachments --path "$out/$version-$pass.xcresult" \
-    --output-path "$out/$version-$pass"
+      -scheme WorkoutGuy -destination "id=$udid" -configuration Debug \
+      -derivedDataPath "$out/$version-build" -parallel-testing-enabled NO \
+      -only-testing:WorkoutGuyUITests/ControlsVisualTests/testScreenshots \
+      -resultBundlePath "$out/$version-$pass.xcresult" CODE_SIGNING_ALLOWED=NO
+    xcrun xcresulttool export attachments --path "$out/$version-$pass.xcresult" \
+      --output-path "$out/$version-$pass"
   done
 done
 # source_dir now points at the candidate. Keep audit failures separate.

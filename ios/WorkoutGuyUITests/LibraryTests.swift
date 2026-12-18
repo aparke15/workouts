@@ -188,10 +188,12 @@ final class LibraryTests: XCTestCase {
         gone(app.staticTexts["Suggestions"])
         tap("Save swap")
         see("Band thing")
+        if !app.staticTexts["For Lat pulldown · 3 open"].exists { app.swipeUp(velocity: .slow) }
         see("For Lat pulldown · 3 open")
         XCTAssertFalse(app.buttons["Coaching cues"].exists)
         XCTAssertFalse(app.staticTexts[pulldownCue].exists)
         tap("Give back")
+        app.swipeDown()
         see("Set 1 · 40 kg × 12")
 
         // A similar exercise with a starting weight. Its own cues are there after an offline relaunch.
@@ -202,7 +204,9 @@ final class LibraryTests: XCTestCase {
         tap("Done")
         tap("Save swap")
         see("pull-up negatives")
+        if !app.staticTexts["For Lat pulldown · 3 open"].exists { app.swipeUp(velocity: .slow) }
         see("For Lat pulldown · 3 open")
+        app.swipeDown()
         see("Set 1 · 30 kg × 12")
         XCTAssertFalse(app.staticTexts[pulldownCue].exists)
         app.terminate()
@@ -212,6 +216,7 @@ final class LibraryTests: XCTestCase {
         tap("Coaching cues")
         see("fight gravity the whole way down, especially near the bottom")
         tap("Log set")
+        app.swipeDown()
         see("1 of 3 sets logged")
     }
 }
