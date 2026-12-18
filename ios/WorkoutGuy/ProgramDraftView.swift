@@ -75,7 +75,7 @@ struct ProgramCreation: View {
                 }
                 .accessibilityIdentifier("program.type")
                 if onCard {
-                    LabeledContent("Program type") { picker.labelsHidden() }
+                    LabeledContent("Program type") { picker.labelsHidden().buttonStyle(.plain).tint(.primary) }
                 } else { picker }
             }
             Button("Next: edit program") {
@@ -83,6 +83,7 @@ struct ProgramCreation: View {
             }.disabled(!name.validName || source == nil)
         } footer: {
             Text("Next saves a draft on this iPhone. Choose when to create it and whether to make it current.")
+                .font(.footnote).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
         }
     }
 

@@ -15,10 +15,9 @@ struct NewProgramView: View {
                         ProgramCreation(lineup: lineup, onCard: true)
                     }
                     .buttonStyle(CreationButtonStyle())
-                    .tint(.primary)
                 }
                 HomeTools()
-                    .buttonStyle(WorkoutButtonStyle(variant: .secondary))
+                    .buttonStyle(WorkoutButtonStyle(variant: .ghost))
             }.padding(.horizontal).padding(.bottom)
         }
         .scrollDismissesKeyboard(.immediately)
