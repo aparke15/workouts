@@ -46,6 +46,10 @@ struct ControlsFixture {
 
     func tap(_ id: String) {
         let button = app.buttons[id].firstMatch
+        // Form and List create offscreen controls lazily.
+        if id == "Save exercise" || id.hasPrefix("actual.") || id == "workout.log" {
+            if !button.exists || !button.isHittable { app.swipeUp(velocity: .slow) }
+        }
         XCTAssertTrue(button.exists || button.waitForExistence(timeout: 6), id)
         XCTAssertTrue(button.isEnabled || button.wait(for: \.isEnabled, toEqual: true, timeout: 5), id)
         button.tap()

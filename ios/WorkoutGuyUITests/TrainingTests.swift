@@ -73,6 +73,8 @@ final class TrainingTests: TrainingCase {
         see("A2 · Row")
         enter("actual.reps", "11")
         tap("Done")
+        // Keyboard avoidance can leave the progress header outside the lazy list.
+        if !app.staticTexts["1 of 6 sets logged"].exists { app.swipeDown() }
         tap("workout.log")
         see("2 of 6 sets logged")
         see("A1 · Press")
