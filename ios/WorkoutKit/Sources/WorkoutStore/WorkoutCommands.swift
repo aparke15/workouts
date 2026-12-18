@@ -224,10 +224,20 @@ extension StoreCommand {
     }
 
     public func startWorkout(program id: RecordKey, day: RecordKey, week: Int, _ stamp: TrainingWrite) throws {
+        try beginWorkout(program: id, day: day, week: week, reopening: false, stamp)
+    }
+
+    func beginWorkout(program id: RecordKey, day: RecordKey, week: Int, reopening: Bool,
+                      _ stamp: TrainingWrite) throws {
         guard try !hasStandaloneRun else { throw ProgramScheduleError.stale }
         let full = try editable(id)
         let training = full.day(day, week: week)
-        guard try programSchedule().current.contains(where: { $0.id == id }), training.next != nil else {
+        // Removing newer peer skips may reveal a completed result for every plan.
+        // Only the reviewed reopen path may start such a day.
+        let revealedCompletion = reopening && !training.plans.isEmpty
+            && training.plans.allSatisfy { training.logs[$0.id]?["done"] == true }
+        guard try programSchedule().current.contains(where: { $0.id == id }),
+              training.next != nil || revealedCompletion else {
             throw StoreError.invalidRecord
         }
         try training.requirePhoneLogging()

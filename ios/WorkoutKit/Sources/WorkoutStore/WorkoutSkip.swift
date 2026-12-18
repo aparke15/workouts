@@ -55,9 +55,8 @@ extension StoreCommand {
         try checkSkip(review)
         _ = try reopen(program, day: day, week: week, reviewing: review, stamp.draftEdit)
         try regenerate(program, stamp.draftEdit, protectForeignSlots: true)
-        guard try trainingProgram(program).day(day, week: week).next != nil else { throw ProgramScheduleError.stale }
         try checkDraftBackup(stamp)
-        try startWorkout(program: program, day: day, week: week, stamp)
+        try beginWorkout(program: program, day: day, week: week, reopening: true, stamp)
     }
 
     public func changeWorkoutSkip(_ action: WorkoutSkipAction, reviewing review: ProgramLineup,

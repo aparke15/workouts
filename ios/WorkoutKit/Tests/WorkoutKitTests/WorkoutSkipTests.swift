@@ -131,6 +131,48 @@ extension WorkoutStoreTests {
 }
 
 extension WorkoutStoreTests {
+    func testWorkoutSkipStartRevealsCompletedPeerResultsAcrossReopen() async throws {
+        let url = try temporaryStoreURL()
+        let store = try WorkoutStore(url: url)
+        let review = try await store.command(in: .local) { tx in
+            _ = try seedSkip(tx)
+            for n in 1...3 {
+                let plan = RecordValue.string("ax:w1:s\(n)")
+                try tx.insert(.setLogs, stamp("actual-\(n)", 140).newRow([
+                    "programId": "p", "exerciseId": "ax", "setPlanId": plan, "week": 1,
+                    "date": 140, "done": true, "actualWeight": 65, "actualReps": 12,
+                ]))
+                try tx.insert(.setLogs, stamp("skip-\(n)", 150).newRow([
+                    "programId": "p", "exerciseId": "ax", "setPlanId": plan, "week": 1,
+                    "date": 150, "done": false,
+                ]))
+            }
+            XCTAssertEqual(try tx.trainingProgram("p").progress.skipState(day: "a", week: 1),
+                           .skipped(canReopen: true))
+            return try tx.programLineup()
+        }
+        try await store.command(in: .local) { tx in
+            try tx.startSkippedWorkout(program: "p", day: "a", week: 1, reviewing: review, writeAt(200))
+        }
+        let reopened = try WorkoutStore(url: url)
+        try await reopened.command(in: .local) { tx in
+            let view = try tx.trainingSnapshot()
+            XCTAssertEqual(view.session?.dayId, "a")
+            let day = try tx.trainingProgram("p").day("a", week: 1)
+            XCTAssertNil(day.next)
+            XCTAssertEqual(day.logs.count, 3)
+            XCTAssertEqual(try tx.liveRows(.setLogs, program: "p").count, 3)
+            for log in day.logs.values {
+                XCTAssertEqual(log["actualWeight"], 65)
+                XCTAssertEqual(log["actualReps"], 12)
+                XCTAssertEqual(log["updatedAt"], 140)
+            }
+            try tx.discardWorkout(XCTUnwrap(view.target), writeAt(250))
+            XCTAssertEqual(try tx.liveRows(.setLogs, program: "p").count, 3)
+            XCTAssertThrowsError(try tx.startWorkout(program: "p", day: "a", week: 1, writeAt(300)))
+        }
+    }
+
     func testWorkoutSkipDuplicatePhonesFrozenGoalAndUndoUnskip() async throws {
         let store = try WorkoutStore(url: temporaryStoreURL())
         let review = try await store.command(in: .local) { try seedSkip($0) }
