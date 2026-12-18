@@ -82,6 +82,7 @@ final class ControlsTests: XCTestCase {
         XCTAssertEqual(fixture.app.textFields["actual.reps"].value as? String, "8")
         fixture.tap("Done")
         fixture.tap("workout.log")
+        if !fixture.app.staticTexts["1 of 3 sets logged"].exists { fixture.app.swipeDown() }
         XCTAssertTrue(fixture.app.staticTexts["1 of 3 sets logged"].waitForExistence(timeout: 5))
     }
 

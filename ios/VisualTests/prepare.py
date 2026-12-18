@@ -53,7 +53,9 @@ def prepare(ref):
     workout = app / "WorkoutView.swift"
     replace(workout, "        List {", "        ScrollViewReader { scroll in\n        List {")
     toolbar = ".toolbar { ToolbarItem(placement: .keyboard) { DismissKeyboard() } }"
+    # The transient scroll indicator fades independently of UIKit animations.
     replace(workout, toolbar, toolbar + """
+        .scrollIndicators(.hidden)
         .dynamicTypeSize(ProcessInfo.processInfo.environment["CONTROLS_SIZE"] == "large" ? .accessibility1 : .large)
         .onReceive(NotificationCenter.default.publisher(for: .init("controls.scroll"))) { _ in
             scroll.scrollTo("controls.actions", anchor: .bottom)
