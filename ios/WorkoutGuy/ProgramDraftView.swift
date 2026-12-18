@@ -55,8 +55,12 @@ struct ProgramCreation: View {
                              source: .template(row.id))
                 }
             }
-            TextField("Program name", text: $name).submitLabel(.done)
+            let nameField = TextField(onCard ? "" : "Program name", text: $name)
+                .submitLabel(.done)
                 .modifier(DraftField(onCard: onCard))
+            if onCard {
+                LabeledContent("Program name") { nameField }
+            } else { nameField }
             if !usingTemplate {
                 LabeledContent("Weeks") {
                     TextField("Weeks", text: $weeks).multilineTextAlignment(.trailing)
