@@ -10,11 +10,12 @@ struct ControlsFixture {
     func open(_ state: State) {
         app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
         app.launchEnvironment["WORKOUT_TEST_NOW"] = "1800000000000"
+        app.launchEnvironment["TZ"] = "America/New_York"
         app.launchEnvironment["WORKOUT_TEST_ZONE"] = "America/New_York"
         app.launchArguments = ["-checkOfflineLaunch", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
         let title = app.descendants(matching: .any)["home.title"]
-        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        XCTAssertTrue(title.exists || title.waitForExistence(timeout: 10))
         XCTAssertEqual(title.value as? String, "Network guard active")
         tap("Start one-off workout")
         tap("Start blank workout")
@@ -28,7 +29,7 @@ struct ControlsFixture {
         }
         tap("Done")
         tap("Save exercise")
-        XCTAssertTrue(app.textFields["actual.reps"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.textFields["actual.reps"].exists || app.textFields["actual.reps"].waitForExistence(timeout: 8))
     }
 
     func populate(_ state: State) {
@@ -45,14 +46,14 @@ struct ControlsFixture {
 
     func tap(_ id: String) {
         let button = app.buttons[id].firstMatch
-        XCTAssertTrue(button.waitForExistence(timeout: 6), id)
-        XCTAssertTrue(button.wait(for: \.isEnabled, toEqual: true, timeout: 5), id)
+        XCTAssertTrue(button.exists || button.waitForExistence(timeout: 6), id)
+        XCTAssertTrue(button.isEnabled || button.wait(for: \.isEnabled, toEqual: true, timeout: 5), id)
         button.tap()
     }
 
     func enter(_ id: String, _ text: String) {
         let field = app.textFields[id]
-        XCTAssertTrue(field.waitForExistence(timeout: 6), id)
+        XCTAssertTrue(field.exists || field.waitForExistence(timeout: 6), id)
         field.tap()
         field.typeText(text)
     }

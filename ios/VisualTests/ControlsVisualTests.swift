@@ -9,6 +9,7 @@ final class ControlsVisualTests: XCTestCase {
 
     private func matrix(auditing: Bool) throws {
         continueAfterFailure = auditing
+        XCUIDevice.shared.orientation = .portrait
         for mode in ["dark", "light"] {
             for size in ["default", "large"] {
                 for state in ControlsFixture.State.allCases {
@@ -22,7 +23,7 @@ final class ControlsVisualTests: XCTestCase {
                         fixture.open(state)
                         fixture.populate(state)
                         let log = app.buttons.matching(NSPredicate(format: "label == %@", "Log set")).firstMatch
-                        XCTAssertTrue(log.waitForExistence(timeout: 5))
+                        XCTAssertTrue(log.exists || log.waitForExistence(timeout: 5))
                         XCTAssertTrue(log.isEnabled)
                         // Return to the same top edge after keyboard avoidance.
                         app.swipeDown()
@@ -54,7 +55,7 @@ final class ControlsVisualTests: XCTestCase {
                 let image = try XCTUnwrap(shot.image.cgImage)
                 XCTAssertEqual(image.width, 1170)
                 XCTAssertEqual(image.height, 2532)
-                let attachment = XCTAttachment(screenshot: shot)
+                let attachment = XCTAttachment(data: shot.pngRepresentation, uniformTypeIdentifier: "public.png")
                 attachment.name = name
                 attachment.lifetime = .keepAlways
                 activity.add(attachment)
