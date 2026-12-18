@@ -105,12 +105,17 @@ extension StoreCommand {
 
     @discardableResult
     public func addDay(program id: RecordKey, name: String, _ stamp: TrainingWrite) throws -> RecordKey {
-        let program = try editable(id)
+        try insertDay(in: editable(id), name: name, type: nil, notes: nil, stamp)
+    }
+
+    func insertDay(in program: TrainingProgram, name: String, type: RecordValue?, notes: RecordValue?,
+                   _ stamp: TrainingWrite) throws -> RecordKey {
         let days = program.progress.days
         let order = (days.compactMap { $0["order"].number }.max() ?? -1) + 1
-        let row = stamp.newRow(["programId": .stringUnits(id), "name": .string(name),
-                                "type": program.program["type"] == "cardio" ? "cardio" : "strength",
-                                "order": .numeric(order)])
+        var fields: RecordValue.Fields = ["programId": program.program["id"], "name": .string(name),
+            "type": type ?? (program.program["type"] == "cardio" ? "cardio" : "strength"), "order": .numeric(order)]
+        fields["notes"] = notes
+        let row = stamp.newRow(fields)
         try insert(.days, row)
         if program.program["draft"] == true { try checkDraftBackup(stamp) }
         return row.id

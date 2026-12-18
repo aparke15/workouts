@@ -47,6 +47,7 @@ struct ProgramCreation: View {
                 Text("From a template").tag(true)
             }.pickerStyle(.segmented)
             if usingTemplate {
+                TemplateBrowserButton(lineup: lineup, oneOff: false, initialName: name)
                 template(DraftSource.builtInName, detail: "Built-in · 6 weeks · 5 days", source: .builtIn)
                 let labels = Self.titles(lineup.templates)
                 ForEach(lineup.templates, id: \.id) { row in
@@ -153,8 +154,18 @@ struct ProgramDraftView: View {
             if !program.progress.days.isEmpty {
                 Section("Edit days") {
                     ForEach(program.progress.days, id: \.id) { day in
-                        Button(day["name"].text ?? "Day") { selected = selected == day.id ? nil : day.id }
-                            .accessibilityAddTraits(selected == day.id ? .isSelected : [])
+                        Button {
+                            selected = selected == day.id ? nil : day.id
+                        } label: {
+                            VStack(alignment: .leading) {
+                                Text(day["name"].text ?? "Day")
+                                if type == .mobility {
+                                    let count = program.progress.exercises.filter { $0["dayId"].key == day.id }.count
+                                    Text("Mobility · \(count) exercises").font(.subheadline).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                        .accessibilityAddTraits(selected == day.id ? .isSelected : [])
                     }
                 }
                 if let day = program.progress.days.first(where: { $0.id == selected }) {

@@ -108,6 +108,17 @@ public struct RepsHistory: Identifiable, Sendable {
         return RecordKey(ExerciseLibrary.key(name))
     }
 
+    // Keep primary-key order for equal dates, and let a newer skip supersede an actual.
+    package static func completedLogs(_ logs: [RecordValue], programs: Set<RecordKey>) -> [RecordValue] {
+        let training = logs.filter { !$0.has("deletedAt") && $0["programId"].key.map(programs.contains) == true }
+        let latest = Dictionary(training.map { ($0["setPlanId"], $0) }, uniquingKeysWith: { a, b in
+            (a["updatedAt"].number ?? 0, a.id) > (b["updatedAt"].number ?? 0, b.id) ? a : b
+        })
+        return training.filter {
+            $0["done"] == true && latest[$0["setPlanId"]]?.id == $0.id
+        }
+    }
+
     package static func histories(programs: [RecordValue], exercises: [RecordValue], logs: [RecordValue]) -> [Self] {
         // loadStatsInput removes deleted programs and logs before latestPerPlan.
         // A newer skip wins too. Only then does buildHistories omit templates,
@@ -116,13 +127,7 @@ public struct RepsHistory: Identifiable, Sendable {
         let eligible = exercises.filter {
             $0["name"].text != nil && $0["programId"].key.flatMap { live[$0] }?["isTemplate"] == false
         }
-        let training = logs.filter { !$0.has("deletedAt") && $0["programId"].key.flatMap { live[$0] } != nil }
-        let latest = Dictionary(training.map { ($0["setPlanId"], $0) }, uniquingKeysWith: { a, b in
-            (a["updatedAt"].number ?? 0, a.id) > (b["updatedAt"].number ?? 0, b.id) ? a : b
-        })
-        let completed = Dictionary(grouping: training.filter {
-            $0["done"] == true && latest[$0["setPlanId"]]?.id == $0.id
-        }) { $0["exerciseId"] }
+        let completed = Dictionary(grouping: completedLogs(logs, programs: Set(live.keys))) { $0["exerciseId"] }
         let groups = Dictionary(grouping: eligible) { key($0["name"].text ?? "", metric: $0["metric"].text ?? "") }
         return groups.compactMap { key, members -> Self? in
             guard let head = members.max(by: { ($0["updatedAt"].number ?? 0) < ($1["updatedAt"].number ?? 0) }),

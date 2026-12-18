@@ -1,0 +1,4078 @@
+{
+  "programs": [
+    {
+      "id": "full-body-3",
+      "name": "full body, 3 days",
+      "summary": "three full-body days a week: squat, hinge, push and pull, spread over the week. the usual first program.",
+      "about": "rest a day between sessions (mon/wed/fri works). when every set reaches the top of its range, next week's goal goes up; the app does this for you once start weights are in. stop each set with a rep or two left.",
+      "level": "beginner",
+      "equipment": [
+        "barbell",
+        "dumbbell",
+        "cable",
+        "machine",
+        "bench",
+        "pull-up bar"
+      ],
+      "weeks": 8,
+      "days": [
+        {
+          "name": "full body a",
+          "type": "strength",
+          "exercises": [
+            {
+              "name": "back squat",
+              "metric": "weight_reps",
+              "repRange": "6-10",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 10,
+                "unit": "lb"
+              },
+              "restSeconds": 150
+            },
+            {
+              "name": "bench press",
+              "metric": "weight_reps",
+              "repRange": "6-10",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 120
+            },
+            {
+              "name": "barbell row",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 120
+            },
+            {
+              "name": "leg curl",
+              "metric": "weight_reps",
+              "repRange": "10-15",
+              "defaultSets": 2,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "lateral raise",
+              "metric": "weight_reps",
+              "repRange": "12-20",
+              "defaultSets": 2,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            },
+            {
+              "name": "plank",
+              "metric": "time",
+              "repRange": "30s-60s",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            }
+          ]
+        },
+        {
+          "name": "full body b",
+          "type": "strength",
+          "exercises": [
+            {
+              "name": "deadlift",
+              "metric": "weight_reps",
+              "repRange": "5-8",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 10,
+                "unit": "lb"
+              },
+              "restSeconds": 180
+            },
+            {
+              "name": "overhead press",
+              "metric": "weight_reps",
+              "repRange": "6-10",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 120
+            },
+            {
+              "name": "lat pulldown",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "walking lunge",
+              "metric": "weight_reps",
+              "repRange": "10-12",
+              "defaultSets": 2,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "face pull",
+              "metric": "weight_reps",
+              "repRange": "12-20",
+              "defaultSets": 2,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            },
+            {
+              "name": "hanging leg raise",
+              "metric": "reps_only",
+              "repRange": "8-15",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            }
+          ]
+        },
+        {
+          "name": "full body c",
+          "type": "strength",
+          "exercises": [
+            {
+              "name": "leg press",
+              "metric": "weight_reps",
+              "repRange": "10-15",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 10,
+                "unit": "lb"
+              },
+              "restSeconds": 120
+            },
+            {
+              "name": "incline dumbbell press",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "seated cable row",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "hip thrust",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 10,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "bicep curl",
+              "metric": "weight_reps",
+              "repRange": "10-15",
+              "defaultSets": 2,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            },
+            {
+              "name": "tricep pushdown",
+              "metric": "weight_reps",
+              "repRange": "10-15",
+              "defaultSets": 2,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "beginner-linear-3",
+      "name": "beginner linear, 3 days",
+      "summary": "a few big barbell lifts, three days a week, adding weight every week you get all your reps.",
+      "about": "every set is 5 reps. hit all of them and next week's goal goes up (more on squat and deadlift than the rest); miss one and you repeat the weight. start lighter than you think you need to. squat is every day, starting at the same weight on all three; each day goes up when you get all its reps. when you're repeating weights two or three weeks running, it's time for a full body or upper/lower program.",
+      "level": "beginner",
+      "equipment": [
+        "barbell",
+        "bench",
+        "pull-up bar"
+      ],
+      "weeks": 12,
+      "days": [
+        {
+          "name": "day 1",
+          "type": "strength",
+          "exercises": [
+            {
+              "name": "back squat",
+              "metric": "weight_reps",
+              "repRange": "5",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 10,
+                "unit": "lb"
+              },
+              "restSeconds": 180
+            },
+            {
+              "name": "bench press",
+              "metric": "weight_reps",
+              "repRange": "5",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 180
+            },
+            {
+              "name": "barbell row",
+              "metric": "weight_reps",
+              "repRange": "5",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 120
+            },
+            {
+              "name": "plank",
+              "metric": "time",
+              "repRange": "30s-60s",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            }
+          ]
+        },
+        {
+          "name": "day 2",
+          "type": "strength",
+          "exercises": [
+            {
+              "name": "back squat",
+              "metric": "weight_reps",
+              "repRange": "5",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 10,
+                "unit": "lb"
+              },
+              "restSeconds": 180
+            },
+            {
+              "name": "overhead press",
+              "metric": "weight_reps",
+              "repRange": "5",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 180
+            },
+            {
+              "name": "deadlift",
+              "metric": "weight_reps",
+              "repRange": "5",
+              "defaultSets": 1,
+              "progression": {
+                "type": "double_progression",
+                "increment": 10,
+                "unit": "lb"
+              },
+              "restSeconds": 180
+            },
+            {
+              "name": "chin-up",
+              "metric": "reps_only",
+              "repRange": "5-10",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 120
+            }
+          ]
+        },
+        {
+          "name": "day 3",
+          "type": "strength",
+          "exercises": [
+            {
+              "name": "back squat",
+              "metric": "weight_reps",
+              "repRange": "5",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 10,
+                "unit": "lb"
+              },
+              "restSeconds": 180
+            },
+            {
+              "name": "bench press",
+              "metric": "weight_reps",
+              "repRange": "5",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 180
+            },
+            {
+              "name": "barbell row",
+              "metric": "weight_reps",
+              "repRange": "5",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 120
+            },
+            {
+              "name": "glute hyperextension",
+              "metric": "reps_only",
+              "repRange": "10-15",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 60,
+              "notes": "no hyperextension bench? do back extensions on the floor."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "full-body-2",
+      "name": "short full body, 2 days",
+      "summary": "two sessions a week that still cover everything, with supersets to save time. for busy weeks, or on top of a sport.",
+      "about": "leave two or three days between the sessions. in a superset, do one set of each, then rest; the pairs work different muscles, so neither holds the other back. gym too busy to hold two machines? do them one after the other. two days is enough to get stronger; three or four let you do more and grow faster.",
+      "level": "beginner",
+      "equipment": [
+        "barbell",
+        "dumbbell",
+        "cable",
+        "machine",
+        "bench"
+      ],
+      "weeks": 8,
+      "days": [
+        {
+          "name": "day 1",
+          "type": "strength",
+          "exercises": [
+            {
+              "name": "leg press",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 10,
+                "unit": "lb"
+              },
+              "restSeconds": 120
+            },
+            {
+              "name": "dumbbell bench press",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90,
+              "supersetWithNext": true
+            },
+            {
+              "name": "seated cable row",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "leg curl",
+              "metric": "weight_reps",
+              "repRange": "10-15",
+              "defaultSets": 2,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 60,
+              "supersetWithNext": true
+            },
+            {
+              "name": "tricep pushdown",
+              "metric": "weight_reps",
+              "repRange": "10-15",
+              "defaultSets": 2,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            },
+            {
+              "name": "plank",
+              "metric": "time",
+              "repRange": "30s-60s",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 45
+            }
+          ]
+        },
+        {
+          "name": "day 2",
+          "type": "strength",
+          "exercises": [
+            {
+              "name": "romanian deadlift",
+              "metric": "weight_reps",
+              "repRange": "8-10",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 10,
+                "unit": "lb"
+              },
+              "restSeconds": 120
+            },
+            {
+              "name": "incline dumbbell press",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90,
+              "supersetWithNext": true
+            },
+            {
+              "name": "lat pulldown",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "goblet squat",
+              "metric": "weight_reps",
+              "repRange": "10-15",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 60,
+              "supersetWithNext": true
+            },
+            {
+              "name": "lateral raise",
+              "metric": "weight_reps",
+              "repRange": "12-20",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            },
+            {
+              "name": "dead bug",
+              "metric": "reps_only",
+              "repRange": "8-12",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 45
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "upper-lower-4",
+      "name": "upper/lower, 4 days",
+      "summary": "upper body and lower body on alternate days, twice each a week: a heavier day and a lighter, higher-rep day for each.",
+      "about": "a common next step after full body. run it upper, lower, rest, upper, lower. the a days use lower reps on the main lifts; the b days have more single-leg, dumbbell and cable work. lower a is built around the squat, lower b around the deadlift.",
+      "level": "intermediate",
+      "equipment": [
+        "barbell",
+        "dumbbell",
+        "cable",
+        "machine",
+        "bench",
+        "pull-up bar"
+      ],
+      "weeks": 8,
+      "days": [
+        {
+          "name": "upper a",
+          "type": "strength",
+          "exercises": [
+            {
+              "name": "bench press",
+              "metric": "weight_reps",
+              "repRange": "5-8",
+              "defaultSets": 4,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 150
+            },
+            {
+              "name": "barbell row",
+              "metric": "weight_reps",
+              "repRange": "6-10",
+              "defaultSets": 4,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 120
+            },
+            {
+              "name": "overhead press",
+              "metric": "weight_reps",
+              "repRange": "6-10",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 120
+            },
+            {
+              "name": "lat pulldown",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "skull crusher",
+              "metric": "weight_reps",
+              "repRange": "10-15",
+              "defaultSets": 2,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 60,
+              "supersetWithNext": true
+            },
+            {
+              "name": "bicep curl",
+              "metric": "weight_reps",
+              "repRange": "10-15",
+              "defaultSets": 2,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            }
+          ]
+        },
+        {
+          "name": "lower a",
+          "type": "strength",
+          "exercises": [
+            {
+              "name": "back squat",
+              "metric": "weight_reps",
+              "repRange": "5-8",
+              "defaultSets": 4,
+              "progression": {
+                "type": "double_progression",
+                "increment": 10,
+                "unit": "lb"
+              },
+              "restSeconds": 180
+            },
+            {
+              "name": "romanian deadlift",
+              "metric": "weight_reps",
+              "repRange": "8-10",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 10,
+                "unit": "lb"
+              },
+              "restSeconds": 120
+            },
+            {
+              "name": "leg press",
+              "metric": "weight_reps",
+              "repRange": "10-15",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 10,
+                "unit": "lb"
+              },
+              "restSeconds": 120
+            },
+            {
+              "name": "leg curl",
+              "metric": "weight_reps",
+              "repRange": "10-15",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "calf raise",
+              "metric": "weight_reps",
+              "repRange": "10-15",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 10,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            },
+            {
+              "name": "plank",
+              "metric": "time",
+              "repRange": "30s-60s",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            }
+          ]
+        },
+        {
+          "name": "upper b",
+          "type": "strength",
+          "exercises": [
+            {
+              "name": "incline dumbbell press",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "seated cable row",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "dumbbell shoulder press",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "pull-up",
+              "metric": "reps_only",
+              "repRange": "5-10",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 120
+            },
+            {
+              "name": "chest fly",
+              "metric": "weight_reps",
+              "repRange": "12-15",
+              "defaultSets": 2,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            },
+            {
+              "name": "lateral raise",
+              "metric": "weight_reps",
+              "repRange": "12-20",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 60,
+              "supersetWithNext": true
+            },
+            {
+              "name": "face pull",
+              "metric": "weight_reps",
+              "repRange": "12-20",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            }
+          ]
+        },
+        {
+          "name": "lower b",
+          "type": "strength",
+          "exercises": [
+            {
+              "name": "deadlift",
+              "metric": "weight_reps",
+              "repRange": "4-6",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 10,
+                "unit": "lb"
+              },
+              "restSeconds": 180
+            },
+            {
+              "name": "bulgarian split squat",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "hip thrust",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 10,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "leg extension",
+              "metric": "weight_reps",
+              "repRange": "10-15",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            },
+            {
+              "name": "seated calf raise",
+              "metric": "weight_reps",
+              "repRange": "12-20",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            },
+            {
+              "name": "hanging leg raise",
+              "metric": "reps_only",
+              "repRange": "8-15",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "push-pull-legs-6",
+      "name": "push/pull/legs, 6 days",
+      "summary": "pushing, pulling and legs, each twice a week. a lot of training: for people who can lift six days and recover from it.",
+      "about": "run it in order, then start again; take a day off after the six (or after any three when life gets in the way). the a days are heavier, the b days have more reps. two days off in a row? the next day is still the next one on the list.",
+      "level": "advanced",
+      "equipment": [
+        "barbell",
+        "dumbbell",
+        "cable",
+        "machine",
+        "bench",
+        "pull-up bar"
+      ],
+      "weeks": 8,
+      "days": [
+        {
+          "name": "push a",
+          "type": "strength",
+          "exercises": [
+            {
+              "name": "bench press",
+              "metric": "weight_reps",
+              "repRange": "5-8",
+              "defaultSets": 4,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 150
+            },
+            {
+              "name": "overhead press",
+              "metric": "weight_reps",
+              "repRange": "6-10",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 120
+            },
+            {
+              "name": "incline dumbbell press",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "lateral raise",
+              "metric": "weight_reps",
+              "repRange": "12-20",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            },
+            {
+              "name": "tricep pushdown",
+              "metric": "weight_reps",
+              "repRange": "10-15",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            }
+          ]
+        },
+        {
+          "name": "pull a",
+          "type": "strength",
+          "exercises": [
+            {
+              "name": "deadlift",
+              "metric": "weight_reps",
+              "repRange": "4-6",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 10,
+                "unit": "lb"
+              },
+              "restSeconds": 180
+            },
+            {
+              "name": "pull-up",
+              "metric": "reps_only",
+              "repRange": "5-10",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 120
+            },
+            {
+              "name": "seated cable row",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "face pull",
+              "metric": "weight_reps",
+              "repRange": "12-20",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            },
+            {
+              "name": "hammer curl",
+              "metric": "weight_reps",
+              "repRange": "10-15",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            }
+          ]
+        },
+        {
+          "name": "legs a",
+          "type": "strength",
+          "exercises": [
+            {
+              "name": "back squat",
+              "metric": "weight_reps",
+              "repRange": "5-8",
+              "defaultSets": 4,
+              "progression": {
+                "type": "double_progression",
+                "increment": 10,
+                "unit": "lb"
+              },
+              "restSeconds": 180
+            },
+            {
+              "name": "romanian deadlift",
+              "metric": "weight_reps",
+              "repRange": "8-10",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 10,
+                "unit": "lb"
+              },
+              "restSeconds": 120
+            },
+            {
+              "name": "leg press",
+              "metric": "weight_reps",
+              "repRange": "10-15",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 10,
+                "unit": "lb"
+              },
+              "restSeconds": 120
+            },
+            {
+              "name": "leg curl",
+              "metric": "weight_reps",
+              "repRange": "10-15",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "calf raise",
+              "metric": "weight_reps",
+              "repRange": "10-15",
+              "defaultSets": 4,
+              "progression": {
+                "type": "double_progression",
+                "increment": 10,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            }
+          ]
+        },
+        {
+          "name": "push b",
+          "type": "strength",
+          "exercises": [
+            {
+              "name": "dumbbell shoulder press",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 4,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "dumbbell bench press",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "chest fly",
+              "metric": "weight_reps",
+              "repRange": "12-15",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            },
+            {
+              "name": "lateral raise",
+              "metric": "weight_reps",
+              "repRange": "12-20",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            },
+            {
+              "name": "overhead tricep extension",
+              "metric": "weight_reps",
+              "repRange": "10-15",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            },
+            {
+              "name": "dip",
+              "metric": "reps_only",
+              "repRange": "6-12",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            }
+          ]
+        },
+        {
+          "name": "pull b",
+          "type": "strength",
+          "exercises": [
+            {
+              "name": "barbell row",
+              "metric": "weight_reps",
+              "repRange": "6-10",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 120
+            },
+            {
+              "name": "lat pulldown",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 4,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "dumbbell row",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "rear delt fly",
+              "metric": "weight_reps",
+              "repRange": "12-20",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            },
+            {
+              "name": "bicep curl",
+              "metric": "weight_reps",
+              "repRange": "10-15",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            }
+          ]
+        },
+        {
+          "name": "legs b",
+          "type": "strength",
+          "exercises": [
+            {
+              "name": "front squat",
+              "metric": "weight_reps",
+              "repRange": "6-10",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 10,
+                "unit": "lb"
+              },
+              "restSeconds": 150
+            },
+            {
+              "name": "hip thrust",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 10,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "bulgarian split squat",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "leg extension",
+              "metric": "weight_reps",
+              "repRange": "10-15",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            },
+            {
+              "name": "seated calf raise",
+              "metric": "weight_reps",
+              "repRange": "12-20",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            },
+            {
+              "name": "hanging leg raise",
+              "metric": "reps_only",
+              "repRange": "8-15",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dumbbell-full-body-3",
+      "name": "dumbbells at home, 3 days",
+      "summary": "full body three days a week with a pair of dumbbells and the floor. no bench, rack or machines.",
+      "about": "adjustable dumbbells are ideal. rest a day between sessions. when the top of a range gets easy and you can't go heavier, slow the lowering down to 3 seconds before adding reps.",
+      "level": "beginner",
+      "equipment": [
+        "dumbbell",
+        "bodyweight"
+      ],
+      "weeks": 8,
+      "days": [
+        {
+          "name": "home a",
+          "type": "strength",
+          "exercises": [
+            {
+              "name": "goblet squat",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "dumbbell floor press",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "bent-over dumbbell row",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "romanian deadlift",
+              "metric": "weight_reps",
+              "repRange": "10-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90,
+              "perSide": {
+                "weight": true
+              },
+              "notes": "with two dumbbells."
+            },
+            {
+              "name": "dumbbell shoulder press",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 2,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "dead bug",
+              "metric": "reps_only",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 45
+            }
+          ]
+        },
+        {
+          "name": "home b",
+          "type": "strength",
+          "exercises": [
+            {
+              "name": "reverse lunge",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "push-up",
+              "metric": "reps_only",
+              "repRange": "8-15",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            },
+            {
+              "name": "single-arm dumbbell row",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "dumbbell hip thrust",
+              "metric": "weight_reps",
+              "repRange": "10-15",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90,
+              "notes": "shoulders on a couch or step."
+            },
+            {
+              "name": "lateral raise",
+              "metric": "weight_reps",
+              "repRange": "12-20",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            },
+            {
+              "name": "side plank",
+              "metric": "time",
+              "repRange": "20s-45s",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 45
+            }
+          ]
+        },
+        {
+          "name": "home c",
+          "type": "strength",
+          "exercises": [
+            {
+              "name": "dumbbell back squat",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "arnold press",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "single leg romanian deadlift",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "rear delt fly",
+              "metric": "weight_reps",
+              "repRange": "12-20",
+              "defaultSets": 2,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            },
+            {
+              "name": "hammer curl",
+              "metric": "weight_reps",
+              "repRange": "10-15",
+              "defaultSets": 2,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            },
+            {
+              "name": "hollow body hold",
+              "metric": "time",
+              "repRange": "20s-40s",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 45
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bodyweight-3",
+      "name": "no equipment, 3 days",
+      "summary": "full-body strength three days a week with nothing but the floor: push, legs, back and core, in pairs.",
+      "about": "do a pair back to back, then rest. work toward the top of each range. too hard? make it easier (push-ups with your hands on a counter, fewer reps). too easy? lower for 3 seconds and pause at the bottom. the floor can't train pulling well: if you can get a bar or a pair of dumbbells, add pull-ups or rows.",
+      "level": "beginner",
+      "equipment": [
+        "bodyweight"
+      ],
+      "weeks": 8,
+      "days": [
+        {
+          "name": "floor a",
+          "type": "strength",
+          "exercises": [
+            {
+              "name": "push-up",
+              "metric": "reps_only",
+              "repRange": "6-15",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 60,
+              "notes": "hands on a counter or chair if 6 is too many.",
+              "supersetWithNext": true
+            },
+            {
+              "name": "split squat",
+              "metric": "reps_only",
+              "repRange": "8-15",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            },
+            {
+              "name": "single leg glute bridge",
+              "metric": "reps_only",
+              "repRange": "8-15",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 60,
+              "supersetWithNext": true
+            },
+            {
+              "name": "plank",
+              "metric": "time",
+              "repRange": "30s-60s",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            },
+            {
+              "name": "superman",
+              "metric": "reps_only",
+              "repRange": "10-15",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 45
+            }
+          ]
+        },
+        {
+          "name": "floor b",
+          "type": "strength",
+          "exercises": [
+            {
+              "name": "pike push ups",
+              "metric": "reps_only",
+              "repRange": "5-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 60,
+              "notes": "hips high, head toward the floor: this one is for the shoulders.",
+              "supersetWithNext": true
+            },
+            {
+              "name": "bodyweight reverse lunge",
+              "metric": "reps_only",
+              "repRange": "8-15",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            },
+            {
+              "name": "reverse plank",
+              "metric": "time",
+              "repRange": "20s-40s",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 60,
+              "supersetWithNext": true
+            },
+            {
+              "name": "bodyweight calf raise",
+              "metric": "reps_only",
+              "repRange": "15-25",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            },
+            {
+              "name": "side plank",
+              "metric": "time",
+              "repRange": "20s-45s",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 45
+            }
+          ]
+        },
+        {
+          "name": "floor c",
+          "type": "strength",
+          "exercises": [
+            {
+              "name": "close grip push ups",
+              "metric": "reps_only",
+              "repRange": "5-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 60,
+              "notes": "from the knees if 5 is too many.",
+              "supersetWithNext": true
+            },
+            {
+              "name": "cossack squat",
+              "metric": "reps_only",
+              "repRange": "6-10",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            },
+            {
+              "name": "single leg glute bridge",
+              "metric": "reps_only",
+              "repRange": "8-15",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 60,
+              "supersetWithNext": true
+            },
+            {
+              "name": "hollow body hold",
+              "metric": "time",
+              "repRange": "20s-40s",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            },
+            {
+              "name": "superman",
+              "metric": "reps_only",
+              "repRange": "10-15",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 45
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "strength-cardio-5",
+      "name": "strength + cardio, 5 days",
+      "summary": "3 full-body strength days, an open cardio day and a 4-round circuit, for 6 weeks. every day is filled in; add your own start weights.",
+      "level": "beginner",
+      "equipment": [
+        "barbell",
+        "dumbbell",
+        "cable",
+        "machine",
+        "bench",
+        "pull-up bar",
+        "bodyweight"
+      ],
+      "weeks": 6,
+      "days": [
+        {
+          "name": "strength a",
+          "type": "strength",
+          "exercises": [
+            {
+              "name": "dumbbell back squat",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "overhead press",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "romanian deadlift",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "lat pulldown",
+              "metric": "weight_reps",
+              "repRange": "10-15",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "plank",
+              "metric": "time",
+              "repRange": "30s-45s",
+              "defaultSets": 4,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            },
+            {
+              "name": "glute hyperextension",
+              "metric": "reps_only",
+              "repRange": "12-20",
+              "defaultSets": 3,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            }
+          ]
+        },
+        {
+          "name": "cardio a",
+          "type": "cardio",
+          "notes": "any steady cardio: a walk, hike, run, ride or class.",
+          "exercises": [
+            {
+              "name": "cardio of your choice",
+              "metric": "time",
+              "repRange": "20m-45m",
+              "defaultSets": 1,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 0
+            }
+          ]
+        },
+        {
+          "name": "strength b",
+          "type": "strength",
+          "exercises": [
+            {
+              "name": "bench press",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "hip thrust",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "pull-up negatives",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "abduction machine",
+              "metric": "weight_reps",
+              "repRange": "10-15",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "seated cable row",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "hollow body hold",
+              "metric": "time",
+              "repRange": "20s-30s",
+              "defaultSets": 4,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 60
+            }
+          ]
+        },
+        {
+          "name": "cardio b",
+          "type": "cardio",
+          "notes": "circuit: 45 seconds on, 15 off, through all ten moves. 4 rounds.",
+          "exercises": [
+            {
+              "name": "jumping jacks",
+              "metric": "time",
+              "repRange": "45s",
+              "defaultSets": 4,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 15
+            },
+            {
+              "name": "crunches",
+              "metric": "time",
+              "repRange": "45s",
+              "defaultSets": 4,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 15
+            },
+            {
+              "name": "bodyweight squats",
+              "metric": "time",
+              "repRange": "45s",
+              "defaultSets": 4,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 15
+            },
+            {
+              "name": "high-plank shoulder taps",
+              "metric": "time",
+              "repRange": "45s",
+              "defaultSets": 4,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 15
+            },
+            {
+              "name": "mountain climbers",
+              "metric": "time",
+              "repRange": "45s",
+              "defaultSets": 4,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 15
+            },
+            {
+              "name": "russian twists",
+              "metric": "time",
+              "repRange": "45s",
+              "defaultSets": 4,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 15
+            },
+            {
+              "name": "jump squats",
+              "metric": "time",
+              "repRange": "45s",
+              "defaultSets": 4,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 15
+            },
+            {
+              "name": "dumbbell thrusters",
+              "metric": "time",
+              "repRange": "45s",
+              "defaultSets": 4,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 15
+            },
+            {
+              "name": "jump rope",
+              "metric": "time",
+              "repRange": "45s",
+              "defaultSets": 4,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 15
+            },
+            {
+              "name": "high knees",
+              "metric": "time",
+              "repRange": "45s",
+              "defaultSets": 4,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 15
+            }
+          ]
+        },
+        {
+          "name": "strength c",
+          "type": "strength",
+          "exercises": [
+            {
+              "name": "deadlift",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "dumbbell row",
+              "metric": "weight_reps",
+              "repRange": "10-15",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "goblet squat",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "face pull",
+              "metric": "weight_reps",
+              "repRange": "10-15",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "hammer curl",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            },
+            {
+              "name": "adduction machine",
+              "metric": "weight_reps",
+              "repRange": "8-12",
+              "defaultSets": 3,
+              "progression": {
+                "type": "double_progression",
+                "increment": 5,
+                "unit": "lb"
+              },
+              "restSeconds": 90
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cardio-base-3",
+      "name": "cardio base, 3 days",
+      "summary": "an easy day, an interval day and a longer day, any kind of cardio you like.",
+      "about": "easy means you can talk in full sentences. the goal is the top of each range; it's fine to finish under it in the first weeks and work up. on interval days, hard is hard but repeatable: you should finish all six, the last as fast as the first. at least 150 minutes of moderate movement a week is the usual health target, and walks on the other days count.",
+      "programType": "cardio",
+      "level": "beginner",
+      "equipment": [
+        "bodyweight"
+      ],
+      "weeks": 8,
+      "days": [
+        {
+          "name": "easy",
+          "type": "cardio",
+          "notes": "walk, run, ride, row or swim, at a pace you can talk at.",
+          "exercises": [
+            {
+              "name": "cardio of your choice",
+              "metric": "time",
+              "repRange": "20m-30m",
+              "defaultSets": 1,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 0
+            }
+          ]
+        },
+        {
+          "name": "intervals",
+          "type": "cardio",
+          "exercises": [
+            {
+              "name": "intervals",
+              "metric": "interval",
+              "repRange": "1",
+              "defaultSets": 1,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 0,
+              "timer": {
+                "blocks": [
+                  {
+                    "kind": "work",
+                    "time": 300,
+                    "label": "warm up"
+                  },
+                  {
+                    "kind": "tabata",
+                    "work": 120,
+                    "rest": 120,
+                    "rounds": 6,
+                    "label": "hard / easy"
+                  },
+                  {
+                    "kind": "work",
+                    "time": 300,
+                    "label": "cool down"
+                  }
+                ],
+                "repeat": 1,
+                "restBetween": 0
+              }
+            }
+          ]
+        },
+        {
+          "name": "long",
+          "type": "cardio",
+          "notes": "the same easy pace, for longer.",
+          "exercises": [
+            {
+              "name": "cardio of your choice",
+              "metric": "time",
+              "repRange": "30m-45m",
+              "defaultSets": 1,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "conditioning-3",
+      "name": "conditioning, 3 days",
+      "summary": "short, hard sessions: a tabata, an every-minute workout and a steady row between them.",
+      "about": "warm up for 5 minutes first: the tabata and the every-minute day start hard. on the every-minute day, do the reps at the top of each minute and rest the remainder. no kettlebell? swing a dumbbell or do jump squats. the steady row goes between the two hard days.",
+      "programType": "cardio",
+      "level": "intermediate",
+      "equipment": [
+        "bodyweight",
+        "kettlebell",
+        "cardio machine"
+      ],
+      "weeks": 6,
+      "days": [
+        {
+          "name": "tabata",
+          "type": "cardio",
+          "exercises": [
+            {
+              "name": "tabata: squats, climbers, burpees",
+              "metric": "interval",
+              "repRange": "1",
+              "defaultSets": 1,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 0,
+              "timer": {
+                "blocks": [
+                  {
+                    "kind": "tabata",
+                    "work": 20,
+                    "rest": 10,
+                    "rounds": 8,
+                    "label": "jump squats"
+                  },
+                  {
+                    "kind": "rest",
+                    "time": 60
+                  },
+                  {
+                    "kind": "tabata",
+                    "work": 20,
+                    "rest": 10,
+                    "rounds": 8,
+                    "label": "mountain climbers"
+                  },
+                  {
+                    "kind": "rest",
+                    "time": 60
+                  },
+                  {
+                    "kind": "tabata",
+                    "work": 20,
+                    "rest": 10,
+                    "rounds": 8,
+                    "label": "burpees"
+                  }
+                ],
+                "repeat": 1,
+                "restBetween": 0
+              }
+            }
+          ]
+        },
+        {
+          "name": "steady",
+          "type": "cardio",
+          "exercises": [
+            {
+              "name": "rowing machine",
+              "metric": "time",
+              "repRange": "20m-30m",
+              "defaultSets": 1,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 0
+            }
+          ]
+        },
+        {
+          "name": "every minute",
+          "type": "cardio",
+          "exercises": [
+            {
+              "name": "every minute, 16",
+              "metric": "interval",
+              "repRange": "1",
+              "defaultSets": 1,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 0,
+              "timer": {
+                "blocks": [
+                  {
+                    "kind": "emom",
+                    "every": 60,
+                    "rounds": 16,
+                    "label": "swings / push-ups"
+                  }
+                ],
+                "repeat": 1,
+                "restBetween": 0
+              },
+              "notes": "odd minutes: 12 kettlebell swings. even minutes: 8-10 push-ups."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mobility-3",
+      "name": "mobility, 3 days",
+      "summary": "three short routines of stretches and holds: hips and legs, spine and shoulders, and a full-body flow.",
+      "about": "breathe slowly and ease in; a stretch should never be sharp. holds marked / side are done on each side. stretching works best warm, so after a walk or a workout is a good time. when the four weeks are up, add a cycle in the editor and keep going.",
+      "programType": "mobility",
+      "level": "beginner",
+      "equipment": [
+        "bodyweight"
+      ],
+      "weeks": 4,
+      "days": [
+        {
+          "name": "hips and legs",
+          "type": "strength",
+          "exercises": [
+            {
+              "name": "90/90 hold",
+              "metric": "time",
+              "repRange": "30s-60s",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 15,
+              "perSide": {
+                "amount": true
+              }
+            },
+            {
+              "name": "pigeon stretch",
+              "metric": "time",
+              "repRange": "30s-60s",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 15,
+              "perSide": {
+                "amount": true
+              }
+            },
+            {
+              "name": "kneeling hip flexor stretch",
+              "metric": "time",
+              "repRange": "30s-60s",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 15,
+              "perSide": {
+                "amount": true
+              }
+            },
+            {
+              "name": "frog stretch",
+              "metric": "time",
+              "repRange": "45s-60s",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 15
+            },
+            {
+              "name": "deep squat hold",
+              "metric": "time",
+              "repRange": "30s-60s",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 15
+            },
+            {
+              "name": "standing calf stretch",
+              "metric": "time",
+              "repRange": "30s-45s",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 15,
+              "perSide": {
+                "amount": true
+              }
+            }
+          ]
+        },
+        {
+          "name": "spine and shoulders",
+          "type": "strength",
+          "exercises": [
+            {
+              "name": "cat-cow",
+              "metric": "time",
+              "repRange": "45s-60s",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 15
+            },
+            {
+              "name": "thread the needle",
+              "metric": "time",
+              "repRange": "30s-45s",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 15,
+              "perSide": {
+                "amount": true
+              }
+            },
+            {
+              "name": "thoracic bridge",
+              "metric": "time",
+              "repRange": "20s-30s",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 15,
+              "perSide": {
+                "amount": true
+              }
+            },
+            {
+              "name": "doorway chest stretch",
+              "metric": "time",
+              "repRange": "30s-45s",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 15
+            },
+            {
+              "name": "child's pose",
+              "metric": "time",
+              "repRange": "45s-60s",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 15
+            },
+            {
+              "name": "cross-body shoulder stretch",
+              "metric": "time",
+              "repRange": "30s-45s",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 15,
+              "perSide": {
+                "amount": true
+              }
+            }
+          ]
+        },
+        {
+          "name": "full body flow",
+          "type": "strength",
+          "exercises": [
+            {
+              "name": "world's greatest stretch",
+              "metric": "time",
+              "repRange": "45s-60s",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 15,
+              "perSide": {
+                "amount": true
+              }
+            },
+            {
+              "name": "downward dog to low lunge",
+              "metric": "time",
+              "repRange": "45s-60s",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 15
+            },
+            {
+              "name": "cobra stretch",
+              "metric": "time",
+              "repRange": "30s-45s",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 15
+            },
+            {
+              "name": "lizard stretch",
+              "metric": "time",
+              "repRange": "30s-45s",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 15,
+              "perSide": {
+                "amount": true
+              }
+            },
+            {
+              "name": "wall hamstring stretch",
+              "metric": "time",
+              "repRange": "45s-60s",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 15,
+              "perSide": {
+                "amount": true
+              }
+            },
+            {
+              "name": "butterfly stretch",
+              "metric": "time",
+              "repRange": "45s-60s",
+              "defaultSets": 2,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "lb"
+              },
+              "restSeconds": 15
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "workouts": [
+    {
+      "id": "full-body",
+      "name": "full body",
+      "summary": "one good session when you only get one: squat, press, hinge and pull, then a little extra.",
+      "about": "warm up the first lift with two or three lighter sets. leave a rep or two in every set.",
+      "level": "beginner",
+      "equipment": [
+        "barbell",
+        "dumbbell",
+        "cable",
+        "machine",
+        "bench"
+      ],
+      "exercises": [
+        {
+          "name": "back squat",
+          "metric": "weight_reps",
+          "repRange": "6-10",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 10,
+            "unit": "lb"
+          },
+          "restSeconds": 150
+        },
+        {
+          "name": "bench press",
+          "metric": "weight_reps",
+          "repRange": "6-10",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 120
+        },
+        {
+          "name": "romanian deadlift",
+          "metric": "weight_reps",
+          "repRange": "8-10",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 10,
+            "unit": "lb"
+          },
+          "restSeconds": 120
+        },
+        {
+          "name": "lat pulldown",
+          "metric": "weight_reps",
+          "repRange": "8-12",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 60,
+          "supersetWithNext": true
+        },
+        {
+          "name": "lateral raise",
+          "metric": "weight_reps",
+          "repRange": "12-20",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 60
+        },
+        {
+          "name": "plank",
+          "metric": "time",
+          "repRange": "30s-60s",
+          "defaultSets": 2,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 45
+        }
+      ]
+    },
+    {
+      "id": "machine-express",
+      "name": "machine express",
+      "summary": "full body on machines for when time is short: quick to set up, and easy to push hard on safely.",
+      "about": "in a superset, do one set of each, then rest. machine taken? do them one after the other.",
+      "level": "beginner",
+      "equipment": [
+        "machine"
+      ],
+      "exercises": [
+        {
+          "name": "leg press",
+          "metric": "weight_reps",
+          "repRange": "10-15",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 10,
+            "unit": "lb"
+          },
+          "restSeconds": 90
+        },
+        {
+          "name": "machine chest press",
+          "metric": "weight_reps",
+          "repRange": "8-12",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 60,
+          "supersetWithNext": true
+        },
+        {
+          "name": "chest-supported machine row",
+          "metric": "weight_reps",
+          "repRange": "8-12",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 60
+        },
+        {
+          "name": "leg curl",
+          "metric": "weight_reps",
+          "repRange": "10-15",
+          "defaultSets": 2,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 60,
+          "supersetWithNext": true
+        },
+        {
+          "name": "machine shoulder press",
+          "metric": "weight_reps",
+          "repRange": "8-12",
+          "defaultSets": 2,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 60
+        }
+      ]
+    },
+    {
+      "id": "dumbbell-full-body",
+      "name": "dumbbells only",
+      "summary": "full body with a pair of dumbbells and some floor. works at home or in a packed gym.",
+      "about": "only one weight to hand? go slower and stop a rep or two short of failure, even if that's past the range.",
+      "level": "beginner",
+      "equipment": [
+        "dumbbell",
+        "bodyweight"
+      ],
+      "exercises": [
+        {
+          "name": "goblet squat",
+          "metric": "weight_reps",
+          "repRange": "8-12",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 90
+        },
+        {
+          "name": "dumbbell floor press",
+          "metric": "weight_reps",
+          "repRange": "8-12",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 75,
+          "supersetWithNext": true
+        },
+        {
+          "name": "bent-over dumbbell row",
+          "metric": "weight_reps",
+          "repRange": "8-12",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 75
+        },
+        {
+          "name": "romanian deadlift",
+          "metric": "weight_reps",
+          "repRange": "10-12",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 75,
+          "perSide": {
+            "weight": true
+          },
+          "notes": "with two dumbbells."
+        },
+        {
+          "name": "dumbbell shoulder press",
+          "metric": "weight_reps",
+          "repRange": "8-12",
+          "defaultSets": 2,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 75
+        },
+        {
+          "name": "dead bug",
+          "metric": "reps_only",
+          "repRange": "8-12",
+          "defaultSets": 2,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 45
+        }
+      ]
+    },
+    {
+      "id": "hotel-room",
+      "name": "hotel room",
+      "summary": "no equipment, just a patch of floor: three pairs covering push, legs, back and core.",
+      "about": "do a pair back to back, then rest. too easy? lower for 3 seconds on every rep. too hard? push-ups with your hands on the bed.",
+      "level": "beginner",
+      "equipment": [
+        "bodyweight"
+      ],
+      "exercises": [
+        {
+          "name": "push-up",
+          "metric": "reps_only",
+          "repRange": "8-15",
+          "defaultSets": 3,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 45,
+          "supersetWithNext": true
+        },
+        {
+          "name": "split squat",
+          "metric": "reps_only",
+          "repRange": "8-15",
+          "defaultSets": 3,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 45
+        },
+        {
+          "name": "single leg glute bridge",
+          "metric": "reps_only",
+          "repRange": "8-15",
+          "defaultSets": 3,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 45,
+          "supersetWithNext": true
+        },
+        {
+          "name": "plank",
+          "metric": "time",
+          "repRange": "30s-45s",
+          "defaultSets": 3,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 45
+        },
+        {
+          "name": "superman",
+          "metric": "reps_only",
+          "repRange": "10-15",
+          "defaultSets": 2,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 45,
+          "supersetWithNext": true
+        },
+        {
+          "name": "mountain climbers",
+          "metric": "time",
+          "repRange": "30s-45s",
+          "defaultSets": 2,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 45
+        }
+      ]
+    },
+    {
+      "id": "one-kettlebell",
+      "name": "one kettlebell",
+      "summary": "squat, press, row, swing and carry with a single kettlebell.",
+      "about": "pick a bell you can press 6 times on your weaker side. swings come from the hips: hinge, snap, let it float.",
+      "level": "intermediate",
+      "equipment": [
+        "kettlebell"
+      ],
+      "exercises": [
+        {
+          "name": "goblet squat",
+          "metric": "weight_reps",
+          "repRange": "8-12",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 75
+        },
+        {
+          "name": "one arm kettlebell shoulder press",
+          "metric": "weight_reps",
+          "repRange": "6-10",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 75,
+          "perSide": {
+            "amount": true
+          },
+          "supersetWithNext": true
+        },
+        {
+          "name": "one arm kettlebell row",
+          "metric": "weight_reps",
+          "repRange": "8-12",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 75,
+          "perSide": {
+            "amount": true
+          }
+        },
+        {
+          "name": "kettlebell swing",
+          "metric": "weight_reps",
+          "repRange": "12-15",
+          "defaultSets": 5,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 45
+        },
+        {
+          "name": "suitcase carry",
+          "metric": "time",
+          "repRange": "30s-45s",
+          "defaultSets": 2,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 45,
+          "perSide": {
+            "amount": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "upper-body",
+      "name": "upper body",
+      "summary": "chest, back, shoulders and arms, as much pulling as pushing.",
+      "level": "intermediate",
+      "equipment": [
+        "barbell",
+        "dumbbell",
+        "cable",
+        "machine",
+        "bench"
+      ],
+      "exercises": [
+        {
+          "name": "bench press",
+          "metric": "weight_reps",
+          "repRange": "6-10",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 120
+        },
+        {
+          "name": "barbell row",
+          "metric": "weight_reps",
+          "repRange": "6-10",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 120
+        },
+        {
+          "name": "dumbbell shoulder press",
+          "metric": "weight_reps",
+          "repRange": "8-12",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 90,
+          "supersetWithNext": true
+        },
+        {
+          "name": "lat pulldown",
+          "metric": "weight_reps",
+          "repRange": "8-12",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 90
+        },
+        {
+          "name": "bicep curl",
+          "metric": "weight_reps",
+          "repRange": "10-15",
+          "defaultSets": 2,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 60,
+          "supersetWithNext": true
+        },
+        {
+          "name": "tricep pushdown",
+          "metric": "weight_reps",
+          "repRange": "10-15",
+          "defaultSets": 2,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 60
+        }
+      ]
+    },
+    {
+      "id": "lower-body",
+      "name": "lower body",
+      "summary": "a squat, a hinge and single-leg work, then hamstrings, calves and abs.",
+      "level": "intermediate",
+      "equipment": [
+        "barbell",
+        "dumbbell",
+        "machine",
+        "bench",
+        "pull-up bar"
+      ],
+      "exercises": [
+        {
+          "name": "back squat",
+          "metric": "weight_reps",
+          "repRange": "6-10",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 10,
+            "unit": "lb"
+          },
+          "restSeconds": 150
+        },
+        {
+          "name": "romanian deadlift",
+          "metric": "weight_reps",
+          "repRange": "8-10",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 10,
+            "unit": "lb"
+          },
+          "restSeconds": 120
+        },
+        {
+          "name": "bulgarian split squat",
+          "metric": "weight_reps",
+          "repRange": "8-12",
+          "defaultSets": 2,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 90
+        },
+        {
+          "name": "leg curl",
+          "metric": "weight_reps",
+          "repRange": "10-15",
+          "defaultSets": 2,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 60
+        },
+        {
+          "name": "calf raise",
+          "metric": "weight_reps",
+          "repRange": "10-15",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 10,
+            "unit": "lb"
+          },
+          "restSeconds": 60,
+          "supersetWithNext": true
+        },
+        {
+          "name": "hanging leg raise",
+          "metric": "reps_only",
+          "repRange": "8-15",
+          "defaultSets": 3,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 60
+        }
+      ]
+    },
+    {
+      "id": "push",
+      "name": "push",
+      "summary": "chest, shoulders and triceps: two presses, then isolation work.",
+      "level": "intermediate",
+      "equipment": [
+        "barbell",
+        "dumbbell",
+        "cable",
+        "bench"
+      ],
+      "exercises": [
+        {
+          "name": "bench press",
+          "metric": "weight_reps",
+          "repRange": "6-10",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 120
+        },
+        {
+          "name": "dumbbell shoulder press",
+          "metric": "weight_reps",
+          "repRange": "8-12",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 90
+        },
+        {
+          "name": "chest fly",
+          "metric": "weight_reps",
+          "repRange": "12-15",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 60
+        },
+        {
+          "name": "lateral raise",
+          "metric": "weight_reps",
+          "repRange": "12-20",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 60,
+          "supersetWithNext": true
+        },
+        {
+          "name": "tricep pushdown",
+          "metric": "weight_reps",
+          "repRange": "10-15",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 60
+        }
+      ]
+    },
+    {
+      "id": "pull",
+      "name": "pull",
+      "summary": "back, rear delts and biceps: one vertical pull, one row, then the small stuff.",
+      "about": "can't do 5 pull-ups? swap them for the lat pulldown or assisted pull ups.",
+      "level": "intermediate",
+      "equipment": [
+        "dumbbell",
+        "cable",
+        "bench",
+        "pull-up bar"
+      ],
+      "exercises": [
+        {
+          "name": "pull-up",
+          "metric": "reps_only",
+          "repRange": "5-10",
+          "defaultSets": 3,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 120
+        },
+        {
+          "name": "seated cable row",
+          "metric": "weight_reps",
+          "repRange": "8-12",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 90
+        },
+        {
+          "name": "dumbbell row",
+          "metric": "weight_reps",
+          "repRange": "8-12",
+          "defaultSets": 2,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 60
+        },
+        {
+          "name": "face pull",
+          "metric": "weight_reps",
+          "repRange": "12-20",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 60,
+          "supersetWithNext": true
+        },
+        {
+          "name": "bicep curl",
+          "metric": "weight_reps",
+          "repRange": "10-15",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 60
+        }
+      ]
+    },
+    {
+      "id": "glutes-hamstrings",
+      "name": "glutes and hamstrings",
+      "summary": "a thrust, a hinge and a single-leg squat, then leg curls and abductions.",
+      "about": "pause for a second at the top of every hip thrust. on the split squat, lean forward a little to keep it in the glutes.",
+      "level": "intermediate",
+      "equipment": [
+        "barbell",
+        "dumbbell",
+        "machine",
+        "bench"
+      ],
+      "exercises": [
+        {
+          "name": "hip thrust",
+          "metric": "weight_reps",
+          "repRange": "8-12",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 10,
+            "unit": "lb"
+          },
+          "restSeconds": 120
+        },
+        {
+          "name": "romanian deadlift",
+          "metric": "weight_reps",
+          "repRange": "8-10",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 10,
+            "unit": "lb"
+          },
+          "restSeconds": 120
+        },
+        {
+          "name": "bulgarian split squat",
+          "metric": "weight_reps",
+          "repRange": "8-12",
+          "defaultSets": 2,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 90
+        },
+        {
+          "name": "leg curl",
+          "metric": "weight_reps",
+          "repRange": "10-15",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 60,
+          "supersetWithNext": true
+        },
+        {
+          "name": "abduction machine",
+          "metric": "weight_reps",
+          "repRange": "15-20",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 60
+        }
+      ]
+    },
+    {
+      "id": "arms-shoulders",
+      "name": "arms and shoulders",
+      "summary": "one press, then biceps with triceps and side delts with rear delts. dumbbells and a bench.",
+      "level": "beginner",
+      "equipment": [
+        "dumbbell",
+        "bench"
+      ],
+      "exercises": [
+        {
+          "name": "dumbbell shoulder press",
+          "metric": "weight_reps",
+          "repRange": "8-12",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 90
+        },
+        {
+          "name": "incline dumbbell curl",
+          "metric": "weight_reps",
+          "repRange": "8-12",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 60,
+          "supersetWithNext": true
+        },
+        {
+          "name": "overhead tricep extension",
+          "metric": "weight_reps",
+          "repRange": "10-15",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 60
+        },
+        {
+          "name": "lateral raise",
+          "metric": "weight_reps",
+          "repRange": "12-20",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 60,
+          "supersetWithNext": true
+        },
+        {
+          "name": "rear delt fly",
+          "metric": "weight_reps",
+          "repRange": "12-20",
+          "defaultSets": 3,
+          "progression": {
+            "type": "double_progression",
+            "increment": 5,
+            "unit": "lb"
+          },
+          "restSeconds": 60
+        }
+      ]
+    },
+    {
+      "id": "core",
+      "name": "core",
+      "summary": "brace, resist, then crunch: a short finisher, or a workout on its own.",
+      "about": "quality over speed. when your lower back lifts off the floor or your hips sag, the set is over.",
+      "level": "beginner",
+      "equipment": [
+        "bodyweight"
+      ],
+      "exercises": [
+        {
+          "name": "dead bug",
+          "metric": "reps_only",
+          "repRange": "8-12",
+          "defaultSets": 3,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 30
+        },
+        {
+          "name": "side plank",
+          "metric": "time",
+          "repRange": "20s-45s",
+          "defaultSets": 2,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 30
+        },
+        {
+          "name": "reverse crunches",
+          "metric": "reps_only",
+          "repRange": "10-15",
+          "defaultSets": 3,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 30
+        },
+        {
+          "name": "hollow body hold",
+          "metric": "time",
+          "repRange": "20s-40s",
+          "defaultSets": 2,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 30
+        }
+      ]
+    },
+    {
+      "id": "intervals-4x4",
+      "name": "4 × 4 intervals",
+      "summary": "four hard 4-minute efforts with 3 easy minutes between. run, ride, row or climb.",
+      "about": "hard means too out of breath to talk, but able to do another one when you've done all four. keep all four at the same effort. the easy minutes are slow movement, not standing still.",
+      "programType": "cardio",
+      "level": "intermediate",
+      "equipment": [
+        "bodyweight"
+      ],
+      "exercises": [
+        {
+          "name": "4 × 4 intervals",
+          "metric": "interval",
+          "repRange": "1",
+          "defaultSets": 1,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 0,
+          "timer": {
+            "blocks": [
+              {
+                "kind": "work",
+                "time": 600,
+                "label": "warm up"
+              },
+              {
+                "kind": "tabata",
+                "work": 240,
+                "rest": 180,
+                "rounds": 4,
+                "label": "hard / easy"
+              },
+              {
+                "kind": "work",
+                "time": 120,
+                "label": "cool down"
+              }
+            ],
+            "repeat": 1,
+            "restBetween": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "intervals-10x1",
+      "name": "10 × 1 minute",
+      "summary": "ten hard minutes with an easy minute after each: a full interval session in 25 minutes.",
+      "about": "hard is a pace you could hold for a few minutes, not a sprint. if the last two are much slower than the first two, start easier next time.",
+      "programType": "cardio",
+      "level": "beginner",
+      "equipment": [
+        "bodyweight"
+      ],
+      "exercises": [
+        {
+          "name": "10 × 1 minute",
+          "metric": "interval",
+          "repRange": "1",
+          "defaultSets": 1,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 0,
+          "timer": {
+            "blocks": [
+              {
+                "kind": "work",
+                "time": 180,
+                "label": "warm up"
+              },
+              {
+                "kind": "tabata",
+                "work": 60,
+                "rest": 60,
+                "rounds": 10,
+                "label": "hard / easy"
+              },
+              {
+                "kind": "work",
+                "time": 120,
+                "label": "cool down"
+              }
+            ],
+            "repeat": 1,
+            "restBetween": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "bodyweight-circuit",
+      "name": "bodyweight circuit",
+      "summary": "five moves, 40 seconds on and 20 off, three times around. legs, push and core take turns.",
+      "about": "march on the spot and swing your arms for a few minutes first. keep moving for the whole 40 seconds; slow down before you stop.",
+      "programType": "cardio",
+      "level": "beginner",
+      "equipment": [
+        "bodyweight"
+      ],
+      "exercises": [
+        {
+          "name": "bodyweight circuit",
+          "metric": "interval",
+          "repRange": "1",
+          "defaultSets": 1,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 0,
+          "timer": {
+            "blocks": [
+              {
+                "kind": "work",
+                "time": 40,
+                "label": "squats"
+              },
+              {
+                "kind": "rest",
+                "time": 20
+              },
+              {
+                "kind": "work",
+                "time": 40,
+                "label": "push-ups"
+              },
+              {
+                "kind": "rest",
+                "time": 20
+              },
+              {
+                "kind": "work",
+                "time": 40,
+                "label": "reverse lunges"
+              },
+              {
+                "kind": "rest",
+                "time": 20
+              },
+              {
+                "kind": "work",
+                "time": 40,
+                "label": "mountain climbers"
+              },
+              {
+                "kind": "rest",
+                "time": 20
+              },
+              {
+                "kind": "work",
+                "time": 40,
+                "label": "jumping jacks"
+              },
+              {
+                "kind": "rest",
+                "time": 20
+              }
+            ],
+            "repeat": 3,
+            "restBetween": 60
+          }
+        }
+      ]
+    },
+    {
+      "id": "full-body-stretch",
+      "name": "full body stretch",
+      "summary": "hips, hamstrings, chest and back, slow and easy. good after a workout or before bed.",
+      "about": "ease into each one until it pulls, not hurts, and breathe out slowly.",
+      "programType": "mobility",
+      "level": "beginner",
+      "equipment": [
+        "bodyweight"
+      ],
+      "exercises": [
+        {
+          "name": "world's greatest stretch",
+          "metric": "time",
+          "repRange": "30s-45s",
+          "defaultSets": 1,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 15,
+          "perSide": {
+            "amount": true
+          }
+        },
+        {
+          "name": "kneeling hip flexor stretch",
+          "metric": "time",
+          "repRange": "30s",
+          "defaultSets": 2,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 15,
+          "perSide": {
+            "amount": true
+          }
+        },
+        {
+          "name": "wall hamstring stretch",
+          "metric": "time",
+          "repRange": "30s",
+          "defaultSets": 2,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 15,
+          "perSide": {
+            "amount": true
+          }
+        },
+        {
+          "name": "pigeon stretch",
+          "metric": "time",
+          "repRange": "30s",
+          "defaultSets": 2,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 15,
+          "perSide": {
+            "amount": true
+          }
+        },
+        {
+          "name": "doorway chest stretch",
+          "metric": "time",
+          "repRange": "30s",
+          "defaultSets": 2,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 15
+        },
+        {
+          "name": "child's pose",
+          "metric": "time",
+          "repRange": "45s-60s",
+          "defaultSets": 1,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 15
+        }
+      ]
+    },
+    {
+      "id": "desk-reset",
+      "name": "desk reset",
+      "summary": "undo a day of sitting: neck, upper back, chest and the front of the hips.",
+      "programType": "mobility",
+      "level": "beginner",
+      "equipment": [
+        "bodyweight"
+      ],
+      "exercises": [
+        {
+          "name": "neck side stretch",
+          "metric": "time",
+          "repRange": "20s-30s",
+          "defaultSets": 1,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 10,
+          "perSide": {
+            "amount": true
+          }
+        },
+        {
+          "name": "cat-cow",
+          "metric": "time",
+          "repRange": "45s-60s",
+          "defaultSets": 1,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 10
+        },
+        {
+          "name": "thread the needle",
+          "metric": "time",
+          "repRange": "30s-45s",
+          "defaultSets": 1,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 10,
+          "perSide": {
+            "amount": true
+          }
+        },
+        {
+          "name": "doorway chest stretch",
+          "metric": "time",
+          "repRange": "30s",
+          "defaultSets": 2,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 10
+        },
+        {
+          "name": "kneeling hip flexor stretch",
+          "metric": "time",
+          "repRange": "30s",
+          "defaultSets": 2,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 10,
+          "perSide": {
+            "amount": true
+          }
+        },
+        {
+          "name": "deep squat hold",
+          "metric": "time",
+          "repRange": "30s-45s",
+          "defaultSets": 1,
+          "progression": {
+            "type": "none",
+            "increment": 0,
+            "unit": "lb"
+          },
+          "restSeconds": 10,
+          "notes": "hold on to a door frame if your heels lift."
+        }
+      ]
+    }
+  ]
+}

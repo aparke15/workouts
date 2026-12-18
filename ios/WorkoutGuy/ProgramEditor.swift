@@ -90,6 +90,9 @@ struct ProgramEditor: View {
                     Button("Start blank workout") { startOneOff() }
                         .disabled(name.trimmed.utf16.count > Limits.name)
                 }
+                if let lineup = model.snapshot?.lineup {
+                    TemplateBrowserButton(lineup: lineup, oneOff: true)
+                }
                 if let past = model.snapshot?.pastOneOffs, !past.isEmpty {
                     Section("Start like an earlier workout") {
                         ForEach(past, id: \.self) { item in
