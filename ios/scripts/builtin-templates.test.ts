@@ -115,3 +115,35 @@ it.skipIf(!dir)('matches one-off suggestions from compatible history', async () 
     expect(native[id]).toEqual(Object.fromEntries([...recs].filter(([, rec]) => rec.kind !== 'none')));
   }
 });
+
+it.skipIf(!dir)('matches competing logs, UTF-16 ties, archives and winning skips', async () => {
+  await db.delete();
+  await db.open();
+  const programId = await createProgram({ name: 'History', weeks: 4, isTemplate: false });
+  const day = await addDay(programId, 'A', 'strength');
+  const exerciseId = await addExercise(day, lift('bench press', '6-10', 1));
+  const setPlanId = planIdFor(exerciseId, 1, 1);
+  const lifts = liftsOf(BUILTIN_TEMPLATES.find((tpl) => tpl.id === 'full-body-3')!);
+  const record = async (id: string, updatedAt: number, weight?: number) => {
+    await db.setLogs.add({
+      id, exerciseId, setPlanId, programId, createdAt: updatedAt, updatedAt,
+      date: updatedAt === 10 ? 10 : 5, week: 1, done: weight !== undefined,
+      ...(weight === undefined ? {} : { actualWeight: weight, actualReps: 8 }),
+    });
+  };
+  const observe = async () => {
+    const rec = (await startWeightRecommendations(lifts)).get('bench press')!;
+    return rec.kind === 'none' ? null : rec;
+  };
+  await record('first', 10, 180);
+  await record('newer', 20, 120);
+  const newer = await observe();
+  await record('\ufffd', 30, 110);
+  await record('\ud800', 30, 200);
+  const tie = await observe();
+  await db.exercises.update(exerciseId, { deletedAt: 35 });
+  const archived = await observe();
+  await record('skip', 40);
+  const skipped = await observe();
+  expect(JSON.parse(readFileSync(join(dir!, 'winners.json'), 'utf8'))).toEqual([newer, tie, archived, skipped]);
+});

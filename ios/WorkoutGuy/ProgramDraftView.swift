@@ -5,7 +5,14 @@ import WorkoutStore
 struct ProgramCreation: View {
     @Environment(TrainingModel.self) private var model
     let lineup: ProgramLineup
-    @State private var name = ""
+    @State private var name = TemplateName()
+    private struct ShortcutReview: Identifiable {
+        let id = UUID()
+        let template: BuiltinTemplate
+        let lineup: ProgramLineup
+        let name, unit: String
+    }
+    @State private var shortcut: ShortcutReview?
     @State private var weeks = "6"
     @State private var type = ProgramType.strength
     @State private var usingTemplate = false
@@ -49,13 +56,14 @@ struct ProgramCreation: View {
             if usingTemplate {
                 TemplateBrowserButton(lineup: lineup, oneOff: false, initialName: name)
                 template(DraftSource.builtInName, detail: "Built-in · 6 weeks · 5 days", source: .builtIn)
+                    .sheet(item: $shortcut, content: shortcutReview)
                 let labels = Self.titles(lineup.templates)
                 ForEach(lineup.templates, id: \.id) { row in
                     template(labels[row.id] ?? "Template", name: row["name"].text, detail: "Saved · \(row["weeks"].formatted) weeks",
                              source: .template(row.id))
                 }
             }
-            TextField("Program name", text: $name).submitLabel(.done)
+            TextField("Program name", text: $name.input).submitLabel(.done)
             if !usingTemplate {
                 LabeledContent("Weeks") {
                     TextField("Weeks", text: $weeks).multilineTextAlignment(.trailing)
@@ -69,18 +77,48 @@ struct ProgramCreation: View {
                 }
                 .accessibilityIdentifier("program.type")
             }
-            Button("Next: edit program") {
-                if let source { model.save(draft: .begin(name.trimmed, source, lineup)) }
-            }.disabled(!name.validName || source == nil)
+            if source == .builtIn {
+                Button("Next: start weights", action: reviewFiveDay)
+                    .disabled(!name.input.validName || fiveDay == nil)
+            } else {
+                Button("Next: edit program") {
+                    if let source { model.save(draft: .begin(name.input.trimmed, source, lineup)) }
+                }.disabled(!name.input.validName || source == nil)
+            }
         } footer: {
             Text("Next saves a draft on this iPhone. Choose when to create it and whether to make it current.")
         }
     }
 
+    private func reviewFiveDay() {
+        guard let fiveDay, name.input.validName else { return }
+        shortcut = ShortcutReview(template: fiveDay, lineup: lineup, name: name.input.trimmed,
+                                  unit: model.snapshot?.equipment.unit ?? "lb")
+    }
+
+    private func shortcutReview(_ review: ShortcutReview) -> some View {
+        NavigationStack {
+            TemplateWeights(template: review.template, lineup: review.lineup, unit: review.unit, name: review.name) { weights in
+                shortcut = nil
+                model.save(draft: .begin(review.name, .catalog(review.template.id, weights: weights), review.lineup))
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Back") { shortcut = nil }.accessibilityIdentifier("templates.back")
+                }
+            }
+        }
+    }
+
+    private var fiveDay: BuiltinTemplate? {
+        BuiltinTemplate.programs.first { $0.id == "strength-cardio-5" }
+    }
+
     private func template(_ title: String, name original: String? = nil, detail: String, source: DraftSource) -> some View {
         Button {
-            if name.trimmed.isEmpty { name = original ?? title }
+            name.suggest(original ?? title)
             choice = source
+            if source == .builtIn { reviewFiveDay() }
         } label: {
             HStack {
                 VStack(alignment: .leading) {

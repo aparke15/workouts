@@ -7,6 +7,7 @@ public enum WorkoutListView: String, Sendable { case programs, combined }
 /// confirmation into another database, visit to a space or store revision.
 public struct ProgramLineup: Sendable {
     public let drafts, templates: [RecordValue]
+    public let templateDayCounts: [RecordKey: Int]
     public let schedule: ProgramSchedule
     public let view: WorkoutListView
     fileprivate let trained: Set<RecordKey>
@@ -58,8 +59,19 @@ extension StoreCommand {
         let library = rows.filter { $0.id != SlotID.oneOffs }.sorted {
             ($0["updatedAt"].number ?? 0, $0.id) > ($1["updatedAt"].number ?? 0, $1.id)
         }
+        let templates = library.filter { $0["draft"] != true && $0["isTemplate"] == true }
+        var dayCounts = [RecordKey: Int]()
+        if !templates.isEmpty {
+            let counts = try db.rows("""
+                SELECT program_id, typeof(program_id), count(*) FROM records
+                WHERE owner = ? AND space = ? AND kind = 'days' AND deleted_at IS NULL AND program_id IS NOT NULL
+                GROUP BY program_id
+                """, space.bindings) { (try $0.recordKey(), Int($0.integer(2))) }
+            let byProgram = Dictionary(uniqueKeysWithValues: counts)
+            for template in templates { dayCounts[template.id] = byProgram[template.id, default: 0] }
+        }
         return ProgramLineup(drafts: library.filter { $0["draft"] == true && $0["isTemplate"] != true },
-                             templates: library.filter { $0["draft"] != true && $0["isTemplate"] == true },
+                             templates: templates, templateDayCounts: dayCounts,
                              schedule: schedule,
                              view: settings?["deletedAt"] == .null && settings?["workoutView"] == "combined" ? .combined : .programs,
                              trained: trained, deleted: deleted,

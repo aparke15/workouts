@@ -228,7 +228,7 @@ export default defineConfig(({ mode }) => ({
     }),
   ],
   test: {
-    include: ['src/**/*.test.ts', 'scripts/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'scripts/**/*.test.ts', 'ios/scripts/builtin-templates.test.ts'],
     environment: 'node',
   },
 }));

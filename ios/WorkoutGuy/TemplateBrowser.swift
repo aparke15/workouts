@@ -2,10 +2,25 @@ import SwiftUI
 import WorkoutDomain
 import WorkoutStore
 
+/// A suggested title follows the pick until the user supplies their own.
+struct TemplateName {
+    private var value = ""
+    private var edited = false
+
+    var input: String {
+        get { value }
+        set { value = newValue; edited = !newValue.trimmed.isEmpty }
+    }
+
+    mutating func suggest(_ title: String) {
+        if !edited { value = title }
+    }
+}
+
 struct TemplateBrowserButton: View {
     let lineup: ProgramLineup
     let oneOff: Bool
-    var initialName = ""
+    var initialName = TemplateName()
     @Environment(TrainingModel.self) private var model
     private struct Review: Identifiable {
         let id = UUID()
@@ -15,7 +30,7 @@ struct TemplateBrowserButton: View {
     @State private var browsing: Review?
 
     var body: some View {
-        Button(oneOff ? "Pick a workout template" : "Browse built-in programs", systemImage: "list.bullet.rectangle") {
+        Button(oneOff ? "Pick a workout template" : "Browse program templates", systemImage: "list.bullet.rectangle") {
             browsing = Review(lineup: lineup, unit: model.snapshot?.equipment.unit ?? "lb")
         }
         .accessibilityIdentifier(oneOff ? "templates.workouts" : "templates.programs")
@@ -31,20 +46,38 @@ private struct TemplateBrowser: View {
     let lineup: ProgramLineup
     let unit: String
     let oneOff: Bool
-    @State var name: String
+    @State var name: TemplateName
+    @FocusState private var editingName: Bool
     @State private var dayCount: Int?
     @State private var level: String?
     @State private var gear: BuiltinTemplate.Gear?
     @State private var short = false
-    @State private var chosen: BuiltinTemplate?
+    private enum Pick: Equatable {
+        case builtIn(BuiltinTemplate)
+        case saved(RecordKey)
+    }
+    @State private var chosen: Pick?
     @State private var inspecting: BuiltinTemplate?
-    @State private var weights = false
+    @State private var weights: BuiltinTemplate?
 
     private var catalog: [BuiltinTemplate] { oneOff ? BuiltinTemplate.workouts : BuiltinTemplate.programs }
     private var matches: [BuiltinTemplate] {
         catalog.filter { $0.matches(dayCount: dayCount, level: level, gear: gear, short: short) }
     }
-    private var visible: BuiltinTemplate? { matches.first { $0.id == chosen?.id } }
+    private var saved: [RecordValue] {
+        guard !oneOff else { return [] }
+        return lineup.templates.filter { dayCount == nil || lineup.templateDayCounts[$0.id] == dayCount }
+    }
+    private var dayCounts: [Int] {
+        Set(catalog.map { $0.days.count }).union(lineup.templateDayCounts.values).filter { $0 > 0 }.sorted()
+    }
+    private var visible: Pick? {
+        switch chosen {
+        case .builtIn(let item) where matches.contains(where: { $0.id == item.id }): chosen
+        case .saved(let id) where saved.contains(where: { $0.id == id }): chosen
+        default: nil
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -52,7 +85,8 @@ private struct TemplateBrowser: View {
                 List {
                     filters.id("filters")
                     if !oneOff, chosen != nil { selection }
-                    if matches.isEmpty {
+                    if !saved.isEmpty { savedSection(scroll) }
+                    if matches.isEmpty && saved.isEmpty {
                         Text("No templates match").accessibilityIdentifier("templates.empty")
                     }
                     ForEach(ProgramType.allCases, id: \.self) { type in
@@ -60,11 +94,14 @@ private struct TemplateBrowser: View {
                         if !items.isEmpty {
                             Section(type.rawValue.capitalized) {
                                 ForEach(items) { template in
-                                    row(template) { pick(template, scroll: scroll) }
+                                    row(template) { pick(.builtIn(template), title: template.name, scroll: scroll) }
                                 }
                             }
                         }
                     }
+                }
+                .safeAreaInset(edge: .bottom) {
+                    if chosen != nil { nextButton }
                 }
                 .navigationTitle(oneOff ? "Workout templates" : "Program templates")
                 .navigationBarTitleDisplayMode(.inline)
@@ -82,15 +119,13 @@ private struct TemplateBrowser: View {
                             model.save { tx, stamp in try tx.startWorkoutTemplate(item.id, reviewing: review, stamp) }
                         } else {
                             inspecting = nil
-                            pick(item, scroll: scroll)
+                            pick(.builtIn(item), title: item.name, scroll: scroll)
                         }
                     }
                 }
-                .navigationDestination(isPresented: $weights) {
-                    if let visible {
-                        TemplateWeights(template: visible, lineup: lineup, unit: unit, name: name) {
-                            create(visible, weights: $0)
-                        }
+                .navigationDestination(item: $weights) { template in
+                    TemplateWeights(template: template, lineup: lineup, unit: unit, name: name.input.trimmed) {
+                        create(.catalog(template.id, weights: $0))
                     }
                 }
             }
@@ -104,8 +139,8 @@ private struct TemplateBrowser: View {
             } else {
                 Picker("Days a week", selection: $dayCount) {
                     Text("Any").tag(Int?.none)
-                    ForEach(Set(catalog.map { $0.days.count }).sorted(), id: \.self) { n in
-                        Text("\(n) days").tag(Optional(n))
+                    ForEach(dayCounts, id: \.self) { n in
+                        Text(dayText(n)).tag(Optional(n))
                     }
                 }.accessibilityIdentifier("templates.days")
                 Picker("Experience", selection: $level) {
@@ -128,32 +163,79 @@ private struct TemplateBrowser: View {
         }
     }
 
-    private func pick(_ item: BuiltinTemplate, scroll: ScrollViewProxy) {
-        if name.trimmed.isEmpty || name == chosen?.name { name = item.name }
+    private func dayText(_ count: Int) -> String {
+        count == 1 ? "1 day" : "\(count) days"
+    }
+
+    private func savedSection(_ scroll: ScrollViewProxy) -> some View {
+        let titles = ProgramCreation.titles(lineup.templates)
+        return Section("Your templates") {
+            if level != nil || gear != nil {
+                Text("Experience and equipment filters only apply to built-in programs.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            ForEach(saved, id: \.id) { row in
+                let count = lineup.templateDayCounts[row.id, default: 0]
+                let selected = chosen == .saved(row.id)
+                Button {
+                    pick(.saved(row.id), title: row["name"].text ?? "", scroll: scroll)
+                } label: {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(titles[row.id] ?? "Template").font(.headline)
+                        Text("\(row["type"].text ?? "strength") · \(dayText(count)) · \(row["weeks"].formatted) weeks")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                        if selected { Label("Selected", systemImage: "checkmark") }
+                    }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("templates.saved." + row.id.units.map { String($0, radix: 16) }.joined(separator: "-"))
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+    }
+
+    private func pick(_ item: Pick, title: String, scroll: ScrollViewProxy) {
+        editingName = false
+        name.suggest(title)
         chosen = item
         scroll.scrollTo("filters", anchor: .top)
     }
 
-    private func create(_ template: BuiltinTemplate, weights: [RecordKey: Double]) {
-        guard visible?.id == template.id, name.validName else { return }
+    private func create(_ source: DraftSource) {
+        guard visible != nil, name.input.validName else { return }
         dismiss()
-        model.save(draft: .begin(name.trimmed, .catalog(template.id, weights: weights), lineup))
+        model.save(draft: .begin(name.input.trimmed, source, lineup))
     }
 
     private var selection: some View {
         Section("Selected program") {
-            if let visible {
-                Text(visible.name).font(.headline)
-            } else {
-                Text("The selected program is hidden. Clear filters or choose another program.")
+            switch visible {
+            case .builtIn(let item): Text(item.name).font(.headline)
+            case .saved(let id): Text(ProgramCreation.titles(lineup.templates)[id] ?? "Template").font(.headline)
+            case nil: Text("The selected program is hidden. Clear filters or choose another program.")
             }
-            TextField("Program name", text: $name).accessibilityIdentifier("templates.name")
-            let weighted = visible?.lifts.isEmpty == false
-            Button(weighted ? "Next: start weights" : "Next: edit program") {
-                if weighted { weights = true }
-                else if let visible { create(visible, weights: [:]) }
-            }.disabled(visible == nil || !name.validName).accessibilityIdentifier("templates.next")
+            TextField("Program name", text: $name.input).focused($editingName)
+                .submitLabel(.done).accessibilityIdentifier("templates.name")
         }
+    }
+
+    // Keep the action above the keyboard and its full-width accessory hit area.
+    private var nextButton: some View {
+        let weighted = if case .builtIn(let item) = visible { !item.lifts.isEmpty } else { false }
+        return Button(weighted ? "Next: start weights" : "Next: edit program") {
+            editingName = false
+            switch visible {
+            case .builtIn(let item):
+                if weighted { weights = item }
+                else { create(.catalog(item.id, weights: [:])) }
+            case .saved(let id): create(.template(id))
+            case nil: break
+            }
+        }
+        .disabled(visible == nil || !name.input.validName)
+        .buttonStyle(.borderedProminent).controlSize(.large)
+        .accessibilityIdentifier("templates.next")
+        .frame(maxWidth: .infinity).padding().background(.bar)
     }
 
     private func row(_ item: BuiltinTemplate, pick: @escaping () -> Void) -> some View {
@@ -166,12 +248,12 @@ private struct TemplateBrowser: View {
                     Text([item.level, item.weeks.map { "\($0) weeks" }, item.duration].compactMap { $0 }.joined(separator: " · "))
                         .font(.subheadline).foregroundStyle(.secondary)
                     Text(item.summary).font(.body)
-                    if chosen?.id == item.id { Label("Selected", systemImage: "checkmark") }
+                    if chosen == .builtIn(item) { Label("Selected", systemImage: "checkmark") }
                 }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("templates.pick." + item.id)
-            .accessibilityAddTraits(chosen?.id == item.id ? .isSelected : [])
+            .accessibilityAddTraits(chosen == .builtIn(item) ? .isSelected : [])
             if !oneOff {
                 Button { inspecting = item } label: {
                     Image(systemName: "info.circle").frame(width: 44, height: 44).contentShape(Rectangle())

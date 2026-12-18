@@ -5,10 +5,10 @@ final class BuiltinTemplateTests: XCTestCase {
     private let app = XCUIApplication()
     private let scope = UUID().uuidString
 
-    private func launch() {
+    private func launch(_ flags: [String] = []) {
         continueAfterFailure = false
         app.launchEnvironment["WORKOUT_TEST_ID"] = scope
-        app.launchArguments = ["-checkOfflineLaunch", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launchArguments = ["-checkOfflineLaunch", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"] + flags
         app.launch()
         let header = app.staticTexts["home.title"]
         XCTAssertTrue(header.waitForExistence(timeout: 10))
@@ -17,8 +17,8 @@ final class BuiltinTemplateTests: XCTestCase {
 
     private func tap(_ id: String, line: UInt = #line) {
         let button = app.buttons[id].firstMatch
-        XCTAssertTrue(button.waitForExistence(timeout: 6), id, line: line)
-        XCTAssertTrue(button.wait(for: \.isEnabled, toEqual: true, timeout: 4), id, line: line)
+        XCTAssertTrue(button.exists || button.waitForExistence(timeout: 6), id, line: line)
+        XCTAssertTrue(button.isEnabled || button.wait(for: \.isEnabled, toEqual: true, timeout: 4), id, line: line)
         button.tap()
     }
 
@@ -58,13 +58,18 @@ final class BuiltinTemplateTests: XCTestCase {
         tap("templates.clear")
         name.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5)).tap()
         name.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: original.count) + "Winter")
-        tap("Done")
-        tap("templates.next")
+        let next = app.buttons["templates.next"]
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 4))
+        XCTAssertLessThanOrEqual(next.frame.maxY, app.buttons["Done"].firstMatch.frame.minY)
+        XCTAssertTrue(next.isHittable)
+        next.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let field = app.textFields["templates.weight.goblet squat"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "Winter")).firstMatch.exists)
         tap("BackButton")
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         XCTAssertEqual(name.value as? String, "Winter")
+        XCTAssertTrue(next.wait(for: \.isHittable, toEqual: true, timeout: 5))
         tap("templates.next")
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
@@ -89,12 +94,19 @@ final class BuiltinTemplateTests: XCTestCase {
         see("Week 1 of 6")
         tap("Programs")
         tap("New program")
-        browse()
+        tap("From a template")
+        tap("strength + cardio, 5 days")
+        XCTAssertTrue(app.textFields["templates.weight.dumbbell back squat"].waitForExistence(timeout: 5))
+        tap("templates.back")
+        tap("templates.programs")
         tap("templates.gear")
         tap("No Equipment")
         let mobility = app.buttons["templates.pick.mobility-3"]
         for _ in 0..<5 where !mobility.exists || !mobility.isHittable { app.swipeUp(velocity: .slow) }
         tap("templates.pick.mobility-3")
+        let name = app.textFields["templates.name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 4))
+        XCTAssertEqual(name.value as? String, "mobility, 3 days")
         tap("templates.next")
         see("New mobility program · Not created yet")
         let hips = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
@@ -140,5 +152,120 @@ final class BuiltinTemplateTests: XCTestCase {
         XCTAssertTrue(earlier.waitForExistence(timeout: 5))
         earlier.tap()
         see("A1 · push-up")
+    }
+}
+
+extension BuiltinTemplateTests {
+    func testSavedTemplateDayFilterAndEditedNameSurviveSourceSwitch() {
+        launch(["-testBackupFiles", "-resultsFile"])
+        tap("home.backups")
+        tap("Restore from Files")
+        let owner = app.switches["backup.owner"].firstMatch
+        XCTAssertTrue(app.buttons["Restore records"].waitForExistence(timeout: 5))
+        if !owner.exists || !owner.isHittable || owner.frame.maxY > app.buttons["Restore records"].frame.minY - 16 {
+            app.swipeUp()
+        }
+        owner.switches.firstMatch.tap()
+        tap("Restore records")
+        app.alerts["Restore to this iPhone?"].buttons["Restore"].tap()
+        see("backup.restored")
+        tap("Done")
+        tap("Programs")
+        tap("New program")
+        tap("From a template")
+        tap("Summer")
+        tap("templates.programs")
+        tap("templates.days")
+        tap("1 day")
+        let saved = app.buttons["templates.saved.74"]
+        XCTAssertTrue(saved.waitForExistence(timeout: 5))
+        XCTAssertTrue(saved.label.contains("Summer") && saved.label.contains("1 day"), saved.label)
+        tap("templates.level")
+        tap("Advanced")
+        tap("templates.gear")
+        tap("Dumbbells")
+        XCTAssertFalse(app.staticTexts["templates.empty"].exists)
+        tap("templates.saved.74")
+        let name = app.textFields["templates.name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 4))
+        XCTAssertEqual(name.value as? String, "Summer")
+        tap("templates.days")
+        tap("3 days")
+        XCTAssertFalse(saved.exists)
+        XCTAssertFalse(app.buttons["templates.next"].isEnabled)
+        tap("templates.clear")
+        name.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5)).tap()
+        name.typeText(" Camp")
+        tap("Done")
+        tap("templates.gear")
+        tap("Dumbbells")
+        tap("templates.pick.dumbbell-full-body-3")
+        XCTAssertEqual(name.value as? String, "Summer Camp")
+        tap("templates.saved.74")
+        XCTAssertEqual(name.value as? String, "Summer Camp")
+        tap("templates.next")
+        see("New strength program · Not created yet")
+        see("Summer Camp")
+        tap("Lift")
+        app.swipeUp()
+        see("Press")
+    }
+
+    func testShortcutClearsSuggestedWeightAndSkipsAll() {
+        launch()
+        tap("From a template")
+        let shortcut = "strength + cardio, 5 days"
+        tap(shortcut)
+        let first = app.textFields["templates.weight.dumbbell back squat"]
+        XCTAssertTrue(first.waitForExistence(timeout: 6))
+        tap("templates.back")
+        tap("Next: start weights")
+        XCTAssertTrue(first.waitForExistence(timeout: 6))
+        first.tap()
+        first.typeText("20")
+        tap("templates.create")
+        tap("Create program")
+        see("Set 1 · 20 lb × 12")
+        let start = app.buttons["Start strength a"]
+        for _ in 0..<6 where !start.isHittable { app.swipeUp(velocity: .slow) }
+        tap("Start strength a")
+        tap("Log set")
+        see("1 of 19 sets logged")
+        tap("Workout options")
+        tap("Finish early")
+        tap("Finish and skip")
+        tap("Programs")
+        tap("New program")
+        tap("From a template")
+        tap(shortcut)
+        XCTAssertTrue(first.waitForExistence(timeout: 6))
+        XCTAssertEqual(first.value as? String, "25")
+        first.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5)).tap()
+        first.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 2))
+        tap("Done")
+        XCTAssertEqual(first.value as? String, "Blank")
+        let second = app.textFields["templates.weight.overhead press"]
+        second.tap()
+        second.typeText("30")
+        tap("templates.create")
+        tap("Create program")
+        tap("Create and make current")
+        see("Set 1 · 12 reps")
+        see("Set 1 · 30 lb × 12")
+        XCTAssertFalse(app.staticTexts["Set 1 · 25 lb × 12"].exists)
+        tap("Programs")
+        tap("New program")
+        tap("From a template")
+        tap(shortcut)
+        XCTAssertTrue(first.waitForExistence(timeout: 6))
+        XCTAssertEqual(first.value as? String, "25")
+        second.tap()
+        second.typeText("40")
+        tap("templates.blank")
+        tap("Create program")
+        tap("Create and make current")
+        see("Set 1 · 12 reps")
+        XCTAssertFalse(app.staticTexts["Set 1 · 25 lb × 12"].exists)
+        XCTAssertFalse(app.staticTexts["Set 1 · 40 lb × 12"].exists)
     }
 }

@@ -307,3 +307,79 @@ extension WorkoutStoreTests {
         }
     }
 }
+
+extension WorkoutStoreTests {
+    func testBuiltinTemplateWinningLogsAndArchivedLifts() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        let results: RecordValue = try await store.command(in: .local) { tx in
+            try historyLift(tx, name: "bench press", weight: 180, reps: 8, at: 10)
+            let exercise = try XCTUnwrap(tx.historyRows(.exercises).first)
+            let first = try XCTUnwrap(tx.historyRows(.setLogs).first)
+            let template = try XCTUnwrap(BuiltinTemplate.programs.first { $0.id == "full-body-3" })
+            func recommendation(_ command: borrowing StoreCommand) throws -> RecordValue {
+                try command.templateRecommendations(for: template, reviewing: command.programLineup())["bench press"] ?? .null
+            }
+            func competing(_ key: RecordKey, at: Int64, weight: Int64?) -> RecordValue {
+                var fields: RecordValue.Fields = ["programId": first["programId"], "exerciseId": first["exerciseId"],
+                    "setPlanId": first["setPlanId"], "week": 1, "date": 5, "done": .bool(weight != nil)]
+                fields["actualWeight"] = weight.map(RecordValue.integer)
+                if weight != nil { fields["actualReps"] = 8 }
+                return writeAt(at).newRow(fields, id: key)
+            }
+            // Updated time wins over training date. At a tie the larger UTF-16
+            // key wins, even if SQLite sorts the malformed key as a BLOB.
+            try tx.insert(.setLogs, competing("newer", at: 20, weight: 120))
+            let newer = try recommendation(tx)
+            XCTAssertEqual(newer["weight"], 120)
+            try tx.insert(.setLogs, competing("\u{FFFD}", at: 30, weight: 110))
+            try tx.insert(.setLogs, competing(RecordKey(utf16: [0xd800]), at: 30, weight: 200))
+            let tie = try recommendation(tx)
+            XCTAssertEqual(tie["weight"], 110)
+            try tx.revise(.exercises, exercise, writeAt(35)) { $0["deletedAt"] = 35 }
+            let archived = try recommendation(tx)
+            XCTAssertEqual(archived, tie)
+            try tx.insert(.setLogs, competing("skip", at: 40, weight: nil))
+            let skipped = try recommendation(tx)
+            XCTAssertEqual(skipped, .null)
+            try tx.startWorkoutTemplate("full-body", reviewing: tx.programLineup(), writeAt(50))
+            let copy = try XCTUnwrap(tx.trainingProgram(SlotID.oneOffs).progress.exercises.first { $0["name"] == "bench press" })
+            XCTAssertFalse(copy.has("startWeight"))
+            return .array([newer, tie, archived, skipped])
+        }
+        if let path = ProcessInfo.processInfo.environment["TEMPLATE_REPLAY_DIR"] {
+            try results.jsonData().write(to: URL(fileURLWithPath: path).appendingPathComponent("winners.json"))
+        }
+    }
+
+    func testBuiltinTemplateSavedCountsAreLiveScopedAndReviewed() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        let review = try await store.command(in: .local) { tx in
+            for id: RecordKey in ["template", "empty"] {
+                try tx.insert(.programs, writeAt().newRow(["name": "Summer", "weeks": 4, "isTemplate": true], id: id))
+            }
+            try tx.addDay(program: "template", name: "Lift", writeAt())
+            let archived = try tx.addDay(program: "template", name: "Old", writeAt())
+            let day = try XCTUnwrap(tx.liveRows(.days, program: "template").first { $0.id == archived })
+            try tx.revise(.days, day, writeAt(101)) { $0["deletedAt"] = 101 }
+            let lineup = try tx.programLineup()
+            XCTAssertEqual(lineup.templateDayCounts, ["template": 1, "empty": 0])
+            return lineup
+        }
+        try await store.command(in: .local) { tx in
+            try tx.addDay(program: "template", name: "New", writeAt(102))
+        }
+        try await store.command(in: .local) { tx in
+            XCTAssertThrowsError(try tx.beginDraft(name: "Summer", from: .template("template"), reviewing: review, writeAt(103)))
+            let fresh = try tx.programLineup()
+            XCTAssertEqual(fresh.templateDayCounts["template"], 2)
+            let copy = try tx.beginDraft(name: "Summer", from: .template("template"), reviewing: fresh, writeAt(104))
+            XCTAssertEqual(try tx.trainingProgram(copy).progress.days.count, 2)
+            XCTAssertEqual(try tx.programLineup().templateDayCounts, fresh.templateDayCounts)
+        }
+        let other = try await store.switchShownSpace(owner: .account("synthetic"), id: "other")
+        try await store.command(in: other) { tx in
+            try tx.insert(.programs, writeAt().newRow(["name": "Summer", "weeks": 4, "isTemplate": true], id: "template"))
+            XCTAssertEqual(try tx.programLineup().templateDayCounts, ["template": 0])
+        }
+    }
+}
