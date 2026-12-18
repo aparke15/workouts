@@ -44,7 +44,6 @@ def prepare(ref):
         checkingLaunch = TrainingDebug.checkOfflineLaunch()""")
     replace(root, ".environment(model)", """.environment(model)
             .preferredColorScheme(ProcessInfo.processInfo.environment["CONTROLS_MODE"] == "light" ? .light : .dark)
-            .dynamicTypeSize(.large)
             .transaction { $0.disablesAnimations = true }""")
     replace(root, '.accessibilityIdentifier("home.title")', """.accessibilityIdentifier("home.title")
                             .onTapGesture {
@@ -56,7 +55,6 @@ def prepare(ref):
     # The transient scroll indicator fades independently of UIKit animations.
     replace(workout, toolbar, toolbar + """
         .scrollIndicators(.hidden)
-        .dynamicTypeSize(ProcessInfo.processInfo.environment["CONTROLS_SIZE"] == "large" ? .accessibility1 : .large)
         .onReceive(NotificationCenter.default.publisher(for: .init("controls.scroll"))) { _ in
             scroll.scrollTo("controls.actions", anchor: .bottom)
         }

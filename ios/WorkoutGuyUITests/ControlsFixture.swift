@@ -13,6 +13,9 @@ struct ControlsFixture {
         app.launchEnvironment["TZ"] = "America/New_York"
         app.launchEnvironment["WORKOUT_TEST_ZONE"] = "America/New_York"
         app.launchArguments = ["-checkOfflineLaunch", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        if app.launchEnvironment["CONTROLS_SIZE"] == "large" {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"]
+        }
         app.launch()
         let title = app.descendants(matching: .any)["home.title"]
         XCTAssertTrue(title.exists || title.waitForExistence(timeout: 10))

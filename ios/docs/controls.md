@@ -1,7 +1,8 @@
 # #123 · iPhone set controls
 
-This slice covers the active SetEntry card. The surrounding list, navigation,
-interval entry, program editors and data model stay on their existing paths.
+This slice covers the active SetEntry card. The surrounding list uses the theme’s
+contrast colors on Pause, No rest, section headers and the open-set label.
+Navigation, interval entry, program editors and the data model stay on their existing paths.
 Timed sets share the header and Log/Skip actions and keep their TimedInput.
 
 ## Design and intentional web differences
@@ -59,7 +60,8 @@ The preparation script requires Python 3.12+ or a build with tarfile data filter
 It exports a local commit to a fresh temporary
 directory. It overlays the same fixture and two visual methods on both
 versions. It disables UIKit and SwiftUI animations in that export, sets
-the appearance and workout text size, and gives the home title a test-only
+the appearance and system text size, hides the fading scroll indicator
+on the workout list and gives the home title a test-only
 scroll gesture for the large actions screenshot. It leaves this checkout
 and the Xcode project untouched. Use the candidate script for both exports.
 The before revision is 42141276eabbbd7725d044a28df6a4ec4868120f.
@@ -75,17 +77,23 @@ udid=$(xcrun simctl create Controls com.apple.CoreSimulator.SimDeviceType.iPhone
   com.apple.CoreSimulator.SimRuntime.iOS-26-3)
 trap 'xcrun simctl delete "$udid"' EXIT
 xcrun simctl bootstatus "$udid" -b
-xcrun simctl status_bar "$udid" override --time 09:41 --batteryState charged --batteryLevel 100
+xcrun simctl status_bar "$udid" override --time 09:41 --batteryState charged --batteryLevel 100 \
+  --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --dataNetwork wifi
+xcrun simctl ui "$udid" content_size large
+xcrun simctl ui "$udid" appearance light
+xcrun simctl ui "$udid" increase_contrast disabled
 for version in before HEAD; do
   source_dir=$(python3 ios/VisualTests/prepare.py "$version")
   echo "$source_dir"
-  xcodebuild test -project "$source_dir/ios/WorkoutGuy.xcodeproj" \
+  for pass in 1 2; do
+    xcodebuild test -project "$source_dir/ios/WorkoutGuy.xcodeproj" \
     -scheme WorkoutGuy -destination "id=$udid" -configuration Debug \
     -derivedDataPath "$out/$version-build" -parallel-testing-enabled NO \
     -only-testing:WorkoutGuyUITests/ControlsVisualTests/testScreenshots \
-    -resultBundlePath "$out/$version.xcresult" CODE_SIGNING_ALLOWED=NO
-  xcrun xcresulttool export attachments --path "$out/$version.xcresult" \
-    --output-path "$out/$version"
+    -resultBundlePath "$out/$version-$pass.xcresult" CODE_SIGNING_ALLOWED=NO
+  xcrun xcresulttool export attachments --path "$out/$version-$pass.xcresult" \
+    --output-path "$out/$version-$pass"
+  done
 done
 # source_dir now points at the candidate. Keep audit failures separate.
 xcodebuild test -project "$source_dir/ios/WorkoutGuy.xcodeproj" \
@@ -96,7 +104,9 @@ xcodebuild test -project "$source_dir/ios/WorkoutGuy.xcodeproj" \
 ```
 
 Each state starts a fresh UUID-scoped offline one-off workout at
-1800000000000 ms. No workout is logged. Use these inputs for web comparisons.
+1800000000000 ms in America/New_York. The fixture requests Accessibility 1
+through UIKit for large captures so XCTest can still vary Dynamic Type.
+Attachments contain the original PNG data. No workout is logged. Use these inputs for web comparisons.
 
 | State | Exercise | Drafts |
 | --- | --- | --- |

@@ -4,6 +4,7 @@ import WorkoutStore
 
 struct WorkoutView: View {
     @Environment(TrainingModel.self) private var model
+    @Environment(\.workoutTheme) private var theme
     let program: TrainingProgram
     let day: TrainingDay
     let session: WorkoutSession
@@ -62,9 +63,9 @@ struct WorkoutView: View {
                 let name = program.progress.days.first { $0.id == RecordKey(session.dayId) }?["name"].text ?? ""
                 let title = program.program["name"].text ?? ""
                 if program.program.id == SlotID.oneOffs {
-                    Text("\(name) · Week \(session.week)").textCase(nil)
+                    Text("\(name) · Week \(session.week)").textCase(nil).foregroundStyle(theme.dim)
                 } else {
-                    Text("\(name) · \(title) · Week \(session.week)").textCase(nil)
+                    Text("\(name) · \(title) · Week \(session.week)").textCase(nil).foregroundStyle(theme.dim)
                 }
             }
             if !day.supportsPhoneLogging, day.next != nil {
@@ -142,7 +143,7 @@ struct WorkoutView: View {
                     .disabled(session.pausedAt != nil || model.blockingRepeatTap)
                 }
             }
-            Section("Workout order") {
+            Section {
                 ForEach(day.plans, id: \.id) { plan in
                     if let ex = day.exercises.first(where: { $0["id"] == plan["exerciseId"] }) {
                         VStack(alignment: .leading) {
@@ -198,12 +199,14 @@ struct WorkoutView: View {
                                         }
                                     }.disabled(session.pausedAt != nil)
                                 } else {
-                                    Text(plan.id == day.next?.id ? "Up next" : "Open").foregroundStyle(.secondary)
+                                    Text(plan.id == day.next?.id ? "Up next" : "Open").foregroundStyle(theme.dim)
                                 }
                             }
                         }
                     }
                 }
+            } header: {
+                Text("Workout order").foregroundStyle(theme.dim)
             }
             ForEach(day.exercises.filter { $0.phoneMetric == .repsOnly || $0.phoneMetric == .time }, id: \.id) { ex in
                 let next = program.progress.plans.filter {
