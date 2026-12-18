@@ -1,0 +1,377 @@
+import SwiftUI
+import WorkoutDomain
+import WorkoutStore
+
+enum Editor: Identifiable {
+    case programs(ProgramLineup)
+    case renameDraft(RecordValue, ProgramLineup)
+    case plates(String?)
+    case load(WorkoutTarget, RecordValue)
+    case day(RecordKey)
+    case oneOff
+    case swap(WorkoutTarget, RecordValue, Int)
+    case workoutExercise(WorkoutTarget)
+    case workoutNote(WorkoutTarget, RecordValue, String)
+    case exercise(RecordKey, RecordKey)
+    case goal(RecordKey, RecordValue, [RecordValue], [RecordValue])
+
+    var programID: RecordKey? {
+        switch self {
+        case .day(let id), .exercise(let id, _), .goal(let id, _, _, _): id
+        default: nil
+        }
+    }
+    var id: String {
+        switch self {
+        case .programs: "programs"
+        case .renameDraft: "renameDraft"
+        case .plates: "plates"
+        case .load: "load"
+        case .day: "day"
+        case .oneOff: "oneOff"
+        case .swap: "swap"
+        case .workoutExercise: "workoutExercise"
+        case .workoutNote: "workoutNote"
+        case .exercise: "exercise"
+        case .goal: "goal"
+        }
+    }
+}
+
+struct ProgramEditor: View {
+    @Environment(TrainingModel.self) private var model
+    let program: RecordKey
+    let editor: Editor
+    @State private var name = ""
+    @State private var sets = 3
+    @State private var rest = "90"
+    @State private var note = ""
+    @State private var metric = PhoneMetric.weighted
+    @State private var interval = IntervalDraft()
+    @State private var repsPerSide: Bool?
+    @State private var lastSet = ""
+    @State private var history: RepsHistory?
+    @State private var range = "8-12"
+    @State private var weight = ""
+    @State private var unit = "kg"
+    @State private var increment = "2.5"
+    @State private var bar: String?
+    @State private var progression = "double_progression"
+    @State private var reps = ""
+    @State private var future = false
+    @State private var index = 0
+    @State private var showCues = false
+    private let library = ExerciseLibrary.builtIn
+
+    var body: some View {
+        Form {
+            switch editor {
+            case .plates(let unit):
+                if let settings = model.snapshot?.equipment { PlatesEditor(source: settings, unit: unit) }
+            case .load(let target, let exercise):
+                ExerciseLoadEditor(target: target, exercise: exercise)
+            case .renameDraft(let row, let review):
+                TextField("Program name", text: $name).onAppear { name = row["name"].text ?? "" }
+                Button("Save name") {
+                    let title = name
+                    model.save { tx, stamp in try tx.renameDraft(row.id, to: title, reviewing: review, stamp) }
+                }.disabled(!name.validName)
+            case .programs(let lineup):
+                ProgramLineupView(lineup: lineup)
+            case .day:
+                TextField("Day name", text: $name)
+                Button("Save day") {
+                    let title = name.trimmed, id = program
+                    model.save { tx, stamp in try tx.addDay(program: id, name: title, stamp) }
+                }.disabled(!name.validName)
+            case .oneOff:
+                Section("One-off workout") {
+                    TextField("Workout name (optional)", text: $name)
+                    Button("Start blank workout") { startOneOff() }
+                        .disabled(name.trimmed.utf16.count > Limits.name)
+                }
+                if let past = model.snapshot?.pastOneOffs, !past.isEmpty {
+                    Section("Start like an earlier workout") {
+                        ForEach(past, id: \.self) { item in
+                            Button {
+                                startOneOff(from: item["dayId"].key)
+                            } label: {
+                                VStack(alignment: .leading) {
+                                    Text(item["name"].text ?? "")
+                                    Text(item["exercises"].elements?.compactMap(\.text).joined(separator: ", ") ?? "")
+                                        .font(.subheadline).foregroundStyle(.secondary)
+                                }
+                            }
+                            .disabled(name.trimmed.utf16.count > Limits.name)
+                        }
+                    }
+                }
+            case .workoutNote(let target, let exercise, let current):
+                Section(exercise["name"].text ?? "") {
+                    TextField("Workout note", text: $note, axis: .vertical)
+                        .lineLimit(3...8)
+                        .onChange(of: exercise.id, initial: true) { note = current }
+                    Button("Save note") {
+                        let text = note.trimmed
+                        model.save { tx, stamp in
+                            try tx.setWorkoutNote(target, exercise: exercise.id, text: text, stamp)
+                        }
+                    }
+                    .disabled(note.trimmed.utf16.count > Limits.exerciseNote || note.trimmed == current)
+                }
+            case .swap(let target, let exercise, let count):
+                // As on web: similar exercises first, then any name, offering ones logged the same way.
+                let metric = exercise["metric"].text ?? "weight_reps"
+                Section("Swap for today") {
+                    Text("\(exercise["name"].text ?? "") · \(count) open sets")
+                    TextField("Replacement name", text: $name).autocorrectionDisabled()
+                    LibraryHelp(match: library.match(name, metric: metric),
+                                similar: name.trimmed.isEmpty
+                                    ? library.swaps(for: exercise["name"].text ?? "", metric: metric) : [],
+                                showCues: $showCues) { name = $0.name }
+                    if exercise.phoneMetric == .weighted {
+                        TextField("Starting weight (\(exercise.unit))", text: $weight)
+                            .keyboardType(.decimalPad).accessibilityIdentifier("swap.weight")
+                    } else {
+                        Text(exercise.phoneMetric == .time ? "Time" : "Reps only")
+                    }
+                    Button("Save swap") {
+                        let title = name.trimmed, start = weight.weight
+                        model.save(edit: .swap) { tx, stamp in
+                            try tx.quickSwap(target, exercise: exercise.id, name: title, startWeight: start, stamp)
+                        }
+                    }
+                    .disabled(!name.validName || (!weight.trimmed.isEmpty && weight.weight == nil))
+                }
+                Text("Logged sets stay where they are. You can give the open sets back until you log or skip a set on the replacement.")
+                    .foregroundStyle(.secondary)
+            case .exercise, .workoutExercise:
+                let match = library.match(name, metric: metric.rawValue)
+                Picker("Metric", selection: $metric) {
+                    Text("Weight and reps").tag(PhoneMetric.weighted)
+                    Text("Reps only").tag(PhoneMetric.repsOnly)
+                    Text("Time").tag(PhoneMetric.time)
+                    Text("Timer").tag(PhoneMetric.interval)
+                }
+                .pickerStyle(.segmented)
+                .onChange(of: metric) {
+                    if metric == .interval { sets = 1 }
+                    range = metric == .time ? "30s-45s" : metric == .weighted ? "8-12" : "8-15"
+                    lastSet = SetRules.lastSetFor(metric.rawValue, lastSet) ?? ""
+                }
+                TextField("Exercise name", text: $name).autocorrectionDisabled()
+                if metric == .interval {
+                    IntervalEditor(draft: $interval)
+                } else {
+                    LibraryHelp(match: match, showCues: $showCues) { name = $0.name }
+                }
+                if metric == .weighted {
+                    TextField("Starting weight", text: $weight).keyboardType(.decimalPad)
+                } else if metric != .interval {
+                    Toggle(metric == .time ? "Seconds per side" : "Reps per side", isOn: Binding(
+                        get: { repsPerSide ?? (Equipment.guessPerSide(name: name, metric: metric.rawValue)["amount"] == true) },
+                        set: { repsPerSide = $0 }
+                    ))
+                }
+                Stepper("\(sets) sets", value: $sets, in: 1...Limits.sets)
+                if metric != .interval {
+                    let rangeLabel = metric == .time ? "Time range" : "Rep range"
+                    LabeledContent(rangeLabel) { TextField(rangeLabel, text: $range).multilineTextAlignment(.trailing) }
+                }
+                if metric == .time && !validRange {
+                    Text("Use seconds or minutes, like 30s-45s or 1m.").font(.footnote)
+                }
+                LabeledContent("Rest (seconds)") {
+                    TextField("0–3600", text: $rest).keyboardType(.numberPad)
+                        .multilineTextAlignment(.trailing).accessibilityIdentifier("exercise.rest")
+                }
+                if metric == .weighted {
+                    Picker("Unit", selection: $unit) {
+                        Text("kg").tag("kg")
+                        Text("lb").tag("lb")
+                    }.pickerStyle(.segmented)
+                    BarPicker(name: name, bar: $bar)
+                    Picker("Progression", selection: $progression) {
+                        Text("Double progression").tag("double_progression")
+                        Text("Fixed increment").tag("fixed_increment")
+                    }
+                    LabeledContent("Increment") {
+                        TextField("Increment", text: $increment).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                            .accessibilityIdentifier("exercise.increment")
+                    }
+                }
+                if metric != .interval {
+                    Picker("Last set", selection: $lastSet) {
+                        Text("Normal").tag("")
+                        ForEach(SetRules.allowedLastSet(metric.rawValue), id: \.self) { type in
+                            Text(SetChoice.named(type).title).tag(type)
+                        }
+                    }
+                    .accessibilityIdentifier("exercise.lastSet")
+                    if !lastSet.isEmpty {
+                        Text("Last set each week · " + SetChoice.named(lastSet).hint).font(.footnote)
+                    }
+                }
+                TextField("Notes", text: $note, prompt: Text("Notes: cues, setup, tempo"), axis: .vertical)
+                    .lineLimit(2...6)
+                if note.trimmed.utf16.count > Limits.exerciseNote {
+                    Text("Shorten notes to \(Limits.exerciseNote) characters or fewer to save.")
+                        .font(.footnote).foregroundStyle(.red)
+                }
+                // Never over notes already written. A name the library knows by an alias counts too.
+                if metric != .interval, note.trimmed.isEmpty, let entry = match.entry, !entry.cues.isEmpty {
+                    Button("Use coaching cues") {
+                        if note.trimmed.isEmpty { note = entry.cuesAsNotes }
+                    }
+                    .accessibilityHint("Fills the notes with cues for \(entry.name)")
+                }
+                Button("Save exercise") { saveExercise() }.disabled(!canSaveExercise)
+            case .goal(_, let exercise, let plans, let weekPlans):
+                let planned = SetRules.plannedType(exercise, plan: plans[index], plans: weekPlans)
+                let weighted = exercise.phoneMetric == .weighted
+                let timed = exercise.phoneMetric == .time
+                let perSide = Equipment.perSide(of: exercise)["amount"] == true
+                Text(exercise["name"].text ?? "").font(.headline)
+                Picker("Set", selection: $index) {
+                    ForEach(plans.indices, id: \.self) { i in
+                        Text(plans[i].plannedSummary(for: exercise, in: weekPlans)).tag(i)
+                    }
+                }
+                .pickerStyle(.menu)
+                .accessibilityIdentifier("goal.set")
+                .onChange(of: plans[index].id, initial: true) {
+                    let plan = plans[index]
+                    let goal = Goals.effective(plan)
+                    weight = weighted ? goal["weight"].entryText : ""
+                    reps = goal[timed ? "time" : "reps"].entryText
+                    future = plan["override"]["propagate"] == true
+                }
+                if weighted {
+                    HStack {
+                        Text("Goal weight (\(exercise.unit))")
+                        TextField("Weight", text: $weight).keyboardType(.decimalPad)
+                            .accessibilityLabel("Goal weight").accessibilityIdentifier("goal.weight")
+                    }.multilineTextAlignment(.trailing)
+                }
+                // Historical sets can use a different counting convention.
+                let units = timed ? "seconds" : "reps"
+                let goalUnits = units + (perSide ? " per side" : "")
+                let label = "Goal \(goalUnits)" + (planned == "amrap" ? " (at least)" : "")
+                if planned == "drop" {
+                    Text("The logger suggests about 80% of the previous set’s weight.").font(.footnote)
+                }
+                HStack {
+                    Text(label)
+                    TextField(timed ? "Seconds" : "Reps", text: $reps).keyboardType(weighted ? .numberPad : .decimalPad)
+                        .accessibilityLabel(label).accessibilityIdentifier(timed ? "goal.seconds" : "goal.reps")
+                }.multilineTextAlignment(.trailing)
+                if !weighted {
+                    Group {
+                        if let history, history.mixed {
+                            Text(!timed && history.metric == "weight_reps"
+                                ? "Shared history · Reps from the heaviest sets"
+                                : "Shared history · Includes other ways of logging this exercise")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                        let fills = timed ? history?.timeSuggestions : history?.suggestions
+                        if let last = fills?.last {
+                            Button("Last · \(RecordValue.numeric(last).formatted) \(units)") {
+                                reps = RecordValue.numeric(last).entryText
+                            }
+                        }
+                        if let best = fills?.best {
+                            Button("Best · \(RecordValue.numeric(best).formatted) \(units)") {
+                                reps = RecordValue.numeric(best).entryText
+                            }
+                        }
+                    }
+                    Text("Generated · \(plans[index][timed ? "goalTime" : "goalReps"].formatted) \(goalUnits)")
+                        .foregroundStyle(.secondary)
+                        .task(id: exercise.id) {
+                            // Optional suggestions never change the goal until tapped.
+                            let key = RepsHistory.key(exercise["name"].text ?? "", metric: exercise["metric"].text ?? "")
+                            let past = try? await model.history(LocalDates(calendar: .current))
+                            if !Task.isCancelled { history = past?.exerciseHistories.first { $0.id == key } }
+                        }
+                }
+                Toggle("Apply to future weeks", isOn: $future)
+                Button("Save goal") {
+                    let plan = plans[index].id, id = program, propagate = future
+                    if weighted {
+                        let w = weight.weight, r = reps.repCount()
+                        model.save { tx, stamp in
+                            try tx.setGoal(program: id, plan: plan, weight: w, reps: r, future: propagate, stamp)
+                        }
+                    } else if let count = reps.amount {
+                        model.save { tx, stamp in
+                            if timed {
+                                try tx.setGoal(program: id, plan: plan, seconds: count, future: propagate, stamp)
+                            } else {
+                                try tx.setGoal(program: id, plan: plan, reps: count, future: propagate, stamp)
+                            }
+                        }
+                    }
+                }
+                .disabled(weighted ? ((weight.isEmpty && reps.isEmpty) || (!weight.isEmpty && weight.weight == nil)
+                          || (!reps.isEmpty && reps.repCount() == nil)) : reps.amount == nil)
+                if Goals.overridden(plans[index]), let metric = exercise.phoneMetric {
+                    Button("Reset to generated") {
+                        let plan = plans[index].id, id = program
+                        model.save { tx, stamp in try tx.clearGoal(program: id, plan: plan, metric: metric, stamp) }
+                    }
+                }
+            }
+        }
+        .disabled(model.saving)
+        .scrollDismissesKeyboard(.immediately)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Cancel") { model.editor = nil }.disabled(model.saving)
+            }
+            ToolbarItem(placement: .keyboard) { DismissKeyboard() }
+        }
+        .modifier(SaveFailureAlert(inEditor: true))
+    }
+
+    private var validRange: Bool {
+        if metric == .interval { return interval.value != nil }
+        guard let parsed = RepRange(range), parsed.seconds == (metric == .time), parsed.maximum <= Double(Limits.value),
+              metric != .weighted || (Int(exactly: parsed.maximum) != nil && Int(exactly: parsed.minimum) != nil)
+        else { return false }
+        return range.utf16.count <= 40
+    }
+
+    private var canSaveExercise: Bool {
+        guard name.validName, validRange, restSeconds != nil, note.trimmed.utf16.count <= Limits.exerciseNote
+        else { return false }
+        return metric != .weighted || ((weight.trimmed.isEmpty || weight.weight != nil)
+            && (increment.weight ?? .infinity) <= 1000)
+    }
+
+    private var restSeconds: Int64? {
+        guard let value = Int64(rest.trimmed), (0...3600).contains(value) else { return nil }
+        return value
+    }
+
+    private func startOneOff(from day: RecordKey? = nil) {
+        let title = name.trimmed
+        model.save { tx, stamp in try tx.startOneOff(name: title, from: day, stamp) }
+    }
+
+    private func saveExercise() {
+        guard canSaveExercise, let restSeconds else { return }
+        let input = metric.exerciseInput(name: name.trimmed, sets: sets, range: range, restSeconds: restSeconds,
+                                         unit: unit, increment: increment.weight, progression: progression,
+                                         startWeight: weight.weight, repsPerSide: repsPerSide,
+                                         lastSet: lastSet, notes: note.trimmed,
+                                         timer: metric == .interval ? interval.value : nil, bar: bar)
+        let id = program
+        switch editor {
+        case .exercise(_, let day):
+            model.save { tx, stamp in try tx.addExercise(program: id, day: day, input: input, stamp) }
+        case .workoutExercise(let target):
+            model.save { tx, stamp in try tx.addWorkoutExercise(target, input: input, stamp) }
+        default: break
+        }
+    }
+}
