@@ -5,6 +5,7 @@ import WorkoutStore
 struct WorkoutTiming: View {
     @Environment(TrainingModel.self) private var model
     @Environment(\.scenePhase) private var phase
+    @Environment(\.workoutTheme) private var theme
     let session: WorkoutSession
 
     var body: some View {
@@ -23,7 +24,7 @@ struct WorkoutTiming: View {
                                 if !paused, left == 0 { model.alerts.tick(rest, at: now) }
                             }
                     } else {
-                        Text("No rest").foregroundStyle(.secondary)
+                        Text("No rest").foregroundStyle(theme.dim)
                     }
                 }
                 .monospacedDigit()
@@ -37,6 +38,7 @@ struct WorkoutTiming: View {
                 }
             }
             .buttonStyle(.bordered)
+            .tint(theme.ink)
         }
     }
 

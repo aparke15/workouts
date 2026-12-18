@@ -1,7 +1,9 @@
 # #123 · iPhone set controls
 
-This slice covers the active SetEntry card. The surrounding list, navigation,
-interval entry, program editors and data model stay on their existing paths.
+This slice covers the active SetEntry card. The surrounding list uses the theme’s
+contrast colors on Pause, No rest, the week header and the open-set label. Workout order
+is a heading row so it scales with the sets beneath it.
+Navigation, interval entry, program editors and the data model stay on their existing paths.
 Timed sets share the header and Log/Skip actions and keep their TimedInput.
 
 ## Design and intentional web differences
@@ -10,13 +12,16 @@ Timed sets share the header and Log/Skip actions and keep their TimedInput.
   colors come from src/index.css (default and paper) and src/domain/theme.ts.
   There is no account setting or theme chooser in this slice.
 - WorkoutButtonStyle follows src/ui/components/ui.tsx. It centers the label
-  inside the painted bounds and raises the small target from 40 to 44 pt.
+  inside the painted bounds and raises the small target from 40 to at least 44 pt. The fill button uses a 45 pt minimum
+  to keep its measured frame above 44 pt on fractional coordinates.
   System text styles scale with Dynamic Type. The card uses 16 pt padding
   and corners, a 2 pt active border and 12 pt control corners.
 - The web logger uses 64 px steppers and a full-width completion action.
   Here the field and main actions have 48 pt minimum height, and step
   buttons have at least 44 pt each way. Log and Skip share one row at
   standard sizes to keep them in reach. At accessibility sizes they stack.
+  At Accessibility 2 and above the numeric field gets a full line above
+  its two step buttons so long decimal values can grow.
   The goal has its own line to keep Log steady across superset changes.
 - The iPhone keeps an empty draft until the person types or taps a fill.
   Use copies the displayed suggestion, including a drop suggestion. Blank
@@ -59,7 +64,8 @@ The preparation script requires Python 3.12+ or a build with tarfile data filter
 It exports a local commit to a fresh temporary
 directory. It overlays the same fixture and two visual methods on both
 versions. It disables UIKit and SwiftUI animations in that export, sets
-the appearance and workout text size, and gives the home title a test-only
+the appearance and system text size, hides the fading scroll indicator
+on the workout list and gives the home title a test-only
 scroll gesture for the large actions screenshot. It leaves this checkout
 and the Xcode project untouched. Use the candidate script for both exports.
 The before revision is 42141276eabbbd7725d044a28df6a4ec4868120f.
@@ -75,17 +81,23 @@ udid=$(xcrun simctl create Controls com.apple.CoreSimulator.SimDeviceType.iPhone
   com.apple.CoreSimulator.SimRuntime.iOS-26-3)
 trap 'xcrun simctl delete "$udid"' EXIT
 xcrun simctl bootstatus "$udid" -b
-xcrun simctl status_bar "$udid" override --time 09:41 --batteryState charged --batteryLevel 100
+xcrun simctl status_bar "$udid" override --time 09:41 --batteryState charged --batteryLevel 100 \
+  --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --dataNetwork wifi
+xcrun simctl ui "$udid" content_size large
+xcrun simctl ui "$udid" appearance light
+xcrun simctl ui "$udid" increase_contrast disabled
 for version in before HEAD; do
   source_dir=$(python3 ios/VisualTests/prepare.py "$version")
   echo "$source_dir"
-  xcodebuild test -project "$source_dir/ios/WorkoutGuy.xcodeproj" \
-    -scheme WorkoutGuy -destination "id=$udid" -configuration Debug \
-    -derivedDataPath "$out/$version-build" -parallel-testing-enabled NO \
-    -only-testing:WorkoutGuyUITests/ControlsVisualTests/testScreenshots \
-    -resultBundlePath "$out/$version.xcresult" CODE_SIGNING_ALLOWED=NO
-  xcrun xcresulttool export attachments --path "$out/$version.xcresult" \
-    --output-path "$out/$version"
+  for pass in 1 2; do
+    xcodebuild test -project "$source_dir/ios/WorkoutGuy.xcodeproj" \
+      -scheme WorkoutGuy -destination "id=$udid" -configuration Debug \
+      -derivedDataPath "$out/$version-build" -parallel-testing-enabled NO \
+      -only-testing:WorkoutGuyUITests/ControlsVisualTests/testScreenshots \
+      -resultBundlePath "$out/$version-$pass.xcresult" CODE_SIGNING_ALLOWED=NO
+    xcrun xcresulttool export attachments --path "$out/$version-$pass.xcresult" \
+      --output-path "$out/$version-$pass"
+  done
 done
 # source_dir now points at the candidate. Keep audit failures separate.
 xcodebuild test -project "$source_dir/ios/WorkoutGuy.xcodeproj" \
@@ -96,7 +108,14 @@ xcodebuild test -project "$source_dir/ios/WorkoutGuy.xcodeproj" \
 ```
 
 Each state starts a fresh UUID-scoped offline one-off workout at
-1800000000000 ms. No workout is logged. Use these inputs for web comparisons.
+1800000000000 ms in America/New_York. The fixture requests Accessibility 1
+through UIKit for large captures so XCTest can still vary Dynamic Type.
+After keyboard scrolling, XCTest reported Dynamic Type and clipping issues
+without matching elements. The matrix now backgrounds and reactivates the
+same workout, checks the typed values and requires a byte-identical frame
+before capturing or auditing it. All audit types run without an issue filter.
+This covers the foregrounded screen. Check live scrolling with VoiceOver
+separately. Attachments contain the original PNG data. No workout is logged. Use these inputs for web comparisons.
 
 | State | Exercise | Drafts |
 | --- | --- | --- |

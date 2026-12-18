@@ -9,6 +9,7 @@ final class ControlsVisualTests: XCTestCase {
 
     private func matrix(auditing: Bool) throws {
         continueAfterFailure = auditing
+        XCUIDevice.shared.orientation = .portrait
         for mode in ["dark", "light"] {
             for size in ["default", "large"] {
                 for state in ControlsFixture.State.allCases {
@@ -22,11 +23,28 @@ final class ControlsVisualTests: XCTestCase {
                         fixture.open(state)
                         fixture.populate(state)
                         let log = app.buttons.matching(NSPredicate(format: "label == %@", "Log set")).firstMatch
-                        XCTAssertTrue(log.waitForExistence(timeout: 5))
+                        XCTAssertTrue(log.exists || log.waitForExistence(timeout: 5))
                         XCTAssertTrue(log.isEnabled)
                         // Return to the same top edge after keyboard avoidance.
                         app.swipeDown()
                         app.swipeDown()
+                        // After keyboard scrolling, XCTest can retain offscreen List
+                        // elements with no corresponding view. Exercise foreground
+                        // recovery and require exactly the same pixels before auditing.
+                        let frame = XCUIScreen.main.screenshot().pngRepresentation
+                        XCUIDevice.shared.press(.home)
+                        app.activate()
+                        let restored = NSPredicate { _, _ in
+                            XCUIScreen.main.screenshot().pngRepresentation == frame
+                        }
+                        let ready = XCTNSPredicateExpectation(predicate: restored, object: nil)
+                        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 6), .completed, name)
+                        if state == .typical {
+                            XCTAssertEqual(app.textFields["actual.weight"].value as? String, "42.5")
+                        }
+                        if state != .empty {
+                            XCTAssertEqual(app.textFields["actual.reps"].value as? String, state == .long ? "1234.5" : "8")
+                        }
                         try record(name, app: app, activity: activity, auditing: auditing)
                         if size == "large" {
                             // Pin the actions to the bottom via the overlay's
@@ -54,7 +72,7 @@ final class ControlsVisualTests: XCTestCase {
                 let image = try XCTUnwrap(shot.image.cgImage)
                 XCTAssertEqual(image.width, 1170)
                 XCTAssertEqual(image.height, 2532)
-                let attachment = XCTAttachment(screenshot: shot)
+                let attachment = XCTAttachment(data: shot.pngRepresentation, uniformTypeIdentifier: "public.png")
                 attachment.name = name
                 attachment.lifetime = .keepAlways
                 activity.add(attachment)

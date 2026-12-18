@@ -64,10 +64,14 @@ struct SetEntry: View {
                             Menu {
                                 TypeOptions(exercise: exercise, type: type) { choice = $0 }
                             } label: {
-                                Label(SetChoice.named(type).title, systemImage: "chevron.down.circle")
-                                    .frame(minWidth: 44, minHeight: 44)
+                                HStack {
+                                    Image(systemName: "chevron.down.circle")
+                                    Text(SetChoice.named(type).title)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                .frame(minWidth: 44, minHeight: 44)
                             }
-                            .buttonStyle(.borderless)
+                            .buttonStyle(.plain)
                             .accessibilityLabel("Set \(plan["setNumber"].formatted), \(SetChoice.named(type).title), change type")
                             .accessibilityIdentifier("workout.setType")
                             .disabled(paused)
@@ -157,6 +161,8 @@ struct SetEntry: View {
                     }
                 }
             }
+            // Keep the active stroke inside the grouped list’s rounded mask.
+            .padding(.vertical, 12)
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)
             // Below the buttons, so opening cues or a long note never moves Log set.
