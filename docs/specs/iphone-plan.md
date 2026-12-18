@@ -4,7 +4,7 @@ Draft for [epic #115](https://github.com/aparke15/workouts/issues/115) against b
 
 ### Baseline refresh and remaining acceptance work
 
-Track web changes through de6ab03 in [personal coverage](iphone-personal-coverage.md#web-additions-through-de6ab03). Under #121 add program and workout templates (#162), single-row week selection (#164), whole and partial workout skipping with Undo (#165, #166), and the Phase 40 demo catalog. Pair the new template and skip journeys with native replay and UI tests before counting them as covered.
+Track web changes through de6ab03 in [personal coverage](iphone-personal-coverage.md#web-additions-through-de6ab03). Under #121 add program and workout templates (#162), single-row week selection (#164) and the Phase 40 demo catalog. Whole and partial workout skipping with Undo (#165, #166) have offline replay and UI coverage. Verify the live peer path under #120.
 
 As each screen changes, extract feature views and move debug fault injection out of TrainingModel. Use [ADR 0010](../adr/0010-native-record-models.md) for record and presentation boundaries. Move verification logs into area guides linked by a short iOS README. Check these items against the [December audit](../audits/2026-12-17-iphone-refactor.md) before beta. Live sign-in, mixed-client convergence, coaching, signing and device recovery still require separate evidence.
 
