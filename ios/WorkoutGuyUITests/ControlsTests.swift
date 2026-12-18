@@ -1,0 +1,104 @@
+import XCTest
+import UIKit
+
+@MainActor
+final class ControlsTests: XCTestCase {
+    func testLoggerTargetsAndAlignment() throws {
+        continueAfterFailure = false
+        let fixture = ControlsFixture()
+        fixture.open(.empty)
+        let app = fixture.app
+        let log = app.buttons["workout.log"]
+        let skip = app.buttons["workout.skip"]
+        XCTAssertEqual(log.label, "Log set")
+        XCTAssertEqual(skip.label, "Skip set")
+        XCTAssertEqual(log.frame.midY, skip.frame.midY, accuracy: 1)
+        XCTAssertEqual(log.frame.width, skip.frame.width, accuracy: 1)
+        var controls = [log, skip, app.buttons["workout.swap"], app.buttons["workout.setType"]]
+        for id in ["actual.weight", "actual.reps"] {
+            let field = app.textFields[id]
+            let minus = app.buttons[id + ".decrease"]
+            let plus = app.buttons[id + ".increase"]
+            controls += [field, minus, plus, app.buttons[id + ".fill"]]
+            XCTAssertEqual(field.frame.midX, (minus.frame.minX + plus.frame.maxX) / 2, accuracy: 1)
+            XCTAssertEqual(field.frame.midY, plus.frame.midY, accuracy: 1)
+        }
+        for element in controls {
+            XCTAssertGreaterThanOrEqual(element.frame.width, 44, element.identifier)
+            XCTAssertGreaterThanOrEqual(element.frame.height, 44, element.identifier)
+        }
+        if !log.isHittable { app.swipeUp(velocity: .slow) }
+        for button in [log, skip] {
+            XCTAssertTrue(button.isHittable)
+            try checkCenteredInk(button)
+        }
+    }
+
+    // SwiftUI exposes a button as one element. Measure the painted label
+    // rather than inferring its alignment from the button's outer frame.
+    private func checkCenteredInk(_ button: XCUIElement) throws {
+        let image = try XCTUnwrap(button.screenshot().image.cgImage)
+        let width = image.width, height = image.height
+        let scale = CGFloat(width) / button.frame.width
+        let inset = Int(12 * scale)
+        let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height,
+            bitsPerComponent: 8, bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(),
+            bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let pixels = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+        let background = Int(pixels[(height / 2) * width + inset])
+        var bounds = CGRect.null
+        for y in inset..<(height - inset) {
+            for x in inset..<(width - inset) where abs(Int(pixels[y * width + x]) - background) > 80 {
+                bounds = bounds.union(CGRect(x: x, y: y, width: 1, height: 1))
+            }
+        }
+        XCTAssertFalse(bounds.isNull, button.identifier)
+        XCTAssertEqual(bounds.midX, CGFloat(width) / 2, accuracy: 3 * scale, button.identifier)
+        XCTAssertEqual(bounds.midY, CGFloat(height) / 2, accuracy: 3 * scale, button.identifier)
+    }
+
+    func testFirstFocusReplacesThenTapMovesCaret() {
+        continueAfterFailure = false
+        let fixture = ControlsFixture()
+        fixture.open(.empty)
+        let weight = fixture.app.textFields["actual.weight"]
+        fixture.tap("actual.weight.fill")
+        XCTAssertEqual(weight.value as? String, "20")
+        fixture.enter("actual.weight", "1234")
+        XCTAssertEqual(weight.value as? String, "1234")
+        // The numbers are centered. Tap between the two middle digits.
+        weight.tap()
+        weight.typeText(".")
+        XCTAssertEqual(weight.value as? String, "12.34")
+        fixture.tap("Done")
+        fixture.enter("actual.weight", "42.5")
+        XCTAssertEqual(weight.value as? String, "42.5")
+        fixture.tap("Done")
+        fixture.tap("actual.reps.fill")
+        fixture.tap("actual.reps.decrease")
+        XCTAssertEqual(fixture.app.textFields["actual.reps"].value as? String, "11")
+        fixture.enter("actual.reps", "8")
+        XCTAssertEqual(fixture.app.textFields["actual.reps"].value as? String, "8")
+        fixture.tap("Done")
+        fixture.tap("workout.log")
+        XCTAssertTrue(fixture.app.staticTexts["1 of 3 sets logged"].waitForExistence(timeout: 5))
+    }
+
+    func testRepsOnlyFractionAndBlankSuggestion() {
+        continueAfterFailure = false
+        let fixture = ControlsFixture()
+        fixture.open(.long)
+        XCTAssertFalse(fixture.app.textFields["actual.weight"].exists)
+        fixture.enter("actual.reps", "8.5")
+        fixture.tap("Done")
+        fixture.tap("actual.reps.increase")
+        XCTAssertEqual(fixture.app.textFields["actual.reps"].value as? String, "9.5")
+        fixture.enter("actual.reps", XCUIKeyboardKey.delete.rawValue)
+        fixture.tap("Done")
+        fixture.tap("workout.log")
+        let result = fixture.app.staticTexts["15 reps logged"].firstMatch
+        if !result.waitForExistence(timeout: 3) { fixture.app.swipeUp() }
+        XCTAssertTrue(result.waitForExistence(timeout: 5))
+    }
+}

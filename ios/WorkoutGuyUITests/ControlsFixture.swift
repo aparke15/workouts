@@ -1,0 +1,59 @@
+import XCTest
+
+/// Shared with the visual overlay. Only use routes and labels present on the
+/// post-split baseline here. Interaction assertions use the new identifiers.
+@MainActor
+struct ControlsFixture {
+    enum State: String, CaseIterable { case empty, typical, long }
+    let app = XCUIApplication()
+
+    func open(_ state: State) {
+        app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
+        app.launchEnvironment["WORKOUT_TEST_NOW"] = "1800000000000"
+        app.launchEnvironment["WORKOUT_TEST_ZONE"] = "America/New_York"
+        app.launchArguments = ["-checkOfflineLaunch", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        let title = app.descendants(matching: .any)["home.title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        XCTAssertEqual(title.value as? String, "Network guard active")
+        tap("Start one-off workout")
+        tap("Start blank workout")
+        tap("Add exercise for today")
+        if state == .long {
+            tap("Reps only")
+            enter("Exercise name", "Slow tempo glute bridge with controlled lowering and overhead reach")
+        } else {
+            enter("Exercise name", "Press")
+            enter("Starting weight", "20")
+        }
+        tap("Done")
+        tap("Save exercise")
+        XCTAssertTrue(app.textFields["actual.reps"].waitForExistence(timeout: 8))
+    }
+
+    func populate(_ state: State) {
+        if state == .typical {
+            enter("actual.weight", "42.5")
+            tap("Done")
+        }
+        if state != .empty {
+            enter("actual.reps", state == .long ? "1234.5" : "8")
+            tap("Done")
+        }
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+    }
+
+    func tap(_ id: String) {
+        let button = app.buttons[id].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 6), id)
+        XCTAssertTrue(button.wait(for: \.isEnabled, toEqual: true, timeout: 5), id)
+        button.tap()
+    }
+
+    func enter(_ id: String, _ text: String) {
+        let field = app.textFields[id]
+        XCTAssertTrue(field.waitForExistence(timeout: 6), id)
+        field.tap()
+        field.typeText(text)
+    }
+}

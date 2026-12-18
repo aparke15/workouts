@@ -34,7 +34,8 @@ struct SetEntry: View {
     @State private var reps = ""
     @State private var seconds: String?
     @State private var timer = SetTimer()
-    @FocusState private var focused: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @FocusState private var focused: String?
 
     var body: some View {
         let goal = Goals.effective(plan)
@@ -51,119 +52,113 @@ struct SetEntry: View {
         let side = Equipment.perSide(of: exercise)
         let label = side["amount"] == true ? "Reps per side" : "Reps"
         Section {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
+            WorkoutCard(active: true) {
+                VStack(alignment: .leading, spacing: 12) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                        if type == "drop", let suggestion {
-                            Text("Set \(plan["setNumber"].formatted) · Drop ≈ \(RecordValue.numeric(suggestion).formatted) \(exercise.unit)")
+                        let summary = if type == "drop", let suggestion {
+                            "Set \(plan["setNumber"].formatted) · Drop ≈ \(RecordValue.numeric(suggestion).formatted) \(exercise.unit)"
                         } else {
-                            Text(plan.summary(for: exercise, type: type))
+                            plan.summary(for: exercise, type: type)
+                        }
+                        WorkoutDayHeader(title: title, subtitle: summary) {
+                            Menu {
+                                TypeOptions(exercise: exercise, type: type) { choice = $0 }
+                            } label: {
+                                Label(SetChoice.named(type).title, systemImage: "chevron.down.circle")
+                                    .frame(minWidth: 44, minHeight: 44)
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Set \(plan["setNumber"].formatted), \(SetChoice.named(type).title), change type")
+                            .accessibilityIdentifier("workout.setType")
+                            .disabled(paused)
+                            Button {
+                                model.editor = .swap(target, exercise, open)
+                            } label: {
+                                Label("Swap for today", systemImage: "arrow.left.arrow.right")
+                                    .labelStyle(.iconOnly).frame(width: 44, height: 44)
+                            }
+                            .buttonStyle(.borderless).disabled(paused)
+                            .accessibilityIdentifier("workout.swap")
+                        }
+                        if let type {
+                            Text(type == "failure" ? "To failure" : SetChoice.named(type).hint)
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                        if let note = model.snapshot?.workoutNotes[exercise.id] {
+                            Label(note, systemImage: "note.text")
+                        }
+                        if weighted && side["weight"] == true {
+                            Text("Weight per side").foregroundStyle(.secondary)
                         }
                     }
-                    Spacer()
-                    Menu {
-                        TypeOptions(exercise: exercise, type: type) { choice = $0 }
-                    } label: {
-                        Label(SetChoice.named(type).title, systemImage: "chevron.down.circle")
-                            .frame(minHeight: 44)
-                    }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Set \(plan["setNumber"].formatted), \(SetChoice.named(type).title), change type")
-                    .accessibilityIdentifier("workout.setType")
-                    .disabled(paused)
-                    Button {
-                        model.editor = .swap(target, exercise, open)
-                    } label: {
-                        Label("Swap for today", systemImage: "arrow.left.arrow.right")
-                            .labelStyle(.iconOnly).frame(width: 44, height: 44)
-                    }
-                    .buttonStyle(.borderless).disabled(paused)
-                }
-                if let type {
-                    Text(type == "failure" ? "To failure" : SetChoice.named(type).hint)
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
-                if let note = model.snapshot?.workoutNotes[exercise.id] {
-                    Label(note, systemImage: "note.text")
-                }
-                if weighted && side["weight"] == true {
-                    Text("Weight per side").foregroundStyle(.secondary)
-                }
-            }
-            if weighted {
-                HStack {
-                    Text("Weight (\(exercise.unit))")
-                    TextField(RecordValue.numeric(initial).formatted, text: $weight)
-                        .keyboardType(.decimalPad).accessibilityLabel("Actual weight").accessibilityIdentifier("actual.weight")
-                    let increment = exercise["progression"]["increment"].number ?? 0
-                    ForEach([-1, 1], id: \.self) { sign in
-                        Button {
+                    if weighted {
+                        let increment = exercise["progression"]["increment"].number ?? 0
+                        WorkoutSetRow(title: "Weight (\(exercise.unit))", label: "Actual weight", id: "actual.weight",
+                                      suggestion: RecordValue.numeric(initial).entryText, draft: $weight,
+                                      focus: $focused, keyboard: .decimalPad) { sign in
                             let next = (w ?? 0) + Double(sign) * (increment > 0 ? increment : 5)
                             weight = RecordValue.numeric(min(Double(Limits.value), max(0, (next * 100).rounded() / 100))).entryText
-                        } label: {
-                            Image(systemName: sign > 0 ? "plus" : "minus").frame(width: 44, height: 44)
                         }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel(sign > 0 ? "Increase weight" : "Decrease weight")
+                        .disabled(paused)
+                        if let w, let set = model.snapshot?.equipment.plates(for: exercise) {
+                            PlateLine(set: set, unit: exercise.unit, weight: w, draft: $weight)
+                                .buttonStyle(.borderless).disabled(paused)
+                        }
                     }
-                }
-                .multilineTextAlignment(.trailing).focused($focused).disabled(paused)
-                if let w, let set = model.snapshot?.equipment.plates(for: exercise) {
-                    PlateLine(set: set, unit: exercise.unit, weight: w, draft: $weight).disabled(paused)
-                }
-            }
-            if timed {
-                TimedInput(draft: $seconds, timer: $timer, goal: goal["time"].number,
-                           perSide: side["amount"] == true, countdown: model.snapshot?.countdown ?? 0)
-            } else {
-                HStack {
-                    Text(label)
-                    TextField(RecordValue.numeric(goal["reps"].number ?? 0).formatted, text: $reps)
-                        .keyboardType(weighted ? .numberPad : .decimalPad)
-                        .accessibilityLabel(side["amount"] == true ? "Actual reps per side" : "Actual reps")
-                        .accessibilityIdentifier("actual.reps")
-                }
-                .multilineTextAlignment(.trailing).focused($focused).disabled(paused)
-            }
-            HStack {
-                Button("Log set") {
                     if timed {
-                        guard let actualTime else { return }
-                        let id = plan.id
-                        model.save(logging: true) { tx, stamp in
-                            try tx.logSet(target: target, plan: id, seconds: actualTime, type: selected, stamp)
-                        }
-                        return
-                    }
-                    guard let r else { return }
-                    focused = false
-                    let id = plan.id
-                    if weighted {
-                        guard let w, let count = Int(exactly: r) else { return }
-                        model.save(logging: true) { tx, stamp in
-                            try tx.logSet(target: target, plan: id, weight: w, reps: count, type: selected, stamp)
-                        }
+                        TimedInput(draft: $seconds, timer: $timer, goal: goal["time"].number,
+                                   perSide: side["amount"] == true, countdown: model.snapshot?.countdown ?? 0)
                     } else {
-                        model.save(logging: true) { tx, stamp in try tx.logSet(target: target, plan: id, reps: r, type: selected, stamp) }
+                        WorkoutSetRow(title: label, label: side["amount"] == true ? "Actual reps per side" : "Actual reps",
+                                      id: "actual.reps", suggestion: RecordValue.numeric(goal["reps"].number ?? 0).entryText,
+                                      draft: $reps, focus: $focused, keyboard: weighted ? .numberPad : .decimalPad) { sign in
+                            reps = RecordValue.numeric(min(Double(Limits.value), max(0, (r ?? 0) + Double(sign)))).entryText
+                        }
+                        .disabled(paused)
+                    }
+                    let actions = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout())
+                    actions {
+                        Button("Log set") {
+                            if timed {
+                                guard let actualTime else { return }
+                                let id = plan.id
+                                model.save(logging: true) { tx, stamp in
+                                    try tx.logSet(target: target, plan: id, seconds: actualTime, type: selected, stamp)
+                                }
+                                return
+                            }
+                            guard let r else { return }
+                            focused = nil
+                            let id = plan.id
+                            if weighted {
+                                guard let w, let count = Int(exactly: r) else { return }
+                                model.save(logging: true) { tx, stamp in
+                                    try tx.logSet(target: target, plan: id, weight: w, reps: count, type: selected, stamp)
+                                }
+                            } else {
+                                model.save(logging: true) { tx, stamp in try tx.logSet(target: target, plan: id, reps: r, type: selected, stamp) }
+                            }
+                        }
+                        .buttonStyle(WorkoutButtonStyle(variant: .hit))
+                        .accessibilityIdentifier("workout.log")
+                        .disabled(timed ? actualTime == nil : r == nil || (weighted && (w == nil || r.flatMap { Int(exactly: $0) } == nil)))
+                        Button("Skip set") {
+                            focused = nil
+                            let id = plan.id
+                            model.save(logging: true) { tx, stamp in try tx.skipSet(target: target, plan: id, stamp) }
+                        }
+                        .buttonStyle(WorkoutButtonStyle(variant: .secondary))
+                        .accessibilityIdentifier("workout.skip")
+                    }
+                    .disabled(paused || model.blockingRepeatTap)
+                    .onChange(of: choice != .planned || !weight.isEmpty || !reps.isEmpty || seconds != nil || timer.running,
+                              initial: true) { _, editing in
+                        editedPlan = editing ? plan.id : nil
                     }
                 }
-                .buttonStyle(.borderedProminent)
-                .disabled(timed ? actualTime == nil : r == nil || (weighted && (w == nil || r.flatMap { Int(exactly: $0) } == nil)))
-                Spacer()
-                Button("Skip set") {
-                    focused = false
-                    let id = plan.id
-                    model.save(logging: true) { tx, stamp in try tx.skipSet(target: target, plan: id, stamp) }
-                }
-                .buttonStyle(.bordered)
             }
-            .controlSize(.large)
-            .disabled(paused || model.blockingRepeatTap)
-            .onChange(of: choice != .planned || !weight.isEmpty || !reps.isEmpty || seconds != nil || timer.running,
-                      initial: true) { _, editing in
-                editedPlan = editing ? plan.id : nil
-            }
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
             // Below the buttons, so opening cues or a long note never moves Log set.
             ExerciseGuidanceRow(exercise: exercise)
         }
