@@ -11,11 +11,11 @@ struct NewProgramView: View {
                 OneOffButton()
                 RecentlyDeleted(lineup: lineup)
                 WorkoutCard {
-                    VStack(alignment: .leading, spacing: 10) {
-                        ProgramCreation(lineup: lineup)
+                    VStack(alignment: .leading, spacing: 8) {
+                        ProgramCreation(lineup: lineup, onCard: true)
                     }
-                    .textFieldStyle(.roundedBorder)
                     .buttonStyle(CreationButtonStyle())
+                    .tint(.primary)
                 }
                 HomeTools()
                     .buttonStyle(WorkoutButtonStyle(variant: .secondary))

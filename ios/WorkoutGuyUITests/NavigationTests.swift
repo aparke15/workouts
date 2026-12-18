@@ -57,6 +57,18 @@ final class NavigationTests: XCTestCase {
         checkExclusiveScreen()
     }
 
+    func testNewProgramTypeAndNameWithKeyboard() {
+        launch()
+        app.buttons["program.type"].tap()
+        app.buttons["Cardio"].tap()
+        let name = app.textFields["Program name"]
+        name.tap()
+        name.typeText("Ride")
+        app.buttons["Next: edit program"].tap()
+        XCTAssertTrue(app.staticTexts["New cardio program · Not created yet"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Ride"].exists)
+    }
+
     func testTimersAndWorkoutExcludeTabAndBackupActions() {
         launch()
         app.buttons["workout.timers"].tap()

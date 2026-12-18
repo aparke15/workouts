@@ -10,6 +10,7 @@ struct ProgramCreation: View {
     @State private var type = ProgramType.strength
     @State private var usingTemplate = false
     @State private var choice: DraftSource?
+    var onCard = false
 
     // Use the same newest-first order for visible names and VoiceOver.
     static func titles(_ rows: [RecordValue]) -> [RecordKey: String] {
@@ -55,18 +56,23 @@ struct ProgramCreation: View {
                 }
             }
             TextField("Program name", text: $name).submitLabel(.done)
+                .modifier(DraftField(onCard: onCard))
             if !usingTemplate {
                 LabeledContent("Weeks") {
                     TextField("Weeks", text: $weeks).multilineTextAlignment(.trailing)
                         .keyboardType(.numberPad).accessibilityIdentifier("draft.weeks")
+                        .modifier(DraftField(onCard: onCard))
                 }
                 if source == nil { Text("Enter 1–\(Limits.weeks) whole weeks.") }
-                Picker("Program type", selection: $type) {
+                let picker = Picker("Program type", selection: $type) {
                     ForEach(ProgramType.allCases, id: \.self) { type in
                         Text(type.rawValue.capitalized).tag(type)
                     }
                 }
                 .accessibilityIdentifier("program.type")
+                if onCard {
+                    LabeledContent("Program type") { picker.labelsHidden() }
+                } else { picker }
             }
             Button("Next: edit program") {
                 if let source { model.save(draft: .begin(name.trimmed, source, lineup)) }
@@ -91,6 +97,22 @@ struct ProgramCreation: View {
             }.frame(minHeight: 44).contentShape(Rectangle())
         }.accessibilityLabel(title).accessibilityValue(detail)
             .accessibilityAddTraits(choice == source ? .isSelected : [])
+    }
+}
+
+private struct DraftField: ViewModifier {
+    @Environment(\.workoutTheme) private var theme
+    let onCard: Bool
+
+    func body(content: Content) -> some View {
+        if onCard {
+            content
+                .textFieldStyle(.plain)
+                .padding(.horizontal, 10)
+                .frame(minHeight: 45)
+                .background(theme.base, in: .rect(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(theme.line))
+        } else { content }
     }
 }
 

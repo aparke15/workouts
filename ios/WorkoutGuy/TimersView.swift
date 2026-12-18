@@ -29,7 +29,8 @@ struct TimersView: View {
             HStack {
                 Text("Timers").font(.title.bold()).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button("Close timers") { model.timers(close: true) }.frame(minHeight: 44)
+                Button("Close timers") { model.timers(close: true) }
+                    .buttonStyle(WorkoutButtonStyle(variant: .secondary, size: .small, expand: false))
             }.padding(.horizontal)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {

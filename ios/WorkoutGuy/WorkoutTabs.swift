@@ -46,7 +46,7 @@ struct WorkoutTabs: View {
     let programs: [TrainingProgram]
     @State private var history = HistoryView.Cache()
 
-    var body: some View {
+    private var pages: some View {
         // Use the system tab containers to retain scroll and editor state.
         // Hiding a List with opacity still exposes its UIKit cells to VoiceOver.
         TabView(selection: $tab) {
@@ -76,42 +76,43 @@ struct WorkoutTabs: View {
             account.tag(WorkoutTab.account)
                 .toolbar(.hidden, for: .tabBar)
         }
-        .background(theme.base)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 0) {
-                Divider()
-                HStack(spacing: 0) {
-                    ForEach(WorkoutTab.allCases, id: \.self) { item in
-                        Button {
-                            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder),
-                                                          to: nil, from: nil, for: nil)
-                            tab = item
-                        } label: {
-                            VStack(spacing: 4) {
-                                Image(systemName: item.icon).font(.headline)
-                                if !size.isAccessibilitySize {
-                                    Text(item.title).font(.caption.bold())
-                                }
-                            }
-                            .foregroundStyle(tab == item ? theme.ink : theme.dim)
-                            .frame(maxWidth: .infinity, minHeight: 64)
-                            .contentShape(Rectangle())
-                            .overlay(alignment: .top) {
-                                if tab == item { Capsule().fill(theme.hit).frame(width: 32, height: 3) }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            pages
+            Divider()
+            HStack(spacing: 0) {
+                ForEach(WorkoutTab.allCases, id: \.self) { item in
+                    Button {
+                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder),
+                                                      to: nil, from: nil, for: nil)
+                        tab = item
+                    } label: {
+                        VStack(spacing: 4) {
+                            Image(systemName: item.icon).font(.headline)
+                            if !size.isAccessibilitySize {
+                                Text(item.title).font(.caption.bold())
                             }
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(item.title)
-                        .accessibilityShowsLargeContentViewer {
-                            Label(item.title, systemImage: item.icon)
+                        .foregroundStyle(tab == item ? theme.ink : theme.dim)
+                        .frame(maxWidth: .infinity, minHeight: 64)
+                        .contentShape(Rectangle())
+                        .overlay(alignment: .top) {
+                            if tab == item { Capsule().fill(theme.hit).frame(width: 32, height: 3) }
                         }
-                        .accessibilityIdentifier("tab.\(item.rawValue)")
-                        .accessibilityAddTraits(tab == item ? .isSelected : [])
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(item.title)
+                    .accessibilityShowsLargeContentViewer {
+                        Label(item.title, systemImage: item.icon)
+                    }
+                    .accessibilityIdentifier("tab.\(item.rawValue)")
+                    .accessibilityAddTraits(tab == item ? .isSelected : [])
                 }
             }
-            .background(theme.base)
         }
+        .background(theme.base)
     }
 
     private var account: some View {
