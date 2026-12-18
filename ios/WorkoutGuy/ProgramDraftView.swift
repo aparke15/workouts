@@ -13,6 +13,7 @@ struct ProgramCreation: View {
         let name, unit: String
     }
     @State private var shortcut: ShortcutReview?
+    @State private var pendingDraft: TrainingModel.DraftRoute?
     @State private var weeks = "6"
     @State private var type = ProgramType.strength
     @State private var usingTemplate = false
@@ -56,7 +57,7 @@ struct ProgramCreation: View {
             if usingTemplate {
                 TemplateBrowserButton(lineup: lineup, oneOff: false, initialName: name)
                 template(DraftSource.builtInName, detail: "Built-in · 6 weeks · 5 days", source: .builtIn)
-                    .sheet(item: $shortcut, content: shortcutReview)
+                    .sheet(item: $shortcut, onDismiss: finishShortcut, content: shortcutReview)
                 let labels = Self.titles(lineup.templates)
                 ForEach(lineup.templates, id: \.id) { row in
                     template(labels[row.id] ?? "Template", name: row["name"].text, detail: "Saved · \(row["weeks"].formatted) weeks",
@@ -99,8 +100,8 @@ struct ProgramCreation: View {
     private func shortcutReview(_ review: ShortcutReview) -> some View {
         NavigationStack {
             TemplateWeights(template: review.template, lineup: review.lineup, unit: review.unit, name: review.name) { weights in
+                pendingDraft = .begin(review.name, .catalog(review.template.id, weights: weights), review.lineup)
                 shortcut = nil
-                model.save(draft: .begin(review.name, .catalog(review.template.id, weights: weights), review.lineup))
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -108,6 +109,14 @@ struct ProgramCreation: View {
                 }
             }
         }
+    }
+
+    // Saving closes the enclosing Programs sheet. Finish dismissing the
+    // weights sheet first so the new draft is immediately interactive.
+    private func finishShortcut() {
+        guard let pendingDraft else { return }
+        self.pendingDraft = nil
+        model.save(draft: pendingDraft)
     }
 
     private var fiveDay: BuiltinTemplate? {
