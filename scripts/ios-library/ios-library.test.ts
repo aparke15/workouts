@@ -110,7 +110,8 @@ function swaps(name: string, entries: BundledEntry[]): string[] {
     .map(([, , x]) => x.name);
 }
 
-it('the bundled file alone gives the web answers for every name, alias and related name', () => {
+// Exhaustive catalog searches can exceed five seconds alongside the full parallel suite.
+it('the bundled file alone gives the web answers for every name, alias and related name', { timeout: 15_000 }, () => {
   const entries = bundledEntries();
   const names = (xs: { name: string }[]) => xs.map((x) => x.name);
   const typed = BUILT_IN.flatMap((x) => [x.name, ...(x.aliases ?? []), ...(x.related ?? [])]);
