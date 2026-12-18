@@ -1,0 +1,362 @@
+{
+  "review": "Candidate evidence only. No reference approval.",
+  "before": "42141276eabbbd7725d044a28df6a4ec4868120f",
+  "after": "003ed25bcfe87f04f9011397d9fad5a6846d48c5",
+  "overlay": {
+    "commit": "003ed25bcfe87f04f9011397d9fad5a6846d48c5",
+    "files": {
+      "ios/VisualTests/ControlsVisualTests.swift": "a291446272b96c26dfe9eb89197f81117cb05f7e87331a9c09727d35c7cf4461",
+      "ios/VisualTests/prepare.py": "3bd2463f0c078f1163ac04cfb5ea7c4c6cc9c29f6bb062e4a35fd249d88f467c",
+      "ios/WorkoutGuyUITests/ControlsFixture.swift": "b11f728ce963ebc717395898cbf13f5a71382d8cbe6f4de2b26631ba8170c6b0"
+    }
+  },
+  "toolchain": {
+    "Xcode": "26.3 (17C529)",
+    "Swift": "6.2.4",
+    "SDK": "iphonesimulator26.2",
+    "signing": false,
+    "configuration": "Debug"
+  },
+  "simulator": {
+    "device": "iPhone 14",
+    "runtime": "iOS 26.3.1 (23D8133)",
+    "deviceType": "com.apple.CoreSimulator.SimDeviceType.iPhone-14",
+    "deviceId": "724C6D26-22FC-41A0-9AAC-000FD780BFC9",
+    "orientation": "portrait",
+    "points": [
+      390,
+      844
+    ],
+    "scale": 3,
+    "pixels": [
+      1170,
+      2532
+    ]
+  },
+  "settings": {
+    "language": "en",
+    "locale": "en_US",
+    "zone": "America/New_York",
+    "WORKOUT_TEST_NOW": 1800000000000,
+    "keyboard": "software",
+    "network": "offline guard active",
+    "data": "fresh UUID-scoped synthetic one-off, no logged sets",
+    "appearances": [
+      "light",
+      "dark"
+    ],
+    "contentSize": {
+      "default": "Large",
+      "large": "Accessibility 1 via UIKit launch argument"
+    },
+    "increaseContrast": false,
+    "workoutScrollIndicators": "hidden in export",
+    "animations": "UIKit and SwiftUI disabled in exported app",
+    "statusBar": {
+      "time": "09:41",
+      "batteryState": "charged",
+      "batteryLevel": 100,
+      "wifiMode": "active",
+      "wifiBars": 3,
+      "cellularMode": "active",
+      "cellularBars": 4,
+      "dataNetwork": "wifi"
+    },
+    "foreground": "After keyboard scrolling, background and reactivate. Require byte-identical PNG and exact typed values before recording or auditing each initial state."
+  },
+  "inputs": {
+    "empty": "Press, empty (20 kg and 12 reps suggested)",
+    "typical": "Press, 42.5 kg and 8 reps",
+    "long": "Slow tempo glute bridge with controlled lowering and overhead reach, 1234.5 reps"
+  },
+  "hashes": "SHA-256 of unmodified PNG bytes and decoded RGB8 pixels, row-major",
+  "captures": {
+    "before/controls-empty-dark-default.png": {
+      "pngSha256": [
+        "e968da76a73e7f0748c92cdb6e1ca37e93eede8ba08de7daa45ef250e199c6ea",
+        "e968da76a73e7f0748c92cdb6e1ca37e93eede8ba08de7daa45ef250e199c6ea"
+      ],
+      "rgbSha256": "648cd5983f074ed5a4108dea6282a2de83ee340bbe9b9481c5617c9fac72fd80"
+    },
+    "before/controls-empty-dark-large.png": {
+      "pngSha256": [
+        "28b68edb271fbec572b57b4f7cfff425bd4529c4a2771c03058301e7a4629bc2",
+        "28b68edb271fbec572b57b4f7cfff425bd4529c4a2771c03058301e7a4629bc2"
+      ],
+      "rgbSha256": "9e5c415662c1094e90a5edaa211c0832a8d4c90b7d109488cfd27712da42b275"
+    },
+    "before/controls-empty-dark-large-actions.png": {
+      "pngSha256": [
+        "45f2a34f6f0b619023286039ca2c2b9ce41a70e378c3acc9f3e0aefb9ae7e728",
+        "45f2a34f6f0b619023286039ca2c2b9ce41a70e378c3acc9f3e0aefb9ae7e728"
+      ],
+      "rgbSha256": "65edcb17dfe8a0efd38f1fb2abbb2d5bc3dea2109bcc047a4603eac2dd2d225b"
+    },
+    "before/controls-empty-light-default.png": {
+      "pngSha256": [
+        "d61e2948d312f20836db44dd42b3b84b75b3a53a922e4216c04d52b9445f24ef",
+        "d61e2948d312f20836db44dd42b3b84b75b3a53a922e4216c04d52b9445f24ef"
+      ],
+      "rgbSha256": "4cf24ea885c9f9be330539cc571d8974a6457276b1dd51f05cacd8b564e5f447"
+    },
+    "before/controls-empty-light-large.png": {
+      "pngSha256": [
+        "8046593d23b8287c345ff0e8a077c7bcbb73072d132058be58d39e0c4e685459",
+        "8046593d23b8287c345ff0e8a077c7bcbb73072d132058be58d39e0c4e685459"
+      ],
+      "rgbSha256": "d6477fd1cf84dc7736b46527e8a108e18f589278902dfceb0f19e1ae404a74b6"
+    },
+    "before/controls-empty-light-large-actions.png": {
+      "pngSha256": [
+        "f1ea0ab3f48ce4a37f6f1fff48258d758d25e81cbf20896d4daf0f49d51bbee7",
+        "f1ea0ab3f48ce4a37f6f1fff48258d758d25e81cbf20896d4daf0f49d51bbee7"
+      ],
+      "rgbSha256": "33ce843efb730ae1972d987fa3b5b7011c290b50a9f4245ce8a3ab2f26f16f5d"
+    },
+    "before/controls-long-dark-default.png": {
+      "pngSha256": [
+        "8aec79ed61c0c8299b6c32dafd0b61839207dd8e82c3039dd890543e3a4441cd",
+        "8aec79ed61c0c8299b6c32dafd0b61839207dd8e82c3039dd890543e3a4441cd"
+      ],
+      "rgbSha256": "49b273ed49a34ba2c99dc33e4dc17b15849dd9b7aae4a06c87c6b388f6eefe0c"
+    },
+    "before/controls-long-dark-large.png": {
+      "pngSha256": [
+        "64a11ad2c57913959eb84710b4fe4cfcbcca7e039d8fabb15c10ee5486356b4c",
+        "64a11ad2c57913959eb84710b4fe4cfcbcca7e039d8fabb15c10ee5486356b4c"
+      ],
+      "rgbSha256": "f630fb488fc122cce147b379954d79d0cb4953ae42c8b0fdf6009043851f59e0"
+    },
+    "before/controls-long-dark-large-actions.png": {
+      "pngSha256": [
+        "0ff41fc57b44586454f4e56f378f77fbd1e5770263701677190bf8563184ef9a",
+        "0ff41fc57b44586454f4e56f378f77fbd1e5770263701677190bf8563184ef9a"
+      ],
+      "rgbSha256": "425731b87a936ef18ec84715cfd3e4bf0f3901a8bd7b25e0171df4df47e9ea6f"
+    },
+    "before/controls-long-light-default.png": {
+      "pngSha256": [
+        "b34cca31beabc27c8104c98ea61c6b7b36198fefaea0ce10708f955243f0a3cb",
+        "b34cca31beabc27c8104c98ea61c6b7b36198fefaea0ce10708f955243f0a3cb"
+      ],
+      "rgbSha256": "9d2c894f7af3583541356461b62c3c6cd9508f3e6e2c6a6772747be3e1b35063"
+    },
+    "before/controls-long-light-large.png": {
+      "pngSha256": [
+        "139be661c85d1e571ca2b07e1292ecb042af2651596c008a6e99a651821c4314",
+        "139be661c85d1e571ca2b07e1292ecb042af2651596c008a6e99a651821c4314"
+      ],
+      "rgbSha256": "c725a875e033dccfd3720ddd6836d77068e4983fc8dbef49ae89df6c86711855"
+    },
+    "before/controls-long-light-large-actions.png": {
+      "pngSha256": [
+        "4062d2b7ac19092aa86c899c76f9ffe159bddfbabfd3329a8fda4996bd7833cd",
+        "4062d2b7ac19092aa86c899c76f9ffe159bddfbabfd3329a8fda4996bd7833cd"
+      ],
+      "rgbSha256": "c9c1b91ee93430c9d022c707e40a719db05918557e3eaee6edd7c183454ca22b"
+    },
+    "before/controls-typical-dark-default.png": {
+      "pngSha256": [
+        "13693866725d426fc6fec5d789ef907bdc407bd9a73775ce9c5d5fa5b6ab8fc7",
+        "13693866725d426fc6fec5d789ef907bdc407bd9a73775ce9c5d5fa5b6ab8fc7"
+      ],
+      "rgbSha256": "83b9500c0bd82f050b4128dcbcb2ae61249c90075bcb73a375438ee688297be9"
+    },
+    "before/controls-typical-dark-large.png": {
+      "pngSha256": [
+        "f271c0ac46912f0f632dd9b7a1a10148335e16f03fd7a31ecdc66c3ec7346584",
+        "f271c0ac46912f0f632dd9b7a1a10148335e16f03fd7a31ecdc66c3ec7346584"
+      ],
+      "rgbSha256": "46e8649b2b8cb93d3cf7947d31ed0df84d6976db642aed07f1c399bc190c4f6a"
+    },
+    "before/controls-typical-dark-large-actions.png": {
+      "pngSha256": [
+        "c77059a01bb3abb279d9d5f465483eb980bfa5e484fc822f19fc0819a7bafc79",
+        "c77059a01bb3abb279d9d5f465483eb980bfa5e484fc822f19fc0819a7bafc79"
+      ],
+      "rgbSha256": "11e7161cbf373f7035c4424ece40289deaef3558e61ba1e42983bfb768ef3c86"
+    },
+    "before/controls-typical-light-default.png": {
+      "pngSha256": [
+        "3ae2fe1823bccc18da4c4d28659f19ec644e1e1145e5fb7c184af88f9b1c783b",
+        "3ae2fe1823bccc18da4c4d28659f19ec644e1e1145e5fb7c184af88f9b1c783b"
+      ],
+      "rgbSha256": "77873a80b42de1d8097e4d11eb6b65f928c945a2769095fc12ea2e968cacb240"
+    },
+    "before/controls-typical-light-large.png": {
+      "pngSha256": [
+        "7065f7b894d0f8951ced758b35496e01fc02617f4a4297ddf8e2c1c5458330a1",
+        "7065f7b894d0f8951ced758b35496e01fc02617f4a4297ddf8e2c1c5458330a1"
+      ],
+      "rgbSha256": "331141125182b60b3e56420b138efd4cab4d224fb1021ad3984df19dfc1730f1"
+    },
+    "before/controls-typical-light-large-actions.png": {
+      "pngSha256": [
+        "3b1ee14164a2055f042646d96ce0482224771a0df9dcbb21e702f2aab092e5da",
+        "3b1ee14164a2055f042646d96ce0482224771a0df9dcbb21e702f2aab092e5da"
+      ],
+      "rgbSha256": "803a6627bc8643abbd10f59b27f06ce387454576bc34df70c74f7e13d5a73e94"
+    },
+    "after/controls-empty-dark-default.png": {
+      "pngSha256": [
+        "9a33ab2cdb6efe5a299c724d6501238743695ca80a924fe1425ef0f41cfae08a",
+        "9a33ab2cdb6efe5a299c724d6501238743695ca80a924fe1425ef0f41cfae08a"
+      ],
+      "rgbSha256": "8505c8e223a2b2e9195a5d3cd34fcdfa9323f9b49c6dd8346cdfde7bceefdb2f"
+    },
+    "after/controls-empty-dark-large.png": {
+      "pngSha256": [
+        "03150e41017262f8262a353de0603b6d46cb57b840b85ade1ed614dcd5ecfce1",
+        "03150e41017262f8262a353de0603b6d46cb57b840b85ade1ed614dcd5ecfce1"
+      ],
+      "rgbSha256": "9758369821b67f8d8a6b211331c6c768115997264ae5b2a8b8d38d5ab0724ae0"
+    },
+    "after/controls-empty-dark-large-actions.png": {
+      "pngSha256": [
+        "8b790f4a9fe738a00fc1671446e8bed1987fd28b99b57827cae4988678d0a8a1",
+        "8b790f4a9fe738a00fc1671446e8bed1987fd28b99b57827cae4988678d0a8a1"
+      ],
+      "rgbSha256": "de8a7c0661ad540bb14911813ed84e2ca035cce2683553d1770b1d699b8c4bab"
+    },
+    "after/controls-empty-light-default.png": {
+      "pngSha256": [
+        "e1248750ee3e0734207460f8eaa7a76f2662750ef4b9bad7cf484299e6a96bc8",
+        "e1248750ee3e0734207460f8eaa7a76f2662750ef4b9bad7cf484299e6a96bc8"
+      ],
+      "rgbSha256": "66be520b2f197e3ffe991b7a488886c11878316761c3765c68c5a9ef1604e612"
+    },
+    "after/controls-empty-light-large.png": {
+      "pngSha256": [
+        "060abd159dd6b632755f09a2c48eff9b6658c1496277d5a4223443edce5126c5",
+        "060abd159dd6b632755f09a2c48eff9b6658c1496277d5a4223443edce5126c5"
+      ],
+      "rgbSha256": "ca9979ae7e5f84bce749ffdc17daea030b68e6f8aa3409d3b5732136866f8921"
+    },
+    "after/controls-empty-light-large-actions.png": {
+      "pngSha256": [
+        "f7b2e3f44878c29472c6f189061ee7cfd11db05f9eacb0741faed881c46e4f0b",
+        "f7b2e3f44878c29472c6f189061ee7cfd11db05f9eacb0741faed881c46e4f0b"
+      ],
+      "rgbSha256": "c611d7758af8d59e50b6ea2aabd69e7ec924c8d59913ee0248ac4dee7d9b2dbe"
+    },
+    "after/controls-long-dark-default.png": {
+      "pngSha256": [
+        "bb8b99e9173b6a0998ced571999aa9884c5cd5d8e39062a52e461b60698a6ccd",
+        "bb8b99e9173b6a0998ced571999aa9884c5cd5d8e39062a52e461b60698a6ccd"
+      ],
+      "rgbSha256": "3c4eb224b27489e74c9c75530e2b29245f4dfa1c4be55fc9284da844bc54636c"
+    },
+    "after/controls-long-dark-large.png": {
+      "pngSha256": [
+        "70b382d1b00039234868a76f75631a2363f14b99ef428f219dbbb3081d448e50",
+        "70b382d1b00039234868a76f75631a2363f14b99ef428f219dbbb3081d448e50"
+      ],
+      "rgbSha256": "3d6d86f6f2c29b786ae99ac9855fcbcdb095dd4d53c6da70fab47d70d90b7861"
+    },
+    "after/controls-long-dark-large-actions.png": {
+      "pngSha256": [
+        "cf25d42762d672f2061e80007c9c854bb6b0e71e87f4a9fbf4efd1845762131a",
+        "cf25d42762d672f2061e80007c9c854bb6b0e71e87f4a9fbf4efd1845762131a"
+      ],
+      "rgbSha256": "61776a33253d330ab4b609afdefc823c5766d124de39acf0827541ff38f9da86"
+    },
+    "after/controls-long-light-default.png": {
+      "pngSha256": [
+        "fcf6414cd4e1dc6f0a0afb83002b29c717bfecfafc8b345f3a430ceabf7e74fa",
+        "fcf6414cd4e1dc6f0a0afb83002b29c717bfecfafc8b345f3a430ceabf7e74fa"
+      ],
+      "rgbSha256": "4077cecf2858df9cee432ce363255f258e4f3ffc58f4f550832e5007925884dd"
+    },
+    "after/controls-long-light-large.png": {
+      "pngSha256": [
+        "4f33e3f8aaee151e1fbadf92e0aed51b01a2aaba512f7263344073459df6e50d",
+        "4f33e3f8aaee151e1fbadf92e0aed51b01a2aaba512f7263344073459df6e50d"
+      ],
+      "rgbSha256": "ef578ff26858a4cfea04d1e6b0b7e61dc9a9208eedfb2e4f7b32f674c3a2c117"
+    },
+    "after/controls-long-light-large-actions.png": {
+      "pngSha256": [
+        "7f8ff4cde1e77409f62552f541adefbd0367cf8e1137d1123d008434c5895e7d",
+        "7f8ff4cde1e77409f62552f541adefbd0367cf8e1137d1123d008434c5895e7d"
+      ],
+      "rgbSha256": "4de770f9c1b44c787c80e753e925bd4247b75e4e8d226a1e05dac4d6dde6ac5e"
+    },
+    "after/controls-typical-dark-default.png": {
+      "pngSha256": [
+        "01ac85c0dfaf6173598940e06c97fc55d8537d1e17e72e618c1121ebb921b5e4",
+        "01ac85c0dfaf6173598940e06c97fc55d8537d1e17e72e618c1121ebb921b5e4"
+      ],
+      "rgbSha256": "ee5c9315ff38f72df21ba792b4533b6c7f445db55d698159aad25adde02e3aaa"
+    },
+    "after/controls-typical-dark-large.png": {
+      "pngSha256": [
+        "a0edc0bbdef281c8ce921b183f63f1efee74e9849e4055662dd1355da2860e1b",
+        "a0edc0bbdef281c8ce921b183f63f1efee74e9849e4055662dd1355da2860e1b"
+      ],
+      "rgbSha256": "9bd6b1bdf85657b563f5dc505e0e85ab963d4e9d4d3116d5351f15e34664cb2a"
+    },
+    "after/controls-typical-dark-large-actions.png": {
+      "pngSha256": [
+        "18b2accd574a1e0b8ea59ad6ea016beb46f3a5a50c18059e1c54e8dee8c1a815",
+        "18b2accd574a1e0b8ea59ad6ea016beb46f3a5a50c18059e1c54e8dee8c1a815"
+      ],
+      "rgbSha256": "de4071b18df1549a49dfb83b924877f78781599032fdd920f4d1bb6eacb56928"
+    },
+    "after/controls-typical-light-default.png": {
+      "pngSha256": [
+        "0763a45162e85704fae6180110c777226505cdb2af44de4b0ac5a96e183378cc",
+        "0763a45162e85704fae6180110c777226505cdb2af44de4b0ac5a96e183378cc"
+      ],
+      "rgbSha256": "6a431dba1b5c1033697fa0b55cd106d3e21fda665a2a5e22591717a5b0d0322e"
+    },
+    "after/controls-typical-light-large.png": {
+      "pngSha256": [
+        "ec9e69762fad218d497acd9c6f20de42fac9eac2f69c234e8f176e0c5be924e3",
+        "ec9e69762fad218d497acd9c6f20de42fac9eac2f69c234e8f176e0c5be924e3"
+      ],
+      "rgbSha256": "4891e9cc0cb5c3e858307659653b78cd09210786ddda1bc0eecbe814fa0e57b8"
+    },
+    "after/controls-typical-light-large-actions.png": {
+      "pngSha256": [
+        "0f1e5e2951bfab05ea0da58e5079de76518dff515815a129a741bd190b61dd96",
+        "0f1e5e2951bfab05ea0da58e5079de76518dff515815a129a741bd190b61dd96"
+      ],
+      "rgbSha256": "b1c3f570f8d55ab96fecca9d0b2a4a9a56e446bb3b09e7d58fa751ae5b380c13"
+    }
+  },
+  "results": {
+    "before": {
+      "runs": [
+        "b5",
+        "b6"
+      ],
+      "assertions": "2 passed, 18/18 exact names, dimensions and PNG hashes identical"
+    },
+    "after": {
+      "runs": [
+        "a3",
+        "a4"
+      ],
+      "assertions": "2 passed, 18/18 exact names, dimensions and PNG hashes identical"
+    },
+    "accessibility": {
+      "revision": "003ed25bcfe87f04f9011397d9fad5a6846d48c5",
+      "method": "ControlsVisualTests/testAccessibility",
+      "result": "Passed",
+      "testedStates": 18,
+      "suppressedIssues": 0,
+      "failures": [],
+      "scope": "All default performAccessibilityAudit checks on the visible candidate screens. 12 top positions and 6 additional action positions. No physical VoiceOver, no baseline audit, no accessibility certification."
+    },
+    "earlierAudit": {
+      "revision": "0bcff051f3b8fb74838d6121181496de5f17ba61",
+      "result": "Failed",
+      "scope": "After keyboard scrolling, before larger-field layout, heading and foreground recovery changes. Includes issues without matching elements. No audit issues filtered.",
+      "reported": {
+        "Dynamic Type font sizes are partially unsupported": 4,
+        "Text clipped": 14,
+        "Dynamic Type font sizes are unsupported": 10
+      }
+    }
+  }
+}
