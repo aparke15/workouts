@@ -12,10 +12,10 @@ NAMES = [f"controls-{state}-{mode}-{size}.png"
          for size in ("default", "large", "large-actions")]
 
 
-def inventory(folder):
+def inventory(folder, names):
     found = {p.name for p in folder.glob("*.png")}
-    if found != set(NAMES):
-        raise SystemExit(f"{folder}: missing {sorted(set(NAMES)-found)}, extra {sorted(found-set(NAMES))}")
+    if found != set(names):
+        raise SystemExit(f"{folder}: missing {sorted(set(names)-found)}, extra {sorted(found-set(names))}")
 
 
 def read(path):
@@ -41,23 +41,37 @@ def picture(title, image):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("candidate", type=Path)
-    parser.add_argument("--references", type=Path, default=Path(__file__).parent / "References")
+    parser.add_argument("--references", type=Path)
     parser.add_argument("--gallery", type=Path)
     parser.add_argument("--before", type=Path)
     parser.add_argument("--web", type=Path)
+    parser.add_argument("--navigation", action="store_true", help="Review the four tabs and timers")
     args = parser.parse_args()
+    names = NAMES
+    title = "Set controls review"
+    note = "The empty state shows suggested values."
+    if args.navigation:
+        names = [f"navigation-{page}-{mode}-{size}.png"
+                 for page in ("workout", "progress", "calendar", "account", "timers")
+                 for mode in ("dark", "light") for size in ("default", "large")]
+        title = "Navigation review"
+        note = "Before shows History for Progress and Calendar, and Backups for Account."
+        if args.references is None:
+            args.references = Path(__file__).parent / "NavigationReferences"
+    if args.references is None:
+        args.references = Path(__file__).parent / "References"
     if args.gallery and not (args.before and args.web):
         parser.error("Gallery needs --before and --web")
-    inventory(args.candidate)
+    inventory(args.candidate, names)
     if args.gallery:
-        inventory(args.before)
-        inventory(args.web)
+        inventory(args.before, names)
+        inventory(args.web, names)
     else:
-        inventory(args.references)
+        inventory(args.references, names)
 
     rows = []
     failures = []
-    for name in NAMES:
+    for name in names:
         candidate = read(args.candidate / name)
         baseline = read((args.before if args.gallery else args.references) / name)
         mask, count = difference(baseline, candidate)
@@ -66,26 +80,26 @@ def main():
         if args.gallery:
             images = [("Web", read(args.web / name)), ("iPhone before", baseline),
                       ("iPhone after", candidate), ("Changed pixels", mask)]
-            rows.append(f'<section><h2>{name[9:-4].replace("-", " ").title()} &middot; {count:,} changed pixels</h2>'
+            rows.append(f'<section><h2>{name.split("-", 1)[1][:-4].replace("-", " ").title()} &middot; {count:,} changed pixels</h2>'
                         + '<div>' + ''.join(picture(*pair) for pair in images) + '</div></section>')
     if args.gallery:
         args.gallery.write_text("""<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Set controls review</title><style>
+<title>REVIEW_TITLE</title><style>
 body{font:16px system-ui;color:#fafafa;background:#141414;margin:2vw}
 h2{font-size:18px}section{padding:1rem 0;border-top:1px solid #555;break-inside:avoid}
 div{display:grid;grid-template-columns:repeat(4,minmax(275px,1fr));gap:12px;overflow:auto}
 figure{margin:0}figcaption{margin-bottom:.6em;color:#ccc}img{width:100%;display:block}
-</style><h1>Set controls review</h1>
+</style><h1>REVIEW_TITLE</h1>
 <p>390 &times; 844 at 3&times;. White marks changed pixels between native builds.
 Large uses 165% root text on web and Accessibility 1 on iPhone.
-The empty state shows suggested values. Native acceptance requires separate approval.</p>
-""" + "".join(rows) + "</html>", encoding="utf8")
+REVIEW_NOTE Native acceptance requires separate approval.</p>
+""".replace("REVIEW_TITLE", title).replace("REVIEW_NOTE", note) + "".join(rows) + "</html>", encoding="utf8")
         print("Review gallery written. Run without --gallery for the reference check.")
     elif failures:
         raise SystemExit("Snapshot differences require review: " + ", ".join(failures))
     else:
-        print(f"All {len(NAMES)} native snapshots matched.")
+        print(f"All {len(names)} native snapshots matched.")
 
 
 if __name__ == "__main__":

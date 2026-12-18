@@ -89,7 +89,7 @@ final class WorkoutSkipTests: XCTestCase {
 
     func testCombinedSkipAndUnskipOnlySelectedProgram() {
         create()
-        tap("Programs")
+        tap("workout.programs")
         tap("New program")
         tap("program.type")
         tap("Cardio")

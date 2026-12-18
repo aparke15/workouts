@@ -19,12 +19,12 @@ def replace(path, old, new):
     path.write_text(source.replace(old, new), encoding="utf-8")
 
 
-def prepare(ref):
+def export_tree(ref, prefix):
     sha = subprocess.check_output(
         ["git", "rev-parse", "--verify", f"{ref}^{{commit}}"], cwd=ROOT, text=True
     ).strip()
     archive = subprocess.check_output(["git", "archive", "--format=tar", sha], cwd=ROOT)
-    dest = Path(tempfile.mkdtemp(prefix=f"controls-{sha[:12]}-"))
+    dest = Path(tempfile.mkdtemp(prefix=f"{prefix}-{sha[:12]}-"))
     # SwiftPM has two directory symlinks for fixtures. Materialize them in
     # the disposable export even on hosts without symlink privileges.
     with tarfile.open(fileobj=io.BytesIO(archive)) as tree:
@@ -34,6 +34,11 @@ def prepare(ref):
             target = (path.parent / link.linkname).resolve()
             target.relative_to(dest.resolve())
             shutil.copytree(target, path)
+    return dest
+
+
+def prepare(ref):
+    dest = export_tree(ref, "controls")
     tests = dest / "ios/WorkoutGuyUITests"
     shutil.copyfile(HERE / "ControlsVisualTests.swift", tests / "ControlsVisualTests.swift")
     shutil.copyfile(HERE.parent / "WorkoutGuyUITests/ControlsFixture.swift", tests / "ControlsFixture.swift")

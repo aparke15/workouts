@@ -7,9 +7,9 @@ struct NewProgramView: View {
 
     var body: some View {
         Form {
+            OneOffButton()
             RecentlyDeleted(lineup: lineup)
             ProgramCreation(lineup: lineup)
-            OneOffButton()
             HomeTools()
         }
         .scrollDismissesKeyboard(.immediately)
@@ -21,6 +21,7 @@ private struct HomeTools: View {
 
     var body: some View {
         Button("Program files", systemImage: "doc") { model.showProgramFiles = true }
+            .accessibilityIdentifier("workout.files")
             .accessibilityHint("Import a program or export one from this iPhone")
         Button("Bar and plates", systemImage: "dumbbell") { model.editor = .plates(nil) }
     }
@@ -30,6 +31,10 @@ private struct OneOffButton: View {
     @Environment(TrainingModel.self) private var model
     var body: some View {
         Button("Start one-off workout", systemImage: "bolt") { model.editor = .oneOff }
+            .buttonStyle(WorkoutButtonStyle(variant: .primary))
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+            .accessibilityIdentifier("workout.oneOff")
     }
 }
 

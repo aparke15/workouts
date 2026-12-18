@@ -11,6 +11,8 @@ private func duration(_ ms: Double) -> String {
 }
 
 struct HistoryView: View {
+    let tab: WorkoutTab
+    @Environment(\.workoutTheme) private var theme
     @Environment(TrainingModel.self) private var model
     @Environment(\.timeZone) private var zone
     @State private var selected = Date(timeIntervalSince1970: Double(TrainingModel.now) / 1000)
@@ -32,7 +34,10 @@ struct HistoryView: View {
         @Bindable var model = model
         Group {
             if let history {
-                contents(history)
+                ZStack {
+                    contents(history).tabVisible(tab == .calendar)
+                    progress(history).tabVisible(tab == .progress)
+                }
             } else if failed {
                 ContentUnavailableView {
                     Label("Couldn’t load history", systemImage: "calendar.badge.exclamationmark")
@@ -45,8 +50,6 @@ struct HistoryView: View {
         }
         .environment(\.calendar, calendar)
         .environment(\.timeZone, calendar.timeZone)
-        .navigationTitle("History")
-        .navigationBarTitleDisplayMode(.inline)
         .task(id: Load(revision: model.historyRevision, zone: calendar.timeZone)) { await load() }
         .sheet(item: $model.historyEditor) { target in
             NavigationStack {
@@ -77,6 +80,22 @@ struct HistoryView: View {
 
     private func key(_ date: Date) -> String {
         LocalDates(calendar: calendar).dayKey(Int64((date.timeIntervalSince1970 * 1000).rounded()))
+    }
+
+    private func progress(_ history: WorkoutHistory) -> some View {
+        ScrollView {
+            if history.exerciseHistories.isEmpty {
+                WorkoutCard {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("No exercise history").font(.title3.bold())
+                            .accessibilityIdentifier("progress.empty")
+                        Text("Log a set to see your results here.").foregroundStyle(theme.dim)
+                    }
+                }.padding()
+            } else {
+                RepsHistoryList(histories: history.exerciseHistories).padding()
+            }
+        }
     }
 
     private func contents(_ history: WorkoutHistory) -> some View {
@@ -111,8 +130,9 @@ struct HistoryView: View {
                                 Text(String(calendar.component(.day, from: date))).bold(marks > 0)
                                 Circle().frame(width: 5, height: 5).opacity(marks > 0 ? 1 : 0)
                             }
-                            .frame(maxWidth: .infinity, minHeight: 42)
-                            .background(.tint.opacity(picked ? 0.18 : 0), in: .rect(cornerRadius: 9))
+                            .frame(maxWidth: .infinity, minHeight: 45)
+                            .foregroundStyle(picked ? theme.onInk : theme.ink)
+                            .background(picked ? theme.ink : Color.clear, in: .rect(cornerRadius: 9))
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -145,6 +165,7 @@ struct HistoryView: View {
                                 Image(systemName: "chevron.right").font(.caption)
                             }
                         }
+                        .buttonStyle(WorkoutButtonStyle(variant: .secondary))
                         .accessibilityLabel("Edit \(name)")
                         .accessibilityValue("\(subtitle), \(time)")
                     } else {
@@ -155,10 +176,6 @@ struct HistoryView: View {
                             Text("\(n) \(n == 1 ? "set" : "sets") logged")
                         }
                     }
-                }
-                if !history.exerciseHistories.isEmpty {
-                    Divider()
-                    RepsHistoryList(histories: history.exerciseHistories)
                 }
             }
             .padding()
@@ -171,6 +188,7 @@ struct HistoryView: View {
         } label: {
             Image(systemName: months < 0 ? "chevron.left" : "chevron.right").frame(width: 44, height: 44)
         }
+        .accessibilityIdentifier(months < 0 ? "calendar.previous" : "calendar.next")
         .accessibilityLabel(months < 0 ? "Previous month" : "Next month")
     }
 }

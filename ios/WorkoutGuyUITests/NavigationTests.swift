@@ -1,0 +1,83 @@
+import XCTest
+
+@MainActor
+final class NavigationTests: XCTestCase {
+    private let app = XCUIApplication()
+
+    private func launch() {
+        continueAfterFailure = false
+        app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
+        app.launchEnvironment["WORKOUT_TEST_NOW"] = "1800000000000"
+        app.launchEnvironment["WORKOUT_TEST_ZONE"] = "America/New_York"
+        app.launchArguments = ["-checkOfflineLaunch", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        XCTAssertTrue(app.buttons["tab.workout"].waitForExistence(timeout: 8))
+        XCTAssertEqual(app.staticTexts["home.title"].value as? String, "Network guard active")
+    }
+
+    private func select(_ name: String) {
+        let button = app.buttons["tab." + name]
+        XCTAssertTrue(button.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertEqual(button.label, name.capitalized)
+        XCTAssertGreaterThanOrEqual(button.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(button.frame.width, 44)
+        button.tap()
+        XCTAssertTrue(button.wait(for: \.isSelected, toEqual: true, timeout: 3))
+        for other in ["workout", "calendar", "progress", "account"] where other != name {
+            XCTAssertFalse(app.buttons["tab." + other].isSelected)
+        }
+    }
+
+    func testWorkoutDraftAndCalendarSelectionSurviveTabChanges() {
+        launch()
+        let field = app.textFields["Program name"]
+        field.tap()
+        field.typeText("Winter")
+        select("calendar")
+        XCTAssertFalse(field.exists)
+        let day = app.buttons["calendar.2027-01-02"]
+        XCTAssertTrue(day.waitForExistence(timeout: 5))
+        day.tap()
+        XCTAssertTrue(day.isSelected)
+        select("progress")
+        XCTAssertFalse(day.exists)
+        XCTAssertTrue(app.staticTexts["progress.empty"].waitForExistence(timeout: 5))
+        select("account")
+        XCTAssertFalse(app.staticTexts["progress.empty"].exists)
+        app.buttons["account.backups"].tap()
+        XCTAssertTrue(app.buttons["Restore from Files"].waitForExistence(timeout: 5))
+        app.buttons["Done"].tap()
+        select("calendar")
+        XCTAssertTrue(day.isSelected)
+        select("workout")
+        XCTAssertEqual(field.value as? String, "Winter")
+        app.buttons["Next: edit program"].tap()
+        XCTAssertTrue(app.buttons["Create program"].waitForExistence(timeout: 5))
+        checkExclusiveScreen()
+    }
+
+    func testTimersAndWorkoutExcludeTabAndBackupActions() {
+        launch()
+        app.buttons["workout.timers"].tap()
+        XCTAssertTrue(app.buttons["Close timers"].waitForExistence(timeout: 5))
+        checkExclusiveScreen()
+        app.buttons["Close timers"].tap()
+        select("workout")
+        app.buttons["workout.oneOff"].tap()
+        XCTAssertTrue(app.buttons["Start blank workout"].waitForExistence(timeout: 5))
+        app.buttons["Start blank workout"].tap()
+        XCTAssertTrue(app.buttons["Add exercise for today"].waitForExistence(timeout: 5))
+        checkExclusiveScreen()
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.buttons["Add exercise for today"].waitForExistence(timeout: 8))
+        checkExclusiveScreen()
+    }
+
+    private func checkExclusiveScreen() {
+        for id in ["tab.workout", "tab.progress", "tab.calendar", "tab.account",
+                   "account.backups", "home.backups", "workout.programs"] {
+            XCTAssertFalse(app.buttons[id].exists, id)
+        }
+    }
+}

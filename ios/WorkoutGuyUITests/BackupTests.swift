@@ -97,7 +97,7 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(app.staticTexts["backup.account"].label, "2 the same")
         tap("Cancel")
         tap("Done")
-        tap("Start one-off workout")
+        tap("workout.oneOff")
         tap("Start blank workout")
         XCTAssertTrue(app.buttons["Add exercise for today"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["home.backups"].exists)
@@ -249,7 +249,7 @@ extension BackupTests {
         XCTAssertTrue(app.staticTexts["Strength"].waitForExistence(timeout: 5))
         app.terminate()
         launch()
-        tap("Program files")
+        tap("workout.files")
         for i in 0...2 {
             let row = app.buttons["program.export.\(i)"]
             XCTAssertTrue(row.waitForExistence(timeout: 5))
@@ -265,7 +265,7 @@ extension BackupTests {
 
     func testProgramFileRejectsFullBackup() {
         launch(["-useBackupAsProgram"])
-        tap("Program files")
+        tap("workout.files")
         tap("Import from Files")
         let alert = app.alerts["Couldn’t open program"]
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
@@ -472,7 +472,7 @@ extension BackupTests {
         for (kind, action) in [("Ended", "Import as ended"), ("Template", "Import template")] {
             app.launchEnvironment["WORKOUT_TEST_PROGRAM"] = kind
             launch()
-            tap("Program files")
+            tap("workout.files")
             tap("Import from Files")
             tap(action)
             message("Program imported")
@@ -493,7 +493,7 @@ extension BackupTests {
         tap("Done")
         app.terminate()
         launch()
-        tap("Programs")
+        tap("workout.programs")
         tap("Ended strength program, Winter")
         tap("Program results")
         let row = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Dumbbell row")).firstMatch
