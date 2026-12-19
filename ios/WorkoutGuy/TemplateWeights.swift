@@ -1,0 +1,96 @@
+import SwiftUI
+import WorkoutDomain
+import WorkoutStore
+
+struct TemplateWeights: View {
+    @Environment(TrainingModel.self) private var model
+    let template: BuiltinTemplate
+    let lineup: ProgramLineup
+    let unit, name: String
+    let create: ([RecordKey: Double]) -> Void
+    @State private var suggestions: [RecordKey: RecordValue]?
+    @State private var inputs = [RecordKey: String]()
+    @State private var failed = false
+
+    private func text(_ key: RecordKey) -> String {
+        if let edit = inputs[key] { return edit }
+        guard let item = suggestions?[key], item["kind"] == "bump" || item["kind"] == "repeat" else { return "" }
+        return item["weight"].entryText
+    }
+
+    private var weights: [RecordKey: Double]? {
+        var result = [RecordKey: Double]()
+        for lift in template.lifts {
+            let value = text(lift.id)
+            if value.trimmed.isEmpty { continue }
+            guard let amount = value.weight else { return nil }
+            if amount > 0 { result[lift.id] = amount }
+        }
+        return result
+    }
+
+    var body: some View {
+        List {
+            Section(name) {
+                Text("Set a weight for each lift or leave it blank. Suggestions use compatible history in \(unit). Clear a suggestion for no weight goal.")
+            }
+            if let suggestions {
+                ForEach(template.lifts) { lift in
+                    field(lift, rec: suggestions[lift.id])
+                }
+            } else if failed {
+                Text("Couldn’t load starting weights. Return to Programs and choose again.")
+            } else {
+                ProgressView("Checking history").task {
+                    let item = template, review = lineup
+                    do {
+                        suggestions = try await model.readProgramReview {
+                            try $0.templateRecommendations(for: item, reviewing: review)
+                        }
+                    } catch { if !Task.isCancelled { failed = true } }
+                }
+            }
+        }
+        .navigationTitle("Start weights")
+        .toolbar { ToolbarItem(placement: .keyboard) { DismissKeyboard() } }
+        .safeAreaInset(edge: .bottom) {
+            if suggestions != nil {
+                VStack {
+                    Button("Next: edit program") { if let weights { create(weights) } }
+                        .buttonStyle(.borderedProminent).controlSize(.large)
+                        .disabled(weights == nil).accessibilityIdentifier("templates.create")
+                    Button("Skip, leave them all blank") { create([:]) }
+                        .frame(minHeight: 44).accessibilityIdentifier("templates.blank")
+                }.frame(maxWidth: .infinity).padding(.top, 8).background(.bar)
+            }
+        }
+    }
+
+    private func field(_ lift: BuiltinTemplate.Lift, rec: RecordValue?) -> some View {
+        let move = lift.move
+        let title = move["name"].text ?? ""
+        let sides = Equipment.perSide(of: move)
+        let units = unit + (sides["weight"] == true ? " per side" : "")
+        let range = (move["repRange"].text ?? "") + " reps" + (sides["amount"] == true ? " per side" : "")
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.headline)
+            Text(([range] + lift.days).joined(separator: " · ")).font(.subheadline)
+            if let rec, rec["kind"] == "back_off" {
+                Text("Last time, \(rec["lastWeek"].text ?? ""). Too heavy for \(range).")
+            } else {
+                Text(rec?["kind"] == "none" ? "No history" : rec?["reason"].text ?? "No history").foregroundStyle(.secondary)
+            }
+            HStack {
+                TextField("Blank", text: Binding(get: { text(lift.id) }, set: { inputs[lift.id] = $0 }))
+                    .keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
+                    .frame(minHeight: 44)
+                    .accessibilityLabel("\(title) start weight in \(units)")
+                    .accessibilityIdentifier("templates.weight." + (lift.id.string ?? title))
+                Text(units)
+            }
+            if !text(lift.id).trimmed.isEmpty && text(lift.id).weight == nil {
+                Text("Enter a weight from 0 to \(Limits.value) or leave it blank.")
+            }
+        }
+    }
+}

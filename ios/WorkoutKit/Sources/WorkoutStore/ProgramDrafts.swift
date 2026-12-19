@@ -4,6 +4,7 @@ import WorkoutDomain
 public enum DraftSource: Sendable, Equatable {
     case scratch(weeks: Int, type: ProgramType)
     case builtIn
+    case catalog(String, weights: [RecordKey: Double])
     case template(RecordKey)
 
     public static let builtInName = "strength + cardio, 5 days"
@@ -49,7 +50,11 @@ extension StoreCommand {
             guard (1...Limits.weeks).contains(weeks) else { throw ProgramScheduleError.invalidAction }
             id = try createProgram(name: name, weeks: weeks, type: type, draft: true, stamp)
         case .builtIn:
-            id = try copyStructure(builtIn(unit: plateSettings().unit), name: RecordKey(name), into: .draft, stamp)
+            id = try copyStructure(builtinProgram("strength-cardio-5", weights: [:], stamp),
+                                   name: RecordKey(name), into: .draft, stamp)
+        case .catalog(let template, let weights):
+            id = try copyStructure(builtinProgram(template, weights: weights, stamp),
+                                   name: RecordKey(name), into: .draft, stamp)
         case .template(let key):
             guard let row = review.templates.first(where: { $0.id == key }),
                   try liveRows(.programs, program: key).first == row else { throw ProgramScheduleError.invalidAction }
@@ -237,48 +242,4 @@ extension StoreCommand {
             try insert(.setPlans, plan)
         }
     }
-}
-
-// Built-in templates live only in code. Give the source temporary IDs so
-// built-in and saved templates share exactly the same copy and planning path.
-private func builtIn(unit: String) -> TrainingProgram {
-    var days = [RecordValue](), exercises = [RecordValue]()
-    func lift(_ name: String, _ range: String = "8-12") -> RecordValue {
-        PhoneMetric.weighted.exerciseInput(name: name, sets: 3, range: range, restSeconds: 90,
-            unit: unit, increment: nil, progression: "double_progression", startWeight: nil,
-            repsPerSide: nil, lastSet: "", notes: "")
-    }
-    func timed(_ name: String, _ range: String, sets: Int = 4, rest: Int64 = 60) -> RecordValue {
-        PhoneMetric.time.exerciseInput(name: name, sets: sets, range: range, restSeconds: rest,
-            unit: unit, increment: 0, progression: "none", startWeight: nil,
-            repsPerSide: nil, lastSet: "", notes: "")
-    }
-    func day(_ name: String, _ values: [RecordValue], cardio notes: String? = nil) {
-        var row: RecordValue.Fields = ["id": .string(name), "name": .string(name),
-            "order": .integer(Int64(days.count)), "type": notes == nil ? "strength" : "cardio"]
-        row["notes"] = notes.map(RecordValue.string)
-        days.append(.object(row))
-        for (index, value) in values.enumerated() {
-            var ex = value.fields ?? [:]
-            ex["dayId"] = .string(name)
-            ex["id"] = .string("\(name)-\(index)")
-            ex["order"] = .integer(Int64(index))
-            exercises.append(.object(ex))
-        }
-    }
-    day("strength a", [lift("dumbbell back squat"), lift("overhead press"), lift("romanian deadlift"),
-        lift("lat pulldown", "10-15"), timed("plank", "30s-45s"),
-        PhoneMetric.repsOnly.exerciseInput(name: "glute hyperextension", sets: 3, range: "12-20", restSeconds: 60,
-            unit: unit, increment: 0, progression: "none", startWeight: nil, repsPerSide: nil, lastSet: "", notes: "")])
-    day("cardio a", [timed("cardio of your choice", "20m-45m", sets: 1, rest: 0)],
-        cardio: "any steady cardio: a walk, hike, run, ride or class.")
-    day("strength b", [lift("bench press"), lift("hip thrust"), lift("pull-up negatives"),
-        lift("abduction machine", "10-15"), lift("seated cable row"), timed("hollow body hold", "20s-30s")])
-    day("cardio b", ["jumping jacks", "crunches", "bodyweight squats", "high-plank shoulder taps",
-        "mountain climbers", "russian twists", "jump squats", "dumbbell thrusters", "jump rope", "high knees"]
-        .map { timed($0, "45s", rest: 15) },
-        cardio: "circuit: 45 seconds on, 15 off, through all ten moves. 4 rounds.")
-    day("strength c", [lift("deadlift"), lift("dumbbell row", "10-15"), lift("goblet squat"),
-        lift("face pull", "10-15"), lift("hammer curl", "8-12"), lift("adduction machine", "8-12")])
-    return TrainingProgram(program: ["weeks": 6, "notes": ""], days: days, exercises: exercises, plans: [], logs: [])
 }
