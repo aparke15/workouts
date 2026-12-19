@@ -1,0 +1,571 @@
+{
+  "baseline": "c82bfdb885979f20ccff8082638ccec0967f0f40",
+  "candidate": "54af80426009a54f9816fbfae36720445b61289a",
+  "captureMethod": "One full pass per native fixture and revision. Each attachment requires two consecutive identical frames. Before additionally matches the approved navigation images.",
+  "webSourceFiles": {
+    "ios/VisualTests/navigation.web.ts": "a9b9005943b0a5d7ff83a621e756817016798df69587c4591a17dc83ef8b2bec",
+    "ios/VisualTests/navigation.config.ts": "84566c517c32fb07c3fc9a7f691c7b6c912fb36c17905c27acd840103e4d7aab",
+    "ios/VisualTests/playwright.config.ts": "4c0b7f038ada5c577234d891389b88d55047f92cdb60a4bbcced551e3b4bf6f0"
+  },
+  "checks": {
+    "swiftHost": 21,
+    "vitest": 89,
+    "vitestSkippedWriteMode": 1,
+    "playwrightBodyMapAndRollover": 5,
+    "playwrightNavigation": 10,
+    "playwrightSquat": 2,
+    "simulatorUnits": 4,
+    "simulatorUI": 9,
+    "navigationAccessibilityStates": 20,
+    "squatAccessibilityStates": 4,
+    "controlsAccessibilityStates": 18
+  },
+  "toolchain": {
+    "Xcode": "26.3 (17C529)",
+    "Swift": "6.2.4",
+    "SDK": "iphonesimulator26.2",
+    "signing": false,
+    "configuration": "Debug"
+  },
+  "simulator": {
+    "device": "iPhone 14",
+    "runtime": "iOS 26.3.1 (23D8133)",
+    "deviceType": "com.apple.CoreSimulator.SimDeviceType.iPhone-14",
+    "deviceId": "6B1708E4-9543-4F6F-8EFC-444A0F5986FC",
+    "orientation": "portrait",
+    "points": [
+      390,
+      844
+    ],
+    "scale": 3,
+    "pixels": [
+      1170,
+      2532
+    ]
+  },
+  "settings": {
+    "language": "en",
+    "locale": "en_US",
+    "zone": "America/New_York",
+    "WORKOUT_TEST_NOW": 1800000000000,
+    "keyboard": "software",
+    "network": "offline guard active",
+    "data": "Offline synthetic UUID-scoped stores. Workout, Account and Timers start empty. Progress and Calendar reopen a completed Press workout, 3 × 20 kg × 12.",
+    "appearances": [
+      "light",
+      "dark"
+    ],
+    "contentSize": {
+      "default": "Large",
+      "large": "Accessibility 1 via UIKit launch argument"
+    },
+    "increaseContrast": false,
+    "animations": "UIKit and SwiftUI disabled in exported app",
+    "statusBar": {
+      "time": "09:41",
+      "batteryState": "charged",
+      "batteryLevel": 100,
+      "wifiMode": "active",
+      "wifiBars": 3,
+      "cellularMode": "active",
+      "cellularBars": 4,
+      "dataNetwork": "wifi"
+    },
+    "scrollIndicators": "hidden in navigation exports"
+  },
+  "review": "Candidate images only. Four changed Progress states require user review. No reference promotion.",
+  "overlays": "Disposable git exports with only the capture overlays. Production code at the exact revisions shown. The squat fixture replaces Press with dumbbell back squat on both platforms.",
+  "fixtures": {
+    "navigation": "Press 3 × 20 kg × 12. Empty Workout, Account and Timers. Reopen a completed one-off in Calendar and Progress.",
+    "squat": "Three sets of dumbbell back squat, 20 kg × 12. Progress only, both appearances and both sizes."
+  },
+  "browser": {
+    "engine": "Playwright Chromium",
+    "viewport": [
+      390,
+      844
+    ],
+    "scale": 3,
+    "locale": "en-US",
+    "timezone": "America/New_York",
+    "clock": 1800000000000,
+    "modes": [
+      "midnight",
+      "paper"
+    ],
+    "largeText": "165% root font size",
+    "network": "Loopback only. Auth, sync and service workers disabled.",
+    "scroll": "Progress starts at the muscle section below the web header."
+  },
+  "runs": {
+    "before-1": {
+      "result": "Passed",
+      "count": 20,
+      "startTime": 1797667891.73,
+      "finishTime": 1797668094.437,
+      "logSha256": "39a9d582c1dcd7938dca0e5236e2d0781a60f017a45e4873b834520c27bb1ec3",
+      "xctestSummarySha256": "a224e8061e26dd6f0c7d54e2273c36180d9ce549aa8bf681ba7af0768e821eca"
+    },
+    "before-squat": {
+      "result": "Passed",
+      "count": 4,
+      "startTime": 1797668194.894,
+      "finishTime": 1797668280.682,
+      "logSha256": "b0fd3dbb12402c3cc86a9ffa0ea101d4918ed13c9f498e12a71b6cf988413a23",
+      "xctestSummarySha256": "3e60b733551f9bfb5f2ba39e86760d74699ae2759059854ee256de2995e9178d"
+    },
+    "after-1": {
+      "result": "Passed",
+      "count": 20,
+      "startTime": 1797669204.061,
+      "finishTime": 1797669367.188,
+      "logSha256": "a8e623e6cb7d343c8b449de383cb6b80688cd03f78a6c8c4cae8be3dc7e3d798",
+      "xctestSummarySha256": "48b68d8741cf11df7c41d9c526dd36ff9a272d77fb61a7da23b02bf391f6c0f4"
+    },
+    "after-squat": {
+      "result": "Passed",
+      "count": 4,
+      "startTime": 1797668930.057,
+      "finishTime": 1797668997.785,
+      "logSha256": "d77598c30e845cfadb689145be096b32324c44cedf98425dfc17d9ebc5e2f814",
+      "xctestSummarySha256": "719147eef80f048e55584dd60af1a593040b5b3e338bfa970c1df9da2b2059a2"
+    },
+    "controls": {
+      "result": "Passed",
+      "count": 18,
+      "startTime": 1797669825.865,
+      "finishTime": 1797670070.839,
+      "logSha256": "ff0adfc89ebe8fb4ef6e2c974f232c5a3b09fafed9c00a55e3153df151aa3bea",
+      "xctestSummarySha256": "be0f39d8531319d336e4bcfe8d85800f40961cd6a4df8c7769f87ea9f40daebd"
+    },
+    "audit": {
+      "result": "Passed",
+      "count": 20,
+      "startTime": 1797669000.442,
+      "finishTime": 1797669200.66,
+      "logSha256": "4b431e3d16bbcd37c4a3d88dc409c20dcfb8ea079e1d64924f36300de1571819",
+      "xctestSummarySha256": "1a873e7e08bf6a3416bef18c57ee0033bc108d454572ed953aafe5c3188bff21"
+    },
+    "audit-squat": {
+      "result": "Passed",
+      "count": 4,
+      "startTime": 1797668830.854,
+      "finishTime": 1797668927.28,
+      "logSha256": "d4937f2aa5b2716482cc3c39d73bcce8bc9269f3fddf6a32d81c6b0435518b78",
+      "xctestSummarySha256": "2638dfa564c6cfc4722bd3cf85339bcd4240a8380700c5477da5d2207455dab1"
+    },
+    "controls-audit": {
+      "result": "Passed",
+      "count": 18,
+      "startTime": 1797670074.464,
+      "finishTime": 1797670333.745,
+      "logSha256": "af18c17de3a9fb372134e3846f73ee79af04216a50e6efaeb84a785a3553bc04",
+      "xctestSummarySha256": "4a0cbbf270864b7d9181b9a7c60f1c67164faec972e0429d78f9eecb54ae7efc"
+    },
+    "target": {
+      "result": "Passed",
+      "count": 13,
+      "startTime": 1797669375.455,
+      "finishTime": 1797669821.792,
+      "logSha256": "37bcca390c04999ae86e2c2c2d70b8b91b83407623f46d0ad2c7aedfa7c10544",
+      "xctestSummarySha256": "78100bd37a110e79dd537047538d0254c6cee10a5641f0a7fd258e8a9af8ff07"
+    }
+  },
+  "accessibility": "Unfiltered XCTest performAccessibilityAudit on the candidate. 20 navigation, 4 squat Progress and 18 logger states. Simulator only.",
+  "comparisons": "Gaius before matches the 20 approved navigation references. Candidate matches 16 unchanged navigation states and all 18 controls. No existing reference for the supplemental squat fixture.",
+  "navigationChangedPixels": {
+    "navigation-account-dark-default.png": 0,
+    "navigation-account-dark-large.png": 0,
+    "navigation-account-light-default.png": 0,
+    "navigation-account-light-large.png": 0,
+    "navigation-calendar-dark-default.png": 0,
+    "navigation-calendar-dark-large.png": 0,
+    "navigation-calendar-light-default.png": 0,
+    "navigation-calendar-light-large.png": 0,
+    "navigation-progress-dark-default.png": 1570197,
+    "navigation-progress-dark-large.png": 1322246,
+    "navigation-progress-light-default.png": 1570200,
+    "navigation-progress-light-large.png": 1322241,
+    "navigation-timers-dark-default.png": 0,
+    "navigation-timers-dark-large.png": 0,
+    "navigation-timers-light-default.png": 0,
+    "navigation-timers-light-large.png": 0,
+    "navigation-workout-dark-default.png": 0,
+    "navigation-workout-dark-large.png": 0,
+    "navigation-workout-light-default.png": 0,
+    "navigation-workout-light-large.png": 0
+  },
+  "controls": {
+    "controls-empty-dark-default.png": {
+      "pngSha256": "9a33ab2cdb6efe5a299c724d6501238743695ca80a924fe1425ef0f41cfae08a",
+      "rgbSha256": "8505c8e223a2b2e9195a5d3cd34fcdfa9323f9b49c6dd8346cdfde7bceefdb2f"
+    },
+    "controls-empty-dark-large-actions.png": {
+      "pngSha256": "8b790f4a9fe738a00fc1671446e8bed1987fd28b99b57827cae4988678d0a8a1",
+      "rgbSha256": "de8a7c0661ad540bb14911813ed84e2ca035cce2683553d1770b1d699b8c4bab"
+    },
+    "controls-empty-dark-large.png": {
+      "pngSha256": "03150e41017262f8262a353de0603b6d46cb57b840b85ade1ed614dcd5ecfce1",
+      "rgbSha256": "9758369821b67f8d8a6b211331c6c768115997264ae5b2a8b8d38d5ab0724ae0"
+    },
+    "controls-empty-light-default.png": {
+      "pngSha256": "e1248750ee3e0734207460f8eaa7a76f2662750ef4b9bad7cf484299e6a96bc8",
+      "rgbSha256": "66be520b2f197e3ffe991b7a488886c11878316761c3765c68c5a9ef1604e612"
+    },
+    "controls-empty-light-large-actions.png": {
+      "pngSha256": "f7b2e3f44878c29472c6f189061ee7cfd11db05f9eacb0741faed881c46e4f0b",
+      "rgbSha256": "c611d7758af8d59e50b6ea2aabd69e7ec924c8d59913ee0248ac4dee7d9b2dbe"
+    },
+    "controls-empty-light-large.png": {
+      "pngSha256": "060abd159dd6b632755f09a2c48eff9b6658c1496277d5a4223443edce5126c5",
+      "rgbSha256": "ca9979ae7e5f84bce749ffdc17daea030b68e6f8aa3409d3b5732136866f8921"
+    },
+    "controls-long-dark-default.png": {
+      "pngSha256": "bb8b99e9173b6a0998ced571999aa9884c5cd5d8e39062a52e461b60698a6ccd",
+      "rgbSha256": "3c4eb224b27489e74c9c75530e2b29245f4dfa1c4be55fc9284da844bc54636c"
+    },
+    "controls-long-dark-large-actions.png": {
+      "pngSha256": "cf25d42762d672f2061e80007c9c854bb6b0e71e87f4a9fbf4efd1845762131a",
+      "rgbSha256": "61776a33253d330ab4b609afdefc823c5766d124de39acf0827541ff38f9da86"
+    },
+    "controls-long-dark-large.png": {
+      "pngSha256": "70b382d1b00039234868a76f75631a2363f14b99ef428f219dbbb3081d448e50",
+      "rgbSha256": "3d6d86f6f2c29b786ae99ac9855fcbcdb095dd4d53c6da70fab47d70d90b7861"
+    },
+    "controls-long-light-default.png": {
+      "pngSha256": "fcf6414cd4e1dc6f0a0afb83002b29c717bfecfafc8b345f3a430ceabf7e74fa",
+      "rgbSha256": "4077cecf2858df9cee432ce363255f258e4f3ffc58f4f550832e5007925884dd"
+    },
+    "controls-long-light-large-actions.png": {
+      "pngSha256": "7f8ff4cde1e77409f62552f541adefbd0367cf8e1137d1123d008434c5895e7d",
+      "rgbSha256": "4de770f9c1b44c787c80e753e925bd4247b75e4e8d226a1e05dac4d6dde6ac5e"
+    },
+    "controls-long-light-large.png": {
+      "pngSha256": "4f33e3f8aaee151e1fbadf92e0aed51b01a2aaba512f7263344073459df6e50d",
+      "rgbSha256": "ef578ff26858a4cfea04d1e6b0b7e61dc9a9208eedfb2e4f7b32f674c3a2c117"
+    },
+    "controls-typical-dark-default.png": {
+      "pngSha256": "01ac85c0dfaf6173598940e06c97fc55d8537d1e17e72e618c1121ebb921b5e4",
+      "rgbSha256": "ee5c9315ff38f72df21ba792b4533b6c7f445db55d698159aad25adde02e3aaa"
+    },
+    "controls-typical-dark-large-actions.png": {
+      "pngSha256": "18b2accd574a1e0b8ea59ad6ea016beb46f3a5a50c18059e1c54e8dee8c1a815",
+      "rgbSha256": "de4071b18df1549a49dfb83b924877f78781599032fdd920f4d1bb6eacb56928"
+    },
+    "controls-typical-dark-large.png": {
+      "pngSha256": "a0edc0bbdef281c8ce921b183f63f1efee74e9849e4055662dd1355da2860e1b",
+      "rgbSha256": "9bd6b1bdf85657b563f5dc505e0e85ab963d4e9d4d3116d5351f15e34664cb2a"
+    },
+    "controls-typical-light-default.png": {
+      "pngSha256": "0763a45162e85704fae6180110c777226505cdb2af44de4b0ac5a96e183378cc",
+      "rgbSha256": "6a431dba1b5c1033697fa0b55cd106d3e21fda665a2a5e22591717a5b0d0322e"
+    },
+    "controls-typical-light-large-actions.png": {
+      "pngSha256": "0f1e5e2951bfab05ea0da58e5079de76518dff515815a129a741bd190b61dd96",
+      "rgbSha256": "b1c3f570f8d55ab96fecca9d0b2a4a9a56e446bb3b09e7d58fa751ae5b380c13"
+    },
+    "controls-typical-light-large.png": {
+      "pngSha256": "ec9e69762fad218d497acd9c6f20de42fac9eac2f69c234e8f176e0c5be924e3",
+      "rgbSha256": "4891e9cc0cb5c3e858307659653b78cd09210786ddda1bc0eecbe814fa0e57b8"
+    }
+  },
+  "captures": {
+    "before/navigation-account-dark-default.png": {
+      "pngSha256": "431c86dc50ca563e0d348f2feb8d229de4dee1671702c3a104400d4fc2f71a35",
+      "rgbSha256": "2ec9fda721848d979c69737bdb615e6daa551a2528c52a91cbd810efbcc6f2fd"
+    },
+    "before/navigation-account-dark-large.png": {
+      "pngSha256": "9eff8cbac22e1513397008ab90e1e92a3bfdb3632946f5666d80ef5e6912a820",
+      "rgbSha256": "053286b98552f8c8990e3e02a84c38532a7123a4ad3c6bc57f1c7c7c31d9e884"
+    },
+    "before/navigation-account-light-default.png": {
+      "pngSha256": "e498689bb63e7e4bc8c71b3a8a5672872dbf4421b5a99478432050e40856cee9",
+      "rgbSha256": "eba590fec0ae7c226e3ac1001411bdcf4ab24acbf68641ac3fd436eb45954ffb"
+    },
+    "before/navigation-account-light-large.png": {
+      "pngSha256": "547e4d29f857f1bbdcd7bb30451d91a33a7ea0ad9ebc9f90eccfcc4b0c70992b",
+      "rgbSha256": "ffe3fea89e384c9a9d28870b57cc5c4c4ede233de099496183fc83738f0cc2a2"
+    },
+    "before/navigation-calendar-dark-default.png": {
+      "pngSha256": "a782ff305bd82d8bf46e1a5786ac31dc5456dd5b40eb6888ee38e69fd40be62e",
+      "rgbSha256": "ff2505713ca95e5e09bd8c8fc26a3e98b63931cc202afc67aa94c7c8d4c200f9"
+    },
+    "before/navigation-calendar-dark-large.png": {
+      "pngSha256": "0736ef3bd940400bb9cd3367fefd6914d1fb950e4f88c70b0130b3f16b46ae0f",
+      "rgbSha256": "e3f55e18ac904b4deff2d27daa53fcccea8cc6072e010560319f183c512b3efe"
+    },
+    "before/navigation-calendar-light-default.png": {
+      "pngSha256": "ec0d537af130812da440c8b45e865cf0b774adaae2d10dcc5734e9bba6ba59b7",
+      "rgbSha256": "cfda252ca0a83a4bd1ce9ab334d1f1f41ccb3bb342d95df1f0cd37ee21efef40"
+    },
+    "before/navigation-calendar-light-large.png": {
+      "pngSha256": "42ab786089fbff854301ab8cb6183afc6ad9ab32c1e347d6a3fc16a380799229",
+      "rgbSha256": "4b44051877cd3b5a8251f2a6f01a62f7a0f515001e9e52ac711bfec5de8f0992"
+    },
+    "before/navigation-progress-dark-default.png": {
+      "pngSha256": "5b47553102283c565ca27dae94b0db823d8752c390b416f5bc08f69c5c72475f",
+      "rgbSha256": "5591bb3ace1bcd0af79791c5d5fb8f542369f07b65881726b1ca304381ec6100"
+    },
+    "before/navigation-progress-dark-large.png": {
+      "pngSha256": "03b31c498379cf6a7c0b04e4e6258ae3d269b5d42ec9d28a4cf220c6696522b8",
+      "rgbSha256": "3d69885b6c8decfb4f606ff04322ef23e5d5cfec1456f17b9195b607fe469f8f"
+    },
+    "before/navigation-progress-light-default.png": {
+      "pngSha256": "fca0c7d0fff3809d2d6c04f8c6befbc60006cd08c37300fe9732d5e46d4fbbf9",
+      "rgbSha256": "ad031f4282bca98e6e9ea8d56427f81f758080a03d27280c42cc663961dbadca"
+    },
+    "before/navigation-progress-light-large.png": {
+      "pngSha256": "11c0b592ec0b47e91d304e014ae7937af8870fb7fd42e90ccd140737c836fe3c",
+      "rgbSha256": "e591d8333400bb5e077e5fc564f8c1c0fafb130e26bf4ebd738f64ccd512d9b8"
+    },
+    "before/navigation-timers-dark-default.png": {
+      "pngSha256": "824b2e4dbb2f1a1afbdd59a44c624a92862ebd801704b70dff3aa8d203a96e99",
+      "rgbSha256": "5a1c10a7135cb2751c7f46e3c00d053fc64a219fd77cc78d2f8b484ceafd4e3a"
+    },
+    "before/navigation-timers-dark-large.png": {
+      "pngSha256": "92de59153b472fccec66b986a5c475e117230da0135f2eb61ab585696013dbd7",
+      "rgbSha256": "1fa336c443ffb9e27f0866543e6db09d62e80f15993ccb2d34dd839aa9fa4382"
+    },
+    "before/navigation-timers-light-default.png": {
+      "pngSha256": "072e25fee50fa84f3f33f734121f0ff52c5c738e6e58d5a6da9bf5c6316d1dc9",
+      "rgbSha256": "71969c6fc6880a2cda5ec8332cb22c5594f1c8e546120213363728f44fb44289"
+    },
+    "before/navigation-timers-light-large.png": {
+      "pngSha256": "60d4f1780da8d410c86cd3c7483ff75bba92cb2f757475a6d7943ee3d9986dad",
+      "rgbSha256": "405446a41c472d5ce45b22ece9c8de276eff0b24b9e34c09d12d279510cfb742"
+    },
+    "before/navigation-workout-dark-default.png": {
+      "pngSha256": "7571b3745b562f2a11ea3f2a53ac25dde8d11c6d1bfc5a0957686afac9e73e42",
+      "rgbSha256": "aee05740f1c4907e59bc7ccc5e7fb9c4a5410ab8cfd4545d2b641b372150498a"
+    },
+    "before/navigation-workout-dark-large.png": {
+      "pngSha256": "bedd3718c270a3169df66952c31170d17d520e25763d3d12a3e6b8f7401fd60b",
+      "rgbSha256": "165f1f438c76b49d5309f1d05ada036bac9898307f2e139f1241d5715df113dc"
+    },
+    "before/navigation-workout-light-default.png": {
+      "pngSha256": "a7a12e3f05820d749bd5a9cab7d3abe0b96bc5b9bb688c507d01a9810281ea0f",
+      "rgbSha256": "51c9657595b6f30b730c4c916a75ebf74e7b06c9cc203e9cd5823645e0a92921"
+    },
+    "before/navigation-workout-light-large.png": {
+      "pngSha256": "9cbd55976e0005812a6ba747878315ac2ea7f2528a14b02ddfe5c471a02d5d42",
+      "rgbSha256": "9539fbc09dbf375b4b3a4675ffd520cb113ebd18efae74a1e1bd3cbf6a430d91"
+    },
+    "after/navigation-account-dark-default.png": {
+      "pngSha256": "431c86dc50ca563e0d348f2feb8d229de4dee1671702c3a104400d4fc2f71a35",
+      "rgbSha256": "2ec9fda721848d979c69737bdb615e6daa551a2528c52a91cbd810efbcc6f2fd"
+    },
+    "after/navigation-account-dark-large.png": {
+      "pngSha256": "9eff8cbac22e1513397008ab90e1e92a3bfdb3632946f5666d80ef5e6912a820",
+      "rgbSha256": "053286b98552f8c8990e3e02a84c38532a7123a4ad3c6bc57f1c7c7c31d9e884"
+    },
+    "after/navigation-account-light-default.png": {
+      "pngSha256": "e498689bb63e7e4bc8c71b3a8a5672872dbf4421b5a99478432050e40856cee9",
+      "rgbSha256": "eba590fec0ae7c226e3ac1001411bdcf4ab24acbf68641ac3fd436eb45954ffb"
+    },
+    "after/navigation-account-light-large.png": {
+      "pngSha256": "547e4d29f857f1bbdcd7bb30451d91a33a7ea0ad9ebc9f90eccfcc4b0c70992b",
+      "rgbSha256": "ffe3fea89e384c9a9d28870b57cc5c4c4ede233de099496183fc83738f0cc2a2"
+    },
+    "after/navigation-calendar-dark-default.png": {
+      "pngSha256": "a782ff305bd82d8bf46e1a5786ac31dc5456dd5b40eb6888ee38e69fd40be62e",
+      "rgbSha256": "ff2505713ca95e5e09bd8c8fc26a3e98b63931cc202afc67aa94c7c8d4c200f9"
+    },
+    "after/navigation-calendar-dark-large.png": {
+      "pngSha256": "0736ef3bd940400bb9cd3367fefd6914d1fb950e4f88c70b0130b3f16b46ae0f",
+      "rgbSha256": "e3f55e18ac904b4deff2d27daa53fcccea8cc6072e010560319f183c512b3efe"
+    },
+    "after/navigation-calendar-light-default.png": {
+      "pngSha256": "ec0d537af130812da440c8b45e865cf0b774adaae2d10dcc5734e9bba6ba59b7",
+      "rgbSha256": "cfda252ca0a83a4bd1ce9ab334d1f1f41ccb3bb342d95df1f0cd37ee21efef40"
+    },
+    "after/navigation-calendar-light-large.png": {
+      "pngSha256": "42ab786089fbff854301ab8cb6183afc6ad9ab32c1e347d6a3fc16a380799229",
+      "rgbSha256": "4b44051877cd3b5a8251f2a6f01a62f7a0f515001e9e52ac711bfec5de8f0992"
+    },
+    "after/navigation-progress-dark-default.png": {
+      "pngSha256": "5475823286e5d9c5cacd4ab43e919028bc3833e3998b983720ff971cc8d6e44d",
+      "rgbSha256": "5fe84f63d79053a055321113f707771626004e419d2c31323f908a224dfd68d8"
+    },
+    "after/navigation-progress-dark-large.png": {
+      "pngSha256": "f814bc200cb577a5febfa5ea88de5f20b56d4caeb420c5a4d4d50a7fea1efbbf",
+      "rgbSha256": "da3496762d6d018d57826af595933cb867616302e4c6c0f688ccc1951c9ee491"
+    },
+    "after/navigation-progress-light-default.png": {
+      "pngSha256": "bbcb02005c8bc2cca384cdedb0732c9e59f6fe89d55094376687dcaefa93d798",
+      "rgbSha256": "00ad2d953765329dc46cff46265edbbd248eea8eaa4b729343bed0db8daecf20"
+    },
+    "after/navigation-progress-light-large.png": {
+      "pngSha256": "34c232f5072f6cebc76f6849e6c6c4e2cad4da52ebf8ca6b525865229ec33db3",
+      "rgbSha256": "3aff26ac508a8b702923a035bbc4ef812b10ca7e9452a704456deca9042cf1a9"
+    },
+    "after/navigation-timers-dark-default.png": {
+      "pngSha256": "824b2e4dbb2f1a1afbdd59a44c624a92862ebd801704b70dff3aa8d203a96e99",
+      "rgbSha256": "5a1c10a7135cb2751c7f46e3c00d053fc64a219fd77cc78d2f8b484ceafd4e3a"
+    },
+    "after/navigation-timers-dark-large.png": {
+      "pngSha256": "92de59153b472fccec66b986a5c475e117230da0135f2eb61ab585696013dbd7",
+      "rgbSha256": "1fa336c443ffb9e27f0866543e6db09d62e80f15993ccb2d34dd839aa9fa4382"
+    },
+    "after/navigation-timers-light-default.png": {
+      "pngSha256": "072e25fee50fa84f3f33f734121f0ff52c5c738e6e58d5a6da9bf5c6316d1dc9",
+      "rgbSha256": "71969c6fc6880a2cda5ec8332cb22c5594f1c8e546120213363728f44fb44289"
+    },
+    "after/navigation-timers-light-large.png": {
+      "pngSha256": "60d4f1780da8d410c86cd3c7483ff75bba92cb2f757475a6d7943ee3d9986dad",
+      "rgbSha256": "405446a41c472d5ce45b22ece9c8de276eff0b24b9e34c09d12d279510cfb742"
+    },
+    "after/navigation-workout-dark-default.png": {
+      "pngSha256": "7571b3745b562f2a11ea3f2a53ac25dde8d11c6d1bfc5a0957686afac9e73e42",
+      "rgbSha256": "aee05740f1c4907e59bc7ccc5e7fb9c4a5410ab8cfd4545d2b641b372150498a"
+    },
+    "after/navigation-workout-dark-large.png": {
+      "pngSha256": "bedd3718c270a3169df66952c31170d17d520e25763d3d12a3e6b8f7401fd60b",
+      "rgbSha256": "165f1f438c76b49d5309f1d05ada036bac9898307f2e139f1241d5715df113dc"
+    },
+    "after/navigation-workout-light-default.png": {
+      "pngSha256": "a7a12e3f05820d749bd5a9cab7d3abe0b96bc5b9bb688c507d01a9810281ea0f",
+      "rgbSha256": "51c9657595b6f30b730c4c916a75ebf74e7b06c9cc203e9cd5823645e0a92921"
+    },
+    "after/navigation-workout-light-large.png": {
+      "pngSha256": "9cbd55976e0005812a6ba747878315ac2ea7f2528a14b02ddfe5c471a02d5d42",
+      "rgbSha256": "9539fbc09dbf375b4b3a4675ffd520cb113ebd18efae74a1e1bd3cbf6a430d91"
+    },
+    "web/navigation-account-dark-default.png": {
+      "pngSha256": "8b30efc752c0c585596cc282601d7fb46027b23cbaef192f64a593694219a538",
+      "rgbSha256": "456dd83f5c538e94affcd71a29bc6fe325124bd2faa5654aeb381fb3b2b08c41"
+    },
+    "web/navigation-account-dark-large.png": {
+      "pngSha256": "d7c8159021b4ab864a4e8b7b2286098a300c8a1166871ecc492dcb60e0196788",
+      "rgbSha256": "31c33e9b8596768df5c1908972395c5379443094cae2a3562fd548076bdee488"
+    },
+    "web/navigation-account-light-default.png": {
+      "pngSha256": "2618f5c55bc6fc4c27d7567917c8a8c950fc4cecc38bda5566723162edd87203",
+      "rgbSha256": "378037231bfdc9cce2da684cac4b3948377638fefc72d33b6ee95b1b6d53aa95"
+    },
+    "web/navigation-account-light-large.png": {
+      "pngSha256": "cb8675cfc247149812d23fee59aa7be625d4d6234cb799b629cd8750e6ff63ba",
+      "rgbSha256": "344cc295b5b954231fd3bb9d3fead365b3360ac57e655fe363e0b954262112a7"
+    },
+    "web/navigation-calendar-dark-default.png": {
+      "pngSha256": "aa0a52862690bbb7571e7b3521015f7bc2370ae1a01ea283c12c4f4b93eacea9",
+      "rgbSha256": "c1ff4a218d0a7ec20a998614539180a9c910196382b4fa567654500516b95d03"
+    },
+    "web/navigation-calendar-dark-large.png": {
+      "pngSha256": "94502b2e28b46f74fb5ef0b56c3f0128463e6f5c8d85eebe0f64d0981905bd67",
+      "rgbSha256": "7918c528e282aeb3b781e862444ad56e293ccd6ec2e12a95f972e5eae7591ba5"
+    },
+    "web/navigation-calendar-light-default.png": {
+      "pngSha256": "c79fe9936df99452c0d2d3721dd14cfd0c9248d941f85accc108f4026504c1ba",
+      "rgbSha256": "e9b3bd63e9d0fce19ab751908fcfe63b768b304913a89a7969dcb6b5e928fb8c"
+    },
+    "web/navigation-calendar-light-large.png": {
+      "pngSha256": "24f508bf02ba5458ab99b763ec67ab186e642a3db10ae2fb827455d2af23cd98",
+      "rgbSha256": "011fbab571e61651094ccfa045308a77b5bdca930d53e61affecc260022df144"
+    },
+    "web/navigation-progress-dark-default.png": {
+      "pngSha256": "eaf5b34b5b1e77e5b41cb71d16bbf96f9e379aafb8684a64fa1fd18d228b0441",
+      "rgbSha256": "55a7de85ff1932527e8b305b1376c1002542731a20a17eb02b8b86d1a2e77fd3"
+    },
+    "web/navigation-progress-dark-large.png": {
+      "pngSha256": "880df49f5bf0e286b2244b182e0639712bc2b5299a52fad8d81522f6b7b7951a",
+      "rgbSha256": "3f6ce5277fd751fb131911e48cfe5e498e15c1395b0ae0a27a769f76e4032b9d"
+    },
+    "web/navigation-progress-light-default.png": {
+      "pngSha256": "1f03ddafed77a86f725b5ecfd7b065cf5751b92c22de23838a123b61c1de210e",
+      "rgbSha256": "9fdbbe8ca7e46a8d60015b0361b044abbeca91968e5eb235ed6c613554529fbe"
+    },
+    "web/navigation-progress-light-large.png": {
+      "pngSha256": "91eb8a22c658dfffba681cce3e00540c4f436e69cba4a4d3cf4713888139b92f",
+      "rgbSha256": "f5746be4749a5c60940c1ada45a2559ca8619ee4d9117636ac92fe4c47537074"
+    },
+    "web/navigation-timers-dark-default.png": {
+      "pngSha256": "608b1085b8fcb0729e292eb772fac4f69efdbeb0bbcba21d5f642adb1508323e",
+      "rgbSha256": "ea79ef762856dea7d12f8af0655f8bc93ac903cbcc9893695ebaeb0cab7ef765"
+    },
+    "web/navigation-timers-dark-large.png": {
+      "pngSha256": "6e798d549b114c21cb6c9c88f7cbc9cde35b29c38222e61913f8430c36a2f9a9",
+      "rgbSha256": "419a61b73c73831ee8857ccc5e7d98807a9269f352d6b27dee15a15a07a6d3b2"
+    },
+    "web/navigation-timers-light-default.png": {
+      "pngSha256": "e0753ecfe74f41a4f5b5069c4deba3b12bec037b06bafdfc214d188cfd7fac47",
+      "rgbSha256": "b533d40776671c5b1d6b1f21ea3c0afc943254a8d2156e28490d753abdbf12c0"
+    },
+    "web/navigation-timers-light-large.png": {
+      "pngSha256": "0e9e4cab92c76b7ca0d9784a52ca05495fa4ee99c3a03b9bc0fcd68a868ff031",
+      "rgbSha256": "fa0c37582e03377e22b5c2d8ff24218cf1e3f5c087fea49c9374f5cd45ffc5ef"
+    },
+    "web/navigation-workout-dark-default.png": {
+      "pngSha256": "f57480f0418dc59d1b5e2ddd735990771adb02606be43e9e4e5cbd58775d5b66",
+      "rgbSha256": "c7f238683c2fadd590bb00df9f0753bcdc94f839ae10b25e18ca3cda850cf31b"
+    },
+    "web/navigation-workout-dark-large.png": {
+      "pngSha256": "0109e10b8a0955e42a2678a30692f6a4ba2aca21ece8cc4725ffe1d02ecb45e1",
+      "rgbSha256": "1b2229d4bd4624b2b58e524499388168604cdeea0b8a38c6fb0059787c587252"
+    },
+    "web/navigation-workout-light-default.png": {
+      "pngSha256": "ab31411f203210e5715bcf20ba916884c7ead0c2226da77137700d1d0813f994",
+      "rgbSha256": "3c37d59a8fd3caf84bfb42803ca2478d06e9211b190f0bc1365fccb22e5e6473"
+    },
+    "web/navigation-workout-light-large.png": {
+      "pngSha256": "63e220097d8be0d4e3bf0f82d1102131635fc87d60aaf2afb2ebe36f6f55db17",
+      "rgbSha256": "6a33b699cfeabce053f2590a1cea28d420975b587451e7126fcb89d1225f62f8"
+    },
+    "squat-before/navigation-progress-dark-default.png": {
+      "pngSha256": "1ccdffdf7e39c0b160a3b32f5040bc8e76a26e241c60f2decea9603d4414ee61",
+      "rgbSha256": "a365b1dab73361d8fc8caf48dd6cbfd0d8537826e7b41484d40daf96ea09be1c"
+    },
+    "squat-before/navigation-progress-dark-large.png": {
+      "pngSha256": "dbdef44abf70e775cfac93a32e6875ebdfe6471bffd513f2fd16732e07e6f7cd",
+      "rgbSha256": "c54339f27d01b4e65f726b8e8716244da92850a80b2f8d2c32df5549a85397f0"
+    },
+    "squat-before/navigation-progress-light-default.png": {
+      "pngSha256": "9b114e616f4d4f077e9a608e63b73beef9935fcbf33c5392693fc24b134cf9f1",
+      "rgbSha256": "34409fb9fa83d293ecdbde0b52a52692a897d33ff680f589799e2924681d9148"
+    },
+    "squat-before/navigation-progress-light-large.png": {
+      "pngSha256": "6e510dc2b5e339b424a877c6220daff27d6e17fe468942bcdf6a06ff8f04e479",
+      "rgbSha256": "9fdc31844b733e7ec2a8c81ab6e471859f44125d6cef8c5f06a96417313ca633"
+    },
+    "squat-after/navigation-progress-dark-default.png": {
+      "pngSha256": "a31f017b167f20cdac1baafc54fa63d517260d9f852480d0931ec69ba6d5ba14",
+      "rgbSha256": "4aed7e77bc8ad10547059b02e85015a1c18d8a6539557515438c13f049da4bc0"
+    },
+    "squat-after/navigation-progress-dark-large.png": {
+      "pngSha256": "9c10f097aec1ec7d9b530e81794a2039e3500293540fff58289396692450e29b",
+      "rgbSha256": "75af6b2436abb92cafbd0029a322317fe058fe234a2499faeae5c798f88bd950"
+    },
+    "squat-after/navigation-progress-light-default.png": {
+      "pngSha256": "bbeec09988d19297a539548d0e5a28f86647a6041729159d7779c49424c431fd",
+      "rgbSha256": "b1bdd68bef7b57bb236ebd55dfc38f62f20a3bb6a7800794a5613e85fea38ec3"
+    },
+    "squat-after/navigation-progress-light-large.png": {
+      "pngSha256": "290aabec49e7080b00f5c3a11d1ea8ede1515c77795acab693f8b408433ce8f5",
+      "rgbSha256": "2c2dd52e6e2aba7b9e21bf7245585da49398966da1f7075551109738426eca70"
+    },
+    "squat-web/navigation-progress-dark-default.png": {
+      "pngSha256": "92855165c06c1dcb2ae1b7548bd00ecf308243584103951478693d92e6e6c9ff",
+      "rgbSha256": "c69b27382c6f599091a08f9fb68d35018afd6ff9f2217447947cfb3d569a1462"
+    },
+    "squat-web/navigation-progress-dark-large.png": {
+      "pngSha256": "2570eab6436d80eccefe1762dae9247f426a1bb769b4b7bc60d6d77734424010",
+      "rgbSha256": "c17e3ceb74bf8f25ce90d16c19893125a0f93b7b271dc1424f6a4026f9d4708f"
+    },
+    "squat-web/navigation-progress-light-default.png": {
+      "pngSha256": "d015c7550585a9f92366fe79c8ff3d457b7219f93ee96537901db33bebb5a662",
+      "rgbSha256": "4b6d3b8709a78844a86b0288469c0b7347d730eecba0e77dd2c2df6011e7daa0"
+    },
+    "squat-web/navigation-progress-light-large.png": {
+      "pngSha256": "03fd69c40f6b7f25163b5122e95c72d73c05726c1ff1c1b2c5735d6c219cdaad",
+      "rgbSha256": "0b6cfe5b153615124437c3285169e18c6f832fd7a2e2d00db6bfb68f02d1a92c"
+    }
+  },
+  "hashes": "SHA-256 of original PNG bytes and decoded RGB8 pixels, row-major. Only native RGB comparisons use the approved reference sets.",
+  "logs": {
+    "web-gallery": "9d68848dc78e42d3d111ec0ceeb1119e64cbec46aa00264a8a5b49a3f18b005f",
+    "squat-web-gallery": "5f7ad8c656819e8c3d83d33d37be785c094d2cf0d03bd97a4187f740eaf11d60",
+    "e2e": "38261f5aa1ef47c3af2dd5fd7c9d027dcced4eb224f99c72d69152015b4cfc89",
+    "vitest-final": "42a08f4a20b091f369e306b9997fe24c64023592e2b41f7c34e100077aa99c3f",
+    "host-end": "416ffb622fe5411656c0ff5ad2f6ebc3efd819fc591ca582006a9a332d2766c9",
+    "pin": "fc83dcad628127fb71e7582dc684e6220b8aa8fe1d348f7989a549cc193a198d"
+  }
+}
