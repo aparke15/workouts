@@ -191,17 +191,20 @@ struct MuscleMapView: View {
     private var legend: some View {
         let labels = ["0", "½–3½", "4–9½", "10+"]
         let descriptions = ["Zero sets", "Half to three and a half sets", "Four to nine and a half sets", "Ten or more sets"]
-        let columns = size.isAccessibilitySize ? 2 : 4
-        return Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+        let columns = size >= .xxLarge ? 2 : 4
+        return VStack(spacing: 8) {
             ForEach(Array(stride(from: 0, to: labels.count, by: columns)), id: \.self) { first in
-                GridRow {
+                HStack(spacing: 8) {
                     ForEach(first..<(first + columns), id: \.self) { i in
                         VStack {
                             Capsule().fill(theme.raised).overlay(Capsule().fill(shade(i)))
                                 .overlay(Capsule().strokeBorder(theme.dim.opacity(i == 0 ? 0.5 : 0)))
                                 .frame(height: 8)
-                            Text(labels[i]).font(.subheadline.bold()).accessibilityLabel(descriptions[i])
+                            Text(labels[i]).font(.subheadline.bold()).fixedSize(horizontal: false, vertical: true)
                         }
+                        .frame(maxWidth: .infinity)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel(descriptions[i])
                     }
                 }
             }
