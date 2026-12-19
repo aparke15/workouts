@@ -4,6 +4,8 @@ import SwiftUI
 // Test host for a disposable project export. No changes to the app shell or how-to.
 @main
 struct DemoHost: App {
+    @Environment(\.scenePhase) private var phase
+    @State private var holdBackground = false
     @State private var key = ProcessInfo.processInfo.environment["DEMO_KEY"] ?? ""
     @State private var light = ProcessInfo.processInfo.environment["DEMO_LIGHT"] == "1"
     private let guarded = TrainingDebug.checkOfflineLaunch()
@@ -14,6 +16,10 @@ struct DemoHost: App {
                 VStack(alignment: .leading, spacing: 16) {
                     Text(key.capitalized).font(.title.bold())
                     ExerciseDemoPlayer(catalogKey: key)
+                        .environment(\.scenePhase, holdBackground ? .background : phase)
+                    if holdBackground {
+                        Button("Return to active phase") { holdBackground = false }
+                    }
                     Text("Instructions").font(.headline).accessibilityIdentifier("instructions")
                     HStack {
                         Button("Switch exercise") { key = "plank" }
@@ -26,6 +32,12 @@ struct DemoHost: App {
                 }.padding()
             }
             .preferredColorScheme(light ? .light : .dark)
+            // Keep the player backgrounded after Home until XCTest can inspect it.
+            .onChange(of: phase) {
+                if phase == .background && ProcessInfo.processInfo.environment["DEMO_HOLD"] == "1" {
+                    holdBackground = true
+                }
+            }
             .accessibilityIdentifier(guarded ? "offline" : "unguarded")
         }
     }

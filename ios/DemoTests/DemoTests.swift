@@ -75,6 +75,35 @@ final class DemoTests: XCTestCase {
         XCTAssertEqual(toggle.label, "Pause demo")
     }
 
+    func testBackgroundDuringPlayback() {
+        app.launchEnvironment["DEMO_HOLD"] = "1"
+        launch("bench press")
+        play()
+        let toggle = app.buttons["demo.toggle"]
+        let position = app.sliders["demo.position"]
+        func expectMotion() {
+            XCTAssertEqual(toggle.label, "Pause demo")
+            guard let value = position.value as? String else { return XCTFail("Missing demo position") }
+            let moved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", value), object: position)
+            wait(for: [moved], timeout: 5)
+        }
+        expectMotion()
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 5) || app.state == .runningBackgroundSuspended)
+        app.activate()
+        let resume = app.buttons["Return to active phase"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.label, "Pause demo")
+        let frozen = position.value as? String
+        XCTAssertNotNil(frozen)
+        for _ in 0..<4 {
+            Thread.sleep(forTimeInterval: 0.2)
+            XCTAssertEqual(position.value as? String, frozen)
+        }
+        resume.tap()
+        expectMotion()
+    }
+
     func testAtlas() {
         launch("atlas check")
         XCTAssertTrue(app.staticTexts["Atlas matches"].exists)

@@ -33,6 +33,10 @@ for (const mode of ['dark', 'light'] as const) {
       const guide = page.getByRole('dialog', { name: 'how to · ' + name });
       await expect(guide.getByText('set up', { exact: true })).toBeVisible();
       await expect(guide.getByRole('link', { name: /search for a demo/ })).toBeVisible();
+      // The demo index resolves independently of the written instructions.
+      if (state === 'typical') {
+        await expect(guide.getByRole('button', { name: /play demo/i })).toBeVisible();
+      }
       for (const size of ['default', 'large']) {
         if (size === 'large') await page.addStyleTag({ content: 'html { font-size: 165% !important }' });
         await page.evaluate(async () => { await document.fonts.ready; });
