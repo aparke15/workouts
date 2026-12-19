@@ -1,0 +1,90 @@
+import UIKit
+import XCTest
+
+/// Installed only in isolated visual exports. The earlier build has inline
+/// cues in the editor, so compare that reachable state with the new sheet.
+@MainActor
+final class GuideVisualTests: XCTestCase {
+    func testScreenshots() throws { try matrix(audit: false) }
+    func testAccessibility() throws { try matrix(audit: true) }
+
+    private func matrix(audit: Bool) throws {
+        continueAfterFailure = audit
+        XCUIDevice.shared.orientation = .portrait
+        for state in ["typical", "long"] {
+            let name = state == "typical" ? "goblet squat" : "single-arm plate-loaded lateral raise"
+            for mode in ["dark", "light"] {
+                for size in ["default", "large"] {
+                    let prefix = "guide-\(state)-\(mode)-\(size)"
+                    try XCTContext.runActivity(named: prefix) { activity in
+                        let fixture = ControlsFixture()
+                        let app = fixture.app
+                        defer { app.terminate() }
+                        app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
+                        app.launchEnvironment["WORKOUT_TEST_NOW"] = "1800000000000"
+                        app.launchEnvironment["TZ"] = "America/New_York"
+                        app.launchEnvironment["GUIDE_MODE"] = mode
+                        app.launchArguments = ["-checkOfflineLaunch", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+                        if size == "large" {
+                            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"]
+                        }
+                        app.launch()
+                        XCTAssertTrue(app.staticTexts["home.title"].waitForExistence(timeout: 10))
+                        XCTAssertEqual(app.staticTexts["home.title"].value as? String, "Network guard active")
+                        fixture.tap("workout.oneOff")
+                        fixture.tap("Start blank workout")
+                        fixture.tap("Add exercise for today")
+                        fixture.enter("Exercise name", name)
+                        fixture.tap("Done")
+                        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+                        #if GUIDE_BASELINE
+                        fixture.tap("Coaching cues")
+                        #else
+                        fixture.tap("guide.library")
+                        XCTAssertTrue(app.staticTexts["guide.name"].waitForExistence(timeout: 5))
+                        XCTAssertEqual(app.staticTexts["guide.name"].label, name)
+                        #endif
+                        try record(prefix + "-top", app, activity, audit)
+                        // Use the edge away from any embedded demo controls.
+                        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.82))
+                        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.25))
+                        for _ in 0..<8 {
+                            let old = XCUIScreen.main.screenshot().pngRepresentation
+                            start.press(forDuration: 0.05, thenDragTo: end)
+                            if old == XCUIScreen.main.screenshot().pngRepresentation { break }
+                        }
+                        #if GUIDE_BASELINE
+                        XCTAssertTrue(app.buttons["Save exercise"].isHittable)
+                        #else
+                        XCTAssertTrue(app.staticTexts["guide.notice"].isHittable)
+                        #endif
+                        try record(prefix + "-end", app, activity, audit)
+                    }
+                }
+            }
+        }
+    }
+
+    private func record(_ name: String, _ app: XCUIApplication, _ activity: XCTActivity, _ audit: Bool) throws {
+        if audit {
+            try app.performAccessibilityAudit()
+            return
+        }
+        var previous = XCUIScreen.main.screenshot()
+        for _ in 0..<8 {
+            let frame = XCUIScreen.main.screenshot()
+            if frame.pngRepresentation == previous.pngRepresentation {
+                let image = try XCTUnwrap(frame.image.cgImage)
+                XCTAssertEqual(image.width, 1170)
+                XCTAssertEqual(image.height, 2532)
+                let attachment = XCTAttachment(data: frame.pngRepresentation, uniformTypeIdentifier: "public.png")
+                attachment.name = name
+                attachment.lifetime = .keepAlways
+                activity.add(attachment)
+                return
+            }
+            previous = frame
+        }
+        XCTFail("Unstable frame for \(name)")
+    }
+}
