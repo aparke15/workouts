@@ -52,9 +52,19 @@ private struct ExerciseGuideView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+        VStack(spacing: 0) {
+            // Keep the instructions clear of the sheet controls at every scroll offset.
+            HStack {
+                Text("How to").font(.headline).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("Done") { dismiss() }
+                    .buttonStyle(WorkoutButtonStyle(variant: .secondary, size: .small, expand: false))
+                    .accessibilityIdentifier("guide.done")
+            }
+            .padding(.horizontal)
+            .padding(.vertical, 6)
+            List {
+                Group {
                     Text(guide.entry.name)
                         .font(.title.bold())
                         .accessibilityAddTraits(.isHeader)
@@ -79,31 +89,32 @@ private struct ExerciseGuideView: View {
                         .font(.footnote).foregroundStyle(theme.dim)
                         .accessibilityIdentifier("guide.notice")
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding()
+                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                .listRowBackground(theme.base)
+                .listRowSeparator(.hidden)
             }
-            .background(theme.base)
-            .navigationTitle("How to")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }.accessibilityIdentifier("guide.done")
-                }
-            }
+            .environment(\.defaultMinListRowHeight, 0)
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
         }
+        .background(theme.base)
     }
 
     @ViewBuilder
     private func instructions(_ title: String, id: String, lines: [String], numbered: Bool = false) -> some View {
         if !lines.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
+            Group {
                 Text(title).font(.title3.bold()).accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("guide.\(id)")
                 ForEach(lines.indices, id: \.self) { index in
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Text(numbered ? "\(index + 1)." : "•")
-                            .fontWeight(.semibold).monospacedDigit().foregroundStyle(theme.dim)
-                            .accessibilityHidden(true)
+                        if numbered {
+                            Text("\(index + 1).")
+                                .fontWeight(.semibold).monospacedDigit().foregroundStyle(theme.dim)
+                        } else {
+                            Image(systemName: "circle.fill")
+                                .font(.caption2).imageScale(.small).foregroundStyle(theme.dim)
+                        }
                         Text(lines[index]).fixedSize(horizontal: false, vertical: true)
                     }
                     .accessibilityElement(children: .ignore)

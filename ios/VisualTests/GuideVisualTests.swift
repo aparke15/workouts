@@ -53,6 +53,9 @@ final class GuideVisualTests: XCTestCase {
                             start.press(forDuration: 0.05, thenDragTo: end)
                             if old == XCUIScreen.main.screenshot().pngRepresentation { break }
                         }
+                        // Let sheet material and scroll indicators settle after dragging.
+                        // Two back-to-back screenshots can match mid-transition.
+                        Thread.sleep(forTimeInterval: 1.5)
                         #if GUIDE_BASELINE
                         XCTAssertTrue(app.buttons["Save exercise"].isHittable)
                         #else
