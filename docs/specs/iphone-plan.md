@@ -15,6 +15,12 @@ As each screen changes, extract feature views and move debug fault injection out
 3. The logic lane owns WorkoutKit and new screens for #120, #121 and #122. Use shared components as they land. The coordinator assigns one owner per screen and its tests before either lane edits them. Migrate the 68 existing UI journeys to stable accessibility identifiers alongside each screen, preserving spoken labels and checking user-visible values separately.
 4. Match Today, Progress, Calendar, Timers and Account navigation. Restyle one assigned screen at a time. Keep native sheets, swipe actions and haptics where useful. Track deliberate differences and their approval under #123. Additional theme choices come later.
 
+### Initial cutover and follow-up
+
+The 20 navigation images in #191 establish the initial cutover baseline. After cutover, run another UI pass with feedback from the phone. Revisit the hierarchy of disabled actions, large-text navigation and screen layouts alongside the web app. Keep checking any changed references against the approved baseline.
+
+Track the interactive Progress muscle map and the 64 animated exercise demos as feature work under #121. The navigation baseline shows exercise history in Progress. See [personal coverage](iphone-personal-coverage.md) for the body-map and Phase 40 checks.
+
 ### Design review evidence
 
 - Record reference PNGs only on Gaius. Pin device, OS build, scale, locale, time zone and clock. Use deterministic fixtures and disable animations. Exercise empty, typical and long content in dark and light appearances at default and large Dynamic Type. Light appearance checks are independent of theme selection.

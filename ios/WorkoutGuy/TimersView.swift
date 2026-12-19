@@ -4,6 +4,7 @@ import WorkoutStore
 
 struct TimersView: View {
     @Environment(TrainingModel.self) private var model
+    @Environment(\.workoutTheme) private var theme
     let library: TimerLibrary
 
     var body: some View {
@@ -28,54 +29,67 @@ struct TimersView: View {
             HStack {
                 Text("Timers").font(.title.bold()).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button("Close timers") { model.timers(close: true) }.frame(minHeight: 44)
+                Button("Close timers") { model.timers(close: true) }
+                    .buttonStyle(WorkoutButtonStyle(variant: .secondary, size: .small, expand: false))
             }.padding(.horizontal)
-            List {
-                if let deleted = library.deleted {
-                    Section {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    if let deleted = library.deleted {
                         Text("\(deleted.name) deleted")
                         Button("Undo delete") { model.timers(.undoDelete, reviewing: library) }
+                            .buttonStyle(WorkoutButtonStyle(variant: .secondary))
+                    } else if let notice = model.timerNotice { Text(notice) }
+                    Text("Quick start").font(.headline).accessibilityAddTraits(.isHeader)
+                    WorkoutCard {
+                        VStack(alignment: .leading, spacing: 10) {
+                            ForEach(TimerPreset.allCases, id: \.self) { preset in
+                                Button { edit(TimerDraft(preset)) } label: {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(preset.rawValue).font(.headline)
+                                        Text(IntervalTimer(preset.timer)?.describe(preset.timer) ?? "")
+                                            .foregroundStyle(theme.dim)
+                                    }
+                                    .frame(maxWidth: .infinity, minHeight: 45, alignment: .leading)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityIdentifier("timers.\(preset.rawValue)")
+                            }
+                        }
                     }
-                } else if let notice = model.timerNotice { Text(notice) }
-                Section("Quick start") {
-                    ForEach(TimerPreset.allCases, id: \.self) { preset in
-                        Button { edit(TimerDraft(preset)) } label: {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(preset.rawValue).font(.headline)
-                                Text(IntervalTimer(preset.timer)?.describe(preset.timer) ?? "")
-                                    .foregroundStyle(.secondary)
-                            }.frame(minHeight: 44)
-                        }.accessibilityIdentifier("timers.\(preset.rawValue)")
+                    Text("Get-ready countdown").font(.headline).accessibilityAddTraits(.isHeader)
+                    Group {
+                        Picker("Get ready", selection: Binding(get: { library.countdown }, set: { seconds in
+                            model.timers(.countdown(seconds), reviewing: library)
+                        })) {
+                            Text("Off").tag(0)
+                            ForEach([3, 5, 10], id: \.self) { Text("\($0)s").tag($0) }
+                        }.pickerStyle(.segmented)
+
+                        Text("Applies to timers and timed sets. Rest starts immediately.").font(.footnote).foregroundStyle(theme.dim)
                     }
-                }
-                Section {
-                    Picker("Get ready", selection: Binding(get: { library.countdown }, set: { seconds in
-                        model.timers(.countdown(seconds), reviewing: library)
-                    })) {
-                        Text("Off").tag(0)
-                        ForEach([3, 5, 10], id: \.self) { Text("\($0)s").tag($0) }
-                    }.pickerStyle(.segmented)
-                } header: { Text("Get-ready countdown") } footer: {
-                    Text("Applies to timers and timed sets. Rest starts immediately.")
-                }
-                Section("Your timers") {
-                    if library.saved.isEmpty { Text("Name a timer and save it to start it again here.").foregroundStyle(.secondary) }
-                    ForEach(library.saved, id: \.id) { item in
-                        HStack {
-                            Button { edit(item) } label: {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(item.name).font(.headline)
-                                    Text(IntervalTimer(item.timer)?.describe(item.timer) ?? "").foregroundStyle(.secondary)
-                                }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            }.accessibilityLabel("Edit \(item.name)")
-                            Button {
-                                model.timers(.start(item, fromEditor: false), reviewing: library)
-                            } label: {
-                                Image(systemName: "play.fill").frame(minWidth: 44, minHeight: 44)
-                            }.accessibilityLabel("Start \(item.name)")
-                        }.buttonStyle(.borderless)
+                    Text("Your timers").font(.headline).accessibilityAddTraits(.isHeader)
+                    if library.saved.isEmpty {
+                        Text("Name a timer and save it to start it again here.").foregroundStyle(theme.dim)
                     }
-                }
+                    LazyVStack(alignment: .leading) {
+                        ForEach(library.saved, id: \.id) { item in
+                            HStack {
+                                Button { edit(item) } label: {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(item.name).font(.headline)
+                                        Text(IntervalTimer(item.timer)?.describe(item.timer) ?? "").foregroundStyle(theme.dim)
+                                    }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                }.accessibilityLabel("Edit \(item.name)")
+                                Button {
+                                    model.timers(.start(item, fromEditor: false), reviewing: library)
+                                } label: {
+                                    Image(systemName: "play.fill").frame(minWidth: 44, minHeight: 44)
+                                }.accessibilityLabel("Start \(item.name)")
+                            }.buttonStyle(.borderless)
+                        }
+                    }
+                }.padding()
             }
         }
     }

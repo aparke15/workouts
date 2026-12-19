@@ -8,6 +8,7 @@ struct WorkoutGuyApp: App {
     @Environment(\.scenePhase) private var phase
     @State private var model = TrainingModel()
     @State private var clockRevision = 0
+    @State private var tab = WorkoutTab.workout
     @State private var showBackups = false
 
     private struct DeadlineTaskID: Equatable {
@@ -26,46 +27,23 @@ struct WorkoutGuyApp: App {
         WindowGroup {
             NavigationStack {
                 VStack(spacing: 0) {
+                    let browsing = model.snapshot?.lineup != nil && model.snapshot?.session == nil
+                        && model.timerLibrary == nil && model.snapshot?.draft == nil
                     HStack {
-                        Image(systemName: "dumbbell.fill").foregroundStyle(.tint).accessibilityHidden(true)
-                        Text("workout guy")
-                            .font(.headline).accessibilityAddTraits(.isHeader)
-                            .accessibilityIdentifier("home.title")
-                            .accessibilityValue(checkingLaunch ? "Network guard active" : "")
+                        if browsing && tab != .workout {
+                            Text(tab.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                                .accessibilityIdentifier("heading.\(tab.rawValue)")
+                        } else {
+                            Image(systemName: "dumbbell.fill").foregroundStyle(.tint).accessibilityHidden(true)
+                            Text("workout guy")
+                                .font(.headline).accessibilityAddTraits(.isHeader)
+                                .accessibilityIdentifier("home.title")
+                                .accessibilityValue(checkingLaunch ? "Network guard active" : "")
+                        }
                         Spacer()
                         if model.saving { ProgressView() }
-                        if let snapshot = model.snapshot, snapshot.session == nil, model.timerLibrary == nil, snapshot.draft == nil {
-                            Button { model.timers() } label: {
-                                Label("Timers", systemImage: "timer")
-                                    .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
-                                    .contentShape(Rectangle())
-                            }
-                            if let lineup = snapshot.lineup {
-                                Button { model.editor = .programs(lineup) } label: {
-                                    Label("Programs", systemImage: "list.bullet.rectangle")
-                                        .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
-                                        .contentShape(Rectangle())
-                                }
-                                .accessibilityHint("Create, copy, schedule, delete or restore a program")
-                            }
-                            Button { showBackups = true } label: {
-                                Label("Backups", systemImage: "externaldrive")
-                                    .labelStyle(.iconOnly)
-                                    .frame(minWidth: 44, minHeight: 44)
-                                    .contentShape(Rectangle())
-                            }
-                            .accessibilityIdentifier("home.backups")
-                            NavigationLink {
-                                HistoryView()
-                                    #if DEBUG
-                                    .transformEnvironment(\.timeZone) { [zone = model.testHistoryZone] value in
-                                        if let zone { value = zone }
-                                    }
-                                    #endif
-                            } label: {
-                                Label("History", systemImage: "calendar")
-                                    .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
-                            }
+                        if browsing, tab == .workout, let lineup = model.snapshot?.lineup {
+                            WorkoutTools(lineup: lineup, showBackups: $showBackups)
                         }
                     }
                     .padding()
@@ -87,18 +65,12 @@ struct WorkoutGuyApp: App {
                                 WorkoutView(program: program, day: day, session: session, target: target)
                                 .id(model.focusGeneration)
                             }
-                        } else if let lineup = snapshot.lineup {
+                        } else if snapshot.session == nil, let lineup = snapshot.lineup {
                             if let draft = snapshot.draft {
                                 ProgramDraftView(lineup: lineup, program: draft).id(draft.program.id)
                             } else {
-                                if let notice = model.recoveryNotice {
-                                    ProgramRecoveryNotice(notice: notice, lineup: lineup)
-                                }
-                                if lineup.schedule.entries.isEmpty {
-                                    NewProgramView(lineup: lineup)
-                                } else {
-                                    ProgramView(lineup: lineup, programs: snapshot.currentPrograms)
-                                }
+                                WorkoutTabs(tab: $tab, showBackups: $showBackups, lineup: lineup,
+                                            programs: snapshot.currentPrograms)
                             }
                         }
                     } else if model.openFailed {
@@ -115,7 +87,11 @@ struct WorkoutGuyApp: App {
                 }
                 // Sheets disable their own forms. Disabling their presenter
                 // would also disable Retry on the sheet's failure alert.
-                .disabled(model.saving && model.correction == nil && model.editor == nil)
+                .disabled(model.saving && model.correction == nil && model.editor == nil && model.historyEditor == nil)
+                .onChange(of: model.historyRevision) {
+                    // A committed file restore can replace the entire lineup.
+                    if showBackups { tab = .workout }
+                }
                 .sheet(isPresented: $showBackups) { BackupView() }
                 // The first import can replace NewProgramView. Keep its
                 // confirmation and export list attached to the stable parent.

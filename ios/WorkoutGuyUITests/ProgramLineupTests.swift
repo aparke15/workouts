@@ -36,7 +36,7 @@ final class ProgramLineupTests: XCTestCase {
 
     private func create(_ name: String, first: Bool = false, cardio: Bool = false) {
         if !first {
-            tap("Programs")
+            tap("workout.programs")
             tap("New program")
         }
         if cardio {
@@ -48,11 +48,11 @@ final class ProgramLineupTests: XCTestCase {
         tap("Next: edit program")
         if !first && !cardio { tap("Keep inactive") }
         tap("Create program")
-        XCTAssertTrue(app.buttons["Programs"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertTrue(app.buttons["workout.programs"].wait(for: \.isHittable, toEqual: true, timeout: 5))
     }
 
     private func select(_ name: String) {
-        tap("Programs")
+        tap("workout.programs")
         tap(name)
     }
 
@@ -89,7 +89,7 @@ final class ProgramLineupTests: XCTestCase {
         app.terminate()
         launch()
         see("Peak")
-        tap("Programs")
+        tap("workout.programs")
         XCTAssertTrue(app.buttons["Inactive strength program, Build"].exists)
         XCTAssertTrue(app.buttons["Inactive strength program, Base"].exists)
     }
@@ -122,14 +122,14 @@ final class ProgramLineupTests: XCTestCase {
         launch()
         XCTAssertTrue(app.buttons["Combined"].isSelected)
         tap("Start Lift, Strength · Base · Week 1")
-        XCTAssertFalse(app.buttons["Programs"].exists)
+        XCTAssertFalse(app.buttons["workout.programs"].exists)
         for count in 1...3 {
             tap("Log set")
             see("\(count) of 3 sets logged")
         }
         app.terminate()
         launch()
-        XCTAssertFalse(app.buttons["Programs"].exists)
+        XCTAssertFalse(app.buttons["workout.programs"].exists)
         tap("Finish workout")
         see("Week 2 of 6")
         app.terminate()
@@ -167,14 +167,14 @@ final class ProgramLineupTests: XCTestCase {
     func testChooseAnImportedProgramAndKeepOriginalInactive() {
         launch()
         create("Base", first: true)
-        tap("Program files")
+        tap("workout.files")
         tap("program.export.0")
         tap("OK")
         tap("Import from Files")
         tap("Import as inactive")
         tap("OK")
         tap("Done")
-        tap("Programs")
+        tap("workout.programs")
         let inactive = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Inactive strength program, Base")).firstMatch
         XCTAssertTrue(inactive.waitForExistence(timeout: 5))
         inactive.tap()
@@ -182,7 +182,7 @@ final class ProgramLineupTests: XCTestCase {
         tap("Confirm change")
         app.terminate()
         launch()
-        tap("Program files")
+        tap("workout.files")
         let copy = app.buttons["program.export.0"]
         XCTAssertTrue(copy.waitForExistence(timeout: 5))
         XCTAssertTrue((copy.value as? String)?.contains("Active") == true)
@@ -212,7 +212,7 @@ extension ProgramLineupTests {
         tap("Create program")
         see("Week 1 of 6")
 
-        tap("Programs")
+        tap("workout.programs")
         tap("New program")
         type("Program name", "home block")
         tap("Done")
@@ -234,7 +234,7 @@ extension ProgramLineupTests {
         see("Week 1 of 6")
         app.terminate()
         launch(["-failFirstDraftFinish"])
-        tap("Programs")
+        tap("workout.programs")
         XCTAssertFalse(app.buttons["Inactive strength program, home block"].exists)
         tap("New program")
         tap("Continue home block")
@@ -246,7 +246,7 @@ extension ProgramLineupTests {
         tap("Retry")
         see("home block created. Find it under Inactive in Programs.")
         see("Week 1 of 6")
-        tap("Programs")
+        tap("workout.programs")
         XCTAssertTrue(app.buttons["Inactive strength program, home block"].waitForExistence(timeout: 5))
         tap("New program")
         XCTAssertFalse(app.buttons["Continue home block"].exists)
@@ -267,7 +267,7 @@ extension ProgramLineupTests {
         see("Week 1 of 5")
         see("summer block")
 
-        tap("Programs")
+        tap("workout.programs")
         XCTAssertTrue(app.buttons["Inactive strength program, \(template)"].exists)
         tap("New program")
         type("Program name", "maybe later")
@@ -281,7 +281,7 @@ extension ProgramLineupTests {
         see("Week 1 of 5")
         app.terminate()
         launch()
-        tap("Programs")
+        tap("workout.programs")
         tap("New program")
         XCTAssertFalse(app.buttons["Continue maybe later"].exists)
     }
@@ -294,7 +294,7 @@ extension ProgramLineupTests {
         create("Block")
         select("Inactive strength program, Block (1 of 2)")
         tap("Queue after Block (2 of 2)")
-        tap("Programs")
+        tap("workout.programs")
         XCTAssertTrue(app.buttons["Current strength program, Block (2 of 2)"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Queued strength program, Block (1 of 2)"].exists)
         tap("New program")
@@ -310,7 +310,7 @@ extension ProgramLineupTests {
         XCTAssertTrue(alert.staticTexts.matching(expected).firstMatch.waitForExistence(timeout: 5))
         tap("Create and make current")
         see("Replacement")
-        tap("Programs")
+        tap("workout.programs")
         XCTAssertTrue(app.buttons["Current strength program, Replacement"].waitForExistence(timeout: 5))
         for n in 1...2 {
             XCTAssertTrue(app.buttons["Inactive strength program, Block (\(n) of 2)"].exists)
@@ -342,7 +342,7 @@ extension ProgramLineupTests {
         tap("Duplicate")
         replaceField("Program name", "Block copy", "Cancelled")
         tap("Cancel")
-        tap("Programs")
+        tap("workout.programs")
         XCTAssertFalse(app.buttons["Inactive strength program, Cancelled"].exists)
         tap("Current strength program, Block")
         tap("Duplicate")
@@ -361,7 +361,7 @@ extension ProgramLineupTests {
         app.terminate()
         launch()
         see("Week 2 of 6")
-        tap("Programs")
+        tap("workout.programs")
         XCTAssertTrue(app.buttons["Inactive strength program, Winter"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Inactive strength program, My routine"].exists)
         tap("New program")
@@ -434,7 +434,7 @@ extension ProgramLineupTests {
         app.swipeUp()
         replaceField(field, "22.5", "42")
         tap("Cancel")
-        tap("Programs")
+        tap("workout.programs")
         tap("New program")
         XCTAssertFalse(app.buttons["Continue Block (next)"].exists)
         tap("Cancel")
@@ -450,7 +450,7 @@ extension ProgramLineupTests {
         tap("Leave draft")
         app.terminate()
         launch()
-        tap("Programs")
+        tap("workout.programs")
         tap("New program")
         tap("Continue Summer")
         tap("Create program")
@@ -498,7 +498,7 @@ extension ProgramLineupTests {
         tap("Done")
         tap("Save exercise")
         tap("Start Lift")
-        XCTAssertFalse(app.buttons["Programs"].exists)
+        XCTAssertFalse(app.buttons["workout.programs"].exists)
         for count in 1...3 {
             tap("Log set")
             see("\(count) of 3 sets logged")
@@ -522,7 +522,7 @@ extension ProgramLineupTests {
         let undo = app.buttons["Undo"]
         XCTAssertTrue(undo.exists)
         XCTAssertTrue(undo.waitForNonExistence(timeout: 8))
-        tap("History")
+        tap("tab.calendar")
         see("No workouts")
         app.terminate()
         launch(["-failFirstRecovery"])
@@ -539,7 +539,7 @@ extension ProgramLineupTests {
         tap("Program results")
         see("3 of 18 sets done")
         tap("Cancel")
-        tap("History")
+        tap("tab.calendar")
         see("1 workout this month")
         XCTAssertTrue(app.buttons["Edit Lift"].waitForExistence(timeout: 5))
     }
@@ -586,7 +586,7 @@ extension ProgramLineupTests {
         tap("Restore strength program, Block")
         XCTAssertTrue(app.buttons["Start Push"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Recently deleted"].exists)
-        tap("Programs")
+        tap("workout.programs")
         XCTAssertTrue(app.buttons["Current strength program, Block (1 of 2)"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Inactive strength program, Block (2 of 2)"].exists)
     }

@@ -11,11 +11,17 @@ private func duration(_ ms: Double) -> String {
 }
 
 struct HistoryView: View {
+    let tab: WorkoutTab
+    @Environment(\.workoutTheme) private var theme
     @Environment(TrainingModel.self) private var model
     @Environment(\.timeZone) private var zone
     @State private var selected = Date(timeIntervalSince1970: Double(TrainingModel.now) / 1000)
-    @State private var history: WorkoutHistory?
-    @State private var failed = false
+    @Observable final class Cache {
+        fileprivate var history: WorkoutHistory?
+        fileprivate var revision: Load?
+        fileprivate var failed = false
+    }
+    let cache: Cache
 
     private var calendar: Calendar {
         var value = Calendar(identifier: .gregorian)
@@ -23,7 +29,7 @@ struct HistoryView: View {
         return value
     }
 
-    private struct Load: Equatable {
+    fileprivate struct Load: Equatable {
         let revision: Int
         let zone: TimeZone
     }
@@ -31,9 +37,10 @@ struct HistoryView: View {
     var body: some View {
         @Bindable var model = model
         Group {
-            if let history {
-                contents(history)
-            } else if failed {
+            if let history = cache.history {
+                if tab == .calendar { contents(history) }
+                else { progress(history) }
+            } else if cache.failed {
                 ContentUnavailableView {
                     Label("Couldn’t load history", systemImage: "calendar.badge.exclamationmark")
                 } actions: {
@@ -45,10 +52,8 @@ struct HistoryView: View {
         }
         .environment(\.calendar, calendar)
         .environment(\.timeZone, calendar.timeZone)
-        .navigationTitle("History")
-        .navigationBarTitleDisplayMode(.inline)
         .task(id: Load(revision: model.historyRevision, zone: calendar.timeZone)) { await load() }
-        .sheet(item: $model.historyEditor) { target in
+        .sheet(item: tab == .calendar ? $model.historyEditor : .constant(nil)) { target in
             NavigationStack {
                 if let times = WorkoutTimes(workout: target.row) {
                     WorkoutTimeEditor(target: target, times: times, calendar: calendar)
@@ -63,20 +68,41 @@ struct HistoryView: View {
     }
 
     private func load() async {
-        failed = false
+        let request = Load(revision: model.historyRevision, zone: calendar.timeZone)
+        guard cache.revision != request else { return }
+        cache.failed = false
         do {
             let loaded = try await model.history(LocalDates(calendar: calendar))
             try Task.checkCancellation()
-            history = loaded
+            cache.history = loaded
+            cache.revision = request
         } catch is CancellationError {
         } catch {
-            history = nil
-            failed = true
+            guard !Task.isCancelled else { return }
+            cache.history = nil
+            cache.revision = nil
+            cache.failed = true
         }
     }
 
     private func key(_ date: Date) -> String {
         LocalDates(calendar: calendar).dayKey(Int64((date.timeIntervalSince1970 * 1000).rounded()))
+    }
+
+    private func progress(_ history: WorkoutHistory) -> some View {
+        ScrollView {
+            if history.exerciseHistories.isEmpty {
+                WorkoutCard {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("No exercise history").font(.title3.bold())
+                            .accessibilityIdentifier("progress.empty")
+                        Text("Log a set to see your results here.").foregroundStyle(theme.dim)
+                    }
+                }.padding()
+            } else {
+                RepsHistoryList(histories: history.exerciseHistories).tint(theme.ink).padding()
+            }
+        }
     }
 
     private func contents(_ history: WorkoutHistory) -> some View {
@@ -111,8 +137,9 @@ struct HistoryView: View {
                                 Text(String(calendar.component(.day, from: date))).bold(marks > 0)
                                 Circle().frame(width: 5, height: 5).opacity(marks > 0 ? 1 : 0)
                             }
-                            .frame(maxWidth: .infinity, minHeight: 42)
-                            .background(.tint.opacity(picked ? 0.18 : 0), in: .rect(cornerRadius: 9))
+                            .frame(maxWidth: .infinity, minHeight: 45)
+                            .foregroundStyle(picked ? theme.onInk : theme.ink)
+                            .background(picked ? theme.ink : Color.clear, in: .rect(cornerRadius: 9))
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -123,11 +150,11 @@ struct HistoryView: View {
                     }
                 }
                 Text("\(total) \(total == 1 ? "workout" : "workouts") this month")
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(theme.dim)
                 Divider()
                 Text(selected, format: .dateTime.weekday(.wide).month(.wide).day())
                     .font(.headline).frame(maxWidth: .infinity, alignment: .leading)
-                if entries.isEmpty { Text("No workouts").foregroundStyle(.secondary) }
+                if entries.isEmpty { Text("No workouts").foregroundStyle(theme.dim) }
                 ForEach(entries, id: \.id) { entry in
                     let name = entry["dayName"].text ?? "Workout"
                     let subtitle = entry["oneOff"] == true ? "One-off"
@@ -138,27 +165,24 @@ struct HistoryView: View {
                             HStack {
                                 VStack(alignment: .leading) {
                                     Text(name).bold()
-                                    Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
+                                    Text(subtitle).font(.subheadline).foregroundStyle(theme.dim)
                                 }
                                 Spacer()
                                 Text(time).monospacedDigit()
                                 Image(systemName: "chevron.right").font(.caption)
                             }
                         }
+                        .buttonStyle(WorkoutButtonStyle(variant: .secondary))
                         .accessibilityLabel("Edit \(name)")
                         .accessibilityValue("\(subtitle), \(time)")
                     } else {
                         VStack(alignment: .leading) {
                             Text(name).bold()
-                            Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
+                            Text(subtitle).font(.subheadline).foregroundStyle(theme.dim)
                             let n = entry["sets"].int ?? 0
                             Text("\(n) \(n == 1 ? "set" : "sets") logged")
                         }
                     }
-                }
-                if !history.exerciseHistories.isEmpty {
-                    Divider()
-                    RepsHistoryList(histories: history.exerciseHistories)
                 }
             }
             .padding()
@@ -171,6 +195,7 @@ struct HistoryView: View {
         } label: {
             Image(systemName: months < 0 ? "chevron.left" : "chevron.right").frame(width: 44, height: 44)
         }
+        .accessibilityIdentifier(months < 0 ? "calendar.previous" : "calendar.next")
         .accessibilityLabel(months < 0 ? "Previous month" : "Next month")
     }
 }
@@ -294,6 +319,7 @@ private struct PickerZoneProbe: View {
 #endif
 
 private struct RepsHistoryList: View {
+    @Environment(\.workoutTheme) private var theme
     let histories: [RepsHistory]
 
     private func result(_ log: RecordValue, session: RepsHistory.Session) -> String {
@@ -330,7 +356,7 @@ private struct RepsHistoryList: View {
                         VStack(alignment: .leading, spacing: 4) {
                             let day = Date(timeIntervalSince1970: session.date / 1000)
                             Text("\(session.program) · Week \(session.week) · \(day.formatted(date: .abbreviated, time: .omitted))")
-                                .font(.subheadline).foregroundStyle(.secondary)
+                                .font(.subheadline).foregroundStyle(theme.dim)
                             if item.mixed { Text(metricName(session.metric)).font(.subheadline) }
                             let warmups = session.logs.filter { $0["type"] == "warmup" }
                             let work = session.logs.filter { $0["type"] != "warmup" }

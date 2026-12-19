@@ -18,6 +18,8 @@ struct ProgramCreation: View {
     @State private var type = ProgramType.strength
     @State private var usingTemplate = false
     @State private var choice: DraftSource?
+    var onCard = false
+    @Environment(\.dynamicTypeSize) private var size
 
     // Use the same newest-first order for visible names and VoiceOver.
     static func titles(_ rows: [RecordValue]) -> [RecordKey: String] {
@@ -41,8 +43,13 @@ struct ProgramCreation: View {
             let labels = Self.titles(lineup.drafts)
             Section("Not created yet") {
                 ForEach(lineup.drafts, id: \.id) { draft in
-                    Button("Continue \(labels[draft.id] ?? "draft")") {
+                    Button {
                         model.save(draft: .resume(draft.id, lineup))
+                    } label: {
+                        Text("Continue \(labels[draft.id] ?? "draft")")
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .accessibilityValue("\(draft["type"].text ?? "strength"), \(draft["weeks"].formatted) weeks")
                 }
@@ -64,30 +71,48 @@ struct ProgramCreation: View {
                              source: .template(row.id))
                 }
             }
-            TextField("Program name", text: $name.input).submitLabel(.done)
+            let nameField = TextField(onCard ? "" : "Program name", text: $name.input)
+                .submitLabel(.done)
+                .modifier(DraftField(onCard: onCard))
+            if onCard {
+                LabeledContent("Program name") { nameField }
+            } else { nameField }
             if !usingTemplate {
                 LabeledContent("Weeks") {
                     TextField("Weeks", text: $weeks).multilineTextAlignment(.trailing)
                         .keyboardType(.numberPad).accessibilityIdentifier("draft.weeks")
+                        .modifier(DraftField(onCard: onCard))
                 }
                 if source == nil { Text("Enter 1–\(Limits.weeks) whole weeks.") }
-                Picker("Program type", selection: $type) {
+                let picker = Picker("Program type", selection: $type) {
                     ForEach(ProgramType.allCases, id: \.self) { type in
                         Text(type.rawValue.capitalized).tag(type)
                     }
                 }
                 .accessibilityIdentifier("program.type")
+                if onCard {
+                    let layout = size.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+                        : AnyLayout(HStackLayout())
+                    layout {
+                        Text("Program type")
+                        if !size.isAccessibilitySize { Spacer() }
+                        picker.labelsHidden().buttonStyle(.plain).tint(.primary)
+                            .frame(minHeight: 44)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                } else { picker }
             }
-            if source == .builtIn {
-                Button("Next: start weights", action: reviewFiveDay)
-                    .disabled(!name.input.validName || fiveDay == nil)
-            } else {
-                Button("Next: edit program") {
-                    if let source { model.save(draft: .begin(name.input.trimmed, source, lineup)) }
-                }.disabled(!name.input.validName || source == nil)
+            let next = Button(source == .builtIn ? "Next: start weights" : "Next: edit program") {
+                guard let source else { return }
+                if source == .builtIn { reviewFiveDay() }
+                else { model.save(draft: .begin(name.input.trimmed, source, lineup)) }
             }
+            .disabled(!name.input.validName || source == nil || (source == .builtIn && fiveDay == nil))
+            if onCard { next.buttonStyle(CreationButtonStyle()) } else { next }
         } footer: {
             Text("Next saves a draft on this iPhone. Choose when to create it and whether to make it current.")
+                .font(.footnote).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -139,6 +164,40 @@ struct ProgramCreation: View {
             }.frame(minHeight: 44).contentShape(Rectangle())
         }.accessibilityLabel(title).accessibilityValue(detail)
             .accessibilityAddTraits(choice == source ? .isSelected : [])
+    }
+}
+
+// Keep the disabled action legible at both appearances and all text sizes.
+private struct CreationButtonStyle: ButtonStyle {
+    @Environment(\.workoutTheme) private var theme
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.headline)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .foregroundStyle(enabled ? theme.onInk : theme.ink)
+            .background(enabled ? (configuration.isPressed ? theme.inkPressed : theme.ink) : theme.base,
+                        in: .rect(cornerRadius: 12))
+            .contentShape(Rectangle())
+    }
+}
+
+private struct DraftField: ViewModifier {
+    @Environment(\.workoutTheme) private var theme
+    let onCard: Bool
+
+    func body(content: Content) -> some View {
+        if onCard {
+            content
+                .textFieldStyle(.plain)
+                .padding(.horizontal, 10)
+                .frame(minHeight: 45)
+                .background(theme.base, in: .rect(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(theme.line))
+        } else { content }
     }
 }
 

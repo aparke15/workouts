@@ -6,11 +6,18 @@ struct NewProgramView: View {
     let lineup: ProgramLineup
 
     var body: some View {
-        Form {
-            RecentlyDeleted(lineup: lineup)
-            ProgramCreation(lineup: lineup)
-            OneOffButton()
-            HomeTools()
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                OneOffButton()
+                RecentlyDeleted(lineup: lineup)
+                WorkoutCard {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ProgramCreation(lineup: lineup, onCard: true)
+                    }
+                }
+                HomeTools()
+                    .buttonStyle(WorkoutButtonStyle(variant: .ghost))
+            }.padding(.horizontal).padding(.bottom)
         }
         .scrollDismissesKeyboard(.immediately)
     }
@@ -21,6 +28,7 @@ private struct HomeTools: View {
 
     var body: some View {
         Button("Program files", systemImage: "doc") { model.showProgramFiles = true }
+            .accessibilityIdentifier("workout.files")
             .accessibilityHint("Import a program or export one from this iPhone")
         Button("Bar and plates", systemImage: "dumbbell") { model.editor = .plates(nil) }
     }
@@ -29,7 +37,16 @@ private struct HomeTools: View {
 private struct OneOffButton: View {
     @Environment(TrainingModel.self) private var model
     var body: some View {
-        Button("Start one-off workout", systemImage: "bolt") { model.editor = .oneOff }
+        Button { model.editor = .oneOff } label: {
+            HStack {
+                Image(systemName: "bolt").accessibilityHidden(true)
+                Text("Start one-off workout").fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .buttonStyle(WorkoutButtonStyle(variant: .primary))
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Color.clear)
+        .accessibilityIdentifier("workout.oneOff")
     }
 }
 
