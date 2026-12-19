@@ -40,7 +40,7 @@ struct WorkoutSkipControls: View {
             .accessibilityLabel("Unskip workout, \(context)")
             .accessibilityIdentifier("workout.unskip")
         case .skipped(false):
-            Text("A later week has logs. This workout canâ€™t be reopened.")
+            Text("A later week has logs. This workout can’t be reopened.")
                 .font(.footnote).foregroundStyle(.secondary)
         case .unavailable, .done:
             EmptyView()
@@ -63,7 +63,7 @@ struct PreviousWorkoutSkips: View {
                 return false
             }
             if !days.isEmpty {
-                Section("Skipped Â· \(program.program["name"].text ?? "Program") Â· Week \(previous)") {
+                Section("Skipped · \(program.program["name"].text ?? "Program") · Week \(previous)") {
                     ForEach(days, id: \.id) { day in
                         Text(day["name"].text ?? "Workout").font(.headline)
                         WorkoutSkipControls(lineup: lineup, program: program, day: day, week: previous,
