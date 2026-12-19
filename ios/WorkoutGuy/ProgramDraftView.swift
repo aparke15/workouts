@@ -35,8 +35,13 @@ struct ProgramCreation: View {
             let labels = Self.titles(lineup.drafts)
             Section("Not created yet") {
                 ForEach(lineup.drafts, id: \.id) { draft in
-                    Button("Continue \(labels[draft.id] ?? "draft")") {
+                    Button {
                         model.save(draft: .resume(draft.id, lineup))
+                    } label: {
+                        Text("Continue \(labels[draft.id] ?? "draft")")
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .accessibilityValue("\(draft["type"].text ?? "strength"), \(draft["weeks"].formatted) weeks")
                 }

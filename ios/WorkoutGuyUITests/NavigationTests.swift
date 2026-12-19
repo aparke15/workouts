@@ -55,6 +55,14 @@ final class NavigationTests: XCTestCase {
         app.buttons["Next: edit program"].tap()
         XCTAssertTrue(app.buttons["Create program"].waitForExistence(timeout: 5))
         checkExclusiveScreen()
+        app.buttons["Leave draft"].tap()
+        let resume = app.buttons["Continue Winter"]
+        XCTAssertTrue(resume.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertGreaterThanOrEqual(resume.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(resume.frame.width, 44)
+        resume.tap()
+        XCTAssertTrue(app.buttons["Create program"].waitForExistence(timeout: 5))
+        checkExclusiveScreen()
     }
 
     func testNewProgramTypeAndNameWithKeyboard() {
