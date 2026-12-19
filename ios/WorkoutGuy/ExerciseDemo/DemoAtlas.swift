@@ -65,7 +65,10 @@ enum DemoAtlas {
         else { throw DemoFailure.unavailable }
         let art = try JSONDecoder().decode(MuscleArt.self, from: Data(contentsOf: url))
         let theme: WorkoutTheme = light ? .paper : .midnight
-        context.scaleBy(x: CGFloat(width), y: CGFloat(width))
+        // The first row of Metal texture memory is v=0 (the top of the
+        // trunk). Quartz bitmap coordinates otherwise invert the three charts.
+        context.translateBy(x: 0, y: CGFloat(height))
+        context.scaleBy(x: CGFloat(width), y: -CGFloat(width))
         context.setFillColor(UIColor(theme.raised).cgColor)
         context.fill(CGRect(x: 0,y: 0,width: 1,height: 3))
         context.setLineJoin(.round)

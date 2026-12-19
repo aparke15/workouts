@@ -18,7 +18,6 @@ private struct DemoLoader: View {
     let catalog: DemoCatalog
     let entry: DemoCatalog.Entry
     @Environment(\.accessibilityReduceMotion) private var reduced
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.workoutTheme) private var theme
     @State private var requested = false
     @State private var failed = false

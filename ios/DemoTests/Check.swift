@@ -30,9 +30,11 @@ private func matches(_ a: [Float], _ b: [Float]) -> Bool {
         let catalog = try JSONDecoder().decode(DemoCatalog.self, from: Data(contentsOf: path.appending(path: "demo-index.json")))
         let refs = try JSONDecoder().decode([String: Reference].self, from: Data(contentsOf: URL(filePath: CommandLine.arguments[1])))
         precondition(refs.count == 64 && Set(refs.keys) == Set(catalog.demos.keys))
+        try checkFailure(catalog, archive)
         var frames = 0, parts = 0, lines = 0
         for (name, entry) in catalog.demos.sorted(by: { $0.key < $1.key }) {
             let scene = try catalog.load(entry, from: archive)
+            checkPlayback(scene.track)
             let ref = refs[name]!
             precondition(ref.loop == scene.loops && ref.variant == entry.variant && ref.duration == scene.track.durationMs)
             precondition(ref.view == scene.track.view && ref.muscles == scene.track.muscles)
@@ -63,5 +65,50 @@ private func matches(_ a: [Float], _ b: [Float]) -> Bool {
             }
         }
         print("Matched \(refs.count) demos, \(frames) poses, \(frames * 17) joints, \(parts) equipment meshes, \(lines) cable segments")
+    }
+
+    private static func checkPlayback(_ track: DemoTrack) {
+        let loops = track.loop != false
+        var state = DemoPlayback(track: track, reduced: true)
+        precondition(!state.playing && !state.needsFrames && state.progress == (loops ? 0.25 : 1))
+        state.orbit(.side, reduced: true)
+        precondition(!state.needsFrames && state.yaw == .pi/2)
+        state.toggle()
+        precondition(state.playing && state.progress == (loops ? 0.25 : 0))
+        state.seek(0.5)
+        state.tick(2)
+        precondition(!state.playing && state.progress == 0.5)
+        state.drag(0.25)
+        precondition(state.yaw == 0 && state.angle == nil)
+        state.orbit(.back, reduced: false)
+        precondition(state.needsFrames)
+        state.reduceMotion()
+        precondition(!state.needsFrames && abs(state.yaw) == .pi)
+        state = DemoPlayback(track: track, reduced: false)
+        state.tick(20)
+        precondition(state.playing && abs(state.progress - 0.1 / state.duration) < 0.00001)
+        state.seek(0.9999)
+        state.toggle()
+        state.tick(0.05)
+        precondition(loops ? state.playing && state.progress < 0.1 : !state.playing && state.progress == 1)
+        state.reduceMotion()
+        precondition(!state.needsFrames)
+    }
+
+    private static func checkFailure(_ catalog: DemoCatalog, _ archive: URL) throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let entry = catalog.demos["bench press"]!
+        var bytes = try Data(contentsOf: archive)
+        for offset in [catalog.actor.offset, catalog.hardware["barbell"]!.offset, entry.track.offset] {
+            bytes[offset] ^= 1
+            try bytes.write(to: file)
+            precondition((try? catalog.load(entry, from: file)) == nil)
+            bytes[offset] ^= 1
+        }
+        try bytes.prefix(50).write(to: file)
+        precondition((try? catalog.load(entry, from: file)) == nil)
+        try bytes.write(to: file)
+        _ = try catalog.load(entry, from: file)
     }
 }
