@@ -400,6 +400,7 @@ private struct RepsHistoryList: View {
                             Text("Best · \(RecordValue.numeric(best).formatted) reps")
                         }
                     }.frame(minHeight: 44)
+                    .accessibilityIdentifier("history.exercise.\(item.name)")
                 }
             }
         }

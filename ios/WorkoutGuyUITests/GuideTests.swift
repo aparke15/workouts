@@ -2,6 +2,26 @@ import XCTest
 
 @MainActor
 final class GuideTests: XCTestCase {
+    func testProgressGuideReturnsToExpandedExercise() {
+        continueAfterFailure = false
+        let fixture = ControlsFixture()
+        let app = fixture.app
+        let name = "dumbbell back squat"
+        fixture.open(.empty, exercise: name)
+        for _ in 1...3 { fixture.tap("workout.log") }
+        fixture.tap("Finish workout")
+        fixture.tap("tab.progress")
+        fixture.tap("muscles.history")
+        fixture.tap("history.exercise.\(name)")
+        let action = "guide.progress.\(name)"
+        fixture.tap(action)
+        XCTAssertTrue(app.staticTexts["guide.name"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["guide.name"].label, name)
+        fixture.tap("guide.done")
+        XCTAssertTrue(app.staticTexts["guide.name"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons[action].wait(for: \.isHittable, toEqual: true, timeout: 5))
+    }
+
     func testOfflineLoggerGuidePreservesDraftAndCancelsExternalSearch() {
         continueAfterFailure = false
         let fixture = ControlsFixture()
