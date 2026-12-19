@@ -1,13 +1,11 @@
 # #121 · Offline exercise guides
 
-Integrate the WorkoutDomain data branch and Gaius player branch before
-building the candidate. The app calls `ExerciseGuide.find(_:)` with an
+The app calls `ExerciseGuide.find(_:)` with an
 exercise name or catalog alias. The result supplies the canonical entry,
 setup, steps, cues, mistakes, catalogKey and optional demoSearchURL. The
 sheet passes the catalog key unchanged to
 `ExerciseDemoPlayer(catalogKey:)`. The player owns support detection,
-playback and resource cleanup. The UI branch contains no substitute data
-or player.
+playback and resource cleanup. See [Offline exercise demo player](demo-player.md).
 
 ## Behavior
 

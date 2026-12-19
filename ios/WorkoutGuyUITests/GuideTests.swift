@@ -17,6 +17,16 @@ final class GuideTests: XCTestCase {
         fixture.tap(action)
         XCTAssertTrue(app.staticTexts["guide.name"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.staticTexts["guide.name"].label, name)
+        let play = app.buttons["demo.play"]
+        for _ in 0..<5 where !play.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(play.isHittable)
+        play.tap()
+        let toggle = app.buttons["demo.toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 15))
+        if !toggle.isHittable { app.swipeUp(velocity: .slow) }
+        let initial = toggle.label
+        toggle.tap()
+        XCTAssertTrue(toggle.wait(for: \.label, toEqual: initial == "Pause" ? "Play" : "Pause", timeout: 5))
         fixture.tap("guide.done")
         XCTAssertTrue(app.staticTexts["guide.name"].waitForNonExistence(timeout: 5))
         XCTAssertTrue(app.buttons[action].wait(for: \.isHittable, toEqual: true, timeout: 5))

@@ -2438,8 +2438,10 @@ swap suggestions and cues after an offline relaunch in the simulator.
 
 - Only the built-in catalog. The shared library, suggestions waiting for
   review and "done before" names from your history are not on the phone.
-- The offline guide data is bundled. The current logger still displays
-  cues only until the guide sheet and demo player are connected.
+- [Exercise guides](docs/guides.md) include offline instructions and
+  [64 native demos](docs/demo-player.md). Tap Play to load a demo.
+  The app updates media with the installed build. External searches
+  require confirmation and an internet connection.
 - A swap suggestion fills in the name instead of swapping in one tap, and
   the starting weight is typed, not taken from your last session.
 - While logging, cues give way to the exercise's own notes. Web shows the
