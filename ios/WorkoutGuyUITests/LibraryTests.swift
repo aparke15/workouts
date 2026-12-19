@@ -65,6 +65,7 @@ final class LibraryTests: XCTestCase {
         tap("Add exercise to Pull")
         enter("Exercise name", "Zorb press")
         gone(app.staticTexts["Suggestions"])
+        XCTAssertFalse(app.buttons["guide.library"].exists)
         XCTAssertFalse(app.buttons["Coaching cues"].exists)
         enter("Starting weight", "10")
         tap("Done")
@@ -104,6 +105,11 @@ final class LibraryTests: XCTestCase {
         gone(app.staticTexts[cue])
         enter("Starting weight", "20")
         tap("Done")
+        if !app.buttons["guide.library"].isHittable { app.swipeDown() }
+        tap("guide.library")
+        checkGuide("goblet squat")
+        tap("guide.done")
+        XCTAssertEqual(value("Exercise name"), "Goblet squat")
         tap("Use coaching cues")
         let expected = "\(cue)\nkeep your whole foot planted on the floor\nchest stays tall out of the bottom"
         XCTAssertTrue(app.textFields.matching(NSPredicate(format: "value == %@", expected)).firstMatch.exists)
@@ -124,6 +130,9 @@ final class LibraryTests: XCTestCase {
         app.swipeDown()
         tap("bench press")
         XCTAssertEqual(value("Exercise name"), "bench press")
+        tap("guide.library")
+        checkGuide("bench press")
+        tap("guide.done")
         enter("Starting weight", "40")
         tap("Done")
         app.swipeUp()
@@ -171,6 +180,11 @@ final class LibraryTests: XCTestCase {
         // Similar exercises before anything is typed. Picking one and cancelling changes nothing.
         tap("Swap for today")
         see("Similar exercises")
+        tap("guide.suggestion.pull-up negatives")
+        checkGuide("pull-up negatives")
+        tap("guide.done")
+        see("Similar exercises")
+        XCTAssertNotEqual(value("Replacement name"), "pull-up negatives")
         tap("assisted pull ups")
         XCTAssertEqual(value("Replacement name"), "assisted pull ups")
         gone(app.staticTexts["Similar exercises"])
@@ -218,5 +232,45 @@ final class LibraryTests: XCTestCase {
         tap("Log set")
         app.swipeDown()
         see("1 of 3 sets logged")
+    }
+}
+
+extension LibraryTests {
+    private func checkGuide(_ name: String) {
+        let heading = app.staticTexts["guide.name"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 5))
+        XCTAssertEqual(heading.label, name)
+        XCTAssertTrue(app.staticTexts["guide.setup"].exists)
+    }
+
+    func testAliasPreviewAndProgramGuideKeepOriginalNameAndNotes() {
+        createPullDay()
+        tap("Add exercise to Pull")
+        enter("Exercise name", "Rdl")
+        tap("Done")
+        tap("guide.library")
+        checkGuide("romanian deadlift")
+        tap("guide.done")
+        XCTAssertEqual(value("Exercise name"), "Rdl")
+        enter("Starting weight", "30")
+        tap("Done")
+        enter("Notes: cues, setup, tempo", "My own cue")
+        tap("Done")
+        tap("Save exercise")
+        see("Rdl")
+        let preview = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'guide.program.'")).firstMatch
+        XCTAssertTrue(preview.waitForExistence(timeout: 5))
+        preview.tap()
+        checkGuide("romanian deadlift")
+        tap("guide.done")
+        tap("Start Pull")
+        see("Rdl")
+        if !app.staticTexts["My own cue"].exists { app.swipeUp(velocity: .slow) }
+        see("My own cue")
+        XCTAssertFalse(app.buttons["Coaching cues"].exists)
+        tap("guide.workout")
+        checkGuide("romanian deadlift")
+        tap("guide.done")
+        see("My own cue")
     }
 }

@@ -47,12 +47,23 @@ def main():
     parser.add_argument("--web", type=Path)
     parser.add_argument("--navigation", action="store_true", help="Review the four tabs and timers")
     parser.add_argument("--muscles", action="store_true", help="Compare the four squat Progress captures")
+    parser.add_argument("--guides", action="store_true", help="Review offline exercise guides")
     args = parser.parse_args()
+    if args.guides and (args.navigation or args.muscles):
+        parser.error("Choose only one gallery")
     if args.muscles and not (args.gallery or args.references):
         parser.error("The squat fixture needs an explicit --references directory or --gallery")
     names = NAMES
     title = "Set controls review"
     note = "The empty state shows suggested values."
+    if args.guides:
+        names = [f"guide-{state}-{mode}-{size}-{edge}.png"
+                 for state in ("typical", "long") for mode in ("dark", "light")
+                 for size in ("default", "large") for edge in ("top", "end")]
+        title = "Exercise guide review"
+        note = "Before shows the prior exercise editor with coaching cues. After shows the new guide sheet."
+        if not (args.references or args.gallery):
+            parser.error("Guide checks need an explicit --references directory or --gallery")
     if args.navigation or args.muscles:
         names = [f"navigation-{page}-{mode}-{size}.png"
                  for page in ("workout", "progress", "calendar", "account", "timers")
