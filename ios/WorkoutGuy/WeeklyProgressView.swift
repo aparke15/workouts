@@ -86,10 +86,10 @@ private struct WeeklyProgressView: View {
                 VStack(alignment: .leading, spacing: large ? 8 : 12) {
                     Text("Last 12 weeks").font(.subheadline.bold()).foregroundStyle(theme.dim)
                         .textCase(.uppercase).accessibilityAddTraits(.isHeader)
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 4) { measures(inline: true) }
-                        VStack(spacing: 4) { measures(inline: false) }
-                    }
+                    // Retain the same controls while Dynamic Type changes.
+                    let options = size >= .accessibility2
+                        ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
+                    options { measures }
                     HStack {
                         step(1)
                         Text("Week of \(date(selected))").font(.headline)
@@ -125,14 +125,13 @@ private struct WeeklyProgressView: View {
         .accessibilityIdentifier("weekly.tile.\(item.rawValue)")
     }
 
-    private func measures(inline: Bool) -> some View {
+    private var measures: some View {
         ForEach(Measure.allCases, id: \.self) { item in
-            Button { measure = item } label: {
-                Text(item.rawValue.capitalized).fixedSize(horizontal: inline, vertical: true)
-            }
-            .buttonStyle(WorkoutButtonStyle(variant: measure == item ? .primary : .secondary, size: .small))
-            .accessibilityAddTraits(measure == item ? .isSelected : [])
-            .accessibilityIdentifier("weekly.measure.\(item.rawValue)")
+            Button(item.rawValue.capitalized) { measure = item }
+                .buttonStyle(WorkoutButtonStyle(variant: measure == item ? .primary : .secondary, size: .small))
+                .fixedSize(horizontal: large && size < .accessibility2 && item == .workouts, vertical: true)
+                .accessibilityAddTraits(measure == item ? .isSelected : [])
+                .accessibilityIdentifier("weekly.measure.\(item.rawValue)")
         }
     }
 
