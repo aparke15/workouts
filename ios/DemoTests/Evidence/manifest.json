@@ -1,0 +1,81 @@
+{
+  "candidate": "14222395063be76317fff7402573500ee94b2640",
+  "base": "64f521b7d710961b2f272e27a2abc647ec6c7072",
+  "device": {
+    "architecture": "arm64",
+    "deviceId": "199C08E5-839D-4C30-8068-7F11F456E428",
+    "deviceName": "Demo-121",
+    "modelName": "iPhone 14",
+    "osBuildNumber": "23D8133",
+    "osVersion": "26.3.1",
+    "platform": "iOS Simulator"
+  },
+  "build": "Xcode 26.3 (17C529), Swift 6.2.4, SDK iphonesimulator26.2, unsigned Debug",
+  "settings": "Portrait 390 \u00d7 844 points at 3x, en_US, fixed status bar 09:41, UIKit Large for captures, dark and light. Synthetic standalone host, offline guard enabled.",
+  "scope": "Review evidence only. The player runs in a temporary export using ios/DemoTests/DemoHost.swift instead of the app shell. No text guide integration. Native Metal frames were paused and scrubbed manually by XCTest. No approved references.",
+  "controls": "Front dumbbell squat, side face pull and elliptical, rear lat pulldown. Three-quarter angle for bench press, stationary bike, side plank and two different rowing phases.",
+  "testResults": {
+    "simulator": 7,
+    "skipped": 0,
+    "failed": 0,
+    "audits": [
+      "bench press",
+      "face pull",
+      "Accessibility 1 angle controls"
+    ],
+    "reference": "Matched 64 demos, 384 poses, 6528 joints, 1656 equipment meshes, 60 cable segments",
+    "tolerance": 0.0001,
+    "app": "Unsigned Debug app built with both assets byte-identical to the feature commit."
+  },
+  "logs": {
+    "player.log": "ab6bd980af5639ba8300681d42e4026d484732bf6141d680b67842b4a860e654",
+    "player-summary.json": "b71cc73f0f89b30533a5a5cb0d0c6b369a321ca08766948137165fa94a5f4e87",
+    "pin.log": "05f56603450354ce254741aca4f01afcaa2f9aaabd6fd05fa931987902f47517",
+    "app.log": "642b3620a0a6e72f72df757e93e06a25eb88026e0c1fc21f2974b1a562f309fc",
+    "asset-check.log": "8491aed11426aa0a58f790fa8d34d1ba9334643a6d1530fd8877c3490b436554",
+    "vitest.log": "751dddb48618d03faa56fdefc9d300cba45cc876d4daadf54ad8606aeedd4ad0",
+    "compare.log": "3622337b6ddf8d349d517ceebf21c27e45603cdb40f8cac4342066bcee052c19"
+  },
+  "assets": {
+    "demo-media.bin": "138973e9d57079db343cca859f449add1b8b6b9978bd387cf4d64b0d6f1dc5d1",
+    "demo-index.json": "54d03b98a02b9fd66e1385b11ab4c7562e5bc8ddd53cad16d5c50fb97a117fff"
+  },
+  "captures": {
+    "demo-bench-press.png": {
+      "pngSHA256": "6a59b753ae2082dde4f3d3387dd3130e516154d39b08046f3eb74c1eb2072d93",
+      "rgbSHA256": "864b404098e1eb9b6f094884f2de73414b5a565e15a681862a21fb3ff2eb6110"
+    },
+    "demo-side-plank.png": {
+      "pngSHA256": "12739f27c1632857300d49cbb051693a3e1396de23a114ee33672db5a11a6da7",
+      "rgbSHA256": "64ef087ab800f7c7e14d54a8a0f026a1959803b2f22bff26376e246fb6c46e6b"
+    },
+    "demo-lat-pulldown.png": {
+      "pngSHA256": "f6545cc6b76c3c9d92e01cd06b00ec631fce047d1ec024ee4b1acd1fd899eed8",
+      "rgbSHA256": "a5e8f2ca7979ba308770450b39b5f9c45898861a61b985844d8d1baa3635c436"
+    },
+    "demo-elliptical.png": {
+      "pngSHA256": "11a8e03600a47dfc26d2b9d1531ec9c77a60ec058fab0d94f43992fd6d21bde0",
+      "rgbSHA256": "cabceb9044b5539c16ff906ee8ffe16087984cb56f0b4a42275d48213e8ace97"
+    },
+    "demo-dumbbell-back-squat.png": {
+      "pngSHA256": "fb29c9684024a39289b7792031196ea6d888902b978570d8d402b7286038ceea",
+      "rgbSHA256": "ad963fbd087ff52f90770a2e81f6118685667a0d1d340a0f51959c221aee7e29"
+    },
+    "demo-stationary-bike.png": {
+      "pngSHA256": "93d7e08e76b7a97d60a4258e8f2f8568ec1cf1a54e3664734eb16e61e9ba65de",
+      "rgbSHA256": "1234b5a21ad02b8a4134dde6404a01b175e43ee2fd016a766e9325b18c927544"
+    },
+    "demo-face-pull.png": {
+      "pngSHA256": "66ed74be643892cf923fa7cbdae812bca82de6989d8089d102e516c99a649855",
+      "rgbSHA256": "42ce21281ca2e4f9c238e557a70e1b475488dcf4f6f9b9ad3b8a234d02964b5d"
+    },
+    "demo-rowing-middle.png": {
+      "pngSHA256": "a7c228ca219884c0d413f08ff33ed4dab19dd264a0749d9c7b882ca16c31dddc",
+      "rgbSHA256": "2cc5dc29d52020ba1b9553d1635ad2bf36a4a953907c5fb2a5933bfd0474c70c"
+    },
+    "demo-rowing-start.png": {
+      "pngSHA256": "0678c8b041d01c028dd956a91a9324abd9d6e525a1d9674d3d77d391f0ed10af",
+      "rgbSHA256": "36e6310df6e99092503064aab485a41c3274dc15550d8b32b849c6531d36b103"
+    }
+  }
+}
