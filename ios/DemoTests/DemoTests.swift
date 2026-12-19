@@ -4,9 +4,12 @@ import XCTest
 final class DemoTests: XCTestCase {
     let app = XCUIApplication()
 
-    func launch(_ key: String, light: Bool = false) {
+    func launch(_ key: String, light: Bool = false, large: Bool = false) {
         continueAfterFailure = false
         app.launchArguments = ["-checkOfflineLaunch", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        if large {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"]
+        }
         app.launchEnvironment["DEMO_KEY"] = key
         app.launchEnvironment["DEMO_LIGHT"] = light ? "1" : "0"
         app.launch()
@@ -23,9 +26,11 @@ final class DemoTests: XCTestCase {
     func capture(_ name: String) {
         let screen = XCUIScreen.main
         var last = screen.screenshot()
+        var stable = 0
         for _ in 0..<12 {
             let image = screen.screenshot()
-            if image.pngRepresentation == last.pngRepresentation {
+            stable = image.pngRepresentation == last.pngRepresentation ? stable + 1 : 0
+            if stable >= 2 {
                 let shot = XCTAttachment(data: image.pngRepresentation, uniformTypeIdentifier: "public.png")
                 shot.name = "demo-" + name
                 shot.lifetime = .keepAlways
@@ -92,9 +97,49 @@ final class DemoTests: XCTestCase {
         XCTAssertFalse(app.buttons["demo.retry"].exists)
     }
 
+    func testLargeTextAngles() throws {
+        launch("bicep curl", large: true)
+        play()
+        let pause = app.buttons["demo.toggle"]
+        pause.tap()
+        XCTAssertEqual(pause.label, "Resume demo")
+        let back = app.buttons["demo.angle.back"]
+        if !back.isHittable { app.swipeUp() }
+        XCTAssertTrue(back.isHittable)
+        XCTAssertGreaterThanOrEqual(back.frame.height, 44)
+        back.tap()
+        XCTAssertTrue(back.isSelected)
+        try app.performAccessibilityAudit()
+    }
+
+    func testMovingEquipmentAndPause() {
+        launch("rowing machine")
+        play()
+        let figure = app.images["demo.figure"]
+        let toggle = app.buttons["demo.toggle"]
+        let first = figure.screenshot().pngRepresentation
+        var changed = false
+        for _ in 0..<10 {
+            if figure.screenshot().pngRepresentation != first {
+                changed = true
+                break
+            }
+        }
+        XCTAssertTrue(changed)
+        toggle.tap()
+        let slider = app.sliders["demo.position"]
+        slider.adjust(toNormalizedSliderPosition: 0)
+        capture("rowing-start")
+        let start = figure.screenshot().pngRepresentation
+        slider.adjust(toNormalizedSliderPosition: 0.5)
+        capture("rowing-middle")
+        XCTAssertNotEqual(figure.screenshot().pngRepresentation, start)
+        XCTAssertEqual(toggle.label, "Resume demo")
+    }
+
     func testEquipment() throws {
         for (key, angle, light) in [("face pull","side",true), ("stationary bike","quarter",false),
-                                    ("dumbbell back squat","front",true), ("rowing machine","quarter",false),
+                                    ("dumbbell back squat","front",true), ("elliptical","side",true),
                                     ("lat pulldown","back",false), ("side plank","quarter",true)] {
             launch(key, light: light)
             play()
