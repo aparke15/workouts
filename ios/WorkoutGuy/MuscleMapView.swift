@@ -3,12 +3,10 @@ import WorkoutDomain
 
 struct MuscleMapView: View {
     let history: MuscleHistory
-    let showHistory: () -> Void
+    let now: Date
     @Environment(\.workoutTheme) private var theme
-    @Environment(\.scenePhase) private var phase
     @Environment(\.dynamicTypeSize) private var size
     @Environment(\.calendar) private var calendar
-    @State private var now = instant()
     @State private var back = 0
     @State private var picked: String?
     private var start: Date { history.start(at: now, back: back) }
@@ -18,15 +16,6 @@ struct MuscleMapView: View {
         var format = Date.FormatStyle().month(.abbreviated).day().year()
         format.timeZone = calendar.timeZone
         return "week of " + start.formatted(format)
-    }
-
-    private static func instant() -> Date { Date(timeIntervalSince1970: Double(TrainingModel.now) / 1000) }
-
-    private func refresh() { updateDay(Self.instant()) }
-
-    private func updateDay(_ current: Date) {
-        if history.start(at: current, back: back) != start { picked = nil }
-        now = current
     }
 
     private func last(_ muscle: String) -> String? {
@@ -50,23 +39,17 @@ struct MuscleMapView: View {
         let top = trained.first.map { week[$0].sets } ?? 0
         let none = MuscleArt.shared.groups.filter { week[$0].sets == 0 }
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
+            let heading = size >= .xxLarge || back > 1
+                ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+            heading {
                 Text("Muscles").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                Spacer()
-                #if DEBUG
-                if TrainingModel.testing && ProcessInfo.processInfo.arguments.contains("-advanceMuscleDay") {
-                    Button("Next day") { updateDay(calendar.date(byAdding: .day, value: 1, to: now) ?? now) }
+                    .accessibilityIdentifier("muscles.heading")
+                HStack {
+                    step(earlier: true)
+                    Text(when.capitalized).font(.headline).multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity).accessibilityIdentifier("muscles.week")
+                    step(earlier: false)
                 }
-                #endif
-                Button("Exercise history", systemImage: "clock.arrow.circlepath", action: showHistory)
-                    .labelStyle(.iconOnly).buttonStyle(WorkoutButtonStyle(variant: .ghost, size: .small, expand: false))
-                    .accessibilityIdentifier("muscles.history")
-            }
-            HStack {
-                step(earlier: true)
-                Text(when.capitalized).font(.headline).multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity).accessibilityIdentifier("muscles.week")
-                step(earlier: false)
             }
             let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
             layout {
@@ -110,11 +93,7 @@ struct MuscleMapView: View {
                 .font(.footnote).foregroundStyle(theme.dim)
         }
         .foregroundStyle(theme.ink)
-        .onAppear(perform: refresh)
-        .onChange(of: phase) { if phase == .active { refresh() } }
         .onChange(of: start) { picked = nil }
-        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in refresh() }
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in refresh() }
     }
 
     private func step(earlier: Bool) -> some View {

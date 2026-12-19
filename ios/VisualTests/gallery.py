@@ -48,14 +48,23 @@ def main():
     parser.add_argument("--navigation", action="store_true", help="Review the four tabs and timers")
     parser.add_argument("--muscles", action="store_true", help="Compare the four squat Progress captures")
     parser.add_argument("--guides", action="store_true", help="Review offline exercise guides")
+    parser.add_argument("--weekly", action="store_true", help="Review weekly Progress and the selectable history")
     args = parser.parse_args()
-    if args.guides and (args.navigation or args.muscles):
+    if sum([args.guides, args.weekly, args.navigation or args.muscles]) > 1:
         parser.error("Choose only one gallery")
     if args.muscles and not (args.gallery or args.references):
         parser.error("The squat fixture needs an explicit --references directory or --gallery")
     names = NAMES
     title = "Set controls review"
     note = "The empty state shows suggested values."
+    if args.weekly:
+        if not (args.gallery or args.references):
+            parser.error("Weekly Progress needs an explicit --references directory or --gallery")
+        names = [f"weekly-{state}-{mode}-{size}.png"
+                 for state in ("progress", "squat", "selected") for mode in ("dark", "light")
+                 for size in ("default", "large")]
+        title = "Weekly Progress review"
+        note = "Progress uses Press. Squat uses dumbbell back squat. Selected shows time two weeks ago."
     if args.guides:
         names = [f"guide-{state}-{mode}-{size}-{edge}.png"
                  for state in ("typical", "long") for mode in ("dark", "light")
