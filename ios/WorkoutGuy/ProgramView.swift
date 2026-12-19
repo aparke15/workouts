@@ -33,10 +33,10 @@ private struct CreationButtonStyle: ButtonStyle {
         configuration.label
             .font(.headline)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 12).padding(.vertical, 6)
-            .frame(maxWidth: .infinity, minHeight: 45)
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 48)
             .foregroundStyle(enabled ? theme.onInk : theme.ink)
-            .background(enabled ? (configuration.isPressed ? theme.inkPressed : theme.ink) : theme.raised,
+            .background(enabled ? (configuration.isPressed ? theme.inkPressed : theme.ink) : theme.base,
                         in: .rect(cornerRadius: 12))
             .contentShape(Rectangle())
     }
