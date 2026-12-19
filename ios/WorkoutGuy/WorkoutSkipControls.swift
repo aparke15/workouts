@@ -22,7 +22,7 @@ struct WorkoutSkipControls: View {
             }
             .accessibilityLabel("\(title), \(context)")
             .accessibilityHint(started ? "Keeps completed sets and skips only open sets" : "Marks open sets skipped without recording a workout")
-            .accessibilityIdentifier(started ? "workout.skipRest" : "workout.skip")
+            .accessibilityIdentifier(started ? "workout.skipRest" : "workout.skip.day")
         case .skipped(true):
             if program.day(key, week: week).supportsPhoneLogging {
                 Button("Start skipped workout", systemImage: "play.fill") {
@@ -40,7 +40,7 @@ struct WorkoutSkipControls: View {
             .accessibilityLabel("Unskip workout, \(context)")
             .accessibilityIdentifier("workout.unskip")
         case .skipped(false):
-            Text("A later week has logs. This workout can’t be reopened.")
+            Text("A later week has logs. This workout canâ€™t be reopened.")
                 .font(.footnote).foregroundStyle(.secondary)
         case .unavailable, .done:
             EmptyView()
@@ -63,7 +63,7 @@ struct PreviousWorkoutSkips: View {
                 return false
             }
             if !days.isEmpty {
-                Section("Skipped · \(program.program["name"].text ?? "Program") · Week \(previous)") {
+                Section("Skipped Â· \(program.program["name"].text ?? "Program") Â· Week \(previous)") {
                     ForEach(days, id: \.id) { day in
                         Text(day["name"].text ?? "Workout").font(.headline)
                         WorkoutSkipControls(lineup: lineup, program: program, day: day, week: previous,
