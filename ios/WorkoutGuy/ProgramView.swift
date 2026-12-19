@@ -35,7 +35,7 @@ private struct CreationButtonStyle: ButtonStyle {
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 12).padding(.vertical, 6)
             .frame(maxWidth: .infinity, minHeight: 45)
-            .foregroundStyle(enabled ? theme.onInk : theme.dim)
+            .foregroundStyle(enabled ? theme.onInk : theme.ink)
             .background(enabled ? (configuration.isPressed ? theme.inkPressed : theme.ink) : theme.raised,
                         in: .rect(cornerRadius: 12))
             .contentShape(Rectangle())
