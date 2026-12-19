@@ -27,6 +27,11 @@ extension StoreCommand {
 
     @discardableResult
     public func startOneOff(name: String, from: RecordKey? = nil, _ stamp: TrainingWrite) throws -> RecordKey {
+        try makeOneOff(name: name, from: from, template: nil, weights: [:], stamp)
+    }
+
+    func makeOneOff(name: String, from: RecordKey?, template: BuiltinTemplate.Day?,
+                    weights: [RecordKey: Double], _ stamp: TrainingWrite) throws -> RecordKey {
         guard try !hasStandaloneRun else { throw ProgramScheduleError.stale }
         guard try session() == nil else { throw StoreError.invalidRecord }
         let id = SlotID.oneOffs
@@ -40,9 +45,23 @@ extension StoreCommand {
                                                 "notes": ""], id: id))
         }
         let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let day = try addDay(program: id, name: title.isEmpty ? "workout" : title, stamp)
-        if let from {
-            let progress = try trainingProgram(id).progress
+        let program = try editable(id)
+        let progress = program.progress
+        let prior = progress.days.first { $0.id == from }
+        let day = try insertDay(in: program, name: title.isEmpty ? "workout" : title,
+                                type: template.map { .string($0.type) } ?? prior?.fields?["type"],
+                                notes: template?.notes.map(RecordValue.string) ?? prior?.fields?["notes"], stamp)
+        if let template {
+            var copies = Set<RecordKey>()
+            for move in template.exercises(day: day, unit: try plateSettings().unit, weights: weights, stamp) {
+                var fields = move.fields ?? [:]
+                fields["programId"] = .stringUnits(id)
+                let row = stamp.newRow(fields)
+                try insert(.exercises, row)
+                copies.insert(row.id)
+            }
+            try regenerate(id, stamp, creatingFor: copies)
+        } else if let from {
             let source = oneOffExercises(progress, day: from)
             guard !source.isEmpty else { throw StoreError.invalidRecord }
             guard source.allSatisfy({ $0.phoneMetric != nil }) else { throw WorkoutInputError.unsupportedMetric }

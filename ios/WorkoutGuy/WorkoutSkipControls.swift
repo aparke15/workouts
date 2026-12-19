@@ -22,7 +22,7 @@ struct WorkoutSkipControls: View {
             }
             .accessibilityLabel("\(title), \(context)")
             .accessibilityHint(started ? "Keeps completed sets and skips only open sets" : "Marks open sets skipped without recording a workout")
-            .accessibilityIdentifier(started ? "workout.skipRest" : "workout.skip")
+            .accessibilityIdentifier(started ? "workout.skipRest" : "workout.skip.day")
         case .skipped(true):
             if program.day(key, week: week).supportsPhoneLogging {
                 Button("Start skipped workout", systemImage: "play.fill") {

@@ -25,19 +25,9 @@ extension StoreCommand {
     /// live program, workout and set filters and the web ordering rules.
     public func workoutHistory(_ dates: LocalDates) throws -> WorkoutHistory {
         try checkReadable()
-        func rows(_ kind: RecordKind) throws -> [RecordValue] {
-            try db.rows("""
-                SELECT payload FROM records WHERE owner = ? AND space = ? AND kind = ?
-                """, space.bindings + [.text(kind.rawValue)]) { row in
-                guard let payload = row.text(0) else { throw StoreError.invalidRecord }
-                let value = try RecordValue(json: Data(payload.utf8))
-                guard kind.isValid(value) else { throw StoreError.invalidRecord }
-                return value
-            }.sorted { $0.id < $1.id }
-        }
-        let workouts = try rows(.workouts)
-        let programs = try rows(.programs), exercises = try rows(.exercises), logs = try rows(.setLogs)
-        let days = try dates.trainingByDay(programs: programs, days: rows(.days),
+        let workouts = try historyRows(.workouts)
+        let programs = try historyRows(.programs), exercises = try historyRows(.exercises), logs = try historyRows(.setLogs)
+        let days = try dates.trainingByDay(programs: programs, days: historyRows(.days),
                                            exercises: exercises, workouts: workouts, logs: logs)
         let visible = Set(days.flatMap { $0.1.compactMap { $0["workoutId"].key } })
         var targets = [RecordKey: FinishedWorkout]()
@@ -46,6 +36,17 @@ extension StoreCommand {
         }
         return WorkoutHistory(days: days, workouts: targets,
                               exerciseHistories: RepsHistory.histories(programs: programs, exercises: exercises, logs: logs))
+    }
+
+    func historyRows(_ kind: RecordKind) throws -> [RecordValue] {
+        try db.rows("""
+            SELECT payload FROM records WHERE owner = ? AND space = ? AND kind = ?
+            """, space.bindings + [.text(kind.rawValue)]) { row in
+            guard let payload = row.text(0) else { throw StoreError.invalidRecord }
+            let value = try RecordValue(json: Data(payload.utf8))
+            guard kind.isValid(value) else { throw StoreError.invalidRecord }
+            return value
+        }.sorted { $0.id < $1.id }
     }
 
     private func checkedWorkout(_ target: FinishedWorkout) throws -> RecordValue {
