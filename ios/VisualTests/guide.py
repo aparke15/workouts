@@ -21,6 +21,25 @@ def prepare_guide(ref):
             .preferredColorScheme(ProcessInfo.processInfo.environment["GUIDE_MODE"] == "light" ? .light : .dark)
             .scrollIndicators(.hidden)
             .transaction { $0.disablesAnimations = true }""")
+    if not before:
+        # Accessibility audits resize and re-present the sheet. Re-apply
+        # the requested edge in that process only, including after resize.
+        guide = dest / "ios/WorkoutGuy/ExerciseGuideView.swift"
+        replace(guide, "    let guide: ExerciseGuide", """    let guide: ExerciseGuide
+    private static var atEnd = false""")
+        replace(guide, "            List {", "            ScrollViewReader { scroll in List {")
+        replace(guide, '.accessibilityIdentifier("guide.name")', """.accessibilityIdentifier("guide.name")
+                        .onTapGesture {
+                            Self.atEnd = true
+                            scroll.scrollTo("guide.end", anchor: .bottom)
+                        }""")
+        replace(guide, '.accessibilityIdentifier("guide.notice")',
+                '.accessibilityIdentifier("guide.notice").id("guide.end")')
+        replace(guide, ".scrollContentBackground(.hidden)", """.scrollContentBackground(.hidden)
+            .onAppear {
+                if Self.atEnd { scroll.scrollTo("guide.end", anchor: .bottom) }
+            }
+            }""")
     return dest
 
 

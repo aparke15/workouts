@@ -45,7 +45,7 @@ final class GuideVisualTests: XCTestCase {
                         XCTAssertEqual(app.staticTexts["guide.name"].label, name)
                         #endif
                         try record(prefix + "-top", app, activity, audit)
-                        // Use the edge away from any embedded demo controls.
+                        #if GUIDE_BASELINE
                         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.82))
                         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.25))
                         for _ in 0..<8 {
@@ -53,6 +53,10 @@ final class GuideVisualTests: XCTestCase {
                             start.press(forDuration: 0.05, thenDragTo: end)
                             if old == XCUIScreen.main.screenshot().pngRepresentation { break }
                         }
+                        #else
+                        // The overlay pins the last row through Dynamic Type changes.
+                        app.staticTexts["guide.name"].tap()
+                        #endif
                         // Let sheet material and scroll indicators settle after dragging.
                         // Two back-to-back screenshots can match mid-transition.
                         Thread.sleep(forTimeInterval: 1.5)
