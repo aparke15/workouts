@@ -1,0 +1,202 @@
+{
+  "review": "User accepted the 20 navigation after images for initial cutover following independent review. A further UI pass is planned after cutover.",
+  "evidenceCommit": "709fd6a820a432da4dbf8b8f17672f792888c33b",
+  "capturedAtCommit": "bf03f74abff99602c168a4a926fdfe127fae22e2",
+  "comparison": "Both Gaius runs matched all 20 candidate images exactly. All 20 navigation accessibility states passed. Compare the integrated app against these images before merge.",
+  "toolchain": {
+    "Xcode": "26.3 (17C529)",
+    "Swift": "6.2.4",
+    "SDK": "iphonesimulator26.2",
+    "signing": false,
+    "configuration": "Debug"
+  },
+  "simulator": {
+    "device": "iPhone 14",
+    "runtime": "iOS 26.3.1 (23D8133)",
+    "deviceType": "com.apple.CoreSimulator.SimDeviceType.iPhone-14",
+    "deviceId": "8DE3EE4F-A362-4AEA-B11B-2984BBFC7435",
+    "orientation": "portrait",
+    "points": [
+      390,
+      844
+    ],
+    "scale": 3,
+    "pixels": [
+      1170,
+      2532
+    ]
+  },
+  "settings": {
+    "language": "en",
+    "locale": "en_US",
+    "zone": "America/New_York",
+    "WORKOUT_TEST_NOW": 1800000000000,
+    "keyboard": "software",
+    "network": "offline guard active",
+    "data": "Offline synthetic UUID-scoped stores. Workout, Account and Timers start empty. Progress and Calendar reopen a completed Press workout, 3 \u00d7 20 kg \u00d7 12.",
+    "appearances": [
+      "light",
+      "dark"
+    ],
+    "contentSize": {
+      "default": "Large",
+      "large": "Accessibility 1 via UIKit launch argument"
+    },
+    "increaseContrast": false,
+    "animations": "UIKit and SwiftUI disabled in exported app",
+    "statusBar": {
+      "time": "09:41",
+      "batteryState": "charged",
+      "batteryLevel": 100,
+      "wifiMode": "active",
+      "wifiBars": 3,
+      "cellularMode": "active",
+      "cellularBars": 4,
+      "dataNetwork": "wifi"
+    },
+    "scrollIndicators": "hidden in navigation exports"
+  },
+  "hashes": "SHA-256 of unmodified PNG bytes and decoded RGB8 pixels, row-major",
+  "captures": {
+    "navigation-account-dark-default.png": {
+      "pngSha256": [
+        "431c86dc50ca563e0d348f2feb8d229de4dee1671702c3a104400d4fc2f71a35",
+        "431c86dc50ca563e0d348f2feb8d229de4dee1671702c3a104400d4fc2f71a35"
+      ],
+      "rgbSha256": "2ec9fda721848d979c69737bdb615e6daa551a2528c52a91cbd810efbcc6f2fd"
+    },
+    "navigation-account-dark-large.png": {
+      "pngSha256": [
+        "9eff8cbac22e1513397008ab90e1e92a3bfdb3632946f5666d80ef5e6912a820",
+        "9eff8cbac22e1513397008ab90e1e92a3bfdb3632946f5666d80ef5e6912a820"
+      ],
+      "rgbSha256": "053286b98552f8c8990e3e02a84c38532a7123a4ad3c6bc57f1c7c7c31d9e884"
+    },
+    "navigation-account-light-default.png": {
+      "pngSha256": [
+        "e498689bb63e7e4bc8c71b3a8a5672872dbf4421b5a99478432050e40856cee9",
+        "e498689bb63e7e4bc8c71b3a8a5672872dbf4421b5a99478432050e40856cee9"
+      ],
+      "rgbSha256": "eba590fec0ae7c226e3ac1001411bdcf4ab24acbf68641ac3fd436eb45954ffb"
+    },
+    "navigation-account-light-large.png": {
+      "pngSha256": [
+        "547e4d29f857f1bbdcd7bb30451d91a33a7ea0ad9ebc9f90eccfcc4b0c70992b",
+        "547e4d29f857f1bbdcd7bb30451d91a33a7ea0ad9ebc9f90eccfcc4b0c70992b"
+      ],
+      "rgbSha256": "ffe3fea89e384c9a9d28870b57cc5c4c4ede233de099496183fc83738f0cc2a2"
+    },
+    "navigation-calendar-dark-default.png": {
+      "pngSha256": [
+        "a782ff305bd82d8bf46e1a5786ac31dc5456dd5b40eb6888ee38e69fd40be62e",
+        "a782ff305bd82d8bf46e1a5786ac31dc5456dd5b40eb6888ee38e69fd40be62e"
+      ],
+      "rgbSha256": "ff2505713ca95e5e09bd8c8fc26a3e98b63931cc202afc67aa94c7c8d4c200f9"
+    },
+    "navigation-calendar-dark-large.png": {
+      "pngSha256": [
+        "0736ef3bd940400bb9cd3367fefd6914d1fb950e4f88c70b0130b3f16b46ae0f",
+        "0736ef3bd940400bb9cd3367fefd6914d1fb950e4f88c70b0130b3f16b46ae0f"
+      ],
+      "rgbSha256": "e3f55e18ac904b4deff2d27daa53fcccea8cc6072e010560319f183c512b3efe"
+    },
+    "navigation-calendar-light-default.png": {
+      "pngSha256": [
+        "ec0d537af130812da440c8b45e865cf0b774adaae2d10dcc5734e9bba6ba59b7",
+        "ec0d537af130812da440c8b45e865cf0b774adaae2d10dcc5734e9bba6ba59b7"
+      ],
+      "rgbSha256": "cfda252ca0a83a4bd1ce9ab334d1f1f41ccb3bb342d95df1f0cd37ee21efef40"
+    },
+    "navigation-calendar-light-large.png": {
+      "pngSha256": [
+        "42ab786089fbff854301ab8cb6183afc6ad9ab32c1e347d6a3fc16a380799229",
+        "42ab786089fbff854301ab8cb6183afc6ad9ab32c1e347d6a3fc16a380799229"
+      ],
+      "rgbSha256": "4b44051877cd3b5a8251f2a6f01a62f7a0f515001e9e52ac711bfec5de8f0992"
+    },
+    "navigation-progress-dark-default.png": {
+      "pngSha256": [
+        "5b47553102283c565ca27dae94b0db823d8752c390b416f5bc08f69c5c72475f",
+        "5b47553102283c565ca27dae94b0db823d8752c390b416f5bc08f69c5c72475f"
+      ],
+      "rgbSha256": "5591bb3ace1bcd0af79791c5d5fb8f542369f07b65881726b1ca304381ec6100"
+    },
+    "navigation-progress-dark-large.png": {
+      "pngSha256": [
+        "03b31c498379cf6a7c0b04e4e6258ae3d269b5d42ec9d28a4cf220c6696522b8",
+        "03b31c498379cf6a7c0b04e4e6258ae3d269b5d42ec9d28a4cf220c6696522b8"
+      ],
+      "rgbSha256": "3d69885b6c8decfb4f606ff04322ef23e5d5cfec1456f17b9195b607fe469f8f"
+    },
+    "navigation-progress-light-default.png": {
+      "pngSha256": [
+        "fca0c7d0fff3809d2d6c04f8c6befbc60006cd08c37300fe9732d5e46d4fbbf9",
+        "fca0c7d0fff3809d2d6c04f8c6befbc60006cd08c37300fe9732d5e46d4fbbf9"
+      ],
+      "rgbSha256": "ad031f4282bca98e6e9ea8d56427f81f758080a03d27280c42cc663961dbadca"
+    },
+    "navigation-progress-light-large.png": {
+      "pngSha256": [
+        "11c0b592ec0b47e91d304e014ae7937af8870fb7fd42e90ccd140737c836fe3c",
+        "11c0b592ec0b47e91d304e014ae7937af8870fb7fd42e90ccd140737c836fe3c"
+      ],
+      "rgbSha256": "e591d8333400bb5e077e5fc564f8c1c0fafb130e26bf4ebd738f64ccd512d9b8"
+    },
+    "navigation-timers-dark-default.png": {
+      "pngSha256": [
+        "824b2e4dbb2f1a1afbdd59a44c624a92862ebd801704b70dff3aa8d203a96e99",
+        "824b2e4dbb2f1a1afbdd59a44c624a92862ebd801704b70dff3aa8d203a96e99"
+      ],
+      "rgbSha256": "5a1c10a7135cb2751c7f46e3c00d053fc64a219fd77cc78d2f8b484ceafd4e3a"
+    },
+    "navigation-timers-dark-large.png": {
+      "pngSha256": [
+        "92de59153b472fccec66b986a5c475e117230da0135f2eb61ab585696013dbd7",
+        "92de59153b472fccec66b986a5c475e117230da0135f2eb61ab585696013dbd7"
+      ],
+      "rgbSha256": "1fa336c443ffb9e27f0866543e6db09d62e80f15993ccb2d34dd839aa9fa4382"
+    },
+    "navigation-timers-light-default.png": {
+      "pngSha256": [
+        "072e25fee50fa84f3f33f734121f0ff52c5c738e6e58d5a6da9bf5c6316d1dc9",
+        "072e25fee50fa84f3f33f734121f0ff52c5c738e6e58d5a6da9bf5c6316d1dc9"
+      ],
+      "rgbSha256": "71969c6fc6880a2cda5ec8332cb22c5594f1c8e546120213363728f44fb44289"
+    },
+    "navigation-timers-light-large.png": {
+      "pngSha256": [
+        "60d4f1780da8d410c86cd3c7483ff75bba92cb2f757475a6d7943ee3d9986dad",
+        "60d4f1780da8d410c86cd3c7483ff75bba92cb2f757475a6d7943ee3d9986dad"
+      ],
+      "rgbSha256": "405446a41c472d5ce45b22ece9c8de276eff0b24b9e34c09d12d279510cfb742"
+    },
+    "navigation-workout-dark-default.png": {
+      "pngSha256": [
+        "7571b3745b562f2a11ea3f2a53ac25dde8d11c6d1bfc5a0957686afac9e73e42",
+        "7571b3745b562f2a11ea3f2a53ac25dde8d11c6d1bfc5a0957686afac9e73e42"
+      ],
+      "rgbSha256": "aee05740f1c4907e59bc7ccc5e7fb9c4a5410ab8cfd4545d2b641b372150498a"
+    },
+    "navigation-workout-dark-large.png": {
+      "pngSha256": [
+        "bedd3718c270a3169df66952c31170d17d520e25763d3d12a3e6b8f7401fd60b",
+        "bedd3718c270a3169df66952c31170d17d520e25763d3d12a3e6b8f7401fd60b"
+      ],
+      "rgbSha256": "165f1f438c76b49d5309f1d05ada036bac9898307f2e139f1241d5715df113dc"
+    },
+    "navigation-workout-light-default.png": {
+      "pngSha256": [
+        "a7a12e3f05820d749bd5a9cab7d3abe0b96bc5b9bb688c507d01a9810281ea0f",
+        "a7a12e3f05820d749bd5a9cab7d3abe0b96bc5b9bb688c507d01a9810281ea0f"
+      ],
+      "rgbSha256": "51c9657595b6f30b730c4c916a75ebf74e7b06c9cc203e9cd5823645e0a92921"
+    },
+    "navigation-workout-light-large.png": {
+      "pngSha256": [
+        "9cbd55976e0005812a6ba747878315ac2ea7f2528a14b02ddfe5c471a02d5d42",
+        "9cbd55976e0005812a6ba747878315ac2ea7f2528a14b02ddfe5c471a02d5d42"
+      ],
+      "rgbSha256": "9539fbc09dbf375b4b3a4675ffd520cb113ebd18efae74a1e1bd3cbf6a430d91"
+    }
+  }
+}
