@@ -6,6 +6,7 @@ struct ExerciseGuideButton: View {
     let name: String
     let identifier: String
     var compact = false
+    var fullRow = false
     @Environment(\.workoutTheme) private var theme
     @State private var showing = false
 
@@ -20,6 +21,7 @@ struct ExerciseGuideButton: View {
                 }
                 .foregroundStyle(theme.ink)
                 .frame(minWidth: 45, minHeight: 45)
+                .frame(maxWidth: fullRow ? .infinity : nil, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
@@ -105,6 +107,7 @@ private struct ExerciseGuideView: View {
                         Text(lines[index]).fixedSize(horizontal: false, vertical: true)
                     }
                     .accessibilityElement(children: .ignore)
+                    .accessibilityAddTraits(.isStaticText)
                     .accessibilityLabel(numbered ? "Step \(index + 1). \(lines[index])" : lines[index])
                     .accessibilityIdentifier("guide.\(id).\(index)")
                 }

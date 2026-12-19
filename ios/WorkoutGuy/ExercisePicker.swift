@@ -146,7 +146,7 @@ struct ExerciseGuidanceRow: View {
         }
         if exercise["metric"] != "interval", let name = exercise["name"].text,
            ExerciseLibrary.builtIn.find(name) != nil {
-            ExerciseGuideButton(name: name, identifier: "guide.workout")
+            ExerciseGuideButton(name: name, identifier: "guide.workout", fullRow: true)
         }
     }
 }
