@@ -1,0 +1,190 @@
+{
+  "review": "User approved all 18 iPhone after images in the #189 gallery after independent visual review. Centered actions, readable numeric drafts and large-text layouts establish the initial set-entry baseline.",
+  "evidenceCommit": "cc2d758f1e7283660f5628433991afe5d1699068",
+  "capturedAtCommit": "003ed25bcfe87f04f9011397d9fad5a6846d48c5",
+  "verifiedAtCommit": "c46c6fe52d6c11a63e5b92331c0f4b646fd14bff",
+  "comparison": "Two Gaius recaptures after the decimal stepper fix matched all 18 reviewed images with zero changed pixels. All 18 accessibility states passed.",
+  "toolchain": {
+    "Xcode": "26.3 (17C529)",
+    "Swift": "6.2.4",
+    "SDK": "iphonesimulator26.2",
+    "signing": false,
+    "configuration": "Debug"
+  },
+  "simulator": {
+    "device": "iPhone 14",
+    "runtime": "iOS 26.3.1 (23D8133)",
+    "deviceType": "com.apple.CoreSimulator.SimDeviceType.iPhone-14",
+    "deviceId": "724C6D26-22FC-41A0-9AAC-000FD780BFC9",
+    "orientation": "portrait",
+    "points": [
+      390,
+      844
+    ],
+    "scale": 3,
+    "pixels": [
+      1170,
+      2532
+    ]
+  },
+  "settings": {
+    "language": "en",
+    "locale": "en_US",
+    "zone": "America/New_York",
+    "WORKOUT_TEST_NOW": 1800000000000,
+    "keyboard": "software",
+    "network": "offline guard active",
+    "data": "fresh UUID-scoped synthetic one-off, no logged sets",
+    "appearances": [
+      "light",
+      "dark"
+    ],
+    "contentSize": {
+      "default": "Large",
+      "large": "Accessibility 1 via UIKit launch argument"
+    },
+    "increaseContrast": false,
+    "workoutScrollIndicators": "hidden in export",
+    "animations": "UIKit and SwiftUI disabled in exported app",
+    "statusBar": {
+      "time": "09:41",
+      "batteryState": "charged",
+      "batteryLevel": 100,
+      "wifiMode": "active",
+      "wifiBars": 3,
+      "cellularMode": "active",
+      "cellularBars": 4,
+      "dataNetwork": "wifi"
+    },
+    "foreground": "After keyboard scrolling, background and reactivate. Require byte-identical PNG and exact typed values before recording or auditing each initial state."
+  },
+  "hashes": "SHA-256 of unmodified PNG bytes and decoded RGB8 pixels, row-major",
+  "captures": {
+    "controls-empty-dark-default.png": {
+      "pngSha256": [
+        "9a33ab2cdb6efe5a299c724d6501238743695ca80a924fe1425ef0f41cfae08a",
+        "9a33ab2cdb6efe5a299c724d6501238743695ca80a924fe1425ef0f41cfae08a"
+      ],
+      "rgbSha256": "8505c8e223a2b2e9195a5d3cd34fcdfa9323f9b49c6dd8346cdfde7bceefdb2f"
+    },
+    "controls-empty-dark-large-actions.png": {
+      "pngSha256": [
+        "8b790f4a9fe738a00fc1671446e8bed1987fd28b99b57827cae4988678d0a8a1",
+        "8b790f4a9fe738a00fc1671446e8bed1987fd28b99b57827cae4988678d0a8a1"
+      ],
+      "rgbSha256": "de8a7c0661ad540bb14911813ed84e2ca035cce2683553d1770b1d699b8c4bab"
+    },
+    "controls-empty-dark-large.png": {
+      "pngSha256": [
+        "03150e41017262f8262a353de0603b6d46cb57b840b85ade1ed614dcd5ecfce1",
+        "03150e41017262f8262a353de0603b6d46cb57b840b85ade1ed614dcd5ecfce1"
+      ],
+      "rgbSha256": "9758369821b67f8d8a6b211331c6c768115997264ae5b2a8b8d38d5ab0724ae0"
+    },
+    "controls-empty-light-default.png": {
+      "pngSha256": [
+        "e1248750ee3e0734207460f8eaa7a76f2662750ef4b9bad7cf484299e6a96bc8",
+        "e1248750ee3e0734207460f8eaa7a76f2662750ef4b9bad7cf484299e6a96bc8"
+      ],
+      "rgbSha256": "66be520b2f197e3ffe991b7a488886c11878316761c3765c68c5a9ef1604e612"
+    },
+    "controls-empty-light-large-actions.png": {
+      "pngSha256": [
+        "f7b2e3f44878c29472c6f189061ee7cfd11db05f9eacb0741faed881c46e4f0b",
+        "f7b2e3f44878c29472c6f189061ee7cfd11db05f9eacb0741faed881c46e4f0b"
+      ],
+      "rgbSha256": "c611d7758af8d59e50b6ea2aabd69e7ec924c8d59913ee0248ac4dee7d9b2dbe"
+    },
+    "controls-empty-light-large.png": {
+      "pngSha256": [
+        "060abd159dd6b632755f09a2c48eff9b6658c1496277d5a4223443edce5126c5",
+        "060abd159dd6b632755f09a2c48eff9b6658c1496277d5a4223443edce5126c5"
+      ],
+      "rgbSha256": "ca9979ae7e5f84bce749ffdc17daea030b68e6f8aa3409d3b5732136866f8921"
+    },
+    "controls-long-dark-default.png": {
+      "pngSha256": [
+        "bb8b99e9173b6a0998ced571999aa9884c5cd5d8e39062a52e461b60698a6ccd",
+        "bb8b99e9173b6a0998ced571999aa9884c5cd5d8e39062a52e461b60698a6ccd"
+      ],
+      "rgbSha256": "3c4eb224b27489e74c9c75530e2b29245f4dfa1c4be55fc9284da844bc54636c"
+    },
+    "controls-long-dark-large-actions.png": {
+      "pngSha256": [
+        "cf25d42762d672f2061e80007c9c854bb6b0e71e87f4a9fbf4efd1845762131a",
+        "cf25d42762d672f2061e80007c9c854bb6b0e71e87f4a9fbf4efd1845762131a"
+      ],
+      "rgbSha256": "61776a33253d330ab4b609afdefc823c5766d124de39acf0827541ff38f9da86"
+    },
+    "controls-long-dark-large.png": {
+      "pngSha256": [
+        "70b382d1b00039234868a76f75631a2363f14b99ef428f219dbbb3081d448e50",
+        "70b382d1b00039234868a76f75631a2363f14b99ef428f219dbbb3081d448e50"
+      ],
+      "rgbSha256": "3d6d86f6f2c29b786ae99ac9855fcbcdb095dd4d53c6da70fab47d70d90b7861"
+    },
+    "controls-long-light-default.png": {
+      "pngSha256": [
+        "fcf6414cd4e1dc6f0a0afb83002b29c717bfecfafc8b345f3a430ceabf7e74fa",
+        "fcf6414cd4e1dc6f0a0afb83002b29c717bfecfafc8b345f3a430ceabf7e74fa"
+      ],
+      "rgbSha256": "4077cecf2858df9cee432ce363255f258e4f3ffc58f4f550832e5007925884dd"
+    },
+    "controls-long-light-large-actions.png": {
+      "pngSha256": [
+        "7f8ff4cde1e77409f62552f541adefbd0367cf8e1137d1123d008434c5895e7d",
+        "7f8ff4cde1e77409f62552f541adefbd0367cf8e1137d1123d008434c5895e7d"
+      ],
+      "rgbSha256": "4de770f9c1b44c787c80e753e925bd4247b75e4e8d226a1e05dac4d6dde6ac5e"
+    },
+    "controls-long-light-large.png": {
+      "pngSha256": [
+        "4f33e3f8aaee151e1fbadf92e0aed51b01a2aaba512f7263344073459df6e50d",
+        "4f33e3f8aaee151e1fbadf92e0aed51b01a2aaba512f7263344073459df6e50d"
+      ],
+      "rgbSha256": "ef578ff26858a4cfea04d1e6b0b7e61dc9a9208eedfb2e4f7b32f674c3a2c117"
+    },
+    "controls-typical-dark-default.png": {
+      "pngSha256": [
+        "01ac85c0dfaf6173598940e06c97fc55d8537d1e17e72e618c1121ebb921b5e4",
+        "01ac85c0dfaf6173598940e06c97fc55d8537d1e17e72e618c1121ebb921b5e4"
+      ],
+      "rgbSha256": "ee5c9315ff38f72df21ba792b4533b6c7f445db55d698159aad25adde02e3aaa"
+    },
+    "controls-typical-dark-large-actions.png": {
+      "pngSha256": [
+        "18b2accd574a1e0b8ea59ad6ea016beb46f3a5a50c18059e1c54e8dee8c1a815",
+        "18b2accd574a1e0b8ea59ad6ea016beb46f3a5a50c18059e1c54e8dee8c1a815"
+      ],
+      "rgbSha256": "de4071b18df1549a49dfb83b924877f78781599032fdd920f4d1bb6eacb56928"
+    },
+    "controls-typical-dark-large.png": {
+      "pngSha256": [
+        "a0edc0bbdef281c8ce921b183f63f1efee74e9849e4055662dd1355da2860e1b",
+        "a0edc0bbdef281c8ce921b183f63f1efee74e9849e4055662dd1355da2860e1b"
+      ],
+      "rgbSha256": "9bd6b1bdf85657b563f5dc505e0e85ab963d4e9d4d3116d5351f15e34664cb2a"
+    },
+    "controls-typical-light-default.png": {
+      "pngSha256": [
+        "0763a45162e85704fae6180110c777226505cdb2af44de4b0ac5a96e183378cc",
+        "0763a45162e85704fae6180110c777226505cdb2af44de4b0ac5a96e183378cc"
+      ],
+      "rgbSha256": "6a431dba1b5c1033697fa0b55cd106d3e21fda665a2a5e22591717a5b0d0322e"
+    },
+    "controls-typical-light-large-actions.png": {
+      "pngSha256": [
+        "0f1e5e2951bfab05ea0da58e5079de76518dff515815a129a741bd190b61dd96",
+        "0f1e5e2951bfab05ea0da58e5079de76518dff515815a129a741bd190b61dd96"
+      ],
+      "rgbSha256": "b1c3f570f8d55ab96fecca9d0b2a4a9a56e446bb3b09e7d58fa751ae5b380c13"
+    },
+    "controls-typical-light-large.png": {
+      "pngSha256": [
+        "ec9e69762fad218d497acd9c6f20de42fac9eac2f69c234e8f176e0c5be924e3",
+        "ec9e69762fad218d497acd9c6f20de42fac9eac2f69c234e8f176e0c5be924e3"
+      ],
+      "rgbSha256": "4891e9cc0cb5c3e858307659653b78cd09210786ddda1bc0eecbe814fa0e57b8"
+    }
+  }
+}
