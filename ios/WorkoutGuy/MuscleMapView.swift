@@ -70,9 +70,9 @@ struct MuscleMapView: View {
             }
             let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
             layout {
-                count("Muscles", trained.count)
-                count("Sets", week.sets)
-                count("Exercises", week.exercises)
+                count("Muscle", trained.count)
+                count("Set", week.sets)
+                count("Exercise", week.exercises)
             }
             WorkoutCard {
                 VStack(spacing: 12) {
@@ -84,6 +84,8 @@ struct MuscleMapView: View {
                         figure(front: false)
                     }.frame(maxWidth: 360)
                     legend
+                    Text("Tap a muscle or choose one below.").font(.subheadline).foregroundStyle(theme.dim)
+                        .multilineTextAlignment(.center)
                 }.frame(maxWidth: .infinity)
             }
             ForEach(trained, id: \.self) { muscle in
@@ -104,7 +106,7 @@ struct MuscleMapView: View {
                 Text("Unclassified · \(week.unknown) \(week.unknown == 1 ? "set" : "sets") · \(week.unknownNames.joined(separator: ", "))")
                     .accessibilityIdentifier("muscles.unknown")
             }
-            Text("Each main muscle earns one set. Helping muscles earn half a set. Warm-ups, cardio and stretches don’t add muscle credit.")
+            Text("Each main muscle earns one set. Helping muscles earn half a set. Warm-ups and stretches don’t count. Cardio counts only for the muscles it works.")
                 .font(.footnote).foregroundStyle(theme.dim)
         }
         .foregroundStyle(theme.ink)
@@ -131,7 +133,7 @@ struct MuscleMapView: View {
         let layout = size.isAccessibilitySize ? AnyLayout(HStackLayout()) : AnyLayout(VStackLayout(spacing: 2))
         return layout {
             Text(String(n)).font(.title2.bold()).monospacedDigit()
-            Text(label).font(.subheadline).foregroundStyle(theme.dim)
+            Text(n == 1 ? label : label + "s").font(.subheadline).foregroundStyle(theme.dim)
         }
         .frame(maxWidth: .infinity, alignment: size.isAccessibilitySize ? .leading : .center)
         .accessibilityElement(children: .combine)
@@ -173,7 +175,7 @@ struct MuscleMapView: View {
             if top > 0 {
                 GeometryReader { proxy in
                     Capsule().fill(theme.raised).overlay(alignment: .leading) {
-                        Capsule().fill(theme.hit).frame(width: proxy.size.width * row.sets / top)
+                        Capsule().fill(theme.hit).frame(width: proxy.size.width * max(0.04, row.sets / top))
                     }
                 }.frame(height: 5)
                 Text(row.exercises.joined(separator: ", ")).font(.subheadline)
@@ -188,17 +190,22 @@ struct MuscleMapView: View {
 
     private var legend: some View {
         let labels = ["0", "½–3½", "4–9½", "10+"]
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: size.isAccessibilitySize ? 2 : 4)) {
-            ForEach(labels.indices, id: \.self) { i in
-                VStack {
-                    Capsule().fill(theme.raised).overlay(Capsule().fill(shade(i)))
-                        .overlay(Capsule().strokeBorder(theme.dim.opacity(i == 0 ? 0.5 : 0)))
-                        .frame(height: 8)
-                    Text(labels[i]).font(.caption.bold())
+        let descriptions = ["Zero sets", "Half to three and a half sets", "Four to nine and a half sets", "Ten or more sets"]
+        let columns = size.isAccessibilitySize ? 2 : 4
+        return Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+            ForEach(Array(stride(from: 0, to: labels.count, by: columns)), id: \.self) { first in
+                GridRow {
+                    ForEach(first..<(first + columns), id: \.self) { i in
+                        VStack {
+                            Capsule().fill(theme.raised).overlay(Capsule().fill(shade(i)))
+                                .overlay(Capsule().strokeBorder(theme.dim.opacity(i == 0 ? 0.5 : 0)))
+                                .frame(height: 8)
+                            Text(labels[i]).font(.subheadline.bold()).accessibilityLabel(descriptions[i])
+                        }
+                    }
                 }
             }
-        }.accessibilityElement(children: .ignore)
-            .accessibilityLabel("Sets by shade: zero, half to three and a half, four to nine and a half, ten or more")
+        }
     }
 
     private func shade(_ band: Int) -> Color { theme.hit.opacity([0, 0.35, 0.65, 1][band]) }
@@ -256,7 +263,7 @@ struct MuscleMapView: View {
             .accessibilityElement(children: .ignore).accessibilityAddTraits(.isImage)
             .accessibilityLabel("\(name) body map. \(summary) Select any muscle in the list below.")
             .accessibilityIdentifier(front ? "muscles.front" : "muscles.back")
-            Text(name).font(.caption).foregroundStyle(theme.dim).accessibilityHidden(true)
+            Text(name).font(.subheadline).foregroundStyle(theme.dim)
         }
     }
 }

@@ -33,6 +33,27 @@ final class MuscleTests: XCTestCase {
         }
     }
 
+    func testHalfSetBoundariesAndWeeksWithoutCredit() {
+        func week(_ name: String, times: Int = 1) -> MuscleHistory.Week {
+            let date = Date(timeIntervalSince1970: 0)
+            let history = MuscleHistory(dates: LocalDates(calendar: Calendar(identifier: .gregorian)),
+                exercises: [["id": "e", "name": .stringUnits(RecordKey(name))]],
+                completed: Array(repeating: ["exerciseId": "e", "date": 0], count: times))
+            return history[history.start(at: date)]
+        }
+        for (count, expected) in [(0, 0), (1, 1), (7, 1), (8, 2), (19, 2), (20, 3)] {
+            let row = week("jump rope", times: count)["calves"]
+            XCTAssertEqual(row.sets, Double(count) / 2)
+            XCTAssertEqual(row.band, expected)
+        }
+        XCTAssertEqual(week("jumping jacks").headline(when: "this week"), "Only cardio this week. No muscle credit.")
+        XCTAssertEqual(week("90/90 hold").headline(when: "this week"), "Only stretches this week. No muscle credit.")
+        let unknown = week("  My   custom move ", times: 2)
+        XCTAssertEqual(unknown.unknown, 2)
+        XCTAssertEqual(unknown.unknownNames, ["My custom move"])
+        XCTAssertTrue(unknown.ranked.isEmpty)
+    }
+
     func testMuscleWeekRolloverAndLocalDays() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "America/New_York"))

@@ -55,6 +55,27 @@ public struct MuscleHistory: Sendable {
         return days <= 0 ? "today" : days == 1 ? "yesterday" : "\(days) days ago"
     }
 
+    private struct Classification {
+        let name: String
+        let key: RecordKey
+        let stretch: Bool
+        let unknown: Bool
+        let credits: [(String, Double)]
+
+        init?(_ exercise: RecordValue) {
+            guard let raw = exercise["name"].text else { return nil }
+            name = raw.unicodeScalars.split { isWebWhitespace($0.value) }.map(String.init).joined(separator: " ")
+            key = RepsHistory.key(name, metric: exercise["metric"].text ?? "")
+            let entry = ExerciseLibrary.builtIn.find(name)
+            stretch = entry?.stretch == true
+            unknown = entry?.muscles.isEmpty ?? true
+            let main = ExerciseLibrary.groups(entry?.mainMuscles ?? [])
+            credits = ExerciseLibrary.groups(entry?.muscles ?? []).filter { $0 != "cardio" }.map {
+                ($0, main.contains($0) ? 1 : 0.5)
+            }
+        }
+    }
+
     /// Input is in primary-key order. Resolve winners before filtering by date,
     /// set type or exercise. An archived exercise can still name a live set.
     package init(dates: LocalDates, exercises: [RecordValue], completed: [RecordValue]) {
@@ -62,30 +83,29 @@ public struct MuscleHistory: Sendable {
         local.firstWeekday = 1
         calendar = local
         let byID = Dictionary(uniqueKeysWithValues: exercises.map { ($0.id, $0) })
-        // Only add display names on first use of an exercise in that week.
+        // Classify each used exercise once. Two exercise IDs can share a name.
+        var cache = [RecordKey: Classification]()
         var seen = [Date: Set<RecordKey>]()
         for log in completed where log["type"] != "warmup" {
-            guard let id = log["exerciseId"].key, let ex = byID[id], let raw = ex["name"].text,
-                  let ms = log["date"].number, abs(ms) <= 8.64e15 else { continue }
+            guard let id = log["exerciseId"].key, let ms = log["date"].number, abs(ms) <= 8.64e15 else { continue }
+            if cache[id] == nil, let ex = byID[id] { cache[id] = Classification(ex) }
+            guard let info = cache[id] else { continue }
             let date = Date(timeIntervalSince1970: ms.rounded(.towardZero) / 1000)
             let key = start(at: date)
-            let name = raw.unicodeScalars.split { isWebWhitespace($0.value) }.map(String.init).joined(separator: " ")
-            let first = seen[key, default: []].insert(RecordKey(name)).inserted
-            let entry = ExerciseLibrary.builtIn.find(name)
+            let first = seen[key, default: []].insert(RecordKey(info.name)).inserted
             weeks[key, default: Week()].sets += 1
-            weeks[key]?.names.insert(RepsHistory.key(name, metric: ex["metric"].text ?? ""))
-            if entry?.stretch == true {
+            weeks[key]?.names.insert(info.key)
+            if info.stretch {
                 weeks[key]?.stretches += 1
-            } else if let entry, !entry.muscles.isEmpty {
-                let main = ExerciseLibrary.groups(entry.mainMuscles)
-                for muscle in ExerciseLibrary.groups(entry.muscles) where muscle != "cardio" {
-                    weeks[key]?.rows[muscle, default: Row()].sets += main.contains(muscle) ? 1 : 0.5
-                    if first { weeks[key]?.rows[muscle]?.exercises.append(name) }
+            } else if info.unknown {
+                weeks[key]?.unknown += 1
+                if first { weeks[key]?.unknownNames.append(info.name) }
+            } else {
+                for (muscle, credit) in info.credits {
+                    weeks[key]?.rows[muscle, default: Row()].sets += credit
+                    if first { weeks[key]?.rows[muscle]?.exercises.append(info.name) }
                     last[muscle] = max(last[muscle] ?? date, date)
                 }
-            } else {
-                weeks[key]?.unknown += 1
-                if first { weeks[key]?.unknownNames.append(name) }
             }
         }
     }
