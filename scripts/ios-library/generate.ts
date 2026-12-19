@@ -28,6 +28,7 @@ export interface BundledEntry {
   related?: string[];
   metric: LibraryMetric;
   muscles: string[];
+  stretch?: true;
   /** How many of `muscles` are main ones. 1 when left out. */
   mains?: number;
   equipment: string[];
@@ -94,6 +95,7 @@ export function bundledEntries(): BundledEntry[] {
     ...(x.related?.length ? { related: x.related } : {}),
     metric: x.metric,
     muscles: x.muscles,
+    ...(x.stretch ? { stretch: true as const } : {}),
     ...(x.mains === undefined || x.mains === 1 ? {} : { mains: x.mains }),
     equipment: x.equipment,
     ...(i < curated ? { curated: true as const } : {}),

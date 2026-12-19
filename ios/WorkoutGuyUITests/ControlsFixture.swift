@@ -7,7 +7,7 @@ struct ControlsFixture {
     enum State: String, CaseIterable { case empty, typical, long }
     let app = XCUIApplication()
 
-    func open(_ state: State) {
+    func open(_ state: State, exercise: String = "Press") {
         app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
         app.launchEnvironment["WORKOUT_TEST_NOW"] = "1800000000000"
         app.launchEnvironment["TZ"] = "America/New_York"
@@ -27,7 +27,7 @@ struct ControlsFixture {
             tap("Reps only")
             enter("Exercise name", "Slow tempo glute bridge with controlled lowering and overhead reach")
         } else {
-            enter("Exercise name", "Press")
+            enter("Exercise name", exercise)
             enter("Starting weight", "20")
         }
         tap("Done")

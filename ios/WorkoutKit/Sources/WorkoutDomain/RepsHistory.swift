@@ -119,15 +119,11 @@ public struct RepsHistory: Identifiable, Sendable {
         }
     }
 
-    package static func histories(programs: [RecordValue], exercises: [RecordValue], logs: [RecordValue]) -> [Self] {
-        // loadStatsInput removes deleted programs and logs before latestPerPlan.
-        // A newer skip wins too. Only then does buildHistories omit templates,
-        // skip incomplete sets and join by exercise ID, including archived rows.
-        let live = Dictionary(uniqueKeysWithValues: programs.filter { !$0.has("deletedAt") }.map { ($0.id, $0) })
+    package static func histories(live: [RecordKey: RecordValue], exercises: [RecordValue], winners: [RecordValue]) -> [Self] {
         let eligible = exercises.filter {
             $0["name"].text != nil && $0["programId"].key.flatMap { live[$0] }?["isTemplate"] == false
         }
-        let completed = Dictionary(grouping: completedLogs(logs, programs: Set(live.keys))) { $0["exerciseId"] }
+        let completed = Dictionary(grouping: winners) { $0["exerciseId"] }
         let groups = Dictionary(grouping: eligible) { key($0["name"].text ?? "", metric: $0["metric"].text ?? "") }
         return groups.compactMap { key, members -> Self? in
             guard let head = members.max(by: { ($0["updatedAt"].number ?? 0) < ($1["updatedAt"].number ?? 0) }),

@@ -6,7 +6,10 @@ final class NavigationVisualTests: XCTestCase {
     func testScreenshots() throws { try matrix(audit: false) }
     func testAccessibility() throws { try matrix(audit: true) }
 
-    private func matrix(audit: Bool) throws {
+    func testMuscleScreenshots() throws { try matrix(audit: false, squat: true) }
+    func testMuscleAccessibility() throws { try matrix(audit: true, squat: true) }
+
+    private func matrix(audit: Bool, squat: Bool = false) throws {
         continueAfterFailure = audit
         XCUIDevice.shared.orientation = .portrait
         for mode in ["dark", "light"] {
@@ -20,7 +23,7 @@ final class NavigationVisualTests: XCTestCase {
 
             // Seed the real store once at standard size. Reopen at each
             // requested text size so the keyboard cannot affect scroll state.
-            fixture.open(.empty)
+            fixture.open(.empty, exercise: squat ? "dumbbell back squat" : "Press")
             for _ in 1...3 { fixture.tap("workout.log") }
             fixture.tap("Finish workout")
             XCTAssertTrue(app.textFields["Program name"].waitForExistence(timeout: 6))
@@ -28,7 +31,7 @@ final class NavigationVisualTests: XCTestCase {
             app.terminate()
 
             for size in ["default", "large"] {
-                for page in ["workout", "progress", "calendar", "account", "timers"] {
+                for page in squat ? ["progress"] : ["workout", "progress", "calendar", "account", "timers"] {
                     let name = "navigation-\(page)-\(mode)-\(size)"
                     try XCTContext.runActivity(named: name) { activity in
                         defer { app.terminate() }

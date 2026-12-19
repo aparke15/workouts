@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { beforeAll, expect, it, vi } from 'vitest';
 import { BUILT_IN, findInLibrary, searchLibrary, similarTo } from '../../src/domain/library';
 import { CASES_PATH, LIBRARY_PATH, bundledEntries, cases, casesText, libraryText, type BundledEntry } from './generate';
@@ -121,4 +121,20 @@ it('the bundled file alone gives the web answers for every name, alias and relat
     expect(search(t.slice(0, 4), entries, 50), `search ${t.slice(0, 4)}`).toEqual(names(searchLibrary(t.slice(0, 4), BUILT_IN, 50)));
     expect(swaps(t, entries), `swaps ${t}`).toEqual(names(similarTo(t, BUILT_IN)));
   }
+});
+
+// Pack only the absolute move and quadratic coordinates used by the shipped art.
+// Fail on a new SVG command rather than silently drawing a different outline.
+it('keeps native body curves, hit points and group order in sync with the web', async () => {
+  const { BODY, HEAD, SHIN, SHAPES } = await import('../../src/ui/bodyPaths');
+  const { DRAWN } = await import('../../src/domain/bodyMap');
+  function curve(path: string) {
+    expect(path).toMatch(/^M[\d.]+ [\d.]+(Q[\d.]+ [\d.]+ [\d.]+ [\d.]+)+Z$/);
+    return path.slice(1, -1).split(/[ Q]/).map(Number);
+  }
+  const path = resolve('ios/WorkoutGuy/body-map.json');
+  const packed = { groups: DRAWN, body: curve(BODY), head: curve(HEAD), shin: curve(SHIN),
+    shapes: SHAPES.map(({ d, ...shape }) => ({ ...shape, curve: curve(d) })) };
+  if (WRITE) writeFileSync(path, JSON.stringify(packed) + '\n');
+  expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(packed);
 });

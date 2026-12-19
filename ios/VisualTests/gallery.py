@@ -46,16 +46,20 @@ def main():
     parser.add_argument("--before", type=Path)
     parser.add_argument("--web", type=Path)
     parser.add_argument("--navigation", action="store_true", help="Review the four tabs and timers")
+    parser.add_argument("--muscles", action="store_true", help="Compare the four squat Progress captures")
     args = parser.parse_args()
     names = NAMES
     title = "Set controls review"
     note = "The empty state shows suggested values."
-    if args.navigation:
+    if args.navigation or args.muscles:
         names = [f"navigation-{page}-{mode}-{size}.png"
                  for page in ("workout", "progress", "calendar", "account", "timers")
                  for mode in ("dark", "light") for size in ("default", "large")]
-        title = "Navigation review"
-        note = "Before shows History for Progress and Calendar, and Backups for Account."
+        if args.muscles:
+            names = [n for n in names if n.startswith("navigation-progress-")]
+        title = "Muscle map review" if args.muscles else "Navigation review"
+        note = ("Both iPhone captures use 3 sets of dumbbell back squat. Web starts at the muscle section."
+                if args.muscles else "Review Progress and the four offline tabs with their approved native references.")
         if args.references is None:
             args.references = Path(__file__).parent / "NavigationReferences"
     if args.references is None:
