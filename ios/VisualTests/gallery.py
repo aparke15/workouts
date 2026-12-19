@@ -48,6 +48,8 @@ def main():
     parser.add_argument("--navigation", action="store_true", help="Review the four tabs and timers")
     parser.add_argument("--muscles", action="store_true", help="Compare the four squat Progress captures")
     args = parser.parse_args()
+    if args.muscles and not (args.gallery or args.references):
+        parser.error("The squat fixture needs an explicit --references directory or --gallery")
     names = NAMES
     title = "Set controls review"
     note = "The empty state shows suggested values."

@@ -28,7 +28,7 @@ run_navigation_test() {
     -resultBundlePath "$out/$2.xcresult" CODE_SIGNING_ALLOWED=NO
 }
 
-baseline=before
+baseline=${NAVIGATION_BASE:-before}
 capture=testScreenshots
 audit=testAccessibility
 if [[ ${MUSCLE_MAP:-0} == 1 ]]; then
@@ -45,6 +45,7 @@ for version in before HEAD; do
     run_navigation_test "$capture" "$version-$pass"
     xcrun xcresulttool export attachments --path "$out/$version-$pass.xcresult" \
       --output-path "$out/$version-$pass"
+    python3 -B ios/VisualTests/collect.py "$out/$version-$pass" "$out/$version-$pass-png"
   done
 done
 run_navigation_test "$audit" audit
