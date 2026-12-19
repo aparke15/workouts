@@ -11,6 +11,7 @@ struct ProgramCreation: View {
     @State private var usingTemplate = false
     @State private var choice: DraftSource?
     var onCard = false
+    @Environment(\.dynamicTypeSize) private var size
 
     // Use the same newest-first order for visible names and VoiceOver.
     static func titles(_ rows: [RecordValue]) -> [RecordKey: String] {
@@ -75,7 +76,16 @@ struct ProgramCreation: View {
                 }
                 .accessibilityIdentifier("program.type")
                 if onCard {
-                    LabeledContent("Program type") { picker.labelsHidden().buttonStyle(.plain).tint(.primary) }
+                    let layout = size.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+                        : AnyLayout(HStackLayout())
+                    layout {
+                        Text("Program type")
+                        if !size.isAccessibilitySize { Spacer() }
+                        picker.labelsHidden().buttonStyle(.plain).tint(.primary)
+                            .frame(minHeight: 44)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
                 } else { picker }
             }
             let next = Button("Next: edit program") {
