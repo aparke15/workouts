@@ -41,6 +41,9 @@ struct DaySection: View {
                             .accessibilityLabel("\(training.title(exercise)), last set each week, \(last.title)")
                         }
                     }
+                    if exercise["metric"] != "interval", let title = exercise["name"].text {
+                        ExerciseGuideButton(name: title, identifier: "guide.program.\(exercise.id.string ?? title)")
+                    }
                     ForEach(supported ? plans : [], id: \.id) { plan in
                         Text(plan.plannedSummary(for: exercise, in: training.plans)).font(.subheadline)
                     }

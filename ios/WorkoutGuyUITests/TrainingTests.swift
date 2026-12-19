@@ -103,13 +103,15 @@ extension TrainingCase {
     // The workout order follows the timer controls. Bring its lazy rows
     // into view, then return to the same logging position for double taps.
     fileprivate func seeLog(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
-        if !app.staticTexts[label].firstMatch.exists {
+        let row = app.staticTexts[label].firstMatch
+        var swipes = 0
+        // Guides and equipment controls can put the order several screens below Log.
+        while swipes < 4 && !row.exists {
             app.swipeUp(velocity: .slow)
-            see(label, file: file, line: line)
-            app.swipeDown()
-        } else {
-            see(label, file: file, line: line)
+            swipes += 1
         }
+        see(label, file: file, line: line)
+        for _ in 0..<swipes { app.swipeDown() }
     }
 
     fileprivate func see(_ label: String, file: StaticString = #filePath, line: UInt = #line) {

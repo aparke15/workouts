@@ -1,8 +1,10 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { beforeAll, expect, it, vi } from 'vitest';
-import { BUILT_IN, findInLibrary, searchLibrary, similarTo } from '../../src/domain/library';
-import { CASES_PATH, LIBRARY_PATH, bundledEntries, cases, casesText, libraryText, type BundledEntry } from './generate';
+import { BUILT_IN, findInLibrary, libraryKey, searchLibrary, similarTo } from '../../src/domain/library';
+import howtos from '../../src/data/howtos/howtos.json';
+import rig from '../../src/data/howtos/rig.json';
+import { CASES_PATH, GUIDES_PATH, LIBRARY_PATH, bundledEntries, cases, casesText, guidesText, libraryText, type BundledEntry } from './generate';
 
 /*
  * The iPhone's bundled exercise library and its search cases (see generate.ts). With
@@ -31,15 +33,27 @@ beforeAll(() => {
   return () => spy.mockRestore();
 });
 
-it.runIf(WRITE)('writes the bundled library and its search cases', () => {
-  for (const [path, text] of [[LIBRARY_PATH, libraryText()], [CASES_PATH, casesText()]] as const) {
+it.runIf(WRITE)('writes the bundled library, guides and search cases', () => {
+  for (const [path, text] of [[LIBRARY_PATH, libraryText()], [GUIDES_PATH, guidesText()], [CASES_PATH, casesText()]] as const) {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, text);
   }
 });
 
+it('reassembles the web instructions from the two phone resources and covers every demo', () => {
+  const { guides } = JSON.parse(readFileSync(GUIDES_PATH, 'utf8'));
+  const { entries }: { entries: BundledEntry[] } = JSON.parse(readFileSync(LIBRARY_PATH, 'utf8'));
+  const assembled = Object.fromEntries(entries.map(({ name, cues }) => {
+    const key = libraryKey(name);
+    return [key, { ...guides[key], cues }];
+  }));
+  expect(assembled).toEqual(howtos.howtos);
+  for (const key of Object.keys(rig.demos)) expect(Object.hasOwn(assembled, key), key).toBe(true);
+});
+
 it.runIf(!WRITE)('the committed library and search cases match the catalog (pnpm ios:library to refresh)', () => {
   expect(readFileSync(LIBRARY_PATH, 'utf8')).toBe(libraryText());
+  expect(readFileSync(GUIDES_PATH, 'utf8')).toBe(guidesText());
   expect(readFileSync(CASES_PATH, 'utf8')).toBe(casesText());
   expect(casesText()).toBe(casesText());
 });

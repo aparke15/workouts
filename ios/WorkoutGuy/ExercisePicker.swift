@@ -7,6 +7,7 @@ import WorkoutDomain
 /// Rows to put right after an exercise name field: suggestions for what is typed, and what the
 /// library knows once the text names one of its exercises.
 struct LibraryHelp: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let match: LibraryMatch
     /// Offered while nothing is typed, such as exercises similar to the one being swapped.
     var similar: [LibraryEntry] = []
@@ -19,14 +20,20 @@ struct LibraryHelp: View {
         } else if !similar.isEmpty {
             LibrarySuggestions(title: "Similar exercises", entries: similar, pick: pick)
         }
-        if let entry = match.entry, (match.exact && !entry.summary.isEmpty) || !entry.cues.isEmpty {
+        if let entry = match.entry {
             VStack(alignment: .leading, spacing: 8) {
                 if match.exact, !entry.summary.isEmpty {
                     Text(entry.summary).font(.subheadline).foregroundStyle(.secondary)
                         .accessibilityLabel("Works \(entry.summary)")
                 }
-                if !entry.cues.isEmpty {
-                    CoachingCues(exercise: entry.name, lines: entry.cues, expanded: $showCues)
+                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading))
+                                                         : AnyLayout(HStackLayout(spacing: 16))
+                layout {
+                    if !entry.cues.isEmpty {
+                        CoachingCues(exercise: entry.name, lines: entry.cues, expanded: $showCues)
+                    }
+                    ExerciseGuideButton(name: entry.name, identifier: "guide.library")
+                        .fixedSize(horizontal: true, vertical: false)
                 }
             }
         }
@@ -58,17 +65,20 @@ struct LibrarySuggestions: View {
 
     private var buttons: some View {
         ForEach(entries) { entry in
-            Button {
-                pick(entry)
-            } label: {
-                // With the bordered style's own padding this is a 44-point target.
-                Text(entry.name).frame(minHeight: 30)
+            HStack(spacing: 4) {
+                Button {
+                    pick(entry)
+                } label: {
+                    // With the bordered style's own padding this is a 44-point target.
+                    Text(entry.name).frame(minHeight: 30)
+                }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .accessibilityLabel(entry.name)
+                .accessibilityValue(entry.summary)
+                .accessibilityHint("Fills in this name")
+                ExerciseGuideButton(name: entry.name, identifier: "guide.suggestion.\(entry.id)", compact: true)
             }
-            .buttonStyle(.bordered)
-            .buttonBorderShape(.capsule)
-            .accessibilityLabel(entry.name)
-            .accessibilityValue(entry.summary)
-            .accessibilityHint("Fills in this name")
         }
     }
 }
@@ -133,6 +143,10 @@ struct ExerciseGuidanceRow: View {
                 }))
         case nil:
             EmptyView()
+        }
+        if exercise["metric"] != "interval", let name = exercise["name"].text,
+           ExerciseLibrary.builtIn.find(name) != nil {
+            ExerciseGuideButton(name: name, identifier: "guide.workout", fullRow: true)
         }
     }
 }

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { importedEntries } from '../../src/domain/catalog';
-import { cuesAsNotes, parseHowTo, type HowTo } from '../../src/domain/howto';
+import { cuesAsNotes, HOWTO_FORMAT, parseHowTo, type HowTo } from '../../src/domain/howto';
 import { BUILT_IN, findInLibrary, libraryKey, searchLibrary, similarTo, type LibraryEntry } from '../../src/domain/library';
 import type { LibraryMetric } from '../../src/domain/types';
 
@@ -16,6 +16,7 @@ import type { LibraryMetric } from '../../src/domain/types';
 
 const ROOT = resolve(import.meta.dirname, '../..');
 export const LIBRARY_PATH = resolve(ROOT, 'ios/WorkoutKit/Sources/WorkoutDomain/Resources/exercise-library.json');
+export const GUIDES_PATH = resolve(ROOT, 'ios/WorkoutKit/Sources/WorkoutDomain/Resources/exercise-guides.json');
 export const CASES_PATH = resolve(ROOT, 'ios/WorkoutKit/Tests/WorkoutDomainTests/LibraryCases/library-search.json');
 
 export const LIBRARY_FORMAT = 'workout-guy/ios-exercise-library@1';
@@ -74,13 +75,27 @@ export function curatedCount(): number {
 }
 
 function howTos(): Record<string, HowTo> {
-  const raw = JSON.parse(readFileSync(resolve(ROOT, 'src/data/howtos/howtos.json'), 'utf8')) as { howtos: Record<string, unknown> };
+  const raw = JSON.parse(readFileSync(resolve(ROOT, 'src/data/howtos/howtos.json'), 'utf8')) as { format: string; howtos: Record<string, unknown> };
+  if (raw.format !== HOWTO_FORMAT) throw new Error('Unsupported exercise how-to format');
   const out: Record<string, HowTo> = {};
   for (const [k, v] of Object.entries(raw.howtos)) {
     const h = parseHowTo(v);
     if (h) out[k] = h;
   }
   return out;
+}
+
+// Load detailed instructions separately from picker data. Cues already ship in the library.
+export function guidesText(): string {
+  const how = howTos();
+  const lines = BUILT_IN.map(({ name }) => {
+    const key = libraryKey(name);
+    const guide = how[key];
+    if (!guide) throw new Error(`Missing or invalid exercise guide for ${name}`);
+    const { setup, steps, mistakes } = guide;
+    return `    ${JSON.stringify(key)}: ${JSON.stringify({ setup, steps, mistakes })}`;
+  });
+  return `{\n  "format": "workout-guy/ios-exercise-guides@1",\n  "guides": {\n${lines.join(',\n')}\n  }\n}\n`;
 }
 
 export function bundledEntries(): BundledEntry[] {

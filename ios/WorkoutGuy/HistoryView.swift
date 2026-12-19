@@ -358,6 +358,9 @@ private struct RepsHistoryList: View {
                 .font(.headline).accessibilityAddTraits(.isHeader)
             ForEach(histories) { item in
                 DisclosureGroup {
+                    if item.metric != "interval" {
+                        ExerciseGuideButton(name: item.name, identifier: "guide.progress.\(item.name)")
+                    }
                     ForEach(item.sessions) { session in
                         VStack(alignment: .leading, spacing: 4) {
                             let day = Date(timeIntervalSince1970: session.date / 1000)
@@ -397,6 +400,8 @@ private struct RepsHistoryList: View {
                             Text("Best · \(RecordValue.numeric(best).formatted) reps")
                         }
                     }.frame(minHeight: 44)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("history.exercise.\(item.name)")
                 }
             }
         }
