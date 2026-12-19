@@ -90,17 +90,23 @@ struct HistoryView: View {
     }
 
     private func progress(_ history: WorkoutHistory) -> some View {
-        ScrollView {
-            if history.exerciseHistories.isEmpty {
-                WorkoutCard {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("No exercise history").font(.title3.bold())
-                            .accessibilityIdentifier("progress.empty")
-                        Text("Log a set to see your results here.").foregroundStyle(theme.dim)
+        ScrollViewReader { reader in
+            ScrollView {
+                MuscleMapView(history: history.muscles) { reader.scrollTo("exercise-history", anchor: .top) }
+                    .padding(.horizontal)
+                Group {
+                    if history.exerciseHistories.isEmpty {
+                        WorkoutCard {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("No exercise history").font(.title3.bold())
+                                    .accessibilityIdentifier("progress.empty")
+                                Text("Log a set to see your results here.").foregroundStyle(theme.dim)
+                            }
+                        }
+                    } else {
+                        RepsHistoryList(histories: history.exerciseHistories).tint(theme.ink)
                     }
-                }.padding()
-            } else {
-                RepsHistoryList(histories: history.exerciseHistories).tint(theme.ink).padding()
+                }.padding().id("exercise-history")
             }
         }
     }

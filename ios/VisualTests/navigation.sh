@@ -28,13 +28,24 @@ run_navigation_test() {
     -resultBundlePath "$out/$2.xcresult" CODE_SIGNING_ALLOWED=NO
 }
 
+baseline=${NAVIGATION_BASE:-before}
+capture=testScreenshots
+audit=testAccessibility
+if [[ ${MUSCLE_MAP:-0} == 1 ]]; then
+  baseline=c82bfdb885979f20ccff8082638ccec0967f0f40
+  capture=testMuscleScreenshots
+  audit=testMuscleAccessibility
+fi
 for version in before HEAD; do
-  source_dir=$(python3 -B ios/VisualTests/navigation.py "$version")
+  ref=$version
+  if [[ $version == before ]]; then ref=$baseline; fi
+  source_dir=$(python3 -B ios/VisualTests/navigation.py "$ref")
   echo "$source_dir" | tee "$out/$version-source.txt"
   for pass in 1 2; do
-    run_navigation_test testScreenshots "$version-$pass"
+    run_navigation_test "$capture" "$version-$pass"
     xcrun xcresulttool export attachments --path "$out/$version-$pass.xcresult" \
       --output-path "$out/$version-$pass"
+    python3 -B ios/VisualTests/collect.py "$out/$version-$pass" "$out/$version-$pass-png"
   done
 done
-run_navigation_test testAccessibility audit
+run_navigation_test "$audit" audit

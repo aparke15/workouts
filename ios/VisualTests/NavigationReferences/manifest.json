@@ -116,31 +116,31 @@
     },
     "navigation-progress-dark-default.png": {
       "pngSha256": [
-        "5b47553102283c565ca27dae94b0db823d8752c390b416f5bc08f69c5c72475f",
-        "5b47553102283c565ca27dae94b0db823d8752c390b416f5bc08f69c5c72475f"
+        "5475823286e5d9c5cacd4ab43e919028bc3833e3998b983720ff971cc8d6e44d",
+        "5475823286e5d9c5cacd4ab43e919028bc3833e3998b983720ff971cc8d6e44d"
       ],
-      "rgbSha256": "5591bb3ace1bcd0af79791c5d5fb8f542369f07b65881726b1ca304381ec6100"
+      "rgbSha256": "5fe84f63d79053a055321113f707771626004e419d2c31323f908a224dfd68d8"
     },
     "navigation-progress-dark-large.png": {
       "pngSha256": [
-        "03b31c498379cf6a7c0b04e4e6258ae3d269b5d42ec9d28a4cf220c6696522b8",
-        "03b31c498379cf6a7c0b04e4e6258ae3d269b5d42ec9d28a4cf220c6696522b8"
+        "f814bc200cb577a5febfa5ea88de5f20b56d4caeb420c5a4d4d50a7fea1efbbf",
+        "f814bc200cb577a5febfa5ea88de5f20b56d4caeb420c5a4d4d50a7fea1efbbf"
       ],
-      "rgbSha256": "3d69885b6c8decfb4f606ff04322ef23e5d5cfec1456f17b9195b607fe469f8f"
+      "rgbSha256": "da3496762d6d018d57826af595933cb867616302e4c6c0f688ccc1951c9ee491"
     },
     "navigation-progress-light-default.png": {
       "pngSha256": [
-        "fca0c7d0fff3809d2d6c04f8c6befbc60006cd08c37300fe9732d5e46d4fbbf9",
-        "fca0c7d0fff3809d2d6c04f8c6befbc60006cd08c37300fe9732d5e46d4fbbf9"
+        "bbcb02005c8bc2cca384cdedb0732c9e59f6fe89d55094376687dcaefa93d798",
+        "bbcb02005c8bc2cca384cdedb0732c9e59f6fe89d55094376687dcaefa93d798"
       ],
-      "rgbSha256": "ad031f4282bca98e6e9ea8d56427f81f758080a03d27280c42cc663961dbadca"
+      "rgbSha256": "00ad2d953765329dc46cff46265edbbd248eea8eaa4b729343bed0db8daecf20"
     },
     "navigation-progress-light-large.png": {
       "pngSha256": [
-        "11c0b592ec0b47e91d304e014ae7937af8870fb7fd42e90ccd140737c836fe3c",
-        "11c0b592ec0b47e91d304e014ae7937af8870fb7fd42e90ccd140737c836fe3c"
+        "34c232f5072f6cebc76f6849e6c6c4e2cad4da52ebf8ca6b525865229ec33db3",
+        "34c232f5072f6cebc76f6849e6c6c4e2cad4da52ebf8ca6b525865229ec33db3"
       ],
-      "rgbSha256": "e591d8333400bb5e077e5fc564f8c1c0fafb130e26bf4ebd738f64ccd512d9b8"
+      "rgbSha256": "3aff26ac508a8b702923a035bbc4ef812b10ca7e9452a704456deca9042cf1a9"
     },
     "navigation-timers-dark-default.png": {
       "pngSha256": [
@@ -198,5 +198,27 @@
       ],
       "rgbSha256": "9539fbc09dbf375b4b3a4675ffd520cb113ebd18efae74a1e1bd3cbf6a430d91"
     }
+  },
+  "progressUpdate": {
+    "review": "User approved the four Progress images after independent review of the weekly muscle map. Squat examples remain supplemental evidence. This update supersedes the original navigation capture details for Progress only.",
+    "evidenceCommit": "98bb6c6666526bbaf5fcf621ac74ce47bf93582e",
+    "capturedAtCommit": "54af80426009a54f9816fbfae36720445b61289a",
+    "simulator": {
+      "device": "iPhone 14",
+      "runtime": "iOS 26.3.1 (23D8133)",
+      "deviceType": "com.apple.CoreSimulator.SimDeviceType.iPhone-14",
+      "deviceId": "6B1708E4-9543-4F6F-8EFC-444A0F5986FC",
+      "orientation": "portrait",
+      "points": [
+        390,
+        844
+      ],
+      "scale": 3,
+      "pixels": [
+        1170,
+        2532
+      ]
+    },
+    "comparison": "All four Progress images matched byte for byte in a second independent capture. The other 16 navigation images had no changed pixels."
   }
 }

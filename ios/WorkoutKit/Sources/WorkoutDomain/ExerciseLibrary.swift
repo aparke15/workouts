@@ -15,6 +15,7 @@ public struct LibraryEntry: Decodable, Equatable, Identifiable, Sendable {
     public let metric: String
     /// The muscles it works, main ones first.
     public let muscles: [String]
+    public let stretch: Bool
     /// How many of `muscles` are main ones.
     public let mains: Int
     public let equipment: [String]
@@ -28,13 +29,14 @@ public struct LibraryEntry: Decodable, Equatable, Identifiable, Sendable {
     public var id: String { name }
 
     public init(name: String, aliases: [String] = [], related: [String] = [], metric: String = "weight_reps",
-                muscles: [String] = [], mains: Int = 1, equipment: [String] = [], curated: Bool = false,
+                muscles: [String] = [], stretch: Bool = false, mains: Int = 1, equipment: [String] = [], curated: Bool = false,
                 cues: [String] = [], rank: Int = 0) {
         self.name = name
         self.aliases = aliases
         self.related = related
         self.metric = metric
         self.muscles = muscles
+        self.stretch = stretch
         self.mains = mains
         self.equipment = equipment
         self.curated = curated
@@ -43,7 +45,7 @@ public struct LibraryEntry: Decodable, Equatable, Identifiable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case name, aliases, related, metric, muscles, mains, equipment, curated, cues, rank
+        case name, aliases, related, metric, muscles, stretch, mains, equipment, curated, cues, rank
     }
 
     public init(from decoder: any Decoder) throws {
@@ -54,6 +56,7 @@ public struct LibraryEntry: Decodable, Equatable, Identifiable, Sendable {
             related: c.decodeIfPresent([String].self, forKey: .related) ?? [],
             metric: c.decode(String.self, forKey: .metric),
             muscles: c.decode([String].self, forKey: .muscles),
+            stretch: c.decodeIfPresent(Bool.self, forKey: .stretch) ?? false,
             mains: c.decodeIfPresent(Int.self, forKey: .mains) ?? 1,
             equipment: c.decode([String].self, forKey: .equipment),
             curated: c.decodeIfPresent(Bool.self, forKey: .curated) ?? false,
@@ -219,7 +222,7 @@ public struct ExerciseLibrary: Sendable {
     }
 
     // By muscle group, so "shoulders" and "side delts" match. Cardio is itself.
-    private static func groups(_ muscles: [String]) -> [String] {
+    static func groups(_ muscles: [String]) -> [String] {
         var out = [String]()
         for m in muscles {
             let parts = m == "shoulders" ? ["front delts", "side delts", "rear delts"] : [m]
