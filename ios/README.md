@@ -2407,19 +2407,26 @@ in `src/domain/library.ts`, the name field in
 `src/domain/howto.ts`. The file's `curated` flag and alphabetical `rank`
 stand in for the web's hand-written list and its final `localeCompare`.
 
+`ExerciseGuide.find` resolves an exact built-in name or alias before
+loading setup, steps and common mistakes from `Resources/exercise-guides.json`.
+The picker and logger keep their own lightweight cues even if the guide
+resource cannot be loaded. Only a resolved catalog name can be used to
+construct a demo search URL. Lookup itself makes no network request.
+
 ### Refresh the bundled library
 
 Nothing in the bundled file is typed by hand. After changing the catalog
-or the how-tos, run this from the repository root and commit both files.
+or the how-tos, run this from the repository root and commit the changed outputs.
 
 ```sh
 pnpm ios:library
 ```
 
-It writes the bundled library and
+It writes the bundled library, exercise guides and
 `Tests/WorkoutDomainTests/LibraryCases/library-search.json`, the web's
 answers to synthetic searches, exact names, swap suggestions and cues as
-notes. `pnpm test` fails when either file is out of date. The same test
+notes. `pnpm test` checks for outdated outputs, reconstructs the full
+instructions and checks every animation key against the catalog. It also
 applies the phone's rules to the bundled file for every name, alias and
 related name in the catalog and compares them with the web functions.
 `ExerciseLibraryTests` checks the Swift code against the committed cases.
@@ -2431,8 +2438,8 @@ swap suggestions and cues after an offline relaunch in the simulator.
 
 - Only the built-in catalog. The shared library, suggestions waiting for
   review and "done before" names from your history are not on the phone.
-- Only the cues are bundled. Set-up, steps, mistakes, the demo search link
-  and animations are web only.
+- The offline guide data is bundled. The current logger still displays
+  cues only until the guide sheet and demo player are connected.
 - A swap suggestion fills in the name instead of swapping in one tap, and
   the starting weight is typed, not taken from your last session.
 - While logging, cues give way to the exercise's own notes. Web shows the
