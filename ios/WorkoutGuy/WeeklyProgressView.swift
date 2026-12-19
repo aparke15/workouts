@@ -83,11 +83,13 @@ private struct WeeklyProgressView: View {
                 }
             }
             WorkoutCard {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: large ? 8 : 12) {
                     Text("Last 12 weeks").font(.subheadline.bold()).foregroundStyle(theme.dim)
                         .textCase(.uppercase).accessibilityAddTraits(.isHeader)
-                    let options = size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
-                    options { measures }
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 4) { measures(inline: true) }
+                        VStack(spacing: 4) { measures(inline: false) }
+                    }
                     HStack {
                         step(1)
                         Text("Week of \(date(selected))").font(.headline)
@@ -106,7 +108,8 @@ private struct WeeklyProgressView: View {
     }
 
     private func tile(_ item: Measure, week: Week) -> some View {
-        let layout = large ? AnyLayout(HStackLayout()) : AnyLayout(VStackLayout(alignment: .leading, spacing: 3))
+        let layout = large && size < .accessibility3
+            ? AnyLayout(HStackLayout()) : AnyLayout(VStackLayout(alignment: .leading, spacing: 3))
         let shape = RoundedRectangle(cornerRadius: 16)
         return layout {
             Text(item.rawValue.capitalized).font(.caption.bold()).textCase(.uppercase).foregroundStyle(theme.dim)
@@ -114,19 +117,22 @@ private struct WeeklyProgressView: View {
             Text("This week").font(.caption).foregroundStyle(theme.dim)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12).background(theme.panel, in: shape).overlay(shape.strokeBorder(theme.line))
+        .padding(.horizontal, 12).padding(.vertical, large ? 8 : 12)
+        .background(theme.panel, in: shape).overlay(shape.strokeBorder(theme.line))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(item.rawValue.capitalized) this week")
         .accessibilityValue(item.display(week))
         .accessibilityIdentifier("weekly.tile.\(item.rawValue)")
     }
 
-    private var measures: some View {
+    private func measures(inline: Bool) -> some View {
         ForEach(Measure.allCases, id: \.self) { item in
-            Button(item.rawValue.capitalized) { measure = item }
-                .buttonStyle(WorkoutButtonStyle(variant: measure == item ? .primary : .secondary, size: .small))
-                .accessibilityAddTraits(measure == item ? .isSelected : [])
-                .accessibilityIdentifier("weekly.measure.\(item.rawValue)")
+            Button { measure = item } label: {
+                Text(item.rawValue.capitalized).fixedSize(horizontal: inline, vertical: true)
+            }
+            .buttonStyle(WorkoutButtonStyle(variant: measure == item ? .primary : .secondary, size: .small))
+            .accessibilityAddTraits(measure == item ? .isSelected : [])
+            .accessibilityIdentifier("weekly.measure.\(item.rawValue)")
         }
     }
 
@@ -172,7 +178,7 @@ private struct WeeklyProgressView: View {
                 .onTapGesture { point in pick(point.x, width: width) }
                 .gesture(ChartScrub { pick($0, width: width) })
             }
-            .frame(height: large ? 110 : 130)
+            .frame(height: size >= .accessibility3 ? 190 : large ? 106 : 130)
             .overlay {
                 if empty {
                     Text("No training in the last 12 weeks")
