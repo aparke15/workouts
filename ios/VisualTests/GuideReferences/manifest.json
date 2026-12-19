@@ -1,0 +1,116 @@
+{
+  "review": "User approved all 16 iPhone after images following independent review of #193.",
+  "evidenceCommit": "aff42ac41575e0c98c2887552c97778a151e4ab6",
+  "capturedAtCommit": "4870eb8cbb120817fc936fe46a11ba87a9704ec0",
+  "toolchain": {
+    "Xcode": "26.3 (17C529)",
+    "Swift": "6.2.4",
+    "SDK": "iphonesimulator26.2",
+    "signing": false,
+    "configuration": "Debug"
+  },
+  "simulator": {
+    "architecture": "arm64",
+    "deviceId": "A1F105EC-78DA-476B-ABD5-5B427AE6455E",
+    "deviceName": "Guide",
+    "modelName": "iPhone 14",
+    "osBuildNumber": "23D8133",
+    "osVersion": "26.3.1",
+    "platform": "iOS Simulator",
+    "orientation": "portrait",
+    "points": [
+      390,
+      844
+    ],
+    "scale": 3,
+    "pixels": [
+      1170,
+      2532
+    ]
+  },
+  "guide": {
+    "logSHA256": "27c1963b6c8b3365503b2e7b191b7c9cfeca7629660846f44e604bb395c097b1",
+    "repeat": "The two before passes matched byte for byte, as did the two after passes.",
+    "positioning": "The disposable overlay re-applies the end position when the audit resizes the sheet. Each candidate PNG also matches the earlier gesture-driven capture on the identical app code.",
+    "gestureCommit": "bbe7e674017080741c901a6e0db91cefa3bd68b0",
+    "overlay": "ios/VisualTests/guide.py",
+    "animations": false,
+    "scrollIndicators": "Requested hidden at the overlay root",
+    "typical": "goblet squat",
+    "long": "single-arm plate-loaded lateral raise",
+    "before": "Exercise editor with coaching cues expanded",
+    "after": "Guide sheet, playback unstarted",
+    "positions": [
+      "top",
+      "end"
+    ],
+    "capture": "First pass PNG attachments unchanged. Hashes cover original file bytes and decoded 8-bit RGB row-major bytes.",
+    "audit": "Unfiltered performAccessibilityAudit on the candidate at both positions for all eight configurations passed."
+  },
+  "images": {
+    "guide-long-dark-default-end.png": {
+      "pngSHA256": "0e9d7eb18b65cb28bcd021f63c0f789f888d3d6bf932c5722519c87adb17d32c",
+      "rgb8SHA256": "9eb1bc1428edc45c73313f0ca21f53c990b7b6c921343a5ed0ef4e48afd25ea3"
+    },
+    "guide-long-dark-default-top.png": {
+      "pngSHA256": "30b80d26a1db73213974d54cde3e6394783edbc3a616aa539462d2d6b352c301",
+      "rgb8SHA256": "9ea84e2716051522e152b853a2ae1f920e152dae1a6113dc49f64516d7d72556"
+    },
+    "guide-long-dark-large-end.png": {
+      "pngSHA256": "aeadad67d9bdbda063bf5692ae8499bc02aa178253689d9a9efda3bfc9be779b",
+      "rgb8SHA256": "e6117a30b7dd505cb5bc4ac65f01f1ca57156644a0bc217bcb48b9859e827e5e"
+    },
+    "guide-long-dark-large-top.png": {
+      "pngSHA256": "d71eb8dcd603490fa14373929048bf3c11c3db04630a5eb6389950336e88361c",
+      "rgb8SHA256": "e4b16f522ff976a98c7d5f7ce09468d26f8ed017292b6d00218ff9bf555c5c38"
+    },
+    "guide-long-light-default-end.png": {
+      "pngSHA256": "316f64e07ae85ead7de32ea3518925c1e0f8da2f80e3536a4418a95aeeebc7b8",
+      "rgb8SHA256": "2fa61812a2b470fbeed1d49ed678588b7e73e29e9ccd92175191237364873977"
+    },
+    "guide-long-light-default-top.png": {
+      "pngSHA256": "eec3fb2f02f90679273e3f8eede23d0610ea72339603594c3708a7a65595a673",
+      "rgb8SHA256": "b995a9dd2f398ada7aeb02ca66507f3cf97c609b0c2435ec2081c05c5bf2ef8b"
+    },
+    "guide-long-light-large-end.png": {
+      "pngSHA256": "3b68405eaddcf5d09295d748302224b1955b4f0949769a3fa5926dcece352cc7",
+      "rgb8SHA256": "a262d882ebb468e70f34aed577801d1dc6e2b7c76eed43a5e5438e37f863f4fb"
+    },
+    "guide-long-light-large-top.png": {
+      "pngSHA256": "a45849335b6ab42e80f4ac7f4ce414be42424e4b19cd83820747feac478efc12",
+      "rgb8SHA256": "962d696a777a272aa162ed2ce41bca9f4da3ce9e1e254b2eb835aaa7636581cc"
+    },
+    "guide-typical-dark-default-end.png": {
+      "pngSHA256": "714d6ab85384c9d907353ee8d65f8cacac2319bae47f891c63adb9ce2d96719d",
+      "rgb8SHA256": "eb5eb565a465cde0df9434c5b2d989a2b3b5a7ae66c0af8a17ad3321ed73e95d"
+    },
+    "guide-typical-dark-default-top.png": {
+      "pngSHA256": "268728c0391f5652f5d47eefb8d58c98bf94189a52130aad577838d1e1ce3e45",
+      "rgb8SHA256": "1f879c926f5b4092884ec011544bac615cbfee798d9a344e70ba749c3b899bec"
+    },
+    "guide-typical-dark-large-end.png": {
+      "pngSHA256": "bd36b9e4cbbae1a0df1f66474e50721a2ad2ff28122f0154b9c92ad36169e04b",
+      "rgb8SHA256": "0883ae02c225efb23d81230c05f462fe1caaab281acbfedd69183d00a9c24b32"
+    },
+    "guide-typical-dark-large-top.png": {
+      "pngSHA256": "58d76cf58db4d4de9f29ec81f0daeee3c6e5e053a1d7d34a1cab2404a69d922e",
+      "rgb8SHA256": "16ebafd838cf3d239fe932fb6b15b3fb1aa7d9b565115ebd200a19804f1e1c83"
+    },
+    "guide-typical-light-default-end.png": {
+      "pngSHA256": "5d58f1591bd08f674fa6bb3603feab7b5f9049d09e890bc640077c7647fc9b7d",
+      "rgb8SHA256": "98ce22ff81701979512c5f8a5857d6057115c514d250f99986f899aa324730aa"
+    },
+    "guide-typical-light-default-top.png": {
+      "pngSHA256": "8a37eff0d1b0f17ef592ed48dcab59f3081f1620592b6d92f64878ad6a29b8e3",
+      "rgb8SHA256": "2c12d45d78d7930af02f6fe85c3348591c50b6ee5d7cc7fccccd1c1d7a9b4d89"
+    },
+    "guide-typical-light-large-end.png": {
+      "pngSHA256": "02bd270e6453fa543625101511424e656a6d9cb245f49d06d5bac6c5321fe4e8",
+      "rgb8SHA256": "1b21b3a6d72bcd97869e88f80f85e0b127cf5e771c33c133abbab47874cd6073"
+    },
+    "guide-typical-light-large-top.png": {
+      "pngSHA256": "6fe0f87989d2cb34318600d7d936abedd2bef3e87479a9236080227839521be9",
+      "rgb8SHA256": "1e6195ca000e288c21964b79209dbe28a8586e90c8c0744d7be53463dbcdf66e"
+    }
+  }
+}

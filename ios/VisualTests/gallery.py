@@ -62,8 +62,8 @@ def main():
                  for size in ("default", "large") for edge in ("top", "end")]
         title = "Exercise guide review"
         note = "Before shows the prior exercise editor with coaching cues. After shows the new guide sheet."
-        if not (args.references or args.gallery):
-            parser.error("Guide checks need an explicit --references directory or --gallery")
+        if args.references is None:
+            args.references = Path(__file__).parent / "GuideReferences"
     if args.navigation or args.muscles:
         names = [f"navigation-{page}-{mode}-{size}.png"
                  for page in ("workout", "progress", "calendar", "account", "timers")

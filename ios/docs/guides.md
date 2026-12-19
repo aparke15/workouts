@@ -79,6 +79,7 @@ python3 ios/VisualTests/gallery.py --guides "$runs/HEAD-1-png" \
 ```
 
 Check the web and native text, muscles and controls together. The pixel
-diff compares only native images. Use an explicit approved directory with
-`--guides --references` for subsequent gates. No reference promotion is
-part of this runner.
+diff compares only native images. After checking repeatability, `guide.sh`
+compares the candidate against the 16 approved images in
+`ios/VisualTests/GuideReferences`. A changed image fails the check. Review
+the gallery and obtain approval before replacing any reference.

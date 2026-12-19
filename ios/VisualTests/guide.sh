@@ -42,3 +42,4 @@ run_guide_test testAccessibility audit
 for version in before HEAD; do
   python3 -B ios/VisualTests/gallery.py --guides "$out/$version-2-png" --references "$out/$version-1-png"
 done
+python3 -B ios/VisualTests/gallery.py --guides "$out/HEAD-1-png"
