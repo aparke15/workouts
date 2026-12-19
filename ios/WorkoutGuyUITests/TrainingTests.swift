@@ -941,6 +941,7 @@ extension HistoryTrainingTests {
         tap("Reset to generated")
         see("Set 1 · 15 reps")
         tap("tab.progress")
+        tap("muscles.history")
         see("Exercise history · All dates")
         see("Best · 15 reps")
     }
@@ -1109,6 +1110,7 @@ final class TimerTrainingTests: TrainingCase {
         XCTAssertEqual(app.textFields["goal.seconds"].value as? String, "45")
         tap("Cancel")
         tap("tab.progress")
+        tap("muscles.history")
         see("Best · 45 seconds per side")
     }
 }
@@ -1272,6 +1274,7 @@ extension TimerTrainingTests {
         app.terminate()
         launch(minutes: 9)
         tap("tab.progress")
+        tap("muscles.history")
         see("Best · 3 rounds + 2 reps")
     }
 
@@ -1889,6 +1892,7 @@ extension GymTrainingTests {
         see("Week 2 of 6")
         see("Set 3 · 102.5 kg × 12+ · AMRAP")
         tap("tab.progress")
+        tap("muscles.history")
         see("Top · 100 kg × 15")
     }
 

@@ -59,7 +59,13 @@ final class NavigationVisualTests: XCTestCase {
                             app.swipeUp()
                             app.swipeUp()
                             #endif
+                            #if MUSCLE_MAP
+                            let readout = app.staticTexts["muscles.readout"]
+                            XCTAssertTrue(readout.waitForExistence(timeout: 6))
+                            if squat { XCTAssertEqual(readout.label, "Most: glutes, quads · 3 sets") }
+                            #else
                             XCTAssertTrue(app.staticTexts["Exercise history · All dates"].waitForExistence(timeout: 6))
+                            #endif
                         case "calendar":
                             XCTAssertTrue(app.staticTexts["1 workout this month"].waitForExistence(timeout: 6))
                         case "account":

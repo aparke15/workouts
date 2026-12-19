@@ -15,6 +15,8 @@ def prepare_navigation(ref):
     shutil.copyfile(HERE / visual.name, visual)
     shutil.copyfile(HERE.parent / "WorkoutGuyUITests/ControlsFixture.swift", tests / "ControlsFixture.swift")
     source = visual.read_text(encoding="utf8")
+    has_map = (dest / "ios/WorkoutGuy/MuscleMapView.swift").exists()
+    source = source.replace("#if MUSCLE_MAP", "#if true" if has_map else "#if false")
     visual.write_text(source.replace("#if NAVIGATION_BASELINE", "#if true" if before else "#if false"),
                       encoding="utf8")
     root = dest / "ios/WorkoutGuy/WorkoutGuyApp.swift"
