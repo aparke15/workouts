@@ -78,9 +78,10 @@ struct ProgramCreation: View {
                     LabeledContent("Program type") { picker.labelsHidden().buttonStyle(.plain).tint(.primary) }
                 } else { picker }
             }
-            Button("Next: edit program") {
+            let next = Button("Next: edit program") {
                 if let source { model.save(draft: .begin(name.trimmed, source, lineup)) }
             }.disabled(!name.validName || source == nil)
+            if onCard { next.buttonStyle(CreationButtonStyle()) } else { next }
         } footer: {
             Text("Next saves a draft on this iPhone. Choose when to create it and whether to make it current.")
                 .font(.footnote).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
@@ -102,6 +103,24 @@ struct ProgramCreation: View {
             }.frame(minHeight: 44).contentShape(Rectangle())
         }.accessibilityLabel(title).accessibilityValue(detail)
             .accessibilityAddTraits(choice == source ? .isSelected : [])
+    }
+}
+
+// Keep the disabled action legible at both appearances and all text sizes.
+private struct CreationButtonStyle: ButtonStyle {
+    @Environment(\.workoutTheme) private var theme
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.headline)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .foregroundStyle(enabled ? theme.onInk : theme.ink)
+            .background(enabled ? (configuration.isPressed ? theme.inkPressed : theme.ink) : theme.base,
+                        in: .rect(cornerRadius: 12))
+            .contentShape(Rectangle())
     }
 }
 

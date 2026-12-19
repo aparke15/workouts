@@ -14,31 +14,12 @@ struct NewProgramView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         ProgramCreation(lineup: lineup, onCard: true)
                     }
-                    .buttonStyle(CreationButtonStyle())
                 }
                 HomeTools()
                     .buttonStyle(WorkoutButtonStyle(variant: .ghost))
             }.padding(.horizontal).padding(.bottom)
         }
         .scrollDismissesKeyboard(.immediately)
-    }
-}
-
-// Keep the disabled action legible at both appearances and all text sizes.
-private struct CreationButtonStyle: ButtonStyle {
-    @Environment(\.workoutTheme) private var theme
-    @Environment(\.isEnabled) private var enabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.headline)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 12).padding(.vertical, 10)
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .foregroundStyle(enabled ? theme.onInk : theme.ink)
-            .background(enabled ? (configuration.isPressed ? theme.inkPressed : theme.ink) : theme.base,
-                        in: .rect(cornerRadius: 12))
-            .contentShape(Rectangle())
     }
 }
 
