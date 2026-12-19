@@ -4,7 +4,7 @@ import simd
 private struct Reference: Decodable {
     struct Frame: Decodable {
         let progress: Float
-        let joints, parts: [[Float]]
+        let joints, skin, parts: [[Float]]
         let lines: [[[Float]]]
     }
     let frames: [Frame]
@@ -44,6 +44,15 @@ private func matches(_ a: [Float], _ b: [Float]) -> Bool {
                 let at = "\(name) at \(frame.progress)"
                 for (joint, expected) in zip(pose.joints, frame.joints) {
                     precondition(matches(values(joint), expected), "Joint mismatch: \(at)")
+                }
+                // Convert the exact GPU palette back to affine transforms.
+                precondition(frame.skin.count == 17)
+                for (index, skin) in frame.skin.enumerated() {
+                    let real = simd_quatf(vector: pose.palette[2*index])
+                    let dual = simd_quatf(vector: pose.palette[2*index+1])
+                    var result = simd_float4x4(real) * simd_float4x4(diagonal: [2,2,2,1])
+                    result.columns.3 = SIMD4(2 * (dual * real.conjugate).imag, 1)
+                    precondition(matches(values(result), skin), "Skin mismatch: \(at)")
                 }
                 var expected = frame.parts
                 for (item, matrices) in zip(scene.instances, pose.parts) {

@@ -26,8 +26,10 @@ test('sample every shipped rig and its equipment for iPhone comparison', async (
       demo.pose(progress);
       demo.model.updateMatrixWorld(true);
       const joints = athlete.skeleton.bones.map(matrix);
+      const skin = athlete.skeleton.bones.map((bone, i) =>
+        bone.matrixWorld.clone().multiply(athlete.skeleton.boneInverses[i]!).toArray());
       const lines = wires.map(n => [-0.5, 0.5].map(y => new Vector3(0,y,0).applyMatrix4(n.matrixWorld).toArray()));
-      return { progress, joints, parts: equipment.map(matrix), lines };
+      return { progress, joints, skin, parts: equipment.map(matrix), lines };
     });
     result[name] = { frames, variant: 'variant' in item ? item.variant : null,
       loop: demo.loop, muscles: demo.muscles, view: [...demo.center.toArray(), demo.size], duration: demo.duration };

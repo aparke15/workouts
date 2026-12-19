@@ -1,3 +1,4 @@
+import Metal
 import SwiftUI
 
 // Test host for a disposable project export. No changes to the app shell or how-to.
@@ -18,11 +19,33 @@ struct DemoHost: App {
                         Button("Switch exercise") { key = "plank" }
                         Button("Switch theme") { light.toggle() }
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(WorkoutButtonStyle(variant: .secondary))
+                    if key == "atlas check" {
+                        Text(Self.checkAtlas() ? "Atlas matches" : "Atlas mismatch")
+                    }
                 }.padding()
             }
             .preferredColorScheme(light ? .light : .dark)
             .accessibilityIdentifier(guarded ? "offline" : "unguarded")
         }
+    }
+
+    // Interior points of the chest, biceps and outer quad projected into
+    // the web atlas. Read the actual Metal bytes with the same row order as UVs.
+    static func checkAtlas() -> Bool {
+        guard let device = MTLCreateSystemDefaultDevice() else { return false }
+        let samples = [("chest",448,211), ("biceps",384,1085), ("quads",455,1709)]
+        for light in [true,false] {
+            for (muscle,_,_) in samples {
+                guard let atlas = try? DemoAtlas.texture(device: device, muscles: [muscle], light: light)
+                else { return false }
+                for (group,x,y) in samples {
+                    var pixel = SIMD4<UInt8>()
+                    atlas.getBytes(&pixel, bytesPerRow: 4, from: MTLRegionMake2D(x,y,1,1), mipmapLevel: 0)
+                    guard (Int(pixel.y) - Int(pixel.x) > 40) == (muscle == group) else { return false }
+                }
+            }
+        }
+        return true
     }
 }

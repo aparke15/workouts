@@ -135,7 +135,8 @@ private struct DemoControls: View {
                 .buttonStyle(WorkoutButtonStyle(variant: .secondary, expand: size.isAccessibilitySize))
                 .accessibilityLabel(playback.playing ? "Pause demo" : "Resume demo")
                 .accessibilityIdentifier("demo.toggle")
-                Slider(value: Binding(get: { playback.progress }, set: { playback.seek($0) }), in: 0...1)
+                Slider(value: Binding(get: { playback.progress }, set: { playback.seek($0) }), in: 0...1,
+                       onEditingChanged: { editing in if editing { playback.seek(playback.progress) } })
                     .frame(minHeight: 44).tint(theme.hit)
                     .accessibilityLabel("Demo position")
                     .accessibilityIdentifier("demo.position")

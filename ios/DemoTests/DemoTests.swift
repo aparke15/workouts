@@ -43,7 +43,6 @@ final class DemoTests: XCTestCase {
         let toggle = app.buttons["demo.toggle"]
         let position = app.sliders["demo.position"]
         XCTAssertEqual(toggle.label, "Pause demo")
-        toggle.tap()
         position.adjust(toNormalizedSliderPosition: 0.5)
         XCTAssertEqual(toggle.label, "Resume demo")
         XCTAssertTrue(app.buttons["demo.angle.quarter"].isSelected)
@@ -59,6 +58,7 @@ final class DemoTests: XCTestCase {
         let value = position.value as? String
         XCUIDevice.shared.press(.home)
         app.activate()
+        XCTAssertTrue(toggle.wait(for: \.isHittable, toEqual: true, timeout: 5))
         XCTAssertEqual(position.value as? String, value)
         toggle.tap()
         XCTAssertEqual(toggle.label, "Pause demo")
@@ -68,6 +68,22 @@ final class DemoTests: XCTestCase {
         XCTAssertTrue(toggle.wait(for: \.label, toEqual: "Resume demo", timeout: 7))
         toggle.tap()
         XCTAssertEqual(toggle.label, "Pause demo")
+    }
+
+    func testAtlas() {
+        launch("atlas check")
+        XCTAssertTrue(app.staticTexts["Atlas matches"].exists)
+    }
+
+    func testDamagedTrackAndRetryKeepInstructionsAvailable() {
+        launch("broken test fixture")
+        app.buttons["demo.play"].tap()
+        XCTAssertTrue(app.buttons["demo.retry"].waitForExistence(timeout: 5))
+        app.buttons["demo.retry"].tap()
+        XCTAssertTrue(app.buttons["demo.retry"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["instructions"].isHittable)
+        app.buttons["Switch exercise"].tap()
+        play()
     }
 
     func testUnsupported() {
@@ -82,6 +98,7 @@ final class DemoTests: XCTestCase {
                                     ("lat pulldown","back",false), ("side plank","quarter",true)] {
             launch(key, light: light)
             play()
+            app.buttons["demo.toggle"].tap()
             app.sliders["demo.position"].adjust(toNormalizedSliderPosition: key == "side plank" ? 1 : 0.5)
             XCTAssertEqual(app.buttons["demo.toggle"].label, "Resume demo")
             app.buttons["demo.angle." + angle].tap()
