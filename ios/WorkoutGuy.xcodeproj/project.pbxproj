@@ -69,6 +69,7 @@
 			buildConfigurationList = A10000000000000000000041 /* WorkoutGuy */;
 			buildPhases = (
 				A10000000000000000000011 /* Sources */,
+				A10000000000000000000016 /* Resources */,
 				A10000000000000000000010 /* Frameworks */,
 			);
 			dependencies = ();
@@ -118,6 +119,10 @@
 				A10000000000000000000003 /* WorkoutGuyUITests */,
 			);
 		};
+
+/* Begin PBXResourcesBuildPhase section */
+		A10000000000000000000016 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		A10000000000000000000011 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };

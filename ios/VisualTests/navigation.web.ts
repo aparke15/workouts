@@ -48,7 +48,11 @@ for (const mode of ['dark', 'light'] as const) {
         if (tab === 'progress') {
           const muscles = page.getByRole('region', { name: 'sets per muscle' });
           if (squat) await expect(muscles.getByText('most: glutes, quads · 3 sets')).toBeVisible();
-          await muscles.evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+          await muscles.evaluate(el => {
+            const inset = (document.querySelector('header')?.getBoundingClientRect().bottom ?? 0) + 12;
+            el.scrollIntoView({ block: 'start', behavior: 'instant' });
+            window.scrollBy({ top: -inset, behavior: 'instant' });
+          });
         }
         if (out) await page.screenshot({ path: join(out, ['navigation', tab, mode, size].join('-') + '.png'), animations: 'disabled' });
       }
