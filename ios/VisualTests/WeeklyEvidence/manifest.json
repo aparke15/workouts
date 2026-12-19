@@ -1,0 +1,484 @@
+{
+  "before": "435df348ef43c2b99729bb8ef9c7235b46209778",
+  "after": "faca4fdf315240520b0cb58c794e9e179915a51f",
+  "review": "For review only. No approval or reference updates.",
+  "toolchain": {
+    "Xcode": "26.3 (17C529)",
+    "Swift": "6.2.4",
+    "SDK": "iphonesimulator26.2",
+    "signing": false,
+    "configuration": "Debug"
+  },
+  "simulator": {
+    "device": "iPhone 14",
+    "runtime": "iOS 26.3.1 (23D8133)",
+    "deviceType": "com.apple.CoreSimulator.SimDeviceType.iPhone-14",
+    "deviceId": "AFEF2AEC-D32A-4952-97E9-3EA3CAFFBEC7",
+    "orientation": "portrait",
+    "points": [
+      390,
+      844
+    ],
+    "scale": 3,
+    "pixels": [
+      1170,
+      2532
+    ]
+  },
+  "settings": {
+    "language": "en",
+    "locale": "en_US",
+    "zone": "America/New_York",
+    "WORKOUT_TEST_NOW": 1800000000000,
+    "keyboard": "software",
+    "network": "offline guard active",
+    "data": "Synthetic UUID-scoped Press and dumbbell back squat one-offs at 20 kg × 12 for three sets each. Selected adds eleven weeks at the history read boundary in each disposable native export, and in IndexedDB on web. The candidate and web review time two weeks ago.",
+    "appearances": [
+      "light",
+      "dark"
+    ],
+    "contentSize": {
+      "default": "Large",
+      "large": "Accessibility 1 via UIKit launch argument"
+    },
+    "increaseContrast": false,
+    "animations": "UIKit and SwiftUI disabled in exported app",
+    "statusBar": {
+      "time": "09:41",
+      "batteryState": "charged",
+      "batteryLevel": 100,
+      "wifiMode": "active",
+      "wifiBars": 3,
+      "cellularMode": "active",
+      "cellularBars": 4,
+      "dataNetwork": "wifi"
+    },
+    "scrollIndicators": "hidden in navigation exports"
+  },
+  "web": {
+    "device": "Chromium on loopback only",
+    "scale": 3,
+    "viewport": [
+      390,
+      844
+    ],
+    "locale": "en-US",
+    "zone": "America/New_York",
+    "large": "165% root",
+    "clock": 1800000000000,
+    "playwrightLogSha256": "b46d686ac1843acaca1fd685951d8f32cfe831c3bee097401123182f4e1f48cc",
+    "checks": {
+      "Playwright": "6 passed, two sizes each",
+      "Vitest": "29 passed including weekly and muscle comparisons",
+      "TypeScript": "pnpm exec tsc --noEmit passed"
+    }
+  },
+  "runs": {
+    "before-1": {
+      "result": "Passed",
+      "passedTests": 1,
+      "startTime": 1797722902.947,
+      "finishTime": 1797723083.049,
+      "logSha256": "16d3620bb56042b69bc4e9b997dea7b90b2ef9fcdbad4187bb40589f55056ce3",
+      "summarySha256": "6dbae6cca52702a2c40fe87a10f64a88841e9ce4bad6c4bd2e694787cc5b14c8",
+      "states": 12
+    },
+    "before-2": {
+      "result": "Passed",
+      "passedTests": 1,
+      "startTime": 1797723086.155,
+      "finishTime": 1797723218.077,
+      "logSha256": "c2b0b4c8b38766738931d3180a147addfde9a12ac43c8ce7d624ed3b3b7e0db0",
+      "summarySha256": "3921a34bb9cf66377ea04af99d98ab88c8b1401e601634593f8e6dbdafbf7254",
+      "states": 12
+    },
+    "final-1": {
+      "result": "Passed",
+      "passedTests": 1,
+      "startTime": 1797723998.914,
+      "finishTime": 1797724138.116,
+      "logSha256": "3c5c6cb9a67ef729d638a4806fb6aa64d8d66b8f6069d2ad35d18f561e53e920",
+      "summarySha256": "2c62dcd682bf4cb3fd9914d72e633fc51819e81fff65f5f28aa774ac52ec8315",
+      "states": 12
+    },
+    "final-2": {
+      "result": "Passed",
+      "passedTests": 1,
+      "startTime": 1797724140.638,
+      "finishTime": 1797724280.537,
+      "logSha256": "8f6a706bd44f4407eda208e5d82c89dde70b9ead94d2ba789cc6c8b1ff8d096e",
+      "summarySha256": "97d24e042b3bb9ca3467289e1702257d3950d764f16bbbe2493696da2337bd0b",
+      "states": 12
+    },
+    "audit2": {
+      "result": "Passed",
+      "passedTests": 1,
+      "startTime": 1797723833.496,
+      "finishTime": 1797723996.045,
+      "logSha256": "45d3325649fa8333593cd09b5ac50f3d4c69d93b9574dd39809d1c3e085bc649",
+      "summarySha256": "a531385b7f7ef88fd7841a73ac0a579a5ec9b169b79e144835dc331fbac48b88",
+      "states": 12,
+      "method": "Unfiltered XCUIApplication.performAccessibilityAudit()"
+    },
+    "focused": {
+      "result": "Passed",
+      "passedTests": 13,
+      "startTime": 1797724371.832,
+      "finishTime": 1797724673.625,
+      "logSha256": "09d7466678b929196011e35066e928d8cbd2916201bcf5e84df322b90f2af41e",
+      "summarySha256": "0e47304068f426bfc69ac353d9d32ea62c3a7540f3ef90ed0a8bc4d105df0fb1",
+      "swiftTestsPassed": 7,
+      "simulatorTests": [
+        "BackupTests.testAccountSettingsCancelAndCommittedRestoreReturnsToWorkout()",
+        "GuideTests.testProgressGuideReturnsToExpandedExercise()",
+        "GymTrainingTests.testSetTypesWarmupAMRAPDropRetryAndRelaunch()",
+        "HistoryTrainingTests.testMixedRepsOnlyRetryUndoAndHistory()",
+        "MuscleMapTests.testMuscleDayAndWeekChangeWhileOpen()",
+        "MuscleMapTests.testMuscleFiguresRowsAndWeekSelection()",
+        "NavigationTests.testWorkoutDraftAndCalendarSelectionSurviveTabChanges()",
+        "TimerTrainingTests.testIntervalAMRAPCountRelaunchFillRetryAndHistory()",
+        "TimerTrainingTests.testTimedSetStopFillRetryUndoAndRelaunch()",
+        "WeeklyProgressTests.testEmptyChartCanSelectAndReturnToCurrentWeek()",
+        "WeeklyProgressTests.testWeeklyMeasuresSelectionAndReopen()",
+        "WorkoutStoreTests.testMuscleMapReopenAndDeletedProgram()",
+        "WorkoutStoreTests.testWeeklyProgressArchivedExerciseAndDeletedProgramAcrossReopen()"
+      ],
+      "wallSeconds": 391.07
+    }
+  },
+  "captures": {
+    "before/weekly-progress-dark-default.png": {
+      "original": {
+        "pngSha256": "5475823286e5d9c5cacd4ab43e919028bc3833e3998b983720ff971cc8d6e44d",
+        "rgbSha256": "5fe84f63d79053a055321113f707771626004e419d2c31323f908a224dfd68d8"
+      },
+      "repeat": {
+        "pngSha256": "5475823286e5d9c5cacd4ab43e919028bc3833e3998b983720ff971cc8d6e44d",
+        "rgbSha256": "5fe84f63d79053a055321113f707771626004e419d2c31323f908a224dfd68d8"
+      },
+      "changedPixelsFromNavigationReference": 0
+    },
+    "before/weekly-progress-dark-large.png": {
+      "original": {
+        "pngSha256": "f814bc200cb577a5febfa5ea88de5f20b56d4caeb420c5a4d4d50a7fea1efbbf",
+        "rgbSha256": "da3496762d6d018d57826af595933cb867616302e4c6c0f688ccc1951c9ee491"
+      },
+      "repeat": {
+        "pngSha256": "f814bc200cb577a5febfa5ea88de5f20b56d4caeb420c5a4d4d50a7fea1efbbf",
+        "rgbSha256": "da3496762d6d018d57826af595933cb867616302e4c6c0f688ccc1951c9ee491"
+      },
+      "changedPixelsFromNavigationReference": 0
+    },
+    "before/weekly-progress-light-default.png": {
+      "original": {
+        "pngSha256": "bbcb02005c8bc2cca384cdedb0732c9e59f6fe89d55094376687dcaefa93d798",
+        "rgbSha256": "00ad2d953765329dc46cff46265edbbd248eea8eaa4b729343bed0db8daecf20"
+      },
+      "repeat": {
+        "pngSha256": "bbcb02005c8bc2cca384cdedb0732c9e59f6fe89d55094376687dcaefa93d798",
+        "rgbSha256": "00ad2d953765329dc46cff46265edbbd248eea8eaa4b729343bed0db8daecf20"
+      },
+      "changedPixelsFromNavigationReference": 0
+    },
+    "before/weekly-progress-light-large.png": {
+      "original": {
+        "pngSha256": "34c232f5072f6cebc76f6849e6c6c4e2cad4da52ebf8ca6b525865229ec33db3",
+        "rgbSha256": "3aff26ac508a8b702923a035bbc4ef812b10ca7e9452a704456deca9042cf1a9"
+      },
+      "repeat": {
+        "pngSha256": "34c232f5072f6cebc76f6849e6c6c4e2cad4da52ebf8ca6b525865229ec33db3",
+        "rgbSha256": "3aff26ac508a8b702923a035bbc4ef812b10ca7e9452a704456deca9042cf1a9"
+      },
+      "changedPixelsFromNavigationReference": 0
+    },
+    "before/weekly-selected-dark-default.png": {
+      "original": {
+        "pngSha256": "5475823286e5d9c5cacd4ab43e919028bc3833e3998b983720ff971cc8d6e44d",
+        "rgbSha256": "5fe84f63d79053a055321113f707771626004e419d2c31323f908a224dfd68d8"
+      },
+      "repeat": {
+        "pngSha256": "5475823286e5d9c5cacd4ab43e919028bc3833e3998b983720ff971cc8d6e44d",
+        "rgbSha256": "5fe84f63d79053a055321113f707771626004e419d2c31323f908a224dfd68d8"
+      }
+    },
+    "before/weekly-selected-dark-large.png": {
+      "original": {
+        "pngSha256": "f814bc200cb577a5febfa5ea88de5f20b56d4caeb420c5a4d4d50a7fea1efbbf",
+        "rgbSha256": "da3496762d6d018d57826af595933cb867616302e4c6c0f688ccc1951c9ee491"
+      },
+      "repeat": {
+        "pngSha256": "f814bc200cb577a5febfa5ea88de5f20b56d4caeb420c5a4d4d50a7fea1efbbf",
+        "rgbSha256": "da3496762d6d018d57826af595933cb867616302e4c6c0f688ccc1951c9ee491"
+      }
+    },
+    "before/weekly-selected-light-default.png": {
+      "original": {
+        "pngSha256": "bbcb02005c8bc2cca384cdedb0732c9e59f6fe89d55094376687dcaefa93d798",
+        "rgbSha256": "00ad2d953765329dc46cff46265edbbd248eea8eaa4b729343bed0db8daecf20"
+      },
+      "repeat": {
+        "pngSha256": "bbcb02005c8bc2cca384cdedb0732c9e59f6fe89d55094376687dcaefa93d798",
+        "rgbSha256": "00ad2d953765329dc46cff46265edbbd248eea8eaa4b729343bed0db8daecf20"
+      }
+    },
+    "before/weekly-selected-light-large.png": {
+      "original": {
+        "pngSha256": "34c232f5072f6cebc76f6849e6c6c4e2cad4da52ebf8ca6b525865229ec33db3",
+        "rgbSha256": "3aff26ac508a8b702923a035bbc4ef812b10ca7e9452a704456deca9042cf1a9"
+      },
+      "repeat": {
+        "pngSha256": "34c232f5072f6cebc76f6849e6c6c4e2cad4da52ebf8ca6b525865229ec33db3",
+        "rgbSha256": "3aff26ac508a8b702923a035bbc4ef812b10ca7e9452a704456deca9042cf1a9"
+      }
+    },
+    "before/weekly-squat-dark-default.png": {
+      "original": {
+        "pngSha256": "a31f017b167f20cdac1baafc54fa63d517260d9f852480d0931ec69ba6d5ba14",
+        "rgbSha256": "4aed7e77bc8ad10547059b02e85015a1c18d8a6539557515438c13f049da4bc0"
+      },
+      "repeat": {
+        "pngSha256": "a31f017b167f20cdac1baafc54fa63d517260d9f852480d0931ec69ba6d5ba14",
+        "rgbSha256": "4aed7e77bc8ad10547059b02e85015a1c18d8a6539557515438c13f049da4bc0"
+      }
+    },
+    "before/weekly-squat-dark-large.png": {
+      "original": {
+        "pngSha256": "9c10f097aec1ec7d9b530e81794a2039e3500293540fff58289396692450e29b",
+        "rgbSha256": "75af6b2436abb92cafbd0029a322317fe058fe234a2499faeae5c798f88bd950"
+      },
+      "repeat": {
+        "pngSha256": "9c10f097aec1ec7d9b530e81794a2039e3500293540fff58289396692450e29b",
+        "rgbSha256": "75af6b2436abb92cafbd0029a322317fe058fe234a2499faeae5c798f88bd950"
+      }
+    },
+    "before/weekly-squat-light-default.png": {
+      "original": {
+        "pngSha256": "bbeec09988d19297a539548d0e5a28f86647a6041729159d7779c49424c431fd",
+        "rgbSha256": "b1bdd68bef7b57bb236ebd55dfc38f62f20a3bb6a7800794a5613e85fea38ec3"
+      },
+      "repeat": {
+        "pngSha256": "bbeec09988d19297a539548d0e5a28f86647a6041729159d7779c49424c431fd",
+        "rgbSha256": "b1bdd68bef7b57bb236ebd55dfc38f62f20a3bb6a7800794a5613e85fea38ec3"
+      }
+    },
+    "before/weekly-squat-light-large.png": {
+      "original": {
+        "pngSha256": "290aabec49e7080b00f5c3a11d1ea8ede1515c77795acab693f8b408433ce8f5",
+        "rgbSha256": "2c2dd52e6e2aba7b9e21bf7245585da49398966da1f7075551109738426eca70"
+      },
+      "repeat": {
+        "pngSha256": "290aabec49e7080b00f5c3a11d1ea8ede1515c77795acab693f8b408433ce8f5",
+        "rgbSha256": "2c2dd52e6e2aba7b9e21bf7245585da49398966da1f7075551109738426eca70"
+      }
+    },
+    "after/weekly-progress-dark-default.png": {
+      "original": {
+        "pngSha256": "d07a9d9bd9370e7e68abcc064c09b50bd464a3e1df5f3e8a35c5dec944f59c12",
+        "rgbSha256": "be358cf1cc0732d82691bd9b17d0cb6a6b1ca46aaf0d81204daf3b65c3f29a88"
+      },
+      "repeat": {
+        "pngSha256": "d07a9d9bd9370e7e68abcc064c09b50bd464a3e1df5f3e8a35c5dec944f59c12",
+        "rgbSha256": "be358cf1cc0732d82691bd9b17d0cb6a6b1ca46aaf0d81204daf3b65c3f29a88"
+      },
+      "changedPixelsFromBefore": 1214367,
+      "changedPixelsFromNavigationReference": 1214367
+    },
+    "after/weekly-progress-dark-large.png": {
+      "original": {
+        "pngSha256": "9be75fc1275cd3b1d34817af7a5339fd127cf2272cf9039538b33c7869d4ceab",
+        "rgbSha256": "6659cac92aca9c2401358e15fd1a8c5470fe8b567a4dd533f64ca3a864b62558"
+      },
+      "repeat": {
+        "pngSha256": "9be75fc1275cd3b1d34817af7a5339fd127cf2272cf9039538b33c7869d4ceab",
+        "rgbSha256": "6659cac92aca9c2401358e15fd1a8c5470fe8b567a4dd533f64ca3a864b62558"
+      },
+      "changedPixelsFromBefore": 1186584,
+      "changedPixelsFromNavigationReference": 1186584
+    },
+    "after/weekly-progress-light-default.png": {
+      "original": {
+        "pngSha256": "50ad7b916cc603ef2b257d660dde59f8de54ffc1deed51bd2f05d57b3c6438e9",
+        "rgbSha256": "d03741fc9b09da15e75a49170629d951ac264212620711814bd9d94a2ead9c14"
+      },
+      "repeat": {
+        "pngSha256": "50ad7b916cc603ef2b257d660dde59f8de54ffc1deed51bd2f05d57b3c6438e9",
+        "rgbSha256": "d03741fc9b09da15e75a49170629d951ac264212620711814bd9d94a2ead9c14"
+      },
+      "changedPixelsFromBefore": 1214394,
+      "changedPixelsFromNavigationReference": 1214394
+    },
+    "after/weekly-progress-light-large.png": {
+      "original": {
+        "pngSha256": "0924ae16a6f32bc17444b12decc0a8e0f86f45fe8c68560e2dd94e15ba9ad294",
+        "rgbSha256": "53b32e0ebca8abeb031aeac706e8a1a261c30ba7ed84b232868814f0c0767243"
+      },
+      "repeat": {
+        "pngSha256": "0924ae16a6f32bc17444b12decc0a8e0f86f45fe8c68560e2dd94e15ba9ad294",
+        "rgbSha256": "53b32e0ebca8abeb031aeac706e8a1a261c30ba7ed84b232868814f0c0767243"
+      },
+      "changedPixelsFromBefore": 1186630,
+      "changedPixelsFromNavigationReference": 1186630
+    },
+    "after/weekly-selected-dark-default.png": {
+      "original": {
+        "pngSha256": "b9ca63e336eca38196fbe5704965b71e76f957d301ad2dcd4c8f45b72c016192",
+        "rgbSha256": "babb461de71f3efeb28bc6bec7ebbb54d3c03cf34a01ddddcb466871b5b650be"
+      },
+      "repeat": {
+        "pngSha256": "b9ca63e336eca38196fbe5704965b71e76f957d301ad2dcd4c8f45b72c016192",
+        "rgbSha256": "babb461de71f3efeb28bc6bec7ebbb54d3c03cf34a01ddddcb466871b5b650be"
+      },
+      "changedPixelsFromBefore": 1265970
+    },
+    "after/weekly-selected-dark-large.png": {
+      "original": {
+        "pngSha256": "57c0b9cc78d4aab70e430eb55c0a7bdcdac3de7355d7da9a6ab40867d75d0991",
+        "rgbSha256": "09e793f51e94c702716a3415c0bb6ccc3d4a2c632d4ac08aaeb58484ff3952a3"
+      },
+      "repeat": {
+        "pngSha256": "57c0b9cc78d4aab70e430eb55c0a7bdcdac3de7355d7da9a6ab40867d75d0991",
+        "rgbSha256": "09e793f51e94c702716a3415c0bb6ccc3d4a2c632d4ac08aaeb58484ff3952a3"
+      },
+      "changedPixelsFromBefore": 1231852
+    },
+    "after/weekly-selected-light-default.png": {
+      "original": {
+        "pngSha256": "59482a693c48ba2610719979eb7100f9de35c23451d5f9dbe7f1cd53404fda17",
+        "rgbSha256": "b42a959c02ad8cdd5961b31a048586ad30e55bd284aa81a5620d5dcd3822e2d7"
+      },
+      "repeat": {
+        "pngSha256": "59482a693c48ba2610719979eb7100f9de35c23451d5f9dbe7f1cd53404fda17",
+        "rgbSha256": "b42a959c02ad8cdd5961b31a048586ad30e55bd284aa81a5620d5dcd3822e2d7"
+      },
+      "changedPixelsFromBefore": 1265995
+    },
+    "after/weekly-selected-light-large.png": {
+      "original": {
+        "pngSha256": "13d94af22e535a3a6afd8a8b9bd758a8ba240122ce317ff35de14138b885a7ae",
+        "rgbSha256": "d3c125cd1360cb3bb498ddf078365fcf08e8fa6ab3565a8fe52b86e244e5fe8f"
+      },
+      "repeat": {
+        "pngSha256": "13d94af22e535a3a6afd8a8b9bd758a8ba240122ce317ff35de14138b885a7ae",
+        "rgbSha256": "d3c125cd1360cb3bb498ddf078365fcf08e8fa6ab3565a8fe52b86e244e5fe8f"
+      },
+      "changedPixelsFromBefore": 1231891
+    },
+    "after/weekly-squat-dark-default.png": {
+      "original": {
+        "pngSha256": "0e419407bb7524e79845f2f7a5b39d696707344c7ddb0a373f53ab22649de7ee",
+        "rgbSha256": "d8a56d611f119c80f1b1484505db652a86e264db471bce976a2f4b5ff5861706"
+      },
+      "repeat": {
+        "pngSha256": "0e419407bb7524e79845f2f7a5b39d696707344c7ddb0a373f53ab22649de7ee",
+        "rgbSha256": "d8a56d611f119c80f1b1484505db652a86e264db471bce976a2f4b5ff5861706"
+      },
+      "changedPixelsFromBefore": 1202849
+    },
+    "after/weekly-squat-dark-large.png": {
+      "original": {
+        "pngSha256": "9be75fc1275cd3b1d34817af7a5339fd127cf2272cf9039538b33c7869d4ceab",
+        "rgbSha256": "6659cac92aca9c2401358e15fd1a8c5470fe8b567a4dd533f64ca3a864b62558"
+      },
+      "repeat": {
+        "pngSha256": "9be75fc1275cd3b1d34817af7a5339fd127cf2272cf9039538b33c7869d4ceab",
+        "rgbSha256": "6659cac92aca9c2401358e15fd1a8c5470fe8b567a4dd533f64ca3a864b62558"
+      },
+      "changedPixelsFromBefore": 1163028
+    },
+    "after/weekly-squat-light-default.png": {
+      "original": {
+        "pngSha256": "b7920def81ba700e2262db46e63f90c3f5f7b39ce629bf2e5f05b8a9fa0f1019",
+        "rgbSha256": "d6212594b604762d75fd0cc73622a838a1d1e33d606c95e6ae798521c7df7a82"
+      },
+      "repeat": {
+        "pngSha256": "b7920def81ba700e2262db46e63f90c3f5f7b39ce629bf2e5f05b8a9fa0f1019",
+        "rgbSha256": "d6212594b604762d75fd0cc73622a838a1d1e33d606c95e6ae798521c7df7a82"
+      },
+      "changedPixelsFromBefore": 1202865
+    },
+    "after/weekly-squat-light-large.png": {
+      "original": {
+        "pngSha256": "0924ae16a6f32bc17444b12decc0a8e0f86f45fe8c68560e2dd94e15ba9ad294",
+        "rgbSha256": "53b32e0ebca8abeb031aeac706e8a1a261c30ba7ed84b232868814f0c0767243"
+      },
+      "repeat": {
+        "pngSha256": "0924ae16a6f32bc17444b12decc0a8e0f86f45fe8c68560e2dd94e15ba9ad294",
+        "rgbSha256": "53b32e0ebca8abeb031aeac706e8a1a261c30ba7ed84b232868814f0c0767243"
+      },
+      "changedPixelsFromBefore": 1163073
+    },
+    "web/weekly-progress-dark-default.png": {
+      "original": {
+        "pngSha256": "61b24afedf7d108bfb985cf5c68a4c87721690ba8288e1b78a98f83665465a29",
+        "rgbSha256": "56da6ed87362156607dd6e5dfb18bc8d5a6694409cd74a921f27509625dd97a9"
+      }
+    },
+    "web/weekly-progress-dark-large.png": {
+      "original": {
+        "pngSha256": "915e33020abd22c15d8325b621be7769f8d6354c89cb4aa8abb74674dc78fca6",
+        "rgbSha256": "eecb4aa2959eb20c75533031d00ee82d564fb2db920c6edd7931497f136659a1"
+      }
+    },
+    "web/weekly-progress-light-default.png": {
+      "original": {
+        "pngSha256": "1d7cd04c656b885dc4aa11d8f0e6b2b62ad3126c342ffa2435037b71b729d3a3",
+        "rgbSha256": "bb357060419e23f0b5ba10bc122e47b8746bdcbf5caedfd7e26ec8c93cd2d459"
+      }
+    },
+    "web/weekly-progress-light-large.png": {
+      "original": {
+        "pngSha256": "2d815d8cf1713b59673abf9157601a732e0450a55cb392c97f043e7c0ba488a8",
+        "rgbSha256": "7996046d2126b2776d0e15aec32378e2e6d5b72d5d5c583752bebcc603aee5da"
+      }
+    },
+    "web/weekly-selected-dark-default.png": {
+      "original": {
+        "pngSha256": "c78dbbed115bd062afe8decea3bb8fe0050106266abb76852be4d5547c30f876",
+        "rgbSha256": "1f6f332204453b2330abaf0ad059edafa76a8262421efa8e81c7589673332cf5"
+      }
+    },
+    "web/weekly-selected-dark-large.png": {
+      "original": {
+        "pngSha256": "e884916c3bbb3a8e64b39a6015761b221e72e36c47e17070c1b7c0fc3ab54a7b",
+        "rgbSha256": "52a34623174e93fd794de1487c68a1c71fe821a98469e2925ec3d85ecb8042d1"
+      }
+    },
+    "web/weekly-selected-light-default.png": {
+      "original": {
+        "pngSha256": "07f2358ade7686fa6a8bdf8000402d8f1b442c30cd46c38405c6236fd0c1dc23",
+        "rgbSha256": "987402df33c368d167bfa29b13244c35d613b867a3942f166bb7538311c720be"
+      }
+    },
+    "web/weekly-selected-light-large.png": {
+      "original": {
+        "pngSha256": "03000d1f2676605ddbb3da41a00376a8329f5008099993ac3fc4f4026e87e530",
+        "rgbSha256": "58528505e008f8c730ffa1d883b76b3d5f71c1a2ad59efe131ed65c29b9def87"
+      }
+    },
+    "web/weekly-squat-dark-default.png": {
+      "original": {
+        "pngSha256": "af0096b84c0d72bc6464ebf96ca896ae2dd2417b4b33fe9ab42fc2855eec2411",
+        "rgbSha256": "f6b48ef5cc7206a5007d22f829ee3f2632b765172d0056bf6da6bf89541fa388"
+      }
+    },
+    "web/weekly-squat-dark-large.png": {
+      "original": {
+        "pngSha256": "915e33020abd22c15d8325b621be7769f8d6354c89cb4aa8abb74674dc78fca6",
+        "rgbSha256": "eecb4aa2959eb20c75533031d00ee82d564fb2db920c6edd7931497f136659a1"
+      }
+    },
+    "web/weekly-squat-light-default.png": {
+      "original": {
+        "pngSha256": "fbbeb2f3952ae6ef0658e8e75e4a5d1650f2e72471ef6d1ed9d36c8eda17cbc8",
+        "rgbSha256": "3c82c36ef8752252a7c8056f0b1a308597a73ebca39047aa02c2a907f060a6c4"
+      }
+    },
+    "web/weekly-squat-light-large.png": {
+      "original": {
+        "pngSha256": "2d815d8cf1713b59673abf9157601a732e0450a55cb392c97f043e7c0ba488a8",
+        "rgbSha256": "7996046d2126b2776d0e15aec32378e2e6d5b72d5d5c583752bebcc603aee5da"
+      }
+    }
+  },
+  "note": "Both repeats match exactly for 12 before and 12 after images. All four before Progress screens match NavigationReferences. All 12 after screens change. Web large text preserves upstream wrapping and overflow. Snapshot review pending."
+}
