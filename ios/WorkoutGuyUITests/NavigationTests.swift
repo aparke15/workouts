@@ -58,8 +58,10 @@ final class NavigationTests: XCTestCase {
         app.buttons["Leave draft"].tap()
         let resume = app.buttons["Continue Winter"]
         XCTAssertTrue(resume.wait(for: \.isHittable, toEqual: true, timeout: 5))
-        XCTAssertGreaterThanOrEqual(resume.frame.height, 44)
-        XCTAssertGreaterThanOrEqual(resume.frame.width, 44)
+        // XCTest can report a 44 pt frame as 43.99999999999997 after scrolling.
+        let minimum = CGFloat(44) - 1e-9
+        XCTAssertGreaterThanOrEqual(resume.frame.height, minimum)
+        XCTAssertGreaterThanOrEqual(resume.frame.width, minimum)
         resume.tap()
         XCTAssertTrue(app.buttons["Create program"].waitForExistence(timeout: 5))
         checkExclusiveScreen()
