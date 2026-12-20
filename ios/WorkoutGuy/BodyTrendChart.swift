@@ -17,6 +17,14 @@ struct BodyTrendChart: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("7-day average").font(.headline)
                     plot(first, last, index: index)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Weight trend, seven-day average")
+                        .accessibilityValue(value)
+                        .accessibilityIdentifier("body.trend")
+                        .accessibilityAdjustableAction { direction in
+                            let target = index + (direction == .increment ? 1 : -1)
+                            if points.indices.contains(target) { selected = points[target].day }
+                        }
                     HStack {
                         step(-1, index: index)
                         Text(value).font(.subheadline).monospacedDigit().multilineTextAlignment(.center)
@@ -67,6 +75,5 @@ struct BodyTrendChart: View {
             }
         }
         .frame(height: 100)
-        .accessibilityHidden(true)
     }
 }

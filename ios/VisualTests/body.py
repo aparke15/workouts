@@ -28,14 +28,25 @@ def prepare_body(ref):
             """ + target)
     section = "exercise-history" if before else "body-measurements"
     anchor = '.padding().id("' + section + '")'
-    # During a Dynamic Type audit the map above changes height. Keep the
-    # requested section in view as the simulator resizes the text.
-    replace(app / "HistoryView.swift", "    let tab: WorkoutTab",
+    # Keep the empty journal at the bottom as Dynamic Type resizes the
+    # muscle list above. A populated candidate has room for a top anchor.
+    screen = app / "HistoryView.swift"
+    replace(screen, "    let tab: WorkoutTab",
             "    let tab: WorkoutTab\n    @Environment(\\.dynamicTypeSize) private var captureSize")
-    replace(app / "HistoryView.swift", anchor, anchor + """
+    bottom = '}.padding().id("exercise-history")\n            }'
+    replace(screen, bottom, bottom + """
+            .defaultScrollAnchor(ProcessInfo.processInfo.environment["BODY_HISTORY"] == "empty" ? .bottom : nil, for: .sizeChanges)""")
+    replace(screen, anchor, anchor + """
                     .task(id: captureSize) {
-                        await Task.yield()
-                        reader.scrollTo("SECTION", anchor: .top)
+                        if ProcessInfo.processInfo.environment["BODY_HISTORY"] == "populated" {
+                            await Task.yield()
+                            reader.scrollTo("SECTION", anchor: .top)
+                        }
+                    }
+                    .onAppear {
+                        if ProcessInfo.processInfo.environment["BODY_HISTORY"] == "empty" {
+                            reader.scrollTo("exercise-history", anchor: .bottom)
+                        }
                     }""".replace("SECTION", section))
     return dest
 

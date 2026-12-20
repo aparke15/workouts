@@ -245,7 +245,7 @@ struct BodyMeasurementsView: View {
         return layout {
             Text(title).font(.caption.bold()).foregroundStyle(theme.dim)
             Text(value ?? "—").font(.headline).monospacedDigit()
-            if let sub { Text(sub).font(.caption).foregroundStyle(theme.dim) }
+            if let sub { Text(sub).font(.caption).foregroundStyle(theme.ink) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10).background(theme.panel, in: shape).overlay(shape.strokeBorder(theme.line))
