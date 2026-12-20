@@ -38,6 +38,8 @@ final class WeeklyVisualTests: XCTestCase {
                             for side in ["front", "back"] {
                                 let figure = app.images["muscles." + side]
                                 XCTAssertTrue(figure.wait(for: \.isHittable, toEqual: true, timeout: 5))
+                                XCTAssertGreaterThanOrEqual(figure.frame.minY, app.staticTexts["heading.progress"].frame.maxY)
+                                XCTAssertLessThanOrEqual(figure.frame.maxY, app.buttons["tab.progress"].frame.minY)
                             }
                         }
                         if state == "duration" {

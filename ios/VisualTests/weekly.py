@@ -14,9 +14,10 @@ def prepare_weekly(ref):
     test.write_text(source.replace("#if WEEKLY_CHART", "#if false" if before else "#if true"), encoding="utf8")
 
     if not before:
-        overview = dest / "ios/WorkoutGuy/WeeklyProgressView.swift"
-        replace(overview, "MuscleMapView(history: history.muscles, now: now)",
-                'MuscleMapView(history: history.muscles, now: now).id("weekly.map")')
+        # At Accessibility 1 the heading takes its own row. Start at the
+        # week controls so both complete figures clear the fixed tab bar.
+        muscle = dest / "ios/WorkoutGuy/MuscleMapView.swift"
+        replace(muscle, "step(earlier: true)", 'step(earlier: true).id("weekly.map")')
         screen = dest / "ios/WorkoutGuy/HistoryView.swift"
         target = 'ProgressOverview(history: history) { reader.scrollTo("exercise-history", anchor: .top) }'
         replace(screen, target, target + """
