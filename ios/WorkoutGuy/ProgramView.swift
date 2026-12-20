@@ -4,6 +4,7 @@ import WorkoutStore
 
 struct NewProgramView: View {
     let lineup: ProgramLineup
+    @State private var scroll = ScrollPosition()
 
     var body: some View {
         ScrollView {
@@ -12,14 +13,16 @@ struct NewProgramView: View {
                 RecentlyDeleted(lineup: lineup)
                 WorkoutCard {
                     VStack(alignment: .leading, spacing: 8) {
-                        ProgramCreation(lineup: lineup, onCard: true)
+                        ProgramCreation(lineup: lineup, cardScroll: $scroll)
                     }
                 }
                 HomeTools()
                     .buttonStyle(WorkoutButtonStyle(variant: .ghost))
             }.padding(.horizontal).padding(.bottom)
+                .coordinateSpace(name: "program.form")
         }
         .scrollDismissesKeyboard(.immediately)
+        .scrollPosition($scroll)
     }
 }
 

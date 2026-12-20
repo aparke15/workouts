@@ -59,7 +59,8 @@ final class TrainingTests: TrainingCase {
         logButton.doubleTap()
         XCTAssertEqual(logButton.frame.midY, position, accuracy: 1)
         see("2 of 6 sets logged")
-        see("Press + Row")
+        // The Rest header can be the last visible row, with its label still offscreen.
+        seeLog("Press + Row")
         see("Set 2 · 20 kg × 12")
         app.terminate()
 

@@ -4,12 +4,15 @@ import XCTest
 final class NavigationTests: XCTestCase {
     private let app = XCUIApplication()
 
-    private func launch() {
+    private func launch(largeText: Bool = false) {
         continueAfterFailure = false
         app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
         app.launchEnvironment["WORKOUT_TEST_NOW"] = "1800000000000"
         app.launchEnvironment["WORKOUT_TEST_ZONE"] = "America/New_York"
         app.launchArguments = ["-checkOfflineLaunch", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        if largeText {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"]
+        }
         app.launch()
         XCTAssertTrue(app.buttons["tab.workout"].waitForExistence(timeout: 8))
         XCTAssertEqual(app.staticTexts["home.title"].value as? String, "Network guard active")
@@ -67,6 +70,47 @@ final class NavigationTests: XCTestCase {
         checkExclusiveScreen()
     }
 
+    func testLargeTextDraftFieldsStayVisibleWhileTyping() {
+        launch(largeText: true)
+        let title = app.descendants(matching: .any)["home.title"]
+        let tabs = app.buttons["tab.calendar"]
+        let keyboard = app.keyboards.firstMatch
+        // A single line of title text is about 34 pt tall at default size and 46 pt at Accessibility 1.
+        let heading = app.staticTexts["New program"]
+        XCTAssertGreaterThan(heading.frame.height, 40)
+        let form = app.scrollViews.containing(.textField, identifier: "draft.weeks").firstMatch
+        func check(_ field: XCUIElement) {
+            XCTAssertTrue(field.isHittable)
+            XCTAssertGreaterThanOrEqual(field.frame.minY, title.frame.maxY)
+            XCTAssertGreaterThanOrEqual(field.frame.minY, form.frame.minY)
+            XCTAssertLessThanOrEqual(field.frame.maxY, min(tabs.frame.minY, keyboard.frame.minY))
+            XCTAssertTrue(app.buttons["tab.workout"].isSelected)
+        }
+        func edit(_ field: XCUIElement, text: String, trailing: Bool = false) {
+            for _ in 0..<3 where !field.isHittable { app.swipeUp(velocity: .slow) }
+            XCTAssertTrue(field.isHittable)
+            if trailing {
+                // Weeks is trailing-aligned. A center tap puts the cursor before the old digit.
+                field.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+                    .withOffset(CGVector(dx: -13, dy: 0)).tap()
+            } else {
+                field.tap()
+            }
+            XCTAssertTrue(keyboard.waitForExistence(timeout: 4))
+            check(field)
+            field.typeText(text)
+            check(field)
+        }
+        let name = app.textFields["Program name"]
+        edit(name, text: "Winter")
+        XCTAssertEqual(name.value as? String, "Winter")
+        let weeks = app.textFields["draft.weeks"]
+        XCTAssertEqual(weeks.value as? String, "6")
+        edit(weeks, text: XCUIKeyboardKey.delete.rawValue + "4", trailing: true)
+        XCTAssertEqual(weeks.value as? String, "4")
+        XCTAssertEqual(name.value as? String, "Winter")
+    }
+
     func testNewProgramTypeAndNameWithKeyboard() {
         launch()
         app.buttons["program.type"].tap()
@@ -74,7 +118,16 @@ final class NavigationTests: XCTestCase {
         let name = app.textFields["Program name"]
         name.tap()
         name.typeText("Ride")
-        app.buttons["Next: edit program"].tap()
+        let next = app.buttons["Next: edit program"]
+        let keyboard = app.keyboards.firstMatch
+        let calendar = app.buttons["tab.calendar"]
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 4))
+        // A partly clipped button can still be hittable even when its center hits Calendar.
+        XCTAssertTrue(name.isHittable)
+        XCTAssertTrue(next.isHittable)
+        XCTAssertLessThanOrEqual(next.frame.maxY, calendar.frame.minY)
+        XCTAssertLessThanOrEqual(next.frame.maxY, keyboard.frame.minY)
+        next.tap()
         XCTAssertTrue(app.staticTexts["New cardio program · Not created yet"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Ride"].exists)
     }

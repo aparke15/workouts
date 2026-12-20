@@ -72,11 +72,16 @@ when they contain synthetic data.
 - `WorkoutStore` owns the SQLite database. Training commands return snapshots only after SQLite commits.
 - `WorkoutSync` runs package-only replication through an injected transport. No service is configured.
 
-## Progress muscle map (#121)
+## Personal Progress (#121)
 
-Progress opens on [weekly muscle credits](docs/muscle-map.md). Select a
-region or its matching list button. Use the history button at the top to
-jump to exercise results for all dates. Calendar shares the same store read.
+Progress opens on the [weekly summary and twelve-week chart](docs/weekly-progress.md).
+Choose workouts, sets or time and inspect a week. The [muscle map](docs/muscle-map.md)
+has its own week controls. Scroll past it for [private weight and body fat](docs/body-measurements.md).
+The history shortcut at the top still jumps directly to exercise results.
+
+The #194 visual gate checks four shared Progress images and twelve weekly
+images, including both shaded figures in the squat fixture. Body measurement
+captures use a separate review gallery. Only synthetic entries belong in it.
 
 ## B1 and B2 offline phone backups (#119)
 
