@@ -163,6 +163,14 @@ extension ControlsTests {
             XCTAssertFalse(range.frame.intersects(item.frame))
         }
         XCTAssertFalse(type.frame.intersects(swap.frame))
+        // On the 390pt simulator even the four-line title leaves both actions
+        // above the home indicator at the first accessibility category.
+        if app.frame.width == 390 && app.frame.height == 844 {
+            for action in [app.buttons["workout.log"], app.buttons["workout.skip"]] {
+                XCTAssertTrue(action.isHittable)
+                XCTAssertLessThanOrEqual(action.frame.maxY, app.frame.maxY - 34)
+            }
+        }
         if !swap.isHittable { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(type.isHittable)
         XCTAssertTrue(swap.isHittable)

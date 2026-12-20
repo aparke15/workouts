@@ -138,7 +138,7 @@ struct SetEntry<Details: View>: View {
                         }
                         .disabled(paused)
                     }
-                    let actions = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout())
+                    let actions = typeSize >= .accessibility2 ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout())
                     actions {
                         Button("Log set") {
                             if timed {
