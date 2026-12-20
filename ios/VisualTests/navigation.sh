@@ -20,18 +20,24 @@ xcrun simctl ui "$udid" content_size large
 xcrun simctl ui "$udid" appearance light
 xcrun simctl ui "$udid" increase_contrast disabled
 
+suite=NavigationVisualTests
+script=navigation.py
 run_navigation_test() {
   xcodebuild test -project "$source_dir/ios/WorkoutGuy.xcodeproj" \
     -scheme WorkoutGuy -destination "id=$udid" -configuration Debug \
     -derivedDataPath "$out/$version-build" -parallel-testing-enabled NO \
-    "-only-testing:WorkoutGuyUITests/NavigationVisualTests/$1" \
+    "-only-testing:WorkoutGuyUITests/$suite/$1" \
     -resultBundlePath "$out/$2.xcresult" CODE_SIGNING_ALLOWED=NO
 }
 
 baseline=${NAVIGATION_BASE:-before}
 capture=testScreenshots
 audit=testAccessibility
-if [[ ${MUSCLE_MAP:-0} == 1 ]]; then
+if [[ ${WEEKLY_PROGRESS:-0} == 1 ]]; then
+  baseline=before
+  suite=WeeklyVisualTests
+  script=weekly.py
+elif [[ ${MUSCLE_MAP:-0} == 1 ]]; then
   baseline=c82bfdb885979f20ccff8082638ccec0967f0f40
   capture=testMuscleScreenshots
   audit=testMuscleAccessibility
@@ -39,7 +45,7 @@ fi
 for version in before HEAD; do
   ref=$version
   if [[ $version == before ]]; then ref=$baseline; fi
-  source_dir=$(python3 -B ios/VisualTests/navigation.py "$ref")
+  source_dir=$(python3 -B "ios/VisualTests/$script" "$ref")
   echo "$source_dir" | tee "$out/$version-source.txt"
   for pass in 1 2; do
     run_navigation_test "$capture" "$version-$pass"
@@ -49,3 +55,8 @@ for version in before HEAD; do
   done
 done
 run_navigation_test "$audit" audit
+if [[ ${WEEKLY_PROGRESS:-0} == 1 ]]; then
+  for pass in 1 2; do
+    python3 -B ios/VisualTests/gallery.py --weekly "$out/HEAD-$pass-png"
+  done
+fi

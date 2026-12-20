@@ -92,7 +92,7 @@ struct HistoryView: View {
     private func progress(_ history: WorkoutHistory) -> some View {
         ScrollViewReader { reader in
             ScrollView {
-                MuscleMapView(history: history.muscles) { reader.scrollTo("exercise-history", anchor: .top) }
+                ProgressOverview(history: history) { reader.scrollTo("exercise-history", anchor: .top) }
                     .padding(.horizontal)
                 Group {
                     if history.exerciseHistories.isEmpty {

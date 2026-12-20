@@ -1,0 +1,125 @@
+{
+  "review": "User approved all 16 weekly Progress images after independent review of #194. Four are shared with NavigationReferences.",
+  "evidenceCommit": "9a06d2d2a483674854a9efcdc253dafa748329df",
+  "capturedAtCommit": "d3e8065d94b85eec93743350ae686eee4a60acd7",
+  "simulator": {
+    "device": "iPhone 14",
+    "runtime": "iOS 26.3.1 (23D8133)",
+    "deviceType": "com.apple.CoreSimulator.SimDeviceType.iPhone-14",
+    "deviceId": "6B122FF2-6100-4DB3-A2FF-1058EE04B57D",
+    "orientation": "portrait",
+    "points": [
+      390,
+      844
+    ],
+    "scale": 3,
+    "pixels": [
+      1170,
+      2532
+    ]
+  },
+  "comparison": "Both captures matched byte for byte. All 16 accessibility states passed.",
+  "toolchain": {
+    "Xcode": "26.3 (17C529)",
+    "Swift": "6.2.4",
+    "SDK": "iphonesimulator26.2",
+    "signing": false,
+    "configuration": "Debug"
+  },
+  "settings": {
+    "language": "en",
+    "locale": "en_US",
+    "zone": "America/New_York",
+    "WORKOUT_TEST_NOW": 1800000000000,
+    "keyboard": "software",
+    "network": "offline guard active",
+    "data": "Synthetic UUID-scoped Press and dumbbell back squat one-offs at 20 kg × 12 for three sets each. Selected and Duration add eleven earlier weeks at the history read boundary in each disposable native export, and in IndexedDB on web. Selected reviews time two weeks ago. Duration compares 75 minutes this week and 180 minutes last week. The squat export scrolls the candidate to Muscles.",
+    "appearances": [
+      "light",
+      "dark"
+    ],
+    "contentSize": {
+      "default": "Large",
+      "large": "Accessibility 1 via UIKit launch argument"
+    },
+    "increaseContrast": false,
+    "animations": "UIKit and SwiftUI disabled in exported app",
+    "statusBar": {
+      "time": "09:41",
+      "batteryState": "charged",
+      "batteryLevel": 100,
+      "wifiMode": "active",
+      "wifiBars": 3,
+      "cellularMode": "active",
+      "cellularBars": 4,
+      "dataNetwork": "wifi"
+    },
+    "scrollIndicators": "hidden in navigation exports"
+  },
+  "captures": {
+    "weekly-duration-dark-default.png": {
+      "pngSha256": "cbe08238d3e94fc20c303dd77eada6e6bd549d435c7d332393e0c474b34510da",
+      "rgbSha256": "39a3606f9e55554672ef15e0e89d877809b155127b6de532c8742f1fa33b2d13"
+    },
+    "weekly-duration-dark-large.png": {
+      "pngSha256": "e45bf1a8c611dc70c6722586f8fcb6a2fa44bab07d8a7379cea7d9366cec5a87",
+      "rgbSha256": "3728def8d771f8f0cf95ddd11a3c3cbb2ce724181d958f120258f5b72cb1eaa9"
+    },
+    "weekly-duration-light-default.png": {
+      "pngSha256": "59674057a90e57d12eb9178c21987fd11e4f6cc43202b9fb42cff6419c47b354",
+      "rgbSha256": "3c29a426e342c641d823eb8f0052cca6d13b70687a71111d02f655197cb0cbb0"
+    },
+    "weekly-duration-light-large.png": {
+      "pngSha256": "1b25b1333ec9c65b2df6dcbbb353925fe032309411f58936d34db805fbbbfc63",
+      "rgbSha256": "be3b9f78395d8e3e76b8d8989537858d76464dfd9e6f9bbc4b3744405ec19ebf"
+    },
+    "weekly-progress-dark-default.png": {
+      "pngSha256": "d07a9d9bd9370e7e68abcc064c09b50bd464a3e1df5f3e8a35c5dec944f59c12",
+      "rgbSha256": "be358cf1cc0732d82691bd9b17d0cb6a6b1ca46aaf0d81204daf3b65c3f29a88"
+    },
+    "weekly-progress-dark-large.png": {
+      "pngSha256": "9be75fc1275cd3b1d34817af7a5339fd127cf2272cf9039538b33c7869d4ceab",
+      "rgbSha256": "6659cac92aca9c2401358e15fd1a8c5470fe8b567a4dd533f64ca3a864b62558"
+    },
+    "weekly-progress-light-default.png": {
+      "pngSha256": "50ad7b916cc603ef2b257d660dde59f8de54ffc1deed51bd2f05d57b3c6438e9",
+      "rgbSha256": "d03741fc9b09da15e75a49170629d951ac264212620711814bd9d94a2ead9c14"
+    },
+    "weekly-progress-light-large.png": {
+      "pngSha256": "0924ae16a6f32bc17444b12decc0a8e0f86f45fe8c68560e2dd94e15ba9ad294",
+      "rgbSha256": "53b32e0ebca8abeb031aeac706e8a1a261c30ba7ed84b232868814f0c0767243"
+    },
+    "weekly-selected-dark-default.png": {
+      "pngSha256": "b9ca63e336eca38196fbe5704965b71e76f957d301ad2dcd4c8f45b72c016192",
+      "rgbSha256": "babb461de71f3efeb28bc6bec7ebbb54d3c03cf34a01ddddcb466871b5b650be"
+    },
+    "weekly-selected-dark-large.png": {
+      "pngSha256": "57c0b9cc78d4aab70e430eb55c0a7bdcdac3de7355d7da9a6ab40867d75d0991",
+      "rgbSha256": "09e793f51e94c702716a3415c0bb6ccc3d4a2c632d4ac08aaeb58484ff3952a3"
+    },
+    "weekly-selected-light-default.png": {
+      "pngSha256": "59482a693c48ba2610719979eb7100f9de35c23451d5f9dbe7f1cd53404fda17",
+      "rgbSha256": "b42a959c02ad8cdd5961b31a048586ad30e55bd284aa81a5620d5dcd3822e2d7"
+    },
+    "weekly-selected-light-large.png": {
+      "pngSha256": "13d94af22e535a3a6afd8a8b9bd758a8ba240122ce317ff35de14138b885a7ae",
+      "rgbSha256": "d3c125cd1360cb3bb498ddf078365fcf08e8fa6ab3565a8fe52b86e244e5fe8f"
+    },
+    "weekly-squat-dark-default.png": {
+      "pngSha256": "4320a88a04e56e13d315bcdb82be28b56fe81157a34d29411337d2350d1359e5",
+      "rgbSha256": "08283bf966b2f4c79e33a5466ed21eb6f3c526a37336d88f0693957adfe83453"
+    },
+    "weekly-squat-dark-large.png": {
+      "pngSha256": "f349cbf785810236d91deefe6fcfdafa5d3bddd90a2d59b74d97f31002b0328a",
+      "rgbSha256": "093208de73e2c56d7f5712f0a67ebf6442eb4024d3c70b7dce3e3e28e846ecb3"
+    },
+    "weekly-squat-light-default.png": {
+      "pngSha256": "19c1dcc3bff444ba0c906b4b731d4dbe022bb2c95018f5e591775602a02e1e31",
+      "rgbSha256": "afb24f22617e8bca6405b30648eb8f6135edfcda70b7f014ff90b7f77cbff11e"
+    },
+    "weekly-squat-light-large.png": {
+      "pngSha256": "0125e0667d8aed427cbc0c96ddfffa6909d7f1c51cc960699fbd76e2e1c20e36",
+      "rgbSha256": "356f40b3670b72fe1d32456e9fe8417bae4b289333634e7b03bb473eae1b3720"
+    }
+  }
+}

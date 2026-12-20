@@ -11,6 +11,7 @@ public struct FinishedWorkout: Sendable, Identifiable {
 public struct WorkoutHistory: Sendable {
     public let days: [(String, [RecordValue])]
     public let workouts: [RecordKey: FinishedWorkout]
+    public let weekly: WeeklyProgress
     public let muscles: MuscleHistory
     public let exerciseHistories: [RepsHistory]
     public var repsOnly: [RepsHistory] { exerciseHistories.filter(\.includesRepsOnly) }
@@ -36,8 +37,10 @@ extension StoreCommand {
             targets[row.id] = FinishedWorkout(space: space, row: row)
         }
         let live = Dictionary(uniqueKeysWithValues: programs.filter { !$0.has("deletedAt") }.map { ($0.id, $0) })
-        let winners = RepsHistory.completedLogs(logs, programs: Set(live.keys))
+        let programsInScope = Set(live.keys)
+        let winners = RepsHistory.completedLogs(logs, programs: programsInScope)
         return WorkoutHistory(days: days, workouts: targets,
+                              weekly: WeeklyProgress(dates: dates, live: programsInScope, workouts: workouts, completed: winners),
                               muscles: MuscleHistory(dates: dates, exercises: exercises, completed: winners),
                               exerciseHistories: RepsHistory.histories(live: live, exercises: exercises, winners: winners))
     }

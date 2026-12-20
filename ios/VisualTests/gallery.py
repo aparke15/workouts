@@ -48,14 +48,24 @@ def main():
     parser.add_argument("--navigation", action="store_true", help="Review the four tabs and timers")
     parser.add_argument("--muscles", action="store_true", help="Compare the four squat Progress captures")
     parser.add_argument("--guides", action="store_true", help="Review offline exercise guides")
+    parser.add_argument("--weekly", action="store_true", help="Review weekly Progress and the selectable history")
     args = parser.parse_args()
-    if args.guides and (args.navigation or args.muscles):
+    if sum([args.guides, args.weekly, args.navigation or args.muscles]) > 1:
         parser.error("Choose only one gallery")
     if args.muscles and not (args.gallery or args.references):
         parser.error("The squat fixture needs an explicit --references directory or --gallery")
     names = NAMES
+    weekly_defaults = args.weekly and not (args.gallery or args.references)
     title = "Set controls review"
     note = "The empty state shows suggested values."
+    if args.weekly:
+        if weekly_defaults:
+            args.references = Path(__file__).parent / "WeeklyReferences"
+        names = [f"weekly-{state}-{mode}-{size}.png"
+                 for state in ("progress", "squat", "selected", "duration") for mode in ("dark", "light")
+                 for size in ("default", "large")]
+        title = "Weekly Progress review"
+        note = "Progress uses Press. Squat shows the muscle map. Selected shows time two weeks ago. Duration compares 1h 15m this week with 3h last week."
     if args.guides:
         names = [f"guide-{state}-{mode}-{size}-{edge}.png"
                  for state in ("typical", "long") for mode in ("dark", "light")
@@ -83,6 +93,8 @@ def main():
     if args.gallery:
         inventory(args.before, names)
         inventory(args.web, names)
+    elif weekly_defaults:
+        inventory(args.references, [n for n in names if not n.startswith("weekly-progress-")])
     else:
         inventory(args.references, names)
 
@@ -90,7 +102,10 @@ def main():
     failures = []
     for name in names:
         candidate = read(args.candidate / name)
-        baseline = read((args.before if args.gallery else args.references) / name)
+        reference = (args.before if args.gallery else args.references) / name
+        if weekly_defaults and name.startswith("weekly-progress-"):
+            reference = args.references.parent / "NavigationReferences" / name.replace("weekly-", "navigation-", 1)
+        baseline = read(reference)
         mask, count = difference(baseline, candidate)
         if count:
             failures.append(name)

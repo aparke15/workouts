@@ -21,7 +21,14 @@ final class MuscleMapTests: XCTestCase {
     }
 
     private func hit(_ view: String, _ x: Double, _ y: Double) {
-        app.images["muscles." + view].coordinate(withNormalizedOffset: CGVector(dx: x/100, dy: y/200)).tap()
+        let figure = app.images["muscles." + view]
+        let bottom = app.buttons["tab.progress"].frame.minY
+        for _ in 0..<3 where figure.frame.maxY > bottom { app.swipeUp(velocity: .slow) }
+        for _ in 0..<3 where figure.frame.minY < app.staticTexts["heading.progress"].frame.maxY {
+            app.swipeDown(velocity: .slow)
+        }
+        XCTAssertTrue(figure.isHittable)
+        figure.coordinate(withNormalizedOffset: CGVector(dx: x/100, dy: y/200)).tap()
     }
 
     func testMuscleFiguresRowsAndWeekSelection() {
@@ -68,6 +75,9 @@ final class MuscleMapTests: XCTestCase {
         expect("Quads · 3 sets · yesterday · dumbbell back squat")
         fixture.tap("Next day")
         expect("No sets this week yet")
+        XCTAssertEqual(app.staticTexts["weekly.totals"].label, "0 workouts · 0 sets · 0m")
+        XCTAssertEqual(app.staticTexts["weekly.streak"].label, "1 week in a row")
+        XCTAssertEqual(app.staticTexts["weekly.date"].label, "Week of Jan 17")
         XCTAssertFalse(app.buttons["muscles.group.quads"].isSelected)
         XCTAssertEqual(app.buttons["muscles.group.quads"].value as? String, "0 sets, Last trained 2 days ago")
         fixture.tap("muscles.earlier")

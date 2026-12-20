@@ -42,8 +42,7 @@ public struct MuscleHistory: Sendable {
     private let calendar: Calendar
 
     public func start(at now: Date, back: Int = 0) -> Date {
-        let sunday = calendar.dateInterval(of: .weekOfYear, for: now)?.start ?? calendar.startOfDay(for: now)
-        return calendar.startOfDay(for: calendar.date(byAdding: .weekOfYear, value: -max(0, min(back, Self.weekCount - 1)), to: sunday) ?? sunday)
+        calendar.progressWeek(at: now, back: max(0, min(back, Self.weekCount - 1)))
     }
 
     public subscript(_ start: Date) -> Week { weeks[start] ?? Week() }
