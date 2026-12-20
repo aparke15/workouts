@@ -23,6 +23,7 @@ struct WorkoutView: View {
         @Bindable var model = model
         List {
             sessionHeader
+                .padding(.bottom, 8)
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
                 .listRowSeparator(.hidden)
@@ -108,6 +109,7 @@ struct WorkoutView: View {
                     detailLabel("Workout order", icon: "list.number", expanded: showOrder)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Workout order")
                 .accessibilityIdentifier("workout.order")
                 .accessibilityValue(showOrder ? "Expanded" : "Collapsed")
                 if showOrder { orderRows }
@@ -120,6 +122,7 @@ struct WorkoutView: View {
                         detailLabel("Goals and recommendations", icon: "target", expanded: showGoals)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Goals and recommendations")
                     .accessibilityIdentifier("workout.goals")
                     .accessibilityValue(showGoals ? "Expanded" : "Collapsed")
                 }
@@ -188,7 +191,9 @@ struct WorkoutView: View {
 
     private func detailLabel(_ title: String, icon: String, expanded: Bool) -> some View {
         HStack {
-            Label(title, systemImage: icon).font(.headline)
+            Image(systemName: icon).accessibilityHidden(true)
+            Text(title).font(.headline)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer()
             Image(systemName: expanded ? "chevron.up" : "chevron.down")
                 .foregroundStyle(theme.dim).accessibilityHidden(true)
@@ -216,6 +221,7 @@ struct WorkoutView: View {
                     if program.program.id != SlotID.oneOffs {
                         Text("\(title) · Week \(session.week)")
                             .font(.caption).foregroundStyle(theme.dim)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 WorkoutTiming(session: session).layoutPriority(1)

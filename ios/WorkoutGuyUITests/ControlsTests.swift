@@ -138,3 +138,37 @@ final class ControlsTests: XCTestCase {
         XCTAssertTrue(result.waitForExistence(timeout: 5))
     }
 }
+
+extension ControlsTests {
+    func testLargeLoggerKeepsTitleAndActionsSeparate() {
+        continueAfterFailure = false
+        let fixture = ControlsFixture()
+        let app = fixture.app
+        app.launchEnvironment["CONTROLS_SIZE"] = "large"
+        fixture.open(.long)
+        let progress = app.staticTexts["0 of 3 sets logged"]
+        XCTAssertTrue(progress.isHittable)
+        XCTAssertTrue(app.buttons["Pause workout"].isHittable)
+        let title = app.staticTexts["Slow tempo glute bridge with controlled lowering and overhead reach"]
+        let range = app.staticTexts["workout.range"]
+        let type = app.buttons["workout.setType"]
+        let swap = app.buttons["workout.swap"]
+        XCTAssertGreaterThan(title.frame.height, 70)
+        XCTAssertGreaterThan(title.frame.width, app.frame.width * 0.7)
+        XCTAssertTrue(range.label.contains("8-15"))
+        for item in [type, swap] {
+            XCTAssertGreaterThanOrEqual(item.frame.height, 44 - 1e-9)
+            XCTAssertGreaterThanOrEqual(item.frame.width, 44 - 1e-9)
+            XCTAssertLessThanOrEqual(title.frame.maxY, item.frame.minY)
+            XCTAssertFalse(range.frame.intersects(item.frame))
+        }
+        XCTAssertFalse(type.frame.intersects(swap.frame))
+        if !swap.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(type.isHittable)
+        XCTAssertTrue(swap.isHittable)
+        swap.tap()
+        XCTAssertTrue(app.textFields["Replacement name"].waitForExistence(timeout: 5))
+        fixture.tap("Cancel")
+        XCTAssertTrue(app.buttons["workout.swap"].waitForExistence(timeout: 5))
+    }
+}

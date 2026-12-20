@@ -1957,3 +1957,64 @@ extension GymTrainingTests {
         see("50 seconds logged")
     }
 }
+
+extension TrainingTests {
+    func testStrengthAOpensOnlyRequestedDetailsAndKeepsLoggingPosition() {
+        continueAfterFailure = false
+        app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
+        launch(minutes: 0)
+        tap("From a template")
+        tap("strength + cardio, 5 days")
+        tap("templates.blank")
+        tap("Create program")
+        let start = app.buttons["Start strength a"]
+        for _ in 0..<7 where !start.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(start.isHittable)
+        start.tap()
+        see("0 of 19 sets logged")
+        let header = app.staticTexts["home.title"]
+        XCTAssertEqual(header.label, "strength a")
+        see("dumbbell back squat")
+        let range = app.staticTexts["workout.range"]
+        XCTAssertTrue(range.label.contains("8-12"))
+        let log = app.buttons["workout.log"]
+        let position = log.frame.midY
+        let clock = app.staticTexts["Active 0:00"]
+        let clockX = clock.frame.maxX
+        XCTAssertTrue(log.isHittable)
+        log.tap()
+        see("1 of 19 sets logged")
+        see("Rest 1:30")
+        XCTAssertEqual(clock.frame.maxX, clockX, accuracy: 1)
+        XCTAssertEqual(log.frame.midY, position, accuracy: 1)
+        app.terminate()
+        launch(minutes: 2)
+        see("Rest complete")
+        XCTAssertEqual(app.staticTexts["Active 2:00"].frame.maxX, clockX, accuracy: 1)
+        XCTAssertEqual(log.frame.midY, position, accuracy: 1)
+        enter("actual.weight", "45")
+        tap("Done")
+        let goals = app.buttons["workout.goals"]
+        let order = app.buttons["workout.order"]
+        for _ in 0..<4 where !goals.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertEqual(goals.value as? String, "Collapsed")
+        XCTAssertEqual(order.value as? String, "Collapsed")
+        XCTAssertFalse(app.staticTexts["Week 2 goals"].exists)
+        goals.tap()
+        XCTAssertEqual(goals.value as? String, "Expanded")
+        if !app.staticTexts["Week 2 goals"].firstMatch.exists { app.swipeUp(velocity: .slow) }
+        see("Week 2 goals")
+        if !goals.isHittable { app.swipeDown(velocity: .slow) }
+        goals.tap()
+        XCTAssertEqual(goals.value as? String, "Collapsed")
+        openOrder()
+        see("dumbbell back squat · Set 1")
+        order.tap()
+        for _ in 0..<3 where !header.isHittable { app.swipeDown() }
+        XCTAssertEqual(app.textFields["actual.weight"].value as? String, "45")
+        tap("Pause workout")
+        see("Paused at 2:00")
+        tap("Resume workout")
+        XCTAssertEqual(app.textFields["actual.weight"].value as? String, "45")
+    }
+}

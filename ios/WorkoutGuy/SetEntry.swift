@@ -35,9 +35,14 @@ struct SetEntry: View {
     @State private var seconds: String?
     @State private var timer = SetTimer()
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.workoutTheme) private var theme
     @FocusState private var focused: String?
 
     var body: some View {
+        Section { entry }
+    }
+
+    private var entry: some View {
         let goal = Goals.effective(plan)
         let weighted = exercise.phoneMetric == .weighted
         let timed = exercise.phoneMetric == .time
@@ -51,7 +56,9 @@ struct SetEntry: View {
         let r = reps.isEmpty ? (goal["reps"].number ?? 0) : reps.amount
         let side = Equipment.perSide(of: exercise)
         let label = side["amount"] == true ? "Reps per side" : "Reps"
-        Section {
+        // Keep guidance in the same list row when Dynamic Type resizes the
+        // controls. Its buttons stay below Log, even with expanded cues.
+        return VStack(spacing: 0) {
             WorkoutCard(active: true) {
                 VStack(alignment: .leading, spacing: 12) {
                     VStack(alignment: .leading, spacing: 8) {
@@ -97,7 +104,7 @@ struct SetEntry: View {
                             Label(note, systemImage: "note.text")
                         }
                         if weighted && side["weight"] == true {
-                            Text("Weight per side").foregroundStyle(.secondary)
+                            Text("Weight per side").foregroundStyle(theme.dim)
                         }
                     }
                     if weighted {
@@ -172,10 +179,13 @@ struct SetEntry: View {
             }
             // Keep the active stroke inside the grouped list’s rounded mask.
             .padding(.vertical, 12)
-            .listRowInsets(EdgeInsets())
-            .listRowBackground(Color.clear)
-            // Below the buttons, so opening cues or a long note never moves Log set.
-            ExerciseGuidanceRow(exercise: exercise)
+            VStack(alignment: .leading, spacing: 8) {
+                ExerciseGuidanceRow(exercise: exercise)
+            }
+            .padding(.horizontal, 16)
+            .tint(theme.ink)
         }
+        .listRowInsets(EdgeInsets())
+        .listRowBackground(Color.clear)
     }
 }

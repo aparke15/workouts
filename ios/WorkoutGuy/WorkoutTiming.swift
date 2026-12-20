@@ -6,6 +6,8 @@ struct WorkoutTiming: View {
     @Environment(TrainingModel.self) private var model
     @Environment(\.scenePhase) private var phase
     @Environment(\.workoutTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var size
+    @ScaledMetric(relativeTo: .subheadline) private var restWidth = 108.0
     let session: WorkoutSession
 
     var body: some View {
@@ -14,9 +16,10 @@ struct WorkoutTiming: View {
             TimelineView(.periodic(from: .now, by: 0.5)) { _ in
                 let now = session.pausedAt ?? TrainingModel.now
                 let elapsed = clock(session.stopwatch.activeMs(at: now) / 1000)
-                VStack(alignment: .trailing, spacing: 2) {
+                VStack(alignment: size.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
                     Text(paused ? "Paused \(elapsed)" : elapsed)
                         .font(.title2.bold())
+                        .fixedSize(horizontal: false, vertical: true)
                         .accessibilityLabel(paused ? "Paused at \(elapsed)" : "Active \(elapsed)")
                     if let rest = session.rest {
                         let left = (rest.remainingMs(at: now) + 999) / 1000
@@ -29,7 +32,12 @@ struct WorkoutTiming: View {
                         Text("No rest").font(.subheadline).foregroundStyle(theme.dim)
                     }
                 }
+                // Reserve room for "Rest complete" before the countdown starts.
+                // Otherwise the adjacent program title can wrap and move Log set.
+                .frame(minWidth: size.isAccessibilitySize ? nil : restWidth,
+                       maxWidth: size.isAccessibilitySize ? .infinity : nil, alignment: size.isAccessibilitySize ? .leading : .trailing)
                 .monospacedDigit()
+                .fixedSize(horizontal: false, vertical: true)
             }
             .id(phase)
             Button {

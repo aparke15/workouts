@@ -124,6 +124,7 @@ struct ProgramEditor: View {
                 }
             case .swap(let target, let exercise, let count):
                 SwapCard(target: target, exercise: exercise, count: count)
+                    .padding(.bottom, 12)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
                     .listRowSeparator(.hidden)
@@ -308,7 +309,14 @@ struct ProgramEditor: View {
         .scrollDismissesKeyboard(.immediately)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Cancel") { model.editor = nil }.disabled(model.saving)
+                if case .swap = editor {
+                    Button("Cancel", systemImage: "xmark") { model.editor = nil }
+                        .labelStyle(.iconOnly)
+                        .tint(.primary)
+                        .disabled(model.saving)
+                } else {
+                    Button("Cancel") { model.editor = nil }.disabled(model.saving)
+                }
             }
             ToolbarItem(placement: .keyboard) { DismissKeyboard() }
         }
@@ -380,12 +388,13 @@ private struct SwapCard: View {
                 VStack(alignment: .leading, spacing: 14) {
                     Text("\(original) · \(count) open \(count == 1 ? "set" : "sets")").font(.headline)
                         .fixedSize(horizontal: false, vertical: true)
+                    Text("Replacement name").font(.subheadline.bold())
                     WorkoutField(label: "Replacement name", id: "Replacement name",
-                                 prompt: "Replacement name", text: $name, focus: $focus)
+                                 prompt: "Name", text: $name, focus: $focus)
                         .autocorrectionDisabled()
                     LibraryHelp(match: library.match(name, metric: metric),
                                 similar: name.trimmed.isEmpty ? library.swaps(for: original, metric: metric) : [],
-                                showCues: $showCues) {
+                                headingStyle: AnyShapeStyle(theme.dim), showCues: $showCues) {
                         name = $0.name
                         focus = nil
                     }
@@ -404,7 +413,7 @@ private struct SwapCard: View {
                             try tx.quickSwap(target, exercise: exercise.id, name: title, startWeight: start, stamp)
                         }
                     }
-                    .buttonStyle(WorkoutButtonStyle(variant: .primary))
+                    .buttonStyle(SwapSaveStyle())
                     .disabled(!name.validName || (!weight.trimmed.isEmpty && weight.weight == nil))
                 }
             }
@@ -412,5 +421,23 @@ private struct SwapCard: View {
                 .font(.subheadline).foregroundStyle(theme.dim)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+}
+
+// Retain contrast for the unavailable action until a valid replacement is entered.
+private struct SwapSaveStyle: ButtonStyle {
+    @Environment(\.workoutTheme) private var theme
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.body.bold())
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 12).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .foregroundStyle(enabled ? theme.onInk : theme.dim)
+            .background(enabled ? (configuration.isPressed ? theme.inkPressed : theme.ink) : theme.base,
+                        in: .rect(cornerRadius: 12))
+            .contentShape(Rectangle())
     }
 }
