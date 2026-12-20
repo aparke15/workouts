@@ -18,7 +18,18 @@ struct ProgramCreation: View {
     @State private var type = ProgramType.strength
     @State private var usingTemplate = false
     @State private var choice: DraftSource?
-    var onCard = false
+    var cardScroll: Binding<ScrollPosition>?
+    private var onCard: Bool { cardScroll != nil }
+
+    private enum Input { case name, weeks }
+    private struct Viewport: Equatable {
+        let size: CGSize
+        let buttonBottom: CGFloat
+    }
+
+    @FocusState private var editing: Input?
+    @State private var nameRow = CGRect.zero
+    @State private var weeksRow = CGRect.zero
     @Environment(\.dynamicTypeSize) private var size
 
     // Use the same newest-first order for visible names and VoiceOver.
@@ -73,16 +84,24 @@ struct ProgramCreation: View {
             }
             let nameField = TextField(onCard ? "" : "Program name", text: $name.input)
                 .submitLabel(.done)
+                .focused($editing, equals: .name)
                 .modifier(DraftField(onCard: onCard))
             if onCard {
                 LabeledContent("Program name") { nameField }
+                    .onGeometryChange(for: CGRect.self) {
+                        $0.frame(in: .named("program.form"))
+                    } action: { nameRow = $0 }
             } else { nameField }
             if !usingTemplate {
                 LabeledContent("Weeks") {
                     TextField("Weeks", text: $weeks).multilineTextAlignment(.trailing)
                         .keyboardType(.numberPad).accessibilityIdentifier("draft.weeks")
+                        .focused($editing, equals: .weeks)
                         .modifier(DraftField(onCard: onCard))
                 }
+                .onGeometryChange(for: CGRect.self) {
+                    onCard ? $0.frame(in: .named("program.form")) : .zero
+                } action: { weeksRow = $0 }
                 if source == nil { Text("Enter 1–\(Limits.weeks) whole weeks.") }
                 let picker = Picker("Program type", selection: $type) {
                     ForEach(ProgramType.allCases, id: \.self) { type in
@@ -109,7 +128,24 @@ struct ProgramCreation: View {
                 else { model.save(draft: .begin(name.input.trimmed, source, lineup)) }
             }
             .disabled(!name.input.validName || source == nil || (source == .builtIn && fiveDay == nil))
-            if onCard { next.buttonStyle(CreationButtonStyle()).id("program.next") } else { next }
+            if let cardScroll {
+                next.buttonStyle(CreationButtonStyle())
+                    .onGeometryChange(for: Viewport.self) { geometry in
+                        // Content coordinates remain stable during ordinary scrolling.
+                        Viewport(size: geometry.bounds(of: .scrollView)?.size ?? .zero,
+                                 buttonBottom: geometry.frame(in: .named("program.form")).maxY)
+                    } action: { old, new in
+                        let height = new.size.height
+                        guard let editing, old.size.width == new.size.width,
+                              height > 0, height < old.size.height else { return }
+                        let input = editing == .name ? nameRow : weeksRow
+                        guard !input.isEmpty else { return }
+                        // Reveal Next only when the entire focused row fits above it.
+                        let offset = new.buttonBottom - height
+                        let target = offset <= input.minY ? offset : input.midY - height / 2
+                        cardScroll.wrappedValue.scrollTo(y: max(0, target))
+                    }
+            } else { next }
         } footer: {
             Text("Next saves a draft on this iPhone. Choose when to create it and whether to make it current.")
                 .font(.footnote).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
