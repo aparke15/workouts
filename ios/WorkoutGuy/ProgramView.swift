@@ -36,14 +36,24 @@ struct NewProgramView: View {
     }
 }
 
+// SwiftUI's default label in a list can truncate at larger accessibility sizes.
+struct WorkoutActionLabel: View {
+    let title: String
+    let icon: String
+
+    var body: some View {
+        HStack {
+            Image(systemName: icon).accessibilityHidden(true)
+            Text(title).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 private struct OneOffButton: View {
     @Environment(TrainingModel.self) private var model
     var body: some View {
         Button { model.editor = .oneOff } label: {
-            HStack {
-                Image(systemName: "bolt").accessibilityHidden(true)
-                Text("New Workout").fixedSize(horizontal: false, vertical: true)
-            }
+            WorkoutActionLabel(title: "New Workout", icon: "bolt")
         }
         .buttonStyle(WorkoutButtonStyle(variant: .primary))
         .listRowInsets(EdgeInsets())
@@ -120,6 +130,7 @@ struct ProgramView: View {
             }
             OneOffButton()
         }
+        .contentMargins(.top, 0, for: .scrollContent)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let receipt = model.snapshot?.workoutSkip {
                 WorkoutSkipNotice(receipt: receipt, lineup: lineup).id(receipt.id)
@@ -182,9 +193,11 @@ struct ProgramView: View {
         WorkoutCard {
             VStack(alignment: .leading, spacing: 10) {
                 summary(program)
-                Button("Add day", systemImage: "plus") { model.editor = .day(id) }
-                    .accessibilityLabel(programs.count > 1 ? "Add day to \(name), \(entry?.type.rawValue ?? "")" : "Add day")
-                    .buttonStyle(WorkoutButtonStyle(variant: .secondary, size: .small))
+                Button { model.editor = .day(id) } label: {
+                    WorkoutActionLabel(title: "Add day", icon: "plus")
+                }
+                .accessibilityLabel(programs.count > 1 ? "Add day to \(name), \(entry?.type.rawValue ?? "")" : "Add day")
+                .buttonStyle(WorkoutButtonStyle(variant: .secondary, size: .small))
             }
         }
         .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))

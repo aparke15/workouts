@@ -127,9 +127,11 @@ struct ProgramLineupView: View {
                 }
             }
         } else {
-            Button("New program", systemImage: "plus") { creating = true }
-                .buttonStyle(WorkoutButtonStyle(variant: .primary))
-                .listRowBackground(Color.clear)
+            Button { creating = true } label: {
+                WorkoutActionLabel(title: "New program", icon: "plus")
+            }
+            .buttonStyle(WorkoutButtonStyle(variant: .primary))
+            .listRowBackground(Color.clear)
             RecentlyDeleted(lineup: lineup)
             if !title.isEmpty {
                 Text("Programs with the same name and type are numbered newest first.")

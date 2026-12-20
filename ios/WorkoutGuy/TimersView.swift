@@ -111,7 +111,6 @@ private struct TimerForm: View {
     @State private var name: String
     @State private var draft: IntervalDraft
     @State private var deleting = false
-    @Environment(\.workoutTheme) private var theme
 
     init(library: TimerLibrary, initial: TimerDraft) {
         self.library = library
@@ -133,18 +132,13 @@ private struct TimerForm: View {
         VStack(spacing: 0) {
             HStack {
                 Button("Back to timers") { model.timerEditor = nil; model.timerNotice = nil }
-                Spacer()
+                    .buttonStyle(WorkoutButtonStyle(variant: .ghost, size: .small))
                 Button(initial.isCopy ? "Save as copy" : initial.id == nil ? "Save timer" : "Save changes") {
                     if let current { model.timers(.save(current), reviewing: library) }
                 }
                 .disabled(!canSave)
-                .foregroundStyle(canSave ? theme.ink : theme.dim)
-                .fontWeight(canSave ? .bold : .regular)
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(theme.ink)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(minHeight: 44).padding(.horizontal)
+                .buttonStyle(CreationButtonStyle())
+            }.padding(.horizontal)
             Form {
                 if initial.isCopy {
                     Text("The saved timer changed or was deleted. Save this draft as a separate copy or go back to discard it.")
@@ -152,8 +146,10 @@ private struct TimerForm: View {
                 if let notice = model.timerNotice, name == initial.name, draft.value == initial.timer {
                     Text(notice)
                 }
-                Button("Start timer", systemImage: "play.fill") {
+                Button {
                     if let current { model.timers(.start(current, fromEditor: true), reviewing: library) }
+                } label: {
+                    WorkoutActionLabel(title: "Start timer", icon: "play.fill")
                 }
                 .buttonStyle(WorkoutButtonStyle(variant: .primary))
                 .disabled(current == nil)

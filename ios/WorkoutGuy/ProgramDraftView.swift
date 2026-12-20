@@ -192,7 +192,7 @@ struct ProgramCreation: View {
 }
 
 // Keep the disabled action legible at both appearances and all text sizes.
-private struct CreationButtonStyle: ButtonStyle {
+struct CreationButtonStyle: ButtonStyle {
     @Environment(\.workoutTheme) private var theme
     @Environment(\.isEnabled) private var enabled
 

@@ -85,11 +85,13 @@ struct DaySection: View {
             if !supported, training.next != nil {
                 Text("This day contains a set the phone cannot log.")
             } else if training.next != nil {
-                Button("Start workout", systemImage: "play.fill") {
+                Button {
                     let dayID = day.id, number = week
                     model.save { tx, stamp in
                         try tx.startWorkout(program: id, day: dayID, week: number, stamp)
                     }
+                } label: {
+                    WorkoutActionLabel(title: "Start workout", icon: "play.fill")
                 }
                 .accessibilityLabel(context.map { "Start \(name), \($0)" } ?? "Start \(name)")
                 .buttonStyle(WorkoutButtonStyle(variant: suggested ? .primary : .secondary, size: .small))
