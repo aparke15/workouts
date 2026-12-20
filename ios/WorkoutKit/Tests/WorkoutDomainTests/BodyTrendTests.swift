@@ -8,6 +8,18 @@ private struct UnusedBodyIDs: IDSource {
 }
 
 final class BodyTrendTests: XCTestCase {
+    func testLegacyWeighInsHaveOneChartStopPerDay() throws {
+        let days = try BodyDay(zone: XCTUnwrap(TimeZone(identifier: "America/New_York")))
+        let trend = BodyTrend(rows: [
+            ["id": "a", "date": "2026-01-01", "weight": 70, "unit": "kg"],
+            ["id": "b", "date": "2026-01-02", "weight": 72, "unit": "kg"],
+            ["id": "alias", "date": "2026-01-02", "weight": 74, "unit": "kg"]
+        ], unit: "kg", days: days)
+        XCTAssertEqual(trend.weighed.count, 3)
+        XCTAssertEqual(trend.chartPoints.map(\.day), ["2026-01-01", "2026-01-02"])
+        XCTAssertEqual(trend.chartPoints.map(\.average), [70, 72])
+    }
+
     func testBodyDayAcrossMidnight() throws {
         let days = try BodyDay(zone: XCTUnwrap(TimeZone(identifier: "America/New_York")))
         let start = try XCTUnwrap(days.start("2026-03-08"))

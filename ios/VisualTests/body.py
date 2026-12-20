@@ -45,8 +45,8 @@ def prepare_body(ref):
         journal = app / "BodyMeasurementsView.swift"
         replace(journal, "    let revealNotice: () -> Void",
                 "    let revealNotice: () -> Void\n    let position: (Bool) -> Void")
-        replace(journal, 'BodyTrendChart(points: trend.weighed, unit: unit)', """
-                BodyTrendChart(points: trend.weighed, unit: unit)
+        replace(journal, 'BodyTrendChart(points: trend.chartPoints, unit: unit)', """
+                BodyTrendChart(points: trend.chartPoints, unit: unit)
                     .task(id: size) {
                         await Task.yield()
                         position(true)

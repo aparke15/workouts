@@ -59,6 +59,9 @@ struct BodyEditor: View {
     private var percent: Double? { WeightEntry.parse(fat) }
     private var badWeight: Bool { !weight.isEmpty && !(1...1500).contains(amount ?? 0) }
     private var badFat: Bool { !fat.isEmpty && !(1...80).contains(percent ?? 0) }
+    private var canCommit: Bool {
+        !saving && date <= today && !badWeight && !badFat && (amount != nil || percent != nil)
+    }
 
     var body: some View {
         NavigationStack {
@@ -93,7 +96,7 @@ struct BodyEditor: View {
                     Button("Cancel") { dismiss() }.disabled(saving).accessibilityIdentifier("body.cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save", action: commit).disabled(saving || date > today || badWeight || badFat || (amount == nil && percent == nil))
+                    Button("Save", action: commit).disabled(!canCommit)
                         .accessibilityIdentifier("body.save")
                 }
                 ToolbarItemGroup(placement: .keyboard) {
@@ -111,6 +114,8 @@ struct BodyEditor: View {
                                     .buttonStyle(WorkoutButtonStyle(variant: .secondary))
                                 Button("Retry", action: commit)
                                     .buttonStyle(WorkoutButtonStyle(variant: .primary))
+                                    .disabled(!canCommit)
+                                    .accessibilityIdentifier("body.retry")
                             } else {
                                 Button("Reload") { Task { await stale() } }
                                     .buttonStyle(WorkoutButtonStyle(variant: .primary))
@@ -154,7 +159,7 @@ struct BodyEditor: View {
     }
 
     private func commit() {
-        guard !saving else { return }
+        guard canCommit else { return }
         failure = nil
         focused = false
         saving = true

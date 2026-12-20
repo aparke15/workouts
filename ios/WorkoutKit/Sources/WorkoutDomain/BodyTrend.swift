@@ -32,6 +32,8 @@ public struct BodyTrend: Sendable {
     }
 
     public let weighed: [Point]
+    /// All weigh-ins contribute to the mean, but each date has one chart position.
+    public let chartPoints: [Point]
     public let fat: (date: Date, value: Double)?
     public let change: Double?
 
@@ -56,6 +58,7 @@ public struct BodyTrend: Sendable {
         }
         fat = latestFat
         var points = [Point]()
+        var daily = [Point]()
         var first = 0, index = 0
         // Match bodyTrend's half-day allowance around local midnights across DST.
         // Group equal dates before averaging (legacy backups can contain aliases).
@@ -69,9 +72,11 @@ public struct BodyTrend: Sendable {
             for row in weights[index..<end] {
                 points.append(Point(day: row.day, date: date, weight: Self.tenth(row.value), average: mean))
             }
+            daily.append(points[end - 1])
             index = end
         }
         weighed = points
+        chartPoints = daily
         if let last = points.last, let prior = points.last(where: { last.date.timeIntervalSince($0.date) >= 29.5 * 86400 }) {
             change = Self.tenth(last.average - prior.average)
         } else {

@@ -201,8 +201,8 @@ struct BodyMeasurementsView: View {
         } else {
             BodyUnitPicker(unit: Binding(get: { unit }, set: { displayUnit = $0 }), label: "Display unit")
             stats(trend, unit)
-            if trend.weighed.count > 1 {
-                BodyTrendChart(points: trend.weighed, unit: unit)
+            if trend.chartPoints.count > 1 {
+                BodyTrendChart(points: trend.chartPoints, unit: unit)
             }
             Text("Recent entries").font(.headline).accessibilityAddTraits(.isHeader)
             WorkoutCard {

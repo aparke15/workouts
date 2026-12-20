@@ -48,7 +48,7 @@ final class BodyMeasurementTests: XCTestCase {
         fixture.enter("body.weight", "72.5")
         fixture.enter("body.percent", "17")
         fixture.tap("body.save")
-        fixture.tap("Retry")
+        fixture.tap("body.retry")
         let row = app.buttons["body.entry.2027-01-15"]
         XCTAssertTrue(row.waitForExistence(timeout: 6))
         XCTAssertTrue(row.label.contains("72.5 kg · 17%"))
@@ -77,6 +77,38 @@ final class BodyMeasurementTests: XCTestCase {
         progress()
         XCTAssertFalse(row.exists)
         XCTAssertTrue(prior.label.hasSuffix("19%"))
+    }
+
+    func testRetryValidatesEditedWeightBeforeReplacingSavedEntry() {
+        open()
+        reach("body.log")
+        fixture.enter("body.weight", "160")
+        fixture.enter("body.percent", "17")
+        fixture.tap("body.save")
+        let id = "body.entry.2027-01-15"
+        XCTAssertTrue(app.buttons[id].waitForExistence(timeout: 5))
+        app.terminate()
+        app.launchArguments.append("-failFirstBody")
+        progress()
+        reach(id)
+        fixture.tap("body.save")
+        let retry = app.buttons["body.retry"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 5))
+        let field = app.textFields["body.weight"]
+        let original = field.value as? String ?? ""
+        XCTAssertFalse(original.isEmpty)
+        field.tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: original.count) + ".")
+        XCTAssertEqual(field.value as? String, ".")
+        XCTAssertFalse(app.buttons["body.save"].isEnabled)
+        XCTAssertFalse(retry.isEnabled)
+        field.typeText(XCUIKeyboardKey.delete.rawValue + "161")
+        fixture.tap("Done")
+        fixture.tap("body.retry")
+        XCTAssertTrue(app.buttons["body.save"].waitForNonExistence(timeout: 5))
+        app.terminate()
+        progress()
+        XCTAssertTrue(app.buttons[id].label.contains("161 lb · 17%"))
     }
 
     func testBodyTrendUnitSelectionAndEarlierDay() {
