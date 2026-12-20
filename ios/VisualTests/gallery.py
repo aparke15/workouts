@@ -61,10 +61,10 @@ def main():
         if not (args.gallery or args.references):
             parser.error("Weekly Progress needs an explicit --references directory or --gallery")
         names = [f"weekly-{state}-{mode}-{size}.png"
-                 for state in ("progress", "squat", "selected") for mode in ("dark", "light")
+                 for state in ("progress", "squat", "selected", "duration") for mode in ("dark", "light")
                  for size in ("default", "large")]
         title = "Weekly Progress review"
-        note = "Progress uses Press. Squat uses dumbbell back squat. Selected shows time two weeks ago."
+        note = "Progress uses Press. Squat shows the muscle map. Selected shows time two weeks ago. Duration compares 1h 15m this week with 3h last week."
     if args.guides:
         names = [f"guide-{state}-{mode}-{size}-{edge}.png"
                  for state in ("typical", "long") for mode in ("dark", "light")

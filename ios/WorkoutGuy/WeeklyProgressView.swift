@@ -162,7 +162,14 @@ private struct WeeklyProgressView: View {
                         let h = height * CGFloat(value) / CGFloat(maximum)
                         let w = min(24, max(2, width - 3))
                         if i == index, back == 0, value > 0, !large {
-                            Text(measure.display(selected)).font(.caption.bold())
+                            // The full value remains in the summary. Never borrow
+                            // space from a taller bar in the preceding column.
+                            ViewThatFits {
+                                Text(measure.display(selected)).font(.caption.bold())
+                                    .fixedSize()
+                                Color.clear.frame(width: 0, height: 0)
+                            }
+                                .frame(width: width, height: 18, alignment: .bottomTrailing)
                                 .frame(maxWidth: .infinity, alignment: .trailing)
                                 .offset(y: -h - 4)
                         }

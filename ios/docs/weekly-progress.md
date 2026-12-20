@@ -33,9 +33,11 @@ ios/scripts/verify.sh -only-testing:WorkoutKitTests/WorkoutStoreTests/testWeekly
 
 Use the [navigation pins](navigation.md) on Gaius and a committed candidate.
 The script exports 435df34 and HEAD into disposable directories, runs each
-12-state matrix twice and performs the unfiltered candidate accessibility
+16-state matrix twice and performs the unfiltered candidate accessibility
 audit. The Progress and squat fixtures finish a real synthetic one-off with
-three sets of 20 kg × 12. Selected adds eleven earlier weeks of synthetic
+three sets of 20 kg × 12. Squat scrolls to the muscle section to check both
+figures. Duration shows 1h 15m this week beside 3h last week. The optional
+label above the current bar must fit its own column. Selected adds eleven earlier weeks of synthetic
 history at the reader boundary in both exports. The chart chooses Time two
 weeks back (three workouts, nine sets, 1h 15m). The old screen has no chart.
 The local Playwright capture writes equivalent rows to disposable IndexedDB

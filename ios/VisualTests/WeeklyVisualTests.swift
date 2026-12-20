@@ -8,7 +8,7 @@ final class WeeklyVisualTests: XCTestCase {
     private func matrix(audit: Bool) throws {
         continueAfterFailure = audit
         XCUIDevice.shared.orientation = .portrait
-        for state in ["progress", "squat", "selected"] {
+        for state in ["progress", "squat", "selected", "duration"] {
             let fixture = ControlsFixture()
             let app = fixture.app
             fixture.open(.empty, exercise: state == "squat" ? "dumbbell back squat" : "Press")
@@ -22,7 +22,8 @@ final class WeeklyVisualTests: XCTestCase {
                     try XCTContext.runActivity(named: name) { activity in
                         defer { app.terminate() }
                         app.launchEnvironment["NAVIGATION_MODE"] = mode
-                        app.launchEnvironment["WEEKLY_HISTORY"] = state == "selected" ? "1" : "0"
+                        app.launchEnvironment["WEEKLY_HISTORY"] = state
+                        app.launchEnvironment["WEEKLY_MAP"] = state == "squat" ? "1" : "0"
                         app.launchArguments = ["-checkOfflineLaunch", "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
                             "-UIPreferredContentSizeCategoryName", size == "large" ? "UICTContentSizeCategoryAccessibilityM" : "UICTContentSizeCategoryL"]
                         app.launch()
@@ -33,6 +34,16 @@ final class WeeklyVisualTests: XCTestCase {
                         XCTAssertTrue(readout.waitForExistence(timeout: 6))
                         if state == "squat" { XCTAssertEqual(readout.label, "Most: glutes, quads · 3 sets") }
                         #if WEEKLY_CHART
+                        if state == "squat" {
+                            for side in ["front", "back"] {
+                                let figure = app.images["muscles." + side]
+                                XCTAssertTrue(figure.wait(for: \.isHittable, toEqual: true, timeout: 5))
+                            }
+                        }
+                        if state == "duration" {
+                            fixture.tap("weekly.measure.time")
+                            XCTAssertEqual(app.staticTexts["weekly.totals"].label, "1 workout · 3 sets · 1h 15m")
+                        }
                         if state == "selected" {
                             fixture.tap("weekly.measure.time")
                             fixture.tap("weekly.earlier")
