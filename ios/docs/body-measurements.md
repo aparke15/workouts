@@ -67,6 +67,9 @@ NAVIGATION_WEB_DIR="$out/web" pnpm exec playwright test -c ios/VisualTests/body.
 python3 -B ios/VisualTests/gallery.py --body "$out/HEAD-1-png" --before "$out/before-1-png" --web "$out/web" --gallery "$out/body.html"
 ~~~
 
-These are review images. The [weekly Progress gate](weekly-progress.md)
+Both candidate passes must match the eight approved Xcode 26.3 / iOS 26.3.1
+images in `ios/VisualTests/BodyReferences`. Compare a new toolchain's
+captures with `python3 ios/VisualTests/gallery.py --body "$out/HEAD-1-png"`.
+Review any differences before replacing references. The [weekly Progress gate](weekly-progress.md)
 continues to use the four approved navigation images and twelve weekly
 references. The body gallery does not update them.

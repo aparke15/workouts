@@ -65,6 +65,7 @@ if [[ ${BODY_PROGRESS:-0} == 1 ]]; then
   python3 -B ios/VisualTests/collect.py "$out/audit" "$out/audit-png"
   for pass in 1 2; do
     python3 -B ios/VisualTests/gallery.py --body "$out/audit-png" --references "$out/HEAD-$pass-png"
+    python3 -B ios/VisualTests/gallery.py --body "$out/HEAD-$pass-png"
   done
 fi
 if [[ ${WEEKLY_PROGRESS:-0} == 1 ]]; then

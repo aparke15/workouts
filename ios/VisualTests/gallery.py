@@ -60,8 +60,8 @@ def main():
     title = "Set controls review"
     note = "The empty state shows suggested values."
     if args.body:
-        if not (args.references or args.gallery):
-            parser.error("Body measurements need explicit --references or --gallery")
+        if args.references is None:
+            args.references = Path(__file__).parent / "BodyReferences"
         names = [f"body-{state}-{mode}-{size}.png"
                  for state in ("empty", "populated") for mode in ("dark", "light")
                  for size in ("default", "large")]
