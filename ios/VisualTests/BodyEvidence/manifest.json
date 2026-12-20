@@ -1,9 +1,6 @@
 {
   "review": "Candidate for review. No reference promotion.",
   "base": "aa8b7c67058d46546caa0f24b56a33174211f7e0",
-  "candidate": "d00e9d595f4f327e37d3ca7abc59087a69918ab8",
-  "capturesAt": "28828f204043a4988c886c4300ce796fe674f2b9",
-  "inputs": "The only later diff is the body UI interaction test. App sources, screen capture harness and web inputs are identical.",
   "toolchain": {
     "Xcode": "26.3 (17C529)",
     "Swift": "6.2.4",
@@ -15,7 +12,7 @@
     "device": "iPhone 14",
     "runtime": "iOS 26.3.1 (23D8133)",
     "deviceType": "com.apple.CoreSimulator.SimDeviceType.iPhone-14",
-    "deviceId": "86B82191-EB50-471B-83E7-565088FB7E30",
+    "deviceId": "08709AB9-7BD6-4583-8AA1-D9480FA34168",
     "orientation": "portrait",
     "points": [
       390,
@@ -78,6 +75,12 @@
     "logSha256": "684513d1ac914e1858fb8249599dd59b4965156c1023c84c60d8e87801af92f0",
     "vitestLogSha256": "7950aab3aee4b1b5bfb8273a445af3aa82ab5aef0ddfd6770f1443875aaf7810"
   },
+  "hashes": "SHA-256 of original PNG bytes by run and decoded RGB8 pixels, row-major",
+  "candidate": "575791bf55393f7a269e34b50de13d63c345f7f7",
+  "capturesAt": "575791bf55393f7a269e34b50de13d63c345f7f7",
+  "previousEvidence": "e0ffe411e9753e829992306e9d326b8a143bbdfc",
+  "inputs": "Reused identical synthetic web inputs and baseline images from the previous evidence. Use the feature branch at candidate to reproduce the new iPhone captures.",
+  "baselineSimulatorId": "86B82191-EB50-471B-83E7-565088FB7E30",
   "checks": {
     "beforeFinal-1": {
       "result": "Passed",
@@ -97,44 +100,131 @@
       "summarySha256": "6eb4ceb1b8f5e1dac960cf41faa636f0cb257392300496e25456536f5d48b7f9",
       "states": 8
     },
-    "ready-1": {
+    "exact195-1": {
       "result": "Passed",
+      "startTime": 1797742407.278,
+      "finishTime": 1797742485.991,
       "passedTests": 1,
-      "startTime": 1797739773.543,
-      "finishTime": 1797739832.328,
-      "logSha256": "d8d15b46e37ac886a192fe4b226309ea568c49b57a109e28d1c87b03d076b3b8",
-      "summarySha256": "59866807c148279bfdda18fe10a3aedc11598401ffcd70414c9eaf1d9819cce7",
+      "skippedTests": 0,
+      "failedTests": 0,
+      "logSha256": "fb462511878b754b0d030ff1a10e6208da09fbd7208e26c8c4b8125267c790e8",
+      "summarySha256": "2f1c6e9a5a5d0e5ca9bf72224432d6f4fb1bce4d730f91c450a020fdd0253806",
       "states": 8
     },
-    "ready-2": {
+    "exact195-2": {
       "result": "Passed",
+      "startTime": 1797742487.293,
+      "finishTime": 1797742546.987,
       "passedTests": 1,
-      "startTime": 1797739833.459,
-      "finishTime": 1797739907.992,
-      "logSha256": "25503caecaab2c4f95ad7d4cd56401827b875537db8ae5ab98b5d578b82ccdbf",
-      "summarySha256": "e931e095e074f919a7e2d9e765c74cfe684518b90575e6cf2febcc1b9001b4f9",
+      "skippedTests": 0,
+      "failedTests": 0,
+      "logSha256": "e695dc2725e7ddcf4138e7f5d30fabad0630927eefabab1129f93fbfa4b86ff6",
+      "summarySha256": "efad91b1a8eb103636774663b8c71737d364e5f351bd040cabcac1d8daf1d635",
       "states": 8
     },
-    "weekly-gate": {
+    "exact195-audit": {
       "result": "Passed",
+      "startTime": 1797742549.603,
+      "finishTime": 1797742634.656,
       "passedTests": 1,
-      "startTime": 1797740596.134,
-      "finishTime": 1797740919.902,
-      "logSha256": "c4fc966529cfadc48693b7e98b93ed288ab4624c809b7e838a72930dca2f3165",
-      "summarySha256": "ecf3e859dcae29d6067bc5a879985824c18cffb98c51a380297bdb809111a425",
+      "skippedTests": 0,
+      "failedTests": 0,
+      "logSha256": "f102df102757a5e931f99ce4aa7dc8ee7915af0b8cfb029089f094cc85f77899",
+      "summarySha256": "769563a78352e1bbd6d1eda6a2941d682ad51f1a24a6881682702f8e274b8c23",
+      "states": 8
+    },
+    "weekly195-gate": {
+      "result": "Passed",
+      "startTime": 1797742643.087,
+      "finishTime": 1797742853.53,
+      "passedTests": 1,
+      "skippedTests": 0,
+      "failedTests": 0,
+      "logSha256": "6303a730185db816fead5d0a3ce3a5fbe0cb8394f7cfb6406f8c0905c718495e",
+      "summarySha256": "008fc47edee41b0c9594214c6364e03c29fc72a234e739fc0d9bc8e3ef6afb4d",
       "states": 16
     },
-    "focused2": {
+    "green195": {
       "result": "Passed",
-      "passedTests": 15,
-      "startTime": 1797740194.009,
-      "finishTime": 1797740590.521,
-      "logSha256": "1ff8756a922d29ca9a6d5d12861afa2af8f886bb183d8a00ce081f56ddf5e9cd",
-      "summarySha256": "3c1c97b1816800b0badc3126e7ce210ee9d18901113f4ccf1ed0105eebb9cb03"
+      "startTime": 1797742100.972,
+      "finishTime": 1797742392.866,
+      "passedTests": 11,
+      "skippedTests": 0,
+      "failedTests": 0,
+      "logSha256": "3e4fe637a93afb18640260f9cf7536c9c81d6b43ead7c2bc63d52935dade59e2",
+      "summarySha256": "efece6075a2c19dd50f5536254ec21463fa28cf79174c28764876368878c81af"
     }
   },
-  "comparison": "All eight before and eight after images match their own second pass. XCTest contrast timeouts are recorded separately in accessibility. All 16 weekly images matched approved references.",
-  "hashes": "SHA-256 of original PNG bytes by run and decoded RGB8 pixels, row-major",
+  "comparison": "All eight settled audit frames match both independent captures. All 16 weekly Progress references matched. No images promoted.",
+  "accessibility": {
+    "audit": "Unfiltered XCUIApplication.performAccessibilityAudit() on all eight states, no exclusions. Frames are in points on the iPhone 14.",
+    "observations": "On d00e9d5, returning to the foreground restored identical pixels but both default populated contrast audits timed out. Sampling showed AXAuditContrastDetectionManager processing image colors. Giving the two Progress sections one stack with explicit spacing eliminates a redundant gap. Both populated default screenshots retain the previous pixels.",
+    "frames": {
+      "body-empty-dark-default.png": [
+        "body-empty-dark-default body.heading (16.0, 455.5696614583333, 127.66666666666666, 26.333333333333258) between 89.33333333333333 and 746.0",
+        "body-empty-dark-default body.log (307.0, 446.3333333333333, 67.0, 45.0) between 89.33333333333333 and 746.0"
+      ],
+      "body-empty-dark-large.png": [
+        "body-empty-dark-large body.heading (16.0, 253.20898437500014, 196.66666666666666, 40.66666666666649) between 103.66666666666667 and 746.0",
+        "body-empty-dark-large body.log (280.66666666666663, 250.9999999999997, 93.33333333333331, 44.99999999999997) between 103.66666666666667 and 746.0"
+      ],
+      "body-empty-light-default.png": [
+        "body-empty-light-default body.heading (16.0, 455.5696614583333, 127.66666666666666, 26.333333333333258) between 89.33333333333333 and 746.0",
+        "body-empty-light-default body.log (307.0, 446.3333333333333, 67.0, 45.0) between 89.33333333333333 and 746.0"
+      ],
+      "body-empty-light-large.png": [
+        "body-empty-light-large body.heading (16.0, 253.20898437500014, 196.66666666666666, 40.66666666666649) between 103.66666666666667 and 746.0",
+        "body-empty-light-large body.log (280.66666666666663, 250.9999999999997, 93.33333333333331, 44.99999999999997) between 103.66666666666667 and 746.0"
+      ],
+      "body-populated-dark-default.png": [
+        "body-populated-dark-default body.heading (16.0, 130.56966145833331, 127.66666666666666, 26.333333333333258) between 89.33333333333333 and 746.0",
+        "body-populated-dark-default body.log (307.0, 121.33333333333333, 67.0, 44.999999999999986) between 89.33333333333333 and 746.0"
+      ],
+      "body-populated-dark-large.png": [
+        "body-populated-dark-large body.heading (16.0, 137.87565104166666, 196.66666666666666, 40.666666666666515) between 103.66666666666667 and 746.0",
+        "body-populated-dark-large body.log (280.66666666666663, 135.6666666666662, 93.33333333333331, 45.0) between 103.66666666666667 and 746.0"
+      ],
+      "body-populated-light-default.png": [
+        "body-populated-light-default body.heading (16.0, 130.56966145833331, 127.66666666666666, 26.333333333333258) between 89.33333333333333 and 746.0",
+        "body-populated-light-default body.log (307.0, 121.33333333333333, 67.0, 44.999999999999986) between 89.33333333333333 and 746.0"
+      ],
+      "body-populated-light-large.png": [
+        "body-populated-light-large body.heading (16.0, 137.87565104166666, 196.66666666666666, 40.666666666666515) between 103.66666666666667 and 746.0",
+        "body-populated-light-large body.log (280.66666666666663, 135.6666666666662, 93.33333333333331, 45.0) between 103.66666666666667 and 746.0"
+      ]
+    },
+    "textContrast": {
+      "method": "Relative luminance ratio of the two most frequent sRGB colors in the heading and central 60% width × 64% height of the Log control, excluding its decorative outline. Supplementary to the full audit.",
+      "samples": [
+        "body-populated-dark-default body.heading [((0, 0, 0), 21023), ((250, 250, 250), 7068)] 20.12",
+        "body-populated-dark-default body.log [((38, 38, 38), 9221), ((250, 250, 250), 876)] 14.5",
+        "body-populated-dark-large body.heading [((0, 0, 0), 50925), ((250, 250, 250), 17700)] 20.12",
+        "body-populated-dark-large body.log [((38, 38, 38), 11569), ((250, 250, 250), 2379)] 14.5",
+        "body-populated-light-default body.heading [((255, 255, 255), 21023), ((24, 24, 27), 7068)] 17.72",
+        "body-populated-light-default body.log [((233, 233, 236), 9221), ((24, 24, 27), 875)] 14.62",
+        "body-populated-light-large body.heading [((255, 255, 255), 50925), ((24, 24, 27), 17700)] 17.72",
+        "body-populated-light-large body.log [((233, 233, 236), 11569), ((24, 24, 27), 2379)] 14.62",
+        "body-empty-dark-default body.heading [((0, 0, 0), 21023), ((250, 250, 250), 7068)] 20.12",
+        "body-empty-dark-default body.log [((38, 38, 38), 9221), ((250, 250, 250), 876)] 14.5",
+        "body-empty-dark-large body.heading [((0, 0, 0), 50925), ((250, 250, 250), 17700)] 20.12",
+        "body-empty-dark-large body.log [((38, 38, 38), 11569), ((250, 250, 250), 2379)] 14.5",
+        "body-empty-light-default body.heading [((255, 255, 255), 21023), ((24, 24, 27), 7068)] 17.72",
+        "body-empty-light-default body.log [((233, 233, 236), 9221), ((24, 24, 27), 875)] 14.62",
+        "body-empty-light-large body.heading [((255, 255, 255), 50925), ((24, 24, 27), 17700)] 17.72",
+        "body-empty-light-large body.log [((233, 233, 236), 11569), ((24, 24, 27), 2379)] 14.62"
+      ]
+    }
+  },
+  "regressions": {
+    "baseline": "d00e9d595f4f327e37d3ca7abc59087a69918ab8",
+    "red": "On the earlier revision, Retry remained enabled for a dot and duplicate dates were supplied to the chart. Test-only adaptations used the old Retry label and weighed array.",
+    "redLogSha256": "7ab199f85bf93e1a34e87d47dccf4d8b0e33db90f4c7d135caee320e698b587c",
+    "hostLogSha256": "96aad61126ec3e5864db3fc06d15c0414c1634713b630846e56314ee1313cd52",
+    "host": "BodyTrendTests 3 passed",
+    "simulator": "BodyTrendTests 3, BodyMeasurementTests 3, GuideTests 1, MuscleMapTests 2, WeeklyProgressTests 2. No retries or skipped tests.",
+    "oldTimeoutLogSha256": "bd7a6d718f4cfeeae3acb8fc4197cbb1587a91f639a513360a12ccff48615923",
+    "oldProfileSha256": "1b3d0fe570f2bb369e4e7402ab9d9a0dafb603cac592b5e924decc51da39d376"
+  },
   "captures": {
     "body-empty-dark-default.png": {
       "before": {
@@ -146,10 +236,12 @@
       },
       "after": {
         "pngSha256": [
-          "c17a900c4630e99f2bb2707bf574a0d5c2f6a28852ae7cf9104148c6dde4856d",
-          "c17a900c4630e99f2bb2707bf574a0d5c2f6a28852ae7cf9104148c6dde4856d"
+          "e37d3584b79a316ff3bc78223a3e6aebc295febe081113f645a6f82df03ca39f",
+          "e37d3584b79a316ff3bc78223a3e6aebc295febe081113f645a6f82df03ca39f"
         ],
-        "rgbSha256": "2e4f6446f4a27fbca6193e8c29fef7ce7ec9ab85b6457b1efea337a58d066bd4"
+        "rgbSha256": "e535b9df3f56aaffc6185de7b9f3ca713d913dd678ec235c1e9253f72bf585e0",
+        "auditPngSha256": "e37d3584b79a316ff3bc78223a3e6aebc295febe081113f645a6f82df03ca39f",
+        "changedPixelsSincePreviousEvidence": 276022
       },
       "web": {
         "pngSha256": [
@@ -168,10 +260,12 @@
       },
       "after": {
         "pngSha256": [
-          "774ff2af8d55a854a0aa7ff8788fe028aca4ddc0bd446b82353ac6ed8bad0755",
-          "774ff2af8d55a854a0aa7ff8788fe028aca4ddc0bd446b82353ac6ed8bad0755"
+          "a566f275c3369055be848c9223efaa10307b1e6cbe017e000d6b637f0637a619",
+          "a566f275c3369055be848c9223efaa10307b1e6cbe017e000d6b637f0637a619"
         ],
-        "rgbSha256": "53cec647533eef1b71c6243e6ad9cc90df1b78c60d5188c1f2bf10e67bc2455f"
+        "rgbSha256": "c80df2e83ecf62d66d550b05d9e7f8145a031218dc72c944e67e09447ccafb85",
+        "auditPngSha256": "a566f275c3369055be848c9223efaa10307b1e6cbe017e000d6b637f0637a619",
+        "changedPixelsSincePreviousEvidence": 103630
       },
       "web": {
         "pngSha256": [
@@ -190,10 +284,12 @@
       },
       "after": {
         "pngSha256": [
-          "42222275d8689f9a4e806cb4c1e0ee50d2d369cd6d35bf412fd3cbb01a60ce0c",
-          "42222275d8689f9a4e806cb4c1e0ee50d2d369cd6d35bf412fd3cbb01a60ce0c"
+          "d2c0499cf6f57aadc2d7ffe7244705e4582ebe4b22efc053fa88c1a324f5443e",
+          "d2c0499cf6f57aadc2d7ffe7244705e4582ebe4b22efc053fa88c1a324f5443e"
         ],
-        "rgbSha256": "9069c641e2d8bf80d049e286b545e3263c56ef436dcdb730923e5cb4bcd07f54"
+        "rgbSha256": "b176db7aa7293cccdca9f1da6849d2c69eb94a15ffe75905d9c22f90e9ec0ce4",
+        "auditPngSha256": "d2c0499cf6f57aadc2d7ffe7244705e4582ebe4b22efc053fa88c1a324f5443e",
+        "changedPixelsSincePreviousEvidence": 276005
       },
       "web": {
         "pngSha256": [
@@ -212,10 +308,12 @@
       },
       "after": {
         "pngSha256": [
-          "a38b5da9aba8856ca698b51a901fec25648439936e5473be21e9c49c0973445a",
-          "a38b5da9aba8856ca698b51a901fec25648439936e5473be21e9c49c0973445a"
+          "56388b5032e8c14d681a17c097e6a3161f48d7696e32bf0bb5435e9f706fe832",
+          "56388b5032e8c14d681a17c097e6a3161f48d7696e32bf0bb5435e9f706fe832"
         ],
-        "rgbSha256": "9509925570c3e369e32e9dd878d6dfc2f9c5c458671777a42580287f1073d6e0"
+        "rgbSha256": "e152d7edf3fbaf7e6099a2da9bae561b74e6e12fc5057b1abc9a199fdb6f12db",
+        "auditPngSha256": "56388b5032e8c14d681a17c097e6a3161f48d7696e32bf0bb5435e9f706fe832",
+        "changedPixelsSincePreviousEvidence": 103631
       },
       "web": {
         "pngSha256": [
@@ -237,7 +335,9 @@
           "1e45fc04b1d8110b1192b11db278515b6a98b581195a90f087322245e4905aeb",
           "1e45fc04b1d8110b1192b11db278515b6a98b581195a90f087322245e4905aeb"
         ],
-        "rgbSha256": "878977b9bff219977829ef5773233f0aacce6e4d5be8422bf7a84dc6058527b5"
+        "rgbSha256": "878977b9bff219977829ef5773233f0aacce6e4d5be8422bf7a84dc6058527b5",
+        "auditPngSha256": "1e45fc04b1d8110b1192b11db278515b6a98b581195a90f087322245e4905aeb",
+        "changedPixelsSincePreviousEvidence": 0
       },
       "web": {
         "pngSha256": [
@@ -256,10 +356,12 @@
       },
       "after": {
         "pngSha256": [
-          "5e707eba8193be7cddf1d33cdd9f0085ad4d1e0216f50e5711ad9fb3b70c2c90",
-          "5e707eba8193be7cddf1d33cdd9f0085ad4d1e0216f50e5711ad9fb3b70c2c90"
+          "7d8f3f83b3041d8521ff4306b872da4ade74966bc514f81290df1eb7a1627fde",
+          "7d8f3f83b3041d8521ff4306b872da4ade74966bc514f81290df1eb7a1627fde"
         ],
-        "rgbSha256": "8ac9ac38b0e94d0885e4251974e217a708b19fb7886c7315db95fc2e0b3aa8dd"
+        "rgbSha256": "0ec303342f6503c857fea4408d6f2eb5cfeb304a5a7e0ddd0b9c5ec683ec5be7",
+        "auditPngSha256": "7d8f3f83b3041d8521ff4306b872da4ade74966bc514f81290df1eb7a1627fde",
+        "changedPixelsSincePreviousEvidence": 5400
       },
       "web": {
         "pngSha256": [
@@ -281,7 +383,9 @@
           "d73272c9e5b9935c24787ba695cc2936c86d5fe359e585dc51986b4ea9a3fdfd",
           "d73272c9e5b9935c24787ba695cc2936c86d5fe359e585dc51986b4ea9a3fdfd"
         ],
-        "rgbSha256": "47a9bbbd8f56b21452ad9010820039a2ea520e1ac68df33e83ab7cb83b772eb5"
+        "rgbSha256": "47a9bbbd8f56b21452ad9010820039a2ea520e1ac68df33e83ab7cb83b772eb5",
+        "auditPngSha256": "d73272c9e5b9935c24787ba695cc2936c86d5fe359e585dc51986b4ea9a3fdfd",
+        "changedPixelsSincePreviousEvidence": 0
       },
       "web": {
         "pngSha256": [
@@ -300,10 +404,12 @@
       },
       "after": {
         "pngSha256": [
-          "9b50e02e329895f630d4e8da33ac260ca7379e2c79f70713a164061dedc458db",
-          "9b50e02e329895f630d4e8da33ac260ca7379e2c79f70713a164061dedc458db"
+          "2d006a4685352edee7a59de8def1bf60c54940dc77dfdccaf69e749143523d99",
+          "2d006a4685352edee7a59de8def1bf60c54940dc77dfdccaf69e749143523d99"
         ],
-        "rgbSha256": "91ff417f8b31baa04bbb36394f29af401c2f963608d18cf284f1261e0dd4e446"
+        "rgbSha256": "6aee6518c43c590d5659111bf36dce958c035093f1d2851c3337c7e4b039f007",
+        "auditPngSha256": "2d006a4685352edee7a59de8def1bf60c54940dc77dfdccaf69e749143523d99",
+        "changedPixelsSincePreviousEvidence": 5401
       },
       "web": {
         "pngSha256": [
@@ -312,160 +418,5 @@
         "rgbSha256": "825baaf2ef69a91b212b4299f56cdc69ae48062f5a30d1c669e90792f1a521da"
       }
     }
-  },
-  "accessibility": {
-    "runs": {
-      "check-audit": {
-        "result": "Failed",
-        "logSha256": "4cbdd3f1d7a764c8755c7e9736bb07353d152c739cefda2de0ea317f928fa272",
-        "summarySha256": "14222fe19d21cd1ddf2f2da13f4144e06feffc321fa131a567535659dd4fbf7a",
-        "failures": [
-          "failed: caught error: \"Error Domain=com.apple.xcode.xctest.accessibilityAudit Code=-56 \"Audit failed to complete in time\" UserInfo={NSLocalizedDescription=Audit failed to complete in time}\""
-        ]
-      },
-      "categories": {
-        "result": "Failed",
-        "logSha256": "c2d58873534de131dfcf03a88a974e0b3e1b205e6ddf478cde0ccd68196af98f",
-        "summarySha256": "fcd6cc9a36feacb969fb40e86772e88f299f50cbb1c8efe0e667daadf7a94d8c",
-        "failures": [
-          "failed - body-populated-dark-default audit 1 Error Domain=com.apple.xcode.xctest.accessibilityAudit Code=-56 \"Audit failed to complete in time\" UserInfo={NSLocalizedDescription=Audit failed to complete in time}"
-        ]
-      },
-      "centered-audit": {
-        "result": "Failed",
-        "logSha256": "2a708c4c244b087476cd25419f96fee25429b882886dab7640e32c96ded7ba7d",
-        "summarySha256": "b248cbe502977c113ac2c6acd78a47308b64984b4772b237bef0fd470ba99338",
-        "failures": [
-          "Contrast failed"
-        ]
-      },
-      "row-audit": {
-        "result": "Failed",
-        "logSha256": "28952f8a51f40c3d137045ac4c21bce9a5b9e87b671bcf489f1196a034b8547e",
-        "summarySha256": "9825ed1c3aafece9f821bbd7e0b4449ac5ac4a996aefd48f34e5e0420c25913f",
-        "failures": [
-          "failed - Audit failed on body-populated-dark-default with Error Domain=com.apple.xcode.xctest.accessibilityAudit Code=-56 \"Audit failed to complete in time\" UserInfo={NSLocalizedDescription=Audit failed to complete in time}"
-        ]
-      }
-    },
-    "main": "Unfiltered XCTest timed out with code -56 during populated dark default. No reference approval.",
-    "diagnostic": "Separate diagnostic on the same app and captures invoked all 7 XCUI audit categories individually, with no issue filter. 54 of 56 passed. Contrast timed out on populated default in both appearances. The other six categories completed in all states. Centered audit also used no issue filter and scrolled populated default toward the recent entries after confirming the same initial viewport. It reported contrast on the Jan 9 and Log elements. The Jan 9 crops are blank at the tab bar. Row audit uses a shorter drag to inspect more of the list, again with no exclusions.",
-    "supplement": "Theme contrast ratios using sRGB color pairs observed in both populated default PNGs. This is not a complete audit.",
-    "colors": {
-      "dark": [
-        {
-          "ink": "fafafa",
-          "background": "000000",
-          "ratio": 20.12,
-          "pixels": [
-            86555,
-            1345998
-          ]
-        },
-        {
-          "ink": "fafafa",
-          "background": "171717",
-          "ratio": 17.18,
-          "pixels": [
-            86555,
-            1326395
-          ]
-        },
-        {
-          "ink": "a3a3a3",
-          "background": "171717",
-          "ratio": 7.11,
-          "pixels": [
-            13364,
-            1326395
-          ]
-        },
-        {
-          "ink": "fafafa",
-          "background": "262626",
-          "ratio": 14.5,
-          "pixels": [
-            86555,
-            84113
-          ]
-        },
-        {
-          "ink": "a3e635",
-          "background": "171717",
-          "ratio": 11.89,
-          "pixels": [
-            9311,
-            1326395
-          ]
-        }
-      ],
-      "light": [
-        {
-          "ink": "18181b",
-          "background": "ffffff",
-          "ratio": 17.72,
-          "pixels": [
-            86525,
-            1346035
-          ]
-        },
-        {
-          "ink": "18181b",
-          "background": "f4f4f5",
-          "ratio": 16.12,
-          "pixels": [
-            86525,
-            1326361
-          ]
-        },
-        {
-          "ink": "52525b",
-          "background": "f4f4f5",
-          "ratio": 7.03,
-          "pixels": [
-            13309,
-            1326361
-          ]
-        },
-        {
-          "ink": "18181b",
-          "background": "e9e9ec",
-          "ratio": 14.62,
-          "pixels": [
-            86525,
-            83896
-          ]
-        },
-        {
-          "ink": "15803d",
-          "background": "f4f4f5",
-          "ratio": 4.56,
-          "pixels": [
-            9319,
-            1326361
-          ]
-        }
-      ]
-    },
-    "diagnosticImages": {
-      "centered-audit-1-App.png": "1e45fc04b1d8110b1192b11db278515b6a98b581195a90f087322245e4905aeb",
-      "centered-audit-1-Element.png": "d6c4ccec0354b2d061d1eee321776997cb226f4e26e5b9e8827e4201d181e586",
-      "centered-audit-2-App.png": "d73272c9e5b9935c24787ba695cc2936c86d5fe359e585dc51986b4ea9a3fdfd",
-      "centered-audit-2-Element.png": "a4bb139a7803e490dba5597edd02cf858109651dbc5d8060133a5686aecc3638",
-      "centered-audit-3-App.png": "d73272c9e5b9935c24787ba695cc2936c86d5fe359e585dc51986b4ea9a3fdfd",
-      "centered-audit-3-Element.png": "d6c4ccec0354b2d061d1eee321776997cb226f4e26e5b9e8827e4201d181e586",
-      "row-audit-1-App.png": "d73272c9e5b9935c24787ba695cc2936c86d5fe359e585dc51986b4ea9a3fdfd",
-      "row-audit-1-Element.png": "c514997bb8279c175de5594b175b76554d58804fc035a7082ff3dacb2c1b2222"
-    },
-    "assessment": "Open. Unfiltered contrast could not finish on the two captured populated default states. Additional scrolling reported contrast for heading or controls partly behind fixed bars as well as the date. The image crops and full audit screenshots below are supplemental diagnostics, not references.",
-    "diagnosticRuns": {
-      "categories": "All seven iOS audit types individually at the original positions. 54 passed, 2 contrast timeouts.",
-      "centered-audit": "At default size with populated data only, drag from (0.93,0.67) to (0.93,0.51) before an unfiltered audit. Three contrast flags on Jan 9 (both) and Log (light).",
-      "row-audit": "Same as centered with end point (0.93,0.60). Dark timeout, light contrast flag on body.heading."
-    }
-  },
-  "host": {
-    "passed": 12,
-    "logSha256": "233a974f7dbec190d35b04c29c929b9739c3c920bf7315fe4dd8d0610380958e"
   }
 }
