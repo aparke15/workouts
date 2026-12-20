@@ -25,6 +25,18 @@ def active_export(ref):
                             try waitForStableFrame()
                         }
                         ''' + anchor)
+    # The active row now includes the disclosures. Only scroll to reach
+    # actions outside the viewport. Assert both complete targets in both trees.
+    tap = 'app.descendants(matching: .any)["home.title"].tap()'
+    replace(suite, tap, """let skip = app.buttons["workout.skip"]
+                            let bottom = app.frame.maxY - 34
+                            if !skip.isHittable || skip.frame.maxY > bottom || !log.isHittable {
+                                """ + tap + """
+                            }""")
+    action = 'try record(name + "-actions", app: app, activity: activity, auditing: auditing)'
+    replace(suite, action, """XCTAssertTrue(skip.isHittable)
+                            XCTAssertLessThanOrEqual(max(skip.frame.maxY, log.frame.maxY), bottom)
+                            """ + action)
     with suite.open("a", encoding="utf8") as swift:
         swift.write((HERE / "ActiveWorkoutVisualTests.swift").read_text())
     fixture = tests / "ControlsFixture.swift"
