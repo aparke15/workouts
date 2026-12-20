@@ -188,6 +188,9 @@ struct SetEntry<Details: View>: View {
             .tint(theme.ink)
             details()
         }
+        // A List can propose the previous row height during a Dynamic Type
+        // transition. Measure the whole group at its natural height instead.
+        .fixedSize(horizontal: false, vertical: true)
         .listRowInsets(EdgeInsets())
         .listRowBackground(Color.clear)
     }
