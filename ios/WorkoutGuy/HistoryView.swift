@@ -94,6 +94,8 @@ struct HistoryView: View {
             ScrollView {
                 ProgressOverview(history: history) { reader.scrollTo("exercise-history", anchor: .top) }
                     .padding(.horizontal)
+                BodyMeasurementsView { reader.scrollTo("body.notice", anchor: .center) }
+                    .padding().id("body-measurements")
                 Group {
                     if history.exerciseHistories.isEmpty {
                         WorkoutCard {

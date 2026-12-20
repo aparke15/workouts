@@ -1,0 +1,9 @@
+[
+  {"date":"2026-12-12","weight":172,"unit":"lb"},
+  {"date":"2027-01-08","weight":170,"unit":"lb"},
+  {"date":"2027-01-09","weight":76.5,"unit":"kg"},
+  {"date":"2027-01-11","weight":169.2,"unit":"lb"},
+  {"date":"2027-01-13","weight":167,"unit":"lb"},
+  {"date":"2027-01-14","bodyFat":18.5,"unit":"lb"},
+  {"date":"2027-01-15","weight":168,"unit":"lb"}
+]

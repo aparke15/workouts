@@ -49,8 +49,9 @@ def main():
     parser.add_argument("--muscles", action="store_true", help="Compare the four squat Progress captures")
     parser.add_argument("--guides", action="store_true", help="Review offline exercise guides")
     parser.add_argument("--weekly", action="store_true", help="Review weekly Progress and the selectable history")
+    parser.add_argument("--body", action="store_true", help="Review private body measurements")
     args = parser.parse_args()
-    if sum([args.guides, args.weekly, args.navigation or args.muscles]) > 1:
+    if sum([args.guides, args.body, args.weekly, args.navigation or args.muscles]) > 1:
         parser.error("Choose only one gallery")
     if args.muscles and not (args.gallery or args.references):
         parser.error("The squat fixture needs an explicit --references directory or --gallery")
@@ -58,6 +59,14 @@ def main():
     weekly_defaults = args.weekly and not (args.gallery or args.references)
     title = "Set controls review"
     note = "The empty state shows suggested values."
+    if args.body:
+        if not (args.references or args.gallery):
+            parser.error("Body measurements need explicit --references or --gallery")
+        names = [f"body-{state}-{mode}-{size}.png"
+                 for state in ("empty", "populated") for mode in ("dark", "light")
+                 for size in ("default", "large")]
+        title = "Body measurements review"
+        note = "Before ends at exercise history. Populated uses seven synthetic days, including one body-fat-only day."
     if args.weekly:
         if weekly_defaults:
             args.references = Path(__file__).parent / "WeeklyReferences"

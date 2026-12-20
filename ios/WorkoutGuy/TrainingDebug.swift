@@ -36,8 +36,14 @@ final class TrainingDebug {
     private var failNextSwap = ProcessInfo.processInfo.arguments.contains("-failFirstSwap")
     private var failNextDiscard = ProcessInfo.processInfo.arguments.contains("-failFirstDiscard")
     private var failNextFinish = ProcessInfo.processInfo.arguments.contains("-failFirstFinish")
+    private var failBody = ProcessInfo.processInfo.arguments.contains("-failFirstBody")
     private var failNextHistory = ProcessInfo.processInfo.arguments.contains("-failFirstHistory")
     private var failNextLog = ProcessInfo.processInfo.arguments.contains("-failFirstLog")
+
+    func bodyFault() -> WriteFault {
+        defer { failBody = false }
+        return WriteFault(inject: Self.testing && failBody)
+    }
 
     static func checkOfflineLaunch() -> Bool {
         let checkingLaunch = ProcessInfo.processInfo.arguments.contains("-checkOfflineLaunch")

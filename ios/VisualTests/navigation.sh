@@ -33,7 +33,11 @@ run_navigation_test() {
 baseline=${NAVIGATION_BASE:-before}
 capture=testScreenshots
 audit=testAccessibility
-if [[ ${WEEKLY_PROGRESS:-0} == 1 ]]; then
+if [[ ${BODY_PROGRESS:-0} == 1 ]]; then
+  baseline=before
+  suite=BodyVisualTests
+  script=body.py
+elif [[ ${WEEKLY_PROGRESS:-0} == 1 ]]; then
   baseline=before
   suite=WeeklyVisualTests
   script=weekly.py
