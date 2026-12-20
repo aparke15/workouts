@@ -1,0 +1,888 @@
+{
+  "Xcode": "27.3 (27C47)",
+  "after": {
+    "commit": "9a1ba8ad9f307ea714d66a729b7f55f116fb9e3f",
+    "findings": 0,
+    "identical": 32,
+    "images": {
+      "navigation-home-account-dark-default.png": {
+        "audit": "9694ab7b760f2fc92b05da8b81a1fd34f10c42c90846d453223c27698065ea05",
+        "capture": "9694ab7b760f2fc92b05da8b81a1fd34f10c42c90846d453223c27698065ea05",
+        "changedPixels": 0
+      },
+      "navigation-home-account-dark-large.png": {
+        "audit": "6f1c2078550760be979885a6c36b930e6fbcdbaa2df4b15781e7421d0d0c9d1d",
+        "capture": "6f1c2078550760be979885a6c36b930e6fbcdbaa2df4b15781e7421d0d0c9d1d",
+        "changedPixels": 0
+      },
+      "navigation-home-account-light-default.png": {
+        "audit": "dac1ff11807eb1de334bc25e43686c6c48d98793539f9b57798ffcc3941f0d67",
+        "capture": "dac1ff11807eb1de334bc25e43686c6c48d98793539f9b57798ffcc3941f0d67",
+        "changedPixels": 0
+      },
+      "navigation-home-account-light-large.png": {
+        "audit": "a7153644befc0acef779a998baae6ee3cce279ef172625b53ea93b9fb0f97779",
+        "capture": "a7153644befc0acef779a998baae6ee3cce279ef172625b53ea93b9fb0f97779",
+        "changedPixels": 0
+      },
+      "navigation-home-builder-dark-default.png": {
+        "audit": "0119e2094668f10d3d221808c64ae8e4f9ebf919c5ab2b4407070d7614d04cc8",
+        "capture": "0119e2094668f10d3d221808c64ae8e4f9ebf919c5ab2b4407070d7614d04cc8",
+        "changedPixels": 0
+      },
+      "navigation-home-builder-dark-large.png": {
+        "audit": "3942fbae4be0d0d0ec4b3030dc559fff9b5cecb4e6fc3a5e9cf95fffdbe9e367",
+        "capture": "3942fbae4be0d0d0ec4b3030dc559fff9b5cecb4e6fc3a5e9cf95fffdbe9e367",
+        "changedPixels": 0
+      },
+      "navigation-home-builder-light-default.png": {
+        "audit": "ca05b531880232dd7218ff0a29c88574bcc0330d6b16d56d1e9382e7c1ee78fd",
+        "capture": "ca05b531880232dd7218ff0a29c88574bcc0330d6b16d56d1e9382e7c1ee78fd",
+        "changedPixels": 0
+      },
+      "navigation-home-builder-light-large.png": {
+        "audit": "e96ca0ffb18ef188fe1aa69ddf5fdbc83c84a360dc1ebc87d762e7234be6475e",
+        "capture": "e96ca0ffb18ef188fe1aa69ddf5fdbc83c84a360dc1ebc87d762e7234be6475e",
+        "changedPixels": 0
+      },
+      "navigation-home-empty-dark-default.png": {
+        "audit": "329b7d85e8617d76d643c57bcde75907ed76c8cf69ea580f530a3bc8d86134d7",
+        "capture": "329b7d85e8617d76d643c57bcde75907ed76c8cf69ea580f530a3bc8d86134d7",
+        "changedPixels": 0
+      },
+      "navigation-home-empty-dark-large.png": {
+        "audit": "3c214ae7ab6383e28e7a4a85b86026410ee1aba253f5c121d87bbf63070c147a",
+        "capture": "3c214ae7ab6383e28e7a4a85b86026410ee1aba253f5c121d87bbf63070c147a",
+        "changedPixels": 0
+      },
+      "navigation-home-empty-light-default.png": {
+        "audit": "afd6a4af5462a42fb6aab1b7dfe743aaba440cca82cbd7e55f951f49034b28c8",
+        "capture": "afd6a4af5462a42fb6aab1b7dfe743aaba440cca82cbd7e55f951f49034b28c8",
+        "changedPixels": 0
+      },
+      "navigation-home-empty-light-large.png": {
+        "audit": "ef6833dd8283fa17d26b97a04067b4c5b6f3371833bcee9f51d74b587a4d3637",
+        "capture": "ef6833dd8283fa17d26b97a04067b4c5b6f3371833bcee9f51d74b587a4d3637",
+        "changedPixels": 0
+      },
+      "navigation-home-expanded-dark-default.png": {
+        "audit": "b790aaff236190a8e84f050cda6fd58385f31b458cdb05ec3a99bbac55211f90",
+        "capture": "b790aaff236190a8e84f050cda6fd58385f31b458cdb05ec3a99bbac55211f90",
+        "changedPixels": 0
+      },
+      "navigation-home-expanded-dark-large.png": {
+        "audit": "c85532a1ccaeaba80dd6a2b2083acc1b50c987ccef6a8714258ce9f1a037cd08",
+        "capture": "c85532a1ccaeaba80dd6a2b2083acc1b50c987ccef6a8714258ce9f1a037cd08",
+        "changedPixels": 0
+      },
+      "navigation-home-expanded-light-default.png": {
+        "audit": "d2c572557a3a149d47d9e850507955a26bdd3c72bcd59918687a4f59514aab44",
+        "capture": "d2c572557a3a149d47d9e850507955a26bdd3c72bcd59918687a4f59514aab44",
+        "changedPixels": 0
+      },
+      "navigation-home-expanded-light-large.png": {
+        "audit": "c3f5bfac340f33a9404bcca9c7c5f7cbc0dab3055ffc33e3a184a2ed57ed49e4",
+        "capture": "c3f5bfac340f33a9404bcca9c7c5f7cbc0dab3055ffc33e3a184a2ed57ed49e4",
+        "changedPixels": 0
+      },
+      "navigation-home-lineup-dark-default.png": {
+        "audit": "a2cc59c60bd853d7dd298d90894b58291bdb56c57952435a5b3c9e04496f1bcd",
+        "capture": "a2cc59c60bd853d7dd298d90894b58291bdb56c57952435a5b3c9e04496f1bcd",
+        "changedPixels": 0
+      },
+      "navigation-home-lineup-dark-large.png": {
+        "audit": "c69c9e79a9220d9d71902d55bf53bd524a9e291c3bce1cf527c8e6c98de74b9d",
+        "capture": "c69c9e79a9220d9d71902d55bf53bd524a9e291c3bce1cf527c8e6c98de74b9d",
+        "changedPixels": 0
+      },
+      "navigation-home-lineup-light-default.png": {
+        "audit": "1c879a20880f17240c0e5068732785e917d86aaef754b59a8285d01439b55b94",
+        "capture": "1c879a20880f17240c0e5068732785e917d86aaef754b59a8285d01439b55b94",
+        "changedPixels": 0
+      },
+      "navigation-home-lineup-light-large.png": {
+        "audit": "9e5c9e414a33c9527554d1b7150e1f6e2a5e24c74447d00b9b4b451233ac0ebe",
+        "capture": "9e5c9e414a33c9527554d1b7150e1f6e2a5e24c74447d00b9b4b451233ac0ebe",
+        "changedPixels": 0
+      },
+      "navigation-home-new-program-dark-default.png": {
+        "audit": "0110705b85148506a9a11cdf5889320d896f522eee1950b669ba6188943b2b99",
+        "capture": "0110705b85148506a9a11cdf5889320d896f522eee1950b669ba6188943b2b99",
+        "changedPixels": 0
+      },
+      "navigation-home-new-program-dark-large.png": {
+        "audit": "a120c9d03aeb33d883ef7a0820acaa8b410c66793297ebf3c816b42dfecfd468",
+        "capture": "a120c9d03aeb33d883ef7a0820acaa8b410c66793297ebf3c816b42dfecfd468",
+        "changedPixels": 0
+      },
+      "navigation-home-new-program-light-default.png": {
+        "audit": "ff8f37c3e765dd2a48f15fd5398beb820021f53fe7442f0ce6c75fc45988cc7b",
+        "capture": "ff8f37c3e765dd2a48f15fd5398beb820021f53fe7442f0ce6c75fc45988cc7b",
+        "changedPixels": 0
+      },
+      "navigation-home-new-program-light-large.png": {
+        "audit": "3f8edca453b479a6fc987efaead92683c4c6389b45a8b5ae4076187e1324ffdf",
+        "capture": "3f8edca453b479a6fc987efaead92683c4c6389b45a8b5ae4076187e1324ffdf",
+        "changedPixels": 0
+      },
+      "navigation-home-program-dark-default.png": {
+        "audit": "17acba2563876928396d16effc3d66b50b552853702f67fb227a82f8be3c7856",
+        "capture": "17acba2563876928396d16effc3d66b50b552853702f67fb227a82f8be3c7856",
+        "changedPixels": 0
+      },
+      "navigation-home-program-dark-large.png": {
+        "audit": "950e609bb7c49f136a26c3e63abb68846af37e9530e62e608314f353247151a4",
+        "capture": "950e609bb7c49f136a26c3e63abb68846af37e9530e62e608314f353247151a4",
+        "changedPixels": 0
+      },
+      "navigation-home-program-light-default.png": {
+        "audit": "9cb4671cee14a08952ff68a8ce9f37fdb8d1af42b693aab9ca811cdab7706428",
+        "capture": "9cb4671cee14a08952ff68a8ce9f37fdb8d1af42b693aab9ca811cdab7706428",
+        "changedPixels": 0
+      },
+      "navigation-home-program-light-large.png": {
+        "audit": "7a67d4f81c47431361baf38aa52aa7346f7297cd9d602d68e193aed0b4a0997d",
+        "capture": "7a67d4f81c47431361baf38aa52aa7346f7297cd9d602d68e193aed0b4a0997d",
+        "changedPixels": 0
+      },
+      "navigation-home-timers-dark-default.png": {
+        "audit": "61b6da01acfbd8398598e58a88634f86a44c20c4ea155526bdd750fbdb3eb0be",
+        "capture": "61b6da01acfbd8398598e58a88634f86a44c20c4ea155526bdd750fbdb3eb0be",
+        "changedPixels": 0
+      },
+      "navigation-home-timers-dark-large.png": {
+        "audit": "ab4541402395a287f34dc300ad1ae015ecd8115fdcf80a21ff4e66b3e54cbfcb",
+        "capture": "ab4541402395a287f34dc300ad1ae015ecd8115fdcf80a21ff4e66b3e54cbfcb",
+        "changedPixels": 0
+      },
+      "navigation-home-timers-light-default.png": {
+        "audit": "9386b4bb0e1e4e91e9731603f2738636e2fed11567126d3048b511149226a10c",
+        "capture": "9386b4bb0e1e4e91e9731603f2738636e2fed11567126d3048b511149226a10c",
+        "changedPixels": 0
+      },
+      "navigation-home-timers-light-large.png": {
+        "audit": "5b7be8053b24db76b60df9eb6a96d5a2970d3c105eb09b20c37a1a2c4dd493cc",
+        "capture": "5b7be8053b24db76b60df9eb6a96d5a2970d3c105eb09b20c37a1a2c4dd493cc",
+        "changedPixels": 0
+      }
+    },
+    "issues": [],
+    "statesWithFindings": 0,
+    "testPassOrder": "Audit with capture, then standalone screenshots. The three repeats used standalone screenshots followed by audit with capture.",
+    "unfilteredAudits": 32
+  },
+  "before": {
+    "commit": "2871e8b8da4e045488dce2144d969bb7ab655fc2",
+    "findings": 74,
+    "identical": 32,
+    "images": {
+      "navigation-home-account-dark-default.png": {
+        "audit": "0f8283635488bdd5819e38a05ff0bcb703f5ded5d5d681f9150c7ab0ea851baf",
+        "capture": "0f8283635488bdd5819e38a05ff0bcb703f5ded5d5d681f9150c7ab0ea851baf",
+        "changedPixels": 0
+      },
+      "navigation-home-account-dark-large.png": {
+        "audit": "4892ce634d4b79b3568ab30be4f58ad3c8da7dff2b650ffecb30fe7cf5c3b2ef",
+        "capture": "4892ce634d4b79b3568ab30be4f58ad3c8da7dff2b650ffecb30fe7cf5c3b2ef",
+        "changedPixels": 0
+      },
+      "navigation-home-account-light-default.png": {
+        "audit": "f51b2f2b7e3312124cf21223c20888662064a8a68b4f5f133e4109e3df0e2169",
+        "capture": "f51b2f2b7e3312124cf21223c20888662064a8a68b4f5f133e4109e3df0e2169",
+        "changedPixels": 0
+      },
+      "navigation-home-account-light-large.png": {
+        "audit": "428ad828f6e92a9390f8ad4c6bb10ebd262bf333270e7f942fe4f4273b988758",
+        "capture": "428ad828f6e92a9390f8ad4c6bb10ebd262bf333270e7f942fe4f4273b988758",
+        "changedPixels": 0
+      },
+      "navigation-home-builder-dark-default.png": {
+        "audit": "0d7987a09dd4e9b72086b69def1268426d3e1438310d7084d6d9b80f4b2d866b",
+        "capture": "0d7987a09dd4e9b72086b69def1268426d3e1438310d7084d6d9b80f4b2d866b",
+        "changedPixels": 0
+      },
+      "navigation-home-builder-dark-large.png": {
+        "audit": "ad5855afb448862dd2cad97e08cb522f6f6f23c91a6ba33339f8974f5bc490b9",
+        "capture": "ad5855afb448862dd2cad97e08cb522f6f6f23c91a6ba33339f8974f5bc490b9",
+        "changedPixels": 0
+      },
+      "navigation-home-builder-light-default.png": {
+        "audit": "3117d14b73f17da916f69c413181ae28f6892c2fcd2f6afa43a4e82efd0b6826",
+        "capture": "3117d14b73f17da916f69c413181ae28f6892c2fcd2f6afa43a4e82efd0b6826",
+        "changedPixels": 0
+      },
+      "navigation-home-builder-light-large.png": {
+        "audit": "d0fa38483332d534758800f4fb296da929c8f859f2c85ce046c36c5b1a5c7772",
+        "capture": "d0fa38483332d534758800f4fb296da929c8f859f2c85ce046c36c5b1a5c7772",
+        "changedPixels": 0
+      },
+      "navigation-home-empty-dark-default.png": {
+        "audit": "4ab80f8c2ced3c9a20c00652ea328d53262de1935b6f605c9e49e8d0754af26f",
+        "capture": "4ab80f8c2ced3c9a20c00652ea328d53262de1935b6f605c9e49e8d0754af26f",
+        "changedPixels": 0
+      },
+      "navigation-home-empty-dark-large.png": {
+        "audit": "5af9a5cb19fe64d37d911c5c3d24ec6b7299115689ddc0278b4c694566437e5a",
+        "capture": "5af9a5cb19fe64d37d911c5c3d24ec6b7299115689ddc0278b4c694566437e5a",
+        "changedPixels": 0
+      },
+      "navigation-home-empty-light-default.png": {
+        "audit": "2027b6050883d21d190f2b8e6435e33a5b8d08d8850afb207269111913ae88f3",
+        "capture": "2027b6050883d21d190f2b8e6435e33a5b8d08d8850afb207269111913ae88f3",
+        "changedPixels": 0
+      },
+      "navigation-home-empty-light-large.png": {
+        "audit": "d08b0e5607e887c999205d23ae369ccc26cd2b5e96724ceedec24a53f7a90813",
+        "capture": "d08b0e5607e887c999205d23ae369ccc26cd2b5e96724ceedec24a53f7a90813",
+        "changedPixels": 0
+      },
+      "navigation-home-expanded-dark-default.png": {
+        "audit": "7871eda149f27f503367c02d3656ba5b480e958ca016a7b443685fefaf7e9682",
+        "capture": "7871eda149f27f503367c02d3656ba5b480e958ca016a7b443685fefaf7e9682",
+        "changedPixels": 0
+      },
+      "navigation-home-expanded-dark-large.png": {
+        "audit": "62dc4e2697aa0c6d04e4ff56fe180557940a173e323cc349b4c5c246b82b44ab",
+        "capture": "62dc4e2697aa0c6d04e4ff56fe180557940a173e323cc349b4c5c246b82b44ab",
+        "changedPixels": 0
+      },
+      "navigation-home-expanded-light-default.png": {
+        "audit": "c05cc8bb5461c001b85c40f56f694abb550b47385cdb5e691bef3e359168f88b",
+        "capture": "c05cc8bb5461c001b85c40f56f694abb550b47385cdb5e691bef3e359168f88b",
+        "changedPixels": 0
+      },
+      "navigation-home-expanded-light-large.png": {
+        "audit": "d1df5dacc22a495bbb819a8a19098a83947fc75bd254327fdbc3f263dc675cf9",
+        "capture": "d1df5dacc22a495bbb819a8a19098a83947fc75bd254327fdbc3f263dc675cf9",
+        "changedPixels": 0
+      },
+      "navigation-home-lineup-dark-default.png": {
+        "audit": "1c782b3bd903ef3acdd0820dbc707ea33fe5b043f55798e60b0bebb0e1a4a147",
+        "capture": "1c782b3bd903ef3acdd0820dbc707ea33fe5b043f55798e60b0bebb0e1a4a147",
+        "changedPixels": 0
+      },
+      "navigation-home-lineup-dark-large.png": {
+        "audit": "9d729d3a0c42ad59604d93b67feec5eac835c75c953c5c0521bf6070fdec3709",
+        "capture": "9d729d3a0c42ad59604d93b67feec5eac835c75c953c5c0521bf6070fdec3709",
+        "changedPixels": 0
+      },
+      "navigation-home-lineup-light-default.png": {
+        "audit": "e674e6f76ac4b971a59e2017a7476434050f24e9d680b69a82af37c4acbdb804",
+        "capture": "e674e6f76ac4b971a59e2017a7476434050f24e9d680b69a82af37c4acbdb804",
+        "changedPixels": 0
+      },
+      "navigation-home-lineup-light-large.png": {
+        "audit": "f3f5a97635f6bbd841db9d0d8c76c644bb7bd2a85023cae6d493ea3f576f1d73",
+        "capture": "f3f5a97635f6bbd841db9d0d8c76c644bb7bd2a85023cae6d493ea3f576f1d73",
+        "changedPixels": 0
+      },
+      "navigation-home-new-program-dark-default.png": {
+        "audit": "4ab80f8c2ced3c9a20c00652ea328d53262de1935b6f605c9e49e8d0754af26f",
+        "capture": "4ab80f8c2ced3c9a20c00652ea328d53262de1935b6f605c9e49e8d0754af26f",
+        "changedPixels": 0
+      },
+      "navigation-home-new-program-dark-large.png": {
+        "audit": "5af9a5cb19fe64d37d911c5c3d24ec6b7299115689ddc0278b4c694566437e5a",
+        "capture": "5af9a5cb19fe64d37d911c5c3d24ec6b7299115689ddc0278b4c694566437e5a",
+        "changedPixels": 0
+      },
+      "navigation-home-new-program-light-default.png": {
+        "audit": "2027b6050883d21d190f2b8e6435e33a5b8d08d8850afb207269111913ae88f3",
+        "capture": "2027b6050883d21d190f2b8e6435e33a5b8d08d8850afb207269111913ae88f3",
+        "changedPixels": 0
+      },
+      "navigation-home-new-program-light-large.png": {
+        "audit": "d08b0e5607e887c999205d23ae369ccc26cd2b5e96724ceedec24a53f7a90813",
+        "capture": "d08b0e5607e887c999205d23ae369ccc26cd2b5e96724ceedec24a53f7a90813",
+        "changedPixels": 0
+      },
+      "navigation-home-program-dark-default.png": {
+        "audit": "7871eda149f27f503367c02d3656ba5b480e958ca016a7b443685fefaf7e9682",
+        "capture": "7871eda149f27f503367c02d3656ba5b480e958ca016a7b443685fefaf7e9682",
+        "changedPixels": 0
+      },
+      "navigation-home-program-dark-large.png": {
+        "audit": "62dc4e2697aa0c6d04e4ff56fe180557940a173e323cc349b4c5c246b82b44ab",
+        "capture": "62dc4e2697aa0c6d04e4ff56fe180557940a173e323cc349b4c5c246b82b44ab",
+        "changedPixels": 0
+      },
+      "navigation-home-program-light-default.png": {
+        "audit": "c05cc8bb5461c001b85c40f56f694abb550b47385cdb5e691bef3e359168f88b",
+        "capture": "c05cc8bb5461c001b85c40f56f694abb550b47385cdb5e691bef3e359168f88b",
+        "changedPixels": 0
+      },
+      "navigation-home-program-light-large.png": {
+        "audit": "d1df5dacc22a495bbb819a8a19098a83947fc75bd254327fdbc3f263dc675cf9",
+        "capture": "d1df5dacc22a495bbb819a8a19098a83947fc75bd254327fdbc3f263dc675cf9",
+        "changedPixels": 0
+      },
+      "navigation-home-timers-dark-default.png": {
+        "audit": "116ba9b7cba8607d07eda8c0cbfb50f5dae641aa1911611f07efc076cc898a4e",
+        "capture": "116ba9b7cba8607d07eda8c0cbfb50f5dae641aa1911611f07efc076cc898a4e",
+        "changedPixels": 0
+      },
+      "navigation-home-timers-dark-large.png": {
+        "audit": "e35fa9fc2bd136e149d17e3870d68ba37606d73fd4d8eb751a2edd90bed2c801",
+        "capture": "e35fa9fc2bd136e149d17e3870d68ba37606d73fd4d8eb751a2edd90bed2c801",
+        "changedPixels": 0
+      },
+      "navigation-home-timers-light-default.png": {
+        "audit": "394000af120c5f49a86d7278df2b8a870741934727775bcd8f20814e1c7326f3",
+        "capture": "394000af120c5f49a86d7278df2b8a870741934727775bcd8f20814e1c7326f3",
+        "changedPixels": 0
+      },
+      "navigation-home-timers-light-large.png": {
+        "audit": "4c5de21ac70ce8863cc70d7ad1abed3426c0bc78e9630eb076c6cefa2f1c294c",
+        "capture": "4c5de21ac70ce8863cc70d7ad1abed3426c0bc78e9630eb076c6cefa2f1c294c",
+        "changedPixels": 0
+      }
+    },
+    "issues": [
+      {
+        "element": "\"Add day\" StaticText",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "navigation-home-program-dark-default"
+      },
+      {
+        "element": "\"Add day\" StaticText",
+        "message": "Text clipped",
+        "state": "navigation-home-program-dark-default"
+      },
+      {
+        "element": "\"Add day\" StaticText",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "navigation-home-expanded-dark-default"
+      },
+      {
+        "element": "\"Add day\" StaticText",
+        "message": "Text clipped",
+        "state": "navigation-home-expanded-dark-default"
+      },
+      {
+        "element": "\"Cancel\" Button",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "navigation-home-lineup-dark-default"
+      },
+      {
+        "element": "\"New program\" StaticText",
+        "message": "Text clipped",
+        "state": "navigation-home-lineup-dark-default"
+      },
+      {
+        "element": "\"Cancel\" Button",
+        "message": "Contrast failed",
+        "state": "navigation-home-lineup-dark-default"
+      },
+      {
+        "element": "\"New program\" StaticText",
+        "message": "Contrast nearly passed",
+        "state": "navigation-home-lineup-dark-default"
+      },
+      {
+        "element": "\"strength + cardio, 5 days\" StaticText",
+        "message": "Contrast nearly passed",
+        "state": "navigation-home-lineup-dark-default"
+      },
+      {
+        "element": "\"Strength\" StaticText",
+        "message": "Contrast failed",
+        "state": "navigation-home-lineup-dark-default"
+      },
+      {
+        "element": "\"Block 1 time\" TextField",
+        "message": "Text clipped",
+        "state": "navigation-home-builder-dark-default"
+      },
+      {
+        "element": "\"Start timer\" StaticText",
+        "message": "Text clipped",
+        "state": "navigation-home-builder-dark-default"
+      },
+      {
+        "element": "\"Block 1 name\" TextField",
+        "message": "Text clipped",
+        "state": "navigation-home-builder-dark-default"
+      },
+      {
+        "element": "\"Save timer\" Button",
+        "message": "Contrast failed",
+        "state": "navigation-home-builder-dark-default"
+      },
+      {
+        "element": "\"Start timer\" StaticText",
+        "message": "Contrast nearly passed",
+        "state": "navigation-home-builder-dark-default"
+      },
+      {
+        "element": "\"Add day\" StaticText",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "navigation-home-program-dark-large"
+      },
+      {
+        "element": "\"Add day\" StaticText",
+        "message": "Text clipped",
+        "state": "navigation-home-program-dark-large"
+      },
+      {
+        "element": "\"Add day\" StaticText",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "navigation-home-expanded-dark-large"
+      },
+      {
+        "element": "\"Add day\" StaticText",
+        "message": "Text clipped",
+        "state": "navigation-home-expanded-dark-large"
+      },
+      {
+        "element": "\"Cancel\" Button",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "navigation-home-lineup-dark-large"
+      },
+      {
+        "element": "\"New program\" StaticText",
+        "message": "Text clipped",
+        "state": "navigation-home-lineup-dark-large"
+      },
+      {
+        "element": "\"Cancel\" Button",
+        "message": "Contrast failed",
+        "state": "navigation-home-lineup-dark-large"
+      },
+      {
+        "element": "\"Strength\" StaticText",
+        "message": "Contrast failed",
+        "state": "navigation-home-lineup-dark-large"
+      },
+      {
+        "element": "\"Block 1 time\" TextField",
+        "message": "Text clipped",
+        "state": "navigation-home-builder-dark-large"
+      },
+      {
+        "element": "\"Block 1 name\" TextField",
+        "message": "Text clipped",
+        "state": "navigation-home-builder-dark-large"
+      },
+      {
+        "element": "\"Start timer\" StaticText",
+        "message": "Text clipped",
+        "state": "navigation-home-builder-dark-large"
+      },
+      {
+        "element": "\"Save timer\" Button",
+        "message": "Contrast failed",
+        "state": "navigation-home-builder-dark-large"
+      },
+      {
+        "element": "\"Add day\" StaticText",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "navigation-home-program-light-default"
+      },
+      {
+        "element": "\"Add day\" StaticText",
+        "message": "Text clipped",
+        "state": "navigation-home-program-light-default"
+      },
+      {
+        "element": "\"Current strength program\" StaticText",
+        "message": "Contrast nearly passed",
+        "state": "navigation-home-program-light-default"
+      },
+      {
+        "element": "\"Week 1 of 6\" StaticText",
+        "message": "Contrast nearly passed",
+        "state": "navigation-home-program-light-default"
+      },
+      {
+        "element": "\"strength a\" StaticText",
+        "message": "Contrast nearly passed",
+        "state": "navigation-home-program-light-default"
+      },
+      {
+        "element": "\"Up next\" StaticText",
+        "message": "Contrast nearly passed",
+        "state": "navigation-home-program-light-default"
+      },
+      {
+        "element": "\"Set manual goal\" Button",
+        "message": "Contrast nearly passed",
+        "state": "navigation-home-program-light-default"
+      },
+      {
+        "element": "\"Add day\" StaticText",
+        "message": "Contrast nearly passed",
+        "state": "navigation-home-program-light-default"
+      },
+      {
+        "element": "\"Superset with next\" StaticText",
+        "message": "Contrast nearly passed",
+        "state": "navigation-home-program-light-default"
+      },
+      {
+        "element": "\"Last set · Normal\" StaticText",
+        "message": "Contrast nearly passed",
+        "state": "navigation-home-program-light-default"
+      },
+      {
+        "element": "\"Last set · Normal\" StaticText",
+        "message": "Contrast nearly passed",
+        "state": "navigation-home-program-light-default"
+      },
+      {
+        "element": "\"Add day\" StaticText",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "navigation-home-expanded-light-default"
+      },
+      {
+        "element": "\"Add day\" StaticText",
+        "message": "Text clipped",
+        "state": "navigation-home-expanded-light-default"
+      },
+      {
+        "element": "\"Current strength program\" StaticText",
+        "message": "Contrast nearly passed",
+        "state": "navigation-home-expanded-light-default"
+      },
+      {
+        "element": "\"Week 1 of 6\" StaticText",
+        "message": "Contrast nearly passed",
+        "state": "navigation-home-expanded-light-default"
+      },
+      {
+        "element": "\"strength a\" StaticText",
+        "message": "Contrast nearly passed",
+        "state": "navigation-home-expanded-light-default"
+      },
+      {
+        "element": "\"Up next\" StaticText",
+        "message": "Contrast nearly passed",
+        "state": "navigation-home-expanded-light-default"
+      },
+      {
+        "element": "\"Set manual goal\" Button",
+        "message": "Contrast nearly passed",
+        "state": "navigation-home-expanded-light-default"
+      },
+      {
+        "element": "\"Add day\" StaticText",
+        "message": "Contrast nearly passed",
+        "state": "navigation-home-expanded-light-default"
+      },
+      {
+        "element": "\"Superset with next\" StaticText",
+        "message": "Contrast nearly passed",
+        "state": "navigation-home-expanded-light-default"
+      },
+      {
+        "element": "\"Last set · Normal\" StaticText",
+        "message": "Contrast nearly passed",
+        "state": "navigation-home-expanded-light-default"
+      },
+      {
+        "element": "\"Last set · Normal\" StaticText",
+        "message": "Contrast nearly passed",
+        "state": "navigation-home-expanded-light-default"
+      },
+      {
+        "element": "\"Cancel\" Button",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "navigation-home-lineup-light-default"
+      },
+      {
+        "element": "\"New program\" StaticText",
+        "message": "Text clipped",
+        "state": "navigation-home-lineup-light-default"
+      },
+      {
+        "element": "\"Cancel\" Button",
+        "message": "Contrast failed",
+        "state": "navigation-home-lineup-light-default"
+      },
+      {
+        "element": "\"Current\" StaticText",
+        "message": "Contrast nearly passed",
+        "state": "navigation-home-lineup-light-default"
+      },
+      {
+        "element": "\"New program\" StaticText",
+        "message": "Contrast nearly passed",
+        "state": "navigation-home-lineup-light-default"
+      },
+      {
+        "element": "\"strength + cardio, 5 days\" StaticText",
+        "message": "Contrast nearly passed",
+        "state": "navigation-home-lineup-light-default"
+      },
+      {
+        "element": "\"Strength\" StaticText",
+        "message": "Contrast failed",
+        "state": "navigation-home-lineup-light-default"
+      },
+      {
+        "element": "\"Block 1 name\" TextField",
+        "message": "Text clipped",
+        "state": "navigation-home-builder-light-default"
+      },
+      {
+        "element": "\"Block 1 time\" TextField",
+        "message": "Text clipped",
+        "state": "navigation-home-builder-light-default"
+      },
+      {
+        "element": "\"Start timer\" StaticText",
+        "message": "Text clipped",
+        "state": "navigation-home-builder-light-default"
+      },
+      {
+        "element": "\"Back to timers\" Button",
+        "message": "Contrast nearly passed",
+        "state": "navigation-home-builder-light-default"
+      },
+      {
+        "element": "\"Save timer\" Button",
+        "message": "Contrast failed",
+        "state": "navigation-home-builder-light-default"
+      },
+      {
+        "element": "\"Start timer\" StaticText",
+        "message": "Contrast nearly passed",
+        "state": "navigation-home-builder-light-default"
+      },
+      {
+        "element": "\"Add day\" StaticText",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "navigation-home-program-light-large"
+      },
+      {
+        "element": "\"Add day\" StaticText",
+        "message": "Text clipped",
+        "state": "navigation-home-program-light-large"
+      },
+      {
+        "element": "\"Add day\" StaticText",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "navigation-home-expanded-light-large"
+      },
+      {
+        "element": "\"Add day\" StaticText",
+        "message": "Text clipped",
+        "state": "navigation-home-expanded-light-large"
+      },
+      {
+        "element": "\"Cancel\" Button",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "navigation-home-lineup-light-large"
+      },
+      {
+        "element": "\"New program\" StaticText",
+        "message": "Text clipped",
+        "state": "navigation-home-lineup-light-large"
+      },
+      {
+        "element": "\"Cancel\" Button",
+        "message": "Contrast failed",
+        "state": "navigation-home-lineup-light-large"
+      },
+      {
+        "element": "\"Strength\" StaticText",
+        "message": "Contrast failed",
+        "state": "navigation-home-lineup-light-large"
+      },
+      {
+        "element": "\"Start timer\" StaticText",
+        "message": "Text clipped",
+        "state": "navigation-home-builder-light-large"
+      },
+      {
+        "element": "\"Block 1 name\" TextField",
+        "message": "Text clipped",
+        "state": "navigation-home-builder-light-large"
+      },
+      {
+        "element": "\"Block 1 time\" TextField",
+        "message": "Text clipped",
+        "state": "navigation-home-builder-light-large"
+      },
+      {
+        "element": "\"Save timer\" Button",
+        "message": "Contrast failed",
+        "state": "navigation-home-builder-light-large"
+      }
+    ],
+    "statesWithFindings": 16,
+    "testPassOrder": "Audit with capture, then standalone screenshots",
+    "unfilteredAudits": 32
+  },
+  "checks": {
+    "discovery": "97 UI methods discovered, including all 94 original methods. Focused runs only.",
+    "final": {
+      "commit": "9a1ba8ad9f307ea714d66a729b7f55f116fb9e3f",
+      "failed": 0,
+      "methods": [
+        "BackupTests.testGoalReviewEachWeekNeedsAChoice()",
+        "BuiltinTemplateTests.testShortcutClearsSuggestedWeightAndSkipsAll()",
+        "GymTrainingTests.testSetTypesWarmupAMRAPDropRetryAndRelaunch()",
+        "LibraryTests.testAliasPreviewAndProgramGuideKeepOriginalNameAndNotes()",
+        "NavigationTests.testEmptyHomeAndAccountSettings()",
+        "NavigationTests.testTimersAndWorkoutExcludeTabAndBackupActions()",
+        "TimerTrainingTests.testStandaloneTimerBuildHIITAndCancelEdit()",
+        "TimerTrainingTests.testStandaloneTimerQuickPauseSaveEditDeleteUndoAndRerun()",
+        "TimerTrainingTests.testTimerDragAndMoveArrowsKeepBlockEdits()",
+        "TrainingTests.testGoalPickerZeroRepsAndCorrectedFinish()",
+        "TrainingTests.testOfflineRoundRetryReopenAndUndo()",
+        "TrainingTests.testQuickSwapKeepsSupersetRounds()",
+        "WorkoutSkipTests.testPopulatedHomeKeepsStartVisibleWhenPreviewIsCollapsed()",
+        "WorkoutSkipTests.testSkipRestPreservesSetFromFile()"
+      ],
+      "passed": 14,
+      "skipped": 0
+    },
+    "focused": {
+      "commit": "e91a136348d67b225c6efeb13d8e5e3386fa5bcc",
+      "failed": 0,
+      "methods": [
+        "BackupTests.testAccountSettingsCancelAndCommittedRestoreReturnsToWorkout()",
+        "BackupTests.testGoalReviewCancelAndKeepLocalAcrossReopen()",
+        "BackupTests.testGoalReviewEachWeekNeedsAChoice()",
+        "BackupTests.testGoalReviewIncomingStaleRetryAndRelaunch()",
+        "BackupTests.testProgramFileExportCancelStaleRetryRepeatAndReopen()",
+        "BuiltinTemplateTests.testFilterInspectBackAndCreateWithWeight()",
+        "BuiltinTemplateTests.testHotelRoomCancelStartFinishAndRepeat()",
+        "BuiltinTemplateTests.testMobilityAlongsideStrength()",
+        "BuiltinTemplateTests.testSavedTemplateDayFilterAndEditedNameSurviveSourceSwitch()",
+        "BuiltinTemplateTests.testShortcutClearsSuggestedWeightAndSkipsAll()",
+        "GuideTests.testOfflineLoggerGuidePreservesDraftAndCancelsExternalSearch()",
+        "GuideTests.testProgressGuideReturnsToExpandedExercise()",
+        "GymTrainingTests.testGymFloorPlateLineNearestPreviewAndSettings()",
+        "GymTrainingTests.testGymFloorSettingsRetryAndRelaunch()",
+        "GymTrainingTests.testSetTypesWarmupAMRAPDropRetryAndRelaunch()",
+        "HistoryTrainingTests.testMixedRepsOnlyRetryUndoAndHistory()",
+        "HistoryTrainingTests.testRepsOnlySharedHistoryFillsRepsWithoutWeight()",
+        "LibraryTests.testAliasPreviewAndProgramGuideKeepOriginalNameAndNotes()",
+        "LibraryTests.testSuggestionsCuesCustomNamesAndCancel()",
+        "LibraryTests.testSwapSuggestionsCancelCustomNameAndOfflineCues()",
+        "NavigationTests.testEmptyHomeAndAccountSettings()",
+        "NavigationTests.testLargeTextDraftFieldsStayVisibleWhileTyping()",
+        "NavigationTests.testNewProgramTypeAndNameWithKeyboard()",
+        "NavigationTests.testTimersAndWorkoutExcludeTabAndBackupActions()",
+        "NavigationTests.testWorkoutDraftAndCalendarSelectionSurviveTabChanges()",
+        "ProgramLineupTests.testChooseAnImportedProgramAndKeepOriginalInactive()",
+        "ProgramLineupTests.testCombinedProgramsKeepIndependentWeeksAndRunningWorkout()",
+        "ProgramLineupTests.testProgramDraftScratchResumeInactiveTemplateAndDiscard()",
+        "TimerTrainingTests.testIntervalAMRAPCountRelaunchFillRetryAndHistory()",
+        "TimerTrainingTests.testIntervalTabataPauseSkipEndAndUndo()",
+        "TimerTrainingTests.testStandaloneTimerBuildHIITAndCancelEdit()",
+        "TimerTrainingTests.testStandaloneTimerQuickPauseSaveEditDeleteUndoAndRerun()",
+        "TimerTrainingTests.testTimedSetStopFillRetryUndoAndRelaunch()",
+        "TimerTrainingTests.testTimerDragAndMoveArrowsKeepBlockEdits()",
+        "TrainingTests.testGoalPickerZeroRepsAndCorrectedFinish()",
+        "TrainingTests.testOfflineRoundRetryReopenAndUndo()",
+        "TrainingTests.testQuickSwapKeepsSupersetRounds()",
+        "TrainingTests.testSwapGiveBackRetryAndDiscard()",
+        "WorkoutSkipTests.testCombinedSkipAndUnskipOnlySelectedProgram()",
+        "WorkoutSkipTests.testPopulatedHomeKeepsStartVisibleWhenPreviewIsCollapsed()",
+        "WorkoutSkipTests.testSkipRestPreservesSetFromFile()",
+        "WorkoutSkipTests.testSkipUndoAdvanceUnskipAndStartAfterRelaunch()"
+      ],
+      "passed": 42,
+      "skipped": 0
+    },
+    "warnings": "Xcode reported invalid frame dimension during transitions and responsiveness warnings on some runs, also seen on the planning sources. No suppressed warnings or audit exclusions."
+  },
+  "configuration": "Debug, CODE_SIGNING_ALLOWED=NO",
+  "firstFullComparison": {
+    "detail": "The original two runs differed only within the iOS home indicator. All pixels outside these bounds were identical. The three states were repeated with both plain capture and unfiltered audit. The repeat used the same exported app with the other test simulator shut down. Both repeated hashes matched the original screenshot for each of the three affected states. All 32 stored candidate images come from the same full screenshot run.",
+    "differences": {
+      "navigation-home-builder-dark-default.png": {
+        "audit": "28929fb1325a1d2981314c5a45dc7f991f4b2fcf6a8e1c9b8a8f334260635a60",
+        "capture": "0119e2094668f10d3d221808c64ae8e4f9ebf919c5ab2b4407070d7614d04cc8",
+        "changedPixels": 6223,
+        "differenceBoundsPixels": [
+          377,
+          2493,
+          794,
+          2508
+        ]
+      },
+      "navigation-home-lineup-dark-default.png": {
+        "audit": "66731df3237d6f7b2e7f030e114c0dd6545eccc29e9ca021d28e8c718271e04a",
+        "capture": "a2cc59c60bd853d7dd298d90894b58291bdb56c57952435a5b3c9e04496f1bcd",
+        "changedPixels": 6223,
+        "differenceBoundsPixels": [
+          377,
+          2493,
+          794,
+          2508
+        ]
+      },
+      "navigation-home-timers-light-large.png": {
+        "audit": "922fb6454062aa1d6b356c9a12c23ac263ab7ab7072432c9bcad3d4f62e582d8",
+        "capture": "5b7be8053b24db76b60df9eb6a96d5a2970d3c105eb09b20c37a1a2c4dd493cc",
+        "changedPixels": 6225,
+        "differenceBoundsPixels": [
+          377,
+          2493,
+          794,
+          2508
+        ]
+      }
+    },
+    "matches": 29,
+    "repeat": "Run both test methods with the matrix restricted to the three filenames here. No cropping, masking, reference changes or audit filters.",
+    "repeatFindings": 0,
+    "repeatUnfilteredAudits": 3
+  },
+  "fixtures": {
+    "account": "Empty store, Account.",
+    "builder": "Empty store, Build a HIIT timer.",
+    "empty": "Fresh anonymous store.",
+    "expanded": "Same as program with strength a expanded. Baseline is always expanded.",
+    "lineup": "Same program, Programs sheet.",
+    "newProgram": "Empty store, New Program. Visible by default on the baseline.",
+    "program": "Local built-in strength + cardio, 5 days. Six weeks, blank initial weights, made current, week 1, no logs.",
+    "timers": "Empty store, Timers."
+  },
+  "macOS": "27.3 (26C62)",
+  "protocol": "Two launches of each synthetic state using distinct local test IDs. First stable consecutive screenshot pair at 1170x2532. One pass also audits immediately after capture via performAccessibilityAudit() without exclusions. Frame equality uses SHA-256 of original PNG bytes and RGB pixel differences.",
+  "reproduce": "At the after commit run bash ios/VisualTests/workout_home.sh with Xcode 27.3. The planning revision's audit issues cause nonzero exit after both comparisons. Review each .xcresult and log in the printed directory. To repeat the three states separately, restrict the loop in the disposable test export to those filenames and run both methods.",
+  "sdk": "iphonesimulator27.3",
+  "settings": {
+    "animation": false,
+    "appearance": [
+      "dark",
+      "light"
+    ],
+    "language": "en",
+    "locale": "en_US",
+    "networkGuard": true,
+    "nowMilliseconds": 1800000000000,
+    "scrollIndicators": false,
+    "type": {
+      "default": "UICTContentSizeCategoryL",
+      "large": "UICTContentSizeCategoryAccessibilityM"
+    },
+    "zone": "America/New_York"
+  },
+  "simulator": {
+    "architecture": "arm64",
+    "battery": "charged 100%",
+    "cellularBars": 4,
+    "increaseContrast": false,
+    "model": "iPhone 14",
+    "orientation": "portrait",
+    "pixels": [
+      1170,
+      2532
+    ],
+    "points": [
+      390,
+      844
+    ],
+    "runtime": "iOS 27.3 (24C64)",
+    "scale": 3,
+    "statusBarTime": "09:41",
+    "wifiBars": 3
+  },
+  "status": "Review evidence only. No reference promotion.",
+  "swift": "6.4.4"
+}
