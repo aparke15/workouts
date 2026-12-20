@@ -126,6 +126,8 @@ struct ProgramLineupView: View {
             }
         } else {
             Button("New program", systemImage: "plus") { creating = true }
+                .buttonStyle(WorkoutButtonStyle(variant: .primary))
+                .listRowBackground(Color.clear)
             RecentlyDeleted(lineup: lineup)
             if !title.isEmpty {
                 Text("Programs with the same name and type are numbered newest first.")
@@ -137,13 +139,18 @@ struct ProgramLineupView: View {
                     Section(status.label) {
                         ForEach(entries) { entry in
                             Button { selection = entry } label: {
-                                VStack(alignment: .leading, spacing: 5) {
-                                    Text(title(entry)).font(.headline)
-                                    Text(entry.type.rawValue.capitalized).foregroundStyle(.secondary)
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 5) {
+                                        Text(title(entry)).font(.headline).fixedSize(horizontal: false, vertical: true)
+                                        Text(entry.type.rawValue.capitalized).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right").foregroundStyle(.secondary).accessibilityHidden(true)
                                 }
                                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                                 .contentShape(Rectangle())
                             }
+                            .buttonStyle(.plain)
                             .accessibilityLabel("\(status.label) \(entry.type.rawValue) program, \(title(entry))")
                         }
                     }

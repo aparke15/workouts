@@ -113,8 +113,15 @@ struct IntervalEditor: View {
                 let title = "Block \(i + 1)"
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
+                        Image(systemName: "line.3.horizontal")
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                            .draggable(block.id.uuidString)
+                            .accessibilityHidden(true)
                         Text("\(title) · \(block.kind.name)").bold().accessibilityAddTraits(.isHeader)
                         Spacer()
+                    }
+                    HStack {
                         Button { draft.blocks.swapAt(i, i - 1) } label: { Image(systemName: "arrow.up") }
                             .accessibilityLabel("Move \(title) up").disabled(i == 0)
                         Button { draft.blocks.swapAt(i, i + 1) } label: { Image(systemName: "arrow.down") }
@@ -139,6 +146,14 @@ struct IntervalEditor: View {
                         Text("Use 1–3600 seconds, 0–3600 for rest, 1–100 rounds and up to 60 characters for the name.")
                             .font(.footnote).foregroundStyle(.red)
                     }
+                }
+                .dropDestination(for: String.self) { values, _ in
+                    guard values.count == 1,
+                          let from = draft.blocks.firstIndex(where: { $0.id.uuidString == values[0] }),
+                          let to = draft.blocks.firstIndex(where: { $0.id == block.id }),
+                          from != to else { return false }
+                    draft.blocks.move(fromOffsets: IndexSet(integer: from), toOffset: from < to ? to + 1 : to)
+                    return true
                 }
             }
         }

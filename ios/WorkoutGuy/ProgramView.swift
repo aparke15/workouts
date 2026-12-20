@@ -4,36 +4,34 @@ import WorkoutStore
 
 struct NewProgramView: View {
     let lineup: ProgramLineup
+    @State private var creating = false
     @State private var scroll = ScrollPosition()
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                OneOffButton()
-                RecentlyDeleted(lineup: lineup)
-                WorkoutCard {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ProgramCreation(lineup: lineup, cardScroll: $scroll)
+                if creating {
+                    Button("Back", systemImage: "chevron.left") { creating = false }
+                        .buttonStyle(WorkoutButtonStyle(variant: .ghost, size: .small, expand: false))
+                    WorkoutCard {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ProgramCreation(lineup: lineup, cardScroll: $scroll)
+                        }
                     }
+                } else {
+                    OneOffButton()
+                    Button("New Program", systemImage: "plus") { creating = true }
+                        .buttonStyle(WorkoutButtonStyle(variant: .secondary))
+                        .accessibilityIdentifier("workout.newProgram")
+                    DraftResumeButtons(lineup: lineup)
+                        .buttonStyle(WorkoutButtonStyle(variant: .ghost))
+                    RecentlyDeleted(lineup: lineup)
                 }
-                HomeTools()
-                    .buttonStyle(WorkoutButtonStyle(variant: .ghost))
             }.padding(.horizontal).padding(.bottom)
                 .coordinateSpace(name: "program.form")
         }
         .scrollDismissesKeyboard(.immediately)
         .scrollPosition($scroll)
-    }
-}
-
-private struct HomeTools: View {
-    @Environment(TrainingModel.self) private var model
-
-    var body: some View {
-        Button("Program files", systemImage: "doc") { model.showProgramFiles = true }
-            .accessibilityIdentifier("workout.files")
-            .accessibilityHint("Import a program or export one from this iPhone")
-        Button("Bar and plates", systemImage: "dumbbell") { model.editor = .plates(nil) }
     }
 }
 
@@ -43,7 +41,7 @@ private struct OneOffButton: View {
         Button { model.editor = .oneOff } label: {
             HStack {
                 Image(systemName: "bolt").accessibilityHidden(true)
-                Text("Start one-off workout").fixedSize(horizontal: false, vertical: true)
+                Text("New Workout").fixedSize(horizontal: false, vertical: true)
             }
         }
         .buttonStyle(WorkoutButtonStyle(variant: .primary))
@@ -119,7 +117,6 @@ struct ProgramView: View {
                 Button("Manage programs", systemImage: "list.bullet.rectangle") { model.editor = .programs(lineup) }
             }
             OneOffButton()
-            HomeTools()
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let receipt = model.snapshot?.workoutSkip {
@@ -178,20 +175,19 @@ struct ProgramView: View {
 
     @ViewBuilder private func header(_ program: TrainingProgram) -> some View {
         let id = program.program.id
-        let progress = program.progress
         let entry = lineup.schedule.current.first { $0.id == id }
         let name = entry?.name ?? ""
-        Section {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(name).font(.title.bold()).accessibilityAddTraits(.isHeader)
-                Text("Week \(progress.currentWeek) of \(progress.weeks)").foregroundStyle(.secondary)
-                if let next = lineup.schedule.next(after: id) { Text("Queued next · \(next.name)") }
+        WorkoutCard {
+            VStack(alignment: .leading, spacing: 10) {
+                summary(program)
+                Button("Add day", systemImage: "plus") { model.editor = .day(id) }
+                    .accessibilityLabel(programs.count > 1 ? "Add day to \(name), \(entry?.type.rawValue ?? "")" : "Add day")
+                    .buttonStyle(WorkoutButtonStyle(variant: .secondary, size: .small))
             }
-            Button("Add day", systemImage: "plus") { model.editor = .day(id) }
-                .accessibilityLabel(programs.count > 1 ? "Add day to \(name), \(entry?.type.rawValue ?? "")" : "Add day")
-        } header: {
-            if let entry { Text("Current \(entry.type.rawValue) program").textCase(nil) }
         }
+        .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
     }
 
     private struct ScheduledDay {

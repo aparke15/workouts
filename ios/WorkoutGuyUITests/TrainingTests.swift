@@ -14,6 +14,7 @@ final class TrainingTests: TrainingCase {
         app.launch()
 
         checkGuard()
+        tap("workout.newProgram")
         enter("Program name", "Strength")
         tap("Next: edit program")
         tap("Create program")
@@ -163,6 +164,7 @@ extension TrainingTests {
         app.launchArguments = ["-checkOfflineLaunch"]
         app.launch()
         checkGuard()
+        tap("workout.newProgram")
         enter("Program name", "Progression")
         tap("Next: edit program")
         tap("Create program")
@@ -256,6 +258,7 @@ extension TrainingCase {
     }
 
     fileprivate func createPullWorkout(shortRest: Bool = false) {
+        tap("workout.newProgram")
         enter("Program name", "Timing")
         tap("Next: edit program")
         tap("Create program")
@@ -537,7 +540,7 @@ extension TrainingTests {
         tap("Pause workout")
         askToDiscard()
         tap("Discard")
-        see("New program")
+        XCTAssertTrue(app.buttons["workout.newProgram"].waitForExistence(timeout: 5))
         app.terminate()
         launch(minutes: 2)
         tap("workout.oneOff")
@@ -545,7 +548,7 @@ extension TrainingTests {
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Hotel gym")).firstMatch.exists)
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "Start like an earlier workout")).firstMatch.exists)
         tap("Cancel")
-        see("New program")
+        XCTAssertTrue(app.buttons["workout.newProgram"].waitForExistence(timeout: 5))
     }
 }
 
@@ -563,6 +566,7 @@ extension TrainingTests {
         continueAfterFailure = false
         app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
         launch(minutes: 0)
+        tap("workout.newProgram")
         enter("Program name", "Strength")
         tap("Next: edit program")
         tap("Create program")
@@ -883,6 +887,7 @@ extension HistoryTrainingTests {
         continueAfterFailure = false
         app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
         launch(minutes: 0, flags: ["-failFirstLog"])
+        tap("workout.newProgram")
         enter("Program name", "Mixed")
         tap("Next: edit program")
         tap("Create program")
@@ -990,9 +995,10 @@ extension HistoryTrainingTests {
         tap("workout.skip")
         tap("workout.skip")
         tap("Finish workout")
-        XCTAssertTrue(app.textFields["Program name"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["workout.newProgram"].waitForExistence(timeout: 5))
         app.terminate()
         launch(minutes: 1)
+        tap("workout.newProgram")
         enter("Program name", "Bodyweight")
         tap("Next: edit program")
         tap("Create program")
@@ -1034,7 +1040,8 @@ final class TimerTrainingTests: TrainingCase {
         launch(minutes: 0, flags: ["-failFirstLog", "-testSetClock"])
         tap("workout.timers")
         tap("Off")
-        tap("Close timers")
+        tap("timers.back")
+        tap("workout.newProgram")
         enter("Program name", "Timed")
         tap("Next: edit program")
         tap("Create program")
@@ -1144,9 +1151,10 @@ extension TimerTrainingTests {
         tap("workout.skip")
         tap("workout.skip")
         tap("Finish workout")
-        XCTAssertTrue(app.textFields["Program name"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["workout.newProgram"].waitForExistence(timeout: 5))
         app.terminate()
         launch(minutes: 1)
+        tap("workout.newProgram")
         enter("Program name", "Balance")
         tap("Next: edit program")
         tap("Create program")
@@ -1273,7 +1281,7 @@ extension TimerTrainingTests {
         see("1 of 1 sets logged")
         see("3 rounds + 2 reps logged")
         tap("Finish workout")
-        XCTAssertTrue(app.textFields["Program name"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["workout.newProgram"].waitForExistence(timeout: 5))
         app.terminate()
         launch(minutes: 9)
         tap("tab.progress")
@@ -1443,8 +1451,8 @@ extension TimerTrainingTests {
         see("Timer complete")
         see("0:57")
         tap("Done")
-        tap("Close timers")
-        XCTAssertTrue(app.textFields["Program name"].waitForExistence(timeout: 5))
+        tap("timers.back")
+        XCTAssertTrue(app.buttons["workout.newProgram"].waitForExistence(timeout: 5))
     }
 
     func testStandaloneTimerBuildHIITAndCancelEdit() {
@@ -1480,8 +1488,8 @@ extension TimerTrainingTests {
         tap("End early")
         see("Ended early")
         tap("Done")
-        tap("Close timers")
-        XCTAssertTrue(app.textFields["Program name"].waitForExistence(timeout: 5))
+        tap("timers.back")
+        XCTAssertTrue(app.buttons["workout.newProgram"].waitForExistence(timeout: 5))
     }
 }
 
@@ -1624,7 +1632,8 @@ final class GymTrainingTests: TrainingCase {
         continueAfterFailure = false
         app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
         launch(minutes: 0, flags: ["-failFirstPlates"])
-        tap("Bar and plates")
+        tap("tab.account")
+        tap("account.plates")
         XCTAssertTrue(app.buttons["45 lb bar"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["45 lb bar"].isSelected)
         tap("35 lb bar")
@@ -1639,10 +1648,11 @@ final class GymTrainingTests: TrainingCase {
         tap("Save plates")
         XCTAssertTrue(app.alerts["Couldn’t save"].waitForExistence(timeout: 5))
         tap("Retry")
-        XCTAssertTrue(app.buttons["Bar and plates"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["account.plates"].waitForExistence(timeout: 5))
         app.terminate()
         launch(minutes: 1)
-        tap("Bar and plates")
+        tap("tab.account")
+        tap("account.plates")
         XCTAssertTrue(app.buttons["35 lb bar"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["35 lb bar"].isSelected)
         XCTAssertTrue(app.buttons["45 lb plates"].isSelected)
@@ -1840,6 +1850,7 @@ extension GymTrainingTests {
         continueAfterFailure = false
         app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
         launch(minutes: 0, flags: ["-failFirstLog"])
+        tap("workout.newProgram")
         enter("Program name", "Volume")
         tap("Next: edit program")
         tap("Create program")

@@ -50,22 +50,7 @@ struct ProgramCreation: View {
     }
 
     var body: some View {
-        if !lineup.drafts.isEmpty {
-            let labels = Self.titles(lineup.drafts)
-            Section("Not created yet") {
-                ForEach(lineup.drafts, id: \.id) { draft in
-                    Button {
-                        model.save(draft: .resume(draft.id, lineup))
-                    } label: {
-                        Text("Continue \(labels[draft.id] ?? "draft")")
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .accessibilityValue("\(draft["type"].text ?? "strength"), \(draft["weeks"].formatted) weeks")
-                }
-            }
-        }
+        if !onCard { DraftResumeButtons(lineup: lineup) }
         Section {
             Text("New program").font(.title.bold()).accessibilityAddTraits(.isHeader)
             Picker("Start from", selection: $usingTemplate) {
@@ -339,6 +324,30 @@ struct ProgramDraftView: View {
         let key = id, review = lineup, active = activate
         model.save(edit: .finishDraft, draft: .leave) { tx, stamp in
             try tx.finishDraft(key, makeActive: active, reviewing: review, confirmed: confirmed, stamp)
+        }
+    }
+}
+
+struct DraftResumeButtons: View {
+    @Environment(TrainingModel.self) private var model
+    let lineup: ProgramLineup
+
+    var body: some View {
+        if !lineup.drafts.isEmpty {
+            let labels = ProgramCreation.titles(lineup.drafts)
+            Section("Not created yet") {
+                ForEach(lineup.drafts, id: \.id) { draft in
+                    Button {
+                        model.save(draft: .resume(draft.id, lineup))
+                    } label: {
+                        Text("Continue \(labels[draft.id] ?? "draft")")
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityValue("\(draft["type"].text ?? "strength"), \(draft["weeks"].formatted) weeks")
+                }
+            }
         }
     }
 }

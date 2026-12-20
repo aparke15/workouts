@@ -26,7 +26,7 @@ final class NavigationVisualTests: XCTestCase {
             fixture.open(.empty, exercise: squat ? "dumbbell back squat" : "Press")
             for _ in 1...3 { fixture.tap("workout.log") }
             fixture.tap("Finish workout")
-            XCTAssertTrue(app.textFields["Program name"].waitForExistence(timeout: 6))
+            XCTAssertTrue(app.buttons["home.backups"].waitForExistence(timeout: 6))
             let logged = try XCTUnwrap(app.launchEnvironment["WORKOUT_TEST_ID"])
             app.terminate()
 
@@ -52,7 +52,11 @@ final class NavigationVisualTests: XCTestCase {
                         #endif
                         switch page {
                         case "workout":
+                            #if NAVIGATION_BASELINE
                             XCTAssertTrue(app.staticTexts["New program"].waitForExistence(timeout: 5))
+                            #else
+                            XCTAssertTrue(app.buttons["workout.newProgram"].waitForExistence(timeout: 5))
+                            #endif
                         case "progress":
                             #if NAVIGATION_BASELINE
                             XCTAssertTrue(app.staticTexts["1 workout this month"].waitForExistence(timeout: 6))
@@ -75,7 +79,11 @@ final class NavigationVisualTests: XCTestCase {
                             XCTAssertTrue(app.buttons["account.backups"].waitForExistence(timeout: 5))
                             #endif
                         default:
+                            #if NAVIGATION_BASELINE
                             XCTAssertTrue(app.buttons["Close timers"].waitForExistence(timeout: 5))
+                            #else
+                            XCTAssertTrue(app.buttons["timers.back"].waitForExistence(timeout: 5))
+                            #endif
                         }
                         if audit {
                             try app.performAccessibilityAudit()

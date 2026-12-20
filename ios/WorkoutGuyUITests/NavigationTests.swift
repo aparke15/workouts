@@ -31,8 +31,23 @@ final class NavigationTests: XCTestCase {
         }
     }
 
+    func testEmptyHomeAndAccountSettings() {
+        launch()
+        XCTAssertFalse(app.textFields["Program name"].exists)
+        XCTAssertTrue(app.buttons["workout.oneOff"].isHittable)
+        XCTAssertTrue(app.buttons["workout.newProgram"].isHittable)
+        XCTAssertFalse(app.buttons["workout.files"].exists)
+        select("account")
+        XCTAssertTrue(app.buttons["workout.files"].isHittable)
+        XCTAssertTrue(app.buttons["account.plates"].isHittable)
+        select("workout")
+        app.buttons["workout.newProgram"].tap()
+        XCTAssertTrue(app.textFields["Program name"].waitForExistence(timeout: 5))
+    }
+
     func testWorkoutDraftAndCalendarSelectionSurviveTabChanges() {
         launch()
+        app.buttons["workout.newProgram"].tap()
         let field = app.textFields["Program name"]
         field.tap()
         field.typeText("Winter")
@@ -72,6 +87,7 @@ final class NavigationTests: XCTestCase {
 
     func testLargeTextDraftFieldsStayVisibleWhileTyping() {
         launch(largeText: true)
+        app.buttons["workout.newProgram"].tap()
         let title = app.descendants(matching: .any)["home.title"]
         let tabs = app.buttons["tab.calendar"]
         let keyboard = app.keyboards.firstMatch
@@ -113,6 +129,7 @@ final class NavigationTests: XCTestCase {
 
     func testNewProgramTypeAndNameWithKeyboard() {
         launch()
+        app.buttons["workout.newProgram"].tap()
         app.buttons["program.type"].tap()
         app.buttons["Cardio"].tap()
         let name = app.textFields["Program name"]
@@ -135,9 +152,9 @@ final class NavigationTests: XCTestCase {
     func testTimersAndWorkoutExcludeTabAndBackupActions() {
         launch()
         app.buttons["workout.timers"].tap()
-        XCTAssertTrue(app.buttons["Close timers"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["timers.back"].waitForExistence(timeout: 5))
         checkExclusiveScreen()
-        app.buttons["Close timers"].tap()
+        app.buttons["timers.back"].tap()
         select("workout")
         app.buttons["workout.oneOff"].tap()
         XCTAssertTrue(app.buttons["Start blank workout"].waitForExistence(timeout: 5))

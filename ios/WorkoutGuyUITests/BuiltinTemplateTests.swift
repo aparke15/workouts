@@ -33,6 +33,7 @@ final class BuiltinTemplateTests: XCTestCase {
 
     func testFilterInspectBackAndCreateWithWeight() {
         launch()
+        tap("workout.newProgram")
         browse()
         tap("templates.days")
         tap("4 days")
@@ -87,6 +88,7 @@ final class BuiltinTemplateTests: XCTestCase {
 
     func testMobilityAlongsideStrength() {
         launch()
+        tap("workout.newProgram")
         app.textFields["Program name"].tap()
         app.textFields["Program name"].typeText("Strength")
         tap("Next: edit program")
@@ -213,6 +215,7 @@ extension BuiltinTemplateTests {
 
     func testShortcutClearsSuggestedWeightAndSkipsAll() {
         launch()
+        tap("workout.newProgram")
         tap("From a template")
         let shortcut = "strength + cardio, 5 days"
         tap(shortcut)

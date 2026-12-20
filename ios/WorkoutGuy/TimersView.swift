@@ -5,6 +5,7 @@ import WorkoutStore
 struct TimersView: View {
     @Environment(TrainingModel.self) private var model
     @Environment(\.workoutTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var size
     let library: TimerLibrary
 
     var body: some View {
@@ -27,46 +28,39 @@ struct TimersView: View {
     private var list: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Timers").font(.title.bold()).accessibilityAddTraits(.isHeader)
+                Button("Back", systemImage: "chevron.left") { model.timers(close: true) }
+                    .buttonStyle(WorkoutButtonStyle(variant: .ghost, size: .small, expand: false))
+                    .accessibilityIdentifier("timers.back")
                 Spacer()
-                Button("Close timers") { model.timers(close: true) }
-                    .buttonStyle(WorkoutButtonStyle(variant: .secondary, size: .small, expand: false))
-            }.padding(.horizontal)
+            }.padding(.horizontal, 8)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
+                    Text("Timers").font(.title.bold()).accessibilityAddTraits(.isHeader)
                     if let deleted = library.deleted {
                         Text("\(deleted.name) deleted")
                         Button("Undo delete") { model.timers(.undoDelete, reviewing: library) }
                             .buttonStyle(WorkoutButtonStyle(variant: .secondary))
                     } else if let notice = model.timerNotice { Text(notice) }
                     Text("Quick start").font(.headline).accessibilityAddTraits(.isHeader)
-                    WorkoutCard {
-                        VStack(alignment: .leading, spacing: 10) {
-                            ForEach(TimerPreset.allCases, id: \.self) { preset in
-                                Button { edit(TimerDraft(preset)) } label: {
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(preset.rawValue).font(.headline)
-                                        Text(IntervalTimer(preset.timer)?.describe(preset.timer) ?? "")
-                                            .foregroundStyle(theme.dim)
-                                    }
-                                    .frame(maxWidth: .infinity, minHeight: 45, alignment: .leading)
-                                    .contentShape(Rectangle())
+                    let columns = size.isAccessibilitySize ? 1 : 3
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 8) {
+                        ForEach(TimerPreset.allCases.filter { $0 != .hiit }, id: \.self) { preset in
+                            Button { edit(TimerDraft(preset)) } label: {
+                                VStack(spacing: 6) {
+                                    Text(preset.rawValue).font(.headline)
+                                    Text(IntervalTimer(preset.timer)?.describe(preset.timer) ?? "")
+                                        .font(.caption).foregroundStyle(theme.dim)
                                 }
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("timers.\(preset.rawValue)")
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(8)
+                                .frame(maxWidth: .infinity, minHeight: 84)
+                                .background(theme.panel, in: RoundedRectangle(cornerRadius: 14))
+                                .contentShape(Rectangle())
                             }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("timers.\(preset.rawValue)")
                         }
-                    }
-                    Text("Get-ready countdown").font(.headline).accessibilityAddTraits(.isHeader)
-                    Group {
-                        Picker("Get ready", selection: Binding(get: { library.countdown }, set: { seconds in
-                            model.timers(.countdown(seconds), reviewing: library)
-                        })) {
-                            Text("Off").tag(0)
-                            ForEach([3, 5, 10], id: \.self) { Text("\($0)s").tag($0) }
-                        }.pickerStyle(.segmented)
-
-                        Text("Applies to timers and timed sets. Rest starts immediately.").font(.footnote).foregroundStyle(theme.dim)
                     }
                     Text("Your timers").font(.headline).accessibilityAddTraits(.isHeader)
                     if library.saved.isEmpty {
@@ -88,6 +82,21 @@ struct TimersView: View {
                                 }.accessibilityLabel("Start \(item.name)")
                             }.buttonStyle(.borderless)
                         }
+                    }
+                    Button(TimerPreset.hiit.rawValue, systemImage: "plus") { edit(TimerDraft(.hiit)) }
+                        .buttonStyle(WorkoutButtonStyle(variant: .secondary))
+                        .accessibilityIdentifier("timers.\(TimerPreset.hiit.rawValue)")
+                    Divider().padding(.vertical, 4)
+                    Text("Get-ready countdown").font(.headline).accessibilityAddTraits(.isHeader)
+                    Group {
+                        Picker("Get ready", selection: Binding(get: { library.countdown }, set: { seconds in
+                            model.timers(.countdown(seconds), reviewing: library)
+                        })) {
+                            Text("Off").tag(0)
+                            ForEach([3, 5, 10], id: \.self) { Text("\($0)s").tag($0) }
+                        }.pickerStyle(.segmented)
+
+                        Text("Applies to timers and timed sets. Rest starts immediately.").font(.footnote).foregroundStyle(theme.dim)
                     }
                 }.padding()
             }

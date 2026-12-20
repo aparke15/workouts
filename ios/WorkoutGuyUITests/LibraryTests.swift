@@ -49,6 +49,7 @@ final class LibraryTests: XCTestCase {
         continueAfterFailure = false
         app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
         launch()
+        tap("workout.newProgram")
         enter("Program name", "Library")
         tap("Next: edit program")
         tap("Create program")

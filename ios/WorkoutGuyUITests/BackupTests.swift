@@ -61,7 +61,7 @@ final class BackupTests: XCTestCase {
         tap("Include account records")
         tap("Cancel")
         tap("Done")
-        XCTAssertTrue(app.textFields["Program name"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["workout.newProgram"].waitForExistence(timeout: 4))
         openFile()
         tap("Skip account records")
         XCTAssertTrue(app.staticTexts["Account records excluded"].waitForExistence(timeout: 4))
@@ -110,7 +110,7 @@ final class BackupTests: XCTestCase {
         confirm(cancel: true)
         tap("Cancel")
         tap("Done")
-        XCTAssertTrue(app.textFields["Program name"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["workout.newProgram"].waitForExistence(timeout: 4))
         openFile()
         tap("Skip account records")
         confirm()
@@ -176,7 +176,7 @@ final class BackupTests: XCTestCase {
         alert.buttons["OK"].tap()
         XCTAssertTrue(app.buttons["Restore from Files"].waitForExistence(timeout: 4))
         tap("Done")
-        XCTAssertTrue(app.textFields["Program name"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["workout.newProgram"].waitForExistence(timeout: 4))
     }
 
     func testDamagedFileLeavesOriginalUsable() {
@@ -184,7 +184,7 @@ final class BackupTests: XCTestCase {
         openFile()
         message("Couldn’t open backup")
         tap("Done")
-        XCTAssertTrue(app.textFields["Program name"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["workout.newProgram"].waitForExistence(timeout: 4))
     }
 
     func testFilesPickerCancellation() {
@@ -203,12 +203,13 @@ final class BackupTests: XCTestCase {
             XCTAssertFalse(app.alerts.firstMatch.exists)
         }
         tap("Done")
-        XCTAssertTrue(app.textFields["Program name"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["workout.newProgram"].waitForExistence(timeout: 4))
     }
 }
 
 extension BackupTests {
     private func createAndShowPrograms() {
+        tap("workout.newProgram")
         let field = app.textFields["Program name"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
@@ -249,6 +250,7 @@ extension BackupTests {
         XCTAssertTrue(app.staticTexts["Strength"].waitForExistence(timeout: 5))
         app.terminate()
         launch()
+        tap("tab.account")
         tap("workout.files")
         for i in 0...2 {
             let row = app.buttons["program.export.\(i)"]
@@ -265,6 +267,7 @@ extension BackupTests {
 
     func testProgramFileRejectsFullBackup() {
         launch(["-useBackupAsProgram"])
+        tap("tab.account")
         tap("workout.files")
         tap("Import from Files")
         let alert = app.alerts["Couldn’t open program"]
@@ -472,6 +475,7 @@ extension BackupTests {
         for (kind, action) in [("Ended", "Import as ended"), ("Template", "Import template")] {
             app.launchEnvironment["WORKOUT_TEST_PROGRAM"] = kind
             launch()
+            tap("tab.account")
             tap("workout.files")
             tap("Import from Files")
             tap(action)

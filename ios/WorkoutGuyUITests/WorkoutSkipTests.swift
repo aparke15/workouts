@@ -40,6 +40,7 @@ final class WorkoutSkipTests: XCTestCase {
 
     private func create() {
         launch()
+        tap("workout.newProgram")
         enter("Program name", "Strength")
         tap("Next: edit program")
         tap("Create program")
@@ -52,6 +53,23 @@ final class WorkoutSkipTests: XCTestCase {
         tap("Done")
         tap("Save exercise")
         see("Week 1 of 6")
+    }
+
+    func testPopulatedHomeKeepsStartVisibleWhenPreviewIsCollapsed() {
+        create()
+        app.terminate()
+        launch()
+        let preview = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'workout.preview.'")).firstMatch
+        XCTAssertTrue(preview.waitForExistence(timeout: 5))
+        XCTAssertEqual(preview.value as? String, "Collapsed")
+        XCTAssertFalse(app.buttons["Set manual goal"].exists)
+        XCTAssertTrue(app.buttons["Start Lift"].isHittable)
+        preview.tap()
+        XCTAssertTrue(app.buttons["Set manual goal"].waitForExistence(timeout: 5))
+        preview.tap()
+        XCTAssertFalse(app.buttons["Set manual goal"].exists)
+        tap("Start Lift")
+        see("0 of 3 sets logged")
     }
 
     func testSkipUndoAdvanceUnskipAndStartAfterRelaunch() {
