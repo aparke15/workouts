@@ -1,0 +1,671 @@
+{
+  "review": "Unapproved compatibility evidence only. No reference changes.",
+  "candidate": "575791bf55393f7a269e34b50de13d63c345f7f7",
+  "approvedAt": "498f9731c5eba413fa4b9db2ac9c2f4df5895fe2",
+  "comparedWith": "7cfb15f2f0ae15fa6e7ebdfcea63d5566ade68f1",
+  "toolchain": {
+    "macOS": "27.3 (26C62)",
+    "Xcode": "27.3 (27C47)",
+    "Swift": "6.4.4",
+    "SDK": "iphonesimulator27.3 (24C60)",
+    "signing": false,
+    "configuration": "Debug"
+  },
+  "simulator": {
+    "device": "iPhone 14",
+    "runtime": "iOS 27.3 (24C64)",
+    "deviceType": "com.apple.CoreSimulator.SimDeviceType.iPhone-14",
+    "deviceId": "697D0865-B58E-4490-9515-DCC5E0D12A7F",
+    "orientation": "portrait",
+    "points": [
+      390,
+      844
+    ],
+    "scale": 3,
+    "pixels": [
+      1170,
+      2532
+    ]
+  },
+  "bodySettings": {
+    "language": "en",
+    "locale": "en_US",
+    "zone": "America/New_York",
+    "WORKOUT_TEST_NOW": 1800000000000,
+    "keyboard": "software",
+    "network": "offline guard active",
+    "data": "Disposable UUID-scoped empty owner, or seven synthetic days seeded from ios/VisualTests/body.json. No workouts. The candidate opens Body weight and baseline ends at exercise history.",
+    "appearances": [
+      "light",
+      "dark"
+    ],
+    "contentSize": {
+      "default": "Large",
+      "large": "Accessibility 1 via UIKit launch argument"
+    },
+    "increaseContrast": false,
+    "animations": "UIKit and SwiftUI disabled in exported app",
+    "statusBar": {
+      "time": "09:41",
+      "batteryState": "charged",
+      "batteryLevel": 100,
+      "wifiMode": "active",
+      "wifiBars": 3,
+      "cellularMode": "active",
+      "cellularBars": 4,
+      "dataNetwork": "wifi"
+    },
+    "scrollIndicators": "hidden in navigation exports"
+  },
+  "bodyInputsSha256": "0d3d2062170653774c278ebbd203c065d3010bb34823a8977a5123e8b2e57259",
+  "checks": {
+    "body-1": {
+      "result": "Passed",
+      "startTime": 1797752465.995,
+      "finishTime": 1797752567.429,
+      "passedTests": 1,
+      "failedTests": 0,
+      "skippedTests": 0,
+      "logSha256": "e38a491be6467ba1ca4a07eb9246f1436e7b3002a4d67d0f2f32976835d3b07b",
+      "summarySha256": "e6b0ea7e3e67bb520e1752e6ed6682b11103deafde186ac2a382914e7f639056",
+      "issues": [],
+      "captureCount": 8
+    },
+    "body-2": {
+      "result": "Passed",
+      "startTime": 1797752568.469,
+      "finishTime": 1797752635.873,
+      "passedTests": 1,
+      "failedTests": 0,
+      "skippedTests": 0,
+      "logSha256": "846c74a8efc66018af928befdfdca383acf4b33e3e2e4bfcb4c08fed9df3b6db",
+      "summarySha256": "9939ee38cb6edf5bed11759df7b790c2d49fd7fa93929f1e35a9f38ef956f218",
+      "issues": [],
+      "captureCount": 8
+    },
+    "body-audit": {
+      "result": "Passed",
+      "startTime": 1797752636.842,
+      "finishTime": 1797752732.742,
+      "passedTests": 1,
+      "failedTests": 0,
+      "skippedTests": 0,
+      "logSha256": "befed94c69cb0a6d17d74606d18d4cf58a3d525f60b211df58f3feac4a389025",
+      "summarySha256": "f7e8e47b0c74204b6a198173010d279d6cf7fc00600186feb71d9801bf362b7a",
+      "issues": [],
+      "frames": [
+        "body-populated-dark-default body.heading (16.0, 130.56966145833331, 127.66666666666666, 26.333333333333258) between 89.33333333333333 and 746.0",
+        "body-populated-dark-default body.log (307.0, 121.33333333333333, 67.0, 44.999999999999986) between 89.33333333333333 and 746.0",
+        "body-populated-dark-large body.heading (16.0, 137.87565104166666, 196.66666666666666, 40.666666666666515) between 103.66666666666667 and 746.0",
+        "body-populated-dark-large body.log (280.66666666666663, 135.6666666666662, 93.33333333333331, 45.0) between 103.66666666666667 and 746.0",
+        "body-populated-light-default body.heading (16.0, 130.56966145833331, 127.66666666666666, 26.333333333333258) between 89.33333333333333 and 746.0",
+        "body-populated-light-default body.log (307.0, 121.33333333333333, 67.0, 44.999999999999986) between 89.33333333333333 and 746.0",
+        "body-populated-light-large body.heading (16.0, 137.87565104166666, 196.66666666666666, 40.666666666666515) between 103.66666666666667 and 746.0",
+        "body-populated-light-large body.log (280.66666666666663, 135.6666666666662, 93.33333333333331, 45.0) between 103.66666666666667 and 746.0",
+        "body-empty-dark-default body.heading (16.0, 455.5696614583333, 127.66666666666666, 26.333333333333258) between 89.33333333333333 and 746.0",
+        "body-empty-dark-default body.log (307.0, 446.3333333333333, 67.0, 45.0) between 89.33333333333333 and 746.0",
+        "body-empty-dark-large body.heading (16.0, 253.20898437500014, 196.66666666666666, 40.66666666666649) between 103.66666666666667 and 746.0",
+        "body-empty-dark-large body.log (280.66666666666663, 250.9999999999997, 93.33333333333331, 44.99999999999997) between 103.66666666666667 and 746.0",
+        "body-empty-light-default body.heading (16.0, 455.5696614583333, 127.66666666666666, 26.333333333333258) between 89.33333333333333 and 746.0",
+        "body-empty-light-default body.log (307.0, 446.3333333333333, 67.0, 45.0) between 89.33333333333333 and 746.0",
+        "body-empty-light-large body.heading (16.0, 253.20898437500014, 196.66666666666666, 40.66666666666649) between 103.66666666666667 and 746.0",
+        "body-empty-light-large body.log (280.66666666666663, 250.9999999999997, 93.33333333333331, 44.99999999999997) between 103.66666666666667 and 746.0"
+      ],
+      "captureCount": 8
+    },
+    "weekly": {
+      "result": "Passed",
+      "startTime": 1797752841.581,
+      "finishTime": 1797753063.875,
+      "passedTests": 1,
+      "failedTests": 0,
+      "skippedTests": 0,
+      "logSha256": "02034da8f3a7c500bd63acdb849825f5c74261f476661b213006069f1f5bd289",
+      "summarySha256": "a99d3ce008d23e86223c44879cdd9ae606cb7756acd4c7b21315454867eb3187",
+      "issues": [],
+      "captureCount": 16
+    }
+  },
+  "images": {
+    "body-empty-dark-default.png": {
+      "referenceSha256": "e37d3584b79a316ff3bc78223a3e6aebc295febe081113f645a6f82df03ca39f",
+      "body-1": {
+        "pngSha256": "bb61e23cbac969e3edb6eb28d50231c2719a613ed24b4bfc61119f7ecf09ee0a",
+        "rgbSha256": "77ff86d531a0ff4e0bbed149b06221c430db473467be4a61ae0a1508282a59ef",
+        "changedPixels": 15519
+      },
+      "body-2": {
+        "pngSha256": "bb61e23cbac969e3edb6eb28d50231c2719a613ed24b4bfc61119f7ecf09ee0a",
+        "rgbSha256": "77ff86d531a0ff4e0bbed149b06221c430db473467be4a61ae0a1508282a59ef",
+        "changedPixels": 15519,
+        "changedSinceFirst": 0
+      },
+      "body-audit": {
+        "pngSha256": "bb61e23cbac969e3edb6eb28d50231c2719a613ed24b4bfc61119f7ecf09ee0a",
+        "rgbSha256": "77ff86d531a0ff4e0bbed149b06221c430db473467be4a61ae0a1508282a59ef",
+        "changedPixels": 15519,
+        "changedSinceFirst": 0
+      },
+      "changedPixelsByRow": {
+        "0..140": 8933,
+        "141..2237": 3419,
+        "2238..2531": 3167
+      }
+    },
+    "body-empty-dark-large.png": {
+      "referenceSha256": "a566f275c3369055be848c9223efaa10307b1e6cbe017e000d6b637f0637a619",
+      "body-1": {
+        "pngSha256": "a1180dcd4819da707e89ca1d558ebfd16cbfcaf32bdcc22aece1d18222dc6325",
+        "rgbSha256": "39d2557a601f74eefbd2d55c8efce3d599f76ae22f7100a08ac2d460a2f78ef3",
+        "changedPixels": 16769
+      },
+      "body-2": {
+        "pngSha256": "a1180dcd4819da707e89ca1d558ebfd16cbfcaf32bdcc22aece1d18222dc6325",
+        "rgbSha256": "39d2557a601f74eefbd2d55c8efce3d599f76ae22f7100a08ac2d460a2f78ef3",
+        "changedPixels": 16769,
+        "changedSinceFirst": 0
+      },
+      "body-audit": {
+        "pngSha256": "a1180dcd4819da707e89ca1d558ebfd16cbfcaf32bdcc22aece1d18222dc6325",
+        "rgbSha256": "39d2557a601f74eefbd2d55c8efce3d599f76ae22f7100a08ac2d460a2f78ef3",
+        "changedPixels": 16769,
+        "changedSinceFirst": 0
+      },
+      "changedPixelsByRow": {
+        "0..140": 8933,
+        "141..2237": 4497,
+        "2238..2531": 3339
+      }
+    },
+    "body-empty-light-default.png": {
+      "referenceSha256": "d2c0499cf6f57aadc2d7ffe7244705e4582ebe4b22efc053fa88c1a324f5443e",
+      "body-1": {
+        "pngSha256": "7145ba4bfc7e8b394b5d7e400b2067cf4e39d01ca362fdfc2cb2a9b999c49c6c",
+        "rgbSha256": "cf310fbea64c99be0f30e6e969ab95c0c5cd34438c9769156c37b72e4c5c52a0",
+        "changedPixels": 16660
+      },
+      "body-2": {
+        "pngSha256": "7145ba4bfc7e8b394b5d7e400b2067cf4e39d01ca362fdfc2cb2a9b999c49c6c",
+        "rgbSha256": "cf310fbea64c99be0f30e6e969ab95c0c5cd34438c9769156c37b72e4c5c52a0",
+        "changedPixels": 16660,
+        "changedSinceFirst": 0
+      },
+      "body-audit": {
+        "pngSha256": "7145ba4bfc7e8b394b5d7e400b2067cf4e39d01ca362fdfc2cb2a9b999c49c6c",
+        "rgbSha256": "cf310fbea64c99be0f30e6e969ab95c0c5cd34438c9769156c37b72e4c5c52a0",
+        "changedPixels": 16660,
+        "changedSinceFirst": 0
+      },
+      "changedPixelsByRow": {
+        "0..140": 8931,
+        "141..2237": 4546,
+        "2238..2531": 3183
+      }
+    },
+    "body-empty-light-large.png": {
+      "referenceSha256": "56388b5032e8c14d681a17c097e6a3161f48d7696e32bf0bb5435e9f706fe832",
+      "body-1": {
+        "pngSha256": "266e80542ede0fc8013d766ed56f94e033db95b54bb368e891d914dfb563386a",
+        "rgbSha256": "15d9893202c7818a2aeb9c2e2163592a4d95ed1ca1cd005050bb35f7412f8f09",
+        "changedPixels": 18667
+      },
+      "body-2": {
+        "pngSha256": "266e80542ede0fc8013d766ed56f94e033db95b54bb368e891d914dfb563386a",
+        "rgbSha256": "15d9893202c7818a2aeb9c2e2163592a4d95ed1ca1cd005050bb35f7412f8f09",
+        "changedPixels": 18667,
+        "changedSinceFirst": 0
+      },
+      "body-audit": {
+        "pngSha256": "266e80542ede0fc8013d766ed56f94e033db95b54bb368e891d914dfb563386a",
+        "rgbSha256": "15d9893202c7818a2aeb9c2e2163592a4d95ed1ca1cd005050bb35f7412f8f09",
+        "changedPixels": 18667,
+        "changedSinceFirst": 0
+      },
+      "changedPixelsByRow": {
+        "0..140": 8931,
+        "141..2237": 6268,
+        "2238..2531": 3468
+      }
+    },
+    "body-populated-dark-default.png": {
+      "referenceSha256": "1e45fc04b1d8110b1192b11db278515b6a98b581195a90f087322245e4905aeb",
+      "body-1": {
+        "pngSha256": "94ad1f61c020a3bce42e04e4cb1c0dc1e24922ffbfc8b60b9c225758c9c7cd62",
+        "rgbSha256": "c87eb7f9678bbf859a7c57ff9da7c1bb72b98a2c45d49cc1187f96a725bcfadc",
+        "changedPixels": 14932
+      },
+      "body-2": {
+        "pngSha256": "94ad1f61c020a3bce42e04e4cb1c0dc1e24922ffbfc8b60b9c225758c9c7cd62",
+        "rgbSha256": "c87eb7f9678bbf859a7c57ff9da7c1bb72b98a2c45d49cc1187f96a725bcfadc",
+        "changedPixels": 14932,
+        "changedSinceFirst": 0
+      },
+      "body-audit": {
+        "pngSha256": "94ad1f61c020a3bce42e04e4cb1c0dc1e24922ffbfc8b60b9c225758c9c7cd62",
+        "rgbSha256": "c87eb7f9678bbf859a7c57ff9da7c1bb72b98a2c45d49cc1187f96a725bcfadc",
+        "changedPixels": 14932,
+        "changedSinceFirst": 0
+      },
+      "changedPixelsByRow": {
+        "0..140": 8933,
+        "141..2237": 2832,
+        "2238..2531": 3167
+      }
+    },
+    "body-populated-dark-large.png": {
+      "referenceSha256": "7d8f3f83b3041d8521ff4306b872da4ade74966bc514f81290df1eb7a1627fde",
+      "body-1": {
+        "pngSha256": "c0ea4547e6942c1cd209cdb051ddba50c36e4c1c29eb3c7c16345d20ad6df9fa",
+        "rgbSha256": "66ee1b3333b0e4e5db36e1bd2d3c6ed9c0dbd09f51156d21916a866c5a7355f5",
+        "changedPixels": 14718
+      },
+      "body-2": {
+        "pngSha256": "c0ea4547e6942c1cd209cdb051ddba50c36e4c1c29eb3c7c16345d20ad6df9fa",
+        "rgbSha256": "66ee1b3333b0e4e5db36e1bd2d3c6ed9c0dbd09f51156d21916a866c5a7355f5",
+        "changedPixels": 14718,
+        "changedSinceFirst": 0
+      },
+      "body-audit": {
+        "pngSha256": "c0ea4547e6942c1cd209cdb051ddba50c36e4c1c29eb3c7c16345d20ad6df9fa",
+        "rgbSha256": "66ee1b3333b0e4e5db36e1bd2d3c6ed9c0dbd09f51156d21916a866c5a7355f5",
+        "changedPixels": 14718,
+        "changedSinceFirst": 0
+      },
+      "changedPixelsByRow": {
+        "0..140": 8933,
+        "141..2237": 2446,
+        "2238..2531": 3339
+      }
+    },
+    "body-populated-light-default.png": {
+      "referenceSha256": "d73272c9e5b9935c24787ba695cc2936c86d5fe359e585dc51986b4ea9a3fdfd",
+      "body-1": {
+        "pngSha256": "610fba97fb2fcb2f70b09c2ddaf15e9abf6d4519925162990d10a7479c5fd505",
+        "rgbSha256": "6267e77da2d7415f7cade24ad6f1e89444b59a85c0b2d61c7ecf507e05718f67",
+        "changedPixels": 15301
+      },
+      "body-2": {
+        "pngSha256": "610fba97fb2fcb2f70b09c2ddaf15e9abf6d4519925162990d10a7479c5fd505",
+        "rgbSha256": "6267e77da2d7415f7cade24ad6f1e89444b59a85c0b2d61c7ecf507e05718f67",
+        "changedPixels": 15301,
+        "changedSinceFirst": 0
+      },
+      "body-audit": {
+        "pngSha256": "610fba97fb2fcb2f70b09c2ddaf15e9abf6d4519925162990d10a7479c5fd505",
+        "rgbSha256": "6267e77da2d7415f7cade24ad6f1e89444b59a85c0b2d61c7ecf507e05718f67",
+        "changedPixels": 15301,
+        "changedSinceFirst": 0
+      },
+      "changedPixelsByRow": {
+        "0..140": 8931,
+        "141..2237": 3187,
+        "2238..2531": 3183
+      }
+    },
+    "body-populated-light-large.png": {
+      "referenceSha256": "2d006a4685352edee7a59de8def1bf60c54940dc77dfdccaf69e749143523d99",
+      "body-1": {
+        "pngSha256": "7081328d4cb68fef7a7922776a889bdc94d31149084d792957eef6ae76f9d380",
+        "rgbSha256": "4d42a97c6c04836acac12bd66f6bb35c1c8500aeba3e6810e9227c6343b9811e",
+        "changedPixels": 15131
+      },
+      "body-2": {
+        "pngSha256": "7081328d4cb68fef7a7922776a889bdc94d31149084d792957eef6ae76f9d380",
+        "rgbSha256": "4d42a97c6c04836acac12bd66f6bb35c1c8500aeba3e6810e9227c6343b9811e",
+        "changedPixels": 15131,
+        "changedSinceFirst": 0
+      },
+      "body-audit": {
+        "pngSha256": "7081328d4cb68fef7a7922776a889bdc94d31149084d792957eef6ae76f9d380",
+        "rgbSha256": "4d42a97c6c04836acac12bd66f6bb35c1c8500aeba3e6810e9227c6343b9811e",
+        "changedPixels": 15131,
+        "changedSinceFirst": 0
+      },
+      "changedPixelsByRow": {
+        "0..140": 8931,
+        "141..2237": 2732,
+        "2238..2531": 3468
+      }
+    },
+    "weekly-progress-dark-default.png": {
+      "referenceSha256": "d07a9d9bd9370e7e68abcc064c09b50bd464a3e1df5f3e8a35c5dec944f59c12",
+      "weekly": {
+        "pngSha256": "11312d5258634eef12d73d49310a7b161f84f38df974d2f00a1309ba6cdcd4d1",
+        "rgbSha256": "9e372003a173f1723181765251ce72fba770fc725a9ddb2499f0e9ada3143854",
+        "changedPixels": 14697
+      }
+    },
+    "weekly-progress-dark-large.png": {
+      "referenceSha256": "9be75fc1275cd3b1d34817af7a5339fd127cf2272cf9039538b33c7869d4ceab",
+      "weekly": {
+        "pngSha256": "217ad27e0f0e3d69fc16faa8aee7047a6a0666547f0ee48f9f8ec9cbadd6642e",
+        "rgbSha256": "3a63b36a143f27ce69352e701df64c6a5bb5d175fe9e4d05415c36061bb73f55",
+        "changedPixels": 14574
+      }
+    },
+    "weekly-progress-light-default.png": {
+      "referenceSha256": "50ad7b916cc603ef2b257d660dde59f8de54ffc1deed51bd2f05d57b3c6438e9",
+      "weekly": {
+        "pngSha256": "a73334c68fb7fa319039124617d6a85a8881f3b392669d6035f16e3bccbfc710",
+        "rgbSha256": "4d9f408f670f667543d0cf53ebd48fe2df059f420dd1effb81d8272c07837d1c",
+        "changedPixels": 15235
+      }
+    },
+    "weekly-progress-light-large.png": {
+      "referenceSha256": "0924ae16a6f32bc17444b12decc0a8e0f86f45fe8c68560e2dd94e15ba9ad294",
+      "weekly": {
+        "pngSha256": "7b72869a6aca729abda8cf95e576b72c8a2ca66d4b3b105ec0c58c21e8274968",
+        "rgbSha256": "67ad750a9eba7b3106e578fab5bbba598276cf3d32f249eed23d9e32d3e3ebf9",
+        "changedPixels": 15127
+      }
+    },
+    "weekly-squat-dark-default.png": {
+      "referenceSha256": "4320a88a04e56e13d315bcdb82be28b56fe81157a34d29411337d2350d1359e5",
+      "weekly": {
+        "pngSha256": "807fa2e78a0d4a16a6458f07cb016b7d6a8b6fab9fe9e2b092fe0f59b3c95124",
+        "rgbSha256": "b3b69280e753aaf818332ed99d9680243fbad1ab54bb0cf7edd4d5e763cec8d7",
+        "changedPixels": 13601
+      }
+    },
+    "weekly-squat-dark-large.png": {
+      "referenceSha256": "f349cbf785810236d91deefe6fcfdafa5d3bddd90a2d59b74d97f31002b0328a",
+      "weekly": {
+        "pngSha256": "4079c2db7c4a8d9321e760969bd96113f9131c9c2c0f5dab671ef5b0c922221e",
+        "rgbSha256": "be55e4f977cf23ac279e3643317597e8cd02685a55c52cc49f7454cd2a57de1f",
+        "changedPixels": 13664
+      }
+    },
+    "weekly-squat-light-default.png": {
+      "referenceSha256": "19c1dcc3bff444ba0c906b4b731d4dbe022bb2c95018f5e591775602a02e1e31",
+      "weekly": {
+        "pngSha256": "a96ad91892d7581e334c6bd54fd4e033679678c98322eb15ddd578bfcaa5b516",
+        "rgbSha256": "9b8009966c1a0afd75c0fd0176ee65d66c7fbf600288f447365a6352fdff6da6",
+        "changedPixels": 14350
+      }
+    },
+    "weekly-squat-light-large.png": {
+      "referenceSha256": "0125e0667d8aed427cbc0c96ddfffa6909d7f1c51cc960699fbd76e2e1c20e36",
+      "weekly": {
+        "pngSha256": "2e1d0c4d27266760b70bcc43ed07c92ad9da08d5177cb5d4307021226d3190c0",
+        "rgbSha256": "942cab37a577053d908a4e3297dee67e17b04001f598b1f6d4f62f75366fb4b1",
+        "changedPixels": 14519
+      }
+    },
+    "weekly-duration-dark-default.png": {
+      "referenceSha256": "cbe08238d3e94fc20c303dd77eada6e6bd549d435c7d332393e0c474b34510da",
+      "weekly": {
+        "pngSha256": "afacfa1d7acf48f6b20053ae893d303efbd4cd7a497f1e952c9a5e3ccf8f4f36",
+        "rgbSha256": "d809d54339242c1f61a4f0adbfb6e88131398c67e36dbde2c8c46cae8b5ccc05",
+        "changedPixels": 15419
+      }
+    },
+    "weekly-duration-dark-large.png": {
+      "referenceSha256": "e45bf1a8c611dc70c6722586f8fcb6a2fa44bab07d8a7379cea7d9366cec5a87",
+      "weekly": {
+        "pngSha256": "29b2a8c583af96ccf3ef6d21ce3992745d6614dde5978f1734ab1d1f687734c7",
+        "rgbSha256": "2ba5b338d392da67249da0c5a5a66b7351289ac4609b3c3822fc05f99fb209f0",
+        "changedPixels": 15370
+      }
+    },
+    "weekly-duration-light-default.png": {
+      "referenceSha256": "59674057a90e57d12eb9178c21987fd11e4f6cc43202b9fb42cff6419c47b354",
+      "weekly": {
+        "pngSha256": "318692bce1c7a2c23083a214bff468c25b159314a23e479c97529185684996b2",
+        "rgbSha256": "52580691a1d85f8af88dd26f0e6b212d2656f229fc26cb3ae6fd70c27a2b7d33",
+        "changedPixels": 15993
+      }
+    },
+    "weekly-duration-light-large.png": {
+      "referenceSha256": "1b25b1333ec9c65b2df6dcbbb353925fe032309411f58936d34db805fbbbfc63",
+      "weekly": {
+        "pngSha256": "e08528a78c4a26dc69d12a1c07a1c53ac53fafb528307db0599318920757d81b",
+        "rgbSha256": "828a5d448ffdb9688cb8bafc739551157cc25d80b6ec47afd8713a493044ec26",
+        "changedPixels": 15960
+      }
+    },
+    "weekly-selected-dark-default.png": {
+      "referenceSha256": "b9ca63e336eca38196fbe5704965b71e76f957d301ad2dcd4c8f45b72c016192",
+      "weekly": {
+        "pngSha256": "39f6a9fa65c6f8ca408411798400c18a12faa3ef49ade86bea740100f9b72cf7",
+        "rgbSha256": "03c1e3242cf6e5dafaec91d9133973712f261b13f4ed3bd2ea49912434c19fd4",
+        "changedPixels": 15348
+      }
+    },
+    "weekly-selected-dark-large.png": {
+      "referenceSha256": "57c0b9cc78d4aab70e430eb55c0a7bdcdac3de7355d7da9a6ab40867d75d0991",
+      "weekly": {
+        "pngSha256": "d3324f11b65e5207db5187ec910c56ce0f8c7b390a630177f640dbb9b18aef21",
+        "rgbSha256": "8994b453ae5fe49fd552c218107eb1ddd430935f2254d75df04bd9ce7424f6d2",
+        "changedPixels": 15163
+      }
+    },
+    "weekly-selected-light-default.png": {
+      "referenceSha256": "59482a693c48ba2610719979eb7100f9de35c23451d5f9dbe7f1cd53404fda17",
+      "weekly": {
+        "pngSha256": "42afc24ff8420eae45c7a8d5aef1c4155ab233f2f7fa92807c86941e0e6e8227",
+        "rgbSha256": "8d9f982d4cd71c5cd2085dc131064a5b3b01afb5bf5cdd031ea18fd38f4fd47d",
+        "changedPixels": 15914
+      }
+    },
+    "weekly-selected-light-large.png": {
+      "referenceSha256": "13d94af22e535a3a6afd8a8b9bd758a8ba240122ce317ff35de14138b885a7ae",
+      "weekly": {
+        "pngSha256": "5d3490399f78ebd787cbaa69b5e9ac34caf2e321d505564f105c98ce5917d41a",
+        "rgbSha256": "91094cda097b4055a72abf696295747783515c677384fd0fff015a5bedc96fde",
+        "changedPixels": 15737
+      }
+    }
+  },
+  "comparison": "Number of changed RGB pixels out of 2962440. SHA-256 of the original PNG files. Xcode 26.3 references remain authoritative.",
+  "premerge": {
+    "system": "iPhone 17 on iOS 27.3, 3 Xcode workers, 4 Swift workers",
+    "result": "Blocked. The first invocation exited on UI test failures. The second used the same compiled products and verification logic from a disposable continuation script. The test results by identifier are identical.",
+    "1": {
+      "hostPassed": 422,
+      "simulatorUnitsPassed": 386,
+      "simulatorUIPassed": 58,
+      "simulatorUIFailed": 35,
+      "simulatorSkipped": 0,
+      "inventorySha256": "23e205bc9912445f418366d47ee2f785e404ee3c262a37d4875183ac0c4b96d5",
+      "durationSeconds": 1035.31
+    },
+    "2": {
+      "hostPassed": 422,
+      "simulatorUnitsPassed": 386,
+      "simulatorUIPassed": 58,
+      "simulatorUIFailed": 35,
+      "simulatorSkipped": 0,
+      "inventorySha256": "23e205bc9912445f418366d47ee2f785e404ee3c262a37d4875183ac0c4b96d5",
+      "durationSeconds": 1042.41
+    },
+    "failures": [
+      {
+        "test": "LibraryTests/testAliasPreviewAndProgramGuideKeepOriginalNameAndNotes()",
+        "message": "XCTAssertTrue failed - Create program",
+        "calendarSelected": true
+      },
+      {
+        "test": "ProgramLineupTests/testChooseAnImportedProgramAndKeepOriginalInactive()",
+        "message": "XCTAssertTrue failed - Create program",
+        "calendarSelected": true
+      },
+      {
+        "test": "ProgramLineupTests/testCombinedProgramsKeepIndependentWeeksAndRunningWorkout()",
+        "message": "XCTAssertTrue failed - Create program",
+        "calendarSelected": true
+      },
+      {
+        "test": "WorkoutSkipTests/testCombinedSkipAndUnskipOnlySelectedProgram()",
+        "message": "XCTAssertTrue failed - Create program",
+        "calendarSelected": true
+      },
+      {
+        "test": "TrainingTests/testDeliveredRestAndRewoundPausedFinishAcrossRelaunch()",
+        "message": "XCTAssertTrue failed - Create program",
+        "calendarSelected": true
+      },
+      {
+        "test": "HistoryTrainingTests/testFinishEarlyEditAndDeleteAcrossMidnight()",
+        "message": "XCTAssertTrue failed - Create program",
+        "calendarSelected": true
+      },
+      {
+        "test": "HistoryTrainingTests/testFinishEarlyThroughDaylightSavingChanges()",
+        "message": "XCTAssertTrue failed - Create program",
+        "calendarSelected": true
+      },
+      {
+        "test": "TrainingTests/testForegroundExpiryThenRelaunchWithEarlierClock()",
+        "message": "XCTAssertTrue failed - Create program",
+        "calendarSelected": true
+      },
+      {
+        "test": "TrainingTests/testGoalPickerZeroRepsAndCorrectedFinish()",
+        "message": "XCTAssertTrue failed - Create program",
+        "calendarSelected": true
+      },
+      {
+        "test": "HistoryTrainingTests/testHistoryPickerKeepsOpeningZoneAcrossMidnight()",
+        "message": "XCTAssertTrue failed - Create program",
+        "calendarSelected": true
+      },
+      {
+        "test": "HistoryTrainingTests/testMetricChangeAfterReadRefreshesAndAllowsExitAcrossReopen()",
+        "message": "XCTAssertTrue failed - Create program",
+        "calendarSelected": true
+      },
+      {
+        "test": "HistoryTrainingTests/testMixedRepsOnlyRetryUndoAndHistory()",
+        "message": "XCTAssertTrue failed - Create program",
+        "calendarSelected": true
+      },
+      {
+        "test": "BuiltinTemplateTests/testMobilityAlongsideStrength()",
+        "message": "XCTAssertTrue failed - Create program",
+        "calendarSelected": true
+      },
+      {
+        "test": "NavigationTests/testNewProgramTypeAndNameWithKeyboard()",
+        "message": "XCTAssertTrue failed",
+        "calendarSelected": true
+      },
+      {
+        "test": "TrainingTests/testOfflineRoundRetryReopenAndUndo()",
+        "message": "XCTAssertTrue failed - Create program",
+        "calendarSelected": true
+      },
+      {
+        "test": "TrainingTests/testPauseRestFailureBackgroundAndProcessRelaunch()",
+        "message": "XCTAssertTrue failed - Create program",
+        "calendarSelected": true
+      },
+      {
+        "test": "ProgramLineupTests/testProgramCopyTrainedDuplicateRetryAndTemplateRelaunch()",
+        "message": "XCTAssertTrue failed - Create program",
+        "calendarSelected": true
+      },
+      {
+        "test": "ProgramLineupTests/testProgramDraftDisplacementNumbersBothMatchingNames()",
+        "message": "XCTAssertTrue failed - Create program",
+        "calendarSelected": true
+      },
+      {
+        "test": "BackupTests/testProgramFileExportCancelStaleRetryRepeatAndReopen()",
+        "message": "XCTAssertTrue failed - Create program",
+        "calendarSelected": true
+      },
+      {
+        "test": "BackupTests/testProgramFilePickerCancellation()",
+        "message": "XCTAssertTrue failed - Create program",
+        "calendarSelected": true
+      },
+      {
+        "test": "ProgramLineupTests/testProgramRecoveryConfirmationExpiryRetryHistoryAndRelaunch()",
+        "message": "XCTAssertTrue failed - Create program",
+        "calendarSelected": true
+      },
+      {
+        "test": "ProgramLineupTests/testProgramRecoveryDuplicateDeletedNamesStayDistinct()",
+        "message": "XCTAssertTrue failed - Create program",
+        "calendarSelected": true
+      },
+      {
+        "test": "ProgramLineupTests/testProgramRecoveryUntrainedImmediateDeleteAndUndo()",
+        "message": "XCTAssertTrue failed - Create program",
+        "calendarSelected": true
+      },
+      {
+        "test": "ProgramLineupTests/testProgramResultsNextDraftCancelRetryAndRelaunch()",
+        "message": "XCTAssertTrue failed - Create program",
+        "calendarSelected": true
+      },
+      {
+        "test": "ProgramLineupTests/testQueueDisplacementCancellationEndAndReopen()",
+        "message": "XCTAssertTrue failed - Create program",
+        "calendarSelected": true
+      },
+      {
+        "test": "TrainingTests/testQuickSwapKeepsSupersetRounds()",
+        "message": "XCTAssertTrue failed - Create program",
+        "calendarSelected": true
+      },
+      {
+        "test": "HistoryTrainingTests/testRepsOnlySharedHistoryFillsRepsWithoutWeight()",
+        "message": "XCTAssertTrue failed - Create program",
+        "calendarSelected": true
+      },
+      {
+        "test": "GymTrainingTests/testSetTypesWarmupAMRAPDropRetryAndRelaunch()",
+        "message": "XCTAssertTrue failed - Create program",
+        "calendarSelected": true
+      },
+      {
+        "test": "BuiltinTemplateTests/testShortcutClearsSuggestedWeightAndSkipsAll()",
+        "message": "XCTAssertTrue failed - Create program",
+        "calendarSelected": false
+      },
+      {
+        "test": "WorkoutSkipTests/testSkipUndoAdvanceUnskipAndStartAfterRelaunch()",
+        "message": "XCTAssertTrue failed - Create program",
+        "calendarSelected": true
+      },
+      {
+        "test": "LibraryTests/testSuggestionsCuesCustomNamesAndCancel()",
+        "message": "XCTAssertTrue failed - Create program",
+        "calendarSelected": true
+      },
+      {
+        "test": "TrainingTests/testSwapGiveBackRetryAndDiscard()",
+        "message": "XCTAssertTrue failed - Create program",
+        "calendarSelected": true
+      },
+      {
+        "test": "LibraryTests/testSwapSuggestionsCancelCustomNameAndOfflineCues()",
+        "message": "XCTAssertTrue failed - Create program",
+        "calendarSelected": true
+      },
+      {
+        "test": "TimerTrainingTests/testTimedSetHistoryKeepsBilateralSuggestionNeutralForPerSideGoal()",
+        "message": "XCTAssertTrue failed - Create program",
+        "calendarSelected": true
+      },
+      {
+        "test": "TimerTrainingTests/testTimedSetStopFillRetryUndoAndRelaunch()",
+        "message": "XCTAssertTrue failed - Create program",
+        "calendarSelected": true
+      }
+    ],
+    "release": {
+      "app-release": {
+        "result": "Passed",
+        "logSha256": "2a37c875f0e7a287dee80694d56d264130b8c01bb6dee83728211d1c5e44c399"
+      },
+      "sync-release": {
+        "result": "Passed",
+        "logSha256": "62076a5ed181522ccb4a17d85664a140a6718b20ad5ec1980acb8160bea7cc50"
+      }
+    }
+  },
+  "regions": "Rows in full-resolution pixels. All comparisons use full images, with no masking or tolerance.",
+  "weeklySettings": "Unmodified WeeklyVisualTests and weekly.py exports from candidate. Same simulator settings. Four weekly-progress states compare with NavigationReferences, the remaining twelve with WeeklyReferences."
+}
