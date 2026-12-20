@@ -38,8 +38,10 @@ struct ProgramTitles {
 struct ProgramLineupView: View {
     @Environment(TrainingModel.self) private var model
     let lineup: ProgramLineup
+    @Environment(\.workoutTheme) private var theme
     @State private var selection: ProgramEntry?
     @State private var creating = false
+    @State private var inputs = ProgramCreation.Inputs()
     @State private var report = false
     @State private var planning = false
     @State private var copyKind: CopyKind?
@@ -60,7 +62,7 @@ struct ProgramLineupView: View {
 
     var body: some View {
         if creating {
-            ProgramCreation(lineup: lineup)
+            ProgramCreation(lineup: lineup, inputs: $inputs)
         } else if let selected = selection {
             Section {
                 Text(title(selected)).font(.title2.bold()).accessibilityAddTraits(.isHeader)
@@ -136,13 +138,14 @@ struct ProgramLineupView: View {
             ForEach([ProgramStatus.active, .next, .inactive, .ended], id: \.self) { status in
                 let entries = status == .active ? schedule.current : schedule.entries.filter { $0.status == status }
                 if !entries.isEmpty {
-                    Section(status.label) {
+                    Section {
                         ForEach(entries) { entry in
                             Button { selection = entry } label: {
                                 HStack {
                                     VStack(alignment: .leading, spacing: 5) {
-                                        Text(title(entry)).font(.headline).fixedSize(horizontal: false, vertical: true)
-                                        Text(entry.type.rawValue.capitalized).foregroundStyle(.secondary)
+                                        Text(title(entry)).font(.headline).foregroundStyle(theme.ink)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                        Text(entry.type.rawValue.capitalized).foregroundStyle(theme.dim)
                                     }
                                     Spacer()
                                     Image(systemName: "chevron.right").foregroundStyle(.secondary).accessibilityHidden(true)
@@ -153,6 +156,8 @@ struct ProgramLineupView: View {
                             .buttonStyle(.plain)
                             .accessibilityLabel("\(status.label) \(entry.type.rawValue) program, \(title(entry))")
                         }
+                    } header: {
+                        Text(status.label).foregroundStyle(theme.dim)
                     }
                 }
             }

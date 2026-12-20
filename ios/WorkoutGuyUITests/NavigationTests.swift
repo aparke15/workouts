@@ -36,13 +36,23 @@ final class NavigationTests: XCTestCase {
         XCTAssertFalse(app.textFields["Program name"].exists)
         XCTAssertTrue(app.buttons["workout.oneOff"].isHittable)
         XCTAssertTrue(app.buttons["workout.newProgram"].isHittable)
+        XCTAssertEqual(app.buttons.matching(identifier: "workout.oneOff").count, 1)
+        XCTAssertEqual(app.buttons.matching(identifier: "workout.newProgram").count, 1)
         XCTAssertFalse(app.buttons["workout.files"].exists)
         select("account")
         XCTAssertTrue(app.buttons["workout.files"].isHittable)
         XCTAssertTrue(app.buttons["account.plates"].isHittable)
         select("workout")
         app.buttons["workout.newProgram"].tap()
-        XCTAssertTrue(app.textFields["Program name"].waitForExistence(timeout: 5))
+        let name = app.textFields["Program name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("Evening")
+        app.buttons["Done"].firstMatch.tap()
+        app.buttons["Back"].tap()
+        XCTAssertFalse(name.exists)
+        app.buttons["workout.newProgram"].tap()
+        XCTAssertEqual(name.value as? String, "Evening")
     }
 
     func testWorkoutDraftAndCalendarSelectionSurviveTabChanges() {

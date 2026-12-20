@@ -28,38 +28,38 @@ struct DaySection: View {
         } else {
             WorkoutCard(active: suggested) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Button {
-                        if training.exercises.isEmpty {
-                            expanded = true
-                            model.editor = .exercise(program.program.id, day.id)
-                        } else {
+                    if training.exercises.isEmpty {
+                        Text(name).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                        if let context { Text(context).font(.subheadline) }
+                    } else {
+                        Button {
                             expanded.toggle()
-                        }
-                    } label: {
-                        HStack(spacing: 12) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                if suggested {
-                                    Label("Up next", systemImage: "arrow.right.circle")
-                                        .font(.subheadline.bold()).foregroundStyle(theme.hit)
+                        } label: {
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    if suggested {
+                                        Label("Up next", systemImage: "arrow.right.circle")
+                                            .font(.subheadline.bold()).foregroundStyle(theme.hit)
+                                    }
+                                    Text(name).font(.title3.bold())
+                                    if let context { Text(context).font(.subheadline) }
+                                    let count = training.exercises.count
+                                    Text("\(count) \(count == 1 ? "exercise" : "exercises") \u{00B7} \(training.plans.count) \(training.plans.count == 1 ? "set" : "sets")")
+                                        .font(.subheadline).foregroundStyle(theme.dim)
                                 }
-                                Text(name).font(.title3.bold())
-                                if let context { Text(context).font(.subheadline) }
-                                let count = training.exercises.count
-                                Text("\(count) \(count == 1 ? "exercise" : "exercises") \u{00B7} \(training.plans.count) \(training.plans.count == 1 ? "set" : "sets")")
-                                    .font(.subheadline).foregroundStyle(theme.dim)
+                                .fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 0)
+                                Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                                    .foregroundStyle(theme.dim).accessibilityHidden(true)
                             }
-                            .fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 0)
-                            Image(systemName: training.exercises.isEmpty ? "plus" : expanded ? "chevron.up" : "chevron.down")
-                                .foregroundStyle(theme.dim).accessibilityHidden(true)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
                         }
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
+                        .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+                        .accessibilityHint("Show or hide exercises and editing controls")
+                        .accessibilityIdentifier("workout.preview.\(day.id.string ?? name)")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityValue(training.exercises.isEmpty ? "Empty" : expanded ? "Expanded" : "Collapsed")
-                    .accessibilityHint(training.exercises.isEmpty ? "Add an exercise" : "Show or hide exercises and editing controls")
-                    .accessibilityIdentifier("workout.preview.\(day.id.string ?? name)")
                     actions
                     if expanded || training.exercises.isEmpty {
                         Divider()
@@ -130,6 +130,7 @@ struct DaySection: View {
                                 Text("Last set · \(last.title)").frame(minHeight: 44)
                             }
                             .buttonStyle(.borderless)
+                            .tint(theme.ink)
                             .accessibilityLabel("\(training.title(exercise)), last set each week, \(last.title)")
                         }
                     }
@@ -140,8 +141,13 @@ struct DaySection: View {
                         Text(plan.plannedSummary(for: exercise, in: training.plans)).font(.subheadline)
                     }
                     if supported, !plans.isEmpty, exercise.phoneMetric != .interval {
-                        Button("Set manual goal") { model.editor = .goal(id, exercise, plans, training.plans) }
-                            .buttonStyle(.borderless)
+                        Button {
+                            model.editor = .goal(id, exercise, plans, training.plans)
+                        } label: {
+                            Text("Set manual goal").frame(minHeight: 44)
+                        }
+                        .buttonStyle(.borderless)
+                        .tint(theme.ink)
                     }
                 }
                 if let index = training.exercises.firstIndex(of: exercise), index + 1 < training.exercises.count {

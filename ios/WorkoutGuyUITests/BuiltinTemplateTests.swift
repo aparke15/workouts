@@ -80,9 +80,11 @@ final class BuiltinTemplateTests: XCTestCase {
         see("New strength program · Not created yet")
         tap("Create program")
         see("Winter")
+        app.expandWorkoutDay()
         see("Set 1 · 25 lb × 12")
         app.terminate()
         launch()
+        app.expandWorkoutDay()
         see("Set 1 · 25 lb × 12")
     }
 
@@ -228,6 +230,7 @@ extension BuiltinTemplateTests {
         first.typeText("20")
         tap("templates.create")
         tap("Create program")
+        app.expandWorkoutDay()
         see("Set 1 · 20 lb × 12")
         let start = app.buttons["Start strength a"]
         for _ in 0..<6 where !start.isHittable { app.swipeUp(velocity: .slow) }
@@ -253,6 +256,7 @@ extension BuiltinTemplateTests {
         tap("templates.create")
         tap("Create program")
         tap("Create and make current")
+        app.expandWorkoutDay()
         see("Set 1 · 12 reps")
         see("Set 1 · 30 lb × 12")
         XCTAssertFalse(app.staticTexts["Set 1 · 25 lb × 12"].exists)
@@ -280,6 +284,7 @@ extension BuiltinTemplateTests {
         tap("templates.blank")
         tap("Create program")
         tap("Create and make current")
+        app.expandWorkoutDay()
         see("Set 1 · 12 reps")
         XCTAssertFalse(app.staticTexts["Set 1 · 25 lb × 12"].exists)
         XCTAssertFalse(app.staticTexts["Set 1 · 40 lb × 12"].exists)

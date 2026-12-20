@@ -111,6 +111,7 @@ private struct TimerForm: View {
     @State private var name: String
     @State private var draft: IntervalDraft
     @State private var deleting = false
+    @Environment(\.workoutTheme) private var theme
 
     init(library: TimerLibrary, initial: TimerDraft) {
         self.library = library
@@ -128,14 +129,22 @@ private struct TimerForm: View {
     }
 
     var body: some View {
+        let canSave = current != nil && !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         VStack(spacing: 0) {
             HStack {
                 Button("Back to timers") { model.timerEditor = nil; model.timerNotice = nil }
                 Spacer()
                 Button(initial.isCopy ? "Save as copy" : initial.id == nil ? "Save timer" : "Save changes") {
                     if let current { model.timers(.save(current), reviewing: library) }
-                }.disabled(current == nil || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }.frame(minHeight: 44).padding(.horizontal)
+                }
+                .disabled(!canSave)
+                .foregroundStyle(canSave ? theme.ink : theme.dim)
+                .fontWeight(canSave ? .bold : .regular)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(theme.ink)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(minHeight: 44).padding(.horizontal)
             Form {
                 if initial.isCopy {
                     Text("The saved timer changed or was deleted. Save this draft as a separate copy or go back to discard it.")
@@ -145,7 +154,9 @@ private struct TimerForm: View {
                 }
                 Button("Start timer", systemImage: "play.fill") {
                     if let current { model.timers(.start(current, fromEditor: true), reviewing: library) }
-                }.buttonStyle(.borderedProminent).controlSize(.large).disabled(current == nil)
+                }
+                .buttonStyle(WorkoutButtonStyle(variant: .primary))
+                .disabled(current == nil)
                 TextField("Timer name", text: $name)
                 if name.utf16.count > Limits.name { Text("Use up to \(Limits.name) characters.").foregroundStyle(.red) }
                 IntervalEditor(draft: $draft)
@@ -157,6 +168,7 @@ private struct TimerForm: View {
                         }
                 }
             }
+            .environment(\.editMode, .constant(.active))
             .toolbar { ToolbarItem(placement: .keyboard) { DismissKeyboard() } }
         }
     }

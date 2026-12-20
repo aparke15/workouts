@@ -308,6 +308,7 @@ extension BackupTests {
     }
 
     private func checkStoredGoal(weight: Int, merged: Bool) {
+        app.expandWorkoutDay("Monday")
         XCTAssertTrue(app.staticTexts["Set 1 · \(weight) kg × 8 · Manual"].waitForExistence(timeout: 5))
         // Logged sets leave the program's open-set list. Set 2 was logged
         // here. Set 3 is logged only in the second file.
@@ -434,6 +435,9 @@ extension BackupTests {
         tap("Done")
         checkStoredGoal(weight: 60, merged: true)
         XCTAssertTrue(app.staticTexts["Set 1 · 0 lb × 8"].waitForExistence(timeout: 5))
+        // The expanded Monday card can push Thursday out of the lazy list.
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'workout.preview.' AND label CONTAINS 'Monday'")).firstMatch.tap()
+        app.expandWorkoutDay("Thursday")
         let thursday = app.staticTexts["Set 1 · 80 lb × 8 · Manual"]
         if !thursday.exists { app.swipeUp() }
         XCTAssertTrue(thursday.waitForExistence(timeout: 5))

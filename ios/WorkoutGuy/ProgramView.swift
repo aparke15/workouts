@@ -5,6 +5,7 @@ import WorkoutStore
 struct NewProgramView: View {
     let lineup: ProgramLineup
     @State private var creating = false
+    @State private var inputs = ProgramCreation.Inputs()
     @State private var scroll = ScrollPosition()
 
     var body: some View {
@@ -15,7 +16,7 @@ struct NewProgramView: View {
                         .buttonStyle(WorkoutButtonStyle(variant: .ghost, size: .small, expand: false))
                     WorkoutCard {
                         VStack(alignment: .leading, spacing: 8) {
-                            ProgramCreation(lineup: lineup, cardScroll: $scroll)
+                            ProgramCreation(lineup: lineup, inputs: $inputs, cardScroll: $scroll)
                         }
                     }
                 } else {
@@ -52,6 +53,7 @@ private struct OneOffButton: View {
 }
 
 struct ProgramView: View {
+    @Environment(\.workoutTheme) private var theme
     @Environment(TrainingModel.self) private var model
     let lineup: ProgramLineup
     let programs: [TrainingProgram]
@@ -130,7 +132,7 @@ struct ProgramView: View {
         let entry = lineup.schedule.current.first { $0.id == id }
         let progress = program.progress
         return VStack(alignment: .leading, spacing: 4) {
-            Text("Current \(entry?.type.rawValue ?? "") program").font(.subheadline).foregroundStyle(.secondary)
+            Text("Current \(entry?.type.rawValue ?? "") program").font(.subheadline).foregroundStyle(theme.dim)
             Text(entry?.name ?? "").font(.title2.bold()).accessibilityAddTraits(.isHeader)
             Text("Week \(progress.currentWeek) of \(progress.weeks)")
             if let next = lineup.schedule.next(after: id) { Text("Queued next · \(next.name)") }

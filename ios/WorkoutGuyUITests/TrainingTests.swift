@@ -226,6 +226,7 @@ extension TrainingTests {
         enter("Active minutes", "45")
         tap("Save and finish")
         see("Week 2 of 6")
+        app.expandWorkoutDay()
         see("Set 1 · 25 kg × 9")
         app.terminate()
         app.launch()
@@ -510,6 +511,7 @@ extension TrainingTests {
         app.terminate()
         launch(minutes: 3)
         see("Week 2 of 6")
+        app.expandWorkoutDay()
         XCTAssertFalse(app.staticTexts["Curl"].exists)
         tap("Start Pull")
         see("0 of 3 sets logged")
@@ -608,6 +610,7 @@ extension TrainingTests {
         see("No rest")
         tap("Finish workout")
         see("Week 2 of 6")
+        app.expandWorkoutDay()
         tap("Unlink superset")
         see("Press")
         see("Row")
@@ -939,6 +942,7 @@ extension HistoryTrainingTests {
         see("Week 2 of 6")
         app.terminate()
         launch(minutes: 2)
+        app.expandWorkoutDay()
         tap("Set manual goal")
         tap("Last · 15 reps")
         replace("goal.reps", from: "15", with: "0")
@@ -1015,6 +1019,7 @@ extension HistoryTrainingTests {
         tap("workout.skip")
         tap("Finish workout")
         see("Week 2 of 6")
+        app.expandWorkoutDay()
         tap("Set manual goal")
         see("Shared history · Includes other ways of logging this exercise")
         XCTAssertTrue(app.buttons["Last · 8 reps"].exists)
@@ -1115,6 +1120,7 @@ final class TimerTrainingTests: TrainingCase {
         tap("Finish workout")
         app.terminate()
         launch(minutes: 2)
+        app.expandWorkoutDay()
         tap("Set manual goal")
         tap("Last · 45 seconds")
         XCTAssertEqual(app.textFields["goal.seconds"].value as? String, "45")
@@ -1453,6 +1459,44 @@ extension TimerTrainingTests {
         tap("Done")
         tap("timers.back")
         XCTAssertTrue(app.buttons["workout.newProgram"].waitForExistence(timeout: 5))
+    }
+
+    func testTimerDragAndMoveArrowsKeepBlockEdits() {
+        continueAfterFailure = false
+        app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
+        launch(minutes: 0)
+        tap("workout.timers")
+        tap("timers.Build a HIIT timer")
+        enter("Timer name", "Intervals")
+        tap("Done")
+        enter("Block 1 name", "Cycle")
+        tap("Done")
+        let work = app.staticTexts["Block 1 · Work"]
+        let rest = app.staticTexts["Block 2 · Rest"]
+        let first = app.textFields["Block 1 name"]
+        let second = app.textFields["Block 2 name"]
+        XCTAssertTrue(work.isHittable)
+        XCTAssertTrue(rest.isHittable)
+        let handles = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reorder'"))
+        let handle = handles.element(boundBy: 0)
+        XCTAssertTrue(handle.waitForExistence(timeout: 3))
+        let target = handles.element(boundBy: 1)
+        XCTAssertTrue(target.isHittable)
+        handle.press(forDuration: 0.6, thenDragTo: target)
+        see("Block 1 · Rest")
+        see("Block 2 · Work")
+        XCTAssertEqual(second.value as? String, "Cycle")
+        tap("Move Block 2 up")
+        see("Block 1 · Work")
+        XCTAssertEqual(first.value as? String, "Cycle")
+        tap("Move Block 1 down")
+        see("Block 2 · Work")
+        tap("Save timer")
+        see("Timer saved")
+        tap("Back to timers")
+        tap("Edit Intervals")
+        see("Block 1 · Rest")
+        XCTAssertEqual(second.value as? String, "Cycle")
     }
 
     func testStandaloneTimerBuildHIITAndCancelEdit() {
@@ -1904,6 +1948,7 @@ extension GymTrainingTests {
         seeLog("Row · Set 4 · Drop set")
         tap("Finish workout")
         see("Week 2 of 6")
+        app.expandWorkoutDay()
         see("Set 3 · 102.5 kg × 12+ · AMRAP")
         tap("tab.progress")
         tap("muscles.history")

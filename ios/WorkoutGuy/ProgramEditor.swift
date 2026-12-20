@@ -325,11 +325,17 @@ struct ProgramEditor: View {
                 }
             }
         }
+        .environment(\.editMode, .constant(metric == .interval ? .active : .inactive))
         .disabled(model.saving)
         .scrollDismissesKeyboard(.immediately)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Cancel") { model.editor = nil }.disabled(model.saving)
+                if case .programs = editor {
+                    Button("Cancel", systemImage: "xmark") { model.editor = nil }
+                        .labelStyle(.iconOnly).tint(.primary).disabled(model.saving)
+                } else {
+                    Button("Cancel") { model.editor = nil }.disabled(model.saving)
+                }
             }
             ToolbarItem(placement: .keyboard) { DismissKeyboard() }
         }
