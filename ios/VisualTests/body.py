@@ -26,28 +26,33 @@ def prepare_body(ref):
                 }
             }
             """ + target)
-    section = "exercise-history" if before else "body-measurements"
-    anchor = '.padding().id("' + section + '")'
-    # Keep the empty journal at the bottom as Dynamic Type resizes the
-    # muscle list above. A populated candidate has room for a top anchor.
+    # Scroll after the asynchronous account read has produced a real
+    # chart. Scrolling to the placeholder can leave the chart offscreen.
     screen = app / "HistoryView.swift"
-    replace(screen, "    let tab: WorkoutTab",
-            "    let tab: WorkoutTab\n    @Environment(\\.dynamicTypeSize) private var captureSize")
-    bottom = '}.padding().id("exercise-history")\n            }'
-    replace(screen, bottom, bottom + """
+    if before:
+        target = '}.padding().id("exercise-history")'
+        replace(screen, target, target + """
+                .onAppear { reader.scrollTo("exercise-history", anchor: .bottom) }""")
+    else:
+        bottom = '}.padding().id("exercise-history")\n            }'
+        replace(screen, bottom, bottom + """
             .defaultScrollAnchor(ProcessInfo.processInfo.environment["BODY_HISTORY"] == "empty" ? .bottom : nil, for: .sizeChanges)""")
-    replace(screen, anchor, anchor + """
-                    .task(id: captureSize) {
-                        if ProcessInfo.processInfo.environment["BODY_HISTORY"] == "populated" {
-                            await Task.yield()
-                            reader.scrollTo("SECTION", anchor: .top)
-                        }
-                    }
-                    .onAppear {
-                        if ProcessInfo.processInfo.environment["BODY_HISTORY"] == "empty" {
-                            reader.scrollTo("exercise-history", anchor: .bottom)
-                        }
-                    }""".replace("SECTION", section))
+        target = 'BodyMeasurementsView { reader.scrollTo("body.notice", anchor: .center) }'
+        replace(screen, target, """BodyMeasurementsView(revealNotice: {}, position: { populated in
+                    if populated { reader.scrollTo("body-measurements", anchor: .top) }
+                    else { reader.scrollTo("exercise-history", anchor: .bottom) }
+                })""")
+        journal = app / "BodyMeasurementsView.swift"
+        replace(journal, "    let revealNotice: () -> Void",
+                "    let revealNotice: () -> Void\n    let position: (Bool) -> Void")
+        replace(journal, 'BodyTrendChart(points: trend.weighed, unit: unit)', """
+                BodyTrendChart(points: trend.weighed, unit: unit)
+                    .task(id: size) {
+                        await Task.yield()
+                        position(true)
+                    }""")
+        empty = '.accessibilityIdentifier("body.empty")'
+        replace(journal, empty, empty + '.onAppear { position(false) }')
     return dest
 
 

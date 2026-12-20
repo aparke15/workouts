@@ -32,7 +32,11 @@ final class BodyVisualTests: XCTestCase {
                         let log = app.buttons["body.log"]
                         XCTAssertTrue(log.wait(for: \.isHittable, toEqual: true, timeout: 6))
                         if state == "populated" {
-                            XCTAssertTrue(app.staticTexts["body.readout"].waitForExistence(timeout: 5))
+                            let value = app.staticTexts["body.readout"]
+                            XCTAssertTrue(value.wait(for: \.isHittable, toEqual: true, timeout: 5))
+                            XCTAssertTrue(value.label.contains("168.2 lb average"))
+                            XCTAssertLessThanOrEqual(value.frame.maxY, app.buttons["tab.progress"].frame.minY)
+                            XCTAssertGreaterThanOrEqual(log.frame.minY, app.staticTexts["heading.progress"].frame.maxY)
                         } else {
                             XCTAssertTrue(app.staticTexts["body.empty"].exists)
                         }
