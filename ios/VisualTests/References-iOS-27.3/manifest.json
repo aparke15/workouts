@@ -1,0 +1,126 @@
+{
+  "evidenceCommit": "81cc9f82f68f2e6d8225a869a5d92647fa2827fd",
+  "verifiedAtCommit": "3c6fb7d471057e61ada4918bcca70e13c5d91b0e",
+  "toolchain": {
+    "macOS": "27.3 (26C62)",
+    "Xcode": "27.3 (27C47)",
+    "Swift": "6.4.4",
+    "SDK": "iphonesimulator27.3 (24C60)",
+    "signing": false,
+    "configuration": "Debug"
+  },
+  "simulator": {
+    "device": "iPhone 14",
+    "runtime": "iOS 27.3 (24C64)",
+    "deviceType": "com.apple.CoreSimulator.SimDeviceType.iPhone-14",
+    "deviceId": "697D0865-B58E-4490-9515-DCC5E0D12A7F",
+    "orientation": "portrait",
+    "points": [
+      390,
+      844
+    ],
+    "scale": 3,
+    "pixels": [
+      1170,
+      2532
+    ]
+  },
+  "images": {
+    "body/body-empty-dark-default.png": {
+      "pngSha256": "bb61e23cbac969e3edb6eb28d50231c2719a613ed24b4bfc61119f7ecf09ee0a",
+      "rgbSha256": "77ff86d531a0ff4e0bbed149b06221c430db473467be4a61ae0a1508282a59ef"
+    },
+    "body/body-empty-dark-large.png": {
+      "pngSha256": "a1180dcd4819da707e89ca1d558ebfd16cbfcaf32bdcc22aece1d18222dc6325",
+      "rgbSha256": "39d2557a601f74eefbd2d55c8efce3d599f76ae22f7100a08ac2d460a2f78ef3"
+    },
+    "body/body-populated-dark-default.png": {
+      "pngSha256": "94ad1f61c020a3bce42e04e4cb1c0dc1e24922ffbfc8b60b9c225758c9c7cd62",
+      "rgbSha256": "c87eb7f9678bbf859a7c57ff9da7c1bb72b98a2c45d49cc1187f96a725bcfadc"
+    },
+    "body/body-populated-dark-large.png": {
+      "pngSha256": "c0ea4547e6942c1cd209cdb051ddba50c36e4c1c29eb3c7c16345d20ad6df9fa",
+      "rgbSha256": "66ee1b3333b0e4e5db36e1bd2d3c6ed9c0dbd09f51156d21916a866c5a7355f5"
+    },
+    "weekly/weekly-duration-dark-default.png": {
+      "pngSha256": "afacfa1d7acf48f6b20053ae893d303efbd4cd7a497f1e952c9a5e3ccf8f4f36",
+      "rgbSha256": "d809d54339242c1f61a4f0adbfb6e88131398c67e36dbde2c8c46cae8b5ccc05"
+    },
+    "weekly/weekly-duration-dark-large.png": {
+      "pngSha256": "29b2a8c583af96ccf3ef6d21ce3992745d6614dde5978f1734ab1d1f687734c7",
+      "rgbSha256": "2ba5b338d392da67249da0c5a5a66b7351289ac4609b3c3822fc05f99fb209f0"
+    },
+    "weekly/weekly-progress-dark-default.png": {
+      "pngSha256": "11312d5258634eef12d73d49310a7b161f84f38df974d2f00a1309ba6cdcd4d1",
+      "rgbSha256": "9e372003a173f1723181765251ce72fba770fc725a9ddb2499f0e9ada3143854"
+    },
+    "weekly/weekly-progress-dark-large.png": {
+      "pngSha256": "217ad27e0f0e3d69fc16faa8aee7047a6a0666547f0ee48f9f8ec9cbadd6642e",
+      "rgbSha256": "3a63b36a143f27ce69352e701df64c6a5bb5d175fe9e4d05415c36061bb73f55"
+    },
+    "weekly/weekly-selected-dark-default.png": {
+      "pngSha256": "39f6a9fa65c6f8ca408411798400c18a12faa3ef49ade86bea740100f9b72cf7",
+      "rgbSha256": "03c1e3242cf6e5dafaec91d9133973712f261b13f4ed3bd2ea49912434c19fd4"
+    },
+    "weekly/weekly-selected-dark-large.png": {
+      "pngSha256": "d3324f11b65e5207db5187ec910c56ce0f8c7b390a630177f640dbb9b18aef21",
+      "rgbSha256": "8994b453ae5fe49fd552c218107eb1ddd430935f2254d75df04bd9ce7424f6d2"
+    },
+    "weekly/weekly-squat-dark-default.png": {
+      "pngSha256": "807fa2e78a0d4a16a6458f07cb016b7d6a8b6fab9fe9e2b092fe0f59b3c95124",
+      "rgbSha256": "b3b69280e753aaf818332ed99d9680243fbad1ab54bb0cf7edd4d5e763cec8d7"
+    },
+    "weekly/weekly-squat-dark-large.png": {
+      "pngSha256": "4079c2db7c4a8d9321e760969bd96113f9131c9c2c0f5dab671ef5b0c922221e",
+      "rgbSha256": "be55e4f977cf23ac279e3643317597e8cd02685a55c52cc49f7454cd2a57de1f"
+    },
+    "body/body-empty-light-default.png": {
+      "pngSha256": "7145ba4bfc7e8b394b5d7e400b2067cf4e39d01ca362fdfc2cb2a9b999c49c6c",
+      "rgbSha256": "cf310fbea64c99be0f30e6e969ab95c0c5cd34438c9769156c37b72e4c5c52a0"
+    },
+    "body/body-empty-light-large.png": {
+      "pngSha256": "266e80542ede0fc8013d766ed56f94e033db95b54bb368e891d914dfb563386a",
+      "rgbSha256": "15d9893202c7818a2aeb9c2e2163592a4d95ed1ca1cd005050bb35f7412f8f09"
+    },
+    "body/body-populated-light-default.png": {
+      "pngSha256": "610fba97fb2fcb2f70b09c2ddaf15e9abf6d4519925162990d10a7479c5fd505",
+      "rgbSha256": "6267e77da2d7415f7cade24ad6f1e89444b59a85c0b2d61c7ecf507e05718f67"
+    },
+    "body/body-populated-light-large.png": {
+      "pngSha256": "7081328d4cb68fef7a7922776a889bdc94d31149084d792957eef6ae76f9d380",
+      "rgbSha256": "4d42a97c6c04836acac12bd66f6bb35c1c8500aeba3e6810e9227c6343b9811e"
+    },
+    "weekly/weekly-duration-light-default.png": {
+      "pngSha256": "318692bce1c7a2c23083a214bff468c25b159314a23e479c97529185684996b2",
+      "rgbSha256": "52580691a1d85f8af88dd26f0e6b212d2656f229fc26cb3ae6fd70c27a2b7d33"
+    },
+    "weekly/weekly-duration-light-large.png": {
+      "pngSha256": "e08528a78c4a26dc69d12a1c07a1c53ac53fafb528307db0599318920757d81b",
+      "rgbSha256": "828a5d448ffdb9688cb8bafc739551157cc25d80b6ec47afd8713a493044ec26"
+    },
+    "weekly/weekly-progress-light-default.png": {
+      "pngSha256": "a73334c68fb7fa319039124617d6a85a8881f3b392669d6035f16e3bccbfc710",
+      "rgbSha256": "4d9f408f670f667543d0cf53ebd48fe2df059f420dd1effb81d8272c07837d1c"
+    },
+    "weekly/weekly-progress-light-large.png": {
+      "pngSha256": "7b72869a6aca729abda8cf95e576b72c8a2ca66d4b3b105ec0c58c21e8274968",
+      "rgbSha256": "67ad750a9eba7b3106e578fab5bbba598276cf3d32f249eed23d9e32d3e3ebf9"
+    },
+    "weekly/weekly-selected-light-default.png": {
+      "pngSha256": "42afc24ff8420eae45c7a8d5aef1c4155ab233f2f7fa92807c86941e0e6e8227",
+      "rgbSha256": "8d9f982d4cd71c5cd2085dc131064a5b3b01afb5bf5cdd031ea18fd38f4fd47d"
+    },
+    "weekly/weekly-selected-light-large.png": {
+      "pngSha256": "5d3490399f78ebd787cbaa69b5e9ac34caf2e321d505564f105c98ce5917d41a",
+      "rgbSha256": "91094cda097b4055a72abf696295747783515c677384fd0fff015a5bedc96fde"
+    },
+    "weekly/weekly-squat-light-default.png": {
+      "pngSha256": "a96ad91892d7581e334c6bd54fd4e033679678c98322eb15ddd578bfcaa5b516",
+      "rgbSha256": "9b8009966c1a0afd75c0fd0176ee65d66c7fbf600288f447365a6352fdff6da6"
+    },
+    "weekly/weekly-squat-light-large.png": {
+      "pngSha256": "2e1d0c4d27266760b70bcc43ed07c92ad9da08d5177cb5d4307021226d3190c0",
+      "rgbSha256": "942cab37a577053d908a4e3297dee67e17b04001f598b1f6d4f62f75366fb4b1"
+    }
+  }
+}

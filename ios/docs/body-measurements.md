@@ -73,3 +73,16 @@ captures with `python3 ios/VisualTests/gallery.py --body "$out/HEAD-1-png"`.
 Review any differences before replacing references. The [weekly Progress gate](weekly-progress.md)
 continues to use the four approved navigation images and twelve weekly
 references. The body gallery does not update them.
+
+For Xcode 27.3 (27C47) and iOS 27.3 (24C64) on iPhone 14, use the separate
+references approved for #195. Set BODY_PNG and WEEKLY_PNG to the respective
+capture directories. Run both comparisons for each capture pass.
+
+~~~sh
+refs=ios/VisualTests/References-iOS-27.3
+python3 -B ios/VisualTests/gallery.py --body "$BODY_PNG" --references "$refs/body"
+python3 -B ios/VisualTests/gallery.py --weekly "$WEEKLY_PNG" --references "$refs/weekly"
+~~~
+
+The weekly directory includes the four Progress overview images. The default
+comparison paths still use the original iOS 26.3.1 references.
