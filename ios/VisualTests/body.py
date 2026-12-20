@@ -28,9 +28,13 @@ def prepare_body(ref):
             """ + target)
     section = "exercise-history" if before else "body-measurements"
     anchor = '.padding().id("' + section + '")'
+    # During a Dynamic Type audit the map above changes height. Keep the
+    # requested section in view as the simulator resizes the text.
+    replace(app / "HistoryView.swift", "    let tab: WorkoutTab",
+            "    let tab: WorkoutTab\n    @Environment(\\.dynamicTypeSize) private var captureSize")
     replace(app / "HistoryView.swift", anchor, anchor + """
-                    .task {
-                        try? await Task.sleep(for: .milliseconds(250))
+                    .task(id: captureSize) {
+                        await Task.yield()
                         reader.scrollTo("SECTION", anchor: .top)
                     }""".replace("SECTION", section))
     return dest
