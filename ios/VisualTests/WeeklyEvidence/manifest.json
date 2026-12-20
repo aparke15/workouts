@@ -1,6 +1,6 @@
 {
   "before": "435df348ef43c2b99729bb8ef9c7235b46209778",
-  "after": "faca4fdf315240520b0cb58c794e9e179915a51f",
+  "after": "d3e8065d94b85eec93743350ae686eee4a60acd7",
   "review": "For review only. No approval or reference updates.",
   "toolchain": {
     "Xcode": "26.3 (17C529)",
@@ -13,7 +13,7 @@
     "device": "iPhone 14",
     "runtime": "iOS 26.3.1 (23D8133)",
     "deviceType": "com.apple.CoreSimulator.SimDeviceType.iPhone-14",
-    "deviceId": "AFEF2AEC-D32A-4952-97E9-3EA3CAFFBEC7",
+    "deviceId": "6B122FF2-6100-4DB3-A2FF-1058EE04B57D",
     "orientation": "portrait",
     "points": [
       390,
@@ -32,7 +32,7 @@
     "WORKOUT_TEST_NOW": 1800000000000,
     "keyboard": "software",
     "network": "offline guard active",
-    "data": "Synthetic UUID-scoped Press and dumbbell back squat one-offs at 20 kg × 12 for three sets each. Selected adds eleven weeks at the history read boundary in each disposable native export, and in IndexedDB on web. The candidate and web review time two weeks ago.",
+    "data": "Synthetic UUID-scoped Press and dumbbell back squat one-offs at 20 kg × 12 for three sets each. Selected and Duration add eleven earlier weeks at the history read boundary in each disposable native export, and in IndexedDB on web. Selected reviews time two weeks ago. Duration compares 75 minutes this week and 180 minutes last week. The squat export scrolls the candidate to Muscles.",
     "appearances": [
       "light",
       "dark"
@@ -66,87 +66,131 @@
     "zone": "America/New_York",
     "large": "165% root",
     "clock": 1800000000000,
-    "playwrightLogSha256": "b46d686ac1843acaca1fd685951d8f32cfe831c3bee097401123182f4e1f48cc",
+    "playwrightLogSha256": "a000de5453fc4cf70c65415fcc454b571350ccadbf1a69929371b24d88ac7066",
     "checks": {
-      "Playwright": "6 passed, two sizes each",
+      "Playwright": "8 passed, two sizes each",
       "Vitest": "29 passed including weekly and muscle comparisons",
       "TypeScript": "pnpm exec tsc --noEmit passed"
-    }
+    },
+    "limitations": "The unmodified web application can overlap the previous bar and crop the bottom of the figures at 165% text. These captures record its rendering."
   },
   "runs": {
     "before-1": {
       "result": "Passed",
       "passedTests": 1,
-      "startTime": 1797722902.947,
-      "finishTime": 1797723083.049,
-      "logSha256": "16d3620bb56042b69bc4e9b997dea7b90b2ef9fcdbad4187bb40589f55056ce3",
-      "summarySha256": "6dbae6cca52702a2c40fe87a10f64a88841e9ce4bad6c4bd2e694787cc5b14c8",
-      "states": 12
+      "startTime": 1797724988.348,
+      "finishTime": 1797725214.661,
+      "logSha256": "5f4c4ff9b38b5729e01a253d7fd1cc65eedc2dcbae59d99b1a8701f2f253063d",
+      "summarySha256": "1ca9cc46f5b3011faeeef0d0f32c5883531684c35b2cf702b53aa6af8bbc3ada",
+      "states": 16
     },
     "before-2": {
       "result": "Passed",
       "passedTests": 1,
-      "startTime": 1797723086.155,
-      "finishTime": 1797723218.077,
-      "logSha256": "c2b0b4c8b38766738931d3180a147addfde9a12ac43c8ce7d624ed3b3b7e0db0",
-      "summarySha256": "3921a34bb9cf66377ea04af99d98ab88c8b1401e601634593f8e6dbdafbf7254",
-      "states": 12
+      "startTime": 1797725217.788,
+      "finishTime": 1797725391.952,
+      "logSha256": "2c6f18790bdaefc497a748e0686f8b3ca2c4bf0d01e4e82caa18a134d5a18e36",
+      "summarySha256": "d9074cba76d1f5f31de427752a43bba04a78199b3c171e4474167a5afe6e235e",
+      "states": 16
     },
-    "final-1": {
+    "framed-1": {
       "result": "Passed",
       "passedTests": 1,
-      "startTime": 1797723998.914,
-      "finishTime": 1797724138.116,
-      "logSha256": "3c5c6cb9a67ef729d638a4806fb6aa64d8d66b8f6069d2ad35d18f561e53e920",
-      "summarySha256": "2c62dcd682bf4cb3fd9914d72e633fc51819e81fff65f5f28aa774ac52ec8315",
-      "states": 12
+      "startTime": 1797726085.043,
+      "finishTime": 1797726274.209,
+      "logSha256": "55c2b3a11018a71e36eeaef0c6fe07b866660979bf92dddee0fcbd626f00ddf1",
+      "summarySha256": "f4e518b9b8d4ed48f466605cb227c51101afe4f39b1d41908955f071c95a3223",
+      "states": 16
     },
-    "final-2": {
+    "framed-2": {
       "result": "Passed",
       "passedTests": 1,
-      "startTime": 1797724140.638,
-      "finishTime": 1797724280.537,
-      "logSha256": "8f6a706bd44f4407eda208e5d82c89dde70b9ead94d2ba789cc6c8b1ff8d096e",
-      "summarySha256": "97d24e042b3bb9ca3467289e1702257d3950d764f16bbbe2493696da2337bd0b",
-      "states": 12
+      "startTime": 1797726277.213,
+      "finishTime": 1797726469.074,
+      "logSha256": "a460a00bee4b07773b7c50a9cea81318fba23d7d577fe2bbf2ba6fa2dde3b6cc",
+      "summarySha256": "931fe91a3738b994bdae72b9f759bcdae6cfd4d66cddd706f22c442f56c0df01",
+      "states": 16
     },
-    "audit2": {
+    "prior-duration": {
       "result": "Passed",
       "passedTests": 1,
-      "startTime": 1797723833.496,
-      "finishTime": 1797723996.045,
-      "logSha256": "45d3325649fa8333593cd09b5ac50f3d4c69d93b9574dd39809d1c3e085bc649",
-      "summarySha256": "a531385b7f7ef88fd7841a73ac0a579a5ec9b169b79e144835dc331fbac48b88",
-      "states": 12,
+      "startTime": 1797725399.584,
+      "finishTime": 1797725455.674,
+      "logSha256": "29a5aea767f728c06143982b0798fed5d692cf389ae27ff9d0e659ff75d79c3c",
+      "summarySha256": "169dcc6cb7cb1c5e6e1738f3b18eaa1d394af29d1dd7870118aeb2de9e9e3a0f",
+      "states": 4
+    },
+    "audit": {
+      "result": "Passed",
+      "passedTests": 1,
+      "startTime": 1797725857.367,
+      "finishTime": 1797726081.682,
+      "logSha256": "ee5b21afe990c6483392b0e9cf65d283f23ea83915dbce8f527ea9b73dcc60fa",
+      "summarySha256": "d87c8400afad3628d47547c7d5c7b07955d2527702498198821d6e6aa4ff7498",
+      "states": 16,
       "method": "Unfiltered XCUIApplication.performAccessibilityAudit()"
     },
     "focused": {
       "result": "Passed",
-      "passedTests": 13,
-      "startTime": 1797724371.832,
-      "finishTime": 1797724673.625,
-      "logSha256": "09d7466678b929196011e35066e928d8cbd2916201bcf5e84df322b90f2af41e",
-      "summarySha256": "0e47304068f426bfc69ac353d9d32ea62c3a7540f3ef90ed0a8bc4d105df0fb1",
+      "passedTests": 8,
+      "startTime": 1797726563.951,
+      "finishTime": 1797726765.606,
+      "logSha256": "f25394de04bf634669057b2569b63c0c8bd933623761cd471c34253dee0fd9c3",
+      "summarySha256": "94ccda6ea6c3753dfade1c1b5faed1e3dda538fbccce12e7830eb535a6515270",
       "swiftTestsPassed": 7,
       "simulatorTests": [
-        "BackupTests.testAccountSettingsCancelAndCommittedRestoreReturnsToWorkout()",
         "GuideTests.testProgressGuideReturnsToExpandedExercise()",
-        "GymTrainingTests.testSetTypesWarmupAMRAPDropRetryAndRelaunch()",
-        "HistoryTrainingTests.testMixedRepsOnlyRetryUndoAndHistory()",
         "MuscleMapTests.testMuscleDayAndWeekChangeWhileOpen()",
         "MuscleMapTests.testMuscleFiguresRowsAndWeekSelection()",
         "NavigationTests.testWorkoutDraftAndCalendarSelectionSurviveTabChanges()",
-        "TimerTrainingTests.testIntervalAMRAPCountRelaunchFillRetryAndHistory()",
-        "TimerTrainingTests.testTimedSetStopFillRetryUndoAndRelaunch()",
         "WeeklyProgressTests.testEmptyChartCanSelectAndReturnToCurrentWeek()",
         "WeeklyProgressTests.testWeeklyMeasuresSelectionAndReopen()",
         "WorkoutStoreTests.testMuscleMapReopenAndDeletedProgram()",
         "WorkoutStoreTests.testWeeklyProgressArchivedExerciseAndDeletedProgramAcrossReopen()"
-      ],
-      "wallSeconds": 391.07
+      ]
     }
   },
   "captures": {
+    "before/weekly-duration-dark-default.png": {
+      "original": {
+        "pngSha256": "5475823286e5d9c5cacd4ab43e919028bc3833e3998b983720ff971cc8d6e44d",
+        "rgbSha256": "5fe84f63d79053a055321113f707771626004e419d2c31323f908a224dfd68d8"
+      },
+      "repeat": {
+        "pngSha256": "5475823286e5d9c5cacd4ab43e919028bc3833e3998b983720ff971cc8d6e44d",
+        "rgbSha256": "5fe84f63d79053a055321113f707771626004e419d2c31323f908a224dfd68d8"
+      }
+    },
+    "before/weekly-duration-dark-large.png": {
+      "original": {
+        "pngSha256": "f814bc200cb577a5febfa5ea88de5f20b56d4caeb420c5a4d4d50a7fea1efbbf",
+        "rgbSha256": "da3496762d6d018d57826af595933cb867616302e4c6c0f688ccc1951c9ee491"
+      },
+      "repeat": {
+        "pngSha256": "f814bc200cb577a5febfa5ea88de5f20b56d4caeb420c5a4d4d50a7fea1efbbf",
+        "rgbSha256": "da3496762d6d018d57826af595933cb867616302e4c6c0f688ccc1951c9ee491"
+      }
+    },
+    "before/weekly-duration-light-default.png": {
+      "original": {
+        "pngSha256": "bbcb02005c8bc2cca384cdedb0732c9e59f6fe89d55094376687dcaefa93d798",
+        "rgbSha256": "00ad2d953765329dc46cff46265edbbd248eea8eaa4b729343bed0db8daecf20"
+      },
+      "repeat": {
+        "pngSha256": "bbcb02005c8bc2cca384cdedb0732c9e59f6fe89d55094376687dcaefa93d798",
+        "rgbSha256": "00ad2d953765329dc46cff46265edbbd248eea8eaa4b729343bed0db8daecf20"
+      }
+    },
+    "before/weekly-duration-light-large.png": {
+      "original": {
+        "pngSha256": "34c232f5072f6cebc76f6849e6c6c4e2cad4da52ebf8ca6b525865229ec33db3",
+        "rgbSha256": "3aff26ac508a8b702923a035bbc4ef812b10ca7e9452a704456deca9042cf1a9"
+      },
+      "repeat": {
+        "pngSha256": "34c232f5072f6cebc76f6849e6c6c4e2cad4da52ebf8ca6b525865229ec33db3",
+        "rgbSha256": "3aff26ac508a8b702923a035bbc4ef812b10ca7e9452a704456deca9042cf1a9"
+      }
+    },
     "before/weekly-progress-dark-default.png": {
       "original": {
         "pngSha256": "5475823286e5d9c5cacd4ab43e919028bc3833e3998b983720ff971cc8d6e44d",
@@ -271,6 +315,50 @@
         "rgbSha256": "2c2dd52e6e2aba7b9e21bf7245585da49398966da1f7075551109738426eca70"
       }
     },
+    "after/weekly-duration-dark-default.png": {
+      "original": {
+        "pngSha256": "cbe08238d3e94fc20c303dd77eada6e6bd549d435c7d332393e0c474b34510da",
+        "rgbSha256": "39a3606f9e55554672ef15e0e89d877809b155127b6de532c8742f1fa33b2d13"
+      },
+      "repeat": {
+        "pngSha256": "cbe08238d3e94fc20c303dd77eada6e6bd549d435c7d332393e0c474b34510da",
+        "rgbSha256": "39a3606f9e55554672ef15e0e89d877809b155127b6de532c8742f1fa33b2d13"
+      },
+      "changedPixelsFromBefore": 1259534
+    },
+    "after/weekly-duration-dark-large.png": {
+      "original": {
+        "pngSha256": "e45bf1a8c611dc70c6722586f8fcb6a2fa44bab07d8a7379cea7d9366cec5a87",
+        "rgbSha256": "3728def8d771f8f0cf95ddd11a3c3cbb2ce724181d958f120258f5b72cb1eaa9"
+      },
+      "repeat": {
+        "pngSha256": "e45bf1a8c611dc70c6722586f8fcb6a2fa44bab07d8a7379cea7d9366cec5a87",
+        "rgbSha256": "3728def8d771f8f0cf95ddd11a3c3cbb2ce724181d958f120258f5b72cb1eaa9"
+      },
+      "changedPixelsFromBefore": 1225364
+    },
+    "after/weekly-duration-light-default.png": {
+      "original": {
+        "pngSha256": "59674057a90e57d12eb9178c21987fd11e4f6cc43202b9fb42cff6419c47b354",
+        "rgbSha256": "3c29a426e342c641d823eb8f0052cca6d13b70687a71111d02f655197cb0cbb0"
+      },
+      "repeat": {
+        "pngSha256": "59674057a90e57d12eb9178c21987fd11e4f6cc43202b9fb42cff6419c47b354",
+        "rgbSha256": "3c29a426e342c641d823eb8f0052cca6d13b70687a71111d02f655197cb0cbb0"
+      },
+      "changedPixelsFromBefore": 1259564
+    },
+    "after/weekly-duration-light-large.png": {
+      "original": {
+        "pngSha256": "1b25b1333ec9c65b2df6dcbbb353925fe032309411f58936d34db805fbbbfc63",
+        "rgbSha256": "be3b9f78395d8e3e76b8d8989537858d76464dfd9e6f9bbc4b3744405ec19ebf"
+      },
+      "repeat": {
+        "pngSha256": "1b25b1333ec9c65b2df6dcbbb353925fe032309411f58936d34db805fbbbfc63",
+        "rgbSha256": "be3b9f78395d8e3e76b8d8989537858d76464dfd9e6f9bbc4b3744405ec19ebf"
+      },
+      "changedPixelsFromBefore": 1225408
+    },
     "after/weekly-progress-dark-default.png": {
       "original": {
         "pngSha256": "d07a9d9bd9370e7e68abcc064c09b50bd464a3e1df5f3e8a35c5dec944f59c12",
@@ -365,47 +453,71 @@
     },
     "after/weekly-squat-dark-default.png": {
       "original": {
-        "pngSha256": "0e419407bb7524e79845f2f7a5b39d696707344c7ddb0a373f53ab22649de7ee",
-        "rgbSha256": "d8a56d611f119c80f1b1484505db652a86e264db471bce976a2f4b5ff5861706"
+        "pngSha256": "4320a88a04e56e13d315bcdb82be28b56fe81157a34d29411337d2350d1359e5",
+        "rgbSha256": "08283bf966b2f4c79e33a5466ed21eb6f3c526a37336d88f0693957adfe83453"
       },
       "repeat": {
-        "pngSha256": "0e419407bb7524e79845f2f7a5b39d696707344c7ddb0a373f53ab22649de7ee",
-        "rgbSha256": "d8a56d611f119c80f1b1484505db652a86e264db471bce976a2f4b5ff5861706"
+        "pngSha256": "4320a88a04e56e13d315bcdb82be28b56fe81157a34d29411337d2350d1359e5",
+        "rgbSha256": "08283bf966b2f4c79e33a5466ed21eb6f3c526a37336d88f0693957adfe83453"
       },
-      "changedPixelsFromBefore": 1202849
+      "changedPixelsFromBefore": 751111
     },
     "after/weekly-squat-dark-large.png": {
       "original": {
-        "pngSha256": "9be75fc1275cd3b1d34817af7a5339fd127cf2272cf9039538b33c7869d4ceab",
-        "rgbSha256": "6659cac92aca9c2401358e15fd1a8c5470fe8b567a4dd533f64ca3a864b62558"
+        "pngSha256": "f349cbf785810236d91deefe6fcfdafa5d3bddd90a2d59b74d97f31002b0328a",
+        "rgbSha256": "093208de73e2c56d7f5712f0a67ebf6442eb4024d3c70b7dce3e3e28e846ecb3"
       },
       "repeat": {
-        "pngSha256": "9be75fc1275cd3b1d34817af7a5339fd127cf2272cf9039538b33c7869d4ceab",
-        "rgbSha256": "6659cac92aca9c2401358e15fd1a8c5470fe8b567a4dd533f64ca3a864b62558"
+        "pngSha256": "f349cbf785810236d91deefe6fcfdafa5d3bddd90a2d59b74d97f31002b0328a",
+        "rgbSha256": "093208de73e2c56d7f5712f0a67ebf6442eb4024d3c70b7dce3e3e28e846ecb3"
       },
-      "changedPixelsFromBefore": 1163028
+      "changedPixelsFromBefore": 706891
     },
     "after/weekly-squat-light-default.png": {
       "original": {
-        "pngSha256": "b7920def81ba700e2262db46e63f90c3f5f7b39ce629bf2e5f05b8a9fa0f1019",
-        "rgbSha256": "d6212594b604762d75fd0cc73622a838a1d1e33d606c95e6ae798521c7df7a82"
+        "pngSha256": "19c1dcc3bff444ba0c906b4b731d4dbe022bb2c95018f5e591775602a02e1e31",
+        "rgbSha256": "afb24f22617e8bca6405b30648eb8f6135edfcda70b7f014ff90b7f77cbff11e"
       },
       "repeat": {
-        "pngSha256": "b7920def81ba700e2262db46e63f90c3f5f7b39ce629bf2e5f05b8a9fa0f1019",
-        "rgbSha256": "d6212594b604762d75fd0cc73622a838a1d1e33d606c95e6ae798521c7df7a82"
+        "pngSha256": "19c1dcc3bff444ba0c906b4b731d4dbe022bb2c95018f5e591775602a02e1e31",
+        "rgbSha256": "afb24f22617e8bca6405b30648eb8f6135edfcda70b7f014ff90b7f77cbff11e"
       },
-      "changedPixelsFromBefore": 1202865
+      "changedPixelsFromBefore": 751538
     },
     "after/weekly-squat-light-large.png": {
       "original": {
-        "pngSha256": "0924ae16a6f32bc17444b12decc0a8e0f86f45fe8c68560e2dd94e15ba9ad294",
-        "rgbSha256": "53b32e0ebca8abeb031aeac706e8a1a261c30ba7ed84b232868814f0c0767243"
+        "pngSha256": "0125e0667d8aed427cbc0c96ddfffa6909d7f1c51cc960699fbd76e2e1c20e36",
+        "rgbSha256": "356f40b3670b72fe1d32456e9fe8417bae4b289333634e7b03bb473eae1b3720"
       },
       "repeat": {
-        "pngSha256": "0924ae16a6f32bc17444b12decc0a8e0f86f45fe8c68560e2dd94e15ba9ad294",
-        "rgbSha256": "53b32e0ebca8abeb031aeac706e8a1a261c30ba7ed84b232868814f0c0767243"
+        "pngSha256": "0125e0667d8aed427cbc0c96ddfffa6909d7f1c51cc960699fbd76e2e1c20e36",
+        "rgbSha256": "356f40b3670b72fe1d32456e9fe8417bae4b289333634e7b03bb473eae1b3720"
       },
-      "changedPixelsFromBefore": 1163073
+      "changedPixelsFromBefore": 707335
+    },
+    "web/weekly-duration-dark-default.png": {
+      "original": {
+        "pngSha256": "da2feb21b20048487fa8d007eedc1a77f3fbbda22a90fffe9337997febff8a36",
+        "rgbSha256": "5baa2c74bf184362a5e5f76878089552624325da12745ac1bf306c3b0352855f"
+      }
+    },
+    "web/weekly-duration-dark-large.png": {
+      "original": {
+        "pngSha256": "28137651fb4c0dbeca6445853ac0de16242cae470d5ab322f42c2785f52d3944",
+        "rgbSha256": "a471bfb6f0d40e1fef1154903c9f9b1aeb1fff757e1d5e18c5bc0da120e58ec9"
+      }
+    },
+    "web/weekly-duration-light-default.png": {
+      "original": {
+        "pngSha256": "a3b06bcf58d2194c32ad515fc05aaf426150bc20ba0fad4d2c894b8da171adfb",
+        "rgbSha256": "fd3827212d0e8a5d1e909beb8f48aa8c33368b27c7ef270f20a8a600cf8fff5b"
+      }
+    },
+    "web/weekly-duration-light-large.png": {
+      "original": {
+        "pngSha256": "3f76b57e5630e6a04253c7f2be8a7c9c731d32e9d29774ea1283337e66738457",
+        "rgbSha256": "43bb99eba693a48d8f75145e65c6efabdbb56735043e1f3652893a069ae5c7de"
+      }
     },
     "web/weekly-progress-dark-default.png": {
       "original": {
@@ -457,28 +569,71 @@
     },
     "web/weekly-squat-dark-default.png": {
       "original": {
-        "pngSha256": "af0096b84c0d72bc6464ebf96ca896ae2dd2417b4b33fe9ab42fc2855eec2411",
-        "rgbSha256": "f6b48ef5cc7206a5007d22f829ee3f2632b765172d0056bf6da6bf89541fa388"
+        "pngSha256": "92855165c06c1dcb2ae1b7548bd00ecf308243584103951478693d92e6e6c9ff",
+        "rgbSha256": "c69b27382c6f599091a08f9fb68d35018afd6ff9f2217447947cfb3d569a1462"
       }
     },
     "web/weekly-squat-dark-large.png": {
       "original": {
-        "pngSha256": "915e33020abd22c15d8325b621be7769f8d6354c89cb4aa8abb74674dc78fca6",
-        "rgbSha256": "eecb4aa2959eb20c75533031d00ee82d564fb2db920c6edd7931497f136659a1"
+        "pngSha256": "f642deb27123f02d8fce3244e08ea263b206e4c3d3e566920281b0e686fca621",
+        "rgbSha256": "f7ab103a692ffc00c6c8a05c8f9ef92199051b6520f98daaf88af9415fd94468"
       }
     },
     "web/weekly-squat-light-default.png": {
       "original": {
-        "pngSha256": "fbbeb2f3952ae6ef0658e8e75e4a5d1650f2e72471ef6d1ed9d36c8eda17cbc8",
-        "rgbSha256": "3c82c36ef8752252a7c8056f0b1a308597a73ebca39047aa02c2a907f060a6c4"
+        "pngSha256": "d015c7550585a9f92366fe79c8ff3d457b7219f93ee96537901db33bebb5a662",
+        "rgbSha256": "4b6d3b8709a78844a86b0288469c0b7347d730eecba0e77dd2c2df6011e7daa0"
       }
     },
     "web/weekly-squat-light-large.png": {
       "original": {
-        "pngSha256": "2d815d8cf1713b59673abf9157601a732e0450a55cb392c97f043e7c0ba488a8",
-        "rgbSha256": "7996046d2126b2776d0e15aec32378e2e6d5b72d5d5c583752bebcc603aee5da"
+        "pngSha256": "03fd69c40f6b7f25163b5122e95c72d73c05726c1ff1c1b2c5735d6c219cdaad",
+        "rgbSha256": "0b6cfe5b153615124437c3285169e18c6f832fd7a2e2d00db6bfb68f02d1a92c"
       }
+    },
+    "prior-duration/weekly-duration-dark-default.png": {
+      "original": {
+        "pngSha256": "ff2133655f79d8303fb4ed271434e74cbb00672cdaba0c72f98cba27a5bbb1bb",
+        "rgbSha256": "8d23e296050c0ee6155b3103594e7cb189c4a79c412cea624e6606661b3e9bee"
+      },
+      "changedPixelsFromAfter": 1377
+    },
+    "prior-duration/weekly-duration-dark-large.png": {
+      "original": {
+        "pngSha256": "e45bf1a8c611dc70c6722586f8fcb6a2fa44bab07d8a7379cea7d9366cec5a87",
+        "rgbSha256": "3728def8d771f8f0cf95ddd11a3c3cbb2ce724181d958f120258f5b72cb1eaa9"
+      },
+      "changedPixelsFromAfter": 0
+    },
+    "prior-duration/weekly-duration-light-default.png": {
+      "original": {
+        "pngSha256": "7bc887c462a2f69a7d25686ce776a34adb0bfd99853244e5dc6d4400171cd592",
+        "rgbSha256": "73dae0cac49c02457ae66316e27f4dc07396ca6c30b64a48d5510827a79eeb4e"
+      },
+      "changedPixelsFromAfter": 1377
+    },
+    "prior-duration/weekly-duration-light-large.png": {
+      "original": {
+        "pngSha256": "1b25b1333ec9c65b2df6dcbbb353925fe032309411f58936d34db805fbbbfc63",
+        "rgbSha256": "be3b9f78395d8e3e76b8d8989537858d76464dfd9e6f9bbc4b3744405ec19ebf"
+      },
+      "changedPixelsFromAfter": 0
     }
   },
-  "note": "Both repeats match exactly for 12 before and 12 after images. All four before Progress screens match NavigationReferences. All 12 after screens change. Web large text preserves upstream wrapping and overflow. Snapshot review pending."
+  "priorDuration": {
+    "commit": "faca4fdf315240520b0cb58c794e9e179915a51f",
+    "comparison": "The updated duration-only visual fixture runs against prior app code. One extra pass for comparison only.",
+    "observed": "At default size in both appearances the old optional time label crossed the prior bar. The updated chart omits the oversize cap and preserves the tile and readout. At large text the duration images match the prior build."
+  },
+  "previousEvidence": "2be3c607da4ea4d8eb7ea059acf266f73d387d44",
+  "note": "Both passes matched exactly for all 16 before and 16 after images. Web captures preserve upstream layout and clipping. No approved references changed.",
+  "harness": {
+    "reviewedCommit": "b499e7dee75b116d7b08ab2cda05266a0b4783d3",
+    "harnessCommit": "d3e8065d94b85eec93743350ae686eee4a60acd7",
+    "reviewedRepeat": "Both 16-state runs matched on the reviewed commit. The harness-only follow-up scrolls large text to the week controls and asserts both complete figure frames clear the header and tab bar. Only the large squat images changed.",
+    "changedFromReviewed": [
+      "weekly-squat-dark-large.png",
+      "weekly-squat-light-large.png"
+    ]
+  }
 }
