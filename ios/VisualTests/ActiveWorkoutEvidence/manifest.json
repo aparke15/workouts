@@ -1,0 +1,645 @@
+{
+  "Xcode": "27.3 (27C47)",
+  "after": {
+    "commit": "07a0ea6b69f8756f9dfd27c213b65f66c84db918",
+    "findings": 0,
+    "identical": 26,
+    "images": {
+      "controls-empty-dark-default.png": {
+        "audit": "df46b105aafc6148bb318cdc382cd5d5769b20d53c94a2f89cde3edd5071c6c7",
+        "capture": "df46b105aafc6148bb318cdc382cd5d5769b20d53c94a2f89cde3edd5071c6c7",
+        "changedPixels": 0
+      },
+      "controls-empty-dark-large-actions.png": {
+        "audit": "8c2161d7923ad6018451cd9fe5adf29fa0405f435a29b52f31b5af2c6adc5748",
+        "capture": "8c2161d7923ad6018451cd9fe5adf29fa0405f435a29b52f31b5af2c6adc5748",
+        "changedPixels": 0
+      },
+      "controls-empty-dark-large.png": {
+        "audit": "8c2161d7923ad6018451cd9fe5adf29fa0405f435a29b52f31b5af2c6adc5748",
+        "capture": "8c2161d7923ad6018451cd9fe5adf29fa0405f435a29b52f31b5af2c6adc5748",
+        "changedPixels": 0
+      },
+      "controls-empty-light-default.png": {
+        "audit": "17dd2c4ccc121232b4a8270920fe16c8650bc5f596f31ae114b11071bcec84bc",
+        "capture": "17dd2c4ccc121232b4a8270920fe16c8650bc5f596f31ae114b11071bcec84bc",
+        "changedPixels": 0
+      },
+      "controls-empty-light-large-actions.png": {
+        "audit": "198656315e52910b6663778cb7c21d433aa364845e68721ea97315a7f0abc5ba",
+        "capture": "198656315e52910b6663778cb7c21d433aa364845e68721ea97315a7f0abc5ba",
+        "changedPixels": 0
+      },
+      "controls-empty-light-large.png": {
+        "audit": "198656315e52910b6663778cb7c21d433aa364845e68721ea97315a7f0abc5ba",
+        "capture": "198656315e52910b6663778cb7c21d433aa364845e68721ea97315a7f0abc5ba",
+        "changedPixels": 0
+      },
+      "controls-long-dark-default.png": {
+        "audit": "6018d3457c1e180a035fbbe2faf502f876861b2bb42f930446d0f67552427d76",
+        "capture": "6018d3457c1e180a035fbbe2faf502f876861b2bb42f930446d0f67552427d76",
+        "changedPixels": 0
+      },
+      "controls-long-dark-large-actions.png": {
+        "audit": "a82ef1c9d2cbab4bedcfcd5c7a4fec2aa80f1765bf1a2e444dced2854943c666",
+        "capture": "a82ef1c9d2cbab4bedcfcd5c7a4fec2aa80f1765bf1a2e444dced2854943c666",
+        "changedPixels": 0
+      },
+      "controls-long-dark-large.png": {
+        "audit": "a82ef1c9d2cbab4bedcfcd5c7a4fec2aa80f1765bf1a2e444dced2854943c666",
+        "capture": "a82ef1c9d2cbab4bedcfcd5c7a4fec2aa80f1765bf1a2e444dced2854943c666",
+        "changedPixels": 0
+      },
+      "controls-long-light-default.png": {
+        "audit": "6cfa2c33c1d76acb00e7be2a279d42bca4eb258f309e78aa371606bbf58bff3e",
+        "capture": "6cfa2c33c1d76acb00e7be2a279d42bca4eb258f309e78aa371606bbf58bff3e",
+        "changedPixels": 0
+      },
+      "controls-long-light-large-actions.png": {
+        "audit": "71cc03fc5a625e8a6203f0c8f823a38fa0c0412dcc2a75d8d621caf65a6d6ba7",
+        "capture": "71cc03fc5a625e8a6203f0c8f823a38fa0c0412dcc2a75d8d621caf65a6d6ba7",
+        "changedPixels": 0
+      },
+      "controls-long-light-large.png": {
+        "audit": "71cc03fc5a625e8a6203f0c8f823a38fa0c0412dcc2a75d8d621caf65a6d6ba7",
+        "capture": "71cc03fc5a625e8a6203f0c8f823a38fa0c0412dcc2a75d8d621caf65a6d6ba7",
+        "changedPixels": 0
+      },
+      "controls-strength-dark-default.png": {
+        "audit": "8f0e6473c087a7aec64c49c456a0aa10df9f4e0444979f220025863cb3b00ef1",
+        "capture": "8f0e6473c087a7aec64c49c456a0aa10df9f4e0444979f220025863cb3b00ef1",
+        "changedPixels": 0
+      },
+      "controls-strength-dark-large.png": {
+        "audit": "438a1781519074d7646d691dd14298e1bfe3aece7dccb2145576b998bfa2aa02",
+        "capture": "438a1781519074d7646d691dd14298e1bfe3aece7dccb2145576b998bfa2aa02",
+        "changedPixels": 0
+      },
+      "controls-strength-light-default.png": {
+        "audit": "e0a2d664157db0d52f8bfb7de573ed197e04e27102316d3818d79dd85b268213",
+        "capture": "e0a2d664157db0d52f8bfb7de573ed197e04e27102316d3818d79dd85b268213",
+        "changedPixels": 0
+      },
+      "controls-strength-light-large.png": {
+        "audit": "eaabb8721a27410410ff20b5b34af665cfa8126e777c400d988ae24dc03b18b1",
+        "capture": "eaabb8721a27410410ff20b5b34af665cfa8126e777c400d988ae24dc03b18b1",
+        "changedPixels": 0
+      },
+      "controls-swap-dark-default.png": {
+        "audit": "903b76a1516ecbc6710b289c7f6916e4b4515550b9b762997a0936d833f74936",
+        "capture": "903b76a1516ecbc6710b289c7f6916e4b4515550b9b762997a0936d833f74936",
+        "changedPixels": 0
+      },
+      "controls-swap-dark-large.png": {
+        "audit": "d725c2fdf2e693ae974e80dd7a404f932b32c9620ddf64f031fa19e814cee44c",
+        "capture": "d725c2fdf2e693ae974e80dd7a404f932b32c9620ddf64f031fa19e814cee44c",
+        "changedPixels": 0
+      },
+      "controls-swap-light-default.png": {
+        "audit": "6f4f33d0a78d784dbdeb33e5234374d79e05b5563674d50323272207df388b4f",
+        "capture": "6f4f33d0a78d784dbdeb33e5234374d79e05b5563674d50323272207df388b4f",
+        "changedPixels": 0
+      },
+      "controls-swap-light-large.png": {
+        "audit": "89cd53fea2884ba80446c18858180d6cc495872f015071ea9a848c68c8834b52",
+        "capture": "89cd53fea2884ba80446c18858180d6cc495872f015071ea9a848c68c8834b52",
+        "changedPixels": 0
+      },
+      "controls-typical-dark-default.png": {
+        "audit": "d5070574840625c949de364e513d9bd040589d27482bf4685d25965aa62b5135",
+        "capture": "d5070574840625c949de364e513d9bd040589d27482bf4685d25965aa62b5135",
+        "changedPixels": 0
+      },
+      "controls-typical-dark-large-actions.png": {
+        "audit": "eefe19675afc33469d473281b03375646969cbe875db494a17f7e06e2b84b8fd",
+        "capture": "eefe19675afc33469d473281b03375646969cbe875db494a17f7e06e2b84b8fd",
+        "changedPixels": 0
+      },
+      "controls-typical-dark-large.png": {
+        "audit": "eefe19675afc33469d473281b03375646969cbe875db494a17f7e06e2b84b8fd",
+        "capture": "eefe19675afc33469d473281b03375646969cbe875db494a17f7e06e2b84b8fd",
+        "changedPixels": 0
+      },
+      "controls-typical-light-default.png": {
+        "audit": "716f5df3656aa68d66203a215c18c9ea78a7f8ae20af873883842a6b85b7b3b1",
+        "capture": "716f5df3656aa68d66203a215c18c9ea78a7f8ae20af873883842a6b85b7b3b1",
+        "changedPixels": 0
+      },
+      "controls-typical-light-large-actions.png": {
+        "audit": "0da72dd9638fd756ef632b6215b315984bf92c334d6a0455c970ccb7fb1c0470",
+        "capture": "0da72dd9638fd756ef632b6215b315984bf92c334d6a0455c970ccb7fb1c0470",
+        "changedPixels": 0
+      },
+      "controls-typical-light-large.png": {
+        "audit": "0da72dd9638fd756ef632b6215b315984bf92c334d6a0455c970ccb7fb1c0470",
+        "capture": "0da72dd9638fd756ef632b6215b315984bf92c334d6a0455c970ccb7fb1c0470",
+        "changedPixels": 0
+      }
+    },
+    "issues": [],
+    "statesWithFindings": 0,
+    "unfilteredAudits": 26
+  },
+  "baselineControlsRepeat": {
+    "boundsPixels": [
+      377,
+      2493,
+      794,
+      2508
+    ],
+    "firstPair": {
+      "audit": "ea551f8cfcb8f21c40346facbcba6ccfe4a45a0088a9cd72c0e836563b63a857",
+      "capture": "a726dbe31650884114d589af03a4e24f25668afed055cd7a5b9e682df7cd5304",
+      "changedPixels": 6227
+    },
+    "name": "controls-typical-light-default.png",
+    "repeat": "iOS home indicator only. Repeated the single capture on the same base app. No cropping or masking."
+  },
+  "baselineStrengthRepeat": {
+    "firstPass": "The foreground equality check timed out for Swap light large. All seven completed captures matched the audited frames.",
+    "repeat": "Repeated all eight unaudited strength and Swap states on the same base app. All eight matched the audit."
+  },
+  "before": {
+    "commit": "2871e8b8da4e045488dce2144d969bb7ab655fc2",
+    "findings": 50,
+    "identical": 26,
+    "images": {
+      "controls-empty-dark-default.png": {
+        "audit": "5805500bf9efc5f1111a3252f0aa5db16a1cb0706aa7a38b24068fd302469b05",
+        "capture": "5805500bf9efc5f1111a3252f0aa5db16a1cb0706aa7a38b24068fd302469b05",
+        "changedPixels": 0
+      },
+      "controls-empty-dark-large-actions.png": {
+        "audit": "527e494ef0715b97709a450de544c15f3c2ff6b9034d0183049d0517c3c53e0e",
+        "capture": "527e494ef0715b97709a450de544c15f3c2ff6b9034d0183049d0517c3c53e0e",
+        "changedPixels": 0
+      },
+      "controls-empty-dark-large.png": {
+        "audit": "11267580301ceeb00c383ee3b09e29b86cd569e74f0d7f3536e710a88ec5e1e2",
+        "capture": "11267580301ceeb00c383ee3b09e29b86cd569e74f0d7f3536e710a88ec5e1e2",
+        "changedPixels": 0
+      },
+      "controls-empty-light-default.png": {
+        "audit": "d9ed7dece3b74a18db684d5f662750364659a2ba06ff83b79127bbac38686b90",
+        "capture": "d9ed7dece3b74a18db684d5f662750364659a2ba06ff83b79127bbac38686b90",
+        "changedPixels": 0
+      },
+      "controls-empty-light-large-actions.png": {
+        "audit": "ae900fae7b86516fa71c9c74f29e51595ac021596e7a6f37f4ebda9a83958df3",
+        "capture": "ae900fae7b86516fa71c9c74f29e51595ac021596e7a6f37f4ebda9a83958df3",
+        "changedPixels": 0
+      },
+      "controls-empty-light-large.png": {
+        "audit": "b16c0f9060ed98e76075d1c4617e0c733ad6ce11e8e80787c6f10b2497f65c58",
+        "capture": "b16c0f9060ed98e76075d1c4617e0c733ad6ce11e8e80787c6f10b2497f65c58",
+        "changedPixels": 0
+      },
+      "controls-long-dark-default.png": {
+        "audit": "3f6fe78cb05d8338f2215c21bcab9df0d0e3f39f2cd48c5c165085757239d78d",
+        "capture": "3f6fe78cb05d8338f2215c21bcab9df0d0e3f39f2cd48c5c165085757239d78d",
+        "changedPixels": 0
+      },
+      "controls-long-dark-large-actions.png": {
+        "audit": "7b48a66e4c1cbcf2249f7187e0a83749d049f0dc7cf48a3c0e7990ca8e42dab1",
+        "capture": "7b48a66e4c1cbcf2249f7187e0a83749d049f0dc7cf48a3c0e7990ca8e42dab1",
+        "changedPixels": 0
+      },
+      "controls-long-dark-large.png": {
+        "audit": "1b8e8f8e82375e841207c7a06c0491d6d5d313ea5106f54ec0fd18f2b66f1279",
+        "capture": "1b8e8f8e82375e841207c7a06c0491d6d5d313ea5106f54ec0fd18f2b66f1279",
+        "changedPixels": 0
+      },
+      "controls-long-light-default.png": {
+        "audit": "7167c74f127e36f895e12f86abe644716b6dbd7809991a04390426309896591c",
+        "capture": "7167c74f127e36f895e12f86abe644716b6dbd7809991a04390426309896591c",
+        "changedPixels": 0
+      },
+      "controls-long-light-large-actions.png": {
+        "audit": "c1b82d9e2515b6a8a0534827b0b219223f58168be044cabf6729357feb2b826f",
+        "capture": "c1b82d9e2515b6a8a0534827b0b219223f58168be044cabf6729357feb2b826f",
+        "changedPixels": 0
+      },
+      "controls-long-light-large.png": {
+        "audit": "c88b1a41d49fbd2c8a4211be2c7a6c7695558452fdfa012747dbd5461a98ae87",
+        "capture": "c88b1a41d49fbd2c8a4211be2c7a6c7695558452fdfa012747dbd5461a98ae87",
+        "changedPixels": 0
+      },
+      "controls-strength-dark-default.png": {
+        "audit": "f15e0ce18654194c06194989cb521bce1ce25a226733abf6b32c33c3170e501d",
+        "capture": "f15e0ce18654194c06194989cb521bce1ce25a226733abf6b32c33c3170e501d",
+        "changedPixels": 0
+      },
+      "controls-strength-dark-large.png": {
+        "audit": "e613b2bed5c1ea97d3ee5d4ac79f9ec3a671755f3e02235bd782b6f293dff412",
+        "capture": "e613b2bed5c1ea97d3ee5d4ac79f9ec3a671755f3e02235bd782b6f293dff412",
+        "changedPixels": 0
+      },
+      "controls-strength-light-default.png": {
+        "audit": "ef64c255d1f7ec157cbaf838b2d2a6d9bca517cce80edc8c9bb4dea0fd786cbb",
+        "capture": "ef64c255d1f7ec157cbaf838b2d2a6d9bca517cce80edc8c9bb4dea0fd786cbb",
+        "changedPixels": 0
+      },
+      "controls-strength-light-large.png": {
+        "audit": "3d5301586f634745294d4d5a66bd4439792d2d59a47944cd982a97e2fb64321f",
+        "capture": "3d5301586f634745294d4d5a66bd4439792d2d59a47944cd982a97e2fb64321f",
+        "changedPixels": 0
+      },
+      "controls-swap-dark-default.png": {
+        "audit": "ddaf9abc800fc4d03d417abe4c581be2ec0f41e2f5629ddf7a4d68a9fed8050f",
+        "capture": "ddaf9abc800fc4d03d417abe4c581be2ec0f41e2f5629ddf7a4d68a9fed8050f",
+        "changedPixels": 0
+      },
+      "controls-swap-dark-large.png": {
+        "audit": "668817b401ab5662ffd6dc2caca4ed7b88d425e9638f8a5919e5fa779fa20351",
+        "capture": "668817b401ab5662ffd6dc2caca4ed7b88d425e9638f8a5919e5fa779fa20351",
+        "changedPixels": 0
+      },
+      "controls-swap-light-default.png": {
+        "audit": "d236db2420049b3e8a4c22053aa4c49af56a3347a84b022060e775f75914157b",
+        "capture": "d236db2420049b3e8a4c22053aa4c49af56a3347a84b022060e775f75914157b",
+        "changedPixels": 0
+      },
+      "controls-swap-light-large.png": {
+        "audit": "3e260a5ba0163f0577861ea797ce1e6caacbd7296a3e02fc6354953547266372",
+        "capture": "3e260a5ba0163f0577861ea797ce1e6caacbd7296a3e02fc6354953547266372",
+        "changedPixels": 0
+      },
+      "controls-typical-dark-default.png": {
+        "audit": "7a3ea1b711bc2571f1b8939cb1f3b1ce1dd75a855765682709dc66eeb422876d",
+        "capture": "7a3ea1b711bc2571f1b8939cb1f3b1ce1dd75a855765682709dc66eeb422876d",
+        "changedPixels": 0
+      },
+      "controls-typical-dark-large-actions.png": {
+        "audit": "4878010d20698043ab72f27808bf1550206178b8739bda6eb191a7c5e41b71cf",
+        "capture": "4878010d20698043ab72f27808bf1550206178b8739bda6eb191a7c5e41b71cf",
+        "changedPixels": 0
+      },
+      "controls-typical-dark-large.png": {
+        "audit": "f07ab8feda89b5f95bcfb62b21fbbeff602056b6ab85904cd44d24dd481bad1d",
+        "capture": "f07ab8feda89b5f95bcfb62b21fbbeff602056b6ab85904cd44d24dd481bad1d",
+        "changedPixels": 0
+      },
+      "controls-typical-light-default.png": {
+        "audit": "ea551f8cfcb8f21c40346facbcba6ccfe4a45a0088a9cd72c0e836563b63a857",
+        "capture": "ea551f8cfcb8f21c40346facbcba6ccfe4a45a0088a9cd72c0e836563b63a857",
+        "changedPixels": 0
+      },
+      "controls-typical-light-large-actions.png": {
+        "audit": "6a1d6267967bb83c7966ad226bbb31c00928978366b09406f11ee1c9a4928202",
+        "capture": "6a1d6267967bb83c7966ad226bbb31c00928978366b09406f11ee1c9a4928202",
+        "changedPixels": 0
+      },
+      "controls-typical-light-large.png": {
+        "audit": "e603be35208cdef7cbdd8b14b3deb2a8cdcc96c0f0057520092584be8a5e953f",
+        "capture": "e603be35208cdef7cbdd8b14b3deb2a8cdcc96c0f0057520092584be8a5e953f",
+        "changedPixels": 0
+      }
+    },
+    "issues": [
+      {
+        "element": "\"Set 1 · 12 reps\" StaticText",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "controls-strength-dark-default"
+      },
+      {
+        "element": "\"Normal\" StaticText",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "controls-strength-dark-default"
+      },
+      {
+        "element": "\"Reps\" StaticText",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "controls-strength-dark-default"
+      },
+      {
+        "element": "\"workout.log\" Button",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "controls-strength-dark-default"
+      },
+      {
+        "element": "\"workout.skip\" Button",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "controls-strength-dark-default"
+      },
+      {
+        "element": "\"dumbbell back squat\" StaticText",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "controls-strength-dark-default"
+      },
+      {
+        "element": "\"Weight per side\" StaticText",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "controls-strength-dark-default"
+      },
+      {
+        "element": "\"Weight (lb)\" StaticText",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "controls-strength-dark-default"
+      },
+      {
+        "element": "\"Cancel\" Button",
+        "message": "Contrast failed",
+        "state": "controls-swap-dark-default"
+      },
+      {
+        "element": "\"Save swap\" Button",
+        "message": "Contrast failed",
+        "state": "controls-swap-dark-default"
+      },
+      {
+        "element": "\"Cancel\" Button",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "controls-swap-dark-default"
+      },
+      {
+        "element": "\"Save swap\" Button",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "controls-swap-dark-default"
+      },
+      {
+        "element": "\"Logged sets stay where they are. You can give the open sets back until you log or skip a set on the replacement.\" StaticText",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "controls-swap-dark-default"
+      },
+      {
+        "element": "\"Replacement name\" TextField",
+        "message": "Text clipped",
+        "state": "controls-swap-dark-default"
+      },
+      {
+        "element": "\"Weight (lb)\" StaticText",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "controls-strength-dark-large"
+      },
+      {
+        "element": "\"Normal\" StaticText",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "controls-strength-dark-large"
+      },
+      {
+        "element": "\"dumbbell back squat\" StaticText",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "controls-strength-dark-large"
+      },
+      {
+        "element": "\"Set 1 · 12 reps\" StaticText",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "controls-strength-dark-large"
+      },
+      {
+        "element": "\"Weight per side\" StaticText",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "controls-strength-dark-large"
+      },
+      {
+        "element": "\"Cancel\" Button",
+        "message": "Contrast failed",
+        "state": "controls-swap-dark-large"
+      },
+      {
+        "element": "\"Save swap\" Button",
+        "message": "Contrast failed",
+        "state": "controls-swap-dark-large"
+      },
+      {
+        "element": "\"Cancel\" Button",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "controls-swap-dark-large"
+      },
+      {
+        "element": "\"Replacement name\" TextField",
+        "message": "Text clipped",
+        "state": "controls-swap-dark-large"
+      },
+      {
+        "element": "\"Weight per side\" StaticText",
+        "message": "Contrast nearly passed",
+        "state": "controls-strength-light-default"
+      },
+      {
+        "element": "\"Normal\" StaticText",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "controls-strength-light-default"
+      },
+      {
+        "element": "\"workout.skip\" Button",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "controls-strength-light-default"
+      },
+      {
+        "element": "\"Weight (lb)\" StaticText",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "controls-strength-light-default"
+      },
+      {
+        "element": "\"workout.log\" Button",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "controls-strength-light-default"
+      },
+      {
+        "element": "\"dumbbell back squat\" StaticText",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "controls-strength-light-default"
+      },
+      {
+        "element": "\"Reps\" StaticText",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "controls-strength-light-default"
+      },
+      {
+        "element": "\"Weight per side\" StaticText",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "controls-strength-light-default"
+      },
+      {
+        "element": "\"Set 1 · 12 reps\" StaticText",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "controls-strength-light-default"
+      },
+      {
+        "element": "\"Cancel\" Button",
+        "message": "Contrast failed",
+        "state": "controls-swap-light-default"
+      },
+      {
+        "element": "\"Swap for today\" StaticText",
+        "message": "Contrast nearly passed",
+        "state": "controls-swap-light-default"
+      },
+      {
+        "element": "\"Similar exercises\" StaticText",
+        "message": "Contrast nearly passed",
+        "state": "controls-swap-light-default"
+      },
+      {
+        "element": "\"Save swap\" Button",
+        "message": "Contrast failed",
+        "state": "controls-swap-light-default"
+      },
+      {
+        "element": "\"Logged sets stay where they are. You can give the open sets back until you log or skip a set on the replacement.\" StaticText",
+        "message": "Contrast nearly passed",
+        "state": "controls-swap-light-default"
+      },
+      {
+        "element": "\"Cancel\" Button",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "controls-swap-light-default"
+      },
+      {
+        "element": "\"Save swap\" Button",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "controls-swap-light-default"
+      },
+      {
+        "element": "\"Logged sets stay where they are. You can give the open sets back until you log or skip a set on the replacement.\" StaticText",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "controls-swap-light-default"
+      },
+      {
+        "element": "\"Replacement name\" TextField",
+        "message": "Text clipped",
+        "state": "controls-swap-light-default"
+      },
+      {
+        "element": "\"Set 1 · 12 reps\" StaticText",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "controls-strength-light-large"
+      },
+      {
+        "element": "\"Normal\" StaticText",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "controls-strength-light-large"
+      },
+      {
+        "element": "\"dumbbell back squat\" StaticText",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "controls-strength-light-large"
+      },
+      {
+        "element": "\"Weight (lb)\" StaticText",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "controls-strength-light-large"
+      },
+      {
+        "element": "\"Weight per side\" StaticText",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "controls-strength-light-large"
+      },
+      {
+        "element": "\"Cancel\" Button",
+        "message": "Contrast failed",
+        "state": "controls-swap-light-large"
+      },
+      {
+        "element": "\"Save swap\" Button",
+        "message": "Contrast failed",
+        "state": "controls-swap-light-large"
+      },
+      {
+        "element": "\"Cancel\" Button",
+        "message": "Dynamic Type font sizes are partially unsupported",
+        "state": "controls-swap-light-large"
+      },
+      {
+        "element": "\"Replacement name\" TextField",
+        "message": "Text clipped",
+        "state": "controls-swap-light-large"
+      }
+    ],
+    "statesWithFindings": 8,
+    "unfilteredAudits": 26
+  },
+  "configuration": "Debug, CODE_SIGNING_ALLOWED=NO",
+  "fixtures": {
+    "actions": "Reveal Log and Skip. On the baseline both require scrolling at the first accessibility size. On the candidate both already fit, so the actions image can match the top image. Both buttons must be tappable and above the home indicator.",
+    "empty": "One-off Press, 20 kg, empty actuals.",
+    "long": "Long reps-only title, 1234.5 typed.",
+    "strength": "Local built-in strength + cardio, 5 days. Blank initial weights, made current, strength a week 1 on dumbbell back squat, 0 of 19 logged.",
+    "swap": "Same as strength with Swap sheet open.",
+    "typical": "One-off Press, 42.5 kg x 8 entered."
+  },
+  "forcedScrollDiagnostic": {
+    "app": "Same production files as after. Separate from the top and action comparison.",
+    "images": {
+      "empty-rest-element.png": "ec6a27619b869ea99add067945b28a9962aa70f379a0703e361db748330e205e",
+      "empty-rest.png": "4ba0680a50ded0efc0ab643a292506245f0b6f34a627a12bcb05d35120177f6f",
+      "long-title-element.png": "4366941ece9d3bfce6a2f5e382c3d54e096d61f45095cd3470f5e72f464b96f9",
+      "long-title.png": "9ba6087406995dc515cab481f0c0689c2b94bc3c2179d4d454d59a13940c7787"
+    },
+    "revision": "1a6da45",
+    "scenario": "The old fixture forces the whole List cell to the bottom after the action buttons are already fully visible. This pushes the header behind the system status bar. Unfiltered iOS 27.3 audits on this extra scroll position reported contrast on the offscreen title and rest label. These positions are not certified. See attached raw Xcode app and element images. No masking, filtering or reference promotion."
+  },
+  "interactions": {
+    "head": "79c77eb994d2ebfc37fa3e72325d674eca0ef393",
+    "inventory": {
+      "missing": [],
+      "original": 94,
+      "total": 97
+    },
+    "latest": "The last changes affect the first accessibility text size and visual harness. ControlsTests/testLargeLoggerKeepsTitleAndActionsSeparate with explicit Log and Skip visibility assertions passed on the after commit.",
+    "passed": 31,
+    "selectors": [
+      "ControlsTests",
+      "TrainingTests",
+      "LibraryTests",
+      "GuideTests/testOfflineLoggerGuidePreservesDraftAndCancelsExternalSearch",
+      "HistoryTrainingTests/testMixedRepsOnlyRetryUndoAndHistory",
+      "HistoryTrainingTests/testFinishEarlyEditAndDeleteAcrossMidnight",
+      "TimerTrainingTests/testTimedSetStopFillRetryUndoAndRelaunch",
+      "TimerTrainingTests/testIntervalAMRAPCountRelaunchFillRetryAndHistory",
+      "TimerTrainingTests/testIntervalTabataPauseSkipEndAndUndo",
+      "GymTrainingTests/testGymFloorIntervalDepartureCancelRetryAndRelaunch",
+      "GymTrainingTests/testGymFloorWarmupNavigationResumeAndWorkOnly",
+      "GymTrainingTests/testSetTypesWarmupAMRAPDropRetryAndRelaunch",
+      "TimerTrainingTests/testIntervalEMOMForegroundExpiryDoesNotLog",
+      "TimerTrainingTests/testIntervalLateWakeDiscardAndDelayedAcceptance",
+      "GymTrainingTests/testSetTypesRepsAndTimeChoicesPreserveTypedValues",
+      "HistoryTrainingTests/testRepsOnlySharedHistoryFillsRepsWithoutWeight"
+    ],
+    "skipped": 0
+  },
+  "macOS": "27.3 (26C62)",
+  "protocol": "Disposable Git exports, simulator only. Seed with production SQLite commands then drive real controls. First pass audits immediately after capture via performAccessibilityAudit() without exclusions. Second pass captures without analyzer. Frame equality uses SHA-256 of original PNG bytes and RGB pixel differences. The baseline used the same seed, renderer and unfiltered audit before the extra visibility assertions. Its controls scroll always moved to the actions. Run serially without other simulator jobs to minimize home-indicator changes.",
+  "reproduce": "From a clean checkout of the after commit run bash ios/VisualTests/active_workout.sh. Baseline findings produce nonzero exit after both comparisons. See the logs and separate .xcresult bundles printed by the script.",
+  "sdk": "iphonesimulator27.3",
+  "settings": {
+    "animation": false,
+    "appearance": [
+      "dark",
+      "light"
+    ],
+    "language": "en",
+    "locale": "en_US",
+    "networkGuard": true,
+    "nowMilliseconds": 1800000000000,
+    "scrollIndicators": false,
+    "type": {
+      "default": "UICTContentSizeCategoryL",
+      "large": "UICTContentSizeCategoryAccessibilityM"
+    },
+    "zone": "America/New_York"
+  },
+  "simulator": {
+    "architecture": "arm64",
+    "battery": "charged 100%",
+    "cellularBars": 4,
+    "increaseContrast": false,
+    "model": "iPhone 14",
+    "orientation": "portrait",
+    "pixels": [
+      1170,
+      2532
+    ],
+    "points": [
+      390,
+      844
+    ],
+    "runtime": "iOS 27.3 (24C64)",
+    "scale": 3,
+    "time": "09:41",
+    "wifiBars": 3
+  },
+  "status": "Review evidence only. No reference promotion.",
+  "swift": "6.4.4"
+}
