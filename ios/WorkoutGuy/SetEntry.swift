@@ -84,6 +84,11 @@ struct SetEntry: View {
                             .buttonStyle(.borderless).disabled(paused)
                             .accessibilityIdentifier("workout.swap")
                         }
+                        if !timed, let range = exercise["repRange"].text, !range.isEmpty {
+                            Text("Target range: \(range) \(side["amount"] == true ? "reps per side" : "reps")")
+                                .font(.subheadline.bold())
+                                .accessibilityIdentifier("workout.range")
+                        }
                         if let type {
                             Text(type == "failure" ? "To failure" : SetChoice.named(type).hint)
                                 .font(.footnote).foregroundStyle(.secondary)

@@ -94,19 +94,18 @@ struct WorkoutDayHeader<Actions: View>: View {
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading))
-                                             : AnyLayout(HStackLayout())
+        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                                             : AnyLayout(HStackLayout(spacing: 6))
         VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
             layout {
-                Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                Text(subtitle).foregroundStyle(theme.dim)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                actions
+                HStack(spacing: 8) { actions }
             }
-            // Keep the full width for the goal so a decimal weight or a manual
-            // override does not move the next Log button in a superset.
-            Text(subtitle).foregroundStyle(theme.dim)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

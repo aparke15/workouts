@@ -3,6 +3,32 @@ import UIKit
 
 @MainActor
 final class ControlsTests: XCTestCase {
+    func testLoggerDetailsStayCollapsedAndSwapCancelPreservesDraft() {
+        continueAfterFailure = false
+        let fixture = ControlsFixture()
+        fixture.open(.empty)
+        let app = fixture.app
+        XCTAssertTrue(app.staticTexts["workout.range"].exists)
+        XCTAssertTrue(app.buttons["Pause workout"].isHittable)
+        fixture.enter("actual.weight", "37.5")
+        fixture.tap("Done")
+        fixture.tap("workout.swap")
+        XCTAssertTrue(app.staticTexts["Swap for today"].waitForExistence(timeout: 5))
+        fixture.enter("Replacement name", "New lift")
+        fixture.tap("Cancel")
+        XCTAssertEqual(app.textFields["actual.weight"].value as? String, "37.5")
+        let order = app.buttons["workout.order"]
+        for _ in 0..<3 where !order.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertEqual(order.value as? String, "Collapsed")
+        XCTAssertFalse(app.staticTexts["Press \u{00B7} Set 2"].exists)
+        order.tap()
+        XCTAssertTrue(app.staticTexts["Press \u{00B7} Set 2"].waitForExistence(timeout: 5))
+        order.tap()
+        XCTAssertFalse(app.staticTexts["Press \u{00B7} Set 2"].exists)
+        app.swipeDown()
+        XCTAssertEqual(app.textFields["actual.weight"].value as? String, "37.5")
+    }
+
     func testLoggerTargetsAndAlignment() throws {
         continueAfterFailure = false
         let fixture = ControlsFixture()
@@ -104,6 +130,9 @@ final class ControlsTests: XCTestCase {
         fixture.enter("actual.reps", XCUIKeyboardKey.delete.rawValue)
         fixture.tap("Done")
         fixture.tap("workout.log")
+        let order = fixture.app.buttons["workout.order"]
+        for _ in 0..<3 where !order.isHittable { fixture.app.swipeUp(velocity: .slow) }
+        order.tap()
         let result = fixture.app.staticTexts["15 reps logged"].firstMatch
         if !result.waitForExistence(timeout: 3) { fixture.app.swipeUp() }
         XCTAssertTrue(result.waitForExistence(timeout: 5))

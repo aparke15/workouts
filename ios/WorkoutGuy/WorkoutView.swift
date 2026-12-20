@@ -9,6 +9,10 @@ struct WorkoutView: View {
     let day: TrainingDay
     let session: WorkoutSession
     let target: WorkoutTarget
+    let checkingLaunch: Bool
+    @Environment(\.dynamicTypeSize) private var size
+    @State private var showOrder = false
+    @State private var showGoals = false
     @State private var discard: WorkoutTarget?
     @State private var finishEarly: WorkoutTarget?
     @State private var editedPlan: RecordKey?
@@ -18,56 +22,10 @@ struct WorkoutView: View {
     var body: some View {
         @Bindable var model = model
         List {
-            Section {
-                HStack {
-                    Text("\(day.logs.count) of \(day.plans.count) sets logged").font(.headline)
-                    Spacer()
-                    Menu {
-                        Button("Add exercise for today") { model.editor = .workoutExercise(target) }
-                            .disabled(session.pausedAt != nil || !day.supportsPhoneLogging)
-                        if day.supportsPhoneLogging, let next = day.next, let ex = day.exercises.first(where: { $0["id"] == next["exerciseId"] }) {
-                            if ex.phoneMetric == .weighted {
-                                Button("Edit bar and weight") { model.editor = .load(target, ex) }
-                                    .disabled(session.pausedAt != nil)
-                            }
-                            Button("Bar and plates") { model.editor = .plates(ex.unit) }
-                            Button("Workout note") {
-                                model.editor = .workoutNote(target, ex, model.snapshot?.workoutNotes[ex.id] ?? "")
-                            }
-                            .disabled(session.pausedAt != nil)
-                        }
-                        if day.next != nil {
-                            Button("Finish early") { finishEarly = target }
-                                .disabled(model.blockingRepeatTap)
-                        }
-                        Button("Discard workout", role: .destructive) { discard = target }
-                    } label: {
-                        Label("Workout options", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
-                            .font(.title2).frame(minWidth: 44, minHeight: 44)
-                    }
-                }
-                .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 12))
-                if !day.plans.isEmpty {
-                    ProgressView(value: Double(day.logs.count), total: Double(day.plans.count))
-                }
-                if day.logs.values.contains(where: { $0["type"] == "warmup" || $0["type"] == "drop" }) {
-                    Text("Work sets · \(day.workCount)").foregroundStyle(.secondary)
-                }
-                WorkoutTiming(session: session)
-                if day.supportsPhoneLogging, let sequence = session.undoSequence {
-                    Button(session.undoingType ? "Undo type change" : "Undo last set", systemImage: "arrow.uturn.backward") {
-                        model.save { tx, stamp in try tx.undoLastSet(sequence: sequence, stamp) }
-                    }
-                }
-            } header: {
-                let name = program.progress.days.first { $0.id == RecordKey(session.dayId) }?["name"].text ?? ""
-                let title = program.program["name"].text ?? ""
-                if program.program.id == SlotID.oneOffs {
-                    Text("\(name) · Week \(session.week)").textCase(nil).foregroundStyle(theme.dim)
-                } else {
-                    Text("\(name) · \(title) · Week \(session.week)").textCase(nil).foregroundStyle(theme.dim)
-                }
-            }
+            sessionHeader
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                .listRowSeparator(.hidden)
             if !day.supportsPhoneLogging, day.next != nil {
                 Section("Workout changed") {
                     Text("This day contains a set the phone cannot log. Finish early to keep logged sets and skip the rest, or discard this workout.")
@@ -144,101 +102,33 @@ struct WorkoutView: View {
                 }
             }
             Section {
-                // Keep the heading in the same Dynamic Type layout as its rows.
-                Text("Workout order").font(.headline)
-                    .accessibilityAddTraits(.isHeader)
-                ForEach(day.plans, id: \.id) { plan in
-                    if let ex = day.exercises.first(where: { $0["id"] == plan["exerciseId"] }) {
-                        VStack(alignment: .leading) {
-                            let log = day.logs[plan.id]
-                            let type = log == nil ? session.openingType(ex, plan: plan, in: day)
-                                : SetRules.typeOf(ex, plan: plan, plans: day.plans, log: log)
-                            Text("\(day.title(ex)) · Set \(plan["setNumber"].formatted)" +
-                                 (type.map { " · " + SetChoice.named($0).title } ?? ""))
-                            if let log = day.logs[plan.id] {
-                                if log["done"] == false {
-                                    Label("Skipped", systemImage: "forward.end")
-                                } else if ex.phoneMetric == nil {
-                                    Label("Logged", systemImage: "checkmark.circle.fill")
-                                } else {
-                                    HStack {
-                                        Text(log.actualSummary(for: ex))
-                                        Spacer()
-                                        if ex.phoneMetric != .interval {
-                                            Menu {
-                                                TypeOptions(exercise: ex, type: type) { option in
-                                                    model.save { tx, stamp in
-                                                        try tx.changeSetType(target, plan: plan.id, to: option, stamp)
-                                                    }
-                                                }
-                                            } label: {
-                                                Label("Change type", systemImage: "pencil")
-                                                    .labelStyle(.iconOnly).frame(width: 44, height: 44)
-                                            }
-                                            .buttonStyle(.borderless)
-                                            .accessibilityLabel("Change type for \(day.title(ex)), set \(plan["setNumber"].formatted), \(SetChoice.named(type).title)")
-                                            .disabled(session.pausedAt != nil)
-                                        }
-                                    }
-                                    if let metric = ex.phoneMetric, metric != .interval, SetRules.judged(type) {
-                                        let goal = Goals.effective(plan)
-                                        let hit = Goals.status(metric: metric.rawValue, goal: goal, log: log) == "hit"
-                                        let floor = type == "amrap" ? " · Goal \(goal["reps"].formatted)+" : ""
-                                        Text((hit ? "Goal met" : "Below goal") + floor)
-                                            .font(.caption).foregroundStyle(.secondary)
-                                    }
-                                }
-                            } else {
-                                if day.supportsPhoneLogging, day.next?["exerciseId"] != ex["id"],
-                                   day.plans.first(where: { $0["exerciseId"] == ex["id"] && day.logs[$0.id] == nil })?.id == plan.id,
-                                   ex.id.string != nil {
-                                    Button("Go to \(day.title(ex))") {
-                                        if session.interval != nil {
-                                            guard let snapshot = model.snapshot, snapshot.target == target,
-                                                  let review = snapshot.intervalDeparture(to: ex.id) else { return }
-                                            departure = (review, day.title(ex))
-                                        } else {
-                                            model.save(edit: .focus) { tx, _ in try tx.focusExercise(ex.id, target: target) }
-                                        }
-                                    }.disabled(session.pausedAt != nil)
-                                } else {
-                                    Text(plan.id == day.next?.id ? "Up next" : "Open").foregroundStyle(theme.dim)
-                                }
-                            }
-                        }
-                    }
+                Button {
+                    showOrder.toggle()
+                } label: {
+                    detailLabel("Workout order", icon: "list.number", expanded: showOrder)
                 }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("workout.order")
+                .accessibilityValue(showOrder ? "Expanded" : "Collapsed")
+                if showOrder { orderRows }
             }
-            ForEach(day.exercises.filter { $0.phoneMetric == .repsOnly || $0.phoneMetric == .time }, id: \.id) { ex in
-                let next = program.progress.plans.filter {
-                    $0["exerciseId"].key == ex.id && $0["week"].int == session.week + 1
-                }.sorted { ($0["setNumber"].int ?? 0) < ($1["setNumber"].int ?? 0) }
-                if !next.isEmpty {
-                    Section(day.title(ex)) {
-                        Text("Week \(session.week + 1) goals").font(.headline)
-                        ForEach(next, id: \.id) { Text($0.plannedSummary(for: ex, in: next)) }
+            if hasGoals {
+                Section {
+                    Button {
+                        showGoals.toggle()
+                    } label: {
+                        detailLabel("Goals and recommendations", icon: "target", expanded: showGoals)
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("workout.goals")
+                    .accessibilityValue(showGoals ? "Expanded" : "Collapsed")
                 }
-            }
-            ForEach(program.recommendations.filter { item in
-                item["exercise"]["dayId"].key == RecordKey(session.dayId) && item["exercise"]["metric"] == "weight_reps"
-            }, id: \.self) { item in
-                let ex = item["exercise"], rec = item["rec"]
-                Section(ex["name"].text ?? "") {
-                    if let weight = rec["weight"].number {
-                        Text("Suggested start · \(weight.formatted()) \(ex.unit)")
-                        Text(rec["reason"].text ?? "").foregroundStyle(.secondary)
-                    }
-                    let next = program.progress.plans.filter {
-                        $0["exerciseId"].key == ex.id && $0["week"].int == session.week + 1
-                    }.sorted { ($0["setNumber"].int ?? 0) < ($1["setNumber"].int ?? 0) }
-                    if !next.isEmpty {
-                        Text("Week \(session.week + 1) goals").font(.headline)
-                        ForEach(next, id: \.id) { Text($0.plannedSummary(for: ex, in: next)) }
-                    }
-                }
+                if showGoals { goalRows }
             }
         }
+        .contentMargins(.top, 4, for: .scrollContent)
+        .scrollContentBackground(.hidden)
+        .background(theme.base)
         .alert("Leave this set?", isPresented: Binding(
             get: { pendingDrop != nil }, set: { if !$0 { pendingDrop = nil } }
         ), presenting: pendingDrop) { reviewed in
@@ -294,6 +184,195 @@ struct WorkoutView: View {
         }
         .scrollDismissesKeyboard(.immediately)
         .toolbar { ToolbarItem(placement: .keyboard) { DismissKeyboard() } }
+    }
+
+    private func detailLabel(_ title: String, icon: String, expanded: Bool) -> some View {
+        HStack {
+            Label(title, systemImage: icon).font(.headline)
+            Spacer()
+            Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                .foregroundStyle(theme.dim).accessibilityHidden(true)
+        }
+        .frame(minHeight: 44).contentShape(Rectangle())
+    }
+
+    private var sessionHeader: some View {
+        let name = program.progress.days.first { $0.id == RecordKey(session.dayId) }?["name"].text ?? ""
+        let title = program.program["name"].text ?? ""
+        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 8))
+        return VStack(alignment: .leading, spacing: 6) {
+            layout {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 4) {
+                        Text(name.isEmpty ? "Workout" : name).font(.title3.bold())
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier("home.title")
+                            .accessibilityValue(checkingLaunch ? "Network guard active" : "")
+                        options
+                        if model.saving { ProgressView() }
+                    }
+                    if program.program.id != SlotID.oneOffs {
+                        Text("\(title) · Week \(session.week)")
+                            .font(.caption).foregroundStyle(theme.dim)
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                WorkoutTiming(session: session).layoutPriority(1)
+            }
+            HStack {
+                Text("\(day.logs.count) of \(day.plans.count) sets logged")
+                    .font(.subheadline).foregroundStyle(theme.dim)
+                Spacer()
+                if day.supportsPhoneLogging, let sequence = session.undoSequence {
+                    Button(session.undoingType ? "Undo type change" : "Undo last set", systemImage: "arrow.uturn.backward") {
+                        model.save { tx, stamp in try tx.undoLastSet(sequence: sequence, stamp) }
+                    }
+                    .buttonStyle(.plain)
+                    .font(.subheadline.bold())
+                    .frame(minHeight: 44)
+                }
+            }.frame(minHeight: 44)
+            if day.logs.values.contains(where: { $0["type"] == "warmup" || $0["type"] == "drop" }) {
+                Text("Work sets · \(day.workCount)").font(.caption).foregroundStyle(theme.dim)
+            }
+            if !day.plans.isEmpty {
+                ProgressView(value: Double(day.logs.count), total: Double(day.plans.count))
+                    .tint(theme.hit).accessibilityHidden(true)
+            }
+        }
+    }
+
+    private var options: some View {
+        Menu {
+            Button("Add exercise for today") { model.editor = .workoutExercise(target) }
+                .disabled(session.pausedAt != nil || !day.supportsPhoneLogging)
+            if day.supportsPhoneLogging, let next = day.next, let ex = day.exercises.first(where: { $0["id"] == next["exerciseId"] }) {
+                if ex.phoneMetric == .weighted {
+                    Button("Edit bar and weight") { model.editor = .load(target, ex) }
+                        .disabled(session.pausedAt != nil)
+                }
+                Button("Bar and plates") { model.editor = .plates(ex.unit) }
+                Button("Workout note") {
+                    model.editor = .workoutNote(target, ex, model.snapshot?.workoutNotes[ex.id] ?? "")
+                }
+                .disabled(session.pausedAt != nil)
+            }
+            if day.next != nil {
+                Button("Finish early") { finishEarly = target }
+                    .disabled(model.blockingRepeatTap)
+            }
+            Button("Discard workout", role: .destructive) { discard = target }
+        } label: {
+            Label("Workout options", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
+                .font(.title2).frame(minWidth: 44, minHeight: 44)
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder private var orderRows: some View {
+        ForEach(day.plans, id: \.id) { plan in
+            if let ex = day.exercises.first(where: { $0["id"] == plan["exerciseId"] }) {
+                VStack(alignment: .leading) {
+                    let log = day.logs[plan.id]
+                    let type = log == nil ? session.openingType(ex, plan: plan, in: day)
+                        : SetRules.typeOf(ex, plan: plan, plans: day.plans, log: log)
+                    Text("\(day.title(ex)) · Set \(plan["setNumber"].formatted)" +
+                         (type.map { " · " + SetChoice.named($0).title } ?? ""))
+                    if let log = day.logs[plan.id] {
+                        if log["done"] == false {
+                            Label("Skipped", systemImage: "forward.end")
+                        } else if ex.phoneMetric == nil {
+                            Label("Logged", systemImage: "checkmark.circle.fill")
+                        } else {
+                            HStack {
+                                Text(log.actualSummary(for: ex))
+                                Spacer()
+                                if ex.phoneMetric != .interval {
+                                    Menu {
+                                        TypeOptions(exercise: ex, type: type) { option in
+                                            model.save { tx, stamp in
+                                                try tx.changeSetType(target, plan: plan.id, to: option, stamp)
+                                            }
+                                        }
+                                    } label: {
+                                        Label("Change type", systemImage: "pencil")
+                                            .labelStyle(.iconOnly).frame(width: 44, height: 44)
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .accessibilityLabel("Change type for \(day.title(ex)), set \(plan["setNumber"].formatted), \(SetChoice.named(type).title)")
+                                    .disabled(session.pausedAt != nil)
+                                }
+                            }
+                            if let metric = ex.phoneMetric, metric != .interval, SetRules.judged(type) {
+                                let goal = Goals.effective(plan)
+                                let hit = Goals.status(metric: metric.rawValue, goal: goal, log: log) == "hit"
+                                let floor = type == "amrap" ? " · Goal \(goal["reps"].formatted)+" : ""
+                                Text((hit ? "Goal met" : "Below goal") + floor)
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    } else {
+                        if day.supportsPhoneLogging, day.next?["exerciseId"] != ex["id"],
+                           day.plans.first(where: { $0["exerciseId"] == ex["id"] && day.logs[$0.id] == nil })?.id == plan.id,
+                           ex.id.string != nil {
+                            Button("Go to \(day.title(ex))") {
+                                if session.interval != nil {
+                                    guard let snapshot = model.snapshot, snapshot.target == target,
+                                          let review = snapshot.intervalDeparture(to: ex.id) else { return }
+                                    departure = (review, day.title(ex))
+                                } else {
+                                    model.save(edit: .focus) { tx, _ in try tx.focusExercise(ex.id, target: target) }
+                                }
+                            }.disabled(session.pausedAt != nil)
+                        } else {
+                            Text(plan.id == day.next?.id ? "Up next" : "Open").foregroundStyle(theme.dim)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var hasGoals: Bool {
+        let ids = Set(day.exercises.filter { $0.phoneMetric == .repsOnly || $0.phoneMetric == .time }.map(\.id))
+        return program.progress.plans.contains {
+            $0["week"].int == session.week + 1 && ($0["exerciseId"].key.map(ids.contains) ?? false)
+        } || program.recommendations.contains {
+            $0["exercise"]["dayId"].key == RecordKey(session.dayId) && $0["exercise"]["metric"] == "weight_reps"
+        }
+    }
+
+    @ViewBuilder private var goalRows: some View {
+        ForEach(day.exercises.filter { $0.phoneMetric == .repsOnly || $0.phoneMetric == .time }, id: \.id) { ex in
+            let next = program.progress.plans.filter {
+                $0["exerciseId"].key == ex.id && $0["week"].int == session.week + 1
+            }.sorted { ($0["setNumber"].int ?? 0) < ($1["setNumber"].int ?? 0) }
+            if !next.isEmpty {
+                Section(day.title(ex)) {
+                    Text("Week \(session.week + 1) goals").font(.headline)
+                    ForEach(next, id: \.id) { Text($0.plannedSummary(for: ex, in: next)) }
+                }
+            }
+        }
+        ForEach(program.recommendations.filter { item in
+            item["exercise"]["dayId"].key == RecordKey(session.dayId) && item["exercise"]["metric"] == "weight_reps"
+        }, id: \.self) { item in
+            let ex = item["exercise"], rec = item["rec"]
+            Section(ex["name"].text ?? "") {
+                if let weight = rec["weight"].number {
+                    Text("Suggested start · \(weight.formatted()) \(ex.unit)")
+                    Text(rec["reason"].text ?? "").foregroundStyle(.secondary)
+                }
+                let next = program.progress.plans.filter {
+                    $0["exerciseId"].key == ex.id && $0["week"].int == session.week + 1
+                }.sorted { ($0["setNumber"].int ?? 0) < ($1["setNumber"].int ?? 0) }
+                if !next.isEmpty {
+                    Text("Week \(session.week + 1) goals").font(.headline)
+                    ForEach(next, id: \.id) { Text($0.plannedSummary(for: ex, in: next)) }
+                }
+            }
+        }
     }
 }
 
