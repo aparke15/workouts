@@ -25,7 +25,8 @@ final class BodyMeasurementTests: XCTestCase {
     private func reach(_ id: String) {
         let button = app.buttons[id].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 5), id)
-        for _ in 0..<6 where !button.isHittable {
+        for _ in 0..<6 {
+            if button.isHittable { break }
             if button.frame.midY < app.frame.midY { app.swipeDown(velocity: .slow) }
             else { app.swipeUp(velocity: .slow) }
         }
@@ -66,8 +67,10 @@ final class BodyMeasurementTests: XCTestCase {
         XCTAssertTrue(prior.label.hasSuffix("19%"))
         XCTAssertTrue(row.label.contains("72.5 kg · 17%"))
         reach("body.delete.2027-01-15")
-        fixture.tap("body.undo")
+        // Send the tap immediately. The production undo lasts five seconds.
+        app.buttons["body.undo"].firstMatch.tap()
         XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.label.contains("72.5 kg · 17%"))
         reach("body.delete.2027-01-15")
         XCTAssertTrue(row.waitForNonExistence(timeout: 5))
         app.terminate()
