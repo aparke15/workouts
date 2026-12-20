@@ -95,6 +95,7 @@ struct SetEntry<Details: View>: View {
                         if !timed, let range = exercise["repRange"].text, !range.isEmpty {
                             Text("Target range: \(range) \(side["amount"] == true ? "reps per side" : "reps")")
                                 .font(.subheadline.bold())
+                                .fixedSize(horizontal: false, vertical: true)
                                 .accessibilityIdentifier("workout.range")
                         }
                         if let type {
