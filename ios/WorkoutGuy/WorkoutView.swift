@@ -109,7 +109,6 @@ struct WorkoutView: View {
                     detailLabel("Workout order", icon: "list.number", expanded: showOrder)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Workout order")
                 .accessibilityIdentifier("workout.order")
                 .accessibilityValue(showOrder ? "Expanded" : "Collapsed")
                 if showOrder { orderRows }
@@ -122,7 +121,6 @@ struct WorkoutView: View {
                         detailLabel("Goals and recommendations", icon: "target", expanded: showGoals)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Goals and recommendations")
                     .accessibilityIdentifier("workout.goals")
                     .accessibilityValue(showGoals ? "Expanded" : "Collapsed")
                 }
@@ -198,6 +196,7 @@ struct WorkoutView: View {
             Image(systemName: expanded ? "chevron.up" : "chevron.down")
                 .foregroundStyle(theme.dim).accessibilityHidden(true)
         }
+        .padding(.vertical, 12)
         .frame(minHeight: 44).contentShape(Rectangle())
     }
 
