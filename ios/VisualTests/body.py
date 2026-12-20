@@ -28,17 +28,25 @@ def prepare_body(ref):
             """ + target)
     section = "exercise-history" if before else "body-measurements"
     anchor = '.padding().id("' + section + '")'
-    # Scroll once, after the account read settles. Keep the lower edge
-    # visible as the audit changes text size, without chasing each resize.
+    # Keep the empty journal at the bottom as Dynamic Type resizes the
+    # muscle list above. A populated candidate has room for a top anchor.
     screen = app / "HistoryView.swift"
+    replace(screen, "    let tab: WorkoutTab",
+            "    let tab: WorkoutTab\n    @Environment(\\.dynamicTypeSize) private var captureSize")
     bottom = '}.padding().id("exercise-history")\n            }'
     replace(screen, bottom, bottom + """
-            .defaultScrollAnchor(.bottom, for: .sizeChanges)""")
+            .defaultScrollAnchor(ProcessInfo.processInfo.environment["BODY_HISTORY"] == "empty" ? .bottom : nil, for: .sizeChanges)""")
     replace(screen, anchor, anchor + """
-                    .task {
-                        try? await Task.sleep(for: .milliseconds(250))
-                        let empty = ProcessInfo.processInfo.environment["BODY_HISTORY"] == "empty"
-                        reader.scrollTo("SECTION", anchor: empty ? .bottom : .top)
+                    .task(id: captureSize) {
+                        if ProcessInfo.processInfo.environment["BODY_HISTORY"] == "populated" {
+                            await Task.yield()
+                            reader.scrollTo("SECTION", anchor: .top)
+                        }
+                    }
+                    .onAppear {
+                        if ProcessInfo.processInfo.environment["BODY_HISTORY"] == "empty" {
+                            reader.scrollTo("exercise-history", anchor: .bottom)
+                        }
                     }""".replace("SECTION", section))
     return dest
 

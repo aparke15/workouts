@@ -8,7 +8,7 @@ final class BodyVisualTests: XCTestCase {
     private func matrix(audit: Bool) throws {
         continueAfterFailure = audit
         XCUIDevice.shared.orientation = .portrait
-        for state in ["empty", "populated"] {
+        for state in ["populated", "empty"] {
             let fixture = ControlsFixture()
             let app = fixture.app
             app.launchEnvironment["WORKOUT_TEST_NOW"] = "1800000000000"

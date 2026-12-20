@@ -195,7 +195,7 @@ struct BodyMeasurementsView: View {
         }
         if journal.entries.isEmpty {
             WorkoutCard {
-                Text("Log your weight to see your trend here.").foregroundStyle(theme.dim)
+                Text("Log weight to see your seven-day average. You can record body fat on its own, too.").foregroundStyle(theme.dim)
                     .accessibilityIdentifier("body.empty")
             }
         } else {

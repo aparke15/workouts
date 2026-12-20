@@ -6,6 +6,7 @@ struct BodyTrendChart: View {
     let unit: String
     @Environment(\.workoutTheme) private var theme
     @Environment(\.timeZone) private var zone
+    @Environment(\.dynamicTypeSize) private var size
     @State private var selected: String?
 
     var body: some View {
@@ -25,6 +26,12 @@ struct BodyTrendChart: View {
                             let target = index + (direction == .increment ? 1 : -1)
                             if points.indices.contains(target) { selected = points[target].day }
                         }
+                    HStack {
+                        Text(BodyText.date(first.date, zone: zone))
+                        Spacer()
+                        Text(BodyText.date(last.date, zone: zone))
+                    }
+                    .font(.caption).foregroundStyle(theme.dim)
                     HStack {
                         step(-1, index: index)
                         Text(value).font(.subheadline).monospacedDigit().multilineTextAlignment(.center)
@@ -74,6 +81,6 @@ struct BodyTrendChart: View {
                 }
             }
         }
-        .frame(height: 100)
+        .frame(height: size.isAccessibilitySize ? 58 : 108)
     }
 }
