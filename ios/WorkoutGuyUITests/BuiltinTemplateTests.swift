@@ -33,6 +33,7 @@ final class BuiltinTemplateTests: XCTestCase {
 
     func testFilterInspectBackAndCreateWithWeight() {
         launch()
+        tap("workout.newProgram")
         browse()
         tap("templates.days")
         tap("4 days")
@@ -79,14 +80,17 @@ final class BuiltinTemplateTests: XCTestCase {
         see("New strength program · Not created yet")
         tap("Create program")
         see("Winter")
+        app.expandWorkoutDay()
         see("Set 1 · 25 lb × 12")
         app.terminate()
         launch()
+        app.expandWorkoutDay()
         see("Set 1 · 25 lb × 12")
     }
 
     func testMobilityAlongsideStrength() {
         launch()
+        tap("workout.newProgram")
         app.textFields["Program name"].tap()
         app.textFields["Program name"].typeText("Strength")
         tap("Next: edit program")
@@ -213,6 +217,7 @@ extension BuiltinTemplateTests {
 
     func testShortcutClearsSuggestedWeightAndSkipsAll() {
         launch()
+        tap("workout.newProgram")
         tap("From a template")
         let shortcut = "strength + cardio, 5 days"
         tap(shortcut)
@@ -225,6 +230,7 @@ extension BuiltinTemplateTests {
         first.typeText("20")
         tap("templates.create")
         tap("Create program")
+        app.expandWorkoutDay()
         see("Set 1 · 20 lb × 12")
         let start = app.buttons["Start strength a"]
         for _ in 0..<6 where !start.isHittable { app.swipeUp(velocity: .slow) }
@@ -250,6 +256,7 @@ extension BuiltinTemplateTests {
         tap("templates.create")
         tap("Create program")
         tap("Create and make current")
+        app.expandWorkoutDay()
         see("Set 1 · 12 reps")
         see("Set 1 · 30 lb × 12")
         XCTAssertFalse(app.staticTexts["Set 1 · 25 lb × 12"].exists)
@@ -277,6 +284,7 @@ extension BuiltinTemplateTests {
         tap("templates.blank")
         tap("Create program")
         tap("Create and make current")
+        app.expandWorkoutDay()
         see("Set 1 · 12 reps")
         XCTAssertFalse(app.staticTexts["Set 1 · 25 lb × 12"].exists)
         XCTAssertFalse(app.staticTexts["Set 1 · 40 lb × 12"].exists)

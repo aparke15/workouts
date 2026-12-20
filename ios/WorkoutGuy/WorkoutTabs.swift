@@ -127,6 +127,16 @@ struct WorkoutTabs: View {
                         .buttonStyle(WorkoutButtonStyle(variant: .primary))
                         .accessibilityHint("Export or restore a backup using Files")
                         .accessibilityIdentifier("account.backups")
+                }
+            }.padding(.horizontal)
+            WorkoutCard {
+                VStack(alignment: .leading, spacing: 12) {
+                    Label("Settings", systemImage: "gearshape").font(.title3.bold())
+                        .accessibilityAddTraits(.isHeader)
+                    Button("Program files", systemImage: "doc") { model.showProgramFiles = true }
+                        .buttonStyle(WorkoutButtonStyle(variant: .secondary))
+                        .accessibilityIdentifier("workout.files")
+                        .accessibilityHint("Import a program or export one from this iPhone")
                     Button("Bar and plates", systemImage: "dumbbell") { model.editor = .plates(nil) }
                         .buttonStyle(WorkoutButtonStyle(variant: .secondary))
                         .accessibilityIdentifier("account.plates")

@@ -14,7 +14,7 @@ final class WeeklyVisualTests: XCTestCase {
             fixture.open(.empty, exercise: state == "squat" ? "dumbbell back squat" : "Press")
             for _ in 1...3 { fixture.tap("workout.log") }
             fixture.tap("Finish workout")
-            XCTAssertTrue(app.textFields["Program name"].waitForExistence(timeout: 6))
+            XCTAssertTrue(app.buttons["home.backups"].waitForExistence(timeout: 6))
             app.terminate()
             for mode in ["dark", "light"] {
                 for size in ["default", "large"] {

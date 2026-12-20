@@ -35,7 +35,9 @@ final class ProgramLineupTests: XCTestCase {
     }
 
     private func create(_ name: String, first: Bool = false, cardio: Bool = false) {
-        if !first {
+        if first {
+            tap("workout.newProgram")
+        } else {
             tap("workout.programs")
             tap("New program")
         }
@@ -144,7 +146,8 @@ final class ProgramLineupTests: XCTestCase {
             XCTAssertEqual(start.value as? String, "Up next")
         }
         tap("Start Circuit, Cardio · Runs · Week 1")
-        see("Circuit · Runs · Week 1")
+        see("Runs · Week 1")
+        XCTAssertEqual(app.staticTexts["home.title"].label, "Circuit")
         see("Zone 2 jog")
         see("0 of 3 sets logged")
         see("Set 1 · 45 seconds")
@@ -167,6 +170,7 @@ final class ProgramLineupTests: XCTestCase {
     func testChooseAnImportedProgramAndKeepOriginalInactive() {
         launch()
         create("Base", first: true)
+        tap("tab.account")
         tap("workout.files")
         tap("program.export.0")
         tap("OK")
@@ -174,6 +178,7 @@ final class ProgramLineupTests: XCTestCase {
         tap("Import as inactive")
         tap("OK")
         tap("Done")
+        tap("tab.workout")
         tap("workout.programs")
         let inactive = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Inactive strength program, Base")).firstMatch
         XCTAssertTrue(inactive.waitForExistence(timeout: 5))
@@ -182,6 +187,7 @@ final class ProgramLineupTests: XCTestCase {
         tap("Confirm change")
         app.terminate()
         launch()
+        tap("tab.account")
         tap("workout.files")
         let copy = app.buttons["program.export.0"]
         XCTAssertTrue(copy.waitForExistence(timeout: 5))
@@ -204,6 +210,7 @@ extension ProgramLineupTests {
     func testProgramDraftScratchResumeInactiveTemplateAndDiscard() {
         launch()
         let template = "strength + cardio, 5 days"
+        tap("workout.newProgram")
         tap("From a template")
         tap(template)
         tap("Next: edit program")
@@ -481,7 +488,7 @@ extension ProgramLineupTests {
         see("Spare deleted.")
         app.terminate()
         launch()
-        XCTAssertTrue(app.textFields["Program name"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["workout.newProgram"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Undo"].exists)
         XCTAssertFalse(app.buttons["Recently deleted"].exists)
     }

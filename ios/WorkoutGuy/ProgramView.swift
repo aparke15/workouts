@@ -4,20 +4,30 @@ import WorkoutStore
 
 struct NewProgramView: View {
     let lineup: ProgramLineup
+    @State private var creating = false
+    @State private var inputs = ProgramCreation.Inputs()
     @State private var scroll = ScrollPosition()
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                OneOffButton()
-                RecentlyDeleted(lineup: lineup)
-                WorkoutCard {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ProgramCreation(lineup: lineup, cardScroll: $scroll)
+                if creating {
+                    Button("Back", systemImage: "chevron.left") { creating = false }
+                        .buttonStyle(WorkoutButtonStyle(variant: .ghost, size: .small, expand: false))
+                    WorkoutCard {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ProgramCreation(lineup: lineup, inputs: $inputs, cardScroll: $scroll)
+                        }
                     }
+                } else {
+                    OneOffButton()
+                    Button("New Program", systemImage: "plus") { creating = true }
+                        .buttonStyle(WorkoutButtonStyle(variant: .secondary))
+                        .accessibilityIdentifier("workout.newProgram")
+                    DraftResumeButtons(lineup: lineup)
+                        .buttonStyle(WorkoutButtonStyle(variant: .ghost))
+                    RecentlyDeleted(lineup: lineup)
                 }
-                HomeTools()
-                    .buttonStyle(WorkoutButtonStyle(variant: .ghost))
             }.padding(.horizontal).padding(.bottom)
                 .coordinateSpace(name: "program.form")
         }
@@ -26,14 +36,16 @@ struct NewProgramView: View {
     }
 }
 
-private struct HomeTools: View {
-    @Environment(TrainingModel.self) private var model
+// SwiftUI's default label in a list can truncate at larger accessibility sizes.
+struct WorkoutActionLabel: View {
+    let title: String
+    let icon: String
 
     var body: some View {
-        Button("Program files", systemImage: "doc") { model.showProgramFiles = true }
-            .accessibilityIdentifier("workout.files")
-            .accessibilityHint("Import a program or export one from this iPhone")
-        Button("Bar and plates", systemImage: "dumbbell") { model.editor = .plates(nil) }
+        HStack {
+            Image(systemName: icon).accessibilityHidden(true)
+            Text(title).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 
@@ -41,10 +53,7 @@ private struct OneOffButton: View {
     @Environment(TrainingModel.self) private var model
     var body: some View {
         Button { model.editor = .oneOff } label: {
-            HStack {
-                Image(systemName: "bolt").accessibilityHidden(true)
-                Text("Start one-off workout").fixedSize(horizontal: false, vertical: true)
-            }
+            WorkoutActionLabel(title: "New Workout", icon: "bolt")
         }
         .buttonStyle(WorkoutButtonStyle(variant: .primary))
         .listRowInsets(EdgeInsets())
@@ -54,6 +63,7 @@ private struct OneOffButton: View {
 }
 
 struct ProgramView: View {
+    @Environment(\.workoutTheme) private var theme
     @Environment(TrainingModel.self) private var model
     let lineup: ProgramLineup
     let programs: [TrainingProgram]
@@ -119,8 +129,8 @@ struct ProgramView: View {
                 Button("Manage programs", systemImage: "list.bullet.rectangle") { model.editor = .programs(lineup) }
             }
             OneOffButton()
-            HomeTools()
         }
+        .contentMargins(.top, 0, for: .scrollContent)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let receipt = model.snapshot?.workoutSkip {
                 WorkoutSkipNotice(receipt: receipt, lineup: lineup).id(receipt.id)
@@ -133,7 +143,7 @@ struct ProgramView: View {
         let entry = lineup.schedule.current.first { $0.id == id }
         let progress = program.progress
         return VStack(alignment: .leading, spacing: 4) {
-            Text("Current \(entry?.type.rawValue ?? "") program").font(.subheadline).foregroundStyle(.secondary)
+            Text("Current \(entry?.type.rawValue ?? "") program").font(.subheadline).foregroundStyle(theme.dim)
             Text(entry?.name ?? "").font(.title2.bold()).accessibilityAddTraits(.isHeader)
             Text("Week \(progress.currentWeek) of \(progress.weeks)")
             if let next = lineup.schedule.next(after: id) { Text("Queued next · \(next.name)") }
@@ -178,20 +188,21 @@ struct ProgramView: View {
 
     @ViewBuilder private func header(_ program: TrainingProgram) -> some View {
         let id = program.program.id
-        let progress = program.progress
         let entry = lineup.schedule.current.first { $0.id == id }
         let name = entry?.name ?? ""
-        Section {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(name).font(.title.bold()).accessibilityAddTraits(.isHeader)
-                Text("Week \(progress.currentWeek) of \(progress.weeks)").foregroundStyle(.secondary)
-                if let next = lineup.schedule.next(after: id) { Text("Queued next · \(next.name)") }
-            }
-            Button("Add day", systemImage: "plus") { model.editor = .day(id) }
+        WorkoutCard {
+            VStack(alignment: .leading, spacing: 10) {
+                summary(program)
+                Button { model.editor = .day(id) } label: {
+                    WorkoutActionLabel(title: "Add day", icon: "plus")
+                }
                 .accessibilityLabel(programs.count > 1 ? "Add day to \(name), \(entry?.type.rawValue ?? "")" : "Add day")
-        } header: {
-            if let entry { Text("Current \(entry.type.rawValue) program").textCase(nil) }
+                .buttonStyle(WorkoutButtonStyle(variant: .secondary, size: .small))
+            }
         }
+        .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
     }
 
     private struct ScheduledDay {

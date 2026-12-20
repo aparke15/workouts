@@ -40,18 +40,38 @@ final class WorkoutSkipTests: XCTestCase {
 
     private func create() {
         launch()
+        tap("workout.newProgram")
         enter("Program name", "Strength")
         tap("Next: edit program")
         tap("Create program")
         tap("Add day")
         enter("Day name", "Lift")
         tap("Save day")
+        see("Lift")
+        XCTAssertEqual(app.buttons.matching(identifier: "Add exercise to Lift").count, 1)
         tap("Add exercise to Lift")
         enter("Exercise name", "Row")
         enter("Starting weight", "20")
         tap("Done")
         tap("Save exercise")
         see("Week 1 of 6")
+    }
+
+    func testPopulatedHomeKeepsStartVisibleWhenPreviewIsCollapsed() {
+        create()
+        app.terminate()
+        launch()
+        let preview = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'workout.preview.'")).firstMatch
+        XCTAssertTrue(preview.waitForExistence(timeout: 5))
+        XCTAssertEqual(preview.value as? String, "Collapsed")
+        XCTAssertFalse(app.buttons["Set manual goal"].exists)
+        XCTAssertTrue(app.buttons["Start Lift"].isHittable)
+        preview.tap()
+        XCTAssertTrue(app.buttons["Set manual goal"].waitForExistence(timeout: 5))
+        preview.tap()
+        XCTAssertFalse(app.buttons["Set manual goal"].exists)
+        tap("Start Lift")
+        see("0 of 3 sets logged")
     }
 
     func testSkipUndoAdvanceUnskipAndStartAfterRelaunch() {
@@ -133,6 +153,7 @@ final class WorkoutSkipTests: XCTestCase {
         alert.buttons["Restore"].tap()
         see("backup.restored")
         tap("Done")
+        app.expandWorkoutDay()
         see("Set 1 · 60 kg × 8 · Manual")
         XCTAssertFalse(app.buttons["workout.skip.day"].exists)
         tap("workout.skipRest")
@@ -140,6 +161,7 @@ final class WorkoutSkipTests: XCTestCase {
         see("Done this week")
         XCTAssertFalse(app.buttons["workout.unskip"].exists)
         tap("workout.skip.undo")
+        app.expandWorkoutDay()
         see("Set 1 · 60 kg × 8 · Manual")
         see("Set 3 · 40 kg × 8")
         XCTAssertFalse(app.staticTexts["Set 2 · 40 kg × 8"].exists)

@@ -20,7 +20,7 @@ struct ControlsFixture {
         let title = app.descendants(matching: .any)["home.title"]
         XCTAssertTrue(title.exists || title.waitForExistence(timeout: 10))
         XCTAssertEqual(title.value as? String, "Network guard active")
-        tap("Start one-off workout")
+        tap("workout.oneOff")
         tap("Start blank workout")
         tap("Add exercise for today")
         if state == .long {

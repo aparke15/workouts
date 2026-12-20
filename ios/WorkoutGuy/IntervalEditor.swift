@@ -112,9 +112,8 @@ struct IntervalEditor: View {
             if let i = draft.blocks.firstIndex(where: { $0.id == block.id }) {
                 let title = "Block \(i + 1)"
                 VStack(alignment: .leading, spacing: 12) {
+                    Text("\(title) · \(block.kind.name)").bold().accessibilityAddTraits(.isHeader)
                     HStack {
-                        Text("\(title) · \(block.kind.name)").bold().accessibilityAddTraits(.isHeader)
-                        Spacer()
                         Button { draft.blocks.swapAt(i, i - 1) } label: { Image(systemName: "arrow.up") }
                             .accessibilityLabel("Move \(title) up").disabled(i == 0)
                         Button { draft.blocks.swapAt(i, i + 1) } label: { Image(systemName: "arrow.down") }
@@ -123,7 +122,9 @@ struct IntervalEditor: View {
                             .accessibilityLabel("Remove \(title)").disabled(draft.blocks.count == 1)
                     }
                     .buttonStyle(.bordered).controlSize(.large)
-                    TextField("Block name (optional)", text: $block.label).accessibilityLabel("\(title) name")
+                    TextField("Name", text: $block.label)
+                        .accessibilityHint("Optional block name")
+                        .accessibilityLabel("\(title) name")
                         .accessibilityIdentifier("\(title) name")
                     let field = block.kind == .tabata ? "Work" : block.kind == .emom ? "Every" : "Time"
                     duration(field, title: title, text: $block.duration)
@@ -142,6 +143,10 @@ struct IntervalEditor: View {
                 }
             }
         }
+        .onMove { source, destination in
+            draft.blocks.move(fromOffsets: source, toOffset: destination)
+        }
+        Text("Enter times in seconds or m:ss. Block names are optional.").font(.footnote)
         Button("Add block", systemImage: "plus") { adding = true }
             .disabled(draft.blocks.count >= 30)
             .confirmationDialog("Choose a block", isPresented: $adding, titleVisibility: .visible) {
@@ -160,7 +165,8 @@ struct IntervalEditor: View {
 
     private func duration(_ label: String, title: String, text: Binding<String>) -> some View {
         LabeledContent(label) {
-            TextField("Seconds or m:ss", text: text).multilineTextAlignment(.trailing)
+            TextField("m:ss", text: text).multilineTextAlignment(.trailing)
+                .accessibilityHint("Seconds or minutes and seconds")
                 .accessibilityLabel(title.isEmpty ? label : "\(title) \(label.lowercased())")
                 .accessibilityIdentifier(title.isEmpty ? label : "\(title) \(label.lowercased())")
         }

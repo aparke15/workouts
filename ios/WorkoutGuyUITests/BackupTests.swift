@@ -61,7 +61,7 @@ final class BackupTests: XCTestCase {
         tap("Include account records")
         tap("Cancel")
         tap("Done")
-        XCTAssertTrue(app.textFields["Program name"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["workout.newProgram"].waitForExistence(timeout: 4))
         openFile()
         tap("Skip account records")
         XCTAssertTrue(app.staticTexts["Account records excluded"].waitForExistence(timeout: 4))
@@ -110,7 +110,7 @@ final class BackupTests: XCTestCase {
         confirm(cancel: true)
         tap("Cancel")
         tap("Done")
-        XCTAssertTrue(app.textFields["Program name"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["workout.newProgram"].waitForExistence(timeout: 4))
         openFile()
         tap("Skip account records")
         confirm()
@@ -176,7 +176,7 @@ final class BackupTests: XCTestCase {
         alert.buttons["OK"].tap()
         XCTAssertTrue(app.buttons["Restore from Files"].waitForExistence(timeout: 4))
         tap("Done")
-        XCTAssertTrue(app.textFields["Program name"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["workout.newProgram"].waitForExistence(timeout: 4))
     }
 
     func testDamagedFileLeavesOriginalUsable() {
@@ -184,7 +184,7 @@ final class BackupTests: XCTestCase {
         openFile()
         message("Couldn’t open backup")
         tap("Done")
-        XCTAssertTrue(app.textFields["Program name"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["workout.newProgram"].waitForExistence(timeout: 4))
     }
 
     func testFilesPickerCancellation() {
@@ -203,12 +203,13 @@ final class BackupTests: XCTestCase {
             XCTAssertFalse(app.alerts.firstMatch.exists)
         }
         tap("Done")
-        XCTAssertTrue(app.textFields["Program name"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["workout.newProgram"].waitForExistence(timeout: 4))
     }
 }
 
 extension BackupTests {
     private func createAndShowPrograms() {
+        tap("workout.newProgram")
         let field = app.textFields["Program name"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
@@ -249,6 +250,7 @@ extension BackupTests {
         XCTAssertTrue(app.staticTexts["Strength"].waitForExistence(timeout: 5))
         app.terminate()
         launch()
+        tap("tab.account")
         tap("workout.files")
         for i in 0...2 {
             let row = app.buttons["program.export.\(i)"]
@@ -265,6 +267,7 @@ extension BackupTests {
 
     func testProgramFileRejectsFullBackup() {
         launch(["-useBackupAsProgram"])
+        tap("tab.account")
         tap("workout.files")
         tap("Import from Files")
         let alert = app.alerts["Couldn’t open program"]
@@ -305,6 +308,7 @@ extension BackupTests {
     }
 
     private func checkStoredGoal(weight: Int, merged: Bool) {
+        app.expandWorkoutDay("Monday")
         XCTAssertTrue(app.staticTexts["Set 1 · \(weight) kg × 8 · Manual"].waitForExistence(timeout: 5))
         // Logged sets leave the program's open-set list. Set 2 was logged
         // here. Set 3 is logged only in the second file.
@@ -431,6 +435,9 @@ extension BackupTests {
         tap("Done")
         checkStoredGoal(weight: 60, merged: true)
         XCTAssertTrue(app.staticTexts["Set 1 · 0 lb × 8"].waitForExistence(timeout: 5))
+        // The expanded Monday card can push Thursday out of the lazy list.
+        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'workout.preview.' AND label CONTAINS 'Monday'")).firstMatch.tap()
+        app.expandWorkoutDay("Thursday")
         let thursday = app.staticTexts["Set 1 · 80 lb × 8 · Manual"]
         if !thursday.exists { app.swipeUp() }
         XCTAssertTrue(thursday.waitForExistence(timeout: 5))
@@ -472,6 +479,7 @@ extension BackupTests {
         for (kind, action) in [("Ended", "Import as ended"), ("Template", "Import template")] {
             app.launchEnvironment["WORKOUT_TEST_PROGRAM"] = kind
             launch()
+            tap("tab.account")
             tap("workout.files")
             tap("Import from Files")
             tap(action)

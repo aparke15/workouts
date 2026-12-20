@@ -5,7 +5,14 @@ import WorkoutStore
 struct ProgramCreation: View {
     @Environment(TrainingModel.self) private var model
     let lineup: ProgramLineup
-    @State private var name = TemplateName()
+    struct Inputs {
+        var name = TemplateName()
+        var weeks = "6"
+        var type = ProgramType.strength
+        var usingTemplate = false
+        var choice: DraftSource?
+    }
+    @Binding var inputs: Inputs
     private struct ShortcutReview: Identifiable {
         let id = UUID()
         let template: BuiltinTemplate
@@ -14,10 +21,6 @@ struct ProgramCreation: View {
     }
     @State private var shortcut: ShortcutReview?
     @State private var pendingDraft: TrainingModel.DraftRoute?
-    @State private var weeks = "6"
-    @State private var type = ProgramType.strength
-    @State private var usingTemplate = false
-    @State private var choice: DraftSource?
     var cardScroll: Binding<ScrollPosition>?
     private var onCard: Bool { cardScroll != nil }
 
@@ -44,36 +47,21 @@ struct ProgramCreation: View {
     }
 
     private var source: DraftSource? {
-        if usingTemplate { return choice }
-        guard let count = Int(weeks), (1...Limits.weeks).contains(count) else { return nil }
-        return .scratch(weeks: count, type: type)
+        if inputs.usingTemplate { return inputs.choice }
+        guard let count = Int(inputs.weeks), (1...Limits.weeks).contains(count) else { return nil }
+        return .scratch(weeks: count, type: inputs.type)
     }
 
     var body: some View {
-        if !lineup.drafts.isEmpty {
-            let labels = Self.titles(lineup.drafts)
-            Section("Not created yet") {
-                ForEach(lineup.drafts, id: \.id) { draft in
-                    Button {
-                        model.save(draft: .resume(draft.id, lineup))
-                    } label: {
-                        Text("Continue \(labels[draft.id] ?? "draft")")
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .accessibilityValue("\(draft["type"].text ?? "strength"), \(draft["weeks"].formatted) weeks")
-                }
-            }
-        }
+        if !onCard { DraftResumeButtons(lineup: lineup) }
         Section {
             Text("New program").font(.title.bold()).accessibilityAddTraits(.isHeader)
-            Picker("Start from", selection: $usingTemplate) {
+            Picker("Start from", selection: $inputs.usingTemplate) {
                 Text("From scratch").tag(false)
                 Text("From a template").tag(true)
             }.pickerStyle(.segmented)
-            if usingTemplate {
-                TemplateBrowserButton(lineup: lineup, oneOff: false, initialName: name)
+            if inputs.usingTemplate {
+                TemplateBrowserButton(lineup: lineup, oneOff: false, initialName: inputs.name)
                 template(DraftSource.builtInName, detail: "Built-in · 6 weeks · 5 days", source: .builtIn)
                     .sheet(item: $shortcut, onDismiss: finishShortcut, content: shortcutReview)
                 let labels = Self.titles(lineup.templates)
@@ -82,7 +70,7 @@ struct ProgramCreation: View {
                              source: .template(row.id))
                 }
             }
-            let nameField = TextField(onCard ? "" : "Program name", text: $name.input)
+            let nameField = TextField(onCard ? "" : "Program name", text: $inputs.name.input)
                 .submitLabel(.done)
                 .focused($editing, equals: .name)
                 .modifier(DraftField(onCard: onCard))
@@ -92,18 +80,18 @@ struct ProgramCreation: View {
                         $0.frame(in: .named("program.form"))
                     } action: { nameRow = $0 }
             } else { nameField }
-            if !usingTemplate {
+            if !inputs.usingTemplate {
                 LabeledContent("Weeks") {
-                    TextField("Weeks", text: $weeks).multilineTextAlignment(.trailing)
+                    TextField("Weeks", text: $inputs.weeks).multilineTextAlignment(.trailing)
                         .keyboardType(.numberPad).accessibilityIdentifier("draft.weeks")
                         .focused($editing, equals: .weeks)
                         .modifier(DraftField(onCard: onCard))
                 }
-                .onGeometryChange(for: CGRect.self) {
-                    onCard ? $0.frame(in: .named("program.form")) : .zero
+                .onGeometryChange(for: CGRect.self) { [onCard] geometry in
+                    onCard ? geometry.frame(in: .named("program.form")) : .zero
                 } action: { weeksRow = $0 }
                 if source == nil { Text("Enter 1–\(Limits.weeks) whole weeks.") }
-                let picker = Picker("Program type", selection: $type) {
+                let picker = Picker("Program type", selection: $inputs.type) {
                     ForEach(ProgramType.allCases, id: \.self) { type in
                         Text(type.rawValue.capitalized).tag(type)
                     }
@@ -125,9 +113,9 @@ struct ProgramCreation: View {
             let next = Button(source == .builtIn ? "Next: start weights" : "Next: edit program") {
                 guard let source else { return }
                 if source == .builtIn { reviewFiveDay() }
-                else { model.save(draft: .begin(name.input.trimmed, source, lineup)) }
+                else { model.save(draft: .begin(inputs.name.input.trimmed, source, lineup)) }
             }
-            .disabled(!name.input.validName || source == nil || (source == .builtIn && fiveDay == nil))
+            .disabled(!inputs.name.input.validName || source == nil || (source == .builtIn && fiveDay == nil))
             if let cardScroll {
                 next.buttonStyle(CreationButtonStyle())
                     .onGeometryChange(for: Viewport.self) { geometry in
@@ -153,8 +141,8 @@ struct ProgramCreation: View {
     }
 
     private func reviewFiveDay() {
-        guard let fiveDay, name.input.validName else { return }
-        shortcut = ShortcutReview(template: fiveDay, lineup: lineup, name: name.input.trimmed,
+        guard let fiveDay, inputs.name.input.validName else { return }
+        shortcut = ShortcutReview(template: fiveDay, lineup: lineup, name: inputs.name.input.trimmed,
                                   unit: model.snapshot?.equipment.unit ?? "lb")
     }
 
@@ -186,8 +174,8 @@ struct ProgramCreation: View {
 
     private func template(_ title: String, name original: String? = nil, detail: String, source: DraftSource) -> some View {
         Button {
-            name.suggest(original ?? title)
-            choice = source
+            inputs.name.suggest(original ?? title)
+            inputs.choice = source
             if source == .builtIn { reviewFiveDay() }
         } label: {
             HStack {
@@ -196,15 +184,15 @@ struct ProgramCreation: View {
                     Text(detail).font(.footnote).foregroundStyle(.secondary)
                 }
                 Spacer()
-                if choice == source { Image(systemName: "checkmark") }
+                if inputs.choice == source { Image(systemName: "checkmark") }
             }.frame(minHeight: 44).contentShape(Rectangle())
         }.accessibilityLabel(title).accessibilityValue(detail)
-            .accessibilityAddTraits(choice == source ? .isSelected : [])
+            .accessibilityAddTraits(inputs.choice == source ? .isSelected : [])
     }
 }
 
 // Keep the disabled action legible at both appearances and all text sizes.
-private struct CreationButtonStyle: ButtonStyle {
+struct CreationButtonStyle: ButtonStyle {
     @Environment(\.workoutTheme) private var theme
     @Environment(\.isEnabled) private var enabled
 
@@ -339,6 +327,30 @@ struct ProgramDraftView: View {
         let key = id, review = lineup, active = activate
         model.save(edit: .finishDraft, draft: .leave) { tx, stamp in
             try tx.finishDraft(key, makeActive: active, reviewing: review, confirmed: confirmed, stamp)
+        }
+    }
+}
+
+struct DraftResumeButtons: View {
+    @Environment(TrainingModel.self) private var model
+    let lineup: ProgramLineup
+
+    var body: some View {
+        if !lineup.drafts.isEmpty {
+            let labels = ProgramCreation.titles(lineup.drafts)
+            Section("Not created yet") {
+                ForEach(lineup.drafts, id: \.id) { draft in
+                    Button {
+                        model.save(draft: .resume(draft.id, lineup))
+                    } label: {
+                        Text("Continue \(labels[draft.id] ?? "draft")")
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityValue("\(draft["type"].text ?? "strength"), \(draft["weeks"].formatted) weeks")
+                }
+            }
         }
     }
 }
