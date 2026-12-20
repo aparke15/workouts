@@ -54,7 +54,11 @@ WEEKLY_PROGRESS=1 NAVIGATION_WEB_DIR="$out/web" pnpm exec playwright test -c ios
 python3 -B ios/VisualTests/gallery.py --weekly "$out/HEAD-1-png" --before "$out/before-1-png" --web "$out/web" --gallery "$out/weekly.html"
 ~~~
 
-Review changes separately from reference approval. In the evidence branch
+Both candidate passes are checked against the four shared Progress images
+in NavigationReferences and the twelve additional images in WeeklyReferences.
+Use `python3 ios/VisualTests/gallery.py --weekly "$out/HEAD-1-png"` to repeat
+the check. Review changes and obtain approval before replacing references.
+In the evidence branch
 the corresponding folders are ios/VisualTests/WeeklyEvidence/before, after
 and web. Browser large text uses the navigation harness's 165% root size.
 Manual VoiceOver, physical device and real midnight checks remain separate.

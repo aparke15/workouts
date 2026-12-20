@@ -33,7 +33,7 @@
     "WORKOUT_TEST_NOW": 1800000000000,
     "keyboard": "software",
     "network": "offline guard active",
-    "data": "Offline synthetic UUID-scoped stores. Workout, Account and Timers start empty. Progress and Calendar reopen a completed Press workout, 3 \u00d7 20 kg \u00d7 12.",
+    "data": "Offline synthetic UUID-scoped stores. Workout, Account and Timers start empty. Progress and Calendar reopen a completed Press workout, 3 × 20 kg × 12.",
     "appearances": [
       "light",
       "dark"
@@ -116,31 +116,31 @@
     },
     "navigation-progress-dark-default.png": {
       "pngSha256": [
-        "5475823286e5d9c5cacd4ab43e919028bc3833e3998b983720ff971cc8d6e44d",
-        "5475823286e5d9c5cacd4ab43e919028bc3833e3998b983720ff971cc8d6e44d"
+        "d07a9d9bd9370e7e68abcc064c09b50bd464a3e1df5f3e8a35c5dec944f59c12",
+        "d07a9d9bd9370e7e68abcc064c09b50bd464a3e1df5f3e8a35c5dec944f59c12"
       ],
-      "rgbSha256": "5fe84f63d79053a055321113f707771626004e419d2c31323f908a224dfd68d8"
+      "rgbSha256": "be358cf1cc0732d82691bd9b17d0cb6a6b1ca46aaf0d81204daf3b65c3f29a88"
     },
     "navigation-progress-dark-large.png": {
       "pngSha256": [
-        "f814bc200cb577a5febfa5ea88de5f20b56d4caeb420c5a4d4d50a7fea1efbbf",
-        "f814bc200cb577a5febfa5ea88de5f20b56d4caeb420c5a4d4d50a7fea1efbbf"
+        "9be75fc1275cd3b1d34817af7a5339fd127cf2272cf9039538b33c7869d4ceab",
+        "9be75fc1275cd3b1d34817af7a5339fd127cf2272cf9039538b33c7869d4ceab"
       ],
-      "rgbSha256": "da3496762d6d018d57826af595933cb867616302e4c6c0f688ccc1951c9ee491"
+      "rgbSha256": "6659cac92aca9c2401358e15fd1a8c5470fe8b567a4dd533f64ca3a864b62558"
     },
     "navigation-progress-light-default.png": {
       "pngSha256": [
-        "bbcb02005c8bc2cca384cdedb0732c9e59f6fe89d55094376687dcaefa93d798",
-        "bbcb02005c8bc2cca384cdedb0732c9e59f6fe89d55094376687dcaefa93d798"
+        "50ad7b916cc603ef2b257d660dde59f8de54ffc1deed51bd2f05d57b3c6438e9",
+        "50ad7b916cc603ef2b257d660dde59f8de54ffc1deed51bd2f05d57b3c6438e9"
       ],
-      "rgbSha256": "00ad2d953765329dc46cff46265edbbd248eea8eaa4b729343bed0db8daecf20"
+      "rgbSha256": "d03741fc9b09da15e75a49170629d951ac264212620711814bd9d94a2ead9c14"
     },
     "navigation-progress-light-large.png": {
       "pngSha256": [
-        "34c232f5072f6cebc76f6849e6c6c4e2cad4da52ebf8ca6b525865229ec33db3",
-        "34c232f5072f6cebc76f6849e6c6c4e2cad4da52ebf8ca6b525865229ec33db3"
+        "0924ae16a6f32bc17444b12decc0a8e0f86f45fe8c68560e2dd94e15ba9ad294",
+        "0924ae16a6f32bc17444b12decc0a8e0f86f45fe8c68560e2dd94e15ba9ad294"
       ],
-      "rgbSha256": "3aff26ac508a8b702923a035bbc4ef812b10ca7e9452a704456deca9042cf1a9"
+      "rgbSha256": "53b32e0ebca8abeb031aeac706e8a1a261c30ba7ed84b232868814f0c0767243"
     },
     "navigation-timers-dark-default.png": {
       "pngSha256": [
@@ -200,14 +200,14 @@
     }
   },
   "progressUpdate": {
-    "review": "User approved the four Progress images after independent review of the weekly muscle map. Squat examples remain supplemental evidence. This update supersedes the original navigation capture details for Progress only.",
-    "evidenceCommit": "98bb6c6666526bbaf5fcf621ac74ce47bf93582e",
-    "capturedAtCommit": "54af80426009a54f9816fbfae36720445b61289a",
+    "review": "User approved all 16 weekly Progress images after independent review of #194. Four are shared with NavigationReferences.",
+    "evidenceCommit": "9a06d2d2a483674854a9efcdc253dafa748329df",
+    "capturedAtCommit": "d3e8065d94b85eec93743350ae686eee4a60acd7",
     "simulator": {
       "device": "iPhone 14",
       "runtime": "iOS 26.3.1 (23D8133)",
       "deviceType": "com.apple.CoreSimulator.SimDeviceType.iPhone-14",
-      "deviceId": "6B1708E4-9543-4F6F-8EFC-444A0F5986FC",
+      "deviceId": "6B122FF2-6100-4DB3-A2FF-1058EE04B57D",
       "orientation": "portrait",
       "points": [
         390,
@@ -219,6 +219,6 @@
         2532
       ]
     },
-    "comparison": "All four Progress images matched byte for byte in a second independent capture. The other 16 navigation images had no changed pixels."
+    "comparison": "Both captures matched byte for byte. All 16 accessibility states passed."
   }
 }

@@ -55,11 +55,12 @@ def main():
     if args.muscles and not (args.gallery or args.references):
         parser.error("The squat fixture needs an explicit --references directory or --gallery")
     names = NAMES
+    weekly_defaults = args.weekly and not (args.gallery or args.references)
     title = "Set controls review"
     note = "The empty state shows suggested values."
     if args.weekly:
-        if not (args.gallery or args.references):
-            parser.error("Weekly Progress needs an explicit --references directory or --gallery")
+        if weekly_defaults:
+            args.references = Path(__file__).parent / "WeeklyReferences"
         names = [f"weekly-{state}-{mode}-{size}.png"
                  for state in ("progress", "squat", "selected", "duration") for mode in ("dark", "light")
                  for size in ("default", "large")]
@@ -92,6 +93,8 @@ def main():
     if args.gallery:
         inventory(args.before, names)
         inventory(args.web, names)
+    elif weekly_defaults:
+        inventory(args.references, [n for n in names if not n.startswith("weekly-progress-")])
     else:
         inventory(args.references, names)
 
@@ -99,7 +102,10 @@ def main():
     failures = []
     for name in names:
         candidate = read(args.candidate / name)
-        baseline = read((args.before if args.gallery else args.references) / name)
+        reference = (args.before if args.gallery else args.references) / name
+        if weekly_defaults and name.startswith("weekly-progress-"):
+            reference = args.references.parent / "NavigationReferences" / name.replace("weekly-", "navigation-", 1)
+        baseline = read(reference)
         mask, count = difference(baseline, candidate)
         if count:
             failures.append(name)

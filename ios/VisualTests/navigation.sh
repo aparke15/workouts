@@ -55,3 +55,8 @@ for version in before HEAD; do
   done
 done
 run_navigation_test "$audit" audit
+if [[ ${WEEKLY_PROGRESS:-0} == 1 ]]; then
+  for pass in 1 2; do
+    python3 -B ios/VisualTests/gallery.py --weekly "$out/HEAD-$pass-png"
+  done
+fi
