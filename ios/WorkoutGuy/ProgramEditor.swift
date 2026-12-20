@@ -123,31 +123,11 @@ struct ProgramEditor: View {
                     .disabled(note.trimmed.utf16.count > Limits.exerciseNote || note.trimmed == current)
                 }
             case .swap(let target, let exercise, let count):
-                // As on web: similar exercises first, then any name, offering ones logged the same way.
-                let metric = exercise["metric"].text ?? "weight_reps"
-                Section("Swap for today") {
-                    Text("\(exercise["name"].text ?? "") · \(count) open sets")
-                    TextField("Replacement name", text: $name).autocorrectionDisabled()
-                    LibraryHelp(match: library.match(name, metric: metric),
-                                similar: name.trimmed.isEmpty
-                                    ? library.swaps(for: exercise["name"].text ?? "", metric: metric) : [],
-                                showCues: $showCues) { name = $0.name }
-                    if exercise.phoneMetric == .weighted {
-                        TextField("Starting weight (\(exercise.unit))", text: $weight)
-                            .keyboardType(.decimalPad).accessibilityIdentifier("swap.weight")
-                    } else {
-                        Text(exercise.phoneMetric == .time ? "Time" : "Reps only")
-                    }
-                    Button("Save swap") {
-                        let title = name.trimmed, start = weight.weight
-                        model.save(edit: .swap) { tx, stamp in
-                            try tx.quickSwap(target, exercise: exercise.id, name: title, startWeight: start, stamp)
-                        }
-                    }
-                    .disabled(!name.validName || (!weight.trimmed.isEmpty && weight.weight == nil))
-                }
-                Text("Logged sets stay where they are. You can give the open sets back until you log or skip a set on the replacement.")
-                    .foregroundStyle(.secondary)
+                SwapCard(target: target, exercise: exercise, count: count)
+                    .padding(.bottom, 12)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+                    .listRowSeparator(.hidden)
             case .exercise, .workoutExercise:
                 let match = library.match(name, metric: metric.rawValue)
                 Picker("Metric", selection: $metric) {
@@ -330,10 +310,11 @@ struct ProgramEditor: View {
         .scrollDismissesKeyboard(.immediately)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                if case .programs = editor {
+                switch editor {
+                case .programs, .swap:
                     Button("Cancel", systemImage: "xmark") { model.editor = nil }
                         .labelStyle(.iconOnly).tint(.primary).disabled(model.saving)
-                } else {
+                default:
                     Button("Cancel") { model.editor = nil }.disabled(model.saving)
                 }
             }
@@ -382,5 +363,81 @@ struct ProgramEditor: View {
             model.save { tx, stamp in try tx.addWorkoutExercise(target, input: input, stamp) }
         default: break
         }
+    }
+}
+
+
+private struct SwapCard: View {
+    @Environment(TrainingModel.self) private var model
+    @Environment(\.workoutTheme) private var theme
+    let target: WorkoutTarget
+    let exercise: RecordValue
+    let count: Int
+    @State private var name = ""
+    @State private var weight = ""
+    @State private var showCues = false
+    @FocusState private var focus: String?
+
+    var body: some View {
+        let library = ExerciseLibrary.builtIn
+        let metric = exercise["metric"].text ?? "weight_reps"
+        let original = exercise["name"].text ?? ""
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Swap for today").font(.title.bold()).accessibilityAddTraits(.isHeader)
+            WorkoutCard {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("\(original) · \(count) open \(count == 1 ? "set" : "sets")").font(.headline)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("Replacement name").font(.subheadline.bold())
+                    WorkoutField(label: "Replacement name", id: "Replacement name",
+                                 prompt: "Name", text: $name, focus: $focus)
+                        .autocorrectionDisabled()
+                    LibraryHelp(match: library.match(name, metric: metric),
+                                similar: name.trimmed.isEmpty ? library.swaps(for: original, metric: metric) : [],
+                                headingStyle: AnyShapeStyle(theme.dim), showCues: $showCues) {
+                        name = $0.name
+                        focus = nil
+                    }
+                    .tint(theme.ink)
+                    if exercise.phoneMetric == .weighted {
+                        let label = "Starting weight (\(exercise.unit))"
+                        Text(label).font(.subheadline.bold())
+                        WorkoutField(label: label, id: "swap.weight", prompt: "Optional",
+                                     text: $weight, focus: $focus, keyboard: .decimalPad)
+                    } else {
+                        Text(exercise.phoneMetric == .time ? "Time" : "Reps only")
+                    }
+                    Button("Save swap") {
+                        let title = name.trimmed, start = weight.weight
+                        model.save(edit: .swap) { tx, stamp in
+                            try tx.quickSwap(target, exercise: exercise.id, name: title, startWeight: start, stamp)
+                        }
+                    }
+                    .buttonStyle(SwapSaveStyle())
+                    .disabled(!name.validName || (!weight.trimmed.isEmpty && weight.weight == nil))
+                }
+            }
+            Text("Logged sets stay where they are. You can give the open sets back until you log or skip a set on the replacement.")
+                .font(.subheadline).foregroundStyle(theme.dim)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+// Retain contrast for the unavailable action until a valid replacement is entered.
+private struct SwapSaveStyle: ButtonStyle {
+    @Environment(\.workoutTheme) private var theme
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.body.bold())
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 12).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .foregroundStyle(enabled ? theme.onInk : theme.dim)
+            .background(enabled ? (configuration.isPressed ? theme.inkPressed : theme.ink) : theme.base,
+                        in: .rect(cornerRadius: 12))
+            .contentShape(Rectangle())
     }
 }

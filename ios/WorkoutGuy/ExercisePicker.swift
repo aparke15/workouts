@@ -11,14 +11,15 @@ struct LibraryHelp: View {
     let match: LibraryMatch
     /// Offered while nothing is typed, such as exercises similar to the one being swapped.
     var similar: [LibraryEntry] = []
+    var headingStyle = AnyShapeStyle(.secondary)
     @Binding var showCues: Bool
     let pick: (LibraryEntry) -> Void
 
     var body: some View {
         if !match.suggestions.isEmpty {
-            LibrarySuggestions(title: "Suggestions", entries: match.suggestions, pick: pick)
+            LibrarySuggestions(title: "Suggestions", entries: match.suggestions, headingStyle: headingStyle, pick: pick)
         } else if !similar.isEmpty {
-            LibrarySuggestions(title: "Similar exercises", entries: similar, pick: pick)
+            LibrarySuggestions(title: "Similar exercises", entries: similar, headingStyle: headingStyle, pick: pick)
         }
         if let entry = match.entry {
             VStack(alignment: .leading, spacing: 8) {
@@ -46,11 +47,12 @@ struct LibrarySuggestions: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     let title: String
     let entries: [LibraryEntry]
+    let headingStyle: AnyShapeStyle
     let pick: (LibraryEntry) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+            Text(title).font(.footnote.weight(.semibold)).foregroundStyle(headingStyle)
                 .accessibilityAddTraits(.isHeader)
             if typeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 8) { buttons }

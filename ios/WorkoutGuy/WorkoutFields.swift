@@ -93,7 +93,7 @@ struct WorkoutSetRow: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading))
+            let layout = size >= .accessibility2 ? AnyLayout(VStackLayout(alignment: .leading))
                                                  : AnyLayout(HStackLayout())
             layout {
                 Text(title).font(.subheadline.bold()).foregroundStyle(theme.dim)

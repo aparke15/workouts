@@ -146,7 +146,8 @@ final class ProgramLineupTests: XCTestCase {
             XCTAssertEqual(start.value as? String, "Up next")
         }
         tap("Start Circuit, Cardio · Runs · Week 1")
-        see("Circuit · Runs · Week 1")
+        see("Runs · Week 1")
+        XCTAssertEqual(app.staticTexts["home.title"].label, "Circuit")
         see("Zone 2 jog")
         see("0 of 3 sets logged")
         see("Set 1 · 45 seconds")

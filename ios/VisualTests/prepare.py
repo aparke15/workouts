@@ -50,11 +50,13 @@ def prepare(ref):
     replace(root, ".environment(model)", """.environment(model)
             .preferredColorScheme(ProcessInfo.processInfo.environment["CONTROLS_MODE"] == "light" ? .light : .dark)
             .transaction { $0.disablesAnimations = true }""")
-    replace(root, '.accessibilityIdentifier("home.title")', """.accessibilityIdentifier("home.title")
+    workout = app / "WorkoutView.swift"
+    # The session title replaced the global brand row in the active logger.
+    title = workout if 'accessibilityIdentifier("home.title")' in workout.read_text(encoding="utf-8") else root
+    replace(title, '.accessibilityIdentifier("home.title")', """.accessibilityIdentifier("home.title")
                             .onTapGesture {
                                 NotificationCenter.default.post(name: .init("controls.scroll"), object: nil)
                             }""")
-    workout = app / "WorkoutView.swift"
     replace(workout, "        List {", "        ScrollViewReader { scroll in\n        List {")
     toolbar = ".toolbar { ToolbarItem(placement: .keyboard) { DismissKeyboard() } }"
     # The transient scroll indicator fades independently of UIKit animations.

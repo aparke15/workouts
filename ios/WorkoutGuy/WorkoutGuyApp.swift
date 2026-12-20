@@ -29,24 +29,26 @@ struct WorkoutGuyApp: App {
                 VStack(spacing: 0) {
                     let browsing = model.snapshot?.lineup != nil && model.snapshot?.session == nil
                         && model.timerLibrary == nil && model.snapshot?.draft == nil
-                    HStack {
-                        if browsing && tab != .workout {
-                            Text(tab.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                                .accessibilityIdentifier("heading.\(tab.rawValue)")
-                        } else {
-                            Image(systemName: "dumbbell.fill").foregroundStyle(.tint).accessibilityHidden(true)
-                            Text("workout guy")
-                                .font(.headline).accessibilityAddTraits(.isHeader)
-                                .accessibilityIdentifier("home.title")
-                                .accessibilityValue(checkingLaunch ? "Network guard active" : "")
+                    if model.snapshot?.session == nil || model.snapshot?.session?.interval?.run != nil {
+                        HStack {
+                            if browsing && tab != .workout {
+                                Text(tab.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                                    .accessibilityIdentifier("heading.\(tab.rawValue)")
+                            } else {
+                                Image(systemName: "dumbbell.fill").foregroundStyle(.tint).accessibilityHidden(true)
+                                Text("workout guy")
+                                    .font(.headline).accessibilityAddTraits(.isHeader)
+                                    .accessibilityIdentifier("home.title")
+                                    .accessibilityValue(checkingLaunch ? "Network guard active" : "")
+                            }
+                            Spacer()
+                            if model.saving { ProgressView() }
+                            if browsing, tab == .workout, let lineup = model.snapshot?.lineup {
+                                WorkoutTools(lineup: lineup, showBackups: $showBackups)
+                            }
                         }
-                        Spacer()
-                        if model.saving { ProgressView() }
-                        if browsing, tab == .workout, let lineup = model.snapshot?.lineup {
-                            WorkoutTools(lineup: lineup, showBackups: $showBackups)
-                        }
+                        .padding()
                     }
-                    .padding()
                     if let library = model.timerLibrary {
                         TimersView(library: library).id(model.timerScreenID)
                     } else if let snapshot = model.snapshot {
@@ -62,7 +64,7 @@ struct WorkoutGuyApp: App {
                                 }
                                 .id(plan.id)
                             } else {
-                                WorkoutView(program: program, day: day, session: session, target: target)
+                                WorkoutView(program: program, day: day, session: session, target: target, checkingLaunch: checkingLaunch)
                                 .id(model.focusGeneration)
                             }
                         } else if snapshot.session == nil, let lineup = snapshot.lineup {

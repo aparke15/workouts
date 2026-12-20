@@ -102,9 +102,19 @@ final class TrainingTests: TrainingCase {
 }
 
 extension TrainingCase {
+    fileprivate func openOrder(file: StaticString = #filePath, line: UInt = #line) {
+        let order = app.buttons["workout.order"]
+        for _ in 0..<4 where !order.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(order.isHittable, file: file, line: line)
+        if order.value as? String == "Collapsed" { order.tap() }
+        XCTAssertEqual(order.value as? String, "Expanded", file: file, line: line)
+    }
+
     // The workout order follows the timer controls. Bring its lazy rows
     // into view, then return to the same logging position for double taps.
     fileprivate func seeLog(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
+        let inspectOrder = label.hasSuffix(" logged") || label.contains(" \u{00B7} Set ")
+        if inspectOrder { openOrder(file: file, line: line) }
         let row = app.staticTexts[label].firstMatch
         var swipes = 0
         // Guides and equipment controls can put the order several screens below Log.
@@ -114,6 +124,7 @@ extension TrainingCase {
         }
         see(label, file: file, line: line)
         for _ in 0..<swipes { app.swipeDown() }
+        if inspectOrder { app.swipeDown() }
     }
 
     fileprivate func see(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
@@ -1088,18 +1099,14 @@ final class TimerTrainingTests: TrainingCase {
         // Rest controls insert rows above workout order. Scroll after the
         // transition instead of querying a label as it leaves the viewport.
         see("Rest 1:30")
-        app.swipeUp(velocity: .slow)
-        see("7 seconds per side logged")
-        app.swipeDown()
+        seeLog("7 seconds per side logged")
         tap("Start timer")
         app.terminate()
         launch(minutes: 1, flags: ["-testSetClock", "-testSetCountdown"])
         see("1 of 3 sets logged")
         XCTAssertTrue(app.buttons["Start timer"].exists)
         XCTAssertEqual(field.value as? String, "45")
-        app.swipeUp(velocity: .slow)
-        see("7 seconds per side logged")
-        app.swipeDown()
+        seeLog("7 seconds per side logged")
         replace("actual.seconds", from: "45", with: "23.5")
         tap("Done")
         tap("Start timer")
@@ -1112,9 +1119,7 @@ final class TimerTrainingTests: TrainingCase {
         XCTAssertEqual(field.value as? String, "0")
         tap("workout.log")
         see("Rest 1:30")
-        app.swipeUp(velocity: .slow)
-        see("0 seconds per side logged")
-        app.swipeDown()
+        seeLog("0 seconds per side logged")
         tap("workout.skip")
         tap("workout.log")
         tap("Finish workout")
@@ -1285,7 +1290,7 @@ extension TimerTrainingTests {
         XCTAssertTrue(app.alerts["Couldn’t save"].waitForExistence(timeout: 5))
         tap("Retry")
         see("1 of 1 sets logged")
-        see("3 rounds + 2 reps logged")
+        seeLog("3 rounds + 2 reps logged")
         tap("Finish workout")
         XCTAssertTrue(app.buttons["workout.newProgram"].waitForExistence(timeout: 5))
         app.terminate()
@@ -1314,7 +1319,7 @@ extension TimerTrainingTests {
         see("0 of 1 sets logged")
         XCTAssertEqual(app.textFields["interval.actualRounds"].value as? String, "2")
         tap("Log set")
-        see("2 rounds logged")
+        seeLog("2 rounds logged")
     }
 
     func testIntervalLateWakeDiscardAndDelayedAcceptance() {
@@ -1349,7 +1354,7 @@ extension TimerTrainingTests {
         see("0 of 1 sets logged")
         XCTAssertEqual(app.textFields["interval.actualTime"].value as? String, "115")
         tap("Log set")
-        see("115 seconds logged")
+        seeLog("115 seconds logged")
     }
 
     func testIntervalTabataPauseSkipEndAndUndo() {
@@ -1390,7 +1395,7 @@ extension TimerTrainingTests {
         tap("Resume workout")
         XCTAssertEqual(app.textFields["interval.actualReps"].value as? String, "12")
         tap("Log set")
-        see("12 reps logged")
+        seeLog("12 reps logged")
         tap("Undo last set")
         see("0 of 1 sets logged")
         XCTAssertEqual(app.textFields["interval.actualReps"].value as? String, "0")
@@ -1742,6 +1747,7 @@ final class GymTrainingTests: TrainingCase {
         enter("Starting weight", "50")
         tap("Done")
         tap("Save exercise")
+        openOrder()
         tap("Go to Dumbbell back squat")
         see("Dumbbell back squat")
         XCTAssertEqual(app.textFields["actual.weight"].value as? String, "50")
@@ -1826,12 +1832,14 @@ final class GymTrainingTests: TrainingCase {
         see("Timer complete")
         tap("Use result")
         XCTAssertEqual(app.textFields["interval.actualTime"].value as? String, "55")
+        openOrder()
         tap("Go to Squat")
         XCTAssertTrue(app.alerts["Discard interval result?"].waitForExistence(timeout: 4))
         tap("Keep result")
         app.terminate()
         launch(minutes: 2, flags: ["-failFirstFocus"])
         XCTAssertEqual(app.textFields["interval.actualTime"].value as? String, "55")
+        openOrder()
         tap("Go to Squat")
         tap("Discard and go")
         XCTAssertTrue(app.alerts["Couldn’t save"].waitForExistence(timeout: 5))
@@ -1839,6 +1847,7 @@ final class GymTrainingTests: TrainingCase {
         tap("Retry")
         see("Squat")
         XCTAssertFalse(app.textFields["interval.actualTime"].exists)
+        openOrder()
         tap("Go to Steps")
         XCTAssertEqual(app.textFields["interval.actualTime"].value as? String, "45")
         see("0 of 4 sets logged")
@@ -1872,10 +1881,12 @@ final class GymTrainingTests: TrainingCase {
         tap("Done")
         tap("Save exercise")
         see("0 of 6 sets logged")
+        openOrder()
         tap("Go to Squat")
         see("Squat")
         XCTAssertFalse(app.textFields["actual.weight"].exists)
         XCTAssertEqual(warmupDisclosures.count, 0)
+        openOrder()
         tap("Go to Overhead press")
         see("Overhead press")
         app.terminate()
@@ -1979,6 +1990,7 @@ extension GymTrainingTests {
         enter("Exercise name", "Hold")
         tap("Done")
         tap("Save exercise")
+        openOrder()
         tap("Go to Hold")
         app.swipeDown()
         tap("Add five seconds")
@@ -1994,9 +2006,72 @@ extension GymTrainingTests {
         launch(minutes: 1)
         see("2 of 6 sets logged")
         // Hold follows all three Pull-up rows in the lazy workout list.
+        openOrder()
         let saved = app.staticTexts["Hold · Set 1 · To failure"]
         for _ in 0..<3 where !saved.isHittable { app.swipeUp() }
         XCTAssertTrue(saved.waitForExistence(timeout: 5))
         see("50 seconds logged")
+    }
+}
+
+extension TrainingTests {
+    func testStrengthAOpensOnlyRequestedDetailsAndKeepsLoggingPosition() {
+        continueAfterFailure = false
+        app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
+        launch(minutes: 0)
+        tap("workout.newProgram")
+        tap("From a template")
+        tap("strength + cardio, 5 days")
+        tap("templates.blank")
+        tap("Create program")
+        let start = app.buttons["Start strength a"]
+        for _ in 0..<7 where !start.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(start.isHittable)
+        start.tap()
+        see("0 of 19 sets logged")
+        let header = app.staticTexts["home.title"]
+        XCTAssertEqual(header.label, "strength a")
+        see("dumbbell back squat")
+        let range = app.staticTexts["workout.range"]
+        XCTAssertTrue(range.label.contains("8-12"))
+        let log = app.buttons["workout.log"]
+        let position = log.frame.midY
+        let clock = app.staticTexts["Active 0:00"]
+        let clockX = clock.frame.maxX
+        XCTAssertTrue(log.isHittable)
+        log.tap()
+        see("1 of 19 sets logged")
+        see("Rest 1:30")
+        XCTAssertEqual(clock.frame.maxX, clockX, accuracy: 1)
+        XCTAssertEqual(log.frame.midY, position, accuracy: 1)
+        app.terminate()
+        launch(minutes: 2)
+        see("Rest complete")
+        XCTAssertEqual(app.staticTexts["Active 2:00"].frame.maxX, clockX, accuracy: 1)
+        XCTAssertEqual(log.frame.midY, position, accuracy: 1)
+        enter("actual.weight", "45")
+        tap("Done")
+        let goals = app.buttons["workout.goals"]
+        let order = app.buttons["workout.order"]
+        for _ in 0..<4 where !goals.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertEqual(goals.value as? String, "Collapsed")
+        XCTAssertEqual(order.value as? String, "Collapsed")
+        XCTAssertFalse(app.staticTexts["Week 2 goals"].exists)
+        goals.tap()
+        XCTAssertEqual(goals.value as? String, "Expanded")
+        if !app.staticTexts["Week 2 goals"].firstMatch.exists { app.swipeUp(velocity: .slow) }
+        see("Week 2 goals")
+        if !goals.isHittable { app.swipeDown(velocity: .slow) }
+        goals.tap()
+        XCTAssertEqual(goals.value as? String, "Collapsed")
+        openOrder()
+        see("dumbbell back squat · Set 1")
+        order.tap()
+        for _ in 0..<3 where !header.isHittable { app.swipeDown() }
+        XCTAssertEqual(app.textFields["actual.weight"].value as? String, "45")
+        tap("Pause workout")
+        see("Paused at 2:00")
+        tap("Resume workout")
+        XCTAssertEqual(app.textFields["actual.weight"].value as? String, "45")
     }
 }
