@@ -4,12 +4,15 @@ import XCTest
 final class NavigationTests: XCTestCase {
     private let app = XCUIApplication()
 
-    private func launch() {
+    private func launch(largeText: Bool = false) {
         continueAfterFailure = false
         app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
         app.launchEnvironment["WORKOUT_TEST_NOW"] = "1800000000000"
         app.launchEnvironment["WORKOUT_TEST_ZONE"] = "America/New_York"
         app.launchArguments = ["-checkOfflineLaunch", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        if largeText {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"]
+        }
         app.launch()
         XCTAssertTrue(app.buttons["tab.workout"].waitForExistence(timeout: 8))
         XCTAssertEqual(app.staticTexts["home.title"].value as? String, "Network guard active")
@@ -65,6 +68,31 @@ final class NavigationTests: XCTestCase {
         resume.tap()
         XCTAssertTrue(app.buttons["Create program"].waitForExistence(timeout: 5))
         checkExclusiveScreen()
+    }
+
+    func testLargeTextDraftFieldsStayVisibleWhileTyping() {
+        launch(largeText: true)
+        let title = app.descendants(matching: .any)["home.title"]
+        let tabs = app.buttons["tab.calendar"]
+        let keyboard = app.keyboards.firstMatch
+        func edit(_ field: XCUIElement, text: String) {
+            for _ in 0..<3 where !field.isHittable { app.swipeUp(velocity: .slow) }
+            XCTAssertTrue(field.isHittable)
+            field.tap()
+            XCTAssertTrue(keyboard.waitForExistence(timeout: 4))
+            field.typeText(text)
+            XCTAssertTrue(field.isHittable)
+            XCTAssertGreaterThanOrEqual(field.frame.minY, title.frame.maxY)
+            XCTAssertLessThanOrEqual(field.frame.maxY, min(tabs.frame.minY, keyboard.frame.minY))
+            XCTAssertTrue(app.buttons["tab.workout"].isSelected)
+        }
+        let name = app.textFields["Program name"]
+        edit(name, text: "Winter")
+        XCTAssertEqual(name.value as? String, "Winter")
+        let weeks = app.textFields["draft.weeks"]
+        edit(weeks, text: XCUIKeyboardKey.delete.rawValue + "4")
+        XCTAssertEqual(weeks.value as? String, "4")
+        XCTAssertEqual(name.value as? String, "Winter")
     }
 
     func testNewProgramTypeAndNameWithKeyboard() {
