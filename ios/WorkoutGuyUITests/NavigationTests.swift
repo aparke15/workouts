@@ -74,7 +74,16 @@ final class NavigationTests: XCTestCase {
         let name = app.textFields["Program name"]
         name.tap()
         name.typeText("Ride")
-        app.buttons["Next: edit program"].tap()
+        let next = app.buttons["Next: edit program"]
+        let keyboard = app.keyboards.firstMatch
+        let calendar = app.buttons["tab.calendar"]
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 4))
+        // A partly clipped button can still be hittable even when its center hits Calendar.
+        XCTAssertTrue(name.isHittable)
+        XCTAssertTrue(next.isHittable)
+        XCTAssertLessThanOrEqual(next.frame.maxY, calendar.frame.minY)
+        XCTAssertLessThanOrEqual(next.frame.maxY, keyboard.frame.minY)
+        next.tap()
         XCTAssertTrue(app.staticTexts["New cardio program · Not created yet"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Ride"].exists)
     }

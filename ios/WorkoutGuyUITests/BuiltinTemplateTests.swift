@@ -261,6 +261,19 @@ extension BuiltinTemplateTests {
         XCTAssertEqual(first.value as? String, "25")
         second.tap()
         second.typeText("40")
+        let skip = app.buttons["templates.blank"]
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 4))
+        let done = app.buttons["Done"].firstMatch
+        let next = app.buttons["templates.create"]
+        XCTAssertTrue(done.isHittable)
+        XCTAssertTrue(next.isHittable)
+        XCTAssertTrue(skip.isHittable)
+        XCTAssertGreaterThanOrEqual(skip.frame.height, 44 - 1e-9)
+        XCTAssertLessThanOrEqual(next.frame.maxY, skip.frame.minY)
+        XCTAssertLessThanOrEqual(skip.frame.maxY, keyboard.frame.minY)
+        XCTAssertFalse(skip.frame.intersects(done.frame))
+        XCTAssertFalse(next.frame.intersects(done.frame))
         tap("templates.blank")
         tap("Create program")
         tap("Create and make current")

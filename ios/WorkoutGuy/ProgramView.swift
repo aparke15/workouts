@@ -6,20 +6,29 @@ struct NewProgramView: View {
     let lineup: ProgramLineup
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                OneOffButton()
-                RecentlyDeleted(lineup: lineup)
-                WorkoutCard {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ProgramCreation(lineup: lineup, onCard: true)
+        ScrollViewReader { reader in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    OneOffButton()
+                    RecentlyDeleted(lineup: lineup)
+                    WorkoutCard {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ProgramCreation(lineup: lineup, onCard: true)
+                        }
                     }
+                    HomeTools()
+                        .buttonStyle(WorkoutButtonStyle(variant: .ghost))
+                }.padding(.horizontal).padding(.bottom)
+            }
+            .scrollDismissesKeyboard(.immediately)
+            // The keyboard lifts the tabs over the lower part of Next. Reveal the
+            // whole button on keyboard resize, without jumping on rotation or ordinary scrolling.
+            .onScrollGeometryChange(for: CGSize.self) { $0.containerSize } action: { previous, size in
+                if size.width == previous.width, size.height < previous.height {
+                    reader.scrollTo("program.next")
                 }
-                HomeTools()
-                    .buttonStyle(WorkoutButtonStyle(variant: .ghost))
-            }.padding(.horizontal).padding(.bottom)
+            }
         }
-        .scrollDismissesKeyboard(.immediately)
     }
 }
 

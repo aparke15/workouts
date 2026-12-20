@@ -109,7 +109,7 @@ struct ProgramCreation: View {
                 else { model.save(draft: .begin(name.input.trimmed, source, lineup)) }
             }
             .disabled(!name.input.validName || source == nil || (source == .builtIn && fiveDay == nil))
-            if onCard { next.buttonStyle(CreationButtonStyle()) } else { next }
+            if onCard { next.buttonStyle(CreationButtonStyle()).id("program.next") } else { next }
         } footer: {
             Text("Next saves a draft on this iPhone. Choose when to create it and whether to make it current.")
                 .font(.footnote).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)

@@ -11,6 +11,7 @@ struct TemplateWeights: View {
     @State private var suggestions: [RecordKey: RecordValue]?
     @State private var inputs = [RecordKey: String]()
     @State private var failed = false
+    @FocusState private var editing: RecordKey?
 
     private func text(_ key: RecordKey) -> String {
         if let edit = inputs[key] { return edit }
@@ -29,7 +30,7 @@ struct TemplateWeights: View {
         return result
     }
 
-    var body: some View {
+    private var lifts: some View {
         List {
             Section(name) {
                 Text("Set a weight for each lift or leave it blank. Suggestions use compatible history in \(unit). Clear a suggestion for no weight goal.")
@@ -51,17 +52,32 @@ struct TemplateWeights: View {
                 }
             }
         }
-        .navigationTitle("Start weights")
-        .toolbar { ToolbarItem(placement: .keyboard) { DismissKeyboard() } }
-        .safeAreaInset(edge: .bottom) {
+    }
+
+    var body: some View {
+        // Keep the actions outside the scrolling list. The floating keyboard
+        // toolbar can cover both actions, so put Done in the navigation bar.
+        VStack(spacing: 0) {
+            lifts
             if suggestions != nil {
                 VStack {
                     Button("Next: edit program") { if let weights { create(weights) } }
                         .buttonStyle(.borderedProminent).controlSize(.large)
                         .disabled(weights == nil).accessibilityIdentifier("templates.create")
-                    Button("Skip, leave them all blank") { create([:]) }
-                        .frame(minHeight: 44).accessibilityIdentifier("templates.blank")
+                    Button { create([:]) } label: {
+                        Text("Skip, leave them all blank")
+                            .frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .accessibilityIdentifier("templates.blank")
                 }.frame(maxWidth: .infinity).padding(.top, 8).background(.bar)
+            }
+        }
+        .navigationTitle("Start weights")
+        .toolbar {
+            if editing != nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { editing = nil }
+                }
             }
         }
     }
@@ -83,6 +99,7 @@ struct TemplateWeights: View {
             HStack {
                 TextField("Blank", text: Binding(get: { text(lift.id) }, set: { inputs[lift.id] = $0 }))
                     .keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
+                    .focused($editing, equals: lift.id)
                     .frame(minHeight: 44)
                     .accessibilityLabel("\(title) start weight in \(units)")
                     .accessibilityIdentifier("templates.weight." + (lift.id.string ?? title))
