@@ -42,8 +42,9 @@ struct TimersView: View {
                             .buttonStyle(WorkoutButtonStyle(variant: .secondary))
                     } else if let notice = model.timerNotice { Text(notice) }
                     Text("Quick start").font(.headline).accessibilityAddTraits(.isHeader)
-                    let columns = size.isAccessibilitySize ? 1 : 3
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 8) {
+                    let presets = size.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+                    presets {
                         ForEach(TimerPreset.allCases.filter { $0 != .hiit }, id: \.self) { preset in
                             Button { edit(TimerDraft(preset)) } label: {
                                 VStack(spacing: 6) {

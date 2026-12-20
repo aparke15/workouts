@@ -117,7 +117,10 @@ struct DaySection: View {
                 let plans = training.plans.filter { $0["exerciseId"].key == exercise.id && training.logs[$0.id] == nil }
                 VStack(alignment: .leading, spacing: 6) {
                     Text(training.title(exercise)).font(.headline).fixedSize(horizontal: false, vertical: true)
-                    Group {
+                    let controls = size.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                        : AnyLayout(HStackLayout(spacing: 16))
+                    controls {
                         if supported, let metric = exercise.phoneMetric, metric != .interval {
                             let last = SetChoice.named(SetRules.lastSetFor(metric.rawValue, exercise["lastSet"].text))
                             Menu {
@@ -135,9 +138,9 @@ struct DaySection: View {
                             .tint(theme.ink)
                             .accessibilityLabel("\(training.title(exercise)), last set each week, \(last.title)")
                         }
-                    }
-                    if exercise["metric"] != "interval", let title = exercise["name"].text {
-                        ExerciseGuideButton(name: title, identifier: "guide.program.\(exercise.id.string ?? title)")
+                        if exercise["metric"] != "interval", let title = exercise["name"].text {
+                            ExerciseGuideButton(name: title, identifier: "guide.program.\(exercise.id.string ?? title)")
+                        }
                     }
                     ForEach(supported ? plans : [], id: \.id) { plan in
                         Text(plan.plannedSummary(for: exercise, in: training.plans)).font(.subheadline)
@@ -155,19 +158,24 @@ struct DaySection: View {
                 if let index = training.exercises.firstIndex(of: exercise), index + 1 < training.exercises.count {
                     let next = training.exercises[index + 1]
                     let linked = Supersets.linked(exercise, next)
-                    Button(linked ? "Unlink superset" : "Superset with next", systemImage: linked ? "link.badge.plus" : "link") {
+                    Button {
                         model.save { tx, stamp in
                             try tx.linkToNext(program: id, day: day.id, week: week, exercise: exercise.id,
                                               next: next.id, link: !linked, stamp)
                         }
+                    } label: {
+                        WorkoutActionLabel(title: linked ? "Unlink superset" : "Superset with next",
+                                           icon: linked ? "link.badge.plus" : "link")
                     }
                 }
             }
-            Button("Add exercise", systemImage: "plus") {
+            Button {
                 expanded = true
                 model.editor = .exercise(id, day.id)
+            } label: {
+                WorkoutActionLabel(title: "Add exercise", icon: "plus")
             }
-                .accessibilityLabel(context.map { "Add exercise to \(name), \($0)" } ?? "Add exercise to \(name)")
+            .accessibilityLabel(context.map { "Add exercise to \(name), \($0)" } ?? "Add exercise to \(name)")
         }
     }
 }
