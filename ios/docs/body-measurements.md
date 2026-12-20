@@ -50,7 +50,10 @@ candidate. The export overlays seed isolated stores from the same synthetic
 body.json on aa8b7c6 and HEAD. The baseline ends at exercise history.
 The candidate scrolls to Body weight. Each pass covers empty and populated
 journals in both appearances at default and Accessibility 1. The candidate
-also runs unfiltered accessibility audits. The Playwright capture runs a
+also runs unfiltered accessibility audits. Before each audit, XCTest checks
+that the heading and Log control are hittable and fully between the fixed
+header and tabs. It attaches the settled frame. The script checks those
+eight frames against both candidate capture passes. The Playwright capture runs a
 local app with external requests blocked and the same clock and inputs.
 Both platforms use 390 × 844 points at 3× in America/New_York.
 

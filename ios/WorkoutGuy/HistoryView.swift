@@ -92,10 +92,13 @@ struct HistoryView: View {
     private func progress(_ history: WorkoutHistory) -> some View {
         ScrollViewReader { reader in
             ScrollView {
-                ProgressOverview(history: history) { reader.scrollTo("exercise-history", anchor: .top) }
-                    .padding(.horizontal)
-                BodyMeasurementsView { reader.scrollTo("body.notice", anchor: .center) }
-                    .padding().id("body-measurements")
+                // Use the journal’s own inset between the two Progress sections.
+                VStack(spacing: 0) {
+                    ProgressOverview(history: history) { reader.scrollTo("exercise-history", anchor: .top) }
+                        .padding(.horizontal)
+                    BodyMeasurementsView { reader.scrollTo("body.notice", anchor: .center) }
+                        .padding().id("body-measurements")
+                }
                 Group {
                     if history.exerciseHistories.isEmpty {
                         WorkoutCard {

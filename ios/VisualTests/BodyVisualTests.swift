@@ -44,10 +44,19 @@ final class BodyVisualTests: XCTestCase {
                         XCTAssertTrue(app.staticTexts["progress.empty"].wait(for: \.isHittable, toEqual: true, timeout: 6))
                         #endif
                         if audit {
-                            try app.performAccessibilityAudit()
-                        } else {
-                            try capture(name, activity: activity)
+                            let top = app.staticTexts["heading.progress"].frame
+                            let bottom = app.buttons["tab.progress"].frame
+                            for element in [app.staticTexts["body.heading"], app.buttons["body.log"]] {
+                                let frame = element.frame
+                                XCTAssertTrue(element.isHittable)
+                                XCTAssertGreaterThanOrEqual(frame.minY, top.maxY)
+                                XCTAssertLessThanOrEqual(frame.maxY, bottom.minY)
+                                XCTAssertTrue(app.frame.contains(frame))
+                                print("\(name) \(element.identifier) \(frame) between \(top.maxY) and \(bottom.minY)")
+                            }
                         }
+                        try capture(name, activity: activity)
+                        if audit { try app.performAccessibilityAudit() }
                     }
                 }
             }
