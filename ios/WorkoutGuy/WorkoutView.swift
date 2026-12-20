@@ -21,6 +21,13 @@ struct WorkoutView: View {
 
     var body: some View {
         @Bindable var model = model
+        let oneOffLinks = day.supportsPhoneLogging && program.program.id == SlotID.oneOffs && day.exercises.count > 1
+        let dropOptions = day.exercises.filter { day.canAppendDrop(to: $0) }
+        let nextExercise = day.exercises.first { $0["id"] == day.next?["exerciseId"] }
+        // Keep adjacent actions in the entry row. List otherwise recycles the
+        // focused disclosure while Dynamic Type grows the inputs above it.
+        let adjacent = day.supportsPhoneLogging && nextExercise != nil && nextExercise?.phoneMetric != .interval
+            && nextExercise?.has("swapOf") == false && session.rest == nil && !oneOffLinks && dropOptions.isEmpty
         List {
             sessionHeader
                 .padding(.bottom, 8)
@@ -34,7 +41,7 @@ struct WorkoutView: View {
                         .disabled(model.blockingRepeatTap)
                     Button("Discard workout", role: .destructive) { discard = target }
                 }
-            } else if let plan = day.next, let exercise = day.exercises.first(where: { $0["id"] == plan["exerciseId"] }) {
+            } else if let plan = day.next, let exercise = nextExercise {
                 let sets = day.plans.filter { $0["exerciseId"].key == exercise.id }
                 let open = sets.filter { day.logs[$0.id] == nil }.count
                 let last = exercise.phoneMetric == .weighted && Goals.effective(plan)["weight"].number == nil
@@ -55,7 +62,9 @@ struct WorkoutView: View {
                         .disabled(session.pausedAt != nil)
                 } else {
                     SetEntry(title: day.title(exercise), plan: plan, exercise: exercise, target: target, open: open,
-                             lastWeight: last, plannedType: plannedType, previous: previous, editedPlan: $editedPlan)
+                             lastWeight: last, plannedType: plannedType, previous: previous, editedPlan: $editedPlan) {
+                        if adjacent { detailActions }
+                    }
                         .id([plan, exercise, .integer(session.startedAt), .integer(model.setEditorGeneration),
                              .string(plannedType ?? ""), previous.map(RecordValue.numeric) ?? .null])
                 }
@@ -73,7 +82,7 @@ struct WorkoutView: View {
                     .buttonStyle(.borderedProminent)
                     .disabled(model.blockingRepeatTap)
             }
-            if day.supportsPhoneLogging, program.program.id == SlotID.oneOffs, day.exercises.count > 1 {
+            if oneOffLinks {
                 Section("Supersets") {
                     ForEach(day.exercises.dropLast(), id: \.id) { exercise in
                         if let i = day.exercises.firstIndex(of: exercise) {
@@ -89,7 +98,7 @@ struct WorkoutView: View {
                 }.disabled(session.pausedAt != nil)
             }
             if day.supportsPhoneLogging, session.interval == nil {
-                ForEach(day.exercises.filter { day.canAppendDrop(to: $0) }, id: \.id) { ex in
+                ForEach(dropOptions, id: \.id) { ex in
                     Button("Add drop set · \(day.title(ex))", systemImage: "plus") {
                         if let next = day.next, editedPlan == next.id ||
                             day.exercises.first(where: { $0["id"] == next["exerciseId"] })?.phoneMetric == .interval {
@@ -102,30 +111,11 @@ struct WorkoutView: View {
                     .disabled(session.pausedAt != nil || model.blockingRepeatTap)
                 }
             }
-            Section {
-                Button {
-                    showOrder.toggle()
-                } label: {
-                    detailLabel("Workout order", icon: "list.number", expanded: showOrder)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("workout.order")
-                .accessibilityValue(showOrder ? "Expanded" : "Collapsed")
-                if showOrder { orderRows }
+            if !adjacent {
+                detailActions.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             }
-            if hasGoals {
-                Section {
-                    Button {
-                        showGoals.toggle()
-                    } label: {
-                        detailLabel("Goals and recommendations", icon: "target", expanded: showGoals)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("workout.goals")
-                    .accessibilityValue(showGoals ? "Expanded" : "Collapsed")
-                }
-                if showGoals { goalRows }
-            }
+            if showOrder { Section { orderRows } }
+            if hasGoals, showGoals { goalRows }
         }
         .contentMargins(.top, 4, for: .scrollContent)
         .scrollContentBackground(.hidden)
@@ -185,6 +175,29 @@ struct WorkoutView: View {
         }
         .scrollDismissesKeyboard(.immediately)
         .toolbar { ToolbarItem(placement: .keyboard) { DismissKeyboard() } }
+    }
+
+    private var detailActions: some View {
+        VStack(spacing: 0) {
+            Button { showOrder.toggle() } label: {
+                detailLabel("Workout order", icon: "list.number", expanded: showOrder)
+            }
+            .accessibilityIdentifier("workout.order")
+            .accessibilityValue(showOrder ? "Expanded" : "Collapsed")
+            if hasGoals {
+                Divider()
+                Button { showGoals.toggle() } label: {
+                    detailLabel("Goals and recommendations", icon: "target", expanded: showGoals)
+                }
+                .accessibilityIdentifier("workout.goals")
+                .accessibilityValue(showGoals ? "Expanded" : "Collapsed")
+            }
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+        .background(theme.panel, in: .rect(cornerRadius: 16))
+        .padding(.vertical, 12)
     }
 
     private func detailLabel(_ title: String, icon: String, expanded: Bool) -> some View {

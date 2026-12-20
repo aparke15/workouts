@@ -19,7 +19,7 @@ struct TypeOptions: View {
     }
 }
 
-struct SetEntry: View {
+struct SetEntry<Details: View>: View {
     @Environment(TrainingModel.self) private var model
     let title: String
     let plan, exercise: RecordValue
@@ -29,6 +29,7 @@ struct SetEntry: View {
     let plannedType: String?
     let previous: Double?
     @Binding var editedPlan: RecordKey?
+    @ViewBuilder let details: () -> Details
     @State private var choice = SetChoice.planned
     @State private var weight = ""
     @State private var reps = ""
@@ -184,6 +185,7 @@ struct SetEntry: View {
             }
             .padding(.horizontal, 16)
             .tint(theme.ink)
+            details()
         }
         .listRowInsets(EdgeInsets())
         .listRowBackground(Color.clear)
