@@ -18,13 +18,22 @@ def prepare_correction(ref):
     # swipe can leave the last goal or the next action under the tab bar.
     home = dest / "ios/WorkoutGuy/ProgramView.swift"
     replace(home, "programContainer(combined: combined) {", "ScrollViewReader { reader in programContainer(combined: combined) {")
-    replace(home, "suggested: day.id == next, lineup: lineup)", 'suggested: day.id == next, lineup: lineup).id("editedDay")')
+    replace(home, "            OneOffButton()\n        }\n        .onChange(of: browsing)", '            OneOffButton().id("dayEnd")\n        }\n        .onChange(of: browsing)')
     replace(home, ".onChange(of: browsing)", """
         .onChange(of: model.corrections.notice) {
-            if model.corrections.notice != nil { reader.scrollTo("editedDay", anchor: .top) }
+            if model.corrections.notice != nil { reader.scrollTo("dayEnd", anchor: .bottom) }
         }
         }
         .onChange(of: browsing)""")
+    # The underlying list is visible through the translucent top edge
+    # of the correction sheet. Settle it on the disclosure after expanding.
+    logger = dest / "ios/WorkoutGuy/WorkoutView.swift"
+    replace(logger, "List {\n            sessionHeader", "ScrollViewReader { reader in List {\n            sessionHeader")
+    replace(logger, '.accessibilityIdentifier("workout.order")', '.id("order").accessibilityIdentifier("workout.order")')
+    replace(logger, ".contentMargins(.top, 4, for: .scrollContent)", """
+        .contentMargins(.top, 4, for: .scrollContent)
+        .onChange(of: showOrder) { if showOrder { reader.scrollTo("order", anchor: .top) } }
+        }""")
     marker = "let loaded = try await writer.command(in: shown) { tx in"
     replace(dest / "ios/WorkoutGuy/TrainingModel.swift", marker, """
             if let fixture = ProcessInfo.processInfo.environment["CORRECTION_FIXTURE"] {
