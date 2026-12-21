@@ -69,6 +69,9 @@ final class WorkoutCorrectionVisualTests: XCTestCase {
             let order = app.buttons["workout.order"]
             reveal(order, in: app)
             order.tap()
+            // All three fixture rows fit together. Settle at the end before
+            // opening the sheet whose translucent edge shows the list behind it.
+            app.swipeUp(velocity: .fast)
             let correct = first("workout.correct.", in: app)
             reveal(correct, in: app)
             correct.tap()

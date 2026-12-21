@@ -28,15 +28,6 @@ def prepare_correction(ref):
         }
         }
         .onChange(of: browsing)""")
-    # The underlying list is visible through the translucent top edge
-    # of the correction sheet. Settle it on the disclosure after expanding.
-    logger = dest / "ios/WorkoutGuy/WorkoutView.swift"
-    replace(logger, "List {\n            sessionHeader", "ScrollViewReader { reader in List {\n            sessionHeader")
-    replace(logger, '.accessibilityIdentifier("workout.order")', '.id("order").accessibilityIdentifier("workout.order")')
-    replace(logger, ".contentMargins(.top, 4, for: .scrollContent)", """
-        .contentMargins(.top, 4, for: .scrollContent)
-        .onChange(of: showOrder) { if showOrder { reader.scrollTo("order", anchor: .top) } }
-        }""")
     marker = "let loaded = try await writer.command(in: shown) { tx in"
     replace(dest / "ios/WorkoutGuy/TrainingModel.swift", marker, """
             if let fixture = ProcessInfo.processInfo.environment["CORRECTION_FIXTURE"] {
