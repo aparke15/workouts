@@ -13,6 +13,8 @@ Use synthetic records in a signed-out store. The normal test runner discovers
 the functional tests. On desktop, `pnpm test` includes the theme, history,
 correction and file comparisons. Set `EXERCISE_PROGRESS_REPLAY_DIR` to
 include the [Swift-generated exercise history](exercise-history.md#focused-checks).
+The training Playwright run also parses the Swift workbook fixture with
+the browser's XML reader and checks the converted program.
 The visual scripts export disposable checkouts with
 separate fixtures and do not change the normal UI test inventory.
 
@@ -50,7 +52,7 @@ python3 -B ios/VisualTests/training_gallery.py review "$out/after" "$out/before"
     "$out/web" "$out/review.html" --revision "$(git rev-parse HEAD)"
 ~~~
 
-The gallery builder needs Python with Pillow. It requires 28 history, 20
+The gallery builder needs Python with Pillow. It requires 28 history, 24
 correction, 20 file and preference, and 12 theme images on each platform.
 It checks 36 earlier native images and saves the source hashes in
 `review-inventory.json`. Open `review.html` locally. Choose a screen,

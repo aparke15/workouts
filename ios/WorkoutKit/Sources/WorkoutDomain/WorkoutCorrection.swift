@@ -196,6 +196,20 @@ public struct HistoryFill: Sendable, Equatable {
         return true
     }
 
+    /// Only offer the last work weight as a one-tap swap. An older best,
+    /// another logging method or a different counting convention needs review.
+    public static func lastSwap(_ name: String, replacing planned: RecordValue,
+                                histories: [RepsHistory]) -> HistoryFill? {
+        guard planned.phoneMetric == .weighted, let unit = planned["progression"]["unit"].text,
+              let past = DoneBefore.exact(histories, name: name, metric: "weight_reps"),
+              past.metric == "weight_reps", past.sessions.first?.metric == "weight_reps",
+              let last = fills(past, unit: unit).first, last.kind == .last,
+              let weight = last.weight, weight > 0, weight <= Double(Limits.value),
+              last.transfers(to: Swaps.differentExercise(planned, name: name, startWeight: nil))
+        else { return nil }
+        return last
+    }
+
     public static func fills(_ history: RepsHistory, unit: String) -> [HistoryFill] {
         guard let newest = history.sessions.first else { return [] }
         switch history.metric {

@@ -63,7 +63,7 @@ final class WorkoutCorrectionTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Change undone."].waitForExistence(timeout: 5), line: line)
     }
 
-    private func createPull(start: Bool) {
+    private func createPull(start: Bool, exerciseName: String = "Row") {
         tap("workout.newProgram")
         enter("Program name", "Timing")
         tap("Next: edit program")
@@ -72,7 +72,7 @@ final class WorkoutCorrectionTests: XCTestCase {
         enter("Day name", "Pull")
         tap("Save day")
         tap("Add exercise to Pull")
-        enter("Exercise name", "Row")
+        enter("Exercise name", exerciseName)
         enter("Starting weight", "20")
         tap("Done")
         tap("Save exercise")
@@ -84,6 +84,35 @@ final class WorkoutCorrectionTests: XCTestCase {
         reveal(order)
         if order.value as? String == "Collapsed" { order.tap() }
         XCTAssertEqual(order.value as? String, "Expanded")
+    }
+
+    func testOneTapSwapCarriesLastWeightThenUndoes() {
+        launch()
+        createPull(start: true, exerciseName: "Lat pulldown")
+        tap("workout.swap")
+        tap("pull-up negatives")
+        enter("swap.weight", "30")
+        tap("Done")
+        tap("Save swap")
+        see("Set 1 · 30 kg × 12")
+        tap("workout.log")
+        see("1 of 3 sets logged")
+        tap("Workout options")
+        tap("Finish early")
+        tap("Finish and skip")
+        see("Week 2 of 6")
+        tap("Start Pull")
+        tap("workout.swap")
+        let now = app.buttons["swap.now.pull-up negatives"]
+        XCTAssertTrue(now.waitForExistence(timeout: 6))
+        reveal(now)
+        XCTAssertEqual(now.value as? String, "Last weight · 30 kg")
+        XCTAssertGreaterThanOrEqual(now.frame.height, 44, "Swap now touch area")
+        now.tap()
+        see("Set 1 · 30 kg × 12")
+        undo("Lat pulldown swapped for today.")
+        see("Lat pulldown")
+        see("0 of 3 sets logged")
     }
 
     func testUndoTodaySwapThenDiscardPreservesTheSameWorkout() {

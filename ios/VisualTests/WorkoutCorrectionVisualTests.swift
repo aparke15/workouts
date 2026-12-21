@@ -13,7 +13,7 @@ final class WorkoutCorrectionVisualTests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         for mode in ["dark", "light"] {
             for size in ["default", "large"] {
-                for state in ["set", "settings", "notice", "history", "interval"] {
+                for state in ["set", "settings", "notice", "history", "interval", "swap"] {
                     let name = "correction-\(state)-\(mode)-\(size)"
                     try XCTContext.runActivity(named: name) { activity in
                         let app = XCUIApplication()
@@ -22,6 +22,7 @@ final class WorkoutCorrectionVisualTests: XCTestCase {
                         app.launchEnvironment["CORRECTION_FIXTURE"] = switch state {
                         case "set": "workout"
                         case "interval": "interval"
+                        case "swap": "swap"
                         case "history": "finished"
                         default: "program"
                         }
@@ -54,6 +55,15 @@ final class WorkoutCorrectionVisualTests: XCTestCase {
 
     private func navigate(_ app: XCUIApplication, to state: String) {
         switch state {
+        case "swap":
+            let swap = app.buttons["workout.swap"]
+            XCTAssertTrue(swap.waitForExistence(timeout: 6))
+            reveal(swap, in: app)
+            swap.tap()
+            let quick = app.buttons["swap.now.pull-up negatives"]
+            XCTAssertTrue(quick.waitForExistence(timeout: 6))
+            reveal(quick, in: app)
+            XCTAssertEqual(quick.value as? String, "Last weight · 30 kg")
         case "set", "interval":
             XCTAssertTrue(app.staticTexts["1 of 3 sets logged"].waitForExistence(timeout: 6))
             let order = app.buttons["workout.order"]

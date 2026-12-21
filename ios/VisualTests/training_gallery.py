@@ -34,6 +34,8 @@ GROUPS = [
          "The first set was logged and the other two skipped. Open the same result after finishing early."),
         ("interval", "Correct an interval",
          "Morning circuit with four rounds and two extra reps. Editing the result keeps the original timer."),
+        ("swap", "Swap with the last weight",
+         "Week 2 of Lat pulldown. Swap to pull-up negatives at the previous 30 kg, or choose another weight."),
         ("settings", "Change an exercise",
          "Three sets of Row. Review set count, side conventions and permanent replacement."),
         ("notice", "Add one set",

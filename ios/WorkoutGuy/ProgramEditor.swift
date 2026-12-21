@@ -441,6 +441,7 @@ private struct SwapCard: View {
         let library = ExerciseLibrary.builtIn
         let metric = exercise["metric"].text ?? "weight_reps"
         let original = exercise["name"].text ?? ""
+        let suggestions = name.trimmed.isEmpty ? library.swaps(for: original, metric: metric) : []
         VStack(alignment: .leading, spacing: 16) {
             Text("Swap for today").font(.title.bold()).accessibilityAddTraits(.isHeader)
             WorkoutCard {
@@ -451,8 +452,16 @@ private struct SwapCard: View {
                     WorkoutField(label: "Replacement name", id: "Replacement name",
                                  prompt: "Name", text: $name, focus: $focus)
                         .autocorrectionDisabled()
+                    if weight.trimmed.isEmpty {
+                        ForEach(suggestions) { entry in
+                            if let last = HistoryFill.lastSwap(entry.name, replacing: exercise, histories: histories),
+                               let load = last.weight {
+                                swapNow(entry, weight: load, perSide: last.weightPerSide)
+                            }
+                        }
+                    }
                     LibraryHelp(match: library.match(name, metric: metric),
-                                similar: name.trimmed.isEmpty ? library.swaps(for: original, metric: metric) : [],
+                                similar: suggestions,
                                 headingStyle: AnyShapeStyle(theme.dim), showCues: $showCues) {
                         name = $0.name
                         focus = nil
@@ -484,6 +493,24 @@ private struct SwapCard: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .loadingHistories($histories)
+    }
+
+    private func swapNow(_ entry: LibraryEntry, weight: Double, perSide: Bool) -> some View {
+        let load = "\(RecordValue.numeric(weight).entryText) \(exercise.unit)" + (perSide ? " per side" : "")
+        return Button {
+            model.correct(.swapToday(target, exercise: exercise.id, name: entry.name, startWeight: weight))
+        } label: {
+            VStack(spacing: 3) {
+                Text("Swap to \(entry.name)")
+                Text("Last weight · \(load)").font(.subheadline)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .buttonStyle(WorkoutButtonStyle(variant: .secondary, size: .medium, expand: true))
+        .accessibilityLabel("Swap to \(entry.name)")
+        .accessibilityValue("Last weight · \(load)")
+        .accessibilityHint("Swaps today's open sets immediately. You can undo this change.")
+        .accessibilityIdentifier("swap.now.\(entry.id)")
     }
 }
 
