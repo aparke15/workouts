@@ -28,6 +28,7 @@ final class ThemeVisualTests: XCTestCase {
                 try XCTContext.runActivity(named: name) { activity in
                     let app = XCUIApplication()
                     defer { app.terminate() }
+                    app.launchEnvironment["THEME_SCREEN"] = state
                     app.launchEnvironment["THEME_FIXTURE"] = fixture(state)
                     app.launchEnvironment["TZ"] = "America/New_York"
                     app.launchEnvironment["WORKOUT_TEST_ZONE"] = "America/New_York"
@@ -57,8 +58,7 @@ final class ThemeVisualTests: XCTestCase {
         reveal(entry, in: app)
         if state == "account" {
             XCTAssertEqual(entry.value as? String, "Custom")
-            // Keep the Theme entry and the cards in view at both sizes.
-            app.swipeDown(velocity: .slow)
+            XCTAssertTrue(entry.isHittable)
             return
         }
         entry.tap()
@@ -92,6 +92,14 @@ final class ThemeVisualTests: XCTestCase {
             // Show the preview and the readability line.
             let check = app.staticTexts["theme.custom.check"]
             reveal(check, in: app)
+            if state == "warning" {
+                // A hittable label may still have lines below the fold.
+                // Show the entire explanation with the disabled save action.
+                app.swipeUp()
+                XCTAssertTrue(app.buttons["theme.custom.reset"].isHittable)
+                XCTAssertFalse(app.buttons["theme.custom.use"].isEnabled)
+                XCTAssertTrue(check.isHittable)
+            }
         default:
             XCTAssertEqual(current.label, "Current theme, Midnight")
         }

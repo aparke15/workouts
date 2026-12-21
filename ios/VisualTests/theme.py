@@ -31,6 +31,18 @@ def prepare_theme(ref):
     replace(root, ".environment(model)", """.environment(model)
             .scrollIndicators(.hidden)
             .transaction { $0.disablesAnimations = true }""")
+    # Match the Files review’s large-type Preferences position.
+    account = dest / "ios/WorkoutGuy/AccountView.swift"
+    replace(account, "ScrollView {", "ScrollViewReader { reader in ScrollView {")
+    replace(account, "preferencesCard.padding(.horizontal)", 'preferencesCard.padding(.horizontal).id("preferences")')
+    replace(account, ".task(id: model.historyRevision)", """
+            .onChange(of: preferences, initial: true) {
+                guard preferences != nil, size.isAccessibilitySize,
+                      ProcessInfo.processInfo.environment["THEME_SCREEN"] == "account" else { return }
+                reader.scrollTo("preferences", anchor: .top)
+            }
+        }
+        .task(id: model.historyRevision)""")
     marker = "let loaded = try await writer.command(in: shown) { tx in"
     replace(dest / "ios/WorkoutGuy/TrainingModel.swift", marker, """
             if let fixture = ProcessInfo.processInfo.environment["THEME_FIXTURE"], fixture != "default" {
