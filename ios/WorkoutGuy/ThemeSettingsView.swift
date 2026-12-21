@@ -19,7 +19,7 @@ struct ThemeSettingsLink: View {
             .accessibilityHint("Choose the app’s colors or make your own")
             .accessibilityIdentifier("account.theme")
             .sheet(isPresented: $open) {
-                NavigationStack { ThemeSettingsView() }
+                ThemeSettingsView()
                     .presentationBackground(theme.base)
             }
     }
@@ -53,8 +53,15 @@ struct ThemeSettingsView: View {
     }
 
     var body: some View {
+        // A failed save can originate in the chooser or the pushed color editor.
+        NavigationStack { chooser }
+            .interactiveDismissDisabled(appTheme.saving)
+            .modifier(ThemeAlerts(editing: $editing))
+    }
+
+    private var chooser: some View {
         let shown = scheme ?? inUse
-        ScrollView {
+        return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 current
                 if appTheme.loadFailed {
@@ -113,9 +120,7 @@ struct ThemeSettingsView: View {
             CustomThemeEditor(initial: editorStart)
         }
         .task { await appTheme.load(model) }
-        .interactiveDismissDisabled(appTheme.saving)
         .onChange(of: setting.name) { scheme = nil }
-        .modifier(ThemeAlerts(editing: $editing))
     }
 
     private var current: some View {
