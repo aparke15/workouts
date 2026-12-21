@@ -178,6 +178,9 @@ struct WorkoutGuyApp: App {
                     try? await Task.sleep(for: .milliseconds(rest.deadline - now))
                 }
             }
+            #if DEBUG
+            .coachingTestRoot(offline: checkingLaunch, theme: appTheme, model: model)
+            #endif
         }
     }
 }

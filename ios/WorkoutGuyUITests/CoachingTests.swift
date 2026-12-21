@@ -1,9 +1,7 @@
 import XCTest
 
-/// The coaching screens over the DEBUG synthetic server (#122). Each test
-/// skips until WorkoutGuyApp mounts CoachingDebugHost for
-/// `-coachingScenario` (the one-line hookup in ios/docs/trainer-client.md,
-/// owned by #120). No network, accounts or personal data.
+/// The coaching screens over the DEBUG synthetic server (#122).
+/// No network, accounts or personal data.
 @MainActor
 final class CoachingTests: XCTestCase {
     private func launch(_ scenario: String, large: Bool = false) throws -> XCUIApplication {
@@ -18,9 +16,8 @@ final class CoachingTests: XCTestCase {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
         }
         app.launch()
-        guard app.navigationBars["Coaching \(scenario)"].waitForExistence(timeout: 10) else {
-            throw XCTSkip("CoachingDebugHost is not mounted yet: apply the hookup in ios/docs/trainer-client.md")
-        }
+        XCTAssertTrue(app.navigationBars["Coaching \(scenario)"].waitForExistence(timeout: 10),
+                      "The offline coaching scenario \(scenario) failed to open")
         return app
     }
 

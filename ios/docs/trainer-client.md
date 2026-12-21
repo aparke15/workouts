@@ -9,7 +9,10 @@ synthetic server.
 
 ## Try it (DEBUG, offline)
 
-Launch with `-coachingScenario <name>` after the hookup below is applied.
+Set `WORKOUT_TEST_ID` to a fresh UUID and launch a Debug build with
+`-checkOfflineLaunch -coachingScenario <name>`. The test route requires
+both the isolated test ID and the offline network guard. It uses the app
+theme and replaces the training root before its account tasks can start.
 Each launch gets a new temporary store. The synthetic server runs in
 memory and does not use the network, Keychain or a real account. **Act
 as** switches to another identity on the same server, so you can follow a
@@ -107,28 +110,13 @@ The production adapter must live in `WorkoutSync`, because
   `ReplicationError` and `LifecycleError`). Never pass provider text
   through.
 
-## Exact hookup (owned by #120)
+## Remaining account integration (#120)
 
-1. DEBUG host, in `WorkoutGuyApp.body`. Wrap the existing
-   `NavigationStack { … }` inside `WindowGroup`:
+The offline host runs independently of any signed-in session. Follow the
+[live sync gates](auth-sync.md#the-live-gate) before enabling an account
+adapter. Leave and delete still require a safe server replay contract.
 
-   ```swift
-   WindowGroup {
-       #if DEBUG
-       if let scenario = CoachingDebugHost.scenario {
-           CoachingDebugHost(scenario: scenario)
-       } else {
-           appRoot // the existing NavigationStack { … } and its modifiers, unchanged
-       }
-       #else
-       appRoot
-       #endif
-   }
-   ```
-
-   Until this is applied, `CoachingTests` skip with a message that names
-   this file.
-2. Entry point, in `AccountView` (or the signed-in account section from
+1. Entry point, in `AccountView` (or the signed-in account section from
    #120). Add a row that pushes the composable screen:
 
    ```swift
@@ -143,10 +131,10 @@ The production adapter must live in `WorkoutSync`, because
    `CoachingModel(coordinator: CoachingCoordinator(authority: SessionCoachingAuthority(…), calendar: .current, ids: …, now: …))`.
    Make one model per signed-in account. Replace it at account change and
    sign-out. The model also drops another account's state by itself.
-3. Note replies in the workout: where the exercise note shows for a
+2. Where the workout shows an exercise note for a
    client space, present
    `NoteReplyView(exercise:exerciseName:week:)` in the same environment.
-4. Invalidate: when #120 switches space, departs, signs out or receives
+3. When #120 switches space, departs, signs out or receives
    an authorization-loss callback outside these screens, call
    `await coordinator.invalidate()`, then `model.refresh()`.
 
@@ -218,10 +206,12 @@ The production adapter must live in `WorkoutSync`, because
 
 ## Visual capture (Gaius, later)
 
-Pinned fixtures, theme and locale: launch the scenario with
+Launch the offline scenario as above with
 `-AppleLanguages (en) -AppleLocale en_US`, `TZ=America/New_York` and a
 fresh `WORKOUT_TEST_ID`. Capture these at the default size and at
-Accessibility L, in Midnight and Paper:
+Accessibility L in both Midnight and Paper. Use the existing Debug
+appearance pin (`NAVIGATION_MODE`) for system dark and light captures.
+Leave it unset for checks against a saved theme.
 
 1. `trainer`, the top of the overview, ordered by needs attention.
 2. `trainer`, scrolled to Jordan's invite code.

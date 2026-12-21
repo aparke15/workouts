@@ -3,6 +3,20 @@ import SwiftUI
 import WorkoutDomain
 import WorkoutSync
 
+extension View {
+    /// Replace the entire training root so its launch and sync tasks never
+    /// mount alongside the in-memory coaching fixture.
+    @MainActor @ViewBuilder
+    func coachingTestRoot(offline: Bool, theme: AppTheme, model: TrainingModel) -> some View {
+        if offline, TrainingDebug.testing, let scenario = CoachingDebugHost.scenario {
+            CoachingDebugHost(scenario: scenario)
+                .workoutAppTheme(theme, model: model)
+        } else {
+            self
+        }
+    }
+}
+
 /// DEBUG only: the coaching screens over the offline synthetic server, with
 /// a fresh temporary store per launch. Launch with `-coachingScenario <name>`
 /// (trainer, trainerInClient, client, dualRole, offline). "Act as" swaps the
