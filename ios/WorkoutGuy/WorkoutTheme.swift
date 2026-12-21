@@ -32,7 +32,10 @@ struct WorkoutTheme {
 }
 
 extension EnvironmentValues {
-    var workoutTheme: WorkoutTheme { colorScheme == .light ? .paper : .midnight }
+    /// The account's chosen theme (AppTheme.swift). Without one, as for
+    /// "system", previews and pinned visual captures, follow the appearance.
+    @Entry var workoutThemeOverride: WorkoutTheme? = nil
+    var workoutTheme: WorkoutTheme { workoutThemeOverride ?? (colorScheme == .light ? .paper : .midnight) }
 }
 
 struct WorkoutButtonStyle: ButtonStyle {

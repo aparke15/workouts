@@ -1,0 +1,479 @@
+import SwiftUI
+import WorkoutDomain
+import WorkoutStore
+
+// The theme picker and custom theme editor from AccountSettingsCard.tsx.
+// A pick saves at once so the app behind the sheet shows it, and the
+// sheet stays open to try another.
+
+/// The Account entry point: one button that owns its sheet.
+struct ThemeSettingsLink: View {
+    @Environment(AppTheme.self) private var appTheme
+    @Environment(\.workoutTheme) private var theme
+    @State private var open = false
+
+    var body: some View {
+        Button("Theme", systemImage: "paintpalette") { open = true }
+            .buttonStyle(WorkoutButtonStyle(variant: .secondary))
+            .accessibilityValue(appTheme.title)
+            .accessibilityHint("Choose the app’s colors or make your own")
+            .accessibilityIdentifier("account.theme")
+            .sheet(isPresented: $open) {
+                NavigationStack { ThemeSettingsView() }
+                    .presentationBackground(theme.base)
+            }
+    }
+}
+
+struct ThemeSettingsView: View {
+    @Environment(AppTheme.self) private var appTheme
+    @Environment(TrainingModel.self) private var model
+    @Environment(\.workoutTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.dismiss) private var dismiss
+    /// Which kind the list shows. It opens on the kind in use.
+    @State private var scheme: ThemeScheme?
+    @State private var editing = false
+
+    private var setting: ThemeSetting { appTheme.setting }
+
+    private var inUse: ThemeScheme {
+        switch setting.name {
+        case .builtIn(let id): BuiltInTheme.named(id)?.scheme ?? .dark
+        case .custom: setting.custom?.scheme ?? .dark
+        case .system: .dark
+        }
+    }
+
+    /// The saved colors, or the theme in use (Midnight for System).
+    private var editorStart: CustomTheme {
+        if let custom = setting.custom { return custom }
+        if case .builtIn(let id) = setting.name, let start = BuiltInTheme.named(id) { return CustomTheme(from: start) }
+        return CustomTheme(from: .midnight)
+    }
+
+    var body: some View {
+        let shown = scheme ?? inUse
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                current
+                WorkoutCard {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Choose a theme").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                        grid([ThemeOption.system] + (setting.custom.map { [ThemeOption.custom($0)] } ?? []))
+                        schemePicker(shown)
+                        grid(BuiltInTheme.all.filter { $0.scheme == shown }.map(ThemeOption.builtIn))
+                    }
+                }
+                WorkoutCard {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Your own theme").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                        Text("Pick a background, text and accent. Everything else is worked out from them.")
+                            .foregroundStyle(theme.dim).fixedSize(horizontal: false, vertical: true)
+                        Button(setting.custom == nil ? "Make your own theme" : "Edit your own theme",
+                               systemImage: "paintbrush") { editing = true }
+                            .buttonStyle(WorkoutButtonStyle(variant: .secondary))
+                            .accessibilityIdentifier("theme.custom.edit")
+                        Button("Use the default theme", systemImage: "arrow.uturn.backward") {
+                            appTheme.change(.reset, model: model, announce: "Midnight theme")
+                        }
+                        .buttonStyle(WorkoutButtonStyle(variant: .ghost))
+                        .disabled(setting.name == .default || appTheme.review == nil)
+                        .accessibilityHint("Midnight. Your own colors stay saved.")
+                        .accessibilityIdentifier("theme.reset")
+                    }
+                }
+                Text("Saved on this iPhone.").font(.footnote).foregroundStyle(theme.dim)
+            }
+            .padding()
+        }
+        .foregroundStyle(theme.ink)
+        .background(theme.base)
+        .navigationTitle("Theme")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Done") { dismiss() }.accessibilityIdentifier("theme.done")
+            }
+        }
+        .navigationDestination(isPresented: $editing) {
+            CustomThemeEditor(initial: editorStart)
+        }
+        .task { await appTheme.load(model) }
+        .modifier(ThemeAlerts())
+    }
+
+    private var current: some View {
+        let subtitle = switch setting.name {
+        case .system: "Follows your iPhone: Midnight or Paper"
+        case .custom: "Your own colors"
+        case .builtIn(let id): BuiltInTheme.named(id)?.scheme == .light ? "Light" : "Dark"
+        }
+        return WorkoutCard {
+            HStack(spacing: 12) {
+                ThemeOption.from(setting).swatch(large: true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(appTheme.title).font(.headline)
+                    Text(subtitle).font(.subheadline).foregroundStyle(theme.dim)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Current theme, \(appTheme.title)")
+            .accessibilityValue(subtitle)
+            .accessibilityIdentifier("theme.current")
+        }
+    }
+
+    private func schemePicker(_ shown: ThemeScheme) -> some View {
+        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        return layout {
+            ForEach(ThemeScheme.allCases, id: \.self) { kind in
+                let count = BuiltInTheme.all.filter { $0.scheme == kind }.count
+                Button(kind == .dark ? "Dark · \(count)" : "Light · \(count)") { scheme = kind }
+                    .buttonStyle(WorkoutButtonStyle(variant: shown == kind ? .primary : .secondary, size: .small))
+                    .accessibilityLabel(kind == .dark ? "Dark themes" : "Light themes")
+                    .accessibilityValue("\(count)")
+                    .accessibilityAddTraits(shown == kind ? .isSelected : [])
+                    .accessibilityIdentifier("theme.scheme.\(kind.rawValue)")
+            }
+        }
+    }
+
+    private func grid(_ options: [ThemeOption]) -> some View {
+        // Not lazy, so every option is in the accessibility tree.
+        let columns = size.isAccessibilitySize ? 1 : 2
+        let rows = stride(from: 0, to: options.count, by: columns).map { Array(options[$0..<min($0 + columns, options.count)]) }
+        return VStack(spacing: 8) {
+            ForEach(rows, id: \.first?.id) { row in
+                HStack(spacing: 8) {
+                    ForEach(row) { option in optionButton(option) }
+                    if row.count < columns { Color.clear.frame(maxWidth: .infinity) }
+                }
+            }
+        }
+    }
+
+    private func optionButton(_ option: ThemeOption) -> some View {
+        let selected = option.name == setting.name
+        let shape = RoundedRectangle(cornerRadius: 12)
+        return Button {
+            appTheme.change(.choose(option.name), model: model, announce: "\(option.title) theme")
+        } label: {
+            HStack(spacing: 8) {
+                option.swatch(large: false)
+                Text(option.title).font(.body.bold()).multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if selected { Image(systemName: "checkmark").font(.body.bold()).accessibilityHidden(true) }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .foregroundStyle(theme.ink)
+            .background(selected ? theme.raised : theme.base, in: shape)
+            .overlay(shape.strokeBorder(selected ? theme.ink : theme.line, lineWidth: selected ? 2 : 1))
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(option.title)
+        .accessibilityValue(option.description)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("theme.option.\(option.id)")
+    }
+}
+
+/// The failure, conflict and refusal alerts for any theme change.
+private struct ThemeAlerts: ViewModifier {
+    @Environment(AppTheme.self) private var appTheme
+    @Environment(TrainingModel.self) private var model
+
+    func body(content: Content) -> some View {
+        @Bindable var appTheme = appTheme
+        content
+            .alert("Couldn’t save theme", isPresented: Binding(
+                get: { appTheme.failure != nil }, set: { if !$0 { appTheme.failure = nil } }
+            ), presenting: appTheme.failure) { change in
+                Button("Retry") { appTheme.change(change, model: model) }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("Nothing changed. Check your free space, then try again.")
+            }
+            .alert("Theme changed", isPresented: $appTheme.changedElsewhere) {
+                Button("OK", role: .cancel) {}
+            } message: { Text("Another change arrived first. Check the theme before choosing again.") }
+            .alert("Couldn’t use that theme", isPresented: $appTheme.refused) {
+                Button("OK", role: .cancel) {}
+            } message: { Text("Nothing changed. Text and the accent must stay readable on the background.") }
+    }
+}
+
+/// One choice in the list.
+private enum ThemeOption: Identifiable {
+    case system, custom(CustomTheme), builtIn(BuiltInTheme)
+
+    static func from(_ setting: ThemeSetting) -> ThemeOption {
+        switch setting.name {
+        case .system: .system
+        case .custom: setting.custom.map(ThemeOption.custom) ?? .builtIn(.midnight)
+        case .builtIn(let id): .builtIn(BuiltInTheme.named(id) ?? .midnight)
+        }
+    }
+
+    var id: String { name.rawValue }
+
+    var name: ThemeName {
+        switch self {
+        case .system: .system
+        case .custom: .custom
+        case .builtIn(let theme): .builtIn(theme.id)
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .system: "System"
+        case .custom: "Custom"
+        case .builtIn(let theme): theme.title
+        }
+    }
+
+    var description: String {
+        switch self {
+        case .system: "Follows your iPhone"
+        case .custom(let theme): theme.scheme == .light ? "Your own colors, light" : "Your own colors, dark"
+        case .builtIn(let theme): theme.scheme == .light ? "Light" : "Dark"
+        }
+    }
+
+    @ViewBuilder func swatch(large: Bool) -> some View {
+        switch self {
+        case .system: SystemSwatch(large: large)
+        case .custom(let theme): ThemeSwatch(tokens: theme.tokens, large: large)
+        case .builtIn(let theme): ThemeSwatch(tokens: theme.tokens, large: large)
+        }
+    }
+}
+
+extension Color {
+    init(themeRGB value: Int) {
+        self.init(.sRGB, red: Double(value >> 16 & 255) / 255,
+                  green: Double(value >> 8 & 255) / 255, blue: Double(value & 255) / 255)
+    }
+
+    /// The nearest sRGB value, for the color picker.
+    var themeRGB: Int? {
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let converted = UIColor(self).cgColor.converted(to: space, intent: .defaultIntent, options: nil),
+              let parts = converted.components, parts.count >= 3 else { return nil }
+        return parts.prefix(3).reduce(0) { $0 << 8 | Int((min(1, max(0, $1)) * 255).rounded()) }
+    }
+}
+
+/// A theme in miniature: the page, a card with text, and the accent.
+struct ThemeSwatch: View {
+    let tokens: ThemeTokens
+    var large = false
+    @ScaledMetric(relativeTo: .body) private var width: CGFloat = 48
+    @ScaledMetric(relativeTo: .body) private var height: CGFloat = 28
+    @Environment(\.workoutTheme) private var theme
+
+    var body: some View {
+        let scale: CGFloat = large ? 1.4 : 1
+        HStack(spacing: 3) {
+            Text("Aa").font(.caption2.bold()).foregroundStyle(Color(themeRGB: tokens.ink))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color(themeRGB: tokens.panel), in: .rect(cornerRadius: 3))
+            Capsule().fill(Color(themeRGB: tokens.hit)).frame(width: 6 * scale)
+        }
+        .padding(3)
+        .frame(width: width * scale, height: height * scale)
+        .background(Color(themeRGB: tokens.base), in: .rect(cornerRadius: 6))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(theme.line))
+        .accessibilityHidden(true)
+    }
+}
+
+/// "System": half Midnight, half Paper.
+private struct SystemSwatch: View {
+    var large = false
+    @ScaledMetric(relativeTo: .body) private var width: CGFloat = 48
+    @ScaledMetric(relativeTo: .body) private var height: CGFloat = 28
+    @Environment(\.workoutTheme) private var theme
+
+    var body: some View {
+        let scale: CGFloat = large ? 1.4 : 1
+        HStack(spacing: 0) {
+            ForEach([BuiltInTheme.midnight, .paper]) { half in
+                HStack(spacing: 2) {
+                    Text("A").font(.caption2.bold())
+                    Capsule().fill(Color(themeRGB: half.tokens.hit)).frame(width: 4 * scale, height: 10 * scale)
+                }
+                .foregroundStyle(Color(themeRGB: half.tokens.ink))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color(themeRGB: half.tokens.base))
+            }
+        }
+        .frame(width: width * scale, height: height * scale)
+        .clipShape(.rect(cornerRadius: 6))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(theme.line))
+        .accessibilityHidden(true)
+    }
+}
+
+/// Three colors. Text and the accent must stay readable.
+struct CustomThemeEditor: View {
+    let initial: CustomTheme
+    @State private var draft: CustomTheme
+    @FocusState private var focus: String?
+    @Environment(AppTheme.self) private var appTheme
+    @Environment(TrainingModel.self) private var model
+    @Environment(\.workoutTheme) private var theme
+    @Environment(\.dismiss) private var dismiss
+
+    init(initial: CustomTheme) {
+        self.initial = initial
+        _draft = State(initialValue: initial)
+    }
+
+    var body: some View {
+        let check = draft.check
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                WorkoutCard {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Menu {
+                            ForEach(BuiltInTheme.all) { start in
+                                Button(start.title) { draft = CustomTheme(from: start) }
+                            }
+                        } label: {
+                            Label("Start from a theme", systemImage: "swatchpalette")
+                                .font(.body.bold())
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                        .tint(theme.ink)
+                        .accessibilityIdentifier("theme.custom.start")
+                        ThemeColorField(title: "Background", key: "base", value: $draft.base, focus: $focus)
+                        ThemeColorField(title: "Text", key: "ink", value: $draft.ink, focus: $focus)
+                        ThemeColorField(title: "Accent", key: "accent", value: $draft.accent, focus: $focus)
+                    }
+                }
+                ThemePreview(tokens: draft.tokens)
+                Text(check.summary)
+                    .font(check.ok ? .subheadline : .subheadline.bold())
+                    .foregroundStyle(check.ok ? theme.dim : theme.bad)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("theme.custom.check")
+                Button("Use this theme") {
+                    focus = nil
+                    appTheme.change(.custom(draft), model: model, announce: "Your own theme") { dismiss() }
+                }
+                .buttonStyle(WorkoutButtonStyle(variant: .primary))
+                .disabled(!check.ok || appTheme.saving)
+                .accessibilityIdentifier("theme.custom.use")
+                Button("Reset colors") { draft = initial }
+                    .buttonStyle(WorkoutButtonStyle(variant: .ghost))
+                    .disabled(draft == initial)
+                    .accessibilityHint("Back to the colors you started with")
+                    .accessibilityIdentifier("theme.custom.reset")
+            }
+            .padding()
+        }
+        .foregroundStyle(theme.ink)
+        .background(theme.base)
+        .navigationTitle("Your own theme")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .keyboard) { DismissKeyboard() } }
+        .onChange(of: check.ok) {
+            // Say so when the colors stop or start being readable.
+            UIAccessibility.post(notification: .announcement, argument: check.summary)
+        }
+    }
+}
+
+/// One color: the system picker and its hex code.
+private struct ThemeColorField: View {
+    let title: String
+    let key: String
+    @Binding var value: Int
+    let focus: FocusState<String?>.Binding
+    @State private var text = ""
+    @Environment(\.workoutTheme) private var theme
+
+    private var id: String { "theme.custom.\(key).hex" }
+
+    var body: some View {
+        let typed = Self.parse(text)
+        VStack(alignment: .leading, spacing: 6) {
+            ColorPicker(selection: Binding(
+                get: { Color(themeRGB: value) },
+                set: { if let rgb = $0.themeRGB { value = rgb } }
+            ), supportsOpacity: false) {
+                Text(title).font(.body.bold())
+            }
+            .frame(minHeight: 44)
+            .accessibilityValue(ThemeColor.hex(value))
+            .accessibilityIdentifier("theme.custom.\(key)")
+            WorkoutField(label: "\(title) hex code", id: id, prompt: ThemeColor.hex(value), text: $text, focus: focus)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            if typed == nil && !text.isEmpty {
+                Text("Enter six hex digits, like #1a2b3c. Until then it stays \(ThemeColor.hex(value)).")
+                    .font(.footnote).foregroundStyle(theme.bad)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("\(id).problem")
+            }
+        }
+        .onAppear { text = ThemeColor.hex(value) }
+        .onChange(of: text) { _, new in
+            if let rgb = Self.parse(new), rgb != value { value = rgb }
+        }
+        .onChange(of: value) { _, new in
+            if Self.parse(text) != new { text = ThemeColor.hex(new) }
+        }
+        .onChange(of: focus.wrappedValue) { old, new in
+            // Leaving an unfinished code shows the color still in use.
+            if old == id, new != id, Self.parse(text) == nil { text = ThemeColor.hex(value) }
+        }
+    }
+
+    /// "1A2B3C", "#1a2b3c" or with spaces around.
+    static func parse(_ text: String) -> Int? {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        return ThemeColor.parse(trimmed.hasPrefix("#") ? trimmed : "#" + trimmed)
+    }
+}
+
+/// What it looks like: a card, secondary text, a button and a goal hit.
+private struct ThemePreview: View {
+    let tokens: ThemeTokens
+
+    var body: some View {
+        let card = RoundedRectangle(cornerRadius: 12)
+        VStack(alignment: .leading, spacing: 4) {
+            Text("strength a").font(.headline)
+            Text("strength · 6 exercises").font(.subheadline).foregroundStyle(Color(themeRGB: tokens.dim))
+            HStack(spacing: 8) {
+                Text("Start").font(.subheadline.bold()).padding(.horizontal, 8).padding(.vertical, 4)
+                    .foregroundStyle(Color(themeRGB: tokens.onInk))
+                    .background(Color(themeRGB: tokens.ink), in: .rect(cornerRadius: 6))
+                Text("✓ Done").font(.subheadline.bold()).padding(.horizontal, 8).padding(.vertical, 4)
+                    .foregroundStyle(Color(themeRGB: tokens.onHit))
+                    .background(Color(themeRGB: tokens.hit), in: .rect(cornerRadius: 6))
+            }
+            .padding(.top, 4)
+        }
+        .foregroundStyle(Color(themeRGB: tokens.ink))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(Color(themeRGB: tokens.panel), in: card)
+        .overlay(card.strokeBorder(Color(themeRGB: tokens.line)))
+        .padding(12)
+        .background(Color(themeRGB: tokens.base), in: .rect(cornerRadius: 16))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Preview")
+        .accessibilityValue("A card reading strength a, with Start and Done buttons")
+        .accessibilityIdentifier("theme.custom.preview")
+    }
+}

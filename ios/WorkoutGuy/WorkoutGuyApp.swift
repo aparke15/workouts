@@ -7,6 +7,7 @@ struct WorkoutGuyApp: App {
     private var checkingLaunch = false
     @Environment(\.scenePhase) private var phase
     @State private var model = TrainingModel()
+    @State private var appTheme = AppTheme()
     @State private var clockRevision = 0
     @State private var tab = WorkoutTab.workout
     @State private var showBackups = false
@@ -134,6 +135,7 @@ struct WorkoutGuyApp: App {
                 .task { await model.open() }
                 // Read the bundled exercise library off the main thread before a name is typed.
                 .task { await Task.detached(priority: .utility) { _ = ExerciseLibrary.builtIn }.value }
+                .workoutAppTheme(appTheme, model: model)
             }
             .environment(model)
             .onChange(of: phase) {

@@ -1,0 +1,103 @@
+# Themes and the theme editor · #123
+
+## Try it offline
+
+1. Open **Account** and tap **Theme**. The sheet opens on the current
+   theme and on the dark or light list that holds it.
+2. Tap any of the 26 built-in themes, or **System**. A pick saves at once
+   and the app behind the sheet changes. The sheet stays open to try
+   another. **System** shows Midnight or Paper by the iPhone's appearance.
+3. **Make your own theme** opens the editor. Pick a background, text and
+   accent with the color picker or type a hex code. **Start from a theme**
+   copies a built-in theme's three colors. The preview shows a card,
+   secondary text, a button and a goal hit worked out from the colors.
+4. The readability line gives both contrast ratios. Text needs 4.5:1 on
+   the background and the accent 3:1. **Use this theme** stays off until
+   both pass. **Reset colors** returns to the colors you opened with.
+5. **Use the default theme** returns to Midnight. Your own colors stay
+   saved and **Custom** stays in the list.
+
+## Behavior and limits
+
+- The theme lives in the account settings row (`theme`, `customTheme`),
+  as on the web. Other settings in the row stay. A missing or deleted row,
+  an unknown name or `custom` without colors reads as Midnight, the default.
+  Custom colors are kept when another theme is picked.
+- Every built-in token comes from `src/index.css`. Custom themes derive
+  the other 14 tokens with the web's `customTokens` math, including the
+  readable secondary text step and black or white text on the accent.
+- The store rechecks the reviewed theme fields, the space and the
+  connection. A theme change by restore or another writer shows **Theme
+  changed** and the latest theme. Changes to other settings do not
+  conflict. Unreadable colors, unknown names and `custom` without saved
+  colors are refused in the store as well as in the editor. Repeating the
+  current choice writes nothing.
+- A failed write rolls back and offers **Retry**. The app keeps showing the
+  previous theme.
+- The web has no separate theme file. Themes travel with account records
+  in a phone backup, so restoring with account records brings the theme,
+  and skipping them keeps the current one.
+- The app paints a theme before the database opens from
+  `theme-cache.json` beside the database. The database stays the source of
+  truth and replaces the cache after it opens.
+- Themed components follow every token. System lists, sheets, alerts and
+  the keyboard follow the theme's light or dark appearance with the system
+  greys. Midnight and Paper keep their exact existing values.
+- Pinned visual harnesses (`NAVIGATION_MODE`, `CONTROLS_MODE`,
+  `GUIDE_MODE`) force an appearance from outside the app. In those Debug
+  runs the stored theme yields, so their approved references stay valid.
+
+## Accessibility
+
+Each theme is a button with its name, Dark or Light as its value and the
+selected trait. At accessibility text sizes the list becomes one column
+and the dark and light buttons stack. Swatches scale with text and are
+hidden from VoiceOver. Every control is at least 44 points tall. A pick
+and a change in readability are announced.
+
+## Focused checks
+
+Use synthetic data. The web replay needs no Swift build. It checks the
+Swift table against `src/index.css`, the native name list against
+`THEME_NAMES`, the existing Midnight and Paper values, and the web answers
+embedded in `ThemePaletteTests.swift` (26 starting points and six edge
+cases, plus settings rows read by `getAccountSettings`).
+
+~~~sh
+pnpm exec vitest run --dir ios ios/scripts/themes.test.ts
+# After a web theme change, refresh the embedded answers:
+THEME_STAGE=write pnpm exec vitest run --dir ios ios/scripts/themes.test.ts
+~~~
+
+On a Mac with `SIMULATOR_UDID` set:
+
+~~~sh
+ios/scripts/verify.sh --filter 'ThemePaletteTests|testThemeSettings' \
+    -only-testing:WorkoutGuyUITests/ThemeJourneyTests
+~~~
+
+`ThemeJourneyTests` covers built-in, system and custom themes, unreadable
+colors, hex entry, reset, Retry and Cancel after a failed write
+(`-failFirstTheme`), a conflicting change (`-staleFirstTheme`), large text
+and offline relaunch.
+
+## Visual checks
+
+The disposable export seeds the settings row from `THEME_FIXTURE` and
+forces no appearance. Six states at default and accessibility text sizes:
+the list on Midnight, Paper's light list, System under the pinned light
+appearance, the editor on a custom theme, the editor with unreadable
+colors, and the Account tab painted by the custom theme.
+
+~~~sh
+bash ios/VisualTests/theme.sh
+# Set out to the results directory printed by the script.
+THEME_WEB_DIR="$out/web" pnpm exec playwright test -c ios/VisualTests/theme.config.ts
+python3 -B ios/VisualTests/theme.py gallery "$out/first-png" --web "$out/web" --out "$out/themes.html"
+~~~
+
+Capture twice on the pinned iPhone 14 simulator with Xcode 27.3 and iOS
+27.3. The second pass also runs unfiltered accessibility audits. There
+are no approved theme references yet. After approval, save them in
+`ios/VisualTests/ThemeReferences` and compare with
+`python3 -B ios/VisualTests/theme.py check "$out/first-png"`.
