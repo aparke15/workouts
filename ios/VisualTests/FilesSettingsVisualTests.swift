@@ -35,6 +35,7 @@ final class FilesSettingsVisualTests: XCTestCase {
                     let name = "files-\(state)-\(mode)-\(size)"
                     try XCTContext.runActivity(named: name) { activity in
                         defer { app.terminate() }
+                        app.launchEnvironment["FILES_SCREEN"] = state
                         app.launchArguments = ["-checkOfflineLaunch", "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
                             "-UIPreferredContentSizeCategoryName",
                             size == "large" ? "UICTContentSizeCategoryAccessibilityM" : "UICTContentSizeCategoryL"]

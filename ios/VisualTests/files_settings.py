@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 from navigation import prepare_navigation
-from prepare import HERE
+from prepare import HERE, replace
 
 
 def prepare_files(ref):
@@ -21,6 +21,34 @@ def prepare_files(ref):
     if "#if FILES_SETTINGS" not in source:
         raise ValueError("Expected FILES_SETTINGS gates")
     tests.write_text(source.replace("#if FILES_SETTINGS", "#if true" if available else "#if false"), encoding="utf8")
+    if available:
+        # Position the real scroll views at section boundaries. Kinetic
+        # swipes leave different rows half under the tab bar at large sizes.
+        account = dest / "ios/WorkoutGuy/AccountView.swift"
+        replace(account, "ScrollView {", "ScrollViewReader { reader in ScrollView {")
+        replace(account, "preferencesCard.padding(.horizontal)", """
+            preferencesCard.padding(.horizontal).id("preferences")
+        """)
+        replace(account, "units(preferences)", 'units(preferences).id("units")')
+        replace(account, ".task(id: model.historyRevision)", """
+            .onChange(of: preferences, initial: true) {
+                guard preferences != nil else { return }
+                switch ProcessInfo.processInfo.environment["FILES_SCREEN"] {
+                case "account" where size.isAccessibilitySize:
+                    reader.scrollTo("preferences", anchor: .top)
+                case "chosen":
+                    reader.scrollTo("units", anchor: .top)
+                default: break
+                }
+            }
+        }
+        .task(id: model.historyRevision)""")
+        review = dest / "ios/WorkoutGuy/ProgramFilesView.swift"
+        # Keep the spreadsheet tab summary at the bottom during resizing.
+        replace(review, ".foregroundStyle(theme.ink)\n                    .background(theme.base)", """
+                    .defaultScrollAnchor(.bottom)
+                    .foregroundStyle(theme.ink)
+                    .background(theme.base)""")
     return dest
 
 

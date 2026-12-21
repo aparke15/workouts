@@ -200,14 +200,14 @@ struct ProgramFilesView: View {
             LabeledContent("Notes", value: file.count(.exerciseNotes).formatted())
             LabeledContent("Replies", value: file.count(.noteReplies).formatted())
             LabeledContent("Workouts", value: file.count(.workouts).formatted())
-            Text("These counts include archived records. Only import files you trust.")
-                .font(.footnote).foregroundStyle(theme.dim)
         }
         if let sheetTabs {
             reviewCard("Spreadsheet tabs · \(sheetTabs.count)") {
                 ProgramSheetTabs(tabs: sheetTabs)
             }
         }
+        Text("These counts include archived records. Only import files you trust.")
+            .font(.subheadline).foregroundStyle(theme.ink).fixedSize(horizontal: false, vertical: true)
     }
 
     private func start(_ failure: String, work: @escaping @MainActor () async throws -> Void) {
