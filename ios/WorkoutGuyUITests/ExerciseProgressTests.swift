@@ -106,4 +106,34 @@ final class ExerciseProgressUITests: XCTestCase {
         XCTAssertEqual(app.textFields["actual.weight"].value as? String, "31.5")
         XCTAssertTrue(app.staticTexts["1 of 3 sets logged"].exists)
     }
+
+    func testExerciseProgressFromProgramEditorRetainsUnsavedName() {
+        continueAfterFailure = false
+        fixture.open(.empty, exercise: "Press")
+        complete()
+        fixture.tap("workout.newProgram")
+        fixture.tap("From a template")
+        fixture.tap("strength + cardio, 5 days")
+        fixture.tap("templates.blank")
+        fixture.tap("Create program")
+        fixture.tap("program.edit.strength")
+        fixture.enter("edit.name", "Winter")
+        XCTAssertEqual(app.textFields["edit.name"].value as? String, "Winter")
+        fixture.tap("Done")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4))
+        let historyButton = app.buttons["editor.history"]
+        for _ in 0..<7 where !historyButton.isHittable { app.swipeUp() }
+        XCTAssertTrue(historyButton.isHittable)
+        historyButton.tap()
+        XCTAssertTrue(app.staticTexts["history.activity"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["history.activity"].label.contains("1 day in the last 4 weeks"))
+        fixture.tap("history.exercise.Press")
+        let value = app.staticTexts["history.value"]
+        XCTAssertTrue(value.waitForExistence(timeout: 5))
+        XCTAssertEqual(value.label, "28 kg")
+        fixture.tap("history.done")
+        fixture.tap("history.closeList")
+        fixture.tap("edit.save")
+        XCTAssertTrue(app.staticTexts["Winter"].waitForExistence(timeout: 5))
+    }
 }

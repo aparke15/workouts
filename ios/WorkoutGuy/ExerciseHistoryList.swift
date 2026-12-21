@@ -91,6 +91,7 @@ struct ExerciseHistoryList: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("\(heading) · \(range.rawValue)").font(.headline).accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("history.title")
+            RecentTraining(histories: histories, now: now)
             filters
             if rows.isEmpty {
                 WorkoutCard {
@@ -130,6 +131,24 @@ struct ExerciseHistoryList: View {
             ExerciseHistorySheet(history: rows.first { $0.id == selection.id },
                                  period: range == .all ? nil : range.rawValue)
         }
+    }
+}
+
+private struct RecentTraining: View {
+    let histories: [RepsHistory]
+    let now: Int64
+    @Environment(\.calendar) private var calendar
+    @Environment(\.timeZone) private var zone
+    @Environment(\.workoutTheme) private var theme
+
+    var body: some View {
+        let activity = RepsHistory.activity(histories, at: now, dates: LocalDates(calendar: calendar))
+        let latest = activity.last.map { "Last trained " + HistoryText.date($0, zone: zone) } ?? "No work sets yet"
+        let days = activity.days == 1 ? "1 day" : "\(activity.days) days"
+        Text("\(latest) · \(days) in the last 4 weeks")
+            .font(.subheadline).foregroundStyle(theme.dim)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("history.activity")
     }
 }
 

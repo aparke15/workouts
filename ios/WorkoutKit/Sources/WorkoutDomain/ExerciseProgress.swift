@@ -1,3 +1,5 @@
+import Foundation
+
 /// A chart and a record derive their values from the same session summary.
 /// The extra count breaks ties for top sets and AMRAP rounds only.
 public enum ExerciseMeasure: String, CaseIterable, Sendable {
@@ -33,6 +35,25 @@ public struct ExercisePoint: Identifiable, Sendable {
 }
 
 extension RepsHistory {
+    public static func activity(_ histories: [Self], at now: Int64, dates: LocalDates)
+        -> (last: Double?, days: Int) {
+        let since = Double(now) - 28 * 86_400_000
+        var days = Set<String>()
+        var latest: Double?
+        for history in histories {
+            for session in history.sessions {
+                for log in session.logs where log["type"] != "warmup" {
+                    guard let time = log["date"].number else { continue }
+                    latest = max(time, latest ?? time)
+                    if time >= since, let ms = Int64(exactly: time.rounded(.towardZero)) {
+                        days.insert(dates.dayKey(ms))
+                    }
+                }
+            }
+        }
+        return (latest, days.count)
+    }
+
     /// Oldest first on the line. A missing measurement isn't a zero.
     public func points(_ measure: ExerciseMeasure) -> [ExercisePoint] {
         sessions.reversed().compactMap { session in
@@ -103,10 +124,11 @@ extension RepsHistory {
                               since: Double? = nil) -> [Self] {
         let q = ExerciseLibrary.key(query)
         let alias = q.isEmpty ? nil : ExerciseLibrary.builtIn.find(q)
+        let aliasKey = alias.map { RecordKey(ExerciseLibrary.key($0.name)) }
         let result = histories.compactMap { history -> Self? in
             guard q.isEmpty || ExerciseLibrary.key(history.name).contains(q)
                     || history.id.string?.contains(q) == true
-                    || (alias?.metric == history.metric && alias.map { RecordKey(ExerciseLibrary.key($0.name)) } == history.id)
+                    || (aliasKey == history.id && history.sessions.contains { $0.metric == alias?.metric })
             else { return nil }
             guard metric != nil || since != nil else { return history }
             let rows = history.sessions.filter { session in
@@ -118,6 +140,9 @@ extension RepsHistory {
                         includesRepsOnly: rows.contains { $0.metric == "reps_only" },
                         mixed: metric == nil && history.mixed)
         }
+        // The input already has the library's recency order. Only a metric
+        // filter can hide the newest session while keeping an older one.
+        guard metric != nil else { return result }
         return result.sorted { ($0.sessions[0].date, $0.id) > ($1.sessions[0].date, $1.id) }
     }
 }

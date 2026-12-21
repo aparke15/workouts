@@ -129,20 +129,59 @@ private struct ExerciseSessionCard: View {
     }
 }
 
-/// The logger can inspect this lift without losing the unsubmitted set.
+/// Opened inside a sheet so the editor and all its unsaved fields stay alive.
+struct EditorHistoryButton: View {
+    var exercise: RecordValue?
+    @State private var open = false
+
+    var body: some View {
+        Button("Exercise history", systemImage: "clock.arrow.circlepath") { open = true }
+            .buttonStyle(WorkoutButtonStyle(variant: .secondary, size: .small))
+            .accessibilityIdentifier("editor.history")
+            .sheet(isPresented: $open) { CurrentExerciseHistory(exercise: exercise) }
+    }
+}
+
+/// Open an individual lift from the logger or the full list while editing.
 struct CurrentExerciseHistory: View {
-    let exercise: RecordValue
+    let exercise: RecordValue?
     @Environment(TrainingModel.self) private var model
     @Environment(\.calendar) private var calendar
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.workoutTheme) private var theme
     @State private var history: WorkoutHistory?
     @State private var failed = false
     @State private var retry = 0
 
+    private struct Load: Equatable {
+        let revision: Int
+        let retry: Int
+    }
+
     var body: some View {
         Group {
             if let history {
-                let key = RepsHistory.key(exercise["name"].text ?? "", metric: exercise["metric"].text ?? "")
-                ExerciseHistorySheet(history: history.exerciseHistories.first { $0.id == key })
+                if let exercise {
+                    let key = RepsHistory.key(exercise["name"].text ?? "", metric: exercise["metric"].text ?? "")
+                    ExerciseHistorySheet(history: history.exerciseHistories.first { $0.id == key })
+                } else if history.exerciseHistories.isEmpty {
+                    ExerciseHistorySheet(history: nil)
+                } else {
+                    NavigationStack {
+                        ScrollView {
+                            ExerciseHistoryList(histories: history.exerciseHistories).padding()
+                        }
+                        .background(theme.base)
+                        .navigationTitle("Exercise history")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { dismiss() }.accessibilityIdentifier("history.closeList")
+                            }
+                        }
+                    }
+                    .tint(theme.ink)
+                }
             } else if failed {
                 ContentUnavailableView {
                     Label("Couldn’t load history", systemImage: "exclamationmark.triangle")
@@ -153,13 +192,18 @@ struct CurrentExerciseHistory: View {
                 ProgressView("Loading history")
             }
         }
-        .task(id: retry) {
+        .task(id: Load(revision: model.historyRevision, retry: retry)) {
             failed = false
             do {
                 let loaded = try await model.history(LocalDates(calendar: calendar))
                 try Task.checkCancellation()
                 history = loaded
-            } catch { if !Task.isCancelled { failed = true } }
+            } catch {
+                if !Task.isCancelled {
+                    history = nil
+                    failed = true
+                }
+            }
         }
     }
 }

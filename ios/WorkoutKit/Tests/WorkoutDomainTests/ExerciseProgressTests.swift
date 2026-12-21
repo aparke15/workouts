@@ -119,6 +119,11 @@ final class ExerciseProgressTests: XCTestCase {
         XCTAssertEqual(histories.first?.measures, [])
         XCTAssertEqual(histories.first?.records.count, 0)
         XCTAssertEqual(histories.first { $0.id == "hold" }?.record(.time)?.session.date, 700)
+        let dates = LocalDates(calendar: .current)
+        let recent = RepsHistory.activity(histories, at: 1300, dates: dates)
+        XCTAssertEqual(recent.days, 1)
+        XCTAssertEqual(recent.last, 1100)
+        XCTAssertEqual(RepsHistory.activity(histories, at: 29 * 86400000, dates: dates).days, 0)
     }
 
     func testIntervalsKeepExtraRepsPairedAndExcludeTimeFromRecords() throws {
@@ -133,6 +138,19 @@ final class ExerciseProgressTests: XCTestCase {
         XCTAssertEqual(history.achievements(for: ["done": true, "actualRounds": 3, "actualReps": 9], exercise: interval), [.rounds])
         XCTAssertEqual(history.achievements(for: ["done": true, "actualRounds": 3, "actualReps": 8], exercise: interval), [])
         XCTAssertEqual(history.achievements(for: ["done": true, "actualReps": 5], exercise: interval), [.reps])
+    }
+
+    func testExerciseScaleUsesRoundTicksAndHandlesFlatAndTinySeries() {
+        XCTAssertEqual(ExerciseScale(low: 95, high: 114).ticks, [90, 100, 110, 120])
+        XCTAssertEqual(ExerciseScale(low: 100, high: 100).ticks, [90, 100, 110])
+        for (low, high) in [(0.0, 0.0), (0.001, 0.001002), (11.2, 11.3), (1.0, 9999999.0)] {
+            let scale = ExerciseScale(low: low, high: high)
+            XCTAssertLessThanOrEqual(scale.lower, low)
+            XCTAssertGreaterThanOrEqual(scale.upper, high)
+            XCTAssertTrue((2...6).contains(scale.ticks.count))
+            XCTAssertEqual(scale.position(scale.lower), 1)
+            XCTAssertEqual(scale.position(scale.upper), 0)
+        }
     }
 
     func testExerciseProgressWebReplay() throws {

@@ -5,13 +5,12 @@ import WorkoutDomain
 /// run. Session buttons can still reach every entry sharing the same date.
 private struct ExerciseLine {
     let points: [ExercisePoint]
-    let low: Double
-    let high: Double
+    let scale: ExerciseScale
 
     init(_ points: [ExercisePoint]) {
         self.points = points
-        low = points.map(\.value).min() ?? 0
-        high = points.map(\.value).max() ?? 0
+        let values = points.map(\.value)
+        scale = ExerciseScale(low: values.min() ?? 0, high: values.max() ?? 0)
     }
 
     func x(_ point: ExercisePoint, width: CGFloat) -> CGFloat {
@@ -20,8 +19,7 @@ private struct ExerciseLine {
     }
 
     func position(_ point: ExercisePoint, size: CGSize) -> CGPoint {
-        let ratio = high > low ? (high - point.value) / (high - low) : 0.5
-        return CGPoint(x: x(point, width: size.width), y: size.height * ratio)
+        CGPoint(x: x(point, width: size.width), y: size.height * scale.position(point.value))
     }
 
     func nearest(to x: CGFloat, width: CGFloat) -> ExercisePoint? {
@@ -32,7 +30,8 @@ private struct ExerciseLine {
               selected: ExercisePoint?, small: Bool) {
         guard size.width > 0, size.height > 0, let first = points.first, let last = points.last else { return }
         if !small {
-            for y in [0, size.height / 2, size.height] {
+            for tick in scale.ticks {
+                let y = size.height * scale.position(tick)
                 var grid = Path()
                 grid.move(to: CGPoint(x: 0, y: y))
                 grid.addLine(to: CGPoint(x: size.width, y: y))
@@ -147,22 +146,18 @@ struct ExerciseTrendChart: View {
                 step(1, index: index, points: points)
             }
             VStack(spacing: 6) {
-                if line.high != line.low {
-                    HStack {
-                        Text("Low \(HistoryText.number(line.low))")
-                        Spacer()
-                        Text("High \(HistoryText.number(line.high))")
-                    }.font(.caption).foregroundStyle(theme.dim)
-                }
-                GeometryReader { proxy in
-                    let width = max(0, proxy.size.width - 16)
-                    Canvas { context, area in
-                        line.draw(&context, size: area, theme: theme, selected: point, small: false)
+                HStack(spacing: 4) {
+                    axis(line.scale)
+                    GeometryReader { proxy in
+                        let width = max(0, proxy.size.width - 16)
+                        Canvas { context, area in
+                            line.draw(&context, size: area, theme: theme, selected: point, small: false)
+                        }
+                        .padding(8)
+                        .contentShape(Rectangle())
+                        .onTapGesture { tap in selected = line.nearest(to: tap.x - 8, width: width)?.id }
+                        .gesture(ChartScrub { selected = line.nearest(to: $0 - 8, width: width)?.id })
                     }
-                    .padding(8)
-                    .contentShape(Rectangle())
-                    .onTapGesture { tap in selected = line.nearest(to: tap.x - 8, width: width)?.id }
-                    .gesture(ChartScrub { selected = line.nearest(to: $0 - 8, width: width)?.id })
                 }
                 .frame(height: size.isAccessibilitySize ? 100 : 144)
                 HStack {
@@ -183,6 +178,18 @@ struct ExerciseTrendChart: View {
                 if points.indices.contains(target) { selected = points[target].id }
             }
         }
+    }
+
+    private func axis(_ scale: ExerciseScale) -> some View {
+        let ticks = size.isAccessibilitySize ? [scale.lower, scale.upper] : scale.ticks
+        return VStack(alignment: .trailing, spacing: 0) {
+            ForEach(ticks.indices.reversed(), id: \.self) { i in
+                Text(ticks[i].formatted(.number.notation(.compactName).precision(.significantDigits(1...5))))
+                if i != 0 { Spacer(minLength: 0) }
+            }
+        }
+        .font(.caption).monospacedDigit().foregroundStyle(theme.dim)
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private func step(_ delta: Int, index: Int, points: [ExercisePoint]) -> some View {
