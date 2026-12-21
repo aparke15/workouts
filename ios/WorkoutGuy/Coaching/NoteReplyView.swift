@@ -49,7 +49,7 @@ struct NoteReplyView: View {
                             .accessibilityIdentifier("note.reply.send")
                     }
                     if thread?.waiting == true {
-                        Text("waiting for your reply").font(.footnote).foregroundStyle(theme.miss)
+                        Text("waiting for your reply").font(.footnote).foregroundStyle(theme.missText)
                     }
                 } else if let reply = thread?.replyText, !reply.isEmpty {
                     VStack(alignment: .leading, spacing: 2) {

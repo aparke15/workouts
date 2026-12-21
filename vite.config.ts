@@ -236,6 +236,7 @@ export default defineConfig(({ mode }) => ({
       'ios/scripts/builtin-templates.test.ts',
       'ios/scripts/exercise-progress.test.ts',
       'ios/scripts/themes.test.ts',
+      'ios/scripts/theme-presentation.test.ts',
       'ios/scripts/workout-corrections.test.ts',
     ],
     environment: 'node',

@@ -33,8 +33,7 @@ private struct Chip: View {
                 Text(amount(value))
             }.frame(minWidth: 44, minHeight: 44)
         }
-        .buttonStyle(.bordered)
-        .tint(selected ? .accentColor : .secondary)
+        .buttonStyle(WorkoutButtonStyle(variant: selected ? .primary : .secondary, size: .small, expand: false))
         .accessibilityLabel("\(amount(value)) \(label)")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -74,7 +73,7 @@ struct PlatesEditor: View {
             Text("lb").tag("lb")
             Text("kg").tag("kg")
         }.pickerStyle(.segmented)
-        Section("Barbell (\(unit))") {
+        ThemedSection("Barbell (\(unit))") {
             LazyVGrid(columns: columns) {
                 ForEach(PlateSet.commonBars(unit), id: \.self) { weight in
                     Chip(value: weight, label: "\(unit) bar", selected: bar(unit).weight == weight) {
@@ -90,11 +89,11 @@ struct PlatesEditor: View {
             }.id(u)
             ForEach(["lb", "kg"], id: \.self) { key in
                 if (bar(key).weight ?? .infinity) > 1000 {
-                    Text("Enter a bar weight from 0 to 1000 \(key).").foregroundStyle(.red)
+                    Text("Enter a bar weight from 0 to 1000 \(key).").foregroundStyle(.themeBad)
                 }
             }
         }
-        Section("Plates you have (\(unit))") {
+        ThemedSection("Plates you have (\(unit))") {
             LazyVGrid(columns: columns) {
                 ForEach(choices, id: \.self) { size in
                     let on = selected.contains(size)
@@ -107,7 +106,7 @@ struct PlatesEditor: View {
             let ez = stored.withBar("ez", unit: unit)
             let trap = stored.withBar("trap", unit: unit)
             Text("Choose 1–12 sizes. Any number of pairs can be used. EZ bar \(amount(ez.bar)) \(unit), trap bar \(amount(trap.bar)) \(unit).")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(.themeDim)
         }
         Button("Save plates") {
             guard let edits else { return }
@@ -130,7 +129,7 @@ struct BarPicker: View {
                 Text(labels[kind]!).tag(Optional(kind))
             }
         }.accessibilityIdentifier("exercise.bar")
-        if bar == nil && name.validName { Text("Guessed from the name").font(.footnote).foregroundStyle(.secondary) }
+        if bar == nil && name.validName { Text("Guessed from the name").font(.footnote).foregroundStyle(.themeDim) }
     }
 }
 
@@ -151,7 +150,7 @@ struct ExerciseLoadEditor: View {
     }
 
     var body: some View {
-        Section(exercise["name"].text ?? "") {
+        ThemedSection(exercise["name"].text ?? "") {
             Picker("Unit", selection: $unit) {
                 Text("lb").tag("lb")
                 Text("kg").tag("kg")
@@ -164,7 +163,7 @@ struct ExerciseLoadEditor: View {
             if unit != exercise.unit { Text("Changing units does not convert existing weights.") }
             if Equipment.perSide(of: exercise)["weight"] == true { Text("Weight per side hides plates and warm-ups.") }
             Text("Updates this exercise and regenerates open goals. Clears last-set undo.")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(.themeDim)
         }
         Button("Save load") {
             let ex = exercise, review = target, selected = unit, kind = bar, weight = start.weight
@@ -188,7 +187,7 @@ struct PlateLine: View {
     var body: some View {
         switch set.load(for: weight) {
         case .underBar(let bar):
-            Text("Less than the bar (\(amount(bar)))").foregroundStyle(.secondary)
+            Text("Less than the bar (\(amount(bar)))").foregroundStyle(.themeDim)
         case .exact(let side):
             detail(loadText(side, bar: set.bar))
         case .nearest(let below, let above):
@@ -230,8 +229,8 @@ private struct PlateDetail: View {
         let bar = preview ?? set.bar
         let options = [set.bar] + (PlateSet.commonBars(unit) + [0]).filter { $0 != set.bar }
         NavigationStack {
-            List {
-                Section("Preview a different bar") {
+            ThemedList {
+                ThemedSection("Preview a different bar") {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 86))]) {
                         ForEach(options, id: \.self) { n in
                             Chip(value: n, label: "\(unit) bar", selected: bar == n) { preview = n }
@@ -243,15 +242,15 @@ private struct PlateDetail: View {
                 case .underBar:
                     Text("Less than the bar (\(amount(bar)) \(unit))")
                 case .exact(let side):
-                    Section("Plates per side") {
+                    ThemedSection("Plates per side") {
                         if !side.isEmpty, side.count <= 16, let largest = side.first {
                             ScrollView(.horizontal) {
                                 HStack(spacing: 2) {
                                     ForEach(side.indices, id: \.self) { index in
                                         Text(amount(side[index])).font(.caption.bold()).padding(5)
                                             .frame(minHeight: 40 + 60 * side[index] / largest)
-                                            .background(.tint, in: RoundedRectangle(cornerRadius: 5))
-                                            .foregroundStyle(.white)
+                                            .background(.themeInk, in: RoundedRectangle(cornerRadius: 5))
+                                            .foregroundStyle(.themeOnInk)
                                     }
                                 }
                             }.accessibilityHidden(true)
@@ -261,7 +260,7 @@ private struct PlateDetail: View {
                         Text("\(amount(bar)) bar + \(amount(total)) in plates = \(amount(weight)) \(unit)")
                     }
                 case .nearest(let below, let above):
-                    Section("Nearest loads") {
+                    ThemedSection("Nearest loads") {
                         ForEach([below, above].compactMap { $0 }, id: \.total) { load in
                             Button("\(amount(load.total)) \(unit) · \(loadText(load.perSide, bar: bar))") {
                                 draft = amount(load.total)

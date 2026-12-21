@@ -118,7 +118,7 @@ struct IntervalEditor: View {
                             .accessibilityLabel("Move \(title) up").disabled(i == 0)
                         Button { draft.blocks.swapAt(i, i + 1) } label: { Image(systemName: "arrow.down") }
                             .accessibilityLabel("Move \(title) down").disabled(i + 1 == draft.blocks.count)
-                        Button(role: .destructive) { draft.blocks.remove(at: i) } label: { Image(systemName: "trash") }
+                        Button(role: .destructive) { draft.blocks.remove(at: i) } label: { Image(systemName: "trash").foregroundStyle(.themeBad) }
                             .accessibilityLabel("Remove \(title)").disabled(draft.blocks.count == 1)
                     }
                     .buttonStyle(.bordered).controlSize(.large)
@@ -138,7 +138,7 @@ struct IntervalEditor: View {
                     }
                     if block.value == nil {
                         Text("Use 1–3600 seconds, 0–3600 for rest, 1–100 rounds and up to 60 characters for the name.")
-                            .font(.footnote).foregroundStyle(.red)
+                            .font(.footnote).foregroundStyle(.themeBad)
                     }
                 }
             }
@@ -159,7 +159,7 @@ struct IntervalEditor: View {
         if let value = draft.value, let timer = IntervalTimer(value) {
             Text("\(timer.describe(value)) · \(IntervalTimer.clock(timer.seconds)) total").font(.subheadline)
         } else {
-            Text("Check each duration and keep the total within four hours.").foregroundStyle(.red)
+            Text("Check each duration and keep the total within four hours.").foregroundStyle(.themeBad)
         }
     }
 

@@ -94,7 +94,7 @@ struct AccountSignInView: View {
                 .keyboardType(.emailAddress)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.roundedBorder).workoutSystemSurface()
                 .frame(minHeight: 44)
                 .disabled(sent)
                 .focused($focus, equals: .email)
@@ -124,7 +124,7 @@ struct AccountSignInView: View {
                     .keyboardType(.numberPad)
                     .font(.title2.monospacedDigit())
                     .multilineTextAlignment(.center)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.roundedBorder).workoutSystemSurface()
                     .frame(minHeight: 44)
                     .focused($focus, equals: .code)
                     .onChange(of: code) { code = String(code.filter(\.isNumber).prefix(10)) }

@@ -96,7 +96,7 @@ struct ProgramLineupView: View {
                         apply(confirmation, to: selected, confirmed: true)
                     }
                     Button("Go back") { self.confirmation = nil }
-                } header: { Text("Review changes") }
+                } header: { Text("Review changes").foregroundStyle(.themeDim) }
             } else {
                 actions(selected)
                 Section {
@@ -130,6 +130,7 @@ struct ProgramLineupView: View {
                         if lineup.hasTraining(selected.id) { deleting = true }
                         else { remove(selected, confirmed: false) }
                     }
+                    .buttonStyle(WorkoutButtonStyle(variant: .danger))
                     .accessibilityHint("Delete \(title(selected)), \(selected.type.rawValue)")
                     .alert("Delete \(title(selected))?", isPresented: $deleting) {
                         Button("Delete", role: .destructive) { remove(selected, confirmed: true) }
@@ -159,7 +160,7 @@ struct ProgramLineupView: View {
             }
             if !title.isEmpty {
                 Text("Programs with the same name and type are numbered newest first.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.themeDim)
             }
             ForEach([ProgramStatus.active, .next, .inactive, .ended], id: \.self) { status in
                 let entries = status == .active ? schedule.current : schedule.entries.filter { entry in
@@ -181,7 +182,7 @@ struct ProgramLineupView: View {
                                         }
                                     }
                                     Spacer()
-                                    Image(systemName: "chevron.right").foregroundStyle(.secondary).accessibilityHidden(true)
+                                    Image(systemName: "chevron.right").foregroundStyle(.themeDim).accessibilityHidden(true)
                                 }
                                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                                 .contentShape(Rectangle())
@@ -210,7 +211,7 @@ struct ProgramLineupView: View {
                 .submitLabel(.done)
             if let name, name.trimmed.utf16.count > Limits.name {
                 if let title = name.stored.string {
-                    Text("Saved name: \(title)").foregroundStyle(.secondary)
+                    Text("Saved name: \(title)").foregroundStyle(.themeDim)
                 } else {
                     Text("Shorten the name to avoid splitting a character at the name limit.")
                 }
@@ -226,7 +227,7 @@ struct ProgramLineupView: View {
             .disabled(name?.stored.string == nil)
             .accessibilityHint(template ? "Save this template" : "Save this inactive program")
             Button("Go back") { copyKind = nil }
-        } header: { Text(kind.rawValue) }
+        } header: { Text(kind.rawValue).foregroundStyle(.themeDim) }
     }
 
     @ViewBuilder private func actions(_ entry: ProgramEntry) -> some View {

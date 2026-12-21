@@ -7,11 +7,11 @@ import WorkoutStore
 // last theme before the database opens, like the web's localStorage copy.
 
 extension WorkoutTheme {
-    init(_ tokens: ThemeTokens) {
-        func color(_ value: Int) -> Color {
-            Color(.sRGB, red: Double(value >> 16 & 255) / 255,
-                  green: Double(value >> 8 & 255) / 255, blue: Double(value & 255) / 255)
-        }
+    /// The tokens the phone paints (ThemePresentation): the web's, with the
+    /// pairs the web never checks made readable.
+    init(_ shown: ThemePresentation) {
+        let tokens = shown.tokens
+        let color = WorkoutTheme.rgb
         self.init(base: color(tokens.base), panel: color(tokens.panel), raised: color(tokens.raised),
                   pressed: color(tokens.pressed), line: color(tokens.line),
                   ink: color(tokens.ink), dim: color(tokens.dim), faint: color(tokens.faint),
@@ -19,6 +19,7 @@ extension WorkoutTheme {
                   hit: color(tokens.hit), onHit: color(tokens.onHit), miss: color(tokens.miss),
                   bad: color(tokens.bad), badLine: color(tokens.badLine), badPressed: color(tokens.badPressed),
                   scrim: color(tokens.scrim).opacity(tokens.scrimOpacity))
+        self = painted(shown)
     }
 
     /// Midnight and Paper keep their exact existing values.
@@ -26,7 +27,7 @@ extension WorkoutTheme {
         switch theme.id {
         case "midnight": self = .midnight
         case "paper": self = .paper
-        default: self.init(theme.tokens)
+        default: self.init(theme.presentation)
         }
     }
 }
@@ -38,6 +39,18 @@ enum ThemeDebug {
         #if DEBUG
         let pinned = ["NAVIGATION_MODE", "CONTROLS_MODE", "GUIDE_MODE"]
         return pinned.contains { ProcessInfo.processInfo.environment[$0] != nil }
+        #else
+        return false
+        #endif
+    }()
+
+    /// UI tests read the painted colors through an accessibility value
+    /// (ThemeChrome.swift). Off unless a test launch asks for it.
+    static let probing: Bool = {
+        #if DEBUG
+        let process = ProcessInfo.processInfo
+        return UUID(uuidString: process.environment["WORKOUT_TEST_ID"] ?? "") != nil
+            && process.arguments.contains("-themeProbe")
         #else
         return false
         #endif
@@ -198,10 +211,12 @@ struct AppThemeModifier: ViewModifier {
 
     @ViewBuilder private func themed(_ content: Content) -> some View {
         if ThemeDebug.pinnedAppearance {
-            content
+            content.workoutChrome(window: true)
         } else {
             let shown = theme.shown
             content
+                .themeProbe("theme.probe.app")
+                .workoutChrome(window: true)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background { (shown?.theme.base ?? .clear).ignoresSafeArea() }
                 .environment(\.workoutThemeOverride, shown?.theme)

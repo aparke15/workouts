@@ -120,10 +120,14 @@ private struct DemoControls: View {
             }
             .aspectRatio(1, contentMode: .fit)
             .onScrollVisibilityChange(threshold: 0.01) { visible = $0 }
-            .task(id: scheme) {
+            // Repaint the figure when the theme's colors change, including a
+            // change between two themes of the same appearance. The previous
+            // atlas stays on screen until the new one is ready, and playback
+            // is not touched.
+            .task(id: DemoAtlas.Palette(theme)) {
                 do {
                     atlas = try DemoAtlas.texture(device: renderer.device, muscles: renderer.scene.track.muscles,
-                                                  light: scheme == .light)
+                                                  palette: DemoAtlas.Palette(theme))
                 } catch { failed() }
             }
 

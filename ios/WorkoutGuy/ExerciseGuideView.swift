@@ -29,7 +29,7 @@ struct ExerciseGuideButton: View {
             .accessibilityHint("Opens exercise instructions")
             .accessibilityIdentifier(identifier)
             .sheet(isPresented: $showing) {
-                ExerciseGuideView(guide: guide)
+                ExerciseGuideView(guide: guide).workoutSheet()
             }
         }
     }

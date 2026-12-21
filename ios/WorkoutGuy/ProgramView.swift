@@ -85,7 +85,7 @@ struct ProgramView: View {
             }
             RecentlyDeleted(lineup: lineup)
             if programs.isEmpty {
-                Section("No current program") {
+                ThemedSection("No current program") {
                     Button("Choose or create a program") { model.editor = .programs(lineup) }
                 }
             }
@@ -105,9 +105,9 @@ struct ProgramView: View {
                         summary(program)
                     }
                 } footer: {
-                    Text("Choose By program to edit days, exercises and goals.")
+                    Text("Choose By program to edit days, exercises and goals.").foregroundStyle(.themeDim)
                 }
-                Section("This week’s workouts") {
+                ThemedSection("This week’s workouts") {
                     ForEach(combinedDays, id: \.day.id) { item in
                         let state = item.program.progress.skipState(day: item.day.id, week: item.program.progress.currentWeek)
                         combinedRow(item, status: state)
@@ -156,7 +156,7 @@ struct ProgramView: View {
     @ViewBuilder
     private func programContainer<Content: View>(combined: Bool, @ViewBuilder content: () -> Content) -> some View {
         if combined || programs.isEmpty {
-            List { content() }
+            ThemedList { content() }
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) { content() }
@@ -195,7 +195,7 @@ struct ProgramView: View {
         } label: {
             VStack(alignment: .leading, spacing: 4) {
                 Text(name).font(.headline)
-                Text(item.context).foregroundStyle(.secondary)
+                Text(item.context).foregroundStyle(.themeDim)
                 if case .skipped = status {
                     Label("Skipped", systemImage: "forward.end")
                 } else if item.done {
@@ -235,7 +235,7 @@ struct ProgramView: View {
                     if program.progress.finalWeekComplete {
                         let length = program.progress.weeks
                         Label(week == length ? "Program complete" : "Final week complete", systemImage: "checkmark.circle.fill")
-                            .font(.headline).foregroundStyle(theme.hit)
+                            .font(.headline).foregroundStyle(theme.hitText)
                         if length + (program.program["cycleWeeks"].int ?? length) <= Limits.weeks {
                             Button("Add a cycle", systemImage: "repeat") {
                                 model.editor = .editProgram(id, lineup, repeatCycle: true)

@@ -23,6 +23,10 @@ framing and the web elevation. Lighting approximates the web studio with
 diffuse and specular shading. Materials and edge smoothing can differ from
 Three.js.
 
+The muscle atlas paints with the chosen theme's raised, accent, line, panel
+and faint colors, as on the web, and is repainted only when one of them
+changes. Playback keeps its position across a theme change.
+
 The player runs at up to 30 updates per second. Playback suspends outside the
 active scene or scroll viewport and restarts its clock on return. Seeking
 pauses. The five non-looping tracks stop on the final sample and replay from

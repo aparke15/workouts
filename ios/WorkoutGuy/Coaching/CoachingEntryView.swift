@@ -70,7 +70,7 @@ struct CoachingEntryView: View {
                     WorkoutCard {
                         Label("You no longer have access to that space. Pick another below.",
                               systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(theme.miss)
+                            .foregroundStyle(theme.missText)
                     }
                     .accessibilityIdentifier("coaching.lost")
                 }

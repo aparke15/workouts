@@ -41,7 +41,7 @@ struct WorkoutSkipControls: View {
             .accessibilityIdentifier("workout.unskip")
         case .skipped(false):
             Text("A later week has logs. This workout can’t be reopened.")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(.themeDim)
         case .unavailable, .done:
             EmptyView()
         }
@@ -63,7 +63,7 @@ struct PreviousWorkoutSkips: View {
                 return false
             }
             if !days.isEmpty {
-                Section("Skipped · \(program.program["name"].text ?? "Program") · Week \(previous)") {
+                ThemedSection("Skipped · \(program.program["name"].text ?? "Program") · Week \(previous)") {
                     ForEach(days, id: \.id) { day in
                         Text(day["name"].text ?? "Workout").font(.headline)
                         WorkoutSkipControls(lineup: lineup, program: program, day: day, week: previous,
@@ -92,14 +92,14 @@ struct WorkoutSkipNotice: View {
                     guard !expired, receipt.id == model.snapshot?.workoutSkip?.id else { return }
                     model.changeWorkoutSkip(.undo(receipt), reviewing: lineup)
                 } label: {
-                    Text("Undo").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                    Text("Undo").fontWeight(.semibold).underline().frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                 }
                 .fixedSize()
                 .accessibilityHint("Undo the change to \(receipt.name)")
                 .accessibilityIdentifier("workout.skip.undo")
             }
             .padding(.horizontal)
-            .background(.thinMaterial)
+            .background(.themeRaised)
             .task {
                 UIAccessibility.post(notification: .announcement, argument: text)
                 try? await Task.sleep(for: .seconds(5))

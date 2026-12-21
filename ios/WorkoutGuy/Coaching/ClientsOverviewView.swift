@@ -70,7 +70,7 @@ struct ClientCardView: View {
     private func summaryView(_ summary: ClientSummary) -> some View {
         ForEach(summary.flags, id: \.text) { flag in
             Label(flag.text, systemImage: "exclamationmark.circle")
-                .foregroundStyle(theme.miss)
+                .foregroundStyle(theme.missText)
                 .fixedSize(horizontal: false, vertical: true)
         }
         if !summary.active.isEmpty {
@@ -155,7 +155,7 @@ struct InviteCodeView: View {
                     .buttonStyle(WorkoutButtonStyle(variant: .secondary))
                     .accessibilityIdentifier("invite.share")
             } else {
-                Text("The invite code has expired.").foregroundStyle(theme.miss)
+                Text("The invite code has expired.").foregroundStyle(theme.missText)
             }
             Button("New code", systemImage: "arrow.clockwise") { Task { await model.renewCode(space) } }
                 .buttonStyle(WorkoutButtonStyle(variant: .ghost))

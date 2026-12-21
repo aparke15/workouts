@@ -82,7 +82,7 @@ private struct TemplateBrowser: View {
     var body: some View {
         NavigationStack {
             ScrollViewReader { scroll in
-                List {
+                ThemedList {
                     filters.id("filters")
                     if !oneOff, chosen != nil { selection }
                     if !saved.isEmpty { savedSection(scroll) }
@@ -92,7 +92,7 @@ private struct TemplateBrowser: View {
                     ForEach(ProgramType.allCases, id: \.self) { type in
                         let items = matches.filter { $0.type == type }
                         if !items.isEmpty {
-                            Section(type.rawValue.capitalized) {
+                            ThemedSection(type.rawValue.capitalized) {
                                 ForEach(items) { template in
                                     row(template) { pick(.builtIn(template), title: template.name, scroll: scroll) }
                                 }
@@ -133,7 +133,7 @@ private struct TemplateBrowser: View {
     }
 
     private var filters: some View {
-        Section(oneOff ? "Filter workouts" : "Filter templates") {
+        ThemedSection(oneOff ? "Filter workouts" : "Filter templates") {
             if oneOff {
                 Toggle("30 minutes or less", isOn: $short).accessibilityIdentifier("templates.short")
             } else {
@@ -169,10 +169,10 @@ private struct TemplateBrowser: View {
 
     private func savedSection(_ scroll: ScrollViewProxy) -> some View {
         let titles = ProgramCreation.titles(lineup.templates)
-        return Section("Your templates") {
+        return ThemedSection("Your templates") {
             if level != nil || gear != nil {
                 Text("Experience and equipment filters only apply to built-in programs.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.themeDim)
             }
             ForEach(saved, id: \.id) { row in
                 let count = lineup.templateDayCounts[row.id, default: 0]
@@ -183,7 +183,7 @@ private struct TemplateBrowser: View {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(titles[row.id] ?? "Template").font(.headline)
                         Text("\(row["type"].text ?? "strength") · \(dayText(count)) · \(row["weeks"].formatted) weeks")
-                            .font(.subheadline).foregroundStyle(.secondary)
+                            .font(.subheadline).foregroundStyle(.themeDim)
                         if selected { Label("Selected", systemImage: "checkmark") }
                     }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                 }
@@ -208,7 +208,7 @@ private struct TemplateBrowser: View {
     }
 
     private var selection: some View {
-        Section("Selected program") {
+        ThemedSection("Selected program") {
             switch visible {
             case .builtIn(let item): Text(item.name).font(.headline)
             case .saved(let id): Text(ProgramCreation.titles(lineup.templates)[id] ?? "Template").font(.headline)
@@ -233,9 +233,9 @@ private struct TemplateBrowser: View {
             }
         }
         .disabled(visible == nil || !name.input.validName)
-        .buttonStyle(.borderedProminent).controlSize(.large)
+        .buttonStyle(WorkoutButtonStyle(variant: .primary))
         .accessibilityIdentifier("templates.next")
-        .frame(maxWidth: .infinity).padding().background(.bar)
+        .frame(maxWidth: .infinity).padding().background(.themeBase)
     }
 
     private func row(_ item: BuiltinTemplate, pick: @escaping () -> Void) -> some View {
@@ -246,7 +246,7 @@ private struct TemplateBrowser: View {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(item.name).font(.headline)
                     Text([item.level, item.weeks.map { "\($0) weeks" }, item.duration].compactMap { $0 }.joined(separator: " · "))
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        .font(.subheadline).foregroundStyle(.themeDim)
                     Text(item.summary).font(.body)
                     if chosen == .builtIn(item) { Label("Selected", systemImage: "checkmark") }
                 }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
@@ -272,7 +272,7 @@ private struct TemplateInspection: View {
     let choose: () -> Void
 
     var body: some View {
-        List {
+        ThemedList {
             Section {
                 Text(template.name).font(.title2.bold()).accessibilityAddTraits(.isHeader)
                 Text(template.summary)
@@ -281,7 +281,7 @@ private struct TemplateInspection: View {
                 Text(gear.isEmpty ? "No equipment needed" : "You need: " + gear.joined(separator: ", "))
             }
             ForEach(Array(template.days.enumerated()), id: \.offset) { _, day in
-                Section(template.weeks == nil ? "Exercises" : day.name) {
+                ThemedSection(template.weeks == nil ? "Exercises" : day.name) {
                     if template.weeks != nil, let notes = day.notes { Text(notes) }
                     ForEach(Array(day.groups.enumerated()), id: \.offset) { _, group in
                         VStack(alignment: .leading, spacing: 8) {
@@ -289,7 +289,7 @@ private struct TemplateInspection: View {
                             ForEach(Array(group.enumerated()), id: \.offset) { _, move in
                                 VStack(alignment: .leading) {
                                     Text(move["name"].text ?? "").bold()
-                                    Text(details(move)).foregroundStyle(.secondary)
+                                    Text(details(move)).foregroundStyle(.themeDim)
                                     if let note = move["notes"].text { Text(note) }
                                 }.accessibilityElement(children: .combine)
                             }
@@ -298,13 +298,13 @@ private struct TemplateInspection: View {
                 }
             }
             Text("Stop if something hurts, and check with a professional if you’re unsure.")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(.themeDim)
         }
         .safeAreaInset(edge: .bottom) {
             Button(template.weeks == nil ? "Start workout" : "Use this template", action: choose)
-                .buttonStyle(.borderedProminent).controlSize(.large)
+                .buttonStyle(WorkoutButtonStyle(variant: .primary))
                 .accessibilityIdentifier("templates.use")
-                .frame(maxWidth: .infinity).padding().background(.bar)
+                .frame(maxWidth: .infinity).padding().background(.themeBase)
         }
     }
 

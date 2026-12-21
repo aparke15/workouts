@@ -39,7 +39,7 @@ struct AccountSyncCard: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("account.syncCard")
         .sheet(isPresented: $signingIn) {
-            AccountSignInView().modifier(AccountProblemAlert(active: true))
+            AccountSignInView().workoutSheet().modifier(AccountProblemAlert(active: true))
         }
         .modifier(AccountProblemAlert(active: !signingIn))
         .confirmationDialog("Sign out?", isPresented: $confirmSignOut, titleVisibility: .visible) {
@@ -125,11 +125,23 @@ struct SyncStatusRow: View {
         }
     }
 
+    /// A shape for each state. A custom accent can equal the error color or
+    /// the secondary text color, so the mark never rests on color alone.
+    static func symbol(_ label: String) -> String {
+        switch label {
+        case "synced": "checkmark.circle.fill"
+        case "sync error": "exclamationmark.triangle.fill"
+        case "offline": "wifi.slash"
+        case "not all synced": "exclamationmark.circle"
+        default: "arrow.triangle.2.circlepath"
+        }
+    }
+
     var body: some View {
         let label = Self.label(account.snapshot, online: account.online)
         HStack(spacing: 8) {
-            Circle().fill(label == "synced" ? theme.hit : label == "sync error" ? theme.bad : theme.dim)
-                .frame(width: 10, height: 10)
+            Image(systemName: Self.symbol(label))
+                .foregroundStyle(label == "synced" ? theme.hit : label == "sync error" ? theme.bad : theme.dim)
                 .accessibilityHidden(true)
             Text(label.prefix(1).uppercased() + label.dropFirst())
             if account.snapshot.pending > 0 {

@@ -104,7 +104,7 @@ struct ProgramCreation: View {
                     layout {
                         Text("Program type")
                         if !size.isAccessibilitySize { Spacer() }
-                        picker.labelsHidden().buttonStyle(.plain).tint(.primary)
+                        picker.labelsHidden().buttonStyle(.plain)
                             .frame(minHeight: 44)
                     }
                     .fixedSize(horizontal: false, vertical: true)
@@ -136,7 +136,7 @@ struct ProgramCreation: View {
             } else { next }
         } footer: {
             Text("Next saves a draft on this iPhone. Choose when to create it and whether to make it current.")
-                .font(.footnote).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
+                .font(.footnote).foregroundStyle(.themeInk).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -181,7 +181,7 @@ struct ProgramCreation: View {
             HStack {
                 VStack(alignment: .leading) {
                     Text(title)
-                    Text(detail).font(.footnote).foregroundStyle(.secondary)
+                    Text(detail).font(.footnote).foregroundStyle(.themeDim)
                 }
                 Spacer()
                 if inputs.choice == source { Image(systemName: "checkmark") }
@@ -248,7 +248,7 @@ struct ProgramDraftView: View {
     }
 
     var body: some View {
-        Form {
+        ThemedForm {
             Section {
                 Text(name).font(.title2.bold()).accessibilityAddTraits(.isHeader)
                 Text("New \(type.rawValue) program · Not created yet")
@@ -278,13 +278,15 @@ struct ProgramDraftView: View {
                 Button("Create program") {
                     if activate && displacement != nil { confirm = true }
                     else { finish(confirmed: false) }
-                }.buttonStyle(.borderedProminent)
+                }.buttonStyle(WorkoutButtonStyle(variant: .primary))
                 Button("Leave draft") { model.save(draft: .leave) }
+                    .buttonStyle(WorkoutButtonStyle(variant: .secondary))
                     .accessibilityHint("Continue later from New program")
                 Button("Discard draft", role: .destructive) { discard = true }
+                    .buttonStyle(WorkoutButtonStyle(variant: .danger))
             }
             if !program.progress.days.isEmpty {
-                Section("Edit days") {
+                ThemedSection("Edit days") {
                     ForEach(program.progress.days, id: \.id) { day in
                         Button {
                             selected = selected == day.id ? nil : day.id
@@ -293,7 +295,7 @@ struct ProgramDraftView: View {
                                 Text(day["name"].text ?? "Day")
                                 if type == .mobility {
                                     let count = program.progress.exercises.filter { $0["dayId"].key == day.id }.count
-                                    Text("Mobility · \(count) exercises").font(.subheadline).foregroundStyle(.secondary)
+                                    Text("Mobility · \(count) exercises").font(.subheadline).foregroundStyle(.themeDim)
                                 }
                             }
                         }
@@ -340,7 +342,7 @@ struct DraftResumeButtons: View {
     var body: some View {
         if !lineup.drafts.isEmpty {
             let labels = ProgramCreation.titles(lineup.drafts)
-            Section("Not created yet") {
+            ThemedSection("Not created yet") {
                 ForEach(lineup.drafts, id: \.id) { draft in
                     Button {
                         model.save(draft: .resume(draft.id, lineup))

@@ -38,7 +38,7 @@ struct WorkoutGuyApp: App {
                                 Text(tab.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
                                     .accessibilityIdentifier("heading.\(tab.rawValue)")
                             } else {
-                                Image(systemName: "dumbbell.fill").foregroundStyle(.tint).accessibilityHidden(true)
+                                Image(systemName: "dumbbell.fill").foregroundStyle(.themeHit).accessibilityHidden(true)
                                 Text("workout guy")
                                     .font(.headline).accessibilityAddTraits(.isHeader)
                                     .accessibilityIdentifier("home.title")

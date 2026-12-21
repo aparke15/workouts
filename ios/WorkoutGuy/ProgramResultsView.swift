@@ -43,7 +43,7 @@ struct ProgramResultsView: View {
         Button("Back to program", action: back)
         if entry.status == .ended { Button("Start next program", action: start) }
         ProgramReview(read: { [entry, lineup] in try $0.programResults(entry.id, reviewing: lineup) }) { report in
-            Section("Program results") {
+            ThemedSection("Program results") {
                 if let ended = entry.endedAt {
                     Text("Ended \(Date(timeIntervalSince1970: ended / 1000), style: .date)")
                 } else if entry.status == .active {
@@ -54,11 +54,11 @@ struct ProgramResultsView: View {
                 breakdown(report.total)
             }
             ForEach(report.days) { day in
-                Section(day.day["name"].text ?? "Day") {
+                ThemedSection(day.day["name"].text ?? "Day") {
                     ForEach(day.rows) { row in
                         VStack(alignment: .leading, spacing: 5) {
                             Text(row.exercise["name"].text ?? "Exercise").font(.headline)
-                            if row.exercise.has("replacedById") { Text("Replaced").foregroundStyle(.secondary) }
+                            if row.exercise.has("replacedById") { Text("Replaced").foregroundStyle(.themeDim) }
                             if let first = row.first, let last = row.last {
                                 let unit = weightUnit(row.exercise, sides: Equipment.perSide(of: row.exercise))
                                 Text("Week \(first.week) top set · \(first.weight.formatted()) \(unit)")
@@ -83,7 +83,7 @@ struct ProgramResultsView: View {
             Text("\(counts.above) above · \(counts.at) at goal · \(counts.below) below · \(counts.skipped) skipped")
         }
         if counts.warmup + counts.drop > 0 {
-            Text("Excluded from goals · \(counts.warmup) warm-up · \(counts.drop) drop").foregroundStyle(.secondary)
+            Text("Excluded from goals · \(counts.warmup) warm-up · \(counts.drop) drop").foregroundStyle(.themeDim)
         }
     }
 }
@@ -97,7 +97,7 @@ struct NextProgramView: View {
 
     var body: some View {
         Button("Go back", action: back)
-        Section("Start from") {
+        ThemedSection("Start from") {
             choice("Repeat this program", finished.id)
             let titles = ProgramCreation.titles(lineup.templates)
             ForEach(lineup.templates.sorted {
@@ -151,12 +151,12 @@ private struct StartingWeights: View {
     }
 
     var body: some View {
-        Section("Next program") {
+        ThemedSection("Next program") {
             TextField("Program name", text: $name).submitLabel(.done)
             if name.trimmed.utf16.count > Limits.name { Text("Use at most \(Limits.name) characters.") }
             Text("This creates a draft with fresh goals. Previous goal overrides and logs stay in the original program.")
         }
-        Section("Starting weights") {
+        ThemedSection("Starting weights") {
             if review.items.isEmpty {
                 Text("No weighted exercises in this program.")
             } else {
@@ -167,7 +167,7 @@ private struct StartingWeights: View {
         ForEach(review.days, id: \.id) { day in
             if let items = groups[day["id"]] {
                 let title = day["name"].text ?? "Day"
-                Section(title) {
+                ThemedSection(title) {
                     ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                         field(item, day: title, position: index + 1)
                     }
@@ -205,11 +205,11 @@ private struct StartingWeights: View {
                 } else if reason != nil { Text("No original weight. Enter a weight or leave blank.") }
             } else {
                 Text(rec["reason"].text ?? "")
-                if let last = rec["lastWeek"].text { Text(last).foregroundStyle(.secondary) }
+                if let last = rec["lastWeek"].text { Text(last).foregroundStyle(.themeDim) }
                 if item["converted"] == true { Text("History converted to \(unit)") }
             }
             HStack {
-                TextField("Start weight", text: input).keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
+                TextField("Start weight", text: input).keyboardType(.decimalPad).textFieldStyle(.roundedBorder).workoutSystemSurface()
                     .accessibilityLabel("\(day), lift \(position), \(name) start weight, \(unit)\(repsPerSide ? ", reps per side" : "")")
                     .accessibilityIdentifier("next.weight.\(day).\(position)")
                 Text(unit)

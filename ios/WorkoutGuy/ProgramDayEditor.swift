@@ -52,7 +52,7 @@ struct ProgramDayEditor: View {
                 }.listRowBackground(theme.panel)
             }
             if !day.archived.isEmpty {
-                Section("Archived") {
+                ThemedSection("Archived") {
                     ForEach(day.archived, id: \.id) { row in
                         let name = row["name"].text ?? "Exercise"
                         VStack(alignment: .leading, spacing: 6) {
@@ -95,7 +95,7 @@ struct ProgramDayEditor: View {
                     .labelStyle(.iconOnly)
                     .accessibilityIdentifier("edit.day.done")
             }
-            ToolbarItem(placement: .keyboard) { Button("Done") { focus = nil } }
+            ToolbarItem(placement: .keyboard) { Button("Done") { focus = nil }.workoutSystemSurface() }
         }
     }
 

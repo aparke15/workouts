@@ -53,7 +53,27 @@ enum DemoAtlas {
         }
     }
 
+    /// The theme colors the atlas paints with, the same five tokens as
+    /// exerciseTexture.ts. Equal palettes make equal atlases, so a view can
+    /// repaint only when one of these colors changes.
+    struct Palette: Equatable {
+        let raised, hit, line, panel, faint: Color
+
+        init(_ theme: WorkoutTheme) {
+            raised = theme.raised
+            hit = theme.hit
+            line = theme.line
+            panel = theme.panel
+            faint = theme.faint
+        }
+    }
+
+    /// Midnight or Paper, for the appearance alone.
     static func texture(device: MTLDevice, muscles: [String], light: Bool) throws -> MTLTexture {
+        try texture(device: device, muscles: muscles, palette: Palette(light ? .paper : .midnight))
+    }
+
+    static func texture(device: MTLDevice, muscles: [String], palette theme: Palette) throws -> MTLTexture {
         let width = 768, height = width*3
         let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm_srgb, width: width,
                                                             height: height, mipmapped: false)
@@ -64,7 +84,6 @@ enum DemoAtlas {
               let url = Bundle.main.url(forResource: "body-map", withExtension: "json")
         else { throw DemoFailure.unavailable }
         let art = try JSONDecoder().decode(MuscleArt.self, from: Data(contentsOf: url))
-        let theme: WorkoutTheme = light ? .paper : .midnight
         // The first row of Metal texture memory is v=0 (the top of the
         // trunk). Quartz bitmap coordinates otherwise invert the three charts.
         context.translateBy(x: 0, y: CGFloat(height))

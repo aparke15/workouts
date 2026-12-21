@@ -1,5 +1,6 @@
 import Metal
 import SwiftUI
+import WorkoutDomain
 
 // Test host for a disposable project export. No changes to the app shell or how-to.
 @main
@@ -28,6 +29,7 @@ struct DemoHost: App {
                     .buttonStyle(WorkoutButtonStyle(variant: .secondary))
                     if key == "atlas check" {
                         Text(Self.checkAtlas() ? "Atlas matches" : "Atlas mismatch")
+                        Text(Self.checkPalette() ? "Palette matches" : "Palette mismatch")
                     }
                 }.padding()
             }
@@ -59,5 +61,24 @@ struct DemoHost: App {
             }
         }
         return true
+    }
+
+    // Plum is dark, like Midnight, and its accent is pink. The atlas follows
+    // the chosen palette, not only the appearance, so the active muscle is
+    // Plum's accent and the others are Plum's line color.
+    static func checkPalette() -> Bool {
+        guard let device = MTLCreateSystemDefaultDevice(), let plum = BuiltInTheme.named("plum") else { return false }
+        let palette = DemoAtlas.Palette(WorkoutTheme(ResolvedTheme(plum)))
+        guard palette != DemoAtlas.Palette(.midnight),
+              let atlas = try? DemoAtlas.texture(device: device, muscles: ["chest"], palette: palette)
+        else { return false }
+        func painted(_ x: Int, _ y: Int, _ color: Int) -> Bool {
+            var pixel = SIMD4<UInt8>()
+            atlas.getBytes(&pixel, bytesPerRow: 4, from: MTLRegionMake2D(x,y,1,1), mipmapLevel: 0)
+            let want = [(color >> 16) & 255, (color >> 8) & 255, color & 255]
+            return zip([pixel.x, pixel.y, pixel.z], want).allSatisfy { abs(Int($0) - $1) <= 2 }
+        }
+        return painted(448, 211, plum.tokens.hit) && painted(384, 1085, plum.tokens.line)
+            && painted(455, 1709, plum.tokens.line)
     }
 }

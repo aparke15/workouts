@@ -80,7 +80,7 @@ struct RestControls: View {
                 Button("Retry rest alerts") { Task { await model.alerts.enable() } }
             }
         } header: {
-            Text("Rest")
+            Text("Rest").foregroundStyle(.themeDim)
         }
     }
 }
@@ -98,7 +98,7 @@ struct CorrectDurationView: View {
     }
 
     var body: some View {
-        Form {
+        ThemedForm {
             Section {
                 if request.rewoundDuringPause {
                     Text("The clock moved back during your pause. Enter your training time to use the finish tap as the end.")
@@ -109,11 +109,14 @@ struct CorrectDurationView: View {
                 }
                 TextField("Active minutes", text: $minutes).keyboardType(.numberPad)
             } footer: {
-                if request.needsNewStart {
-                    Text("Enter 0 to 10,080 whole minutes. The workout will start that many minutes before you tapped Finish. Logged sets will stay unchanged.")
-                } else {
-                    Text("Enter 0 to 10,080 whole minutes. Your start and finish times and logged sets will stay the same.")
+                Group {
+                    if request.needsNewStart {
+                        Text("Enter 0 to 10,080 whole minutes. The workout will start that many minutes before you tapped Finish. Logged sets will stay unchanged.")
+                    } else {
+                        Text("Enter 0 to 10,080 whole minutes. Your start and finish times and logged sets will stay the same.")
+                    }
                 }
+                .foregroundStyle(.themeDim)
             }
             Button("Save and finish") {
                 guard let activeMs else { return }

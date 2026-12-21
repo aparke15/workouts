@@ -26,11 +26,11 @@ struct AssignProgramView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 if loaded && programs.isEmpty {
                     Text("Make a program first, then assign it here.").accessibilityIdentifier("assign.none")
                 }
-                Section("Program") {
+                ThemedSection("Program") {
                     Picker("Program", selection: $program) {
                         ForEach(programs) { Text($0.name).tag(Optional($0.id)) }
                     }
@@ -48,11 +48,11 @@ struct AssignProgramView: View {
                     .labelsHidden()
                     .accessibilityIdentifier("assign.mode")
                 } header: {
-                    Text("When")
+                    Text("When").foregroundStyle(.themeDim)
                 } footer: {
-                    Text(modeFooter)
+                    Text(modeFooter).foregroundStyle(.themeDim)
                 }
-                Section("Clients") {
+                ThemedSection("Clients") {
                     if loaded && clients.isEmpty { Text("No clients yet.") }
                     ForEach(clients) { client in
                         Toggle(isOn: Binding(get: { chosen.contains(client.id) },
@@ -113,7 +113,7 @@ struct AssignProgramView: View {
 
     @ViewBuilder
     private func outcome(_ result: AssignResult) -> some View {
-        Section("Sent") {
+        ThemedSection("Sent") {
             ForEach(result.ok, id: \.self) { id in
                 Label("\(clientName(id))\(result.promoted.contains(id) ? " — started now, nothing was current" : "")",
                       systemImage: "checkmark.circle")

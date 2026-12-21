@@ -14,6 +14,7 @@ from active_workout import active_export
 from body import prepare_body
 from exercise_history import prepare_history
 from files_settings import prepare_files
+from polish import prepare_polish
 from program_edit import prepare_program
 from weekly import prepare_weekly
 from workout_correction import prepare_correction
@@ -28,6 +29,7 @@ class ScreenshotExports(unittest.TestCase):
             prepare.prepare, navigation.prepare_navigation, guide.prepare_guide,
             prepare_weekly, prepare_body, prepare_home, active_export, prepare_program,
             prepare_history, prepare_correction, prepare_files, theme.prepare_theme,
+            prepare_polish,
         )
         for overlay in overlays:
             with self.subTest(overlay=overlay.__name__), TemporaryDirectory() as tmp, ExitStack() as stack:

@@ -107,6 +107,8 @@ final class DemoTests: XCTestCase {
     func testAtlas() {
         launch("atlas check")
         XCTAssertTrue(app.staticTexts["Atlas matches"].exists)
+        // A dark preset with a pink accent: the same appearance as Midnight, other colors.
+        XCTAssertTrue(app.staticTexts["Palette matches"].exists)
     }
 
     func testDamagedTrackAndRetryKeepInstructionsAvailable() {

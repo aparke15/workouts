@@ -79,7 +79,7 @@ struct TimedInput: View {
                 .accessibilityHint("Fills the seconds field. Tap Log set to save.")
                 if timer.reached { Label("Goal reached", systemImage: "checkmark.circle") }
                 Text("Stop to fill seconds. Log set saves the number above.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.themeDim)
             }
         }
         .buttonStyle(.bordered)

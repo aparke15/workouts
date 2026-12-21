@@ -20,7 +20,7 @@ struct AccountGateView: View {
         }
         .disabled(account.working)
         .sheet(isPresented: $signingIn) {
-            AccountSignInView().modifier(AccountProblemAlert(active: true))
+            AccountSignInView().workoutSheet().modifier(AccountProblemAlert(active: true))
         }
         .modifier(AccountProblemAlert(active: !signingIn))
         .accessibilityIdentifier("account.gate")

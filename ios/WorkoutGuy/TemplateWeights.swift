@@ -31,8 +31,8 @@ struct TemplateWeights: View {
     }
 
     private var lifts: some View {
-        List {
-            Section(name) {
+        ThemedList {
+            ThemedSection(name) {
                 Text("Set a weight for each lift or leave it blank. Suggestions use compatible history in \(unit). Clear a suggestion for no weight goal.")
             }
             if let suggestions {
@@ -62,14 +62,14 @@ struct TemplateWeights: View {
             if suggestions != nil {
                 VStack {
                     Button("Next: edit program") { if let weights { create(weights) } }
-                        .buttonStyle(.borderedProminent).controlSize(.large)
+                        .buttonStyle(WorkoutButtonStyle(variant: .primary))
                         .disabled(weights == nil).accessibilityIdentifier("templates.create")
                     Button { create([:]) } label: {
                         Text("Skip, leave them all blank")
                             .frame(minHeight: 44).contentShape(Rectangle())
                     }
                     .accessibilityIdentifier("templates.blank")
-                }.frame(maxWidth: .infinity).padding(.top, 8).background(.bar)
+                }.frame(maxWidth: .infinity).padding(.top, 8).background(.themeBase)
             }
         }
         .navigationTitle("Start weights")
@@ -94,11 +94,11 @@ struct TemplateWeights: View {
             if let rec, rec["kind"] == "back_off" {
                 Text("Last time, \(rec["lastWeek"].text ?? ""). Too heavy for \(range).")
             } else {
-                Text(rec?["kind"] == "none" ? "No history" : rec?["reason"].text ?? "No history").foregroundStyle(.secondary)
+                Text(rec?["kind"] == "none" ? "No history" : rec?["reason"].text ?? "No history").foregroundStyle(.themeDim)
             }
             HStack {
                 TextField("Blank", text: Binding(get: { text(lift.id) }, set: { inputs[lift.id] = $0 }))
-                    .keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
+                    .keyboardType(.decimalPad).textFieldStyle(.roundedBorder).workoutSystemSurface()
                     .focused($editing, equals: lift.id)
                     .frame(minHeight: 44)
                     .accessibilityLabel("\(title) start weight in \(units)")

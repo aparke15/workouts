@@ -13,7 +13,7 @@ struct BackupGoalReview: View {
     @AccessibilityFocusState private var focused: Bool
 
     var body: some View {
-        Form {
+        ThemedForm {
             Section {
                 Text("Goals differ for a week you trained.")
                     .font(.headline)
@@ -39,7 +39,7 @@ struct BackupGoalReview: View {
                     option(.incoming, group, index)
                 } header: {
                     Text("\(group.programName) · \(group.exerciseName) · Week \(group.week)\n\(group.locationText)")
-                        .textCase(nil).font(.headline).foregroundStyle(.primary)
+                        .textCase(nil).font(.headline).foregroundStyle(.themeInk)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("backup.goals.\(index).header")
                         .accessibilityAddTraits(.isHeader)
@@ -53,16 +53,15 @@ struct BackupGoalReview: View {
                 let decision = conflict.resolution(choices)
                 VStack(spacing: 8) {
                     Text("\(choices.count) of \(conflict.groups.count) chosen")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(.themeDim)
                     Button("Confirm choices and restore") {
                         if let decision { confirm(decision) }
                     }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
+                    .buttonStyle(WorkoutButtonStyle(variant: .primary))
                     .disabled(decision == nil)
                     .accessibilityIdentifier("backup.goals.confirm")
                 }
-                .padding().frame(maxWidth: .infinity).background(.bar)
+                .padding().frame(maxWidth: .infinity).background(.themeBase)
             }
         }
     }

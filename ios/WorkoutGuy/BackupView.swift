@@ -48,7 +48,7 @@ struct BackupView: View {
                         confirm(review, resolution: decision)
                     }
                 } else {
-                    Form {
+                    ThemedForm {
                         if let review {
                             reviewSections(review)
                         } else {
@@ -73,7 +73,7 @@ struct BackupView: View {
             }
             .safeAreaInset(edge: .bottom) {
                 if operation != nil {
-                    ProgressView("Working…").padding().frame(maxWidth: .infinity).background(.bar)
+                    ProgressView("Working…").padding().frame(maxWidth: .infinity).background(.themeBase)
                 } else if let review, restored == nil, conflict == nil {
                     restoreButton(review)
                 }
@@ -122,23 +122,23 @@ struct BackupView: View {
                 Button("Check availability") { Task { await loadStatus() } }
             }
         } footer: {
-            Text("Sync is off. A backup includes your programs, training history and account records. The live stopwatch stays on this iPhone.")
+            Text("Sync is off. A backup includes your programs, training history and account records. The live stopwatch stays on this iPhone.").foregroundStyle(.themeDim)
         }
         Section {
             Button("Export to Files", systemImage: "square.and.arrow.up", action: export)
             Button("Restore from Files", systemImage: "square.and.arrow.down", action: chooseFile)
         } footer: {
-            Text("Backups contain personal data. Save a copy somewhere private before restoring. Choose On My iPhone for offline access.")
+            Text("Backups contain personal data. Save a copy somewhere private before restoring. Choose On My iPhone for offline access.").foregroundStyle(.themeDim)
         }
         .disabled(status == nil)
         Section {
             Button("Program files", systemImage: "doc", action: { programs = true })
                 .accessibilityIdentifier("backup.programFiles")
         } footer: {
-            Text("Import or export a single program with its training history.")
+            Text("Import or export a single program with its training history.").foregroundStyle(.themeDim)
         }
         .disabled(status == nil)
-        Section("Accepted backups") {
+        ThemedSection("Accepted backups") {
             Text("Personal phone backups in JSON format, version 1. Maximum file size 64 MiB.")
             limits
         }
@@ -146,7 +146,7 @@ struct BackupView: View {
 
     private var limits: some View {
         Text("Up to 100,000 space records of 100,000 bytes each and 20,000 account records of 10,000 bytes each. Updates over one hour ahead are skipped.")
-            .font(.footnote).foregroundStyle(.secondary)
+            .font(.footnote).foregroundStyle(.themeDim)
     }
 
     @ViewBuilder private func reviewSections(_ review: Review) -> some View {
@@ -158,7 +158,7 @@ struct BackupView: View {
                 Text("Keep the original until you’ve checked your programs and history.")
             }
         } else {
-            Section("File details") {
+            ThemedSection("File details") {
                 LabeledContent("Source", value: "Personal phone backup")
                 LabeledContent("Exported", value: BackupFiles.formattedDate(preview.exportedAt))
                 LabeledContent("Destination", value: "This iPhone · signed out")
@@ -171,13 +171,13 @@ struct BackupView: View {
                     accountOption(false, review: review)
                     accountOption(true, review: review)
                 } header: {
-                    Text("Account records · \(preview.availableAccountRows)")
+                    Text("Account records · \(preview.availableAccountRows)").foregroundStyle(.themeDim)
                 } footer: {
-                    Text("These can include body measurements, timers, check-ins and settings. Choose whether to merge them.")
+                    Text("These can include body measurements, timers, check-ins and settings. Choose whether to merge them.").foregroundStyle(.themeDim)
                 }
             }
         }
-        Section(restored == nil ? "Proposed changes" : "Merge results") {
+        ThemedSection(restored == nil ? "Proposed changes" : "Merge results") {
             Text("Programs and training").font(.headline)
             Text(BackupRules.describeCounts(preview.spaceCounts)).accessibilityIdentifier("backup.space")
             if preview.includeAccount {
@@ -202,7 +202,7 @@ struct BackupView: View {
                     .accessibilityIdentifier("backup.owner")
                     .disabled(review.needsChoice)
             } footer: {
-                Text("A file can’t verify its owner. Only restore your own records.")
+                Text("A file can’t verify its owner. Only restore your own records.").foregroundStyle(.themeDim)
             }
         }
     }
@@ -229,9 +229,9 @@ struct BackupView: View {
         let title = review.needsChoice ? "Choose account records" :
             preview.changes == 0 ? "Nothing to restore" : "Restore records"
         return Button(title) { confirming = true }
-            .buttonStyle(.borderedProminent).controlSize(.large)
+            .buttonStyle(WorkoutButtonStyle(variant: .primary))
             .disabled(review.needsChoice || !ownerConfirmed || preview.changes == 0)
-            .padding().frame(maxWidth: .infinity).background(.bar)
+            .padding().frame(maxWidth: .infinity).background(.themeBase)
             .alert("Restore to this iPhone?", isPresented: $confirming) {
                 Button("Cancel", role: .cancel) {}
                 Button("Restore", role: .destructive) { confirm(review) }

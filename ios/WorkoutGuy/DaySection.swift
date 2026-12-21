@@ -21,9 +21,9 @@ struct DaySection: View {
         if lineup == nil {
             Section {
                 exercises
-                if let note = day["notes"].text { Text(note).foregroundStyle(.secondary) }
+                if let note = day["notes"].text { Text(note).foregroundStyle(.themeDim) }
             } header: {
-                Text(name).font(.headline).textCase(nil)
+                Text(name).font(.headline).textCase(nil).foregroundStyle(.themeDim)
             }
         } else {
             WorkoutCard(active: suggested) {
@@ -39,7 +39,7 @@ struct DaySection: View {
                                 VStack(alignment: .leading, spacing: 4) {
                                     if suggested {
                                         Label("Up next", systemImage: "arrow.right.circle")
-                                            .font(.subheadline.bold()).foregroundStyle(theme.hit)
+                                            .font(.subheadline.bold()).foregroundStyle(theme.hitText)
                                     }
                                     Text(name).font(.title3.bold())
                                     if let context { Text(context).font(.subheadline) }

@@ -198,7 +198,7 @@ struct EditorHistoryButton: View {
         Button("Exercise history", systemImage: "clock.arrow.circlepath") { open = true }
             .buttonStyle(WorkoutButtonStyle(variant: .secondary, size: .small))
             .accessibilityIdentifier("editor.history")
-            .sheet(isPresented: $open) { CurrentExerciseHistory(exercise: exercise) }
+            .sheet(isPresented: $open) { CurrentExerciseHistory(exercise: exercise).workoutSheet() }
     }
 }
 

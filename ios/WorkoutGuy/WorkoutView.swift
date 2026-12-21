@@ -32,17 +32,20 @@ struct WorkoutView: View {
         let adjacent = day.supportsPhoneLogging && nextExercise?.phoneMetric != .interval
             && nextExercise?.has("swapOf") == false && session.rest == nil && !oneOffLinks && dropOptions.isEmpty
         List {
+            Group {
             sessionHeader
                 .padding(.bottom, 8)
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
                 .listRowSeparator(.hidden)
             if !day.supportsPhoneLogging, nextPlan != nil {
-                Section("Workout changed") {
+                ThemedSection("Workout changed") {
                     Text("This day contains a set the phone cannot log. Finish early to keep logged sets and skip the rest, or discard this workout.")
                     Button("Finish early") { finishEarly = target }
+                        .buttonStyle(WorkoutButtonStyle(variant: .secondary))
                         .disabled(model.blockingRepeatTap)
                     Button("Discard workout", role: .destructive) { discard = target }
+                        .buttonStyle(WorkoutButtonStyle(variant: .danger))
                 }
             } else if let plan = nextPlan, let exercise = nextExercise {
                 let sets = day.plans.filter { $0["exerciseId"].key == exercise.id }
@@ -79,14 +82,17 @@ struct WorkoutView: View {
                 if let rest = session.rest { RestControls(rest: rest) }
             } else if day.plans.isEmpty {
                 Button("Add exercise for today", systemImage: "plus") { model.editor = .workoutExercise(target) }
+                    .buttonStyle(WorkoutButtonStyle(variant: .secondary))
                     .disabled(session.pausedAt != nil)
+                    .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             } else {
                 Button("Finish workout") { model.save { tx, stamp in try tx.finishWorkout(stamp, target: target) } }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(WorkoutButtonStyle(variant: .primary))
                     .disabled(model.blockingRepeatTap)
+                    .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             }
             if oneOffLinks {
-                Section("Supersets") {
+                ThemedSection("Supersets") {
                     ForEach(day.exercises.dropLast(), id: \.id) { exercise in
                         if let i = day.exercises.firstIndex(of: exercise) {
                             let next = day.exercises[i + 1]
@@ -119,13 +125,15 @@ struct WorkoutView: View {
                 if hasGoals { Section { goalButton } }
             }
             if hasGoals, showGoals { goalRows }
+            }
+            .listRowBackground(theme.panel).listRowSeparatorTint(theme.line)
         }
         .contentMargins(.top, 4, for: .scrollContent)
         .scrollContentBackground(.hidden)
         .background(theme.base)
         .overlay(alignment: .bottom) { WorkoutRecordNotice() }
         .sheet(isPresented: $showHistory) {
-            if let nextExercise { CurrentExerciseHistory(exercise: nextExercise) }
+            if let nextExercise { CurrentExerciseHistory(exercise: nextExercise).workoutSheet() }
         }
         .alert("Leave this set?", isPresented: Binding(
             get: { pendingDrop != nil }, set: { if !$0 { pendingDrop = nil } }
@@ -355,7 +363,7 @@ struct WorkoutView: View {
                                 let hit = Goals.status(metric: metric.rawValue, goal: goal, log: log) == "hit"
                                 let floor = type == "amrap" ? " · Goal \(goal["reps"].formatted)+" : ""
                                 Text((hit ? "Goal met" : "Below goal") + floor)
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(.caption).foregroundStyle(.themeDim)
                             }
                         }
                     } else {
@@ -412,7 +420,7 @@ struct WorkoutView: View {
                 $0["exerciseId"].key == ex.id && $0["week"].int == session.week + 1
             }.sorted { ($0["setNumber"].int ?? 0) < ($1["setNumber"].int ?? 0) }
             if !next.isEmpty {
-                Section(day.title(ex)) {
+                ThemedSection(day.title(ex)) {
                     Text("Week \(session.week + 1) goals").font(.headline)
                     ForEach(next, id: \.id) { Text($0.plannedSummary(for: ex, in: next)) }
                 }
@@ -422,10 +430,10 @@ struct WorkoutView: View {
             item["exercise"]["dayId"].key == RecordKey(session.dayId) && item["exercise"]["metric"] == "weight_reps"
         }, id: \.self) { item in
             let ex = item["exercise"], rec = item["rec"]
-            Section(ex["name"].text ?? "") {
+            ThemedSection(ex["name"].text ?? "") {
                 if let weight = rec["weight"].number {
                     Text("Suggested start · \(weight.formatted()) \(ex.unit)")
-                    Text(rec["reason"].text ?? "").foregroundStyle(.secondary)
+                    Text(rec["reason"].text ?? "").foregroundStyle(.themeDim)
                 }
                 let next = program.progress.plans.filter {
                     $0["exerciseId"].key == ex.id && $0["week"].int == session.week + 1

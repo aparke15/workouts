@@ -41,14 +41,14 @@ struct CheckInSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 ForEach(CheckInField.allCases, id: \.self) { field in
-                    Section(field.rawValue) {
+                    ThemedSection(field.rawValue) {
                         RatingPicker(field: field, value: Binding(get: { values[field] },
                                                                   set: { values[field] = $0 }))
                     }
                 }
-                Section("Anything else") {
+                ThemedSection("Anything else") {
                     TextField("How did training feel?", text: $values.text, axis: .vertical)
                         .lineLimit(3...8)
                         .accessibilityIdentifier("checkin.text")

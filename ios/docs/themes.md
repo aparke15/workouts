@@ -48,12 +48,22 @@
 - The app paints a theme before the database opens from
   `theme-cache.json` beside the database. The database stays the source of
   truth and replaces the cache after it opens.
-- Themed components follow every token. System lists, sheets, alerts and
-  the keyboard follow the theme's light or dark appearance with the system
-  greys. Midnight and Paper keep their exact existing values.
+- Themed components follow every token. System forms, lists, switches and
+  tinted controls follow the theme through the shared chrome
+  ([ui-polish.md](ui-polish.md)). Alerts, menus and the keyboard follow the
+  theme's light or dark appearance, and alerts and menus take a readable
+  tint. Midnight and Paper keep their exact existing values.
+- The phone paints a custom theme with `ThemePresentation`: the web's
+  tokens, with the pairs the web never checks made readable (text on
+  cards, secondary text on every surface, the accent and status colors on
+  cards, the pressed primary button). The saved three colors, the resolved
+  tokens and every built-in theme are unchanged. The editor's preview
+  shows the painted result and says when a shade was adjusted.
 - Pinned visual harnesses (`NAVIGATION_MODE`, `CONTROLS_MODE`,
   `GUIDE_MODE`) force an appearance from outside the app. In those Debug
-  runs the stored theme yields, so their approved references stay valid.
+  runs the stored theme yields and Midnight or Paper is painted. System
+  controls in those captures now use the theme, so the approved
+  references need the owner's review ([ui-polish.md](ui-polish.md)).
 
 ## Accessibility
 
@@ -72,10 +82,14 @@ embedded in `ThemePaletteTests.swift` (26 starting points and six edge
 cases, plus settings rows read by `getAccountSettings`).
 
 ~~~sh
-pnpm exec vitest run --dir ios ios/scripts/themes.test.ts
+pnpm exec vitest run --dir ios ios/scripts/themes.test.ts ios/scripts/theme-presentation.test.ts
 # After a web theme change, refresh the embedded answers:
 THEME_STAGE=write pnpm exec vitest run --dir ios ios/scripts/themes.test.ts
+THEME_STAGE=write pnpm exec vitest run --dir ios ios/scripts/theme-presentation.test.ts
 ~~~
+
+`theme-presentation.test.ts` replays how the phone paints a theme and
+keeps its answers in `ThemePresentationTests.swift`.
 
 On a Mac with `SIMULATOR_UDID` set:
 

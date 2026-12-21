@@ -270,10 +270,10 @@ private struct WorkoutTimeEditor: View {
     var body: some View {
         let times = draft.times
         let problem = times.problem(at: Double(TrainingModel.now))
-        Form {
+        ThemedForm {
             Section {
-                DatePicker("Started", selection: instant($draft.start))
-                DatePicker("Ended", selection: instant($draft.end))
+                DatePicker("Started", selection: instant($draft.start)).workoutDateTint()
+                DatePicker("Ended", selection: instant($draft.end)).workoutDateTint()
                 LabeledContent("Active minutes") {
                     TextField("Minutes", text: Binding(
                         get: { draft.minutes ?? String(Int((times.activeMs / 60_000).rounded())) },
@@ -284,7 +284,7 @@ private struct WorkoutTimeEditor: View {
                 }
             } footer: {
                 if let problem {
-                    Text(problem).foregroundStyle(.red)
+                    Text(problem).foregroundStyle(.themeBad)
                 } else if draft.changed && draft.minutes == nil {
                     Text("Start to end is \(duration(times.activeMs)). Subtract any pauses from active minutes.")
                 } else {
@@ -298,8 +298,9 @@ private struct WorkoutTimeEditor: View {
             #endif
             Section {
                 Button("Delete workout", role: .destructive) { deleting = true }
+                    .buttonStyle(WorkoutButtonStyle(variant: .danger))
             } footer: {
-                Text("The workout leaves the calendar. Your logged sets stay.")
+                Text("The workout leaves the calendar. Your logged sets stay.").foregroundStyle(.themeDim)
             }
         }
         // SwiftUI retains the draft when the surrounding history changes zone.

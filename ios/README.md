@@ -100,6 +100,8 @@ captures use a separate review gallery. Only synthetic entries belong in it.
 Open Account to [review an Excel program, export logged sets as CSV or
 set units and calendar marks](docs/files-settings.md). Choose [Theme](docs/themes.md)
 to try a preset, follow the system appearance or save custom colors.
+Every screen paints with the chosen theme, system controls included
+([how, and where three colors fall short](docs/ui-polish.md)).
 Signing in and sync are optional and off in Release builds. Debug builds
 can try them against a synthetic provider ([accounts and sync](docs/auth-sync.md)).
 The [offline training guide](docs/offline-training.md) explains how to reproduce
