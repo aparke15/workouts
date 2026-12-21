@@ -60,8 +60,9 @@ final class FilesSettingsVisualTests: XCTestCase {
 
     private func tap(_ app: XCUIApplication, _ id: String) {
         let target = button(app, id)
-        XCTAssertTrue(target.exists || target.waitForExistence(timeout: 6), id)
+        // The marks grid creates its offscreen buttons only after scrolling.
         reveal(target, in: app)
+        XCTAssertTrue(target.exists || target.waitForExistence(timeout: 6), id)
         target.tap()
     }
 
