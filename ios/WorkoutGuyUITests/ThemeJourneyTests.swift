@@ -80,6 +80,33 @@ final class ThemeJourneyTests: XCTestCase {
                        text.label, line: line)
     }
 
+    func testThemeAndUnitSurviveTogetherAndSeedNewExercise() {
+        launch()
+        openThemes(showing: "Midnight")
+        tap("theme.option.plum")
+        current("Plum")
+        tap("theme.done")
+        tap("settings.unit.lb")
+        selected("settings.unit.lb")
+        tap("settings.mark.color.blue")
+        selected("settings.mark.color.blue")
+        app.terminate()
+        launch()
+        openThemes(showing: "Plum")
+        tap("theme.done")
+        selected("settings.unit.lb")
+        selected("settings.mark.color.blue")
+        tap("tab.workout")
+        tap("workout.oneOff")
+        tap("Start blank workout")
+        tap("Add exercise for today")
+        let increment = app.textFields["exercise.increment"]
+        reveal(increment)
+        XCTAssertEqual(increment.value as? String, "5")
+        selected("lb")
+        XCTAssertFalse(button("kg").isSelected)
+    }
+
     func testBuiltInSystemCustomResetAndOfflineRelaunch() {
         launch()
         openThemes(showing: "Midnight")

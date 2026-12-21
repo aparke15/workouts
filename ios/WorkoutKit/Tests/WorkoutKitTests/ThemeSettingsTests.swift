@@ -205,17 +205,30 @@ extension WorkoutStoreTests {
                 "createdAt": .integer(now), "updatedAt": .fraction(Double(now) + 600_000.75)])
         }
         let previous = try await store.exportPhoneBackup(in: .local, at: now)
+        let review = try await store.command(in: .local) { try $0.accountPreferences() }
         try await store.theme(.custom(navy), now + 10)
         try await store.command(in: .local) { tx in
             try tx.setWorkoutListView(.combined, reviewing: tx.programLineup(), stamp("list", now + 20))
+            // Review began before the theme and layout changed. Only our own fields may be written.
+            try tx.changePreference(.unit("lb"), reviewing: review, stamp("unit", now + 21))
+            try tx.changePreference(.mark(.color("blue")), reviewing: review, stamp("mark", now + 22))
+            let current = try tx.accountPreferences()
+            let theme = try tx.themeSettings()
+            _ = try tx.changeTheme(.choose(.builtIn("plum")), reviewing: theme, stamp("theme", now + 23))
+            XCTAssertThrowsError(try tx.changeTheme(.reset, reviewing: theme, stamp("stale", now + 24))) {
+                XCTAssertEqual($0 as? ThemeSettingsError, .stale)
+            }
+            try tx.changePreference(.mark(.emoji("🔥")), reviewing: current, stamp("emoji", now + 25))
+            _ = try tx.changeTheme(.choose(.custom), reviewing: tx.themeSettings(), stamp("custom", now + 26))
         }
         let restore = try await store.previewPhoneRestore(previous, in: .local, includeAccount: true, now: now + 30)
         XCTAssertEqual(restore.accountCounts["keptNewer"], 1)
         _ = try await store.confirmPhoneRestore(restore, stamp("restore", now + 40))
         let row = try await store.settings()
-        XCTAssertEqual(row["updatedAt"], .integer(now + 600_002))
+        XCTAssertEqual(row["updatedAt"], .integer(now + 600_007))
         XCTAssertEqual(row["customTheme"], navy.record)
-        XCTAssertEqual([row["theme"], row["workoutView"], row["unit"]], ["custom", "combined", "kg"])
+        XCTAssertEqual(row["mark"], ["kind": "emoji", "emoji": "🔥"])
+        XCTAssertEqual([row["theme"], row["workoutView"], row["unit"]], ["custom", "combined", "lb"])
     }
 
     func testThemeSettingsKeepUnreadableImportedColorsEditableAndRejectStaleDeletion() async throws {
