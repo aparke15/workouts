@@ -60,7 +60,11 @@ is out of scope.
   - Values no program can hold fail with "Nothing was imported". Examples
     are a fractional or above-50 set count, a "repeat ×51" row, a week past
     104, or names and notes over the limits.
-  - A workbook with no tabs is refused.
+  - The phone rejects an empty workbook or repeated week numbers on a
+    training tab. A notes tab can still contain repeated headings.
+  - Bounds include repeated shared strings and every row created by a
+    circuit. Plans, logs, exercises, days and the program must all fit in
+    the same backup. The converter stops before allocating excess sets.
   - File names longer than the 200-unit program name limit are shortened.
 - **CSV**
   - Same columns, filters and quoting as `setsCsv` over the Progress input
@@ -74,8 +78,8 @@ is out of scope.
   - The export works only for the signed-out personal space on this iPhone,
     and not while that space is loading. It reads only, so it also works
     during a workout.
-  - On web the button sits on Progress. On iPhone it sits on Account,
-    because Progress belongs to the exercise-history work.
+  - Web places this button in Progress. On iPhone it sits with the other
+    export options in Account.
 - **Preferences**
   - Each change rewrites only its own field of the `settings` record. The
     other fields are kept: plates, countdown, workout view, theme and
@@ -85,18 +89,18 @@ is out of scope.
     field.
   - The default mark is the web's accent dot. iPhone shows the plain dot
     until a mark is saved.
-- **New exercises** keep their kg default until a unit has been chosen
-  explicitly. Existing UI journeys depend on that default.
+- **Initial units** are kg for a new exercise and lb for a new weigh-in.
+  Until the first explicit choice, Preferences explains each default.
+  Choosing a unit applies it to both going forward. Existing exercises and
+  recorded results keep their own units.
 
-## Integration notes
+## Shared preferences
 
-- `AccountView.themeSlot` is the insertion point for #5. Replace
-  `EmptyView()` with `ThemeSettingsView()`. It sits first in Preferences,
-  where the theme picker is on web.
-- Account gains two cards below the existing ones, so the approved
-  `navigation-account-*` references change. Re-approve them once themes
-  land. No reference images are modified here. `navigation-calendar-*` is
-  unchanged while no mark is saved.
+The [theme chooser](themes.md) appears in Preferences. Saving a calendar mark,
+theme or default unit updates the same account row. A regression test changes
+all three, relaunches and checks the initial unit for a new exercise.
+Use the [combined gallery](offline-training.md) to check the updated Account
+and Calendar screens alongside the original captures.
 
 ## Focused checks
 

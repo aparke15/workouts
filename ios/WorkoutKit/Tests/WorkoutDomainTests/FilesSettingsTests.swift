@@ -152,6 +152,51 @@ final class FilesSettingsTests: XCTestCase {
         XCTAssertEqual(try SpreadsheetReader.read(workbook("")).first?.rows, [])
     }
 
+    func testWorkbookCountsRepeatedSharedStringsAcrossTabs() throws {
+        let rows = (1...1200).map { #"<c r="A\#($0)" t="s"><v>0</v></c>"# }.joined()
+        let shared = String(repeating: "a", count: 30_000)
+        let file = StoredZip.make([
+            ("xl/workbook.xml", #"<workbook xmlns:r="r"><sheets><sheet name="A" r:id="r1"/><sheet name="B" r:id="r1"/></sheets></workbook>"#),
+            ("xl/_rels/workbook.xml.rels", #"<Relationships><Relationship Id="r1" Target="worksheets/a.xml"/></Relationships>"#),
+            ("xl/sharedStrings.xml", "<sst><si><t>\(shared)</t></si></sst>"),
+            ("xl/worksheets/a.xml", "<worksheet>\(rows)</worksheet>"),
+        ])
+        XCTAssertThrowsError(try SpreadsheetReader.read(file)) {
+            XCTAssertEqual($0 as? SheetImportError, .tooLarge)
+        }
+    }
+
+    func testConverterBoundsExpandedRecordsAndNotesAcrossTheWorkbook() throws {
+        var rows: [[SheetCell?]] = [[nil, .text("Week 1")], [nil, .text("Move")]]
+        rows += Array(repeating: [.text("Jacks"), .number(30)], count: 500)
+        rows.append([nil, .text("Repeat x50")])
+        let circuit = Sheet(name: "Cardio", rows: rows)
+        // Plans and logs alone fit exactly. The days and exercises would overflow.
+        XCTAssertThrowsError(try SheetProgram.convert([circuit, circuit], name: "A", now: 1, ids: Numbered())) {
+            XCTAssertEqual($0 as? SheetImportError, .tooLarge)
+        }
+        let notes = Sheet(name: "Notes", rows: [[.text(String(repeating: "a", count: Limits.notes - 1)), .text("b")]])
+        XCTAssertThrowsError(try SheetProgram.convert([notes], name: "A", now: 1, ids: Numbered())) {
+            XCTAssertEqual($0 as? SheetImportError, .invalidContents)
+        }
+    }
+
+    func testWeeksMustBeDistinctAndRepresentableOnlyOnTrainingTabs() throws {
+        for week in ["Week 0", "Week 01", "Week \(Limits.weeks + 1)"] {
+            let header: [SheetCell?] = [nil, .text("Week 1"), nil, .text(week)]
+            let tab = Sheet(name: "Cardio", rows: [
+                header, [nil, .text("Move"), .text("Rest"), .text("Move")],
+                [.text("Jacks"), .number(30), .number(10), .number(60)],
+            ])
+            XCTAssertThrowsError(try SheetProgram.convert([tab], name: "A", now: 1, ids: Numbered())) {
+                XCTAssertEqual($0 as? SheetImportError, .invalidContents)
+            }
+            let notes = Sheet(name: "Notes", rows: [header])
+            let converted = try SheetProgram.convert([notes], name: "A", now: 1, ids: Numbered())
+            XCTAssertEqual(converted.tabs.first?.kind, .notes)
+        }
+    }
+
     func testConverterRefusesValuesNoProgramCanHold() throws {
         func cell(_ text: String?) -> SheetCell? {
             guard let text else { return nil }

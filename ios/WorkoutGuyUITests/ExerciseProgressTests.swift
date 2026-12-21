@@ -51,7 +51,7 @@ final class ExerciseProgressUITests: XCTestCase {
         XCTAssertTrue(app.buttons["history.exercise.squat"].waitForExistence(timeout: 5))
     }
 
-    func testExerciseProgressEarlierSessionRecordNoticeAndPeriod() {
+    private func startLaterPress() {
         continueAfterFailure = false
         fixture.open(.empty, exercise: "Press")
         complete()
@@ -65,6 +65,10 @@ final class ExerciseProgressUITests: XCTestCase {
         fixture.enter("Starting weight", "30")
         fixture.tap("Done")
         fixture.tap("Save exercise")
+    }
+
+    func testExerciseProgressEarlierSessionRecordNoticeAndPeriod() {
+        startLaterPress()
         fixture.tap("workout.log")
         let notice = app.staticTexts["workout.record"]
         XCTAssertTrue(notice.waitForExistence(timeout: 5))
@@ -88,6 +92,30 @@ final class ExerciseProgressUITests: XCTestCase {
         fixture.tap("history.exercise.Press")
         XCTAssertTrue(value.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["history.earlier"].isEnabled)
+    }
+
+    func testSwitchingExerciseDoesNotRepeatAnExpiredRecord() {
+        startLaterPress()
+        fixture.tap("Workout options")
+        fixture.tap("Add exercise for today")
+        fixture.enter("Exercise name", "Row")
+        fixture.enter("Starting weight", "10")
+        fixture.tap("Done")
+        fixture.tap("Save exercise")
+        fixture.tap("workout.log")
+        let notice = app.staticTexts["workout.record"]
+        XCTAssertTrue(notice.waitForExistence(timeout: 5))
+        XCTAssertTrue(notice.waitForNonExistence(timeout: 6))
+        let order = app.buttons["workout.order"]
+        for _ in 0..<5 where !order.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(order.isHittable)
+        if order.value as? String == "Collapsed" { order.tap() }
+        let row = app.buttons["Go to Row"]
+        for _ in 0..<6 where !row.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(row.isHittable)
+        row.tap()
+        XCTAssertTrue(app.staticTexts["Set 1 · 10 kg × 12"].waitForExistence(timeout: 5))
+        XCTAssertFalse(notice.waitForExistence(timeout: 2))
     }
 
     func testExerciseProgressInWorkoutKeepsDraftAndDoesNotLog() {

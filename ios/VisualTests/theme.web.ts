@@ -32,7 +32,11 @@ for (const [state, { theme, label }] of Object.entries(states)) {
     const settings = page.getByRole('region', { name: 'settings' });
     const entry = settings.getByRole('button', { name: `theme: ${label}. change it` });
     await expect(entry).toBeVisible();
-    let focus = entry;
+    // Frame the setting under the sticky header before opening the picker.
+    const showSettings = () => settings.evaluate(node => {
+      window.scrollBy(0, node.getBoundingClientRect().top - document.querySelector('header')!.getBoundingClientRect().bottom - 12);
+    });
+    await showSettings();
     if (state === 'editor' || state === 'warning') {
       await settings.getByRole('button', { name: state === 'editor' ? 'edit your own theme' : 'make your own theme' }).click();
       const editor = page.getByRole('region', { name: 'your own theme' });
@@ -43,14 +47,18 @@ for (const [state, { theme, label }] of Object.entries(states)) {
       } else {
         await expect(editor.getByText(/^readable:/)).toBeVisible();
       }
-      focus = editor.getByText(/readable:|hard to read/);
     } else if (state !== 'account') {
       await entry.click();
       await expect(page.getByRole('dialog', { name: 'theme' })).toBeVisible();
     }
     for (const size of ['default', 'large']) {
       if (size === 'large') await page.addStyleTag({ content: 'html { font-size: 165% !important }' });
-      if (state !== 'list' && state !== 'light' && state !== 'system') await focus.scrollIntoViewIfNeeded();
+      if (state === 'account') await showSettings();
+      if (state === 'editor' || state === 'warning') {
+        const check = settings.getByText(/readable:|hard to read/);
+        await check.evaluate(node => node.scrollIntoView({ block: 'center' }));
+        await expect(check).toBeInViewport();
+      }
       await page.evaluate(async () => {
         await document.fonts.ready;
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));

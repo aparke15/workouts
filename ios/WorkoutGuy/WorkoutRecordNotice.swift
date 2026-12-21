@@ -26,6 +26,9 @@ struct WorkoutRecordNotice: View {
         .task(id: model.loggedPerformance?.id) {
             message = nil
             guard let log = model.loggedPerformance, let store = model.store, let space = model.space else { return }
+            // Rebuilding the logger after Go to must not announce this result again.
+            // A newer set may already have replaced it when this task is cancelled.
+            defer { model.finishRecordNotice(for: log) }
             let dates = LocalDates(calendar: calendar)
             do {
                 let records = try await store.command(in: space) { try $0.achievements(for: log, dates: dates) }

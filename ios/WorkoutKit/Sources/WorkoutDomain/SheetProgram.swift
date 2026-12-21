@@ -128,6 +128,17 @@ public enum SheetProgram {
         var kind = SheetTab.Kind.notes
     }
 
+    // A single circuit cell can expand into 50 plans and 50 logs. Apply
+    // the backup limit across all tabs before allocating those rows.
+    private struct RowBudget {
+        var remaining = BackupRules.spaceRows
+
+        mutating func reserve(_ count: Int) throws {
+            guard count <= remaining else { throw SheetImportError.tooLarge }
+            remaining -= count
+        }
+    }
+
     private static func findHeader(_ rows: [[SheetCell?]]) -> Header? {
         for (r, row) in rows.enumerated() {
             var weeks = [WeekColumn]()
@@ -141,7 +152,7 @@ public enum SheetProgram {
         return nil
     }
 
-    private static func strength(_ rows: [[SheetCell?]], _ header: Header) throws -> Parsed? {
+    private static func strength(_ rows: [[SheetCell?]], _ header: Header, _ budget: inout RowBudget) throws -> Parsed? {
         guard let first = header.weeks.first,
               let subRow = rows.indices.first(where: { $0 > header.row && lower(at(rows[$0], first.col)) == "set" })
         else { return nil }
@@ -157,6 +168,7 @@ public enum SheetProgram {
         var out = Parsed(maxWeek: header.weeks.map(\.week).max() ?? 0, kind: .strength)
         var r = subRow + 1
         while r < rows.count {
+            try Task.checkCancellation()
             let row = rows[r]
             let name = str(at(row, 0))
             if name.isEmpty {
@@ -175,9 +187,11 @@ public enum SheetProgram {
             let available = Double(end - r)
             let count = (declared ?? 0) > 0 ? min(declared!, available) : available
             // The web would carry a fractional count into the program; none can hold it.
-            guard count == count.rounded(.down), count <= Double(Limits.sets) else {
+            guard count == count.rounded(.down), count <= Double(Limits.sets),
+                  name.utf16.count <= Limits.name, range.utf16.count <= 40 else {
                 throw SheetImportError.invalidContents
             }
+            try budget.reserve(1 + 2 * Int(count) * cols.count)
             let block = Array(rows[r..<(r + Int(count))])
 
             let hasWeight = block.contains { b in
@@ -236,7 +250,7 @@ public enum SheetProgram {
         return out.exercises.isEmpty ? nil : out
     }
 
-    private static func circuit(_ rows: [[SheetCell?]], _ header: Header) throws -> Parsed? {
+    private static func circuit(_ rows: [[SheetCell?]], _ header: Header, _ budget: inout RowBudget) throws -> Parsed? {
         let sub = header.row + 1 < rows.count ? rows[header.row + 1] : []
         guard let first = header.weeks.first, lower(at(sub, first.col)) == "move" else { return nil }
         let nameCol = first.col - 1
@@ -250,6 +264,7 @@ public enum SheetProgram {
         var out = Parsed(maxWeek: header.weeks.map(\.week).max() ?? 0, kind: .circuit)
         var r = header.row + 2
         while r < rows.count {
+            try Task.checkCancellation()
             defer { r += 1 }
             let row = rows[r]
             let name = str(at(row, nameCol))
@@ -263,13 +278,15 @@ public enum SheetProgram {
                 rest = num(at(row, w.col + 1)) ?? rest
                 let n = rounds(w)
                 guard n <= Limits.sets else { throw SheetImportError.invalidContents }
+                try budget.reserve(2 * n)
                 for s in stride(from: 1, through: n, by: 1) {
                     plans.append(Plan(week: w.week, setNumber: s, goalTime: move))
                 }
             }
             guard !plans.isEmpty, let lastMove else { continue }
+            try budget.reserve(1)
             let sets = header.weeks.map(rounds).max() ?? 1
-            guard sets <= Limits.sets else { throw SheetImportError.invalidContents }
+            guard sets <= Limits.sets, name.utf16.count <= Limits.name else { throw SheetImportError.invalidContents }
             let fields: RecordValue.Fields = [
                 "name": .string(name.lowercased()),
                 "order": .integer(Int64(out.exercises.count)),
@@ -286,13 +303,31 @@ public enum SheetProgram {
         return out.exercises.isEmpty ? nil : out
     }
 
-    private static func parse(_ sheet: Sheet) throws -> Parsed {
+    private static func parse(_ sheet: Sheet, _ budget: inout RowBudget) throws -> Parsed {
+        try Task.checkCancellation()
         if let header = findHeader(sheet.rows),
-           let parsed = try circuit(sheet.rows, header) ?? strength(sheet.rows, header) {
+           let parsed = try circuit(sheet.rows, header, &budget) ?? strength(sheet.rows, header, &budget) {
+            // Repeated weeks would rewrite two different sets to the same
+            // destination slot. Headers on notes-only tabs are ordinary text.
+            let weeks = header.weeks.map(\.week)
+            guard weeks.allSatisfy({ $0 >= 1 && $0 <= Double(Limits.weeks) }),
+                  Set(weeks).count == weeks.count else { throw SheetImportError.invalidContents }
             return parsed
         }
-        let notes = sheet.rows.joined().map(str).filter { !$0.isEmpty }.joined(separator: " · ").lowercased()
-        return Parsed(notes: notes)
+        var notes = ""
+        var remaining = Limits.notes
+        for row in sheet.rows {
+            try Task.checkCancellation()
+            for cell in row {
+                let value = str(cell)
+                guard !value.isEmpty else { continue }
+                let separator = notes.isEmpty ? "" : " · "
+                remaining -= separator.utf16.count + value.utf16.count
+                guard remaining >= 0 else { throw SheetImportError.invalidContents }
+                notes += separator + value
+            }
+        }
+        return Parsed(notes: notes.lowercased())
     }
 
     // MARK: program
@@ -303,13 +338,9 @@ public enum SheetProgram {
     public static func convert(_ sheets: [Sheet], name: String, now: Int64,
                                ids: some IDSource) throws -> SheetProgramFile {
         guard !sheets.isEmpty else { throw SheetImportError.empty }
-        let parsed = try sheets.map { (sheet: $0, p: try parse($0)) }
-        var planCount = 0
-        for item in parsed {
-            for exercise in item.p.exercises { planCount += exercise.plans.count }
-        }
-        // Every plan also gets a log. Both must fit in one phone backup.
-        guard planCount <= BackupRules.spaceRows / 2 else { throw SheetImportError.tooLarge }
+        var budget = RowBudget()
+        try budget.reserve(1 + sheets.count) // Program and days.
+        let parsed = try sheets.map { (sheet: $0, p: try parse($0, &budget)) }
 
         let weeks = max(1, parsed.map { $0.p.maxWeek }.max() ?? 0)
         let at = Double(now)
