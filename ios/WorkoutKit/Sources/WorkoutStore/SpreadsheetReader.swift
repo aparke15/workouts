@@ -43,6 +43,7 @@ public enum SpreadsheetReader {
         guard tabs.count <= maxSheets else { throw SheetImportError.tooLarge }
 
         var cells = 0
+        var remainingText = maxReadBytes
         var parsed = [String: [[SheetCell?]]]()
         var sheets = [Sheet]()
         for tab in tabs {
@@ -58,6 +59,14 @@ public enum SpreadsheetReader {
             }
             cells += rows.count * (rows.first?.count ?? 0)
             guard cells <= maxCells else { throw SheetImportError.tooLarge }
+            // A shared string may be referenced from many cells or tabs.
+            // Bound the text the converter will actually trim and parse.
+            for row in rows {
+                for case .text(let value)? in row {
+                    remainingText -= value.utf8.count
+                    guard remainingText >= 0 else { throw SheetImportError.tooLarge }
+                }
+            }
             sheets.append(Sheet(name: tab.name, rows: rows))
         }
         return sheets
