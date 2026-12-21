@@ -57,10 +57,17 @@ struct ThemeSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 current
+                if appTheme.loadFailed {
+                    Text("Couldn’t load your saved theme.").foregroundStyle(theme.bad)
+                    Button("Try again") { Task { await appTheme.load(model) } }
+                        .buttonStyle(WorkoutButtonStyle(variant: .secondary))
+                        .accessibilityIdentifier("theme.reload")
+                }
                 WorkoutCard {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Choose a theme").font(.title3.bold()).accessibilityAddTraits(.isHeader)
-                        grid([ThemeOption.system] + (setting.custom.map { [ThemeOption.custom($0)] } ?? []))
+                        let custom = setting.custom.flatMap { $0.check.ok ? ThemeOption.custom($0) : nil }
+                        grid([ThemeOption.system] + (custom.map { [$0] } ?? []))
                         schemePicker(shown)
                         grid(BuiltInTheme.all.filter { $0.scheme == shown }.map(ThemeOption.builtIn))
                     }
@@ -68,17 +75,23 @@ struct ThemeSettingsView: View {
                 WorkoutCard {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Your own theme").font(.title3.bold()).accessibilityAddTraits(.isHeader)
-                        Text("Pick a background, text and accent. Everything else is worked out from them.")
+                        if setting.custom?.check.ok == false {
+                            Text("Your saved colors are hard to read. Edit them to use your own theme again.")
+                                .foregroundStyle(theme.ink).fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("theme.custom.unreadable")
+                        }
+                        Text("Choose a background, text color and accent. You’ll see a preview as you edit.")
                             .foregroundStyle(theme.dim).fixedSize(horizontal: false, vertical: true)
                         Button(setting.custom == nil ? "Make your own theme" : "Edit your own theme",
                                systemImage: "paintbrush") { editing = true }
                             .buttonStyle(WorkoutButtonStyle(variant: .secondary))
+                            .disabled(appTheme.saving || appTheme.review == nil)
                             .accessibilityIdentifier("theme.custom.edit")
                         Button("Use the default theme", systemImage: "arrow.uturn.backward") {
                             appTheme.change(.reset, model: model, announce: "Midnight theme")
                         }
                         .buttonStyle(WorkoutButtonStyle(variant: .ghost))
-                        .disabled(setting.name == .default || appTheme.review == nil)
+                        .disabled(setting.name == .default || appTheme.saving || appTheme.review == nil)
                         .accessibilityHint("Midnight. Your own colors stay saved.")
                         .accessibilityIdentifier("theme.reset")
                     }
@@ -93,14 +106,16 @@ struct ThemeSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button("Done") { dismiss() }.accessibilityIdentifier("theme.done")
+                Button("Done") { dismiss() }.disabled(appTheme.saving).accessibilityIdentifier("theme.done")
             }
         }
         .navigationDestination(isPresented: $editing) {
             CustomThemeEditor(initial: editorStart)
         }
         .task { await appTheme.load(model) }
-        .modifier(ThemeAlerts())
+        .interactiveDismissDisabled(appTheme.saving)
+        .onChange(of: setting.name) { scheme = nil }
+        .modifier(ThemeAlerts(editing: $editing))
     }
 
     private var current: some View {
@@ -176,6 +191,7 @@ struct ThemeSettingsView: View {
             .contentShape(shape)
         }
         .buttonStyle(.plain)
+        .disabled(appTheme.saving || appTheme.review == nil)
         .accessibilityLabel(option.title)
         .accessibilityValue(option.description)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -187,6 +203,7 @@ struct ThemeSettingsView: View {
 private struct ThemeAlerts: ViewModifier {
     @Environment(AppTheme.self) private var appTheme
     @Environment(TrainingModel.self) private var model
+    @Binding var editing: Bool
 
     func body(content: Content) -> some View {
         @Bindable var appTheme = appTheme
@@ -194,7 +211,11 @@ private struct ThemeAlerts: ViewModifier {
             .alert("Couldn’t save theme", isPresented: Binding(
                 get: { appTheme.failure != nil }, set: { if !$0 { appTheme.failure = nil } }
             ), presenting: appTheme.failure) { change in
-                Button("Retry") { appTheme.change(change, model: model) }
+                Button("Retry") {
+                    appTheme.change(change, model: model) {
+                        if case .custom = change { editing = false }
+                    }
+                }
                 Button("Cancel", role: .cancel) {}
             } message: { _ in
                 Text("Nothing changed. Check your free space, then try again.")
@@ -325,6 +346,7 @@ private struct SystemSwatch: View {
 struct CustomThemeEditor: View {
     let initial: CustomTheme
     @State private var draft: CustomTheme
+    @State private var unfinished: Set<String> = []
     @FocusState private var focus: String?
     @Environment(AppTheme.self) private var appTheme
     @Environment(TrainingModel.self) private var model
@@ -354,9 +376,9 @@ struct CustomThemeEditor: View {
                         }
                         .tint(theme.ink)
                         .accessibilityIdentifier("theme.custom.start")
-                        ThemeColorField(title: "Background", key: "base", value: $draft.base, focus: $focus)
-                        ThemeColorField(title: "Text", key: "ink", value: $draft.ink, focus: $focus)
-                        ThemeColorField(title: "Accent", key: "accent", value: $draft.accent, focus: $focus)
+                        ThemeColorField(title: "Background", key: "base", value: $draft.base, unfinished: $unfinished, focus: $focus)
+                        ThemeColorField(title: "Text", key: "ink", value: $draft.ink, unfinished: $unfinished, focus: $focus)
+                        ThemeColorField(title: "Accent", key: "accent", value: $draft.accent, unfinished: $unfinished, focus: $focus)
                     }
                 }
                 ThemePreview(tokens: draft.tokens)
@@ -370,7 +392,7 @@ struct CustomThemeEditor: View {
                     appTheme.change(.custom(draft), model: model, announce: "Your own theme") { dismiss() }
                 }
                 .buttonStyle(WorkoutButtonStyle(variant: .primary))
-                .disabled(!check.ok || appTheme.saving)
+                .disabled(!check.ok || !unfinished.isEmpty || appTheme.saving || appTheme.review == nil)
                 .accessibilityIdentifier("theme.custom.use")
                 Button("Reset colors") { draft = initial }
                     .buttonStyle(WorkoutButtonStyle(variant: .ghost))
@@ -397,6 +419,7 @@ private struct ThemeColorField: View {
     let title: String
     let key: String
     @Binding var value: Int
+    @Binding var unfinished: Set<String>
     let focus: FocusState<String?>.Binding
     @State private var text = ""
     @Environment(\.workoutTheme) private var theme
@@ -418,7 +441,7 @@ private struct ThemeColorField: View {
             WorkoutField(label: "\(title) hex code", id: id, prompt: ThemeColor.hex(value), text: $text, focus: focus)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-            if typed == nil && !text.isEmpty {
+            if typed == nil && unfinished.contains(key) {
                 Text("Enter six hex digits, like #1a2b3c. Until then it stays \(ThemeColor.hex(value)).")
                     .font(.footnote).foregroundStyle(theme.bad)
                     .fixedSize(horizontal: false, vertical: true)
@@ -427,7 +450,12 @@ private struct ThemeColorField: View {
         }
         .onAppear { text = ThemeColor.hex(value) }
         .onChange(of: text) { _, new in
-            if let rgb = Self.parse(new), rgb != value { value = rgb }
+            if let rgb = Self.parse(new) {
+                unfinished.remove(key)
+                if rgb != value { value = rgb }
+            } else {
+                unfinished.insert(key)
+            }
         }
         .onChange(of: value) { _, new in
             if Self.parse(text) != new { text = ThemeColor.hex(new) }

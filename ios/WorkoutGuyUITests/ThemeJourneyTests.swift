@@ -189,6 +189,27 @@ final class ThemeJourneyTests: XCTestCase {
         selected("theme.option.forest")
     }
 
+    func testIncompleteColorCannotSaveAndCustomRetryReturnsToChooser() {
+        launch(["-failFirstTheme"])
+        openThemes(showing: "Midnight")
+        tap("theme.custom.edit")
+        replaceHex("accent", with: "ffe")
+        XCTAssertTrue(app.staticTexts["theme.custom.accent.hex.problem"].waitForExistence(timeout: 4))
+        XCTAssertFalse(button("theme.custom.use").isEnabled)
+        app.textFields["theme.custom.accent.hex"].typeText("500")
+        tap("Done")
+        check("Readable:")
+        tap("theme.custom.use")
+        let alert = app.alerts["Couldn’t save theme"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.buttons["Retry"].tap()
+        selected("theme.option.custom")
+        current("Custom")
+        tap("theme.custom.edit")
+        XCTAssertTrue(app.textFields["theme.custom.accent.hex"].waitForExistence(timeout: 4))
+        XCTAssertEqual(app.textFields["theme.custom.accent.hex"].value as? String, "#ffe500")
+    }
+
     func testLargeTextKeepsOneColumnAndTargets() {
         launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"])
         openThemes(showing: "Midnight")

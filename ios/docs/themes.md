@@ -34,6 +34,14 @@
   current choice writes nothing.
 - A failed write rolls back and offers **Retry**. The app keeps showing the
   previous theme.
+- An incomplete hex code disables **Use this theme** until it is valid or
+  the field loses focus and restores the last valid color. If a backup
+  includes unreadable colors, the app uses Midnight and keeps the original
+  colors available for editing. This also protects the launch preview.
+- The theme, workout view, countdown and plates share one settings row.
+  Changing one preserves the others and advances its version beyond any
+  restored timestamp. A write that would move the row beyond the backup
+  time or size limit leaves the previous version intact.
 - The web has no separate theme file. Themes travel with account records
   in a phone backup, so restoring with account records brings the theme,
   and skipping them keeps the current one.

@@ -14,6 +14,7 @@ public struct ThemeSettingsReview: Sendable {
     fileprivate let space: ShownSpace
     fileprivate let connection: UUID
     fileprivate let live: Bool
+    fileprivate let deleted: Bool
     // Only the theme fields are compared. Other settings may change meanwhile.
     fileprivate let theme: RecordValue
     fileprivate let customTheme: RecordValue
@@ -25,6 +26,7 @@ public struct ThemeSettingsReview: Sendable {
         self.space = space
         self.connection = connection
         self.live = live
+        deleted = row?.has("deletedAt") == true
         theme = live ? row?["theme"] ?? .null : .null
         customTheme = live ? row?["customTheme"] ?? .null : .null
         setting = ThemeSetting(row: row)
@@ -52,7 +54,8 @@ extension StoreCommand {
                             _ stamp: TrainingWrite) throws -> ThemeSettingsReview {
         guard review.space == space, review.connection == db.connectionID else { throw StoreError.wrongSpace }
         let current = try themeSettings()
-        guard current.theme == review.theme, current.customTheme == review.customTheme else {
+        guard current.deleted == review.deleted, current.theme == review.theme,
+              current.customTheme == review.customTheme else {
             throw ThemeSettingsError.stale
         }
         let name: ThemeName
@@ -61,7 +64,7 @@ extension StoreCommand {
         case .reset: name = .default
         case .choose(let chosen):
             guard ThemeName(rawValue: chosen.rawValue) == chosen else { throw ThemeSettingsError.invalid }
-            if chosen == .custom && current.setting.custom == nil { throw ThemeSettingsError.invalid }
+            if chosen == .custom && current.setting.custom?.check.ok != true { throw ThemeSettingsError.invalid }
             name = chosen
         case .custom(let theme):
             guard theme.check.ok else { throw ThemeSettingsError.invalid }
@@ -72,14 +75,9 @@ extension StoreCommand {
         if current.live, current.theme.text == name.rawValue, colors.map({ $0.record == current.customTheme }) ?? true {
             return current
         }
-        let old = try settingsRow()
-        var fields: RecordValue.Fields = current.live ? old?.fields ?? [:] : [:]
-        fields["id"] = "settings"
-        fields["createdAt"] = old?.fields?["createdAt"] ?? stamp.time
-        fields["updatedAt"] = stamp.time
-        fields["theme"] = .string(name.rawValue)
+        var fields: RecordValue.Fields = ["theme": .string(name.rawValue)]
         if let colors { fields["customTheme"] = colors.record }
-        try write(.accountSettings, .object(fields))
+        try saveSettings(fields, replacing: settingsRow(), stamp)
         return try themeSettings()
     }
 }

@@ -215,6 +215,13 @@ public struct ThemeSetting: Sendable, Hashable {
         self.custom = custom
     }
 
+    /// A file can contain syntactically valid hex codes with no contrast.
+    /// Keep them editable and use Midnight until the colors are readable.
+    public var readable: Self {
+        if name == .custom && custom?.check.ok != true { return Self(name: .default, custom: custom) }
+        return self
+    }
+
     /// A deleted or missing row is the default. A custom theme without
     /// colors falls back to the default, as does an unknown name.
     public init(row: RecordValue?) {
@@ -229,7 +236,7 @@ public struct ThemeSetting: Sendable, Hashable {
     public func resolved(system: ThemeScheme) -> ResolvedTheme {
         switch name {
         case .custom:
-            if let custom { return ResolvedTheme(id: "custom", scheme: custom.scheme, tokens: custom.tokens) }
+            if let custom, custom.check.ok { return ResolvedTheme(id: "custom", scheme: custom.scheme, tokens: custom.tokens) }
             return ResolvedTheme(BuiltInTheme.midnight)
         case .system: return ResolvedTheme(system == .light ? BuiltInTheme.paper : BuiltInTheme.midnight)
         case .builtIn(let id): return ResolvedTheme(BuiltInTheme.named(id) ?? BuiltInTheme.midnight)

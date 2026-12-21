@@ -49,6 +49,7 @@ final class AppTheme {
     private(set) var setting: ThemeSetting
     private(set) var review: ThemeSettingsReview?
     private(set) var saving = false
+    private(set) var loadFailed = false
     /// The change to retry after a failed write.
     var failure: ThemeChange?
     /// Another change arrived first (for example a restore).
@@ -78,7 +79,7 @@ final class AppTheme {
            let name = ThemeName(rawValue: cached.theme), name != .custom || cached.custom != nil {
             start = ThemeSetting(name: name, custom: cached.custom)
         }
-        setting = start
+        setting = start.readable
         #if DEBUG
         let arguments = ProcessInfo.processInfo.arguments
         failNext = TrainingDebug.testing && arguments.contains("-failFirstTheme")
@@ -102,19 +103,25 @@ final class AppTheme {
         }
     }
 
-    func load(_ model: TrainingModel) async {
+    func load(_ model: TrainingModel, afterConflict: Bool = false) async {
         guard let store = model.store, let space = model.space else { return }
         do {
             let review = try await store.command(in: space) { try $0.themeSettings() }
+            guard !Task.isCancelled, model.store === store, model.space == space, !saving || afterConflict else { return }
             apply(review)
         } catch {
-            // Keep what is shown. Opening Theme reads again.
+            guard !Task.isCancelled, model.store === store, model.space == space, !saving || afterConflict else { return }
+            self.review = nil
+            loadFailed = true
         }
     }
 
     private func apply(_ review: ThemeSettingsReview) {
+        loadFailed = false
         self.review = review
-        setting = review.setting
+        let next = review.setting.readable
+        guard setting != next else { return }
+        setting = next
         let cached = Cached(theme: setting.name.rawValue, custom: setting.custom)
         try? JSONEncoder().encode(cached).write(to: cache, options: .atomic)
     }
@@ -153,13 +160,14 @@ final class AppTheme {
                     // review so the next program action is not seen as stale.
                     return (written, try tx.trainingSnapshot(draft: draft))
                 }
+                guard model.store === store, model.space == space else { return }
                 apply(written)
                 if !model.saving { model.snapshot = snapshot }
                 if let announce { UIAccessibility.post(notification: .announcement, argument: announce) }
                 done?()
             } catch ThemeSettingsError.stale {
                 changedElsewhere = true
-                await load(model)
+                await load(model, afterConflict: true)
             } catch ThemeSettingsError.invalid {
                 refused = true
             } catch {

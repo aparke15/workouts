@@ -169,7 +169,7 @@ extension WorkoutStoreTests {
         try await store.theme(.choose(.builtIn("sage")), t + 20)
         let native = try await store.exportPhoneBackup(in: .local, at: t + 100)
         let restored = try WorkoutStore(url: temporaryStoreURL())
-        try await restored.theme(.choose(.builtIn("cherry")), t + 30)
+        try await restored.theme(.choose(.builtIn("cherry")), t + 15)
         // Without account records the destination keeps its own theme.
         let skipped = try await restored.previewPhoneRestore(native, in: .local, includeAccount: false, now: t + 110)
         _ = try await restored.confirmPhoneRestore(skipped, stamp("skip", t + 115))
@@ -195,5 +195,69 @@ extension WorkoutStoreTests {
         try await restored.theme(.custom(navy), t + 160)
         row = try await restored.settings()
         XCTAssertEqual(row["customTheme"]["base"], "#0b1220")
+    }
+
+    func testThemeSettingsFasterClockDoesNotReverseChoicesAfterRestore() async throws {
+        let now: Int64 = 1_800_000_000_000
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        try await store.command(in: .local) { tx in
+            try tx.write(.accountSettings, ["id": "settings", "theme": "plum", "unit": "kg",
+                "createdAt": .integer(now), "updatedAt": .fraction(Double(now) + 600_000.75)])
+        }
+        let previous = try await store.exportPhoneBackup(in: .local, at: now)
+        try await store.theme(.custom(navy), now + 10)
+        try await store.command(in: .local) { tx in
+            try tx.setWorkoutListView(.combined, reviewing: tx.programLineup(), stamp("list", now + 20))
+        }
+        let restore = try await store.previewPhoneRestore(previous, in: .local, includeAccount: true, now: now + 30)
+        XCTAssertEqual(restore.accountCounts["keptNewer"], 1)
+        _ = try await store.confirmPhoneRestore(restore, stamp("restore", now + 40))
+        let row = try await store.settings()
+        XCTAssertEqual(row["updatedAt"], .integer(now + 600_002))
+        XCTAssertEqual(row["customTheme"], navy.record)
+        XCTAssertEqual([row["theme"], row["workoutView"], row["unit"]], ["custom", "combined", "kg"])
+    }
+
+    func testThemeSettingsKeepUnreadableImportedColorsEditableAndRejectStaleDeletion() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        let review = try await store.command(in: .local) { try $0.themeSettings() }
+        try await store.command(in: .local) { tx in
+            try tx.write(.accountSettings, ["id": "settings", "createdAt": 1, "updatedAt": 2, "deletedAt": 2])
+            XCTAssertThrowsError(try tx.changeTheme(.choose(.system), reviewing: review, stamp("stale", 5))) {
+                XCTAssertEqual($0 as? ThemeSettingsError, .stale)
+            }
+            XCTAssertEqual(try tx.settingsRow()?["deletedAt"], 2)
+            try tx.write(.accountSettings, ["id": "settings", "createdAt": 1, "updatedAt": 6,
+                                            "theme": "custom", "customTheme": unreadable.record])
+            let imported = try tx.themeSettings()
+            XCTAssertEqual(imported.setting.resolved(system: .light), ResolvedTheme(.midnight))
+            XCTAssertEqual(imported.setting.readable, ThemeSetting(name: .default, custom: unreadable))
+            XCTAssertThrowsError(try tx.changeTheme(.choose(.custom), reviewing: imported, stamp("bad", 8))) {
+                XCTAssertEqual($0 as? ThemeSettingsError, .invalid)
+            }
+            try tx.changeTheme(.custom(navy), reviewing: imported, stamp("edit", 9))
+            XCTAssertEqual(try tx.themeSettings().setting.readable, ThemeSetting(name: .custom, custom: navy))
+        }
+    }
+
+    func testThemeSettingsKeepBackupLimitsAndPendingVersion() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        let now: Int64 = 1_800_000_000_000
+        try await store.command(in: .local) { tx in
+            try tx.write(.accountSettings, ["id": "settings", "theme": "paper", "createdAt": .integer(now),
+                "updatedAt": .integer(now + Int64(BackupRules.maxAhead))])
+        }
+        let previous = try await store.settingsRecord()
+        do {
+            try await store.theme(.choose(.system), now)
+            XCTFail("A newer timestamp would be outside the import window")
+        } catch let error as StoreError {
+            XCTAssertEqual(error, .invalidRecord)
+        }
+        let after = try await store.settingsRecord()
+        XCTAssertEqual(after?.payload, previous?.payload)
+        XCTAssertEqual(after?.pending, previous?.pending)
+        try await store.theme(.choose(.system), now + 1)
+        _ = try await store.exportPhoneBackup(in: .local, at: now + 1)
     }
 }

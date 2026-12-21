@@ -70,8 +70,7 @@ extension StoreCommand {
         guard !changes.isEmpty else { return }
         let old = try settingsRow() ?? .null
         guard old.has("deletedAt") == review.row.has("deletedAt") else { throw PlateSettingsError.stale }
-        var fields = old.has("deletedAt") ? [:] : old.fields ?? [:]
-        var both = fields["plates"]?.fields ?? [:]
+        var both: RecordValue.Fields = old.has("deletedAt") ? [:] : old["plates"].fields ?? [:]
         for (unit, set) in changes {
             guard unit == "kg" || unit == "lb" else { throw StoreError.invalidRecord }
             guard old["plates"][unit] == review.row["plates"][unit] else { throw PlateSettingsError.stale }
@@ -80,11 +79,7 @@ extension StoreCommand {
             values["plates"] = .array(set.plates.map(RecordValue.numeric))
             both[unit] = .object(values)
         }
-        fields["plates"] = .object(both)
-        fields["id"] = "settings"
-        fields["createdAt"] = old.fields?["createdAt"] ?? stamp.time
-        fields["updatedAt"] = stamp.time
-        try write(.accountSettings, .object(fields))
+        try saveSettings(["plates": .object(both)], replacing: old, stamp)
     }
 
     private func gymSession(_ target: WorkoutTarget) throws -> WorkoutSession {

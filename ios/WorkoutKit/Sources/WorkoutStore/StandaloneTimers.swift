@@ -175,13 +175,7 @@ extension StoreCommand {
         case .run: throw TimerError.invalid
         case .countdown(let seconds):
             guard [0, 3, 5, 10].contains(seconds) else { throw TimerError.invalid }
-            let old = try settingsRow()
-            var fields: RecordValue.Fields = old?["deletedAt"] == .null ? old?.fields ?? [:] : [:]
-            fields["id"] = "settings"
-            fields["createdAt"] = old?.fields?["createdAt"] ?? stamp.time
-            fields["updatedAt"] = stamp.time
-            fields["countdown"] = .integer(Int64(seconds))
-            try write(.accountSettings, .object(fields))
+            try saveSettings(["countdown": .integer(Int64(seconds))], replacing: settingsRow(), stamp)
             return try timers(saved: review.saved)
         case .delete(let key):
             guard let draft = review.saved.first(where: { $0.id == key }), let old = draft.original
