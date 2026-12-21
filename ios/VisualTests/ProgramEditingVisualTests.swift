@@ -98,7 +98,13 @@ final class ProgramEditingVisualTests: XCTestCase {
             XCUIDevice.shared.press(.home)
             app.activate()
             XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5))
-            let shot = screen.screenshot()
+            var shot = screen.screenshot()
+            // Running foreground can precede the end of the system transition.
+            for _ in 0..<10 {
+                let next = screen.screenshot()
+                if next.pngRepresentation == shot.pngRepresentation { break }
+                shot = next
+            }
             let data = shot.pngRepresentation
             if data == previous, screen.screenshot().pngRepresentation == data {
                 let image = try XCTUnwrap(shot.image.cgImage)
