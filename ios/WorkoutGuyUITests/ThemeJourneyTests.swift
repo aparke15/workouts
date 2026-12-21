@@ -165,6 +165,11 @@ final class ThemeJourneyTests: XCTestCase {
         selected("theme.option.midnight")
         current("Midnight")
         XCTAssertTrue(button("theme.option.custom").exists)
+        // Reset is at the bottom. On a taller phone XCTest can report the
+        // custom option as hittable while it sits behind the sheet toolbar.
+        app.swipeDown()
+        XCTAssertGreaterThanOrEqual(button("theme.option.custom").frame.minY,
+                                    app.navigationBars.firstMatch.frame.maxY)
         tap("theme.option.custom")
         selected("theme.option.custom")
         tap("theme.done")
