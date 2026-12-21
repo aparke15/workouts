@@ -60,7 +60,7 @@ struct ProgramFilesView: View {
             Group {
                 if let review {
                     ScrollView {
-                        VStack(alignment: .leading, spacing: 16) {
+                        VStack(alignment: .leading, spacing: 28) {
                             preview(review)
                         }
                         .padding()
