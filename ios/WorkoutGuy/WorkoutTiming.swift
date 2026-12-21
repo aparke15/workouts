@@ -118,8 +118,12 @@ struct CorrectDurationView: View {
             Button("Save and finish") {
                 guard let activeMs else { return }
                 let correction = request
-                model.save { tx, stamp in
-                    try tx.finishWorkout(stamp, correcting: correction, activeMs: activeMs)
+                if correction.finishingEarly {
+                    model.correct(.finishAfterTimeCorrection(correction, activeMs: activeMs))
+                } else {
+                    model.save { tx, stamp in
+                        try tx.finishWorkout(stamp, correcting: correction, activeMs: activeMs)
+                    }
                 }
             }
             .disabled(activeMs == nil)

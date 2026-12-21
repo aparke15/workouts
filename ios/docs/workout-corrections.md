@@ -15,8 +15,11 @@ The phone can correct training offline. The reference behavior comes from
    and the one-step **Undo last set** is retired because it held pre-edit plans.
 2. **Workout options** adds **Add set · ⟨exercise⟩** (this week only, like the
    web logger's “+ add set”) and **Replace ⟨exercise⟩ permanently**.
-3. **Finish early** now offers Undo, which reopens the same workout with its
-   start time and logged sets. Rest and the timer restart clean.
+3. **Finish early** and **Discard workout** offer Undo, including after
+   correcting an overlong duration. Undo reopens the same workout with its
+   start time, sets, notes and any accepted interval result that still matches
+   the prescription. It does not restart a rest or interval timer. **Save swap**
+   offers immediate Undo as well as the existing **Give back** option.
 4. **Program tab**, expand a day. Logged sets have a **Correct** pencil, in
    any week, including earlier weeks reached with the week arrows. A running
    workout or an ended program blocks the edit and says why.
@@ -83,15 +86,15 @@ the draft and leaves Save up to the user.
   invalidates the offer to reopen it. Corrections and Undo must still fit
   in a phone backup using the current clock.
   In-workout receipts also require the workout revision the change left.
-  An early finish reopens only when no workout or standalone timer runs.
+  Undo can reopen a session only when no workout or standalone timer runs.
 - **App** `TrainingModel+Corrections.swift` runs actions with the same rest
   expiry, lineup and draft checks as `save`, and keeps the receipt from the
   same transaction. `WorkoutCorrectionViews.swift` holds the sheets and the
   Undo bar. Integration edits: `Editor.correction`, workout options and order
   rows, day cards, the workout note, the add-exercise name, the swap card,
   workout deletion and early finish, and the root `CorrectionFeedback`.
-- Early finish and deletion keep their fault flags (`-failFirstFinish`,
-  `-failFirstHistory`). Every other correction and Undo uses
+- Early finish, time correction, swap, discard and deletion retain their
+  original fault flags. Other corrections and Undo use
   `-failFirstCorrectionEdit`.
 
 ### Differences from the web
@@ -100,7 +103,6 @@ the draft and leaves Save up to the user.
   only removes open sets, so a correction never hides training.
 - The web undoes by replaying row images in the same session. The phone
   offers Undo for five seconds and refuses it once any affected row changed.
-- An early finish that needed a duration correction is saved without Undo.
 
 ## Checks
 

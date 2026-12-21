@@ -52,7 +52,8 @@ struct CorrectionChange: Sendable {
 /// In-memory only. A relaunch keeps the correction and drops the offer.
 public struct CorrectionReceipt: Sendable, Identifiable {
     public enum Kind: Sendable, Equatable {
-        case setCorrected, setCleared, setAdded, setsChanged, perSide, replaced, finishedEarly, workoutDeleted
+        case setCorrected, setCleared, setAdded, setsChanged, perSide, replaced, swappedToday
+        case finishedEarly, workoutDiscarded, workoutDeleted
     }
 
     public let id = UUID()
@@ -66,10 +67,12 @@ public struct CorrectionReceipt: Sendable, Identifiable {
     /// new log with another ID for an affected slot, a new winner, a regenerated
     /// plan or a peer edit anywhere in the program refuses the Undo.
     let image: [CorrectionRowKey: RecordValue]
-    /// The running workout before an early finish, reopened on undo.
+    /// The running workout before an early finish or discard, reopened on undo.
     let reopening: Data?
     /// The workout revision an in-workout correction left.
     let sessionRevision: Int64?
+    /// A swap can move focus to a replacement that Undo will retire.
+    let previousFocus: String?
 }
 
 public enum CorrectionAction: Sendable {
@@ -79,7 +82,10 @@ public enum CorrectionAction: Sendable {
     case clearWorkoutSet(WorkoutTarget, plan: RecordKey)
     case addWorkoutSet(WorkoutTarget, exercise: RecordValue)
     case replaceInWorkout(WorkoutTarget, exercise: RecordKey, name: String, startWeight: Double?)
+    case swapToday(WorkoutTarget, exercise: RecordKey, name: String, startWeight: Double?)
     case finishEarly(WorkoutTarget)
+    case finishAfterTimeCorrection(DurationCorrection, activeMs: Int64)
+    case discardWorkout(WorkoutTarget)
     case deleteWorkout(FinishedWorkout)
     case changeSets(program: RecordKey, exercise: RecordValue, week: Int, delta: Int, scope: SetScope)
     case perSide(program: RecordKey, exercise: RecordValue, weight: Bool, amount: Bool)
@@ -130,23 +136,39 @@ extension StoreCommand {
             try addWorkoutSet(target, exercise: exercise, stamp)
             return try receipt(.setAdded, subject: exercise["name"].text ?? "", program: program, before: before,
                                inWorkout: true)
-        case let .replaceInWorkout(target, exercise, name, startWeight):
+        case let .replaceInWorkout(target, exercise, name, startWeight),
+             let .swapToday(target, exercise, name, startWeight):
             let (program, before, _) = try workoutImage(target, plan: nil)
             let session = try checkedSetSession(target)
             let day = try session.day(in: workoutProgram(session))
             guard let planned = day.exercises.first(where: { $0.id == exercise }) else { throw CorrectionError.changed }
             try target.checkAppend(planned, in: day)
-            try swap(target, exercise: exercise, name: name, startWeight: startWeight, stamp)
-            return try receipt(.replaced, subject: planned["name"].text ?? "", program: program, before: before,
-                               inWorkout: true)
+            let kind: CorrectionReceipt.Kind
+            if case .swapToday = action {
+                // A signed-in swap also owns sync recovery rows outside the program image.
+                guard space.owner == .anonymous else { throw CorrectionError.unavailable }
+                try quickSwap(target, exercise: exercise, name: name, startWeight: startWeight, stamp)
+                kind = .swappedToday
+            } else {
+                try swap(target, exercise: exercise, name: name, startWeight: startWeight, stamp)
+                kind = .replaced
+            }
+            return try receipt(kind, subject: planned["name"].text ?? "", program: program, before: before,
+                               inWorkout: true, previousFocus: session.nextExerciseId)
         case .finishEarly(let target):
-            guard let running = try session(), let saved = try activeSession() else { throw CorrectionError.changed }
-            let program = RecordKey(running.programId)
-            let before = try programImage(program)
-            let day = try trainingProgram(program).progress.days.first { $0.id == RecordKey(running.dayId) }
-            try finishWorkout(stamp, target: target, skippingOpen: true)
-            return try receipt(.finishedEarly, subject: day?["name"].text ?? "Workout", program: program,
-                               before: before, reopening: saved)
+            return try closingWorkout(.finishedEarly) {
+                try finishWorkout(stamp, target: target, skippingOpen: true)
+            }
+        case let .finishAfterTimeCorrection(request, activeMs):
+            guard request.finishingEarly else { throw CorrectionError.unavailable }
+            return try closingWorkout(.finishedEarly) {
+                try finishWorkout(stamp, correcting: request, activeMs: activeMs)
+            }
+        case .discardWorkout(let target):
+            guard space.owner == .anonymous else { throw CorrectionError.unavailable }
+            return try closingWorkout(.workoutDiscarded) {
+                try discardWorkout(target, stamp)
+            }
         case .deleteWorkout(let target):
             guard let program = target.row["programId"].key else { throw CorrectionError.changed }
             let before = try programImage(program)
@@ -343,6 +365,16 @@ extension StoreCommand {
 
     // MARK: Undo
 
+    private func closingWorkout(_ kind: CorrectionReceipt.Kind, _ close: () throws -> Void) throws -> CorrectionReceipt? {
+        guard let running = try session(), let saved = try activeSession() else { throw CorrectionError.changed }
+        let program = RecordKey(running.programId)
+        let before = try programImage(program)
+        let day = before[CorrectionRowKey(kind: .days, id: RecordKey(running.dayId))]
+        try close()
+        return try receipt(kind, subject: day?["name"].text ?? "Workout", program: program,
+                           before: before, reopening: saved)
+    }
+
     private func undoCorrection(_ receipt: CorrectionReceipt, _ stamp: TrainingWrite) throws {
         guard receipt.space == space else { throw StoreError.wrongSpace }
         let running = try session()
@@ -399,12 +431,18 @@ extension StoreCommand {
         if let saved = receipt.reopening {
             var reopened = try JSONDecoder().decode(WorkoutSession.self, from: saved)
             reopened.rest = nil
-            reopened.interval = nil
+            if let interval = reopened.interval {
+                let day = try reopened.day(in: workoutProgram(reopened))
+                reopened.interval = try interval.restored(in: day)
+            }
             reopened.undoSequence = nil
             reopened.typeEditSequence = nil
             reopened.revision = version
             try setActiveSession(JSONEncoder().encode(reopened))
         } else if receipt.sessionRevision != nil, var workout = running {
+            if receipt.kind == .swappedToday || receipt.kind == .replaced {
+                workout.nextExerciseId = receipt.previousFocus
+            }
             try retireSetUndo(&workout)
         }
     }
@@ -481,19 +519,20 @@ extension StoreCommand {
 
     private func receipt(_ kind: CorrectionReceipt.Kind, subject: String, program: RecordKey,
                          before: [CorrectionRowKey: RecordValue], reopening: Data? = nil,
-                         inWorkout: Bool = false) throws -> CorrectionReceipt? {
+                         inWorkout: Bool = false, previousFocus: String? = nil) throws -> CorrectionReceipt? {
         var changes = [CorrectionChange]()
         let after = try programImage(program)
         for (key, row) in after where before[key] != row {
             changes.append(CorrectionChange(kind: key.kind, id: key.id, before: before[key], after: row))
         }
-        guard !changes.isEmpty else { return nil }
+        // Discarding an untouched workout may only clear the local session.
+        guard !changes.isEmpty || reopening != nil else { return nil }
         changes.sort { ($0.kind.rawValue, $0.id) < ($1.kind.rawValue, $1.id) }
         var revision: Int64?
         if inWorkout { revision = try session()?.revision }
         return CorrectionReceipt(kind: kind, subject: subject, space: space, program: program, changes: changes,
                                  image: after,
-                                 reopening: reopening, sessionRevision: revision)
+                                 reopening: reopening, sessionRevision: revision, previousFocus: previousFocus)
     }
 
     private func spaceRows(_ kind: RecordKind) throws -> [RecordValue] {

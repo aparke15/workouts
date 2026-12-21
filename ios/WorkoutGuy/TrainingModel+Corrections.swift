@@ -39,7 +39,9 @@ extension CorrectionReceipt {
         case .setsChanged: "\(name) sets changed."
         case .perSide: "\(name) sides changed."
         case .replaced: "\(name) replaced."
+        case .swappedToday: "\(name) swapped for today."
         case .finishedEarly: "\(subject.isEmpty ? "Workout" : subject) finished early."
+        case .workoutDiscarded: "Workout discarded."
         case .workoutDeleted: "\(subject.isEmpty ? "Workout" : subject) deleted."
         }
     }
@@ -91,7 +93,7 @@ extension TrainingModel {
             do {
                 let committed = try await pending.value
                 if let log = loggedPerformance { finishRecordNotice(for: log) }
-                snapshot = committed
+                applyCorrectionSnapshot(committed)
                 editor = nil
                 correction = nil
                 historyEditor = nil
@@ -102,6 +104,7 @@ extension TrainingModel {
                 if let text { UIAccessibility.post(notification: .announcement, argument: text) }
                 saving = false
                 done?()
+                persistExpiry()
             } catch StoreError.wrongSpace {
                 invalidateShownSpace()
             } catch let request as DurationCorrection {
@@ -109,6 +112,7 @@ extension TrainingModel {
                 correction = request
             } catch let error where error is ProgramScheduleError || error is WorkoutInputError {
                 editor = nil
+                correction = nil
                 historyEditor = nil
                 snapshot = nil
                 await open()
@@ -122,6 +126,7 @@ extension TrainingModel {
                     corrections.failure = message
                 } else {
                     editor = nil
+                    correction = nil
                     historyEditor = nil
                     corrections.problem = message
                 }
@@ -149,6 +154,7 @@ extension TrainingModel {
     private func reviewChanged(_ message: String) async {
         corrections = CorrectionState()
         editor = nil
+        correction = nil
         historyEditor = nil
         snapshot = nil
         await open()

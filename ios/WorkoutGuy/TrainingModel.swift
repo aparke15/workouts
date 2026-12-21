@@ -34,7 +34,7 @@ final class TrainingModel {
         persistExpiry()
     }
 
-    private func persistExpiry() {
+    func persistExpiry() {
         guard !saving, !showFailure, alerts.observed != nil else { return }
         // As with Retry, use the original observation even after clock rollback.
         save()
@@ -49,6 +49,11 @@ final class TrainingModel {
     // logged set or timer return retires it. Notes and pauses only
     // refresh the submission target. This generation never goes to disk.
     private(set) var setEditorGeneration: Int64 = 0
+    func applyCorrectionSnapshot(_ committed: TrainingSnapshot) {
+        // Crossing the session boundary must not revive a retained set entry.
+        if (snapshot?.session == nil) != (committed.session == nil) { setEditorGeneration += 1 }
+        snapshot = committed
+    }
     var saving = false
     private(set) var openFailed = false
     var timerLibrary: TimerLibrary?
@@ -103,6 +108,8 @@ final class TrainingModel {
         saving = false
         editor = nil
         correction = nil
+        corrections = CorrectionState()
+        loggedPerformance = nil
         historyEditor = nil
         snapshot = nil
         self.space = nil
@@ -180,7 +187,7 @@ extension TrainingModel {
 extension TrainingModel {
     typealias Mutation = @Sendable (borrowing StoreCommand, TrainingWrite) throws -> Void
 
-    enum Edit { case swap, discard, finish, history, startInterval, plates, focus, finishDraft, programStructure }
+    enum Edit { case history, startInterval, plates, focus, finishDraft, programStructure }
 
     /// An expiry may commit by itself or alongside the next user action.
     func save(logging: Bool = false, change: PauseChange? = nil, edit: Edit? = nil, draft: DraftRoute? = nil,
@@ -284,6 +291,7 @@ extension TrainingModel {
                 }
                 // A rest can expire while the person is typing in a sheet.
                 if mutation != nil || draft != nil {
+                    corrections = CorrectionState()
                     editor = nil
                     correction = nil
                 }
