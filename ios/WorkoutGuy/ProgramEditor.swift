@@ -345,6 +345,7 @@ struct ProgramEditor: View {
                         model.save { tx, stamp in try tx.clearGoal(program: id, plan: plan, metric: metric, stamp) }
                     }
                 }
+                EditorHistoryButton(exercise: exercise)
             }
         }
         .environment(\.editMode, .constant(metric == .interval ? .active : .inactive))

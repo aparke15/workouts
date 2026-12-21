@@ -21,6 +21,7 @@ struct HistoryView: View {
         fileprivate var revision: Load?
         fileprivate var failed = false
     }
+    @FocusState private var searchFocus: String?
     let cache: Cache
 
     private var calendar: Calendar {
@@ -109,9 +110,17 @@ struct HistoryView: View {
                             }
                         }
                     } else {
-                        RepsHistoryList(histories: history.exerciseHistories).tint(theme.ink)
+                        ExerciseHistoryList(histories: history.exerciseHistories, focus: $searchFocus)
                     }
                 }.padding().id("exercise-history")
+            }
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                geometry.containerSize.height - geometry.contentInsets.bottom
+            } action: { old, new in
+                // A short history sits at the bottom until the keyboard reduces the viewport.
+                if new < old, searchFocus == "history.search" {
+                    reader.scrollTo("exercise-history", anchor: .top)
+                }
             }
         }
     }
@@ -329,87 +338,3 @@ private struct PickerZoneProbe: View {
     }
 }
 #endif
-
-private struct RepsHistoryList: View {
-    @Environment(\.workoutTheme) private var theme
-    let histories: [RepsHistory]
-
-    private func result(_ log: RecordValue, session: RepsHistory.Session) -> String {
-        let side = session.perSide ? " per side" : ""
-        if session.metric == "time" {
-            return log["actualTime"].number == nil ? "Done" : "\(log["actualTime"].formatted) seconds\(side)"
-        }
-        if session.metric == "interval" { return log.intervalResult }
-        let reps = "\(log["actualReps"].formatted) reps\(side)"
-        if session.metric == "weight_reps", log.has("actualWeight") {
-            let suffix = session.weightPerSide ? " per side" : ""
-            return "\(log["actualWeight"].formatted) \(session.sourceUnit)\(suffix) × \(reps)"
-        }
-        return reps
-    }
-
-    private func metricName(_ metric: String) -> String {
-        switch metric {
-        case "weight_reps": "Weight and reps"
-        case "reps_only": "Reps only"
-        case "time": "Timed"
-        default: "Interval"
-        }
-    }
-
-    var body: some View {
-        LazyVStack(alignment: .leading, spacing: 12) {
-            Text(histories.allSatisfy { $0.metric == "reps_only" && !$0.mixed }
-                 ? "Reps only · All dates" : "Exercise history · All dates")
-                .font(.headline).accessibilityAddTraits(.isHeader)
-            ForEach(histories) { item in
-                DisclosureGroup {
-                    if item.metric != "interval" {
-                        ExerciseGuideButton(name: item.name, identifier: "guide.progress.\(item.name)")
-                    }
-                    ForEach(item.sessions) { session in
-                        VStack(alignment: .leading, spacing: 4) {
-                            let day = Date(timeIntervalSince1970: session.date / 1000)
-                            Text("\(session.program) · Week \(session.week) · \(day.formatted(date: .abbreviated, time: .omitted))")
-                                .font(.subheadline).foregroundStyle(theme.dim)
-                            if item.mixed { Text(metricName(session.metric)).font(.subheadline) }
-                            let warmups = session.logs.filter { $0["type"] == "warmup" }
-                            let work = session.logs.filter { $0["type"] != "warmup" }
-                            Text("Work sets · \(work.count)").font(.subheadline)
-                            if session.volume > 0 {
-                                Text("Volume · \(RecordValue.numeric(session.volume).formatted) \(item.unit)")
-                            }
-                            ForEach(warmups + work, id: \.id) { log in
-                                let type = log["type"].text.map { " · " + SetChoice.named($0).title } ?? ""
-                                Text("\(result(log, session: session))\(type)")
-                                    .foregroundStyle(log["type"] == "warmup" ? Color.secondary : Color.primary)
-                            }
-                        }
-                        .accessibilityElement(children: .combine)
-                        .padding(.vertical, 6)
-                    }
-                } label: {
-                    VStack(alignment: .leading) {
-                        Text(item.name).font(.headline)
-                        if item.mixed { Text("Shared history · Latest metric · \(metricName(item.metric))") }
-                        if item.metric == "weight_reps", let top = item.topWeight {
-                            let load = top.weightPerSide ? " per side" : ""
-                            let amount = top.repsPerSide ? " per side" : ""
-                            Text("Top · \(RecordValue.numeric(top.weight).formatted) \(item.unit)\(load) × \(RecordValue.numeric(top.reps).formatted)\(amount)")
-                        } else if item.metric == "interval", let best = item.bestRounds {
-                            let extra = best.extra.map { " + \(RecordValue.numeric($0).formatted) reps" } ?? ""
-                            Text("Best · \(RecordValue.numeric(best.rounds).formatted) rounds\(extra)")
-                        } else if (item.metric == "time" || item.metric == "interval"), let best = item.longest {
-                            let side = item.sessions.first { $0.longest == best }?.perSide == true
-                            Text("Best · \(RecordValue.numeric(best).formatted) seconds\(side ? " per side" : "")")
-                        } else if item.metric != "time", let best = item.best {
-                            Text("Best · \(RecordValue.numeric(best).formatted) reps")
-                        }
-                    }.frame(minHeight: 44)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("history.exercise.\(item.name)")
-                }
-            }
-        }
-    }
-}

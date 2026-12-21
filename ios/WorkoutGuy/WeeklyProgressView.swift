@@ -217,7 +217,7 @@ private struct WeeklyProgressView: View {
 
 /// Reject vertical pans before recognition so the surrounding scroll view
 /// can always reach the map, including a swipe that starts inside a bar.
-private struct ChartScrub: UIGestureRecognizerRepresentable {
+struct ChartScrub: UIGestureRecognizerRepresentable {
     let select: (CGFloat) -> Void
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
