@@ -181,6 +181,25 @@ extension WorkoutStoreTests {
         }
     }
 
+    func testCorrectionUndoCannotReopenAWorkoutAfterTheProgramEnds() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        try await store.command(in: .local) { tx in
+            try seedCorrection(tx)
+            try tx.startWorkout(program: "p", day: "a", week: 1, at(200))
+            let receipt = try XCTUnwrap(tx.correct(.finishEarly(XCTUnwrap(tx.trainingSnapshot().target)), at(300)))
+            try tx.changeProgram("p", action: .end, reviewing: tx.programLineup(), confirmed: true, at(310))
+            let finished = try tx.programImage("p")
+            let state = try tx.record(.programStates, id: "p")
+            XCTAssertThrowsError(try tx.correct(.undo(receipt), at(320))) {
+                XCTAssertEqual($0 as? CorrectionError, .changed)
+            }
+            XCTAssertNil(try tx.session())
+            XCTAssertFalse(try tx.canRegenerate("p"))
+            XCTAssertEqual(try tx.programImage("p"), finished)
+            XCTAssertEqual(try tx.record(.programStates, id: "p"), state)
+        }
+    }
+
     func testCorrectionUndoesAWorkoutDeletion() async throws {
         let store = try WorkoutStore(url: temporaryStoreURL())
         let (receipt, deleted) = try await store.command(in: .local) { tx in
@@ -230,6 +249,61 @@ extension WorkoutStoreTests {
                                                             scope: .week), at(250))) {
                 XCTAssertEqual($0 as? CorrectionError, .changed)
             }
+        }
+    }
+
+    func testCorrectionChangesRespectClockAheadRowsAndForeignSlotIDs() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        try await store.command(in: .local) { tx in
+            try seedCorrection(tx)
+            try tx.revise(.exercises, press(tx), at(500)) { _ in }
+            let third = try XCTUnwrap(plans(tx, week: 1).first { $0.id == "ax:w1:s3" })
+            try tx.revise(.setPlans, third, at(600)) { _ in }
+            let removed = try XCTUnwrap(tx.correct(.changeSets(program: "p", exercise: press(tx), week: 1, delta: -1,
+                                                               scope: .future), at(200)))
+            XCTAssertEqual(try press(tx)["updatedAt"], 501)
+            let hidden = try XCTUnwrap(tx.programRows(.setPlans, program: "p", includeDeleted: true)
+                .first { $0.id == third.id })
+            XCTAssertEqual(hidden["updatedAt"], 601)
+            XCTAssertEqual(hidden["deletedAt"], 200)
+            try tx.correct(.undo(removed), at(220))
+            XCTAssertEqual(try press(tx)["updatedAt"], 602)
+            XCTAssertEqual(try plans(tx, week: 1).first { $0.id == third.id }?["updatedAt"], 602)
+
+            try tx.write(.setPlans, ["id": "ax:w1:s4", "programId": "other", "deletedAt": 510, "updatedAt": 510])
+            let marker = try tx.record(.setPlans, id: "ax:w1:s4")
+            let added = try XCTUnwrap(tx.correct(.changeSets(program: "p", exercise: press(tx), week: 1, delta: 1,
+                                                             scope: .week), at(230)))
+            let extra = try XCTUnwrap(plans(tx, week: 1).first { $0["setNumber"] == 4 })
+            XCTAssertNotEqual(extra.id, "ax:w1:s4")
+            XCTAssertEqual(try tx.record(.setPlans, id: "ax:w1:s4"), marker)
+            try tx.correct(.undo(added), at(240))
+            XCTAssertEqual(try plans(tx, week: 1).count, 3)
+            XCTAssertEqual(try tx.record(.setPlans, id: "ax:w1:s4"), marker)
+        }
+    }
+
+    func testCorrectionCrossingTheBackupWindowRollsBackAndCanBeRetried() async throws {
+        let url = try temporaryStoreURL()
+        let store = try WorkoutStore(url: url)
+        let before = try await store.command(in: .local) { tx in
+            try seedCorrection(tx)
+            try tx.revise(.exercises, press(tx), at(Int64(BackupRules.maxAhead) + 200)) { _ in }
+            return (try press(tx), try tx.record(.exercises, id: "ax"))
+        }
+        let action = CorrectionAction.changeSets(program: "p", exercise: before.0, week: 1, delta: 1, scope: .week)
+        do {
+            try await store.command(in: .local) { tx in _ = try tx.correct(action, at(200)) }
+            XCTFail("The changed row would fall outside the restore window")
+        } catch PhoneBackupError.rowsWouldBeSkipped(let skipped) {
+            XCTAssertEqual(skipped["future"], 1)
+        }
+        let reopened = try WorkoutStore(url: url)
+        try await reopened.command(in: .local) { tx in
+            XCTAssertEqual(try tx.record(.exercises, id: "ax"), before.1)
+            XCTAssertNil(try tx.record(.setPlans, id: "ax:w1:s4"))
+            try tx.correct(action, at(201))
+            XCTAssertEqual(try plans(tx, week: 1).count, 4)
         }
     }
 

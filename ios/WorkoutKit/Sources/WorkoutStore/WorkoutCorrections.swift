@@ -87,12 +87,22 @@ public enum CorrectionAction: Sendable {
     case undo(CorrectionReceipt)
 }
 
-private let correctionKinds: [RecordKind] = [.days, .exercises, .setPlans, .setLogs, .exerciseNotes, .workouts]
+// Include program metadata and every live or deleted state. A program may
+// be ended or resized without changing any of the workout's logged sets.
+private let correctionKinds = RecordKind.allCases.filter { $0.role != nil }
 
 extension StoreCommand {
     /// Run one correction and describe how to undo it. Nil when nothing changed or for an undo.
     @discardableResult
     public func correct(_ action: CorrectionAction, _ stamp: TrainingWrite) throws -> CorrectionReceipt? {
+        // Corrections can follow an import from a faster clock. Validate
+        // the resulting file against the real phone clock before commit.
+        let result = try applyCorrection(action, stamp.draftEdit)
+        try checkDraftBackup(stamp)
+        return result
+    }
+
+    private func applyCorrection(_ action: CorrectionAction, _ stamp: TrainingWrite) throws -> CorrectionReceipt? {
         switch action {
         case .undo(let receipt):
             try undoCorrection(receipt, stamp)
@@ -181,7 +191,7 @@ extension StoreCommand {
 
     /// Correct or clear a set outside a workout. Clearing reopens the set,
     /// which can move the current week back, as on the web.
-    public func correctSet(_ reviewed: CompletedSet, to actual: SetCorrection?, type: String?,
+    private func correctSet(_ reviewed: CompletedSet, to actual: SetCorrection?, type: String?,
                            _ stamp: TrainingWrite) throws {
         guard try activeSession() == nil else { throw CorrectionError.workoutRunning }
         guard try canRegenerate(reviewed.program) else { throw CorrectionError.programEnded }
@@ -193,12 +203,12 @@ extension StoreCommand {
         } else {
             try clearLogs(program: reviewed.program, plan: reviewed.plan.id, stamp)
         }
-        try regenerate(reviewed.program, stamp)
+        try regenerate(reviewed.program, stamp, protectForeignSlots: true)
     }
 
     /// Correct or clear a logged or skipped set of the running workout. Rest,
     /// the next set and the logger stay put. The one-step set undo is retired.
-    public func correctWorkoutSet(_ target: WorkoutTarget, plan: RecordKey, to actual: SetCorrection?,
+    private func correctWorkoutSet(_ target: WorkoutTarget, plan: RecordKey, to actual: SetCorrection?,
                                   type: String?, _ stamp: TrainingWrite) throws {
         var session = try checkedSetSession(target)
         let day = try session.day(in: workoutProgram(session))
@@ -215,12 +225,12 @@ extension StoreCommand {
         } else {
             try clearLogs(program: program, plan: plan, stamp)
         }
-        try regenerate(program, stamp)
+        try regenerate(program, stamp, protectForeignSlots: true)
         try retireSetUndo(&session)
     }
 
     /// One more set of this exercise in the running week only, as the web logger's "+ add set".
-    public func addWorkoutSet(_ target: WorkoutTarget, exercise reviewed: RecordValue, _ stamp: TrainingWrite) throws {
+    private func addWorkoutSet(_ target: WorkoutTarget, exercise reviewed: RecordValue, _ stamp: TrainingWrite) throws {
         var session = try checkedSetSession(target)
         let full = try workoutProgram(session)
         let day = session.day(in: full)
@@ -235,8 +245,8 @@ extension StoreCommand {
               day.plans.filter({ $0["exerciseId"] == exercise["id"] }).count < Limits.sets
         else { throw CorrectionError.unavailable }
         let counts = SetCounts.changed(exercise, week: week, delta: 1, scope: .week, weeks: full.progress.weeks)
-        try revise(.exercises, exercise, stamp.draftEdit) { $0["weekSetCounts"] = counts }
-        try regenerate(full.program.id, stamp.draftEdit, editingWeek: week, creatingFor: [exercise.id],
+        try revise(.exercises, exercise, stamp) { $0["weekSetCounts"] = counts }
+        try regenerate(full.program.id, stamp, editingWeek: week, creatingFor: [exercise.id],
                        protectForeignSlots: true)
         try retireSetUndo(&session)
     }
@@ -245,7 +255,7 @@ extension StoreCommand {
 
     /// Web `changeSetCount` with `removeSet`: one more or one fewer set for a
     /// week only, or for that week and every later week.
-    public func changeSetCount(program id: RecordKey, exercise reviewed: RecordValue, week: Int, delta: Int,
+    private func changeSetCount(program id: RecordKey, exercise reviewed: RecordValue, week: Int, delta: Int,
                                scope: SetScope, _ stamp: TrainingWrite) throws {
         guard delta == 1 || delta == -1 else { throw CorrectionError.unavailable }
         let (full, exercise) = try editableExercise(id, reviewed)
@@ -263,32 +273,26 @@ extension StoreCommand {
         } else if exercise.setCount(week: week) >= Limits.sets {
             throw CorrectionError.unavailable
         }
-        let draft = full.program["draft"] == true
-        let edit = draft ? stamp.draftEdit : stamp
         let counts = SetCounts.changed(exercise, week: week, delta: delta, scope: scope, weeks: progress.weeks)
-        try revise(.exercises, exercise, edit) { $0["weekSetCounts"] = counts }
-        try regenerate(id, edit)
-        if draft { try checkDraftBackup(stamp) }
+        try revise(.exercises, exercise, stamp) { $0["weekSetCounts"] = counts }
+        try regenerate(id, stamp, protectForeignSlots: true)
     }
 
     /// An explicit choice replaces the guess from the name.
-    public func setPerSide(program id: RecordKey, exercise reviewed: RecordValue, weight: Bool, amount: Bool,
+    private func setPerSide(program id: RecordKey, exercise reviewed: RecordValue, weight: Bool, amount: Bool,
                            _ stamp: TrainingWrite) throws {
-        let (full, exercise) = try editableExercise(id, reviewed)
+        let (_, exercise) = try editableExercise(id, reviewed)
         guard let side = PerSideChoice.stored(metric: exercise["metric"].text ?? "", weight: weight, amount: amount)
         else { throw CorrectionError.unavailable }
         if exercise["perSide"] == side { return }
-        let draft = full.program["draft"] == true
-        let edit = draft ? stamp.draftEdit : stamp
-        try revise(.exercises, exercise, edit) { $0["perSide"] = side }
-        try regenerate(id, edit)
-        if draft { try checkDraftBackup(stamp) }
+        try revise(.exercises, exercise, stamp) { $0["perSide"] = side }
+        try regenerate(id, stamp, protectForeignSlots: true)
     }
 
     /// Web `swap.swap` outside a workout: the new exercise takes the slot from
     /// the first week with nothing logged on it. History stays with the original.
     @discardableResult
-    public func replaceExercise(program id: RecordKey, exercise reviewed: RecordValue, name: String,
+    private func replaceExercise(program id: RecordKey, exercise reviewed: RecordValue, name: String,
                                 startWeight: Double?, _ stamp: TrainingWrite) throws -> RecordKey {
         let (full, ex) = try editableExercise(id, reviewed)
         let progress = full.progress
@@ -297,13 +301,10 @@ extension StoreCommand {
         guard !ex.has("swapOf"), !title.isEmpty, title.utf16.count <= Limits.name, weightOK,
               let metric = ex.phoneMetric, metric == .weighted || startWeight == nil
         else { throw CorrectionError.unavailable }
-        let draft = full.program["draft"] == true
-        let edit = draft ? stamp.draftEdit : stamp
         let logs = progress.logs.filter { $0["exerciseId"] == ex["id"] }
         if logs.isEmpty {
-            try revise(.exercises, Swaps.differentExercise(ex, name: title, startWeight: startWeight), edit) { _ in }
-            try regenerate(id, edit)
-            if draft { try checkDraftBackup(stamp) }
+            try revise(.exercises, Swaps.differentExercise(ex, name: title, startWeight: startWeight), stamp) { _ in }
+            try regenerate(id, stamp, protectForeignSlots: true)
             return ex.id
         }
         let current = progress.currentWeek
@@ -314,14 +315,13 @@ extension StoreCommand {
         else { throw CorrectionError.unavailable }
         fields["activeFromWeek"] = .integer(Int64(from))
         fields["replacedById"] = nil
-        let replacement = edit.newRow(fields)
+        let replacement = stamp.newRow(fields)
         try insert(.exercises, replacement)
-        try revise(.exercises, ex, edit) {
+        try revise(.exercises, ex, stamp) {
             $0["activeUntilWeek"] = .integer(Int64(from - 1))
             $0["replacedById"] = replacement["id"]
         }
-        try regenerate(id, edit)
-        if draft { try checkDraftBackup(stamp) }
+        try regenerate(id, stamp, protectForeignSlots: true)
         return replacement.id
     }
 
@@ -337,7 +337,7 @@ extension StoreCommand {
 
     // MARK: Undo
 
-    public func undoCorrection(_ receipt: CorrectionReceipt, _ stamp: TrainingWrite) throws {
+    private func undoCorrection(_ receipt: CorrectionReceipt, _ stamp: TrainingWrite) throws {
         guard receipt.space == space else { throw StoreError.wrongSpace }
         let running = try session()
         if let revision = receipt.sessionRevision {
@@ -361,15 +361,25 @@ extension StoreCommand {
         // Versions newer than every row the command wrote, even on a slow clock. Restore
         // in the original version order so duplicate logs keep the same winner.
         let newest = current.compactMap { $0["updatedAt"].number }.max().map { $0.rounded(.down) + 1 } ?? 0
-        var next = max(Double(stamp.at), newest)
+        let base = max(Double(stamp.at), newest)
         let ordered = zip(receipt.changes, current).sorted { a, b in
             let x = (a.0.before ?? a.1)["updatedAt"].number ?? 0, y = (b.0.before ?? b.1)["updatedAt"].number ?? 0
             return x != y ? x < y : (a.0.kind.rawValue, a.0.id) < (b.0.kind.rawValue, b.0.id)
         }
-        let time = stamp.draftEdit.time
+        let time = stamp.time
+        // Only competing logs for one slot need distinct versions. A large
+        // week edit must not move the timestamp forward for every plan.
+        var versions = [RecordKey: (original: Double, next: Double)]()
         for (change, row) in ordered {
+            var next = base
+            if change.kind == .setLogs, let before = change.before,
+               let slot = before["setPlanId"].key, let original = before["updatedAt"].number {
+                if let previous = versions[slot] {
+                    next = previous.original == original ? previous.next : max(previous.next + 1, previous.next.nextUp)
+                }
+                versions[slot] = (original, next)
+            }
             let version = RecordValue.numeric(next)
-            next = max(next + 1, next.nextUp)
             if let before = change.before, var fields = before.fields {
                 fields["updatedAt"] = version
                 try write(change.kind, .object(fields))
@@ -409,7 +419,7 @@ extension StoreCommand {
         guard actual.metric == metric, actual.isValid else { throw CorrectionError.unavailable }
         if let type, !SetRules.allowedTypes(metric.rawValue).contains(type) { throw CorrectionError.unavailable }
         guard var fields = SetCorrection.corrected(log, with: actual, type: type) else { throw StoreError.invalidRecord }
-        fields["updatedAt"] = stamp.draftEdit.version(after: log["updatedAt"])
+        fields["updatedAt"] = stamp.version(after: log["updatedAt"])
         try write(.setLogs, .object(fields))
     }
 
@@ -417,9 +427,8 @@ extension StoreCommand {
     private func clearLogs(program: RecordKey, plan: RecordKey, _ stamp: TrainingWrite) throws {
         let rows = try liveRows(.setLogs, program: program).filter { $0["setPlanId"].key == plan }
         guard !rows.isEmpty else { throw CorrectionError.changed }
-        let edit = stamp.draftEdit
         for row in rows {
-            try revise(.setLogs, row, edit) { $0["deletedAt"] = edit.time }
+            try revise(.setLogs, row, stamp) { $0["deletedAt"] = stamp.time }
         }
     }
 
