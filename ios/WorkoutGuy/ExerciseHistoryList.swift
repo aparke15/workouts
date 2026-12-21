@@ -89,9 +89,13 @@ struct ExerciseHistoryList: View {
         let rows = RepsHistory.search(histories, query: query, metric: metric, since: range.start(at: now, calendar: calendar))
         // Keep the focused field mounted as the keyboard and result count change.
         VStack(alignment: .leading, spacing: 12) {
-            Text("\(heading) · \(range.rawValue)").font(.headline).accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("history.title")
-            RecentTraining(histories: histories, now: now)
+            WorkoutCard {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("\(heading) · \(range.rawValue)").font(.headline).accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("history.title")
+                    RecentTraining(histories: histories, now: now)
+                }
+            }
             filters
             if rows.isEmpty {
                 WorkoutCard {
@@ -108,18 +112,16 @@ struct ExerciseHistoryList: View {
                     }
                 }
             } else {
-                LazyVStack(alignment: .leading, spacing: 12) {
-                    ForEach(rows) { item in
-                        Button {
-                            focus.wrappedValue = nil
-                            selected = Selection(id: item.id)
-                        } label: {
-                            ExerciseHistoryRow(history: item)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("history.exercise.\(item.name)")
-                        .accessibilityHint("Show charts, personal records and sessions")
+                HistoryRows(rows, spacing: 16) { item in
+                    Button {
+                        focus.wrappedValue = nil
+                        selected = Selection(id: item.id)
+                    } label: {
+                        ExerciseHistoryRow(history: item)
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("history.exercise.\(item.name)")
+                    .accessibilityHint("Show charts, personal records and sessions")
                 }
             }
         }
@@ -183,6 +185,32 @@ private struct ExerciseHistoryRow: View {
                 Image(systemName: "chevron.right").foregroundStyle(theme.dim).accessibilityHidden(true)
             }
             .contentShape(Rectangle())
+        }
+    }
+}
+
+/// Keep the first screen mounted when Dynamic Type relayout pushes rows
+/// below the viewport. Long histories still load the remaining rows lazily.
+struct HistoryRows<Item: Identifiable, Row: View>: View {
+    let items: [Item]
+    let spacing: CGFloat
+    let row: (Item) -> Row
+
+    init(_ items: [Item], spacing: CGFloat, @ViewBuilder row: @escaping (Item) -> Row) {
+        self.items = items
+        self.spacing = spacing
+        self.row = row
+    }
+
+    var body: some View {
+        let initial = 8
+        VStack(alignment: .leading, spacing: spacing) {
+            ForEach(items.prefix(initial), content: row)
+            if items.count > initial {
+                LazyVStack(alignment: .leading, spacing: spacing) {
+                    ForEach(items.dropFirst(initial), content: row)
+                }
+            }
         }
     }
 }

@@ -26,8 +26,12 @@ private struct ExerciseLine {
         points.min { abs(self.x($0, width: width) - x) < abs(self.x($1, width: width) - x) }
     }
 
-    func draw(_ context: inout GraphicsContext, size: CGSize, theme: WorkoutTheme,
+    func draw(_ context: inout GraphicsContext, size bounds: CGSize, theme: WorkoutTheme,
               selected: ExercisePoint?, small: Bool) {
+        // Keep the endpoint markers inside the canvas, including at the scale limits.
+        let inset: CGFloat = small ? 4 : 8
+        let size = CGSize(width: bounds.width - 2 * inset, height: bounds.height - 2 * inset)
+        context.translateBy(x: inset, y: inset)
         guard size.width > 0, size.height > 0, let first = points.first, let last = points.last else { return }
         if !small {
             for tick in scale.ticks {
@@ -76,7 +80,7 @@ struct ExerciseSparkline: View {
             Canvas { context, size in
                 line.draw(&context, size: size, theme: theme, selected: nil, small: true)
             }
-            .padding(4).frame(width: 72, height: 44)
+            .frame(width: 72, height: 44)
         }
     }
 }
@@ -153,7 +157,6 @@ struct ExerciseTrendChart: View {
                         Canvas { context, area in
                             line.draw(&context, size: area, theme: theme, selected: point, small: false)
                         }
-                        .padding(8)
                         .contentShape(Rectangle())
                         .onTapGesture { tap in selected = line.nearest(to: tap.x - 8, width: width)?.id }
                         .gesture(ChartScrub { selected = line.nearest(to: $0 - 8, width: width)?.id })
