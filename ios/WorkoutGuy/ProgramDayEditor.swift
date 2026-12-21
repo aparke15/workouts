@@ -76,6 +76,7 @@ struct ProgramDayEditor: View {
             .accessibilityIdentifier("edit.day.remove")
             .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
         }
+        .listSectionSpacing(16)
         .scrollContentBackground(.hidden).background(theme.base)
         .foregroundStyle(theme.ink)
         .navigationTitle(day.isNew ? "New day" : "Edit day").navigationBarTitleDisplayMode(.inline)

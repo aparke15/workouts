@@ -76,7 +76,7 @@ struct ProgramNotesField: View {
 
     var body: some View {
         TextField(label, text: $notes, prompt: Text("Optional").foregroundColor(theme.dim), axis: .vertical)
-            .lineLimit(3...9).textFieldStyle(.plain)
+            .lineLimit(9).textFieldStyle(.plain)
             .focused(focus, equals: id)
             .foregroundStyle(theme.ink).tint(theme.ink)
             .padding(10).frame(minHeight: 72, alignment: .topLeading)
