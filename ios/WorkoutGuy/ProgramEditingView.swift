@@ -136,7 +136,7 @@ private struct ProgramEditForm: View {
                 .labelStyle(.iconOnly)
                 .accessibilityIdentifier("edit.save")
             }
-            ToolbarItem(placement: .keyboard) { DismissKeyboard() }
+            ToolbarItem(placement: .keyboard) { Button("Done") { focus = nil } }
         }
         .alert("Discard unsaved edits?", isPresented: $discarding) {
             Button("Keep editing", role: .cancel) {}

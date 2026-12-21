@@ -89,7 +89,7 @@ struct ProgramDayEditor: View {
                     .labelStyle(.iconOnly)
                     .accessibilityIdentifier("edit.day.done")
             }
-            ToolbarItem(placement: .keyboard) { DismissKeyboard() }
+            ToolbarItem(placement: .keyboard) { Button("Done") { focus = nil } }
         }
     }
 

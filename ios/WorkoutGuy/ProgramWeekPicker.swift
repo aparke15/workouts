@@ -29,7 +29,7 @@ struct ProgramWeekPicker: View {
                         }
                         if !size.isAccessibilitySize { Image(systemName: "chevron.down").font(.caption.bold()) }
                     }
-                    if week == current && !size.isAccessibilitySize {
+                    if week == current {
                         Text("This week").font(.caption).foregroundStyle(theme.dim)
                     }
                 }
@@ -109,9 +109,10 @@ struct ProgramWeekPicker: View {
         ScrollViewReader { scroll in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                    Text(title).font(.title2.bold()).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
                     Text("Week \(current) of \(program.progress.weeks) · \(done.count) done")
-                        .foregroundStyle(theme.dim)
+                        .foregroundStyle(theme.dim).fixedSize(horizontal: false, vertical: true)
                     LazyVGrid(columns: [.init(.adaptive(minimum: size.isAccessibilitySize ? 90 : 51), spacing: 8)], spacing: 8) {
                         ForEach(1...program.progress.weeks, id: \.self) { number in
                             tile(number, current: current, done: done).id(number)

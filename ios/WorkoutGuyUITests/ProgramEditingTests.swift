@@ -93,6 +93,7 @@ final class ProgramEditingTests: XCTestCase {
         tap("edit.cycle.minus")
         type("edit.name", "Summer")
         tap("Done")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4))
         type("edit.tag", "Home  Gym")
         XCTAssertTrue(app.keyboards.firstMatch.exists)
         XCTAssertTrue(app.buttons["edit.tag.add"].wait(for: \.isHittable, toEqual: true, timeout: 3))
