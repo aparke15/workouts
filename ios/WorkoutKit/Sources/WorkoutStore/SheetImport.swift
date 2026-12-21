@@ -30,6 +30,11 @@ extension WorkoutStore {
                                    at now: Int64) throws -> SheetImportPreview {
         try Task.checkCancellation()
         guard data.count <= BackupRules.maxFileBytes else { throw PhoneBackupError.fileTooLarge }
+        // Reject an ineligible destination before decoding any workbook data.
+        // The program preview and confirmation still recheck the current space.
+        guard space.owner == .anonymous, space.id == ShownSpace.local.id else {
+            throw PhoneBackupError.unsupportedDestination
+        }
         let sheets = try SpreadsheetReader.read(data)
         let converted = try SheetProgram.convert(sheets, name: Self.sheetProgramName(fileName), now: now,
                                                  ids: SheetIDs())

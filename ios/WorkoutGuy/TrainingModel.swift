@@ -99,6 +99,17 @@ final class TrainingModel {
         return Int64(Date.now.timeIntervalSince1970 * 1000)
     }
 
+    func invalidateShownSpace() {
+        saving = false
+        editor = nil
+        correction = nil
+        historyEditor = nil
+        snapshot = nil
+        self.space = nil
+        self.store = nil
+        openFailed = true
+    }
+
     func open() async {
         guard snapshot == nil else { return }
         openFailed = false
@@ -281,14 +292,7 @@ extension TrainingModel {
                 saving = false
                 persistExpiry()
             } catch StoreError.wrongSpace {
-                saving = false
-                editor = nil
-                correction = nil
-                historyEditor = nil
-                snapshot = nil
-                self.space = nil
-                self.store = nil
-                openFailed = true
+                invalidateShownSpace()
             } catch let error where error is ProgramScheduleError || error is WorkoutInputError || error is PlateSettingsError {
                 editor = nil
                 historyEditor = nil

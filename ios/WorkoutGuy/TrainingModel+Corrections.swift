@@ -103,14 +103,7 @@ extension TrainingModel {
                 saving = false
                 done?()
             } catch StoreError.wrongSpace {
-                saving = false
-                editor = nil
-                correction = nil
-                historyEditor = nil
-                snapshot = nil
-                self.space = nil
-                self.store = nil
-                openFailed = true
+                invalidateShownSpace()
             } catch let request as DurationCorrection {
                 saving = false
                 correction = request

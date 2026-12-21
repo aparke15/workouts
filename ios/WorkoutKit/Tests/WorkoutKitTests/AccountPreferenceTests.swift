@@ -112,7 +112,7 @@ extension WorkoutStoreTests {
         let store = try WorkoutStore(url: temporaryStoreURL())
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))
-        try await store.command(in: .local) { tx in
+        try await store.command(in: .local) { [calendar] tx in
             XCTAssertNil(try tx.exportSets(calendar: calendar))
             try tx.write(.programs, ["id": "p", "name": "Plan", "weeks": 1, "isTemplate": false, "updatedAt": 1])
             try tx.write(.setLogs, ["id": "l", "programId": "p", "exerciseId": "e", "setPlanId": "e:w1:s1", "week": 1,
@@ -122,7 +122,7 @@ extension WorkoutStoreTests {
             XCTAssertEqual(csv, SetsCSV.header.joined(separator: ",") + "\r\n")
         }
         let shared = try await store.switchShownSpace(owner: .account("sam"), id: "personal")
-        try await store.command(in: shared) { tx in
+        try await store.command(in: shared) { [calendar] tx in
             XCTAssertThrowsError(try tx.exportSets(calendar: calendar)) {
                 XCTAssertEqual($0 as? PhoneBackupError, .unsupportedDestination)
             }
