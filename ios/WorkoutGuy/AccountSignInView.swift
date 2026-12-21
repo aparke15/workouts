@@ -89,7 +89,7 @@ struct AccountSignInView: View {
     @ViewBuilder private var emailSteps: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Email").font(.subheadline.bold())
-            TextField("Email", text: $email, prompt: Text("you@example.com").foregroundColor(theme.dim))
+            TextField("Email", text: $email, prompt: Text("you@example.com").foregroundColor(theme.systemPrompt))
                 .textContentType(.emailAddress)
                 .keyboardType(.emailAddress)
                 .textInputAutocapitalization(.never)

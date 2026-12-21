@@ -32,6 +32,8 @@ public struct ThemePresentation: Sendable, Hashable {
     public let filled: Int
     /// The tint of alerts and menus.
     public let systemTint: Int
+    /// Secondary text on the system's rounded fields, whose fill can differ from the page.
+    public let systemPrompt: Int
     /// Whether any token differs from the web's.
     public let adjusted: Bool
 
@@ -98,7 +100,9 @@ public struct ThemePresentation: Sendable, Hashable {
         filled = Self.stepped(t.hit, toward: 0x000000) { Self.passes($0, fill) }
             ?? Self.stepped(t.hit, toward: 0xffffff) { Self.passes($0, fill) }
             ?? Self.neutralFill[scheme] ?? 0x8e8e93
-        systemTint = contrast(t.ink, surface) >= Self.minText ? t.ink : ThemeColor.textOn(surface)
+        let tint = contrast(t.ink, surface) >= Self.minText ? t.ink : ThemeColor.textOn(surface)
+        systemTint = tint
+        systemPrompt = Self.stepped(t.dim, toward: tint) { contrast($0, surface) >= Self.minText } ?? tint
     }
 
     static func passes(_ color: Int, _ surfaces: [(Int, Double)]) -> Bool {

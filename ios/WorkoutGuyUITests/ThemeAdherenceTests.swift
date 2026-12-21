@@ -10,8 +10,8 @@ final class ThemeAdherenceTests: XCTestCase {
     private let app = XCUIApplication()
     private let id = UUID().uuidString
 
-    private let midnight = "base #000000 panel #171717 ink #fafafa dim #a3a3a3 accent #a3e635 error #f87171 accentText #a3e635 switch #a3e635 system #fafafa"
-    private let plum = "base #150c1d panel #22192a ink #f4ecfb dim #a8a0b0 accent #f0abfc error #fca5a5 accentText #f0abfc switch #f0abfc system #f4ecfb"
+    private let midnight = "base #000000 panel #171717 ink #fafafa dim #a3a3a3 accent #a3e635 error #f87171 accentText #a3e635 switch #a3e635 system #fafafa prompt #a3a3a3"
+    private let plum = "base #150c1d panel #22192a ink #f4ecfb dim #a8a0b0 accent #f0abfc error #fca5a5 accentText #f0abfc switch #f0abfc system #f4ecfb prompt #a8a0b0"
 
     private func launch(_ flags: [String] = []) {
         continueAfterFailure = false
@@ -49,9 +49,16 @@ final class ThemeAdherenceTests: XCTestCase {
                        "\(probe): \(element.value as? String ?? "no value")", line: line)
     }
 
-    private func paintedValue(_ probe: String, line: UInt = #line) -> [String: String] {
+    // The sheet stays open while a theme saves. Its probe may still be reporting
+    // the previous palette, including when switching between two custom themes.
+    private func paintedValue(_ probe: String, bases: [String], line: UInt = #line) -> [String: String] {
         let element = app.descendants(matching: .any).matching(identifier: probe).firstMatch
         XCTAssertTrue(element.waitForExistence(timeout: 6), probe, line: line)
+        let painted = NSCompoundPredicate(orPredicateWithSubpredicates: bases.map {
+            NSPredicate(format: "value BEGINSWITH %@", "base \($0) ")
+        })
+        XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: painted, evaluatedWith: element)], timeout: 6),
+                       .completed, "\(probe): expected a base in \(bases)", line: line)
         let words = (element.value as? String ?? "").split(separator: " ").map(String.init)
         var colors: [String: String] = [:]
         for index in stride(from: 0, to: words.count - 1, by: 2) { colors[words[index]] = words[index + 1] }
@@ -103,7 +110,7 @@ final class ThemeAdherenceTests: XCTestCase {
         // strengthened only as normal-sized text.
         tap("theme.scheme.light")
         tap("theme.option.wheat")
-        let wheat = paintedValue("theme.probe.sheet")
+        let wheat = paintedValue("theme.probe.sheet", bases: ["#f2e5bc"])
         XCTAssertEqual([wheat["base"], wheat["panel"], wheat["ink"], wheat["accent"]],
                        ["#f2e5bc", "#ebdbb2", "#3c3836", "#79740e"])
         XCTAssertNotEqual(wheat["accentText"], wheat["accent"])
@@ -111,7 +118,7 @@ final class ThemeAdherenceTests: XCTestCase {
 
         // System follows the phone. It is one of the two default themes.
         tap("theme.option.system")
-        let system = paintedValue("theme.probe.sheet")
+        let system = paintedValue("theme.probe.sheet", bases: ["#000000", "#ffffff"])
         XCTAssertTrue(["#000000", "#ffffff"].contains(system["base"] ?? ""), "\(system)")
 
         tap("theme.scheme.dark")
@@ -144,30 +151,31 @@ final class ThemeAdherenceTests: XCTestCase {
 
         // Text at the 4.5:1 floor: cards go flat so text on them still reads.
         useCustom(base: "#ffffff", ink: "#767676", accent: "#949494")
-        let floor = paintedValue("theme.probe.sheet")
+        let floor = paintedValue("theme.probe.sheet", bases: ["#ffffff"])
         XCTAssertEqual([floor["base"], floor["panel"], floor["ink"], floor["dim"]],
                        ["#ffffff", "#ffffff", "#767676", "#767676"])
         XCTAssertEqual(floor["accentText"], "#767676")
 
         // Two hues: secondary text is checked on the page as well as on cards.
         useCustom(base: "#c00d4f", ink: "#0cfece", accent: "#ffffff")
-        let hues = paintedValue("theme.probe.sheet")
+        let hues = paintedValue("theme.probe.sheet", bases: ["#c00d4f"])
         XCTAssertEqual([hues["panel"], hues["dim"], hues["error"], hues["switch"]],
                        ["#b51b57", "#10f9cc", "#0cfece", "#cccccc"])
 
         // A mid-tone page with black text counts as dark, so rounded text
         // fields, the keyboard bar and alerts are the system's dark grey.
-        // Their text and caret turn white. No red reads on this page, so
-        // errors use the text color and rely on their words.
+        // Their text and caret turn white. The error red fails on this
+        // page, so errors use the text color and rely on their words.
         useCustom(base: "#777777", ink: "#000000", accent: "#ffffff")
-        let gray = paintedValue("theme.probe.sheet")
+        let gray = paintedValue("theme.probe.sheet", bases: ["#777777"])
         XCTAssertEqual([gray["ink"], gray["system"], gray["error"], gray["switch"]],
                        ["#000000", "#ffffff", "#000000", "#cccccc"])
+        XCTAssertEqual(gray["prompt"], "#999999")
 
         // The accent equals the error red. Both keep the saved color. Status
         // marks carry a shape and a word, which AccountSyncTests covers.
         useCustom(base: "#121323", ink: "#e7e1d7", accent: "#f87171")
-        let red = paintedValue("theme.probe.sheet")
+        let red = paintedValue("theme.probe.sheet", bases: ["#121323"])
         XCTAssertEqual([red["accent"], red["error"]], ["#f87171", "#f87171"])
         tap("theme.done")
         XCTAssertTrue(button("theme.done").waitForNonExistence(timeout: 5))
@@ -185,13 +193,15 @@ final class ThemeAdherenceTests: XCTestCase {
         launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"])
         openThemes()
         tap("theme.option.plum")
+        painted("theme.probe.sheet", plum)
         tap("theme.done")
         XCTAssertTrue(button("theme.done").waitForNonExistence(timeout: 5))
         tap("account.backups")
         painted("theme.probe.surface", plum)
         let files = button("backup.programFiles")
         reveal(files)
-        XCTAssertGreaterThanOrEqual(files.frame.height, 44)
+        // Preserve the 44 pt target across fractional scroll offsets, as in NavigationTests.
+        XCTAssertGreaterThanOrEqual(files.frame.height, CGFloat(44) - 1e-9)
         XCTAssertLessThanOrEqual(files.frame.maxX, app.frame.maxX)
     }
 }

@@ -183,7 +183,7 @@ struct AccountView: View {
     }
 
     @ViewBuilder private func emojiField(_ trimmed: String) -> some View {
-        TextField("Or type an emoji", text: $ownEmoji, prompt: Text("Or type an emoji").foregroundColor(theme.dim))
+        TextField("Or type an emoji", text: $ownEmoji, prompt: Text("Or type an emoji").foregroundColor(theme.systemPrompt))
             .textFieldStyle(.roundedBorder).workoutSystemSurface()
             .frame(minHeight: 44)
             .submitLabel(.done)

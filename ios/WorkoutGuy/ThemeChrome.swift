@@ -222,7 +222,7 @@ private struct ThemeProbe: ViewModifier {
         }
         let pairs = [("base", theme.base), ("panel", theme.panel), ("ink", theme.ink), ("dim", theme.dim),
                      ("accent", theme.hit), ("error", theme.bad), ("accentText", theme.hitText),
-                     ("switch", theme.switchOn), ("system", theme.systemTint)]
+                     ("switch", theme.switchOn), ("system", theme.systemTint), ("prompt", theme.systemPrompt)]
         return pairs.map { "\($0.0) \(hex($0.1))" }.joined(separator: " ")
     }
 }

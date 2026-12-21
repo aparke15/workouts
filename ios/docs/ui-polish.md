@@ -1,22 +1,30 @@
 # Final UI polish and theme adherence · #123
 
-This pass makes every screen paint with the chosen theme, including the
-parts SwiftUI draws itself, and records where three colors are not enough.
-The saved theme, its format, the web's token math, the 26 built-in themes
-and backups are unchanged.
+Keep Background, Text and Accent as the editor's defaults. The app can
+derive most other colors from those three. The highest priority for an
+optional Advanced section is separate Error and Warning colors. See
+[the ranked recommendations](#where-three-colors-fall-short).
 
-Nothing here was compiled or rendered. The work was done on a desktop with
-no Swift toolchain. Coverage below means the source was read and the path
-from the theme to the control was traced. The desktop replay proves the
-color math. Layout, compilation and rendering need the Mac checks at the end.
+This review traces each screen's controls to the selected theme in source.
+The desktop tests exercise the proposed color calculations. Swift
+compilation, layout, rendering and accessibility still need the Mac checks
+below. The saved format, web calculations, 26 presets and backups are
+unchanged. Live sign-in and coaching remain gated.
+
+The design review follows Apple's guidance on [visual hierarchy and
+consistency](https://developer.apple.com/design/human-interface-guidelines/design-principles),
+[color](https://developer.apple.com/design/human-interface-guidelines/color)
+and [accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility).
+The key checks are whether people can identify an action, tell states
+apart without color, and read primary and secondary content at larger sizes.
 
 ## What changed
 
 **One presentation step.** `ThemePresentation` (WorkoutDomain) takes the
-web's tokens and returns the tokens the phone paints, plus five colors for
-system controls. Every built-in theme passes through unchanged. For custom
-themes it only moves a color when a pair the web never checks would be
-unreadable:
+web's tokens and returns the colors for the phone, including six additional
+roles for text and system controls. Presets retain their original tokens.
+When a custom theme misses a contrast target, only its displayed colors
+change.
 
 | Pair | Floor | What moves | Example (background, text, accent) |
 | --- | --- | --- | --- |
@@ -29,10 +37,13 @@ unreadable:
 | A switch's white knob on its on color | 1.3:1 | The accent darkens | A white accent becomes `#cccccc` |
 | The calendar's tint | 3:1 under white text and on the system's grey | A shade of the accent, or a neutral grey | Midnight's lime becomes a darker lime |
 | Alert and menu buttons on the system's grey | 4.5:1 | Black or white replaces the text color | `#777777 #000000 #ffffff` shows dark sheets, so black text becomes white |
+| Email and emoji prompts on rounded fields | 4.5:1 | Secondary text moves toward the field's readable text color | The same grey page would otherwise put near-black hints on a dark field |
 
-Subheadline and headline text (15 and 17 points, bold) is not large text
-under WCAG, so it uses the 4.5:1 text roles. The 3:1 colors are for fills,
-icons, chart marks and title-sized labels.
+Use 4.5:1 as the target for [ordinary text](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)
+and 3:1 for [meaningful graphical marks](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html).
+The switch knob and pressed-label thresholds above are internal checks.
+Those checks alone cannot establish conformance. Verify actual system
+backgrounds and every control state on iOS.
 
 **Shared styles** (`ThemeChrome.swift`), used before any local fix:
 
@@ -78,8 +89,9 @@ system's dark grey, where the theme's black text and caret would vanish.
 The five rounded fields (sign-in email and code, emoji, start weight,
 template weight) and the keyboard's Done buttons use the alert tint
 there: the theme's text color when it reads on the system's grey, and
-black or white when it does not. The fields stay native, with their size,
-taps and caret behavior. Built-in themes are unaffected.
+black or white when it does not. The email and emoji prompts use
+`systemPrompt` so they can stay muted where there is enough contrast.
+The fields retain native editing and caret behavior.
 
 **The custom editor's preview** now paints valid colors exactly as screens
 do. It used to raise its own text contrast while screens did not. Its note
@@ -134,75 +146,61 @@ validation rule changed. Sign-in stays closed.
 
 ## Where three colors fall short
 
-Severity is for an accepted custom theme, unless a built-in is named.
+**Addressed in this pass.** System defaults had leaked into buttons,
+secondary text, errors, forms, lists, bars, plates and chips. Those
+controls now use shared styles. The table above covers the contrast
+adjustments made at display time. Neither change needs extra color pickers.
 
-**Missed token use (fixed here).** System blue tint and prominent buttons;
-`.secondary` text (about 45 places) and `.red` errors; forms, lists and
-sheets on system greys; bars on system materials; destructive rows in
-system red; plates and chips in the system accent with white text.
-High: on a colored page these read as another app, and white labels on a
-light tint were unreadable.
-
-**Gaps filled by derived pairs (fixed here).** The table at the top. High
-for text on cards, secondary text and error text. Medium for marks, the
-pressed button, switches, the calendar and alerts. In a sample of 20,000
-accepted palettes drawn at random, which over-represents saturated
-mid-tone pages, 86% needed at least one of these: the error color in 79%,
-card steps in 26%, the warning mark in 21%, the accent mark in 15%.
-
-**Independent choices (not built, ranked).**
+**Proposed next steps, ranked by priority.** These are recommendations.
+No new settings have been saved.
 
 1. **Status colors for custom themes. High.** The error and warning colors
    come from two fixed sets. "Start from a theme" on Espresso, Walnut,
-   Cocoa or Wheat loses the red those themes tuned by hand. On mid-tone
-   pages no shade of the fixed red is readable, and in 21% of the sample
-   error text ends up as the plain text color, so only words and symbols
-   say "error". Proposal: two optional advanced colors, Error and Warning,
-   checked at 4.5:1 and 3:1 like the others.
+   Cocoa or Wheat loses the red those themes tuned by hand. On some
+   mid-tone pages the fallback error text matches ordinary text. Offer
+   two optional advanced colors, Error and Warning. Check them at 4.5:1
+   for normal text and 3:1 for marks. Retain words and symbols for status.
 2. **Dark or light controls on mid-tone pages. Medium.** A page is dark
    unless its luminance is above 0.4. `#777777` and `#a8a8a8` pages with
-   black text get the dark keyboard, sheets and alerts. Proposal: an
-   optional Light or Dark controls choice, or choose it from the text
-   color. Either changes what the web derives, so it is a product decision.
+   black text get the dark keyboard, sheets and alerts. Test an optional
+   Light or Dark override for native controls. Keep Automatic as the
+   default for existing themes.
 3. **An action color. Medium.** The accent means "goal met", so controls
    use the text color. Plain text actions in system rows then look like
-   labels. Proposal: keep one color and give row actions a shape, which
-   needs no stored change, rather than add a fourth color.
+   labels. Give row actions a button shape. This needs no stored change.
 4. **Accent collisions. Medium.** The accent may equal secondary text or
    the error red. The weekly chart and sync status now carry shapes.
    Calendar marks, muscle shading and trend lines still rely on the accent.
-   Proposal: a note in the editor, not a block, when the accent is within
-   1.5:1 of secondary text or the error color.
+   Show a nonblocking note in the editor when the accent is within
+   1.5:1 of secondary text or the error color. The editor can calculate
+   this locally.
 5. **Card edges. Low.** Borders measure about 1.2:1 to 1.9:1 against the page, and
-   flat cards at the contrast floor rely on them. Proposal: use secondary
-   text for borders under Increase Contrast. Presentation only.
+   flat cards at the contrast floor rely on them. Try the secondary text
+   color for borders under Increase Contrast.
 6. **System-drawn parts with no theme hook. Low.** Segmented controls,
    rounded text field fills, stepper glyphs, navigation titles,
    placeholders and the keyboard. Replace the first three with app
    components, or accept them.
 
-**Compatibility and testing path for 1, 2 and 4.** Add optional fields to
-`customTheme` that old clients ignore and the web's reader preserves; keep
-three-color themes valid and painted as today; extend `customTokens` on
-the web first, then refresh the embedded answers here
-(`THEME_STAGE=write`), so parity stays one desktop run; add the new colors
-to the boundary cases and the sampled sweep; keep the editor's three
-fields as the default view with the rest under Advanced.
+**Compatibility for 1 and 2.** Before storing optional fields, check that
+older web and phone clients can read, edit and back up an extended theme
+without dropping those choices. Verify that a three-color backup still
+produces the same colors. Add extended examples to the shared tests and
+compare how web and iOS present them. Items 3 through 6 can be improved
+without changing the stored format.
 
 ## Open issues
 
-- No Swift was compiled. Syntax and types were checked by reading only.
+- Native build and simulator verification are pending.
 - Plain text actions in system rows are text-colored (decision 3). The
   active workout's row actions were given button shapes. Lineup, draft,
   files and template rows were not.
-- Native exceptions that keep the system's colors: the fill of the five
-  rounded text fields; segmented controls; stepper glyphs; the compact
-  date button and its calendar; navigation titles; placeholder text in
-  system fields; the keyboard; alerts, menus, share and file dialogs; and
-  the navigation bar's blur once content scrolls under it. All follow the
-  theme's light or dark appearance. On a mid-tone page that counts as
-  dark (decision 2), a scrolled navigation bar darkens under the theme's
-  dark text, and system placeholders are faint.
+- iOS owns the rounded text field fills, segmented controls, stepper
+  glyphs, compact date button and calendar, navigation titles, keyboard,
+  default placeholders, dialogs, menus and navigation bar blur. Check a
+  mid-tone page with dark text after scrolling. The bar can darken behind
+  the title and default placeholders can appear faint. Email and emoji
+  have explicit prompts.
 - The demo figure's floor and lighting follow the appearance only, as
   before.
 - The muscle map's two lighter bands and the calendar marks can fall under
@@ -213,7 +211,7 @@ fields as the default view with the rest under Advanced.
   Transparency have no theme response yet.
 - Whether row backgrounds, section headings and switch tints apply as
   intended inside every system form can only be seen on a device. The UI
-  probe proves the theme's tokens reach sheets. It does not read tint.
+  probe reports the colors available to sheets. It cannot read rendered pixels.
 
 ## Checks
 
@@ -224,10 +222,12 @@ answers embedded in `ThemePresentationTests.swift`.
 
 ~~~sh
 pnpm exec vitest run --dir ios ios/scripts/theme-presentation.test.ts ios/scripts/themes.test.ts
-# After a change to the math or to the web's tokens, refresh the embedded answers:
-THEME_STAGE=write pnpm exec vitest run --dir ios ios/scripts/theme-presentation.test.ts
 python3 -B ios/VisualTests/test_exports.py
 ~~~
+
+Only after reviewing an intentional change to the math or web tokens,
+use `THEME_STAGE=write pnpm exec vitest run --dir ios ios/scripts/theme-presentation.test.ts`
+to refresh the embedded test data. Rerun the checks without that flag.
 
 On a Mac with `SIMULATOR_UDID` set, first the focused set, then every suite,
 because shared styles reach every screen:
@@ -246,7 +246,7 @@ now also checks the atlas with Plum, a dark preset with a pink accent:
 `ThemeAdherenceTests` launches with `-themeProbe`, a Debug-only hidden
 element that reports the painted colors as hex. It covers a pick while the
 sheet is open, the app behind the sheet, a second sheet, relaunch, reset,
-System, a light preset with strengthened accent text, three boundary
+System, a light preset with strengthened accent text, four boundary
 palettes and large text.
 
 Visual captures on the pinned iPhone 14 simulator (390×844 points, Xcode

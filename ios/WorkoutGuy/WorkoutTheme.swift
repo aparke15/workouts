@@ -11,7 +11,7 @@ struct WorkoutTheme {
     var roles: Roles? = nil
 
     struct Roles {
-        let hitText, missText, switchOn, filled, systemTint: Color
+        let hitText, missText, switchOn, filled, systemTint, systemPrompt: Color
     }
 
     /// The accent and the warning color as normal-sized text. `hit` and `miss`
@@ -24,6 +24,7 @@ struct WorkoutTheme {
     var filled: Color { roles?.filled ?? dim }
     /// The tint of alerts and menus, which the system draws on its own greys.
     var systemTint: Color { roles?.systemTint ?? ink }
+    var systemPrompt: Color { roles?.systemPrompt ?? dim }
 
     static let midnight = WorkoutTheme(
         base: rgb(0x000000), panel: rgb(0x171717), raised: rgb(0x262626),
@@ -53,7 +54,7 @@ struct WorkoutTheme {
         var theme = self
         theme.roles = Roles(hitText: Self.rgb(shown.hitText), missText: Self.rgb(shown.missText),
                             switchOn: Self.rgb(shown.switchOn), filled: Self.rgb(shown.filled),
-                            systemTint: Self.rgb(shown.systemTint))
+                            systemTint: Self.rgb(shown.systemTint), systemPrompt: Self.rgb(shown.systemPrompt))
         return theme
     }
 }

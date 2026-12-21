@@ -61,6 +61,7 @@ function present(src: Tokens, scheme: 'dark' | 'light') {
   if (contrast(t.bad!, t['bad-pressed']!) < MIN_MARK) t['bad-pressed'] = t.pressed!;
   const page: [string, number][] = [[t.base!, MIN_TEXT], [t.panel!, MIN_TEXT]];
   const surface = SYSTEM_SURFACE[scheme];
+  const systemTint = contrast(t.ink!, surface) >= MIN_TEXT ? t.ink! : textOn(surface);
   const fill: [string, number][] = [['#ffffff', MIN_MARK], [surface, MIN_MARK]];
   return {
     tokens: t,
@@ -69,7 +70,8 @@ function present(src: Tokens, scheme: 'dark' | 'light') {
     missText: stepped(t.miss!, t.ink!, (c) => passes(c, page)) ?? t.ink!,
     switchOn: stepped(t.hit!, '#000000', (c) => contrast(c, '#ffffff') >= MIN_KNOB) ?? t.hit!,
     filled: stepped(t.hit!, '#000000', (c) => passes(c, fill)) ?? stepped(t.hit!, '#ffffff', (c) => passes(c, fill)) ?? NEUTRAL_FILL[scheme],
-    systemTint: contrast(t.ink!, surface) >= MIN_TEXT ? t.ink! : textOn(surface),
+    systemTint,
+    systemPrompt: stepped(t.dim!, systemTint, (c) => contrast(c, surface) >= MIN_TEXT) ?? systemTint,
   };
 }
 
@@ -124,6 +126,8 @@ it('every built-in theme is painted with its index.css tokens', () => {
     const shown = present(tokens, theme.scheme);
     expect(shown.tokens, theme.id).toEqual(tokens);
     expect([shown.adjusted, shown.switchOn, shown.systemTint], theme.id).toEqual([false, tokens.hit, tokens.ink]);
+    expect(contrast(shown.systemPrompt, SYSTEM_SURFACE[theme.scheme]), theme.id).toBeGreaterThanOrEqual(MIN_TEXT);
+    if (contrast(tokens.dim!, SYSTEM_SURFACE[theme.scheme]) >= MIN_TEXT) expect(shown.systemPrompt, theme.id).toBe(tokens.dim);
     expect(Math.min(contrast(shown.filled, '#ffffff'), contrast(shown.filled, SYSTEM_SURFACE[theme.scheme])), theme.id).toBeGreaterThanOrEqual(MIN_MARK);
     if (shown.hitText !== tokens.hit) moved.hitText!.push(theme.id);
     if (shown.missText !== tokens.miss) moved.missText!.push(theme.id);
@@ -172,7 +176,8 @@ function unreadable(c: ReturnType<typeof shown>): string[] {
   if (t.base !== c.theme.base || t.ink !== c.theme.ink || t.line !== c.web.line || t['on-ink'] !== c.web['on-ink']) short.push('moved');
   const text = { ink: least(t.ink!, cards), dim: least(t.dim!, cards), bad: least(t.bad!, cards),
     hitText: least(c.hitText, cards.slice(0, 2)), missText: least(c.missText, cards.slice(0, 2)),
-    onHit: contrast(t['on-hit']!, t.hit!), onInk: contrast(t['on-ink']!, t.ink!), alerts: contrast(c.systemTint, SYSTEM_SURFACE[c.scheme]) };
+    onHit: contrast(t['on-hit']!, t.hit!), onInk: contrast(t['on-ink']!, t.ink!), alerts: contrast(c.systemTint, SYSTEM_SURFACE[c.scheme]),
+    prompt: contrast(c.systemPrompt, SYSTEM_SURFACE[c.scheme]) };
   for (const [pair, ratio] of Object.entries(text)) if (ratio < MIN_TEXT) short.push(`${pair} ${ratio.toFixed(2)}`);
   const marks = { hit: least(t.hit!, cards), miss: least(t.miss!, cards), pressedInk: contrast(t['on-ink']!, t['ink-pressed']!),
     pressedDelete: contrast(t.bad!, t['bad-pressed']!), filled: contrast(c.filled, '#ffffff'),
@@ -210,9 +215,13 @@ it('names what three colors cannot settle', () => {
   const by = Object.fromEntries(cases().map((c) => [c.name, c]));
   // Text at the 4.5:1 floor leaves no room for a card step: cards go flat and keep their border.
   expect([by['white floor']!.tokens.raised, by['white floor']!.tokens.line]).toEqual(['#ffffff', '#e4e4e4']);
-  // No red reads on a mid-tone page. The error color falls back to the text color.
+  // The fixed error red fails on this mid-tone page. The page uses its text color.
   expect(by['medium gray']!.tokens.bad).toBe('#000000');
   expect(by['medium gray']!.scheme).toBe('dark');
+  const gray = by['medium gray']!;
+  expect(contrast(gray.tokens.dim!, SYSTEM_SURFACE.dark)).toBeLessThan(MIN_TEXT);
+  expect(contrast(gray.systemPrompt, SYSTEM_SURFACE.dark)).toBeGreaterThanOrEqual(MIN_TEXT);
+  expect(gray.systemPrompt).not.toBe(gray.systemTint);
   // The accent can equal secondary text or the error color. Marks need a shape or a word.
   expect(by['accent is secondary text']!.tokens.hit).toBe(by['accent is secondary text']!.tokens.dim);
   expect(by['accent is the error red']!.tokens.hit).toBe(by['accent is the error red']!.tokens.bad);
