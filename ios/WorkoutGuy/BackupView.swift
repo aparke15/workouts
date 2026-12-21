@@ -48,11 +48,15 @@ struct BackupView: View {
                         confirm(review, resolution: decision)
                     }
                 } else {
-                    ThemedForm {
+                    Group {
                         if let review {
-                            reviewSections(review)
+                            ThemedForm { reviewSections(review) }
                         } else {
-                            backupSections
+                            ScrollView {
+                                VStack(alignment: .leading, spacing: 16) { backupSections }
+                                    .padding()
+                            }
+                            .workoutListSurface()
                         }
                     }
                     .disabled(operation != nil)
@@ -67,7 +71,8 @@ struct BackupView: View {
                     } else if review != nil && restored == nil {
                         Button("Cancel") { clearReview() }
                     } else {
-                        Button("Done") { dismiss() }
+                        Button("Done", systemImage: "checkmark") { dismiss() }
+                            .labelStyle(.iconOnly)
                     }
                 }
             }
@@ -113,34 +118,39 @@ struct BackupView: View {
     }
 
     @ViewBuilder private var backupSections: some View {
-        Section {
-            Label("Personal space on this iPhone", systemImage: "iphone")
-            if let status {
-                LabeledContent("Pending records", value: status.pending.formatted())
-                LabeledContent("Refused records", value: status.refused.formatted())
-            } else {
-                Button("Check availability") { Task { await loadStatus() } }
+        WorkoutCard {
+            VStack(alignment: .leading, spacing: 12) {
+                Label("Personal space on this iPhone", systemImage: "iphone")
+                if let status {
+                    LabeledContent("Pending records", value: status.pending.formatted())
+                    LabeledContent("Refused records", value: status.refused.formatted())
+                } else {
+                    Button("Check availability") { Task { await loadStatus() } }
+                }
+                Text("Sync is off. A backup includes your programs, training history and account records. The live stopwatch stays on this iPhone.")
+                    .font(.footnote).foregroundStyle(.themeDim)
             }
-        } footer: {
-            Text("Sync is off. A backup includes your programs, training history and account records. The live stopwatch stays on this iPhone.").foregroundStyle(.themeDim)
         }
-        Section {
+        VStack(spacing: 12) {
             Button("Export to Files", systemImage: "square.and.arrow.up", action: export)
             Button("Restore from Files", systemImage: "square.and.arrow.down", action: chooseFile)
-        } footer: {
-            Text("Backups contain personal data. Save a copy somewhere private before restoring. Choose On My iPhone for offline access.").foregroundStyle(.themeDim)
         }
+        .buttonStyle(WorkoutButtonStyle(variant: .secondary))
         .disabled(status == nil)
-        Section {
-            Button("Program files", systemImage: "doc", action: { programs = true })
-                .accessibilityIdentifier("backup.programFiles")
-        } footer: {
-            Text("Import or export a single program with its training history.").foregroundStyle(.themeDim)
-        }
-        .disabled(status == nil)
-        ThemedSection("Accepted backups") {
-            Text("Personal phone backups in JSON format, version 1. Maximum file size 64 MiB.")
-            limits
+        Text("Backups contain personal data. Save a copy somewhere private before restoring. Choose On My iPhone for offline access.")
+            .font(.footnote).foregroundStyle(.themeDim)
+        Button("Program files", systemImage: "doc", action: { programs = true })
+            .buttonStyle(WorkoutButtonStyle(variant: .secondary))
+            .accessibilityIdentifier("backup.programFiles")
+            .disabled(status == nil)
+        Text("Import or export a single program with its training history.")
+            .font(.footnote).foregroundStyle(.themeDim)
+        WorkoutCard {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Accepted backups").font(.headline).accessibilityAddTraits(.isHeader)
+                Text("Personal phone backups in JSON format, version 1. Maximum file size 64 MiB.")
+                limits
+            }
         }
     }
 

@@ -40,7 +40,7 @@ struct MuscleMapView: View {
         let none = MuscleArt.shared.groups.filter { week[$0].sets == 0 }
         VStack(alignment: .leading, spacing: 12) {
             let heading = size >= .xxLarge || back > 1
-                ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout())
             heading {
                 Text("Muscles").font(.title2.bold()).accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("muscles.heading")

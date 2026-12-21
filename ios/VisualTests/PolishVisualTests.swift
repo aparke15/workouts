@@ -52,7 +52,7 @@ final class PolishVisualTests: XCTestCase {
                         // No filters: system-drawn controls are audited with the rest.
                         if audit { try app.performAccessibilityAudit() }
                         if state == "backups" {
-                            // At large sizes the Form creates this row only after scrolling.
+                            // At large sizes this row may be below the fold.
                             // Keep the screenshot and audit at the top of the sheet.
                             let programs = app.buttons["backup.programFiles"]
                             reveal(programs, in: app)
