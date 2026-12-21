@@ -103,10 +103,13 @@ struct ProgramDayEditor: View {
             }) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(label.map { "\($0) · \(name)" } ?? name).font(.headline)
-                        .accessibilityIdentifier("edit.exercise.\(id.string ?? name)")
                     Text("\(exercise["defaultSets"].formatted) × \(exercise["repRange"].text ?? "")")
                         .font(.subheadline).foregroundStyle(theme.dim)
-                }.fixedSize(horizontal: false, vertical: true)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("edit.exercise.\(id.string ?? name)")
             }
             Button("Archive exercise", systemImage: "archivebox") { day.archive(id) }
                 .buttonStyle(WorkoutButtonStyle(variant: .ghost, size: .small))
