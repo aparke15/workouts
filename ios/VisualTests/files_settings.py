@@ -47,14 +47,17 @@ def prepare_files(ref):
         # Fit the workbook details, prioritizing the tab heading on smaller
         # viewports. Follow the section through changes in Dynamic Type.
         replace(review, "ScrollView {", "ScrollViewReader { reader in ScrollView {")
+        replace(review, "@State private var review:", "@Environment(\\.dynamicTypeSize) private var size\n    @State private var review:")
+        replace(review, "        }\n        if let sheetTabs {\n            reviewCard", '        }.id("counts")\n        if let sheetTabs {\n            reviewCard')
         replace(review, "ProgramSheetTabs(tabs: sheetTabs)\n            }", """
                 ProgramSheetTabs(tabs: sheetTabs)
             }.id("workbook")""")
-        replace(review, ".background(theme.base)\n                } else {", """
+        replace(review, ".background(theme.base)\n                    }\n                } else {", """
                     .background(theme.base)
                     .defaultScrollAnchor(.bottom)
                     .onScrollGeometryChange(for: CGSize.self) { $0.contentSize } action: { _, _ in
-                        reader.scrollTo("workbook", anchor: .top)
+                        reader.scrollTo(size.isAccessibilitySize ? "workbook" : "counts", anchor: .top)
+                    }
                     }
                     }
                 } else {""")

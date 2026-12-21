@@ -59,14 +59,19 @@ struct ProgramFilesView: View {
         NavigationStack {
             Group {
                 if let review {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 16) {
-                            preview(review)
+                    // Keep the review viewport below the navigation bar.
+                    // Otherwise rows can sit behind the translucent title.
+                    VStack(spacing: 0) {
+                        Divider()
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 16) {
+                                preview(review)
+                            }
+                            .padding()
                         }
-                        .padding()
+                        .foregroundStyle(theme.ink)
+                        .background(theme.base)
                     }
-                    .foregroundStyle(theme.ink)
-                    .background(theme.base)
                 } else {
                     Form {
                         if let entries {
@@ -192,7 +197,6 @@ struct ProgramFilesView: View {
             Text(file.disposition.explanation)
             Text("Your current programs won’t change. Importing again adds a separate copy.")
         }
-        .padding(.bottom, 24)
         reviewCard("Included records · \(file.count)") {
             VStack(spacing: 4) {
                 LabeledContent("Days", value: file.count(.days).formatted())
