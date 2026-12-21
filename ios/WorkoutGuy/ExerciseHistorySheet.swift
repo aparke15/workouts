@@ -128,6 +128,7 @@ struct ExerciseHistorySheet: View {
 private struct ExerciseSessionCard: View {
     let history: RepsHistory
     let session: RepsHistory.Session
+    @Environment(\.dynamicTypeSize) private var textSize
     let editable: Bool
     let edit: (RecordValue) -> Void
     @Environment(\.workoutTheme) private var theme
@@ -138,11 +139,15 @@ private struct ExerciseSessionCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(HistoryText.date(session.date, zone: zone)).font(.headline)
-                    let program = Text("\(session.program) · Week \(session.week)").foregroundStyle(theme.dim)
-                    let sets = Text("Work sets · \(session.workCount)")
-                    ViewThatFits(in: .horizontal) {
-                        HStack { program; Spacer(minLength: 12); sets }
-                        VStack(alignment: .leading, spacing: 6) { program; sets }
+                    let details = textSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+                        : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+                    details {
+                        Text("\(session.program) · Week \(session.week)").foregroundStyle(theme.dim)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text("Work sets · \(session.workCount)")
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     .font(.subheadline)
                     if history.mixed { Text(HistoryText.metric(session.metric)).font(.subheadline) }

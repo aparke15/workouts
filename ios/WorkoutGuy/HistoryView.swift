@@ -18,6 +18,8 @@ struct HistoryView: View {
     @State private var selected = Date(timeIntervalSince1970: Double(TrainingModel.now) / 1000)
     /// The account's calendar mark. Nil keeps the plain dot.
     @State private var mark: CalendarMark?
+    @Environment(\.dynamicTypeSize) private var textSize
+    @State private var historyAtTop = false
     @Observable final class Cache {
         fileprivate var history: WorkoutHistory?
         fileprivate var revision: Load?
@@ -120,6 +122,13 @@ struct HistoryView: View {
                                             allowsCorrections: true)
                     }
                 }.padding().id("exercise-history")
+                    .onGeometryChange(for: Bool.self) { proxy in
+                        abs(proxy.frame(in: .scrollView).minY) < 1
+                    } action: { historyAtTop = $0 }
+            }
+            .onChange(of: textSize) {
+                // Keep the exercise list in view when the map above it reflows.
+                if historyAtTop { reader.scrollTo("exercise-history", anchor: .top) }
             }
             .onScrollGeometryChange(for: CGFloat.self) { geometry in
                 geometry.containerSize.height - geometry.contentInsets.bottom
