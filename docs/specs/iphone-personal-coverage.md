@@ -2,6 +2,26 @@
 
 Static audit at `557ae3a` against [workout acceptance](iphone-workout.md) and [synthetic v2 fixtures](../../fixtures/parity/v2/manifest.json) from `b8ae2e6`. Web source and e2e are unchanged between those revisions. **No parity exceptions approved.** Keep each difference open until implemented or linked to an owner decision with scope, reason and web fallback.
 
+## Program editing and week navigation
+
+The [offline editor](../../ios/docs/program-editing.md) covers program and
+day names, type, notes, tags, week count, repeated cycles, day and exercise
+order, removal and recovery. The editor stages changes until Save. The web
+applies individual operations immediately. Keep this difference open for
+review under #123.
+
+- [ProgramEditingTests](../../ios/WorkoutKit/Tests/WorkoutKitTests/ProgramEditingTests.swift)
+  covers logged and unlogged plans, archived exercises, day recovery, stale
+  reviews, type displacement, backup limits and failed transactions. The
+  [web replay](../../ios/scripts/program-editing.test.ts) compares eight
+  saved states from one synthetic backup.
+- [ProgramWeekTests](../../ios/WorkoutKit/Tests/WorkoutDomainTests/ProgramWeekTests.swift)
+  compares completion with the visible day rules. The [UI journeys](../../ios/WorkoutGuyUITests/ProgramEditingTests.swift)
+  cover starting a future week, relaunch, cycle length, tags, retry,
+  cancellation, ordering, notes and exercise recovery.
+- Physical VoiceOver, drag reordering, narrow-screen keyboard use and
+  multi-device edits still need device verification.
+
 ## Set types update
 
 [Set types and the last set](../../ios/README.md#set-types-and-the-last-set-121)
@@ -253,10 +273,10 @@ and discard available.
 
 ### Web additions through de6ab03
 
-These checks remain open on iPhone. The web tests provide reference behavior.
+The web tests provide reference behavior for these iPhone checks.
 
 - [ ] #162 — Filter and inspect built-in programs, set starting weights, run mobility alongside strength and start a one-off from a workout template. Compare against `e2e/templates.spec.ts` and both template unit suites.
-- [ ] #164 — Exercise the single-row week picker, current week and navigation on a narrow screen with large text.
+- [x] #164 — The [week picker](../../ios/WorkoutGuy/ProgramWeekPicker.swift) supports earlier and later weeks, direct selection and return to the current week. `testProgramWeekGridLargeTextAndLongPlan` covers 104 weeks on iPhone SE at Accessibility 1. `testWeekSelectionStartsTheViewedWeekAndKeepsActualProgress` checks that starting and relaunching a different week preserves actual progress.
 - [x] #165 and #166 offline flow. [WorkoutSkipTests](../../ios/WorkoutGuyUITests/WorkoutSkipTests.swift) covers skipping from individual and combined views, Undo, week advancement, unskipping, training after relaunch and keeping an imported set when skipping the rest. Undo expires with the in-memory receipt. A fully skipped workout can still be reopened until a later week has logs.
 - [ ] #120 Live peer verification remains open. [SQLite tests](../../ios/WorkoutKit/Tests/WorkoutKitTests/WorkoutSkipTests.swift) use synthetic peer logs and check stale actions, duplicate skips, preserved actuals, pending versions and rollback. The [web comparison](../../ios/scripts/skip-workout.test.ts) checks 13 observations against the same rules as [the web journey](../../e2e/skip-workout.spec.ts). This independent replay runs separately from the v2 parity manifest.
 - [ ] Phase 40 (#136, #137, #149, #150, #152, #153) — The [offline player](../../ios/docs/demo-player.md) bundles all 64 demos. Compare the shared rig, equipment and cables with the web renderer. Verify fallback and app updates on device.
@@ -282,7 +302,7 @@ now has its own SQLite replay of all 16 `program-states` actions. It checks the 
 
 Inspect [web screens](../../src/ui/screens/) and [components](../../src/ui/components/) alongside the [native views](../../ios/WorkoutGuy/). Add paired rule/store and UI tests for these gaps.
 
-- **Program scheduling and editing** — Today, programs, ProgramEditor, DayEditor and ExerciseDetail expose make current with displacement, queue/unqueue, end, extend cycles, tags, program notes, reorder, archive/restore exercises, permanent swap and week-only versus future set changes. Exercise the next-program transition and regeneration with earlier training intact.
+- **Program scheduling and editing** — The lineup and offline editor cover program changes and schedule structure. Finish exercise prescription editing, permanent replacement and week-only versus future set changes. Verify regeneration across the next-program transition with earlier training intact.
 - **Templates and reports** — NewProgram, ProgramResults and NextProgram expose built-in and saved templates, duplication, reports and recommended starting weights for a new draft. Native tests cover personal duplication, saving and reusing a template and starting the next draft from results. Cross-unit and per-side matching remain under review above.
 - **Files** — programs accepts JSON and XLSX via [sheet import](../../src/import/). Replay `program-export-import` checks JSON parsing/import rules. Add file selection, malformed sheet recovery, new IDs, preserved references and round-trip checks with #119.
 - **Scope checks** — Set types include changing the failure tag at log time. No separate RPE/RIR entry control was found. Clarify the effort requirement in the acceptance spec before claiming coverage. Weekly check-ins are client-only in [checkIn](../../src/ui/checkIn.tsx), exercised by `trainer` under #122.
