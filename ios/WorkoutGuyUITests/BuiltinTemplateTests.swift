@@ -210,6 +210,9 @@ extension BuiltinTemplateTests {
         tap("templates.next")
         see("New strength program · Not created yet")
         see("Summer Camp")
+        // The program editor row can put the draft's days below the visible list.
+        let day = app.buttons["Lift"]
+        if !day.exists || !day.isHittable { app.swipeUp() }
         tap("Lift")
         app.swipeUp()
         see("Press")

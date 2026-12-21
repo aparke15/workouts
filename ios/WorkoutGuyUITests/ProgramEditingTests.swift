@@ -17,15 +17,16 @@ final class ProgramEditingTests: XCTestCase {
     }
 
     private func reveal(_ control: XCUIElement, line: UInt = #line) {
+        if control.exists && control.isHittable { return }
         if control.wait(for: \.isHittable, toEqual: true, timeout: 2) { return }
-        for _ in 0..<6 where !control.isHittable { app.swipeUp(velocity: .slow) }
+        for _ in 0..<6 where !control.exists || !control.isHittable { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(control.isHittable, control.description, line: line)
     }
 
     private func tap(_ id: String, line: UInt = #line) {
         let action = app.buttons[id].firstMatch
         reveal(action, line: line)
-        XCTAssertTrue(action.wait(for: \.isEnabled, toEqual: true, timeout: 4), id, line: line)
+        XCTAssertTrue(action.isEnabled || action.wait(for: \.isEnabled, toEqual: true, timeout: 4), id, line: line)
         action.tap()
     }
 
@@ -93,7 +94,10 @@ final class ProgramEditingTests: XCTestCase {
         type("edit.name", "Summer")
         tap("Done")
         type("edit.tag", "Home  Gym")
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        XCTAssertTrue(app.buttons["edit.tag.add"].wait(for: \.isHittable, toEqual: true, timeout: 3))
         tap("edit.tag.add")
+        XCTAssertTrue(app.buttons["Remove tag, home gym"].waitForExistence(timeout: 4))
         tap("edit.save")
         XCTAssertTrue(app.alerts["Couldn’t save"].waitForExistence(timeout: 6))
         tap("Retry")
@@ -129,6 +133,7 @@ final class ProgramEditingTests: XCTestCase {
         reveal(first)
         let key = first.identifier
         tap(key + ".down")
+        XCTAssertTrue(app.buttons[key + ".up"].wait(for: \.isEnabled, toEqual: true, timeout: 4))
         tap(key)
         type("edit.day.name", "Heavy day")
         let notes = app.textFields["edit.day.notes"]
@@ -145,6 +150,9 @@ final class ProgramEditingTests: XCTestCase {
         tap("edit.day.done")
         tap("edit.save")
         tap("Save changes")
+        // The week label is unchanged by these edits. Wait for the editor to
+        // dismiss after saving before terminating the app.
+        XCTAssertTrue(app.buttons["edit.save"].waitForNonExistence(timeout: 6))
         see("Week 1 of 6")
         app.terminate()
         launch()
@@ -168,7 +176,9 @@ final class ProgramEditingTests: XCTestCase {
         tap("workout.newProgram")
         type("Program name", "Two years")
         let field = app.textFields["draft.weeks"]
-        field.tap()
+        // Weeks is trailing-aligned. Tap after the existing digit before deleting it.
+        field.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+            .withOffset(CGVector(dx: -13, dy: 0)).tap()
         field.typeText(XCUIKeyboardKey.delete.rawValue + "104")
         XCTAssertEqual(field.value as? String, "104")
         tap("Next: edit program")
@@ -190,6 +200,9 @@ final class ProgramEditingTests: XCTestCase {
         tap("week.strength.choose")
         XCTAssertTrue(grid.wait(for: \.isHittable, toEqual: true, timeout: 4))
         XCTAssertTrue(grid.isSelected)
+        // The sheet scales its contents on SE. The accessibility tile must still
+        // be taller than a full-size standard tile.
+        XCTAssertGreaterThan(grid.frame.height, 56)
         grid.tap()
         tap("week.strength.current")
         XCTAssertEqual(button.label, "Week 1, this week")

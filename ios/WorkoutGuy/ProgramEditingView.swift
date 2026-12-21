@@ -62,6 +62,20 @@ private struct ProgramEditForm: View {
     private var canSave: Bool { changed && edit.valid && tagFits && !model.saving }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            form
+                .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                    geometry.containerSize.height - geometry.contentInsets.bottom
+                } action: { old, new in
+                    // The keyboard toolbar can cover the field and its adjacent Add button.
+                    if new < old, focus == "edit.tag" {
+                        proxy.scrollTo("edit.tag", anchor: .center)
+                    }
+                }
+        }
+    }
+
+    private var form: some View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: 10) {
@@ -85,8 +99,10 @@ private struct ProgramEditForm: View {
             Section("Weeks") { ProgramLengthControls(edit: $edit) }
                 .listRowBackground(theme.panel)
             dayList
-            Section("Tags") { tags }
-                .listRowBackground(theme.panel)
+            Section("Tags") {
+                if !edit.tags.isEmpty { savedTags }
+                tagEntry.id("edit.tag")
+            }.listRowBackground(theme.panel)
             Section("Program notes") {
                 ProgramNotesField(label: "Program notes", id: "edit.notes", notes: $edit.notes, focus: $focus)
             }.listRowBackground(theme.panel)
@@ -162,7 +178,7 @@ private struct ProgramEditForm: View {
         }
     }
 
-    private var tags: some View {
+    private var savedTags: some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(edit.tags.enumerated()), id: \.offset) { _, key in
                 let text = key.string ?? "Imported tag"
@@ -179,6 +195,11 @@ private struct ProgramEditForm: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Remove tag, \(text)")
             }
+        }
+    }
+
+    private var tagEntry: some View {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 WorkoutField(label: "New tag", id: "edit.tag", prompt: "New tag", text: $tag, focus: $focus)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
