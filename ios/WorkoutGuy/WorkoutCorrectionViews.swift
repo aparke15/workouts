@@ -650,12 +650,13 @@ private struct CorrectionNotice: View {
                 .fixedSize()
                 .disabled(model.saving)
                 .accessibilityHint("Undo: \(text)")
+                .foregroundStyle(theme.ink)
                 .accessibilityIdentifier("correction.undo")
             }
         }
         .padding(.horizontal)
         .frame(minHeight: 44)
-        .background(.thinMaterial)
+        .background(theme.panel)
         .task {
             try? await Task.sleep(for: .seconds(receipt == nil ? 3 : 5))
             guard !Task.isCancelled, model.corrections.notice == text else { return }

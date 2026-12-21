@@ -14,6 +14,17 @@ def prepare_correction(ref):
     replace(dest / "ios/WorkoutGuy/WorkoutCorrectionViews.swift",
             "try? await Task.sleep(for: .seconds(receipt == nil ? 3 : 5))",
             "try? await Task.sleep(for: .seconds(600))")
+    # Reveal the changed day at a stable boundary on both passes. A kinetic
+    # swipe can leave the last goal or the next action under the tab bar.
+    home = dest / "ios/WorkoutGuy/ProgramView.swift"
+    replace(home, "programContainer(combined: combined) {", "ScrollViewReader { reader in programContainer(combined: combined) {")
+    replace(home, "suggested: day.id == next, lineup: lineup)", 'suggested: day.id == next, lineup: lineup).id("editedDay")')
+    replace(home, ".onChange(of: browsing)", """
+        .onChange(of: model.corrections.notice) {
+            if model.corrections.notice != nil { reader.scrollTo("editedDay", anchor: .top) }
+        }
+        }
+        .onChange(of: browsing)""")
     marker = "let loaded = try await writer.command(in: shown) { tx in"
     replace(dest / "ios/WorkoutGuy/TrainingModel.swift", marker, """
             if let fixture = ProcessInfo.processInfo.environment["CORRECTION_FIXTURE"] {
