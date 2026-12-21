@@ -18,8 +18,7 @@ struct HistoryView: View {
     @State private var selected = Date(timeIntervalSince1970: Double(TrainingModel.now) / 1000)
     /// The account's calendar mark. Nil keeps the plain dot.
     @State private var mark: CalendarMark?
-    @Environment(\.dynamicTypeSize) private var textSize
-    @State private var historyAtTop = false
+    @State private var followHistory = false
     @Observable final class Cache {
         fileprivate var history: WorkoutHistory?
         fileprivate var revision: Load?
@@ -103,9 +102,15 @@ struct HistoryView: View {
             ScrollView {
                 // Use the journal’s own inset between the two Progress sections.
                 VStack(spacing: 0) {
-                    ProgressOverview(history: history) { reader.scrollTo("exercise-history", anchor: .top) }
+                    ProgressOverview(history: history) {
+                        followHistory = true
+                        reader.scrollTo("exercise-history", anchor: .top)
+                    }
                         .padding(.horizontal)
-                    BodyMeasurementsView { reader.scrollTo("body.notice", anchor: .center) }
+                    BodyMeasurementsView {
+                        followHistory = false
+                        reader.scrollTo("body.notice", anchor: .center)
+                    }
                         .padding().id("body-measurements")
                 }
                 Group {
@@ -122,13 +127,14 @@ struct HistoryView: View {
                                             allowsCorrections: true)
                     }
                 }.padding().id("exercise-history")
-                    .onGeometryChange(for: Bool.self) { proxy in
-                        abs(proxy.frame(in: .scrollView).minY) < 1
-                    } action: { historyAtTop = $0 }
             }
-            .onChange(of: textSize) {
-                // Keep the exercise list in view when the map above it reflows.
-                if historyAtTop { reader.scrollTo("exercise-history", anchor: .top) }
+            .onScrollPhaseChange { _, phase in
+                if phase == .interacting { followHistory = false }
+            }
+            // Keep the destination of an explicit jump when text or the map
+            // reflows above it. A manual scroll immediately takes precedence.
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, _ in
+                if followHistory { reader.scrollTo("exercise-history", anchor: .top) }
             }
             .onScrollGeometryChange(for: CGFloat.self) { geometry in
                 geometry.containerSize.height - geometry.contentInsets.bottom

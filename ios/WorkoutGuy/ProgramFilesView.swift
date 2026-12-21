@@ -193,13 +193,15 @@ struct ProgramFilesView: View {
             Text("Your current programs won’t change. Importing again adds a separate copy.")
         }
         reviewCard("Included records · \(file.count)") {
-            LabeledContent("Days", value: file.count(.days).formatted())
-            LabeledContent("Exercises", value: file.count(.exercises).formatted())
-            LabeledContent("Planned sets", value: file.count(.setPlans).formatted())
-            LabeledContent("Logged sets", value: file.count(.setLogs).formatted())
-            LabeledContent("Notes", value: file.count(.exerciseNotes).formatted())
-            LabeledContent("Replies", value: file.count(.noteReplies).formatted())
-            LabeledContent("Workouts", value: file.count(.workouts).formatted())
+            VStack(spacing: 4) {
+                LabeledContent("Days", value: file.count(.days).formatted())
+                LabeledContent("Exercises", value: file.count(.exercises).formatted())
+                LabeledContent("Planned sets", value: file.count(.setPlans).formatted())
+                LabeledContent("Logged sets", value: file.count(.setLogs).formatted())
+                LabeledContent("Notes", value: file.count(.exerciseNotes).formatted())
+                LabeledContent("Replies", value: file.count(.noteReplies).formatted())
+                LabeledContent("Workouts", value: file.count(.workouts).formatted())
+            }
         }
         if let sheetTabs {
             reviewCard("Spreadsheet tabs · \(sheetTabs.count)") {
