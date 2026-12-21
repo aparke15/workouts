@@ -112,8 +112,8 @@ restore followed by sign-in stay disabled pending #109 and #111.
 
 ### Using Files
 
-Finish or discard a running workout and wait for loading to finish. Open
-**Backups** beside History and check the pending and refused counts. Sync
+Finish or discard a running workout and wait for loading to finish. In
+**Account**, open **Backups** and check the pending and refused counts. Sync
 is off. The file contains personal data. Choose **Export to Files** and
 save the dated JSON somewhere private under **On My iPhone** for offline
 use. Keep the original installation until you verify your copy.
@@ -411,7 +411,7 @@ revocation timing and cross-device convergence remain unverified.
 
 ## B4 offline program files (#119)
 
-Open **Program files** below the one-off workout button or from **Backups**.
+Open **Program files** from **Account** or **Backups**.
 The list shows current, queued, inactive and ended programs plus drafts
 and templates, ordered by creation time.
 Each row shows its position and status so programs with the same name can be
@@ -420,11 +420,15 @@ private such as **On My iPhone**. It can contain personal training notes,
 replies and history. The hidden one-off container and deleted programs are
 excluded from the list.
 
-Choose **Import from Files** and check the program, destination and counts.
-The action reflects the file. **Import as inactive** adds a copy you can
-make current or queue in **Programs**. **Import as ended** keeps a legacy
-end date. Reopen that copy before training. **Import template** preserves
-a template outside the training lineup, even if it also has an end date.
+Choose **Import from Files** for a JSON program or an [Excel workbook](docs/files-settings.md).
+Check the program, destination and counts. For a workbook, review how the
+app read each tab before importing the program as inactive.
+
+For a JSON program, the action depends on the saved status. **Import as
+inactive** adds a copy you can make current or queue in **Programs**.
+**Import as ended** keeps a legacy end date. Reopen that copy before
+training. **Import template** keeps a template outside the training lineup,
+even if it also has an end date.
 As on web, import removes the draft flag and preserves both `endedAt` and
 `isTemplate`. All copies remain available for export after relaunch.
 Cancel discards the review. Repeating an import adds an independent copy.

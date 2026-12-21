@@ -1,0 +1,392 @@
+{
+  "approval": {
+    "date": "2026-12-21",
+    "scope": "All 84 iPhone after images in the offline training gallery",
+    "gallerySha256": "170f32c2221503ccd144cf0451ef531baedfd832923e3c5caf7c6044647d4afb"
+  },
+  "evidenceCommit": "e0239004c95a42bb1a91ebad67161b45aab04aee",
+  "reviewedCommit": "339957ca86d88ee2c28c287cf426609b98230ef1",
+  "captures": {
+    "exercise": {
+      "commit": "365fd3cdb7a80b91320e1a8207b48797339f2f96",
+      "count": 28,
+      "command": "bash ios/VisualTests/exercise_history.sh"
+    },
+    "correction": {
+      "commit": "d87c4c284f1efdb5098f54686e72bf02c3446a11",
+      "count": 24,
+      "command": "bash ios/VisualTests/workout_correction.sh"
+    },
+    "files": {
+      "commit": "4ac5e08d3f6344cff20257ba7d521384c9124255",
+      "count": 20,
+      "command": "bash ios/VisualTests/files_settings.sh"
+    },
+    "theme": {
+      "commit": "cb30387997ec497fb6545982933350202bda3555",
+      "count": 12,
+      "command": "bash ios/VisualTests/theme.sh"
+    }
+  },
+  "configuration": {
+    "synthetic": true,
+    "device": "iPhone 14",
+    "orientation": "portrait",
+    "pixels": [
+      1170,
+      2532
+    ],
+    "scale": 3,
+    "iOS": "27.3 (24C64)",
+    "xcode": "27.3 (27C47)",
+    "locale": "en_US",
+    "language": "en",
+    "zone": "America/New_York",
+    "clockMillis": 1800000000000,
+    "contentSize": {
+      "default": "UICTContentSizeCategoryL",
+      "large": "UICTContentSizeCategoryAccessibilityM"
+    },
+    "appearance": "Dark and light. Theme uses its own selection on a light simulator.",
+    "increaseContrast": false,
+    "statusBar": "09:41, charged 100%, active Wi-Fi 3 bars and cellular 4 bars"
+  },
+  "images": {
+    "correction-history-dark-default.png": {
+      "pngSha256": "fe10232faaa3d02d5fb1db38487c3f8f1fe516d67addcdcc2a705a74ad0eb732",
+      "rgbSha256": "63e81fd786b2b2ebc64303206a9330cc736958c56e4f256ee5154cf793ad8004"
+    },
+    "correction-history-dark-large.png": {
+      "pngSha256": "2648ccb73f42254baac2ebbbd8edd9d3aea2e97768dee1f403bc5fc2fc25ef4a",
+      "rgbSha256": "5fb3a4427f6461f543db999ab660269a4ae225e6164e3f2d3ed7f79117747f70"
+    },
+    "correction-history-light-default.png": {
+      "pngSha256": "a9741161d214c92243fb795aecb9794818b9c10620591f2709c1b89748a25f35",
+      "rgbSha256": "aad8f2bfc8e7c175ee9f93716072dd50bbc8c84cc4907686b61d613d399f208d"
+    },
+    "correction-history-light-large.png": {
+      "pngSha256": "eb03d26415d085d14b0aae36a87cb828670030d9d7fa184afad32c172c878d46",
+      "rgbSha256": "2372c26f0c673aa98342073a0c6b05ab9c868173408ff8eba1658f42de6a30a0"
+    },
+    "correction-interval-dark-default.png": {
+      "pngSha256": "558d62c7ad14544ab532013748329404a86783c0c27360ffb5439a77ed879daa",
+      "rgbSha256": "3c5dc6414da52a6143993da6b1b66c5e4dd374476512bc8e46268e824d7aa5be"
+    },
+    "correction-interval-dark-large.png": {
+      "pngSha256": "a9176a469adf52f0052e82e6f42a2439a34623623a6fdc96106d9f2a83a71ce7",
+      "rgbSha256": "cbca6d0c0e91f4a88e5af569bc753d3b02e72b0e27156e7a3e936a2d5627df65"
+    },
+    "correction-interval-light-default.png": {
+      "pngSha256": "7222b0ba24ab053d13a3fe9007acbab62bf45a23cd898060a70b1b42f6995ec4",
+      "rgbSha256": "1b67e8919573e77ff96841ef4857b1b7613a9610ef778383cad27f168b48a13f"
+    },
+    "correction-interval-light-large.png": {
+      "pngSha256": "5cb0be6478b9bcd4a2f1a780531d96bc12d0a6db5e842a51c03354c311efabf9",
+      "rgbSha256": "230a5df87540beca8289a6d694a81c421e5ee38265c2db7ccaf3773ff7d7a9f1"
+    },
+    "correction-notice-dark-default.png": {
+      "pngSha256": "ff1a0ff5d47c70f3fea4fad92243481f015eada1e31cfe04375c52be3eb53bbd",
+      "rgbSha256": "5ff7b9877ee3979597da8f5c66d54160420256511cbf7b6fc7be4023eae59132"
+    },
+    "correction-notice-dark-large.png": {
+      "pngSha256": "8a2749b0c54afe2203b946465995569d4df5549d802dd502071c674ff6815305",
+      "rgbSha256": "5a8956120ad5529d91c956dbb00fd59d70e378fd831c92dfe505857407c9d94a"
+    },
+    "correction-notice-light-default.png": {
+      "pngSha256": "560541aa3f4b45287cf5985adae9ddd97dea0d9d619e182238d9ecbc96850f47",
+      "rgbSha256": "09a71427a22a6cc5ef87e3a6aba37b0032f88379ee833d04ec368a03f58c7824"
+    },
+    "correction-notice-light-large.png": {
+      "pngSha256": "6439787c4e51eba8e16a0a38497c2823c2b78d08b6b9e5f57f7587ad1e96639c",
+      "rgbSha256": "ca1935381f206aa3c57a00347fa96fe34d768aeb7920adf8e443317f252d1a2f"
+    },
+    "correction-set-dark-default.png": {
+      "pngSha256": "7891ff705ee761605b82783d20179ad0752c13414e41dd24b568c5cd568cf2bd",
+      "rgbSha256": "e89dae1d9cb6fcaff49cc9fae1a18db0da86c48c9c8e537ba7040c953cafa837"
+    },
+    "correction-set-dark-large.png": {
+      "pngSha256": "92505acfa0e25ccfbc6101d11994caabcf79e8a891c307ea03b5c106f77289b9",
+      "rgbSha256": "80d6317014d5329bc0d1fc12c3d5ecf95bb6084aa2e77af18b60fa98d299d897"
+    },
+    "correction-set-light-default.png": {
+      "pngSha256": "60ea7e317344bdfb935554a3455eb5da0c8a6eaf30f5b9c7d6b338c0559666cd",
+      "rgbSha256": "2cf2457c294e1f1fa40d7e191e6c02fba780aa5d43300d03fddcc4f6f5bda6a3"
+    },
+    "correction-set-light-large.png": {
+      "pngSha256": "72cd6b798c55c659662aa3d15593b896f8876e2758066d41378a283bc12c00fd",
+      "rgbSha256": "fcbb6824e7f08c58da6b010fe1ccc018554d65ed89f6958c894825e45f850c89"
+    },
+    "correction-settings-dark-default.png": {
+      "pngSha256": "871b188371632a4f1e0866c63ed2c6d1adc7f6264a942d7450feb5c541e62dde",
+      "rgbSha256": "d42a73e6e6925cf33e179fbfa76d613d9df4b3e82889f1df31ecc0cefd072097"
+    },
+    "correction-settings-dark-large.png": {
+      "pngSha256": "f837ed59f5ea3924977d72321cb1d11569d3f8f4b10bdb78501260bd71082b83",
+      "rgbSha256": "ca940487a5a17d8398ba55ba3ad82932b2635a160eae352b6292ab4f12813634"
+    },
+    "correction-settings-light-default.png": {
+      "pngSha256": "73344780af29c92399da0ebbc0d285514d810483eba22d8e996becea1bdb1711",
+      "rgbSha256": "ba9a816914b84414bc0053123b93023c45d07bf537b97330c1c938d13f94eaeb"
+    },
+    "correction-settings-light-large.png": {
+      "pngSha256": "8d81a75fb424b6d1342cb7c78414592a129ecc3ca2c7a1f44c1754f75621eb7f",
+      "rgbSha256": "1faddf913f4d9c223ce49e48ae9146f2c7bbd6d20c709039e42f2f0a1477cbaf"
+    },
+    "correction-swap-dark-default.png": {
+      "pngSha256": "dcb128de92b8f4baa17a33ee93635200be81eb4d9f3ab015af55e4320651860d",
+      "rgbSha256": "a719d8a57fcc42608e1764723dd935184cff7773037b0adaed3e64ed8b433f27"
+    },
+    "correction-swap-dark-large.png": {
+      "pngSha256": "0d417f702ff54cd39d338879904d3ff614433745b5b3eb2b875a69d5958b1027",
+      "rgbSha256": "165f96fb66174e8649fe15494c7d3669f015a3fa4be57d4f74067a84b87e96e8"
+    },
+    "correction-swap-light-default.png": {
+      "pngSha256": "4edbf0a2b76d961114f431b4a212f018f33cbfcc808f5c402977742efb8add73",
+      "rgbSha256": "873524ab5dbd8669e3b2debe4cee938c163d38a3cbd71fe99987088f1aa57941"
+    },
+    "correction-swap-light-large.png": {
+      "pngSha256": "94c46af5131b5c73174970b14dbc5e81c33cfaf5f964530fc7e5b31fcd87338f",
+      "rgbSha256": "44c51f4df986010c263f74d9cbc94a5fc8bd7e5fddbadd17533af15dfcacd47b"
+    },
+    "exercise-hold-dark-default.png": {
+      "pngSha256": "0f43e63d8c87dc822c6bf6571da7bd01bc2a1189a78f2aa4994c91a17f35b7c8",
+      "rgbSha256": "c42e41b64efa16debe974c024a8f043828130d4c417604129b2b646a1e17d5b9"
+    },
+    "exercise-hold-dark-large.png": {
+      "pngSha256": "cba571055a43b0327c303848f93d58ccf0d5950679363270a74f358b2fad4368",
+      "rgbSha256": "cc3ad83d2f9c6bfa040888904fcaa09ebe402dd71ed53279e9b90dc2fb53dcbc"
+    },
+    "exercise-hold-light-default.png": {
+      "pngSha256": "fa7ef139f3d321c23794cfee6339f0b30358d26084f7301b714fec6575b07881",
+      "rgbSha256": "8d04662c5e3d48be4c475e5b6b6622b4ed2982c2c11be636f44c9395e2822d4d"
+    },
+    "exercise-hold-light-large.png": {
+      "pngSha256": "a3a033afba3f060e651557873d0eb1150e2e3bad7c4c576e80e04c140f2b4a73",
+      "rgbSha256": "dfa9ad7e982de10a3b5508b7d1c17a314726d15dc8ebcb91fd781df9f62a638b"
+    },
+    "exercise-list-dark-default.png": {
+      "pngSha256": "a15a9d74117ec9a45eb8f6a303c80a2f61c2e2ad621424f075a13c9d0364d6c1",
+      "rgbSha256": "e8e7c6be7177a762b060ebb809d936ac056828d88c35136499ed9aef75ff305d"
+    },
+    "exercise-list-dark-large.png": {
+      "pngSha256": "ccae3310fca8622c4d9be721ff2201099d09941f171efb860163d5b8f3edf1a9",
+      "rgbSha256": "753a874fca589896d46fcd4af4a8e608a252feaaf169a95d3c9bc6c34180336e"
+    },
+    "exercise-list-light-default.png": {
+      "pngSha256": "c77bc4eee18777323117e0003795e9979b4b55a25d8f8d6620b1cce2133438d6",
+      "rgbSha256": "835a2e88c7b92e65d00451896d40234ce668a5e90e6003ef804c916ec5174599"
+    },
+    "exercise-list-light-large.png": {
+      "pngSha256": "5f8341cc9470e05f31096b74628c4fa0eb36721d00b3887580ac1c53eb6bc192",
+      "rgbSha256": "da75cd0672b86e6a4c5f14660f1d161d5b0a5b5afab63a9caf39f2785fde8939"
+    },
+    "exercise-long-dark-default.png": {
+      "pngSha256": "a1dbf1181fcf5c735cdce416c48738ae90b282d95119708c99b3f0af501dcd76",
+      "rgbSha256": "c0f18c3abd88707a73e6ad75aeaa27eed32cd3e2b2c0be78a04b9d1240e092c0"
+    },
+    "exercise-long-dark-large.png": {
+      "pngSha256": "b7f9e6ec587842eab1d41af68486855e58c99bfa56e60928e1c752c73822e3da",
+      "rgbSha256": "4bd260ccc76e93556127b26868ad00743c64769eceed3682840b5ff47632f9d0"
+    },
+    "exercise-long-light-default.png": {
+      "pngSha256": "d88a59a272d868682815d335bc14c02c381008a4fa9f095faab9ec5f250faa7d",
+      "rgbSha256": "acec2bc8a517c157ef94c8bae13fce7119ade5de0f30db5cb6e98d7379839165"
+    },
+    "exercise-long-light-large.png": {
+      "pngSha256": "3f85600c13890d9d8cc6bc3808111876f80d103ca5875a981671f147262ddfda",
+      "rgbSha256": "840a1b4a56684817bddfb5fc6bee37899a7493a2a7d4ad4ba65baa6bfc18e42b"
+    },
+    "exercise-rounds-dark-default.png": {
+      "pngSha256": "85c0aded68b60d769ac6935e193e00e5dc9645eddb2ac500c8790c9fa69d9e7c",
+      "rgbSha256": "90b835f70c6fd07d303bab1b01d8bf3e4b7b87587d95b0cf61d6a2ed1b09fff5"
+    },
+    "exercise-rounds-dark-large.png": {
+      "pngSha256": "9fceb3a1b91417245e5d38939511298bf29e7feb742d58327bef553ff716f921",
+      "rgbSha256": "03034b9f8426678b2975fae3ff790aae165fa4b6c5e34c6d2946dfb1d959721a"
+    },
+    "exercise-rounds-light-default.png": {
+      "pngSha256": "4ba26dfa1fbce49de7142aa1ee0a0a4f64b5a405b8cafa34376ca0e891ea9248",
+      "rgbSha256": "00ac178943996a44d17960dcff2fc7951857af96592e634b5c6bd42f77cdb0a9"
+    },
+    "exercise-rounds-light-large.png": {
+      "pngSha256": "4f701bb8e310cfbb9b280dd1618b0678f9b97c62ea46ddddb3daa92d0ce8f4f3",
+      "rgbSha256": "933db5b149b94312b75e11c0a9487e25f10b8f0803720142bfc29768ea09cbb0"
+    },
+    "exercise-squat-dark-default.png": {
+      "pngSha256": "0cfb6379bad6972576fae9973d396e248f1643728504607ed84cbe946564f55d",
+      "rgbSha256": "aa85d731f40af1ac3d791b69476e2fa9ddde4e52c38cdd361eb26983ace869db"
+    },
+    "exercise-squat-dark-large.png": {
+      "pngSha256": "2cd8349700ea89f4d830fa5210b54d542562c1d9d10a450a06e86a2d2553d37c",
+      "rgbSha256": "ba586b3a668db398c1276a33d25c51056d24bfd97289bb7eef62d60159ec205d"
+    },
+    "exercise-squat-light-default.png": {
+      "pngSha256": "b34af484d54652adbdc9e1ac207be6b5297b0b01ec6b1c54412ab3f736e5974f",
+      "rgbSha256": "89af726dca16fb2e74088c67187faeedd5b22f33e4f2e7aa7c04b0e88fe19881"
+    },
+    "exercise-squat-light-large.png": {
+      "pngSha256": "2701fe5e51e20e66cbbe595b4e7fc7b50d04e9ecda07bbf0f0bfb8c57ea8442e",
+      "rgbSha256": "1f6c834964618ad4efea28f6955e72861011ddb0c30e545c57fe4b2126a2819b"
+    },
+    "exercise-volume-dark-default.png": {
+      "pngSha256": "c3c78c43251cefb0f6dc9ff11e7946c94b807130d17bd5b4b32b2e3ea2f022f8",
+      "rgbSha256": "ed840477131ac93e207ce412ecfd73ad456ab2dc2286c0d9393320b7935f87bc"
+    },
+    "exercise-volume-dark-large.png": {
+      "pngSha256": "03f66058b86683f8873b5e7b6ff8c92d498e77566ba30686544d0cdd45a1aae6",
+      "rgbSha256": "d88e8f9962b4ac9eaea8537fa935ec6ac6d983ac0afa63f104d94149f1033e2e"
+    },
+    "exercise-volume-light-default.png": {
+      "pngSha256": "e8a5f8ac35d21bab0a9d9afc9d18da37a06dcd79875acb3a04261bf6fe708ab0",
+      "rgbSha256": "f5a8d7db4c8a06882f8df56b453ca225286b8f3087067a5ee67749f588255d84"
+    },
+    "exercise-volume-light-large.png": {
+      "pngSha256": "596731c42c2c36362e3acdabcafcc7703b7f92ddc09dcd67e5cd8cb3df370e1e",
+      "rgbSha256": "347c7f0891e8cac114df41a0cc06ff2b9c03f1ca1c5a1de88bd1bde69e5eadae"
+    },
+    "exercise-warm-dark-default.png": {
+      "pngSha256": "d6ce7de5832d5ceb4452898fa6c064bfd947d0ece03a945e88a6cb06ff4144aa",
+      "rgbSha256": "d1d45bcaef091b12975c8df6f6c8b9de27f8a6b1d8035a4d4b46833f903538f9"
+    },
+    "exercise-warm-dark-large.png": {
+      "pngSha256": "23dc83e1579d55981e7630495c1ed1812338aadec6e33b0816f30002a689ce9a",
+      "rgbSha256": "8c3da59aecd03c94906ad5449a302ed6f91a03a198b826074fb6815d509b9a14"
+    },
+    "exercise-warm-light-default.png": {
+      "pngSha256": "2efdc2d40b459107cfce144de71155df1d89860d84c889a3097bb6775320aed2",
+      "rgbSha256": "862cf68da51d8c9d747a2bec85b8c8d57f320c23b55f804b816a9be4cb4b85d2"
+    },
+    "exercise-warm-light-large.png": {
+      "pngSha256": "dffa0d64e59c0c01ba7d56901e42edf3c647d9bfd61dc48c32495fd7633f5d7c",
+      "rgbSha256": "6c0eaa1d8fff62f523c0bb51a2a6ada56195b1c8afc9d3d4259822de96ec38b7"
+    },
+    "files-account-dark-default.png": {
+      "pngSha256": "4778353d64c6750d07a1f7855968e1289e827864c2d5bef0f62e95994609fa16",
+      "rgbSha256": "183e4f01fea2c196ab523d6df82d6539cdda8014ebccc1704363627a5de48816"
+    },
+    "files-account-dark-large.png": {
+      "pngSha256": "a249fb5eeaed04006aaa29933aa37a202f36c395f25439183f208f7e75818e1f",
+      "rgbSha256": "7c623c0e50f6e282111a9ba96eaa90f4cd74a699668e78d900eeb61ef5dab775"
+    },
+    "files-account-light-default.png": {
+      "pngSha256": "09638b909f14bcf575037ebe0447ecbe656d7499c8193eff37908227b4542e53",
+      "rgbSha256": "b7c46d24def5df36d4750c34e08863c4467a8242bb7daeb4fb0fa267f7ea09c0"
+    },
+    "files-account-light-large.png": {
+      "pngSha256": "1b2e37e7849faa5aa0aa77681e1b8b9f781f968ecf1cd5ac10b5d7edc02aa005",
+      "rgbSha256": "fb2ad8936bd19db206c93c20c7a4c946f1a301d26efeaa285110437b558dd87f"
+    },
+    "files-calendar-color-dark-default.png": {
+      "pngSha256": "2af7ce022a561cb86e6b5070f1eba85e10918dcfd741409a46dd3a35077cd2df",
+      "rgbSha256": "7f96578dd6054cf26c9f41c9b155d41339f1bb792cac0db1cb4fd5ae64e70954"
+    },
+    "files-calendar-color-dark-large.png": {
+      "pngSha256": "9dfba3f77b1b9c443ad3567d35ef8baf0c95e475105a6339b47e857358ead335",
+      "rgbSha256": "38deca8a5213663b149346a7563411b5d00bbc7a873e5afc57dab6534e6eb1b0"
+    },
+    "files-calendar-color-light-default.png": {
+      "pngSha256": "f021d94d6f5cf291bd99cf2330427e9d10587674ffeff46a94f9c27fe1d23701",
+      "rgbSha256": "9128f9e46796fb3ff94789b7a79aa85ebf29b365f8bb97760b77f08e69bd6dad"
+    },
+    "files-calendar-color-light-large.png": {
+      "pngSha256": "38740a13ae70130084eb1e8e3cb63be471784e0febd829631d5e619f757a8b01",
+      "rgbSha256": "b526a32feeadeae4f635d124ebc39cba76eb14a4524d0b7d5a972eefa7eb1961"
+    },
+    "files-calendar-emoji-dark-default.png": {
+      "pngSha256": "f524852a81e24ee1021204cad6b9493093998f4657e5e65ef8b02587e518d2a7",
+      "rgbSha256": "0c786fa112c373fe21b8f7abeb6e3299ad315ff4b1f5e3383836343e5e1366ee"
+    },
+    "files-calendar-emoji-dark-large.png": {
+      "pngSha256": "08f17e5b8d9cd038a3ed1495edd6826d52f84b9c22778fe73173b41f8e646c42",
+      "rgbSha256": "b17bb5c250b0d05a3c1a43cd8a61c64cb324a7b0b24c62fea8a874f78d37ea27"
+    },
+    "files-calendar-emoji-light-default.png": {
+      "pngSha256": "073cf0b66b7e0b07728574f882cd0285b1a52a6b140be4f74129924ff56771c9",
+      "rgbSha256": "56980027ababb29cad34257f8bc4ebe54bb46e2f1d6814b7d701596c31e0e704"
+    },
+    "files-calendar-emoji-light-large.png": {
+      "pngSha256": "be414f7ee91cee117188ce42d8ccec7a05beb1dcecfe10931280e2e2e77e89ce",
+      "rgbSha256": "d9cf98cfbfac8c2c3d557e56268f06be31abbc8316e08c9613aa06b0eb5a9c8b"
+    },
+    "files-chosen-dark-default.png": {
+      "pngSha256": "b34cbdb9404da24c35262fb9c390356dae0a045cd69a377f6acf7d2a79a950cf",
+      "rgbSha256": "a868f2ff0e1d552b671d1006eb383177dceb2f508d15b5529b54d09e6d85ddb3"
+    },
+    "files-chosen-dark-large.png": {
+      "pngSha256": "f52c9214eab98c6df942bb020a8c9744930da9df7e7624dcf32d81202e6e460c",
+      "rgbSha256": "1f4f2a75bf6b1bfc9008975b06c5bc0acf164f1b2c9ce52b484a439e901b90c3"
+    },
+    "files-chosen-light-default.png": {
+      "pngSha256": "cd02635bf43d12fa1d6971789eaf24649df89162c49429db7abfeb798a376ae3",
+      "rgbSha256": "5c80124639dfd91649262a72146bc08359dac44eb5915fb92b4fb9166277858f"
+    },
+    "files-chosen-light-large.png": {
+      "pngSha256": "89a56a4180740cf446d1bfbf8f108fc1b9078f8d09c4643755b840a33a2842d2",
+      "rgbSha256": "1026bb82cd4a6afd4f649cb0e63dcaa370278383bf594cce89714d8114cfaa0f"
+    },
+    "files-review-dark-default.png": {
+      "pngSha256": "e6205b98b753a41fb4af17c7f6e94ecf3011e21f1f0aaef70d700b43dd3689d9",
+      "rgbSha256": "d0dee3ec00b3c63e6649220bd7fa40d5a21cb1bc3b4a77baf8e0946158095838"
+    },
+    "files-review-dark-large.png": {
+      "pngSha256": "e3d99d67b7834c95c03bd838af83c7de41fbb904763069fff6d6fd0a12616444",
+      "rgbSha256": "5c4da3816b1818d65a92edc1fbef52c3a2f09b14cd3a4d5961ff11d4e6e1d329"
+    },
+    "files-review-light-default.png": {
+      "pngSha256": "c4396391951caff9b0938eec631e8bff2a6762e86aa06c18a0965d3d69522720",
+      "rgbSha256": "196a48387acd45ac101e57f940c5dbdf82b7ca5e4403ce950a7190fae12c3711"
+    },
+    "files-review-light-large.png": {
+      "pngSha256": "2a4752a6d9c436da05b6dc48999fd164182028e00cbf20d5030160ad931ecae8",
+      "rgbSha256": "b5aae9a5f1b70720adab783d600338f3899ed650d047c340b5af2a6b0af8af5c"
+    },
+    "theme-account-default.png": {
+      "pngSha256": "c7d08965d974d724e509e6ec19b096ef87a6488f474b9df6118d81b4cbffc391",
+      "rgbSha256": "7aee8aa146821b53ef82ca0f30801d11db776bf3307e7de48c571e25635cae0f"
+    },
+    "theme-account-large.png": {
+      "pngSha256": "afa1839e9a8a46e8987c72fe8ca91dd125cc5d153642452c0b822cf54a7bf224",
+      "rgbSha256": "dca869b30c69f78019e284c6428c9fab2f3e978630407876dd876f522a9d6cda"
+    },
+    "theme-editor-default.png": {
+      "pngSha256": "7db63f1826c7863b142873eef5214daf3219919def91b1c0d8d867ba932933b8",
+      "rgbSha256": "85f4d05204133e4bab4879b2d1db6ece6254510bd781884bef5ea1eb10502a0a"
+    },
+    "theme-editor-large.png": {
+      "pngSha256": "5f1ef3d6956bff6edd191eed6b3ad2ede86c23ca7dc8776fe6667dddff33bc43",
+      "rgbSha256": "48d64cc134221d01db7e7b02921ddabcd31ba51064e42c6e323954e8fa4efd65"
+    },
+    "theme-light-default.png": {
+      "pngSha256": "4b6bc068bf21e0f2e81a417d03b788c81d1cd59912b941936f61d985a8ff6bfe",
+      "rgbSha256": "122c99f00cce3c02be8b2eb36b544d6e70a6b7cbc9c5ab3ef708b53ddef5dd75"
+    },
+    "theme-light-large.png": {
+      "pngSha256": "d9ad50f61abb8e561b6a574ff2eec258d3803cacfb628bab506c4c79d1c3e319",
+      "rgbSha256": "c2947c7eeaf07af370d5f8687854ea8748e66979c7e7bf5dd19ef75584c52cd6"
+    },
+    "theme-list-default.png": {
+      "pngSha256": "ceff795a0d1439572525b724edc3c2e00328419b60a73ad8c3ce3011a49c768c",
+      "rgbSha256": "8de7b10353507c75f3dba689ca0c6971c65f3baff30b21ffce91cedce0971075"
+    },
+    "theme-list-large.png": {
+      "pngSha256": "c99847639de61ef3e8482271126c48ea843b17ecee47c192a685bc2b4f5c2905",
+      "rgbSha256": "9a2f3725c31537296a1412cf9c422a7b68fa1c7153ba04297030ba650599da1b"
+    },
+    "theme-system-default.png": {
+      "pngSha256": "88da70b7b16dbc465b0b4ec3f6f797110a1e0bd8252145db7ea532e6770c21bc",
+      "rgbSha256": "1dcd6408dd0a5defb20796acdc0665a1da56337aa23d6adff42dbfd78a472424"
+    },
+    "theme-system-large.png": {
+      "pngSha256": "d461b6bc5717d156ba2f23b3c4543d7f99a892d02038f7e2b53b1db61305d8bb",
+      "rgbSha256": "12d7f0a50e53370b95c7adda0ab609b6473848693beb8a27ac8e403b357ba452"
+    },
+    "theme-warning-default.png": {
+      "pngSha256": "55c3676981ccf9f001401e941d8c656ec9b9f53269d614fa78f9dfc72eb3e513",
+      "rgbSha256": "9e176bdefd3eecb6f24bcb4be2ca42025390d3b4d895c80812b534cc51fe8289"
+    },
+    "theme-warning-large.png": {
+      "pngSha256": "f975e0e2971e9389c7a264aabf145c84f23845b0fa582daf1057805443c8b3cb",
+      "rgbSha256": "de260ffd29241f25dd28afa1de8ed4b6792758bcff608e8a7eb3950ba5921e1a"
+    }
+  }
+}

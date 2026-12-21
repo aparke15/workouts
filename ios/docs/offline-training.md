@@ -66,15 +66,19 @@ all notes** before moving the file or changing browsers.
 
 ## Reference checks
 
-Only owner-approved Gaius captures become references. With an approved
-directory in `references`, compare a fresh run using
+The 84 approved [iPhone references](../VisualTests/TrainingReferences/)
+come from Gaius on iOS 27.3. The [manifest](../VisualTests/TrainingReferences/manifest.json)
+records the source revisions, simulator settings and hashes of the reviewed
+PNGs and their pixels. Compare a fresh run against this set from the
+repository root.
 
 ~~~sh
-python3 -B ios/VisualTests/training_gallery.py check "$out/after" --references "$references"
+python3 -B ios/VisualTests/training_gallery.py check "$out/after"
 ~~~
 
 Missing images, extra images, wrong dimensions or changed RGB pixels fail
-the check. The check never updates references. Use web comparisons for
+the check. The check never updates references. Review any changed images
+with the owner before replacing them. Use web comparisons for
 visual review, since the platforms render text and system controls
 differently. Physical VoiceOver, chart scrubbing, Files providers, theme
 changes at system appearance transitions and retained data after upgrades
