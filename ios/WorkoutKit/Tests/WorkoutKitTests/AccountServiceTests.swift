@@ -123,7 +123,8 @@ final class AccountServiceTests: XCTestCase {
         let store = try WorkoutStore(url: dir.appending(path: "w.sqlite"))
         let account = service(store, remote, folder: dir)
         _ = await account.start(online: true)
-        let a = try XCTUnwrap(try await signIn(account, "a@example.invalid").trainingScope)
+        let aResult = try await signIn(account, "a@example.invalid").trainingScope
+        let a = try XCTUnwrap(aResult)
         let out = try await account.signOut(discardUnsent: false, online: true)
         XCTAssertEqual(out.phase, .signedOut)
         XCTAssertNil(out.context)
@@ -131,7 +132,8 @@ final class AccountServiceTests: XCTestCase {
         await fails(.scopeChanged) { _ = try await self.has(account, a, program: "program-a") }
         let anonymous = try await store.shownSpace()
         XCTAssertEqual(anonymous.owner, .anonymous)
-        let b = try XCTUnwrap(try await signIn(account, "b@example.invalid").trainingScope)
+        let bResult = try await signIn(account, "b@example.invalid").trainingScope
+        let b = try XCTUnwrap(bResult)
         XCTAssertEqual(b.account, "synthetic-b")
         let leaked = try await has(account, b, program: "program-a")
         let own = try await has(account, b, program: "program-b")
@@ -145,8 +147,10 @@ final class AccountServiceTests: XCTestCase {
         let remote = server()
         let account = service(try WorkoutStore(url: dir.appending(path: "w.sqlite")), remote, folder: dir)
         _ = await account.start(online: true)
-        let first = try XCTUnwrap(try await account.sendCode(to: "a@example.invalid", captcha: nil).attempt)
-        let second = try XCTUnwrap(try await account.sendCode(to: "b@example.invalid", captcha: nil).attempt)
+        let firstResult = try await account.sendCode(to: "a@example.invalid", captcha: nil).attempt
+        let first = try XCTUnwrap(firstResult)
+        let secondResult = try await account.sendCode(to: "b@example.invalid", captcha: nil).attempt
+        let second = try XCTUnwrap(secondResult)
         await fails(.staleAttempt) { _ = try await account.verify(first.id, code: SyntheticAccountServer.code, captcha: nil) }
         let google = try await account.beginGoogle()
         await fails(.staleAttempt) { _ = try await account.verify(second.id, code: SyntheticAccountServer.code, captcha: nil) }
@@ -181,7 +185,8 @@ final class AccountServiceTests: XCTestCase {
         XCTAssertTrue(start.captchaRequired)
         await fails(.captchaRequired) { _ = try await account.sendCode(to: "a@example.invalid", captcha: nil) }
         let token = "synthetic-captcha-1"
-        let attempt = try XCTUnwrap(try await account.sendCode(to: "a@example.invalid", captcha: token).attempt)
+        let attemptResult = try await account.sendCode(to: "a@example.invalid", captcha: token).attempt
+        let attempt = try XCTUnwrap(attemptResult)
         await fails(.captchaRequired) { _ = try await account.verify(attempt.id, code: SyntheticAccountServer.code, captcha: token) }
         let ready = try await account.verify(attempt.id, code: SyntheticAccountServer.code, captcha: "synthetic-captcha-2")
         XCTAssertEqual(ready.phase, .ready)
@@ -216,7 +221,8 @@ final class AccountServiceTests: XCTestCase {
         let store = try WorkoutStore(url: dir.appending(path: "w.sqlite"))
         let account = service(store, remote, folder: dir)
         _ = await account.start(online: true)
-        let scope = try XCTUnwrap(try await signIn(account, "a@example.invalid").trainingScope)
+        let scopeResult = try await signIn(account, "a@example.invalid").trainingScope
+        let scope = try XCTUnwrap(scopeResult)
         _ = try await account.perform(in: scope) {
             try $0.put(.accountSettings, payload: #"{"id":"settings","unit":"kg","updatedAt":2000}"#)
         }
@@ -226,11 +232,13 @@ final class AccountServiceTests: XCTestCase {
         XCTAssertNil(locked.context)
         await fails(.scopeChanged) { _ = try await self.has(account, scope, program: "program-a") }
         // Another identity cannot take over the locked rows through sign-in.
-        let other = try XCTUnwrap(try await account.sendCode(to: "b@example.invalid", captcha: nil).attempt)
+        let otherResult = try await account.sendCode(to: "b@example.invalid", captcha: nil).attempt
+        let other = try XCTUnwrap(otherResult)
         await fails(.otherAccount) { _ = try await account.verify(other.id, code: SyntheticAccountServer.code, captcha: nil) }
         let shown = try await store.shownSpace()
         XCTAssertEqual(shown.owner, .account("synthetic-a"))
-        let again = try XCTUnwrap(try await account.sendCode(to: "a@example.invalid", captcha: nil).attempt)
+        let againResult = try await account.sendCode(to: "a@example.invalid", captcha: nil).attempt
+        let again = try XCTUnwrap(againResult)
         _ = try await account.verify(again.id, code: SyntheticAccountServer.code, captcha: nil)
         let synced = await account.sync(online: true)
         XCTAssertNotNil(synced.trainingScope)
@@ -242,7 +250,8 @@ final class AccountServiceTests: XCTestCase {
         let remote = server { $0.refuseSettings = true }
         let account = service(try WorkoutStore(url: dir.appending(path: "w.sqlite")), remote, folder: dir)
         _ = await account.start(online: true)
-        let scope = try XCTUnwrap(try await signIn(account, "a@example.invalid").trainingScope)
+        let scopeResult = try await signIn(account, "a@example.invalid").trainingScope
+        let scope = try XCTUnwrap(scopeResult)
         _ = try await account.perform(in: scope) {
             try $0.put(.accountSettings, payload: #"{"id":"settings","unit":"kg","updatedAt":2000}"#)
         }
@@ -262,7 +271,8 @@ final class AccountServiceTests: XCTestCase {
         let store = try WorkoutStore(url: dir.appending(path: "w.sqlite"))
         let account = service(store, remote, folder: dir)
         _ = await account.start(online: true)
-        let scope = try XCTUnwrap(try await signIn(account, "a@example.invalid").trainingScope)
+        let scopeResult = try await signIn(account, "a@example.invalid").trainingScope
+        let scope = try XCTUnwrap(scopeResult)
         remote.setOnline(false)
         _ = try await account.perform(in: scope) {
             try $0.put(.accountSettings, payload: #"{"id":"settings","unit":"kg","updatedAt":2000}"#)
@@ -286,7 +296,8 @@ final class AccountServiceTests: XCTestCase {
         let remote = server { $0.sessionLifetime = 10_000 }
         let account = service(try WorkoutStore(url: dir.appending(path: "w.sqlite")), remote, folder: dir)
         _ = await account.start(online: true)
-        let old = try XCTUnwrap(try await signIn(account, "a@example.invalid").trainingScope)
+        let oldResult = try await signIn(account, "a@example.invalid").trainingScope
+        let old = try XCTUnwrap(oldResult)
         clock.withLock { $0 += 20_000 }
         await fails(.expired) { _ = try await self.has(account, old, program: "program-a") }
         let refreshed = await account.sync(online: true)
@@ -339,7 +350,8 @@ final class AccountServiceTests: XCTestCase {
         let remote = server()
         let account = service(try WorkoutStore(url: dir.appending(path: "w.sqlite")), remote, folder: dir)
         _ = await account.start(online: true)
-        let scope = try XCTUnwrap(try await signIn(account, "a@example.invalid").trainingScope)
+        let scopeResult = try await signIn(account, "a@example.invalid").trainingScope
+        let scope = try XCTUnwrap(scopeResult)
         func name() async throws -> String? {
             try await account.perform(in: scope) { tx in
                 try tx.record(.programs, id: "program-a").flatMap { try RecordValue(json: Data($0.payload.utf8))["name"].text }
@@ -369,7 +381,8 @@ final class AccountServiceTests: XCTestCase {
         let remote = server()
         let account = service(try WorkoutStore(url: dir.appending(path: "w.sqlite")), remote, folder: dir)
         _ = await account.start(online: true)
-        let sent = try XCTUnwrap(try await account.sendCode(to: "a@example.invalid", captcha: nil).attempt)
+        let sentResult = try await account.sendCode(to: "a@example.invalid", captcha: nil).attempt
+        let sent = try XCTUnwrap(sentResult)
         let ready = try await account.verify(sent.id, code: SyntheticAccountServer.code, captcha: nil)
         let placeholder = try XCTUnwrap(ready.context?.scope)
         // The first space page lands, then the terminal page loses the connection.
@@ -399,7 +412,8 @@ final class AccountServiceTests: XCTestCase {
         let remote = server()
         let account = service(try WorkoutStore(url: dir.appending(path: "w.sqlite")), remote, folder: dir)
         _ = await account.start(online: true)
-        let scope = try XCTUnwrap(try await signIn(account, "a@example.invalid").trainingScope)
+        let scopeResult = try await signIn(account, "a@example.invalid").trainingScope
+        let scope = try XCTUnwrap(scopeResult)
         // The synthetic adapter maps no coaching operations yet (#122).
         await fails(.unavailable) { _ = try await account.scoped(ScopedRequest(operation: "clientOverview"), in: scope) }
         _ = try await account.signOut(discardUnsent: false, online: true)

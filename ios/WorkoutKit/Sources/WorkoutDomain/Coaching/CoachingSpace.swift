@@ -8,8 +8,8 @@ public enum CoachingRole: String, Sendable, Equatable {
 
 /// Chosen once per account. Only a trainer account can add clients.
 /// Everybody can join a trainer.
-public enum AccountType: String, Sendable, Equatable {
-    case trainer, individual
+public enum AccountType: String, Sendable, Equatable, CaseIterable {
+    case individual, trainer
 }
 
 /// A space as the server's `my_spaces` row describes it (SpaceInfo). Values

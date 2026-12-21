@@ -8,7 +8,7 @@ import WorkoutStore
 @MainActor
 final class TrainingDebug {
     private var testCenter: TestRestNotifications?
-    static var testing: Bool {
+    nonisolated static var testing: Bool {
         UUID(uuidString: ProcessInfo.processInfo.environment["WORKOUT_TEST_ID"] ?? "") != nil
     }
     static var initialHistoryZone: TimeZone? {
@@ -96,7 +96,7 @@ final class TrainingDebug {
         return checkingLaunch
     }
 
-    static var now: Int64? {
+    nonisolated static var now: Int64? {
         testing ? Int64(ProcessInfo.processInfo.environment["WORKOUT_TEST_NOW"] ?? "") : nil
     }
 

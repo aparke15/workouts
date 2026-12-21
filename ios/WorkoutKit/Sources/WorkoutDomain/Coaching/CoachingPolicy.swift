@@ -8,7 +8,7 @@ public enum CoachingPolicy {
     /// What this role may write into the shown space (RecordKind.trainerWritable
     /// and clientWritable). Account kinds always belong to the signed-in account.
     public static func mayWrite(_ kind: RecordKind, in space: CoachingSpace) -> Bool {
-        if kind.set == .account { return true }
+        if kind.role == nil { return true }
         switch space.role {
         case .client: return kind.clientWritable
         case .trainer: return space.personal ? kind != .noteReplies : kind.trainerWritable
@@ -28,7 +28,7 @@ public enum CoachingPolicy {
         case .bodyEntries: return bodyShared
         case .checkIns: return checkInsShared
         case .accountSettings, .timers: return false
-        default: return kind.set == .space
+        default: return kind.role != nil
         }
     }
 

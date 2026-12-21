@@ -1,10 +1,9 @@
 import Foundation
+import WorkoutDomain
 import WorkoutStore
 
 /// Chosen once per account, as on web (ChooseAccount.tsx).
-public enum AccountType: String, Sendable, Equatable, CaseIterable {
-    case individual, trainer
-}
+public typealias AccountType = WorkoutDomain.AccountType
 
 /// The account's role in one space, from the authoritative membership list.
 public enum AccountRole: String, Sendable, Equatable {

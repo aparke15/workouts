@@ -452,6 +452,23 @@
       "status": 403,
       "response": {
         "code": "42501"
+      },
+      "logical": {
+        "rpc": "push_records",
+        "rows": [
+          {
+            "kind": "programs",
+            "id": "p9",
+            "data": {
+              "id": "p9",
+              "name": "Intruder",
+              "weeks": 4,
+              "isTemplate": false,
+              "updatedAt": 2000
+            },
+            "updated_at": 2000
+          }
+        ]
       }
     },
     {
@@ -705,6 +722,23 @@
       "status": 403,
       "response": {
         "code": "42501"
+      },
+      "logical": {
+        "rpc": "push_records",
+        "rows": [
+          {
+            "kind": "programs",
+            "id": "c1",
+            "data": {
+              "id": "c1",
+              "name": "Client",
+              "weeks": 4,
+              "isTemplate": false,
+              "updatedAt": 1200
+            },
+            "updated_at": 1200
+          }
+        ]
       }
     },
     {

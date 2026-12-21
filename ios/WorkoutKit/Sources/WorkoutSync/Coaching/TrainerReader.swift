@@ -30,7 +30,7 @@ struct TrainerReader: Sendable {
 
     /// Each row checked once. Only kinds asked for, only valid records.
     static func valid(_ rows: [CoachingRow], kinds: Set<RecordKind>) -> [RecordKind: [RecordValue]] {
-        var out = [RecordKind: [RecordValue]]()
+        var out: [RecordKind: [RecordValue]] = [:]
         for row in rows where kinds.contains(row.kind) && row.kind.isValid(row.data) {
             out[row.kind, default: []].append(row.data)
         }

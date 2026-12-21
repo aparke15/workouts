@@ -104,11 +104,11 @@ final class TrainingModel {
 
     #if DEBUG
     let debug = TrainingDebug()
-    static var testing: Bool { TrainingDebug.testing }
+    nonisolated static var testing: Bool { TrainingDebug.testing }
     var testHistoryZone = TrainingDebug.initialHistoryZone
     #endif
 
-    static var now: Int64 {
+    nonisolated static var now: Int64 {
         #if DEBUG
         if let at = TrainingDebug.now { return at }
         #endif

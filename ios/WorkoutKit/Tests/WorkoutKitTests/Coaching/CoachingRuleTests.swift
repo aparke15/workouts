@@ -1,5 +1,5 @@
 import Foundation
-import WorkoutDomain
+@testable import WorkoutDomain
 import XCTest
 @testable import WorkoutStore
 @testable import WorkoutSync

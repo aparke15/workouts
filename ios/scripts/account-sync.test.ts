@@ -62,7 +62,7 @@ async function call(step: string, user: string, request: Exchange['request'], sq
     const code = (error as { code?: string }).code ?? 'unknown';
     // PostgREST answers 42501 with 403 for a signed-in role and 22023/54000 with 400.
     const status = code === '42501' ? 403 : 400;
-    exchanges.push({ step, user, request, status, response: { code } });
+    exchanges.push({ step, user, request, status, response: { code }, ...extra });
     return undefined;
   }
 }
