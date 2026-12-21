@@ -89,7 +89,7 @@ final class WorkoutCorrectionVisualTests: XCTestCase {
             XCTAssertTrue(app.buttons["exercise.sets.add"].waitForExistence(timeout: 5))
             if state == "notice" {
                 app.buttons["exercise.sets.add"].tap()
-                let week = app.buttons["Week 1 only"]
+                let week = app.buttons["Week 1 only"].firstMatch
                 XCTAssertTrue(week.waitForExistence(timeout: 4))
                 week.tap()
                 XCTAssertTrue(app.buttons["correction.undo"].waitForExistence(timeout: 5))
