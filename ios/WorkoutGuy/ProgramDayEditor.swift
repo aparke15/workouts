@@ -35,7 +35,8 @@ struct ProgramDayEditor: View {
             }.listRowBackground(theme.panel)
             if !day.exercises.isEmpty {
                 Section {
-                    Text("Exercises").font(.headline).accessibilityAddTraits(.isHeader)
+                    Text("Exercises").font(.headline).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
                     let labels = Supersets.labels(day.exercises)
                     ForEach(day.exercises, id: \.id) { exercise in
                         exerciseRow(exercise, label: labels[exercise.id])
@@ -76,7 +77,6 @@ struct ProgramDayEditor: View {
             .accessibilityIdentifier("edit.day.remove")
             .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
         }
-        .listSectionSpacing(16)
         .scrollContentBackground(.hidden).background(theme.base)
         .foregroundStyle(theme.ink)
         .navigationTitle(day.isNew ? "New day" : "Edit day").navigationBarTitleDisplayMode(.inline)

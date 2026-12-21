@@ -73,9 +73,8 @@ struct ProgramWeekPicker: View {
                         }
                     }
             }
-            // Give long schedules and larger tiles room below the summary.
-            .presentationDetents(size.isAccessibilitySize || program.progress.weeks > 12
-                                 ? [.large] : [.medium, .large])
+            // Keep the viewport stable while Dynamic Type reflows the grid.
+            .presentationDetents([.large])
         }
     }
 
@@ -109,12 +108,11 @@ struct ProgramWeekPicker: View {
         ScrollViewReader { scroll in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text(title).font(.headline)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text(title).font(.title2.bold())
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityAddTraits(.isHeader)
                     Text("Week \(current) of \(program.progress.weeks) · \(done.count) done")
-                        .foregroundStyle(theme.dim).fixedSize(horizontal: false, vertical: true)
+                        .foregroundStyle(theme.dim)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     LazyVGrid(columns: [.init(.adaptive(minimum: size.isAccessibilitySize ? 90 : 51), spacing: 8)], spacing: 8) {
                         ForEach(1...program.progress.weeks, id: \.self) { number in
