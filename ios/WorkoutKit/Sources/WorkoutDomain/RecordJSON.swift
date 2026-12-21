@@ -20,7 +20,7 @@ extension RecordValue {
 
     // Web measures JSON.stringify after parsing every number as binary64.
     // Keep the original Int64 in storage and in the exported file.
-    func webRowByteCount() throws -> Int {
+    package func webRowByteCount() throws -> Int {
         try jsonData(webNumbers: true).count
     }
 

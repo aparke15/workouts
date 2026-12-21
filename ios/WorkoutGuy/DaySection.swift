@@ -154,8 +154,23 @@ struct DaySection: View {
                     ForEach(supported ? sets : [], id: \.id) { plan in
                         if let log = training.logs[plan.id] {
                             let actual = log["done"] == true ? log.actualSummary(for: exercise) : "Skipped"
-                            Text("Set \(plan["setNumber"].formatted) · \(actual)").font(.subheadline)
-                                .accessibilityIdentifier("week.actual.\(plan.id.string ?? "")")
+                            HStack {
+                                Text("Set \(plan["setNumber"].formatted) · \(actual)").font(.subheadline)
+                                    .accessibilityIdentifier("week.actual.\(plan.id.string ?? "")")
+                                if lineup != nil, exercise.phoneMetric != nil {
+                                    Spacer(minLength: 0)
+                                    Button {
+                                        model.editor = .correction(.completed(log))
+                                    } label: {
+                                        Label("Correct", systemImage: "square.and.pencil")
+                                            .labelStyle(.iconOnly).frame(width: 44, height: 44)
+                                    }
+                                    .buttonStyle(.borderless)
+                                    .tint(theme.ink)
+                                    .accessibilityLabel("Correct \(training.title(exercise)), set \(plan["setNumber"].formatted)")
+                                    .accessibilityIdentifier("week.correct.\(plan.id.string ?? "")")
+                                }
+                            }
                         } else {
                             Text(plan.plannedSummary(for: exercise, in: training.plans)).font(.subheadline)
                         }
@@ -168,6 +183,21 @@ struct DaySection: View {
                         }
                         .buttonStyle(.borderless)
                         .tint(theme.ink)
+                    }
+                    // Week-only or future sets, sides and permanent replacement (WorkoutCorrectionViews.swift).
+                    if lineup != nil, supported, week >= program.progress.currentWeek,
+                       let metric = exercise.phoneMetric {
+                        let settings = metric == .interval ? "Sets and replacement" : "Sets, sides and replacement"
+                        Button {
+                            model.editor = .correction(.exercise(program, exercise, week: week))
+                        } label: {
+                            Text(settings).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+                                .multilineTextAlignment(.leading).frame(minHeight: 44)
+                        }
+                        .buttonStyle(.borderless)
+                        .tint(theme.ink)
+                        .accessibilityLabel("\(training.title(exercise)) \(settings.lowercased())")
+                        .accessibilityIdentifier("exercise.settings.\(exercise.id.string ?? "")")
                     }
                 }
                 if current, let index = training.exercises.firstIndex(of: exercise), index + 1 < training.exercises.count {

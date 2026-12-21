@@ -19,18 +19,10 @@ struct IntervalEntry: View {
 
     private var actual: IntervalActual? {
         func number(_ text: String?, _ key: String) -> Double? {
-            guard let value = SetTimer.actual(draft: text, goal: initial[key].number),
-                  (0...Double(Limits.value)).contains(value) else { return nil }
-            return value
+            SetTimer.actual(draft: text, goal: initial[key].number)
         }
-        switch timer.resultKind {
-        case "amrap":
-            guard let count = number(rounds, "actualRounds"), let extra = number(reps, "actualReps") else { return nil }
-            return .amrap(rounds: count, extraReps: extra)
-        case "emom": return number(rounds, "actualRounds").map { .emom(rounds: $0) }
-        case "tabata": return number(reps, "actualReps").map { .tabata(lowest: $0) }
-        default: return number(seconds, "actualTime").map { .time(seconds: $0) }
-        }
+        return IntervalActual(timer: timer, rounds: number(rounds, "actualRounds"),
+                              reps: number(reps, "actualReps"), seconds: number(seconds, "actualTime"))
     }
 
     var body: some View {

@@ -16,11 +16,15 @@ struct HistoryView: View {
     @Environment(TrainingModel.self) private var model
     @Environment(\.timeZone) private var zone
     @State private var selected = Date(timeIntervalSince1970: Double(TrainingModel.now) / 1000)
+    /// The account's calendar mark. Nil keeps the plain dot.
+    @State private var mark: CalendarMark?
+    @State private var followHistory = false
     @Observable final class Cache {
         fileprivate var history: WorkoutHistory?
         fileprivate var revision: Load?
         fileprivate var failed = false
     }
+    @FocusState private var searchFocus: String?
     let cache: Cache
 
     private var calendar: Calendar {
@@ -53,6 +57,10 @@ struct HistoryView: View {
         .environment(\.calendar, calendar)
         .environment(\.timeZone, calendar.timeZone)
         .task(id: Load(revision: model.historyRevision, zone: calendar.timeZone)) { await load() }
+        .task(id: model.historyRevision) {
+            guard tab == .calendar, let prefs = try? await model.accountPreferences() else { return }
+            mark = prefs.storedMark
+        }
         .sheet(item: tab == .calendar ? $model.historyEditor : .constant(nil)) { target in
             NavigationStack {
                 if let times = WorkoutTimes(workout: target.row) {
@@ -94,9 +102,15 @@ struct HistoryView: View {
             ScrollView {
                 // Use the journal’s own inset between the two Progress sections.
                 VStack(spacing: 0) {
-                    ProgressOverview(history: history) { reader.scrollTo("exercise-history", anchor: .top) }
+                    ProgressOverview(history: history) {
+                        followHistory = true
+                        reader.scrollTo("exercise-history", anchor: .top)
+                    }
                         .padding(.horizontal)
-                    BodyMeasurementsView { reader.scrollTo("body.notice", anchor: .center) }
+                    BodyMeasurementsView {
+                        followHistory = false
+                        reader.scrollTo("body.notice", anchor: .center)
+                    }
                         .padding().id("body-measurements")
                 }
                 Group {
@@ -109,9 +123,26 @@ struct HistoryView: View {
                             }
                         }
                     } else {
-                        RepsHistoryList(histories: history.exerciseHistories).tint(theme.ink)
+                        ExerciseHistoryList(histories: history.exerciseHistories, focus: $searchFocus,
+                                            allowsCorrections: true)
                     }
                 }.padding().id("exercise-history")
+            }
+            .onScrollPhaseChange { _, phase in
+                if phase == .interacting { followHistory = false }
+            }
+            // Keep the destination of an explicit jump when text or the map
+            // reflows above it. A manual scroll immediately takes precedence.
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, _ in
+                if followHistory { reader.scrollTo("exercise-history", anchor: .top) }
+            }
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                geometry.containerSize.height - geometry.contentInsets.bottom
+            } action: { old, new in
+                // A short history sits at the bottom until the keyboard reduces the viewport.
+                if new < old, searchFocus == "history.search" {
+                    reader.scrollTo("exercise-history", anchor: .top)
+                }
             }
         }
     }
@@ -146,7 +177,7 @@ struct HistoryView: View {
                         Button { selected = date } label: {
                             VStack(spacing: 3) {
                                 Text(String(calendar.component(.day, from: date))).bold(marks > 0)
-                                Circle().frame(width: 5, height: 5).opacity(marks > 0 ? 1 : 0)
+                                CalendarMarkView(mark: mark, picked: picked).opacity(marks > 0 ? 1 : 0)
                             }
                             .frame(maxWidth: .infinity, minHeight: 45)
                             .foregroundStyle(picked ? theme.onInk : theme.ink)
@@ -297,10 +328,11 @@ private struct WorkoutTimeEditor: View {
             Button("Keep workout", role: .cancel) {}
             Button("Delete", role: .destructive) {
                 let workout = target
-                model.save(edit: .history) { tx, stamp in try tx.deleteWorkout(workout, stamp) }
+                // Offers Undo for a few seconds (WorkoutCorrections.swift).
+                model.correct(.deleteWorkout(workout))
             }
         } message: {
-            Text("Your logged sets will stay. You can’t undo this deletion.")
+            Text("Your logged sets will stay. You can undo right after deleting.")
         }
         .modifier(SaveFailureAlert(inEditor: true))
     }
@@ -328,87 +360,3 @@ private struct PickerZoneProbe: View {
     }
 }
 #endif
-
-private struct RepsHistoryList: View {
-    @Environment(\.workoutTheme) private var theme
-    let histories: [RepsHistory]
-
-    private func result(_ log: RecordValue, session: RepsHistory.Session) -> String {
-        let side = session.perSide ? " per side" : ""
-        if session.metric == "time" {
-            return log["actualTime"].number == nil ? "Done" : "\(log["actualTime"].formatted) seconds\(side)"
-        }
-        if session.metric == "interval" { return log.intervalResult }
-        let reps = "\(log["actualReps"].formatted) reps\(side)"
-        if session.metric == "weight_reps", log.has("actualWeight") {
-            let suffix = session.weightPerSide ? " per side" : ""
-            return "\(log["actualWeight"].formatted) \(session.sourceUnit)\(suffix) × \(reps)"
-        }
-        return reps
-    }
-
-    private func metricName(_ metric: String) -> String {
-        switch metric {
-        case "weight_reps": "Weight and reps"
-        case "reps_only": "Reps only"
-        case "time": "Timed"
-        default: "Interval"
-        }
-    }
-
-    var body: some View {
-        LazyVStack(alignment: .leading, spacing: 12) {
-            Text(histories.allSatisfy { $0.metric == "reps_only" && !$0.mixed }
-                 ? "Reps only · All dates" : "Exercise history · All dates")
-                .font(.headline).accessibilityAddTraits(.isHeader)
-            ForEach(histories) { item in
-                DisclosureGroup {
-                    if item.metric != "interval" {
-                        ExerciseGuideButton(name: item.name, identifier: "guide.progress.\(item.name)")
-                    }
-                    ForEach(item.sessions) { session in
-                        VStack(alignment: .leading, spacing: 4) {
-                            let day = Date(timeIntervalSince1970: session.date / 1000)
-                            Text("\(session.program) · Week \(session.week) · \(day.formatted(date: .abbreviated, time: .omitted))")
-                                .font(.subheadline).foregroundStyle(theme.dim)
-                            if item.mixed { Text(metricName(session.metric)).font(.subheadline) }
-                            let warmups = session.logs.filter { $0["type"] == "warmup" }
-                            let work = session.logs.filter { $0["type"] != "warmup" }
-                            Text("Work sets · \(work.count)").font(.subheadline)
-                            if session.volume > 0 {
-                                Text("Volume · \(RecordValue.numeric(session.volume).formatted) \(item.unit)")
-                            }
-                            ForEach(warmups + work, id: \.id) { log in
-                                let type = log["type"].text.map { " · " + SetChoice.named($0).title } ?? ""
-                                Text("\(result(log, session: session))\(type)")
-                                    .foregroundStyle(log["type"] == "warmup" ? Color.secondary : Color.primary)
-                            }
-                        }
-                        .accessibilityElement(children: .combine)
-                        .padding(.vertical, 6)
-                    }
-                } label: {
-                    VStack(alignment: .leading) {
-                        Text(item.name).font(.headline)
-                        if item.mixed { Text("Shared history · Latest metric · \(metricName(item.metric))") }
-                        if item.metric == "weight_reps", let top = item.topWeight {
-                            let load = top.weightPerSide ? " per side" : ""
-                            let amount = top.repsPerSide ? " per side" : ""
-                            Text("Top · \(RecordValue.numeric(top.weight).formatted) \(item.unit)\(load) × \(RecordValue.numeric(top.reps).formatted)\(amount)")
-                        } else if item.metric == "interval", let best = item.bestRounds {
-                            let extra = best.extra.map { " + \(RecordValue.numeric($0).formatted) reps" } ?? ""
-                            Text("Best · \(RecordValue.numeric(best.rounds).formatted) rounds\(extra)")
-                        } else if (item.metric == "time" || item.metric == "interval"), let best = item.longest {
-                            let side = item.sessions.first { $0.longest == best }?.perSide == true
-                            Text("Best · \(RecordValue.numeric(best).formatted) seconds\(side ? " per side" : "")")
-                        } else if item.metric != "time", let best = item.best {
-                            Text("Best · \(RecordValue.numeric(best).formatted) reps")
-                        }
-                    }.frame(minHeight: 44)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("history.exercise.\(item.name)")
-                }
-            }
-        }
-    }
-}

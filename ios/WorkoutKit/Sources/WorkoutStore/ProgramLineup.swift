@@ -52,6 +52,21 @@ extension StoreCommand {
         return try RecordValue(json: Data(old.payload.utf8))
     }
 
+    /// Every settings screen edits part of one row. Preserve the other
+    /// fields, and keep a replay from a faster clock from undoing the edit.
+    func saveSettings(_ changes: RecordValue.Fields, replacing old: RecordValue?, _ stamp: TrainingWrite) throws {
+        var fields: RecordValue.Fields = old?.has("deletedAt") == true ? [:] : old?.fields ?? [:]
+        fields.merge(changes) { _, new in new }
+        fields["id"] = "settings"
+        fields["createdAt"] = old?.fields?["createdAt"] ?? stamp.time
+        let version = stamp.draftEdit.version(after: old?["updatedAt"])
+        fields["updatedAt"] = version
+        let row = RecordValue.object(fields)
+        guard let time = version.number, time <= Double(stamp.at) + Double(BackupRules.maxAhead),
+              try row.webRowByteCount() <= BackupRules.accountBytes else { throw StoreError.invalidRecord }
+        try write(.accountSettings, row)
+    }
+
     public func programLineup() throws -> ProgramLineup {
         let settings = try settingsRow()
         let (rows, trained, deleted) = try recoveryRows()
@@ -88,13 +103,7 @@ extension StoreCommand {
                                    _ stamp: TrainingWrite) throws {
         try checkLineup(review)
         guard review.view != view else { return }
-        let old = try settingsRow()
-        var fields: RecordValue.Fields = old?["deletedAt"] == .null ? old?.fields ?? [:] : [:]
-        fields["id"] = "settings"
-        fields["createdAt"] = old?.fields?["createdAt"] ?? stamp.time
-        fields["updatedAt"] = stamp.time
-        fields["workoutView"] = .string(view.rawValue)
-        try write(.accountSettings, .object(fields))
+        try saveSettings(["workoutView": .string(view.rawValue)], replacing: settingsRow(), stamp)
     }
 
     // entriesOf resolves duplicates by the last live UTF-16 key. Write

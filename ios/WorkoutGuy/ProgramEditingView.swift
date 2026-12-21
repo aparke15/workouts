@@ -106,6 +106,8 @@ private struct ProgramEditForm: View {
             Section("Program notes") {
                 ProgramNotesField(label: "Program notes", id: "edit.notes", notes: $edit.notes, focus: $focus)
             }.listRowBackground(theme.panel)
+            EditorHistoryButton()
+                .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
         }
         .scrollContentBackground(.hidden).background(theme.base)
         .foregroundStyle(theme.ink)

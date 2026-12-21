@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import WorkoutDomain
 import WorkoutStore
 
@@ -36,9 +37,12 @@ private extension ProgramFileStatus {
 struct ProgramFilesView: View {
     @Environment(TrainingModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.workoutTheme) private var theme
     @State private var entries: [ProgramFileEntry]?
     @State private var latest: RecordKey?
     @State private var review: ProgramFilePreview?
+    /// Set when the reviewed program came from a spreadsheet.
+    @State private var sheetTabs: [SheetTab]?
     @State private var importing = false
     @State private var exporting = false
     @State private var document: BackupExport?
@@ -53,13 +57,29 @@ struct ProgramFilesView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Group {
                 if let review {
-                    preview(review)
-                } else if let entries {
-                    library(entries)
-                } else if operation == nil {
-                    Button("Reload programs", action: load)
+                    // Keep the review viewport below the navigation bar.
+                    // Otherwise rows can sit behind the translucent title.
+                    VStack(spacing: 0) {
+                        Divider()
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 16) {
+                                preview(review)
+                            }
+                            .padding()
+                        }
+                        .foregroundStyle(theme.ink)
+                        .background(theme.base)
+                    }
+                } else {
+                    Form {
+                        if let entries {
+                            library(entries)
+                        } else if operation == nil {
+                            Button("Reload programs", action: load)
+                        }
+                    }
                 }
             }
             .disabled(operation != nil)
@@ -70,7 +90,8 @@ struct ProgramFilesView: View {
                     if let operation {
                         Button("Cancel") { operation.cancel() }
                     } else if review != nil {
-                        Button("Cancel") { review = nil }
+                        Button("Cancel", systemImage: "xmark") { review = nil }
+                            .labelStyle(.iconOnly).tint(.primary)
                     } else {
                         Button("Done") { dismiss() }
                     }
@@ -81,8 +102,8 @@ struct ProgramFilesView: View {
                     ProgressView("Working…").padding().frame(maxWidth: .infinity).background(.bar)
                 } else if let review {
                     Button(review.disposition.action) { confirm(review) }
-                        .buttonStyle(.borderedProminent).controlSize(.large)
-                        .padding().frame(maxWidth: .infinity).background(.bar)
+                        .buttonStyle(WorkoutButtonStyle(variant: .primary))
+                        .padding().frame(maxWidth: .infinity).background(theme.base)
                 }
             }
             .alert(item: $notice) { notice in
@@ -93,7 +114,7 @@ struct ProgramFilesView: View {
                 }
                 return Alert(title: Text(notice.title), message: Text(notice.message), dismissButton: .default(Text("OK")))
             }
-            .fileImporter(isPresented: $importing, allowedContentTypes: [.json], allowsMultipleSelection: false) { result in
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.json, ProgramSheet.type], allowsMultipleSelection: false) { result in
                 start("Couldn’t open program") {
                     if let url = try result.get().first { try await read(url) }
                 }
@@ -116,7 +137,7 @@ struct ProgramFilesView: View {
         Section {
             Button("Import from Files", systemImage: "square.and.arrow.down", action: chooseFile)
         } footer: {
-            Text("Choose one liftlog v1 program in JSON format, up to 64 MiB. Each import adds a separate copy with its own history.")
+            Text("Choose one liftlog v1 program in JSON format or a training spreadsheet (.xlsx), up to 64 MiB. Each import adds a separate copy with its own history.")
         }
         Section {
             if entries.isEmpty {
@@ -158,25 +179,42 @@ struct ProgramFilesView: View {
         return parts.joined(separator: " · ")
     }
 
+    private func reviewCard<Contents: View>(_ title: String, @ViewBuilder contents: () -> Contents) -> some View {
+        WorkoutCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(title).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                contents()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
     @ViewBuilder private func preview(_ file: ProgramFilePreview) -> some View {
-        Section("Program") {
+        reviewCard("Program") {
             Text(verbatim: file.name).font(.headline)
             LabeledContent("Exported", value: BackupFiles.formattedDate(file.exportedAt))
             LabeledContent("Destination", value: "This iPhone · signed out")
             Text(file.disposition.explanation)
             Text("Your current programs won’t change. Importing again adds a separate copy.")
         }
-        Section("Included records · \(file.count)") {
-            LabeledContent("Days", value: file.count(.days).formatted())
-            LabeledContent("Exercises", value: file.count(.exercises).formatted())
-            LabeledContent("Planned sets", value: file.count(.setPlans).formatted())
-            LabeledContent("Logged sets", value: file.count(.setLogs).formatted())
-            LabeledContent("Notes", value: file.count(.exerciseNotes).formatted())
-            LabeledContent("Replies", value: file.count(.noteReplies).formatted())
-            LabeledContent("Workouts", value: file.count(.workouts).formatted())
-            Text("These counts include archived records. Only import files you trust.")
-                .font(.footnote).foregroundStyle(.secondary)
+        reviewCard("Included records · \(file.count)") {
+            VStack(spacing: 4) {
+                LabeledContent("Days", value: file.count(.days).formatted())
+                LabeledContent("Exercises", value: file.count(.exercises).formatted())
+                LabeledContent("Planned sets", value: file.count(.setPlans).formatted())
+                LabeledContent("Logged sets", value: file.count(.setLogs).formatted())
+                LabeledContent("Notes", value: file.count(.exerciseNotes).formatted())
+                LabeledContent("Replies", value: file.count(.noteReplies).formatted())
+                LabeledContent("Workouts", value: file.count(.workouts).formatted())
+            }
         }
+        if let sheetTabs {
+            reviewCard("Spreadsheet tabs · \(sheetTabs.count)") {
+                ProgramSheetTabs(tabs: sheetTabs)
+            }
+        }
+        Text("These counts include archived records. Only import files you trust.")
+            .font(.subheadline).foregroundStyle(theme.ink).fixedSize(horizontal: false, vertical: true)
     }
 
     private func start(_ failure: String, work: @escaping @MainActor () async throws -> Void) {
@@ -207,6 +245,8 @@ struct ProgramFilesView: View {
             start("Couldn’t open program") {
                 if ProcessInfo.processInfo.arguments.contains("-useBackupAsProgram") {
                     try await read(BackupTestFiles.source(in: dir))
+                } else if let sheet = try ProgramSheetTestFile.write(in: dir) {
+                    try await read(sheet)
                 } else {
                     let file = dir.appending(path: "program.json")
                     if let kind = ProcessInfo.processInfo.environment["WORKOUT_TEST_PROGRAM"] {
@@ -232,7 +272,15 @@ struct ProgramFilesView: View {
     private func read(_ url: URL) async throws {
         let (store, space) = try model.backupDestination()
         let data = try await BackupFiles.read(url)
-        review = try await store.previewProgramImport(data, in: space)
+        if ProgramSheet.isSpreadsheet(url) {
+            let sheet = try await store.previewSheetImport(data, fileName: url.lastPathComponent, in: space,
+                                                           at: TrainingModel.now)
+            sheetTabs = sheet.tabs
+            review = sheet.program
+        } else {
+            sheetTabs = nil
+            review = try await store.previewProgramImport(data, in: space)
+        }
     }
 
     private func confirm(_ file: ProgramFilePreview) {
@@ -292,6 +340,8 @@ struct ProgramFilesView: View {
             message = "Nothing changed. A complete phone backup would no longer fit or include every record. Check the clock and choose a smaller program."
         case is DomainError:
             message = "The program has missing, repeated or invalid records. Choose another file."
+        case let problem as SheetImportError:
+            message = ProgramSheet.message(problem)
         default: message = BackupFiles.message(error)
         }
         notice = Notice(title: title, message: message, retry: retry)

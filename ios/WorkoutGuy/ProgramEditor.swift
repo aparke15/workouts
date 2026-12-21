@@ -15,6 +15,7 @@ enum Editor: Identifiable {
     case workoutNote(WorkoutTarget, RecordValue, String)
     case exercise(RecordKey, RecordKey)
     case goal(RecordKey, RecordValue, [RecordValue], [RecordValue])
+    case correction(CorrectionRoute)
 
     var programID: RecordKey? {
         switch self {
@@ -36,6 +37,7 @@ enum Editor: Identifiable {
         case .workoutNote: "workoutNote"
         case .exercise: "exercise"
         case .goal: "goal"
+        case .correction: "correction"
         }
     }
 }
@@ -52,22 +54,44 @@ struct ProgramEditor: View {
     @State private var interval = IntervalDraft()
     @State private var repsPerSide: Bool?
     @State private var lastSet = ""
-    @State private var history: RepsHistory?
     @State private var range = "8-12"
     @State private var weight = ""
     @State private var unit = "kg"
     @State private var increment = "2.5"
+    /// New exercises start in the account's unit once one was chosen (web ExerciseForm).
+    @State private var seededUnit = false
     @State private var bar: String?
     @State private var progression = "double_progression"
     @State private var reps = ""
     @State private var future = false
     @State private var index = 0
     @State private var showCues = false
+    @State private var pastNames: [RepsHistory] = []
+    @State private var earlier: EarlierNote?
     private let library = ExerciseLibrary.builtIn
+
+    private func seedUnit() {
+        guard !seededUnit else { return }
+        seededUnit = true
+        guard let chosen = model.snapshot?.equipment.explicitUnit, chosen != unit else { return }
+        unit = chosen
+        increment = chosen == "kg" ? "2.5" : "5"
+    }
 
     var body: some View {
         if case let .editProgram(id, lineup, repeatCycle) = editor {
             ProgramEditingView(id: id, lineup: lineup, repeatCycle: repeatCycle)
+        } else if case .correction(let route) = editor {
+            CorrectionEditor(route: route)
+                .disabled(model.saving)
+                .scrollDismissesKeyboard(.immediately)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel", systemImage: "xmark") { model.editor = nil }
+                            .labelStyle(.iconOnly).tint(.primary).disabled(model.saving)
+                    }
+                    ToolbarItem(placement: .keyboard) { DismissKeyboard() }
+                }
         } else {
             form
         }
@@ -76,7 +100,7 @@ struct ProgramEditor: View {
     private var form: some View {
         Form {
             switch editor {
-            case .editProgram:
+            case .editProgram, .correction:
                 EmptyView()
             case .plates(let unit):
                 if let settings = model.snapshot?.equipment { PlatesEditor(source: settings, unit: unit) }
@@ -126,6 +150,20 @@ struct ProgramEditor: View {
                     TextField("Workout note", text: $note, axis: .vertical)
                         .lineLimit(3...8)
                         .onChange(of: exercise.id, initial: true) { note = current }
+                        .task(id: exercise.id) {
+                            guard let week = model.snapshot?.session?.week else { return }
+                            earlier = await model.earlierNote(exercise: exercise.id, week: week)
+                        }
+                    if let earlier {
+                        // Web notes.earlierNote: the last time, even from another program.
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Last note · Week \(earlier.week)" + (earlier.programName.map { " · \($0)" } ?? ""))
+                                .font(.subheadline.bold())
+                            Text(earlier.text).font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("note.earlier")
+                    }
                     Button("Save note") {
                         let text = note.trimmed
                         model.save { tx, stamp in
@@ -148,6 +186,7 @@ struct ProgramEditor: View {
                     Text("Time").tag(PhoneMetric.time)
                     Text("Timer").tag(PhoneMetric.interval)
                 }
+                .onAppear(perform: seedUnit)
                 .pickerStyle(.segmented)
                 .onChange(of: metric) {
                     if metric == .interval { sets = 1 }
@@ -155,6 +194,8 @@ struct ProgramEditor: View {
                     lastSet = SetRules.lastSetFor(metric.rawValue, lastSet) ?? ""
                 }
                 TextField("Exercise name", text: $name).autocorrectionDisabled()
+                    .loadingHistories($pastNames)
+                DoneBeforeNames(name: name, metric: metric.rawValue, histories: pastNames) { name = $0 }
                 if metric == .interval {
                     IntervalEditor(draft: $interval)
                 } else {
@@ -162,6 +203,10 @@ struct ProgramEditor: View {
                 }
                 if metric == .weighted {
                     TextField("Starting weight", text: $weight).keyboardType(.decimalPad)
+                    HistoryFills(exercise: ["name": .string(name), "metric": .string(metric.rawValue),
+                                            "progression": ["unit": .string(unit)]], histories: pastNames) { load, _ in
+                        weight = RecordValue.numeric(load).entryText
+                    }
                 } else if metric != .interval {
                     Toggle(metric == .time ? "Seconds per side" : "Reps per side", isOn: Binding(
                         get: { repsPerSide ?? (Equipment.guessPerSide(name: name, metric: metric.rawValue)["amount"] == true) },
@@ -227,6 +272,7 @@ struct ProgramEditor: View {
                 let timed = exercise.phoneMetric == .time
                 let perSide = Equipment.perSide(of: exercise)["amount"] == true
                 Text(exercise["name"].text ?? "").font(.headline)
+                    .loadingHistories($pastNames)
                 Picker("Set", selection: $index) {
                     ForEach(plans.indices, id: \.self) { i in
                         Text(plans[i].plannedSummary(for: exercise, in: weekPlans)).tag(i)
@@ -260,7 +306,14 @@ struct ProgramEditor: View {
                     TextField(timed ? "Seconds" : "Reps", text: $reps).keyboardType(weighted ? .numberPad : .decimalPad)
                         .accessibilityLabel(label).accessibilityIdentifier(timed ? "goal.seconds" : "goal.reps")
                 }.multilineTextAlignment(.trailing)
-                if !weighted {
+                if weighted {
+                    HistoryFills(exercise: exercise, histories: pastNames, fillsReps: true) { load, amount in
+                        weight = RecordValue.numeric(load).entryText
+                        reps = RecordValue.numeric(amount).entryText
+                    }
+                } else {
+                    let history = DoneBefore.exact(pastNames, name: exercise["name"].text ?? "",
+                                                   metric: exercise["metric"].text ?? "")
                     Group {
                         if let history, history.mixed {
                             Text(!timed && history.metric == "weight_reps"
@@ -282,12 +335,6 @@ struct ProgramEditor: View {
                     }
                     Text("Generated · \(plans[index][timed ? "goalTime" : "goalReps"].formatted) \(goalUnits)")
                         .foregroundStyle(.secondary)
-                        .task(id: exercise.id) {
-                            // Optional suggestions never change the goal until tapped.
-                            let key = RepsHistory.key(exercise["name"].text ?? "", metric: exercise["metric"].text ?? "")
-                            let past = try? await model.history(LocalDates(calendar: .current))
-                            if !Task.isCancelled { history = past?.exerciseHistories.first { $0.id == key } }
-                        }
                 }
                 Toggle("Apply to future weeks", isOn: $future)
                 Button("Save goal") {
@@ -315,6 +362,7 @@ struct ProgramEditor: View {
                         model.save { tx, stamp in try tx.clearGoal(program: id, plan: plan, metric: metric, stamp) }
                     }
                 }
+                EditorHistoryButton(exercise: exercise)
             }
         }
         .environment(\.editMode, .constant(metric == .interval ? .active : .inactive))
@@ -387,12 +435,14 @@ private struct SwapCard: View {
     @State private var name = ""
     @State private var weight = ""
     @State private var showCues = false
+    @State private var histories: [RepsHistory] = []
     @FocusState private var focus: String?
 
     var body: some View {
         let library = ExerciseLibrary.builtIn
         let metric = exercise["metric"].text ?? "weight_reps"
         let original = exercise["name"].text ?? ""
+        let suggestions = name.trimmed.isEmpty ? library.swaps(for: original, metric: metric) : []
         VStack(alignment: .leading, spacing: 16) {
             Text("Swap for today").font(.title.bold()).accessibilityAddTraits(.isHeader)
             WorkoutCard {
@@ -403,13 +453,26 @@ private struct SwapCard: View {
                     WorkoutField(label: "Replacement name", id: "Replacement name",
                                  prompt: "Name", text: $name, focus: $focus)
                         .autocorrectionDisabled()
+                    if weight.trimmed.isEmpty {
+                        ForEach(suggestions) { entry in
+                            if let last = HistoryFill.lastSwap(entry.name, replacing: exercise, histories: histories),
+                               let load = last.weight {
+                                swapNow(entry, weight: load, perSide: last.weightPerSide)
+                            }
+                        }
+                    }
                     LibraryHelp(match: library.match(name, metric: metric),
-                                similar: name.trimmed.isEmpty ? library.swaps(for: original, metric: metric) : [],
+                                similar: suggestions,
                                 headingStyle: AnyShapeStyle(theme.dim), showCues: $showCues) {
                         name = $0.name
                         focus = nil
                     }
                     .tint(theme.ink)
+                    // One tap fills the weight last used for this name, when it means the same load.
+                    HistoryFills(exercise: Swaps.differentExercise(exercise, name: name, startWeight: nil),
+                                 histories: histories) { load, _ in
+                        weight = RecordValue.numeric(load).entryText
+                    }
                     if exercise.phoneMetric == .weighted {
                         let label = "Starting weight (\(exercise.unit))"
                         Text(label).font(.subheadline.bold())
@@ -420,9 +483,7 @@ private struct SwapCard: View {
                     }
                     Button("Save swap") {
                         let title = name.trimmed, start = weight.weight
-                        model.save(edit: .swap) { tx, stamp in
-                            try tx.quickSwap(target, exercise: exercise.id, name: title, startWeight: start, stamp)
-                        }
+                        model.correct(.swapToday(target, exercise: exercise.id, name: title, startWeight: start))
                     }
                     .buttonStyle(SwapSaveStyle())
                     .disabled(!name.validName || (!weight.trimmed.isEmpty && weight.weight == nil))
@@ -432,6 +493,25 @@ private struct SwapCard: View {
                 .font(.subheadline).foregroundStyle(theme.dim)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .loadingHistories($histories)
+    }
+
+    private func swapNow(_ entry: LibraryEntry, weight: Double, perSide: Bool) -> some View {
+        let load = "\(RecordValue.numeric(weight).entryText) \(exercise.unit)" + (perSide ? " per side" : "")
+        return Button {
+            model.correct(.swapToday(target, exercise: exercise.id, name: entry.name, startWeight: weight))
+        } label: {
+            VStack(spacing: 3) {
+                Text("Swap to \(entry.name)")
+                Text("Last weight · \(load)").font(.subheadline)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .buttonStyle(WorkoutButtonStyle(variant: .secondary, size: .medium, expand: true))
+        .accessibilityLabel("Swap to \(entry.name)")
+        .accessibilityValue("Last weight · \(load)")
+        .accessibilityHint("Swaps today's open sets immediately. You can undo this change.")
+        .accessibilityIdentifier("swap.now.\(entry.id)")
     }
 }
 

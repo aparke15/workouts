@@ -70,6 +70,8 @@ struct ProgramDayEditor: View {
                     }
                 }.listRowBackground(theme.panel)
             }
+            EditorHistoryButton()
+                .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
             Button("Remove day", systemImage: "trash", role: .destructive) {
                 day.removed = true
                 dismiss()

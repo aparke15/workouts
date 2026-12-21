@@ -40,6 +40,50 @@ final class TrainingDebug {
     private var failBody = ProcessInfo.processInfo.arguments.contains("-failFirstBody")
     private var failNextHistory = ProcessInfo.processInfo.arguments.contains("-failFirstHistory")
     private var failNextLog = ProcessInfo.processInfo.arguments.contains("-failFirstLog")
+    private var failCorrectionEdit = ProcessInfo.processInfo.arguments.contains("-failFirstCorrectionEdit")
+    private var failPreference = ProcessInfo.processInfo.arguments.contains("-failFirstPreference")
+    private var stalePreference = ProcessInfo.processInfo.arguments.contains("-stalePreference")
+
+    /// Stale preference tests commit a competing row in the disposable UI test store.
+    func preferenceFault(_ store: WorkoutStore, in space: ShownSpace, at time: Int64) async throws -> WriteFault {
+        guard Self.testing else { return WriteFault(inject: false) }
+        if stalePreference {
+            stalePreference = false
+            try await store.command(in: space) { tx in
+                let row: RecordValue = [
+                    "id": "settings", "unit": "kg", "mark": ["kind": "color", "color": "blue"],
+                    "createdAt": 1, "updatedAt": .integer(time),
+                ]
+                try tx.put(.accountSettings, payload: String(decoding: row.jsonData(), as: UTF8.self))
+            }
+        }
+        defer { failPreference = false }
+        return WriteFault(inject: failPreference)
+    }
+
+    /// Preserve the original one-shot failure flags when an action gains Undo.
+    func correctionFault(_ action: CorrectionAction) -> WriteFault {
+        switch action {
+        case .finishEarly:
+            defer { failNextFinish = false }
+            return WriteFault(inject: Self.testing && failNextFinish)
+        case .finishAfterTimeCorrection:
+            defer { failNextCorrection = false }
+            return WriteFault(inject: Self.testing && failNextCorrection)
+        case .swapToday:
+            defer { failNextSwap = false }
+            return WriteFault(inject: Self.testing && failNextSwap)
+        case .discardWorkout:
+            defer { failNextDiscard = false }
+            return WriteFault(inject: Self.testing && failNextDiscard)
+        case .deleteWorkout:
+            defer { failNextHistory = false }
+            return WriteFault(inject: Self.testing && failNextHistory)
+        default:
+            defer { failCorrectionEdit = false }
+            return WriteFault(inject: Self.testing && failCorrectionEdit)
+        }
+    }
 
     func bodyFault() -> WriteFault {
         defer { failBody = false }
@@ -151,8 +195,7 @@ final class TrainingDebug {
                    edit: TrainingModel.Edit?, draft: TrainingModel.DraftRoute?) -> WriteFault {
         let inject = (logging && failNextLog) || (change == .pause && failNextPause)
             || (correction != nil && failNextCorrection)
-            || (Self.testing && ((edit == .swap && failNextSwap) || (edit == .discard && failNextDiscard)))
-            || (Self.testing && ((edit == .finish && failNextFinish) || (edit == .history && failNextHistory)))
+            || (Self.testing && edit == .history && failNextHistory)
             || (Self.testing && edit == .plates && failPlates)
             || (Self.testing && edit == .focus && failFocus)
             || (Self.testing && edit == .finishDraft && failDraft)
@@ -165,10 +208,7 @@ final class TrainingDebug {
         if edit == .programStructure { failProgramEdit = false }
         if edit == .focus { failFocus = false }
         if edit == .plates { failPlates = false }
-        if edit == .finish { failNextFinish = false }
         if edit == .history { failNextHistory = false }
-        if edit == .swap { failNextSwap = false }
-        if edit == .discard { failNextDiscard = false }
         if correction != nil { failNextCorrection = false }
         if logging { failNextLog = false }
         if change == .pause { failNextPause = false }

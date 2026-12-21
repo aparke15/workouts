@@ -77,7 +77,7 @@ struct ProgramView: View {
     var body: some View {
         let browsing = pin
         let combined = programs.count > 1 && lineup.view == .combined
-        List {
+        programContainer(combined: combined) {
             if let notice = model.copyNotice {
                 Label(notice, systemImage: "checkmark.circle")
             } else if let id = model.createdInactive, let entry = lineup.schedule.entry(id), entry.status == .inactive {
@@ -137,6 +137,7 @@ struct ProgramView: View {
             }
             if !programs.isEmpty {
                 Button("Manage programs", systemImage: "list.bullet.rectangle") { model.editor = .programs(lineup) }
+                    .buttonStyle(WorkoutButtonStyle(variant: .secondary, size: .small))
             }
             OneOffButton()
         }
@@ -146,6 +147,21 @@ struct ProgramView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let receipt = model.snapshot?.workoutSkip {
                 WorkoutSkipNotice(receipt: receipt, lineup: lineup).id(receipt.id)
+            }
+        }
+    }
+
+    // Keep the expanded cards in the SwiftUI hierarchy while Dynamic Type
+    // reflows them. A recycling list can detach controls as a day grows.
+    @ViewBuilder
+    private func programContainer<Content: View>(combined: Bool, @ViewBuilder content: () -> Content) -> some View {
+        if combined || programs.isEmpty {
+            List { content() }
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) { content() }
+                    .padding(.horizontal)
+                    .padding(.vertical, 6)
             }
         }
     }

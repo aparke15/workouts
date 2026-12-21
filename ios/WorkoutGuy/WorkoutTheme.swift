@@ -32,7 +32,10 @@ struct WorkoutTheme {
 }
 
 extension EnvironmentValues {
-    var workoutTheme: WorkoutTheme { colorScheme == .light ? .paper : .midnight }
+    /// The account's chosen theme (AppTheme.swift). Without one, as for
+    /// "system", previews and pinned visual captures, follow the appearance.
+    @Entry var workoutThemeOverride: WorkoutTheme? = nil
+    var workoutTheme: WorkoutTheme { workoutThemeOverride ?? (colorScheme == .light ? .paper : .midnight) }
 }
 
 struct WorkoutButtonStyle: ButtonStyle {
@@ -41,6 +44,7 @@ struct WorkoutButtonStyle: ButtonStyle {
     let variant: Variant
     var size: Size = .medium
     var expand = true
+    var readableWhenDisabled = false
     @Environment(\.workoutTheme) private var theme
     @Environment(\.isEnabled) private var enabled
 
@@ -56,17 +60,17 @@ struct WorkoutButtonStyle: ButtonStyle {
         let shape = RoundedRectangle(cornerRadius: 12)
         configuration.label
             .font(size == .large ? .title3.bold() : size == .small ? .subheadline.bold() : .body.bold())
-            .foregroundStyle(colors.text)
+            .foregroundStyle(!enabled && readableWhenDisabled ? theme.dim : colors.text)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, size == .small ? 8 : 12)
             .padding(.vertical, 6)
             .frame(minWidth: 44, maxWidth: expand ? .infinity : nil,
                    minHeight: size == .large ? 64 : size == .medium ? 48 : 45, alignment: .center)
-            .background(colors.fill, in: shape)
+            .background(!enabled && readableWhenDisabled ? theme.base : colors.fill, in: shape)
             .overlay(shape.strokeBorder(colors.border))
             .contentShape(Rectangle())
-            .opacity(enabled ? (pressed && variant == .hit ? 0.85 : 1) : 0.4)
+            .opacity(enabled ? (pressed && variant == .hit ? 0.85 : 1) : (readableWhenDisabled ? 1 : 0.4))
     }
 }
 

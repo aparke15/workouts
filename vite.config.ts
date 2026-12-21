@@ -228,7 +228,16 @@ export default defineConfig(({ mode }) => ({
     }),
   ],
   test: {
-    include: ['src/**/*.test.ts', 'scripts/**/*.test.ts', 'ios/scripts/builtin-templates.test.ts'],
+    include: [
+      'src/**/*.test.ts',
+      'scripts/**/*.test.ts',
+      // These comparisons run offline without Xcode. The history replay also
+      // checks Swift output when EXERCISE_PROGRESS_REPLAY_DIR is supplied.
+      'ios/scripts/builtin-templates.test.ts',
+      'ios/scripts/exercise-progress.test.ts',
+      'ios/scripts/themes.test.ts',
+      'ios/scripts/workout-corrections.test.ts',
+    ],
     environment: 'node',
   },
 }));

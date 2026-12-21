@@ -8,6 +8,7 @@ struct ProgramWeekPicker: View {
     @Environment(\.dynamicTypeSize) private var size
     @AccessibilityFocusState private var focused: Bool
     @State private var choosing = false
+    @State private var gridPosition: Int?
     let program: TrainingProgram
     let week: Int
     @Binding var selection: WeekSelection?
@@ -20,7 +21,12 @@ struct ProgramWeekPicker: View {
         let done = program.progress.completedWeeks
         HStack(spacing: 0) {
             step(-1, enabled: week > 1)
-            Button { choosing = true } label: {
+            Button {
+                // Give the lazy grid its initial target before the sheet lays
+                // out. A one-shot scroll on appearance can miss a distant row.
+                gridPosition = week > 1 ? week : nil
+                choosing = true
+            } label: {
                 VStack(spacing: 1) {
                     HStack(spacing: 4) {
                         Text("Week \(week)").font(.headline.monospacedDigit())
@@ -105,27 +111,24 @@ struct ProgramWeekPicker: View {
     }
 
     private func grid(current: Int, done: Set<Int>) -> some View {
-        ScrollViewReader { scroll in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text(title).font(.title2.bold())
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityAddTraits(.isHeader)
-                    Text("Week \(current) of \(program.progress.weeks) · \(done.count) done")
-                        .foregroundStyle(theme.dim)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    LazyVGrid(columns: [.init(.adaptive(minimum: size.isAccessibilitySize ? 90 : 51), spacing: 8)], spacing: 8) {
-                        ForEach(1...program.progress.weeks, id: \.self) { number in
-                            tile(number, current: current, done: done).id(number)
-                        }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(title).font(.title2.bold())
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Week \(current) of \(program.progress.weeks) · \(done.count) done")
+                    .foregroundStyle(theme.dim)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                LazyVGrid(columns: [.init(.adaptive(minimum: size.isAccessibilitySize ? 90 : 51), spacing: 8)], spacing: 8) {
+                    ForEach(1...program.progress.weeks, id: \.self) { number in
+                        tile(number, current: current, done: done).id(number)
                     }
-                }.padding()
-            }
-            .background(theme.base).foregroundStyle(theme.ink)
-            .onAppear {
-                if week > 1 { scroll.scrollTo(week, anchor: .center) }
-            }
+                }
+                .scrollTargetLayout()
+            }.padding()
         }
+        .background(theme.base).foregroundStyle(theme.ink)
+        .scrollPosition(id: $gridPosition, anchor: .center)
     }
 
     private func tile(_ number: Int, current: Int, done: Set<Int>) -> some View {

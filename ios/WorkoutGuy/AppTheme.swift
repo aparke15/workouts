@@ -1,0 +1,230 @@
+import SwiftUI
+import WorkoutDomain
+import WorkoutStore
+
+// Puts the account's theme on the app (src/ui/theme.ts). The settings row
+// is the source of truth. A small cache beside the database paints the
+// last theme before the database opens, like the web's localStorage copy.
+
+extension WorkoutTheme {
+    init(_ tokens: ThemeTokens) {
+        func color(_ value: Int) -> Color {
+            Color(.sRGB, red: Double(value >> 16 & 255) / 255,
+                  green: Double(value >> 8 & 255) / 255, blue: Double(value & 255) / 255)
+        }
+        self.init(base: color(tokens.base), panel: color(tokens.panel), raised: color(tokens.raised),
+                  pressed: color(tokens.pressed), line: color(tokens.line),
+                  ink: color(tokens.ink), dim: color(tokens.dim), faint: color(tokens.faint),
+                  onInk: color(tokens.onInk), inkPressed: color(tokens.inkPressed),
+                  hit: color(tokens.hit), onHit: color(tokens.onHit), miss: color(tokens.miss),
+                  bad: color(tokens.bad), badLine: color(tokens.badLine), badPressed: color(tokens.badPressed),
+                  scrim: color(tokens.scrim).opacity(tokens.scrimOpacity))
+    }
+
+    /// Midnight and Paper keep their exact existing values.
+    init(_ theme: ResolvedTheme) {
+        switch theme.id {
+        case "midnight": self = .midnight
+        case "paper": self = .paper
+        default: self.init(theme.tokens)
+        }
+    }
+}
+
+enum ThemeDebug {
+    /// Pinned visual harnesses force an appearance from outside the app.
+    /// The stored default theme yields to it so approved references stay valid.
+    static let pinnedAppearance: Bool = {
+        #if DEBUG
+        let pinned = ["NAVIGATION_MODE", "CONTROLS_MODE", "GUIDE_MODE"]
+        return pinned.contains { ProcessInfo.processInfo.environment[$0] != nil }
+        #else
+        return false
+        #endif
+    }()
+}
+
+@MainActor @Observable
+final class AppTheme {
+    private(set) var setting: ThemeSetting
+    private(set) var review: ThemeSettingsReview?
+    private(set) var saving = false
+    private(set) var loadFailed = false
+    /// The change to retry after a failed write.
+    var failure: ThemeChange?
+    /// Another change arrived first (for example a restore).
+    var changedElsewhere = false
+    /// The store refused the change (unreadable colors or no custom theme).
+    var refused = false
+
+    @ObservationIgnored private let cache: URL
+    #if DEBUG
+    @ObservationIgnored private var failNext = false
+    @ObservationIgnored private var staleNext = false
+    #endif
+
+    private struct Cached: Codable {
+        var theme: String
+        var custom: CustomTheme?
+    }
+
+    init() {
+        var folder = URL.applicationSupportDirectory
+        #if DEBUG
+        TrainingDebug.scope(&folder)
+        #endif
+        cache = folder.appending(path: "theme-cache.json")
+        var start = ThemeSetting.default
+        if let data = try? Data(contentsOf: cache), let cached = try? JSONDecoder().decode(Cached.self, from: data),
+           let name = ThemeName(rawValue: cached.theme), name != .custom || cached.custom != nil {
+            start = ThemeSetting(name: name, custom: cached.custom)
+        }
+        setting = start.readable
+        #if DEBUG
+        let arguments = ProcessInfo.processInfo.arguments
+        failNext = TrainingDebug.testing && arguments.contains("-failFirstTheme")
+        staleNext = TrainingDebug.testing && arguments.contains("-staleFirstTheme")
+        #endif
+    }
+
+    /// The theme shown, or nil to follow the phone ("system").
+    var shown: (theme: WorkoutTheme, scheme: ThemeScheme)? {
+        guard setting.name != .system else { return nil }
+        let resolved = setting.resolved(system: .dark)
+        return (WorkoutTheme(resolved), resolved.scheme)
+    }
+
+    /// "Midnight", "System" or "Custom".
+    var title: String {
+        switch setting.name {
+        case .system: "System"
+        case .custom: "Custom"
+        case .builtIn(let id): BuiltInTheme.named(id)?.title ?? "Midnight"
+        }
+    }
+
+    func load(_ model: TrainingModel, afterConflict: Bool = false) async {
+        guard let store = model.store, let space = model.space else { return }
+        do {
+            let review = try await store.command(in: space) { try $0.themeSettings() }
+            guard !Task.isCancelled, model.store === store, model.space == space, !saving || afterConflict else { return }
+            apply(review)
+        } catch {
+            guard !Task.isCancelled, model.store === store, model.space == space, !saving || afterConflict else { return }
+            self.review = nil
+            loadFailed = true
+        }
+    }
+
+    private func apply(_ review: ThemeSettingsReview) {
+        loadFailed = false
+        self.review = review
+        let next = review.setting.readable
+        guard setting != next else { return }
+        setting = next
+        let cached = Cached(theme: setting.name.rawValue, custom: setting.custom)
+        try? JSONEncoder().encode(cached).write(to: cache, options: .atomic)
+    }
+
+    /// Saves at once so the app behind the sheet shows the result.
+    func change(_ change: ThemeChange, model: TrainingModel, announce: String? = nil,
+                done: (@MainActor () -> Void)? = nil) {
+        guard let store = model.store, let space = model.space, let review, !saving, !model.saving else { return }
+        saving = true
+        failure = nil
+        let stamp = TrainingWrite(at: TrainingModel.now, ids: RandomIDs())
+        let draft = model.snapshot?.draft?.program.id
+        #if DEBUG
+        let fail = failNext
+        let stale = staleNext
+        failNext = false
+        staleNext = false
+        #endif
+        Task {
+            defer { saving = false }
+            do {
+                #if DEBUG
+                if stale {
+                    // Another phone's change arrives between reading and saving.
+                    try await store.command(in: space) { tx in
+                        _ = try tx.put(.accountSettings, payload: #"{"id":"settings","theme":"plum","createdAt":1,"updatedAt":2}"#)
+                    }
+                }
+                #endif
+                let (written, snapshot) = try await store.command(in: space) { tx in
+                    let written = try tx.changeTheme(change, reviewing: review, stamp)
+                    #if DEBUG
+                    if fail { throw CocoaError(.fileWriteOutOfSpace) }
+                    #endif
+                    // Settings share the space version. Refresh the lineup's
+                    // review so the next program action is not seen as stale.
+                    return (written, try tx.trainingSnapshot(draft: draft))
+                }
+                guard model.store === store, model.space == space else { return }
+                apply(written)
+                if !model.saving { model.snapshot = snapshot }
+                if let announce { UIAccessibility.post(notification: .announcement, argument: announce) }
+                done?()
+            } catch ThemeSettingsError.stale {
+                changedElsewhere = true
+                await load(model, afterConflict: true)
+            } catch ThemeSettingsError.invalid {
+                refused = true
+            } catch {
+                failure = change
+            }
+        }
+    }
+}
+
+/// Applies the theme to everything inside, sheets and alerts included.
+struct AppThemeModifier: ViewModifier {
+    let theme: AppTheme
+    let model: TrainingModel
+
+    private struct LoadKey: Equatable {
+        let opened: Bool
+        let history: Int
+    }
+
+    func body(content: Content) -> some View {
+        themed(content)
+            .environment(theme)
+            // After opening, reopening and a restore.
+            .task(id: LoadKey(opened: model.snapshot != nil, history: model.historyRevision)) {
+                await theme.load(model)
+            }
+    }
+
+    @ViewBuilder private func themed(_ content: Content) -> some View {
+        if ThemeDebug.pinnedAppearance {
+            content
+        } else {
+            let shown = theme.shown
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background { (shown?.theme.base ?? .clear).ignoresSafeArea() }
+                .environment(\.workoutThemeOverride, shown?.theme)
+                // The window's style reaches sheets, alerts and the keyboard,
+                // and returns to the phone's appearance for System.
+                .onChange(of: shown?.scheme, initial: true) { _, scheme in Self.style(scheme) }
+        }
+    }
+
+    @MainActor private static func style(_ scheme: ThemeScheme?) {
+        let style: UIUserInterfaceStyle = switch scheme {
+        case .dark: .dark
+        case .light: .light
+        case nil: .unspecified
+        }
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows { window.overrideUserInterfaceStyle = style }
+        }
+    }
+}
+
+extension View {
+    func workoutAppTheme(_ theme: AppTheme, model: TrainingModel) -> some View {
+        modifier(AppThemeModifier(theme: theme, model: model))
+    }
+}

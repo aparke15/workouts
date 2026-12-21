@@ -19,7 +19,9 @@ def prepare_weekly(ref):
         muscle = dest / "ios/WorkoutGuy/MuscleMapView.swift"
         replace(muscle, "step(earlier: true)", 'step(earlier: true).id("weekly.map")')
         screen = dest / "ios/WorkoutGuy/HistoryView.swift"
-        target = 'ProgressOverview(history: history) { reader.scrollTo("exercise-history", anchor: .top) }'
+        # The Progress jump callback also tracks reflow on newer revisions.
+        # Attach to the overview's padding and leave the callback in place.
+        target = ".padding(.horizontal)"
         replace(screen, target, target + """
                     .task {
                         if ProcessInfo.processInfo.environment["WEEKLY_MAP"] == "1" {

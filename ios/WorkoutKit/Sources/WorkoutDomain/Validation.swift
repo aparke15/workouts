@@ -46,7 +46,7 @@ extension RecordValue {
         }
     }
 
-    var validMark: Bool {
+    package var validMark: Bool {
         if self["kind"] == "color" {
             return self["color"].oneOf([
                 "accent", "red", "orange", "yellow", "lime", "green", "teal", "blue", "indigo", "purple", "pink",
