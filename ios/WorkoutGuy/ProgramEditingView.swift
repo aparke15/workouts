@@ -80,7 +80,8 @@ private struct ProgramEditForm: View {
             Section {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Program name").font(.subheadline.bold())
-                    WorkoutField(label: "Program name", id: "edit.name", prompt: "Name", text: $edit.name, focus: $focus)
+                    WorkoutField(label: "Program name", id: "edit.name", prompt: "Name", text: $edit.name, focus: $focus, axis: .vertical)
+                        .submitLabel(.done).onSubmit { focus = nil }
                     if !edit.name.validName {
                         Text("Use a name of up to \(Limits.name) characters.").font(.footnote).foregroundStyle(theme.bad)
                     }
@@ -121,15 +122,19 @@ private struct ProgramEditForm: View {
         }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button("Cancel") {
+                Button("Cancel", systemImage: "xmark") {
                     if changed { discarding = true } else { dismiss() }
-                }.disabled(model.saving).accessibilityIdentifier("edit.cancel")
+                }.disabled(model.saving)
+                .labelStyle(.iconOnly)
+                .accessibilityIdentifier("edit.cancel")
             }
             ToolbarItem(placement: .confirmationAction) {
-                Button("Save") {
+                Button("Save", systemImage: "checkmark") {
                     focus = nil
                     if edit.requiresConfirmation { confirming = true } else { save(confirmed: false) }
-                }.disabled(!canSave).accessibilityIdentifier("edit.save")
+                }.disabled(!canSave)
+                .labelStyle(.iconOnly)
+                .accessibilityIdentifier("edit.save")
             }
             ToolbarItem(placement: .keyboard) { DismissKeyboard() }
         }
@@ -273,7 +278,7 @@ private struct ProgramEditForm: View {
             .buttonStyle(WorkoutButtonStyle(variant: .secondary, size: .small))
             .accessibilityIdentifier("edit.addDay")
         } header: {
-            Text("Days")
+            Text("Days").font(.headline)
         } footer: {
             if !visible.allSatisfy(\.valid) { Text("Check the marked days before saving.").foregroundStyle(theme.bad) }
         }.listRowBackground(theme.panel)

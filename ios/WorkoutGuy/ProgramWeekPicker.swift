@@ -73,7 +73,9 @@ struct ProgramWeekPicker: View {
                         }
                     }
             }
-            .presentationDetents([.medium, .large])
+            // Give long schedules and larger tiles room below the summary.
+            .presentationDetents(size.isAccessibilitySize || program.progress.weeks > 12
+                                 ? [.large] : [.medium, .large])
         }
     }
 
@@ -118,7 +120,9 @@ struct ProgramWeekPicker: View {
                 }.padding()
             }
             .background(theme.base).foregroundStyle(theme.ink)
-            .onAppear { scroll.scrollTo(week, anchor: .center) }
+            .onAppear {
+                if week > 1 { scroll.scrollTo(week, anchor: .center) }
+            }
         }
     }
 

@@ -14,7 +14,8 @@ struct ProgramDayEditor: View {
             Section {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Day name").font(.subheadline.bold())
-                    WorkoutField(label: "Day name", id: "edit.day.name", prompt: "Name", text: $day.name, focus: $focus)
+                    WorkoutField(label: "Day name", id: "edit.day.name", prompt: "Name", text: $day.name, focus: $focus, axis: .vertical)
+                        .submitLabel(.done).onSubmit { focus = nil }
                     if !day.name.validName {
                         Text("Use a name of up to \(Limits.name) characters.").font(.footnote).foregroundStyle(theme.bad)
                     }
@@ -44,7 +45,7 @@ struct ProgramDayEditor: View {
                         day.moveExercise(day.exercises[from].id, to: destination > from ? destination - 1 : destination)
                     }
                 } header: {
-                    Text("Exercises")
+                    Text("Exercises").font(.headline)
                 } footer: {
                     Text("Supersets run together while their exercises are next to each other. Archiving keeps logged sets in history.")
                         .foregroundStyle(theme.dim)
@@ -84,7 +85,10 @@ struct ProgramDayEditor: View {
         .interactiveDismissDisabled()
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button("Done") { dismiss() }.disabled(!day.valid).accessibilityIdentifier("edit.day.done")
+                Button("Done", systemImage: "checkmark") { dismiss() }
+                    .disabled(!day.valid)
+                    .labelStyle(.iconOnly)
+                    .accessibilityIdentifier("edit.day.done")
             }
             ToolbarItem(placement: .keyboard) { DismissKeyboard() }
         }

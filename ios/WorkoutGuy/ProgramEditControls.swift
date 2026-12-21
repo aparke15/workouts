@@ -32,8 +32,11 @@ struct ProgramLengthControls: View {
                 } else if total > edit.initialWeeks {
                     Text("New weeks use the last week’s set counts.").font(.subheadline).foregroundStyle(theme.dim)
                 } else if edit.maxCycles > 0 {
-                    Button("Add a cycle (+\(edit.cycle) \(edit.cycle == 1 ? "week" : "weeks"))", systemImage: "repeat") {
+                    Button {
                         edit.length = .addCycles(1)
+                    } label: {
+                        WorkoutActionLabel(title: "Add a cycle (+\(edit.cycle) \(edit.cycle == 1 ? "week" : "weeks"))",
+                                           icon: "repeat")
                     }
                     .buttonStyle(WorkoutButtonStyle(variant: .secondary, size: .small))
                     .accessibilityIdentifier("edit.cycle.add")

@@ -9,6 +9,7 @@ struct WorkoutField: View {
     @Binding var text: String
     let focus: FocusState<String?>.Binding
     var keyboard: UIKeyboardType = .default
+    var axis: Axis? = nil
     @State private var selection: TextSelection?
     @State private var fieldWidth: CGFloat = 0
     @ScaledMetric(relativeTo: .title2) private var digitSize: CGFloat = 22
@@ -17,7 +18,8 @@ struct WorkoutField: View {
     var body: some View {
         let numeric = keyboard == .decimalPad || keyboard == .numberPad
         let shape = RoundedRectangle(cornerRadius: 12)
-        TextField(label, text: $text, selection: $selection, prompt: Text(prompt).foregroundColor(theme.dim))
+        TextField(label, text: $text, selection: $selection,
+                  prompt: Text(prompt).foregroundColor(theme.dim), axis: axis)
             .textFieldStyle(.plain)
             .keyboardType(keyboard)
             .font(numeric ? .title2.bold().monospacedDigit() : .body)
