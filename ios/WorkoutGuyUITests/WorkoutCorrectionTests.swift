@@ -102,10 +102,10 @@ final class WorkoutCorrectionTests: XCTestCase {
         tap("correction.save")
         see("Row set corrected.")
         openOrder()
-        see("22.5 kg × 12")
+        see("22.5 kg × 12 logged")
         undo("Row set corrected.")
         openOrder()
-        see("20 kg × 12")
+        see("20 kg × 12 logged")
         // The one-step set undo is retired by a correction.
         XCTAssertFalse(app.buttons["Undo last set"].exists)
 
@@ -143,7 +143,7 @@ final class WorkoutCorrectionTests: XCTestCase {
         tap("Retry")
         see("Row set corrected.")
         openOrder()
-        see("20 kg × 9")
+        see("20 kg × 9 logged")
     }
 
     func testCorrectionFromProgressKeepsSearchAndInvalidatesObsoleteRetry() {
@@ -164,12 +164,12 @@ final class WorkoutCorrectionTests: XCTestCase {
         tap(starting("history.correct."), "Correct set")
         see("Timing · Week 1 · Pull")
         enter("correction.weight", "30")
-        tap("Done")
+        tap("correction.keyboard.done")
         tap("correction.save")
         let retry = app.buttons["correction.retry"]
         XCTAssertTrue(retry.waitForExistence(timeout: 5))
         enter("correction.weight", "25")
-        tap("Done")
+        tap("correction.keyboard.done")
         XCTAssertFalse(retry.exists)
         tap("correction.save")
         XCTAssertTrue(app.buttons["history.done"].waitForNonExistence(timeout: 4))
@@ -181,7 +181,7 @@ final class WorkoutCorrectionTests: XCTestCase {
         XCTAssertEqual(app.staticTexts["history.value"].label, "20 kg × 12")
         tap(starting("history.correct."), "Correct set")
         enter("correction.weight", "25")
-        tap("Done")
+        tap("correction.keyboard.done")
         tap("correction.save")
         see("Row set corrected.")
         tap("history.exercise.Row")
@@ -220,7 +220,7 @@ final class WorkoutCorrectionTests: XCTestCase {
     func testWeekSetsSidesAndPermanentReplacement() {
         launch()
         createPull(start: false)
-        tap(starting("workout.preview."), "Pull")
+        app.expandWorkoutDay("Pull")
         tap(starting("exercise.settings."), "Sets, sides and replacement")
         see("Week 1 · 3 sets")
         tap("exercise.sets.add")
@@ -276,9 +276,11 @@ final class WorkoutCorrectionTests: XCTestCase {
         tap("Done")
         tap("correction.save")
         see("Row set corrected.")
-        see("Set 1 · 17.5 kg × 12")
+        see("Set 1 · 17.5 kg × 12 logged")
 
         tap("tab.calendar")
+        // The workout finished before midnight. We reopened on October 31.
+        tap("calendar.2026-10-30")
         tap("Edit Pull")
         tap("Delete workout")
         XCTAssertTrue(app.staticTexts["Your logged sets will stay. You can undo right after deleting."].waitForExistence(timeout: 4))

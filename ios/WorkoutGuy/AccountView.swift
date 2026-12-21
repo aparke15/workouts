@@ -113,6 +113,7 @@ struct AccountView: View {
             }
             .disabled(pending != nil || model.saving)
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("settings.card")
     }
 

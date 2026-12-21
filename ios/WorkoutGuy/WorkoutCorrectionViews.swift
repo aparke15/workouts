@@ -68,7 +68,7 @@ struct SetCorrectionForm: View {
             VStack(alignment: .leading, spacing: 14) {
                 Text(title).font(.headline).fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
-                Text(skipped ? "Skipped" : "Logged · \(log.actualSummary(for: exercise))")
+                Text(skipped ? "Skipped" : log.actualSummary(for: exercise))
                     .font(.subheadline).foregroundStyle(theme.dim)
                     .accessibilityIdentifier("correction.current")
                 switch metric {
@@ -259,7 +259,9 @@ struct SetCorrectionView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }.disabled(model.saving)
                 }
-                ToolbarItem(placement: .keyboard) { DismissKeyboard() }
+                ToolbarItem(placement: .keyboard) {
+                    DismissKeyboard().accessibilityIdentifier("correction.keyboard.done")
+                }
             }
         }
         .task(id: log) {

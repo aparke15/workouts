@@ -135,6 +135,15 @@ final class FilesSettingsTests: XCTestCase {
         XCTAssertFalse(app.buttons["settings.unit.lb"].isSelected)
         reveal("settings.mark.color.blue")
         XCTAssertTrue(selected("settings.mark.color.blue"))
+
+        tap("tab.workout")
+        tap("workout.oneOff")
+        tap("Start blank workout")
+        tap("Add exercise for today")
+        let increment = reveal("exercise.increment")
+        XCTAssertEqual(increment.value as? String, "2.5")
+        XCTAssertTrue(selected("kg"))
+        XCTAssertFalse(app.buttons["lb"].isSelected)
     }
 
     func testStalePreferenceReloadsBeforeSaving() {
