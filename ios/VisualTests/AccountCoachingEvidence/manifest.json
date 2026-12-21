@@ -1,0 +1,672 @@
+{
+  "synthetic": true,
+  "approved": false,
+  "device": "iPhone 14",
+  "orientation": "portrait",
+  "pixels": [
+    1170,
+    2532
+  ],
+  "scale": 3,
+  "iOS": "27.3 (24C64)",
+  "xcode": "27.3 (27C47)",
+  "macOS": "27.3 (26C62)",
+  "swift": "6.4.4",
+  "locale": "en_US",
+  "language": "en",
+  "zone": "America/New_York",
+  "clockMillis": 1800000000000,
+  "contentSize": {
+    "default": "UICTContentSizeCategoryL",
+    "large": "UICTContentSizeCategoryAccessibilityM"
+  },
+  "statusBar": "09:41 charged 100%, active Wi-Fi 3 bars and cellular 4 bars",
+  "increaseContrast": false,
+  "hashAlgorithm": "SHA-256",
+  "format": "Original XCTest PNG attachments. Hashes cover complete file bytes. No approved reference changes.",
+  "polish": {
+    "source": "84d648b18138e51bac3f0d45847b7cf4ffda04ae",
+    "tree": "be2767a2ce1e741372ff3a6fe1a7e67ec490e2d4",
+    "invocation": "bash ios/VisualTests/polish.sh",
+    "timingSeconds": 2511.94,
+    "primaryCount": 140,
+    "repeatCount": 70,
+    "unfilteredAccessibilityAudits": 70,
+    "failures": 0,
+    "procedure": "Light, dark, then repeat light with performAccessibilityAudit(). Each capture requires matching full frames after independent activations. Compare explicit palettes and System with only simulator appearance changed.",
+    "explicitMatches": 60,
+    "systemDifferences": 10,
+    "pairs": {
+      "polish-light-floor-account-default.png": {
+        "light": "633890cf64e6657db70347588121d02031c006d8d7acae9dcd84e53097501230",
+        "dark": "633890cf64e6657db70347588121d02031c006d8d7acae9dcd84e53097501230",
+        "repeat": "633890cf64e6657db70347588121d02031c006d8d7acae9dcd84e53097501230",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-floor-account-default.png"
+      },
+      "polish-light-floor-account-large.png": {
+        "light": "30974fa403a68cb1cc0b89cd855658dc7f3b8b7e711fdd456529cb8b3ecacdc5",
+        "dark": "30974fa403a68cb1cc0b89cd855658dc7f3b8b7e711fdd456529cb8b3ecacdc5",
+        "repeat": "30974fa403a68cb1cc0b89cd855658dc7f3b8b7e711fdd456529cb8b3ecacdc5",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-floor-account-large.png"
+      },
+      "polish-light-floor-backups-default.png": {
+        "light": "e4251528ff935877205db18fd91e72d5a13b875478bc01e7e9ba91fc66e1f069",
+        "dark": "e4251528ff935877205db18fd91e72d5a13b875478bc01e7e9ba91fc66e1f069",
+        "repeat": "e4251528ff935877205db18fd91e72d5a13b875478bc01e7e9ba91fc66e1f069",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-floor-backups-default.png"
+      },
+      "polish-light-floor-backups-large.png": {
+        "light": "41258e29b2c3b614a9623aa30b134c5fd8616220d8fda3352f13b2879adad6da",
+        "dark": "41258e29b2c3b614a9623aa30b134c5fd8616220d8fda3352f13b2879adad6da",
+        "repeat": "41258e29b2c3b614a9623aa30b134c5fd8616220d8fda3352f13b2879adad6da",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-floor-backups-large.png"
+      },
+      "polish-light-floor-home-default.png": {
+        "light": "a56d04d6c57aacffaf24f883ae01543d6693816a446c410bde8b9cb2c338afef",
+        "dark": "a56d04d6c57aacffaf24f883ae01543d6693816a446c410bde8b9cb2c338afef",
+        "repeat": "a56d04d6c57aacffaf24f883ae01543d6693816a446c410bde8b9cb2c338afef",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-floor-home-default.png"
+      },
+      "polish-light-floor-home-large.png": {
+        "light": "428f9c096b00a073ee7aad77050d2f324e12d69707ee999bcc81411c942e6883",
+        "dark": "428f9c096b00a073ee7aad77050d2f324e12d69707ee999bcc81411c942e6883",
+        "repeat": "428f9c096b00a073ee7aad77050d2f324e12d69707ee999bcc81411c942e6883",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-floor-home-large.png"
+      },
+      "polish-light-floor-progress-default.png": {
+        "light": "29bdc73a8348aeb76216ee62142d5fed71efd2a98a0c11996d905e67939c392d",
+        "dark": "29bdc73a8348aeb76216ee62142d5fed71efd2a98a0c11996d905e67939c392d",
+        "repeat": "29bdc73a8348aeb76216ee62142d5fed71efd2a98a0c11996d905e67939c392d",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-floor-progress-default.png"
+      },
+      "polish-light-floor-progress-large.png": {
+        "light": "1879ea07b1dc8f6bbe5e8ba85590a66ec1fb033a81a1ff062be4070f32844ba3",
+        "dark": "1879ea07b1dc8f6bbe5e8ba85590a66ec1fb033a81a1ff062be4070f32844ba3",
+        "repeat": "1879ea07b1dc8f6bbe5e8ba85590a66ec1fb033a81a1ff062be4070f32844ba3",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-floor-progress-large.png"
+      },
+      "polish-light-floor-themes-default.png": {
+        "light": "d8925cb7b6ce71193c33ad6d40b445b8289890a81f61c9fe2e5f818122650720",
+        "dark": "d8925cb7b6ce71193c33ad6d40b445b8289890a81f61c9fe2e5f818122650720",
+        "repeat": "d8925cb7b6ce71193c33ad6d40b445b8289890a81f61c9fe2e5f818122650720",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-floor-themes-default.png"
+      },
+      "polish-light-floor-themes-large.png": {
+        "light": "7f3ae47103447079e1f515a0fe006bb9f2540f5c2dd42890af045b623c11af13",
+        "dark": "7f3ae47103447079e1f515a0fe006bb9f2540f5c2dd42890af045b623c11af13",
+        "repeat": "7f3ae47103447079e1f515a0fe006bb9f2540f5c2dd42890af045b623c11af13",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-floor-themes-large.png"
+      },
+      "polish-light-gray-account-default.png": {
+        "light": "049abbd6e95d99ab2cec2ae0a68f4a9d74253276248c672a47c0da1c0455214a",
+        "dark": "049abbd6e95d99ab2cec2ae0a68f4a9d74253276248c672a47c0da1c0455214a",
+        "repeat": "049abbd6e95d99ab2cec2ae0a68f4a9d74253276248c672a47c0da1c0455214a",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-gray-account-default.png"
+      },
+      "polish-light-gray-account-large.png": {
+        "light": "d17a5524ac88aa9e1c845f0c6e0279e2e5261b462b10ff27ec9318de6b2681d6",
+        "dark": "d17a5524ac88aa9e1c845f0c6e0279e2e5261b462b10ff27ec9318de6b2681d6",
+        "repeat": "d17a5524ac88aa9e1c845f0c6e0279e2e5261b462b10ff27ec9318de6b2681d6",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-gray-account-large.png"
+      },
+      "polish-light-gray-backups-default.png": {
+        "light": "fc2adfd4c2ff55629b74efa309ffc306b39d736453c138b699d918f03537232d",
+        "dark": "fc2adfd4c2ff55629b74efa309ffc306b39d736453c138b699d918f03537232d",
+        "repeat": "fc2adfd4c2ff55629b74efa309ffc306b39d736453c138b699d918f03537232d",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-gray-backups-default.png"
+      },
+      "polish-light-gray-backups-large.png": {
+        "light": "f5b6571963e39ac02dbe8beec51737e0b37f5895920dcec32d51ac7f22997b17",
+        "dark": "f5b6571963e39ac02dbe8beec51737e0b37f5895920dcec32d51ac7f22997b17",
+        "repeat": "f5b6571963e39ac02dbe8beec51737e0b37f5895920dcec32d51ac7f22997b17",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-gray-backups-large.png"
+      },
+      "polish-light-gray-home-default.png": {
+        "light": "158c689b0c60c1f66e1117a412d8e5ff90b94f46b22a54f761f68b0fba34ce89",
+        "dark": "158c689b0c60c1f66e1117a412d8e5ff90b94f46b22a54f761f68b0fba34ce89",
+        "repeat": "158c689b0c60c1f66e1117a412d8e5ff90b94f46b22a54f761f68b0fba34ce89",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-gray-home-default.png"
+      },
+      "polish-light-gray-home-large.png": {
+        "light": "512288dcb937d5883481ccf9f9c925ccd234e36d2e43904385830be579a10af5",
+        "dark": "512288dcb937d5883481ccf9f9c925ccd234e36d2e43904385830be579a10af5",
+        "repeat": "512288dcb937d5883481ccf9f9c925ccd234e36d2e43904385830be579a10af5",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-gray-home-large.png"
+      },
+      "polish-light-gray-progress-default.png": {
+        "light": "1834ab921e657afdfe412f1fdebf6dd6943a2ed58767b2205515fc1fe8f9f984",
+        "dark": "1834ab921e657afdfe412f1fdebf6dd6943a2ed58767b2205515fc1fe8f9f984",
+        "repeat": "1834ab921e657afdfe412f1fdebf6dd6943a2ed58767b2205515fc1fe8f9f984",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-gray-progress-default.png"
+      },
+      "polish-light-gray-progress-large.png": {
+        "light": "60f6fe081cdb896a3da837cf4ca3c3f04a136fd4ed0d4d9a182d933c6342d04f",
+        "dark": "60f6fe081cdb896a3da837cf4ca3c3f04a136fd4ed0d4d9a182d933c6342d04f",
+        "repeat": "60f6fe081cdb896a3da837cf4ca3c3f04a136fd4ed0d4d9a182d933c6342d04f",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-gray-progress-large.png"
+      },
+      "polish-light-gray-themes-default.png": {
+        "light": "f4d4cef00ba311b0fb8a58fc5a3a76afb56695b2715cdcedd4568762a80969ad",
+        "dark": "f4d4cef00ba311b0fb8a58fc5a3a76afb56695b2715cdcedd4568762a80969ad",
+        "repeat": "f4d4cef00ba311b0fb8a58fc5a3a76afb56695b2715cdcedd4568762a80969ad",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-gray-themes-default.png"
+      },
+      "polish-light-gray-themes-large.png": {
+        "light": "34b8c9e5e7f6589dc4189f22fa6625d0baac3b687a3e042b5e78c61a49ca46da",
+        "dark": "34b8c9e5e7f6589dc4189f22fa6625d0baac3b687a3e042b5e78c61a49ca46da",
+        "repeat": "34b8c9e5e7f6589dc4189f22fa6625d0baac3b687a3e042b5e78c61a49ca46da",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-gray-themes-large.png"
+      },
+      "polish-light-hues-account-default.png": {
+        "light": "a88865bbf6add201de05799473a3764c53b1deb37f87c489b3d659f2dd0e39ee",
+        "dark": "a88865bbf6add201de05799473a3764c53b1deb37f87c489b3d659f2dd0e39ee",
+        "repeat": "a88865bbf6add201de05799473a3764c53b1deb37f87c489b3d659f2dd0e39ee",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-hues-account-default.png"
+      },
+      "polish-light-hues-account-large.png": {
+        "light": "ec5f0c1ddbab4c8feaa34bdd3373a3ff416348d026513c96fa6556a79b516bc6",
+        "dark": "ec5f0c1ddbab4c8feaa34bdd3373a3ff416348d026513c96fa6556a79b516bc6",
+        "repeat": "ec5f0c1ddbab4c8feaa34bdd3373a3ff416348d026513c96fa6556a79b516bc6",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-hues-account-large.png"
+      },
+      "polish-light-hues-backups-default.png": {
+        "light": "055a7552782daa2739027e097f5b3d62fe6d0fbb99f926dc9965250b23aea9c2",
+        "dark": "055a7552782daa2739027e097f5b3d62fe6d0fbb99f926dc9965250b23aea9c2",
+        "repeat": "055a7552782daa2739027e097f5b3d62fe6d0fbb99f926dc9965250b23aea9c2",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-hues-backups-default.png"
+      },
+      "polish-light-hues-backups-large.png": {
+        "light": "70d00499d4190619a14bea45f366bb4cd2f8b4d829ee3d8aeb99c4e0087d8ad1",
+        "dark": "70d00499d4190619a14bea45f366bb4cd2f8b4d829ee3d8aeb99c4e0087d8ad1",
+        "repeat": "70d00499d4190619a14bea45f366bb4cd2f8b4d829ee3d8aeb99c4e0087d8ad1",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-hues-backups-large.png"
+      },
+      "polish-light-hues-home-default.png": {
+        "light": "1add1078796eac9ee41f88ddad2ce8598e2bda92d467c3584ac7645a50bf909a",
+        "dark": "1add1078796eac9ee41f88ddad2ce8598e2bda92d467c3584ac7645a50bf909a",
+        "repeat": "1add1078796eac9ee41f88ddad2ce8598e2bda92d467c3584ac7645a50bf909a",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-hues-home-default.png"
+      },
+      "polish-light-hues-home-large.png": {
+        "light": "e8129583576d5674ff5b782d1a1e2a5dcba52097dc453a9ebbc152d7e8e5b017",
+        "dark": "e8129583576d5674ff5b782d1a1e2a5dcba52097dc453a9ebbc152d7e8e5b017",
+        "repeat": "e8129583576d5674ff5b782d1a1e2a5dcba52097dc453a9ebbc152d7e8e5b017",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-hues-home-large.png"
+      },
+      "polish-light-hues-progress-default.png": {
+        "light": "6d1e4165db91a89877066a26bea79e5b8b6c828147395db97d502d7c43de480d",
+        "dark": "6d1e4165db91a89877066a26bea79e5b8b6c828147395db97d502d7c43de480d",
+        "repeat": "6d1e4165db91a89877066a26bea79e5b8b6c828147395db97d502d7c43de480d",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-hues-progress-default.png"
+      },
+      "polish-light-hues-progress-large.png": {
+        "light": "c0e6cb31183ece0070874872ee8e0db4ba6f6dded0d0364439413c498f5feb3d",
+        "dark": "c0e6cb31183ece0070874872ee8e0db4ba6f6dded0d0364439413c498f5feb3d",
+        "repeat": "c0e6cb31183ece0070874872ee8e0db4ba6f6dded0d0364439413c498f5feb3d",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-hues-progress-large.png"
+      },
+      "polish-light-hues-themes-default.png": {
+        "light": "84ba7133953126280c75582d99fe87f4d4dc12afcc05c1dd18484b75ea72f0cb",
+        "dark": "84ba7133953126280c75582d99fe87f4d4dc12afcc05c1dd18484b75ea72f0cb",
+        "repeat": "84ba7133953126280c75582d99fe87f4d4dc12afcc05c1dd18484b75ea72f0cb",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-hues-themes-default.png"
+      },
+      "polish-light-hues-themes-large.png": {
+        "light": "7546b7c371f65b84852768f65414b88bee4cc380b962a8d8157689985e62fa22",
+        "dark": "7546b7c371f65b84852768f65414b88bee4cc380b962a8d8157689985e62fa22",
+        "repeat": "7546b7c371f65b84852768f65414b88bee4cc380b962a8d8157689985e62fa22",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-hues-themes-large.png"
+      },
+      "polish-light-midnight-account-default.png": {
+        "light": "e2178fcee284cb9679194e791f7e86f4197b429778ab7de6a0ed6c534d7e094f",
+        "dark": "e2178fcee284cb9679194e791f7e86f4197b429778ab7de6a0ed6c534d7e094f",
+        "repeat": "e2178fcee284cb9679194e791f7e86f4197b429778ab7de6a0ed6c534d7e094f",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-midnight-account-default.png"
+      },
+      "polish-light-midnight-account-large.png": {
+        "light": "c180b85dfaac176eb518aa8fb8f2bf21ebea9103ba8c8c7cbb0b4a3509281435",
+        "dark": "c180b85dfaac176eb518aa8fb8f2bf21ebea9103ba8c8c7cbb0b4a3509281435",
+        "repeat": "c180b85dfaac176eb518aa8fb8f2bf21ebea9103ba8c8c7cbb0b4a3509281435",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-midnight-account-large.png"
+      },
+      "polish-light-midnight-backups-default.png": {
+        "light": "dd005357801c6f96fd5da268d6c7b597de9ab0037c425c8070225bd490e21b64",
+        "dark": "dd005357801c6f96fd5da268d6c7b597de9ab0037c425c8070225bd490e21b64",
+        "repeat": "dd005357801c6f96fd5da268d6c7b597de9ab0037c425c8070225bd490e21b64",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-midnight-backups-default.png"
+      },
+      "polish-light-midnight-backups-large.png": {
+        "light": "a5145b9d0ee8be69d0be06dafe45f163ac4fc18e7048680fbe8d62a257fca929",
+        "dark": "a5145b9d0ee8be69d0be06dafe45f163ac4fc18e7048680fbe8d62a257fca929",
+        "repeat": "a5145b9d0ee8be69d0be06dafe45f163ac4fc18e7048680fbe8d62a257fca929",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-midnight-backups-large.png"
+      },
+      "polish-light-midnight-home-default.png": {
+        "light": "1817eabb893c00555df7b198783456094477ef7ef67070649e6b3b57d3ea4d51",
+        "dark": "1817eabb893c00555df7b198783456094477ef7ef67070649e6b3b57d3ea4d51",
+        "repeat": "1817eabb893c00555df7b198783456094477ef7ef67070649e6b3b57d3ea4d51",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-midnight-home-default.png"
+      },
+      "polish-light-midnight-home-large.png": {
+        "light": "cb19622249fb1fe98f69b28afa6e375700dba892731cce2b6295b3db21cfe09c",
+        "dark": "cb19622249fb1fe98f69b28afa6e375700dba892731cce2b6295b3db21cfe09c",
+        "repeat": "cb19622249fb1fe98f69b28afa6e375700dba892731cce2b6295b3db21cfe09c",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-midnight-home-large.png"
+      },
+      "polish-light-midnight-progress-default.png": {
+        "light": "6c4b9f536e35210cc469d9b6785e2804f76a802f2c78591e287e3e63fbf8f71a",
+        "dark": "6c4b9f536e35210cc469d9b6785e2804f76a802f2c78591e287e3e63fbf8f71a",
+        "repeat": "6c4b9f536e35210cc469d9b6785e2804f76a802f2c78591e287e3e63fbf8f71a",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-midnight-progress-default.png"
+      },
+      "polish-light-midnight-progress-large.png": {
+        "light": "4b391b03dfbc4e21eedf6663296f26c3fe324713ff0dfb8c6e5eb90c6cd4be84",
+        "dark": "4b391b03dfbc4e21eedf6663296f26c3fe324713ff0dfb8c6e5eb90c6cd4be84",
+        "repeat": "4b391b03dfbc4e21eedf6663296f26c3fe324713ff0dfb8c6e5eb90c6cd4be84",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-midnight-progress-large.png"
+      },
+      "polish-light-midnight-themes-default.png": {
+        "light": "e5e74514fa592f7384f9c5191175b7c7da83721b76777be0e07f667eb9a11a8f",
+        "dark": "e5e74514fa592f7384f9c5191175b7c7da83721b76777be0e07f667eb9a11a8f",
+        "repeat": "e5e74514fa592f7384f9c5191175b7c7da83721b76777be0e07f667eb9a11a8f",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-midnight-themes-default.png"
+      },
+      "polish-light-midnight-themes-large.png": {
+        "light": "4b2a16b396db8c71efc3a87f05b84dc0f10c9f6437dc415e5f23370aacf9b6d7",
+        "dark": "4b2a16b396db8c71efc3a87f05b84dc0f10c9f6437dc415e5f23370aacf9b6d7",
+        "repeat": "4b2a16b396db8c71efc3a87f05b84dc0f10c9f6437dc415e5f23370aacf9b6d7",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-midnight-themes-large.png"
+      },
+      "polish-light-red-account-default.png": {
+        "light": "88e568affccd02d0850ea086f3178c256beb20c148a1de5865ea11b951d5224b",
+        "dark": "88e568affccd02d0850ea086f3178c256beb20c148a1de5865ea11b951d5224b",
+        "repeat": "88e568affccd02d0850ea086f3178c256beb20c148a1de5865ea11b951d5224b",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-red-account-default.png"
+      },
+      "polish-light-red-account-large.png": {
+        "light": "5ca2f147b2dfba5b5f5a87c569a1c7dc08780222425879e494046a7cd867bce8",
+        "dark": "5ca2f147b2dfba5b5f5a87c569a1c7dc08780222425879e494046a7cd867bce8",
+        "repeat": "5ca2f147b2dfba5b5f5a87c569a1c7dc08780222425879e494046a7cd867bce8",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-red-account-large.png"
+      },
+      "polish-light-red-backups-default.png": {
+        "light": "00ad52ea4e0b02b45d0f4c31bd6aabe1409f0ea9d267ae6bc231d351220d6607",
+        "dark": "00ad52ea4e0b02b45d0f4c31bd6aabe1409f0ea9d267ae6bc231d351220d6607",
+        "repeat": "00ad52ea4e0b02b45d0f4c31bd6aabe1409f0ea9d267ae6bc231d351220d6607",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-red-backups-default.png"
+      },
+      "polish-light-red-backups-large.png": {
+        "light": "32447b815a36fdae700e9ebc15c94547babb151457223b0c52709c453d905990",
+        "dark": "32447b815a36fdae700e9ebc15c94547babb151457223b0c52709c453d905990",
+        "repeat": "32447b815a36fdae700e9ebc15c94547babb151457223b0c52709c453d905990",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-red-backups-large.png"
+      },
+      "polish-light-red-home-default.png": {
+        "light": "923777c22c7158584238474df9b630713ee24fb3a269862fe5f8029db8d3ced8",
+        "dark": "923777c22c7158584238474df9b630713ee24fb3a269862fe5f8029db8d3ced8",
+        "repeat": "923777c22c7158584238474df9b630713ee24fb3a269862fe5f8029db8d3ced8",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-red-home-default.png"
+      },
+      "polish-light-red-home-large.png": {
+        "light": "64886a1c0a88de27c776393d3b9bd65b6fb7bdb23ec90a70152d7a54c2d70f54",
+        "dark": "64886a1c0a88de27c776393d3b9bd65b6fb7bdb23ec90a70152d7a54c2d70f54",
+        "repeat": "64886a1c0a88de27c776393d3b9bd65b6fb7bdb23ec90a70152d7a54c2d70f54",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-red-home-large.png"
+      },
+      "polish-light-red-progress-default.png": {
+        "light": "2160709e6ced02d3d4c84768b99f16686c23bb5e89f1c8913901d3c61385dba9",
+        "dark": "2160709e6ced02d3d4c84768b99f16686c23bb5e89f1c8913901d3c61385dba9",
+        "repeat": "2160709e6ced02d3d4c84768b99f16686c23bb5e89f1c8913901d3c61385dba9",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-red-progress-default.png"
+      },
+      "polish-light-red-progress-large.png": {
+        "light": "1838633da1bad7b3142d0c11733c0649cf0edfdf2a67e7b19b053dfbaf0bbba6",
+        "dark": "1838633da1bad7b3142d0c11733c0649cf0edfdf2a67e7b19b053dfbaf0bbba6",
+        "repeat": "1838633da1bad7b3142d0c11733c0649cf0edfdf2a67e7b19b053dfbaf0bbba6",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-red-progress-large.png"
+      },
+      "polish-light-red-themes-default.png": {
+        "light": "67136157a7bacdb64b1bf4f4232ef7054d8f651b446b1fcb07e882fd474ae3b1",
+        "dark": "67136157a7bacdb64b1bf4f4232ef7054d8f651b446b1fcb07e882fd474ae3b1",
+        "repeat": "67136157a7bacdb64b1bf4f4232ef7054d8f651b446b1fcb07e882fd474ae3b1",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-red-themes-default.png"
+      },
+      "polish-light-red-themes-large.png": {
+        "light": "3bb4ba4113baccf7f0402b9e0691069e105e565a1d7ff8fa03b7fe44aafd426e",
+        "dark": "3bb4ba4113baccf7f0402b9e0691069e105e565a1d7ff8fa03b7fe44aafd426e",
+        "repeat": "3bb4ba4113baccf7f0402b9e0691069e105e565a1d7ff8fa03b7fe44aafd426e",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-red-themes-large.png"
+      },
+      "polish-light-system-account-default.png": {
+        "light": "ecef3d35dc08119770ad7c99733d4d316dbaecd400f7eefbeec928b4a7443297",
+        "dark": "e2178fcee284cb9679194e791f7e86f4197b429778ab7de6a0ed6c534d7e094f",
+        "repeat": "ecef3d35dc08119770ad7c99733d4d316dbaecd400f7eefbeec928b4a7443297",
+        "changedPixels": 2960509,
+        "repeatPixels": 0,
+        "system": true,
+        "darkFile": "polish-dark-system-account-default.png"
+      },
+      "polish-light-system-account-large.png": {
+        "light": "0b4ead86b9f4841b0dfe0dd00e842855e4e13775fadb728f15bced4cb9bbba1e",
+        "dark": "c180b85dfaac176eb518aa8fb8f2bf21ebea9103ba8c8c7cbb0b4a3509281435",
+        "repeat": "0b4ead86b9f4841b0dfe0dd00e842855e4e13775fadb728f15bced4cb9bbba1e",
+        "changedPixels": 2960509,
+        "repeatPixels": 0,
+        "system": true,
+        "darkFile": "polish-dark-system-account-large.png"
+      },
+      "polish-light-system-backups-default.png": {
+        "light": "6a3932fb7f53598ae2f92fe5898c5acaa02e2353f40c7eff5340d9f889dc68c0",
+        "dark": "b7306f46fac4441873790f7c675e12808366407c3e92ce26d00a03dac11bf0e4",
+        "repeat": "6a3932fb7f53598ae2f92fe5898c5acaa02e2353f40c7eff5340d9f889dc68c0",
+        "changedPixels": 2960509,
+        "repeatPixels": 0,
+        "system": true,
+        "darkFile": "polish-dark-system-backups-default.png"
+      },
+      "polish-light-system-backups-large.png": {
+        "light": "1e05514045a4aa4d1f2e582c78530d8493023c8804def61248a976cbfd084c7f",
+        "dark": "00601e90f691372ad96716afc0031305e9660288a8f2bcb512f2d38754dc6e9e",
+        "repeat": "1e05514045a4aa4d1f2e582c78530d8493023c8804def61248a976cbfd084c7f",
+        "changedPixels": 2960509,
+        "repeatPixels": 0,
+        "system": true,
+        "darkFile": "polish-dark-system-backups-large.png"
+      },
+      "polish-light-system-home-default.png": {
+        "light": "fa9c43c1e2e08a2685030fb3cece20a49949d67bb21a428a7a2bc9be449e8e9f",
+        "dark": "1817eabb893c00555df7b198783456094477ef7ef67070649e6b3b57d3ea4d51",
+        "repeat": "fa9c43c1e2e08a2685030fb3cece20a49949d67bb21a428a7a2bc9be449e8e9f",
+        "changedPixels": 2960509,
+        "repeatPixels": 0,
+        "system": true,
+        "darkFile": "polish-dark-system-home-default.png"
+      },
+      "polish-light-system-home-large.png": {
+        "light": "aa5b73e45c676262818a73679ca7fec2ff1a53e310e3d5d6c7da404e1a9a06b2",
+        "dark": "cb19622249fb1fe98f69b28afa6e375700dba892731cce2b6295b3db21cfe09c",
+        "repeat": "aa5b73e45c676262818a73679ca7fec2ff1a53e310e3d5d6c7da404e1a9a06b2",
+        "changedPixels": 2960509,
+        "repeatPixels": 0,
+        "system": true,
+        "darkFile": "polish-dark-system-home-large.png"
+      },
+      "polish-light-system-progress-default.png": {
+        "light": "f4446b3bcc4dfb38613f639e00214cc3a829e874193f012a018910af0ca0f655",
+        "dark": "6c4b9f536e35210cc469d9b6785e2804f76a802f2c78591e287e3e63fbf8f71a",
+        "repeat": "f4446b3bcc4dfb38613f639e00214cc3a829e874193f012a018910af0ca0f655",
+        "changedPixels": 2960509,
+        "repeatPixels": 0,
+        "system": true,
+        "darkFile": "polish-dark-system-progress-default.png"
+      },
+      "polish-light-system-progress-large.png": {
+        "light": "4688d98d442346937a6339ccdf5ce608ec533baa0561375236b1d091e5e573ab",
+        "dark": "4b391b03dfbc4e21eedf6663296f26c3fe324713ff0dfb8c6e5eb90c6cd4be84",
+        "repeat": "4688d98d442346937a6339ccdf5ce608ec533baa0561375236b1d091e5e573ab",
+        "changedPixels": 2960509,
+        "repeatPixels": 0,
+        "system": true,
+        "darkFile": "polish-dark-system-progress-large.png"
+      },
+      "polish-light-system-themes-default.png": {
+        "light": "fb239fdeda249bab31e77af9ced487e8f196f532b138c64675ec0ec3a57994f7",
+        "dark": "cc9b3942745437ab57be8ad31dcc65d44a3f4f248a42292fa113dd125d59e541",
+        "repeat": "fb239fdeda249bab31e77af9ced487e8f196f532b138c64675ec0ec3a57994f7",
+        "changedPixels": 2815455,
+        "repeatPixels": 0,
+        "system": true,
+        "darkFile": "polish-dark-system-themes-default.png"
+      },
+      "polish-light-system-themes-large.png": {
+        "light": "8813cc33384a5c57b6a55b8effd105710bc228dcab30457ecde43758977abbd3",
+        "dark": "b6f139f368ddf27536ea07c35008ab07b7c659633b962e6d1f26c83b3913c6da",
+        "repeat": "8813cc33384a5c57b6a55b8effd105710bc228dcab30457ecde43758977abbd3",
+        "changedPixels": 2752735,
+        "repeatPixels": 0,
+        "system": true,
+        "darkFile": "polish-dark-system-themes-large.png"
+      },
+      "polish-light-wheat-account-default.png": {
+        "light": "56f4cd11104c3ddd61d3e8358ea13041c09d27e8560248336e85070d73b8cd12",
+        "dark": "56f4cd11104c3ddd61d3e8358ea13041c09d27e8560248336e85070d73b8cd12",
+        "repeat": "56f4cd11104c3ddd61d3e8358ea13041c09d27e8560248336e85070d73b8cd12",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-wheat-account-default.png"
+      },
+      "polish-light-wheat-account-large.png": {
+        "light": "7fa68aa67a3ea273b45ccc0ac54145cb8a8490c736651326ee0c15e10235c4d4",
+        "dark": "7fa68aa67a3ea273b45ccc0ac54145cb8a8490c736651326ee0c15e10235c4d4",
+        "repeat": "7fa68aa67a3ea273b45ccc0ac54145cb8a8490c736651326ee0c15e10235c4d4",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-wheat-account-large.png"
+      },
+      "polish-light-wheat-backups-default.png": {
+        "light": "34f597a0aa600f185538de94259d1b27c7e852a3f22c9a21e39940b6be63a9a6",
+        "dark": "34f597a0aa600f185538de94259d1b27c7e852a3f22c9a21e39940b6be63a9a6",
+        "repeat": "34f597a0aa600f185538de94259d1b27c7e852a3f22c9a21e39940b6be63a9a6",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-wheat-backups-default.png"
+      },
+      "polish-light-wheat-backups-large.png": {
+        "light": "bdea0f811fa0c7f94f71d725a830bce9808473242999ada53c155016baab0a76",
+        "dark": "bdea0f811fa0c7f94f71d725a830bce9808473242999ada53c155016baab0a76",
+        "repeat": "bdea0f811fa0c7f94f71d725a830bce9808473242999ada53c155016baab0a76",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-wheat-backups-large.png"
+      },
+      "polish-light-wheat-home-default.png": {
+        "light": "dafa142e437fe025f6f6538473e0552e43e3d36367f556f2f5be263a94f128d1",
+        "dark": "dafa142e437fe025f6f6538473e0552e43e3d36367f556f2f5be263a94f128d1",
+        "repeat": "dafa142e437fe025f6f6538473e0552e43e3d36367f556f2f5be263a94f128d1",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-wheat-home-default.png"
+      },
+      "polish-light-wheat-home-large.png": {
+        "light": "2915cb9d2a111f65a9edde11f276cb38b0b0272593beb28d71f239c7d8dab0d4",
+        "dark": "2915cb9d2a111f65a9edde11f276cb38b0b0272593beb28d71f239c7d8dab0d4",
+        "repeat": "2915cb9d2a111f65a9edde11f276cb38b0b0272593beb28d71f239c7d8dab0d4",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-wheat-home-large.png"
+      },
+      "polish-light-wheat-progress-default.png": {
+        "light": "0ece05f79cdf3b6ab22e3c3d88c4dbf218259be9b3bafd93669d3a07db35592e",
+        "dark": "0ece05f79cdf3b6ab22e3c3d88c4dbf218259be9b3bafd93669d3a07db35592e",
+        "repeat": "0ece05f79cdf3b6ab22e3c3d88c4dbf218259be9b3bafd93669d3a07db35592e",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-wheat-progress-default.png"
+      },
+      "polish-light-wheat-progress-large.png": {
+        "light": "e717b47ac30212bf4e4756c3041ea726e6290f1b7b77dab32fb5224e348412a5",
+        "dark": "e717b47ac30212bf4e4756c3041ea726e6290f1b7b77dab32fb5224e348412a5",
+        "repeat": "e717b47ac30212bf4e4756c3041ea726e6290f1b7b77dab32fb5224e348412a5",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-wheat-progress-large.png"
+      },
+      "polish-light-wheat-themes-default.png": {
+        "light": "415906bee2fd7cfc14d9fbe585e841f94cf7411f5f13c6e358937ab989a8c675",
+        "dark": "415906bee2fd7cfc14d9fbe585e841f94cf7411f5f13c6e358937ab989a8c675",
+        "repeat": "415906bee2fd7cfc14d9fbe585e841f94cf7411f5f13c6e358937ab989a8c675",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-wheat-themes-default.png"
+      },
+      "polish-light-wheat-themes-large.png": {
+        "light": "add398c95dcdee82ea6fe12fd3f94a479dae9f928d70335c62541d1094357f6c",
+        "dark": "add398c95dcdee82ea6fe12fd3f94a479dae9f928d70335c62541d1094357f6c",
+        "repeat": "add398c95dcdee82ea6fe12fd3f94a479dae9f928d70335c62541d1094357f6c",
+        "changedPixels": 0,
+        "repeatPixels": 0,
+        "system": false,
+        "darkFile": "polish-dark-wheat-themes-large.png"
+      }
+    }
+  }
+}
