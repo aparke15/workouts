@@ -16,6 +16,8 @@ struct HistoryView: View {
     @Environment(TrainingModel.self) private var model
     @Environment(\.timeZone) private var zone
     @State private var selected = Date(timeIntervalSince1970: Double(TrainingModel.now) / 1000)
+    /// The account's calendar mark. Nil keeps the plain dot.
+    @State private var mark: CalendarMark?
     @Observable final class Cache {
         fileprivate var history: WorkoutHistory?
         fileprivate var revision: Load?
@@ -54,6 +56,10 @@ struct HistoryView: View {
         .environment(\.calendar, calendar)
         .environment(\.timeZone, calendar.timeZone)
         .task(id: Load(revision: model.historyRevision, zone: calendar.timeZone)) { await load() }
+        .task(id: model.historyRevision) {
+            guard tab == .calendar, let prefs = try? await model.accountPreferences() else { return }
+            mark = prefs.storedMark
+        }
         .sheet(item: tab == .calendar ? $model.historyEditor : .constant(nil)) { target in
             NavigationStack {
                 if let times = WorkoutTimes(workout: target.row) {
@@ -156,7 +162,7 @@ struct HistoryView: View {
                         Button { selected = date } label: {
                             VStack(spacing: 3) {
                                 Text(String(calendar.component(.day, from: date))).bold(marks > 0)
-                                Circle().frame(width: 5, height: 5).opacity(marks > 0 ? 1 : 0)
+                                CalendarMarkView(mark: mark, picked: picked).opacity(marks > 0 ? 1 : 0)
                             }
                             .frame(maxWidth: .infinity, minHeight: 45)
                             .foregroundStyle(picked ? theme.onInk : theme.ink)

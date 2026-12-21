@@ -73,7 +73,7 @@ struct WorkoutTabs: View {
                     .tag(page)
                     .toolbar(.hidden, for: .tabBar)
             }
-            account.tag(WorkoutTab.account)
+            AccountView(showBackups: $showBackups).tag(WorkoutTab.account)
                 .toolbar(.hidden, for: .tabBar)
         }
     }
@@ -113,36 +113,5 @@ struct WorkoutTabs: View {
             }
         }
         .background(theme.base)
-    }
-
-    private var account: some View {
-        ScrollView {
-            WorkoutCard {
-                VStack(alignment: .leading, spacing: 12) {
-                    Label("On this iPhone", systemImage: "iphone").font(.title3.bold())
-                        .accessibilityAddTraits(.isHeader)
-                    Text("Your workouts are stored locally. Sync is off.")
-                        .foregroundStyle(theme.dim)
-                    Button("Backups", systemImage: "externaldrive") { showBackups = true }
-                        .buttonStyle(WorkoutButtonStyle(variant: .primary))
-                        .accessibilityHint("Export or restore a backup using Files")
-                        .accessibilityIdentifier("account.backups")
-                }
-            }.padding(.horizontal)
-            WorkoutCard {
-                VStack(alignment: .leading, spacing: 12) {
-                    Label("Settings", systemImage: "gearshape").font(.title3.bold())
-                        .accessibilityAddTraits(.isHeader)
-                    Button("Program files", systemImage: "doc") { model.showProgramFiles = true }
-                        .buttonStyle(WorkoutButtonStyle(variant: .secondary))
-                        .accessibilityIdentifier("workout.files")
-                        .accessibilityHint("Import a program or export one from this iPhone")
-                    Button("Bar and plates", systemImage: "dumbbell") { model.editor = .plates(nil) }
-                        .buttonStyle(WorkoutButtonStyle(variant: .secondary))
-                        .accessibilityIdentifier("account.plates")
-                    ThemeSettingsLink()
-                }
-            }.padding()
-        }
     }
 }
