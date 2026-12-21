@@ -43,11 +43,8 @@ final class FilesSettingsVisualTests: XCTestCase {
                         XCTAssertTrue(app.buttons["home.backups"].waitForExistence(timeout: 8))
                         XCTAssertEqual(app.staticTexts["home.title"].value as? String, "Network guard active")
                         navigate(app, to: state)
-                        if audit {
-                            try app.performAccessibilityAudit()
-                        } else {
-                            try capture(name, in: app, activity: activity)
-                        }
+                        try capture(name, in: app, activity: activity)
+                        if audit { try app.performAccessibilityAudit() }
                     }
                 }
             }
