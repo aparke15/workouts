@@ -8,9 +8,9 @@ The phone can correct training offline. The reference behavior comes from
 
 ## Try it offline
 
-1. **In a workout**, open **Workout order**. Every logged or skipped set has
-   a pencil (**Correct set**, 44 pt). Change the weight, reps or seconds and
-   the set type, then **Save correction**. **Clear set** (or **Reopen set**
+1. **In a workout**, open **Workout order**. Use the pencil beside a logged or
+   skipped set. Change its result and, where available, the set type, then
+   tap **Save correction**. **Clear set** (or **Reopen set**
    for a skip) asks first and makes the set open again. Later goals follow,
    and the one-step **Undo last set** is retired because it held pre-edit plans.
 2. **Workout options** adds **Add set · ⟨exercise⟩** (this week only, like the
@@ -49,7 +49,15 @@ Open [exercise history](exercise-history.md) from Progress and select a session.
 Tap a set’s pencil to correct or clear that result. The sheet reads the winning log
 again before saving. A failed save leaves the values onscreen for Retry. Changing
 the draft clears the old retry action. A successful save returns to the filtered
-list and offers Undo. Intervals and ended programs have read-only results.
+list and offers Undo. Reopen an ended program before changing its history.
+
+Timer results use the same fields as the original workout. Correct AMRAP rounds
+and extra reps, EMOM rounds, Tabata's lowest rep count or a mixed timer's
+duration in seconds. The timer prescription, log ID and date stay intact.
+A timer has no set type. While a timer is running or its result is pending,
+log or discard that result before correcting an earlier set, adding a set or
+replacing the exercise. This keeps an earlier set from displacing the
+unsaved result.
 
 During a workout or in an editor, the embedded history sheet is read-only.
 Use the workout's own pencil for an active set. The goal editor offers Last and
@@ -100,7 +108,7 @@ the draft and leaves Save up to the user.
 pnpm exec vitest run --dir ios ios/scripts/workout-corrections.test.ts   # web replay
 ios/scripts/verify.sh --filter 'CorrectionRuleTests|testCorrection' \
   -only-testing:WorkoutGuyUITests/WorkoutCorrectionTests
-bash ios/VisualTests/workout_correction.sh   # 16 pinned renders, the second pass audited
+bash ios/VisualTests/workout_correction.sh   # 20 pinned renders, the second pass audited
 ```
 
 The Swift tests assert the same literal values as the web replay. All data is

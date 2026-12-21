@@ -56,6 +56,7 @@ struct SetCorrectionForm: View {
     @State private var weight = ""
     @State private var reps = ""
     @State private var seconds = ""
+    @State private var rounds = ""
     @State private var choice = SetChoice.normal
     @State private var confirmClear = false
     @FocusState private var focus: String?
@@ -91,8 +92,21 @@ struct SetCorrectionForm: View {
                     Text(label).font(.subheadline.bold())
                     WorkoutField(label: label, id: "correction.seconds", prompt: "Seconds", text: $seconds,
                                  focus: $focus, keyboard: .decimalPad)
-                case .interval, nil:
-                    Text("Timer results can’t be corrected on the phone.")
+                case .interval:
+                    if let timer = IntervalTimer(exercise["timer"]) {
+                        switch timer.resultKind {
+                        case "amrap":
+                            intervalInput("Rounds", id: "correction.rounds", text: $rounds)
+                            intervalInput("Extra reps", id: "correction.reps", text: $reps)
+                        case "emom":
+                            intervalInput("Rounds done (of \(timer.emomRounds))", id: "correction.rounds", text: $rounds)
+                        case "tabata":
+                            intervalInput("Reps in lowest round", id: "correction.reps", text: $reps)
+                        default:
+                            intervalInput("Seconds", id: "correction.seconds", text: $seconds)
+                        }
+                    }
+                case nil: EmptyView()
                 }
                 if let metric, metric != .interval {
                     Picker("Set type", selection: $choice) {
@@ -105,8 +119,10 @@ struct SetCorrectionForm: View {
                     .tint(theme.ink)
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("correction.type")
+                }
+                if metric != nil {
                     Button(skipped ? "Log set" : "Save correction") {
-                        if let actual { save(actual, choice.resolved(nil)) }
+                        if let actual { save(actual, metric == .interval ? nil : choice.resolved(nil)) }
                     }
                     .buttonStyle(WorkoutButtonStyle(variant: .primary))
                     .disabled(actual == nil || model.saving)
@@ -116,14 +132,16 @@ struct SetCorrectionForm: View {
                         .disabled(model.saving)
                         .accessibilityIdentifier("correction.clear")
                 }
-                Text("Later goals follow the corrected set. You can undo right after saving.")
+                Text(metric == .interval
+                     ? "Changing the result keeps the timer settings. You can undo right after saving."
+                     : "Later goals follow the corrected set. You can undo right after saving.")
                     .font(.footnote).foregroundStyle(theme.dim)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
         .disabled(model.saving)
         .onChange(of: log, initial: true) { fill() }
-        .onChange(of: [weight, reps, seconds, choice.rawValue]) {
+        .onChange(of: [weight, reps, seconds, rounds, choice.rawValue]) {
             // A failed save or clear can be retried only while its draft is unchanged.
             // A changed draft must go through validation or a new clear confirmation.
             if model.corrections.retry != nil {
@@ -139,6 +157,11 @@ struct SetCorrectionForm: View {
         }
     }
 
+    @ViewBuilder private func intervalInput(_ title: String, id: String, text: Binding<String>) -> some View {
+        Text(title).font(.subheadline.bold())
+        WorkoutField(label: title, id: id, prompt: title, text: text, focus: $focus, keyboard: .decimalPad)
+    }
+
     private var actual: SetCorrection? {
         var value: SetCorrection?
         switch exercise.phoneMetric {
@@ -148,7 +171,12 @@ struct SetCorrectionForm: View {
             value = reps.amount.map(SetCorrection.repsOnly)
         case .time:
             value = seconds.amount.map(SetCorrection.time)
-        default:
+        case .interval:
+            guard let timer = IntervalTimer(exercise["timer"]),
+                  let result = IntervalActual(timer: timer, rounds: rounds.amount, reps: reps.amount,
+                                              seconds: seconds.amount) else { return nil }
+            value = .interval(result)
+        case nil:
             value = nil
         }
         guard let value, value.isValid else { return nil }
@@ -157,13 +185,23 @@ struct SetCorrectionForm: View {
 
     private func fill() {
         choice = SetChoice.named(type)
-        guard let metric = exercise.phoneMetric, let current = SetCorrection(log: log, metric: metric) else { return }
+        weight = ""
+        reps = ""
+        seconds = ""
+        rounds = ""
+        guard log["done"] == true, let metric = exercise.phoneMetric,
+              let current = SetCorrection(log: log, metric: metric, timer: IntervalTimer(exercise["timer"])) else { return }
         switch current {
         case let .weighted(w, r):
             weight = RecordValue.numeric(w).entryText
             reps = String(r)
         case .repsOnly(let r): reps = RecordValue.numeric(r).entryText
         case .time(let s): seconds = RecordValue.numeric(s).entryText
+        case .interval(let actual):
+            let fields = actual.fields
+            rounds = fields["actualRounds"]?.entryText ?? ""
+            reps = fields["actualReps"]?.entryText ?? ""
+            seconds = fields["actualTime"]?.entryText ?? ""
         }
     }
 }

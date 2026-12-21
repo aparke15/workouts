@@ -288,11 +288,11 @@ struct WorkoutView: View {
                     model.editor = .workoutNote(target, ex, model.snapshot?.workoutNotes[ex.id] ?? "")
                 }
                 .disabled(session.pausedAt != nil)
-                if ex.phoneMetric != .interval, session.interval == nil {
+                if session.interval == nil {
                     Button("Add set · \(day.title(ex))") { model.correct(.addWorkoutSet(target, exercise: ex)) }
                         .disabled(session.pausedAt != nil || ex.setCount(week: session.week) >= Limits.sets)
                 }
-                if !ex.has("swapOf"), program.program.id != SlotID.oneOffs {
+                if session.interval == nil, !ex.has("swapOf"), program.program.id != SlotID.oneOffs {
                     Button("Replace \(day.title(ex)) permanently") {
                         model.editor = .correction(.replaceInWorkout(target, program, ex))
                     }
@@ -383,7 +383,7 @@ struct WorkoutView: View {
     /// Edit or clear a logged or skipped set of this workout.
     @ViewBuilder private func correctButton(_ ex: RecordValue, plan: RecordValue, log: RecordValue,
                                             type: String?) -> some View {
-        if day.supportsPhoneLogging, let metric = ex.phoneMetric, metric != .interval, session.interval?.run == nil {
+        if day.supportsPhoneLogging, ex.phoneMetric != nil, session.interval == nil {
             Button {
                 model.editor = .correction(.workoutSet(target, plan: plan, exercise: ex, log: log, type: type))
             } label: {

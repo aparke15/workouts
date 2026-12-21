@@ -35,7 +35,7 @@ struct ExerciseHistorySheet: View {
                                 .accessibilityIdentifier("history.sessions")
                             HistoryRows(history.sessions, spacing: 16) { session in
                                 ExerciseSessionCard(history: history, session: session,
-                                                    editable: allowsCorrections && session.metric != "interval") { log in
+                                                    editable: allowsCorrections) { log in
                                     editing = Selection(log: log)
                                 }
                             }

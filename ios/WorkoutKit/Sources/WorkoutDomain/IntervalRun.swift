@@ -136,6 +136,26 @@ public enum IntervalActual: Codable, Equatable, Sendable {
         }
     }
 
+    /// Live entry and later corrections use the same result shape. Extra
+    /// reps belong to an AMRAP round count, never to a Tabata or an EMOM.
+    public init?(timer: IntervalTimer, rounds: Double?, reps: Double?, seconds: Double?) {
+        switch timer.resultKind {
+        case "amrap":
+            guard let rounds, let reps else { return nil }
+            self = .amrap(rounds: rounds, extraReps: reps)
+        case "emom":
+            guard let rounds else { return nil }
+            self = .emom(rounds: rounds)
+        case "tabata":
+            guard let reps else { return nil }
+            self = .tabata(lowest: reps)
+        default:
+            guard let seconds else { return nil }
+            self = .time(seconds: seconds)
+        }
+        guard validAmounts else { return nil }
+    }
+
     public var kind: String {
         switch self {
         case .amrap: "amrap"
@@ -152,6 +172,17 @@ public enum IntervalActual: Codable, Equatable, Sendable {
         case .tabata(let reps): ["actualReps": .numeric(reps)]
         case .time(let seconds): ["actualTime": .numeric(seconds)]
         }
+    }
+
+    var validAmounts: Bool {
+        fields.values.allSatisfy {
+            guard let n = $0.number else { return false }
+            return n.isFinite && (0...Double(Limits.value)).contains(n)
+        }
+    }
+
+    public func isValid(for timer: IntervalTimer) -> Bool {
+        kind == timer.resultKind && validAmounts
     }
 
     public func filling(from run: IntervalRun, at reading: IntervalRun.Reading) -> Self {

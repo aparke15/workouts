@@ -24,15 +24,25 @@ def prepare_correction(ref):
                     let program = try tx.createProgram(name: "Timing", weeks: 6, at(0))
                     try tx.activate(program, at(1))
                     let day = try tx.addDay(program: program, name: "Pull", at(2))
-                    _ = try tx.addExercise(program: program, day: day, input: [
+                    let exercise: RecordValue = fixture == "interval" ? PhoneMetric.interval.exerciseInput(
+                        name: "Morning circuit", sets: 3, range: "", restSeconds: 0, unit: "kg",
+                        increment: nil, progression: "double_progression", startWeight: nil, repsPerSide: nil,
+                        lastSet: "", notes: "", timer: [
+                            "repeat": 1, "restBetween": 0, "blocks": .array([["kind": "amrap", "time": 480]]),
+                        ]) : [
                         "name": "Row", "metric": "weight_reps", "defaultSets": 3, "repRange": "8-12",
                         "startWeight": 20, "restSeconds": 0,
                         "progression": ["type": "double_progression", "unit": "kg", "increment": .numeric(2.5)],
-                    ], at(3))
+                    ]
+                    _ = try tx.addExercise(program: program, day: day, input: exercise, at(3))
                     if fixture != "program" {
                         try tx.startWorkout(program: program, day: day, week: 1, at(10))
-                        let plan = try tx.trainingSnapshot().workout?.next?.id
-                        if let plan { try tx.logSet(plan: plan, weight: 20, reps: 12, at(20)) }
+                        let view = try tx.trainingSnapshot()
+                        if let plan = view.workout?.next?.id, let target = view.target {
+                            if fixture == "interval" {
+                                try tx.logSet(target: target, plan: plan, interval: .amrap(rounds: 4, extraReps: 2), at(20))
+                            } else { try tx.logSet(plan: plan, weight: 20, reps: 12, at(20)) }
+                        }
                         if fixture == "finished" { _ = try tx.finishWorkout(at(30), skippingOpen: true) }
                     }
                 }

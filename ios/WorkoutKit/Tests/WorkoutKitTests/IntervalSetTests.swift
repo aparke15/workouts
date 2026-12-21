@@ -190,6 +190,123 @@ extension WorkoutStoreTests {
 
 private let timers = [("Bike", tabata), ("Minute", emom), ("Circuit", amrap), ("Mixed", hiit)]
 
+extension WorkoutStoreTests {
+    func testCorrectionIntervalShapesAndAmounts() throws {
+        let results: [IntervalActual] = [.tabata(lowest: 0), .emom(rounds: 4),
+                                         .amrap(rounds: 3, extraReps: 7), .time(seconds: 62.5)]
+        for ((_, raw), result) in zip(timers, results) {
+            let timer = try XCTUnwrap(IntervalTimer(raw))
+            let stored = RecordValue.object(result.fields)
+            XCTAssertEqual(SetCorrection(log: stored, metric: .interval, timer: timer), .interval(result))
+            XCTAssertEqual(SetCorrection.interval(result).fields, result.fields)
+            XCTAssertTrue(result.isValid(for: timer))
+            XCTAssertNil(SetCorrection(log: ["done": false], metric: .interval, timer: timer))
+        }
+        let timer = try XCTUnwrap(IntervalTimer(amrap))
+        XCTAssertEqual(SetCorrection(log: ["actualRounds": 2], metric: .interval, timer: timer),
+                       .interval(.amrap(rounds: 2, extraReps: 0)))
+        XCTAssertNil(IntervalActual(timer: timer, rounds: 1, reps: nil, seconds: nil))
+        XCTAssertNil(IntervalActual(timer: timer, rounds: -1, reps: 3, seconds: nil))
+        XCTAssertFalse(SetCorrection.interval(.emom(rounds: .infinity)).isValid)
+        XCTAssertFalse(SetCorrection.interval(.tabata(lowest: Double(Limits.value) + 1)).isValid)
+        XCTAssertFalse(SetCorrection.interval(.amrap(rounds: 1, extraReps: .nan)).isValid)
+        XCTAssertFalse(SetCorrection.interval(.time(seconds: -1)).isValid)
+    }
+
+    func testCorrectionIntervalEditClearUndoAndFinishedReview() async throws {
+        let url = try temporaryStoreURL()
+        let store = try WorkoutStore(url: url)
+        let slot: RecordKey = "e:w1:s1"
+        let original = try await store.command(in: .local) { tx in
+            try tx.startOneOff(name: "Mixed", stamp("d"))
+            try tx.addWorkoutExercise(reviewed(tx), input: prescription(amrap), stamp("e"))
+            try tx.skipSet(target: reviewed(tx), plan: slot, stamp("result", 150))
+            return try XCTUnwrap(tx.trainingSnapshot().workout?.logs[slot])
+        }
+        let corrected = try await store.command(in: .local) { tx in
+            let target = try reviewed(tx)
+            let valid = SetCorrection.interval(.amrap(rounds: 4, extraReps: 2))
+            let before = try tx.record(.setLogs, id: "result")
+            XCTAssertThrowsError(try tx.correct(.editWorkoutSet(target, plan: slot, .interval(.emom(rounds: 4)),
+                                                               type: nil), stamp()))
+            XCTAssertThrowsError(try tx.correct(.editWorkoutSet(target, plan: slot, valid, type: "amrap"), stamp()))
+            XCTAssertEqual(try tx.record(.setLogs, id: "result"), before)
+            let receipt = try XCTUnwrap(tx.correct(.editWorkoutSet(target, plan: slot, valid, type: nil), stamp("edit", 175)))
+            XCTAssertEqual(receipt.kind, .setCorrected)
+            let log = try XCTUnwrap(tx.trainingSnapshot().workout?.logs[slot])
+            XCTAssertEqual(log.id, original.id)
+            XCTAssertEqual(log["date"], original["date"])
+            XCTAssertEqual(log["done"], true)
+            XCTAssertEqual(log["actualRounds"], 4)
+            XCTAssertEqual(log["actualReps"], 2)
+            XCTAssertFalse(log.has("type"))
+            XCTAssertFalse(log.has("actualTime"))
+            let clear = try XCTUnwrap(tx.correct(.clearWorkoutSet(reviewed(tx), plan: slot), stamp("clear", 180)))
+            XCTAssertEqual(try tx.trainingSnapshot().workout?.next?.id, slot)
+            _ = try tx.correct(.undo(clear), stamp("undo", 185))
+            let restored = try XCTUnwrap(tx.trainingSnapshot().workout?.logs[slot])
+            XCTAssertEqual(restored["actualRounds"], 4)
+            XCTAssertEqual(restored["actualReps"], 2)
+            _ = try tx.finishWorkout(stamp("finished", 60100), target: reviewed(tx))
+            return restored
+        }
+        let reopened = try WorkoutStore(url: url)
+        try await reopened.command(in: .local) { tx in
+            let review = try XCTUnwrap(tx.completedSet(for: corrected))
+            XCTAssertNil(review.blocked)
+            let result = SetCorrection.interval(.amrap(rounds: 5, extraReps: 0))
+            _ = try tx.correct(.editSet(review, result, type: nil), stamp("history", 60200))
+            let saved = try payload(tx, .setLogs, "result")
+            XCTAssertEqual(saved["actualRounds"], 5)
+            XCTAssertEqual(saved["actualReps"], 0)
+            XCTAssertEqual(saved["date"], original["date"])
+            XCTAssertNil(try tx.completedSet(for: corrected))
+            XCTAssertThrowsError(try tx.correct(.clearSet(review), stamp("stale", 60300)))
+            XCTAssertEqual(try payload(tx, .setLogs, "result"), saved)
+        }
+    }
+
+    func testCorrectionProtectsAcceptedIntervalOnAnotherSetAcrossReopen() async throws {
+        let url = try temporaryStoreURL()
+        let store = try WorkoutStore(url: url)
+        let first: RecordKey = "e:w1:s1", second: RecordKey = "e:w1:s2"
+        let original = try await store.command(in: .local) { tx in
+            try tx.startOneOff(name: "Mixed", stamp("d"))
+            try tx.addWorkoutExercise(reviewed(tx), input: prescription(amrap, sets: 2), stamp("e"))
+            try tx.logSet(target: reviewed(tx), plan: first, interval: .amrap(rounds: 2, extraReps: 3), stamp("a", 120))
+            try tx.interval(.start(.amrap(rounds: 0, extraReps: 2), countdown: 0),
+                            target: reviewed(tx), plan: second, at: 1000)
+            try tx.interval(.control(.addRound), target: reviewed(tx), plan: second, at: 12000)
+            try tx.interval(.useResult, target: reviewed(tx), plan: second, at: 500000)
+            return try tx.record(.setLogs, id: "a")
+        }
+        try await store.command(in: .local) { tx in
+            let target = try reviewed(tx)
+            let before = try tx.session()?.interval
+            XCTAssertEqual(before?.draft, .amrap(rounds: 1, extraReps: 2))
+            XCTAssertThrowsError(try tx.correct(.clearWorkoutSet(target, plan: first), stamp("clear", 500020))) {
+                XCTAssertEqual($0 as? CorrectionError, .unavailable)
+            }
+            XCTAssertThrowsError(try tx.correct(.replaceInWorkout(target, exercise: "e", name: "Changed",
+                                                                 startWeight: nil), stamp("replacement", 500040)))
+            XCTAssertEqual(try tx.trainingSnapshot().workout?.next?.id, second)
+            XCTAssertEqual(try tx.session()?.interval, before)
+            XCTAssertEqual(try tx.record(.setLogs, id: "a"), original)
+        }
+        let reopened = try WorkoutStore(url: url)
+        try await reopened.command(in: .local) { tx in
+            let draft = try XCTUnwrap(tx.trainingSnapshot().session?.interval?.draft)
+            XCTAssertEqual(draft, .amrap(rounds: 1, extraReps: 2))
+            try tx.logSet(target: reviewed(tx), plan: second, interval: draft, stamp("b", 500050))
+            _ = try tx.correct(.clearWorkoutSet(reviewed(tx), plan: first), stamp("clear", 500060))
+            let snapshot = try tx.trainingSnapshot()
+            XCTAssertEqual(snapshot.workout?.next?.id, first)
+            XCTAssertEqual(snapshot.workout?.logs[second]?["actualRounds"], 1)
+            XCTAssertEqual(snapshot.workout?.logs[second]?["actualReps"], 2)
+        }
+    }
+}
+
 private func createIntervals(_ tx: borrowing StoreCommand) throws {
     _ = try tx.createProgram(name: "Intervals", weeks: 2, stamp("p"))
     try tx.activate("p", stamp())

@@ -56,6 +56,38 @@ private func winners(_ tx: borrowing StoreCommand) throws -> [RecordKey] {
 }
 
 extension WorkoutStoreTests {
+    func testCorrectionRejectsAnUnchangedLogIfTheReviewedUnitOrPlanChanged() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        let plan: RecordKey = "ax:w1:s1"
+        let target = try await store.command(in: .local) { tx in
+            try seedCorrection(tx)
+            try tx.startWorkout(program: "p", day: "a", week: 1, at(200))
+            try tx.logSet(plan: plan, weight: 60, reps: 10, at(210))
+            return try XCTUnwrap(tx.trainingSnapshot().target)
+        }
+        let reviewedAgain = try await store.command(in: .local) { tx in
+            let old = try press(tx)
+            var progression = try XCTUnwrap(old["progression"].fields)
+            progression["unit"] = "lb"
+            try tx.revise(.exercises, old, at(220)) { $0["progression"] = .object(progression) }
+            return try XCTUnwrap(tx.trainingSnapshot().target)
+        }
+        try await store.command(in: .local) { tx in
+            let same = try tx.programImage("p")
+            let edit = CorrectionAction.editWorkoutSet(target, plan: plan, .weighted(weight: 65, reps: 8), type: nil)
+            XCTAssertThrowsError(try tx.correct(edit, at(225)))
+            XCTAssertEqual(try tx.programImage("p"), same)
+            let row = try XCTUnwrap(plans(tx, week: 1).first { $0.id == plan })
+            try tx.revise(.setPlans, row, at(230)) { $0["goalReps"] = 11 }
+            let updated = try tx.programImage("p")
+            XCTAssertThrowsError(try tx.correct(.clearWorkoutSet(reviewedAgain, plan: plan), at(240)))
+            XCTAssertEqual(try tx.programImage("p"), updated)
+            let latest = try XCTUnwrap(tx.trainingSnapshot().target)
+            _ = try tx.correct(.editWorkoutSet(latest, plan: plan, .weighted(weight: 130, reps: 10), type: nil), at(245))
+            XCTAssertEqual(try tx.trainingSnapshot().workout?.logs[plan]?["actualWeight"], 130)
+        }
+    }
+
     func testCorrectionEditsAndClearsAWorkoutSetThenUndoes() async throws {
         let store = try WorkoutStore(url: temporaryStoreURL())
         let target = try await store.command(in: .local) { tx in

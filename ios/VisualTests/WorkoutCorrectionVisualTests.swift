@@ -13,7 +13,7 @@ final class WorkoutCorrectionVisualTests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         for mode in ["dark", "light"] {
             for size in ["default", "large"] {
-                for state in ["set", "settings", "notice", "history"] {
+                for state in ["set", "settings", "notice", "history", "interval"] {
                     let name = "correction-\(state)-\(mode)-\(size)"
                     try XCTContext.runActivity(named: name) { activity in
                         let app = XCUIApplication()
@@ -21,6 +21,7 @@ final class WorkoutCorrectionVisualTests: XCTestCase {
                         app.launchEnvironment["NAVIGATION_MODE"] = mode
                         app.launchEnvironment["CORRECTION_FIXTURE"] = switch state {
                         case "set": "workout"
+                        case "interval": "interval"
                         case "history": "finished"
                         default: "program"
                         }
@@ -53,7 +54,7 @@ final class WorkoutCorrectionVisualTests: XCTestCase {
 
     private func navigate(_ app: XCUIApplication, to state: String) {
         switch state {
-        case "set":
+        case "set", "interval":
             XCTAssertTrue(app.staticTexts["1 of 3 sets logged"].waitForExistence(timeout: 6))
             let order = app.buttons["workout.order"]
             reveal(order, in: app)
@@ -62,6 +63,11 @@ final class WorkoutCorrectionVisualTests: XCTestCase {
             reveal(correct, in: app)
             correct.tap()
             XCTAssertTrue(app.buttons["correction.save"].waitForExistence(timeout: 5))
+            if state == "interval" {
+                XCTAssertEqual(app.textFields["correction.rounds"].value as? String, "4")
+                XCTAssertEqual(app.textFields["correction.reps"].value as? String, "2")
+                XCTAssertFalse(app.buttons["correction.type"].exists)
+            }
         case "settings", "notice":
             XCTAssertTrue(app.staticTexts["Week 1 of 6"].waitForExistence(timeout: 6))
             let preview = first("workout.preview.", in: app)
