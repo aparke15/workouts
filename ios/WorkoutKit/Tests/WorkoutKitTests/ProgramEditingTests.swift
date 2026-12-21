@@ -409,6 +409,57 @@ extension WorkoutStoreTests {
         XCTAssertEqual(after, before)
     }
 
+    func testProgramEditingReopeningACycleRetainsItsCustomSetCount() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        try await store.command(in: .local) { tx in
+            try seedEditor(tx)
+            var edit = try editBlock(tx)
+            edit.length = .addCycles(1)
+            try tx.saveProgramEdit(edit, stamp("first", 200))
+            try tx.revise(.exercises, payload(tx, .exercises, "Press"), stamp("custom", 300)) {
+                $0["weekSetCounts"] = ["2": 2, "4": 3]
+            }
+            try tx.regenerate("p", stamp("custom-goals", 300))
+            edit = try editBlock(tx)
+            edit.length = .weeks(2)
+            try tx.saveProgramEdit(edit, confirmed: true, stamp("shorter", 400))
+            edit = try editBlock(tx)
+            edit.length = .addCycles(1)
+            try tx.saveProgramEdit(edit, stamp("again", 500))
+            XCTAssertEqual(try payload(tx, .exercises, "Press")["weekSetCounts"], ["2": 2, "4": 3])
+            let plans = try tx.trainingProgram("p").progress.plans
+            XCTAssertEqual(plans.filter { $0["exerciseId"] == "Press" && $0["week"] == 4 }.count, 3)
+        }
+    }
+
+    func testProgramEditingLastWeekCanFinishWhileAnEarlierWeekIsOpen() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        try await store.command(in: .local) { tx in
+            try seedEditor(tx)
+            var edit = try editBlock(tx)
+            edit.length = .weeks(3)
+            try tx.saveProgramEdit(edit, stamp("extension", 200))
+            let open = try tx.trainingProgram("p").progress
+            XCTAssertFalse(open.finalWeekComplete)
+            for plan in open.plans where plan["week"] == 3 {
+                let key = try XCTUnwrap(plan.id.string)
+                try tx.logOutsideWorkout(program: "p", plan: plan.id, weight: 20, reps: 10,
+                                         stamp("log-" + key, 300))
+            }
+            let finished = try tx.trainingProgram("p").progress
+            XCTAssertEqual(finished.currentWeek, 2)
+            XCTAssertEqual(finished.completedWeeks, [1, 3])
+            XCTAssertTrue(finished.finalWeekComplete)
+            edit = try editBlock(tx)
+            edit.length = .addCycles(1)
+            try tx.saveProgramEdit(edit, stamp("cycle", 400))
+            let extended = try tx.trainingProgram("p").progress
+            XCTAssertEqual(extended.currentWeek, 2)
+            XCTAssertEqual(extended.completedWeeks, [1, 3])
+            XCTAssertFalse(extended.finalWeekComplete)
+        }
+    }
+
     func testProgramEditingBoundsTagsDraftAndEmptyWeeks() async throws {
         XCTAssertNil(ProgramLength.addCycles(Int.max).total(from: 1, cycle: 1))
         XCTAssertNil(ProgramLength.addCycles(0).total(from: 1, cycle: 1))

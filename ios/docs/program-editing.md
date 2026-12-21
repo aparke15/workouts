@@ -16,6 +16,8 @@
    cycles up to 104 weeks. The first cycle uses the saved program length.
    Subsequent cycles reuse that length and repeat the last cycle's set
    counts. Progression and manual goals continue from the existing plan.
+   Finishing the final week also offers another cycle when an earlier
+   week remains open. The earlier week stays current.
 5. Tap a day to change its name, type or notes. Drag to reorder days or
    exercises, or use the move buttons. **Done** returns to the program
    with the day edits still staged. Archived exercises and removed days
@@ -52,6 +54,8 @@
 Use synthetic data. Run these commands from the repository root on Gaius
 with `SIMULATOR_UDID` set to a local iPhone simulator. The replay exercises
 the web repository on a copy of the Swift seed, then compares eight states.
+Two additional cases check counts retained after shortening and a final
+week completed ahead of schedule.
 Without the environment variable the Vitest case uses a standalone web seed.
 
 ~~~sh

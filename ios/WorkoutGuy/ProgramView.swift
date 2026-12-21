@@ -216,10 +216,11 @@ struct ProgramView: View {
                 }
                 ProgramWeekPicker(program: program, week: week, selection: $selection)
                 if program.progress.currentWeek == week {
-                    if week == program.progress.weeks && program.progress.completedWeeks.contains(week) {
-                        Label("Program complete", systemImage: "checkmark.circle.fill")
+                    if program.progress.finalWeekComplete {
+                        let length = program.progress.weeks
+                        Label(week == length ? "Program complete" : "Final week complete", systemImage: "checkmark.circle.fill")
                             .font(.headline).foregroundStyle(theme.hit)
-                        if program.progress.weeks + (program.program["cycleWeeks"].int ?? week) <= Limits.weeks {
+                        if length + (program.program["cycleWeeks"].int ?? length) <= Limits.weeks {
                             Button("Add a cycle", systemImage: "repeat") {
                                 model.editor = .editProgram(id, lineup, repeatCycle: true)
                             }

@@ -50,6 +50,7 @@ public enum ProgramLength: Sendable, Equatable {
 
     package func extending(_ recipe: RecordValue, from weeks: Int, through end: Int, cycle: Int) -> RecordValue {
         guard end > weeks, var counts = recipe.fields else { return recipe }
+        let originalCount = counts.count
         let offset: Int
         switch self {
         case .weeks: offset = 1
@@ -58,6 +59,10 @@ public enum ProgramLength: Sendable, Equatable {
         for week in (weeks + 1)...end {
             if let count = counts[String(week - offset)] { counts[String(week)] = count }
         }
+        // A shortened program can retain counts beyond its visible end.
+        // repo.addCycles writes the copied recipe only if it adds keys.
+        // A single-week extension always carries the previous count.
+        if case .addCycles = self, counts.count == originalCount { return recipe }
         return .object(counts)
     }
 }

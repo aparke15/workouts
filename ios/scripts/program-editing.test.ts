@@ -4,12 +4,13 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { db } from '../../src/db/db';
 import {
-  addCycles, addWeek, archiveExercise, loadProgram, logSet, regenerate, removeLastWeek, reorder,
+  addCycles, addWeek, archiveExercise, changeSetCount, loadProgram, logSet, regenerate, removeLastWeek, reorder,
   restoreExercise, setGoalOverride, setProgramTags, updateDay, updateProgram,
 } from '../../src/db/repo';
 import { parseBackup } from '../../src/domain/backup';
 import { RECORD_KINDS } from '../../src/domain/kinds';
 import { dayHasWork, isDayComplete } from '../../src/domain/progress';
+import { isProgramComplete } from '../../src/domain/programState';
 
 const dir = process.env.PROGRAM_EDIT_REPLAY_DIR;
 const read = (file: string) => JSON.parse(readFileSync(join(dir!, file + '.json'), 'utf8'));
@@ -84,4 +85,33 @@ it('replays program edits, carried set counts and hidden history from SQLite in 
   expect(results[7]!.logs).toHaveLength(3);
   expect(results[7]!).toEqual(results[5]);
   if (dir) expect(results).toEqual(read('results'));
+});
+
+it('retains a customised count when reopening an earlier cycle with all its slots still present', async () => {
+  await db.delete();
+  await db.open();
+  await seed();
+  await addCycles('p', 1);
+  await changeSetCount('Press', 4, 1, 'week');
+  expect((await observe()).counts).toEqual({ 2: 2, 4: 3 });
+  await removeLastWeek('p');
+  await removeLastWeek('p');
+  await addCycles('p', 1);
+  expect((await observe()).counts).toEqual({ 2: 2, 4: 3 });
+  expect((await loadProgram('p'))!.plans.filter(s => s.week === 4 && s.exerciseId === 'Press')).toHaveLength(3);
+});
+
+it('offers a new cycle after finishing the last week even with an earlier one open', async () => {
+  await db.delete();
+  await db.open();
+  await seed();
+  await addWeek('p');
+  const open = (await loadProgram('p'))!;
+  expect(isProgramComplete(open)).toBe(false);
+  for (const plan of open.plans.filter(p => p.week === 3)) await logSet(plan.id, { weight: 20, reps: 10 });
+  const finished = (await loadProgram('p'))!;
+  expect(finished.currentWeek).toBe(2);
+  expect(isProgramComplete(finished)).toBe(true);
+  await addCycles('p', 1);
+  expect(isProgramComplete((await loadProgram('p'))!)).toBe(false);
 });

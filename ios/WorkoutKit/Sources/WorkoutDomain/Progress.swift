@@ -4,6 +4,8 @@ public struct ProgramProgress: Sendable {
     public let days, exercises, plans, logs: [RecordValue]
     public let currentWeek: Int
     public let completedWeeks: Set<Int>
+    /// The last week may be finished while an earlier week is still open.
+    public var finalWeekComplete: Bool { completedWeeks.contains(weeks) }
 
     public init(weeks: Int, days: [RecordValue], exercises: [RecordValue], plans: [RecordValue], logs: [RecordValue]) {
         self.weeks = weeks
