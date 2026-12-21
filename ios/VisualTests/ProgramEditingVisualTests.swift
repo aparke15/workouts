@@ -30,6 +30,12 @@ final class ProgramEditingVisualTests: XCTestCase {
                         let weeks = state == "long" ? 104 : 6
                         XCTAssertTrue(app.staticTexts["Week 1 of \(weeks)"].waitForExistence(timeout: 6))
                         navigate(app, to: state)
+                        // On iOS 27 a cold launch can leave the system home indicator
+                        // in either state. Reactivate the same scene before comparing
+                        // complete frames, including the indicator, on both passes.
+                        XCUIDevice.shared.press(.home)
+                        app.activate()
+                        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5))
                         try capture(name, activity: activity)
                         if audit { try app.performAccessibilityAudit() }
                     }

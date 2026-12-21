@@ -82,6 +82,14 @@ final class WorkoutSkipTests: XCTestCase {
         tap("Save changes")
         see("Week 1 of 2")
         tap("workout.skip.day")
+        // The skip notice can push the program header above the viewport.
+        // Scroll back toward it before using the picker or cycle controls.
+        func revealHeader(_ id: String) {
+            let control = app.buttons[id]
+            for _ in 0..<3 where !control.exists || !control.isHittable { app.swipeDown() }
+            XCTAssertTrue(control.isHittable, id)
+        }
+        revealHeader("week.strength.earlier")
         see("Week 2 of 2")
         tap("week.strength.earlier")
         let choose = app.buttons["week.strength.choose"]
@@ -97,6 +105,7 @@ final class WorkoutSkipTests: XCTestCase {
         tap("week.pick.1")
         tap("week.strength.current")
         tap("workout.skip.day")
+        revealHeader("program.cycle.strength")
         see("Program complete")
         tap("program.cycle.strength")
         XCTAssertTrue(app.staticTexts["edit.weeks.total"].waitForExistence(timeout: 5))
