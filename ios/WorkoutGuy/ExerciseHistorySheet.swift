@@ -24,7 +24,7 @@ struct ExerciseHistorySheet: View {
             Group {
                 if let history {
                     ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 16) {
+                        VStack(alignment: .leading, spacing: 16) {
                             header(history)
                             ExerciseTrendChart(history: history)
                             if history.metric != "interval" {
@@ -33,7 +33,7 @@ struct ExerciseHistorySheet: View {
                             records(history)
                             Text("Sessions").font(.title3.bold()).accessibilityAddTraits(.isHeader)
                                 .accessibilityIdentifier("history.sessions")
-                            ForEach(history.sessions) { session in
+                            HistoryRows(history.sessions, spacing: 16) { session in
                                 ExerciseSessionCard(history: history, session: session,
                                                     editable: allowsCorrections && session.metric != "interval") { log in
                                     editing = Selection(log: log)
@@ -53,7 +53,9 @@ struct ExerciseHistorySheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }.accessibilityIdentifier("history.done")
+                    Button("Done", systemImage: "checkmark") { dismiss() }
+                        .labelStyle(.iconOnly)
+                        .accessibilityIdentifier("history.done")
                 }
             }
         }
@@ -100,19 +102,23 @@ struct ExerciseHistorySheet: View {
                 .font(.title3.bold()).accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("history.records")
             let count = size.isAccessibilitySize ? 1 : 2
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: count), spacing: 10) {
-                ForEach(records, id: \.measure) { point in
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(point.measure.recordLabel).font(.footnote.bold()).foregroundStyle(theme.dim)
-                        Text(HistoryText.value(point, unit: history.unit))
-                            .font(.headline).monospacedDigit()
-                        Text(HistoryText.date(point.session.date, zone: zone)).font(.caption).foregroundStyle(theme.dim)
+            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
+                ForEach(Array(stride(from: 0, to: records.count, by: count)), id: \.self) { index in
+                    GridRow {
+                        ForEach(records[index...].prefix(count), id: \.measure) { point in
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(point.measure.recordLabel).font(.footnote.bold()).foregroundStyle(theme.dim)
+                                Text(HistoryText.value(point, unit: history.unit))
+                                    .font(.headline).monospacedDigit()
+                                Text(HistoryText.date(point.session.date, zone: zone)).font(.caption).foregroundStyle(theme.dim)
+                            }
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(12)
+                            .background(theme.panel, in: .rect(cornerRadius: 16))
+                            .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("history.record.\(point.measure.rawValue)")
+                        }
                     }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(12)
-                    .background(theme.panel, in: .rect(cornerRadius: 16))
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("history.record.\(point.measure.rawValue)")
                 }
             }
         }
@@ -221,7 +227,9 @@ struct CurrentExerciseHistory: View {
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar {
                             ToolbarItem(placement: .confirmationAction) {
-                                Button("Done") { dismiss() }.accessibilityIdentifier("history.closeList")
+                                Button("Done", systemImage: "checkmark") { dismiss() }
+                                    .labelStyle(.iconOnly)
+                                    .accessibilityIdentifier("history.closeList")
                             }
                         }
                     }
