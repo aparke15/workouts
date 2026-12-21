@@ -180,30 +180,41 @@ struct ThemeSettingsView: View {
     private func optionButton(_ option: ThemeOption) -> some View {
         let selected = option.name == setting.name
         let shape = RoundedRectangle(cornerRadius: 12)
-        return Button {
+        let choose = {
             appTheme.change(.choose(option.name), model: model, announce: "\(option.title) theme")
-        } label: {
-            HStack(spacing: 6) {
-                option.swatch(large: false)
-                Text(option.title).font(.subheadline.bold()).multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if selected { Image(systemName: "checkmark").font(.footnote.bold()).accessibilityHidden(true) }
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .foregroundStyle(theme.ink)
-            .background(selected ? theme.raised : theme.base, in: shape)
-            .overlay(shape.strokeBorder(selected ? theme.ink : theme.line, lineWidth: selected ? 2 : 1))
-            .contentShape(shape)
         }
-        .buttonStyle(.plain)
+        // Give the option name its own high-contrast surface, separate
+        // from the sample colors. The swatch selects the same option.
+        return HStack(spacing: 0) {
+            option.swatch(large: false)
+                .padding(.leading, 8)
+                .padding(.trailing, 6)
+                .frame(minHeight: 48)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: choose)
+            Button(action: choose) {
+                HStack(spacing: 6) {
+                    Text(option.title).font(.subheadline.bold()).multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if selected { Image(systemName: "checkmark").font(.footnote.bold()).accessibilityHidden(true) }
+                }
+                .padding(.trailing, 8)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .foregroundStyle(theme.ink)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(option.title)
+            .accessibilityValue(option.description)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityIdentifier("theme.option.\(option.id)")
+        }
+        .background(selected ? theme.raised : theme.base, in: shape)
+        .overlay(shape.strokeBorder(selected ? theme.ink : theme.line, lineWidth: selected ? 2 : 1)
+            .allowsHitTesting(false))
         .disabled(appTheme.saving || appTheme.review == nil)
-        .accessibilityLabel(option.title)
-        .accessibilityValue(option.description)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityIdentifier("theme.option.\(option.id)")
     }
 }
 
@@ -310,7 +321,7 @@ struct ThemeSwatch: View {
     var body: some View {
         let scale: CGFloat = large ? 1.4 : 1
         HStack(spacing: 3) {
-            Image(systemName: "textformat").font(.caption2.bold()).foregroundStyle(Color(themeRGB: tokens.ink))
+            Circle().fill(Color(themeRGB: tokens.ink)).padding(4)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color(themeRGB: tokens.panel), in: .rect(cornerRadius: 3))
             Capsule().fill(Color(themeRGB: tokens.hit)).frame(width: 6 * scale)
@@ -370,6 +381,7 @@ struct CustomThemeEditor: View {
         let check = draft.check
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                Text("Your own theme").font(.title2.bold()).accessibilityAddTraits(.isHeader)
                 WorkoutCard {
                     VStack(alignment: .leading, spacing: 12) {
                         Menu {
@@ -412,7 +424,6 @@ struct CustomThemeEditor: View {
         }
         .foregroundStyle(theme.ink)
         .background(theme.base)
-        .navigationTitle("Your own theme")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .keyboard) { DismissKeyboard() } }
         .onChange(of: check.ok) {
@@ -501,7 +512,8 @@ private struct ThemePreview: View {
             Text("strength · 6 exercises").font(.subheadline).foregroundStyle(previewText(tokens.dim))
             HStack(spacing: 8) {
                 Text("Start").font(.subheadline.bold()).padding(.horizontal, 8).padding(.vertical, 4)
-                    .foregroundStyle(Color(themeRGB: tokens.onInk))
+                    .foregroundStyle(Color(themeRGB: ThemeColor.contrast(tokens.onInk, tokens.ink) >= ThemeCheck.minText
+                                                ? tokens.onInk : ThemeColor.textOn(tokens.ink)))
                     .background(Color(themeRGB: tokens.ink), in: .rect(cornerRadius: 6))
                 Text("✓ Done").font(.subheadline.bold()).padding(.horizontal, 8).padding(.vertical, 4)
                     .foregroundStyle(Color(themeRGB: tokens.onHit))
