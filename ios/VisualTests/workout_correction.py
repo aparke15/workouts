@@ -20,6 +20,9 @@ def prepare_correction(ref):
     replace(home, "programContainer(combined: combined) {", "ScrollViewReader { reader in programContainer(combined: combined) {")
     replace(home, "            OneOffButton()\n        }\n        .onChange(of: browsing)", '            OneOffButton().id("dayEnd")\n        }\n        .onChange(of: browsing)')
     replace(home, ".onChange(of: browsing)", """
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, _ in
+            if model.corrections.notice != nil { reader.scrollTo("dayEnd", anchor: .bottom) }
+        }
         .onChange(of: model.corrections.notice) {
             if model.corrections.notice != nil { reader.scrollTo("dayEnd", anchor: .bottom) }
         }
