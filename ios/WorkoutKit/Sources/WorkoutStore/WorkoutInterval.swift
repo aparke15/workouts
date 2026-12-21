@@ -4,7 +4,7 @@ import WorkoutDomain
 /// Optional, device-local active-session data. The exact row images keep a
 /// timer from following a reused slot or a changed prescription across launch.
 public struct WorkoutInterval: Codable, Equatable, Sendable {
-    private let planData, exerciseData: Data
+    private var planData, exerciseData: Data
     public let countdown: Int
     public private(set) var run: IntervalRun?
     public private(set) var draft: IntervalActual
@@ -21,6 +21,24 @@ public struct WorkoutInterval: Codable, Equatable, Sendable {
         guard let plan = day.next, let exercise = day.exercises.first(where: { $0["id"] == plan["exerciseId"] })
         else { return false }
         return (try? RecordValue(json: planData)) == plan && (try? RecordValue(json: exerciseData)) == exercise
+    }
+
+    /// Undo restores rows with newer timestamps. Keep an unlogged result
+    /// only when the original prescription is otherwise identical. Never
+    /// restart a clock or bind the result to a replacement exercise.
+    func restored(in day: TrainingDay) throws -> WorkoutInterval? {
+        guard run == nil, let plan = day.next,
+              let exercise = day.exercises.first(where: { $0["id"] == plan["exerciseId"] }) else { return nil }
+        func unchanged(_ data: Data, _ row: RecordValue) throws -> Bool {
+            guard var old = try RecordValue(json: data).fields else { return false }
+            old["updatedAt"] = row.fields?["updatedAt"]
+            return .object(old) == row
+        }
+        guard try unchanged(planData, plan), try unchanged(exerciseData, exercise) else { return nil }
+        var result = self
+        result.planData = try plan.jsonData()
+        result.exerciseData = try exercise.jsonData()
+        return result
     }
 
     mutating func update(_ command: IntervalCommand, timer: IntervalTimer, at now: Int64) throws {

@@ -87,6 +87,35 @@ final class WorkoutCorrectionTests: XCTestCase {
         XCTAssertEqual(order.value as? String, "Expanded")
     }
 
+    func testUndoTodaySwapThenDiscardPreservesTheSameWorkout() {
+        launch()
+        createPull(start: true)
+        tap("workout.log")
+        see("1 of 3 sets logged")
+        tap("workout.swap")
+        enter("Replacement name", "Pulldown")
+        enter("swap.weight", "15")
+        tap("Done")
+        tap("Save swap")
+        see("Set 1 · 15 kg × 12")
+        undo("Row swapped for today.")
+        see("Set 2 · 20 kg × 12")
+        tap("Workout options")
+        tap("Discard workout")
+        let alert = app.alerts["Discard this workout?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.buttons["Discard"].tap()
+        see("Workout discarded.")
+        undo("Workout discarded.")
+        see("1 of 3 sets logged")
+        see("Set 2 · 20 kg × 12")
+        app.terminate()
+        launch()
+        see("1 of 3 sets logged")
+        see("Set 2 · 20 kg × 12")
+        XCTAssertFalse(app.buttons["correction.undo"].exists)
+    }
+
     func testCorrectWorkoutSetAddSetAndUndoEarlyFinish() {
         launch()
         createPull(start: true)

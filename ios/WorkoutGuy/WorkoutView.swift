@@ -166,7 +166,7 @@ struct WorkoutView: View {
         ), presenting: discard) { confirmed in
             Button("Keep workout", role: .cancel) {}
             Button("Discard", role: .destructive) {
-                model.save(edit: .discard) { tx, stamp in try tx.discardWorkout(confirmed, stamp) }
+                model.correct(.discardWorkout(confirmed))
             }
         } message: { _ in
             if program.program.id == SlotID.oneOffs {

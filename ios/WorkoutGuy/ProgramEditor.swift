@@ -473,9 +473,7 @@ private struct SwapCard: View {
                     }
                     Button("Save swap") {
                         let title = name.trimmed, start = weight.weight
-                        model.save(edit: .swap) { tx, stamp in
-                            try tx.quickSwap(target, exercise: exercise.id, name: title, startWeight: start, stamp)
-                        }
+                        model.correct(.swapToday(target, exercise: exercise.id, name: title, startWeight: start))
                     }
                     .buttonStyle(SwapSaveStyle())
                     .disabled(!name.validName || (!weight.trimmed.isEmpty && weight.weight == nil))

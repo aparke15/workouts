@@ -61,13 +61,21 @@ final class TrainingDebug {
         return WriteFault(inject: failPreference)
     }
 
-    /// Early finish and deletion keep their existing flags. Every other correction and Undo
-    /// shares one. Nothing is written when the injected fault rolls the transaction back.
+    /// Preserve the original one-shot failure flags when an action gains Undo.
     func correctionFault(_ action: CorrectionAction) -> WriteFault {
         switch action {
         case .finishEarly:
             defer { failNextFinish = false }
             return WriteFault(inject: Self.testing && failNextFinish)
+        case .finishAfterTimeCorrection:
+            defer { failNextCorrection = false }
+            return WriteFault(inject: Self.testing && failNextCorrection)
+        case .swapToday:
+            defer { failNextSwap = false }
+            return WriteFault(inject: Self.testing && failNextSwap)
+        case .discardWorkout:
+            defer { failNextDiscard = false }
+            return WriteFault(inject: Self.testing && failNextDiscard)
         case .deleteWorkout:
             defer { failNextHistory = false }
             return WriteFault(inject: Self.testing && failNextHistory)
@@ -187,8 +195,7 @@ final class TrainingDebug {
                    edit: TrainingModel.Edit?, draft: TrainingModel.DraftRoute?) -> WriteFault {
         let inject = (logging && failNextLog) || (change == .pause && failNextPause)
             || (correction != nil && failNextCorrection)
-            || (Self.testing && ((edit == .swap && failNextSwap) || (edit == .discard && failNextDiscard)))
-            || (Self.testing && ((edit == .finish && failNextFinish) || (edit == .history && failNextHistory)))
+            || (Self.testing && edit == .history && failNextHistory)
             || (Self.testing && edit == .plates && failPlates)
             || (Self.testing && edit == .focus && failFocus)
             || (Self.testing && edit == .finishDraft && failDraft)
@@ -201,10 +208,7 @@ final class TrainingDebug {
         if edit == .programStructure { failProgramEdit = false }
         if edit == .focus { failFocus = false }
         if edit == .plates { failPlates = false }
-        if edit == .finish { failNextFinish = false }
         if edit == .history { failNextHistory = false }
-        if edit == .swap { failNextSwap = false }
-        if edit == .discard { failNextDiscard = false }
         if correction != nil { failNextCorrection = false }
         if logging { failNextLog = false }
         if change == .pause { failNextPause = false }

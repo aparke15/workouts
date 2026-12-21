@@ -189,7 +189,7 @@ extension StoreCommand {
         guard let giver = Swaps.giver(of: replacement, in: day),
               let index = day.firstIndex(of: giver), var fields = giver.fields else { return nil }
         fields["weekSetCounts"] = Swaps.countsGivenBack(to: giver, from: replacement)
-        fields["updatedAt"] = stamp.time
+        fields["updatedAt"] = stamp.version(after: giver["updatedAt"])
         day[index] = .object(fields)
         try write(.exercises, day[index])
         return giver.id

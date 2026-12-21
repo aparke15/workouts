@@ -56,6 +56,122 @@ private func winners(_ tx: borrowing StoreCommand) throws -> [RecordKey] {
 }
 
 extension WorkoutStoreTests {
+    func testCorrectionUndoDiscardRestoresNotesAndLoggedSetsAcrossRetryAndReopen() async throws {
+        let url = try temporaryStoreURL()
+        let store = try WorkoutStore(url: url)
+        let (receipt, previous, logID) = try await store.command(in: .local) { tx in
+            try seedCorrection(tx)
+            try tx.startWorkout(program: "p", day: "a", week: 1, at(200))
+            try tx.logSet(plan: "ax:w1:s1", weight: 60, reps: 11, at(210))
+            try tx.setWorkoutNote(XCTUnwrap(tx.trainingSnapshot().target), exercise: "ax", text: "Smooth", at(220))
+            let view = try tx.trainingSnapshot()
+            let previous = try goals(tx)
+            let receipt = try XCTUnwrap(tx.correct(.discardWorkout(XCTUnwrap(view.target)), at(230)))
+            XCTAssertEqual(receipt.kind, .workoutDiscarded)
+            XCTAssertNil(try tx.session())
+            XCTAssertTrue(try tx.liveRows(.setLogs, program: "p").isEmpty)
+            XCTAssertTrue(try tx.liveRows(.exerciseNotes, program: "p").isEmpty)
+            return (receipt, previous, try XCTUnwrap(view.workout?.logs["ax:w1:s1"]?.id))
+        }
+        do {
+            try await store.command(in: .local) { tx in
+                try tx.correct(.undo(receipt), at(240))
+                throw CocoaError(.fileWriteOutOfSpace)
+            }
+            XCTFail("Expected the injected failure")
+        } catch is CocoaError {}
+        try await store.command(in: .local) { tx in
+            XCTAssertNil(try tx.session())
+            XCTAssertTrue(try tx.liveRows(.setLogs, program: "p").isEmpty)
+            try tx.correct(.undo(receipt), at(245))
+        }
+        let reopened = try WorkoutStore(url: url)
+        try await reopened.command(in: .local) { tx in
+            let view = try tx.trainingSnapshot()
+            XCTAssertEqual(view.session?.startedAt, 200)
+            XCTAssertNil(view.session?.undoSequence)
+            XCTAssertEqual(view.workout?.logs["ax:w1:s1"]?.id, logID)
+            XCTAssertEqual(view.workout?.logs["ax:w1:s1"]?["actualReps"], 11)
+            XCTAssertEqual(view.workout?.next?.id, "ax:w1:s2")
+            XCTAssertEqual(try tx.liveRows(.exerciseNotes, program: "p").first?["text"], "Smooth")
+            XCTAssertEqual(try goals(tx), previous)
+        }
+    }
+
+    func testCorrectionUndoEmptyDiscardAndRefuseAChangedProgram() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        try await store.command(in: .local) { tx in
+            try seedCorrection(tx)
+            try tx.startWorkout(program: "p", day: "a", week: 1, at(200))
+            let empty = try XCTUnwrap(tx.correct(.discardWorkout(XCTUnwrap(tx.trainingSnapshot().target)), at(210)))
+            try tx.correct(.undo(empty), at(220))
+            XCTAssertEqual(try tx.session()?.startedAt, 200)
+            try tx.logSet(plan: "ax:w1:s1", weight: 60, reps: 10, at(230))
+            let log = try XCTUnwrap(tx.liveRows(.setLogs, program: "p").first)
+            let discard = try XCTUnwrap(tx.correct(.discardWorkout(XCTUnwrap(tx.trainingSnapshot().target)), at(240)))
+            try peer(tx, like: log, id: "peer", at: 250, weight: 75)
+            let current = try tx.programImage("p")
+            XCTAssertThrowsError(try tx.correct(.undo(discard), at(260))) {
+                XCTAssertEqual($0 as? CorrectionError, .changed)
+            }
+            XCTAssertNil(try tx.session())
+            XCTAssertEqual(try tx.programImage("p"), current)
+            XCTAssertEqual(try winners(tx), ["peer"])
+        }
+    }
+
+    func testCorrectionUndoesTodaySwapWithoutMovingTheCompletedSet() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        try await store.command(in: .local) { tx in
+            try seedCorrection(tx)
+            try tx.startWorkout(program: "p", day: "a", week: 1, at(200))
+            try tx.logSet(plan: "ax:w1:s1", weight: 60, reps: 10, at(210))
+            let view = try tx.trainingSnapshot()
+            let original = try goals(tx)
+            let action = CorrectionAction.swapToday(try XCTUnwrap(view.target), exercise: "ax",
+                                                    name: "Dip", startWeight: 10)
+            let swap = try XCTUnwrap(tx.correct(action, at(220)))
+            XCTAssertEqual(swap.kind, .swappedToday)
+            let replacement = try XCTUnwrap(tx.trainingSnapshot().workout?.next?["exerciseId"].key)
+            XCTAssertNotEqual(replacement, "ax")
+            XCTAssertEqual(try plans(tx, week: 1, exercise: replacement).count, 2)
+            try tx.correct(.undo(swap), at(225))
+            let restored = try tx.trainingSnapshot()
+            XCTAssertEqual(restored.session?.nextExerciseId, view.session?.nextExerciseId)
+            XCTAssertEqual(restored.workout?.next?.id, "ax:w1:s2")
+            XCTAssertEqual(restored.workout?.logs, view.workout?.logs)
+            XCTAssertEqual(try goals(tx), original)
+            XCTAssertTrue(try plans(tx, week: 1, exercise: replacement).isEmpty)
+        }
+    }
+
+    func testCorrectionUndoEarlyFinishAfterFixingAnOverlongClock() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        try await store.command(in: .local) { tx in
+            try seedCorrection(tx)
+            try tx.startWorkout(program: "p", day: "a", week: 1, at(200))
+            try tx.logSet(plan: "ax:w1:s1", weight: 60, reps: 10, at(210))
+            let late: Int64 = 8 * 86_400_000
+            let target = try XCTUnwrap(tx.trainingSnapshot().target)
+            do {
+                try tx.correct(.finishEarly(target), at(late))
+                XCTFail("An overlong workout needs a corrected duration")
+            } catch let request as DurationCorrection {
+                XCTAssertTrue(request.finishingEarly)
+                let finish = CorrectionAction.finishAfterTimeCorrection(request, activeMs: 60_000)
+                let receipt = try XCTUnwrap(tx.correct(finish, at(late + 10)))
+                XCTAssertEqual(receipt.kind, .finishedEarly)
+                XCTAssertNil(try tx.session())
+                XCTAssertEqual(try tx.liveRows(.workouts, program: "p").first?["activeMs"], 60_000)
+                try tx.correct(.undo(receipt), at(late + 20))
+                XCTAssertEqual(try tx.session()?.startedAt, 200)
+                XCTAssertEqual(try tx.trainingSnapshot().workout?.next?.id, "ax:w1:s2")
+                XCTAssertEqual(try tx.liveRows(.setLogs, program: "p").count, 1)
+                XCTAssertTrue(try tx.liveRows(.workouts, program: "p").isEmpty)
+            }
+        }
+    }
+
     func testCorrectionRejectsAnUnchangedLogIfTheReviewedUnitOrPlanChanged() async throws {
         let store = try WorkoutStore(url: temporaryStoreURL())
         let plan: RecordKey = "ax:w1:s1"

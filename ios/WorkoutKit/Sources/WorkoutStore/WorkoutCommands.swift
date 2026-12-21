@@ -85,6 +85,7 @@ public struct DurationCorrection: Error, Sendable, Identifiable {
     fileprivate let space: ShownSpace
     fileprivate let session: WorkoutSession
     public let times: WorkoutTimes
+    public let finishingEarly: Bool
     public var rewoundDuringPause: Bool {
         guard let pause = session.pausedAt else { return false }
         return times.endedAt < Double(pause)
@@ -582,7 +583,7 @@ extension StoreCommand {
             guard day.next == nil, !day.plans.isEmpty else { throw StoreError.invalidRecord }
         }
         let times = session.stopwatch.finish(at: stamp.at)
-        return try finish(session, times, stamp)
+        return try finish(session, times, stamp, early: skippingOpen)
     }
 
     public func finishWorkout(_ stamp: TrainingWrite, correcting request: DurationCorrection, activeMs: Int64) throws {
@@ -596,20 +597,21 @@ extension StoreCommand {
         let duration = Double(activeMs)
         let start = request.needsNewStart ? request.times.endedAt - duration : request.times.startedAt
         guard start >= 0 else { throw StoreError.invalidRecord }
-        _ = try finish(session, request.times.retimed(start: start, active: duration), stamp)
+        _ = try finish(session, request.times.retimed(start: start, active: duration), stamp, early: request.finishingEarly)
     }
 
-    private func finish(_ session: WorkoutSession, _ times: WorkoutTimes, _ stamp: TrainingWrite) throws -> RecordValue {
+    private func finish(_ session: WorkoutSession, _ times: WorkoutTimes, _ stamp: TrainingWrite,
+                        early: Bool) throws -> RecordValue {
         if let pause = session.pausedAt, pause > stamp.at, times.endedAt == Double(pause) {
             // A pause in the future cannot supply an end time. Keep the
             // finish tap and ask for an explicit duration before changing start.
             let proposal = WorkoutTimes(startedAt: Double(session.startedAt), endedAt: Double(stamp.at),
                                         activeMs: Double(session.stopwatch.activeMs(at: stamp.at)))
-            throw DurationCorrection(space: space, session: session, times: proposal)
+            throw DurationCorrection(space: space, session: session, times: proposal, finishingEarly: early)
         }
         if times.problem(at: Double(stamp.at)) != nil {
             if times.endedAt < times.startedAt || times.activeMs > Double(WorkoutTimes.maxActive) {
-                throw DurationCorrection(space: space, session: session, times: times)
+                throw DurationCorrection(space: space, session: session, times: times, finishingEarly: early)
             }
             throw StoreError.invalidRecord
         }

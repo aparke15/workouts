@@ -297,6 +297,13 @@ extension WorkoutStoreTests {
         try await reopened.command(in: .local) { tx in
             let draft = try XCTUnwrap(tx.trainingSnapshot().session?.interval?.draft)
             XCTAssertEqual(draft, .amrap(rounds: 1, extraReps: 2))
+            let discard = try XCTUnwrap(tx.correct(.discardWorkout(reviewed(tx)), stamp("discard", 500041)))
+            XCTAssertNil(try tx.session())
+            try tx.correct(.undo(discard), stamp("undo", 500045))
+            let restored = try tx.trainingSnapshot()
+            XCTAssertNil(restored.session?.interval?.run)
+            XCTAssertEqual(restored.session?.interval?.draft, draft)
+            XCTAssertEqual(restored.workout?.next?.id, second)
             try tx.logSet(target: reviewed(tx), plan: second, interval: draft, stamp("b", 500050))
             _ = try tx.correct(.clearWorkoutSet(reviewed(tx), plan: first), stamp("clear", 500060))
             let snapshot = try tx.trainingSnapshot()
