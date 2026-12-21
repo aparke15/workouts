@@ -11,7 +11,7 @@ def collect(source, output):
     for case in json.loads((source / "manifest.json").read_text()):
         for attachment in case["attachments"]:
             name = attachment["suggestedHumanReadableName"].split("_")[0].removesuffix(".png")
-            if not re.fullmatch(r"(navigation|controls|guide|weekly|body|program|exercise)-[a-z-]+", name):
+            if not re.fullmatch(r"(navigation|controls|guide|weekly|body|program|exercise|correction)-[a-z-]+", name):
                 continue
             original = source / attachment["exportedFileName"]
             original.resolve().relative_to(source.resolve())

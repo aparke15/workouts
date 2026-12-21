@@ -121,7 +121,16 @@ struct SetCorrectionForm: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .disabled(model.saving)
         .onChange(of: log, initial: true) { fill() }
+        .onChange(of: [weight, reps, seconds, choice.rawValue]) {
+            // A failed save or clear can be retried only while its draft is unchanged.
+            // A changed draft must go through validation or a new clear confirmation.
+            if model.corrections.retry != nil {
+                model.corrections.retry = nil
+                model.corrections.failure = nil
+            }
+        }
         .alert(skipped ? "Reopen this set?" : "Clear this set?", isPresented: $confirmClear) {
             Button("Keep set", role: .cancel) {}
             Button(skipped ? "Reopen" : "Clear", role: .destructive) { clear() }
@@ -237,6 +246,7 @@ struct SetCorrectionView: View {
                     if let retry = model.corrections.retry {
                         Button("Retry") { retry() }
                             .buttonStyle(WorkoutButtonStyle(variant: .secondary))
+                            .disabled(model.saving)
                             .accessibilityIdentifier("correction.retry")
                     }
                 }
@@ -249,6 +259,7 @@ struct SetCorrectionView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }.disabled(model.saving)
                 }
+                ToolbarItem(placement: .keyboard) { DismissKeyboard() }
             }
         }
         .task(id: log) {
@@ -437,8 +448,9 @@ struct ReplaceExerciseForm: View {
                 focus = nil
             }
             .tint(theme.ink)
-            HistoryFills(exercise: exercise, name: name, histories: histories) {
-                weight = RecordValue.numeric($0).entryText
+            HistoryFills(exercise: Swaps.differentExercise(exercise, name: name, startWeight: nil),
+                         histories: histories) { load, _ in
+                weight = RecordValue.numeric(load).entryText
             }
             if exercise.phoneMetric == .weighted {
                 let label = "Starting weight (\(exercise.unit))"
@@ -464,31 +476,33 @@ struct ReplaceExerciseForm: View {
 struct HistoryFills: View {
     @Environment(\.workoutTheme) private var theme
     let exercise: RecordValue
-    let name: String
     let histories: [RepsHistory]
-    let use: (Double) -> Void
+    var fillsReps = false
+    let use: (Double, Double) -> Void
 
     var body: some View {
         let metric = exercise["metric"].text ?? ""
-        let candidate = Swaps.differentExercise(exercise, name: name.trimmed, startWeight: nil)
+        let name = exercise["name"].text ?? ""
         let fills = exercise.phoneMetric == .weighted
             ? DoneBefore.exact(histories, name: name, metric: metric).flatMap({ $0.metric == metric ? $0 : nil }).map {
                 HistoryFill.fills($0, unit: exercise.unit).filter { $0.weight != nil }
             } ?? [] : []
         if !fills.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Done before").font(.subheadline.bold()).foregroundStyle(theme.dim)
+                Text(fillsReps ? "Goal from history" : "Starting weight from history")
+                    .font(.subheadline.bold()).foregroundStyle(theme.dim)
                 ForEach(fills, id: \.kind) { fill in
                     let title = (fill.kind == .last ? "Last" : "Best")
                         + " · \(RecordValue.numeric(fill.weight ?? 0).formatted) \(exercise.unit)"
                         + (fill.weightPerSide ? " per side" : "")
                         + (fill.reps.map { " × \(RecordValue.numeric($0).formatted)" } ?? "")
-                    if fill.transfers(to: candidate), let weight = fill.weight {
-                        Button("Use " + title) { use(weight) }
+                        + (fill.repsPerSide ? " reps per side" : "")
+                    if fill.transfers(to: exercise), let weight = fill.weight, let reps = fill.reps {
+                        Button("Use " + title) { use(weight, reps) }
                             .buttonStyle(WorkoutButtonStyle(variant: .ghost, size: .small, expand: false))
-                            .accessibilityIdentifier("history.fill.\(fill.kind.rawValue)")
+                            .accessibilityIdentifier((fillsReps ? "goal.fill." : "history.fill.") + fill.kind.rawValue)
                     } else {
-                        Text(title + (fill.weightPerSide ? "" : " total") + " · logged differently")
+                        Text(title + " · different counting method")
                             .font(.footnote).foregroundStyle(theme.dim)
                     }
                 }

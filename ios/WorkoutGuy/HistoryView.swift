@@ -110,7 +110,8 @@ struct HistoryView: View {
                             }
                         }
                     } else {
-                        ExerciseHistoryList(histories: history.exerciseHistories, focus: $searchFocus)
+                        ExerciseHistoryList(histories: history.exerciseHistories, focus: $searchFocus,
+                                            allowsCorrections: true)
                     }
                 }.padding().id("exercise-history")
             }

@@ -10,6 +10,7 @@ struct ExerciseHistoryList: View {
     @Environment(\.dynamicTypeSize) private var size
     @Environment(\.scenePhase) private var phase
     let focus: FocusState<String?>.Binding
+    var allowsCorrections = false
     @State private var query = ""
     @State private var metric: PhoneMetric?
     @State private var range: Range = .all
@@ -129,7 +130,8 @@ struct ExerciseHistoryList: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in now = TrainingModel.now }
         .sheet(item: $selected) { selection in
             ExerciseHistorySheet(history: rows.first { $0.id == selection.id },
-                                 period: range == .all ? nil : range.rawValue)
+                                 period: range == .all ? nil : range.rawValue,
+                                 allowsCorrections: allowsCorrections)
         }
     }
 }

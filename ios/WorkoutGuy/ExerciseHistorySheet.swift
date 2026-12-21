@@ -5,10 +5,19 @@ import WorkoutStore
 struct ExerciseHistorySheet: View {
     let history: RepsHistory?
     var period: String?
+    var allowsCorrections = false
+    @Environment(TrainingModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.workoutTheme) private var theme
     @Environment(\.dynamicTypeSize) private var size
     @Environment(\.timeZone) private var zone
+    @State private var editing: Selection?
+    @State private var saved = false
+
+    private struct Selection: Identifiable {
+        let log: RecordValue
+        var id: RecordKey { log.id }
+    }
 
     var body: some View {
         NavigationStack {
@@ -25,7 +34,10 @@ struct ExerciseHistorySheet: View {
                             Text("Sessions").font(.title3.bold()).accessibilityAddTraits(.isHeader)
                                 .accessibilityIdentifier("history.sessions")
                             ForEach(history.sessions) { session in
-                                ExerciseSessionCard(history: history, session: session)
+                                ExerciseSessionCard(history: history, session: session,
+                                                    editable: allowsCorrections && session.metric != "interval") { log in
+                                    editing = Selection(log: log)
+                                }
                             }
                         }
                         .padding()
@@ -46,6 +58,16 @@ struct ExerciseHistorySheet: View {
             }
         }
         .tint(theme.ink)
+        // Attach to the sheet itself. Clearing the last set can remove its row and the entire history.
+        .sheet(item: $editing, onDismiss: {
+            // Return to the filtered Progress list so the user can reach the Undo action.
+            if saved { dismiss() }
+        }) { selected in
+            NavigationStack {
+                SetCorrectionView(log: selected.log, onDone: { saved = true })
+            }
+            .interactiveDismissDisabled(model.saving)
+        }
     }
 
     private func header(_ history: RepsHistory) -> some View {
@@ -100,31 +122,53 @@ struct ExerciseHistorySheet: View {
 private struct ExerciseSessionCard: View {
     let history: RepsHistory
     let session: RepsHistory.Session
+    let editable: Bool
+    let edit: (RecordValue) -> Void
     @Environment(\.workoutTheme) private var theme
     @Environment(\.timeZone) private var zone
 
     var body: some View {
         WorkoutCard {
             VStack(alignment: .leading, spacing: 6) {
-                Text(HistoryText.date(session.date, zone: zone)).font(.headline)
-                Text("\(session.program) · Week \(session.week)").font(.subheadline).foregroundStyle(theme.dim)
-                if history.mixed { Text(HistoryText.metric(session.metric)).font(.subheadline) }
-                Text("Work sets · \(session.workCount)").font(.subheadline)
-                if session.volume > 0 {
-                    let unit = history.unit + (session.weightPerSide ? " per side" : "")
-                    Text("Volume · \(HistoryText.number(session.volume)) \(unit)").font(.subheadline)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(HistoryText.date(session.date, zone: zone)).font(.headline)
+                    Text("\(session.program) · Week \(session.week)").font(.subheadline).foregroundStyle(theme.dim)
+                    if history.mixed { Text(HistoryText.metric(session.metric)).font(.subheadline) }
+                    Text("Work sets · \(session.workCount)").font(.subheadline)
+                    if session.volume > 0 {
+                        let unit = history.unit + (session.weightPerSide ? " per side" : "")
+                        Text("Volume · \(HistoryText.number(session.volume)) \(unit)").font(.subheadline)
+                    }
                 }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("history.session.\(session.id.string ?? "")")
                 Divider()
                 let warmups = session.logs.filter { $0["type"] == "warmup" }
                 let work = session.logs.filter { $0["type"] != "warmup" }
-                ForEach(warmups + work, id: \.id) { log in
-                    Text(HistoryText.result(log, session: session)).monospacedDigit()
+                ForEach(Array((warmups + work).enumerated()), id: \.element.id) { index, log in
+                    let result = HistoryText.result(log, session: session)
+                    let display = Text(result).monospacedDigit()
                         .foregroundStyle(log["type"] == "warmup" ? theme.dim : theme.ink)
+                    if editable {
+                        Button { edit(log) } label: {
+                            HStack {
+                                display
+                                Spacer(minLength: 8)
+                                Image(systemName: "pencil").foregroundStyle(theme.dim)
+                            }
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Correct set, \(result)")
+                        .accessibilityValue("Entry \(index + 1) of \(session.logs.count)")
+                        .accessibilityIdentifier("history.correct.\(log.id.string ?? "")")
+                    } else {
+                        display
+                    }
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("history.session.\(session.id.string ?? "")")
         }
     }
 }

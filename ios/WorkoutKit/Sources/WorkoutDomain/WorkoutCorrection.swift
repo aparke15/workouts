@@ -191,23 +191,15 @@ public struct HistoryFill: Sendable, Equatable {
         guard let newest = history.sessions.first else { return [] }
         switch history.metric {
         case "weight_reps":
-            // Sessions run newest first. The record keeps the first of equal tops in date order.
-            let last = top(of: newest, unit: history.unit)
-            var heaviest: (weight: Double, reps: Double, session: RepsHistory.Session)?
-            for session in history.sessions.reversed() {
-                guard let candidate = top(of: session, unit: history.unit) else { continue }
-                if let current = heaviest, candidate.weight < current.weight
-                    || (candidate.weight == current.weight && candidate.reps <= current.reps) { continue }
-                heaviest = (candidate.weight, candidate.reps, session)
-            }
             var out = [HistoryFill]()
-            if let last {
+            // Use the same rounded loads and earliest tie winner shown in the chart.
+            if let last = newest.top {
                 out.append(HistoryFill(.last, weight: weightIn(last.weight, from: history.unit, to: unit),
                                        reps: last.reps, from: newest))
             }
-            if let heaviest, heaviest.weight != last?.weight || heaviest.reps != last?.reps {
+            if let source = history.record(.top)?.session, let heaviest = source.top, heaviest != newest.top {
                 out.append(HistoryFill(.best, weight: weightIn(heaviest.weight, from: history.unit, to: unit),
-                                       reps: heaviest.reps, from: heaviest.session))
+                                       reps: heaviest.reps, from: source))
             }
             return out
         case "reps_only":
@@ -229,22 +221,6 @@ public struct HistoryFill: Sendable, Equatable {
         default:
             return []
         }
-    }
-
-    /// The top work set of a session in the history's unit, as `RepsHistory` ranks it.
-    static func top(of session: RepsHistory.Session, unit: String) -> (weight: Double, reps: Double)? {
-        var best: (weight: Double, reps: Double)?
-        for row in session.logs where row["type"] != "warmup" && !row.has("actualRounds") {
-            guard let weight = row["actualWeight"].number else { continue }
-            let from = session.sourceUnit
-            let converted = from == unit ? weight : (unit == "kg" ? weight * 0.45359237 : weight / 0.45359237)
-            let rounded = (converted * 10).rounded() / 10
-            guard rounded > 0 else { continue }
-            let reps = row["actualReps"].number ?? 0
-            if let current = best, (current.weight, current.reps) >= (rounded, reps) { continue }
-            best = (rounded, reps)
-        }
-        return best
     }
 
     /// Web `history.weightIn`: kilograms round to 0.5, pounds to whole numbers.

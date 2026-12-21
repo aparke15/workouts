@@ -54,7 +54,6 @@ struct ProgramEditor: View {
     @State private var interval = IntervalDraft()
     @State private var repsPerSide: Bool?
     @State private var lastSet = ""
-    @State private var history: RepsHistory?
     @State private var range = "8-12"
     @State private var weight = ""
     @State private var unit = "kg"
@@ -192,6 +191,10 @@ struct ProgramEditor: View {
                 }
                 if metric == .weighted {
                     TextField("Starting weight", text: $weight).keyboardType(.decimalPad)
+                    HistoryFills(exercise: ["name": .string(name), "metric": .string(metric.rawValue),
+                                            "progression": ["unit": .string(unit)]], histories: pastNames) { load, _ in
+                        weight = RecordValue.numeric(load).entryText
+                    }
                 } else if metric != .interval {
                     Toggle(metric == .time ? "Seconds per side" : "Reps per side", isOn: Binding(
                         get: { repsPerSide ?? (Equipment.guessPerSide(name: name, metric: metric.rawValue)["amount"] == true) },
@@ -257,6 +260,7 @@ struct ProgramEditor: View {
                 let timed = exercise.phoneMetric == .time
                 let perSide = Equipment.perSide(of: exercise)["amount"] == true
                 Text(exercise["name"].text ?? "").font(.headline)
+                    .loadingHistories($pastNames)
                 Picker("Set", selection: $index) {
                     ForEach(plans.indices, id: \.self) { i in
                         Text(plans[i].plannedSummary(for: exercise, in: weekPlans)).tag(i)
@@ -290,7 +294,14 @@ struct ProgramEditor: View {
                     TextField(timed ? "Seconds" : "Reps", text: $reps).keyboardType(weighted ? .numberPad : .decimalPad)
                         .accessibilityLabel(label).accessibilityIdentifier(timed ? "goal.seconds" : "goal.reps")
                 }.multilineTextAlignment(.trailing)
-                if !weighted {
+                if weighted {
+                    HistoryFills(exercise: exercise, histories: pastNames, fillsReps: true) { load, amount in
+                        weight = RecordValue.numeric(load).entryText
+                        reps = RecordValue.numeric(amount).entryText
+                    }
+                } else {
+                    let history = DoneBefore.exact(pastNames, name: exercise["name"].text ?? "",
+                                                   metric: exercise["metric"].text ?? "")
                     Group {
                         if let history, history.mixed {
                             Text(!timed && history.metric == "weight_reps"
@@ -312,12 +323,6 @@ struct ProgramEditor: View {
                     }
                     Text("Generated · \(plans[index][timed ? "goalTime" : "goalReps"].formatted) \(goalUnits)")
                         .foregroundStyle(.secondary)
-                        .task(id: exercise.id) {
-                            // Optional suggestions never change the goal until tapped.
-                            let key = RepsHistory.key(exercise["name"].text ?? "", metric: exercise["metric"].text ?? "")
-                            let past = try? await model.history(LocalDates(calendar: .current))
-                            if !Task.isCancelled { history = past?.exerciseHistories.first { $0.id == key } }
-                        }
                 }
                 Toggle("Apply to future weeks", isOn: $future)
                 Button("Save goal") {
@@ -443,8 +448,9 @@ private struct SwapCard: View {
                     }
                     .tint(theme.ink)
                     // One tap fills the weight last used for this name, when it means the same load.
-                    HistoryFills(exercise: exercise, name: name, histories: histories) {
-                        weight = RecordValue.numeric($0).entryText
+                    HistoryFills(exercise: Swaps.differentExercise(exercise, name: name, startWeight: nil),
+                                 histories: histories) { load, _ in
+                        weight = RecordValue.numeric(load).entryText
                     }
                     if exercise.phoneMetric == .weighted {
                         let label = "Starting weight (\(exercise.unit))"
