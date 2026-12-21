@@ -66,7 +66,7 @@ final class ExerciseProgressUITests: XCTestCase {
         fixture.tap("Done")
         fixture.tap("Save exercise")
         fixture.tap("workout.log")
-        let notice = app.descendants(matching: .any)["workout.record"]
+        let notice = app.staticTexts["workout.record"]
         XCTAssertTrue(notice.waitForExistence(timeout: 5))
         XCTAssertTrue(notice.label.contains("Heaviest"), notice.label)
         fixture.tap("workout.log")

@@ -21,6 +21,7 @@ struct HistoryView: View {
         fileprivate var revision: Load?
         fileprivate var failed = false
     }
+    @FocusState private var searchFocus: String?
     let cache: Cache
 
     private var calendar: Calendar {
@@ -109,9 +110,17 @@ struct HistoryView: View {
                             }
                         }
                     } else {
-                        ExerciseHistoryList(histories: history.exerciseHistories)
+                        ExerciseHistoryList(histories: history.exerciseHistories, focus: $searchFocus)
                     }
                 }.padding().id("exercise-history")
+            }
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                geometry.containerSize.height - geometry.contentInsets.bottom
+            } action: { old, new in
+                // A short history sits at the bottom until the keyboard reduces the viewport.
+                if new < old, searchFocus == "history.search" {
+                    reader.scrollTo("exercise-history", anchor: .top)
+                }
             }
         }
     }

@@ -9,7 +9,7 @@ struct ExerciseHistoryList: View {
     @Environment(\.calendar) private var calendar
     @Environment(\.dynamicTypeSize) private var size
     @Environment(\.scenePhase) private var phase
-    @FocusState private var focus: String?
+    let focus: FocusState<String?>.Binding
     @State private var query = ""
     @State private var metric: PhoneMetric?
     @State private var range: Range = .all
@@ -40,9 +40,9 @@ struct ExerciseHistoryList: View {
         let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
         return VStack(spacing: 8) {
             HStack {
-                WorkoutField(label: "Find an exercise", id: "history.search", prompt: "Find an exercise", text: $query, focus: $focus)
+                WorkoutField(label: "Find an exercise", id: "history.search", prompt: "Find an exercise", text: $query, focus: focus)
                     .autocorrectionDisabled().textInputAutocapitalization(.never)
-                    .submitLabel(.search).onSubmit { focus = nil }
+                    .submitLabel(.search).onSubmit { focus.wrappedValue = nil }
                 if !query.isEmpty {
                     Button("Clear search", systemImage: "xmark.circle.fill") { query = "" }
                         .labelStyle(.iconOnly)
@@ -87,7 +87,8 @@ struct ExerciseHistoryList: View {
     var body: some View {
         let heading = histories.allSatisfy { $0.metric == "reps_only" && !$0.mixed } ? "Reps only" : "Exercise history"
         let rows = RepsHistory.search(histories, query: query, metric: metric, since: range.start(at: now, calendar: calendar))
-        LazyVStack(alignment: .leading, spacing: 12) {
+        // Keep the focused field mounted as the keyboard and result count change.
+        VStack(alignment: .leading, spacing: 12) {
             Text("\(heading) · \(range.rawValue)").font(.headline).accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("history.title")
             filters
@@ -96,7 +97,7 @@ struct ExerciseHistoryList: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("No matching exercises").font(.headline).accessibilityIdentifier("history.noMatches")
                         Button("Clear search and filters") {
-                            focus = nil
+                            focus.wrappedValue = nil
                             query = ""
                             metric = nil
                             range = .all
@@ -105,17 +106,20 @@ struct ExerciseHistoryList: View {
                         .accessibilityIdentifier("history.reset")
                     }
                 }
-            }
-            ForEach(rows) { item in
-                Button {
-                    focus = nil
-                    selected = Selection(id: item.id)
-                } label: {
-                    ExerciseHistoryRow(history: item)
+            } else {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    ForEach(rows) { item in
+                        Button {
+                            focus.wrappedValue = nil
+                            selected = Selection(id: item.id)
+                        } label: {
+                            ExerciseHistoryRow(history: item)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("history.exercise.\(item.name)")
+                        .accessibilityHint("Show charts, personal records and sessions")
+                    }
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("history.exercise.\(item.name)")
-                .accessibilityHint("Show charts, personal records and sessions")
             }
         }
         .foregroundStyle(theme.ink)
