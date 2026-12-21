@@ -36,6 +36,7 @@ struct ProgramDayEditor: View {
             }.listRowBackground(theme.panel)
             if !day.exercises.isEmpty {
                 Section {
+                    Text("Exercises").font(.headline).accessibilityAddTraits(.isHeader)
                     let labels = Supersets.labels(day.exercises)
                     ForEach(day.exercises, id: \.id) { exercise in
                         exerciseRow(exercise, label: labels[exercise.id])
@@ -44,8 +45,6 @@ struct ProgramDayEditor: View {
                         guard let from = source.first, day.exercises.indices.contains(from) else { return }
                         day.moveExercise(day.exercises[from].id, to: destination > from ? destination - 1 : destination)
                     }
-                } header: {
-                    Text("Exercises").font(.headline)
                 } footer: {
                     Text("Supersets run together while their exercises are next to each other. Archiving keeps logged sets in history.")
                         .foregroundStyle(theme.dim)

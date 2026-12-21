@@ -235,6 +235,7 @@ private struct ProgramEditForm: View {
     @ViewBuilder private var dayList: some View {
         let visible = edit.days.filter { !$0.removed }
         Section {
+            Text("Days").font(.headline).accessibilityAddTraits(.isHeader)
             ForEach(visible) { day in
                 let name = day.name.isEmpty ? "New day" : day.name
                 let detail = edit.type == .mobility ? "Mobility" : day.type.rawValue.capitalized
@@ -277,8 +278,6 @@ private struct ProgramEditForm: View {
             }
             .buttonStyle(WorkoutButtonStyle(variant: .secondary, size: .small))
             .accessibilityIdentifier("edit.addDay")
-        } header: {
-            Text("Days").font(.headline)
         } footer: {
             if !visible.allSatisfy(\.valid) { Text("Check the marked days before saving.").foregroundStyle(theme.bad) }
         }.listRowBackground(theme.panel)
