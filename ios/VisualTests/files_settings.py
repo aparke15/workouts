@@ -44,11 +44,20 @@ def prepare_files(ref):
         }
         .task(id: model.historyRevision)""")
         review = dest / "ios/WorkoutGuy/ProgramFilesView.swift"
-        # Keep the spreadsheet tab summary at the bottom during resizing.
-        replace(review, ".foregroundStyle(theme.ink)\n                    .background(theme.base)", """
+        # Fit the workbook details, prioritizing the tab heading on smaller
+        # viewports. Follow the section through changes in Dynamic Type.
+        replace(review, "ScrollView {", "ScrollViewReader { reader in ScrollView {")
+        replace(review, "ProgramSheetTabs(tabs: sheetTabs)\n            }", """
+                ProgramSheetTabs(tabs: sheetTabs)
+            }.id("workbook")""")
+        replace(review, ".background(theme.base)\n                } else {", """
+                    .background(theme.base)
                     .defaultScrollAnchor(.bottom)
-                    .foregroundStyle(theme.ink)
-                    .background(theme.base)""")
+                    .onScrollGeometryChange(for: CGSize.self) { $0.contentSize } action: { _, _ in
+                        reader.scrollTo("workbook", anchor: .top)
+                    }
+                    }
+                } else {""")
     return dest
 
 
