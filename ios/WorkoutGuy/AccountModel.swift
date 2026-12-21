@@ -65,6 +65,9 @@ final class AccountModel {
         #if DEBUG
         let arguments = ProcessInfo.processInfo.arguments
         if arguments.contains("-syntheticAccount") {
+            guard TrainingDebug.testing, arguments.contains("-checkOfflineLaunch") else {
+                return .unconfigured
+            }
             var folder = URL.applicationSupportDirectory
             TrainingDebug.scope(&folder)
             let directory = folder.appending(path: "synthetic-account")

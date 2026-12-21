@@ -55,6 +55,17 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertTrue(app.otherElements["signIn.sheet"].waitForNonExistence(timeout: 10))
     }
 
+    func testSyntheticAccountRequiresOfflineGuard() {
+        // Always isolate storage, even when deliberately omitting the guard.
+        app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
+        app.launchArguments = ["-syntheticAccount", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        tap("tab.account")
+        see("Your workouts are stored locally. Sync is off.")
+        XCTAssertFalse(app.buttons["account.signIn"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["account.syncCard"].exists)
+    }
+
     func testEmailSignInShowsOnlyTheAccountThenSignOutReturnsToAnEmptyLocalSpace() {
         launch()
         never("Program A")
