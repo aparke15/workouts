@@ -41,6 +41,25 @@ final class TrainingDebug {
     private var failNextHistory = ProcessInfo.processInfo.arguments.contains("-failFirstHistory")
     private var failNextLog = ProcessInfo.processInfo.arguments.contains("-failFirstLog")
     private var failCorrectionEdit = ProcessInfo.processInfo.arguments.contains("-failFirstCorrectionEdit")
+    private var failPreference = ProcessInfo.processInfo.arguments.contains("-failFirstPreference")
+    private var stalePreference = ProcessInfo.processInfo.arguments.contains("-stalePreference")
+
+    /// Stale preference tests commit a competing row in the disposable UI test store.
+    func preferenceFault(_ store: WorkoutStore, in space: ShownSpace, at time: Int64) async throws -> WriteFault {
+        guard Self.testing else { return WriteFault(inject: false) }
+        if stalePreference {
+            stalePreference = false
+            try await store.command(in: space) { tx in
+                let row: RecordValue = [
+                    "id": "settings", "unit": "kg", "mark": ["kind": "color", "color": "blue"],
+                    "createdAt": 1, "updatedAt": .integer(time),
+                ]
+                try tx.put(.accountSettings, payload: String(decoding: row.jsonData(), as: UTF8.self))
+            }
+        }
+        defer { failPreference = false }
+        return WriteFault(inject: failPreference)
+    }
 
     /// Early finish and deletion keep their existing flags. Every other correction and Undo
     /// shares one. Nothing is written when the injected fault rolls the transaction back.
