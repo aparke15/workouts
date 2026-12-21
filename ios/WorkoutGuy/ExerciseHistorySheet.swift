@@ -152,6 +152,7 @@ struct CurrentExerciseHistory: View {
     @State private var history: WorkoutHistory?
     @State private var failed = false
     @State private var retry = 0
+    @FocusState private var searchFocus: String?
 
     private struct Load: Equatable {
         let revision: Int
@@ -169,7 +170,7 @@ struct CurrentExerciseHistory: View {
                 } else {
                     NavigationStack {
                         ScrollView {
-                            ExerciseHistoryList(histories: history.exerciseHistories).padding()
+                            ExerciseHistoryList(histories: history.exerciseHistories, focus: $searchFocus).padding()
                         }
                         .background(theme.base)
                         .navigationTitle("Exercise history")
