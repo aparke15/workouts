@@ -157,7 +157,7 @@ struct DaySection: View {
                             HStack {
                                 Text("Set \(plan["setNumber"].formatted) · \(actual)").font(.subheadline)
                                     .accessibilityIdentifier("week.actual.\(plan.id.string ?? "")")
-                                if lineup != nil, let metric = exercise.phoneMetric, metric != .interval {
+                                if lineup != nil, exercise.phoneMetric != nil {
                                     Spacer(minLength: 0)
                                     Button {
                                         model.editor = .correction(.completed(log))
@@ -186,15 +186,16 @@ struct DaySection: View {
                     }
                     // Week-only or future sets, sides and permanent replacement (WorkoutCorrectionViews.swift).
                     if lineup != nil, supported, week >= program.progress.currentWeek,
-                       let metric = exercise.phoneMetric, metric != .interval {
+                       let metric = exercise.phoneMetric {
+                        let settings = metric == .interval ? "Sets and replacement" : "Sets, sides and replacement"
                         Button {
                             model.editor = .correction(.exercise(program, exercise, week: week))
                         } label: {
-                            Text("Sets, sides and replacement").frame(minHeight: 44)
+                            Text(settings).frame(minHeight: 44)
                         }
                         .buttonStyle(.borderless)
                         .tint(theme.ink)
-                        .accessibilityLabel("\(training.title(exercise)) sets, sides and replacement")
+                        .accessibilityLabel("\(training.title(exercise)) \(settings.lowercased())")
                         .accessibilityIdentifier("exercise.settings.\(exercise.id.string ?? "")")
                     }
                 }

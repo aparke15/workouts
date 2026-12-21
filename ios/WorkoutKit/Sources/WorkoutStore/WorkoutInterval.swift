@@ -91,12 +91,3 @@ extension StoreCommand {
         return settings["countdown"].int ?? 5
     }
 }
-
-extension IntervalActual {
-    func isValid(for timer: IntervalTimer) -> Bool {
-        kind == timer.resultKind && fields.values.allSatisfy {
-            guard let n = $0.number else { return false }
-            return (0...Double(Limits.value)).contains(n)
-        }
-    }
-}

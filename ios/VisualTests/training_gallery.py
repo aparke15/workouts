@@ -32,6 +32,8 @@ GROUPS = [
          "Row, week 1. Change the weight, reps or set type, or clear the result."),
         ("history", "Correct a finished set",
          "The first set was logged and the other two skipped. Open the same result after finishing early."),
+        ("interval", "Correct an interval",
+         "Morning circuit with four rounds and two extra reps. Editing the result keeps the original timer."),
         ("settings", "Change an exercise",
          "Three sets of Row. Review set count, side conventions and permanent replacement."),
         ("notice", "Add one set",

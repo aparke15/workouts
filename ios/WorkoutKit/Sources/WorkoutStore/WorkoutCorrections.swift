@@ -132,9 +132,12 @@ extension StoreCommand {
                                inWorkout: true)
         case let .replaceInWorkout(target, exercise, name, startWeight):
             let (program, before, _) = try workoutImage(target, plan: nil)
-            let planned = try trainingProgram(program).progress.exercises.first { $0.id == exercise }
+            let session = try checkedSetSession(target)
+            let day = try session.day(in: workoutProgram(session))
+            guard let planned = day.exercises.first(where: { $0.id == exercise }) else { throw CorrectionError.changed }
+            try target.checkAppend(planned, in: day)
             try swap(target, exercise: exercise, name: name, startWeight: startWeight, stamp)
-            return try receipt(.replaced, subject: planned?["name"].text ?? "", program: program, before: before,
+            return try receipt(.replaced, subject: planned["name"].text ?? "", program: program, before: before,
                                inWorkout: true)
         case .finishEarly(let target):
             guard let running = try session(), let saved = try activeSession() else { throw CorrectionError.changed }
@@ -174,8 +177,10 @@ extension StoreCommand {
               let program = try liveRows(.programs, program: id).first else { return nil }
         let full = try trainingProgram(id)
         guard full.progress.logs.contains(log), let plan = full.progress.plans.first(where: { $0.id == slot }),
+              plan["exerciseId"] == log["exerciseId"], plan["week"] == log["week"],
               let exercise = full.progress.exercises.first(where: { $0["id"] == log["exerciseId"] }),
-              let metric = exercise.phoneMetric, metric != .interval else { return nil }
+              let metric = exercise.phoneMetric, metric != .interval || IntervalTimer(exercise["timer"]) != nil
+        else { return nil }
         let week = plan["week"].int ?? 0
         let plans = full.progress.plans.filter { $0["exerciseId"] == exercise["id"] && $0["week"].int == week }
         let day = full.progress.days.first { $0["id"] == exercise["dayId"] }
@@ -196,10 +201,10 @@ extension StoreCommand {
         guard try activeSession() == nil else { throw CorrectionError.workoutRunning }
         guard try canRegenerate(reviewed.program) else { throw CorrectionError.programEnded }
         guard let current = try completedSet(for: reviewed.log), current.plan == reviewed.plan,
-              current.exercise == reviewed.exercise, let metric = current.exercise.phoneMetric
+              current.exercise == reviewed.exercise, current.type == reviewed.type
         else { throw CorrectionError.changed }
         if let actual {
-            try rewriteLog(current.log, actual: actual, type: type, metric: metric, stamp)
+            try rewriteLog(current.log, actual: actual, type: type, exercise: current.exercise, stamp)
         } else {
             try clearLogs(program: reviewed.program, plan: reviewed.plan.id, stamp)
         }
@@ -213,15 +218,16 @@ extension StoreCommand {
         var session = try checkedSetSession(target)
         let day = try session.day(in: workoutProgram(session))
         try day.requirePhoneLogging()
-        guard session.interval?.run == nil, let row = day.plans.first(where: { $0.id == plan }),
+        guard let row = day.plans.first(where: { $0.id == plan }),
               let exercise = day.exercises.first(where: { $0["id"] == row["exerciseId"] }),
-              let metric = exercise.phoneMetric, metric != .interval, let log = day.logs[plan]
+              let log = day.logs[plan], log["exerciseId"] == row["exerciseId"], log["week"] == row["week"]
         else { throw WorkoutInputError.staleSet }
-        try target.checkMetric(exercise)
+        let planned = SetRules.plannedType(exercise, plan: row, plans: day.plans)
+        try target.checkSet(row, exercise: exercise, plannedType: planned)
         try target.checkLog(log, plan: row)
         let program = RecordKey(session.programId)
         if let actual {
-            try rewriteLog(log, actual: actual, type: type, metric: metric, stamp)
+            try rewriteLog(log, actual: actual, type: type, exercise: exercise, stamp)
         } else {
             try clearLogs(program: program, plan: plan, stamp)
         }
@@ -235,8 +241,8 @@ extension StoreCommand {
         let full = try workoutProgram(session)
         let day = session.day(in: full)
         try day.requirePhoneLogging()
-        guard session.interval == nil, let exercise = day.exercises.first(where: { $0.id == reviewed.id }),
-              exercise == reviewed, let metric = exercise.phoneMetric, metric != .interval
+        guard let exercise = day.exercises.first(where: { $0.id == reviewed.id }),
+              exercise == reviewed, exercise.phoneMetric != nil
         else { throw WorkoutInputError.staleSet }
         try target.checkMetric(exercise)
         try target.checkAppend(exercise, in: day)
@@ -414,9 +420,14 @@ extension StoreCommand {
         return (full, exercise)
     }
 
-    private func rewriteLog(_ log: RecordValue, actual: SetCorrection, type: String?, metric: PhoneMetric,
+    private func rewriteLog(_ log: RecordValue, actual: SetCorrection, type: String?, exercise: RecordValue,
                             _ stamp: TrainingWrite) throws {
-        guard actual.metric == metric, actual.isValid else { throw CorrectionError.unavailable }
+        guard let metric = exercise.phoneMetric, actual.metric == metric, actual.isValid
+        else { throw CorrectionError.unavailable }
+        if case .interval(let result) = actual {
+            guard let timer = IntervalTimer(exercise["timer"]), result.isValid(for: timer)
+            else { throw CorrectionError.unavailable }
+        }
         if let type, !SetRules.allowedTypes(metric.rawValue).contains(type) { throw CorrectionError.unavailable }
         guard var fields = SetCorrection.corrected(log, with: actual, type: type) else { throw StoreError.invalidRecord }
         fields["updatedAt"] = stamp.version(after: log["updatedAt"])
@@ -445,6 +456,9 @@ extension StoreCommand {
         throws -> (RecordKey, [CorrectionRowKey: RecordValue], String) {
         guard target.space == space else { throw StoreError.wrongSpace }
         guard let running = try session() else { throw WorkoutInputError.staleSet }
+        // A correction can reopen an earlier slot or replace the current
+        // plan. Don't let snapshot reconciliation retire a pending result.
+        guard running.interval == nil else { throw CorrectionError.unavailable }
         let program = RecordKey(running.programId)
         let before = try programImage(program)
         var name = ""

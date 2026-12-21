@@ -32,7 +32,7 @@ for pass in first repeat; do
         -resultBundlePath "$dest.xcresult" CODE_SIGNING_ALLOWED=NO > "$dest.log" 2>&1 || result=1
     xcrun xcresulttool export attachments --path "$dest.xcresult" --output-path "$dest"
     python3 -B ios/VisualTests/collect.py "$dest" "$dest-png"
-    test "$(find "$dest-png" -name 'correction-*.png' | wc -l)" -eq 16
+    test "$(find "$dest-png" -name 'correction-*.png' | wc -l)" -eq 20
 done
 diff -qr "$out/after-first-png" "$out/after-repeat-png" || result=1
 exit "$result"

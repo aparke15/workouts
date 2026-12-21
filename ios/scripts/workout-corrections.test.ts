@@ -80,6 +80,29 @@ it('corrects a logged set in place and clears it', async () => {
   expect((await loadProgram(program))!.logs).toEqual([]);
 });
 
+it('keeps the original date and ID when correcting an AMRAP result', async () => {
+  const { program } = await seed();
+  const day = await addDay(program, 'Circuit', 'strength');
+  const timer = { repeat: 1, restBetween: 0, blocks: [{ kind: 'amrap' as const, time: 480 }] };
+  const exercise = await addExercise(day, {
+    name: 'Morning circuit', metric: 'interval', defaultSets: 1, repRange: 'AMRAP 8 min',
+    restSeconds: 0, timer, progression: { type: 'double_progression', unit: 'kg', increment: 2.5 },
+  });
+  const first = await plan(program, exercise, 1, 1);
+  vi.setSystemTime(150);
+  await logSet(first.id, {}, false);
+  const [skipped] = await db.setLogs.toArray();
+  vi.setSystemTime(175);
+  await logSet(first.id, { rounds: 4, reps: 2 });
+  const [actual] = await db.setLogs.toArray();
+  expect(actual).toMatchObject({ id: skipped!.id, date: 150, actualRounds: 4, actualReps: 2, done: true });
+  expect(actual!.type).toBeUndefined();
+  vi.setSystemTime(60200);
+  await logSet(first.id, { rounds: 5, reps: 0 });
+  expect(await db.setLogs.get(skipped!.id)).toMatchObject({ date: 150, actualRounds: 5, actualReps: 0 });
+  expect((await loadProgram(program))!.exercises.find(ex => ex.id === exercise)?.timer).toEqual(timer);
+});
+
 it('replaces an exercise from the next open week and keeps history with the original', async () => {
   const { program, press } = await seed();
   await logSet((await plan(program, press, 1, 1)).id, { weight: 60, reps: 10 });

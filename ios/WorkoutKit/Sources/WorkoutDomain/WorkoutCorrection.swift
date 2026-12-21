@@ -34,12 +34,14 @@ public enum SetCorrection: Sendable, Equatable {
     case weighted(weight: Double, reps: Int)
     case repsOnly(Double)
     case time(Double)
+    case interval(IntervalActual)
 
     public var metric: PhoneMetric {
         switch self {
         case .weighted: .weighted
         case .repsOnly: .repsOnly
         case .time: .time
+        case .interval: .interval
         }
     }
 
@@ -51,6 +53,7 @@ public enum SetCorrection: Sendable, Equatable {
             return weight.isFinite && weight >= 0 && weight <= limit && reps >= 0 && reps <= Limits.value
         case .repsOnly(let value), .time(let value):
             return value.isFinite && value >= 0 && value <= limit
+        case .interval(let actual): return actual.validAmounts
         }
     }
 
@@ -59,13 +62,14 @@ public enum SetCorrection: Sendable, Equatable {
         case .weighted(let weight, let reps): ["actualWeight": .numeric(weight), "actualReps": .integer(Int64(reps))]
         case .repsOnly(let reps): ["actualReps": .numeric(reps)]
         case .time(let seconds): ["actualTime": .numeric(seconds)]
+        case .interval(let actual): actual.fields
         }
     }
 
     static let actualKeys: [RecordKey] = ["actualWeight", "actualReps", "actualTime", "actualRounds"]
 
     /// The stored actuals of a log, when they fit the metric. A skip has none.
-    public init?(log: RecordValue, metric: PhoneMetric) {
+    public init?(log: RecordValue, metric: PhoneMetric, timer: IntervalTimer? = nil) {
         switch metric {
         case .weighted:
             guard let weight = log["actualWeight"].number, let reps = log["actualReps"].int else { return nil }
@@ -77,7 +81,12 @@ public enum SetCorrection: Sendable, Equatable {
             guard let seconds = log["actualTime"].number else { return nil }
             self = .time(seconds)
         case .interval:
-            return nil
+            guard let timer else { return nil }
+            // A historical AMRAP may omit zero extra reps.
+            let reps = log["actualReps"].number ?? (timer.resultKind == "amrap" ? 0 : nil)
+            guard let actual = IntervalActual(timer: timer, rounds: log["actualRounds"].number,
+                                              reps: reps, seconds: log["actualTime"].number) else { return nil }
+            self = .interval(actual)
         }
     }
 

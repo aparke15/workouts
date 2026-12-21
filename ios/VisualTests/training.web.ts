@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 const out = process.env.TRAINING_WEB_DIR;
 if (!out && !process.env.TRAINING_SMOKE) throw new Error('Set TRAINING_WEB_DIR to a fresh directory');
-const events = ['set', 'history', 'settings', 'notice'] as const;
+const events = ['set', 'history', 'settings', 'notice', 'interval'] as const;
 const settings = ['account', 'chosen', 'calendar-emoji', 'calendar-color', 'review'] as const;
 type Mode = 'dark' | 'light';
 
@@ -49,7 +49,7 @@ async function capture(page: Page, group: string, state: string, mode: Mode) {
       await document.fonts.ready;
       await new Promise(resolve => requestAnimationFrame(resolve));
       const selector = {
-        set: '[aria-label="set 1 logger"]', history: '[aria-label="set 1 logger"]',
+        set: '[aria-label="set 1 logger"]', history: '[aria-label="set 1 logger"]', interval: '[aria-label="set 1 logger"]',
         account: '[aria-label="settings"]', chosen: '[aria-label="calendar mark"]',
         review: 'main section:has([aria-label="add week"])',
       }[state];
@@ -74,7 +74,7 @@ for (const mode of ['dark', 'light'] as const) {
   for (const state of events) {
     test('correction ' + state + ' ' + mode, async ({ page, baseURL }) => {
       const theme = await open(page, baseURL, mode);
-      const logged = state === 'set' || state === 'history';
+      const logged = state === 'set' || state === 'history' || state === 'interval';
       await page.evaluate(async ({ logged, theme, state }) => {
         const load = (path: string) => import(path);
         const { updateAccountSettings } = await load('/src/db/account.ts');
@@ -85,7 +85,11 @@ for (const mode of ['dark', 'light'] as const) {
         const programId = await createProgram({ name: 'Timing', weeks: 6, isTemplate: false });
         await setActiveProgram(programId);
         const day = await addDay(programId, 'Pull', 'strength');
-        const exerciseId = await addExercise(day, {
+        const exerciseId = await addExercise(day, state === 'interval' ? {
+          name: 'Morning circuit', metric: 'interval', defaultSets: 3, repRange: 'AMRAP 8 min', restSeconds: 0,
+          timer: { repeat: 1, restBetween: 0, blocks: [{ kind: 'amrap', time: 480 }] },
+          progression: { type: 'double_progression', unit: 'kg', increment: 2.5 },
+        } : {
           name: 'Row', metric: 'weight_reps', defaultSets: 3, repRange: '8-12', startWeight: 20, restSeconds: 0,
           progression: { type: 'double_progression', unit: 'kg', increment: 2.5 },
         });
@@ -93,7 +97,7 @@ for (const mode of ['dark', 'light'] as const) {
           await startWorkout(programId, day, 1);
           const full = await loadProgram(programId);
           const first = full.plans.find((p: { week: number; setNumber: number }) => p.week === 1 && p.setNumber === 1);
-          await logSet(first.id, { weight: 20, reps: 12 });
+          await logSet(first.id, state === 'interval' ? { rounds: 4, reps: 2 } : { weight: 20, reps: 12 });
           if (state === 'history') {
             await finishDay(programId, day, 1);
             if (!await finishWorkout()) throw new Error('Could not finish the workout');
@@ -105,8 +109,13 @@ for (const mode of ['dark', 'light'] as const) {
       if (logged) {
         await page.getByRole('button', { name: 'set 1', exact: true }).click();
         const editor = page.getByRole('region', { name: 'set 1 logger' });
-        await expect(editor.getByLabel('weight', { exact: true })).toHaveValue('20');
-        await expect(editor.getByLabel('reps', { exact: true })).toHaveValue('12');
+        if (state === 'interval') {
+          await expect(editor.getByLabel('rounds', { exact: true })).toHaveValue('4');
+          await expect(editor.getByLabel('extra reps', { exact: true })).toHaveValue('2');
+        } else {
+          await expect(editor.getByLabel('weight', { exact: true })).toHaveValue('20');
+          await expect(editor.getByLabel('reps', { exact: true })).toHaveValue('12');
+        }
         await expect(editor.getByRole('button', { name: 'clear', exact: true })).toBeVisible();
       } else {
         const add = page.getByRole('button', { name: '+ add set', exact: true });
