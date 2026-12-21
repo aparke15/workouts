@@ -37,6 +37,24 @@ private func goals(_ tx: borrowing StoreCommand) throws -> [RecordValue] {
     try tx.trainingProgram("p").progress.plans.map { .array([$0["id"], $0["goalWeight"], $0["goalReps"]]) }
 }
 
+/// A second phone's log for the same slot with another ID, landed as a sync would.
+private func peer(_ tx: borrowing StoreCommand, like log: RecordValue, id: String, at time: Int64,
+                  weight: Double) throws {
+    var fields = try XCTUnwrap(log.fields)
+    fields["id"] = .string(id)
+    fields["actualWeight"] = .numeric(weight)
+    fields["done"] = true
+    fields["deletedAt"] = nil
+    fields["createdAt"] = .integer(time)
+    fields["updatedAt"] = .integer(time)
+    fields["date"] = .integer(time)
+    _ = try tx.put(.setLogs, payload: String(decoding: RecordValue.object(fields).jsonData(), as: UTF8.self))
+}
+
+private func winners(_ tx: borrowing StoreCommand) throws -> [RecordKey] {
+    RepsHistory.completedLogs(try tx.liveRows(.setLogs, program: "p"), programs: ["p"]).map(\.id)
+}
+
 extension WorkoutStoreTests {
     func testCorrectionEditsAndClearsAWorkoutSetThenUndoes() async throws {
         let store = try WorkoutStore(url: temporaryStoreURL())
@@ -373,6 +391,87 @@ extension WorkoutStoreTests {
         try await store.command(in: .local) { tx in
             XCTAssertEqual(try press(tx)["weekSetCounts"], ["1": 4])
             XCTAssertEqual(try plans(tx, week: 1).count, 4)
+        }
+    }
+    func testCorrectionUndoRefusesAnEditAfterAPeerWinner() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        try await store.command(in: .local) { tx in
+            try seedCorrection(tx)
+            try tx.logOutsideWorkout(program: "p", plan: "ax:w1:s1", weight: 60, reps: 10, at(200))
+            let log = try XCTUnwrap(tx.liveRows(.setLogs, program: "p").first)
+            let receipt = try XCTUnwrap(tx.correct(.editSet(XCTUnwrap(tx.completedSet(for: log)),
+                                                            .weighted(weight: 62, reps: 12), type: "amrap"), at(300)))
+            let edited = try XCTUnwrap(tx.liveRows(.setLogs, program: "p").first)
+            XCTAssertEqual(edited["type"], "amrap")
+            try peer(tx, like: edited, id: "peer", at: 400, weight: 65)
+            XCTAssertEqual(try winners(tx), ["peer"])
+            let planned = try goals(tx)
+            let marks = [try tx.record(.setLogs, key: log.id), try tx.record(.setLogs, id: "peer")]
+            XCTAssertThrowsError(try tx.correct(.undo(receipt), at(500))) {
+                XCTAssertEqual($0 as? CorrectionError, .changed)
+            }
+            XCTAssertEqual(try winners(tx), ["peer"])
+            XCTAssertEqual(try goals(tx), planned)
+            XCTAssertEqual([try tx.record(.setLogs, key: log.id), try tx.record(.setLogs, id: "peer")], marks)
+        }
+    }
+
+    func testCorrectionUndoRefusesAClearAfterACompetingLog() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        try await store.command(in: .local) { tx in
+            try seedCorrection(tx)
+            try tx.logOutsideWorkout(program: "p", plan: "ax:w1:s1", weight: 60, reps: 10, at(200))
+            let log = try XCTUnwrap(tx.liveRows(.setLogs, program: "p").first)
+            let receipt = try XCTUnwrap(tx.correct(.clearSet(XCTUnwrap(tx.completedSet(for: log))), at(300)))
+            try peer(tx, like: log, id: "peer", at: 400, weight: 65)
+            let planned = try goals(tx)
+            let marks = [try tx.record(.setLogs, key: log.id), try tx.record(.setLogs, id: "peer")]
+            XCTAssertThrowsError(try tx.correct(.undo(receipt), at(500))) {
+                XCTAssertEqual($0 as? CorrectionError, .changed)
+            }
+            XCTAssertEqual(try tx.liveRows(.setLogs, program: "p").map(\.id), ["peer"])
+            XCTAssertEqual(try goals(tx), planned)
+            XCTAssertEqual([try tx.record(.setLogs, key: log.id), try tx.record(.setLogs, id: "peer")], marks)
+        }
+    }
+
+    func testCorrectionUndoOfAClearKeepsDuplicateOrderOnASlowClock() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        try await store.command(in: .local) { tx in
+            try seedCorrection(tx)
+            try tx.logOutsideWorkout(program: "p", plan: "ax:w1:s1", weight: 60, reps: 10, at(200))
+            let older = try XCTUnwrap(tx.liveRows(.setLogs, program: "p").first)
+            try peer(tx, like: older, id: "dup", at: 250, weight: 65)
+            XCTAssertEqual(try winners(tx), ["dup"])
+            let dup = try XCTUnwrap(tx.liveRows(.setLogs, program: "p").first { $0.id == "dup" })
+            let planned = try goals(tx)
+            let receipt = try XCTUnwrap(tx.correct(.clearSet(XCTUnwrap(tx.completedSet(for: dup))), at(300)))
+            XCTAssertEqual(try tx.liveRows(.setLogs, program: "p").count, 0)
+            // The phone clock now reads earlier than every write so far.
+            _ = try tx.correct(.undo(receipt), at(100))
+            let restored = try tx.liveRows(.setLogs, program: "p")
+            let versions = Dictionary(uniqueKeysWithValues: restored.map { ($0.id, $0["updatedAt"].number ?? 0) })
+            XCTAssertEqual(Set(versions.keys), [older.id, "dup"])
+            XCTAssertGreaterThan(versions[older.id] ?? 0, 300)
+            XCTAssertGreaterThan(versions["dup"] ?? 0, versions[older.id] ?? .infinity)
+            XCTAssertEqual(try winners(tx), ["dup"])
+            XCTAssertEqual(try goals(tx), planned)
+        }
+    }
+
+    func testCorrectionUndoRefusesAfterAnotherPlanSlotChanged() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        try await store.command(in: .local) { tx in
+            try seedCorrection(tx)
+            let receipt = try XCTUnwrap(tx.correct(.changeSets(program: "p", exercise: press(tx), week: 1, delta: 1,
+                                                               scope: .week), at(200)))
+            try tx.setGoal(program: "p", plan: "ax:w2:s1", weight: 70, reps: 8, future: false, at(210))
+            let planned = try goals(tx)
+            XCTAssertThrowsError(try tx.correct(.undo(receipt), at(220))) {
+                XCTAssertEqual($0 as? CorrectionError, .changed)
+            }
+            XCTAssertEqual(try press(tx)["weekSetCounts"], ["1": 4])
+            XCTAssertEqual(try goals(tx), planned)
         }
     }
 }

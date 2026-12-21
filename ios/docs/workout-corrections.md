@@ -31,8 +31,9 @@ offer after every change. Web behavior is the reference: `src/db/repo.ts`
      with nothing logged and history stays with the original.
 6. **Calendar → Edit workout → Delete workout** now offers Undo too.
 7. Every change shows a bar above the tab bar for five seconds with **Undo**.
-   Undo restores exactly the rows the change wrote, only if none has changed
-   since. Otherwise it says nothing changed. A relaunch keeps the change and
+   Undo restores exactly the rows the change wrote, only while nothing in that
+   program has changed since, including a log from another phone for the same
+   set or a regenerated goal. Otherwise it says nothing changed. A relaunch keeps the change and
    drops the offer.
 
 Writing the workout note shows **Last note · Week N** (with the program when
@@ -86,8 +87,13 @@ web, so check `history.metric` before using a fill.
   Each command runs in one transaction and returns an in-memory
   `CorrectionReceipt` with before and after images of every changed row of
   the program (days, exercises, plans, logs, notes, workouts).
-- Undo checks every after image first, then restores the before images with
-  versions newer than anything the change wrote, tombstoning created rows.
+- Undo first requires the whole program image, deleted rows included, to
+  equal the receipt's after image. A competing log with another ID, a new
+  winner or a changed plan slot refuses it and nothing is written, so
+  winners, goals and pending marks stay. It then restores the before images
+  with versions newer than anything the change wrote, even on a slow clock,
+  in their original version order so duplicate logs keep the same winner.
+  Created rows are tombstoned.
   In-workout receipts also require the workout revision the change left.
   An early finish reopens only when no workout or standalone timer runs.
 - **App** `TrainingModel+Corrections.swift` runs actions with the same rest

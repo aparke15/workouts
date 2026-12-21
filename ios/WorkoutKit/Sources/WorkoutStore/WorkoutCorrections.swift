@@ -62,6 +62,10 @@ public struct CorrectionReceipt: Sendable, Identifiable {
     let space: ShownSpace
     let program: RecordKey
     let changes: [CorrectionChange]
+    /// Every row of the program as the change left it, deleted rows included. A
+    /// new log with another ID for an affected slot, a new winner, a regenerated
+    /// plan or a peer edit anywhere in the program refuses the Undo.
+    let image: [CorrectionRowKey: RecordValue]
     /// The running workout before an early finish, reopened on undo.
     let reopening: Data?
     /// The workout revision an in-workout correction left.
@@ -344,7 +348,9 @@ extension StoreCommand {
         } else if receipt.kind != .workoutDeleted, running != nil {
             throw CorrectionError.workoutRunning
         }
-        // Check every row before reverting any of them.
+        // Check the whole program, then every changed row, before reverting any of them.
+        // Nothing is written on refusal, so winners, goals and pending marks stay.
+        guard try programImage(receipt.program) == receipt.image else { throw CorrectionError.changed }
         var current = [RecordValue]()
         for change in receipt.changes {
             guard let stored = try record(change.kind, key: change.id),
@@ -352,15 +358,26 @@ extension StoreCommand {
             else { throw CorrectionError.changed }
             current.append(row)
         }
-        // A newer version than every row the command wrote, even on a slow clock.
-        let edit = stamp.draftEdit
-        for (change, row) in zip(receipt.changes, current) {
+        // Versions newer than every row the command wrote, even on a slow clock. Restore
+        // in the original version order so duplicate logs keep the same winner.
+        let newest = current.compactMap { $0["updatedAt"].number }.max().map { $0.rounded(.down) + 1 } ?? 0
+        var next = max(Double(stamp.at), newest)
+        let ordered = zip(receipt.changes, current).sorted { a, b in
+            let x = (a.0.before ?? a.1)["updatedAt"].number ?? 0, y = (b.0.before ?? b.1)["updatedAt"].number ?? 0
+            return x != y ? x < y : (a.0.kind.rawValue, a.0.id) < (b.0.kind.rawValue, b.0.id)
+        }
+        let time = stamp.draftEdit.time
+        for (change, row) in ordered {
+            let version = RecordValue.numeric(next)
+            next = max(next + 1, next.nextUp)
             if let before = change.before, var fields = before.fields {
-                fields["updatedAt"] = edit.version(after: row["updatedAt"])
+                fields["updatedAt"] = version
                 try write(change.kind, .object(fields))
-            } else {
-                try revise(change.kind, row, edit) { $0["deletedAt"] = edit.time }
-                if change.kind == .setPlans { try rememberSwapDeletion(row) }
+            } else if var fields = row.fields {
+                fields["deletedAt"] = time
+                fields["updatedAt"] = version
+                try write(change.kind, .object(fields))
+                if change.kind == .setPlans { try rememberSwapDeletion(.object(fields)) }
             }
         }
         if let saved = receipt.reopening {
@@ -443,7 +460,8 @@ extension StoreCommand {
                          before: [CorrectionRowKey: RecordValue], reopening: Data? = nil,
                          inWorkout: Bool = false) throws -> CorrectionReceipt? {
         var changes = [CorrectionChange]()
-        for (key, row) in try programImage(program) where before[key] != row {
+        let after = try programImage(program)
+        for (key, row) in after where before[key] != row {
             changes.append(CorrectionChange(kind: key.kind, id: key.id, before: before[key], after: row))
         }
         guard !changes.isEmpty else { return nil }
@@ -451,6 +469,7 @@ extension StoreCommand {
         var revision: Int64?
         if inWorkout { revision = try session()?.revision }
         return CorrectionReceipt(kind: kind, subject: subject, space: space, program: program, changes: changes,
+                                 image: after,
                                  reopening: reopening, sessionRevision: revision)
     }
 
