@@ -60,7 +60,7 @@ struct ProgramFilesView: View {
             Group {
                 if let review {
                     ScrollView {
-                        VStack(alignment: .leading, spacing: 28) {
+                        VStack(alignment: .leading, spacing: 16) {
                             preview(review)
                         }
                         .padding()
@@ -192,6 +192,7 @@ struct ProgramFilesView: View {
             Text(file.disposition.explanation)
             Text("Your current programs won’t change. Importing again adds a separate copy.")
         }
+        .padding(.bottom, 24)
         reviewCard("Included records · \(file.count)") {
             VStack(spacing: 4) {
                 LabeledContent("Days", value: file.count(.days).formatted())
