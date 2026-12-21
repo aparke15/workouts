@@ -275,6 +275,140 @@ extension WorkoutStoreTests {
         }
     }
 
+    func testProgramEditingRemovedDayReturnsToItsPositionAfterReopen() async throws {
+        let url = try temporaryStoreURL()
+        let store = try WorkoutStore(url: url)
+        try await store.command(in: .local) { tx in
+            try seedEditor(tx)
+            var edit = try editBlock(tx)
+            edit.addDay()
+            edit.days[2].removed = true
+            XCTAssertFalse(edit.hasChanges)
+            edit.days.swapAt(0, 1)
+            try tx.saveProgramEdit(edit, stamp("reorder", 200))
+            let untouched = try payload(tx, .days, "a")
+            edit = try editBlock(tx)
+            XCTAssertEqual(edit.days[0].id, "b")
+            edit.days[0].removed = true
+            try tx.saveProgramEdit(edit, confirmed: true, stamp("remove", 300))
+            XCTAssertEqual(try payload(tx, .days, "a"), untouched)
+        }
+        let reopened = try WorkoutStore(url: url)
+        try await reopened.command(in: .local) { tx in
+            var edit = try editBlock(tx)
+            let index = try XCTUnwrap(edit.days.firstIndex { $0.id == "b" })
+            XCTAssertTrue(edit.days[index].wasRemoved)
+            edit.days[index].removed = false
+            try tx.saveProgramEdit(edit, stamp("restore", 400))
+            let full = try tx.trainingProgram("p")
+            XCTAssertEqual(full.progress.days.map(\.id), ["b", "a"])
+            XCTAssertEqual(full.progress.logs.count, 3)
+            XCTAssertEqual(full.progress.completedWeeks, [1])
+        }
+    }
+
+    func testProgramEditingRefusesAnActiveWorkoutEvenWithConfirmation() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        let pending = try await store.command(in: .local) { tx in
+            try seedEditor(tx)
+            var edit = try editBlock(tx)
+            edit.days[0].removed = true
+            try tx.startWorkout(program: "p", day: "a", week: 2, stamp("session", 160))
+            return edit
+        }
+        try await store.command(in: .local) { tx in
+            XCTAssertThrowsError(try editBlock(tx)) {
+                XCTAssertEqual($0 as? ProgramScheduleError, .activeWorkout)
+            }
+            XCTAssertThrowsError(try tx.saveProgramEdit(pending, confirmed: true, stamp())) {
+                XCTAssertEqual($0 as? ProgramScheduleError, .activeWorkout)
+            }
+            XCTAssertEqual(try tx.trainingSnapshot().session?.week, 2)
+            XCTAssertEqual(try tx.trainingProgram("p").progress.days.count, 2)
+        }
+    }
+
+    func testProgramEditingDoesNotAttachImportedHistoryToNewDaysOrWeeks() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        try await store.command(in: .local) { tx in
+            try seedEditor(tx)
+            try tx.write(.workouts, ["id": "old", "programId": "p", "dayId": "missing",
+                "week": 1, "startedAt": 100, "endedAt": 120, "activeMs": 20, "updatedAt": 130])
+            for key in ["Press:w3:s1", "taken"] {
+                try tx.write(.setLogs, ["id": .string("log-" + key), "setPlanId": .string(key),
+                    "programId": "p", "exerciseId": "Row", "week": 1, "done": true, "actualWeight": 99,
+                    "date": 130, "updatedAt": 130])
+            }
+        }
+        let before = try await store.exportPhoneBackup(in: .local, at: 200)
+        for key in ["missing", "taken"] {
+            do {
+                try await store.command(in: .local) { tx in
+                    var edit = try editBlock(tx)
+                    edit.name = "Should roll back"
+                    if key == "missing" {
+                        edit.addDay()
+                        edit.days[2].name = "New"
+                    } else {
+                        edit.length = .weeks(3)
+                    }
+                    try tx.saveProgramEdit(edit, stamp(key, 200))
+                }
+                XCTFail("A reference to \(key) was still in use")
+            } catch StoreError.invalidRecord {}
+            let after = try await store.exportPhoneBackup(in: .local, at: 200)
+            XCTAssertEqual(after, before)
+        }
+        try await store.command(in: .local) { tx in
+            let logs = try tx.liveRows(.setLogs, program: "p")
+            var edit = try editBlock(tx)
+            edit.length = .weeks(3)
+            try tx.saveProgramEdit(edit, stamp("safe", 300))
+            XCTAssertEqual(try payload(tx, .setPlans, "safe")["exerciseId"], "Press")
+            XCTAssertNil(try tx.record(.setPlans, id: "Press:w3:s1"))
+            XCTAssertEqual(try tx.liveRows(.setLogs, program: "p"), logs)
+            XCTAssertTrue(try tx.trainingProgram("p").day("a", week: 3).logs.isEmpty)
+        }
+    }
+
+    func testProgramEditingCombinedChangesAdvanceOnceAndRespectTheBackupWindow() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        let ceiling = 1000 + BackupRules.maxAhead
+        try await store.command(in: .local) { tx in
+            try seedEditor(tx)
+            for (kind, key) in [(RecordKind.programs, "p"), (.exercises, "Press")] {
+                var fields = try XCTUnwrap(payload(tx, kind, RecordKey(key)).fields)
+                fields["updatedAt"] = .numeric(Double(ceiling) - 0.5)
+                try tx.write(kind, .object(fields))
+            }
+            var edit = try editBlock(tx)
+            edit.name = "Combined"
+            edit.type = .cardio
+            edit.length = .weeks(3)
+            edit.days[0].moveExercise("Curl", to: 0)
+            try tx.saveProgramEdit(edit, stamp("combine", 1000))
+            XCTAssertEqual(try payload(tx, .programs, "p")["updatedAt"].number, Double(ceiling))
+            let press = try payload(tx, .exercises, "Press")
+            XCTAssertEqual(press["updatedAt"].number, Double(ceiling))
+            XCTAssertEqual(press["order"], 1)
+            XCTAssertEqual(press["weekSetCounts"]["3"], 2)
+        }
+        let before = try await store.exportPhoneBackup(in: .local, at: 1000)
+        do {
+            try await store.command(in: .local) { tx in
+                var edit = try editBlock(tx)
+                edit.notes = "Too far ahead"
+                edit.days[1].notes = "Rollback"
+                try tx.saveProgramEdit(edit, stamp("limit", 1000))
+            }
+            XCTFail("A write that cannot round-trip must fail")
+        } catch PhoneBackupError.rowsWouldBeSkipped(let skipped) {
+            XCTAssertGreaterThan(skipped["future"].int ?? 0, 0)
+        }
+        let after = try await store.exportPhoneBackup(in: .local, at: 1000)
+        XCTAssertEqual(after, before)
+    }
+
     func testProgramEditingBoundsTagsDraftAndEmptyWeeks() async throws {
         XCTAssertNil(ProgramLength.addCycles(Int.max).total(from: 1, cycle: 1))
         XCTAssertNil(ProgramLength.addCycles(0).total(from: 1, cycle: 1))

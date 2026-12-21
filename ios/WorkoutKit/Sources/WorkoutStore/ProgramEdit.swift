@@ -115,7 +115,8 @@ public struct ProgramEdit: Sendable {
 
     public var hasChanges: Bool {
         name != (original["name"].text ?? "") || notes != (original["notes"].text ?? "") ||
-            type != initialType || weeks != initialWeeks || days != originalDays ||
+            type != initialType || weeks != initialWeeks ||
+            days.filter { !$0.removed } != originalDays.filter { !$0.removed } ||
             tags != (original["tags"].elements?.compactMap(\.key) ?? [])
     }
 

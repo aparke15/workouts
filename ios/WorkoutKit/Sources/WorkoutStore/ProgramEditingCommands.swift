@@ -59,7 +59,10 @@ extension StoreCommand {
             }
             program = changed
         }
-        try updateEditedRow(.programs, program, name: edit.name, notes: edit.notes, stamp) { fields in
+        // A type change may already have stamped the program in this
+        // transaction. Advance once from the reviewed version in either case.
+        try updateEditedRow(.programs, program, name: edit.name, notes: edit.notes, stamp,
+                            previousVersion: edit.original["updatedAt"]) { fields in
             if edit.type != edit.initialType { fields["type"] = .string(edit.type.rawValue) }
             if edit.tags != current.tags {
                 fields["tags"] = edit.tags.isEmpty ? nil : .array(edit.tags.map(RecordValue.stringUnits))
@@ -69,8 +72,21 @@ extension StoreCommand {
         }
 
         var regenerateGoals = total != edit.initialWeeks
-        let before = current.days.filter { !$0.removed }.map(\.id)
-        let after = edit.days.filter { !$0.removed }.map(\.id)
+        // Removing a day leaves its order free for restoration. Renumber
+        // only when the user actually changes the order or inserts mid-list.
+        let visible = edit.days.filter { !$0.removed }
+        let saved = Set(visible.filter { !$0.isNew }.map(\.id))
+        let before = current.days.filter { saved.contains($0.id) }.map(\.id)
+        let added = visible.filter(\.isNew).map(\.id)
+        let reordered = before + added != visible.map(\.id)
+        var nextOrder = (current.days.compactMap { $0.original?["order"].number }.max() ?? -1) + 1
+        var reserved = Set<RecordKey>()
+        if !added.isEmpty {
+            for kind in [RecordKind.exercises, .workouts] {
+                let rows = try programRows(kind, program: edit.id, includeDeleted: true)
+                reserved.formUnion(rows.compactMap { $0["dayId"].key })
+            }
+        }
         var order = 0
         for day in edit.days {
             try Task.checkCancellation()
@@ -84,7 +100,7 @@ extension StoreCommand {
             if let row = day.original {
                 try updateEditedRow(.days, row, name: day.name, notes: day.notes, stamp) { fields in
                     if day.wasRemoved { fields["deletedAt"] = nil }
-                    if before != after { fields["order"] = .integer(Int64(order)) }
+                    if reordered { fields["order"] = .integer(Int64(order)) }
                     fields["type"] = .string(day.type.rawValue)
                 }
                 if day.wasRemoved { regenerateGoals = true }
@@ -92,18 +108,29 @@ extension StoreCommand {
             } else {
                 guard let name = ProgramCopyName(day.name) else { throw ProgramScheduleError.invalidAction }
                 let newDay = stamp.newRow(["programId": program["id"], "name": .string(name.trimmed),
-                    "type": .string(day.type.rawValue), "notes": .string(day.notes), "order": .integer(Int64(order))])
+                    "type": .string(day.type.rawValue), "notes": .string(day.notes),
+                    "order": reordered ? .integer(Int64(order)) : .numeric(nextOrder)])
+                // A missing day may still be referenced by imported history.
+                guard !reserved.contains(newDay.id) else { throw StoreError.invalidRecord }
                 try insert(.days, newDay)
+                nextOrder += 1
             }
         }
 
         if total > edit.initialWeeks {
             // Include live one-workout substitutions and replaced rows just
             // as loadProgram does, without reordering them in the editor.
+            let versions = Dictionary(uniqueKeysWithValues: edit.originalDays.flatMap(\.rows).map {
+                ($0.id, $0["updatedAt"])
+            })
             for exercise in try trainingProgram(edit.id).progress.exercises {
                 let recipe = exercise["weekSetCounts"]
                 let counts = edit.length.extending(recipe, from: edit.initialWeeks, through: total, cycle: edit.cycle)
-                if counts != recipe { try revise(.exercises, exercise, stamp) { $0["weekSetCounts"] = counts } }
+                if counts != recipe {
+                    try updateEditedRow(.exercises, exercise, stamp, previousVersion: versions[exercise.id]) {
+                        $0["weekSetCounts"] = counts
+                    }
+                }
             }
         }
         if regenerateGoals {
@@ -117,16 +144,17 @@ extension StoreCommand {
         try checkDraftBackup(write)
     }
 
-    private func updateEditedRow(_ kind: RecordKind, _ row: RecordValue, name: String, notes: String,
-                                 _ stamp: TrainingWrite, change: (inout RecordValue.Fields) -> Void) throws {
+    private func updateEditedRow(_ kind: RecordKind, _ row: RecordValue, name: String? = nil, notes: String? = nil,
+                                 _ stamp: TrainingWrite, previousVersion: RecordValue? = nil,
+                                 change: (inout RecordValue.Fields) -> Void) throws {
         guard var fields = row.fields else { throw StoreError.invalidRecord }
-        if name != (row["name"].text ?? ""), let title = ProgramCopyName(name) {
+        if let name, name != (row["name"].text ?? ""), let title = ProgramCopyName(name) {
             fields["name"] = .string(title.trimmed)
         }
-        if notes != (row["notes"].text ?? "") { fields["notes"] = .string(notes) }
+        if let notes, notes != (row["notes"].text ?? "") { fields["notes"] = .string(notes) }
         change(&fields)
         guard fields != row.fields else { return }
-        fields["updatedAt"] = stamp.version(after: row["updatedAt"])
+        fields["updatedAt"] = stamp.version(after: previousVersion ?? row["updatedAt"])
         try write(kind, .object(fields))
     }
 

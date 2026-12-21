@@ -2,6 +2,8 @@
 public struct ProgramProgress: Sendable {
     public let weeks: Int
     public let days, exercises, plans, logs: [RecordValue]
+    public let currentWeek: Int
+    public let completedWeeks: Set<Int>
 
     public init(weeks: Int, days: [RecordValue], exercises: [RecordValue], plans: [RecordValue], logs: [RecordValue]) {
         self.weeks = weeks
@@ -9,6 +11,24 @@ public struct ProgramProgress: Sendable {
         self.exercises = exercises
         self.plans = plans
         self.logs = logs
+
+        // The same snapshot drives the workout cards and the whole week
+        // picker. Compute both answers once, even for a 104-week program.
+        let visibleDays = Set(days.map { $0["id"] })
+        let visibleExercises = Set(exercises.filter { visibleDays.contains($0["dayId"]) }.map { $0["id"] })
+        let logged = Set(logs.map { $0["setPlanId"] })
+        var planned = Set<Int>(), visible = Set<Int>(), open = Set<Int>()
+        for plan in plans {
+            guard let week = plan["week"].int, week > 0, week <= weeks else { continue }
+            planned.insert(week)
+            guard visibleExercises.contains(plan["exerciseId"]) else { continue }
+            visible.insert(week)
+            if !logged.contains(plan["id"]) { open.insert(week) }
+        }
+        // Progress checks for any plan before testing the live days. A
+        // checkmark also requires visible work, so a notes-only week is blank.
+        currentWeek = (1...max(1, weeks)).first { !planned.contains($0) || open.contains($0) } ?? max(1, weeks)
+        completedWeeks = visible.subtracting(open)
     }
 
     public func plansFor(day: RecordKey, week: Int) -> [RecordValue] {
@@ -24,13 +44,6 @@ public struct ProgramProgress: Sendable {
     public func complete(day: RecordKey, week: Int) -> Bool {
         let logged = Set(logs.map { $0["setPlanId"] })
         return plansFor(day: day, week: week).allSatisfy { logged.contains($0["id"]) }
-    }
-    public var currentWeek: Int {
-        let planned = Set(plans.compactMap { $0["week"].int })
-        for week in 1...max(1, weeks) {
-            if !planned.contains(week) || days.contains(where: { !complete(day: $0.id, week: week) }) { return week }
-        }
-        return max(1, weeks)
     }
     public func nextDay(week: Int) -> RecordValue? {
         days.sorted { $0.order < $1.order }.first { !complete(day: $0.id, week: week) }

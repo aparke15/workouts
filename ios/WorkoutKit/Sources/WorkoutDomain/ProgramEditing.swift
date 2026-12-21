@@ -1,21 +1,3 @@
-/// One pass over visible plans for all the chips in the week picker.
-/// A week without work is never checked off, even if it has notes.
-extension ProgramProgress {
-    public var completedWeeks: Set<Int> {
-        let dayIDs = Set(days.map(\.id))
-        let exerciseIDs = Set(exercises.filter { dayIDs.contains($0["dayId"].key ?? "") }.map(\.id))
-        let logged = Set(logs.map { $0["setPlanId"] })
-        var planned = Set<Int>(), unfinished = Set<Int>()
-        for plan in plans {
-            guard let week = plan["week"].int, week > 0, week <= weeks,
-                  exerciseIDs.contains(plan["exerciseId"].key ?? "") else { continue }
-            planned.insert(week)
-            if !logged.contains(plan["id"]) { unfinished.insert(week) }
-        }
-        return planned.subtracting(unfinished)
-    }
-}
-
 /// A browsing choice belongs to one program and never changes its training week.
 public struct WeekSelection: Equatable, Sendable {
     public let program: RecordKey

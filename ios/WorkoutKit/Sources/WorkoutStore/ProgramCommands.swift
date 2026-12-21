@@ -270,16 +270,18 @@ extension StoreCommand {
 
     // Do not overwrite another row if the ID source collides. Bound retries
     // so a broken source cannot hold the writer indefinitely.
-    private func insertFreshPlan(_ fields: RecordValue.Fields, _ stamp: TrainingWrite, asClient: Bool) throws -> RecordKey {
+    private func insertFreshPlan(_ fields: RecordValue.Fields, _ stamp: TrainingWrite, asClient: Bool,
+                                 avoiding referenced: Set<RecordKey> = []) throws -> RecordKey {
         if !asClient {
             let row = stamp.newRow(fields)
+            guard !referenced.contains(row.id) else { throw StoreError.invalidRecord }
             try insert(.setPlans, row)
             return row.id
         }
         for _ in 0..<8 {
             try Task.checkCancellation()
             let row = stamp.newRow(fields)
-            guard try record(.setPlans, key: row.id) == nil else { continue }
+            guard !referenced.contains(row.id), try record(.setPlans, key: row.id) == nil else { continue }
             try write(.setPlans, row)
             return row.id
         }
@@ -365,20 +367,24 @@ extension StoreCommand {
                 }
                 // An existing deletion marker without a parent is not an empty
                 // slot. A client may only reuse a slot owned by this program.
+                // Imported logs can also reference a plan missing from the
+                // file. Extending a program must not adopt those actuals.
+                var protected = false
                 if let old {
                     let foreignSlot = (protectForeignSlots || full.program["draft"] == true) && (old["programId"].key != id
                         || old["exerciseId"].key != ex.id || old["week"].int != week || old["setNumber"].int != number)
-                    let protected = createOnly != nil || foreignSlot || (asClient && old["programId"].key != id)
-                    if !protected, loggedSlots == nil { loggedSlots = try liveLogPlanIDs() }
+                    protected = createOnly != nil || foreignSlot || (asClient && old["programId"].key != id)
+                }
+                if old != nil || protectForeignSlots {
+                    if loggedSlots == nil { loggedSlots = try liveLogPlanIDs() }
                     if protected || loggedSlots?.contains(slot) == true {
                         try willInsert()
-                        let fresh = try insertFreshPlan(fields, stamp, asClient: asClient)
+                        let fresh = try insertFreshPlan(fields, stamp, asClient: asClient, avoiding: loggedSlots ?? [])
                         before[fresh] = ["id": .stringUnits(fresh)]
                         continue
                     }
-                } else {
-                    try willInsert()
                 }
+                if old == nil { try willInsert() }
                 let row = stamp.newRow(fields, id: slot, replacing: old)
                 if old != nil { try retireBaseline(slot) }
                 if before[slot] == nil { before[slot] = old ?? ["id": row["id"]] }
