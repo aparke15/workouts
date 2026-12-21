@@ -20,6 +20,11 @@ separate fixtures and do not change the normal UI test inventory.
 
 ## Reproduce the comparison
 
+Run `python3 -B ios/VisualTests/test_exports.py` on desktop before sending
+changes to Gaius. It applies each visual test's edits to a disposable copy
+of the current Swift sources, including the weekly chart and body measurements
+overlays that share the Progress screen.
+
 On Gaius, run the scripts from a clean checkout with Xcode 27.3 (27C47)
 and the iOS 27.3 (24C64) runtime. They create fresh iPhone 14 simulators,
 render at 390 by 844 points and compare independent captures.

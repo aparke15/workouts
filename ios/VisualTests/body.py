@@ -34,14 +34,15 @@ def prepare_body(ref):
         replace(screen, target, target + """
                 .onAppear { reader.scrollTo("exercise-history", anchor: .bottom) }""")
     else:
-        target = 'BodyMeasurementsView { reader.scrollTo("body.notice", anchor: .center) }'
-        replace(screen, target, """BodyMeasurementsView(revealNotice: {}, position: { populated in
+        # Keep the actual revealNotice callback as a trailing closure on both
+        # layouts, including the one that tracks the exercise history jump.
+        replace(screen, "BodyMeasurementsView {", """BodyMeasurementsView(position: { populated in
                     if populated { reader.scrollTo("body-measurements", anchor: .top) }
                     else { reader.scrollTo("exercise-history", anchor: .bottom) }
-                })""")
+                }) {""")
         journal = app / "BodyMeasurementsView.swift"
         replace(journal, "    let revealNotice: () -> Void",
-                "    let revealNotice: () -> Void\n    let position: (Bool) -> Void")
+                "    let position: (Bool) -> Void\n    let revealNotice: () -> Void")
         # Reposition after the requested text size lays out. A permanent bottom
         # anchor moves the old frame under XCTest while it audits Dynamic Type.
         for view, populated in [('BodyTrendChart(points: trend.chartPoints, unit: unit)', 'true'),
