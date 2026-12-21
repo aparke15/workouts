@@ -1,10 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 import { strToU8, zipSync } from 'fflate';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const out = process.env.TRAINING_WEB_DIR;
 if (!out && !process.env.TRAINING_SMOKE) throw new Error('Set TRAINING_WEB_DIR to a fresh directory');
-const events = ['set', 'history', 'settings', 'notice', 'interval'] as const;
+const events = ['set', 'history', 'settings', 'notice', 'interval', 'swap'] as const;
 const settings = ['account', 'chosen', 'calendar-emoji', 'calendar-color', 'review'] as const;
 type Mode = 'dark' | 'light';
 
@@ -41,6 +42,33 @@ async function open(page: Page, baseURL: string | undefined, mode: Mode) {
   await page.goto('/');
   return mode === 'dark' ? 'midnight' : 'paper';
 }
+
+// Use the same compressed workbook and expected JSON as the Swift tests. The
+// fixture generator runs in Node, where the real XML parser isn't available.
+test('browser reads the iPhone workbook fixture and rejects the same damaged files', async ({ page, baseURL }) => {
+  await open(page, baseURL, 'dark');
+  const fixture = new URL('../WorkoutKit/Tests/WorkoutDomainTests/LibraryCases/files-settings.json', import.meta.url);
+  const { sheet } = JSON.parse(readFileSync(fixture, 'utf8')) as {
+    sheet: { name: string; now: number; xlsx: string; rejected: Record<string, string>; sheets: unknown; program: unknown };
+  };
+  const result = await page.evaluate(async ({ name, now, xlsx, rejected }) => {
+    const load = (path: string) => import(path);
+    const { readXlsx } = await load('/src/import/xlsx.ts');
+    const { sheetsToProgram } = await load('/src/import/sheetProgram.ts');
+    const read = (file: string) => readXlsx(Uint8Array.from(atob(file), c => c.charCodeAt(0)));
+    const sheets = read(xlsx);
+    let id = 0;
+    const program = sheetsToProgram(sheets, { name, now, newId: () => 'id' + ++id });
+    const accepted = Object.keys(rejected).filter(key => {
+      try { read(rejected[key]!); return true; }
+      catch { return false; }
+    });
+    return { sheets, program, accepted };
+  }, sheet);
+  expect(result.accepted).toEqual([]);
+  expect(result.sheets).toEqual(sheet.sheets);
+  expect(result.program).toEqual(sheet.program);
+});
 
 async function capture(page: Page, group: string, state: string, mode: Mode) {
   for (const size of ['default', 'large']) {
@@ -90,10 +118,22 @@ for (const mode of ['dark', 'light'] as const) {
           timer: { repeat: 1, restBetween: 0, blocks: [{ kind: 'amrap', time: 480 }] },
           progression: { type: 'double_progression', unit: 'kg', increment: 2.5 },
         } : {
-          name: 'Row', metric: 'weight_reps', defaultSets: 3, repRange: '8-12', startWeight: 20, restSeconds: 0,
+          name: state === 'swap' ? 'Lat pulldown' : 'Row',
+          metric: 'weight_reps', defaultSets: 3, repRange: '8-12', startWeight: 20, restSeconds: 0,
           progression: { type: 'double_progression', unit: 'kg', increment: 2.5 },
         });
-        if (logged) {
+        if (state === 'swap') {
+          const { quickSwap } = await load('/src/db/swap.ts');
+          await startWorkout(programId, day, 1);
+          const id = await quickSwap(exerciseId, 1, 'pull-up negatives', 30);
+          const full = await loadProgram(programId);
+          const first = full.plans.find((p: { exerciseId: string; setNumber: number }) => p.exerciseId === id && p.setNumber === 1);
+          await logSet(first.id, { weight: 30, reps: 12 });
+          await finishDay(programId, day, 1);
+          if (!await finishWorkout()) throw new Error('Could not finish the first week');
+          await startWorkout(programId, day, 2);
+          go({ name: 'log', exerciseId, week: 2 });
+        } else if (logged) {
           await startWorkout(programId, day, 1);
           const full = await loadProgram(programId);
           const first = full.plans.find((p: { week: number; setNumber: number }) => p.week === 1 && p.setNumber === 1);
@@ -106,7 +146,12 @@ for (const mode of ['dark', 'light'] as const) {
         } else go({ name: 'editExercise', programId, exerciseId });
       }, { logged, theme, state });
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-      if (logged) {
+      if (state === 'swap') {
+        await page.getByRole('button', { name: '↔ swap' }).click();
+        const picker = page.getByRole('dialog', { name: 'swap for today' });
+        const suggestion = picker.getByRole('button', { name: /^pull-up negatives/i });
+        await expect(suggestion).toContainText('last 30 × 12');
+      } else if (logged) {
         await page.getByRole('button', { name: 'set 1', exact: true }).click();
         const editor = page.getByRole('region', { name: 'set 1 logger' });
         if (state === 'interval') {

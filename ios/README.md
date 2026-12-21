@@ -26,6 +26,9 @@ journeys share helpers and have four classes so long tests can overlap.
 `SIMULATOR_UDID` selects the build device and the device type and runtime
 for the disposable test devices. The selected device is never erased.
 By default select the only available iPhone 17 on iOS 26.3.x.
+For Xcode 27.3 on Gaius, set `SIMULATOR_UDID` to the iPhone 17 on iOS 27.3
+from `xcrun simctl list devices available`. The [visual tests](docs/offline-training.md)
+use an iPhone 14 on iOS 27.3 and keep the older references separate.
 `RESULT_BUNDLE=/tmp/review.xcresult` puts the two Xcode results there and
 at `/tmp/review-2.xcresult`. Use fresh paths. Swift xUnit XML and Xcode
 discovery JSON remain in the printed verification directory.
@@ -84,11 +87,21 @@ repeat a cycle, check saved results and reproduce the visual comparisons.
 Progress opens on the [weekly summary and twelve-week chart](docs/weekly-progress.md).
 Choose workouts, sets or time and inspect a week. The [muscle map](docs/muscle-map.md)
 has its own week controls. Scroll past it for [private weight and body fat](docs/body-measurements.md).
-The history shortcut at the top still jumps directly to exercise results.
+Use the clock shortcut for [exercise history](docs/exercise-history.md).
+Search for a movement, choose a date range and compare records or select
+a session on its chart. Open a set to [correct or clear a result](docs/workout-corrections.md).
 
 The #194 visual gate checks four shared Progress images and twelve weekly
 images, including both shaded figures in the squat fixture. Body measurement
 captures use a separate review gallery. Only synthetic entries belong in it.
+
+## Account, files and appearance
+
+Open Account to [review an Excel program, export logged sets as CSV or
+set units and calendar marks](docs/files-settings.md). Choose [Theme](docs/themes.md)
+to try a preset, follow the system appearance or save custom colors.
+The [offline training guide](docs/offline-training.md) explains how to reproduce
+the web and iPhone comparisons for these screens, history and corrections.
 
 ## B1 and B2 offline phone backups (#119)
 
@@ -1338,8 +1351,9 @@ rest. This is the workout’s single undo slot. Sync, reload and the undo
 action check which live log the logger displays for that slot. A newer
 log under a different ID invalidates the type edit’s undo. Timestamp
 ties use UTF-16 ID order. An older losing log leaves undo available.
-Historical editing after finishing, record celebrations, dashboards
-and CSV are separate work.
+See [workout corrections](docs/workout-corrections.md) for editing finished
+sets, [exercise history](docs/exercise-history.md) for record announcements
+and [files](docs/files-settings.md) for CSV export.
 
 A planned drop suppresses the preceding rest outside a superset. Opening
 a drop suggests 80% of the previous numbered set’s actual load, falling

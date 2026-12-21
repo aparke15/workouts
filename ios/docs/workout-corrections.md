@@ -13,7 +13,11 @@ The phone can correct training offline. The reference behavior comes from
    tap **Save correction**. **Clear set** (or **Reopen set**
    for a skip) asks first and makes the set open again. Later goals follow,
    and the one-step **Undo last set** is retired because it held pre-edit plans.
-2. **Workout options** adds **Add set · ⟨exercise⟩** (this week only, like the
+2. **Swap for today** shows **Swap to** for similar exercises with a compatible
+   last work weight. One tap swaps the open sets at that weight, converted to
+   the planned unit. A warm-up-only last session or different per-side counting
+   leaves the manual choices available. Tap a name under **Similar exercises**
+   to enter your own weight. **Workout options** adds **Add set · ⟨exercise⟩** (this week only, like the
    web logger's “+ add set”) and **Replace ⟨exercise⟩ permanently**.
 3. **Finish early** and **Discard workout** offer Undo, including after
    correcting an overlong duration. Undo reopens the same workout with its
@@ -110,7 +114,7 @@ the draft and leaves Save up to the user.
 pnpm exec vitest run --dir ios ios/scripts/workout-corrections.test.ts   # web replay
 ios/scripts/verify.sh --filter 'CorrectionRuleTests|testCorrection' \
   -only-testing:WorkoutGuyUITests/WorkoutCorrectionTests
-bash ios/VisualTests/workout_correction.sh   # 20 pinned renders, the second pass audited
+bash ios/VisualTests/workout_correction.sh   # 24 pinned renders, the second pass audited
 ```
 
 The Swift tests assert the same literal values as the web replay. All data is

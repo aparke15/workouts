@@ -133,6 +133,31 @@ final class CorrectionRuleTests: XCTestCase {
         XCTAssertNil(DoneBefore.exact(histories, name: "  ", metric: "weight_reps"))
     }
 
+    func testOneTapSwapUsesOnlyCompatibleLastWorkWeight() throws {
+        let planned = exercise("planned", name: "Lat pulldown")
+        let name = "pull-up negatives"
+        let other = exercise("ax", name: name, unit: "lb")
+        let rows = [
+            log("w1", week: 1, date: 100, weight: 150, reps: 9),
+            log("w2", week: 2, date: 200, weight: 135, reps: 12),
+        ]
+        func suggestion(_ source: RecordValue, _ logs: [RecordValue]) -> HistoryFill? {
+            let histories = RepsHistory.histories(live: ["p": program], exercises: [source], winners: logs)
+            return HistoryFill.lastSwap(name, replacing: planned, histories: histories)
+        }
+        let last = try XCTUnwrap(suggestion(other, rows))
+        XCTAssertEqual(last.kind, .last)
+        XCTAssertEqual(last.weight, 61)
+        let warmup = log("w3", week: 3, date: 300, weight: 95, reps: 12, type: "warmup")
+        XCTAssertNil(suggestion(other, rows + [warmup]))
+        XCTAssertNil(suggestion(exercise("ax", name: name, metric: "reps_only"), rows))
+        var fields = try XCTUnwrap(other.fields)
+        fields["perSide"] = ["weight": true, "amount": false]
+        XCTAssertNil(suggestion(.object(fields), rows))
+        fields["perSide"] = ["weight": false, "amount": true]
+        XCTAssertNil(suggestion(.object(fields), rows))
+    }
+
     func testDoneBeforeSearchesNewestFirst() {
         let rows = [
             log("a1", exercise: "ax", week: 1, date: 100, weight: 60, reps: 10),

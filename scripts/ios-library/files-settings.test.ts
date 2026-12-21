@@ -16,8 +16,8 @@ import { parseRef, type Cell, type Sheet } from '../../src/import/xlsx';
  * this writes the cases; otherwise it fails when a committed file differs.
  *
  * The spreadsheets are synthetic. xlsx.ts needs a browser DOMParser, so the expected cells
- * below follow its rules line by line (see cellValue) rather than running it in Node.
- * sheetsToProgram and setsCsv are the real web functions.
+ * below model its rules in Node (see cellValue). ios/VisualTests/training.web.ts also runs
+ * the same workbook through readXlsx and sheetsToProgram in the browser.
  */
 
 const WRITE = process.env['WRITE_FILES_CASES'] === '1';

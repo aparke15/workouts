@@ -3,8 +3,8 @@
 Excel program import, the CSV export of every logged set, default units and
 the calendar mark. They follow the web app (`src/import/xlsx.ts`,
 `src/import/sheetProgram.ts`, `src/domain/stats.ts` `setsCsv`,
-`src/ui/components/AccountSettingsCard.tsx`). Themes come from #5. Sign-in
-is out of scope.
+`src/ui/components/AccountSettingsCard.tsx`). See [themes](themes.md) for
+appearance settings. These flows work while signed out.
 
 ## Try it offline
 
@@ -113,8 +113,10 @@ All data is synthetic.
     the references `readXlsx` drops.
   - `sheetsToProgram`, `setsCsv`, `latestPerPlan` and `isMarkEmoji` are the
     real web functions.
-  - `readXlsx` needs a browser `DOMParser`, so the expected cells follow
-    its rules line by line.
+  - The [browser comparison](../VisualTests/training.web.ts) runs the same
+    compressed workbook through `readXlsx` and `sheetsToProgram`. It checks
+    the cells, the whole program and three rejected inputs. Run it with
+    `TRAINING_SMOKE=1 pnpm exec playwright test -c ios/VisualTests/training.config.ts -g 'workbook fixture'`.
 - **Swift domain:** `FilesSettingsTests` in WorkoutDomainTests covers:
   - reader cells and the converter against web
   - rejected, damaged, encrypted and truncated archives, document types
