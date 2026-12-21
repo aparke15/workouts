@@ -14,6 +14,19 @@ final class ThemePaletteTests: XCTestCase {
          ("miss", tokens.miss), ("bad", tokens.bad), ("bad-line", tokens.badLine), ("bad-pressed", tokens.badPressed)]
     }
 
+    func testFailingRatiosThatRoundUpToTheMinimum() {
+        let check = CustomTheme(base: 0x777777, ink: 0xffffff, accent: 0xa3e635).check
+        XCTAssertFalse(check.ok)
+        XCTAssertLessThan(check.text, ThemeCheck.minText)
+        XCTAssertLessThan(check.accent, ThemeCheck.minAccent)
+        XCTAssertEqual(ThemeCheck.ratio(check.text), "4.5")
+        XCTAssertEqual(ThemeCheck.ratio(check.accent), "3.0")
+        XCTAssertEqual(check.problems, [
+            "Text is hard to read on that background (just below 4.5:1).",
+            "The accent doesn’t stand out from the background (just below 3:1).",
+        ])
+    }
+
     func testCustomTokensChecksAndSchemesMatchWeb() throws {
         let custom = try cases("custom")
         XCTAssertEqual(custom.count, BuiltInTheme.all.count + 6)

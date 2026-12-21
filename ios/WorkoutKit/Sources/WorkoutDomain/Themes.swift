@@ -165,10 +165,14 @@ public struct ThemeCheck: Sendable, Hashable {
         accent = ThemeColor.contrast(theme.accent, theme.base)
         var problems: [String] = []
         if text < Self.minText {
-            problems.append("Text is hard to read on that background (\(Self.ratio(text)):1, needs 4.5:1).")
+            let shown = Self.ratio(text)
+            let detail = shown == Self.ratio(Self.minText) ? "just below 4.5:1" : "\(shown):1, needs 4.5:1"
+            problems.append("Text is hard to read on that background (\(detail)).")
         }
         if accent < Self.minAccent {
-            problems.append("The accent doesn’t stand out from the background (\(Self.ratio(accent)):1, needs 3:1).")
+            let shown = Self.ratio(accent)
+            let detail = shown == Self.ratio(Self.minAccent) ? "just below 3:1" : "\(shown):1, needs 3:1"
+            problems.append("The accent doesn’t stand out from the background (\(detail)).")
         }
         self.problems = problems
     }
