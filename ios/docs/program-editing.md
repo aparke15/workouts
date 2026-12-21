@@ -18,8 +18,10 @@
    counts. Progression and manual goals continue from the existing plan.
    Finishing the final week also offers another cycle when an earlier
    week remains open. The earlier week stays current.
-5. Tap a day to change its name, type or notes. Drag to reorder days or
-   exercises, or use the move buttons. **Done** returns to the program
+5. Drag a day or use its move buttons to change the day order. Tap a day
+   to edit its name, type or notes. Drag the handle beside an exercise to
+   change its position. VoiceOver also offers **Move up** and **Move down**
+   on the exercise. **Done** returns to the program
    with the day edits still staged. Archived exercises and removed days
    can be restored here. Use the current week's day preview to add exercises.
 6. **Save** applies the whole edit in one transaction. Review any removal,

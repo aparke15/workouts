@@ -40,6 +40,7 @@ struct ProgramDayEditor: View {
                     let labels = Supersets.labels(day.exercises)
                     ForEach(day.exercises, id: \.id) { exercise in
                         exerciseRow(exercise, label: labels[exercise.id])
+                            .moveDisabled(day.exercises.count < 2)
                     }
                     .onMove { source, destination in
                         guard let from = source.first, day.exercises.indices.contains(from) else { return }
@@ -77,6 +78,9 @@ struct ProgramDayEditor: View {
             .accessibilityIdentifier("edit.day.remove")
             .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
         }
+        // Show the native reorder handles without putting the program's day
+        // list or any other editor into edit mode.
+        .environment(\.editMode, .constant(day.exercises.count > 1 ? .active : .inactive))
         .scrollContentBackground(.hidden).background(theme.base)
         .foregroundStyle(theme.ink)
         .navigationTitle(day.isNew ? "New day" : "Edit day").navigationBarTitleDisplayMode(.inline)
@@ -97,19 +101,24 @@ struct ProgramDayEditor: View {
         let name = exercise["name"].text ?? "Exercise"
         let id = exercise.id
         return VStack(alignment: .leading, spacing: 6) {
-            ReorderRow(name: name, id: "edit.exercise.\(id.string ?? name)", first: day.exercises.first?.id == id,
-                       last: day.exercises.last?.id == id, move: { delta in
-                if let i = day.exercises.firstIndex(where: { $0.id == id }) { day.moveExercise(id, to: i + delta) }
-            }) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(label.map { "\($0) · \(name)" } ?? name).font(.headline)
-                    Text("\(exercise["defaultSets"].formatted) × \(exercise["repRange"].text ?? "")")
-                        .font(.subheadline).foregroundStyle(theme.dim)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(label.map { "\($0) · \(name)" } ?? name).font(.headline)
+                Text("\(exercise["defaultSets"].formatted) × \(exercise["repRange"].text ?? "")")
+                    .font(.subheadline).foregroundStyle(theme.dim)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("edit.exercise.\(id.string ?? name)")
+            .accessibilityActions {
+                if let index = day.exercises.firstIndex(where: { $0.id == id }) {
+                    if index > 0 {
+                        Button("Move up") { day.moveExercise(id, to: index - 1) }
+                    }
+                    if index + 1 < day.exercises.count {
+                        Button("Move down") { day.moveExercise(id, to: index + 1) }
+                    }
                 }
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("edit.exercise.\(id.string ?? name)")
             }
             Button("Archive exercise", systemImage: "archivebox") { day.archive(id) }
                 .buttonStyle(WorkoutButtonStyle(variant: .ghost, size: .small))
