@@ -74,6 +74,11 @@ final class TrainingModel {
     var historyRevision = 0
     /// Only successful Log actions can announce records. Never restored from disk.
     private(set) var loggedPerformance: RecordValue?
+
+    func finishRecordNotice(for log: RecordValue) {
+        if loggedPerformance == log { loggedPerformance = nil }
+    }
+
     var correction: DurationCorrection?
     /// Undo offers and problems for workout corrections (TrainingModel+Corrections.swift).
     var corrections = CorrectionState()
@@ -304,11 +309,7 @@ extension TrainingModel {
             } catch let problem as PhoneBackupError {
                 saving = false
                 editor = nil
-                if case .rowsWouldBeSkipped(let skipped) = problem, (skipped["future"].int ?? 0) > 0 {
-                    draftProblem = "Nothing changed. This edit would date a record more than an hour ahead. Check the phone clock or wait and try again."
-                } else {
-                    draftProblem = "Nothing changed. " + BackupFiles.message(problem)
-                }
+                draftProblem = Self.backupEditMessage(problem)
             } catch let request as DurationCorrection {
                 saving = false
                 correction = request
@@ -318,5 +319,12 @@ extension TrainingModel {
                 showFailure = true
             }
         }
+    }
+
+    static func backupEditMessage(_ problem: PhoneBackupError) -> String {
+        if case .rowsWouldBeSkipped(let skipped) = problem, (skipped["future"].int ?? 0) > 0 {
+            return "Nothing changed. This edit would date a record more than an hour ahead. Check the phone clock or wait and try again."
+        }
+        return "Nothing changed. " + BackupFiles.message(problem)
     }
 }

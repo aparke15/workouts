@@ -48,7 +48,7 @@ extension CorrectionReceipt {
 extension CorrectionError {
     var message: String {
         switch self {
-        case .changed: "Nothing changed. This changed since you opened it. Check the latest version and try again."
+        case .changed: "This workout changed since you opened it. Review the latest results and try again."
         case .workoutRunning: "Nothing changed. Finish or discard the running workout first."
         case .programEnded: "Nothing changed. Reopen this program to correct its history."
         case .unavailable: "Nothing changed. That change isn’t available for this exercise or week."
@@ -90,6 +90,7 @@ extension TrainingModel {
         Task {
             do {
                 let committed = try await pending.value
+                if let log = loggedPerformance { finishRecordNotice(for: log) }
                 snapshot = committed
                 editor = nil
                 correction = nil
@@ -121,13 +122,23 @@ extension TrainingModel {
                 saving = false
                 lineupChanged = snapshot != nil && error is ProgramScheduleError
                 unsupportedMetric = snapshot != nil && error is WorkoutInputError
+            } catch let problem as PhoneBackupError {
+                saving = false
+                let message = Self.backupEditMessage(problem)
+                if inline {
+                    corrections.failure = message
+                } else {
+                    editor = nil
+                    historyEditor = nil
+                    corrections.problem = message
+                }
             } catch let problem as CorrectionError {
-                await reviewChanged(problem.message, inline: inline)
+                await reviewChanged(problem.message)
             } catch is HistoryError {
-                await reviewChanged(CorrectionError.changed.message, inline: inline)
+                await reviewChanged(CorrectionError.changed.message)
             } catch StoreError.invalidRecord {
                 // A stale workout revision or an incompatible row. Nothing was written.
-                await reviewChanged(CorrectionError.changed.message, inline: inline)
+                await reviewChanged(CorrectionError.changed.message)
             } catch {
                 saving = false
                 if inline {
@@ -142,19 +153,16 @@ extension TrainingModel {
     }
 
     /// Reviewed rows changed or the program is incompatible. Reload and say so.
-    private func reviewChanged(_ message: String, inline: Bool) async {
-        corrections.receipt = nil
-        corrections.notice = nil
+    private func reviewChanged(_ message: String) async {
+        corrections = CorrectionState()
         editor = nil
         historyEditor = nil
         snapshot = nil
         await open()
         saving = false
-        if inline {
-            corrections.failure = message
-        } else {
-            corrections.problem = message
-        }
+        // Reloading removes the Progress sheet too. Show the error on
+        // the restored screen so it doesn't vanish with the old editor.
+        if snapshot != nil { corrections.problem = message }
     }
 
     /// Open the reviewed form of a completed set for correction. Nil when the
