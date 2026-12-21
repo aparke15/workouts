@@ -40,6 +40,7 @@ struct ProgramLineupView: View {
     let lineup: ProgramLineup
     @Environment(\.workoutTheme) private var theme
     @State private var selection: ProgramEntry?
+    @State private var tag: RecordKey?
     @State private var creating = false
     @State private var inputs = ProgramCreation.Inputs()
     @State private var report = false
@@ -52,6 +53,11 @@ struct ProgramLineupView: View {
     private enum CopyKind: String { case duplicate = "Duplicate", template = "Save as template" }
 
     private var schedule: ProgramSchedule { lineup.schedule }
+
+    private var filters: [RecordKey] {
+        Set(schedule.entries.filter { $0.status != .active }.flatMap(\.tags))
+            .filter { $0.string != nil }.sorted()
+    }
 
     private let title: ProgramTitles
 
@@ -94,6 +100,14 @@ struct ProgramLineupView: View {
             } else {
                 actions(selected)
                 Section {
+                    if selected.status != .ended {
+                        NavigationLink {
+                            ProgramEditingView(id: selected.id, lineup: lineup)
+                        } label: {
+                            WorkoutActionLabel(title: "Edit program", icon: "pencil")
+                        }
+                        .accessibilityIdentifier("program.edit.selected")
+                    }
                     Button("Program results") { report = true }
                     if selected.status == .ended {
                         Button("Start next program") { planning = true }
@@ -133,12 +147,24 @@ struct ProgramLineupView: View {
             .buttonStyle(WorkoutButtonStyle(variant: .primary))
             .listRowBackground(Color.clear)
             RecentlyDeleted(lineup: lineup)
+            if !filters.isEmpty {
+                Picker("Filter by tag", selection: $tag) {
+                    Text("All tags").tag(RecordKey?.none)
+                    ForEach(filters, id: \.self) { key in
+                        Text(key.string ?? "").tag(Optional(key))
+                    }
+                }
+                .accessibilityIdentifier("program.filter")
+                .accessibilityHint("Current programs always stay visible")
+            }
             if !title.isEmpty {
                 Text("Programs with the same name and type are numbered newest first.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             ForEach([ProgramStatus.active, .next, .inactive, .ended], id: \.self) { status in
-                let entries = status == .active ? schedule.current : schedule.entries.filter { $0.status == status }
+                let entries = status == .active ? schedule.current : schedule.entries.filter { entry in
+                    entry.status == status && (tag.map { entry.tags.contains($0) } ?? true)
+                }
                 if !entries.isEmpty {
                     Section {
                         ForEach(entries) { entry in
@@ -148,6 +174,11 @@ struct ProgramLineupView: View {
                                         Text(title(entry)).font(.headline).foregroundStyle(theme.ink)
                                             .fixedSize(horizontal: false, vertical: true)
                                         Text(entry.type.rawValue.capitalized).foregroundStyle(theme.dim)
+                                        if !entry.tags.isEmpty {
+                                            Text(entry.tags.compactMap(\.string).joined(separator: " · "))
+                                                .font(.subheadline).foregroundStyle(theme.dim)
+                                                .fixedSize(horizontal: false, vertical: true)
+                                        }
                                     }
                                     Spacer()
                                     Image(systemName: "chevron.right").foregroundStyle(.secondary).accessibilityHidden(true)
@@ -157,6 +188,7 @@ struct ProgramLineupView: View {
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("\(status.label) \(entry.type.rawValue) program, \(title(entry))")
+                            .accessibilityValue(entry.tags.compactMap(\.string).joined(separator: ", "))
                         }
                     } header: {
                         Text(status.label).foregroundStyle(theme.dim)

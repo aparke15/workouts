@@ -74,6 +74,52 @@ final class WorkoutSkipTests: XCTestCase {
         see("0 of 3 sets logged")
     }
 
+    func testBrowseAPreviousSkipAndExtendTheCompletedProgram() {
+        create()
+        tap("program.edit.strength")
+        for _ in 0..<4 { tap("edit.weeks.minus") }
+        tap("edit.save")
+        tap("Save changes")
+        see("Week 1 of 2")
+        tap("workout.skip.day")
+        // The skip notice can push the program header above the viewport.
+        // Scroll back toward it before using the picker or cycle controls.
+        func revealHeader(_ id: String) {
+            let control = app.buttons[id]
+            for _ in 0..<3 where !control.exists || !control.isHittable { app.swipeDown() }
+            XCTAssertTrue(control.isHittable, id)
+        }
+        revealHeader("week.strength.earlier")
+        see("Week 2 of 2")
+        tap("week.strength.earlier")
+        let choose = app.buttons["week.strength.choose"]
+        XCTAssertEqual(choose.label, "Week 1, done")
+        see("Week 2 of 2")
+        XCTAssertEqual(app.buttons.matching(identifier: "workout.unskip").count, 1)
+        tap("week.strength.choose")
+        let previous = app.buttons["week.pick.1"]
+        XCTAssertTrue(previous.waitForExistence(timeout: 5))
+        XCTAssertTrue(previous.isSelected)
+        XCTAssertEqual(previous.label, "Week 1, done")
+        XCTAssertEqual(app.buttons["week.pick.2"].label, "Week 2, this week")
+        tap("week.pick.1")
+        tap("week.strength.current")
+        tap("workout.skip.day")
+        revealHeader("program.cycle.strength")
+        see("Program complete")
+        tap("program.cycle.strength")
+        XCTAssertTrue(app.staticTexts["edit.weeks.total"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["edit.weeks.total"].label, "4 weeks total")
+        tap("edit.save")
+        see("Week 3 of 4")
+        XCTAssertEqual(choose.label, "Week 3, this week")
+        tap("week.strength.choose")
+        XCTAssertTrue(app.buttons["week.pick.1"].waitForExistence(timeout: 4))
+        XCTAssertEqual(app.buttons["week.pick.1"].label, "Week 1, done")
+        XCTAssertEqual(app.buttons["week.pick.2"].label, "Week 2, done")
+        XCTAssertEqual(app.buttons["week.pick.4"].label, "Week 4")
+    }
+
     func testSkipUndoAdvanceUnskipAndStartAfterRelaunch() {
         create()
         tap("workout.skip.day")

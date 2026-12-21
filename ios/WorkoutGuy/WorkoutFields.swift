@@ -9,6 +9,7 @@ struct WorkoutField: View {
     @Binding var text: String
     let focus: FocusState<String?>.Binding
     var keyboard: UIKeyboardType = .default
+    var wrapsName = false
     @State private var selection: TextSelection?
     @State private var fieldWidth: CGFloat = 0
     @ScaledMetric(relativeTo: .title2) private var digitSize: CGFloat = 22
@@ -17,7 +18,8 @@ struct WorkoutField: View {
     var body: some View {
         let numeric = keyboard == .decimalPad || keyboard == .numberPad
         let shape = RoundedRectangle(cornerRadius: 12)
-        TextField(label, text: $text, selection: $selection, prompt: Text(prompt).foregroundColor(theme.dim))
+        TextField(label, text: $text, selection: $selection,
+                  prompt: Text(prompt).foregroundColor(theme.dim), axis: wrapsName ? .vertical : nil)
             .textFieldStyle(.plain)
             .keyboardType(keyboard)
             .font(numeric ? .title2.bold().monospacedDigit() : .body)
@@ -41,6 +43,15 @@ struct WorkoutField: View {
             .accessibilityLabel(label)
             .accessibilityHint(numeric && text.isEmpty ? "Uses \(prompt) if left blank" : "")
             .accessibilityIdentifier(id)
+            .onChange(of: text) { old, new in
+                // A wrapping TextField inserts a newline even for a Done return key.
+                // Keep names single-line without changing an imported value on focus.
+                guard wrapsName, focus.wrappedValue == id, new.contains(where: \.isNewline),
+                      !old.contains(where: \.isNewline) else { return }
+                let parts = new.split(whereSeparator: \.isNewline)
+                text = parts.joined() == old ? old : parts.joined(separator: " ")
+                focus.wrappedValue = nil
+            }
             .onChange(of: focus.wrappedValue) { _, current in
                 guard current == id, !text.isEmpty else { return }
                 // Let the initiating tap finish placing the insertion point.

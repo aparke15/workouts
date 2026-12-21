@@ -24,6 +24,7 @@ public struct ProgramCopyName: Sendable {
 public struct ProgramEntry: Identifiable, Sendable, Equatable {
     public let id: RecordKey
     public let name: String
+    public let tags: [RecordKey]
     public let type: ProgramType
     public private(set) var status: ProgramStatus
     public private(set) var after: RecordKey?
@@ -35,6 +36,7 @@ public struct ProgramEntry: Identifiable, Sendable, Equatable {
     fileprivate init(_ program: RecordValue, _ state: RecordValue?) {
         id = program.id
         name = program["name"].text.flatMap { $0.isEmpty ? nil : $0 } ?? "Untitled program"
+        tags = program["tags"].elements?.compactMap(\.key) ?? []
         type = program["type"].text.flatMap(ProgramType.init) ?? .strength
         createdAt = program["createdAt"].number ?? 0
         stateID = state?.id

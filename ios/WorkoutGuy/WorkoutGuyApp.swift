@@ -103,6 +103,7 @@ struct WorkoutGuyApp: App {
                         ProgramEditor(program: editor.programID ?? model.snapshot?.program?.program.id ?? SlotID.oneOffs, editor: editor)
                     }
                     .interactiveDismissDisabled(model.saving)
+                    .modifier(SaveFailureAlert(inEditor: true))
                 }
                 .modifier(SaveFailureAlert(inEditor: false))
                 .alert("Workout changed", isPresented: $model.unsupportedMetric) {

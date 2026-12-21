@@ -72,6 +72,13 @@ when they contain synthetic data.
 - `WorkoutStore` owns the SQLite database. Training commands return snapshots only after SQLite commits.
 - `WorkoutSync` runs package-only replication through an injected transport. No service is configured.
 
+## Program editing and week navigation (#121)
+
+Use the pencil on a current program to edit its schedule, notes and tags.
+Tap the week between the arrows to browse the plan. See [program editing
+and week navigation](docs/program-editing.md) for how to restore a day,
+repeat a cycle, check saved results and reproduce the visual comparisons.
+
 ## Personal Progress (#121)
 
 Progress opens on the [weekly summary and twelve-week chart](docs/weekly-progress.md).

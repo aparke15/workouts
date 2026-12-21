@@ -58,6 +58,37 @@ final class ProgramLineupTests: XCTestCase {
         tap(name)
     }
 
+    func testProgramTagFilterKeepsCurrentAndNarrowsTheInactiveList() {
+        launch()
+        create("Base", first: true)
+        create("Build")
+        create("Peak")
+        select("Inactive strength program, Build")
+        tap("program.edit.selected")
+        let field = app.textFields["edit.tag"]
+        XCTAssertTrue(app.textFields["edit.name"].waitForExistence(timeout: 5))
+        for _ in 0..<4 where !field.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(field.isHittable)
+        field.tap()
+        field.typeText(" Home  Gym ")
+        tap("edit.save")
+        XCTAssertTrue(app.buttons["workout.programs"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+        tap("workout.programs")
+        let base = app.buttons["Current strength program, Base"]
+        let build = app.buttons["Inactive strength program, Build"]
+        let peak = app.buttons["Inactive strength program, Peak"]
+        XCTAssertTrue(peak.waitForExistence(timeout: 5))
+        XCTAssertEqual(build.value as? String, "home gym")
+        tap("program.filter")
+        tap("home gym")
+        XCTAssertTrue(peak.waitForNonExistence(timeout: 4))
+        XCTAssertTrue(base.exists)
+        XCTAssertTrue(build.exists)
+        tap("program.filter")
+        tap("All tags")
+        XCTAssertTrue(peak.waitForExistence(timeout: 4))
+    }
+
     func testQueueDisplacementCancellationEndAndReopen() {
         launch()
         create("Base", first: true)

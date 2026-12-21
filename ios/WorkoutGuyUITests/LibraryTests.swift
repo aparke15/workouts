@@ -169,12 +169,32 @@ final class LibraryTests: XCTestCase {
         // No notes on it: the library's cues, closed until asked for. Opening them leaves Log set in place.
         let pulldownCue = "keep your chest lifted toward the bar"
         XCTAssertFalse(app.staticTexts[pulldownCue].exists)
+        // SwiftUI reports the final hit target while the disclosure is still
+        // moving. Wait for the button itself to settle before the next tap.
+        func toggleAgain(from state: String) {
+            let cues = app.buttons["Coaching cues"].firstMatch
+            XCTAssertEqual(cues.value as? String, state)
+            let deadline = ContinuousClock.now + .seconds(4)
+            var previous = cues.screenshot().pngRepresentation
+            var stableSince = ContinuousClock.now
+            while ContinuousClock.now < deadline {
+                let frame = cues.screenshot().pngRepresentation
+                if frame != previous {
+                    previous = frame
+                    stableSince = .now
+                } else if ContinuousClock.now - stableSince >= .milliseconds(150) {
+                    tap("Coaching cues")
+                    return
+                }
+            }
+            XCTFail("Coaching cues did not settle")
+        }
         tap("Coaching cues")
         see(pulldownCue)
-        tap("Coaching cues")
+        toggleAgain(from: "Expanded")
         gone(app.staticTexts[pulldownCue])
         let position = app.buttons["Log set"].frame.midY
-        tap("Coaching cues")
+        toggleAgain(from: "Collapsed")
         see(pulldownCue)
         XCTAssertEqual(app.buttons["Log set"].frame.midY, position, accuracy: 1)
 

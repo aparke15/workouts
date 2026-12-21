@@ -160,7 +160,7 @@ extension TrainingModel {
 extension TrainingModel {
     typealias Mutation = @Sendable (borrowing StoreCommand, TrainingWrite) throws -> Void
 
-    enum Edit { case swap, discard, finish, history, startInterval, plates, focus, finishDraft }
+    enum Edit { case swap, discard, finish, history, startInterval, plates, focus, finishDraft, programStructure }
 
     /// An expiry may commit by itself or alongside the next user action.
     func save(logging: Bool = false, change: PauseChange? = nil, edit: Edit? = nil, draft: DraftRoute? = nil,
@@ -251,7 +251,7 @@ extension TrainingModel {
                         if self?.recoveryNotice?.id == notice.id { self?.recoveryNotice = nil }
                     }
                 }
-                if edit == .history {
+                if edit == .history || edit == .programStructure {
                     historyEditor = nil
                     historyRevision += 1
                 }
@@ -282,7 +282,7 @@ extension TrainingModel {
                 platesChanged = snapshot != nil && error is PlateSettingsError
                 lineupChanged = snapshot != nil && error is ProgramScheduleError
                 unsupportedMetric = snapshot != nil && error is WorkoutInputError
-            } catch StoreError.invalidRecord where draft?.isRecovery == true {
+            } catch StoreError.invalidRecord where draft?.isRecovery == true || edit == .programStructure {
                 saving = false
                 editor = nil
                 draftProblem = "Nothing changed. This program contains an incompatible record."

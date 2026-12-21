@@ -50,8 +50,9 @@ def main():
     parser.add_argument("--guides", action="store_true", help="Review offline exercise guides")
     parser.add_argument("--weekly", action="store_true", help="Review weekly Progress and the selectable history")
     parser.add_argument("--body", action="store_true", help="Review private body measurements")
+    parser.add_argument("--program", action="store_true", help="Review week navigation and program editing")
     args = parser.parse_args()
-    if sum([args.guides, args.body, args.weekly, args.navigation or args.muscles]) > 1:
+    if sum([args.program, args.guides, args.body, args.weekly, args.navigation or args.muscles]) > 1:
         parser.error("Choose only one gallery")
     if args.muscles and not (args.gallery or args.references):
         parser.error("The squat fixture needs an explicit --references directory or --gallery")
@@ -59,6 +60,16 @@ def main():
     weekly_defaults = args.weekly and not (args.gallery or args.references)
     title = "Set controls review"
     note = "The empty state shows suggested values."
+    if args.program:
+        if args.references is None:
+            args.references = Path(__file__).parent / "ProgramReferences"
+        names = [f"program-{state}-{mode}-{size}.png"
+                 for mode in ("dark", "light") for size in ("default", "large")
+                 for state in ("current", "weeks", "future", "long", "editor", "day")]
+        title = "Program editing and week navigation"
+        note = ("Current and Future compare weeks 1 and 3 of a six-week plan. Long opens a 104-week plan. "
+                "Before shows the old Workout screen where week selection was unavailable, "
+                "the program list for Editor, and the expanded day for Day.")
     if args.body:
         if args.references is None:
             args.references = Path(__file__).parent / "BodyReferences"
