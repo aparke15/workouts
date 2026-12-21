@@ -85,6 +85,8 @@ final class ThemeAdherenceTests: XCTestCase {
         XCTAssertTrue(app.textFields["theme.custom.base.hex"].waitForExistence(timeout: 5), line: line)
         replaceHex("base", with: base)
         replaceHex("ink", with: ink)
+        // The keyboard can cover Accent and intercept the swipe to reveal it.
+        tap("Done", line: line)
         replaceHex("accent", with: accent)
         tap("Done", line: line)
         let check = app.staticTexts["theme.custom.check"].firstMatch

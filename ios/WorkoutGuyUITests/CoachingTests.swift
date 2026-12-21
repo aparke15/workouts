@@ -90,7 +90,14 @@ final class CoachingTests: XCTestCase {
         reveal(app, leave)
         leave.tap()
         XCTAssertTrue(app.buttons["coaching.depart.confirm"].waitForExistence(timeout: 5))
-        app.buttons["Cancel"].tap()
+        let cancel = app.buttons["Cancel"].firstMatch
+        if cancel.exists && cancel.isHittable {
+            cancel.tap()
+        } else {
+            // A popover-style confirmation uses a tap outside to cancel.
+            app.navigationBars.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+        XCTAssertTrue(app.buttons["coaching.depart.confirm"].waitForNonExistence(timeout: 5))
         XCTAssertTrue(element(app, "coaching.shown").label.contains("avery@trainer.test"))
     }
 
