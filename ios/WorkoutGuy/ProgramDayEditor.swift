@@ -103,11 +103,15 @@ struct ProgramDayEditor: View {
         return VStack(alignment: .leading, spacing: 6) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(label.map { "\($0) · \(name)" } ?? name).font(.headline)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 Text("\(exercise["defaultSets"].formatted) × \(exercise["repRange"].text ?? "")")
                     .font(.subheadline).foregroundStyle(theme.dim)
             }
             .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // Keep the action label as tall as the adjacent small controls
+            // even when the native handle replaces the two move buttons.
+            .frame(maxWidth: .infinity, minHeight: 45, alignment: .leading)
+            .contentShape(Rectangle())
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("edit.exercise.\(id.string ?? name)")
             .accessibilityActions {
