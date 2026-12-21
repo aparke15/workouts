@@ -1,0 +1,378 @@
+import Foundation
+import WorkoutDomain
+import XCTest
+@testable import WorkoutStore
+
+// Synthetic offline data only. Literal values match ios/scripts/workout-corrections.test.ts,
+// which replays the same steps through the web repository.
+
+private struct CorrectionIDs: IDSource {
+    func nextID() -> String { UUID().uuidString.lowercased() }
+}
+
+private func at(_ time: Int64) -> TrainingWrite { TrainingWrite(at: time, ids: CorrectionIDs()) }
+
+/// Program "p", three weeks, day "a" with Press ("ax"): 3 sets of 8-12 from 60 kg.
+private func seedCorrection(_ tx: borrowing StoreCommand, weeks: Int = 3) throws {
+    _ = try tx.createProgram(name: "Strength", weeks: weeks, stamp("p"))
+    try tx.activate("p", stamp())
+    let day = try tx.addDay(program: "p", name: "Push", stamp("a"))
+    try tx.addExercise(program: "p", day: day, input: [
+        "name": "Press", "metric": "weight_reps", "defaultSets": 3, "repRange": "8-12",
+        "startWeight": 60, "restSeconds": 0,
+        "progression": ["type": "double_progression", "unit": "kg", "increment": 2],
+    ], stamp("ax"))
+}
+
+private func press(_ tx: borrowing StoreCommand) throws -> RecordValue {
+    try XCTUnwrap(tx.trainingProgram("p").progress.exercises.first { $0.id == "ax" })
+}
+
+private func plans(_ tx: borrowing StoreCommand, week: Int, exercise: RecordKey = "ax") throws -> [RecordValue] {
+    try tx.trainingProgram("p").progress.plans.filter { $0["exerciseId"].key == exercise && $0["week"].int == week }
+}
+
+/// Goals without versions: an undo restores content with fresh `updatedAt`.
+private func goals(_ tx: borrowing StoreCommand) throws -> [RecordValue] {
+    try tx.trainingProgram("p").progress.plans.map { .array([$0["id"], $0["goalWeight"], $0["goalReps"]]) }
+}
+
+extension WorkoutStoreTests {
+    func testCorrectionEditsAndClearsAWorkoutSetThenUndoes() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        let target = try await store.command(in: .local) { tx in
+            try seedCorrection(tx)
+            try tx.startWorkout(program: "p", day: "a", week: 1, at(200))
+            try tx.logSet(plan: "ax:w1:s1", weight: 60, reps: 10, at(210))
+            return try XCTUnwrap(tx.trainingSnapshot().target)
+        }
+        let original = try await store.command(in: .local) { tx in
+            try XCTUnwrap(tx.trainingSnapshot().workout?.logs["ax:w1:s1"])
+        }
+        let receipt = try await store.command(in: .local) { tx in
+            try tx.correct(.editWorkoutSet(target, plan: "ax:w1:s1", .weighted(weight: 62.5, reps: 8), type: nil),
+                           at(220))
+        }
+        let edited = try await store.command(in: .local) { try $0.trainingSnapshot() }
+        let log = try XCTUnwrap(edited.workout?.logs["ax:w1:s1"])
+        XCTAssertEqual(log.id, original.id)
+        XCTAssertEqual(log["actualWeight"].number, 62.5)
+        XCTAssertEqual(log["actualReps"].int, 8)
+        XCTAssertEqual(log["date"], original["date"])
+        XCTAssertEqual(receipt?.kind, .setCorrected)
+        XCTAssertEqual(receipt?.subject, "Press")
+        // The set undo held pre-edit plans and is retired with the correction.
+        XCTAssertNil(edited.session?.undoSequence)
+        XCTAssertEqual(edited.workout?.next?.id, "ax:w1:s2")
+        // The reviewed workout revision is spent.
+        try await store.command(in: .local) { tx in
+            XCTAssertThrowsError(try tx.correct(.clearWorkoutSet(target, plan: "ax:w1:s1"), at(230)))
+        }
+        try await store.command(in: .local) { tx in
+            _ = try tx.correct(.undo(XCTUnwrap(receipt)), at(240))
+            let view = try tx.trainingSnapshot()
+            XCTAssertEqual(view.workout?.logs["ax:w1:s1"]?["actualWeight"].number, 60)
+            XCTAssertEqual(view.workout?.logs["ax:w1:s1"]?["actualReps"].int, 10)
+            XCTAssertNotNil(view.session)
+            XCTAssertThrowsError(try tx.correct(.undo(XCTUnwrap(receipt)), at(250))) {
+                XCTAssertEqual($0 as? CorrectionError, .changed)
+            }
+        }
+        let cleared = try await store.command(in: .local) { tx in
+            let current = try XCTUnwrap(tx.trainingSnapshot().target)
+            let receipt = try tx.correct(.clearWorkoutSet(current, plan: "ax:w1:s1"), at(260))
+            let view = try tx.trainingSnapshot()
+            XCTAssertNil(view.workout?.logs["ax:w1:s1"])
+            XCTAssertEqual(view.workout?.next?.id, "ax:w1:s1")
+            return try XCTUnwrap(receipt)
+        }
+        XCTAssertEqual(cleared.kind, .setCleared)
+        try await store.command(in: .local) { tx in
+            _ = try tx.correct(.undo(cleared), at(270))
+            XCTAssertEqual(try tx.trainingSnapshot().workout?.logs["ax:w1:s1"]?["actualWeight"].number, 60)
+        }
+    }
+
+    func testCorrectionAddsAWorkoutSetForThisWeekOnly() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        let receipt = try await store.command(in: .local) { tx in
+            try seedCorrection(tx)
+            try tx.startWorkout(program: "p", day: "a", week: 1, at(200))
+            let view = try tx.trainingSnapshot()
+            let exercise = try XCTUnwrap(view.workout?.exercises.first)
+            return try tx.correct(.addWorkoutSet(XCTUnwrap(view.target), exercise: exercise), at(210))
+        }
+        try await store.command(in: .local) { tx in
+            XCTAssertEqual(try plans(tx, week: 1).count, 4)
+            XCTAssertEqual(try plans(tx, week: 2).count, 3)
+            XCTAssertEqual(try press(tx)["weekSetCounts"], ["1": 4])
+            XCTAssertEqual(try tx.trainingSnapshot().workout?.plans.count, 4)
+            _ = try tx.correct(.undo(XCTUnwrap(receipt)), at(220))
+            XCTAssertEqual(try plans(tx, week: 1).count, 3)
+            XCTAssertEqual(try press(tx)["weekSetCounts"], [:])
+            XCTAssertNotNil(try tx.session())
+        }
+    }
+
+    func testCorrectionUndoesAnEarlyFinishByReopeningTheWorkout() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        let (receipt, before, started) = try await store.command(in: .local) { tx in
+            try seedCorrection(tx)
+            try tx.startWorkout(program: "p", day: "a", week: 1, at(200))
+            try tx.logSet(plan: "ax:w1:s1", weight: 60, reps: 12, at(210))
+            let view = try tx.trainingSnapshot()
+            let before = try goals(tx)
+            let receipt = try tx.correct(.finishEarly(XCTUnwrap(view.target)), at(300))
+            return (try XCTUnwrap(receipt), before, try XCTUnwrap(view.session?.startedAt))
+        }
+        XCTAssertEqual(receipt.kind, .finishedEarly)
+        XCTAssertEqual(receipt.subject, "Push")
+        try await store.command(in: .local) { tx in
+            XCTAssertNil(try tx.session())
+            XCTAssertEqual(try tx.liveRows(.workouts, program: "p").count, 1)
+            let logs = try tx.liveRows(.setLogs, program: "p")
+            XCTAssertEqual(logs.filter { $0["done"] == false }.count, 2)
+            XCTAssertEqual(try tx.trainingProgram("p").progress.currentWeek, 2)
+        }
+        try await store.command(in: .local) { tx in
+            _ = try tx.correct(.undo(receipt), at(340))
+            let view = try tx.trainingSnapshot()
+            XCTAssertEqual(view.session?.startedAt, started)
+            XCTAssertEqual(view.session?.week, 1)
+            XCTAssertNil(view.session?.rest)
+            XCTAssertEqual(view.workout?.logs.count, 1)
+            XCTAssertEqual(view.workout?.next?.id, "ax:w1:s2")
+            XCTAssertEqual(try tx.liveRows(.workouts, program: "p").count, 0)
+            XCTAssertEqual(try goals(tx), before)
+            XCTAssertEqual(try tx.trainingProgram("p").progress.currentWeek, 1)
+        }
+    }
+
+    func testCorrectionKeepsAnEarlyFinishWhenAnotherWorkoutStarted() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        try await store.command(in: .local) { tx in
+            try seedCorrection(tx)
+            try tx.startWorkout(program: "p", day: "a", week: 1, at(200))
+            let receipt = try XCTUnwrap(tx.correct(.finishEarly(XCTUnwrap(tx.trainingSnapshot().target)), at(300)))
+            try tx.startWorkout(program: "p", day: "a", week: 2, at(310))
+            XCTAssertThrowsError(try tx.correct(.undo(receipt), at(320))) {
+                XCTAssertEqual($0 as? CorrectionError, .changed)
+            }
+            XCTAssertEqual(try tx.session()?.week, 2)
+            XCTAssertEqual(try tx.liveRows(.workouts, program: "p").count, 1)
+        }
+    }
+
+    func testCorrectionUndoesAWorkoutDeletion() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        let (receipt, deleted) = try await store.command(in: .local) { tx in
+            try seedCorrection(tx)
+            try tx.startWorkout(program: "p", day: "a", week: 1, at(200))
+            for set in 1...3 { try tx.logSet(plan: RecordKey("ax:w1:s\(set)"), weight: 60, reps: 10, at(200 + Int64(set))) }
+            _ = try tx.finishWorkout(at(400))
+            let history = try tx.workoutHistory(LocalDates(calendar: .current))
+            let workout = try XCTUnwrap(history.workouts.values.first)
+            return (try XCTUnwrap(tx.correct(.deleteWorkout(workout), at(500))), workout.id)
+        }
+        XCTAssertEqual(receipt.kind, .workoutDeleted)
+        try await store.command(in: .local) { tx in
+            XCTAssertEqual(try tx.liveRows(.workouts, program: "p").count, 0)
+            XCTAssertEqual(try tx.liveRows(.setLogs, program: "p").count, 3)
+            _ = try tx.correct(.undo(receipt), at(600))
+            let restored = try tx.liveRows(.workouts, program: "p")
+            XCTAssertEqual(restored.count, 1)
+            XCTAssertEqual(restored.map(\.id), [deleted])
+            XCTAssertEqual(try tx.workoutHistory(LocalDates(calendar: .current)).workouts.count, 1)
+        }
+    }
+
+    func testCorrectionChangesSetsForOneWeekOrLaterWeeks() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        try await store.command(in: .local) { tx in
+            try seedCorrection(tx)
+            let added = try XCTUnwrap(tx.correct(.changeSets(program: "p", exercise: press(tx), week: 1, delta: 1,
+                                                             scope: .week), at(200)))
+            XCTAssertEqual(added.kind, .setsChanged)
+            XCTAssertEqual(try press(tx)["weekSetCounts"], ["1": 4])
+            XCTAssertEqual(try [1, 2, 3].map { try plans(tx, week: $0).count }, [4, 3, 3])
+            _ = try tx.correct(.undo(added), at(210))
+            XCTAssertEqual(try [1, 2, 3].map { try plans(tx, week: $0).count }, [3, 3, 3])
+            _ = try tx.correct(.changeSets(program: "p", exercise: press(tx), week: 2, delta: -1, scope: .future),
+                               at(220))
+            XCTAssertEqual(try press(tx)["weekSetCounts"], ["2": 2, "3": 2])
+            XCTAssertEqual(try [1, 2, 3].map { try plans(tx, week: $0).count }, [3, 2, 2])
+            // Back to the default drops the entry, as on the web.
+            _ = try tx.correct(.changeSets(program: "p", exercise: press(tx), week: 2, delta: 1, scope: .week),
+                               at(230))
+            XCTAssertEqual(try press(tx)["weekSetCounts"], ["3": 2])
+            // A stale exercise row is refused.
+            let stale = try press(tx)
+            _ = try tx.correct(.changeSets(program: "p", exercise: stale, week: 3, delta: 1, scope: .week), at(240))
+            XCTAssertThrowsError(try tx.correct(.changeSets(program: "p", exercise: stale, week: 3, delta: 1,
+                                                            scope: .week), at(250))) {
+                XCTAssertEqual($0 as? CorrectionError, .changed)
+            }
+        }
+    }
+
+    func testCorrectionNeverRemovesALoggedSetOrChangesAPastWeek() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        try await store.command(in: .local) { tx in
+            try seedCorrection(tx, weeks: 2)
+            for set in 1...3 { try tx.logOutsideWorkout(program: "p", plan: RecordKey("ax:w1:s\(set)"), weight: 60, reps: 12, at(200)) }
+            XCTAssertEqual(try tx.trainingProgram("p").progress.currentWeek, 2)
+            XCTAssertThrowsError(try tx.correct(.changeSets(program: "p", exercise: press(tx), week: 1, delta: -1,
+                                                            scope: .week), at(300))) {
+                XCTAssertEqual($0 as? CorrectionError, .unavailable)
+            }
+            try tx.startWorkout(program: "p", day: "a", week: 2, at(310))
+            XCTAssertThrowsError(try tx.correct(.changeSets(program: "p", exercise: press(tx), week: 2, delta: 1,
+                                                            scope: .week), at(320))) {
+                XCTAssertEqual($0 as? CorrectionError, .workoutRunning)
+            }
+        }
+    }
+
+    func testCorrectionEditsAndClearsACompletedSetOutsideAWorkout() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        try await store.command(in: .local) { tx in
+            try seedCorrection(tx)
+            try tx.logOutsideWorkout(program: "p", plan: "ax:w1:s1", weight: 60, reps: 10, at(200))
+            let log = try XCTUnwrap(tx.liveRows(.setLogs, program: "p").first)
+            let reviewed = try XCTUnwrap(tx.completedSet(for: log))
+            XCTAssertNil(reviewed.blocked)
+            XCTAssertEqual(reviewed.week, 1)
+            XCTAssertEqual(reviewed.setNumber, 1)
+            XCTAssertEqual(reviewed.programName, "Strength")
+            let edited = try XCTUnwrap(tx.correct(.editSet(reviewed, .weighted(weight: 55, reps: 12), type: "warmup"),
+                                                  at(300)))
+            let row = try XCTUnwrap(tx.liveRows(.setLogs, program: "p").first)
+            XCTAssertEqual(row.id, log.id)
+            XCTAssertEqual(row["actualWeight"].number, 55)
+            XCTAssertEqual(row["type"], "warmup")
+            // The reviewed log is spent.
+            XCTAssertThrowsError(try tx.correct(.clearSet(reviewed), at(310)))
+            _ = try tx.correct(.undo(edited), at(320))
+            XCTAssertEqual(try tx.liveRows(.setLogs, program: "p").first?["actualWeight"].number, 60)
+            let current = try XCTUnwrap(tx.completedSet(for: XCTUnwrap(tx.liveRows(.setLogs, program: "p").first)))
+            _ = try tx.correct(.clearSet(current), at(330))
+            XCTAssertEqual(try tx.liveRows(.setLogs, program: "p").count, 0)
+            XCTAssertNil(try tx.completedSet(for: log))
+        }
+    }
+
+    func testCorrectionIsBlockedOutsideWhileAWorkoutRuns() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        try await store.command(in: .local) { tx in
+            try seedCorrection(tx)
+            try tx.logOutsideWorkout(program: "p", plan: "ax:w1:s1", weight: 60, reps: 10, at(200))
+            try tx.startWorkout(program: "p", day: "a", week: 1, at(210))
+            let log = try XCTUnwrap(tx.liveRows(.setLogs, program: "p").first)
+            let reviewed = try XCTUnwrap(tx.completedSet(for: log))
+            XCTAssertEqual(reviewed.blocked, .workoutRunning)
+            XCTAssertThrowsError(try tx.correct(.editSet(reviewed, .weighted(weight: 50, reps: 5), type: nil), at(220))) {
+                XCTAssertEqual($0 as? CorrectionError, .workoutRunning)
+            }
+            XCTAssertThrowsError(try tx.correct(.editSet(reviewed, .repsOnly(5), type: nil), at(230)))
+        }
+    }
+
+    func testCorrectionStoresAnExplicitPerSideChoice() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        try await store.command(in: .local) { tx in
+            try seedCorrection(tx)
+            XCTAssertTrue(PerSideChoice.isGuessed(try press(tx)))
+            let receipt = try XCTUnwrap(tx.correct(.perSide(program: "p", exercise: press(tx), weight: true,
+                                                            amount: false), at(200)))
+            XCTAssertEqual(try press(tx)["perSide"], ["weight": true, "amount": false])
+            XCTAssertEqual(Equipment.perSide(of: try press(tx)), ["weight": true, "amount": false])
+            // The same choice again writes nothing.
+            XCTAssertNil(try tx.correct(.perSide(program: "p", exercise: press(tx), weight: true, amount: false), at(210)))
+            _ = try tx.correct(.undo(receipt), at(220))
+            XCTAssertTrue(PerSideChoice.isGuessed(try press(tx)))
+        }
+    }
+
+    func testCorrectionReplacesAnExerciseFromTheNextOpenWeek() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        try await store.command(in: .local) { tx in
+            try seedCorrection(tx)
+            try tx.logOutsideWorkout(program: "p", plan: "ax:w1:s1", weight: 60, reps: 10, at(200))
+            let receipt = try XCTUnwrap(tx.correct(.replace(program: "p", exercise: press(tx), name: " Incline press ",
+                                                            startWeight: 50), at(300)))
+            XCTAssertEqual(receipt.kind, .replaced)
+            let exercises = try tx.trainingProgram("p").progress.exercises
+            XCTAssertEqual(exercises.count, 2)
+            let original = try press(tx)
+            let replacement = try XCTUnwrap(exercises.first { $0.id != "ax" })
+            XCTAssertEqual(original["activeUntilWeek"].int, 1)
+            XCTAssertEqual(original["replacedById"], replacement["id"])
+            XCTAssertEqual(replacement["name"], "Incline press")
+            XCTAssertEqual(replacement["activeFromWeek"].int, 2)
+            XCTAssertEqual(try plans(tx, week: 2).count, 0)
+            XCTAssertEqual(try plans(tx, week: 2, exercise: replacement.id).count, 3)
+            // The logged set stays with the original.
+            XCTAssertEqual(try tx.liveRows(.setLogs, program: "p").first?["exerciseId"], "ax")
+            _ = try tx.correct(.undo(receipt), at(310))
+            let restored = try tx.trainingProgram("p").progress.exercises
+            XCTAssertEqual(restored.map(\.id), ["ax"])
+            XCTAssertFalse(restored[0].has("activeUntilWeek"))
+            XCTAssertEqual(try plans(tx, week: 2).count, 3)
+        }
+    }
+
+    func testCorrectionRenamesAnUnloggedExerciseInPlace() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        try await store.command(in: .local) { tx in
+            try seedCorrection(tx)
+            _ = try tx.correct(.replace(program: "p", exercise: press(tx), name: "Dumbbell press", startWeight: nil),
+                               at(200))
+            let exercises = try tx.trainingProgram("p").progress.exercises
+            XCTAssertEqual(exercises.map(\.id), ["ax"])
+            XCTAssertEqual(exercises.first?["name"], "Dumbbell press")
+            XCTAssertThrowsError(try tx.correct(.replace(program: "p", exercise: press(tx), name: "  ",
+                                                         startWeight: nil), at(210)))
+        }
+    }
+
+    func testCorrectionFindsTheEarlierNote() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        try await store.command(in: .local) { tx in
+            try seedCorrection(tx)
+            try tx.startWorkout(program: "p", day: "a", week: 1, at(200))
+            try tx.setWorkoutNote(XCTUnwrap(tx.trainingSnapshot().target), exercise: "ax", text: " Elbows in ", at(210))
+            XCTAssertNil(try tx.earlierNote(exercise: "ax", week: 1))
+            let note = try XCTUnwrap(tx.earlierNote(exercise: "ax", week: 2))
+            XCTAssertEqual(note.text, "Elbows in")
+            XCTAssertEqual(note.week, 1)
+            XCTAssertNil(note.programName)
+        }
+    }
+
+    func testCorrectionRollsBackAndSurvivesRelaunch() async throws {
+        let url = try temporaryStoreURL()
+        var store = try WorkoutStore(url: url)
+        try await store.command(in: .local) { try seedCorrection($0) }
+        do {
+            try await store.command(in: .local) { tx in
+                _ = try tx.correct(.changeSets(program: "p", exercise: press(tx), week: 1, delta: 1, scope: .week),
+                                   at(200))
+                throw CocoaError(.fileWriteOutOfSpace)
+            }
+            XCTFail("expected the injected failure")
+        } catch is CocoaError {}
+        try await store.command(in: .local) { tx in
+            XCTAssertEqual(try press(tx)["weekSetCounts"], [:])
+            XCTAssertEqual(try plans(tx, week: 1).count, 3)
+        }
+        // Retry commits once.
+        _ = try await store.command(in: .local) { tx in
+            try tx.correct(.changeSets(program: "p", exercise: press(tx), week: 1, delta: 1, scope: .week), at(210))
+        }
+        store = try WorkoutStore(url: url)
+        try await store.command(in: .local) { tx in
+            XCTAssertEqual(try press(tx)["weekSetCounts"], ["1": 4])
+            XCTAssertEqual(try plans(tx, week: 1).count, 4)
+        }
+    }
+}

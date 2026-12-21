@@ -40,6 +40,23 @@ final class TrainingDebug {
     private var failBody = ProcessInfo.processInfo.arguments.contains("-failFirstBody")
     private var failNextHistory = ProcessInfo.processInfo.arguments.contains("-failFirstHistory")
     private var failNextLog = ProcessInfo.processInfo.arguments.contains("-failFirstLog")
+    private var failCorrectionEdit = ProcessInfo.processInfo.arguments.contains("-failFirstCorrectionEdit")
+
+    /// Early finish and deletion keep their existing flags. Every other correction and Undo
+    /// shares one. Nothing is written when the injected fault rolls the transaction back.
+    func correctionFault(_ action: CorrectionAction) -> WriteFault {
+        switch action {
+        case .finishEarly:
+            defer { failNextFinish = false }
+            return WriteFault(inject: Self.testing && failNextFinish)
+        case .deleteWorkout:
+            defer { failNextHistory = false }
+            return WriteFault(inject: Self.testing && failNextHistory)
+        default:
+            defer { failCorrectionEdit = false }
+            return WriteFault(inject: Self.testing && failCorrectionEdit)
+        }
+    }
 
     func bodyFault() -> WriteFault {
         defer { failBody = false }

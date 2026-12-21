@@ -15,6 +15,7 @@ enum Editor: Identifiable {
     case workoutNote(WorkoutTarget, RecordValue, String)
     case exercise(RecordKey, RecordKey)
     case goal(RecordKey, RecordValue, [RecordValue], [RecordValue])
+    case correction(CorrectionRoute)
 
     var programID: RecordKey? {
         switch self {
@@ -36,6 +37,7 @@ enum Editor: Identifiable {
         case .workoutNote: "workoutNote"
         case .exercise: "exercise"
         case .goal: "goal"
+        case .correction: "correction"
         }
     }
 }
@@ -63,11 +65,23 @@ struct ProgramEditor: View {
     @State private var future = false
     @State private var index = 0
     @State private var showCues = false
+    @State private var pastNames: [RepsHistory] = []
+    @State private var earlier: EarlierNote?
     private let library = ExerciseLibrary.builtIn
 
     var body: some View {
         if case let .editProgram(id, lineup, repeatCycle) = editor {
             ProgramEditingView(id: id, lineup: lineup, repeatCycle: repeatCycle)
+        } else if case .correction(let route) = editor {
+            CorrectionEditor(route: route)
+                .disabled(model.saving)
+                .scrollDismissesKeyboard(.immediately)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { model.editor = nil }.disabled(model.saving)
+                    }
+                    ToolbarItem(placement: .keyboard) { DismissKeyboard() }
+                }
         } else {
             form
         }
@@ -76,7 +90,7 @@ struct ProgramEditor: View {
     private var form: some View {
         Form {
             switch editor {
-            case .editProgram:
+            case .editProgram, .correction:
                 EmptyView()
             case .plates(let unit):
                 if let settings = model.snapshot?.equipment { PlatesEditor(source: settings, unit: unit) }
@@ -126,6 +140,20 @@ struct ProgramEditor: View {
                     TextField("Workout note", text: $note, axis: .vertical)
                         .lineLimit(3...8)
                         .onChange(of: exercise.id, initial: true) { note = current }
+                        .task(id: exercise.id) {
+                            guard let week = model.snapshot?.session?.week else { return }
+                            earlier = await model.earlierNote(exercise: exercise.id, week: week)
+                        }
+                    if let earlier {
+                        // Web notes.earlierNote: the last time, even from another program.
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Last note · Week \(earlier.week)" + (earlier.programName.map { " · \($0)" } ?? ""))
+                                .font(.subheadline.bold())
+                            Text(earlier.text).font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("note.earlier")
+                    }
                     Button("Save note") {
                         let text = note.trimmed
                         model.save { tx, stamp in
@@ -155,6 +183,8 @@ struct ProgramEditor: View {
                     lastSet = SetRules.lastSetFor(metric.rawValue, lastSet) ?? ""
                 }
                 TextField("Exercise name", text: $name).autocorrectionDisabled()
+                    .loadingHistories($pastNames)
+                DoneBeforeNames(name: name, metric: metric.rawValue, histories: pastNames) { name = $0 }
                 if metric == .interval {
                     IntervalEditor(draft: $interval)
                 } else {
@@ -387,6 +417,7 @@ private struct SwapCard: View {
     @State private var name = ""
     @State private var weight = ""
     @State private var showCues = false
+    @State private var histories: [RepsHistory] = []
     @FocusState private var focus: String?
 
     var body: some View {
@@ -410,6 +441,10 @@ private struct SwapCard: View {
                         focus = nil
                     }
                     .tint(theme.ink)
+                    // One tap fills the weight last used for this name, when it means the same load.
+                    HistoryFills(exercise: exercise, name: name, histories: histories) {
+                        weight = RecordValue.numeric($0).entryText
+                    }
                     if exercise.phoneMetric == .weighted {
                         let label = "Starting weight (\(exercise.unit))"
                         Text(label).font(.subheadline.bold())
@@ -432,6 +467,7 @@ private struct SwapCard: View {
                 .font(.subheadline).foregroundStyle(theme.dim)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .loadingHistories($histories)
     }
 }
 

@@ -297,10 +297,11 @@ private struct WorkoutTimeEditor: View {
             Button("Keep workout", role: .cancel) {}
             Button("Delete", role: .destructive) {
                 let workout = target
-                model.save(edit: .history) { tx, stamp in try tx.deleteWorkout(workout, stamp) }
+                // Offers Undo for a few seconds (WorkoutCorrections.swift).
+                model.correct(.deleteWorkout(workout))
             }
         } message: {
-            Text("Your logged sets will stay. You can’t undo this deletion.")
+            Text("Your logged sets will stay. You can undo right after deleting.")
         }
         .modifier(SaveFailureAlert(inEditor: true))
     }

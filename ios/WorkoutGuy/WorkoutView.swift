@@ -149,9 +149,8 @@ struct WorkoutView: View {
         ), presenting: finishEarly) { confirmed in
             Button("Keep training", role: .cancel) {}
             Button("Finish and skip") {
-                model.save(edit: .finish) { tx, stamp in
-                    try tx.finishWorkout(stamp, target: confirmed, skippingOpen: true)
-                }
+                // Offers Undo, which reopens this workout (WorkoutCorrections.swift).
+                model.correct(.finishEarly(confirmed))
             }
         } message: { _ in
             let open = day.plans.count - day.logs.count
@@ -282,6 +281,16 @@ struct WorkoutView: View {
                     model.editor = .workoutNote(target, ex, model.snapshot?.workoutNotes[ex.id] ?? "")
                 }
                 .disabled(session.pausedAt != nil)
+                if ex.phoneMetric != .interval, session.interval == nil {
+                    Button("Add set · \(day.title(ex))") { model.correct(.addWorkoutSet(target, exercise: ex)) }
+                        .disabled(session.pausedAt != nil || ex.setCount(week: session.week) >= Limits.sets)
+                }
+                if !ex.has("swapOf"), program.program.id != SlotID.oneOffs {
+                    Button("Replace \(day.title(ex)) permanently") {
+                        model.editor = .correction(.replaceInWorkout(target, program, ex))
+                    }
+                    .disabled(session.pausedAt != nil)
+                }
             }
             if day.next != nil {
                 Button("Finish early") { finishEarly = target }
@@ -306,7 +315,11 @@ struct WorkoutView: View {
                          (type.map { " · " + SetChoice.named($0).title } ?? ""))
                     if let log = day.logs[plan.id] {
                         if log["done"] == false {
-                            Label("Skipped", systemImage: "forward.end")
+                            HStack {
+                                Label("Skipped", systemImage: "forward.end")
+                                Spacer()
+                                correctButton(ex, plan: plan, log: log, type: type)
+                            }
                         } else if ex.phoneMetric == nil {
                             Label("Logged", systemImage: "checkmark.circle.fill")
                         } else {
@@ -328,6 +341,7 @@ struct WorkoutView: View {
                                     .accessibilityLabel("Change type for \(day.title(ex)), set \(plan["setNumber"].formatted), \(SetChoice.named(type).title)")
                                     .disabled(session.pausedAt != nil)
                                 }
+                                correctButton(ex, plan: plan, log: log, type: type)
                             }
                             if let metric = ex.phoneMetric, metric != .interval, SetRules.judged(type) {
                                 let goal = Goals.effective(plan)
@@ -356,6 +370,23 @@ struct WorkoutView: View {
                     }
                 }
             }
+        }
+    }
+
+    /// Edit or clear a logged or skipped set of this workout.
+    @ViewBuilder private func correctButton(_ ex: RecordValue, plan: RecordValue, log: RecordValue,
+                                            type: String?) -> some View {
+        if day.supportsPhoneLogging, let metric = ex.phoneMetric, metric != .interval, session.interval?.run == nil {
+            Button {
+                model.editor = .correction(.workoutSet(target, plan: plan, exercise: ex, log: log, type: type))
+            } label: {
+                Label("Correct set", systemImage: "square.and.pencil")
+                    .labelStyle(.iconOnly).frame(width: 44, height: 44)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Correct \(day.title(ex)), set \(plan["setNumber"].formatted)")
+            .accessibilityIdentifier("workout.correct.\(plan.id.string ?? "")")
+            .disabled(session.pausedAt != nil)
         }
     }
 
