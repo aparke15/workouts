@@ -51,6 +51,13 @@ final class PolishVisualTests: XCTestCase {
                         try capture(name, in: app, activity: activity)
                         // No filters: system-drawn controls are audited with the rest.
                         if audit { try app.performAccessibilityAudit() }
+                        if state == "backups" {
+                            // At large sizes the Form creates this row only after scrolling.
+                            // Keep the screenshot and audit at the top of the sheet.
+                            let programs = app.buttons["backup.programFiles"]
+                            reveal(programs, in: app)
+                            XCTAssertTrue(programs.waitForExistence(timeout: 6))
+                        }
                     }
                 }
             }
@@ -71,7 +78,8 @@ final class PolishVisualTests: XCTestCase {
             XCTAssertTrue(app.staticTexts["heading.progress"].waitForExistence(timeout: 5))
         case "backups":
             app.buttons["home.backups"].tap()
-            XCTAssertTrue(app.buttons["backup.programFiles"].waitForExistence(timeout: 6))
+            XCTAssertTrue(app.navigationBars["Backups"].waitForExistence(timeout: 6))
+            XCTAssertTrue(app.buttons["Export to Files"].wait(for: \.isEnabled, toEqual: true, timeout: 6))
         default:
             app.buttons["tab.account"].tap()
             let entry = app.buttons["account.theme"]
