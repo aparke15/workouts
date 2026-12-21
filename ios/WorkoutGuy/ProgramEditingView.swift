@@ -80,8 +80,7 @@ private struct ProgramEditForm: View {
             Section {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Program name").font(.subheadline.bold())
-                    WorkoutField(label: "Program name", id: "edit.name", prompt: "Name", text: $edit.name, focus: $focus, axis: .vertical)
-                        .submitLabel(.done).onSubmit { focus = nil }
+                    WorkoutField(label: "Program name", id: "edit.name", prompt: "Name", text: $edit.name, focus: $focus, wrapsName: true)
                     if !edit.name.validName {
                         Text("Use a name of up to \(Limits.name) characters.").font(.footnote).foregroundStyle(theme.bad)
                     }

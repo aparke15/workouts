@@ -14,8 +14,7 @@ struct ProgramDayEditor: View {
             Section {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Day name").font(.subheadline.bold())
-                    WorkoutField(label: "Day name", id: "edit.day.name", prompt: "Name", text: $day.name, focus: $focus, axis: .vertical)
-                        .submitLabel(.done).onSubmit { focus = nil }
+                    WorkoutField(label: "Day name", id: "edit.day.name", prompt: "Name", text: $day.name, focus: $focus, wrapsName: true)
                     if !day.name.validName {
                         Text("Use a name of up to \(Limits.name) characters.").font(.footnote).foregroundStyle(theme.bad)
                     }
