@@ -97,7 +97,7 @@ struct ThemeSettingsView: View {
                         Button("Use the default theme", systemImage: "arrow.uturn.backward") {
                             appTheme.change(.reset, model: model, announce: "Midnight theme")
                         }
-                        .buttonStyle(WorkoutButtonStyle(variant: .ghost))
+                        .buttonStyle(WorkoutButtonStyle(variant: .ghost, readableWhenDisabled: true))
                         .disabled(setting.name == .default || appTheme.saving || appTheme.review == nil)
                         .accessibilityHint("Midnight. Your own colors stay saved.")
                         .accessibilityIdentifier("theme.reset")
@@ -113,7 +113,9 @@ struct ThemeSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button("Done") { dismiss() }.disabled(appTheme.saving).accessibilityIdentifier("theme.done")
+                Button("Done", systemImage: "checkmark") { dismiss() }
+                    .labelStyle(.iconOnly).tint(.primary)
+                    .disabled(appTheme.saving).accessibilityIdentifier("theme.done")
             }
         }
         .navigationDestination(isPresented: $editing) {
@@ -161,14 +163,15 @@ struct ThemeSettingsView: View {
     }
 
     private func grid(_ options: [ThemeOption]) -> some View {
-        // Not lazy, so every option is in the accessibility tree.
-        let columns = size.isAccessibilitySize ? 1 : 2
-        let rows = stride(from: 0, to: options.count, by: columns).map { Array(options[$0..<min($0 + columns, options.count)]) }
+        // Keep every option mounted in its original pair when Dynamic Type
+        // changes the layout, so VoiceOver focus can follow the same button.
+        let stacked = size >= .xxLarge
+        let pair = stacked ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
         return VStack(spacing: 8) {
-            ForEach(rows, id: \.first?.id) { row in
-                HStack(spacing: 8) {
-                    ForEach(row) { option in optionButton(option) }
-                    if row.count < columns { Color.clear.frame(maxWidth: .infinity) }
+            ForEach(Array(stride(from: 0, to: options.count, by: 2)), id: \.self) { index in
+                pair {
+                    ForEach(options[index...].prefix(2)) { option in optionButton(option) }
+                    if !stacked && index + 1 == options.count { Color.clear.frame(maxWidth: .infinity) }
                 }
             }
         }
@@ -180,12 +183,12 @@ struct ThemeSettingsView: View {
         return Button {
             appTheme.change(.choose(option.name), model: model, announce: "\(option.title) theme")
         } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 option.swatch(large: false)
-                Text(option.title).font(.body.bold()).multilineTextAlignment(.leading)
+                Text(option.title).font(.subheadline.bold()).multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if selected { Image(systemName: "checkmark").font(.body.bold()).accessibilityHidden(true) }
+                if selected { Image(systemName: "checkmark").font(.footnote.bold()).accessibilityHidden(true) }
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
@@ -300,14 +303,14 @@ extension Color {
 struct ThemeSwatch: View {
     let tokens: ThemeTokens
     var large = false
-    @ScaledMetric(relativeTo: .body) private var width: CGFloat = 48
+    @ScaledMetric(relativeTo: .body) private var width: CGFloat = 42
     @ScaledMetric(relativeTo: .body) private var height: CGFloat = 28
     @Environment(\.workoutTheme) private var theme
 
     var body: some View {
         let scale: CGFloat = large ? 1.4 : 1
         HStack(spacing: 3) {
-            Text("Aa").font(.caption2.bold()).foregroundStyle(Color(themeRGB: tokens.ink))
+            Image(systemName: "textformat").font(.caption2.bold()).foregroundStyle(Color(themeRGB: tokens.ink))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color(themeRGB: tokens.panel), in: .rect(cornerRadius: 3))
             Capsule().fill(Color(themeRGB: tokens.hit)).frame(width: 6 * scale)
@@ -323,7 +326,7 @@ struct ThemeSwatch: View {
 /// "System": half Midnight, half Paper.
 private struct SystemSwatch: View {
     var large = false
-    @ScaledMetric(relativeTo: .body) private var width: CGFloat = 48
+    @ScaledMetric(relativeTo: .body) private var width: CGFloat = 42
     @ScaledMetric(relativeTo: .body) private var height: CGFloat = 28
     @Environment(\.workoutTheme) private var theme
 
@@ -332,7 +335,7 @@ private struct SystemSwatch: View {
         HStack(spacing: 0) {
             ForEach([BuiltInTheme.midnight, .paper]) { half in
                 HStack(spacing: 2) {
-                    Text("A").font(.caption2.bold())
+                    Image(systemName: "a.circle").font(.caption2.bold())
                     Capsule().fill(Color(themeRGB: half.tokens.hit)).frame(width: 4 * scale, height: 10 * scale)
                 }
                 .foregroundStyle(Color(themeRGB: half.tokens.ink))
@@ -387,7 +390,7 @@ struct CustomThemeEditor: View {
                     }
                 }
                 ThemePreview(tokens: draft.tokens)
-                Text(check.summary)
+                Text(check.summary + (ThemePreview.adjustsInk(draft.tokens) ? " The preview uses higher-contrast text." : ""))
                     .font(check.ok ? .subheadline : .subheadline.bold())
                     .foregroundStyle(check.ok ? theme.dim : theme.bad)
                     .fixedSize(horizontal: false, vertical: true)
@@ -396,11 +399,11 @@ struct CustomThemeEditor: View {
                     focus = nil
                     appTheme.change(.custom(draft), model: model, announce: "Your own theme") { dismiss() }
                 }
-                .buttonStyle(WorkoutButtonStyle(variant: .primary))
+                .buttonStyle(WorkoutButtonStyle(variant: .primary, readableWhenDisabled: true))
                 .disabled(!check.ok || !unfinished.isEmpty || appTheme.saving || appTheme.review == nil)
                 .accessibilityIdentifier("theme.custom.use")
                 Button("Reset colors") { draft = initial }
-                    .buttonStyle(WorkoutButtonStyle(variant: .ghost))
+                    .buttonStyle(WorkoutButtonStyle(variant: .ghost, readableWhenDisabled: true))
                     .disabled(draft == initial)
                     .accessibilityHint("Back to the colors you started with")
                     .accessibilityIdentifier("theme.custom.reset")
@@ -482,11 +485,20 @@ private struct ThemeColorField: View {
 private struct ThemePreview: View {
     let tokens: ThemeTokens
 
+    static func adjustsInk(_ tokens: ThemeTokens) -> Bool {
+        [tokens.ink, tokens.dim].contains { ThemeColor.contrast($0, tokens.panel) < ThemeCheck.minText }
+    }
+
+    private func previewText(_ ink: Int) -> Color {
+        let readable = ThemeColor.contrast(ink, tokens.panel) >= ThemeCheck.minText
+        return Color(themeRGB: readable ? ink : ThemeColor.textOn(tokens.panel))
+    }
+
     var body: some View {
         let card = RoundedRectangle(cornerRadius: 12)
         VStack(alignment: .leading, spacing: 4) {
             Text("strength a").font(.headline)
-            Text("strength · 6 exercises").font(.subheadline).foregroundStyle(Color(themeRGB: tokens.dim))
+            Text("strength · 6 exercises").font(.subheadline).foregroundStyle(previewText(tokens.dim))
             HStack(spacing: 8) {
                 Text("Start").font(.subheadline.bold()).padding(.horizontal, 8).padding(.vertical, 4)
                     .foregroundStyle(Color(themeRGB: tokens.onInk))
@@ -497,7 +509,7 @@ private struct ThemePreview: View {
             }
             .padding(.top, 4)
         }
-        .foregroundStyle(Color(themeRGB: tokens.ink))
+        .foregroundStyle(previewText(tokens.ink))
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
         .background(Color(themeRGB: tokens.panel), in: card)

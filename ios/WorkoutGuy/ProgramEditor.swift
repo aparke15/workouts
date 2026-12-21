@@ -87,7 +87,8 @@ struct ProgramEditor: View {
                 .scrollDismissesKeyboard(.immediately)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { model.editor = nil }.disabled(model.saving)
+                        Button("Cancel", systemImage: "xmark") { model.editor = nil }
+                            .labelStyle(.iconOnly).tint(.primary).disabled(model.saving)
                     }
                     ToolbarItem(placement: .keyboard) { DismissKeyboard() }
                 }

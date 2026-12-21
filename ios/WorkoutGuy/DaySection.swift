@@ -191,7 +191,8 @@ struct DaySection: View {
                         Button {
                             model.editor = .correction(.exercise(program, exercise, week: week))
                         } label: {
-                            Text(settings).frame(minHeight: 44)
+                            Text(settings).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+                                .multilineTextAlignment(.leading).frame(minHeight: 44)
                         }
                         .buttonStyle(.borderless)
                         .tint(theme.ink)

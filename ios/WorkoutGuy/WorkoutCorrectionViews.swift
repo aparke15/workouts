@@ -295,7 +295,8 @@ struct SetCorrectionView: View {
         .toolbar {
             if inline {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.disabled(model.saving)
+                    Button("Cancel", systemImage: "xmark") { dismiss() }
+                        .labelStyle(.iconOnly).tint(.primary).disabled(model.saving)
                 }
                 ToolbarItem(placement: .keyboard) {
                     DismissKeyboard().accessibilityIdentifier("correction.keyboard.done")
@@ -419,6 +420,7 @@ struct ExerciseSettingsView: View {
         }
         .background(theme.base)
         .navigationTitle("Exercise settings")
+        .navigationBarTitleDisplayMode(.inline)
         .onChange(of: exercise, initial: true) {
             let sides = Equipment.perSide(of: exercise)
             weightSide = sides["weight"] == true
