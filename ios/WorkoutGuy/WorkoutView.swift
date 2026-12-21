@@ -13,6 +13,7 @@ struct WorkoutView: View {
     @Environment(\.dynamicTypeSize) private var size
     @State private var showOrder = false
     @State private var showGoals = false
+    @State private var showHistory = false
     @State private var discard: WorkoutTarget?
     @State private var finishEarly: WorkoutTarget?
     @State private var editedPlan: RecordKey?
@@ -122,6 +123,10 @@ struct WorkoutView: View {
         .contentMargins(.top, 4, for: .scrollContent)
         .scrollContentBackground(.hidden)
         .background(theme.base)
+        .overlay(alignment: .bottom) { WorkoutRecordNotice() }
+        .sheet(isPresented: $showHistory) {
+            if let nextExercise { CurrentExerciseHistory(exercise: nextExercise) }
+        }
         .alert("Leave this set?", isPresented: Binding(
             get: { pendingDrop != nil }, set: { if !$0 { pendingDrop = nil } }
         ), presenting: pendingDrop) { reviewed in
@@ -278,6 +283,8 @@ struct WorkoutView: View {
                         .disabled(session.pausedAt != nil)
                 }
                 Button("Bar and plates") { model.editor = .plates(ex.unit) }
+                Button("Exercise history") { showHistory = true }
+                    .accessibilityIdentifier("workout.history")
                 Button("Workout note") {
                     model.editor = .workoutNote(target, ex, model.snapshot?.workoutNotes[ex.id] ?? "")
                 }

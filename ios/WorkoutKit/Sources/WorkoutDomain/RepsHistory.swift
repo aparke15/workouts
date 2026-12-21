@@ -1,4 +1,4 @@
-/// Histories used by the phone goal editors and interval logger. A web history key can span
+/// Histories used by Progress, goal editors and the interval logger. A web history key can span
 /// several metrics. The newest exercise determines how to suggest goals.
 public struct RepsHistory: Identifiable, Sendable {
     public struct Session: Identifiable, Sendable {
@@ -12,9 +12,12 @@ public struct RepsHistory: Identifiable, Sendable {
         public let weightPerSide: Bool
         public let sourceUnit: String
         public let volume: Double
+        public let estimatedMax: Double?
         public let longest: Double?
         public let mostReps: Double?
-        fileprivate let top: Load?
+        public let mostRounds: (rounds: Double, extra: Double?)?
+        public let top: Load?
+        public var workCount: Int { logs.count { $0["type"] != "warmup" } }
 
         fileprivate init(_ rows: [RecordValue], exercise: RecordValue, program: RecordValue, unit: String) {
             // Rows arrive in primary key order. Web's date sort is stable.
@@ -28,30 +31,44 @@ public struct RepsHistory: Identifiable, Sendable {
             perSide = sides["amount"] == true
             weightPerSide = sides["weight"] == true
             sourceUnit = exercise["progression"]["unit"].text ?? ""
-            longest = rows.filter { $0["type"] != "warmup" }
-                .compactMap { $0["actualTime"].number }.filter { $0 > 0 }.max()
-            let work = rows.filter { $0["type"] != "warmup" && !$0.has("actualRounds") }
+            let counted = logs.filter { $0["type"] != "warmup" }
+            longest = counted.compactMap { $0["actualTime"].number }.filter { $0 > 0 }.max()
+            mostRounds = counted.compactMap { log -> (rounds: Double, extra: Double?)? in
+                guard let rounds = log["actualRounds"].number else { return nil }
+                return (rounds, log["actualReps"].number)
+            }.max { ($0.rounds, $0.extra ?? 0) < ($1.rounds, $1.extra ?? 0) }
+            let work = counted.filter { !$0.has("actualRounds") }
             mostReps = work.compactMap { $0["actualReps"].number }.filter { $0 > 0 }.max()
-            let from = exercise["progression"]["unit"].text
+            let from = sourceUnit
             let loads = work.compactMap { row -> Load? in
                 guard let weight = row["actualWeight"].number else { return nil }
                 // buildHistories converts to the latest exercise's unit and
                 // rounds each set before ranking by weight and then reps.
-                let converted = from == unit ? weight : (unit == "kg" ? weight * 0.45359237 : weight / 0.45359237)
-                let rounded = (converted * 10).rounded() / 10
+                let rounded = RepsHistory.converted(weight, from: from, to: unit)
                 guard rounded > 0 else { return nil }
                 return Load(weight: rounded, reps: row["actualReps"].number ?? 0)
             }
             top = loads.max()
+            estimatedMax = loads.compactMap(\.estimatedMax).max()
             volume = (loads.reduce(0) { $0 + $1.weight * $1.reps } * 10).rounded() / 10
         }
     }
 
-    fileprivate struct Load: Comparable, Sendable {
-        let weight, reps: Double
-        static func < (lhs: Self, rhs: Self) -> Bool {
+    public struct Load: Comparable, Sendable {
+        public let weight, reps: Double
+        public var estimatedMax: Double? {
+            guard weight > 0, (1...12).contains(reps) else { return nil }
+            let estimate = reps == 1 ? weight : weight * (1 + reps / 30)
+            return (estimate * 10).rounded() / 10
+        }
+        public static func < (lhs: Self, rhs: Self) -> Bool {
             (lhs.weight, lhs.reps) < (rhs.weight, rhs.reps)
         }
+    }
+
+    static func converted(_ weight: Double, from: String, to: String) -> Double {
+        let converted = from == to ? weight : (to == "kg" ? weight * 0.45359237 : weight / 0.45359237)
+        return (converted * 10).rounded() / 10
     }
 
     public let id: RecordKey
@@ -69,16 +86,7 @@ public struct RepsHistory: Identifiable, Sendable {
     public let includesRepsOnly: Bool
     public let mixed: Bool
     public var bestRounds: (rounds: Double, extra: Double?)? {
-        var best: (rounds: Double, extra: Double?)?
-        for session in sessions {
-            for log in session.logs where log["type"] != "warmup" {
-                guard let rounds = log["actualRounds"].number else { continue }
-                let extra = log["actualReps"].number
-                if let old = best, (old.rounds, old.extra ?? 0) >= (rounds, extra ?? 0) { continue }
-                best = (rounds, extra)
-            }
-        }
-        return best
+        sessions.compactMap(\.mostRounds).max { ($0.rounds, $0.extra ?? 0) < ($1.rounds, $1.extra ?? 0) }
     }
 
     public var longest: Double? { sessions.compactMap(\.longest).max() }

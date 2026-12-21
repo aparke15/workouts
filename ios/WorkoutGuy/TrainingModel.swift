@@ -72,6 +72,8 @@ final class TrainingModel {
     var openCues: Set<String> = []
     var historyEditor: FinishedWorkout?
     var historyRevision = 0
+    /// Only successful Log actions can announce records. Never restored from disk.
+    private(set) var loggedPerformance: RecordValue?
     var correction: DurationCorrection?
     private(set) var blockingRepeatTap = false
     // Only an explicit start should cue the first phase. Restored clocks open silently.
@@ -230,6 +232,13 @@ extension TrainingModel {
                     if inactive { createdInactive = editing }
                     UIAccessibility.post(notification: .announcement,
                                          argument: "\(entry.name) created. \(inactive ? "Inactive" : "Current").")
+                }
+                if logging, let plan = snapshot?.workout?.next?.id, let row = committed.workout?.logs[plan],
+                   row["done"] == true, row["type"] != "warmup" {
+                    loggedPerformance = row
+                } else if let last = loggedPerformance, let plan = last["setPlanId"].key,
+                          committed.workout?.logs[plan] != last {
+                    loggedPerformance = nil
                 }
                 snapshot = committed
                 if case .copy(_, let name, let template, _) = draft, let title = name.stored.string {
