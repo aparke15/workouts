@@ -1,0 +1,325 @@
+import CoreTransferable
+import SwiftUI
+import UniformTypeIdentifiers
+import WorkoutDomain
+import WorkoutStore
+
+struct SetsCSVExport: Transferable {
+    let data: Data
+    let filename: String
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .commaSeparatedText) { $0.data }
+    }
+}
+
+/// The Account tab: storage, file tools and the account's personal
+/// preferences (web AccountSettingsCard, without sign-in).
+struct AccountView: View {
+    @Environment(TrainingModel.self) private var model
+    @Environment(\.workoutTheme) private var theme
+    @Environment(\.timeZone) private var zone
+    @Environment(\.dynamicTypeSize) private var size
+    @Binding var showBackups: Bool
+    @State private var preferences: AccountPreferences?
+    @State private var loadFailed = false
+    @State private var pending: PreferenceChange?
+    @State private var ownEmoji = ""
+    @State private var notice: Notice?
+    @State private var document: SetsCSVExport?
+    @State private var exporting = false
+    @State private var exportTask: Task<Void, Never>?
+    @ScaledMetric(relativeTo: .title3) private var swatch = 44.0
+
+    private struct Notice: Identifiable {
+        let title, message: String
+        var retry: PreferenceChange?
+        var id: String { title + message }
+    }
+
+    var body: some View {
+        ScrollView {
+            WorkoutCard {
+                VStack(alignment: .leading, spacing: 12) {
+                    Label("On this iPhone", systemImage: "iphone").font(.title3.bold())
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Your workouts are stored locally. Sync is off.")
+                        .foregroundStyle(theme.dim)
+                    Button("Backups", systemImage: "externaldrive") { showBackups = true }
+                        .buttonStyle(WorkoutButtonStyle(variant: .primary))
+                        .accessibilityHint("Export or restore a backup using Files")
+                        .accessibilityIdentifier("account.backups")
+                }
+            }.padding(.horizontal)
+            WorkoutCard {
+                VStack(alignment: .leading, spacing: 12) {
+                    Label("Settings", systemImage: "gearshape").font(.title3.bold())
+                        .accessibilityAddTraits(.isHeader)
+                    Button("Program files", systemImage: "doc") { model.showProgramFiles = true }
+                        .buttonStyle(WorkoutButtonStyle(variant: .secondary))
+                        .accessibilityIdentifier("workout.files")
+                        .accessibilityHint("Import a program or export one from this iPhone")
+                    Button("Bar and plates", systemImage: "dumbbell") { model.editor = .plates(nil) }
+                        .buttonStyle(WorkoutButtonStyle(variant: .secondary))
+                        .accessibilityIdentifier("account.plates")
+                }
+            }.padding()
+            preferencesCard.padding(.horizontal)
+            exportCard.padding()
+        }
+        .task(id: model.historyRevision) { await load() }
+        .alert(item: $notice) { notice in
+            if let change = notice.retry {
+                return Alert(title: Text(notice.title), message: Text(notice.message),
+                             primaryButton: .default(Text("Retry")) { choose(change) },
+                             secondaryButton: .cancel())
+            }
+            return Alert(title: Text(notice.title), message: Text(notice.message), dismissButton: .default(Text("OK")))
+        }
+        .fileExporter(isPresented: $exporting, item: document, contentTypes: [.commaSeparatedText],
+                      defaultFilename: document?.filename) { result in
+            document = nil
+            switch result {
+            case .success: exported()
+            case .failure(let error): report(error, title: "Couldn’t save sets")
+            }
+        } onCancellation: { document = nil }
+        .onDisappear { exportTask?.cancel() }
+    }
+
+    // MARK: preferences
+
+    /// Integration point for #5: replace with `ThemeSettingsView()`. It sits
+    /// first, as the theme picker does on web.
+    private var themeSlot: some View { EmptyView() }
+
+    private var preferencesCard: some View {
+        WorkoutCard {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Label("Preferences", systemImage: "slider.horizontal.3").font(.title3.bold())
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Saved on this iPhone.").foregroundStyle(theme.dim)
+                }
+                themeSlot
+                if let preferences {
+                    units(preferences)
+                    marks(preferences)
+                    elsewhere(preferences)
+                } else if loadFailed {
+                    Text("Preferences are unavailable.").foregroundStyle(theme.dim)
+                    Button("Try again") { Task { await load() } }
+                        .buttonStyle(WorkoutButtonStyle(variant: .secondary))
+                        .accessibilityIdentifier("settings.reload")
+                } else {
+                    ProgressView("Loading preferences").frame(maxWidth: .infinity)
+                }
+            }
+            .disabled(pending != nil || model.saving)
+        }
+        .accessibilityIdentifier("settings.card")
+    }
+
+    private func units(_ preferences: AccountPreferences) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Units").font(.headline).accessibilityAddTraits(.isHeader)
+            HStack(spacing: 8) {
+                ForEach(["lb", "kg"], id: \.self) { unit in
+                    let selected = preferences.unit == unit
+                    Button(unit) { choose(.unit(unit)) }
+                        .buttonStyle(WorkoutButtonStyle(variant: selected ? .primary : .secondary, size: .small))
+                        .accessibilityLabel(unit == "lb" ? "Pounds" : "Kilograms")
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                        .accessibilityIdentifier("settings.unit.\(unit)")
+                }
+            }
+            Text("For new exercises and weigh-ins. Each exercise keeps the unit it has.")
+                .font(.footnote).foregroundStyle(theme.dim)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func marks(_ preferences: AccountPreferences) -> some View {
+        var choices = CalendarMark.colors.map(CalendarMark.color) + CalendarMark.presets.map(CalendarMark.emoji)
+        if let stored = preferences.storedMark, !choices.contains(stored) { choices.append(stored) }
+        let trimmed = JSNumber.webTrimmed(ownEmoji)
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("Workout days on the calendar").font(.headline).accessibilityAddTraits(.isHeader)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: swatch), spacing: 8)], alignment: .leading, spacing: 8) {
+                ForEach(choices, id: \.self) { mark in
+                    let selected = preferences.storedMark == mark
+                    let shape = RoundedRectangle(cornerRadius: 12)
+                    Button { choose(.mark(mark)) } label: {
+                        CalendarMarkView(mark: mark, dot: 14)
+                            .frame(width: swatch, height: swatch)
+                            .background(selected ? theme.raised : Color.clear, in: shape)
+                            .overlay(shape.strokeBorder(selected ? theme.ink : theme.line, lineWidth: selected ? 2 : 1))
+                            .contentShape(shape)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(mark.spokenName)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .accessibilityIdentifier(mark.identifier)
+                }
+            }
+            Text(preferences.storedMark == nil
+                 ? "Until you choose, trained days show a plain dot."
+                 : "Trained days show this mark.")
+                .font(.footnote).foregroundStyle(theme.dim)
+                .fixedSize(horizontal: false, vertical: true)
+            let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                                                 : AnyLayout(HStackLayout(spacing: 8))
+            layout { emojiField(trimmed) }
+        }
+    }
+
+    @ViewBuilder private func emojiField(_ trimmed: String) -> some View {
+        TextField("Or type an emoji", text: $ownEmoji)
+            .textFieldStyle(.roundedBorder)
+            .frame(minHeight: 44)
+            .submitLabel(.done)
+            .onSubmit { useOwnEmoji(trimmed) }
+            .accessibilityLabel("Your own emoji")
+            .accessibilityIdentifier("settings.mark.custom")
+        Button("Use it") { useOwnEmoji(trimmed) }
+            .buttonStyle(WorkoutButtonStyle(variant: .secondary, size: .small, expand: false))
+            .disabled(!CalendarMark.isEmoji(trimmed))
+            .accessibilityHint("Marks trained days with the emoji you typed")
+            .accessibilityIdentifier("settings.mark.use")
+    }
+
+    private func useOwnEmoji(_ trimmed: String) {
+        guard CalendarMark.isEmoji(trimmed) else { return }
+        ownEmoji = ""
+        choose(.mark(.emoji(trimmed)))
+    }
+
+    /// Countdown and the workout view stay where they are changed on iPhone.
+    private func elsewhere(_ preferences: AccountPreferences) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            LabeledContent("Timer countdown",
+                           value: preferences.countdown == 0 ? "Off" : "\(preferences.countdown) seconds")
+                .accessibilityIdentifier("settings.countdown")
+            Text("Change it in Timers.").font(.footnote).foregroundStyle(theme.dim)
+            LabeledContent("Workout tab", value: preferences.combinedWorkoutView ? "Combined" : "By program")
+                .accessibilityIdentifier("settings.workoutView")
+            Text("With several active programs, change it on the Workout tab.")
+                .font(.footnote).foregroundStyle(theme.dim)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func load() async {
+        do {
+            preferences = try await model.accountPreferences()
+            loadFailed = false
+        } catch {
+            if preferences == nil { loadFailed = true }
+        }
+    }
+
+    private func choose(_ change: PreferenceChange) {
+        guard let review = preferences, pending == nil else { return }
+        pending = change
+        Task {
+            defer { pending = nil }
+            do {
+                preferences = try await model.changePreference(change, reviewing: review)
+                UIAccessibility.post(notification: .announcement, argument: announcement(change))
+            } catch PreferenceError.stale {
+                await load()
+                notice = Notice(title: "Settings changed",
+                                message: "Another change was saved first. Check the current settings and try again.")
+            } catch {
+                await load()
+                report(error, title: "Couldn’t save setting", retry: BackupFiles.canRetryRestore(error) ? change : nil,
+                       preference: true)
+            }
+        }
+    }
+
+    private func announcement(_ change: PreferenceChange) -> String {
+        switch change {
+        case .unit(let unit): unit == "lb" ? "Pounds selected" : "Kilograms selected"
+        case .mark(let mark): "\(mark.spokenName) selected"
+        }
+    }
+
+    // MARK: CSV
+
+    private var exportCard: some View {
+        WorkoutCard {
+            VStack(alignment: .leading, spacing: 12) {
+                Label("Spreadsheet export", systemImage: "tablecells").font(.title3.bold())
+                    .accessibilityAddTraits(.isHeader)
+                Text("Every logged set, skips included, oldest first. Weights stay in the unit they were logged in. The file includes your notes, so save it somewhere private.")
+                    .foregroundStyle(theme.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Export every set (CSV)", systemImage: "square.and.arrow.up", action: exportSets)
+                    .buttonStyle(WorkoutButtonStyle(variant: .secondary))
+                    .disabled(exportTask != nil)
+                    .accessibilityHint("Saves a CSV file to Files")
+                    .accessibilityIdentifier("account.exportSets")
+            }
+        }
+    }
+
+    private var exportCalendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        #if DEBUG
+        if let test = model.testHistoryZone { calendar.timeZone = test }
+        #endif
+        return calendar
+    }
+
+    private func exportSets() {
+        guard exportTask == nil else { return }
+        let calendar = exportCalendar
+        exportTask = Task {
+            defer { exportTask = nil }
+            do {
+                let (store, space) = try model.backupDestination()
+                let at = TrainingModel.now
+                let text = try await store.command(in: space) { tx in try tx.exportSets(calendar: calendar) }
+                try Task.checkCancellation()
+                guard let text else {
+                    notice = Notice(title: "Nothing to export", message: "Log a set first, then export again.")
+                    return
+                }
+                let data = Data(text.utf8)
+                let filename = SetsCSV.fileName(at: at)
+                #if DEBUG
+                if let dir = BackupTestFiles.directory {
+                    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                    try data.write(to: dir.appending(path: "sets.csv"), options: .atomic)
+                    exported()
+                    return
+                }
+                #endif
+                document = SetsCSVExport(data: data, filename: filename)
+                exporting = true
+            } catch {
+                report(error, title: "Couldn’t export sets")
+            }
+        }
+    }
+
+    private func exported() {
+        notice = Notice(title: "Sets saved", message: "Keep the file somewhere private.")
+    }
+
+    private func report(_ error: Error, title: String, retry: PreferenceChange? = nil, preference: Bool = false) {
+        guard !(error is CancellationError), (error as? CocoaError)?.code != .userCancelled else { return }
+        let message = switch error {
+        case StoreError.wrongSpace where preference:
+            "Another change is still saving. Try again in a moment."
+        case PreferenceError.invalid:
+            "Choose one of the listed options or a single emoji."
+        case PhoneBackupError.unsupportedDestination, StoreError.wrongSpace:
+            "Exports are available only for the personal space on this iPhone while signed out."
+        default: BackupFiles.message(error)
+        }
+        notice = Notice(title: title, message: message, retry: retry)
+    }
+}

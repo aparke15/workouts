@@ -57,6 +57,8 @@ struct ProgramEditor: View {
     @State private var weight = ""
     @State private var unit = "kg"
     @State private var increment = "2.5"
+    /// New exercises start in the account's unit once one was chosen (web ExerciseForm).
+    @State private var seededUnit = false
     @State private var bar: String?
     @State private var progression = "double_progression"
     @State private var reps = ""
@@ -64,6 +66,14 @@ struct ProgramEditor: View {
     @State private var index = 0
     @State private var showCues = false
     private let library = ExerciseLibrary.builtIn
+
+    private func seedUnit() {
+        guard !seededUnit else { return }
+        seededUnit = true
+        guard let chosen = model.snapshot?.equipment.explicitUnit, chosen != unit else { return }
+        unit = chosen
+        increment = chosen == "kg" ? "2.5" : "5"
+    }
 
     var body: some View {
         if case let .editProgram(id, lineup, repeatCycle) = editor {
@@ -148,6 +158,7 @@ struct ProgramEditor: View {
                     Text("Time").tag(PhoneMetric.time)
                     Text("Timer").tag(PhoneMetric.interval)
                 }
+                .onAppear(perform: seedUnit)
                 .pickerStyle(.segmented)
                 .onChange(of: metric) {
                     if metric == .interval { sets = 1 }

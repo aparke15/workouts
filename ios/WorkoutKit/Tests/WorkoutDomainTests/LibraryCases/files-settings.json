@@ -1,0 +1,1832 @@
+{
+ "sheet": {
+  "name": "Synthetic block",
+  "now": 1800000000000,
+  "xlsx": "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IVwYRQFc0AMAANADAAAYAAAAeGwvd29ya3NoZWV0cy9zaGVldDIueG1sPD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiIHN0YW5kYWxvbmU9InllcyI/Pgo8d29ya3NoZWV0IHhtbG5zPSJodHRwOi8vc2NoZW1hcy5vcGVueG1sZm9ybWF0cy5vcmcvc3ByZWFkc2hlZXRtbC8yMDA2L21haW4iPjxzaGVldERhdGE+PHJvdyByPSIxIj48YyByPSJDMiIgdD0icyI+PGY+QTE8L2Y+PHY+MTwvdj48L2M+PGMgcj0iRTIiIHQ9InMiPjxmPkExPC9mPjx2PjI0PC92PjwvYz48YyByPSJDMyIgdD0icyI+PGY+QTE8L2Y+PHY+MjU8L3Y+PC9jPjxjIHI9IkQzIiB0PSJzIj48Zj5BMTwvZj48dj4yNjwvdj48L2M+PGMgcj0iRTMiIHQ9InMiPjxmPkExPC9mPjx2PjI3PC92PjwvYz48YyByPSJGMyIgdD0icyI+PGY+QTE8L2Y+PHY+MjY8L3Y+PC9jPjxjIHI9IkI0IiB0PSJzIj48Zj5BMTwvZj48dj4yODwvdj48L2M+PGMgcj0iQzQiIHQ9InMiPjxmPkExPC9mPjx2PjI5PC92PjwvYz48YyByPSJENCIgdD0icyI+PGY+QTE8L2Y+PHY+MzA8L3Y+PC9jPjxjIHI9IkU0IiB0PSJzIj48Zj5BMTwvZj48dj4zMTwvdj48L2M+PGMgcj0iRjQiIHQ9InMiPjxmPkExPC9mPjx2PjMyPC92PjwvYz48YyByPSJCNSIgdD0icyI+PGY+QTE8L2Y+PHY+MzM8L3Y+PC9jPjxjIHI9IkM1IiB0PSJzIj48Zj5BMTwvZj48dj4xNDwvdj48L2M+PGMgcj0iRDUiIHQ9InMiPjxmPkExPC9mPjx2PjE0PC92PjwvYz48YyByPSJFNSIgdD0icyI+PGY+QTE8L2Y+PHY+MzE8L3Y+PC9jPjxjIHI9IkY1IiB0PSJzIj48Zj5BMTwvZj48dj4zMjwvdj48L2M+PGMgcj0iQjYiIHQ9InMiPjxmPkExPC9mPjx2PjM0PC92PjwvYz48YyByPSJDNiI+PGY+QTE8L2Y+PHY+MjA8L3Y+PC9jPjxjIHI9IkU2IiB0PSJzIj48Zj5BMTwvZj48dj4yMjwvdj48L2M+PGMgcj0iQzciIHQ9InMiPjxmPkExPC9mPjx2PjM1PC92PjwvYz48YyByPSJFNyIgdD0icyI+PGY+QTE8L2Y+PHY+MzY8L3Y+PC9jPjwvcm93Pjwvc2hlZXREYXRhPjwvd29ya3NoZWV0PlBLAwQUAAAACAAAACFcpLrAAlwBAAC3AwAAGAAAAHhsL3dvcmtzaGVldHMvc2hlZXQzLnhtbH2TwVKDMBCG7z5FJp5LApS2OCEdals9eVEfINJQGCF0ktjWtzfQ6piVkQNsdr9dfnZZtjy3DTpKbepOZTgMKEZSFd2uVvsMv75sJwuMjBVqJ5pOyQx/SoOX/IadOv1uKiktcgWUyXBl7eGOEFNUshUm6A5SuUjZ6VZYd9R7Yg5ait2Q1DYkonRGWlErzNngWwsrONPdCWknxHmL3shDjGyGjTuXPA8ZKTk78njOyJEzUlyp1Ti18Kn7USpNUx9bf2Pk6tiM5vlJeTQwbz7jnp7MUYgClRfIWO1jW9fKj0YgK88WCL5kSJ+/fSI50BgDdUEC3r0CBJojIA6WkBH4xjUgaED7C1CbP3UmYKRbSETxNJnNFykNI598AKQffYyHOXpEAvpCwR8BmjL9f6ggDNTleTJMp1ZNreTzMNXacGZ5KbTrru1NXe8rN1Rnkz7WJxO3Ce7+azXIz87xL1BLAQIUABQAAAAIAAAAIVyi7cddawAAAHMAAAATAAAAAAAAAAAAAAAAAAAAAABbQ29udGVudF9UeXBlc10ueG1sUEsBAhQAFAAAAAgAAAAhXLHPEgcIAQAA0wEAAA8AAAAAAAAAAAAAAAAAnAAAAHhsL3dvcmtib29rLnhtbFBLAQIUABQAAAAIAAAAIVxDYplBygAAAMMCAAAaAAAAAAAAAAAAAAAAANEBAAB4bC9fcmVscy93b3JrYm9vay54bWwucmVsc1BLAQIUABQAAAAIAAAAIVxfXwgkiAEAAEEEAAAUAAAAAAAAAAAAAAAAANMCAAB4bC9zaGFyZWRTdHJpbmdzLnhtbFBLAQIUABQAAAAIAAAAIVx7qiJ9OQIAAEEMAAAYAAAAAAAAAAAAAAAAAI0EAAB4bC93b3Jrc2hlZXRzL3NoZWV0MS54bWxQSwECFAAUAAAAAAAAACFcGEUBXNADAADQAwAAGAAAAAAAAAAAAAAAAAD8BgAAeGwvd29ya3NoZWV0cy9zaGVldDIueG1sUEsBAhQAFAAAAAgAAAAhXKS6wAJcAQAAtwMAABgAAAAAAAAAAAAAAAAAAgsAAHhsL3dvcmtzaGVldHMvc2hlZXQzLnhtbFBLBQYAAAAABwAHANoBAACUDAAAAAA=",
+  "sheets": [
+   {
+    "name": "Strength X (Monday-ish)",
+    "rows": [
+     [
+      null,
+      "goal",
+      null,
+      "week 1",
+      null,
+      null,
+      null,
+      "Week 2",
+      null,
+      null,
+      null
+     ],
+     [
+      null,
+      null,
+      null,
+      null,
+      "weight",
+      null,
+      null,
+      null,
+      "weight",
+      null,
+      null
+     ],
+     [
+      null,
+      "sets",
+      "reps/time",
+      "set",
+      "goal",
+      "actual",
+      "reps/time",
+      "SET",
+      "goal",
+      "actual",
+      "Reps"
+     ],
+     [
+      "Goblet Squat",
+      2,
+      "8-12",
+      1,
+      30,
+      35,
+      12,
+      1,
+      null,
+      40,
+      10
+     ],
+     [
+      null,
+      null,
+      null,
+      2,
+      30,
+      35,
+      11,
+      2,
+      null,
+      null,
+      null
+     ],
+     [
+      "Side Plank",
+      2,
+      "20s-30s",
+      1,
+      "x",
+      "X",
+      25,
+      1,
+      "x",
+      "x",
+      null
+     ],
+     [
+      null,
+      null,
+      null,
+      2,
+      "x",
+      "x",
+      30,
+      2,
+      "x",
+      "x",
+      null
+     ],
+     [
+      "Back Extension",
+      2,
+      "12-20",
+      1,
+      null,
+      null,
+      15,
+      1,
+      null,
+      null,
+      null
+     ],
+     [
+      null,
+      null,
+      null,
+      2,
+      null,
+      null,
+      14,
+      2,
+      null,
+      null,
+      null
+     ],
+     [
+      "Curl",
+      1,
+      "8-12",
+      1,
+      10.5,
+      "10 ea",
+      "12",
+      1,
+      null,
+      null,
+      null
+     ],
+     [
+      "Row",
+      3,
+      null,
+      1,
+      0,
+      50,
+      8,
+      1,
+      55,
+      null,
+      null
+     ],
+     [
+      null,
+      null,
+      null,
+      2,
+      -5,
+      50,
+      7,
+      2,
+      55,
+      null,
+      6
+     ],
+     [
+      "Hollow Hold",
+      null,
+      "1m",
+      1,
+      null,
+      null,
+      "1m",
+      1,
+      null,
+      null,
+      "45s"
+     ]
+    ]
+   },
+   {
+    "name": "Cardio Y (Thursday-ish)",
+    "rows": [
+     [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+     ],
+     [
+      null,
+      null,
+      "week 1",
+      null,
+      "week 2",
+      null
+     ],
+     [
+      null,
+      null,
+      "move",
+      "rest",
+      "Move",
+      "rest"
+     ],
+     [
+      null,
+      "Jumping Jacks",
+      "30s",
+      "20s",
+      "40s",
+      "15s"
+     ],
+     [
+      null,
+      "Burpees",
+      "x",
+      "x",
+      "40s",
+      "15s"
+     ],
+     [
+      null,
+      "Mountain climbers",
+      20,
+      null,
+      "1m",
+      null
+     ],
+     [
+      null,
+      null,
+      "repeat x3",
+      null,
+      "Repeat x2",
+      null
+     ]
+    ]
+   },
+   {
+    "name": "Notes & Odds",
+    "rows": [
+     [
+      "Walk the dog",
+      null,
+      null,
+      null,
+      "goal",
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+     ],
+     [
+      "TRUE",
+      "FALSE",
+      "Formula text",
+      "#N/A",
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+     ],
+     [
+      1.5,
+      7,
+      1e+21,
+      0.000001,
+      1e-7,
+      123456789012,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+     ],
+     [
+      null,
+      2,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+     ],
+     [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      "far right"
+     ]
+    ]
+   },
+   {
+    "name": "(Empty)",
+    "rows": []
+   }
+  ],
+  "program": {
+   "format": "liftlog",
+   "version": 1,
+   "exportedAt": "2027-01-15T08:00:00.000Z",
+   "program": {
+    "createdAt": 1800000000000,
+    "updatedAt": 1800000000000,
+    "id": "id1",
+    "name": "Synthetic block",
+    "weeks": 2,
+    "notes": "imported from spreadsheet",
+    "isTemplate": false
+   },
+   "days": [
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id2",
+     "programId": "id1",
+     "name": "strength x",
+     "type": "strength",
+     "order": 0
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id49",
+     "programId": "id1",
+     "name": "cardio y",
+     "type": "cardio",
+     "order": 1
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id77",
+     "programId": "id1",
+     "name": "notes & odds",
+     "type": "strength",
+     "order": 2,
+     "notes": "walk the dog · goal · true · false · formula text · #n/a · 1.5 · 7 · 1e+21 · 0.000001 · 1e-7 · 123456789012 · 2 · far right"
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id78",
+     "programId": "id1",
+     "name": "(empty)",
+     "type": "strength",
+     "order": 3,
+     "notes": ""
+    }
+   ],
+   "exercises": [
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "name": "goblet squat",
+     "order": 0,
+     "metric": "weight_reps",
+     "repRange": "8-12",
+     "defaultSets": 2,
+     "startWeight": 30,
+     "progression": {
+      "type": "double_progression",
+      "increment": 5,
+      "unit": "lb"
+     },
+     "restSeconds": 90,
+     "weekSetCounts": {},
+     "activeFromWeek": 1,
+     "id": "id3",
+     "programId": "id1",
+     "dayId": "id2"
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "name": "side plank",
+     "order": 1,
+     "metric": "time",
+     "repRange": "20s-30s",
+     "defaultSets": 2,
+     "progression": {
+      "type": "none",
+      "increment": 0,
+      "unit": "lb"
+     },
+     "restSeconds": 60,
+     "weekSetCounts": {},
+     "activeFromWeek": 1,
+     "id": "id12",
+     "programId": "id1",
+     "dayId": "id2"
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "name": "back extension",
+     "order": 2,
+     "metric": "reps_only",
+     "repRange": "12-20",
+     "defaultSets": 2,
+     "progression": {
+      "type": "none",
+      "increment": 0,
+      "unit": "lb"
+     },
+     "restSeconds": 60,
+     "weekSetCounts": {},
+     "activeFromWeek": 1,
+     "id": "id21",
+     "programId": "id1",
+     "dayId": "id2"
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "name": "curl",
+     "order": 3,
+     "metric": "weight_reps",
+     "repRange": "8-12",
+     "defaultSets": 1,
+     "startWeight": 10.5,
+     "progression": {
+      "type": "double_progression",
+      "increment": 5,
+      "unit": "lb"
+     },
+     "restSeconds": 90,
+     "weekSetCounts": {},
+     "activeFromWeek": 1,
+     "id": "id30",
+     "programId": "id1",
+     "dayId": "id2"
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "name": "row",
+     "order": 4,
+     "metric": "weight_reps",
+     "repRange": "8-12",
+     "defaultSets": 2,
+     "startWeight": 50,
+     "progression": {
+      "type": "double_progression",
+      "increment": 5,
+      "unit": "lb"
+     },
+     "restSeconds": 90,
+     "weekSetCounts": {},
+     "activeFromWeek": 1,
+     "id": "id35",
+     "programId": "id1",
+     "dayId": "id2"
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "name": "hollow hold",
+     "order": 5,
+     "metric": "time",
+     "repRange": "1m",
+     "defaultSets": 1,
+     "progression": {
+      "type": "none",
+      "increment": 0,
+      "unit": "lb"
+     },
+     "restSeconds": 60,
+     "weekSetCounts": {},
+     "activeFromWeek": 1,
+     "id": "id44",
+     "programId": "id1",
+     "dayId": "id2"
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "name": "jumping jacks",
+     "order": 0,
+     "metric": "time",
+     "repRange": "40s",
+     "defaultSets": 3,
+     "progression": {
+      "type": "none",
+      "increment": 0,
+      "unit": "lb"
+     },
+     "restSeconds": 15,
+     "weekSetCounts": {},
+     "activeFromWeek": 1,
+     "id": "id50",
+     "programId": "id1",
+     "dayId": "id49"
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "name": "burpees",
+     "order": 1,
+     "metric": "time",
+     "repRange": "40s",
+     "defaultSets": 3,
+     "progression": {
+      "type": "none",
+      "increment": 0,
+      "unit": "lb"
+     },
+     "restSeconds": 15,
+     "weekSetCounts": {},
+     "activeFromWeek": 2,
+     "id": "id61",
+     "programId": "id1",
+     "dayId": "id49"
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "name": "mountain climbers",
+     "order": 2,
+     "metric": "time",
+     "repRange": "60s",
+     "defaultSets": 3,
+     "progression": {
+      "type": "none",
+      "increment": 0,
+      "unit": "lb"
+     },
+     "restSeconds": 0,
+     "weekSetCounts": {},
+     "activeFromWeek": 1,
+     "id": "id66",
+     "programId": "id1",
+     "dayId": "id49"
+    }
+   ],
+   "setPlans": [
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id4",
+     "programId": "id1",
+     "exerciseId": "id3",
+     "week": 1,
+     "setNumber": 1,
+     "goalWeight": 30,
+     "goalReps": 12
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id6",
+     "programId": "id1",
+     "exerciseId": "id3",
+     "week": 1,
+     "setNumber": 2,
+     "goalWeight": 30,
+     "goalReps": 12
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id8",
+     "programId": "id1",
+     "exerciseId": "id3",
+     "week": 2,
+     "setNumber": 1,
+     "goalWeight": 40,
+     "goalReps": 12
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id10",
+     "programId": "id1",
+     "exerciseId": "id3",
+     "week": 2,
+     "setNumber": 2,
+     "goalReps": 12
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id13",
+     "programId": "id1",
+     "exerciseId": "id12",
+     "week": 1,
+     "setNumber": 1,
+     "goalTime": 30
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id15",
+     "programId": "id1",
+     "exerciseId": "id12",
+     "week": 1,
+     "setNumber": 2,
+     "goalTime": 30
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id17",
+     "programId": "id1",
+     "exerciseId": "id12",
+     "week": 2,
+     "setNumber": 1,
+     "goalTime": 30
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id19",
+     "programId": "id1",
+     "exerciseId": "id12",
+     "week": 2,
+     "setNumber": 2,
+     "goalTime": 30
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id22",
+     "programId": "id1",
+     "exerciseId": "id21",
+     "week": 1,
+     "setNumber": 1,
+     "goalReps": 20
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id24",
+     "programId": "id1",
+     "exerciseId": "id21",
+     "week": 1,
+     "setNumber": 2,
+     "goalReps": 20
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id26",
+     "programId": "id1",
+     "exerciseId": "id21",
+     "week": 2,
+     "setNumber": 1,
+     "goalReps": 20
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id28",
+     "programId": "id1",
+     "exerciseId": "id21",
+     "week": 2,
+     "setNumber": 2,
+     "goalReps": 20
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id31",
+     "programId": "id1",
+     "exerciseId": "id30",
+     "week": 1,
+     "setNumber": 1,
+     "goalWeight": 10.5,
+     "goalReps": 12
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id33",
+     "programId": "id1",
+     "exerciseId": "id30",
+     "week": 2,
+     "setNumber": 1,
+     "goalReps": 12
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id36",
+     "programId": "id1",
+     "exerciseId": "id35",
+     "week": 1,
+     "setNumber": 1,
+     "goalWeight": 50,
+     "goalReps": 12
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id38",
+     "programId": "id1",
+     "exerciseId": "id35",
+     "week": 1,
+     "setNumber": 2,
+     "goalWeight": 50,
+     "goalReps": 12
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id40",
+     "programId": "id1",
+     "exerciseId": "id35",
+     "week": 2,
+     "setNumber": 1,
+     "goalWeight": 55,
+     "goalReps": 12
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id42",
+     "programId": "id1",
+     "exerciseId": "id35",
+     "week": 2,
+     "setNumber": 2,
+     "goalWeight": 55,
+     "goalReps": 12
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id45",
+     "programId": "id1",
+     "exerciseId": "id44",
+     "week": 1,
+     "setNumber": 1,
+     "goalTime": 60
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id47",
+     "programId": "id1",
+     "exerciseId": "id44",
+     "week": 2,
+     "setNumber": 1,
+     "goalTime": 60
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id51",
+     "programId": "id1",
+     "exerciseId": "id50",
+     "week": 1,
+     "setNumber": 1,
+     "goalTime": 30
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id53",
+     "programId": "id1",
+     "exerciseId": "id50",
+     "week": 1,
+     "setNumber": 2,
+     "goalTime": 30
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id55",
+     "programId": "id1",
+     "exerciseId": "id50",
+     "week": 1,
+     "setNumber": 3,
+     "goalTime": 30
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id57",
+     "programId": "id1",
+     "exerciseId": "id50",
+     "week": 2,
+     "setNumber": 1,
+     "goalTime": 40
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id59",
+     "programId": "id1",
+     "exerciseId": "id50",
+     "week": 2,
+     "setNumber": 2,
+     "goalTime": 40
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id62",
+     "programId": "id1",
+     "exerciseId": "id61",
+     "week": 2,
+     "setNumber": 1,
+     "goalTime": 40
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id64",
+     "programId": "id1",
+     "exerciseId": "id61",
+     "week": 2,
+     "setNumber": 2,
+     "goalTime": 40
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id67",
+     "programId": "id1",
+     "exerciseId": "id66",
+     "week": 1,
+     "setNumber": 1,
+     "goalTime": 20
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id69",
+     "programId": "id1",
+     "exerciseId": "id66",
+     "week": 1,
+     "setNumber": 2,
+     "goalTime": 20
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id71",
+     "programId": "id1",
+     "exerciseId": "id66",
+     "week": 1,
+     "setNumber": 3,
+     "goalTime": 20
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id73",
+     "programId": "id1",
+     "exerciseId": "id66",
+     "week": 2,
+     "setNumber": 1,
+     "goalTime": 60
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id75",
+     "programId": "id1",
+     "exerciseId": "id66",
+     "week": 2,
+     "setNumber": 2,
+     "goalTime": 60
+    }
+   ],
+   "setLogs": [
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id5",
+     "programId": "id1",
+     "exerciseId": "id3",
+     "setPlanId": "id4",
+     "week": 1,
+     "date": 1799049600000,
+     "actualWeight": 35,
+     "actualReps": 12,
+     "done": true
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id7",
+     "programId": "id1",
+     "exerciseId": "id3",
+     "setPlanId": "id6",
+     "week": 1,
+     "date": 1799049600000,
+     "actualWeight": 35,
+     "actualReps": 11,
+     "done": true
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id9",
+     "programId": "id1",
+     "exerciseId": "id3",
+     "setPlanId": "id8",
+     "week": 2,
+     "date": 1799654400000,
+     "actualWeight": 40,
+     "actualReps": 10,
+     "done": true
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id11",
+     "programId": "id1",
+     "exerciseId": "id3",
+     "setPlanId": "id10",
+     "week": 2,
+     "date": 1799654400000,
+     "done": false
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id14",
+     "programId": "id1",
+     "exerciseId": "id12",
+     "setPlanId": "id13",
+     "week": 1,
+     "date": 1799049600000,
+     "actualTime": 25,
+     "done": true
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id16",
+     "programId": "id1",
+     "exerciseId": "id12",
+     "setPlanId": "id15",
+     "week": 1,
+     "date": 1799049600000,
+     "actualTime": 30,
+     "done": true
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id18",
+     "programId": "id1",
+     "exerciseId": "id12",
+     "setPlanId": "id17",
+     "week": 2,
+     "date": 1799654400000,
+     "done": false
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id20",
+     "programId": "id1",
+     "exerciseId": "id12",
+     "setPlanId": "id19",
+     "week": 2,
+     "date": 1799654400000,
+     "done": false
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id23",
+     "programId": "id1",
+     "exerciseId": "id21",
+     "setPlanId": "id22",
+     "week": 1,
+     "date": 1799049600000,
+     "actualReps": 15,
+     "done": true
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id25",
+     "programId": "id1",
+     "exerciseId": "id21",
+     "setPlanId": "id24",
+     "week": 1,
+     "date": 1799049600000,
+     "actualReps": 14,
+     "done": true
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id27",
+     "programId": "id1",
+     "exerciseId": "id21",
+     "setPlanId": "id26",
+     "week": 2,
+     "date": 1799654400000,
+     "done": false
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id29",
+     "programId": "id1",
+     "exerciseId": "id21",
+     "setPlanId": "id28",
+     "week": 2,
+     "date": 1799654400000,
+     "done": false
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id32",
+     "programId": "id1",
+     "exerciseId": "id30",
+     "setPlanId": "id31",
+     "week": 1,
+     "date": 1799049600000,
+     "actualWeight": 10,
+     "actualReps": 12,
+     "done": true
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id34",
+     "programId": "id1",
+     "exerciseId": "id30",
+     "setPlanId": "id33",
+     "week": 2,
+     "date": 1799654400000,
+     "done": false
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id37",
+     "programId": "id1",
+     "exerciseId": "id35",
+     "setPlanId": "id36",
+     "week": 1,
+     "date": 1799049600000,
+     "actualWeight": 50,
+     "actualReps": 8,
+     "done": true
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id39",
+     "programId": "id1",
+     "exerciseId": "id35",
+     "setPlanId": "id38",
+     "week": 1,
+     "date": 1799049600000,
+     "actualWeight": 50,
+     "actualReps": 7,
+     "done": true
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id41",
+     "programId": "id1",
+     "exerciseId": "id35",
+     "setPlanId": "id40",
+     "week": 2,
+     "date": 1799654400000,
+     "done": false
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id43",
+     "programId": "id1",
+     "exerciseId": "id35",
+     "setPlanId": "id42",
+     "week": 2,
+     "date": 1799654400000,
+     "actualWeight": 55,
+     "actualReps": 6,
+     "done": true
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id46",
+     "programId": "id1",
+     "exerciseId": "id44",
+     "setPlanId": "id45",
+     "week": 1,
+     "date": 1799049600000,
+     "actualTime": 60,
+     "done": true
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id48",
+     "programId": "id1",
+     "exerciseId": "id44",
+     "setPlanId": "id47",
+     "week": 2,
+     "date": 1799654400000,
+     "actualTime": 45,
+     "done": true
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id52",
+     "programId": "id1",
+     "exerciseId": "id50",
+     "setPlanId": "id51",
+     "week": 1,
+     "date": 1799136000000,
+     "done": false
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id54",
+     "programId": "id1",
+     "exerciseId": "id50",
+     "setPlanId": "id53",
+     "week": 1,
+     "date": 1799136000000,
+     "done": false
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id56",
+     "programId": "id1",
+     "exerciseId": "id50",
+     "setPlanId": "id55",
+     "week": 1,
+     "date": 1799136000000,
+     "done": false
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id58",
+     "programId": "id1",
+     "exerciseId": "id50",
+     "setPlanId": "id57",
+     "week": 2,
+     "date": 1799740800000,
+     "done": false
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id60",
+     "programId": "id1",
+     "exerciseId": "id50",
+     "setPlanId": "id59",
+     "week": 2,
+     "date": 1799740800000,
+     "done": false
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id63",
+     "programId": "id1",
+     "exerciseId": "id61",
+     "setPlanId": "id62",
+     "week": 2,
+     "date": 1799740800000,
+     "done": false
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id65",
+     "programId": "id1",
+     "exerciseId": "id61",
+     "setPlanId": "id64",
+     "week": 2,
+     "date": 1799740800000,
+     "done": false
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id68",
+     "programId": "id1",
+     "exerciseId": "id66",
+     "setPlanId": "id67",
+     "week": 1,
+     "date": 1799136000000,
+     "done": false
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id70",
+     "programId": "id1",
+     "exerciseId": "id66",
+     "setPlanId": "id69",
+     "week": 1,
+     "date": 1799136000000,
+     "done": false
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id72",
+     "programId": "id1",
+     "exerciseId": "id66",
+     "setPlanId": "id71",
+     "week": 1,
+     "date": 1799136000000,
+     "done": false
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id74",
+     "programId": "id1",
+     "exerciseId": "id66",
+     "setPlanId": "id73",
+     "week": 2,
+     "date": 1799740800000,
+     "done": false
+    },
+    {
+     "createdAt": 1800000000000,
+     "updatedAt": 1800000000000,
+     "id": "id76",
+     "programId": "id1",
+     "exerciseId": "id66",
+     "setPlanId": "id75",
+     "week": 2,
+     "date": 1799740800000,
+     "done": false
+    }
+   ]
+  },
+  "rejected": {
+   "notZip": "Zm9ybWF0LGxpZnRsb2cK",
+   "noWorkbook": "UEsDBBQAAAAIAAAAIVyI/pK2DwAAAA0AAAAQAAAAZG9jUHJvcHMvYXBwLnhtbLMJKMovSC0qyUwt1rcDAFBLAQIUABQAAAAIAAAAIVyI/pK2DwAAAA0AAAAQAAAAAAAAAAAAAAAAAAAAAABkb2NQcm9wcy9hcHAueG1sUEsFBgAAAAABAAEAPgAAAD0AAAAAAA==",
+   "badReference": "UEsDBBQAAAAIAAAAIVyi7cddawAAAHMAAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbBWMwQ3CMAwAV4n8bx14IISa9scEZYAomLSC2FFsIdie8Dzd6ablU17uTU134QCH0YMjTnLfOQe4rdfhDMs8rd9K6nrKGmAzqxdETRuVqKNU4m4e0kq0ji1jjekZM+HR+xMmYSO2wf4PwPkHUEsDBBQAAAAIAAAAIVyKphAnvAAAABkBAAAPAAAAeGwvd29ya2Jvb2sueG1sjY9JbsMwDEX3PYXAfSOni6IwbAcoigLZtwdgLDoWYpEGqUy3jzLts+KE//lfszqlyR1ILQq3sFxU4Ih7CZG3Lfz//b5/gbOMHHASphbOZLDq3pqj6G4jsnNFz9bCmPNce2/9SAltITNxuQyiCXMZdettVsJgI1FOk/+oqk+fMDLcHWp9xUOGIfb0I/0+Eee7idKEuaS3Mc4GXXP7YI/qGFNJ/Y2hYFwX61AowWkdS6PrsATfNf6p8U+s7gJQSwMEFAAAAAgAAAAhXPCmYoGmAAAAFwEAABoAAAB4bC9fcmVscy93b3JrYm9vay54bWwucmVsc43PSwrCMBAA0KuE2dtpXYhI025E6FbqAUI6bUKbD0n83d7gQiy4cDXM7w1Ttw+zsBuFqJ3lUBUlMLLSDdpOHC79abOHtqnPtIiUJ6LSPrK8YiMHlZI/IEapyIhYOE82d0YXjEg5DRN6IWcxEW7Lcofh24C1ybqBQ+iGClj/9PSP7cZRSzo6eTVk048TeHdhjoooZVSEiRKHTyniO1RFVgGbGlcfNi9QSwMEFAAAAAgAAAAhXHEm6718AAAAjwAAABQAAAB4bC9zaGFyZWRTdHJpbmdzLnhtbA2MMQ4CIRAAe19BtvdAC2PMwXW+QB9AYD1IYCHsavT3Uk4mM+v2rUV9cHBuZOG0GFBIocVMu4Xn4368gmLxFH1phBZ+yLC5w8osaqbEFpJIv2nNIWH1vLSONM2rjepl4tg194E+ckKUWvTZmIuuPhOo0N4kFgy4Vc+j+wNQSwMEFAAAAAgAAAAhXETYvHqkAAAA2AAAABgAAAB4bC93b3Jrc2hlZXRzL3NoZWV0MS54bWxNTkkOwjAMvPOKKHdIywEhlKZCQrwAHmCl7iIap4qjFn6P2wPiYHs89ozG1u8wqhkTD5EqXR4KrZB8bAbqKv183PdnrTgDNTBGwkp/kHXtdnaJ6cU9YlZiQFzpPufpYgz7HgPwIU5IcmljCpBlTZ3hKSE0myiM5lgUJxNgIO3sxt0gg7MpLipJEGH9CmBFrbuW1rTOzk7m7KzxUvIq/U9rfqHcF1BLAQIUABQAAAAIAAAAIVyi7cddawAAAHMAAAATAAAAAAAAAAAAAAAAAAAAAABbQ29udGVudF9UeXBlc10ueG1sUEsBAhQAFAAAAAgAAAAhXIqmECe8AAAAGQEAAA8AAAAAAAAAAAAAAAAAnAAAAHhsL3dvcmtib29rLnhtbFBLAQIUABQAAAAIAAAAIVzwpmKBpgAAABcBAAAaAAAAAAAAAAAAAAAAAIUBAAB4bC9fcmVscy93b3JrYm9vay54bWwucmVsc1BLAQIUABQAAAAIAAAAIVxxJuu9fAAAAI8AAAAUAAAAAAAAAAAAAAAAAGMCAAB4bC9zaGFyZWRTdHJpbmdzLnhtbFBLAQIUABQAAAAIAAAAIVxE2Lx6pAAAANgAAAAYAAAAAAAAAAAAAAAAABEDAAB4bC93b3Jrc2hlZXRzL3NoZWV0MS54bWxQSwUGAAAAAAUABQBOAQAA6wMAAAAA"
+  }
+ },
+ "csv": {
+  "zone": "America/New_York",
+  "programs": [
+   {
+    "createdAt": 1,
+    "updatedAt": 1,
+    "id": "p",
+    "name": "=Winter, \"block\"",
+    "weeks": 4,
+    "notes": "",
+    "isTemplate": false
+   },
+   {
+    "createdAt": 1,
+    "updatedAt": 1,
+    "id": "t",
+    "name": "Template",
+    "weeks": 4,
+    "notes": "",
+    "isTemplate": true
+   },
+   {
+    "createdAt": 1,
+    "updatedAt": 1,
+    "id": "gone",
+    "name": "Deleted",
+    "weeks": 4,
+    "notes": "",
+    "isTemplate": false,
+    "deletedAt": 5
+   },
+   {
+    "createdAt": 1,
+    "updatedAt": 1,
+    "id": "one-offs",
+    "name": "one-offs",
+    "weeks": 4,
+    "notes": "",
+    "isTemplate": false
+   }
+  ],
+  "days": [
+   {
+    "createdAt": 1,
+    "updatedAt": 1,
+    "id": "d1",
+    "programId": "p",
+    "name": "Lower\nbody",
+    "order": 0,
+    "type": "strength"
+   },
+   {
+    "createdAt": 1,
+    "updatedAt": 1,
+    "id": "d2",
+    "programId": "p",
+    "name": "Old day",
+    "order": 1,
+    "type": "strength",
+    "deletedAt": 4
+   },
+   {
+    "createdAt": 1,
+    "updatedAt": 1,
+    "id": "d3",
+    "programId": "one-offs",
+    "name": " Quick ",
+    "order": 0,
+    "type": "cardio"
+   }
+  ],
+  "exercises": [
+   {
+    "createdAt": 1,
+    "updatedAt": 1,
+    "id": "squat",
+    "programId": "p",
+    "dayId": "d1",
+    "name": "Back Squat",
+    "order": 0,
+    "metric": "weight_reps",
+    "repRange": "8-12",
+    "defaultSets": 3,
+    "progression": {
+     "type": "none",
+     "increment": 5,
+     "unit": "lb"
+    },
+    "restSeconds": 90,
+    "weekSetCounts": {},
+    "activeFromWeek": 1
+   },
+   {
+    "createdAt": 1,
+    "updatedAt": 1,
+    "id": "press",
+    "programId": "p",
+    "dayId": "d2",
+    "name": "-Press",
+    "order": 0,
+    "metric": "weight_reps",
+    "repRange": "8-12",
+    "defaultSets": 3,
+    "progression": {
+     "type": "none",
+     "increment": 2.5,
+     "unit": "kg"
+    },
+    "restSeconds": 90,
+    "weekSetCounts": {},
+    "activeFromWeek": 1,
+    "deletedAt": 6
+   },
+   {
+    "createdAt": 1,
+    "updatedAt": 1,
+    "id": "plank",
+    "programId": "p",
+    "dayId": "d1",
+    "name": "Plank",
+    "order": 0,
+    "metric": "time",
+    "repRange": "8-12",
+    "defaultSets": 3,
+    "progression": {
+     "type": "none",
+     "increment": 5,
+     "unit": "lb"
+    },
+    "restSeconds": 90,
+    "weekSetCounts": {},
+    "activeFromWeek": 1
+   },
+   {
+    "createdAt": 1,
+    "updatedAt": 1,
+    "id": "emom",
+    "programId": "one-offs",
+    "dayId": "d3",
+    "name": "EMOM @ home",
+    "order": 0,
+    "metric": "interval",
+    "repRange": "8-12",
+    "defaultSets": 3,
+    "progression": {
+     "type": "none",
+     "increment": 5,
+     "unit": "lb"
+    },
+    "restSeconds": 90,
+    "weekSetCounts": {},
+    "activeFromWeek": 1
+   },
+   {
+    "createdAt": 1,
+    "updatedAt": 1,
+    "id": "tpl",
+    "programId": "t",
+    "dayId": "d1",
+    "name": "Template lift",
+    "order": 0,
+    "metric": "weight_reps",
+    "repRange": "8-12",
+    "defaultSets": 3,
+    "progression": {
+     "type": "none",
+     "increment": 5,
+     "unit": "lb"
+    },
+    "restSeconds": 90,
+    "weekSetCounts": {},
+    "activeFromWeek": 1
+   },
+   {
+    "id": "marker",
+    "updatedAt": 3,
+    "deletedAt": 3
+   }
+  ],
+  "logs": [
+   {
+    "createdAt": 1,
+    "updatedAt": 1,
+    "id": "a1",
+    "exerciseId": "squat",
+    "programId": "p",
+    "setPlanId": "squat:w1:s1",
+    "week": 1,
+    "date": 1772953140000,
+    "done": true,
+    "actualWeight": 100,
+    "actualReps": 10,
+    "type": "warmup"
+   },
+   {
+    "createdAt": 1,
+    "updatedAt": 1,
+    "id": "a2",
+    "exerciseId": "squat",
+    "programId": "p",
+    "setPlanId": "squat:w1:s2",
+    "week": 1,
+    "date": 1772953200000,
+    "done": true,
+    "actualWeight": 142.5,
+    "actualReps": 8,
+    "note": "felt \"easy\", go up"
+   },
+   {
+    "createdAt": 1,
+    "updatedAt": 2,
+    "id": "a3",
+    "exerciseId": "squat",
+    "programId": "p",
+    "setPlanId": "squat:w1:s3",
+    "week": 1,
+    "date": 1772953260000,
+    "done": true,
+    "actualWeight": 150,
+    "actualReps": 3
+   },
+   {
+    "createdAt": 1,
+    "updatedAt": 3,
+    "id": "a4",
+    "exerciseId": "squat",
+    "programId": "p",
+    "setPlanId": "squat:w1:s3",
+    "week": 1,
+    "date": 1772953320000,
+    "done": false,
+    "actualWeight": 150,
+    "note": "+knee",
+    "type": "drop"
+   },
+   {
+    "createdAt": 1,
+    "updatedAt": 1,
+    "id": "b1",
+    "exerciseId": "squat",
+    "programId": "p",
+    "setPlanId": "squat:w2:s1",
+    "week": 2,
+    "date": 1773039540000,
+    "done": true,
+    "actualWeight": 1,
+    "actualReps": 1
+   },
+   {
+    "createdAt": 1,
+    "updatedAt": 1,
+    "id": "b2",
+    "exerciseId": "squat",
+    "programId": "p",
+    "setPlanId": "squat:w2:s1",
+    "week": 2,
+    "date": 1773039540000.75,
+    "done": true,
+    "actualWeight": 2,
+    "actualReps": 2,
+    "type": "drop"
+   },
+   {
+    "createdAt": 1,
+    "updatedAt": 1,
+    "id": "c1",
+    "exerciseId": "press",
+    "programId": "p",
+    "setPlanId": "press:w1:s1",
+    "week": 1,
+    "date": 1772693940000,
+    "done": true,
+    "actualWeight": 60,
+    "actualReps": 5,
+    "type": "failure"
+   },
+   {
+    "createdAt": 1,
+    "updatedAt": 1,
+    "id": "c2",
+    "exerciseId": "plank",
+    "programId": "p",
+    "setPlanId": "plank:w1:s1",
+    "week": 1,
+    "date": 1773125940000,
+    "done": true,
+    "actualTime": 45.5,
+    "note": " padded "
+   },
+   {
+    "createdAt": 1,
+    "updatedAt": 1,
+    "id": "c3",
+    "exerciseId": "emom",
+    "programId": "one-offs",
+    "setPlanId": "emom:w1:s1",
+    "week": 1,
+    "date": 1793511000000,
+    "done": true,
+    "actualRounds": 6,
+    "actualReps": 3,
+    "type": "amrap",
+    "note": "@coach\tcheck"
+   },
+   {
+    "createdAt": 1,
+    "updatedAt": 1,
+    "id": "c4",
+    "exerciseId": "squat",
+    "programId": "p",
+    "setPlanId": "squat:w3:s1",
+    "week": 3,
+    "date": 1773298740000,
+    "done": true,
+    "actualWeight": -2.5,
+    "actualReps": 0
+   },
+   {
+    "createdAt": 1,
+    "updatedAt": 1,
+    "id": "d1",
+    "exerciseId": "squat",
+    "programId": "p",
+    "setPlanId": "squat:w3:s2",
+    "week": 3,
+    "date": 1773385140000,
+    "done": true,
+    "actualWeight": 100,
+    "actualReps": 5,
+    "deletedAt": 9
+   },
+   {
+    "createdAt": 1,
+    "updatedAt": 1,
+    "id": "d2",
+    "exerciseId": "tpl",
+    "programId": "t",
+    "setPlanId": "tpl:w1:s1",
+    "week": 1,
+    "date": 1772953140000,
+    "done": true,
+    "actualWeight": 1,
+    "actualReps": 1
+   },
+   {
+    "createdAt": 1,
+    "updatedAt": 1,
+    "id": "d3",
+    "exerciseId": "squat",
+    "programId": "gone",
+    "setPlanId": "x:w1:s1",
+    "week": 1,
+    "date": 1772953140000,
+    "done": true,
+    "actualWeight": 1,
+    "actualReps": 1
+   },
+   {
+    "createdAt": 1,
+    "updatedAt": 1,
+    "id": "d4",
+    "exerciseId": "marker",
+    "programId": "p",
+    "setPlanId": "marker:w1:s1",
+    "week": 1,
+    "date": 1772953140000,
+    "done": true,
+    "actualReps": 1
+   },
+   {
+    "createdAt": 1,
+    "updatedAt": 1,
+    "id": "d5",
+    "exerciseId": "missing",
+    "programId": "p",
+    "setPlanId": "missing:w1:s1",
+    "week": 1,
+    "date": 1772953140000,
+    "done": true,
+    "actualReps": 1
+   }
+  ],
+  "csv": "date,time,program,week,day,exercise,weight,unit,reps,seconds,rounds,skipped,note,type\r\n2026-03-05,01:59,\"'=Winter, \"\"block\"\"\",1,,'-Press,60,kg,5,,,,,failure\r\n2026-03-08,01:59,\"'=Winter, \"\"block\"\"\",1,\"Lower\nbody\",Back Squat,100,lb,10,,,,,warm-up\r\n2026-03-08,03:00,\"'=Winter, \"\"block\"\"\",1,\"Lower\nbody\",Back Squat,142.5,lb,8,,,,\"felt \"\"easy\"\", go up\",\r\n2026-03-08,03:02,\"'=Winter, \"\"block\"\"\",1,\"Lower\nbody\",Back Squat,,,,,,yes,'+knee,\r\n2026-03-09,02:59,\"'=Winter, \"\"block\"\"\",2,\"Lower\nbody\",Back Squat,2,lb,2,,,,,drop\r\n2026-03-10,02:59,\"'=Winter, \"\"block\"\"\",1,\"Lower\nbody\",Plank,,,,45.5,,,\" padded \",\r\n2026-03-12,02:59,\"'=Winter, \"\"block\"\"\",3,\"Lower\nbody\",Back Squat,-2.5,lb,0,,,,,\r\n2026-11-01,01:30,one-offs,1,\" Quick \",EMOM @ home,,,3,,6,,'@coach\tcheck,amrap\r\n"
+ },
+ "marks": [
+  {
+   "emoji": "💪",
+   "valid": true
+  },
+  {
+   "emoji": "🔥",
+   "valid": true
+  },
+  {
+   "emoji": "✅",
+   "valid": true
+  },
+  {
+   "emoji": "⭐",
+   "valid": true
+  },
+  {
+   "emoji": "🏋️",
+   "valid": true
+  },
+  {
+   "emoji": "🏃",
+   "valid": true
+  },
+  {
+   "emoji": "🏃‍♀️",
+   "valid": true
+  },
+  {
+   "emoji": "👍🏽",
+   "valid": true
+  },
+  {
+   "emoji": "❤️",
+   "valid": true
+  },
+  {
+   "emoji": "🧘",
+   "valid": true
+  },
+  {
+   "emoji": "🚴‍♂️",
+   "valid": true
+  },
+  {
+   "emoji": "👨‍👩‍👧‍👦",
+   "valid": true
+  },
+  {
+   "emoji": "",
+   "valid": false
+  },
+  {
+   "emoji": "a",
+   "valid": false
+  },
+  {
+   "emoji": "ok",
+   "valid": false
+  },
+  {
+   "emoji": " 💪",
+   "valid": false
+  },
+  {
+   "emoji": "💪 ",
+   "valid": false
+  },
+  {
+   "emoji": "💪💪",
+   "valid": false
+  },
+  {
+   "emoji": "1️⃣",
+   "valid": false
+  },
+  {
+   "emoji": "🇺🇸",
+   "valid": false
+  },
+  {
+   "emoji": "#",
+   "valid": false
+  },
+  {
+   "emoji": "©",
+   "valid": true
+  },
+  {
+   "emoji": "☺",
+   "valid": true
+  },
+  {
+   "emoji": "🏋️‍♀️🏋️‍♀️",
+   "valid": false
+  },
+  {
+   "emoji": "x💪",
+   "valid": false
+  }
+ ]
+}
