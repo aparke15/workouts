@@ -24,20 +24,19 @@ The phone can correct training offline. The reference behavior comes from
    start time, sets, notes and any accepted interval result that still matches
    the prescription. It does not restart a rest or interval timer. **Save swap**
    offers immediate Undo as well as the existing **Give back** option.
-4. **Program tab**, expand a day. Logged sets have a **Correct** pencil, in
+4. On **Workout**, use **By program** and expand a day. Logged sets have a **Correct** pencil in
    any week, including earlier weeks reached with the week arrows. A running
    workout or an ended program blocks the edit and says why.
-5. On the current or a later week, **Sets, sides and replacement** opens:
+5. In the current week or a later one, open **Sets, sides and replacement**.
    - **Add a set** / **Remove a set**, then choose **Week N only** or
-     **Week N and later weeks**. A logged set is never removed: removal needs
-     an open set in that week.
+     **Week N and later weeks**. Only open sets can be removed.
    - **Weight per side** and **Reps/Seconds per side**. Until saved, the sides
      are guessed from the name and the sheet says so. A timer has no sides.
    - **Replace permanently**. With nothing logged the exercise is renamed for
      every week. Otherwise the new exercise takes the slot from the first week
      with nothing logged and history stays with the original.
 6. **Calendar → Edit workout → Delete workout** now offers Undo too.
-7. Every change shows a bar above the tab bar for five seconds with **Undo**.
+7. After a correction, **Undo** appears at the bottom for five seconds.
    Undo restores exactly the rows the change wrote, only while nothing in that
    program has changed since, including a log from another phone for the same
    set or a regenerated goal. Otherwise it says nothing changed. A relaunch keeps the change and
