@@ -61,7 +61,7 @@ struct ThemeSettingsView: View {
 
     private var chooser: some View {
         let shown = scheme ?? inUse
-        ScrollView {
+        return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 current
                 if appTheme.loadFailed {
@@ -120,9 +120,7 @@ struct ThemeSettingsView: View {
             CustomThemeEditor(initial: editorStart)
         }
         .task { await appTheme.load(model) }
-        .interactiveDismissDisabled(appTheme.saving)
         .onChange(of: setting.name) { scheme = nil }
-        .modifier(ThemeAlerts(editing: $editing))
     }
 
     private var current: some View {

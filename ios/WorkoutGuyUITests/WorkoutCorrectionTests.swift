@@ -22,6 +22,7 @@ final class WorkoutCorrectionTests: XCTestCase {
         if control.exists && control.isHittable { return }
         if control.wait(for: \.isHittable, toEqual: true, timeout: 2) { return }
         for _ in 0..<6 where !control.exists || !control.isHittable { app.swipeUp(velocity: .slow) }
+        for _ in 0..<6 where !control.exists || !control.isHittable { app.swipeDown(velocity: .slow) }
         XCTAssertTrue(control.isHittable, control.description, line: line)
     }
 
@@ -54,7 +55,7 @@ final class WorkoutCorrectionTests: XCTestCase {
     /// The Undo bar lasts five seconds. Tap it while it is offered.
     private func undo(_ notice: String, line: UInt = #line) {
         let text = app.staticTexts["correction.notice"]
-        XCTAssertTrue(text.waitForExistence(timeout: 5), line: line)
+        XCTAssertTrue(text.exists || text.waitForExistence(timeout: 5), line: line)
         XCTAssertEqual(text.label, notice, line: line)
         let button = app.buttons["correction.undo"]
         XCTAssertTrue(button.isHittable, line: line)
@@ -109,6 +110,8 @@ final class WorkoutCorrectionTests: XCTestCase {
         // The one-step set undo is retired by a correction.
         XCTAssertFalse(app.buttons["Undo last set"].exists)
 
+        // The expanded workout order is below the workout menu.
+        app.swipeDown()
         tap("Workout options")
         tap("Add set · Row")
         see("Set added to Row.")
@@ -175,7 +178,7 @@ final class WorkoutCorrectionTests: XCTestCase {
         XCTAssertTrue(extra.waitForExistence(timeout: 5))
         XCTAssertEqual(extra.value as? String, "2")
         enter("correction.reps", "7")
-        tap("Done")
+        tap("correction.keyboard.done")
         tap("correction.save")
         XCTAssertTrue(app.buttons["history.done"].waitForNonExistence(timeout: 5))
         tap("history.exercise.Morning circuit")
@@ -279,9 +282,15 @@ final class WorkoutCorrectionTests: XCTestCase {
         see("Week 1 · 3 sets")
         tap("exercise.sets.add")
         tap("Week 1 and later weeks")
-        see("Row sets changed.")
-        tap(starting("exercise.settings."), "Sets, sides and replacement")
-        see("Week 1 · 4 sets")
+        // Adding the fourth row moves Settings below the fold. Reopen it
+        // immediately so we can still use the five-second Undo offer.
+        let message = app.staticTexts["Row sets changed."]
+        XCTAssertTrue(message.exists || message.waitForExistence(timeout: 4))
+        let settings = starting("exercise.settings.")
+        if !settings.isHittable { app.swipeUp() }
+        tap(settings, "Sets, sides and replacement")
+        let count = app.staticTexts["Week 1 · 4 sets"]
+        XCTAssertTrue(count.exists || count.waitForExistence(timeout: 4))
         tap("Cancel")
         undo("Row sets changed.")
         tap(starting("exercise.settings."), "Sets, sides and replacement")
@@ -313,6 +322,12 @@ final class WorkoutCorrectionTests: XCTestCase {
         launch()
         createPull(start: true)
         tap("workout.log")
+        see("1 of 3 sets logged")
+        // Keep the set on October 30 and finish on October 31. Deleting
+        // the workout should leave its set on the original training date.
+        app.terminate()
+        launch(at: end)
+        see("1 of 3 sets logged")
         tap("Workout options")
         tap("Finish early")
         tap("Finish and skip")
@@ -333,8 +348,6 @@ final class WorkoutCorrectionTests: XCTestCase {
         see("Set 1 · 17.5 kg × 12 logged")
 
         tap("tab.calendar")
-        // The workout finished before midnight. We reopened on October 31.
-        tap("calendar.2026-10-30")
         tap("Edit Pull")
         tap("Delete workout")
         XCTAssertTrue(app.staticTexts["Your logged sets will stay. You can undo right after deleting."].waitForExistence(timeout: 4))
