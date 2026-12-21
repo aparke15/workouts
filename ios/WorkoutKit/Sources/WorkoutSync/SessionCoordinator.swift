@@ -287,12 +287,46 @@ package actor SessionCoordinator {
     }
 
     package func sync(stamp: @escaping @Sendable () -> TrainingWrite) async throws {
+        _ = try await syncReporting(stamp: stamp)
+    }
+
+    package func syncReporting(stamp: @escaping @Sendable () -> TrainingWrite) async throws -> [Membership] {
         let session = try authorized()
-        do { try await lifecycle(session).sync(stamp: stamp) }
+        do { return try await lifecycle(session).syncReporting(stamp: stamp) }
         catch {
             if error as? SessionError == .unauthorized { try await deny(session.binding) }
             throw error
         }
+    }
+
+    /// Onboarding requests use the same pinned identity as sync. The permit
+    /// is checked before dispatch and again on the reply, so a reply that
+    /// outlives its session cannot be reported as current.
+    package func account(_ request: AccountRequest) async throws -> AccountReply {
+        let session = try authorized()
+        let reply: AccountReply
+        do { reply = try await remote.account(request, for: session.binding, access: session.access) }
+        catch {
+            let failure = session.permit.failure(error)
+            if failure as? SessionError == .unauthorized { try? await deny(session.binding) }
+            throw failure
+        }
+        guard session.permit.valid(), active?.binding === session.binding else { throw SessionError.scopeChanged }
+        return reply
+    }
+
+    /// See SessionTransport.scoped. The reply belongs to this exact grant.
+    package func scoped(_ request: ScopedRequest) async throws -> Data {
+        let session = try authorized()
+        let reply: Data
+        do { reply = try await remote.scoped(request, for: session.binding, access: session.access) }
+        catch {
+            let failure = session.permit.failure(error)
+            if failure as? SessionError == .unauthorized { try? await deny(session.binding) }
+            throw failure
+        }
+        guard session.permit.valid(), active?.binding === session.binding else { throw SessionError.scopeChanged }
+        return reply
     }
 
     /// The changed scope must open a fresh coordinator and validate again.

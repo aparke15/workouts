@@ -1,0 +1,519 @@
+import Foundation
+import WorkoutStore
+
+/// Everything a build needs to reach an identity provider and the record
+/// service. Credentials and adapters stay inside WorkoutSync. Release builds
+/// get `unconfigured` until the live gate in LiveSync.swift opens.
+public struct AccountEnvironment: Sendable {
+    struct Google: Sendable {
+        let callbackScheme: String
+        let authorize: @Sendable (_ challenge: String) -> URL?
+    }
+
+    let remote: (any SessionTransport)?
+    let vault: (any SessionVault)?
+    let captchaRequired: Bool
+    let google: Google?
+    let now: @Sendable () -> Int64
+
+    package init(remote: (any SessionTransport)?, vault: (any SessionVault)?, captchaRequired: Bool,
+                 google: (callbackScheme: String, authorize: @Sendable (String) -> URL?)?,
+                 now: @escaping @Sendable () -> Int64) {
+        self.remote = remote
+        self.vault = vault
+        self.captchaRequired = captchaRequired
+        self.google = google.map { Google(callbackScheme: $0.callbackScheme, authorize: $0.authorize) }
+        self.now = now
+    }
+
+    /// Local training only. Account data already on the device stays closed.
+    public static let unconfigured = AccountEnvironment(remote: nil, vault: nil, captchaRequired: false,
+                                                        google: nil, now: { 0 })
+
+    public var isConfigured: Bool { remote != nil }
+}
+
+/// The app-facing session boundary for one WorkoutStore. Serializes sign-in,
+/// validation, sync, switch and sign-out, issues ScopeTokens and refuses any
+/// work naming an older token. Snapshots carry a revision; apply only newer ones.
+///
+/// Not a second auth boundary: every read and write still goes through the
+/// SessionCoordinator binding, which the store checks at dispatch, reply and
+/// commit (S4, S5).
+public actor AccountService {
+    private let store: WorkoutStore
+    private let environment: AccountEnvironment
+    private let stamp: @Sendable () -> TrainingWrite
+    private var coordinator: SessionCoordinator?
+    private var epoch: UInt64 = 1
+    private var revision: UInt64 = 0
+    private var phase: AccountSnapshot.Phase = .unavailable
+    private var context: AccountContext?
+    private var activity: AccountSnapshot.Activity = .idle
+    private var pending = 0, refused = 0
+    private var lastSyncedAt: Int64?
+    private var attempt: SignInAttempt?
+    private var blocked = false
+    private var syncing = false
+
+    public init(store: WorkoutStore, environment: AccountEnvironment,
+                stamp: @escaping @Sendable () -> TrainingWrite) {
+        self.store = store
+        self.environment = environment
+        self.stamp = stamp
+    }
+
+    // MARK: state
+
+    private func publish() -> AccountSnapshot {
+        revision &+= 1
+        return AccountSnapshot(
+            revision: revision, phase: phase, context: context, activity: activity,
+            pending: pending, refused: refused, lastSyncedAt: lastSyncedAt, attempt: attempt,
+            localDataBlocksSignIn: blocked, captchaRequired: environment.captchaRequired,
+            googleAvailable: environment.google != nil)
+    }
+
+    public func snapshot() -> AccountSnapshot { publish() }
+
+    /// True only for the token this service issued most recently.
+    public func isCurrent(_ scope: ScopeToken) -> Bool { current(scope) != nil }
+
+    private func current(_ scope: ScopeToken) -> SessionCoordinator? {
+        guard phase == .ready, let coordinator, context?.scope == scope else { return nil }
+        return coordinator
+    }
+
+    /// Every grant change. Nothing issued before survives, including the
+    /// counts, so a badge can never describe the previous account.
+    private func invalidate() {
+        epoch &+= 1
+        context = nil
+        pending = 0
+        refused = 0
+        lastSyncedAt = nil
+        activity = .idle
+    }
+
+    private func claim() async throws -> SessionCoordinator {
+        if let coordinator { return coordinator }
+        guard let remote = environment.remote, let vault = environment.vault else { throw AccountError.notConfigured }
+        invalidate()
+        let next = try await SessionCoordinator(store: store, remote: remote, vault: vault,
+                                                captchaRequired: environment.captchaRequired, now: environment.now)
+        coordinator = next
+        return next
+    }
+
+    private func signedOut() async {
+        invalidate()
+        phase = .signedOut
+        attempt = nil
+        blocked = !((try? await store.canStartAccount()) ?? false)
+    }
+
+    private func lock(_ error: Error) {
+        invalidate()
+        attempt = nil
+        switch error as? SessionError {
+        case .offline?: phase = .locked(.offline)
+        case .unauthorized?, .locked?: phase = .locked(.signInAgain)
+        case .storage?: phase = .locked(.storage)
+        case .pendingSignOut?: phase = .signingOut
+        default: phase = .locked(.unavailable)
+        }
+    }
+
+    // MARK: launch and recovery
+
+    /// Never reads account rows. An anonymous installation stays on the
+    /// unmanaged local path until the person starts signing in.
+    public func start(online: Bool) async -> AccountSnapshot {
+        let shown: ShownSpace
+        do { shown = try await store.shownSpace() } catch {
+            phase = .locked(.storage)
+            return publish()
+        }
+        guard environment.isConfigured else {
+            phase = shown.owner == .anonymous ? .unavailable : .locked(.unavailable)
+            return publish()
+        }
+        if shown.owner == .anonymous {
+            await signedOut()
+            return publish()
+        }
+        return await reopen(online: online)
+    }
+
+    /// A fresh coordinator for the current durable scope. Recovery of a
+    /// pending departure or removal changes the scope, so validate again.
+    private func reopen(online: Bool) async -> AccountSnapshot {
+        coordinator = nil
+        attempt = nil
+        for _ in 0..<3 {
+            do {
+                let next = try await claim()
+                switch try await next.status() {
+                case .signedOut:
+                    await signedOut()
+                    return publish()
+                case .pendingSignOut: phase = .signingOut
+                case .locked, .ready: phase = .locked(.checking)
+                }
+                try await next.resume(online: online)
+                if try await next.status() == .signedOut {
+                    await signedOut()
+                    return publish()
+                }
+                try await establish(next)
+                return publish()
+            } catch {
+                let session = error as? SessionError
+                if session == .scopeChanged || error as? LifecycleError == .denied {
+                    coordinator = nil
+                    continue
+                }
+                lock(error)
+                return publish()
+            }
+        }
+        lock(SessionError.unavailable)
+        return publish()
+    }
+
+    private func establish(_ session: SessionCoordinator) async throws {
+        let backlog = try await session.command { try $0.syncBacklog() }
+        guard case .account(let account) = backlog.shown.owner else { throw SessionError.scopeChanged }
+        invalidate()
+        phase = .ready
+        context = AccountContext(scope: ScopeToken(epoch: epoch, account: account, shown: backlog.shown),
+                                 role: nil, spaces: [], accountType: nil, accountTypeKnown: false)
+        pending = backlog.pending
+        refused = backlog.refused
+        activity = backlog.availability == .locked ? .loading : .idle
+    }
+
+    // MARK: sign-in
+
+    private func signInAllowed() async throws -> SessionCoordinator {
+        guard environment.isConfigured else { throw AccountError.notConfigured }
+        switch phase {
+        case .signedOut:
+            guard try await store.canStartAccount() else {
+                blocked = true
+                throw AccountError.localDataPresent
+            }
+        case .locked: break
+        case .ready: throw AccountError.busy
+        case .signingOut: throw AccountError.pendingSignOut
+        case .unavailable: throw AccountError.notConfigured
+        }
+        return try await claim()
+    }
+
+    private func signInFailure(_ error: Error) -> Error {
+        let mapped = AccountError.from(error, signingIn: phase != .signedOut)
+        return mapped is AccountError || mapped is CancellationError ? mapped : AccountError.unavailable
+    }
+
+    public func sendCode(to email: String, captcha: String?) async throws -> AccountSnapshot {
+        let session = try await signInAllowed()
+        do {
+            let id = try await session.sendCode(to: email, captcha: captcha)
+            attempt = SignInAttempt(id: id, kind: .email)
+            return publish()
+        } catch { throw signInFailure(error) }
+    }
+
+    /// An invalid code keeps the attempt for another try, as on web.
+    public func verify(_ id: UUID, code: String, captcha: String?) async throws -> AccountSnapshot {
+        guard let session = coordinator, attempt?.id == id, attempt?.kind == .email else {
+            throw AccountError.staleAttempt
+        }
+        do { try await session.verify(id, code: code, captcha: captcha) }
+        catch {
+            let mapped = signInFailure(error)
+            let retryable = [AccountError.invalidCode, .captchaRequired, .offline, .refused]
+            if attempt?.id == id, !retryable.contains(where: { $0 == mapped as? AccountError }) { attempt = nil }
+            throw mapped
+        }
+        if attempt?.id == id { attempt = nil }
+        do { try await establish(session) } catch { lock(error) }
+        return publish()
+    }
+
+    public func beginGoogle() async throws -> GoogleRequest {
+        guard let google = environment.google else { throw AccountError.notConfigured }
+        let session = try await signInAllowed()
+        let challenge: GoogleChallenge
+        do { challenge = try await session.beginGoogle() } catch { throw signInFailure(error) }
+        guard let url = google.authorize(challenge.challenge) else {
+            await session.cancel(challenge.state)
+            throw AccountError.unavailable
+        }
+        attempt = SignInAttempt(id: challenge.state, kind: .google)
+        return GoogleRequest(attempt: challenge.state, url: url, callbackScheme: google.callbackScheme)
+    }
+
+    /// Pass nil when the browser sheet closed without a callback. Any
+    /// callback consumes the attempt before exchange, so a replay or a
+    /// callback for an older attempt never reaches the provider.
+    public func finishGoogle(_ id: UUID, callback: URL?) async throws -> AccountSnapshot {
+        guard let session = coordinator, let google = environment.google else { throw AccountError.staleAttempt }
+        let parsed = callback.flatMap { GoogleCallback.parse($0, scheme: google.callbackScheme) }
+        var code: String?
+        if case .code(let value)? = parsed { code = value }
+        if attempt?.id == id { attempt = nil }
+        do { try await session.finishGoogle(state: id, code: code) }
+        catch is CancellationError {
+            if callback == nil || parsed == .cancelled { throw AccountError.cancelled }
+            throw AccountError.unavailable
+        } catch { throw signInFailure(error) }
+        do { try await establish(session) } catch { lock(error) }
+        return publish()
+    }
+
+    public func cancelSignIn() async -> AccountSnapshot {
+        if let attempt { await coordinator?.cancel(attempt.id) }
+        attempt = nil
+        return publish()
+    }
+
+    // MARK: sync
+
+    /// Launch, foreground, reconnect, periodic and after-edit triggers all
+    /// come here. A locked session retries validation when online; a pending
+    /// sign-out retries the server step; a ready one runs one sync.
+    public func sync(online: Bool) async -> AccountSnapshot {
+        guard environment.isConfigured else { return publish() }
+        switch phase {
+        case .locked(let reason) where online && reason != .signInAgain && reason != .storage:
+            let reopened = await reopen(online: true)
+            guard reopened.phase == .ready else { return reopened }
+        case .signingOut where online:
+            return await reopen(online: true)
+        case .ready: break
+        default: return publish()
+        }
+        guard let session = coordinator, let scope = context?.scope else { return publish() }
+        guard online else {
+            if activity != .loading { activity = .offline }
+            return publish()
+        }
+        guard !syncing else { return publish() }
+        syncing = true
+        if activity != .loading { activity = .syncing }
+        let list: [Membership]
+        do {
+            list = try await session.syncReporting(stamp: stamp)
+        } catch {
+            syncing = false
+            guard context?.scope == scope else { return publish() }
+            return await syncFailed(error, session: session, scope: scope)
+        }
+        syncing = false
+        guard context?.scope == scope else { return publish() }
+        lastSyncedAt = environment.now()
+        apply(list, to: scope)
+        do {
+            let backlog = try await session.command { try $0.syncBacklog() }
+            guard context?.scope == scope else { return publish() }
+            pending = backlog.pending
+            refused = backlog.refused
+            activity = backlog.availability == .locked ? .loading : .idle
+        } catch {
+            activity = .failed(.unavailable)
+        }
+        if !scope.hasSpace { return await onboard(session, scope: scope, list: list) }
+        return publish()
+    }
+
+    /// Runs sync only when something is waiting to go up.
+    public func syncIfPending(online: Bool) async -> AccountSnapshot {
+        guard phase == .ready, let session = coordinator, let scope = context?.scope else { return publish() }
+        guard let backlog = try? await session.command({ try $0.syncBacklog() }), context?.scope == scope else {
+            return publish()
+        }
+        pending = backlog.pending
+        refused = backlog.refused
+        return backlog.pending > 0 ? await sync(online: online) : publish()
+    }
+
+    private func apply(_ list: [Membership], to scope: ScopeToken) {
+        guard let previous = context, previous.scope == scope else { return }
+        let role = list.first { $0.id.utf8.elementsEqual(scope.shown.id.utf8) }?.role
+        context = AccountContext(scope: scope, role: role.map(AccountRole.init),
+                                 spaces: list.map { AccountSpace(id: $0.id, role: AccountRole($0.role)) },
+                                 accountType: previous.accountType, accountTypeKnown: previous.accountTypeKnown)
+    }
+
+    private func syncFailed(_ error: Error, session: SessionCoordinator, scope: ScopeToken) async -> AccountSnapshot {
+        if error is GoalConflict {
+            activity = .failed(.goalReview)
+        } else if let failure = error as? SessionError {
+            switch failure {
+            case .unauthorized:
+                lock(failure)
+                return publish()
+            case .expired:
+                // Refresh once, then finish the run under the new grant.
+                let reopened = await reopen(online: true)
+                guard reopened.phase == .ready, !syncing else { return reopened }
+                return await sync(online: true)
+            case .scopeChanged:
+                return await reopen(online: true)
+            case .offline: activity = activity == .loading ? .loading : .offline
+            case .busy: break
+            default: activity = .failed(.unavailable)
+            }
+        } else if let failure = error as? LifecycleError {
+            switch failure {
+            case .denied: return await reopen(online: true)
+            case .activeWorkout: activity = .failed(.activeWorkout)
+            default: activity = .failed(.unavailable)
+            }
+        } else if let failure = error as? ReplicationError {
+            switch failure {
+            case .invalidated: return await reopen(online: true)
+            case .busy: break
+            case .activeWorkoutConflict: activity = .failed(.activeWorkout)
+            default: activity = .failed(.unavailable)
+            }
+        } else {
+            activity = .failed(.unavailable)
+        }
+        if let backlog = try? await session.command({ try $0.syncBacklog() }), context?.scope == scope {
+            pending = backlog.pending
+            refused = backlog.refused
+            if backlog.availability == .locked, activity == .idle { activity = .loading }
+        }
+        return publish()
+    }
+
+    /// Web settles a first space as client, then personal, then none (spaceLifecycle.ts).
+    /// The account namespace never keeps training rows of its own.
+    private func onboard(_ session: SessionCoordinator, scope: ScopeToken, list: [Membership]) async -> AccountSnapshot {
+        if let pick = list.first(where: { $0.role == .client }) ?? list.first(where: { $0.role == .personal }) {
+            return (try? await switchSpace(pick.id, session: session, scope: scope)) ?? publish()
+        }
+        if context?.accountTypeKnown != true, let previous = context {
+            if case .accountType(let type)? = try? await session.account(.accountType), context == previous {
+                context = AccountContext(scope: scope, role: previous.role, spaces: previous.spaces,
+                                         accountType: type, accountTypeKnown: true)
+            }
+        }
+        return publish()
+    }
+
+    // MARK: transitions
+
+    public func request(_ transition: SessionTransition, from scope: ScopeToken, online: Bool) async throws -> AccountSnapshot {
+        guard let session = current(scope) else { throw AccountError.scopeChanged }
+        switch transition {
+        case .refresh: return await sync(online: online)
+        case .switchSpace(let id):
+            guard online else { throw AccountError.offline }
+            return try await switchSpace(id, session: session, scope: scope)
+        }
+    }
+
+    /// S4 switch then a new coordinator for the new generation. Unsent or
+    /// refused space edits and an active workout refuse the switch.
+    private func switchSpace(_ id: String, session: SessionCoordinator, scope: ScopeToken) async throws -> AccountSnapshot {
+        if scope.shown.id.utf8.elementsEqual(id.utf8) { return publish() }
+        guard !syncing else { throw AccountError.busy }
+        syncing = true
+        do { _ = try await session.switchTo(id) }
+        catch {
+            syncing = false
+            if error as? SessionError == .unauthorized {
+                lock(SessionError.unauthorized)
+                return publish()
+            }
+            throw AccountError.from(error)
+        }
+        syncing = false
+        // The old grant ends here, before any read of the new space.
+        let reopened = await reopen(online: true)
+        guard reopened.phase == .ready else { return reopened }
+        return await sync(online: true)
+    }
+
+    public func chooseAccountType(_ type: AccountType, from scope: ScopeToken) async throws -> AccountSnapshot {
+        guard let session = current(scope), let previous = context else { throw AccountError.scopeChanged }
+        let reply: AccountReply
+        do { reply = try await session.account(.chooseAccountType(type)) } catch { throw AccountError.from(error) }
+        guard context == previous, case .accountType(let stored) = reply else { throw AccountError.scopeChanged }
+        context = AccountContext(scope: scope, role: previous.role, spaces: previous.spaces,
+                                 accountType: stored, accountTypeKnown: true)
+        return publish()
+    }
+
+    /// The account's own space, made at most once by the server.
+    public func openPersonalSpace(from scope: ScopeToken, online: Bool) async throws -> AccountSnapshot {
+        guard let session = current(scope), let previous = context else { throw AccountError.scopeChanged }
+        guard online else { throw AccountError.offline }
+        if let personal = previous.spaces.first(where: { $0.role == .personal }) {
+            return try await switchSpace(personal.id, session: session, scope: scope)
+        }
+        let reply: AccountReply
+        do { reply = try await session.account(.createPersonalSpace) } catch { throw AccountError.from(error) }
+        guard context == previous, case .space(let made) = reply, made.role == .personal else {
+            throw AccountError.scopeChanged
+        }
+        return try await switchSpace(made.id, session: session, scope: scope)
+    }
+
+    /// Pushes first when online. Unsent or refused edits and an active
+    /// workout refuse unless the caller confirmed discarding them.
+    public func signOut(discardUnsent: Bool, online: Bool) async throws -> AccountSnapshot {
+        guard phase == .ready, coordinator != nil else { throw AccountError.locked }
+        if online && !discardUnsent { _ = await sync(online: true) }
+        guard phase == .ready, let session = coordinator, !syncing else { throw AccountError.busy }
+        syncing = true
+        defer { syncing = false }
+        do {
+            try await session.signOut(discardUnsent: discardUnsent)
+        } catch {
+            let status = try? await session.status()
+            if status == .pendingSignOut {
+                invalidate()
+                phase = .signingOut
+                return publish()
+            }
+            if status == .signedOut {
+                await signedOut()
+                return publish()
+            }
+            throw AccountError.from(error)
+        }
+        await signedOut()
+        return publish()
+    }
+
+    // MARK: feature seam
+
+    /// Reads and edits for the shown space under the exact grant. A reply
+    /// that completes after the grant changed is withheld from the caller.
+    public func perform<T: Sendable>(in scope: ScopeToken,
+                                     _ body: @Sendable (borrowing StoreCommand) throws -> T) async throws -> T {
+        guard let session = current(scope) else { throw AccountError.scopeChanged }
+        let result: T
+        do { result = try await session.command(body) } catch { throw AccountError.from(error) }
+        guard current(scope) != nil else { throw AccountError.scopeChanged }
+        return result
+    }
+
+    /// Feature calls (coaching, #122) under the exact grant. See ScopedRequest.
+    public func scoped(_ request: ScopedRequest, in scope: ScopeToken) async throws -> Data {
+        guard let session = current(scope) else { throw AccountError.scopeChanged }
+        let reply: Data
+        do { reply = try await session.scoped(request) }
+        catch {
+            if error as? SessionError == .unauthorized, context?.scope == scope { lock(SessionError.unauthorized) }
+            throw AccountError.from(error)
+        }
+        guard current(scope) != nil else { throw AccountError.scopeChanged }
+        return reply
+    }
+}

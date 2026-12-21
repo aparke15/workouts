@@ -1,12 +1,14 @@
 import SwiftUI
 import WorkoutDomain
 import WorkoutStore
+import WorkoutSync
 
 @main
 struct WorkoutGuyApp: App {
     private var checkingLaunch = false
     @Environment(\.scenePhase) private var phase
     @State private var model = TrainingModel()
+    @State private var account = AccountModel()
     @State private var appTheme = AppTheme()
     @State private var clockRevision = 0
     @State private var tab = WorkoutTab.workout
@@ -44,13 +46,21 @@ struct WorkoutGuyApp: App {
                             }
                             Spacer()
                             if model.saving { ProgressView() }
+                            if account.snapshot.phase == .ready, model.store?.isLocal == false {
+                                Button { tab = .account } label: { SyncStatusRow() }
+                                    .buttonStyle(.plain)
+                                    .frame(minHeight: 44)
+                                    .accessibilityHint("Opens Account")
+                            }
                             if browsing, tab == .workout, let lineup = model.snapshot?.lineup {
                                 WorkoutTools(lineup: lineup, showBackups: $showBackups)
                             }
                         }
                         .padding()
                     }
-                    if let library = model.timerLibrary {
+                    if account.gatesTraining(model) {
+                        AccountGateView()
+                    } else if let library = model.timerLibrary {
                         TimersView(library: library).id(model.timerScreenID)
                     } else if let snapshot = model.snapshot {
                         if let program = snapshot.program, let session = snapshot.session,
@@ -134,14 +144,21 @@ struct WorkoutGuyApp: App {
                 .alert("Programs changed", isPresented: $model.lineupChanged) {
                     Button("OK", role: .cancel) {}
                 } message: { Text("Check the latest lineup before trying again.") }
-                .task { await model.open() }
+                .task {
+                    await model.open()
+                    await account.start(model)
+                    account.activate(phase == .active)
+                }
                 // Read the bundled exercise library off the main thread before a name is typed.
                 .task { await Task.detached(priority: .utility) { _ = ExerciseLibrary.builtIn }.value }
                 .workoutAppTheme(appTheme, model: model)
             }
             .environment(model)
+            .environment(account)
             .onChange(of: phase) {
                 if phase == .active { model.activate() }
+                // Web runner: sync on foreground, then every five minutes while open.
+                account.activate(phase == .active)
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
                 clockRevision += 1

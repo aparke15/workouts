@@ -1,0 +1,424 @@
+import os
+import XCTest
+import WorkoutDomain
+@testable import WorkoutStore
+@testable import WorkoutSync
+
+/// The app-facing seam over S1–S5 with the synthetic provider and record
+/// server. Real SQLite, synthetic identities on example.invalid, no network.
+final class AccountServiceTests: XCTestCase {
+    private struct IDs: IDSource {
+        let counter = OSAllocatedUnfairLock(initialState: 0)
+        func nextID() -> String { counter.withLock { $0 += 1; return "generated-\($0)" } }
+    }
+
+    private let clock = OSAllocatedUnfairLock(initialState: Int64(1_000))
+    private let ids = IDs()
+
+    private func folder() throws -> URL {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        return directory
+    }
+
+    private func server(_ configure: (inout SyntheticAccountServer.Options) -> Void = { _ in }) -> SyntheticAccountServer {
+        var options = SyntheticAccountServer.Options()
+        configure(&options)
+        return SyntheticAccountServer(options: options, now: { [clock] in clock.withLock { $0 } })
+    }
+
+    private func service(_ store: WorkoutStore, _ server: SyntheticAccountServer, folder: URL) -> AccountService {
+        AccountService(store: store, environment: .synthetic(server, folder: folder), stamp: { [clock, ids] in
+            TrainingWrite(at: clock.withLock { $0 }, ids: ids)
+        })
+    }
+
+    private func fails(_ expected: AccountError, line: UInt = #line, _ body: () async throws -> Void) async {
+        do { try await body(); XCTFail("unexpected success", line: line) }
+        catch { XCTAssertEqual(error as? AccountError, expected, "\(error)", line: line) }
+    }
+
+    /// Sign in by email and finish onboarding into the seeded space.
+    private func signIn(_ account: AccountService, _ email: String) async throws -> AccountSnapshot {
+        let sent = try await account.sendCode(to: email, captcha: nil)
+        let attempt = try XCTUnwrap(sent.attempt)
+        let ready = try await account.verify(attempt.id, code: SyntheticAccountServer.code, captcha: nil)
+        XCTAssertEqual(ready.phase, .ready)
+        XCTAssertEqual(ready.context?.space, nil, "a first login has only the account namespace")
+        return await account.sync(online: true)
+    }
+
+    private func has(_ account: AccountService, _ scope: ScopeToken, program: String) async throws -> Bool {
+        try await account.perform(in: scope) { try $0.record(.programs, id: program) != nil }
+    }
+
+    func testAccountUnconfiguredBuildStaysLocalOnly() async throws {
+        let store = try WorkoutStore(url: folder().appending(path: "w.sqlite"))
+        let account = AccountService(store: store, environment: .unconfigured, stamp: { [ids] in
+            TrainingWrite(at: 1, ids: ids)
+        })
+        let start = await account.start(online: true)
+        XCTAssertEqual(start.phase, .unavailable)
+        XCTAssertNil(start.trainingScope)
+        await fails(.notConfigured) { _ = try await account.sendCode(to: "a@example.invalid", captcha: nil) }
+        _ = try await store.command(in: .local) { try $0.put(.programs, payload: #"{"id":"mine","name":"Mine","weeks":1,"isTemplate":false,"updatedAt":1}"#) }
+        let after = await account.sync(online: true)
+        XCTAssertEqual(after.phase, .unavailable)
+        let kept = try await store.command(in: .local) { try $0.record(.programs, id: "mine") != nil }
+        XCTAssertTrue(kept)
+    }
+
+    func testAccountEmailSignInLoadsPersonalSpaceAndScopesReads() async throws {
+        let dir = try folder()
+        let remote = server()
+        let store = try WorkoutStore(url: dir.appending(path: "w.sqlite"))
+        let account = service(store, remote, folder: dir)
+        let start = await account.start(online: true)
+        XCTAssertEqual(start.phase, .signedOut)
+        XCTAssertFalse(start.localDataBlocksSignIn)
+        await fails(.invalidEmail) { _ = try await account.sendCode(to: "someone@elsewhere.test", captcha: nil) }
+        let sent = try await account.sendCode(to: " a@example.invalid ", captcha: nil)
+        let attempt = try XCTUnwrap(sent.attempt)
+        await fails(.invalidCode) { _ = try await account.verify(attempt.id, code: "111111", captcha: nil) }
+        let ready = try await account.verify(attempt.id, code: "000 000", captcha: nil)
+        XCTAssertEqual(ready.context?.account, "synthetic-a")
+        let loaded = await account.sync(online: true)
+        let scope = try XCTUnwrap(loaded.trainingScope)
+        XCTAssertEqual(scope.shown.id, "space-a")
+        XCTAssertEqual(loaded.context?.role, .personal)
+        XCTAssertEqual(loaded.activity, .idle)
+        XCTAssertEqual(loaded.pending, 0)
+        let present = try await has(account, scope, program: "program-a")
+        XCTAssertTrue(present)
+        XCTAssertNotNil(loaded.lastSyncedAt)
+        // The onboarding pick reissued the token. The first one is dead.
+        let first = try XCTUnwrap(ready.context?.scope)
+        await fails(.scopeChanged) { _ = try await self.has(account, first, program: "program-a") }
+        // No payloads, codes or tokens in the server's event log.
+        XCTAssertFalse(remote.events.contains { $0.contains("000000") || $0.contains("access-") })
+    }
+
+    func testAccountNeverAdoptsLocalRowsAndSendsNothing() async throws {
+        let dir = try folder()
+        let remote = server()
+        let store = try WorkoutStore(url: dir.appending(path: "w.sqlite"))
+        _ = try await store.command(in: .local) {
+            try $0.put(.programs, payload: #"{"id":"mine","name":"Mine","weeks":1,"isTemplate":false,"updatedAt":1}"#)
+        }
+        let account = service(store, remote, folder: dir)
+        let start = await account.start(online: true)
+        XCTAssertEqual(start.phase, .signedOut)
+        XCTAssertTrue(start.localDataBlocksSignIn)
+        await fails(.localDataPresent) { _ = try await account.sendCode(to: "a@example.invalid", captcha: nil) }
+        await fails(.localDataPresent) { _ = try await account.beginGoogle() }
+        XCTAssertEqual(remote.events, [])
+        let kept = try await store.command(in: .local) { try $0.record(.programs, id: "mine") != nil }
+        XCTAssertTrue(kept)
+    }
+
+    func testAccountSignOutThenOtherAccountShowsNoPreviousRows() async throws {
+        let dir = try folder()
+        let remote = server()
+        let store = try WorkoutStore(url: dir.appending(path: "w.sqlite"))
+        let account = service(store, remote, folder: dir)
+        _ = await account.start(online: true)
+        let a = try XCTUnwrap(try await signIn(account, "a@example.invalid").trainingScope)
+        let out = try await account.signOut(discardUnsent: false, online: true)
+        XCTAssertEqual(out.phase, .signedOut)
+        XCTAssertNil(out.context)
+        XCTAssertEqual(out.pending, 0)
+        await fails(.scopeChanged) { _ = try await self.has(account, a, program: "program-a") }
+        let anonymous = try await store.shownSpace()
+        XCTAssertEqual(anonymous.owner, .anonymous)
+        let b = try XCTUnwrap(try await signIn(account, "b@example.invalid").trainingScope)
+        XCTAssertEqual(b.account, "synthetic-b")
+        let leaked = try await has(account, b, program: "program-a")
+        let own = try await has(account, b, program: "program-b")
+        XCTAssertFalse(leaked)
+        XCTAssertTrue(own)
+        await fails(.scopeChanged) { _ = try await self.has(account, a, program: "program-b") }
+    }
+
+    func testAccountRapidAttemptsRejectStaleCodesAndCallbacks() async throws {
+        let dir = try folder()
+        let remote = server()
+        let account = service(try WorkoutStore(url: dir.appending(path: "w.sqlite")), remote, folder: dir)
+        _ = await account.start(online: true)
+        let first = try XCTUnwrap(try await account.sendCode(to: "a@example.invalid", captcha: nil).attempt)
+        let second = try XCTUnwrap(try await account.sendCode(to: "b@example.invalid", captcha: nil).attempt)
+        await fails(.staleAttempt) { _ = try await account.verify(first.id, code: SyntheticAccountServer.code, captcha: nil) }
+        let google = try await account.beginGoogle()
+        await fails(.staleAttempt) { _ = try await account.verify(second.id, code: SyntheticAccountServer.code, captcha: nil) }
+        let done = try await account.finishGoogle(google.attempt, callback: remote.googleCallback(approve: true))
+        XCTAssertEqual(done.context?.account, "synthetic-google")
+        await fails(.staleAttempt) { _ = try await account.finishGoogle(google.attempt, callback: remote.googleCallback(approve: true)) }
+    }
+
+    func testAccountGoogleCancellationAndReplayConsumeTheAttempt() async throws {
+        let dir = try folder()
+        let remote = server()
+        let account = service(try WorkoutStore(url: dir.appending(path: "w.sqlite")), remote, folder: dir)
+        _ = await account.start(online: true)
+        let cancelled = try await account.beginGoogle()
+        XCTAssertEqual(cancelled.callbackScheme, SyntheticAccountServer.callbackScheme)
+        await fails(.cancelled) { _ = try await account.finishGoogle(cancelled.attempt, callback: remote.googleCallback(approve: false)) }
+        await fails(.staleAttempt) { _ = try await account.finishGoogle(cancelled.attempt, callback: remote.googleCallback(approve: true)) }
+        let closed = try await account.beginGoogle()
+        await fails(.cancelled) { _ = try await account.finishGoogle(closed.attempt, callback: nil) }
+        let foreign = try await account.beginGoogle()
+        await fails(.unavailable) {
+            _ = try await account.finishGoogle(foreign.attempt, callback: URL(string: "https://example.invalid/auth-callback?code=abcdefgh"))
+        }
+        XCTAssertFalse(remote.events.contains("google"), "no exchange for a cancelled, closed or foreign callback")
+    }
+
+    func testAccountCaptchaNeedsAFreshResponseForEachStep() async throws {
+        let dir = try folder()
+        let remote = server { $0.captchaRequired = true }
+        let account = service(try WorkoutStore(url: dir.appending(path: "w.sqlite")), remote, folder: dir)
+        let start = await account.start(online: true)
+        XCTAssertTrue(start.captchaRequired)
+        await fails(.captchaRequired) { _ = try await account.sendCode(to: "a@example.invalid", captcha: nil) }
+        let token = "synthetic-captcha-1"
+        let attempt = try XCTUnwrap(try await account.sendCode(to: "a@example.invalid", captcha: token).attempt)
+        await fails(.captchaRequired) { _ = try await account.verify(attempt.id, code: SyntheticAccountServer.code, captcha: token) }
+        let ready = try await account.verify(attempt.id, code: SyntheticAccountServer.code, captcha: "synthetic-captcha-2")
+        XCTAssertEqual(ready.phase, .ready)
+    }
+
+    func testAccountOfflineRelaunchStaysClosedUntilValidated() async throws {
+        let dir = try folder()
+        let remote = server()
+        let url = dir.appending(path: "w.sqlite")
+        let first = service(try WorkoutStore(url: url), remote, folder: dir)
+        _ = await first.start(online: true)
+        _ = try await signIn(first, "a@example.invalid")
+        remote.setOnline(false)
+        let relaunched = service(try WorkoutStore(url: url), remote, folder: dir)
+        let locked = await relaunched.start(online: false)
+        XCTAssertEqual(locked.phase, .locked(.offline))
+        XCTAssertNil(locked.context)
+        XCTAssertEqual(locked.pending, 0)
+        let still = await relaunched.sync(online: false)
+        XCTAssertEqual(still.phase, .locked(.offline))
+        remote.setOnline(true)
+        let unlocked = await relaunched.sync(online: true)
+        let scope = try XCTUnwrap(unlocked.trainingScope)
+        XCTAssertEqual(scope.shown.id, "space-a")
+        let present = try await has(relaunched, scope, program: "program-a")
+        XCTAssertTrue(present)
+    }
+
+    func testAccountRevocationLocksButKeepsUnsentEditsForTheSameOwner() async throws {
+        let dir = try folder()
+        let remote = server()
+        let store = try WorkoutStore(url: dir.appending(path: "w.sqlite"))
+        let account = service(store, remote, folder: dir)
+        _ = await account.start(online: true)
+        let scope = try XCTUnwrap(try await signIn(account, "a@example.invalid").trainingScope)
+        _ = try await account.perform(in: scope) {
+            try $0.put(.accountSettings, payload: #"{"id":"settings","unit":"kg","updatedAt":2000}"#)
+        }
+        remote.revokeSessions()
+        let locked = await account.sync(online: true)
+        XCTAssertEqual(locked.phase, .locked(.signInAgain))
+        XCTAssertNil(locked.context)
+        await fails(.scopeChanged) { _ = try await self.has(account, scope, program: "program-a") }
+        // Another identity cannot take over the locked rows through sign-in.
+        let other = try XCTUnwrap(try await account.sendCode(to: "b@example.invalid", captcha: nil).attempt)
+        await fails(.otherAccount) { _ = try await account.verify(other.id, code: SyntheticAccountServer.code, captcha: nil) }
+        let shown = try await store.shownSpace()
+        XCTAssertEqual(shown.owner, .account("synthetic-a"))
+        let again = try XCTUnwrap(try await account.sendCode(to: "a@example.invalid", captcha: nil).attempt)
+        _ = try await account.verify(again.id, code: SyntheticAccountServer.code, captcha: nil)
+        let synced = await account.sync(online: true)
+        XCTAssertNotNil(synced.trainingScope)
+        XCTAssertEqual(synced.pending, 0, "the edit survived the denial and went up after re-authentication")
+    }
+
+    func testAccountRefusedEditsAreCountedAndKept() async throws {
+        let dir = try folder()
+        let remote = server { $0.refuseSettings = true }
+        let account = service(try WorkoutStore(url: dir.appending(path: "w.sqlite")), remote, folder: dir)
+        _ = await account.start(online: true)
+        let scope = try XCTUnwrap(try await signIn(account, "a@example.invalid").trainingScope)
+        _ = try await account.perform(in: scope) {
+            try $0.put(.accountSettings, payload: #"{"id":"settings","unit":"kg","updatedAt":2000}"#)
+        }
+        let waiting = await account.syncIfPending(online: false)
+        XCTAssertEqual(waiting.pending, 1)
+        let refused = await account.syncIfPending(online: true)
+        XCTAssertEqual(refused.pending, 0)
+        XCTAssertEqual(refused.refused, 1)
+        let kept = try await account.perform(in: scope) { try $0.record(.accountSettings, id: "settings")?.refused != nil }
+        XCTAssertTrue(kept)
+        await fails(.unsentChanges) { _ = try await account.signOut(discardUnsent: false, online: true) }
+    }
+
+    func testAccountPendingSignOutFinishesOnReconnect() async throws {
+        let dir = try folder()
+        let remote = server()
+        let store = try WorkoutStore(url: dir.appending(path: "w.sqlite"))
+        let account = service(store, remote, folder: dir)
+        _ = await account.start(online: true)
+        let scope = try XCTUnwrap(try await signIn(account, "a@example.invalid").trainingScope)
+        remote.setOnline(false)
+        _ = try await account.perform(in: scope) {
+            try $0.put(.accountSettings, payload: #"{"id":"settings","unit":"kg","updatedAt":2000}"#)
+        }
+        await fails(.unsentChanges) { _ = try await account.signOut(discardUnsent: false, online: false) }
+        let pending = try await account.signOut(discardUnsent: true, online: false)
+        XCTAssertEqual(pending.phase, .signingOut)
+        XCTAssertNil(pending.context)
+        await fails(.scopeChanged) { _ = try await self.has(account, scope, program: "program-a") }
+        let still = await account.sync(online: false)
+        XCTAssertEqual(still.phase, .signingOut)
+        remote.setOnline(true)
+        let done = await account.sync(online: true)
+        XCTAssertEqual(done.phase, .signedOut)
+        let shown = try await store.shownSpace()
+        XCTAssertEqual(shown.owner, .anonymous)
+    }
+
+    func testAccountExpiryRefreshesAndRetiresTheOldToken() async throws {
+        let dir = try folder()
+        let remote = server { $0.sessionLifetime = 10_000 }
+        let account = service(try WorkoutStore(url: dir.appending(path: "w.sqlite")), remote, folder: dir)
+        _ = await account.start(online: true)
+        let old = try XCTUnwrap(try await signIn(account, "a@example.invalid").trainingScope)
+        clock.withLock { $0 += 20_000 }
+        await fails(.expired) { _ = try await self.has(account, old, program: "program-a") }
+        let refreshed = await account.sync(online: true)
+        let next = try XCTUnwrap(refreshed.trainingScope)
+        XCTAssertNotEqual(next, old)
+        XCTAssertEqual(next.shown, old.shown, "same space and generation, new grant")
+        await fails(.scopeChanged) { _ = try await self.has(account, old, program: "program-a") }
+        let present = try await has(account, next, program: "program-a")
+        XCTAssertTrue(present)
+    }
+
+    func testAccountNewAccountOnboardingChoosesTypeThenOwnSpace() async throws {
+        let dir = try folder()
+        let remote = server()
+        let account = service(try WorkoutStore(url: dir.appending(path: "w.sqlite")), remote, folder: dir)
+        _ = await account.start(online: true)
+        let fresh = try await signIn(account, "new@example.invalid")
+        let context = try XCTUnwrap(fresh.context)
+        XCTAssertNil(fresh.trainingScope)
+        XCTAssertTrue(context.accountTypeKnown)
+        XCTAssertNil(context.accountType)
+        let typed = try await account.chooseAccountType(.trainer, from: context.scope)
+        XCTAssertEqual(typed.context?.accountType, .trainer)
+        let opened = try await account.openPersonalSpace(from: try XCTUnwrap(typed.context?.scope), online: true)
+        XCTAssertEqual(opened.trainingScope?.shown.id, "space-synthetic-new-mine")
+        XCTAssertEqual(opened.context?.role, .personal)
+    }
+
+    func testAccountClientRoleAndMembershipRemoval() async throws {
+        let dir = try folder()
+        let remote = server()
+        let account = service(try WorkoutStore(url: dir.appending(path: "w.sqlite")), remote, folder: dir)
+        _ = await account.start(online: true)
+        let client = try await signIn(account, "client@example.invalid")
+        let scope = try XCTUnwrap(client.trainingScope)
+        XCTAssertEqual(client.context?.role, .client)
+        XCTAssertEqual(client.context?.canEditPrograms, false)
+        let present = try await has(account, scope, program: "program-coach")
+        XCTAssertTrue(present)
+        remote.removeMembership("client@example.invalid", space: "space-coach")
+        let removed = await account.sync(online: true)
+        XCTAssertEqual(removed.phase, .ready)
+        XCTAssertNil(removed.trainingScope, "no space left to show")
+        XCTAssertNil(removed.context?.space)
+        await fails(.scopeChanged) { _ = try await self.has(account, scope, program: "program-coach") }
+    }
+
+    func testAccountConflictingPeerEditsSettleByRecordTime() async throws {
+        let dir = try folder()
+        let remote = server()
+        let account = service(try WorkoutStore(url: dir.appending(path: "w.sqlite")), remote, folder: dir)
+        _ = await account.start(online: true)
+        let scope = try XCTUnwrap(try await signIn(account, "a@example.invalid").trainingScope)
+        func name() async throws -> String? {
+            try await account.perform(in: scope) { tx in
+                try tx.record(.programs, id: "program-a").flatMap { try RecordValue(json: Data($0.payload.utf8))["name"].text }
+            }
+        }
+        // Local edit at 2000, newer peer at 3000: the peer wins on pull.
+        _ = try await account.perform(in: scope) {
+            try $0.put(.programs, payload: #"{"id":"program-a","name":"Local","weeks":4,"isTemplate":false,"updatedAt":2000}"#)
+        }
+        remote.peerRename(space: "space-a", program: "program-a", name: "Peer", at: 3000)
+        let first = await account.sync(online: true)
+        XCTAssertEqual(first.pending, 0)
+        let peer = try await name()
+        XCTAssertEqual(peer, "Peer")
+        // Newer local edit at 4000 beats the stored 3000 on push.
+        _ = try await account.perform(in: scope) {
+            try $0.put(.programs, payload: #"{"id":"program-a","name":"Mine","weeks":4,"isTemplate":false,"updatedAt":4000}"#)
+        }
+        let second = await account.sync(online: true)
+        XCTAssertEqual(second.pending, 0)
+        let mine = try await name()
+        XCTAssertEqual(mine, "Mine")
+    }
+
+    func testAccountFirstLoadInterruptedOfflineStaysHiddenThenSettles() async throws {
+        let dir = try folder()
+        let remote = server()
+        let account = service(try WorkoutStore(url: dir.appending(path: "w.sqlite")), remote, folder: dir)
+        _ = await account.start(online: true)
+        let sent = try XCTUnwrap(try await account.sendCode(to: "a@example.invalid", captcha: nil).attempt)
+        let ready = try await account.verify(sent.id, code: SyntheticAccountServer.code, captcha: nil)
+        let placeholder = try XCTUnwrap(ready.context?.scope)
+        // The first space page lands, then the terminal page loses the connection.
+        remote.dropConnection(afterSpacePulls: 1)
+        let interrupted = try await account.request(.switchSpace("space-a"), from: placeholder, online: true)
+        XCTAssertEqual(interrupted.phase, .ready)
+        XCTAssertEqual(interrupted.activity, .loading)
+        XCTAssertNil(interrupted.trainingScope, "arrivals stay hidden until the load settles")
+        let hidden = try XCTUnwrap(interrupted.context?.scope)
+        await fails(.loading) {
+            _ = try await account.perform(in: hidden) { try $0.record(.programs, id: "program-a") != nil }
+        }
+        let relaunched = service(try WorkoutStore(url: dir.appending(path: "w.sqlite")), remote, folder: dir)
+        let offline = await relaunched.start(online: false)
+        XCTAssertEqual(offline.phase, .locked(.offline))
+        XCTAssertNil(offline.trainingScope)
+        remote.setOnline(true)
+        let settled = await relaunched.sync(online: true)
+        let scope = try XCTUnwrap(settled.trainingScope)
+        XCTAssertEqual(settled.activity, .idle)
+        let present = try await has(relaunched, scope, program: "program-a")
+        XCTAssertTrue(present)
+    }
+
+    func testAccountScopedRequestsNeedTheCurrentGrant() async throws {
+        let dir = try folder()
+        let remote = server()
+        let account = service(try WorkoutStore(url: dir.appending(path: "w.sqlite")), remote, folder: dir)
+        _ = await account.start(online: true)
+        let scope = try XCTUnwrap(try await signIn(account, "a@example.invalid").trainingScope)
+        // The synthetic adapter maps no coaching operations yet (#122).
+        await fails(.unavailable) { _ = try await account.scoped(ScopedRequest(operation: "clientOverview"), in: scope) }
+        _ = try await account.signOut(discardUnsent: false, online: true)
+        await fails(.scopeChanged) { _ = try await account.scoped(ScopedRequest(operation: "clientOverview"), in: scope) }
+        await fails(.scopeChanged) { _ = try await account.request(.refresh, from: scope, online: true) }
+    }
+
+    func testGoogleCallbackParsingAcceptsOnlyOnePKCECode() {
+        let scheme = "workoutguy-test"
+        func parse(_ text: String) -> GoogleCallback? { GoogleCallback.parse(URL(string: text)!, scheme: scheme) }
+        XCTAssertEqual(parse("workoutguy-test://auth-callback?code=abc-DEF_123.x"), .code("abc-DEF_123.x"))
+        XCTAssertEqual(parse("WORKOUTGUY-TEST://auth-callback?code=abcdefgh"), .code("abcdefgh"))
+        XCTAssertEqual(parse("workoutguy-test://auth-callback?error=access_denied&error_description=x"), .cancelled)
+        XCTAssertEqual(parse("workoutguy-test://auth-callback?error=server_error"), .failed)
+        XCTAssertEqual(parse("workoutguy-test://auth-callback?code=abcdefgh&code=ijklmnop"), .failed)
+        XCTAssertEqual(parse("workoutguy-test://auth-callback?code=short"), .failed)
+        XCTAssertEqual(parse("workoutguy-test://auth-callback?code=abc%20defgh"), .failed)
+        XCTAssertEqual(parse("workoutguy-test://auth-callback#access_token=leak&refresh_token=x"), .failed)
+        XCTAssertNil(parse("other://auth-callback?code=abcdefgh"))
+        XCTAssertNil(parse("workoutguy-test://elsewhere?code=abcdefgh"))
+    }
+}

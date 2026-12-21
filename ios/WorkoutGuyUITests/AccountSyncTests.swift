@@ -1,0 +1,156 @@
+import XCTest
+
+/// #120 account shell against the Debug-only synthetic provider and record
+/// server (WorkoutSync/SyntheticAccount.swift). Identities are on
+/// example.invalid, the code is 000000, and -checkOfflineLaunch still blocks
+/// every real network request. Release builds contain none of this.
+@MainActor
+final class AccountSyncTests: XCTestCase {
+    private let app = XCUIApplication()
+    private let scope = UUID().uuidString
+
+    private func launch(_ flags: [String] = []) {
+        continueAfterFailure = false
+        app.launchEnvironment["WORKOUT_TEST_ID"] = scope
+        app.launchArguments = ["-checkOfflineLaunch", "-syntheticAccount", "-AppleLanguages", "(en)",
+                               "-AppleLocale", "en_US"] + flags
+        app.launch()
+        let header = app.staticTexts["home.title"]
+        XCTAssertTrue(header.waitForExistence(timeout: 10))
+        XCTAssertEqual(header.value as? String, "Network guard active")
+    }
+
+    private func tap(_ id: String, line: UInt = #line) {
+        let button = app.buttons[id].firstMatch
+        XCTAssertTrue(button.exists || button.waitForExistence(timeout: 8), id, line: line)
+        XCTAssertTrue(button.isEnabled || button.wait(for: \.isEnabled, toEqual: true, timeout: 6), id, line: line)
+        button.tap()
+    }
+
+    private func type(_ text: String, into id: String, line: UInt = #line) {
+        let field = app.textFields[id].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 6), id, line: line)
+        field.tap()
+        field.typeText(text)
+    }
+
+    private func see(_ label: String, timeout: TimeInterval = 8, line: UInt = #line) {
+        let match = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", label)).firstMatch
+        XCTAssertTrue(match.waitForExistence(timeout: timeout), label, line: line)
+    }
+
+    private func never(_ label: String, line: UInt = #line) {
+        let match = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", label)).firstMatch
+        XCTAssertFalse(match.exists, label, line: line)
+    }
+
+    private func signIn(_ email: String) {
+        tap("tab.account")
+        tap("account.signIn")
+        type(email, into: "signIn.email")
+        tap("signIn.send")
+        XCTAssertTrue(app.staticTexts["signIn.sent"].waitForExistence(timeout: 6))
+        type("000000", into: "signIn.code")
+        tap("signIn.verify")
+        XCTAssertTrue(app.otherElements["signIn.sheet"].waitForNonExistence(timeout: 10))
+    }
+
+    func testEmailSignInShowsOnlyTheAccountThenSignOutReturnsToAnEmptyLocalSpace() {
+        launch()
+        never("Program A")
+        signIn("a@example.invalid")
+        tap("tab.workout")
+        see("Program A", timeout: 12)
+        tap("tab.account")
+        XCTAssertTrue(app.descendants(matching: .any)["account.syncStatus"].waitForExistence(timeout: 6))
+        XCTAssertEqual(app.descendants(matching: .any)["account.space"].label.contains("My programs"), true)
+        tap("account.signOut")
+        tap("account.confirmSignOut")
+        XCTAssertTrue(app.buttons["account.signIn"].waitForExistence(timeout: 10))
+        tap("tab.workout")
+        never("Program A")
+    }
+
+    func testSwitchingAccountsNeverShowsThePreviousAccount() {
+        launch()
+        signIn("a@example.invalid")
+        tap("tab.workout")
+        see("Program A", timeout: 12)
+        tap("tab.account")
+        tap("account.signOut")
+        tap("account.confirmSignOut")
+        signIn("b@example.invalid")
+        tap("tab.workout")
+        see("Program B", timeout: 12)
+        never("Program A")
+    }
+
+    func testNewAccountChoosesATypeThenOpensItsOwnPrograms() {
+        launch()
+        signIn("new@example.invalid")
+        XCTAssertTrue(app.staticTexts["onboarding.heading"].waitForExistence(timeout: 10))
+        tap("onboarding.type.individual")
+        XCTAssertTrue(app.descendants(matching: .any)["account.gate"].waitForNonExistence(timeout: 12))
+        never("Program A")
+    }
+
+    func testOfflineRelaunchStaysClosedUntilConnected() {
+        launch()
+        signIn("a@example.invalid")
+        tap("tab.workout")
+        see("Program A", timeout: 12)
+        app.terminate()
+        launch(["-syntheticServerOffline"])
+        XCTAssertTrue(app.descendants(matching: .any)["gate.offline"].waitForExistence(timeout: 10))
+        never("Program A")
+    }
+
+    func testRevokedSessionAsksToSignInAgainAndShowsNothing() {
+        launch()
+        signIn("a@example.invalid")
+        app.terminate()
+        launch(["-syntheticRevoke"])
+        XCTAssertTrue(app.descendants(matching: .any)["gate.signInAgain"].waitForExistence(timeout: 10))
+        never("Program A")
+    }
+
+    func testGoogleCancellationStaysSignedOut() {
+        launch(["-syntheticGoogleCancel"])
+        tap("tab.account")
+        tap("account.signIn")
+        tap("signIn.google")
+        XCTAssertTrue(app.alerts["Sign-in cancelled"].waitForExistence(timeout: 6))
+        app.alerts.buttons["OK"].tap()
+        XCTAssertTrue(app.buttons["signIn.send"].exists)
+    }
+
+    func testGoogleApprovalOpensTheAccount() {
+        launch()
+        tap("tab.account")
+        tap("account.signIn")
+        tap("signIn.google")
+        XCTAssertTrue(app.otherElements["signIn.sheet"].waitForNonExistence(timeout: 10))
+        tap("tab.workout")
+        see("Program G", timeout: 12)
+    }
+
+    func testWrongCodeKeepsTheAttempt() {
+        launch()
+        tap("tab.account")
+        tap("account.signIn")
+        type("a@example.invalid", into: "signIn.email")
+        tap("signIn.send")
+        type("123456", into: "signIn.code")
+        tap("signIn.verify")
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 6))
+        app.alerts.buttons["OK"].tap()
+        XCTAssertTrue(app.staticTexts["signIn.sent"].exists, "the same attempt stays open")
+    }
+
+    func testCaptchaBuildsUseAFreshSyntheticTokenPerStep() {
+        launch(["-syntheticCaptcha"])
+        signIn("a@example.invalid")
+        tap("tab.workout")
+        see("Program A", timeout: 12)
+    }
+}

@@ -1,0 +1,388 @@
+#if DEBUG
+import CryptoKit
+import Foundation
+import os
+import WorkoutDomain
+import WorkoutStore
+
+/// Debug builds only. An offline stand-in for the identity provider and the
+/// record service, with synthetic identities on example.invalid. It models
+/// owner checks, membership, revisions and refusals, not SQL policies or a
+/// hosted service. Release builds do not compile this file.
+///
+/// - a@ and b@ have personal spaces with "Program A" and "Program B".
+/// - client@ follows "Coach plan" in a trainer's space.
+/// - any other name@ is a new account with no space or account type.
+/// - Google signs in as a separate account with "Program G".
+/// The code is always 000000. CAPTCHA responses start with "synthetic-captcha-".
+public final class SyntheticAccountServer: Sendable {
+    public struct Options: Sendable, Equatable {
+        public var captchaRequired = false
+        public var google = true
+        /// Refuse account settings pushes, to show refused edits.
+        public var refuseSettings = false
+        public var sessionLifetime: Int64 = 3_600_000
+        public init() {}
+    }
+
+    struct Row: Codable, Sendable {
+        var set: String, owner: String, space: String?, kind: String, id: String
+        var rev: Int64
+        var data: String
+    }
+
+    struct Member: Codable, Sendable, Equatable {
+        var id: String, role: String
+    }
+
+    struct State: Codable, Sendable {
+        var online = true
+        var revision: Int64 = 0
+        var refresh: [String: String] = [:]
+        var access: [String: String] = [:]
+        var memberships: [String: [Member]] = [:]
+        var accountTypes: [String: String] = [:]
+        var rows: [Row] = []
+        var seeded: [String] = []
+        var challenge: String?
+        var spacePullsBeforeDrop: Int?
+        var events: [String] = []
+    }
+
+    public static let code = "000000"
+    public static let googleCode = "synthetic-google-code-0001"
+    public static let callbackScheme = "workoutguy-synthetic"
+
+    public let options: Options
+    let now: @Sendable () -> Int64
+    private let file: URL?
+    private let state: OSAllocatedUnfairLock<State>
+
+    /// With a file, state survives relaunch inside a disposable test folder.
+    public init(options: Options = Options(), file: URL? = nil, now: @escaping @Sendable () -> Int64) {
+        self.options = options
+        self.file = file
+        self.now = now
+        var initial = State()
+        if let file, let data = try? Data(contentsOf: file), let saved = try? JSONDecoder().decode(State.self, from: data) {
+            initial = saved
+        }
+        state = OSAllocatedUnfairLock(initialState: initial)
+    }
+
+    private func mutate<T>(_ event: String? = nil, _ body: (inout State) throws -> T) rethrows -> T {
+        let (result, snapshot) = try state.withLockUnchecked { current -> (T, State) in
+            if let event { current.events.append(event) }
+            let result = try body(&current)
+            return (result, current)
+        }
+        if let file, let data = try? JSONEncoder().encode(snapshot) {
+            try? data.write(to: file, options: .atomic)
+        }
+        return result
+    }
+
+    // MARK: controls for tests and the debug app
+
+    public var events: [String] { state.withLock { $0.events } }
+    public var isOnline: Bool { state.withLock { $0.online } }
+
+    public func setOnline(_ online: Bool) { mutate { $0.online = online } }
+
+    /// Answer this many more space pulls, then go offline at the next one.
+    public func dropConnection(afterSpacePulls count: Int) {
+        mutate { $0.spacePullsBeforeDrop = max(0, count) }
+    }
+
+    /// The provider revokes every session. The next request is refused.
+    public func revokeSessions() {
+        mutate("revoke") { current in
+            current.refresh = [:]
+            current.access = [:]
+        }
+    }
+
+    /// A trainer removes this account from a space, as remove_client would.
+    public func removeMembership(_ email: String, space: String) {
+        let account = Self.account(email: email)
+        mutate("remove") { $0.memberships[account ?? ""]?.removeAll { $0.id == space } }
+    }
+
+    /// A web peer renames a program with a newer clock.
+    public func peerRename(space: String, program: String, name: String, at: Int64) {
+        mutate("peer") { current in
+            guard let index = current.rows.firstIndex(where: {
+                $0.set == "space" && $0.space == space && $0.kind == "programs" && $0.id == program
+            }), var value = try? RecordValue(json: Data(current.rows[index].data.utf8)), var fields = value.fields
+            else { return }
+            fields["name"] = .string(name)
+            fields["updatedAt"] = .integer(at)
+            value = .object(fields)
+            current.revision += 1
+            current.rows[index].rev = current.revision
+            current.rows[index].data = String(decoding: (try? value.jsonData()) ?? Data(), as: UTF8.self)
+        }
+    }
+
+    /// The redirect a browser would deliver for the pending Google attempt.
+    public func googleCallback(approve: Bool) -> URL {
+        URL(string: approve ? "\(Self.callbackScheme)://auth-callback?code=\(Self.googleCode)"
+                            : "\(Self.callbackScheme)://auth-callback?error=access_denied")!
+    }
+
+    func authorize(_ challenge: String) -> URL? {
+        mutate { $0.challenge = challenge }
+        return URL(string: "\(Self.callbackScheme)://authorize")
+    }
+
+    // MARK: identities and seed data
+
+    static func account(email: String) -> String? {
+        let parts = email.lowercased().split(separator: "@", omittingEmptySubsequences: false)
+        guard parts.count == 2, parts[1] == "example.invalid", (1...20).contains(parts[0].count),
+              parts[0].utf8.allSatisfy({ (97...122).contains($0) || (48...57).contains($0) }) else { return nil }
+        return "synthetic-" + parts[0]
+    }
+
+    private static func program(_ id: String, _ name: String) -> [(RecordKind, RecordValue)] {
+        let day = id + "-day", exercise = id + "-row"
+        return [
+            (.programs, ["id": .string(id), "name": .string(name), "weeks": 4, "isTemplate": false, "updatedAt": 10]),
+            (.days, ["id": .string(day), "programId": .string(id), "name": "A", "type": "strength",
+                     "order": 0, "updatedAt": 10]),
+            (.exercises, ["id": .string(exercise), "programId": .string(id), "dayId": .string(day), "order": 0,
+                          "activeFromWeek": 1, "name": "Row", "metric": "weight_reps", "defaultSets": 2,
+                          "repRange": "8-12", "startWeight": 20, "restSeconds": 60, "weekSetCounts": [:],
+                          "updatedAt": 10, "progression": ["type": "double_progression", "unit": "kg", "increment": 2]]),
+            (.programStates, ["id": .string(id), "programId": .string(id), "status": "active", "updatedAt": 10]),
+        ]
+    }
+
+    private static func seed(_ account: String, _ state: inout State) {
+        guard !state.seeded.contains(account) else { return }
+        state.seeded.append(account)
+        func space(_ id: String, _ role: String, _ program: (String, String)?) {
+            state.memberships[account, default: []].append(Member(id: id, role: role))
+            guard let program, !state.rows.contains(where: { $0.space == id }) else { return }
+            for (kind, data) in Self.program(program.0, program.1) {
+                state.revision += 1
+                state.rows.append(Row(set: "space", owner: "", space: id, kind: kind.rawValue, id: data.id.string ?? "",
+                                      rev: state.revision, data: String(decoding: (try? data.jsonData()) ?? Data(), as: UTF8.self)))
+            }
+        }
+        switch account {
+        case "synthetic-a": space("space-a", "personal", ("program-a", "Program A")); state.accountTypes[account] = "individual"
+        case "synthetic-b": space("space-b", "personal", ("program-b", "Program B")); state.accountTypes[account] = "individual"
+        case "synthetic-client": space("space-coach", "client", ("program-coach", "Coach plan")); state.accountTypes[account] = "individual"
+        case "synthetic-google": space("space-g", "personal", ("program-g", "Program G")); state.accountTypes[account] = "individual"
+        default: state.memberships[account] = state.memberships[account] ?? []
+        }
+    }
+
+    private func issue(_ account: String, _ state: inout State) -> SessionCredentials {
+        Self.seed(account, &state)
+        let access = "access-" + UUID().uuidString, refresh = "refresh-" + UUID().uuidString
+        state.access[access] = account
+        state.refresh[refresh] = account
+        return SessionCredentials(account: account, access: access, refresh: refresh,
+                                  expiresAt: now() + options.sessionLifetime)
+    }
+
+    private func requireOnline(_ state: State) throws {
+        guard state.online else { throw SessionError.offline }
+    }
+}
+
+extension SyntheticAccountServer: SessionTransport {
+    package func sendCode(email: String, captcha: String?) async throws {
+        let required = options.captchaRequired
+        try mutate("send") { current in
+            try requireOnline(current)
+            if required, captcha?.hasPrefix("synthetic-captcha-") != true { throw SessionError.captchaRequired }
+            guard Self.account(email: email) != nil else { throw SessionError.invalidEmail }
+        }
+    }
+
+    package func verify(email: String, code: String, captcha: String?) async throws -> SessionCredentials {
+        let required = options.captchaRequired
+        return try mutate("verify") { current in
+            try requireOnline(current)
+            if required, captcha?.hasPrefix("synthetic-captcha-") != true { throw SessionError.captchaRequired }
+            guard let account = Self.account(email: email) else { throw SessionError.invalidEmail }
+            guard code == Self.code else { throw SessionError.invalidCode }
+            return issue(account, &current)
+        }
+    }
+
+    package func exchangeGoogle(code: String, verifier: String) async throws -> SessionCredentials {
+        let digest = Data(SHA256.hash(data: Data(verifier.utf8))).base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        return try mutate("google") { current in
+            try requireOnline(current)
+            guard code == Self.googleCode, current.challenge == digest else { throw SessionError.staleAttempt }
+            current.challenge = nil
+            return issue("synthetic-google", &current)
+        }
+    }
+
+    package func resume(_ saved: SessionCredentials) async throws -> SessionCredentials {
+        try mutate("resume") { current in
+            try requireOnline(current)
+            guard current.refresh.removeValue(forKey: saved.refresh) == saved.account else { throw SessionError.unauthorized }
+            current.access = current.access.filter { $0.value != saved.account || $0.key != saved.access }
+            return issue(saved.account, &current)
+        }
+    }
+
+    package func signOut(_ saved: SessionCredentials, instance: UUID) async throws {
+        try mutate("signOut") { current in
+            try requireOnline(current)
+            current.refresh = current.refresh.filter { $0.value != saved.account }
+            current.access = current.access.filter { $0.value != saved.account }
+        }
+    }
+
+    private func owner(_ access: String, _ binding: SyncBinding, _ state: State) throws -> String {
+        guard let account = state.access[access], binding.space.owner == .account(account) else {
+            throw SessionError.unauthorized
+        }
+        return account
+    }
+
+    package func prepare(_ binding: SyncBinding, access: String) async throws -> PreparedTransport {
+        _ = try state.withLockUnchecked { try owner(access, binding, $0) }
+        return PreparedTransport(binding: binding) { [self] request in
+            { try await self.reply(request, binding: binding, access: access) }
+        }
+    }
+
+    private func reply(_ request: LifecycleRequest, binding: SyncBinding, access: String) async throws -> LifecycleResponse {
+        switch request {
+        case .membership:
+            return try mutate("membership") { current in
+                try requireOnline(current)
+                let account = try owner(access, binding, current)
+                return .membership((current.memberships[account] ?? []).map {
+                    Membership($0.id, $0.role == "personal" ? .personal : $0.role == "trainer" ? .trainer : .client)
+                })
+            }
+        case .records(let set, let data):
+            let call = try RecordValue(json: data)
+            let refuse = options.refuseSettings
+            let rows = try mutate(call["rpc"].text != nil ? "push" : "pull") { current -> [RecordValue] in
+                try requireOnline(current)
+                let account = try owner(access, binding, current)
+                let space: String? = set == .space ? binding.space.id : nil
+                if let space, current.memberships[account]?.contains(where: { $0.id == space }) != true {
+                    throw SessionError.unavailable
+                }
+                let ownerKey = set == .account ? account : ""
+                if let pushed = call["rows"].elements {
+                    // As push_records: accepted rows return nothing, a newer
+                    // stored row returns as the winner, a refusal has no revision.
+                    return pushed.compactMap { row -> RecordValue? in
+                        let kind = row["kind"].text ?? "", id = row["id"].text ?? ""
+                        if refuse && kind == RecordKind.accountSettings.rawValue {
+                            return ["kind": row["kind"], "id": row["id"], "data": row["data"], "updated_at": row["updated_at"],
+                                    "rev": 0, "refused": "synthetic refusal"]
+                        }
+                        let index = current.rows.firstIndex { $0.set == set.rawValue && $0.owner == ownerKey
+                            && $0.space == space && $0.kind == kind && $0.id == id }
+                        if let index, let stored = try? RecordValue(json: Data(current.rows[index].data.utf8)),
+                           let theirs = stored["updatedAt"].number, let ours = row["updated_at"].number, theirs > ours {
+                            return ["kind": row["kind"], "id": row["id"], "data": stored, "updated_at": stored["updatedAt"],
+                                    "rev": .integer(current.rows[index].rev), "refused": .null]
+                        }
+                        current.revision += 1
+                        let next = Row(set: set.rawValue, owner: ownerKey, space: space, kind: kind, id: id,
+                                       rev: current.revision,
+                                       data: String(decoding: (try? row["data"].jsonData()) ?? Data(), as: UTF8.self))
+                        if let index { current.rows[index] = next } else { current.rows.append(next) }
+                        return nil
+                    }
+                }
+                guard case .integer(let after) = call["after"], case .integer(let limit) = call["limit"],
+                      let kinds = call["kinds"].elements?.compactMap(\.text) else { throw SessionError.unavailable }
+                if set == .space, let remaining = current.spacePullsBeforeDrop {
+                    if remaining == 0 {
+                        current.spacePullsBeforeDrop = nil
+                        current.online = false
+                        throw SessionError.offline
+                    }
+                    current.spacePullsBeforeDrop = remaining - 1
+                }
+                return current.rows
+                    .filter { $0.set == set.rawValue && $0.owner == ownerKey && $0.space == space
+                        && $0.rev > after && kinds.contains($0.kind) }
+                    .sorted { $0.rev < $1.rev }
+                    .prefix(Int(limit))
+                    .compactMap { row -> RecordValue? in
+                        guard let data = try? RecordValue(json: Data(row.data.utf8)) else { return nil }
+                        return ["kind": .string(row.kind), "id": .string(row.id), "data": data,
+                                "updated_at": data["updatedAt"], "rev": .integer(row.rev)]
+                    }
+            }
+            return .records(try RecordValue.array(rows).jsonData())
+        case .depart:
+            throw SessionError.unavailable
+        }
+    }
+
+    package func account(_ request: AccountRequest, for binding: SyncBinding, access: String) async throws -> AccountReply {
+        try mutate("account") { current in
+            try requireOnline(current)
+            let account = try owner(access, binding, current)
+            switch request {
+            case .accountType:
+                return .accountType(current.accountTypes[account].flatMap(AccountType.init(rawValue:)))
+            case .chooseAccountType(let type):
+                if current.accountTypes[account] == nil { current.accountTypes[account] = type.rawValue }
+                return .accountType(current.accountTypes[account].flatMap(AccountType.init(rawValue:)))
+            case .createPersonalSpace:
+                if let personal = current.memberships[account]?.first(where: { $0.role == "personal" }) {
+                    return .space(Membership(personal.id, .personal))
+                }
+                let id = "space-" + account + "-mine"
+                current.memberships[account, default: []].append(Member(id: id, role: "personal"))
+                return .space(Membership(id, .personal))
+            }
+        }
+    }
+}
+
+/// Synthetic credentials only, in the disposable debug folder.
+struct SyntheticFileVault: SessionVault {
+    let url: URL
+    func load() throws -> Data? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return try Data(contentsOf: url)
+    }
+    func save(_ bytes: Data) throws { try bytes.write(to: url, options: .atomic) }
+    func remove() throws {
+        if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+    }
+}
+
+struct SyntheticMemoryVault: SessionVault {
+    let data = OSAllocatedUnfairLock<Data?>(initialState: nil)
+    func load() throws -> Data? { data.withLock { $0 } }
+    func save(_ bytes: Data) throws { data.withLock { $0 = bytes } }
+    func remove() throws { data.withLock { $0 = nil } }
+}
+
+extension AccountEnvironment {
+    /// Debug builds only. Pass a folder to keep the synthetic session across relaunch.
+    public static func synthetic(_ server: SyntheticAccountServer, folder: URL?) -> AccountEnvironment {
+        let vault: any SessionVault = folder.map { SyntheticFileVault(url: $0.appending(path: "synthetic-session")) }
+            ?? SyntheticMemoryVault()
+        var google: (callbackScheme: String, authorize: @Sendable (String) -> URL?)?
+        if server.options.google {
+            let authorize: @Sendable (String) -> URL? = { server.authorize($0) }
+            google = (SyntheticAccountServer.callbackScheme, authorize)
+        }
+        return AccountEnvironment(remote: server, vault: vault, captchaRequired: server.options.captchaRequired,
+                                  google: google, now: server.now)
+    }
+}
+#endif

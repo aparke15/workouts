@@ -1,0 +1,178 @@
+import SwiftUI
+import WorkoutSync
+
+/// Replaces training while no validated grant can show a space: checking,
+/// offline relaunch, revoked, unreadable Keychain, first load, onboarding,
+/// or sign-out waiting for the server. Never shows account rows.
+struct AccountGateView: View {
+    @Environment(AccountModel.self) private var account
+    @Environment(\.workoutTheme) private var theme
+    @State private var signingIn = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                content
+            }
+            .padding()
+            .frame(maxWidth: 560)
+            .frame(maxWidth: .infinity)
+        }
+        .disabled(account.working)
+        .sheet(isPresented: $signingIn) {
+            AccountSignInView().modifier(AccountProblemAlert(active: true))
+        }
+        .modifier(AccountProblemAlert(active: !signingIn))
+        .accessibilityIdentifier("account.gate")
+    }
+
+    @ViewBuilder private var content: some View {
+        let snapshot = account.snapshot
+        switch snapshot.phase {
+        case .ready where snapshot.activity == .loading:
+            status("Loading your workouts", systemImage: "arrow.down.circle",
+                   message: "Getting everything from your account first. Nothing shows until it has all arrived.",
+                   id: "gate.loading", progress: true)
+            if !account.online || snapshot.activity == .offline {
+                Text("Waiting for a connection.").foregroundStyle(theme.dim)
+            }
+            retry
+        case .ready:
+            onboarding(snapshot)
+        case .locked(let lock):
+            locked(lock)
+        case .signingOut:
+            status("Finishing sign-out", systemImage: "rectangle.portrait.and.arrow.right",
+                   message: "This iPhone already closed the account. It finishes signing out on the server when you’re connected.",
+                   id: "gate.signingOut", progress: account.working)
+            retry
+        case .unavailable where snapshot.revision == 0, .signedOut where snapshot.revision == 0:
+            status("Checking your account", systemImage: "person.badge.clock",
+                   message: "Your workouts open once this iPhone confirms who’s signed in.", id: "gate.checking", progress: true)
+        case .unavailable, .signedOut:
+            status("Account data on this iPhone", systemImage: "lock",
+                   message: "Workouts from an account are on this iPhone, but this build can’t open them. They stay closed and unchanged.",
+                   id: "gate.unavailable")
+        }
+    }
+
+    @ViewBuilder private func locked(_ lock: AccountSnapshot.Lock) -> some View {
+        switch lock {
+        case .checking:
+            status("Checking your account", systemImage: "person.badge.clock",
+                   message: "Your workouts open once this iPhone confirms who’s signed in.", id: "gate.checking", progress: true)
+        case .offline:
+            status("Connect to open your workouts", systemImage: "wifi.slash",
+                   message: "This iPhone needs to confirm your sign-in before showing account workouts. Unsent changes stay on this iPhone.",
+                   id: "gate.offline")
+            retry
+        case .signInAgain:
+            status("Sign in again", systemImage: "person.crop.circle.badge.exclamationmark",
+                   message: "Your session ended. Sign in again with the same account to keep your unsent changes.",
+                   id: "gate.signInAgain")
+            Button("Sign in") { signingIn = true }
+                .buttonStyle(WorkoutButtonStyle(variant: .primary, size: .large))
+                .accessibilityIdentifier("gate.signIn")
+        case .storage:
+            status("Couldn’t read your sign-in", systemImage: "key.slash",
+                   message: AccountModel.message(.storage), id: "gate.storage")
+            Button("Sign in") { signingIn = true }
+                .buttonStyle(WorkoutButtonStyle(variant: .primary, size: .large))
+                .accessibilityIdentifier("gate.signIn")
+        case .unavailable:
+            status("Account unavailable", systemImage: "exclamationmark.icloud",
+                   message: "Account workouts on this iPhone stay closed and unchanged. Try again later.",
+                   id: "gate.lockUnavailable")
+            retry
+        }
+    }
+
+    /// Web ChooseAccount, then the account's own space (spaceLifecycle.ts).
+    @ViewBuilder private func onboarding(_ snapshot: AccountSnapshot) -> some View {
+        let context = snapshot.context
+        if context?.accountTypeKnown == true && context?.accountType == nil {
+            Text("How will you use workout guy?").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("onboarding.heading")
+            Text("You pick this once.").foregroundStyle(theme.dim)
+            choice(.individual, title: "For myself",
+                   body: "Build your own programs, or follow one a trainer makes for you.")
+            choice(.trainer, title: "I’m a trainer",
+                   body: "Build programs for clients and see what they log. You can train yourself too.")
+        } else if context?.accountTypeKnown == true {
+            status("Your programs", systemImage: "list.bullet.rectangle",
+                   message: context?.accountType == .trainer
+                       ? "Open your own programs to train. Client spaces open from coaching."
+                       : "Open your programs to start training.",
+                   id: "onboarding.personal")
+            Button("Open my programs") { account.openPersonalSpace() }
+                .buttonStyle(WorkoutButtonStyle(variant: .primary, size: .large))
+                .accessibilityIdentifier("onboarding.openPersonal")
+        } else {
+            status("Setting up your account", systemImage: "person.crop.circle",
+                   message: "Finding your spaces.", id: "onboarding.checking", progress: true)
+            retry
+        }
+    }
+
+    private func choice(_ type: AccountType, title: String, body: String) -> some View {
+        Button { account.chooseAccountType(type) } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.title3.bold())
+                Text(body).foregroundStyle(theme.dim).multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(WorkoutButtonStyle(variant: .secondary, size: .large))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("onboarding.type.\(type.rawValue)")
+    }
+
+    private var retry: some View {
+        Button("Try again") { account.sync() }
+            .buttonStyle(WorkoutButtonStyle(variant: .secondary))
+            .accessibilityHint("Checks your account again")
+            .accessibilityIdentifier("gate.retry")
+    }
+
+    private func status(_ title: String, systemImage: String, message: String, id: String,
+                        progress: Bool = false) -> some View {
+        WorkoutCard {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Label(title, systemImage: systemImage).font(.title3.bold())
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 0)
+                    if progress { ProgressView().accessibilityHidden(true) }
+                }
+                Text(message).foregroundStyle(theme.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(id)
+    }
+}
+
+/// One presenter at a time: the root, or the sign-in sheet while it is up.
+struct AccountProblemAlert: ViewModifier {
+    @Environment(AccountModel.self) private var account
+    let active: Bool
+
+    func body(content: Content) -> some View {
+        content.alert(account.problem?.title ?? "", isPresented: Binding(
+            get: { active && account.problem != nil },
+            set: { if !$0 { account.problem = nil } }
+        ), presenting: account.problem) { problem in
+            if problem.confirmDiscard {
+                Button("Sign out and discard", role: .destructive) { account.signOut(discardUnsent: true) }
+                    .accessibilityIdentifier("account.discardSignOut")
+                Button("Keep signed in", role: .cancel) {}
+            } else {
+                Button("OK", role: .cancel) {}
+            }
+        } message: { problem in
+            Text(problem.message)
+        }
+    }
+}

@@ -1,0 +1,325 @@
+import Foundation
+import os
+import XCTest
+import WorkoutDomain
+@testable import WorkoutStore
+@testable import WorkoutSync
+
+/// Replays AccountCases/supabase-contract.json, recorded by
+/// ios/scripts/account-sync.test.ts against supabase/schema.sql in PGlite as
+/// synthetic identities. Each exchange checks the exact request the native
+/// adapter builds and what it makes of PostgREST's reply. No network: the
+/// adapter talks to a scripted HTTPExchange. The live path stays gated
+/// (LiveSync.isEnabled) until isolated-service evidence exists (#120).
+final class SupabaseContractTests: XCTestCase {
+    private static let base = URL(string: "https://synthetic.invalid/")!
+    private static let key = "synthetic-anon-key"
+
+    private final class Script: HTTPExchange {
+        struct Step: Sendable { let check: @Sendable (URLRequest) throws -> Void; let status: Int; let body: Data }
+        private let steps = OSAllocatedUnfairLock<[Step]>(initialState: [])
+        private let sent = OSAllocatedUnfairLock<[URLRequest]>(initialState: [])
+        func expect(_ status: Int, _ body: Data, check: @escaping @Sendable (URLRequest) throws -> Void = { _ in }) {
+            steps.withLock { $0.append(Step(check: check, status: status, body: body)) }
+        }
+        var requests: [URLRequest] { sent.withLock { $0 } }
+        var remaining: Int { steps.withLock { $0.count } }
+        func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+            sent.withLock { $0.append(request) }
+            let step = steps.withLock { $0.isEmpty ? nil : $0.removeFirst() }
+            guard let step else { throw URLError(.badServerResponse) }
+            try step.check(request)
+            let response = HTTPURLResponse(url: request.url!, statusCode: step.status, httpVersion: "HTTP/1.1", headerFields: nil)!
+            return (step.body, response)
+        }
+    }
+
+    private final class Failing: HTTPExchange {
+        let error: URLError
+        init(_ code: URLError.Code) { error = URLError(code) }
+        func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) { throw error }
+    }
+
+    private func transport(_ http: any HTTPExchange, now: Int64 = 1_000_000) -> SupabaseSessionTransport {
+        SupabaseSessionTransport(base: Self.base, key: Self.key, http: http, now: { now })
+    }
+
+    private func json(_ value: Any) throws -> Data {
+        try JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed, .sortedKeys])
+    }
+
+    private func value(_ any: Any) throws -> RecordValue { try RecordValue(json: json(any)) }
+
+    private func fails<T>(_ expected: SessionError, _ body: () async throws -> T,
+                          file: StaticString = #filePath, line: UInt = #line) async {
+        do {
+            _ = try await body()
+            XCTFail("expected \(expected)", file: file, line: line)
+        } catch {
+            XCTAssertEqual(error as? SessionError, expected, "\(error)", file: file, line: line)
+        }
+    }
+
+    // MARK: replay
+
+    func testContractReplaysEveryRecordedExchange() async throws {
+        let url = try XCTUnwrap(Bundle.module.resourceURL).appending(path: "AccountCases/supabase-contract.json")
+        let document = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let exchanges = try XCTUnwrap(document["exchanges"] as? [[String: Any]])
+        XCTAssertGreaterThan(exchanges.count, 15)
+
+        for exchange in exchanges {
+            let step = try XCTUnwrap(exchange["step"] as? String)
+            let user = try XCTUnwrap(exchange["user"] as? String)
+            let request = try XCTUnwrap(exchange["request"] as? [String: Any])
+            let method = try XCTUnwrap(request["method"] as? String)
+            let path = try XCTUnwrap(request["path"] as? String)
+            let status = try XCTUnwrap(exchange["status"] as? Int)
+            let response = try json(exchange["response"] ?? NSNull())
+            let access = "synthetic-access-\(user)"
+            let query = (request["query"] as? [[String]]) ?? []
+            let body: RecordValue? = try request["body"].map { try value($0) }
+
+            let script = Script()
+            script.expect(status, response) { sent in
+                XCTAssertEqual(sent.httpMethod, method, step)
+                XCTAssertEqual(sent.url?.host(), "synthetic.invalid", step)
+                XCTAssertEqual(sent.url?.path(), "/" + path, step)
+                let items = URLComponents(url: sent.url!, resolvingAgainstBaseURL: false)?.queryItems ?? []
+                XCTAssertEqual(items.map { [$0.name, $0.value ?? ""] }, query, step)
+                XCTAssertEqual(sent.value(forHTTPHeaderField: "apikey"), Self.key, step)
+                XCTAssertEqual(sent.value(forHTTPHeaderField: "Authorization"), "Bearer \(access)", step)
+                XCTAssertFalse(sent.httpShouldHandleCookies, step)
+                if let body {
+                    XCTAssertEqual(try RecordValue(json: XCTUnwrap(sent.httpBody, step)), body, step)
+                } else {
+                    XCTAssertNil(sent.httpBody, step)
+                }
+            }
+            let adapter = transport(script)
+            let space = (body?["p_space"].text) ?? query.first { $0[0] == "space_id" }.map { String($0[1].dropFirst(3)) }
+            let shown = ShownSpace(owner: .account("synthetic-\(user)"), id: space ?? "account-scope")
+
+            switch path {
+            case "rest/v1/rpc/my_account_type", "rest/v1/rpc/set_account_type", "rest/v1/rpc/create_space":
+                var account = AccountRequest.createPersonalSpace
+                if path.hasSuffix("my_account_type") { account = .accountType }
+                if path.hasSuffix("set_account_type") {
+                    account = .chooseAccountType(try XCTUnwrap(AccountType(rawValue: body?["p_type"].text ?? ""), step))
+                }
+                let reply = try await adapter.account(account, for: SyncBinding(shown), access: access)
+                switch (reply, exchange["response"]) {
+                case (.accountType(let type), let expected):
+                    XCTAssertEqual(type?.rawValue, expected as? String, step)
+                case (.space(let membership), let rows as [[String: Any]]):
+                    XCTAssertEqual(membership, Membership(try XCTUnwrap(rows.first?["id"] as? String), .personal), step)
+                default: XCTFail("unexpected reply for \(step)")
+                }
+            case "rest/v1/rpc/my_spaces":
+                let reply = try await adapter.lifecycle(.membership, space: shown, access: access)
+                let rows = try XCTUnwrap(exchange["response"] as? [[String: Any]])
+                let expected = try rows.map { row -> Membership in
+                    let id = try XCTUnwrap(row["id"] as? String)
+                    if row["personal"] as? Bool == true { return Membership(id, .personal) }
+                    return Membership(id, row["role"] as? String == "client" ? .client : .trainer)
+                }
+                guard case .membership(let got) = reply else { return XCTFail(step) }
+                XCTAssertEqual(got, expected, step)
+            default:
+                let logical = try json(XCTUnwrap(exchange["logical"], step))
+                let set: RecordSet = path.contains("account") ? .account : .space
+                if status == 200 {
+                    let reply = try await adapter.lifecycle(.records(set, logical), space: shown, access: access)
+                    guard case .records(let data) = reply else { return XCTFail(step) }
+                    XCTAssertEqual(try RecordValue(json: data), try value(XCTUnwrap(exchange["normalized"], step)), step)
+                } else {
+                    // A non-member's push: PostgREST answers 42501 with 403.
+                    await fails(.unauthorized) { try await adapter.lifecycle(.records(set, logical), space: shown, access: access) }
+                }
+            }
+            XCTAssertEqual(script.remaining, 0, step)
+            XCTAssertEqual(script.requests.count, 1, step)
+        }
+    }
+
+    // MARK: binding
+
+    func testContractSpaceCallsUseThePinnedSpaceAndValidateTheLogicalRequest() async throws {
+        let script = Script()
+        let adapter = transport(script)
+        let local = ShownSpace(owner: .account("synthetic-a"), id: ShownSpace.local.id)
+        let push = try json(["rpc": "push_records", "rows": []])
+        await fails(.unavailable) { try await adapter.lifecycle(.records(.space, push), space: local, access: "t") }
+        // An account kind cannot be pulled from a space, nor space rows through the account RPC.
+        let wrongKind = try json(["table": "records", "after": 0, "limit": 10, "kinds": ["accountSettings"]])
+        let space = ShownSpace(owner: .account("synthetic-a"), id: "space-a")
+        await fails(.unavailable) { try await adapter.lifecycle(.records(.space, wrongKind), space: space, access: "t") }
+        let crossed = try json(["rpc": "push_account_records", "rows": []])
+        await fails(.unavailable) { try await adapter.lifecycle(.records(.space, crossed), space: space, access: "t") }
+        let tooMany = try json(["table": "records", "after": 0, "limit": 1001, "kinds": ["programs"]])
+        await fails(.unavailable) { try await adapter.lifecycle(.records(.space, tooMany), space: space, access: "t") }
+        await fails(.unavailable) { try await adapter.lifecycle(.depart(PendingDeparture(action: .leave, request: UUID())), space: space, access: "t") }
+        XCTAssertTrue(script.requests.isEmpty, "nothing reaches the network")
+
+        // The destination comes from the binding, never the payload.
+        script.expect(200, Data("[]".utf8)) { sent in
+            let body = try RecordValue(json: XCTUnwrap(sent.httpBody))
+            XCTAssertEqual(body["p_space"].text, "space-a")
+        }
+        let smuggled = try json(["rpc": "push_records", "p_space": "space-b", "space": "space-b", "rows": []])
+        _ = try await adapter.lifecycle(.records(.space, smuggled), space: space, access: "t")
+        await fails(.unauthorized) {
+            try await self.transport(script).prepare(SyncBinding(ShownSpace.local), access: "t")
+        }
+    }
+
+    // MARK: replies
+
+    func testContractRevisionsMustBeExactIntegers() throws {
+        func rows(_ rev: String, refused: String = "null") -> Data {
+            Data(#"[{"kind":"programs","id":"p1","data":{"id":"p1","rev":1.5},"updated_at":1000,"rev":\#(rev),"refused":\#(refused)}]"#.utf8)
+        }
+        for good in ["7", "\"7\"", "9223372036854775807"] {
+            XCTAssertTrue(SupabaseSessionTransport.plainRevisions(rows(good)), good)
+            let normalized = try RecordValue(json: SupabaseSessionTransport.normalize(RecordValue(json: rows(good))))
+            XCTAssertEqual(normalized.elements?.first?["rev"], .integer(good == "9223372036854775807" ? Int64.max : 7))
+        }
+        for bad in ["1.0000000000000001", "1.0", "1e0", "-1", "\"1.0\"", "\"-1\"", "\"\"", "true"] {
+            let tokens = SupabaseSessionTransport.plainRevisions(rows(bad))
+            let parsed = try? SupabaseSessionTransport.normalize(RecordValue(json: rows(bad)))
+            XCTAssertFalse(tokens && parsed != nil, bad)
+        }
+        // A NULL revision is only acceptable on a refused row, which becomes 0 as on web.
+        XCTAssertThrowsError(try SupabaseSessionTransport.normalize(RecordValue(json: rows("null"))))
+        let refused = try RecordValue(json: SupabaseSessionTransport.normalize(RecordValue(json: rows("null", refused: "\"invalid\""))))
+        XCTAssertEqual(refused.elements?.first?["rev"], .integer(0))
+        XCTAssertEqual(refused.elements?.first?["refused"].text, "invalid")
+        // An empty refusal reason is malformed rather than accepted.
+        XCTAssertThrowsError(try SupabaseSessionTransport.normalize(RecordValue(json: rows("3", refused: "\"\""))))
+        // A rev key inside a record's data is not a row revision.
+        XCTAssertTrue(SupabaseSessionTransport.plainRevisions(rows("3")))
+    }
+
+    func testContractMapsProviderErrorsWithoutForwardingMessages() {
+        typealias T = SupabaseSessionTransport
+        let auth: [(Int, String, SessionError)] = [
+            (400, "captcha_failed", .captchaRequired), (403, "otp_expired", .invalidCode),
+            (400, "email_address_invalid", .invalidEmail), (400, "flow_state_expired", .staleAttempt),
+            (400, "bad_code_verifier", .staleAttempt), (400, "refresh_token_already_used", .unauthorized),
+            (429, "anything", .refused), (400, "over_email_send_rate_limit", .refused),
+            (401, "unknown", .unauthorized), (422, "unknown", .refused), (503, "unknown", .unavailable),
+        ]
+        for (status, code, expected) in auth {
+            XCTAssertEqual(T.failure(status: status, body: ["error_code": .string(code), "msg": "provider text"], true), expected, code)
+        }
+        XCTAssertEqual(T.failure(status: 401, body: ["code": "PGRST301"], false), .expired)
+        XCTAssertEqual(T.failure(status: 401, body: ["code": "PGRST303"], false), .expired)
+        XCTAssertEqual(T.failure(status: 403, body: ["code": "42501"], false), .unauthorized)
+        XCTAssertEqual(T.failure(status: 400, body: ["code": "22023"], false), .unavailable)
+        XCTAssertEqual(T.failure(status: 400, body: ["code": "54000"], false), .unavailable)
+    }
+
+    func testContractSessionsRefreshAMinuteEarlyAndNeedEveryField() throws {
+        let adapter = transport(Script(), now: 1_000_000)
+        let base: RecordValue = ["access_token": "a", "refresh_token": "r", "user": ["id": "u"]]
+        func with(_ field: String, _ v: RecordValue) -> RecordValue {
+            guard case .object(var fields) = base else { return base }
+            fields[RecordKey(field)] = v
+            return .object(fields)
+        }
+        XCTAssertEqual(try adapter.credentials(with("expires_in", 3600)).expiresAt, 1_000_000 + 3_540_000)
+        XCTAssertEqual(try adapter.credentials(with("expires_at", 5000)).expiresAt, 5_000_000 - 60_000)
+        // Already inside the last minute: never pushed into the past.
+        XCTAssertEqual(try adapter.credentials(with("expires_in", 30)).expiresAt, 1_030_000)
+        XCTAssertThrowsError(try adapter.credentials(base))
+        XCTAssertThrowsError(try adapter.credentials(with("expires_in", 0)))
+        XCTAssertThrowsError(try adapter.credentials(with("expires_in", .fraction(1.5))))
+        XCTAssertThrowsError(try adapter.credentials(with("expires_in", 60).replacing("user", .null)))
+    }
+
+    func testContractAuthRequestsMatchTheWebClient() async throws {
+        let script = Script()
+        let adapter = transport(script)
+        let session = try json(["access_token": "a", "refresh_token": "r2", "expires_in": 3600, "user": ["id": "u"]])
+        script.expect(200, Data("{}".utf8)) { sent in
+            XCTAssertEqual(sent.url?.path(), "/auth/v1/otp")
+            let body = try RecordValue(json: XCTUnwrap(sent.httpBody))
+            XCTAssertEqual(body["email"].text, "a@example.invalid")
+            XCTAssertEqual(body["create_user"], true)
+            XCTAssertEqual(body["gotrue_meta_security"]["captcha_token"].text, "synthetic-captcha-1")
+            XCTAssertEqual(sent.value(forHTTPHeaderField: "Authorization"), "Bearer \(Self.key)")
+        }
+        try await adapter.sendCode(email: "a@example.invalid", captcha: "synthetic-captcha-1")
+        script.expect(200, session) { sent in
+            XCTAssertEqual(sent.url?.path(), "/auth/v1/verify")
+            let body = try RecordValue(json: XCTUnwrap(sent.httpBody))
+            XCTAssertEqual(body["type"].text, "email")
+            XCTAssertEqual(body["token"].text, "000000")
+            XCTAssertFalse(body.has("gotrue_meta_security"))
+        }
+        _ = try await adapter.verify(email: "a@example.invalid", code: "000000", captcha: nil)
+        script.expect(200, session) { sent in
+            XCTAssertEqual(sent.url?.query(), "grant_type=pkce")
+            let body = try RecordValue(json: XCTUnwrap(sent.httpBody))
+            XCTAssertEqual(body["auth_code"].text, "code-1")
+            XCTAssertEqual(body["code_verifier"].text, "verifier-1")
+        }
+        _ = try await adapter.exchangeGoogle(code: "code-1", verifier: "verifier-1")
+        let authorize = try XCTUnwrap(adapter.authorizeURL(challenge: "challenge-1", scheme: "workoutguy-synthetic"))
+        let items = URLComponents(url: authorize, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        XCTAssertEqual(authorize.path(), "/auth/v1/authorize")
+        XCTAssertEqual(items.map(\.name), ["provider", "redirect_to", "code_challenge", "code_challenge_method"])
+        XCTAssertEqual(items.map { $0.value ?? "" }, ["google", "workoutguy-synthetic://auth-callback", "challenge-1", "s256"])
+
+        // Global sign-out; a refused access token is refreshed once and retried.
+        let saved = SessionCredentials(account: "u", access: "old", refresh: "r1", expiresAt: 0)
+        script.expect(401, Data(#"{"error_code":"session_not_found"}"#.utf8)) { sent in
+            XCTAssertEqual(sent.url?.query(), "scope=global")
+        }
+        script.expect(200, session) { sent in XCTAssertEqual(sent.url?.query(), "grant_type=refresh_token") }
+        script.expect(204, Data()) { sent in XCTAssertEqual(sent.value(forHTTPHeaderField: "Authorization"), "Bearer a") }
+        try await adapter.signOut(saved, instance: UUID())
+        // A refresh token the server no longer knows has nothing left to revoke.
+        script.expect(401, Data(#"{"error_code":"session_not_found"}"#.utf8))
+        script.expect(400, Data(#"{"error_code":"refresh_token_not_found"}"#.utf8))
+        try await adapter.signOut(saved, instance: UUID())
+        XCTAssertEqual(script.remaining, 0)
+    }
+
+    func testContractNetworkFailuresAreOfflineOrUnavailable() async {
+        await fails(.offline) { try await self.transport(Failing(.notConnectedToInternet)).sendCode(email: "a@example.invalid", captcha: nil) }
+        await fails(.offline) { try await self.transport(Failing(.timedOut)).sendCode(email: "a@example.invalid", captcha: nil) }
+        await fails(.unavailable) { try await self.transport(Failing(.badServerResponse)).sendCode(email: "a@example.invalid", captcha: nil) }
+        do {
+            try await transport(Failing(.cancelled)).sendCode(email: "a@example.invalid", captcha: nil)
+            XCTFail("cancelled")
+        } catch {
+            XCTAssertTrue(error is CancellationError, "\(error)")
+        }
+        // Success that is not JSON is unavailable, never an empty success.
+        let script = Script()
+        script.expect(200, Data("<html>".utf8))
+        await fails(.unavailable) {
+            try await self.transport(script).lifecycle(.membership, space: ShownSpace(owner: .account("u"), id: "s"), access: "t")
+        }
+    }
+
+    func testLiveSyncStaysGatedAndReadsNoValuesFromTheRepository() {
+        XCTAssertFalse(LiveSync.isEnabled)
+        XCTAssertNil(LiveSyncConfiguration(info: [:]))
+        let http = ["WorkoutSyncURL": "http://synthetic.invalid", "WorkoutSyncAnonKey": "k", "WorkoutSyncCallbackScheme": "s"]
+        XCTAssertNil(LiveSyncConfiguration(info: http), "https only")
+        let configured = LiveSyncConfiguration(info: ["WorkoutSyncURL": "https://synthetic.invalid", "WorkoutSyncAnonKey": "k",
+                                                      "WorkoutSyncCallbackScheme": "s"])
+        XCTAssertNotNil(configured)
+        XCTAssertThrowsError(try AccountEnvironment.live(configured!, namespace: UUID(), now: { 0 }))
+    }
+}
+
+private extension RecordValue {
+    func replacing(_ field: String, _ value: RecordValue) -> RecordValue {
+        guard case .object(var fields) = self else { return self }
+        fields[RecordKey(field)] = value
+        return .object(fields)
+    }
+}

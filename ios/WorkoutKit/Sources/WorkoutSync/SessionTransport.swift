@@ -7,6 +7,8 @@ import os
 package enum SessionError: Error, Equatable {
     case invalidEmail, invalidCode, captchaRequired, staleAttempt, busy
     case offline, unauthorized, expired, unavailable, storage, locked, pendingSignOut, scopeChanged
+    /// A rate limit or provider refusal the person can retry later.
+    case refused
 }
 
 package struct SessionCredentials: Codable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {
@@ -35,6 +37,35 @@ package protocol SessionTransport: Sendable {
     func resume(_ saved: SessionCredentials) async throws -> SessionCredentials
     func signOut(_ saved: SessionCredentials, instance: UUID) async throws
     func prepare(_ binding: SyncBinding, access: String) async throws -> PreparedTransport
+    /// Onboarding calls bound to the same pinned identity. The web client
+    /// reaches these through my_account_type, set_account_type and
+    /// create_space. An adapter without a verified mapping keeps the default.
+    func account(_ request: AccountRequest, for binding: SyncBinding, access: String) async throws -> AccountReply
+    /// Feature work (coaching under #122) for the shown space. The adapter
+    /// owns the mapping from an operation name to an existing server call
+    /// and refuses any name it does not know. The default refuses all.
+    func scoped(_ request: ScopedRequest, for binding: SyncBinding, access: String) async throws -> Data
+}
+
+extension SessionTransport {
+    package func account(_ request: AccountRequest, for binding: SyncBinding, access: String) async throws -> AccountReply {
+        throw SessionError.unavailable
+    }
+
+    package func scoped(_ request: ScopedRequest, for binding: SyncBinding, access: String) async throws -> Data {
+        throw SessionError.unavailable
+    }
+}
+
+package enum AccountRequest: Sendable, Equatable {
+    case accountType
+    case chooseAccountType(AccountType)
+    case createPersonalSpace
+}
+
+package enum AccountReply: Sendable {
+    case accountType(AccountType?)
+    case space(Membership)
 }
 
 func sanitized(_ error: Error) -> any Error {
