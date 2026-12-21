@@ -38,7 +38,7 @@
   the field loses focus and restores the last valid color. If a backup
   includes unreadable colors, the app uses Midnight and keeps the original
   colors available for editing. This also protects the launch preview.
-- The theme, workout view, countdown and plates share one settings row.
+- The theme, unit, calendar mark, workout view, countdown and plates share one settings row.
   Changing one preserves the others and advances its version beyond any
   restored timestamp. A write that would move the row beyond the backup
   time or size limit leaves the previous version intact.
@@ -106,6 +106,5 @@ python3 -B ios/VisualTests/theme.py gallery "$out/first-png" --web "$out/web" --
 
 Capture twice on the pinned iPhone 14 simulator with Xcode 27.3 and iOS
 27.3. The second pass also runs unfiltered accessibility audits. There
-are no approved theme references yet. After approval, save them in
-`ios/VisualTests/ThemeReferences` and compare with
-`python3 -B ios/VisualTests/theme.py check "$out/first-png"`.
+are twelve theme states in the [combined gallery](offline-training.md).
+Keep proposed images separate from the references until the owner approves them.

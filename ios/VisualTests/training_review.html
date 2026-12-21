@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Workout Guy · Exercise history, workout edits and settings</title>
+<style>
+:root {color-scheme:dark;--fg:#fafafa;--panel:#1a1a1a;--accent:#a3e635;--mid:#b8b8b8;--line:#414141}
+body {background:#0d0d0d;color:var(--fg);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;margin:0}
+*{box-sizing:border-box}
+main{max-width:920px;margin:0 auto;padding:18px clamp(10px,2vw,24px) 34px}
+h1{font-size:clamp(1.25rem,3vw,1.65rem);letter-spacing:-.02em;line-height:1.2;margin:.25rem 0}
+h2{margin:0;font-size:1.08rem}
+p{margin:.4rem 0 .8rem}
+small,footer,p,.sub{font-size:.85rem;color:var(--mid)}
+strong{font-weight:650}
+.brand{color:var(--accent);letter-spacing:.1em;text-transform:uppercase;font-size:.75rem;font-weight:750}
+.flex,nav,.heads,.rail,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.spaced,.heads,footer{justify-content:space-between}
+button,select,textarea{background:var(--panel);border:1px solid var(--line);color:inherit;border-radius:10px;font:inherit}
+button,select{padding:7px 12px;min-height:44px;font-weight:600;cursor:pointer;max-width:100%}
+select{flex:auto;min-width:0}
+button:hover,select:hover{border-color:var(--accent)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.rail{padding:10px 0;justify-content:space-between}
+.segment{display:flex;gap:2px;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:3px}
+.segment button{border:none;min-height:38px;padding:5px 11px;font-size:.88rem}
+.segment button[aria-pressed=true]{background:#f5f5f5;color:#080808;border-radius:8px}
+#pages{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+figure{margin:0;min-width:0}
+figcaption{display:flex;gap:6px;justify-content:space-between;align-items:center;font-size:.92rem;font-weight:650;margin:8px 0}
+figure button{width:100%;padding:0;display:block;overflow:hidden;border-radius:15px;cursor:zoom-in}
+figure img{width:100%;height:auto;aspect-ratio:390/844;display:block}
+.ink{color:var(--accent)}
+footer{padding:10px 0}
+#notes{border-top:1px solid var(--line);margin-top:10px;padding-top:14px}
+textarea{display:block;width:100%;margin:9px 0;padding:12px;resize:vertical}
+dialog{max-width:100vw;max-height:100dvh;width:100vw;height:100dvh;overflow:auto;border:0;padding:0;background:#101010;color:var(--fg)}
+dialog::backdrop{background:#000d}
+dialog header{position:sticky;top:0;padding:8px 16px;background:#151515f5;z-index:1}
+dialog img{display:block;margin:0 auto;width:min(100%,780px);height:auto;cursor:zoom-in}
+dialog img.zoom{width:1170px;max-width:none;cursor:zoom-out}
+#detail{min-height:1.48em;margin-block:8px}#group-list{gap:12px;border-bottom:1px solid #393939;margin:8px 0 2px}#group-list button{background:none;border:none;border-radius:0;border-bottom:3px solid transparent;padding:6px 3px;color:#b8b8b8}#group-list button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}.segment[hidden]{display:none}small{font-variant-numeric:tabular-nums}#pages img{max-height:min(90dvh,880px);object-fit:contain}#pages button{border-color:#343434;background:black}#pages button:hover{border-color:#888}
+@media(max-width:720px){#group-list{gap:2px 10px}#group-list button{font-size:14px}}
+@media(max-width:640px){#pages{gap:6px}.rail{gap:6px}.segment button{padding:5px 8px}.navlabel{display:none}figure button{border-radius:9px}figcaption{font-size:.82rem}.sub{font-size:.8rem}}
+</style>
+</head>
+<body>
+<main>
+<div class="heads"><span class="brand">Workout Guy</span><small id="provenance">iPhone 14 · iOS 27.3</small></div>
+<h1>iPhone comparisons</h1>
+<div class="flex" id="group-list" role="group" aria-label="Section"></div>
+<div class="rail">
+<div role="group" class="segment" aria-label="Compare iPhone after with" id="comparison">
+<button data-view="0" aria-pressed="false">Before</button><button data-view="2" aria-pressed="true">Web</button><button data-view="3" aria-pressed="false">Changes</button>
+</div>
+<div class="flex">
+<div role="group" aria-label="Appearance" id="color" class="segment">
+<button data-mode="dark" aria-pressed="true">Dark</button><button data-mode="light" aria-pressed="false">Light</button>
+</div>
+<div role="group" aria-label="Text size" id="textsize" class="segment">
+<button data-size="default" aria-pressed="true">Default</button><button data-size="large" aria-pressed="false">Large</button>
+</div>
+</div>
+</div>
+<nav aria-label="Journey">
+<button id="back" aria-label="Previous screen">← <span class="navlabel">Prev</span></button>
+<select aria-label="Screen" id="state"></select>
+<button id="next" aria-label="Next screen"><span class="navlabel">Next</span> →</button>
+</nav>
+<p id="detail" aria-live="polite"></p>
+<section id="pages" aria-label="Screenshots">
+<figure><figcaption><span id="label">iPhone before</span></figcaption><button id="enlarge-left"><img id="left" alt=""></button></figure>
+<figure><figcaption class="ink">iPhone after</figcaption><button id="enlarge-right"><img id="right" alt=""></button></figure>
+</section>
+<footer><span id="stats"></span><span>Open a photo to enlarge · ← → to browse</span></footer>
+<section id="notes">
+<div class="flex spaced"><h2><label for="memo">Notes for this screen</label></h2><button id="save">Export all notes</button></div>
+<textarea rows="3" id="memo" spellcheck="true" placeholder="What would you fine-tune?"></textarea>
+<div class="sub" id="notice" role="status"></div>
+</section>
+</main>
+<dialog id="modal" aria-label="Full size comparison photo"><header class="flex spaced"><strong id="modal-label"></strong><button id="close">Close</button></header><img id="photo" alt="" tabindex="0" role="button" aria-label="Toggle original size"></dialog>
+<script>
+const rows=CAPTURE_ROWS, bank=CAPTURE_BANK;
+const el=id=>document.getElementById(id);
+const storageKey='workoutguy.personal-progress.BUILD_SHA';
+let index=0, view=2,mode='dark',size='default',notes={},persistent=true,side=1;
+const status=()=>el('notice').textContent=(persistent?'Saved in this browser. ':'Notes stay in this tab until you close it. ')+'Export a text file to share them. Nothing is sent automatically.';
+try{
+  const stored=JSON.parse(localStorage.getItem(storageKey)||'{}');
+  if(stored&&typeof stored==='object'&&!Array.isArray(stored))notes=stored;
+  localStorage.setItem(storageKey,JSON.stringify(notes));
+}catch{persistent=false}
+const sections=[...new Set(rows.map(r=>r.section))];
+let group=sections[0],screens=[];
+function pick(section){
+  group=section;
+  screens=rows.filter(r=>r.section===group&&r.mode!=='light'&&r.size==='default');
+  index=0;el('state').replaceChildren();
+  screens.forEach((r,i)=>el('state').add(new Option((i+1)+' / '+screens.length+'  ·  '+r.title,r.state)));
+  el('color').hidden=screens.every(r=>r.mode==='auto');
+  for(const b of el('group-list').children)b.setAttribute('aria-pressed',String(b.textContent===group));
+  render();
+}
+for(const section of sections){
+  const b=document.createElement('button'); b.textContent=section;b.onclick=()=>pick(section); el('group-list').append(b);
+}
+const row=()=>rows.find(r=>r.section===group&&(r.mode===mode||r.mode==='auto')&&r.size===size&&r.state===screens[index].state);
+const name=i=>['iPhone before','iPhone after','Web','Changed pixels'][i];
+function render(){
+  const r=row();
+  el('comparison').hidden=r.photos[0]==null;
+  if(r.photos[view]==null)view=2;
+  el('provenance').textContent='iPhone 14 · iOS 27.3 · '+r.source;
+  el('detail').textContent=view===3?'White marks differences between the two iPhone captures. Black marks unchanged pixels.':r.detail;
+  el('label').textContent=name(view);
+  el('state').value=r.state;
+  for (const [part,i] of [['left',view],['right',1]]){
+    el(part).src=bank[r.photos[i]];
+    el(part).alt=name(i)+' · '+r.title+(r.mode==='auto'?'':' · '+mode)+' · '+size;
+  }
+  el('memo').value=notes[r.key]||'';
+  el('stats').textContent=view===3?r.changed.toLocaleString('en-US')+' changed pixels':'390 × 844 at 3× · '+(size==='large'?'Accessibility 1 · web 165%':'Default text');
+  status();
+  for(const [key,choice] of [['mode',mode],['size',size],['view',String(view)]])
+    document.querySelectorAll('[data-'+key+']').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset[key]===choice)));
+  if(el('modal').open) zoom(side);
+}
+function step(n){index=(index+n+screens.length)%screens.length;render()}
+el('state').onchange=e=>{index=e.target.selectedIndex;render()};
+el('next').onclick=()=>step(1);
+el('back').onclick=()=>step(-1);
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{view=Number(b.dataset.view);render()});
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;render()});
+document.querySelectorAll('[data-size]').forEach(b=>b.onclick=()=>{size=b.dataset.size;render()});
+function zoom(which){
+  side=which;
+  const target=el(side===1?'right':'left'), img=el('photo');
+  el('modal-label').textContent=target.alt;
+  img.src=target.src; img.alt=target.alt;
+  img.classList.remove('zoom');
+  if(!el('modal').open)el('modal').showModal();
+  el('modal').scrollTo(0,0);
+}
+el('enlarge-left').onclick=()=>zoom(0);
+el('enlarge-right').onclick=()=>zoom(1);
+el('close').onclick=()=>el('modal').close();
+el('photo').onclick=()=>el('photo').classList.toggle('zoom');
+el('photo').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el('photo').click()}};
+document.onkeydown=e=>{
+  if(e.altKey||e.ctrlKey||e.metaKey||['TEXTAREA','SELECT','INPUT'].includes(e.target.tagName))return;
+  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();step(e.key==='ArrowRight'?1:-1)}
+};
+el('memo').oninput=e=>{
+  notes[row().key]=e.target.value;
+  try{localStorage.setItem(storageKey,JSON.stringify(notes))}catch{persistent=false}
+  status();
+};
+el('save').onclick=()=>{
+  const feedback=rows.filter(r=>String(notes[r.key]||'').trim()).map(r=>
+    '## '+r.section+' · '+r.num+' '+r.title+(r.mode==='auto'?'':' / '+r.mode)+' / '+r.size+' ('+r.source+')\n\n'+String(notes[r.key]).trim()
+  ).join('\n\n');
+  if(!feedback){el('notice').textContent='Write a note on any screen first.';return}
+  const blob=URL.createObjectURL(new Blob([feedback+'\n'],{type:'text/plain;charset=utf-8'}));
+  const a=document.createElement('a');
+  a.href=blob; a.download='Workout-Guy-iPhone-feedback.txt';a.click();
+  setTimeout(()=>URL.revokeObjectURL(blob),1000);
+};
+pick(group);
+</script></body></html>

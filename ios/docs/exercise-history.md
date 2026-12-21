@@ -10,7 +10,9 @@ Tap an exercise for the chart and session cards. Tap or scrub the graph,
 use Earlier and Later, or adjust it with VoiceOver. Two sessions with the
 same timestamp remain individually selectable. You can also consult history
 from a running workout or a program, day or goal editor without saving the
-draft first.
+draft first. From Progress, open a completed set to [correct or clear the
+result](workout-corrections.md#correct-a-set-from-progress). You can undo the
+change for five seconds.
 
 ## How sets count
 
@@ -71,6 +73,6 @@ python3 -B ios/VisualTests/gallery.py --exercise "$out/after-first-png" \
 
 Use the pinned iPhone 14 simulator, iOS 27.3 and Xcode 27.3. Compare both
 capture passes byte for byte and run unfiltered accessibility audits.
-Keep proposed images separate until human approval. Check VoiceOver,
+Review the [combined gallery](offline-training.md) before approving new images. Check VoiceOver,
 scrolling while scrubbing, focus return and live announcements on a phone
 before release.

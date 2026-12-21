@@ -1,7 +1,7 @@
-# Workout corrections and Undo · #121 item 3
+# Workout corrections and Undo · #121
 
-Editing finished training and the exercise behind it, offline, with an Undo
-offer after every change. Web behavior is the reference: `src/db/repo.ts`
+The phone can correct training offline. The reference behavior comes from
+`src/db/repo.ts`
 (`logSet`, `clearLog`, `changeSetCount`), `src/db/swap.ts` (`swap`),
 `src/db/notes.ts` (`earlierNote`), `src/domain/history.ts` (`quickFills`,
 `searchHistories`, `weightIn`) and `src/db/undo.ts`.
@@ -41,42 +41,20 @@ it came from another one). Adding an exercise lists **Done before** names
 matching what is typed. The swap card and the permanent replacement offer
 **Use Last/Best · weight** from history when the per-side convention matches.
 Otherwise the value is labeled “logged differently” and is never filled.
-Nothing appears without history, so existing screens and approved references
-look the same.
+The suggestions appear only when a matching session exists.
 
-## For exercise history (#2)
+## Correct a set from Progress
 
-`SetCorrectionView` corrects one completed set outside a workout from any
-screen, including a sheet over another sheet.
+Open [exercise history](exercise-history.md) from Progress and select a session.
+Tap a set’s pencil to correct or clear that result. The sheet reads the winning log
+again before saving. A failed save leaves the values onscreen for Retry. Changing
+the draft clears the old retry action. A successful save returns to the filtered
+list and offers Undo. Intervals and ended programs have read-only results.
 
-```swift
-// RecordValue is not Identifiable. Wrap the live setLogs row.
-struct Correcting: Identifiable { let log: RecordValue; var id: RecordKey { log.id } }
-
-@State private var correcting: Correcting?
-...
-Button("Correct set") { correcting = Correcting(log: log) }   // log: a row from RepsHistory.Session.logs
-    .frame(minHeight: 44)
-    .accessibilityIdentifier("history.correct.\(log.id.string ?? "")")
-...
-.sheet(item: $correcting) { item in
-    NavigationStack { SetCorrectionView(log: item.log) { /* optional: refresh local state */ } }
-}
-```
-
-- The view reads `CompletedSet` itself through `model.completedSet(for:)`.
-  A log that is no longer live, an interval set or a stale row shows
-  “This set changed or can’t be corrected on the phone.”
-- Save or Clear calls `model.correct(..., inline: true)`. On success it calls
-  `onDone`, dismisses itself, bumps `model.historyRevision` (reload your
-  history on it, as `HistoryView` already does) and shows the root Undo bar.
-- A disk failure stays in the sheet with **Retry** (`correction.retry`),
-  because a root alert cannot appear over another sheet.
-
-`HistoryFill.fills(_:unit:)` and `HistoryFill.transfers(to:)` are shared with
-the goal editor. `DoneBefore.search/exact` mirror `searchHistories` and
-`historyFor`. Outside the library a history key is the name alone, as on the
-web, so check `history.metric` before using a fill.
+During a workout or in an editor, the embedded history sheet is read-only.
+Use the workout's own pencil for an active set. The goal editor offers Last and
+Best when metric and counting conventions agree. Choosing a suggestion fills
+the draft and leaves Save up to the user.
 
 ## Design
 
@@ -86,14 +64,16 @@ web, so check `history.metric` before using a fill.
   commands bound to reviewed rows and the `correct(_:_:)` dispatcher.
   Each command runs in one transaction and returns an in-memory
   `CorrectionReceipt` with before and after images of every changed row of
-  the program (days, exercises, plans, logs, notes, workouts).
+  the program, including state, days, exercises, plans, logs, notes and workouts.
 - Undo first requires the whole program image, deleted rows included, to
   equal the receipt's after image. A competing log with another ID, a new
   winner or a changed plan slot refuses it and nothing is written, so
   winners, goals and pending marks stay. It then restores the before images
   with versions newer than anything the change wrote, even on a slow clock,
   in their original version order so duplicate logs keep the same winner.
-  Created rows are tombstoned.
+  Created rows are tombstoned. A program ending after an early finish
+  invalidates the offer to reopen it. Corrections and Undo must still fit
+  in a phone backup using the current clock.
   In-workout receipts also require the workout revision the change left.
   An early finish reopens only when no workout or standalone timer runs.
 - **App** `TrainingModel+Corrections.swift` runs actions with the same rest
@@ -118,9 +98,9 @@ web, so check `history.metric` before using a fill.
 
 ```bash
 pnpm exec vitest run --dir ios ios/scripts/workout-corrections.test.ts   # web replay
-swift test --package-path ios/WorkoutKit --filter 'CorrectionRuleTests|WorkoutCorrection'
-xcodebuild test ... -only-testing:WorkoutGuyUITests/WorkoutCorrectionTests
-ios/VisualTests/workout_correction.sh   # 16 pinned renders, the second pass audited
+ios/scripts/verify.sh --filter 'CorrectionRuleTests|testCorrection' \
+  -only-testing:WorkoutGuyUITests/WorkoutCorrectionTests
+bash ios/VisualTests/workout_correction.sh   # 16 pinned renders, the second pass audited
 ```
 
 The Swift tests assert the same literal values as the web replay. All data is
