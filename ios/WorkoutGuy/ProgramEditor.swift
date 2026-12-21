@@ -4,6 +4,7 @@ import WorkoutStore
 
 enum Editor: Identifiable {
     case programs(ProgramLineup)
+    case editProgram(RecordKey, ProgramLineup, repeatCycle: Bool = false)
     case renameDraft(RecordValue, ProgramLineup)
     case plates(String?)
     case load(WorkoutTarget, RecordValue)
@@ -17,13 +18,14 @@ enum Editor: Identifiable {
 
     var programID: RecordKey? {
         switch self {
-        case .day(let id), .exercise(let id, _), .goal(let id, _, _, _): id
+        case .day(let id), .exercise(let id, _), .goal(let id, _, _, _), .editProgram(let id, _, _): id
         default: nil
         }
     }
     var id: String {
         switch self {
         case .programs: "programs"
+        case .editProgram: "editProgram"
         case .renameDraft: "renameDraft"
         case .plates: "plates"
         case .load: "load"
@@ -64,8 +66,18 @@ struct ProgramEditor: View {
     private let library = ExerciseLibrary.builtIn
 
     var body: some View {
+        if case let .editProgram(id, lineup, repeatCycle) = editor {
+            ProgramEditingView(id: id, lineup: lineup, repeatCycle: repeatCycle)
+        } else {
+            form
+        }
+    }
+
+    private var form: some View {
         Form {
             switch editor {
+            case .editProgram:
+                EmptyView()
             case .plates(let unit):
                 if let settings = model.snapshot?.equipment { PlatesEditor(source: settings, unit: unit) }
             case .load(let target, let exercise):
@@ -320,7 +332,6 @@ struct ProgramEditor: View {
             }
             ToolbarItem(placement: .keyboard) { DismissKeyboard() }
         }
-        .modifier(SaveFailureAlert(inEditor: true))
     }
 
     private var validRange: Bool {

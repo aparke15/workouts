@@ -109,7 +109,7 @@ extension StoreCommand {
         if regenerateGoals {
             var remaining = try checkBackupRowCounts()
             var loggedSlots: Set<RecordKey>?
-            try regenerate(edit.id, stamp, asClient: false, loggedSlots: &loggedSlots, protectForeignSlots: true) {
+            _ = try regenerate(edit.id, stamp, asClient: false, loggedSlots: &loggedSlots, protectForeignSlots: true) {
                 guard remaining > 0 else { throw PhoneBackupError.tooManyRows(.space) }
                 remaining -= 1
             }

@@ -65,10 +65,18 @@ private struct OneOffButton: View {
 struct ProgramView: View {
     @Environment(\.workoutTheme) private var theme
     @Environment(TrainingModel.self) private var model
+    @State private var selection: WeekSelection?
     let lineup: ProgramLineup
     let programs: [TrainingProgram]
 
+    private var pin: WeekSelection? {
+        guard let selection, programs.contains(where: { selection.applies(to: $0) }) else { return nil }
+        return selection
+    }
+
     var body: some View {
+        let browsing = pin
+        let combined = programs.count > 1 && lineup.view == .combined
         List {
             if let notice = model.copyNotice {
                 Label(notice, systemImage: "checkmark.circle")
@@ -91,7 +99,7 @@ struct ProgramView: View {
                 }
                 .pickerStyle(.segmented)
             }
-            if programs.count > 1, lineup.view == .combined {
+            if combined {
                 Section {
                     ForEach(programs, id: \.program.id) { program in
                         summary(program)
@@ -109,11 +117,11 @@ struct ProgramView: View {
                 }
             } else {
                 ForEach(programs, id: \.program.id) { program in
-                    header(program)
                     let progress = program.progress
+                    let week = browsing?.program == program.program.id ? browsing?.week ?? progress.currentWeek : progress.currentWeek
+                    header(program, week: week)
                     let entry = lineup.schedule.current.first { $0.id == program.program.id }
                     let context = entry.map { "\($0.type.rawValue.capitalized) · \($0.name)" }
-                    let week = progress.currentWeek
                     let next = progress.nextDay(week: week)?.id
                     ForEach(progress.days, id: \.id) { day in
                         DaySection(program: program, day: day, week: week,
@@ -123,13 +131,17 @@ struct ProgramView: View {
                 }
             }
             ForEach(programs, id: \.program.id) { program in
-                PreviousWorkoutSkips(lineup: lineup, program: program)
+                if combined || browsing?.program != program.program.id || browsing?.week != program.progress.currentWeek - 1 {
+                    PreviousWorkoutSkips(lineup: lineup, program: program)
+                }
             }
             if !programs.isEmpty {
                 Button("Manage programs", systemImage: "list.bullet.rectangle") { model.editor = .programs(lineup) }
             }
             OneOffButton()
         }
+        .onChange(of: browsing) { if browsing == nil { selection = nil } }
+        .onChange(of: combined) { if combined { selection = nil } }
         .contentMargins(.top, 0, for: .scrollContent)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if let receipt = model.snapshot?.workoutSkip {
@@ -186,18 +198,41 @@ struct ProgramView: View {
         .accessibilityValue(item.done || supported ? state : "Use the web app to log this day")
     }
 
-    @ViewBuilder private func header(_ program: TrainingProgram) -> some View {
+    @ViewBuilder private func header(_ program: TrainingProgram, week: Int) -> some View {
         let id = program.program.id
         let entry = lineup.schedule.current.first { $0.id == id }
         let name = entry?.name ?? ""
         WorkoutCard {
             VStack(alignment: .leading, spacing: 10) {
-                summary(program)
-                Button { model.editor = .day(id) } label: {
-                    WorkoutActionLabel(title: "Add day", icon: "plus")
+                HStack(alignment: .top) {
+                    summary(program)
+                    Spacer(minLength: 0)
+                    Button { model.editor = .editProgram(id, lineup) } label: {
+                        Image(systemName: "pencil").font(.headline)
+                    }
+                    .buttonStyle(WorkoutButtonStyle(variant: .secondary, size: .small, expand: false))
+                    .accessibilityLabel("Edit program, \(name)")
+                    .accessibilityIdentifier("program.edit.\(entry?.type.rawValue ?? "strength")")
                 }
-                .accessibilityLabel(programs.count > 1 ? "Add day to \(name), \(entry?.type.rawValue ?? "")" : "Add day")
-                .buttonStyle(WorkoutButtonStyle(variant: .secondary, size: .small))
+                ProgramWeekPicker(program: program, week: week, selection: $selection)
+                if program.progress.currentWeek == week {
+                    if week == program.progress.weeks && program.progress.completedWeeks.contains(week) {
+                        Label("Program complete", systemImage: "checkmark.circle.fill")
+                            .font(.headline).foregroundStyle(theme.hit)
+                        if program.progress.weeks + (program.program["cycleWeeks"].int ?? week) <= Limits.weeks {
+                            Button("Add a cycle", systemImage: "repeat") {
+                                model.editor = .editProgram(id, lineup, repeatCycle: true)
+                            }
+                            .buttonStyle(WorkoutButtonStyle(variant: .primary, size: .small))
+                            .accessibilityIdentifier("program.cycle.\(entry?.type.rawValue ?? "strength")")
+                        }
+                    }
+                    Button { model.editor = .day(id) } label: {
+                        WorkoutActionLabel(title: "Add day", icon: "plus")
+                    }
+                    .accessibilityLabel(programs.count > 1 ? "Add day to \(name), \(entry?.type.rawValue ?? "")" : "Add day")
+                    .buttonStyle(WorkoutButtonStyle(variant: .secondary, size: .small))
+                }
             }
         }
         .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))

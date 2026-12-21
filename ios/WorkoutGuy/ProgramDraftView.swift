@@ -262,6 +262,8 @@ struct ProgramDraftView: View {
                         .accessibilityLabel("Add week").disabled(program.progress.weeks == Limits.weeks)
                 }.buttonStyle(.borderless)
                 Button("Add day", systemImage: "plus") { model.editor = .day(id) }
+                Button("Edit program", systemImage: "pencil") { model.editor = .editProgram(id, lineup) }
+                    .accessibilityIdentifier("program.edit.draft")
             }
             Section {
                 Picker("After creation", selection: $activate) {

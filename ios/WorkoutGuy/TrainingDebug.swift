@@ -26,6 +26,7 @@ final class TrainingDebug {
     private var failRecovery = ProcessInfo.processInfo.arguments.contains("-failFirstRecovery")
     private var failCopy = ProcessInfo.processInfo.arguments.contains("-failFirstProgramCopy")
     private var failDraft = ProcessInfo.processInfo.arguments.contains("-failFirstDraftFinish")
+    private var failProgramEdit = ProcessInfo.processInfo.arguments.contains("-failFirstProgramEdit")
     private var failFocus = ProcessInfo.processInfo.arguments.contains("-failFirstFocus")
     private var failPlates = ProcessInfo.processInfo.arguments.contains("-failFirstPlates")
     private var failTimerSave = ProcessInfo.processInfo.arguments.contains("-failFirstTimerSave")
@@ -155,11 +156,13 @@ final class TrainingDebug {
             || (Self.testing && edit == .plates && failPlates)
             || (Self.testing && edit == .focus && failFocus)
             || (Self.testing && edit == .finishDraft && failDraft)
+            || (Self.testing && edit == .programStructure && failProgramEdit)
             || (Self.testing && draft?.isCopy == true && failCopy)
             || (Self.testing && draft?.isRecovery == true && failRecovery)
         if draft?.isRecovery == true { failRecovery = false }
         if draft?.isCopy == true { failCopy = false }
         if edit == .finishDraft { failDraft = false }
+        if edit == .programStructure { failProgramEdit = false }
         if edit == .focus { failFocus = false }
         if edit == .plates { failPlates = false }
         if edit == .finish { failNextFinish = false }

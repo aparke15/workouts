@@ -63,6 +63,12 @@ struct DaySection: View {
                     actions
                     if expanded || training.exercises.isEmpty {
                         Divider()
+                        if let note = day["notes"].text, !note.isEmpty {
+                            Text(note).foregroundStyle(theme.dim).fixedSize(horizontal: false, vertical: true)
+                        }
+                        if training.exercises.isEmpty && week != program.progress.currentWeek {
+                            Text("No sets planned for week \(week).").foregroundStyle(theme.dim)
+                        }
                         exercises
                             .buttonStyle(WorkoutButtonStyle(variant: .secondary, size: .small))
                     }
@@ -80,6 +86,7 @@ struct DaySection: View {
         let id = program.program.id
         let supported = training.supportsPhoneLogging
         let state = program.progress.skipState(day: day.id, week: week)
+        let current = week == program.progress.currentWeek
         let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout())
         return layout {
             if !supported, training.next != nil {
@@ -91,14 +98,14 @@ struct DaySection: View {
                         try tx.startWorkout(program: id, day: dayID, week: number, stamp)
                     }
                 } label: {
-                    WorkoutActionLabel(title: "Start workout", icon: "play.fill")
+                    WorkoutActionLabel(title: current ? "Start workout" : "Start week \(week) workout", icon: "play.fill")
                 }
-                .accessibilityLabel(context.map { "Start \(name), \($0)" } ?? "Start \(name)")
+                .accessibilityLabel((context.map { "Start \(name), \($0)" } ?? "Start \(name)") + (current ? "" : ", week \(week)"))
                 .buttonStyle(WorkoutButtonStyle(variant: suggested ? .primary : .secondary, size: .small))
             } else if case .skipped = state {
-                Label("Skipped this week", systemImage: "forward.end")
+                Label(current ? "Skipped this week" : "Skipped in week \(week)", systemImage: "forward.end")
             } else if !training.plans.isEmpty {
-                Label("Done this week", systemImage: "checkmark.circle")
+                Label(current ? "Done this week" : "Done in week \(week)", systemImage: "checkmark.circle")
             }
             if let lineup {
                 WorkoutSkipControls(lineup: lineup, program: program, day: day, week: week, state: state)
@@ -112,16 +119,18 @@ struct DaySection: View {
         let name = day["name"].text ?? ""
         let id = program.program.id
         let supported = training.supportsPhoneLogging
+        let current = lineup == nil || week == program.progress.currentWeek
         return Group {
             ForEach(training.exercises, id: \.id) { exercise in
-                let plans = training.plans.filter { $0["exerciseId"].key == exercise.id && training.logs[$0.id] == nil }
+                let sets = training.plans.filter { $0["exerciseId"].key == exercise.id }
+                let plans = sets.filter { training.logs[$0.id] == nil }
                 VStack(alignment: .leading, spacing: 6) {
                     Text(training.title(exercise)).font(.headline).fixedSize(horizontal: false, vertical: true)
                     let controls = size.isAccessibilitySize
                         ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
                         : AnyLayout(HStackLayout(spacing: 16))
                     controls {
-                        if supported, let metric = exercise.phoneMetric, metric != .interval {
+                        if current, supported, let metric = exercise.phoneMetric, metric != .interval {
                             let last = SetChoice.named(SetRules.lastSetFor(metric.rawValue, exercise["lastSet"].text))
                             Menu {
                                 ForEach([SetChoice.normal] + SetRules.allowedLastSet(metric.rawValue).compactMap(SetChoice.init(rawValue:)), id: \.self) { option in
@@ -142,8 +151,14 @@ struct DaySection: View {
                             ExerciseGuideButton(name: title, identifier: "guide.program.\(exercise.id.string ?? title)")
                         }
                     }
-                    ForEach(supported ? plans : [], id: \.id) { plan in
-                        Text(plan.plannedSummary(for: exercise, in: training.plans)).font(.subheadline)
+                    ForEach(supported ? sets : [], id: \.id) { plan in
+                        if let log = training.logs[plan.id] {
+                            let actual = log["done"] == true ? log.actualSummary(for: exercise) : "Skipped"
+                            Text("Set \(plan["setNumber"].formatted) · \(actual)").font(.subheadline)
+                                .accessibilityIdentifier("week.actual.\(plan.id.string ?? "")")
+                        } else {
+                            Text(plan.plannedSummary(for: exercise, in: training.plans)).font(.subheadline)
+                        }
                     }
                     if supported, !plans.isEmpty, exercise.phoneMetric != .interval {
                         Button {
@@ -155,7 +170,7 @@ struct DaySection: View {
                         .tint(theme.ink)
                     }
                 }
-                if let index = training.exercises.firstIndex(of: exercise), index + 1 < training.exercises.count {
+                if current, let index = training.exercises.firstIndex(of: exercise), index + 1 < training.exercises.count {
                     let next = training.exercises[index + 1]
                     let linked = Supersets.linked(exercise, next)
                     Button {
@@ -169,13 +184,15 @@ struct DaySection: View {
                     }
                 }
             }
-            Button {
-                expanded = true
-                model.editor = .exercise(id, day.id)
-            } label: {
-                WorkoutActionLabel(title: "Add exercise", icon: "plus")
+            if current {
+                Button {
+                    expanded = true
+                    model.editor = .exercise(id, day.id)
+                } label: {
+                    WorkoutActionLabel(title: "Add exercise", icon: "plus")
+                }
+                .accessibilityLabel(context.map { "Add exercise to \(name), \($0)" } ?? "Add exercise to \(name)")
             }
-            .accessibilityLabel(context.map { "Add exercise to \(name), \($0)" } ?? "Add exercise to \(name)")
         }
     }
 }
