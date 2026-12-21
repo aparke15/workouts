@@ -115,6 +115,8 @@ final class BuiltinTemplateTests: XCTestCase {
         see("New mobility program · Not created yet")
         let hips = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@",
             "hips and legs", "Mobility · 6 exercises")).firstMatch
+        // The extra Edit program row can leave only the Edit days heading on screen.
+        if !hips.exists { app.swipeUp(velocity: .slow) }
         XCTAssertTrue(hips.waitForExistence(timeout: 5))
         tap("Create program")
         tap("Combined")
