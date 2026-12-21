@@ -174,14 +174,18 @@ final class LibraryTests: XCTestCase {
         func toggleAgain(from state: String) {
             let cues = app.buttons["Coaching cues"].firstMatch
             XCTAssertEqual(cues.value as? String, state)
+            let deadline = ContinuousClock.now + .seconds(4)
             var previous = cues.screenshot().pngRepresentation
-            for _ in 0..<10 {
+            var stableSince = ContinuousClock.now
+            while ContinuousClock.now < deadline {
                 let frame = cues.screenshot().pngRepresentation
-                if frame == previous {
+                if frame != previous {
+                    previous = frame
+                    stableSince = .now
+                } else if ContinuousClock.now - stableSince >= .milliseconds(150) {
                     tap("Coaching cues")
                     return
                 }
-                previous = frame
             }
             XCTFail("Coaching cues did not settle")
         }
