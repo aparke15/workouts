@@ -140,6 +140,7 @@ struct WorkoutTabs: View {
                     Button("Bar and plates", systemImage: "dumbbell") { model.editor = .plates(nil) }
                         .buttonStyle(WorkoutButtonStyle(variant: .secondary))
                         .accessibilityIdentifier("account.plates")
+                    ThemeSettingsLink()
                 }
             }.padding()
         }
