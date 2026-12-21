@@ -1,0 +1,294 @@
+import Foundation
+import Observation
+import WorkoutDomain
+import WorkoutStore
+import WorkoutSync
+
+/// The coaching screens' state over one CoachingCoordinator (#122).
+///
+/// Holds what is on screen only: client cards and shared readings live
+/// here in memory and are never written to the store, logs or exports.
+/// Everything is dropped when the account changes, when the shown space
+/// changes and after a stale reply. Without a coordinator (Release until
+/// #120 supplies a real CoachingAuthority) the feature stays gated.
+@MainActor @Observable
+final class CoachingModel {
+    enum CardOrder: String, CaseIterable, Identifiable {
+        case attention, name
+        var id: String { rawValue }
+        var title: String { self == .attention ? "needs attention" : "name" }
+    }
+
+    private(set) var state: CoachingState?
+    private(set) var cards: [ClientCard] = []
+    private(set) var loadingCards = false
+    private(set) var busy = false
+    private(set) var thisWeek: (week: String, row: RecordValue?)?
+    private(set) var departure: DepartureReview?
+    var order: CardOrder = .attention
+    /// Shown in an alert. Messages carry no record text or address.
+    var problem: CoachingError?
+    /// A one-line confirmation, such as "invite code renewed".
+    var notice: String?
+
+    @ObservationIgnored private let coordinator: CoachingCoordinator?
+    @ObservationIgnored private let rules: ClientOverviewRules
+    /// The coordinator's clock: fixed in DEBUG scenarios so captures are stable.
+    @ObservationIgnored let now: @Sendable () -> Int64
+    @ObservationIgnored private var account: String?
+    @ObservationIgnored private var overviewTask: Task<Void, Never>?
+    @ObservationIgnored private var generation = 0
+
+    init(coordinator: CoachingCoordinator?, calendar: Calendar = .current,
+         now: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }) {
+        self.coordinator = coordinator
+        rules = ClientOverviewRules(calendar: calendar)
+        self.now = now
+    }
+
+    /// Release: gated until #120 provides an authorized session and live checks exist.
+    static func production() -> CoachingModel { CoachingModel(coordinator: nil) }
+
+    var available: Bool { coordinator != nil }
+
+    /// "today", "3 days ago", "Nov 2, 2026" (web sinceLabel).
+    func since(_ day: Int64) -> String { rules.sinceLabel(day, now: now()) }
+
+    var sortedCards: [ClientCard] {
+        switch order {
+        case .name: cards
+        case .attention: ClientOverviewRules.sortNeedsAttention(cards, name: { $0.space.name }, summary: { $0.summary })
+        }
+    }
+
+    // MARK: Plumbing
+
+    /// Drops everything shown. Results still in flight are discarded by generation.
+    private func clear() {
+        overviewTask?.cancel()
+        overviewTask = nil
+        generation += 1
+        cards = []
+        loadingCards = false
+        thisWeek = nil
+        departure = nil
+    }
+
+    private func accept(_ new: CoachingState) {
+        if account != new.account || state?.shown?.id != new.shown?.id { clear() }
+        account = new.account
+        state = new
+    }
+
+    private func run<T: Sendable>(_ body: @Sendable (CoachingCoordinator) async throws -> T) async -> T? {
+        guard let coordinator else {
+            problem = .unavailable
+            return nil
+        }
+        busy = true
+        defer { busy = false }
+        do {
+            return try await body(coordinator)
+        } catch let error as CoachingError {
+            switch error {
+            case .stale:
+                // Something changed underneath. Show the fresh state, not the old answer.
+                clear()
+                if let fresh = try? await coordinator.refresh() { accept(fresh) }
+            case .locked:
+                clear()
+                state = nil
+                problem = error
+            default:
+                problem = error
+            }
+            return nil
+        } catch is CancellationError {
+            return nil
+        } catch {
+            problem = .unavailable
+            return nil
+        }
+    }
+
+    // MARK: Spaces
+
+    func refresh() async {
+        guard let fresh = await run({ try await $0.refresh() }) else { return }
+        accept(fresh)
+        if fresh.shown?.isTrainerSpace == true { await loadThisWeek() }
+    }
+
+    func choose(_ type: AccountType) async {
+        guard await run({ try await $0.chooseAccountType(type) }) != nil else { return }
+        await refresh()
+    }
+
+    func show(_ space: CoachingSpace) async {
+        clear()
+        guard await run({ try await $0.show(space.id) }) != nil else { return }
+        await refresh()
+    }
+
+    @discardableResult
+    func addClient(named name: String) async -> CoachingSpace? {
+        guard let space = await run({ try await $0.addClient(named: name) }) else { return nil }
+        await refresh()
+        return space
+    }
+
+    @discardableResult
+    func join(code: String) async -> CoachingSpace? {
+        guard let space = await run({ try await $0.join(code: code) }) else { return nil }
+        await refresh()
+        return space
+    }
+
+    func renewCode(_ space: CoachingSpace) async {
+        guard await run({ try await $0.newInviteCode(for: space.id) }) != nil else { return }
+        notice = "new invite code made. the old one no longer works."
+        await refresh()
+    }
+
+    func removeClient(_ space: CoachingSpace) async {
+        guard await run({ try await $0.removeClient(space.id, confirmed: true) }) != nil else { return }
+        notice = "\(space.name) can no longer see this space."
+        await refresh()
+        await loadOverview()
+    }
+
+    // MARK: Trainer overview
+
+    func loadOverview() async {
+        guard let coordinator, state?.accountType == .trainer else { return }
+        overviewTask?.cancel()
+        generation += 1
+        let mine = generation
+        cards = []
+        loadingCards = true
+        let task = Task {
+            do {
+                let all = try await coordinator.overview { [weak self] card in
+                    await self?.arrived(card, mine)
+                }
+                finished(all, mine)
+            } catch {
+                failed(error, mine)
+            }
+        }
+        overviewTask = task
+        await task.value
+    }
+
+    private func arrived(_ card: ClientCard, _ mine: Int) {
+        guard mine == generation else { return }
+        if let i = cards.firstIndex(where: { $0.id == card.id }) { cards[i] = card } else { cards.append(card) }
+    }
+
+    private func failed(_ error: Error, _ mine: Int) {
+        guard mine == generation else { return }
+        loadingCards = false
+        if let error = error as? CoachingError, error != .stale { problem = error }
+    }
+
+    private func finished(_ all: [ClientCard], _ mine: Int) {
+        guard mine == generation else { return }
+        cards = all
+        loadingCards = false
+    }
+
+    // MARK: Assigning
+
+    func assignablePrograms() async -> [(id: RecordKey, name: String)] {
+        await run({ try await $0.assignablePrograms() }) ?? []
+    }
+
+    func assignableClients() async -> [CoachingSpace] {
+        await run({ try await $0.assignableClients() }) ?? []
+    }
+
+    func schedule(of client: String) async -> ProgramSchedule? {
+        await run({ try await $0.clientSchedule(client) })
+    }
+
+    func assign(_ program: RecordKey, to clients: [String], name: String, keepWeights: Bool,
+                mode: AssignMode) async -> AssignResult? {
+        await run({ try await $0.assign(program, to: clients, name: name, keepWeights: keepWeights, mode: mode) })
+    }
+
+    // MARK: Client side
+
+    func loadThisWeek() async {
+        let mine = generation
+        guard let week = await run({ try await $0.thisWeek() }), mine == generation else { return }
+        thisWeek = week
+    }
+
+    func saveCheckIn(_ values: CheckInValues) async -> Bool {
+        guard let week = thisWeek?.week else { return false }
+        guard await run({ try await $0.saveCheckIn(values, week: week) }) != nil else { return false }
+        await loadThisWeek()
+        _ = await run({ try await $0.syncNow() })
+        return true
+    }
+
+    /// Applies at once, then says what changed (web toast).
+    func setBodyShare(_ on: Bool) async {
+        guard let fresh = await run({ try await $0.setBodyShare(on) }) else { return }
+        accept(fresh)
+        if let space = fresh.shown { notice = CoachingCopy.bodyShare(space, on: on) }
+    }
+
+    func setCheckInShare(_ on: Bool) async {
+        guard let fresh = await run({ try await $0.setCheckInShare(on) }) else { return }
+        accept(fresh)
+        if let space = fresh.shown { notice = CoachingCopy.checkInShare(space, on: on) }
+    }
+
+    // MARK: Notes
+
+    func thread(exercise: RecordKey, week: Int) async -> NoteThread? {
+        await run({ try await $0.noteThread(exercise: exercise, week: week) })
+    }
+
+    func reply(_ text: String, exercise: RecordKey, week: Int) async -> Bool {
+        guard await run({ try await $0.saveReply(text, exercise: exercise, week: week) }) != nil else { return false }
+        _ = await run({ try await $0.syncNow() })
+        return true
+    }
+
+    func syncNow() async {
+        _ = await run({ try await $0.syncNow() })
+    }
+
+    // MARK: Leaving and deleting
+
+    func review(_ action: CoachingDeparture) async {
+        departure = await run({ try await $0.review(action) })
+    }
+
+    func cancelDeparture() { departure = nil }
+
+    /// After the person confirmed the reviewed message. Unsent edits are
+    /// sent first; dropping them needs `dropUnsent` from a second confirmation.
+    func depart(dropUnsent: Bool) async {
+        guard let review = departure else { return }
+        departure = nil
+        if review.unsent > 0 && !dropUnsent {
+            _ = await run({ try await $0.syncNow() })
+        }
+        // A fresh review after the sync: the old one names an older grant.
+        var current: DepartureReview? = review
+        if review.unsent > 0 && !dropUnsent {
+            current = await run({ try await $0.review(review.action) })
+        }
+        guard let current else { return }
+        guard await run({ try await $0.depart(current, confirmed: true, dropUnsent: dropUnsent) }) != nil else {
+            if case .unsentChanges? = problem { departure = current }
+            return
+        }
+        clear()
+        notice = review.action == .leave ? "you left \(review.space.label)." : "\(review.space.name) was deleted."
+        await refresh()
+    }
+}
