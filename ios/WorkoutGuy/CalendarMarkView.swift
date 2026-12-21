@@ -11,6 +11,9 @@ struct CalendarMarkView: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.workoutTheme) private var theme
 
+    @ScaledMetric(relativeTo: .title3) private var swatchSize = 20.0
+    @ScaledMetric(relativeTo: .caption2) private var calendarSize = 11.0
+
     var body: some View {
         switch mark {
         case nil:
@@ -22,8 +25,15 @@ struct CalendarMarkView: View {
                 Circle().fill(color(name)).frame(width: dot, height: dot)
             }
         case .emoji(let emoji)?:
-            Text(verbatim: emoji).font(dot > 5 ? .title3 : .caption2).lineLimit(1).fixedSize()
-                .accessibilityHidden(true)
+            // Size the pictogram like a symbol. It must fit in one of seven
+            // columns even when the surrounding text grows. Swatch buttons
+            // announce the emoji and dates announce their workout count.
+            let side = dot > 5 ? swatchSize * 1.3 : min(calendarSize * 1.3, 32)
+            Canvas { context, size in
+                let glyph = Text(verbatim: emoji).font(.system(size: min(size.width, size.height) / 1.3))
+                context.draw(glyph, at: CGPoint(x: size.width / 2, y: size.height / 2))
+            }
+            .frame(width: side, height: side)
         }
     }
 

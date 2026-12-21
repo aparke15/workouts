@@ -138,9 +138,14 @@ private struct ExerciseSessionCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(HistoryText.date(session.date, zone: zone)).font(.headline)
-                    Text("\(session.program) · Week \(session.week)").font(.subheadline).foregroundStyle(theme.dim)
+                    let program = Text("\(session.program) · Week \(session.week)").foregroundStyle(theme.dim)
+                    let sets = Text("Work sets · \(session.workCount)")
+                    ViewThatFits(in: .horizontal) {
+                        HStack { program; Spacer(minLength: 12); sets }
+                        VStack(alignment: .leading, spacing: 6) { program; sets }
+                    }
+                    .font(.subheadline)
                     if history.mixed { Text(HistoryText.metric(session.metric)).font(.subheadline) }
-                    Text("Work sets · \(session.workCount)").font(.subheadline)
                     if session.volume > 0 {
                         let unit = history.unit + (session.weightPerSide ? " per side" : "")
                         Text("Volume · \(HistoryText.number(session.volume)) \(unit)").font(.subheadline)

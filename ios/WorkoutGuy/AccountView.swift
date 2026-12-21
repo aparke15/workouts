@@ -40,7 +40,7 @@ struct AccountView: View {
     var body: some View {
         ScrollView {
             WorkoutCard {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 8) {
                     Label("On this iPhone", systemImage: "iphone").font(.title3.bold())
                         .accessibilityAddTraits(.isHeader)
                     Text("Your workouts are stored locally. Sync is off.")
@@ -52,7 +52,7 @@ struct AccountView: View {
                 }
             }.padding(.horizontal)
             WorkoutCard {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 8) {
                     Label("Settings", systemImage: "gearshape").font(.title3.bold())
                         .accessibilityAddTraits(.isHeader)
                     Button("Program files", systemImage: "doc") { model.showProgramFiles = true }
@@ -63,7 +63,7 @@ struct AccountView: View {
                         .buttonStyle(WorkoutButtonStyle(variant: .secondary))
                         .accessibilityIdentifier("account.plates")
                 }
-            }.padding()
+            }.padding(.horizontal).padding(.vertical, 12)
             preferencesCard.padding(.horizontal)
             exportCard.padding()
         }
@@ -91,7 +91,7 @@ struct AccountView: View {
 
     private var preferencesCard: some View {
         WorkoutCard {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Label("Preferences", systemImage: "slider.horizontal.3").font(.title3.bold())
                         .accessibilityAddTraits(.isHeader)
@@ -173,7 +173,7 @@ struct AccountView: View {
     }
 
     @ViewBuilder private func emojiField(_ trimmed: String) -> some View {
-        TextField("Or type an emoji", text: $ownEmoji)
+        TextField("Or type an emoji", text: $ownEmoji, prompt: Text("Or type an emoji").foregroundColor(theme.dim))
             .textFieldStyle(.roundedBorder)
             .frame(minHeight: 44)
             .submitLabel(.done)
@@ -181,7 +181,7 @@ struct AccountView: View {
             .accessibilityLabel("Your own emoji")
             .accessibilityIdentifier("settings.mark.custom")
         Button("Use it") { useOwnEmoji(trimmed) }
-            .buttonStyle(WorkoutButtonStyle(variant: .secondary, size: .small, expand: false))
+            .buttonStyle(WorkoutButtonStyle(variant: .secondary, size: .small, expand: false, readableWhenDisabled: true))
             .disabled(!CalendarMark.isEmoji(trimmed))
             .accessibilityHint("Marks trained days with the emoji you typed")
             .accessibilityIdentifier("settings.mark.use")

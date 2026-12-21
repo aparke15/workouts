@@ -37,6 +37,7 @@ private extension ProgramFileStatus {
 struct ProgramFilesView: View {
     @Environment(TrainingModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.workoutTheme) private var theme
     @State private var entries: [ProgramFileEntry]?
     @State private var latest: RecordKey?
     @State private var review: ProgramFilePreview?
@@ -56,13 +57,24 @@ struct ProgramFilesView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            Group {
                 if let review {
-                    preview(review)
-                } else if let entries {
-                    library(entries)
-                } else if operation == nil {
-                    Button("Reload programs", action: load)
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 16) {
+                            preview(review)
+                        }
+                        .padding()
+                    }
+                    .foregroundStyle(theme.ink)
+                    .background(theme.base)
+                } else {
+                    Form {
+                        if let entries {
+                            library(entries)
+                        } else if operation == nil {
+                            Button("Reload programs", action: load)
+                        }
+                    }
                 }
             }
             .disabled(operation != nil)
@@ -73,7 +85,8 @@ struct ProgramFilesView: View {
                     if let operation {
                         Button("Cancel") { operation.cancel() }
                     } else if review != nil {
-                        Button("Cancel") { review = nil }
+                        Button("Cancel", systemImage: "xmark") { review = nil }
+                            .labelStyle(.iconOnly).tint(.primary)
                     } else {
                         Button("Done") { dismiss() }
                     }
@@ -84,8 +97,8 @@ struct ProgramFilesView: View {
                     ProgressView("Working…").padding().frame(maxWidth: .infinity).background(.bar)
                 } else if let review {
                     Button(review.disposition.action) { confirm(review) }
-                        .buttonStyle(.borderedProminent).controlSize(.large)
-                        .padding().frame(maxWidth: .infinity).background(.bar)
+                        .buttonStyle(WorkoutButtonStyle(variant: .primary))
+                        .padding().frame(maxWidth: .infinity).background(theme.base)
                 }
             }
             .alert(item: $notice) { notice in
@@ -161,15 +174,25 @@ struct ProgramFilesView: View {
         return parts.joined(separator: " · ")
     }
 
+    private func reviewCard<Contents: View>(_ title: String, @ViewBuilder contents: () -> Contents) -> some View {
+        WorkoutCard {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(title).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                contents()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
     @ViewBuilder private func preview(_ file: ProgramFilePreview) -> some View {
-        Section("Program") {
+        reviewCard("Program") {
             Text(verbatim: file.name).font(.headline)
             LabeledContent("Exported", value: BackupFiles.formattedDate(file.exportedAt))
             LabeledContent("Destination", value: "This iPhone · signed out")
             Text(file.disposition.explanation)
             Text("Your current programs won’t change. Importing again adds a separate copy.")
         }
-        Section("Included records · \(file.count)") {
+        reviewCard("Included records · \(file.count)") {
             LabeledContent("Days", value: file.count(.days).formatted())
             LabeledContent("Exercises", value: file.count(.exercises).formatted())
             LabeledContent("Planned sets", value: file.count(.setPlans).formatted())
@@ -178,10 +201,12 @@ struct ProgramFilesView: View {
             LabeledContent("Replies", value: file.count(.noteReplies).formatted())
             LabeledContent("Workouts", value: file.count(.workouts).formatted())
             Text("These counts include archived records. Only import files you trust.")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(theme.dim)
         }
         if let sheetTabs {
-            ProgramSheetTabs(tabs: sheetTabs)
+            reviewCard("Spreadsheet tabs · \(sheetTabs.count)") {
+                ProgramSheetTabs(tabs: sheetTabs)
+            }
         }
     }
 

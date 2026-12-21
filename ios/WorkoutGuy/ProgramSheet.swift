@@ -43,22 +43,24 @@ private extension SheetTab.Kind {
 struct ProgramSheetTabs: View {
     let tabs: [SheetTab]
 
+    @Environment(\.workoutTheme) private var theme
+
     var body: some View {
-        Section {
+        VStack(alignment: .leading, spacing: 12) {
             ForEach(Array(tabs.enumerated()), id: \.offset) { index, tab in
+                if index > 0 { Divider() }
                 VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: tab.tab).font(.headline)
-                    Text(verbatim: detail(tab)).font(.subheadline).foregroundStyle(.secondary)
+                    Text(verbatim: detail(tab)).font(.subheadline).foregroundStyle(theme.dim)
                 }
                 .frame(minHeight: 44, alignment: .leading)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("sheet.tab.\(index)")
             }
-        } header: {
-            Text("Spreadsheet tabs · \(tabs.count)")
-        } footer: {
             Text("Each tab becomes a day. Every planned set gets a log: sets with a result are logged and the rest are skipped, so past weeks read as finished. The sheet has no dates, so each day gets an estimated one.")
+                .font(.footnote).foregroundStyle(theme.dim)
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func detail(_ tab: SheetTab) -> String {
