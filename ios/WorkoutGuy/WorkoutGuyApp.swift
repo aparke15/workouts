@@ -91,6 +91,8 @@ struct WorkoutGuyApp: App {
                 // Sheets disable their own forms. Disabling their presenter
                 // would also disable Retry on the sheet's failure alert.
                 .disabled(model.saving && model.correction == nil && model.editor == nil && model.historyEditor == nil)
+                // Undo for corrections, deletion and early finish. Takes no space without a notice.
+                .modifier(CorrectionFeedback())
                 .onChange(of: model.historyRevision) {
                     // A committed file restore can replace the entire lineup.
                     if showBackups { tab = .workout }

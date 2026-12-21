@@ -73,6 +73,8 @@ final class TrainingModel {
     var historyEditor: FinishedWorkout?
     var historyRevision = 0
     var correction: DurationCorrection?
+    /// Undo offers and problems for workout corrections (TrainingModel+Corrections.swift).
+    var corrections = CorrectionState()
     private(set) var blockingRepeatTap = false
     // Only an explicit start should cue the first phase. Restored clocks open silently.
     @ObservationIgnored var freshInterval = false
