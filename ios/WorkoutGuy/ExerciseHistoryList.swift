@@ -41,7 +41,8 @@ struct ExerciseHistoryList: View {
         let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
         return VStack(spacing: 8) {
             HStack {
-                WorkoutField(label: "Find an exercise", id: "history.search", prompt: "Find an exercise", text: $query, focus: focus)
+                WorkoutField(label: "Find an exercise", id: "history.search",
+                             prompt: size > .accessibility1 ? "Search" : "Find an exercise", text: $query, focus: focus)
                     .autocorrectionDisabled().textInputAutocapitalization(.never)
                     .submitLabel(.search).onSubmit { focus.wrappedValue = nil }
                 if !query.isEmpty {
