@@ -25,7 +25,7 @@
   "hashAlgorithm": "SHA-256",
   "reuse": {
     "before": "Both runs at the original planning merge. The eight Files screens and 28 exercise history screens are the defined before matrix. Corrections and themes introduce new screens.",
-    "after": "The two passes of each matrix use the same revision recorded in matrices. The correction captures precede a change to the Files overlay. Subsequent production changes were confined to initial scroll positioning in the unopened week picker and the Files import viewport. The Files matrix uses the final head.",
+    "after": "Each matrix records the source of both passes. Corrections preceded a Files overlay adjustment. The week picker and import viewport changed before the Files captures. Only Themes needed recapture for the rounded contrast warnings. All 12 theme states were repeated and audited. Only theme-warning-default and theme-warning-large changed. The final integration adds exporter and UI-test changes only after the theme capture commit. The app and theme capture inputs are identical.",
     "reproduction": "Run the named visual scripts from each recorded revision in an Xcode 27.3 environment with the iOS 27.3 simulator. Compare SHA-256 digests of the original PNGs in the first and repeat exports. No images have been modified or promoted."
   },
   "before": {
@@ -224,7 +224,7 @@
     "byteIdentical": 36
   },
   "after": {
-    "sha": "4ac5e08d3f6344cff20257ba7d521384c9124255",
+    "sha": "339957ca86d88ee2c28c287cf426609b98230ef1",
     "files": {
       "exercise-hold-dark-default.png": {
         "first": "0f43e63d8c87dc822c6bf6571da7bd01bc2a1189a78f2aa4994c91a17f35b7c8",
@@ -475,12 +475,12 @@
         "repeat": "d461b6bc5717d156ba2f23b3c4543d7f99a892d02038f7e2b53b1db61305d8bb"
       },
       "theme-warning-default.png": {
-        "first": "e457f94ed6dc5cddb38a99470d3b37fd3ba46987825bc1493697ff11fef12b68",
-        "repeat": "e457f94ed6dc5cddb38a99470d3b37fd3ba46987825bc1493697ff11fef12b68"
+        "first": "55c3676981ccf9f001401e941d8c656ec9b9f53269d614fa78f9dfc72eb3e513",
+        "repeat": "55c3676981ccf9f001401e941d8c656ec9b9f53269d614fa78f9dfc72eb3e513"
       },
       "theme-warning-large.png": {
-        "first": "6216ed254f1e1b21776591f073c20d981bd94402ce2a3d5675e2621b39fe6f50",
-        "repeat": "6216ed254f1e1b21776591f073c20d981bd94402ce2a3d5675e2621b39fe6f50"
+        "first": "f975e0e2971e9389c7a264aabf145c84f23845b0fa582daf1057805443c8b3cb",
+        "repeat": "f975e0e2971e9389c7a264aabf145c84f23845b0fa582daf1057805443c8b3cb"
       },
       "files-account-dark-default.png": {
         "first": "4778353d64c6750d07a1f7855968e1289e827864c2d5bef0f62e95994609fa16",
@@ -607,21 +607,21 @@
         }
       },
       "theme": {
-        "sha": "365fd3cdb7a80b91320e1a8207b48797339f2f96",
-        "tree": "44bdd24daf243e5d3b21811c085c815a967da20f",
+        "sha": "cb30387997ec497fb6545982933350202bda3555",
+        "tree": "c5c59ebf5d6aafe2855220f77e1ccc4762581591",
         "script": "bash ios/VisualTests/theme.sh",
         "passes": {
           "first": {
             "test": "WorkoutGuyUITests/ThemeVisualTests/testScreenshots",
             "images": 12,
-            "logSHA256": "de8d0ca688690411e1d1c51635f03032a3d8fd3a794267a1090393ff39ec8123",
+            "logSHA256": "bc61b992eca924384b36c73d82f4da6999e28574b4a4bf3599271fcba745dacb",
             "result": "passed",
             "auditsPassed": 0
           },
           "repeat": {
             "test": "WorkoutGuyUITests/ThemeVisualTests/testAccessibility",
             "images": 12,
-            "logSHA256": "b62cfd8be0d5f1f76e9012ff645aa76e5959383911e6fa2af0adbf23183a32ab",
+            "logSHA256": "22e6251344decd158c7254b14a4b1019ca34b2c094ad20d31bbd6ce78cc72b78",
             "result": "passed",
             "auditsPassed": 12
           }
