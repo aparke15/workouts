@@ -30,13 +30,7 @@ final class ProgramEditingVisualTests: XCTestCase {
                         let weeks = state == "long" ? 104 : 6
                         XCTAssertTrue(app.staticTexts["Week 1 of \(weeks)"].waitForExistence(timeout: 6))
                         navigate(app, to: state)
-                        // On iOS 27 a cold launch can leave the system home indicator
-                        // in either state. Reactivate the same scene before comparing
-                        // complete frames, including the indicator, on both passes.
-                        XCUIDevice.shared.press(.home)
-                        app.activate()
-                        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5))
-                        try capture(name, activity: activity)
+                        try capture(name, in: app, activity: activity)
                         if audit { try app.performAccessibilityAudit() }
                     }
                 }
@@ -95,22 +89,28 @@ final class ProgramEditingVisualTests: XCTestCase {
         #endif
     }
 
-    private func capture(_ name: String, activity: XCTActivity) throws {
+    private func capture(_ name: String, in app: XCUIApplication, activity: XCTActivity) throws {
+        // On iOS 27 the home indicator can change on the first activation.
+        // Require the entire frame to match across consecutive foreground visits.
         let screen = XCUIScreen.main
-        var previous = screen.screenshot()
-        for _ in 0..<10 {
+        var previous: Data?
+        for _ in 0..<4 {
+            XCUIDevice.shared.press(.home)
+            app.activate()
+            XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5))
             let shot = screen.screenshot()
-            if shot.pngRepresentation == previous.pngRepresentation {
+            let data = shot.pngRepresentation
+            if data == previous, screen.screenshot().pngRepresentation == data {
                 let image = try XCTUnwrap(shot.image.cgImage)
                 XCTAssertEqual(image.width, 1170)
                 XCTAssertEqual(image.height, 2532)
-                let attachment = XCTAttachment(data: shot.pngRepresentation, uniformTypeIdentifier: "public.png")
+                let attachment = XCTAttachment(data: data, uniformTypeIdentifier: "public.png")
                 attachment.name = name
                 attachment.lifetime = .keepAlways
                 activity.add(attachment)
                 return
             }
-            previous = shot
+            previous = data
         }
         XCTFail("Unstable frame for \(name)")
     }
