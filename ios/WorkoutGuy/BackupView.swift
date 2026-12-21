@@ -3,6 +3,7 @@ import WorkoutDomain
 import WorkoutStore
 
 struct BackupView: View {
+    @Environment(\.dynamicTypeSize) private var size
     @Environment(TrainingModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var status: (pending: Int, refused: Int)?
@@ -65,6 +66,12 @@ struct BackupView: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if review == nil {
+                    ToolbarItem(placement: .principal) {
+                        Text(title).font(.headline).foregroundStyle(.themeInk).dynamicTypeSize(size)
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                }
                 ToolbarItem(placement: .cancellationAction) {
                     if operation != nil {
                         Button("Cancel") { operation?.cancel() }

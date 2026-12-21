@@ -111,6 +111,10 @@ struct ThemeSettingsView: View {
         .navigationTitle("Theme")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text("Theme").font(.headline).foregroundStyle(.themeInk).dynamicTypeSize(size)
+                    .accessibilityAddTraits(.isHeader)
+            }
             ToolbarItem(placement: .confirmationAction) {
                 Button("Done", systemImage: "checkmark") { dismiss() }
                     .labelStyle(.iconOnly).tint(theme.ink)
