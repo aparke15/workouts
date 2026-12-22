@@ -21,8 +21,8 @@ All motion and geometry is original. **Trainer and device sign-off: pending.**
   overhead bar and the shoulder-press bells therefore start at neck to chin height, not on the deltoids.
 - The overhead press grip is a little wider than "just outside the shoulders". A narrower one leans the
   forearms in further as the elbows pass shoulder height. They still lean there.
-- These seven tracks leave both shoulder blades at rest relative to the spine. The 17-joint rig
-  supports shoulder motion, but the presses omit bench retraction and a shrug at lockout.
+- Both overhead presses rotate the shoulder blades up by 11° approaching lockout.
+  The bench movements keep the shoulder blades fixed relative to the spine.
 - The skull crusher uses the full barbell prop. An EZ bar or dumbbells are just as common.
 
 ## Sources

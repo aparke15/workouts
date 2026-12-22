@@ -21,6 +21,7 @@ import figure
 import rig
 from exercises.squats_batch import SQUATS
 from export_webgl import rest_points
+from skin import Skin
 
 LIMITS = dict(slip=1.5, sink=3.0, grip=14.0, head=-12.0, bite=9.0, step=22.0, seam=1.35)
 # A jump straightens the knees at up to about 800 degrees a second.
@@ -55,10 +56,10 @@ def regions(body):
     names = [group.name for group in body.vertex_groups]
     owner = np.array([names[max(v.groups, key=lambda g: g.weight).group] for v in body.data.vertices])
     return {key: np.array([o.rstrip("-1") == key for o in owner])
-            for key in ("head", "spine", "pelvis", "arm", "forearm", "thigh", "shin")}
+            for key in ("head", "spine", "scapula", "pelvis", "arm", "forearm", "thigh", "shin")}
 
 
-def check(skeleton, body, shoes, areas, exercise):
+def check(skeleton, surface, shoes, areas, exercise):
     attachments = exercise.animate(skeleton)
     loop = getattr(exercise, "LOOP", True)
     count = exercise.FRAMES
@@ -72,12 +73,7 @@ def check(skeleton, body, shoes, areas, exercise):
     for frame in range(1, count + 1):
         bpy.context.scene.frame_set(frame)
         bones = {b.name: b.matrix @ b.bone.matrix_local.inverted() for b in skeleton.pose.bones}
-        evaluated = body.evaluated_get(bpy.context.evaluated_depsgraph_get())
-        data = evaluated.to_mesh()
-        skin = np.empty(len(data.vertices) * 3)
-        data.vertices.foreach_get("co", skin)
-        evaluated.to_mesh_clear()
-        skin = skin.reshape(-1, 3)
+        skin = surface.transformed(bones)
         roots.append(bones["pelvis"].translation.copy())
         sink = max(sink, -skin[:, 2].min())
         if bench:
@@ -158,7 +154,7 @@ def check(skeleton, body, shoes, areas, exercise):
 
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    body = figure.mannequin(bpy.data.materials.new("Body"), triangles=7600)
+    body = figure.mannequin(bpy.data.materials.new("Body"), triangles=figure.WEB_TRIANGLES)
     skeleton = rig.bind(body)
     equipment.equip(skeleton, web=True)
     bpy.context.view_layer.update()
@@ -166,7 +162,9 @@ def main():
     shoes = {name: np.stack([p[:, 0], -p[:, 2], p[:, 1]], axis=1) for name, p in rest_points(
         [o for o in bpy.context.scene.objects if o.parent_bone.startswith("foot")]).items()}
     wanted = [e for e in SQUATS if not sys.argv[1:] or e.NAME in sys.argv[1:]]
-    results = [check(skeleton, body, shoes, regions(body), exercise) for exercise in wanted]
+    surface = Skin(skeleton)
+    areas = regions(body)
+    results = [check(skeleton, surface, shoes, areas, exercise) for exercise in wanted]
     sys.exit(0 if all(results) else 1)
 
 

@@ -35,6 +35,7 @@ def animate(rig):
         # The pelvis tucks first, then the ribs and legs rise together.
         tuck = ease((frame - 3) / (SETUP * 0.7))
         pose = curl(rig, TILT * tuck, LIFT * t, NOD * t)
+        pose.elevate(16)  # reach through the shoulder blades with the arms overhead
         pose.root.y = -0.1
         settle(pose)
         for side in (-1, 1):
@@ -61,6 +62,6 @@ def animate(rig):
             down = solve(lambda a: overhead(a)[1].z - 0.062, -60, 20)
             direction, wrist = overhead(lerp(down, LIFT + 2, t))
             wrist.x = side * HANDS
-            pose.hold(side, None, direction, (-side, 0, 0), (side * 0.5, -direction.z, direction.y), wrist=wrist)
+            pose.hold(side, None, direction, (-side, 0, 0), (side, -direction.z, direction.y), wrist=wrist)
         pose.key(frame)
     return []

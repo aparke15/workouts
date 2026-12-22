@@ -19,6 +19,9 @@ REST_PALM = Vector((0, -1, 0))
 # Pronation lives along the forearm as well as at the wrist. Half the hand's
 # twist about the forearm axis moves into the forearm bone.
 FOREARM_TWIST = 0.5
+REACH_LIMIT = 0.997
+# For a straight-arm movement, keep just enough bend to define the elbow plane.
+STRAIGHT = 0.99998
 
 
 def rotation(axis, degrees):
@@ -144,10 +147,15 @@ class Pose:
         middle = (self.rest("thigh1") + self.rest("thigh-1")) / 2
         self.place("pelvis", middle, target)
 
+    def elevate(self, degrees):
+        """Set both shoulder blades relative to the rib cage before solving the arms."""
+        for side in (-1, 1):
+            self.delta[f"scapula{side}"] = self.delta["spine"] @ rotation("Y", -side * degrees)
+
     def length(self, a, b):
         return (self.rest(b) - self.rest(a)).length
 
-    def reach(self, upper, lower, end, target, pole, rest_pole, limit=0.997):
+    def reach(self, upper, lower, end, target, pole, rest_pole, limit=REACH_LIMIT):
         """Two-bone IK putting `end`'s head on `target` with the middle joint toward `pole`.
 
         A target up to 3 mm past the soft limit is pulled in, so nearly straight
@@ -192,21 +200,56 @@ class Pose:
         bone = self.bones[f"hand{side}"]
         return align(bone.tail_local - bone.head_local, REST_PALM, direction, palm)
 
-    def hold(self, side, grip, direction, palm, elbow, wrist=None):
+    def hold(self, side, grip, direction, palm, elbow, wrist=None, limit=REACH_LIMIT,
+             pronated=False, forearm_roll=None, unwind=(0, 0.18)):
         """Put a hand's grip centre (or its wrist) on a world point.
 
         `direction` runs from the wrist to the knuckles. `palm` points from the
-        palm into the closed fingers, as the bar would sit.
+        palm into the closed fingers, as the bar would sit. `unwind` is the
+        upper-arm elevation where excess shoulder twist starts to ease out, and
+        the range it takes. Widen it when a fast arm crosses that range between
+        two samples, which would snap the muscle outlines around the arm.
         """
         hand = self.hand_rotation(side, direction, palm)
         if wrist is None:
             wrist = Vector(grip) - hand @ (self.grip(side) - self.rest(f"hand{side}"))
-        self.reach(f"arm{side}", f"forearm{side}", f"hand{side}", wrist, elbow, (0, 1, 0))
+        self.reach(f"arm{side}", f"forearm{side}", f"hand{side}", wrist, elbow, (0, 1, 0), limit)
         forearm = f"forearm{side}"
         axis = (self.rest(f"hand{side}") - self.rest(forearm)).normalized()
         relative = self.delta[forearm].transposed() @ hand
-        angle = twist_angle(relative, axis) * FOREARM_TWIST
-        self.delta[forearm] = self.delta[forearm] @ Matrix.Rotation(angle, 3, axis)
+        angle = twist_angle(relative, axis)
+        if pronated:
+            # A fully overhand grip straddles the signed +/- pi boundary.
+            # Keep the thumb turning inward even as the elbow flexes.
+            angle = side * ((side * angle) % math.tau)
+        # A deep turnover can bring the hand and forearm into opposition.
+        # There is no unique twist there, so the lift may key the roll.
+        roll = angle * FOREARM_TWIST if forearm_roll is None else math.radians(forearm_roll)
+        self.delta[forearm] = self.delta[forearm] @ Matrix.Rotation(roll, 3, axis)
+        # At overhead lockout the nearly straight elbow no longer fixes
+        # the upper arm's roll. Let it follow the turning forearm so the
+        # shoulder cap stays on the front of the joint. Rotating around
+        # the shoulder-to-elbow axis keeps both ends and the grip fixed.
+        upper = f"arm{side}"
+        long_axis = (self.rest(forearm) - self.rest(upper)).normalized()
+        arm = self.delta[upper] @ long_axis
+        elevation = (self.delta["spine"].transposed() @ arm).z
+        straight = arm.dot(self.delta[forearm] @ axis)
+        follow = ease((elevation - 0.25) / 0.75) * ease((straight + 0.15) / 1.15)
+        if follow and roll * side > 0:
+            self.delta[upper] = self.delta[upper] @ Matrix.Rotation(follow * roll, 3, long_axis)
+        # Below shoulder height an overhand grip can wind the upper arm
+        # past a quarter turn, even with little movement of the elbow.
+        # Ease that excess out of the shoulder without moving any joint.
+        top, span = unwind
+        if elevation < top:
+            blade = self.delta[f"scapula{side}"]
+            twist = twist_angle(blade.transposed() @ self.delta[upper], long_axis)
+            excess = abs(twist) - math.radians(60)
+            if excess > 0:
+                limited = excess / math.sqrt(1 + (excess / math.radians(12)) ** 2)
+                release = math.copysign(excess - limited, twist) * ease((top - elevation) / span)
+                self.delta[upper] = self.delta[upper] @ Matrix.Rotation(-release, 3, long_axis)
         self.delta[f"hand{side}"] = hand
 
     def placement(self, joint, world):

@@ -13,6 +13,7 @@ import {
   parseAnimationManifest,
   parseExerciseClip,
   playButtonLabel,
+  stillPosition,
   type AnimationManifest,
 } from './exerciseAnimation';
 import { BUILT_IN, libraryKey, type SharedEntry } from './library';
@@ -41,14 +42,32 @@ describe('exerciseAnimation domain', () => {
     expect(parseExerciseClip({ file: 'bicep-curl.0123456789abcdef.mp4', bytes: 0, durationMs: 1000 })).toBeUndefined();
     expect(parseExerciseClip({ file: 'bicep-curl.0123456789abcdef.mp4', bytes: 1000, durationMs: 0 })).toBeUndefined();
     expect(parseExerciseClip({ file: 'bicep-curl.0123456789abcdef.mp4', variant: 'bad\nline', bytes: 1000, durationMs: 1000 })).toBeUndefined();
+    const hold = { file: 'dead-hang.0123456789abcdef.mp4', bytes: 40000, durationMs: 4500, loop: false };
+    expect(parseExerciseClip(hold)).toEqual(hold);
+    expect(parseExerciseClip({ ...hold, loop: 'false' })).toBeUndefined();
+    expect(parseExerciseClip({ ...hold, preview: 0.4 })).toEqual({ ...hold, preview: 0.4 });
+    for (const preview of [0, 1, -0.2, NaN, '0.4', null]) expect(parseExerciseClip({ ...hold, preview })).toBeUndefined();
+    // A loop always previews a quarter of the way through.
+    expect(parseExerciseClip({ ...hold, loop: undefined, preview: 0.4 })).toBeUndefined();
   });
 
-  it('resolves canonical built-in names and aliases, but rejects related, free-text, and shared entries', () => {
+  it('picks the still pose from the playback policy', () => {
+    expect(stillPosition({})).toBe(0.25);
+    expect(stillPosition({ loop: true })).toBe(0.25);
+    expect(stillPosition({ loop: false })).toBe(1);
+    expect(stillPosition({ loop: false, preview: 0.4 })).toBe(0.4);
+  });
+
+  it('resolves names and aliases without falling back to a related exercise, free text or a shared entry', () => {
     expect(clipForName('bicep curl', clips)?.entry.name).toBe('bicep curl');
     expect(clipForName('dumbbell curl', clips)?.entry.name).toBe('bicep curl');
-    expect(clipForName('  RDL  ', clips)?.entry.name).toBe('romanian deadlift');
-    // Related names and free text must not resolve to another exercise's clip.
-    expect(clipForName('stiff leg deadlift', clips)).toBeUndefined();
+    const rdl = clipForName('  RDL  ', clips);
+    const stiff = clipForName('stiff leg deadlift', clips);
+    expect(rdl?.entry.name).toBe('romanian deadlift');
+    expect(stiff?.entry.name).toBe('stiff leg deadlift');
+    expect(stiff?.clip.file).not.toBe(rdl?.clip.file);
+    expect(clipForName('stiff leg deadlift', { 'romanian deadlift': rdl!.clip })).toBeUndefined();
+    expect(clipForName('RDL', { 'stiff leg deadlift': stiff!.clip })).toBeUndefined();
     expect(clipForName('curl', clips)).toBeUndefined();
     expect(clipForName('custom mystery lift', clips)).toBeUndefined();
     expect(clipForName('toString', clips)).toBeUndefined();
@@ -102,7 +121,8 @@ describe('published animations.json manifest', () => {
   it('uses canonical built-in keys and every file exists on disk with matching hash and bytes', () => {
     expect(rawManifest.format).toBe(ANIMATION_FORMAT);
     const keys = Object.keys(rawManifest.clips);
-    expect(keys.length).toBeGreaterThanOrEqual(2);
+    expect(keys.sort()).toEqual([...builtInKeys].sort());
+    const content = new Set<string>();
     for (const key of keys) {
       expect(builtInKeys.has(key), `orphan key: ${key}`).toBe(true);
       expect(aliasKeys.has(key), `alias key: ${key}`).toBe(false);
@@ -115,6 +135,8 @@ describe('published animations.json manifest', () => {
       const hashPrefix = createHash('sha256').update(bytes).digest('hex').slice(0, 16);
       const expectedHash = clip!.file.split('.')[1];
       expect(expectedHash, `hash mismatch for ${clip!.file}`).toBe(hashPrefix);
+      expect(content.has(hashPrefix), `duplicate video for ${key}`).toBe(false);
+      content.add(hashPrefix);
     }
   });
 });

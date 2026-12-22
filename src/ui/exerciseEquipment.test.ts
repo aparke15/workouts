@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { Box3, Vector3 } from 'three';
+import { Box3, CylinderGeometry, Mesh, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { afterEach, expect, test, vi } from 'vitest';
 import rig from '../data/howtos/rig.json';
@@ -18,6 +18,118 @@ function load(key: keyof typeof rig.demos) {
   const props = Object.fromEntries(entry.props.map((name) => [name, media(rig.props[name as keyof typeof rig.props].file)]));
   return loadDemo(media(rig.mannequin), media(entry.track), props);
 }
+
+test.each(['goblet squat', 'step-up', 'dip', 'chin-up'] as const)(
+  '%s shows opposing muscle groups together in profile', async (key) => {
+    const demo = await load(key);
+    try {
+      expect(demo.views.standing).toBe('side');
+      expect(demo.views.yaw('side')).toBe((key === 'step-up' ? -1 : 1) * Math.PI / 2);
+    } finally {
+      demo.dispose();
+    }
+  },
+);
+
+test.each(['pull-up', 'pull-up negatives', 'chin-up', 'scapular pull ups', 'dead hang', 'hanging leg raise'] as const)(
+  '%s keeps both elbows visible between the posts in the starting view', async (key) => {
+    const demo = await load(key);
+    try {
+      const angle = demo.views.yaw('3/4');
+      const across = new Vector3(Math.cos(angle), 0, -Math.sin(angle));
+      const station = demo.model.getObjectByName('pull-up-bar') as Mesh;
+      const positions = station.geometry.getAttribute('position');
+      // Ignore the feet and the horizontal rail. Project the inner edge of each upright.
+      const posts = Array.from({ length: positions.count }, (_, i) =>
+        station.localToWorld(new Vector3().fromBufferAttribute(positions, i)))
+        .filter((p) => p.y > 0.1 && p.z < -0.3).map((p) => p.dot(across));
+      const left = Math.max(...posts.filter((x) => x < 0)), right = Math.min(...posts.filter((x) => x > 0));
+      expect(Number.isFinite(right - left)).toBe(true);
+      const elbows = [-1, 1].map((side) => demo.model.getObjectByName('forearm' + side)!);
+      let clearance = Infinity;
+      for (let ms = 0; ms <= demo.duration; ms += 25) {
+        demo.pose(ms / demo.duration);
+        for (const elbow of elbows) {
+          const x = elbow.getWorldPosition(new Vector3()).dot(across);
+          clearance = Math.min(clearance, x - left, right - x);
+        }
+      }
+      // Leave space for the skin around the joint and a visible gap.
+      expect(clearance).toBeGreaterThan(0.07);
+    } finally {
+      demo.dispose();
+    }
+  },
+);
+
+test('single-arm plank shows the moving arm from behind and the standing obliques from in front', async () => {
+  const demo = await load('single-arm plank');
+  try {
+    expect(demo.views.yaw('3/4')).toBeGreaterThan(Math.PI / 2);
+    expect(demo.views.standing).toBe('3/4');
+    expect(demo.views.yaw('3/4', true)).toBe(Math.PI / 4);
+  } finally {
+    demo.dispose();
+  }
+});
+
+test.each(['banded push-up', 'donkey kick', 'glute bridge march', 'rope climb', 'battle ropes'] as const)(
+  '%s keeps a round, untwisted cross-section when the rope or band changes direction', async (key) => {
+    const demo = await load(key);
+    try {
+      const cords: CylinderGeometry[] = [];
+      demo.model.traverse(item => {
+        if (item instanceof Mesh && item.geometry instanceof CylinderGeometry && item.geometry.parameters.openEnded) {
+          cords.push(item.geometry);
+        }
+      });
+      expect(cords.length).toBeGreaterThan(0);
+      const normal = new Vector3(), prev = new Vector3();
+      let worst = 0, alignment = 1;
+      for (let ms = 0; ms <= demo.duration; ms += 25) {
+        demo.pose(ms / demo.duration);
+        for (const mesh of cords) {
+          const normals = mesh.getAttribute('normal');
+          const stride = mesh.parameters.radialSegments + 1;
+          for (let i = 0; i < normals.count; i++) {
+            normal.fromBufferAttribute(normals, i);
+            worst = Math.max(worst, Math.abs(normal.lengthSq() - 1));
+            if (i >= stride) alignment = Math.min(alignment, normal.dot(prev.fromBufferAttribute(normals, i - stride)));
+          }
+        }
+      }
+      expect(worst).toBeLessThan(1e-5);
+      expect(alignment).toBeGreaterThan(0);
+    } finally {
+      demo.dispose();
+    }
+  },
+);
+
+test.each(['cable crunch', 'dumbbell row', 'rowing machine', 'dead hang', 'plank', 'bird-dog', 'single-arm plank'] as const)(
+  '%s muscle view hides all equipment and preserves the original pose', async (key) => {
+    const demo = await load(key);
+    try {
+      function snapshot() {
+        demo.model.updateMatrixWorld(true);
+        const result: number[][] = [];
+        demo.model.traverseVisible(node => result.push(node.matrixWorld.toArray()));
+        return result;
+      }
+      demo.pose(0.435);
+      const before = snapshot();
+      demo.pose(0.435, true);
+      const visible = snapshot();
+      // Only the figure, its joints and the contact patch are visible.
+      expect(visible).toHaveLength(1 + 17 + 2);
+      expect(demo.model.getObjectByName('head')!.getWorldPosition(new Vector3()).y).toBeGreaterThan(1.5);
+      demo.pose(0.435);
+      expect(snapshot()).toEqual(before);
+    } finally {
+      demo.dispose();
+    }
+  },
+);
 
 // Read the node names from the exported clip so changing the order of static meshes is harmless.
 async function animated(demo: Awaited<ReturnType<typeof load>>, prop: keyof typeof rig.props, property: string) {

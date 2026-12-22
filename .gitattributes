@@ -1,0 +1,2 @@
+# Deflate-compressed motion tracks may contain no NUL bytes. Keep their content hashes stable.
+public/exercise-media/*.track binary
