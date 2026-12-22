@@ -109,6 +109,40 @@ final class DemoTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Atlas matches"].exists)
     }
 
+    // The track puts the kettlebell on hand1, at positive x, and works that side.
+    // The web's front camera looks along -z, so it is on the right of the screen.
+    func testOneSidedHighlight() throws {
+        launch("suitcase carry")
+        play()
+        app.buttons["demo.toggle"].tap()
+        app.sliders["demo.position"].adjust(toNormalizedSliderPosition: 0)
+        app.buttons["demo.angle.front"].tap()
+        capture("one-sided")
+        let image = try XCTUnwrap(app.images["demo.figure"].screenshot().image.cgImage)
+        let size = 500
+        let context = try XCTUnwrap(CGContext(data: nil, width: size, height: size, bitsPerComponent: 8,
+                                              bytesPerRow: size * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: size, height: size))
+        let pixels = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+        func count(_ x: Range<Int>, _ y: Range<Int>, _ match: (Int, Int, Int) -> Bool) -> Int {
+            y.reduce(0) { sum, y in
+                sum + x.count { x in
+                    let i = (y * size + x) * 4
+                    return match(Int(pixels[i]), Int(pixels[i + 1]), Int(pixels[i + 2]))
+                }
+            }
+        }
+        func accent(_ x: Range<Int>, _ y: Range<Int>) -> Int { count(x, y) { r, g, b in g > r && g - b > 60 } }
+        func metal(_ x: Range<Int>) -> Int { count(x, 270..<310) { r, _, _ in r > 90 } }
+        XCTAssertGreaterThan(metal(290..<340), 500, "Weight on the right")
+        XCTAssertEqual(metal(155..<205), 0, "No weight on the left")
+        XCTAssertGreaterThan(accent(295..<330, 155..<230), 500, "Forearm with the weight")
+        XCTAssertEqual(accent(160..<195, 155..<230), 0, "Other forearm")
+        XCTAssertGreaterThan(accent(205..<230, 125..<195), 500, "Obliques on the left")
+        XCTAssertGreaterThan(accent(260..<287, 125..<195), 500, "Obliques on the right")
+    }
+
     func testDamagedTrackAndRetryKeepInstructionsAvailable() {
         launch("broken test fixture")
         app.buttons["demo.play"].tap()
