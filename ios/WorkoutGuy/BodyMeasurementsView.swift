@@ -11,7 +11,7 @@ extension TrainingModel {
         guard let action else { return try await store.command(in: space) { try $0.bodyJournal() } }
         guard let journal, !saving else { throw BodyError.stale }
         saving = true
-        defer { saving = false }
+        defer { if self.store === store { saving = false } }
         let stamp = TrainingWrite(at: Self.now, ids: RandomIDs())
         #if DEBUG
         let fault = debug.bodyFault()

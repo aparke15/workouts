@@ -344,6 +344,7 @@ extension TrainingModel {
         Task {
             do {
                 let committed = try await pending.value
+                self.committed(to: store)
                 // The grant or shown space changed while this was saving:
                 // leaveScope already cleared the screen and the flag.
                 guard self.store === store else { return }
@@ -410,13 +411,12 @@ extension TrainingModel {
                 // A delivery may have arrived after the transaction captured
                 // its inputs. Drain it even when the result is a paused rest.
                 saving = false
-                self.committed(to: store)
                 persistExpiry()
+            } catch _ where self.store !== store {
+                // The space changed while this was saving. The screen is already another scope's.
             } catch StoreError.wrongSpace {
-                guard self.store === store else { return }
                 invalidateShownSpace()
             } catch let error where error is ProgramScheduleError || error is WorkoutInputError || error is PlateSettingsError {
-                guard self.store === store else { return }
                 editor = nil
                 historyEditor = nil
                 snapshot = nil
