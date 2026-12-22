@@ -4,6 +4,7 @@ local-assets
 dev-dist
 test-results
 playwright-report
+blob-report
 *.tsbuildinfo
 .claude/settings.local.json
 .env*.local

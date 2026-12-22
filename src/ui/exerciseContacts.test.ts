@@ -204,7 +204,10 @@ for (const key of ['front squat', 'glute hyperextension'] as const) {
   });
 }
 
-test.each(['jump squats', 'hollow body hold'] as const)('%s shoes clear the floor between samples', async (key) => {
+test.each([
+  'jump squats', 'hollow body hold', 'bird-dog', 'bird dog hold', 'inchworm',
+  'downward dog to low lunge', '90/90 switch', 'plow pose', 'supported shoulderstand',
+] as const)('%s shoes clear the floor between samples', async (key) => {
   const demo = await load(key);
   try {
     const body = demo.model.getObjectByName('Athlete') as SkinnedMesh;
@@ -225,5 +228,109 @@ test.each(['jump squats', 'hollow body hold'] as const)('%s shoes clear the floo
     expect(lowest).toBeGreaterThan(-0.003); // Same tolerance as squats_check.py.
   } finally {
     demo.dispose();
+  }
+});
+
+test.each(['downward dog knee tuck', 'downward dog to knee drive', 'downward dog to low lunge'] as const)(
+  '%s swings the raised knee under the hip while both palms stay planted', async (key) => {
+    const demo = await load(key);
+    try {
+      const at = (name: string) => demo.model.getObjectByName(name)!.getWorldPosition(new Vector3());
+      const knee = (phase: number) => {
+        // The lunge uses the same drive in the first half of its outbound motion.
+        demo.pose(phase * (key === 'downward dog to low lunge' ? 0.51 : 1));
+        for (const side of [-1, 1]) {
+          const palm = at('hand' + side);
+          expect(palm.distanceTo(new Vector3(side * 0.244, 0.032, 0))).toBeLessThan(0.001);
+        }
+        return at('shin1').sub(at('thigh1'));
+      };
+      expect(knee(0.24).z).toBeLessThan(-0.35);
+      expect(knee(0.36).y).toBeLessThan(-0.38);
+      expect(knee(0.45).z).toBeGreaterThan(0.28);
+    } finally {
+      demo.dispose();
+    }
+  },
+);
+
+test('90/90 switch pivots over both heels and keeps the knees bent through centre', async () => {
+  const demo = await load('90/90 switch');
+  try {
+    const joint = (name: string) => demo.model.getObjectByName(name)!;
+    const at = (name: string) => joint(name).getWorldPosition(new Vector3());
+    for (let ms = 0; ms <= demo.duration; ms += 25) {
+      demo.pose(ms / demo.duration);
+      for (const s of [-1, 1]) {
+        const knee = at('shin' + s);
+        const bend = at('thigh' + s).sub(knee).angleTo(at('foot' + s).sub(knee));
+        expect(Math.abs(bend - Math.PI / 2)).toBeLessThan(3 * Math.PI / 180);
+        // The heel rolls onto its edge. Its horizontal centre stays fixed.
+        const heel = joint('foot' + s).localToWorld(new Vector3(-s * 0.00207, -0.055, -0.01284));
+        expect(Math.hypot(heel.x - s * 0.494, heel.z - 0.436)).toBeLessThan(0.001);
+      }
+    }
+  } finally {
+    demo.dispose();
+  }
+});
+
+test('the inchworm walks out on alternating hands and reaches a high plank', async () => {
+  const demo = await load('inchworm');
+  try {
+    const at = (name: string) => demo.model.getObjectByName(name)!.getWorldPosition(new Vector3());
+    const plants: number[] = [];
+    for (let ms = 0.16 * demo.duration; ms < 0.48 * demo.duration; ms += 25) {
+      demo.pose(ms / demo.duration);
+      const left = at('hand-1').y, right = at('hand1').y;
+      expect(Math.min(left, right)).toBeCloseTo(0.032, 2);
+      if (Math.max(left, right) > 0.07) {
+        const side = left < right ? -1 : 1;
+        if (side !== plants.at(-1)) plants.push(side);
+      }
+    }
+    expect(plants).toEqual([-1, 1, -1, 1, -1, 1, -1, 1]);
+    demo.pose(0.5);
+    for (const s of [-1, 1]) {
+      expect(at('arm' + s).z).toBeCloseTo(at('hand' + s).z, 2);
+      expect(at('arm' + s).y).toBeGreaterThan(0.62);
+    }
+  } finally {
+    demo.dispose();
+  }
+});
+
+test('hands open for floor work, keep the fingertips planted and close again for a barbell', async () => {
+  for (const key of ['glute kickback', 'back squat'] as const) {
+    const demo = await load(key);
+    try {
+      const body = demo.model.getObjectByName('Athlete') as SkinnedMesh;
+      expect(body.geometry.morphAttributes).toEqual({});
+      for (const side of [-1, 1]) {
+        const bone = body.skeleton.getBoneByName('hand' + side)!;
+        const hand = rigidVertices(body, bone.name);
+        const point = new Vector3();
+        let start: Vector3 | undefined;
+        for (const progress of [0, 0.25, 0.5, 0.75, 1]) {
+          demo.pose(progress);
+          demo.model.updateMatrixWorld();
+          const wrist = bone.getWorldPosition(new Vector3());
+          const vertices = hand.map(i => body.getVertexPosition(i, point).clone());
+          const length = Math.max(...vertices.map(v => v.distanceTo(wrist)));
+          if (key === 'back squat') {
+            expect(length).toBeLessThan(0.146);
+            continue;
+          }
+          expect(length).toBeGreaterThan(0.174);
+          const fingers = vertices.filter(v => v.distanceTo(wrist) > 0.15);
+          expect(Math.min(...fingers.map(v => v.y))).toBeCloseTo(0, 2);
+          expect(Math.min(...vertices.map(v => v.y))).toBeGreaterThan(-0.004);
+          start ??= fingers[0]!.clone();
+          expect(fingers[0]!.distanceTo(start)).toBeLessThan(0.0005);
+        }
+      }
+    } finally {
+      demo.dispose();
+    }
   }
 });

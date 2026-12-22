@@ -10,6 +10,7 @@ FRAMES = 72
 ACTIVE = {"quads", "glutes"}
 
 FRONT, REAR = -1, 1  # sides of the working and the elevated leg
+WORKING_SIDE = FRONT
 FRONT_ANKLE = Vector((-0.12, -0.42, 0.09))
 PAD = 0.443  # bench top, with the pad slightly compressed
 # The laces rest on the pad, toes pointing back. This rotation brings the

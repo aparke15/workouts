@@ -5,7 +5,8 @@ import math
 from mathutils import Matrix, Vector
 
 from cables_props import SOCKET
-from pose import Pose, align, rotation, transform
+from grips import bench_seat
+from pose import Pose, align, lerp, rep, rotation, transform
 
 
 def standing(rig, lean=0):
@@ -54,3 +55,15 @@ def raise_dumbbells(pose, degrees, elbow_bend):
                  + forearm * pose.length("forearm1", "hand1"))
         pose.hold(side, None, forearm, palm, (0, 1, 0), wrist=wrist)
     return [("dumbbell", f"hand{side}", Matrix.Translation(pose.grip(side))) for side in (-1, 1)]
+
+
+def lateral_raise(rig, frames, *, seated=False, bodyweight=False):
+    """Fixed soft elbows, hands just forward of the body and level at the top."""
+    pose, furniture = bench_seat(rig) if seated else (standing(rig), [])
+    for i in range(frames + 1):
+        lift = rep(i / frames, bottom=0.44, rise=0.52)
+        pose.elevate(5 * lift)
+        angle = lerp(10 if seated else 6, 90, lift)
+        weights = raise_dumbbells(pose, angle, 12 if bodyweight else 17)
+        pose.key(i + 1)
+    return furniture if bodyweight else furniture + weights

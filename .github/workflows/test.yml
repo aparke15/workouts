@@ -33,10 +33,27 @@ jobs:
       # Includes the sync tests, which run supabase/schema.sql in PGlite (docs/adr/0001).
       - run: pnpm test
 
-  e2e:
-    name: e2e
+  # The browser tests split across runners, each with its own builds and fake Supabase. The rest of
+  # the suite runs in four shards. The 3D demo sweep (tagged @3d in e2e/howto.spec.ts) is a quarter
+  # of the suite and CPU-bound, so two at once on one runner each take ~1.6x as long: it gets three
+  # runners of its own, one test at a time. Each job uploads a blob report; the e2e job below merges
+  # them into one.
+  e2e-shard:
+    name: e2e ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      # Let every shard finish, so the merged report shows all failures.
+      fail-fast: false
+      matrix:
+        include:
+          - { name: shard 1/4, id: 1, args: --shard=1/4 --grep-invert @3d }
+          - { name: shard 2/4, id: 2, args: --shard=2/4 --grep-invert @3d }
+          - { name: shard 3/4, id: 3, args: --shard=3/4 --grep-invert @3d }
+          - { name: shard 4/4, id: 4, args: --shard=4/4 --grep-invert @3d }
+          - { name: 3D 1/3, id: 3d-1, args: --shard=1/3 --grep @3d --workers=1 }
+          - { name: 3D 2/3, id: 3d-2, args: --shard=2/3 --grep @3d --workers=1 }
+          - { name: 3D 3/3, id: 3d-3, args: --shard=3/3 --grep @3d --workers=1 }
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -48,12 +65,75 @@ jobs:
       # playwright.config.ts uses the default project, Chromium.
       - run: pnpm exec playwright install --with-deps chromium
       # Starts e2e/fake-supabase.ts and a production build itself (CI=true: never reuses a server).
-      - run: pnpm e2e
+      - run: pnpm e2e ${{ matrix.args }} --reporter=blob,dot
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: blob-report-${{ matrix.id }}
+          path: blob-report/
+          retention-days: 1
+
+  # Two tabs sharing one IndexedDB: sync, switching and Undo stay in their own space. Its own job so
+  # it runs alongside the shards instead of after them.
+  e2e-tabs:
+    name: e2e two tabs
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm e2e:tabs
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-results
-          path: |
-            playwright-report/
-            test-results/
+          name: two-tabs-results
+          path: test-results/
           retention-days: 7
+
+  # main requires a check named exactly "e2e": this job is it. It merges the shards' reports into one
+  # HTML report (download the playwright-report artifact, then pnpm exec playwright show-report
+  # <folder>) and passes only if every shard and the two-tab job passed.
+  e2e:
+    name: e2e
+    needs: [e2e-shard, e2e-tabs]
+    # Without always() a failed shard would skip this job, and a skipped required check counts as passing.
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: blob-report-*
+          path: all-blob-reports
+      # Blobs are named after their shard number ("shard 1/4" and "3D 1/3" both end in -1.zip), so
+      # prefix each with its artifact's name to be sure none overwrites another.
+      - run: |
+          for dir in all-blob-reports/*/; do
+            for zip in "$dir"*.zip; do mv "$zip" "all-blob-reports/$(basename "$dir")-$(basename "$zip")"; done
+            rmdir "$dir"
+          done
+      - if: ${{ hashFiles('all-blob-reports/*') != '' }}
+        run: pnpm exec playwright merge-reports --reporter html ./all-blob-reports
+      - if: ${{ hashFiles('playwright-report/index.html') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 14
+      - name: every shard and the two-tab job passed
+        run: |
+          test "${{ needs.e2e-shard.result }}" = success
+          test "${{ needs.e2e-tabs.result }}" = success

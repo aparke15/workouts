@@ -23,7 +23,7 @@ TAKEOFF, LAND = 0.765, 0.845
 
 # Reach forward before lifting the heels. This leaves room for the thighs
 # under the abdomen on both sides of the hop.
-CROUCH = (HANDS_Y + 0.03, 0.70, 72)  # shoulder y, shoulder z and trunk pitch with the hands planted
+CROUCH = (HANDS_Y + 0.015, 0.70, 72)  # shoulder y, shoulder z and trunk pitch with the hands planted
 
 
 def hips_of(y, z, pitch):
@@ -31,7 +31,7 @@ def hips_of(y, z, pitch):
     return y + TRUNK * math.sin(a), z - TRUNK * math.cos(a)
 
 
-def animate(rig):
+def pose_at(rig, phase):
     plank = HighPlank(rig, HANDS, PLANK_FEET, hands_y=HANDS_Y)
     rest = Pose(rig)
     level = 90 - plank.incline
@@ -54,68 +54,71 @@ def animate(rig):
              (LAND, 34), (0.87, 0)]
     arms = [(RISE, 8), (0.69, 55), (TAKEOFF - 0.01, 168), (LAND, 168), (0.97, 0)]
 
-    for frame in range(1, FRAMES + 2):
-        phase = (frame - 1) / FRAMES % 1
-        planted = DOWN <= phase <= RISE
-        pose = Pose(rig)
-        air = 0
+    planted = DOWN <= phase <= RISE
+    pose = Pose(rig)
+    air = 0
+    if planted:
+        sy = [(BACK, CROUCH[0]), (PLANK, HANDS_Y), (IN, HANDS_Y), (SQUAT, CROUCH[0])]
+        sz = [(BACK, CROUCH[1]), (PLANK, plank.shoulders.z), (IN, plank.shoulders.z), (SQUAT, CROUCH[1])]
+        pitch = [(BACK, CROUCH[2]), (0.30, level + 4), (PLANK + 0.02, level), (IN - 0.01, level),
+                 (0.535, level + 4), (SQUAT, CROUCH[2])]
+        pose.turn(rotation("X", monotone(pitch, phase)))
+        middle = (pose.rest("arm1") + pose.rest("arm-1")) / 2
+        pose.place("spine", middle, (0, monotone(sy, phase), monotone(sz, phase)))
+    else:
+        first = phase < DOWN
+        pose.turn(rotation("X", monotone(lean if first else lean2, phase)))
+        if TAKEOFF < phase < LAND:
+            u = (phase - TAKEOFF) / (LAND - TAKEOFF)
+            air = 0.1 * 4 * u * (1 - u)
+        pose.hips((0, monotone(y if first else y2, phase), monotone(z if first else z2, phase) + air))
+    pose.bend("head", rotation("X", -0.35 * (90 - 90 * math.cos(math.radians(
+        math.degrees(pose.delta["spine"].to_euler().x))))))
+
+    # Feet: 0 under the hips, 1 in the plank, with a low hop between.
+    if phase < 0.42:
+        hop = min(1, max(0, (phase - BACK) / (PLANK - BACK)))
+        away = ease(hop)
+    else:
+        hop = min(1, max(0, (phase - IN) / (SQUAT - IN)))
+        away = 1 - ease(hop)
+    lift = 0.072 * math.sin(math.pi * hop)
+    tilt = monotone(heel if phase < 0.42 else heel2, phase)
+    # Track over the turned-out shoes in the crouch, then straighten for the plank.
+    outward = monotone([(0.11, 0.10), (DOWN, 0.25), (RISE, 0.25), (0.71, 0.10)], phase)
+    for side in (-1, 1):
+        squat = rotation("X", tilt) @ turned[side]
+        foot = squat.to_quaternion().slerp(TUCK.to_quaternion(), away).to_matrix()
+        contact = toes[side].lerp(plank.contacts[side], away) + Vector((0, 0, lift))
+        sole = foot @ (toe(side) - rest.rest(f"foot{side}"))
+        contact.z += air
+        ankle = contact - sole
+        pose.leg(side, ankle, (side * outward * (1 - away), -1 + 0.85 * away, -away), foot)
+
+    for side in (-1, 1):
         if planted:
-            sy = [(BACK, CROUCH[0]), (PLANK, HANDS_Y), (IN, HANDS_Y), (SQUAT, CROUCH[0])]
-            sz = [(BACK, CROUCH[1]), (PLANK, plank.shoulders.z), (IN, plank.shoulders.z), (SQUAT, CROUCH[1])]
-            pitch = [(BACK, CROUCH[2]), (0.30, level + 4), (PLANK + 0.02, level), (IN - 0.01, level),
-                     (0.535, level + 4), (SQUAT, CROUCH[2])]
-            pose.turn(rotation("X", monotone(pitch, phase)))
-            middle = (pose.rest("arm1") + pose.rest("arm-1")) / 2
-            pose.place("spine", middle, (0, monotone(sy, phase), monotone(sz, phase)))
+            knuckles(pose, side, plank.grips[side])
+            continue
+        shoulder = pose.head(f"arm{side}")
+        swing = 0 if phase < DOWN else monotone(arms, phase)
+        turn = rotation("X", -swing)
+        reach = 0.665
+        grip = shoulder + turn @ Vector((side * 0.06, 0, -reach))
+        direction = turn @ Vector((0, 0, -1))
+        if phase < DOWN:
+            weight = ease((phase - 0.07) / (DOWN - 0.07))
         else:
-            first = phase < DOWN
-            pose.turn(rotation("X", monotone(lean if first else lean2, phase)))
-            if TAKEOFF < phase < LAND:
-                u = (phase - TAKEOFF) / (LAND - TAKEOFF)
-                air = 0.1 * 4 * u * (1 - u)
-            pose.hips((0, monotone(y if first else y2, phase), monotone(z if first else z2, phase) + air))
-        pose.bend("head", rotation("X", -0.35 * (90 - 90 * math.cos(math.radians(
-            math.degrees(pose.delta["spine"].to_euler().x))))))
+            weight = 1 - ease((phase - RISE) / 0.06)
+        grip = grip.lerp(plank.grips[side], weight)
+        # The floor is out of reach until the shoulders come down.
+        span = grip - shoulder
+        grip = shoulder + span * min(1, 0.672 / span.length)
+        pose.hold(side, grip, direction.lerp(Vector((0, 0, -1)), weight), (-side, 0, 0),
+                  turn @ Vector((side * 0.35, 1, 0.1)))
+    return pose
 
-        # Feet: 0 under the hips, 1 in the plank, with a low hop between.
-        if phase < 0.42:
-            hop = min(1, max(0, (phase - BACK) / (PLANK - BACK)))
-            away = ease(hop)
-        else:
-            hop = min(1, max(0, (phase - IN) / (SQUAT - IN)))
-            away = 1 - ease(hop)
-        lift = 0.072 * math.sin(math.pi * hop)
-        tilt = monotone(heel if phase < 0.42 else heel2, phase)
-        # Track over the turned-out shoes in the crouch, then straighten for the plank.
-        outward = monotone([(0.11, 0.10), (DOWN, 0.25), (RISE, 0.25), (0.71, 0.10)], phase)
-        for side in (-1, 1):
-            squat = rotation("X", tilt) @ turned[side]
-            foot = squat.to_quaternion().slerp(TUCK.to_quaternion(), away).to_matrix()
-            contact = toes[side].lerp(plank.contacts[side], away) + Vector((0, 0, lift))
-            sole = foot @ (toe(side) - rest.rest(f"foot{side}"))
-            contact.z += air
-            ankle = contact - sole
-            pose.leg(side, ankle, (side * outward * (1 - away), -1 + 0.85 * away, -away), foot)
 
-        for side in (-1, 1):
-            if planted:
-                knuckles(pose, side, plank.grips[side])
-                continue
-            shoulder = pose.head(f"arm{side}")
-            swing = 0 if phase < DOWN else monotone(arms, phase)
-            turn = rotation("X", -swing)
-            reach = 0.665
-            grip = shoulder + turn @ Vector((side * 0.06, 0, -reach))
-            direction = turn @ Vector((0, 0, -1))
-            if phase < DOWN:
-                weight = ease((phase - 0.07) / (DOWN - 0.07))
-            else:
-                weight = 1 - ease((phase - RISE) / 0.06)
-            grip = grip.lerp(plank.grips[side], weight)
-            # The floor is out of reach until the shoulders come down.
-            span = grip - shoulder
-            grip = shoulder + span * min(1, 0.672 / span.length)
-            pose.hold(side, grip, direction.lerp(Vector((0, 0, -1)), weight), (-side, 0, 0),
-                      turn @ Vector((side * 0.35, 1, 0.1)))
-        pose.key(frame)
+def animate(rig):
+    for frame in range(1, FRAMES + 2):
+        pose_at(rig, (frame - 1) / FRAMES % 1).key(frame)
     return []
