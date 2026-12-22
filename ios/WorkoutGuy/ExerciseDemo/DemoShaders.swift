@@ -90,6 +90,8 @@ enum DemoShaders {
         out.workingX = workingX;
         return out;
     }
+    float3 encoded(float3 c) { return select(1.055f * pow(c, 1 / 2.4f) - 0.055f, 12.92f * c, c <= 0.0031308f); }
+    float3 decoded(float3 c) { return select(pow((c + 0.055f) / 1.055f, 2.4f), c / 12.92f, c <= 0.04045f); }
     fragment float4 demoCoverage() { return float4(1); }
     fragment float4 demoPixel(Varying in [[stage_in]], texture2d<float> atlas [[texture(0)]],
                                texture2d<float> coverage [[texture(1)]], constant Camera &camera [[buffer(1)]],
@@ -98,9 +100,9 @@ enum DemoShaders {
             float distance = length(in.uv);
             if (distance >= 1) discard_fragment();
             // The web's gradient stops. Its canvas multiplies the encoded color
-            // by alpha, so apply the matching power to this linear one.
+            // by alpha. Do the same, then decode for the sRGB target.
             float alpha = distance < 0.5 ? mix(0.753f, 0.439f, 2 * distance) : 0.878f * (1 - distance);
-            return float4(in.color * pow(alpha, 2.2f), alpha);
+            return float4(decoded(encoded(in.color) * alpha), alpha);
         }
         constexpr sampler sampler2d(s_address::repeat, t_address::clamp_to_edge, filter::linear);
         float3 color = in.color;
