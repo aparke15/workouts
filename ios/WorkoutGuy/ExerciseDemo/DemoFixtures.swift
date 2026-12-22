@@ -145,7 +145,7 @@ struct DemoShape {
                     indices += [0, 1, 2, 2, 1, 3].map { first + $0 }
                 }
             }
-            (self.vertices, self.indices) = (vertices, indices)
+            self.init(vertices: vertices, indices: indices)
         case .tube:
             // Repeat the rims so the flat ends keep a crisp edge.
             self.init(profile: [([0, -0.5], [0, -1]), ([1, -0.5], [0, -1]), ([1, -0.5], [1, 0]),
@@ -161,8 +161,13 @@ struct DemoShape {
         }
     }
 
+    private init(vertices: [DemoVertex], indices: [UInt16]) {
+        self.vertices = vertices
+        self.indices = indices
+    }
+
     private init(profile: [(SIMD2<Float>, SIMD2<Float>)], sides: Int, axis: Int = 1) {
-        vertices = profile.flatMap { point, normal in
+        let vertices = profile.flatMap { point, normal in
             (0...sides).map { side in
                 let angle = Float(side) * 2 * .pi / Float(sides)
                 func place(_ v: SIMD2<Float>) -> SIMD3<Float> {
@@ -172,7 +177,7 @@ struct DemoShape {
                 return DemoVertex(place(point), place(normal))
             }
         }
-        indices = Self.grid(rows: profile.count - 1, sides: sides)
+        self.init(vertices: vertices, indices: Self.grid(rows: profile.count - 1, sides: sides))
     }
 
     /// Triangles between consecutive rings. A shorter tube uses a prefix.
