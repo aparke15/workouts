@@ -60,7 +60,8 @@ final class CoachingTests: XCTestCase {
             XCTAssertTrue(client.waitForExistence(timeout: 10))
             reveal(app, client)
             XCTAssertTrue(client.isHittable)
-            client.tap()
+            // SwiftUI exposes the whole row as a switch. Tap the control at its trailing edge.
+            client.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
             XCTAssertEqual(client.value as? String, "1")
         }
         let send = app.buttons["assign.send"]
