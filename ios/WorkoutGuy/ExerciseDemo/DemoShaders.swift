@@ -73,7 +73,7 @@ enum DemoShaders {
                 n = rotateJoint(q,n);
                 uv = float2(v.uv) / 32767.0 + float2(0.5,0);
             } else {
-                color = float3(v.channels.rgb) / 255.0;
+                color *= float3(v.channels.rgb) / 255.0;
             }
         } else if (mode == 2) {
             float angle = float(id / 2) * M_PI_F / 4;
@@ -97,7 +97,10 @@ enum DemoShaders {
         if (in.mode == 3) {
             float distance = length(in.uv);
             if (distance >= 1) discard_fragment();
-            return float4(in.color, 0.75 * (1 - distance));
+            // The web's gradient stops. Its canvas multiplies the encoded color
+            // by alpha, so apply the matching power to this linear one.
+            float alpha = distance < 0.5 ? mix(0.753f, 0.439f, 2 * distance) : 0.878f * (1 - distance);
+            return float4(in.color * pow(alpha, 2.2f), alpha);
         }
         constexpr sampler sampler2d(s_address::repeat, t_address::clamp_to_edge, filter::linear);
         float3 color = in.color;

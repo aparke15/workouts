@@ -62,7 +62,8 @@ final class DemoRenderer {
         desc.fragmentFunction = library.makeFunction(name: "demoPixel")
         desc.colorAttachments[0].pixelFormat = .bgra8Unorm_srgb
         desc.colorAttachments[0].isBlendingEnabled = true
-        desc.colorAttachments[0].sourceRGBBlendFactor = .sourceAlpha
+        // The view composites premultiplied colors, and so do the shaders.
+        desc.colorAttachments[0].sourceRGBBlendFactor = .one
         desc.colorAttachments[0].destinationRGBBlendFactor = .oneMinusSourceAlpha
         desc.colorAttachments[0].destinationAlphaBlendFactor = .oneMinusSourceAlpha
         desc.depthAttachmentPixelFormat = .depth32Float
@@ -127,6 +128,10 @@ final class DemoRenderer {
         }
         return [linear(16), linear(8), linear(0)]
     }
+
+    /// A three.js material scatters less light the more metallic it is. Without
+    /// this, pale equipment turns white and disappears against a light card.
+    private static func matte(_ color: SIMD3<Float>, metalness: Float) -> SIMD3<Float> { color * (1 - metalness) }
 
     private func makeCoverage(like target: MTLTexture) throws -> MTLTexture {
         let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r8Unorm, width: target.width,
@@ -208,7 +213,7 @@ final class DemoRenderer {
         for (group, matrices) in zip(equipment, pose.parts) {
             for (mesh, matrix) in zip(group, matrices) {
                 guard let mesh else { continue }
-                Self.set(encoder, matrix, color: .one, mode: 1)
+                Self.set(encoder, matrix, color: Self.matte(.one, metalness: 0.24), mode: 1)
                 Self.draw(encoder, mesh)
             }
         }
@@ -218,7 +223,8 @@ final class DemoRenderer {
             var model = simd_float4x4(simd_quatf(from: [0,1,0], to: simd_normalize(delta)))
             model.columns.3 = SIMD4((line.a + line.b) / 2,1)
             model *= simd_float4x4(diagonal: [line.radius,simd_length(delta),line.radius,1])
-            Self.set(encoder, model, color: line.radius == 0.014 ? [0.087,0.098,0.122] : [0.292,0.319,0.352], mode: 2)
+            Self.set(encoder, model, color: line.radius == 0.014 ? [0.087,0.098,0.122]
+                     : Self.matte([0.292,0.319,0.352], metalness: 0.3), mode: 2)
             encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 18)
         }
         try drawFixtures(encoder, pose)
@@ -235,7 +241,8 @@ final class DemoRenderer {
         encoder.setRenderPipelineState(solidPipeline)
         func style(_ finish: DemoFixture.Finish, _ model: simd_float4x4) {
             let metal = finish == .chrome || finish == .steel
-            Self.set(encoder, model, color: Self.color(finish), mode: 2, detail: metal ? 0.22 : 0.06)
+            Self.set(encoder, model, color: Self.matte(Self.color(finish), metalness: metal ? 0.26 : 0.05),
+                     mode: 2, detail: metal ? 0.22 : 0.06)
         }
         for solid in pose.solids {
             guard let mesh = shapes[solid.shape] else { continue }
