@@ -117,8 +117,8 @@ def elevated(rig, t, *, kind="foot", pause=False):
 
 add("side plank dips", stacked, mode="dip", az=47, el=17)
 add("side plank with leg lift", stacked, mode="lift", side=1, az=52, el=17)
-add("side plank leg lift hold", stacked, mode="hold", side=1, az=54, el=17, frames=111)
+add("side plank leg lift hold", stacked, mode="hold", side=1, az=54, el=17, frames=111, until=0.66)
 add("copenhagen plank raises", elevated, side=1, az=56, el=16)
 add("bent-knee copenhagen raises", elevated, kind="knee", side=1, az=61, el=22)
-add("copenhagen plank", elevated, pause=True, side=1, az=57, el=15, frames=99)
-add("trx side plank", elevated, kind="straps", pause=True, az=54, el=16, frames=101)
+add("copenhagen plank", elevated, pause=True, side=1, az=57, el=15, frames=99, until=0.6)
+add("trx side plank", elevated, kind="straps", pause=True, az=54, el=16, frames=101, until=0.6)

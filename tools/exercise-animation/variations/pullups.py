@@ -131,7 +131,8 @@ def special(rig, t, *, width, mode="overhand"):
         else:
             grip = rx((19 if behind else -17) * a) @ ry(180)
         pole = (s * (0.38 if width < 0.26 else 0.99), 0.025 if behind else -0.67, -0.31 - a)
-        grasp(p, s, (s * width, -s * spacing, BAR), grip, pole, pronated=mode == "overhand" and width < 0.236)
+        grasp(p, s, (s * width, -s * spacing, BAR), grip, pole, pronated=mode == "overhand" and width < 0.236,
+              unwind=(0.55, 1.1) if behind else (0, 0.18))
     legs(p)
     f = Frame(p, [] if parallel else station())
     if parallel:
@@ -140,7 +141,7 @@ def special(rig, t, *, width, mode="overhand"):
 
 
 add("pause pull-up", pull, mode="pause", frames=95, az=157, el=9)
-add("flexed arm hang", pull, mode="flex", frames=101, az=41, el=9)
+add("flexed arm hang", pull, mode="flex", frames=101, until=0.62, az=41, el=9)
 add("weighted pull-up", pull, mode="weighted", frames=84, az=37, el=11)
 add("assisted pull ups", pull, mode="assist", frames=85, az=151, el=9)
 add("band assisted pull ups", pull, mode="band", frames=80, az=147, el=12)

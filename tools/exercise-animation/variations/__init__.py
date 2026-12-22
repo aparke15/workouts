@@ -19,10 +19,16 @@ class Movement:
     elevation: int | None
     variant: str | None
     focus: str | None
+    until: float | None
+    dwell: int
+    preview: float | None
 
     def poses(self, rig):
-        for index in range(self.frames + (0 if self.loop else 1)):
-            yield self.sample(rig, index / self.frames, **self.options)
+        # A hold plays the authored setup and stops on the working pose. The
+        # rest of the cycle, where the lifter comes back out, is not sampled.
+        last = self.frames if self.until is None else round(self.frames * self.until)
+        for index in range(last + self.dwell + (0 if self.loop else 1)):
+            yield self.sample(rig, min(index, last) / self.frames, **self.options)
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -35,8 +41,19 @@ MOVES = {}
 
 
 def add(name, sample, *, frames=72, loop=True, active=None, side=None, bilateral=(),
-        az=None, el=None, variant=None, focus=None, **options):
-    """Require an explicit pose function and options for each guide."""
+        az=None, el=None, variant=None, focus=None, until=None, dwell=0, preview=None, **options):
+    """Require an explicit pose function and options for each guide.
+
+    `until` is the phase of the working pose for a timed hold whose sampler also
+    returns to the start. `dwell` adds still samples there if the pose is only
+    reached briefly. `preview` is the position shown before playback when a
+    movement that plays once ends somewhere other than its key pose.
+    """
+    if until is not None:
+        assert 0 < until <= 1, name
+        loop = False
+    assert dwell == 0 or until is not None, name
+    assert preview is None or (not loop and 0 < preview < 1), name
     assert name in GUIDES and name not in MOVES, name
     # The viewer reflects the angle for a left-side demonstration.
     assert az is None or 0 < az < 180, (name, az)
@@ -50,7 +67,7 @@ def add(name, sample, *, frames=72, loop=True, active=None, side=None, bilateral
     assert set(active) <= set(drawable) and bool(active) == bool(drawable), name
     assert not bilateral or (side and set(bilateral) < set(active)), name
     MOVES[name] = Movement(name, sample, options, frames, loop, sorted(active), side,
-                           sorted(bilateral), az, el, variant, focus)
+                           sorted(bilateral), az, el, variant, focus, until, dwell, preview)
 
 
 def catalog():

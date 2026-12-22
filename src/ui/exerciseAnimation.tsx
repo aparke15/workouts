@@ -7,6 +7,7 @@ import {
   demoKeyFor,
   parseAnimationManifest,
   playButtonLabel,
+  stillPosition,
   type ExerciseClip,
 } from '../domain/exerciseAnimation';
 import type { LibraryEntry, SharedEntry } from '../domain/library';
@@ -195,6 +196,8 @@ export default function ExerciseAnimation({ entry }: { entry: LibraryEntry | Sha
   const [videoOnly, setVideoOnly] = useState(false);
   const [needsReplay, setNeedsReplay] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  // Time of the still pose while reduced motion has it on screen, before the first play.
+  const stillRef = useRef<number | null>(null);
   const activeKeyRef = useRef(clipKey);
   activeKeyRef.current = clipKey;
 
@@ -238,12 +241,15 @@ export default function ExerciseAnimation({ entry }: { entry: LibraryEntry | Sha
     };
   }, [clipKey]);
 
-  // Trigger playback once the video element mounts in the ready state.
+  // Trigger playback once the video element mounts in the ready state. Reduced motion waits
+  // for the play control on a representative frame instead (see onLoadedMetadata).
   useEffect(() => {
     if (phase !== 'ready') return;
     const el = videoRef.current;
     if (!el) return;
     setNeedsReplay(false);
+    stillRef.current = null;
+    if (prefersReducedMotion()) return;
     const p = el.play();
     if (p && typeof p.catch === 'function') {
       p.catch(() => {
@@ -338,7 +344,22 @@ export default function ExerciseAnimation({ entry }: { entry: LibraryEntry | Sha
           controls
           muted
           playsInline
-          preload="none"
+          preload={reducedMotion ? 'auto' : 'none'}
+          onLoadedMetadata={(e) => {
+            const el = e.currentTarget;
+            if (!prefersReducedMotion() || !el.paused) return;
+            // Land inside the last frame. Some browsers paint nothing at the exact end.
+            stillRef.current = Math.min(stillPosition(clip) * el.duration, el.duration - 0.025);
+            el.currentTime = stillRef.current;
+          }}
+          onPlay={(e) => {
+            // Play a hold, jump or carry from its setup, unless the lifter picked another position.
+            const still = stillRef.current;
+            stillRef.current = null;
+            if (still !== null && clip.loop === false && Math.abs(e.currentTarget.currentTime - still) < 0.01) {
+              e.currentTarget.currentTime = 0;
+            }
+          }}
           crossOrigin="anonymous"
           loop={!reducedMotion && clip.loop !== false}
           aria-label={clipLabel(entry.name, clip)}
@@ -379,6 +400,8 @@ interface RigFiles {
   props: string[];
   track: string;
   trackBytes: number;
+  /** Key pose of a movement that plays once and ends elsewhere, from 0 to 1. */
+  preview?: number;
 }
 
 const rig = manifest as {
@@ -453,7 +476,7 @@ function RigDemo({ name, demo: files, fallback }: { name: string; demo: RigFiles
   );
   if (phase === 'ready' && ready) return (
     <div className="flex flex-col gap-1.5">
-      <ready.Viewer demo={ready.demo} label={clipLabel(name, files)} onError={fail} />
+      <ready.Viewer demo={ready.demo} preview={files.preview} label={clipLabel(name, files)} onError={fail} />
       <div className="flex justify-between text-xs text-dim">
         <span>{files.variant ? `shown with ${files.variant}` : 'illustrated demo'}</span>
         {saved && <span>saved offline</span>}

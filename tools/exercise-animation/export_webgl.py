@@ -540,6 +540,9 @@ def main():
         variant = exercise.variant if isinstance(exercise, Movement) else getattr(exercise, "VARIANT", None)
         demo = dict(variant=variant) if variant else {}
         demos[name] = dict(demo, props=used, track=motion, trackBytes=track_bytes)
+        preview = exercise.preview if isinstance(exercise, Movement) else getattr(exercise, "PREVIEW", None)
+        if preview is not None:
+            demos[name]["preview"] = preview
         skeleton.animation_data_clear()
         for bone in skeleton.pose.bones:
             bone.matrix_basis = Matrix.Identity(4)

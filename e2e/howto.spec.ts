@@ -288,6 +288,95 @@ test('the MP4 fallback repeats a shrug and stops on the dead hang and plank', as
   await expect(add).toHaveCount(0);
 });
 
+// Reduced motion opens on a still: a quarter into a loop, the end of a hold, or
+// the key pose of a jump or carry. Playing a one-shot still shows all of it.
+const stills = { 'bodyweight squats': 0.25, 'front lever': 1, 'box jump': 0.29, "dumbbell farmer's walk": 0.5 };
+
+test('reduced motion opens 3D demos on a representative pose and plays one-shots from the start', async ({ page }) => {
+  test.setTimeout(120_000); // Plays several demos through in software WebGL.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openBlankWorkout(page, 'still-3d');
+  await page.getByRole('button', { name: '+ add exercise' }).click();
+  const add = page.getByRole('dialog', { name: 'add exercise' });
+  for (const [exercise, still] of Object.entries(stills)) {
+    await add.getByLabel('name').fill(exercise);
+    await add.getByRole('button', { name: 'how to ›' }).click();
+    const sheet = page.getByRole('dialog', { name: 'how to · ' + exercise });
+    await sheet.getByRole('button', { name: /play demo/ }).click();
+    await expect(sheet.locator('canvas')).toBeVisible();
+    const slider = sheet.getByRole('slider', { name: 'demo position' });
+    await expect.poll(async () => Number(await slider.inputValue())).toBeCloseTo(still * 1000, 0);
+    const resume = sheet.getByRole('button', { name: 'resume demo' });
+    if (still !== 0.25) {
+      // The slider follows playback, so record every position it passes through.
+      await slider.evaluate((el: HTMLInputElement) => {
+        const seen: number[] = [];
+        Object.assign(window, { seen });
+        const step = () => { seen.push(Number(el.value)); if (el.isConnected) requestAnimationFrame(step); };
+        requestAnimationFrame(step);
+      });
+      // The hold is replayed after it finishes too.
+      for (let run = 0; run < (still === 1 ? 2 : 1); run++) {
+        await page.evaluate(() => { (window as unknown as { seen: number[] }).seen.length = 0; });
+        await resume.click();
+        await expect(sheet.getByRole('button', { name: 'pause demo' })).toBeVisible();
+        await expect(resume).toBeVisible({ timeout: 10_000 });
+        await expect(slider).toHaveValue('1000');
+        expect(await page.evaluate(() => Math.min(...(window as unknown as { seen: number[] }).seen)), exercise).toBeLessThan(200);
+      }
+      if (exercise !== 'box jump') {
+        await page.keyboard.press('Escape');
+        await expect(sheet).toHaveCount(0);
+        continue;
+      }
+      // A position the lifter chose is kept.
+      await slider.fill('600');
+      await page.evaluate(() => { (window as unknown as { seen: number[] }).seen.length = 0; });
+      await resume.click();
+      await expect(slider).toHaveValue('1000', { timeout: 10_000 });
+      expect(await page.evaluate(() => Math.min(...(window as unknown as { seen: number[] }).seen)), exercise).toBeGreaterThanOrEqual(600);
+    }
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+  }
+});
+
+test('reduced motion opens the MP4 fallback on the same pose without playing it', async ({ page }) => {
+  const h264 = await page.evaluate(() => document.createElement('video').canPlayType('video/mp4; codecs="avc1.64001E"'));
+  test.skip(!h264, 'This browser build has no H.264 decoder');
+  await page.route('**/exercise-media/*.track', route => route.abort());
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openBlankWorkout(page, 'still-clip');
+  await page.getByRole('button', { name: '+ add exercise' }).click();
+  const add = page.getByRole('dialog', { name: 'add exercise' });
+  for (const [exercise, still] of Object.entries(stills)) {
+    await add.getByLabel('name').fill(exercise);
+    await add.getByRole('button', { name: 'how to ›' }).click();
+    const sheet = page.getByRole('dialog', { name: 'how to · ' + exercise });
+    await sheet.getByRole('button', { name: /play demo/ }).click();
+    await sheet.getByRole('button', { name: 'use video' }).click();
+    await sheet.getByRole('button', { name: /play demo/ }).click();
+    const video = sheet.locator('video');
+    await expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.currentTime / el.duration)).toBeCloseTo(still, 1);
+    await expect(video).toHaveJSProperty('paused', true);
+    if (still !== 0.25) {
+      const lowest = await video.evaluate(async (el: HTMLVideoElement) => {
+        await el.play();
+        await new Promise((resolve) => el.addEventListener('timeupdate', resolve, { once: true }));
+        return el.currentTime / el.duration;
+      });
+      expect(lowest, exercise).toBeLessThan(0.25);
+      await expect(video).toHaveJSProperty('ended', true, { timeout: 10_000 });
+      // The finished demo stays on its last frame and can be replayed.
+      expect(await video.evaluate((el: HTMLVideoElement) => el.currentTime / el.duration)).toBeCloseTo(1, 1);
+      await video.evaluate((el: HTMLVideoElement) => el.play());
+      await expect(video).toHaveJSProperty('ended', false);
+    }
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+  }
+});
+
 // Slider position (of 1000) for each demo's key pose: the deepest bend unless noted.
 const keyPose: Record<string, number> = {
   'kettlebell swing': 480, // backswing, bell between the thighs

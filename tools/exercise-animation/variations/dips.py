@@ -92,10 +92,10 @@ def parallel(rig, t, *, mode):
 
 add("chest dips", parallel, mode="chest", az=55, el=12)
 add("tricep dip", parallel, mode="upright", az=129, el=11)
-add("triceps dip hold on dip bars", parallel, mode="hold", az=60, el=11, frames=93)
+add("triceps dip hold on dip bars", parallel, mode="hold", az=60, el=11, frames=93, until=0.61)
 add("machine assisted dips", parallel, mode="assist", az=49, el=12)
 add("weighted dips", parallel, mode="weighted", az=49, el=12, frames=80)
 add("ring dips", parallel, mode="rings", az=51, el=10)
 add("ring support hold", parallel, mode="support", loop=False, az=36, el=11)
-add("ring l-sit", parallel, mode="ring-sit", az=54, el=10, frames=95)
+add("ring l-sit", parallel, mode="ring-sit", az=54, el=10, frames=95, until=0.62)
 add("l sit", parallel, mode="sit", loop=False, az=51, el=14)

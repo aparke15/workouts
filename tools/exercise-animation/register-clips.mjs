@@ -42,6 +42,9 @@ for (const file of input) {
     durationMs: track.durationMs, loop: track.loop };
   console.log(asset, data.length, 'bytes');
 }
+// The position shown before playback comes from the exporter. Copying it for the
+// whole catalog covers a change that leaves the video itself untouched.
+for (const [name, clip] of Object.entries(current.clips)) clip.preview = rig.demos[name].preview;
 const pending = new URL('animations.json.part', manifest);
 writeFileSync(pending, JSON.stringify(current, null, 2) + '\n');
 renameSync(pending, manifest);

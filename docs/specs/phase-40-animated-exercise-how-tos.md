@@ -18,8 +18,9 @@ can orbit the 3D mannequin through 360° to see the app's own muscle contours
 (`src/ui/bodyPaths.ts`). Tapping "play demo" loads the movement and caches it on the device
 for repeat offline playback.
 Holds play the setup once and settle into the final pose. All 742 built-in exercises have
-written guides, interactive demos and silent MP4 fallbacks. The catalog has 581 loops and
-161 setups into holds. See [the rollout](#suggested-slices) for current asset sizes and
+written guides, interactive demos and silent MP4 fallbacks. The catalog has 559 loops. The other
+183 demos play once. Most are setups into holds. The rest are mainly Olympic lifts, jumps,
+carries and sled work. See [the rollout](#suggested-slices) for current asset sizes and
 [the authoring guide](../../tools/exercise-animation/README.md) for the export and review workflow.
 
 > **owner decision (non-goal).** `workouts-plan.md` lists "exercise videos" under non-goals.
@@ -132,8 +133,9 @@ consume them unchanged.
   release.
 - **Manifest** (`src/data/howtos/rig.json`): `mannequin` + `mannequinBytes`, a shared
   `props[name] = { file, bytes }` table, plus
-  `demos[libraryKey] = { variant?, props: [name…], track, trackBytes }` (on-disk byte counts
-  written by the exporter, enabling exact "save offline" sizes). Bodyweight demos list no props.
+  `demos[libraryKey] = { variant?, props: [name…], track, trackBytes, preview? }` (on-disk byte
+  counts written by the exporter, enabling exact "save offline" sizes). Bodyweight demos list no
+  props. `preview` (between 0 and 1) marks the key pose of a one-shot demo that finishes standing.
   It is keyed and resolved exactly like `animations.json`: built-ins only, own-property lookup,
   safe hashed basenames.
 - **Skinning.** The viewer uses **dual-quaternion skinning** to preserve volume at elbows,
@@ -194,8 +196,10 @@ consume them unchanged.
   An orthographic frustum keeps head, feet and both bar ends in frame throughout the orbit.
   Yaw is the only free axis.
 - Play/pause button plus a `demo position` range scrubber. Seeking pauses.
-- `prefers-reduced-motion: reduce` starts paused at 25% of the cycle, snaps angle changes
-  instantly, and pauses if the preference flips mid-play.
+- `prefers-reduced-motion: reduce` starts paused on a representative pose, snaps angle changes
+  instantly, and pauses if the preference flips mid-play. The pose is 25% into a loop, the end
+  of a hold or the `preview` of a jump or carry. Playing a one-shot demo from that pose starts
+  at its setup. The MP4 fallback follows the same rules.
 - Rendering runs only while the canvas intersects the viewport and the document is visible
   (`IntersectionObserver` + `visibilitychange`). It idles completely when paused and settled.
 
@@ -329,8 +333,8 @@ No synced records, no Dexie tables, no migrations.
 }
 ```
 `src/data/howtos/animations.json` (MP4 fallback) uses `workout-guy/exercise-animations@1`
-with entries `{ file, variant?, bytes, durationMs, loop? }`. Duration, loop policy and equipment
-variant match the 3D track. A clip with `loop: false` plays the setup once and holds the final
+with entries `{ file, variant?, bytes, durationMs, loop?, preview? }`. Duration, loop policy,
+preview pose and equipment variant match the 3D demo. A clip with `loop: false` plays the setup once and holds the final
 pose until replay. Omitting `loop` retains the usual repeating playback.
 
 **Offline caching (`vite.config.ts` + `src/ui/exerciseAnimation.tsx`)**:
@@ -343,7 +347,7 @@ pose until replay. Omitting `loop` retains the usual repeating playback.
   "saved offline" hint is only shown when this build's renderer is present.
 - Quota/private-mode failures fall back to online playback without the offline promise, and never
   touch workout data or shell caches.
-- **Size discipline:** the active rig, props and 742 tracks total 4.13 MB before HTTP
+- **Size discipline:** the active rig, props and 742 tracks total 4.08 MB before HTTP
   compression. Each further track averages 5 kB. The 40-clip / 12 MB LRU ceiling stays on `exercise-clips-v1`
   (MP4). For `exercise-3d-v1`, obsolete hashes (old mannequin, props, tracks, viewer builds) are
   removed after a new service worker activates, retaining the previous release's files during the
@@ -365,8 +369,8 @@ pose until replay. Omitting `loop` retains the usual repeating playback.
   immutable. A missing piece offline reads as "demo unavailable offline", never a broken render.
 - Rapid exercise switching (superset strip / quick swap): the in-flight load is aborted and the
   previous figure is disposed before the next mounts.
-- Holds and isometrics (`plank`, `hollow body hold`): the track may be a short setup into a
-  static pose. The scrubber still works and nothing loops misleadingly.
+- Holds and isometrics (`plank`, `hollow body hold`): the track is a short setup into a
+  static pose and stops there. The scrubber still works and nothing loops misleadingly.
 
 ## tests
 unit (vitest):
@@ -376,6 +380,10 @@ unit (vitest):
   contour overlap, shared limb UVs and the centre seam at the hips.
 - `exerciseRigGrips.test.ts` checks bar and wrist positions, steady elbows, grip widths, shoulder
   elevation and setup into the dead hang at keys and between them.
+- `exerciseMotion.test.ts` covers playback across the catalog. A timed exercise may loop only if
+  it is listed as repeated movement. A one-shot demo comes to rest on its key pose or names a
+  `preview`. Named holds stay still in the finished position, and the levers, planche and flag
+  finish straight. No joint may jump between neighbouring samples.
 - `exerciseRig.test.ts`: GLB header/length, single embedded buffer, `KHR_mesh_quantization` only,
   triangle and gzip budgets, hash = filename. Track: version, `durationMs` matches the MP4
   manifest, expected highlighted muscles and attachment counts, attachments and rotation joints exist in the rig, sample
@@ -398,7 +406,7 @@ e2e (playwright, production build) + physical devices:
 - `e2e/howto.spec.ts`: zero demo requests during logging and picker search; first play online,
   reload offline, replay from `exercise-3d-v1`; unseen exercise offline says unavailable; forced
   context loss/restore; angle pills and horizontal drag change the view while vertical swipe
-  scrolls; reduced motion; `use video` fallback; swap cancellation. Screenshots per theme scheme
+  scrolls; reduced motion stills and one-shot replay in 3D and video; `use video` fallback; swap cancellation. Screenshots per theme scheme
   at 50% of the cycle (peak curl flexion, deepest RDL hinge) from all four angles, with zero
   shader/`WebGLProgram` console errors. Pixel checks verify both upper traps on a shrug
   and a neutral resting arm on the single-arm hammer curl in each scheme. The standing view
@@ -510,8 +518,8 @@ e2e (playwright, production build) + physical devices:
    exclude older hashes kept for open tabs.
 9. **Full catalog.** All 64 curated and 678 imported exercises have individual motion tracks
    and videos. The mannequin with open hand shapes is 221,064 B (125,173 B gzip). The 36 props
-   total 222,200 B. The 742 compressed tracks total 3,690,051 B, ranging from 844 to 14,616 B.
-   The active 3D assets total 4,133,315 B before HTTP compression, excluding previous hashes.
-   The 581 loops and 161 holds total 59,152,596 B. They contain 56,864 frames,
-   or 47 minutes and 23.2 seconds at 20 fps.
+   total 222,200 B. The 742 compressed tracks total 3,637,485 B, ranging from 794 to 14,616 B.
+   The active 3D assets total 4,080,749 B before HTTP compression, excluding previous hashes.
+   The videos for the 559 loops and 183 one-shot demos total 58,191,012 B. They contain
+   55,919 frames, or 46 minutes and 35.95 seconds at 20 fps.
    Trainer review and the physical-device checks remain separate from automated coverage.

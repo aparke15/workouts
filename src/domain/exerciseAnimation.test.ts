@@ -13,6 +13,7 @@ import {
   parseAnimationManifest,
   parseExerciseClip,
   playButtonLabel,
+  stillPosition,
   type AnimationManifest,
 } from './exerciseAnimation';
 import { BUILT_IN, libraryKey, type SharedEntry } from './library';
@@ -44,6 +45,17 @@ describe('exerciseAnimation domain', () => {
     const hold = { file: 'dead-hang.0123456789abcdef.mp4', bytes: 40000, durationMs: 4500, loop: false };
     expect(parseExerciseClip(hold)).toEqual(hold);
     expect(parseExerciseClip({ ...hold, loop: 'false' })).toBeUndefined();
+    expect(parseExerciseClip({ ...hold, preview: 0.4 })).toEqual({ ...hold, preview: 0.4 });
+    for (const preview of [0, 1, -0.2, NaN, '0.4', null]) expect(parseExerciseClip({ ...hold, preview })).toBeUndefined();
+    // A loop always previews a quarter of the way through.
+    expect(parseExerciseClip({ ...hold, loop: undefined, preview: 0.4 })).toBeUndefined();
+  });
+
+  it('picks the still pose from the playback policy', () => {
+    expect(stillPosition({})).toBe(0.25);
+    expect(stillPosition({ loop: true })).toBe(0.25);
+    expect(stillPosition({ loop: false })).toBe(1);
+    expect(stillPosition({ loop: false, preview: 0.4 })).toBe(0.4);
   });
 
   it('resolves names and aliases without falling back to a related exercise, free text or a shared entry', () => {

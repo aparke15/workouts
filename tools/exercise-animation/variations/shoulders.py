@@ -157,16 +157,20 @@ def static_load(rig, t, *, tool="bell"):
 
 
 def landmine(rig, t, *, one=False, hold=False):
-    f = Frame(hinge(rig, 6, (0, 0, 0.883 if one else 0.914), width=0.185,
+    extend = stroke(t, hold)
+    # The sleeve travels on a fixed arc, so it finishes ahead of the feet. Lean
+    # the whole body into a hold to bring the shoulder in under it.
+    lean = extend if hold else 0
+    f = Frame(hinge(rig, 6 + 13 * lean, (0, -0.075 * lean, (0.883 if one else 0.914) - 0.022 * lean), width=0.185,
                     feet=0))
     p = f.pose
+    p.bend("head", rx(-11 * lean))
     if one:
         for s in SIDES:
             p.leg(s, (s * 0.181, s * 0.201, 0.09), (s * 0.15, -1, 0))
-    extend = stroke(t, hold)
     x = 0.242 if one else 0
     pivot = Vector((x, -1.874, 0.081))
-    a = math.radians(lerp(41.5, 54 if one else 53.1, extend))
+    a = math.radians(lerp(41.5, 58 if hold else 54 if one else 53.1, extend))
     ray = Vector((0, math.cos(a), math.sin(a)))
     end = pivot + ray * 2.07
     for s in SIDES:

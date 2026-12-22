@@ -6,6 +6,7 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { cableLines } from './exerciseCable';
+import { stillPosition } from '../domain/exerciseAnimation';
 import { equipmentFor } from './exerciseEquipment';
 import { fixturesFor, type Fixture } from './exerciseFixtures';
 import { preserveVolume } from './exerciseSkinning';
@@ -252,7 +253,7 @@ export async function loadDemo(body: ArrayBuffer, motion: ArrayBuffer, props: Re
 type Demo = Awaited<ReturnType<typeof loadDemo>>;
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)');
 
-function mount(canvas: HTMLCanvasElement, scrub: HTMLInputElement, demo: Demo,
+function mount(canvas: HTMLCanvasElement, scrub: HTMLInputElement, demo: Demo, preview: number | undefined,
                setPlaying: (value: boolean) => void, setLost: (value: boolean) => void) {
   const scene = new Scene();
   const { size } = demo;
@@ -269,8 +270,10 @@ function mount(canvas: HTMLCanvasElement, scrub: HTMLInputElement, demo: Demo,
   let playing = !motion.matches;
   let visible = false;
   let lost = false;
-  // Reduced motion shows a representative pose: a quarter into a loop, or the held position.
-  let progress = playing ? 0 : demo.loop ? 0.25 : 1;
+  // Reduced motion opens on a representative pose. A movement that plays once still
+  // starts from its setup, even if that pose is partway through.
+  let previewing = !playing && !demo.loop;
+  let progress = playing ? 0 : stillPosition({ loop: demo.loop, preview });
   // Keep the working arm or lead leg nearest the camera in the side presets.
   let yaw = demo.views.yaw('3/4');
   let target = yaw;
@@ -337,7 +340,8 @@ function mount(canvas: HTMLCanvasElement, scrub: HTMLInputElement, demo: Demo,
   }
   function play(value: boolean) {
     // Replaying a finished hold starts its setup again.
-    if (value && !demo.loop && progress >= 1) progress = 0;
+    if (value && !demo.loop && (previewing || progress >= 1)) progress = 0;
+    if (value) previewing = false;
     playing = value;
     setPlaying(value);
     schedule();
@@ -376,7 +380,7 @@ function mount(canvas: HTMLCanvasElement, scrub: HTMLInputElement, demo: Demo,
   canvas.addEventListener('webglcontextrestored', onRestore);
   return {
     toggle(resume = false) { play(resume || !playing); },
-    seek(value: number) { progress = value; play(false); },
+    seek(value: number) { progress = value; previewing = false; play(false); },
     inspect(enabled: boolean) {
       if (enabled) {
         savedView = { yaw, target };
@@ -419,7 +423,9 @@ function mount(canvas: HTMLCanvasElement, scrub: HTMLInputElement, demo: Demo,
   };
 }
 
-export function ExerciseViewer({ demo, label, onError }: { demo: Demo; label: string; onError: () => void }) {
+export function ExerciseViewer({ demo, preview, label, onError }: {
+  demo: Demo; preview?: number; label: string; onError: () => void;
+}) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const scrub = useRef<HTMLInputElement>(null);
   const controls = useRef<ReturnType<typeof mount> | null>(null);
@@ -438,7 +444,7 @@ export function ExerciseViewer({ demo, label, onError }: { demo: Demo; label: st
   }
   useEffect(() => {
     try {
-      controls.current = mount(canvas.current!, scrub.current!, demo, setPlaying, setLost);
+      controls.current = mount(canvas.current!, scrub.current!, demo, preview, setPlaying, setLost);
     } catch {
       onError();
     }
@@ -446,7 +452,7 @@ export function ExerciseViewer({ demo, label, onError }: { demo: Demo; label: st
       controls.current?.dispose();
       controls.current = null;
     };
-  }, [demo, onError]);
+  }, [demo, preview, onError]);
   return (
     <div className="flex flex-col gap-2 rounded-2xl border border-line bg-base p-2">
       <div className="relative">

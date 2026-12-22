@@ -88,7 +88,8 @@ def deadlift(rig, t, *, tool="bar", deficit=False, pause=False, sumo=False, high
         palm = -s * X if neutral else Y
         pt = straight_grip(p, s, s * grip, y, palm)
         pt.z = lerp(pt.z, p.head(f"arm{s}").z - 0.083, pull)
-        p.hold(s, pt, -Z, palm, (s * (0.41 + 2 * pull), 1 - 1.08 * pull, 1.41 * pull), pronated=not (neutral or high))
+        p.hold(s, pt, -Z, palm, (s * (0.41 + 2 * pull), 1 - 1.08 * pull, 1.41 * pull), pronated=not (neutral or high),
+               unwind=(0.35, 0.8) if high else (0, 0.18))
         if pair:
             f.item("dumbbell", pt, rz(90), f"hand{s}")
     center = (f.grip(1) + f.grip(-1)) / 2

@@ -201,11 +201,14 @@ class Pose:
         return align(bone.tail_local - bone.head_local, REST_PALM, direction, palm)
 
     def hold(self, side, grip, direction, palm, elbow, wrist=None, limit=REACH_LIMIT,
-             pronated=False, forearm_roll=None):
+             pronated=False, forearm_roll=None, unwind=(0, 0.18)):
         """Put a hand's grip centre (or its wrist) on a world point.
 
         `direction` runs from the wrist to the knuckles. `palm` points from the
-        palm into the closed fingers, as the bar would sit.
+        palm into the closed fingers, as the bar would sit. `unwind` is the
+        upper-arm elevation where excess shoulder twist starts to ease out, and
+        the range it takes. Widen it when a fast arm crosses that range between
+        two samples, which would snap the muscle outlines around the arm.
         """
         hand = self.hand_rotation(side, direction, palm)
         if wrist is None:
@@ -238,14 +241,15 @@ class Pose:
         # Below shoulder height an overhand grip can wind the upper arm
         # past a quarter turn, even with little movement of the elbow.
         # Ease that excess out of the shoulder without moving any joint.
-        if elevation < 0:
+        top, span = unwind
+        if elevation < top:
             blade = self.delta[f"scapula{side}"]
             twist = twist_angle(blade.transposed() @ self.delta[upper], long_axis)
             excess = abs(twist) - math.radians(60)
             if excess > 0:
                 limited = excess / math.sqrt(1 + (excess / math.radians(12)) ** 2)
-                unwind = math.copysign(excess - limited, twist) * ease(-elevation / 0.18)
-                self.delta[upper] = self.delta[upper] @ Matrix.Rotation(-unwind, 3, long_axis)
+                release = math.copysign(excess - limited, twist) * ease((top - elevation) / span)
+                self.delta[upper] = self.delta[upper] @ Matrix.Rotation(-release, 3, long_axis)
         self.delta[f"hand{side}"] = hand
 
     def placement(self, joint, world):

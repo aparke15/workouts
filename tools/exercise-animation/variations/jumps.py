@@ -101,7 +101,10 @@ def leap(rig, t, *, kind):
     p = Pose(rig)
     trunk_lean(p, lean)
     p.hips((shift, back - travel * u, height))
-    plant(p, positions)
+    # The burpee's crouch turns the knees out over the shoes. Bring them back
+    # in during the stand instead of on the frame where the jump takes over.
+    out = lerp(0.25, 0.064, weight) if combo else 0.064
+    plant(p, positions, {s: (s * out, -1, 0) for s in SIDES})
     f = Frame(p)
     if box:
         platform(f, -travel - 0.056, floor, 0.696, 0.536)
@@ -145,9 +148,9 @@ def jump_split(rig, t, *, upright=False):
     return Frame(p)
 
 
-add("broad jump", leap, kind="broad", loop=False, frames=38, az=62, el=13)
-add("burpee broad jump", leap, kind="burpee", loop=False, frames=97, az=61, el=16)
-add("box jump", leap, kind="box", loop=False, frames=82, az=61, el=15)
+add("broad jump", leap, kind="broad", loop=False, preview=0.57, frames=38, az=62, el=13)
+add("burpee broad jump", leap, kind="burpee", loop=False, preview=0.67, frames=97, az=61, el=16)
+add("box jump", leap, kind="box", loop=False, preview=0.29, frames=82, az=61, el=15)
 add("star jump", leap, kind="star", frames=38, az=25, el=13)
 add("tuck jump", leap, kind="tuck", frames=38, az=46, el=14)
 add("squat jumps 180", leap, kind="turn", frames=76, az=47, el=13)

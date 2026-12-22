@@ -100,10 +100,10 @@ def table(rig, t, *, mode):
     return Frame(p, hands=SIDES)
 
 
-add("reverse plank", long_line, mode="hold", frames=96, az=62, el=16)
+add("reverse plank", long_line, mode="hold", frames=96, until=0.62, az=62, el=16)
 add("reverse plank dips", long_line, mode="dip", az=68, el=15)
 add("pilates leg pull back", long_line, mode="kick", frames=109, az=66, el=19)
-add("reverse tabletop hold", table, mode="hold", frames=96, az=61, el=16)
+add("reverse tabletop hold", table, mode="hold", frames=96, until=0.62, az=61, el=16)
 add("reverse tabletop hip pulses", table, mode="pulse", frames=103, az=67, el=14)
 add("crab dips", table, mode="dip", az=67, el=14)
 add("crab crawl", table, mode="walk", frames=119, az=41, el=27)

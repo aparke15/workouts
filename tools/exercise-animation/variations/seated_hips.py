@@ -97,6 +97,6 @@ def cow(rig, t):
 
 
 add("butterfly stretch", butterfly, loop=False, frames=79, az=34, el=29)
-add("reclined butterfly", butterfly, flat=True, frames=100, az=38, el=38)
+add("reclined butterfly", butterfly, flat=True, frames=100, until=0.62, az=38, el=38)
 add("easy pose", easy, loop=False, frames=75, az=43, el=25)
 add("cow face pose", cow, loop=False, frames=103, az=145, el=19, side=1)

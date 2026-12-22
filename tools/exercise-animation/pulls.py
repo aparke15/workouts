@@ -8,12 +8,12 @@ from pose import Pose, REACH_LIMIT, REST_PALM, lerp, rotation
 from pulls_props import BAR, ORIGIN
 
 
-def grasp(pose, side, target, hand, elbow, limit=REACH_LIMIT, pronated=False, forearm_roll=None):
+def grasp(pose, side, target, hand, elbow, limit=REACH_LIMIT, pronated=False, forearm_roll=None, **kwargs):
     """Use the actual flat handle axis of the fist, including the rest wrist offset."""
     bone = pose.bones[f"hand{side}"]
     direction = hand @ (bone.tail_local - bone.head_local)
     pose.hold(side, target, direction, hand @ REST_PALM, elbow, limit=limit,
-              pronated=pronated, forearm_roll=forearm_roll)
+              pronated=pronated, forearm_roll=forearm_roll, **kwargs)
 
 
 def neutral_dumbbell(pose, side, upper, lower):

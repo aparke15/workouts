@@ -91,7 +91,7 @@ def bounds(rig, t):
 
 add("compass jump", compass, az=34, el=31, frames=96)
 add("skaters", skaters, az=23, el=17, frames=34)
-add("bounds", bounds, az=51, el=13, frames=42, loop=False)
+add("bounds", bounds, az=51, el=13, frames=42, loop=False, preview=0.5)
 
 
 def sled(f, y, push=False):
@@ -167,5 +167,5 @@ def drag(rig, t):
     return f
 
 
-add("sled push", shove, loop=False, frames=68, az=66, el=16)
-add("sled row", drag, loop=False, frames=82, az=121, el=18)
+add("sled push", shove, loop=False, preview=0.5, frames=68, az=66, el=16)
+add("sled row", drag, loop=False, preview=0.4, frames=82, az=121, el=18)

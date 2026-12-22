@@ -51,12 +51,16 @@ def turnover(p, width, pull, rack, overhead, through, finish, snatch=False):
             twist = s * curve([(0, 77), (0.456, 32), (0.876, 49), (1, 52)], through)
             twist += s * (8 * finish + 16 * math.sin(math.pi * finish))
         p.hold(s, center + s * width * X, hand @ -Z, hand @ Y, pole,
-               pronated=True, forearm_roll=twist)
+               pronated=True, forearm_roll=twist, unwind=(0.35, 0.7))
     return center
 
 
-def jerk_stance(rig, u, split, wide=0.184, lower=False):
-    """Drive through the heels, catch, then step in without sliding a shoe."""
+def jerk_stance(rig, u, split, wide=0.184, lower=False, turnout=None):
+    """Drive through the heels, catch, then step in without sliding a shoe.
+
+    `turnout` is the starting foot angle if it differs from the split. The
+    shoes and knees only turn in while the feet are off the floor.
+    """
     p = Pose(rig)
     leg = ease((u - 0.27) / 0.144)
     front = leg - 0.56 * ease((u - 0.537) / 0.146) - 0.44 * ease((u - 0.822) / 0.109)
@@ -80,9 +84,13 @@ def jerk_stance(rig, u, split, wide=0.184, lower=False):
             lift += 0.061 * (math.sin(math.pi * ease((u - 0.537) / 0.146))
                              + math.sin(math.pi * ease((u - 0.822) / 0.109)) if s == 1 else
                              math.sin(math.pi * ease((u - 0.688) / 0.145)))
-        foot = Foot(rig, s, wide + (0 if split else 0.041 * catch), -1 if split else 6)
+        yaw = -1 if split else 6
+        if turnout is not None:
+            yaw = lerp(turnout, yaw, leg)
+        foot = Foot(rig, s, wide + (0 if split else 0.041 * catch), yaw)
         feet[s] = foot.place(distance, lift, pitch)
-    plant(p, feet)
+    out = 0.064 if turnout is None else lerp(0.261, 0.064, leg)
+    plant(p, feet, {s: (s * out, -1, 0) for s in SIDES})
     return p, extension
 
 
@@ -92,7 +100,9 @@ def explode(rig, t, *, hanging=False, snatch=False, power=False, muscle=False, j
     finish = 0
     if second:
         u = (t - 0.552) / 0.448 if jerk == "both" else t
-        p, finish = jerk_stance(rig, u, jerk != "push")
+        # After a clean, dip and drive from the stance it finished in.
+        stance = dict(wide=0.203, turnout=12) if jerk == "both" else {}
+        p, finish = jerk_stance(rig, u, jerk != "push", **stance)
         through = 1
     else:
         u = t / 0.552 if jerk == "both" else t

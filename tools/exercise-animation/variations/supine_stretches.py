@@ -98,4 +98,4 @@ def fish(rig, t):
 add("knee-to-chest stretch", hug, side=1, loop=False, frames=89, az=126, el=21)
 add("happy baby pose", baby, loop=False, frames=85, az=33, el=26)
 add("supine spinal twist", twist, side=1, loop=False, frames=104, az=63, el=36)
-add("fish pose", fish, frames=103, az=71, el=13)
+add("fish pose", fish, frames=103, until=0.58, dwell=12, az=71, el=13)

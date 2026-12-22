@@ -51,7 +51,10 @@ def lat(rig, t, *, mode):
     center = Vector((0, y, lerp(high, low, a)))
     for s in sides:
         pole = (s * (1.03 if behind else 0.45), 0.04 if behind else -0.73, -0.328 - a)
-        grasp(p, s, center + X * (s * width), grip_turn(s), pole, pronated=mode == "close")
+        # Behind the neck, the elbows sweep past shoulder height in three
+        # samples. Turn the upper arms over the whole pull, not at that point.
+        grasp(p, s, center + X * (s * width), grip_turn(s), pole, pronated=mode == "close",
+              unwind=(0.55, 1.1) if behind else (0, 0.18))
     if single:
         brace(p)
         d_handle(f, 1, source)

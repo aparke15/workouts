@@ -72,8 +72,8 @@ def boat(rig, t, *, straight=False):
 add("cocoons", fold, mode="tuck", frames=88, az=62, el=26)
 add("jackknife sit-up", fold, mode="knife", az=59, el=24)
 add("v ups", fold, mode="v", az=56, el=23)
-add("boat pose", boat, frames=96, az=49, el=19)
-add("v-sit", boat, straight=True, frames=103, az=55, el=18)
+add("boat pose", boat, frames=96, until=0.65, az=49, el=19)
+add("v-sit", boat, straight=True, frames=103, until=0.65, az=55, el=18)
 
 
 def pull_in(rig, t):

@@ -196,7 +196,8 @@ for name, tool, one, overhead in (
     tandem = name == "heel-to-toe walk"
     add(name, walk, tool=tool, one=one, overhead=overhead, tandem=tandem, side=1 if one else None,
         bilateral=["obliques", "lower back"] if name == "suitcase carry" else (),
-        loop=False, frames=88 if tandem or one and overhead else 63 if not tool else 72,
+        loop=False, preview=0.4 if tandem or one and overhead else 0.5,
+        frames=88 if tandem or one and overhead else 63 if not tool else 72,
         az=25 if tandem else 56 if not tool else 42, el=24 if tandem else 13)
 add("tandem stance", stand, kind="tandem", loop=False, az=38, el=22)
 add("balance dome stand", stand, kind="dome", loop=False, az=43, el=17)

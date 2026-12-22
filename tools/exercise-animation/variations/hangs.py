@@ -113,10 +113,10 @@ def settle(rig, t):
 
 
 add("hanging knee raise", raise_legs, mode="tuck", az=55, el=8)
-add("hanging tuck hold", raise_legs, mode="tuck", pause=True, frames=96, az=48, el=9)
-add("hanging l-sit", raise_legs, mode="level", pause=True, frames=101, az=52, el=10)
+add("hanging tuck hold", raise_legs, mode="tuck", pause=True, frames=96, until=0.62, az=48, el=9)
+add("hanging l-sit", raise_legs, mode="level", pause=True, frames=101, until=0.62, az=52, el=10)
 add("hanging pike", raise_legs, mode="pike", frames=88, az=56, el=7)
 add("toes to bar", raise_legs, mode="toes", frames=92, az=71, el=6)
-add("front lever", front, frames=108, az=117, el=9)
-add("back lever", back, frames=105, loop=False, az=123, el=16)
+add("front lever", front, frames=108, until=0.61, az=117, el=9)
+add("back lever", back, frames=105, until=0.64, az=123, el=16)
 add("ring dead hang", settle, frames=71, loop=False, az=34, el=12)

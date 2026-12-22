@@ -128,6 +128,6 @@ def shoulderstand(rig, t):
     return f
 
 
-add("plow pose", plow, frames=159, az=114, el=15)
+add("plow pose", plow, frames=159, until=0.5, dwell=20, az=114, el=15)
 add("pilates roll over", rollover, frames=118, az=54, el=18)
-add("supported shoulderstand", shoulderstand, frames=169, az=118, el=15)
+add("supported shoulderstand", shoulderstand, frames=169, until=0.5, dwell=18, az=118, el=15)

@@ -1,8 +1,8 @@
 """Weight transfers through plank, a low lunge and alternating hand steps."""
 import math
 
-from mathutils import Vector
-from pose import Pose, ease, lerp
+from mathutils import Matrix, Vector
+from pose import Pose, ease, lerp, twist_angle
 
 from . import add
 from .common import Frame, SIDES, X, Y, Z, rx, rz
@@ -62,6 +62,18 @@ def lunge(rig, t):
     knee = pole.normalized().lerp(Vector((0.092, -1, 0.219)), step)
     knee.x += (0.221 - 0.061 * down) * ease((u - 0.53) / 0.105) * (1 - 0.41 * lift - 0.59 * lift ** 2)
     p.leg(1, tip, knee, rx(pitch) @ rz(-9.17))
+    # The knee drive swings the leg without solving the knee. Both bones
+    # reach this pose on the same line but with a different roll, so carry the
+    # difference over and release it as the foot travels to the mat.
+    settle = 1 - ease((u - drive) / 0.23)
+    if settle:
+        start = leg_up(rig, 0.456, kind="drive").pose
+        start.leg(1, base.head("foot1"), pole)
+        for bone, end in (("thigh1", "shin1"), ("shin1", "foot1")):
+            axis = (p.rest(end) - p.rest(bone)).normalized()
+            roll = twist_angle(start.delta[bone].transposed() @ base.delta[bone], axis)
+            roll = math.remainder(roll, math.tau)
+            p.delta[bone] = p.delta[bone] @ Matrix.Rotation(roll * settle, 3, axis)
     for s in SIDES:
         sh = p.head(f"arm{s}")
         outside = ease((u - 0.511) / 0.079) * (1 - lift)
@@ -106,18 +118,21 @@ def walk(rig, t):
     release = ease(d / 0.288)
     start_reach = (initial - start.head("arm1")).length
     reach = lerp(start_reach, ARM, release)
-    wrists = {}
-    lean = -math.pi
-    # Pick the shallower of the two allowable shoulder heights. Neither
-    # supporting palm can slide as the shoulders pass over it.
+    wrists, leans = {}, []
+    # Measure from where each palm meets the mat, even while it is in the air,
+    # so lifting a hand never pushes the shoulders back.
     for s, (progress, height) in hands.items():
         wrist = start.head(f"hand{s}").lerp(Vector((s * 0.244, -SPAN - 0.194, 0.032)), progress)
-        wrist.z += height
-        wrists[s] = wrist
+        wrists[s] = wrist + Z * height
         offset = hip - wrist + X * wrist.x
         arm2 = reach ** 2 - (wrist.x - s * 0.236) ** 2
         cosine = (axis.length_squared + offset.length_squared - arm2) / (2 * axis.length * offset.length)
-        lean = max(lean, math.atan2(offset.z, offset.y) - math.acos(min(1, cosine)))
+        leans.append(math.atan2(offset.z, offset.y) - math.acos(min(1, cosine)))
+    # Pick the shallower of the two allowable shoulder heights, rounded where
+    # the support changes hands. Neither palm can slide as the shoulders pass.
+    a, b = leans
+    width = 0.07 * ease(d / 0.12) * ease((1 - d) / 0.12)
+    lean = (a + b + math.sqrt((a - b) ** 2 + width ** 2)) / 2
     p = Pose(rig)
     p.turn(rx(90 + math.degrees(lean + math.atan2(axis.y, axis.z))))
     p.hips(hip)

@@ -2,9 +2,9 @@
 
 All 742 built-in exercises have a written guide, an interactive demo on
 the [shared WebGL rig](#shared-webgl-rig) and a silent MP4 fallback. The
-581 loops wrap continuously. The other 161 play through the setup and
-stop in the held position. The normal app build and tests need neither
-Blender nor Python.
+559 loops wrap continuously. The other 183 play once and stop. Most are
+setups into holds. The rest are mainly Olympic lifts, jumps, carries and
+sled work. The normal app build and tests need neither Blender nor Python.
 
 ## Render from the interactive demo
 
@@ -156,7 +156,19 @@ returns a `Frame` for a normalized phase, including the pose, active hand
 shapes, attached props and any equipment built from primitives. Register
 the canonical guide name with `add()` and import the family in
 `variations.catalog()`. The default highlight uses the entry's drawable
-primary muscles. An explicit selection must belong to that entry. See
+primary muscles. An explicit selection must belong to that entry.
+
+A static hold must end in the held position. Pass `loop=False` if the sampler
+stops there. If it goes through the hold and back out, `until=0.62` ends the
+demo at that phase and `dwell=8` adds still samples. Both keep the speed of
+the setup. Changing `loop` alone can freeze the demo on its starting pose.
+Jumps and carries that finish standing also need `preview`, the position
+from 0 to 1 shown before playback under reduced motion. Modules in
+`exercises/` set `PREVIEW`. The exporter writes it to `rig.json` and
+`register-clips.mjs` copies it to `animations.json`. A change to `preview`
+alone needs no new video, but register a clip to update the second manifest.
+`exerciseMotion.test.ts` checks these rules and looks for joints that jump
+between samples. See
 `variations/dogs.py` for a transition with planted palms and
 `variations/presses.py` for shared equipment and grips.
 
@@ -263,7 +275,7 @@ Upper-back vertices blend spine and scapula, then the cap blends scapula and arm
 
 The manifest (`src/data/howtos/rig.json`) lists every prop once under `props`
 with its on-disk bytes, and each demo names the `props` it needs, its optional
-equipment `variant`, `track` and `trackBytes`. A demo with an empty `props`
+equipment `variant` and `preview` position, `track` and `trackBytes`. A demo with an empty `props`
 list may still have equipment described by `fixtures` in its track.
 
 Let `N = root.length`. Each included rotation channel has exactly `N` samples.
