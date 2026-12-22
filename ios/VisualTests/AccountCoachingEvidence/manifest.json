@@ -668,5 +668,802 @@
         "darkFile": "polish-dark-wheat-themes-large.png"
       }
     }
+  },
+  "weekly": {
+    "source": "c223a417dc02fc3e58b572176998440aed7c800f",
+    "referenceTree": "c877fdd769a56fb1bf61292631771919c149e4e9",
+    "auditExit": 65,
+    "files": {
+      "weekly-duration-dark-default.png": {
+        "actual": "120cce770a9920a5ee4191db6112b6ea572bdefbf86de0874a424a854c95c538",
+        "reference": "afacfa1d7acf48f6b20053ae893d303efbd4cd7a497f1e952c9a5e3ccf8f4f36",
+        "changedPixels": 7064
+      },
+      "weekly-duration-dark-large.png": {
+        "actual": "4f789fc91122180c2662bc9eb01a121c25cd58442babf9e65c4dcce2f7ea0285",
+        "reference": "29b2a8c583af96ccf3ef6d21ce3992745d6614dde5978f1734ab1d1f687734c7",
+        "changedPixels": 15015
+      },
+      "weekly-duration-light-default.png": {
+        "actual": "7f833e8b5944442589182ee54bc72255bd251c1223ef1dc81b27fff750f6443f",
+        "reference": "318692bce1c7a2c23083a214bff468c25b159314a23e479c97529185684996b2",
+        "changedPixels": 7200
+      },
+      "weekly-duration-light-large.png": {
+        "actual": "0d9ea226e7625199f52ad891ae5dfbd1f69a2be126764fece5e7cdbf935a93de",
+        "reference": "e08528a78c4a26dc69d12a1c07a1c53ac53fafb528307db0599318920757d81b",
+        "changedPixels": 15297
+      },
+      "weekly-progress-dark-default.png": {
+        "actual": "e4a487707a62c51ea90e69a90ed374d927b47187871993446d25fe77303a09ce",
+        "reference": "11312d5258634eef12d73d49310a7b161f84f38df974d2f00a1309ba6cdcd4d1",
+        "changedPixels": 7064
+      },
+      "weekly-progress-dark-large.png": {
+        "actual": "c9bef8c604345d61523c701426b1716bbaa26e8a594c441bde9da216967ac0f6",
+        "reference": "217ad27e0f0e3d69fc16faa8aee7047a6a0666547f0ee48f9f8ec9cbadd6642e",
+        "changedPixels": 15015
+      },
+      "weekly-progress-light-default.png": {
+        "actual": "eb4034b8cadb40285bca811436e49c91a1263e1760e6ad4f03e4a99cf2522c99",
+        "reference": "a73334c68fb7fa319039124617d6a85a8881f3b392669d6035f16e3bccbfc710",
+        "changedPixels": 7200
+      },
+      "weekly-progress-light-large.png": {
+        "actual": "249ec89cff10f37074ae1a1f5ab71346010c177fdb4700ec06db1d02f28b632f",
+        "reference": "7b72869a6aca729abda8cf95e576b72c8a2ca66d4b3b105ec0c58c21e8274968",
+        "changedPixels": 15297
+      },
+      "weekly-selected-dark-default.png": {
+        "actual": "ea7d8d646dd76837695ed85a711b01bb175f54794eff9c3b424d997b0651cfa1",
+        "reference": "39f6a9fa65c6f8ca408411798400c18a12faa3ef49ade86bea740100f9b72cf7",
+        "changedPixels": 7064
+      },
+      "weekly-selected-dark-large.png": {
+        "actual": "e8bb7f43c053380332b226beff1fc2ab705ee7bf933cbb6d99fda7fc003fbc69",
+        "reference": "d3324f11b65e5207db5187ec910c56ce0f8c7b390a630177f640dbb9b18aef21",
+        "changedPixels": 15015
+      },
+      "weekly-selected-light-default.png": {
+        "actual": "4978480bd011ad99a2ca73c6c0766e998566b582affe57c7d1b419b33f3fcb67",
+        "reference": "42afc24ff8420eae45c7a8d5aef1c4155ab233f2f7fa92807c86941e0e6e8227",
+        "changedPixels": 7200
+      },
+      "weekly-selected-light-large.png": {
+        "actual": "9d3cb6212eadf182266ce9d9c166aa929a26cb87c60b2df5743a186070af772c",
+        "reference": "5d3490399f78ebd787cbaa69b5e9ac34caf2e321d505564f105c98ce5917d41a",
+        "changedPixels": 15297
+      },
+      "weekly-squat-dark-default.png": {
+        "actual": "734cbc816fd49df49e0a3f0fee3e1fa07b6b5d7efbaf3ffe511941dfc860886c",
+        "reference": "807fa2e78a0d4a16a6458f07cb016b7d6a8b6fab9fe9e2b092fe0f59b3c95124",
+        "changedPixels": 6312
+      },
+      "weekly-squat-dark-large.png": {
+        "actual": "ef9c1be1476093427c602264a80c732f330dcaf47a7c9a6592d4a9516c85fea3",
+        "reference": "4079c2db7c4a8d9321e760969bd96113f9131c9c2c0f5dab671ef5b0c922221e",
+        "changedPixels": 14263
+      },
+      "weekly-squat-light-default.png": {
+        "actual": "a65f0cd7c8453ff8496f9261d0ec1addf8fbae8d023d7ee1be89e3894ccb147d",
+        "reference": "a96ad91892d7581e334c6bd54fd4e033679678c98322eb15ddd578bfcaa5b516",
+        "changedPixels": 6448
+      },
+      "weekly-squat-light-large.png": {
+        "actual": "da0b4e64e6f3fbf718e5481e0323bbce2dfedf72925e74ce66003f7ca88c5c3d",
+        "reference": "2e1d0c4d27266760b70bcc43ed07c92ad9da08d5177cb5d4307021226d3190c0",
+        "changedPixels": 14545
+      }
+    },
+    "tree": "e068cbfa5f6bcc8ebcfedd50b3891918155f7432",
+    "procedure": "One unfiltered testAccessibility traversal with screenshot before each audit in an isolated export. Compared with unchanged iOS 27.3 reference PNGs."
+  },
+  "body": {
+    "source": "c223a417dc02fc3e58b572176998440aed7c800f",
+    "referenceTree": "c877fdd769a56fb1bf61292631771919c149e4e9",
+    "auditExit": 0,
+    "files": {
+      "body-empty-dark-default.png": {
+        "actual": "ef3105acc0048fb32749783443be25cedcb6e812c118b09f4f52d6c0a6ebbfec",
+        "reference": "bb61e23cbac969e3edb6eb28d50231c2719a613ed24b4bfc61119f7ecf09ee0a",
+        "changedPixels": 6312
+      },
+      "body-empty-dark-large.png": {
+        "actual": "d6662217e62bb61267459ad3742c7e61eeae3f484610d178aecffd0d781f00c9",
+        "reference": "a1180dcd4819da707e89ca1d558ebfd16cbfcaf32bdcc22aece1d18222dc6325",
+        "changedPixels": 14263
+      },
+      "body-empty-light-default.png": {
+        "actual": "037e2c032912abb8459988e3947f53aa1d6ea16009fe2a0e0ba476569a7d69df",
+        "reference": "7145ba4bfc7e8b394b5d7e400b2067cf4e39d01ca362fdfc2cb2a9b999c49c6c",
+        "changedPixels": 6448
+      },
+      "body-empty-light-large.png": {
+        "actual": "0fb88711c20c12e6245eb71851e256372f31cc07f8bff090193535ddb15a8816",
+        "reference": "266e80542ede0fc8013d766ed56f94e033db95b54bb368e891d914dfb563386a",
+        "changedPixels": 14545
+      },
+      "body-populated-dark-default.png": {
+        "actual": "e72357ae46726626c0308b97e68af8952699f5c8e1844077611e491220852c0f",
+        "reference": "94ad1f61c020a3bce42e04e4cb1c0dc1e24922ffbfc8b60b9c225758c9c7cd62",
+        "changedPixels": 6312
+      },
+      "body-populated-dark-large.png": {
+        "actual": "6ba903cb36770d15e6f7aa7940d0b1d234d9c03097ab24f4b628a7ebc1b693e2",
+        "reference": "c0ea4547e6942c1cd209cdb051ddba50c36e4c1c29eb3c7c16345d20ad6df9fa",
+        "changedPixels": 14263
+      },
+      "body-populated-light-default.png": {
+        "actual": "fcd07a5d092f77598cd929aad6d1c3c9a85d6ff861715de966540632f4fffc55",
+        "reference": "610fba97fb2fcb2f70b09c2ddaf15e9abf6d4519925162990d10a7479c5fd505",
+        "changedPixels": 6448
+      },
+      "body-populated-light-large.png": {
+        "actual": "0d5317ca326f9404b264e68413b474ddf54a8da63f9ccc5d401634ba7b013c80",
+        "reference": "7081328d4cb68fef7a7922776a889bdc94d31149084d792957eef6ae76f9d380",
+        "changedPixels": 14545
+      }
+    },
+    "tree": "e068cbfa5f6bcc8ebcfedd50b3891918155f7432",
+    "procedure": "One unfiltered testAccessibility traversal with screenshot before each audit in an isolated export. Compared with unchanged iOS 27.3 reference PNGs."
+  },
+  "theme": {
+    "source": "c223a417dc02fc3e58b572176998440aed7c800f",
+    "referenceTree": "c877fdd769a56fb1bf61292631771919c149e4e9",
+    "auditExit": 65,
+    "files": {
+      "theme-account-default.png": {
+        "actual": "f73af2f59ba2e31260a5cb3c9beeac8325ec1c49d3f8189faa53d80fdb9d7b02",
+        "reference": "c7d08965d974d724e509e6ec19b096ef87a6488f474b9df6118d81b4cbffc391",
+        "changedPixels": 324772
+      },
+      "theme-account-large.png": {
+        "actual": "6cf085c4efd267b925f8b1e4f16823c80c6ba815c50529398d6be63989736b27",
+        "reference": "afa1839e9a8a46e8987c72fe8ca91dd125cc5d153642452c0b822cf54a7bf224",
+        "changedPixels": 194056
+      },
+      "theme-editor-default.png": {
+        "actual": "7db63f1826c7863b142873eef5214daf3219919def91b1c0d8d867ba932933b8",
+        "reference": "7db63f1826c7863b142873eef5214daf3219919def91b1c0d8d867ba932933b8",
+        "changedPixels": 0
+      },
+      "theme-editor-large.png": {
+        "actual": "5f1ef3d6956bff6edd191eed6b3ad2ede86c23ca7dc8776fe6667dddff33bc43",
+        "reference": "5f1ef3d6956bff6edd191eed6b3ad2ede86c23ca7dc8776fe6667dddff33bc43",
+        "changedPixels": 0
+      },
+      "theme-light-default.png": {
+        "actual": "6abc155af463ced177aa1dfa66a68aa30550b5e39b3b27caf3569d09444757bb",
+        "reference": "4b6bc068bf21e0f2e81a417d03b788c81d1cd59912b941936f61d985a8ff6bfe",
+        "changedPixels": 17148
+      },
+      "theme-light-large.png": {
+        "actual": "d921748851ef21377d3dc7a33559b3645b85b489d193da0d0cc2a70d753d777f",
+        "reference": "d9ad50f61abb8e561b6a574ff2eec258d3803cacfb628bab506c4c79d1c3e319",
+        "changedPixels": 23039
+      },
+      "theme-list-default.png": {
+        "actual": "e5e74514fa592f7384f9c5191175b7c7da83721b76777be0e07f667eb9a11a8f",
+        "reference": "ceff795a0d1439572525b724edc3c2e00328419b60a73ad8c3ce3011a49c768c",
+        "changedPixels": 16281
+      },
+      "theme-list-large.png": {
+        "actual": "4b2a16b396db8c71efc3a87f05b84dc0f10c9f6437dc415e5f23370aacf9b6d7",
+        "reference": "c99847639de61ef3e8482271126c48ea843b17ecee47c192a685bc2b4f5c2905",
+        "changedPixels": 22217
+      },
+      "theme-system-default.png": {
+        "actual": "fb239fdeda249bab31e77af9ced487e8f196f532b138c64675ec0ec3a57994f7",
+        "reference": "88da70b7b16dbc465b0b4ec3f6f797110a1e0bd8252145db7ea532e6770c21bc",
+        "changedPixels": 17148
+      },
+      "theme-system-large.png": {
+        "actual": "8813cc33384a5c57b6a55b8effd105710bc228dcab30457ecde43758977abbd3",
+        "reference": "d461b6bc5717d156ba2f23b3c4543d7f99a892d02038f7e2b53b1db61305d8bb",
+        "changedPixels": 23039
+      },
+      "theme-warning-default.png": {
+        "actual": "55c3676981ccf9f001401e941d8c656ec9b9f53269d614fa78f9dfc72eb3e513",
+        "reference": "55c3676981ccf9f001401e941d8c656ec9b9f53269d614fa78f9dfc72eb3e513",
+        "changedPixels": 0
+      },
+      "theme-warning-large.png": {
+        "actual": "f975e0e2971e9389c7a264aabf145c84f23845b0fa582daf1057805443c8b3cb",
+        "reference": "f975e0e2971e9389c7a264aabf145c84f23845b0fa582daf1057805443c8b3cb",
+        "changedPixels": 0
+      }
+    },
+    "tree": "e068cbfa5f6bcc8ebcfedd50b3891918155f7432",
+    "procedure": "One unfiltered testAccessibility traversal with screenshot before each audit in an isolated export. Compared with unchanged iOS 27.3 reference PNGs."
+  },
+  "verification": {
+    "encoding": "Sorted Module/Class/method identifiers, UTF-8 joined by LF with no trailing newline. SHA-256 of passes only.",
+    "source": "c223a417dc02fc3e58b572176998440aed7c800f",
+    "passes": {
+      "1": {
+        "host": {
+          "count": 570,
+          "sha256": "13b52a6e5bfa01b2fce15e6df28f2eb631e7a899f5f7e48970a6365309c1e26b"
+        },
+        "unit": {
+          "count": 534,
+          "sha256": "64e23aed242250ffa76eac6ac68e7dec8ecbc7d60ec1e03db0411343791e50cf"
+        },
+        "ui": {
+          "count": 152,
+          "sha256": "a62fea12a27033a35f29f0d11146de6035ae1bbe3f4b70e10f228ad5378678e9"
+        }
+      },
+      "2": {
+        "host": {
+          "count": 570,
+          "sha256": "13b52a6e5bfa01b2fce15e6df28f2eb631e7a899f5f7e48970a6365309c1e26b"
+        },
+        "unit": {
+          "count": 534,
+          "sha256": "64e23aed242250ffa76eac6ac68e7dec8ecbc7d60ec1e03db0411343791e50cf"
+        },
+        "ui": {
+          "count": 152,
+          "sha256": "a62fea12a27033a35f29f0d11146de6035ae1bbe3f4b70e10f228ad5378678e9"
+        }
+      }
+    },
+    "tree": "e068cbfa5f6bcc8ebcfedd50b3891918155f7432",
+    "changesSincePolish": "Only ControlsTests.swift changed. The logger test waits for Pause to be tappable after the exercise sheet dismisses.",
+    "device": "iPhone 17, iOS 27.3 simulator, isolated per pass",
+    "script": "bash ios/scripts/verify.sh",
+    "startUTC": "Tue Dec 22 00:45:54 UTC 2026",
+    "endUTC": "Tue Dec 22 02:13:12 UTC 2026",
+    "timings": [
+      "Swift test wall 63.02s",
+      "Cold Xcode build wall 22.08s",
+      "Simulator tests wall 2200.24s",
+      "Pass 1 wall 2332.03s",
+      "Swift test wall 44.34s",
+      "Simulator tests wall 2829.60s",
+      "Pass 2 wall 2903.26s",
+      "Verification wall 5237.59s",
+      "real 5237.69"
+    ],
+    "app-release": "Passed, unsigned",
+    "sync-release": "Passed, unsigned",
+    "warnings": {
+      "ImplicitStrongCapture": [
+        "CoachingModel.swift:171:66",
+        "RestAlerts.swift:152:69",
+        "TrainingModel+Programs.swift:61:33",
+        "TrainingModel+Timers.swift:54:33",
+        "TrainingModel.swift:385:34",
+        "TrainingModel.swift:435:33"
+      ],
+      "SendableMetatypes": [
+        "SetEntry.swift:148:59",
+        "SetEntry.swift:158:59",
+        "SetEntry.swift:161:96",
+        "SetEntry.swift:170:93"
+      ]
+    },
+    "baseline": {
+      "source": "c877fdd769a56fb1bf61292631771919c149e4e9",
+      "host": 508,
+      "unit": 472,
+      "ui": 131,
+      "missing": 0
+    },
+    "failures": 0,
+    "skipped": 0
+  },
+  "diagnostics": {
+    "weekly": {
+      "states": 16,
+      "differentFromReference": 16,
+      "audit": {
+        "exit": 65,
+        "source": "c223a417dc02fc3e58b572176998440aed7c800f",
+        "matchingCandidateFiles": [
+          "weekly-duration-dark-default.png",
+          "weekly-duration-dark-large.png",
+          "weekly-duration-light-default.png",
+          "weekly-duration-light-large.png",
+          "weekly-progress-dark-default.png",
+          "weekly-progress-dark-large.png",
+          "weekly-progress-light-default.png",
+          "weekly-progress-light-large.png",
+          "weekly-selected-dark-default.png",
+          "weekly-selected-dark-large.png",
+          "weekly-selected-light-default.png",
+          "weekly-selected-light-large.png",
+          "weekly-squat-dark-default.png",
+          "weekly-squat-dark-large.png",
+          "weekly-squat-light-default.png",
+          "weekly-squat-light-large.png"
+        ],
+        "issues": [
+          {
+            "state": "weekly-squat-light-large",
+            "issue": "Contrast failed",
+            "lastElementLookup": "\"Jan 10\" StaticText"
+          }
+        ],
+        "attachments": [
+          {
+            "file": "weekly-app-da0b4e64e6.png",
+            "sha256": "da0b4e64e6f3fbf718e5481e0323bbce2dfedf72925e74ce66003f7ca88c5c3d",
+            "size": [
+              1170,
+              2532
+            ]
+          },
+          {
+            "file": "weekly-element-670c062e9f.png",
+            "sha256": "670c062e9f097ac44953c471e6b1635d60ab582dd50dc0d9023871a513db5769",
+            "size": [
+              187,
+              79
+            ]
+          }
+        ]
+      },
+      "repeataudit": {
+        "exit": 65,
+        "source": "c223a417dc02fc3e58b572176998440aed7c800f",
+        "matchingCandidateFiles": [
+          "weekly-duration-dark-default.png",
+          "weekly-duration-dark-large.png",
+          "weekly-duration-light-default.png",
+          "weekly-duration-light-large.png",
+          "weekly-progress-dark-default.png",
+          "weekly-progress-dark-large.png",
+          "weekly-progress-light-default.png",
+          "weekly-progress-light-large.png",
+          "weekly-selected-dark-default.png",
+          "weekly-selected-dark-large.png",
+          "weekly-selected-light-default.png",
+          "weekly-selected-light-large.png",
+          "weekly-squat-dark-default.png",
+          "weekly-squat-dark-large.png",
+          "weekly-squat-light-default.png",
+          "weekly-squat-light-large.png"
+        ],
+        "issues": [
+          {
+            "state": "weekly-squat-light-large",
+            "issue": "Contrast failed",
+            "lastElementLookup": "\"Jan 10\" StaticText"
+          }
+        ],
+        "attachments": [
+          {
+            "file": "weekly-app-da0b4e64e6.png",
+            "sha256": "da0b4e64e6f3fbf718e5481e0323bbce2dfedf72925e74ce66003f7ca88c5c3d",
+            "size": [
+              1170,
+              2532
+            ]
+          },
+          {
+            "file": "weekly-element-670c062e9f.png",
+            "sha256": "670c062e9f097ac44953c471e6b1635d60ab582dd50dc0d9023871a513db5769",
+            "size": [
+              187,
+              79
+            ]
+          }
+        ]
+      },
+      "reactivated": {
+        "file": "weekly-reactivated.png",
+        "sha256": "f5172c5bf215e3f364735da12adafc06f314558a4b5ba0ed771910529552e0c6",
+        "changedPixels": 6227,
+        "region": "Only the iOS home indicator (x=377..793 y=2493..2507)."
+      },
+      "diagaudit": {
+        "exit": 65,
+        "source": "c223a417dc02fc3e58b572176998440aed7c800f",
+        "matchingCandidateFiles": [
+          "weekly-squat-light-large.png"
+        ],
+        "issues": [
+          {
+            "state": "weekly-squat-light-large",
+            "issue": "Contrast failed",
+            "lastElementLookup": "\"Jan 10\" StaticText"
+          }
+        ],
+        "attachments": [
+          {
+            "file": "weekly-app-da0b4e64e6.png",
+            "sha256": "da0b4e64e6f3fbf718e5481e0323bbce2dfedf72925e74ce66003f7ca88c5c3d",
+            "size": [
+              1170,
+              2532
+            ]
+          },
+          {
+            "file": "weekly-element-670c062e9f.png",
+            "sha256": "670c062e9f097ac44953c471e6b1635d60ab582dd50dc0d9023871a513db5769",
+            "size": [
+              187,
+              79
+            ]
+          }
+        ]
+      },
+      "assessment": "Heading ink changed on all 16 images. The 12 visible charts also show the selected-week underline. Weekly squat light large reported contrast for Jan 10 twice. Xcode captured only system indicators for that element. In a separate diagnostic before and after reactivation the chart ends at y=47 pt, above the fixed heading at y=63 pt. Unfiltered audit still reported the date. All other weekly states passed."
+    },
+    "body": {
+      "states": 8,
+      "differentFromReference": 8,
+      "audit": {
+        "exit": 0,
+        "source": "c223a417dc02fc3e58b572176998440aed7c800f",
+        "matchingCandidateFiles": [
+          "body-empty-dark-default.png",
+          "body-empty-dark-large.png",
+          "body-empty-light-default.png",
+          "body-empty-light-large.png",
+          "body-populated-dark-default.png",
+          "body-populated-dark-large.png",
+          "body-populated-light-default.png",
+          "body-populated-light-large.png"
+        ],
+        "issues": [],
+        "attachments": []
+      },
+      "assessment": "Only Progress heading ink changed. All eight unfiltered audits passed."
+    },
+    "theme": {
+      "states": 12,
+      "differentFromReference": 8,
+      "audit": {
+        "exit": 65,
+        "source": "c223a417dc02fc3e58b572176998440aed7c800f",
+        "matchingCandidateFiles": [
+          "theme-account-default.png",
+          "theme-account-large.png",
+          "theme-editor-default.png",
+          "theme-editor-large.png",
+          "theme-light-default.png",
+          "theme-light-large.png",
+          "theme-list-default.png",
+          "theme-list-large.png",
+          "theme-system-default.png",
+          "theme-system-large.png",
+          "theme-warning-default.png",
+          "theme-warning-large.png"
+        ],
+        "issues": [
+          {
+            "state": "theme-warning-default",
+            "issue": "Contrast failed",
+            "lastElementLookup": "\"Your own theme\" StaticText"
+          },
+          {
+            "state": "theme-warning-default",
+            "issue": "Contrast failed",
+            "lastElementLookup": "\"strength a\" StaticText"
+          },
+          {
+            "state": "theme-warning-default",
+            "issue": "Contrast failed",
+            "lastElementLookup": "\"strength \u00b7 6 exercises\" StaticText"
+          },
+          {
+            "state": "theme-warning-large",
+            "issue": "Contrast failed",
+            "lastElementLookup": "\"Your own theme\" StaticText"
+          },
+          {
+            "state": "theme-warning-large",
+            "issue": "Potentially inaccessible element",
+            "lastElementLookup": null
+          }
+        ],
+        "attachments": [
+          {
+            "file": "theme-app-2f65acfe85.png",
+            "sha256": "2f65acfe856f0eb907690943428ade9cf9509a36029948d05351f3055316576e",
+            "size": [
+              1170,
+              2532
+            ]
+          },
+          {
+            "file": "theme-element-952ebb8112.png",
+            "sha256": "952ebb8112603f0617363319c06fdc276b64d5fa8bc9327cbcb733a5ad09bb79",
+            "size": [
+              496,
+              78
+            ]
+          },
+          {
+            "file": "theme-app-2f65acfe85.png",
+            "sha256": "2f65acfe856f0eb907690943428ade9cf9509a36029948d05351f3055316576e",
+            "size": [
+              1170,
+              2532
+            ]
+          },
+          {
+            "file": "theme-element-30b52ec2fb.png",
+            "sha256": "30b52ec2fb709332fe7c9d9e1151ce674243eb37b6bf7165bbf5f1c1b4d63b95",
+            "size": [
+              244,
+              60
+            ]
+          },
+          {
+            "file": "theme-app-2f65acfe85.png",
+            "sha256": "2f65acfe856f0eb907690943428ade9cf9509a36029948d05351f3055316576e",
+            "size": [
+              1170,
+              2532
+            ]
+          },
+          {
+            "file": "theme-element-58a6a6aa09.png",
+            "sha256": "58a6a6aa09735077caea42bc5999796010b4ea082c1da926b9a2ed14f5c9ade8",
+            "size": [
+              442,
+              54
+            ]
+          },
+          {
+            "file": "theme-app-5e17b6ce18.png",
+            "sha256": "5e17b6ce183000b7dbfb0131390843efe351a1f4a75fbb2cb1334e73ae8650ff",
+            "size": [
+              1170,
+              2532
+            ]
+          },
+          {
+            "file": "theme-element-d7ed14ff44.png",
+            "sha256": "d7ed14ff44ae9334ad9eba0c90d49b917ab3b808c7ea5a941754bc7d98e51033",
+            "size": [
+              762,
+              120
+            ]
+          },
+          {
+            "file": "theme-app-5e17b6ce18.png",
+            "sha256": "5e17b6ce183000b7dbfb0131390843efe351a1f4a75fbb2cb1334e73ae8650ff",
+            "size": [
+              1170,
+              2532
+            ]
+          }
+        ]
+      },
+      "repeataudit": {
+        "exit": 65,
+        "source": "c223a417dc02fc3e58b572176998440aed7c800f",
+        "matchingCandidateFiles": [
+          "theme-account-default.png",
+          "theme-account-large.png",
+          "theme-editor-default.png",
+          "theme-editor-large.png",
+          "theme-light-default.png",
+          "theme-light-large.png",
+          "theme-list-default.png",
+          "theme-list-large.png",
+          "theme-system-default.png",
+          "theme-system-large.png",
+          "theme-warning-default.png",
+          "theme-warning-large.png"
+        ],
+        "issues": [
+          {
+            "state": "theme-warning-default",
+            "issue": "Contrast failed",
+            "lastElementLookup": "\"Your own theme\" StaticText"
+          },
+          {
+            "state": "theme-warning-default",
+            "issue": "Contrast failed",
+            "lastElementLookup": "\"strength a\" StaticText"
+          },
+          {
+            "state": "theme-warning-default",
+            "issue": "Contrast failed",
+            "lastElementLookup": "\"strength \u00b7 6 exercises\" StaticText"
+          },
+          {
+            "state": "theme-warning-large",
+            "issue": "Contrast failed",
+            "lastElementLookup": "\"Your own theme\" StaticText"
+          },
+          {
+            "state": "theme-warning-large",
+            "issue": "Potentially inaccessible element",
+            "lastElementLookup": null
+          }
+        ],
+        "attachments": [
+          {
+            "file": "theme-app-2f65acfe85.png",
+            "sha256": "2f65acfe856f0eb907690943428ade9cf9509a36029948d05351f3055316576e",
+            "size": [
+              1170,
+              2532
+            ]
+          },
+          {
+            "file": "theme-element-952ebb8112.png",
+            "sha256": "952ebb8112603f0617363319c06fdc276b64d5fa8bc9327cbcb733a5ad09bb79",
+            "size": [
+              496,
+              78
+            ]
+          },
+          {
+            "file": "theme-app-2f65acfe85.png",
+            "sha256": "2f65acfe856f0eb907690943428ade9cf9509a36029948d05351f3055316576e",
+            "size": [
+              1170,
+              2532
+            ]
+          },
+          {
+            "file": "theme-element-30b52ec2fb.png",
+            "sha256": "30b52ec2fb709332fe7c9d9e1151ce674243eb37b6bf7165bbf5f1c1b4d63b95",
+            "size": [
+              244,
+              60
+            ]
+          },
+          {
+            "file": "theme-app-2f65acfe85.png",
+            "sha256": "2f65acfe856f0eb907690943428ade9cf9509a36029948d05351f3055316576e",
+            "size": [
+              1170,
+              2532
+            ]
+          },
+          {
+            "file": "theme-element-58a6a6aa09.png",
+            "sha256": "58a6a6aa09735077caea42bc5999796010b4ea082c1da926b9a2ed14f5c9ade8",
+            "size": [
+              442,
+              54
+            ]
+          },
+          {
+            "file": "theme-app-5e17b6ce18.png",
+            "sha256": "5e17b6ce183000b7dbfb0131390843efe351a1f4a75fbb2cb1334e73ae8650ff",
+            "size": [
+              1170,
+              2532
+            ]
+          },
+          {
+            "file": "theme-element-d7ed14ff44.png",
+            "sha256": "d7ed14ff44ae9334ad9eba0c90d49b917ab3b808c7ea5a941754bc7d98e51033",
+            "size": [
+              762,
+              120
+            ]
+          },
+          {
+            "file": "theme-app-5e17b6ce18.png",
+            "sha256": "5e17b6ce183000b7dbfb0131390843efe351a1f4a75fbb2cb1334e73ae8650ff",
+            "size": [
+              1170,
+              2532
+            ]
+          }
+        ]
+      },
+      "prioraudit": {
+        "exit": 65,
+        "source": "c877fdd769a56fb1bf61292631771919c149e4e9",
+        "matchingCandidateFiles": [
+          "theme-warning-default.png",
+          "theme-warning-large.png"
+        ],
+        "issues": [
+          {
+            "state": "theme-warning-default",
+            "issue": "Contrast failed",
+            "lastElementLookup": "\"Your own theme\" StaticText"
+          },
+          {
+            "state": "theme-warning-default",
+            "issue": "Contrast failed",
+            "lastElementLookup": "\"strength a\" StaticText"
+          },
+          {
+            "state": "theme-warning-default",
+            "issue": "Contrast failed",
+            "lastElementLookup": "\"strength \u00b7 6 exercises\" StaticText"
+          },
+          {
+            "state": "theme-warning-large",
+            "issue": "Contrast failed",
+            "lastElementLookup": "\"Your own theme\" StaticText"
+          },
+          {
+            "state": "theme-warning-large",
+            "issue": "Potentially inaccessible element",
+            "lastElementLookup": null
+          }
+        ],
+        "attachments": [
+          {
+            "file": "theme-app-2f65acfe85.png",
+            "sha256": "2f65acfe856f0eb907690943428ade9cf9509a36029948d05351f3055316576e",
+            "size": [
+              1170,
+              2532
+            ]
+          },
+          {
+            "file": "theme-element-952ebb8112.png",
+            "sha256": "952ebb8112603f0617363319c06fdc276b64d5fa8bc9327cbcb733a5ad09bb79",
+            "size": [
+              496,
+              78
+            ]
+          },
+          {
+            "file": "theme-app-2f65acfe85.png",
+            "sha256": "2f65acfe856f0eb907690943428ade9cf9509a36029948d05351f3055316576e",
+            "size": [
+              1170,
+              2532
+            ]
+          },
+          {
+            "file": "theme-element-30b52ec2fb.png",
+            "sha256": "30b52ec2fb709332fe7c9d9e1151ce674243eb37b6bf7165bbf5f1c1b4d63b95",
+            "size": [
+              244,
+              60
+            ]
+          },
+          {
+            "file": "theme-app-2f65acfe85.png",
+            "sha256": "2f65acfe856f0eb907690943428ade9cf9509a36029948d05351f3055316576e",
+            "size": [
+              1170,
+              2532
+            ]
+          },
+          {
+            "file": "theme-element-58a6a6aa09.png",
+            "sha256": "58a6a6aa09735077caea42bc5999796010b4ea082c1da926b9a2ed14f5c9ade8",
+            "size": [
+              442,
+              54
+            ]
+          },
+          {
+            "file": "theme-app-5e17b6ce18.png",
+            "sha256": "5e17b6ce183000b7dbfb0131390843efe351a1f4a75fbb2cb1334e73ae8650ff",
+            "size": [
+              1170,
+              2532
+            ]
+          },
+          {
+            "file": "theme-element-d7ed14ff44.png",
+            "sha256": "d7ed14ff44ae9334ad9eba0c90d49b917ab3b808c7ea5a941754bc7d98e51033",
+            "size": [
+              762,
+              120
+            ]
+          },
+          {
+            "file": "theme-app-5e17b6ce18.png",
+            "sha256": "5e17b6ce183000b7dbfb0131390843efe351a1f4a75fbb2cb1334e73ae8650ff",
+            "size": [
+              1170,
+              2532
+            ]
+          }
+        ]
+      },
+      "assessment": "The six chooser and two Account states changed. Both editor and both warning images match the references. Both warning sizes reported issues in both unfiltered runs. A focused comparison of the same two states on the previous planning commit produced identical pictures and the same five findings. The preview crops show black on #787878 (4.76:1), and heading crops intersect system status icons. The large warning also reports a potentially inaccessible element without an element screenshot."
+    }
   }
 }
