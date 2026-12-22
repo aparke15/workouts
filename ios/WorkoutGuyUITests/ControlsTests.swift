@@ -9,7 +9,8 @@ final class ControlsTests: XCTestCase {
         fixture.open(.empty)
         let app = fixture.app
         XCTAssertTrue(app.staticTexts["workout.range"].exists)
-        XCTAssertTrue(app.buttons["Pause workout"].isHittable)
+        // Logger elements can appear before the exercise sheet finishes dismissing.
+        XCTAssertTrue(app.buttons["Pause workout"].wait(for: \.isHittable, toEqual: true, timeout: 5))
         fixture.enter("actual.weight", "37.5")
         fixture.tap("Done")
         fixture.tap("workout.swap")
