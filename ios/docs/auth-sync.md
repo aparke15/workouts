@@ -133,7 +133,8 @@ operation (S4).
   `ScopeToken`, so nothing on screen closes, and every sync checks
   membership before moving a record. Each trigger renews at most once. If
   the server refuses the renewal, the account locks. A relaunch still needs
-  a connection.
+  a connection. Refresh tokens are single use, so a renewed token is kept
+  even if the space changes or the Keychain refuses the write meanwhile.
   Revocation locks the store and keeps unsent edits for the same owner.
   Another account cannot take them over (`otherAccount`).
 - **Sign-out** syncs first. Unsent or refused edits, or an active

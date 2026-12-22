@@ -148,8 +148,13 @@ public actor AccountService {
     /// A fresh coordinator for the current durable scope. Recovery of a
     /// pending departure or removal changes the scope, so validate again.
     private func reopen(online: Bool) async -> AccountSnapshot {
+        // The old grant ends here. Let a renewal it started store its token
+        // first, or the next coordinator would send one already used.
+        let previous = coordinator
         coordinator = nil
         attempt = nil
+        invalidate()
+        await previous?.settle()
         for _ in 0..<3 {
             do {
                 let next = try await claim()

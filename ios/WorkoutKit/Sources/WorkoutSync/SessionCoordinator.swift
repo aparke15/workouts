@@ -35,6 +35,9 @@ package actor SessionCoordinator {
     private var phase: Phase
     private var active: AuthorizedTransport?
     private var renewal: Task<Void, Error>?
+    /// Renewed credentials the vault has not accepted yet. The server has
+    /// retired the ones still stored, so only these can continue the session.
+    private var unsaved: SessionCredentials?
     /// Access tokens renewed for the open grant.
     package private(set) var renewals = 0
 
@@ -254,6 +257,7 @@ package actor SessionCoordinator {
             if let attemptID, attempt?.id != attemptID { throw SessionError.staleAttempt }
             throw error
         }
+        unsaved = nil
         active = candidate
         phase = .ready
     }
@@ -273,6 +277,7 @@ package actor SessionCoordinator {
               active == nil || active?.binding === binding else { throw ReplicationError.invalidated }
         active?.permit.revoke()
         active = nil
+        unsaved = nil
         phase = .locked
         try await store.denyAccount(lease, binding: binding) { [vault] in
             do { try vault.remove() } catch { throw SessionError.storage }
@@ -306,20 +311,35 @@ package actor SessionCoordinator {
     package func renew() async throws {
         if let renewal { return try await renewal.value }
         let current = try opened()
-        let task = Task { try await self.rotate(current) }
+        // The task clears itself, so whoever resumes first sees it finished.
+        let task = Task {
+            defer { renewal = nil }
+            try await rotate(current)
+        }
         renewal = task
-        defer { renewal = nil }
         try await task.value
+    }
+
+    /// Wait until no renewal is running. Whoever reads the stored session
+    /// next, a sign-out or another coordinator, then finds the current token.
+    package func settle() async {
+        while let renewal { _ = try? await renewal.value }
     }
 
     private func rotate(_ current: AuthorizedTransport) async throws {
         guard let saved = try await store.checkAccount(lease), saved.phase == .active else { throw SessionError.locked }
-        let previous = try credentials(for: saved)
+        let stored: Data?
+        do { stored = try vault.load() } catch { throw SessionError.storage }
+        let previous = try unsaved ?? credentials(for: saved)
         let fresh: SessionCredentials
-        do { fresh = try await remote.resume(previous) }
-        catch {
-            if error as? SessionError == .unauthorized { try await deny(current.binding) }
-            throw sanitized(error)
+        if let unsaved, now() < unsaved.expiresAt {
+            fresh = unsaved
+        } else {
+            do { fresh = try await remote.resume(previous) }
+            catch {
+                if error as? SessionError == .unauthorized { try await deny(current.binding) }
+                throw sanitized(error)
+            }
         }
         guard saved.space.owner == .account(fresh.account) else {
             try await deny(current.binding)
@@ -327,9 +347,14 @@ package actor SessionCoordinator {
         }
         guard !fresh.access.isEmpty, !fresh.refresh.isEmpty else { throw SessionError.unavailable }
         let data = try JSONEncoder().encode(StoredSession(id: saved.id, credentials: fresh))
+        if active?.binding === current.binding { unsaved = fresh }
         try await store.rotateAccount(lease, current.binding, instance: saved.id) { [vault] in
+            let unchanged: Bool
+            do { unchanged = try vault.load() == stored } catch { throw SessionError.storage }
+            guard unchanged else { throw ReplicationError.invalidated }
             do { try vault.save(data) } catch { throw SessionError.storage }
         }
+        unsaved = nil
         guard phase == .ready, active?.binding === current.binding else { throw SessionError.locked }
         let issue = try current.permit.renew(until: fresh.expiresAt)
         active = AuthorizedTransport(remote: remote, binding: current.binding, access: fresh.access,
@@ -400,7 +425,7 @@ package actor SessionCoordinator {
 
     package func signOut(discardUnsent: Bool = false) async throws {
         // Sign out with the tokens a running renewal leaves behind.
-        if let renewal { _ = try? await renewal.value }
+        await settle()
         guard !busy, let current = active else { throw SessionError.locked }
         busy = true
         defer { busy = false }
@@ -422,7 +447,7 @@ package actor SessionCoordinator {
 
     private func finishSignOut(_ saved: AccountSession) async throws {
         if saved.phase == .signOut {
-            let previous = try credentials(for: saved)
+            let previous = try unsaved ?? credentials(for: saved)
             try Task.checkCancellation()
             do { try await remote.signOut(previous, instance: saved.id) }
             catch { throw sanitized(error) }
@@ -430,6 +455,7 @@ package actor SessionCoordinator {
         try await store.completeSignOut(lease, instance: saved.id) { [vault] in
             do { try vault.remove() } catch { throw SessionError.storage }
         }
+        unsaved = nil
         phase = .signedOut
     }
 }
