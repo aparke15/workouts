@@ -122,6 +122,18 @@ extension WorkoutStore {
         }
     }
 
+    /// Save rotated credentials for the grant that is open now. Nothing about
+    /// the grant changes, so local work carries on across a renewal.
+    package func rotateAccount(_ lease: AccountLease, _ binding: SyncBinding, instance: UUID,
+                               save: @Sendable () throws -> Void) throws {
+        try gate.locked { state in
+            guard state.coordinator === lease, state.binding === binding, binding.valid(), state.membershipVerified,
+                  let saved = try accountSession(), saved.id == instance, saved.phase == .active
+            else { throw ReplicationError.invalidated }
+            try save()
+        }
+    }
+
     /// Only membership discovery may use a proposed (still anonymous)
     /// destination. Recheck it both at dispatch and at final promotion.
     package func startInitialMembership<T: Sendable>(

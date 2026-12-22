@@ -75,6 +75,7 @@ final class AccountModel {
             var options = SyntheticAccountServer.Options()
             options.captchaRequired = arguments.contains("-syntheticCaptcha")
             options.google = !arguments.contains("-syntheticNoGoogle")
+            if arguments.contains("-syntheticShortSession") { options.sessionLifetime = 8_000 }
             options.refuseSettings = arguments.contains("-syntheticRefuseSettings")
             let server = SyntheticAccountServer(options: options, file: directory.appending(path: "server.json"),
                                                 now: { TrainingModel.now })

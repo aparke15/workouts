@@ -340,12 +340,19 @@ extension WorkoutStoreTests {
         await push.wait()
         remote.time.withLock { $0 = 200 }
         push.resume()
-        await fails(ReplicationError.invalidated) { try await round.value }
-        await fails(SessionError.expired) { _ = try await next.hasSetting() }
+        await fails(SessionError.expired) { try await round.value }
+        // Only requests stop. This app was validated, so its rows stay open.
+        let afterExpiry = try await next.hasSetting()
+        XCTAssertTrue(afterExpiry)
         remote.time.withLock { $0 = 199 }
-        await fails(SessionError.expired) { _ = try await next.hasSetting() }
+        remote.state.withLock { $0.fault = (.resume, .offline) }
+        await fails(SessionError.offline) { try await next.sync { stamp() } }
+        let whileOffline = try await next.hasSetting()
+        XCTAssertTrue(whileOffline)
         remote.state.withLock { $0.expires = 300 }
+        let used = remote.vault.load()
         try await next.resume(online: true)
+        XCTAssertTrue(remote.vault.load() != nil && remote.vault.load() != used)
         try await trace("expired reply", remote, store, rows: 1, pending: 1)
         let pending = try await next.command { try $0.record(.accountSettings, id: "settings")?.pending != nil }
         XCTAssertTrue(pending)

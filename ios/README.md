@@ -1166,8 +1166,10 @@ contain credentials, codes, callback state or CAPTCHA values.
   the exact stored owner online and check current S4 membership before
   granting reads or edits. A restart offline keeps the data locked.
   This is stricter than web's cached offline identity. An already verified
-  session can work offline until expiry. Time is injected in milliseconds.
-  Expiry blocks dispatch and late replies. Refresh requires validation again.
+  session keeps local access while the app stays open, even past expiry.
+  Time is injected in milliseconds. Expiry blocks dispatch and late record
+  replies. A renewal keeps the grant and its scope, and every sync checks
+  membership again before it moves a record. Revocation closes the grant.
 - A first login proposes an account destination in memory. SQLite stays
   anonymous during membership discovery. The writer checks for local
   records and active workouts again at dispatch and commit, including work

@@ -127,10 +127,13 @@ operation (S4).
   session. The phone checks its membership again, marks only the row the
   server won't take as refused and sends the rest. A client isn't offered
   new programs, copies or "Start next program".
-- **Expiry** refreshes at most once per trigger and retires the old refresh
-  token. If the server still calls the new session expired, the account
-  closes until the next trigger. Until that refresh, expiry also closes
-  training that is on screen (see "Work needed" below).
+- **Expiry** stops requests, not training. An app that was already open
+  keeps reading and saving locally, online or offline, until it closes. The
+  next sync or account request renews the access token under the same
+  `ScopeToken`, so nothing on screen closes, and every sync checks
+  membership before moving a record. Each trigger renews at most once. If
+  the server refuses the renewal, the account locks. A relaunch still needs
+  a connection.
   Revocation locks the store and keeps unsent edits for the same owner.
   Another account cannot take them over (`otherAccount`).
 - **Sign-out** syncs first. Unsent or refused edits, or an active
@@ -159,26 +162,21 @@ integer tokens. Departures throw `unavailable`.
 
 Work needed before opening the gate:
 
-1. **Expiry during a workout.** An expired access token closes the open
-   workout and drops the set being logged. Offline, it stays closed until a
-   connection returns. This follows the S5 rule that a verified session works
-   offline only until expiry. Decide whether a running app may keep local
-   access past expiry, then refresh ahead of time without changing the grant.
-2. **Data already on the phone.** Any local row, even a unit or theme
+1. **Data already on the phone.** Any local row, even a unit or theme
    setting, blocks sign-in. The message says to erase workouts first, but the
    app has no erase action. Allow installs that hold only settings, and add
    either adoption or erase plus import.
-3. **Ways out of a closed account.** Two states have none: the server
+2. **Ways out of a closed account.** Two states have none: the server
    account was deleted and made again under the same email (`otherAccount`),
    and a pending sign-out whose Keychain item is gone. Add a confirmed
    "Remove this account's data from this iPhone" on the locked screen
    (`SyncLifecycle.forget`).
-4. **Programs in an account.** Editing, deleting and skipping are local-only
+3. **Programs in an account.** Editing, deleting and skipping are local-only
    in the store and fail while signed in, and a failed delete clears the
    screen. Support them by role, or hide them.
-5. **CAPTCHA setting.** A missing `WorkoutSyncCaptcha` key means "not
+4. **CAPTCHA setting.** A missing `WorkoutSyncCaptcha` key means "not
    required". Require the key so a build can't omit it by accident.
-6. **Coaching.** `SessionCoachingAuthority`, its transport,
+5. **Coaching.** `SessionCoachingAuthority`, its transport,
    `SessionCoordinator.depart` and a coaching entry point do not exist yet.
 
 Evidence still needed before opening the gate:
@@ -206,6 +204,7 @@ Evidence still needed before opening the gate:
 | `-syntheticGoogleCancel` | The simulated browser returns `error=access_denied` |
 | `-syntheticServerOffline` | The server refuses every request as offline (persists for the folder) |
 | `-syntheticRevoke` | Revokes every session at launch |
+| `-syntheticShortSession` | Access tokens last eight seconds |
 | `-syntheticRefuseSettings` | The server refuses `accountSettings` pushes |
 
 Identities are `name@example.invalid` and the code is `000000`. Seeded

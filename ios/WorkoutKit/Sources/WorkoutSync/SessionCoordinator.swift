@@ -34,6 +34,9 @@ package actor SessionCoordinator {
     private var busy = false
     private var phase: Phase
     private var active: AuthorizedTransport?
+    private var renewal: Task<Void, Error>?
+    /// Access tokens renewed for the open grant.
+    package private(set) var renewals = 0
 
     package init(store: WorkoutStore, remote: any SessionTransport, vault: any SessionVault,
                  captchaRequired: Bool, now: @escaping @Sendable () -> Int64) async throws {
@@ -176,7 +179,11 @@ package actor SessionCoordinator {
             }
             return try await retrySignOut()
         }
-        if let active, active.permit.valid() { _ = try await store.checkAccount(lease); return }
+        if let active, active.permit.valid() {
+            _ = try await store.checkAccount(lease)
+            if online, !active.permit.fresh() { try await renew() }
+            return
+        }
         busy = true
         defer { busy = false }
         attempt = nil
@@ -209,7 +216,7 @@ package actor SessionCoordinator {
             throw SessionError.unauthorized
         }
         let permit = SessionPermit(credentials.expiresAt, now)
-        guard permit.valid() else { throw SessionError.expired }
+        guard permit.fresh() else { throw SessionError.expired }
         let data = try JSONEncoder().encode(StoredSession(id: id, credentials: credentials))
         installing = permit
         defer { installing = nil }
@@ -235,7 +242,7 @@ package actor SessionCoordinator {
             }
             if let attemptID { try check(attemptID) }
             try Task.checkCancellation()
-            guard permit.valid() else { throw SessionError.expired }
+            guard permit.fresh() else { throw SessionError.expired }
             try await store.confirmMembership(lease, account, save: save, promote: permit.promote, remove: remove)
         } catch {
             permit.revoke()
@@ -254,7 +261,7 @@ package actor SessionCoordinator {
     /// Pin an external auth-change notification to one grant. A callback
     /// registered by an older login cannot revoke a new session.
     package func authorizationLossHandler() throws -> @Sendable () async throws -> Void {
-        let session = try authorized()
+        let session = try opened()
         return { [permit = session.permit, binding = session.binding] in
             permit.revoke()
             try await self.deny(binding)
@@ -272,10 +279,62 @@ package actor SessionCoordinator {
         }
     }
 
-    private func authorized() throws -> AuthorizedTransport {
+    /// The open grant, for local work. Its access token may have expired.
+    private func opened() throws -> AuthorizedTransport {
         guard !busy, let active, phase == .ready else { throw SessionError.locked }
         guard active.permit.valid() else { throw SessionError.expired }
         return active
+    }
+
+    /// The open grant, for a request. Renews an expired access token first.
+    private func authorized() async throws -> AuthorizedTransport {
+        if renewal != nil {
+            try await renew()
+        } else if let current = try? opened(), !current.permit.fresh() {
+            try await renew()
+        }
+        let session = try opened()
+        guard session.permit.fresh() else { throw SessionError.expired }
+        return session
+    }
+
+    /// Replace the access token without closing the grant, so a workout on
+    /// screen keeps its scope. Failure leaves local access as it was, unless
+    /// the server refuses the session. Every sync still checks membership
+    /// before it moves a record. One renewal at a time: refresh tokens are
+    /// single use, so cancelling a caller must not abandon one half way.
+    package func renew() async throws {
+        if let renewal { return try await renewal.value }
+        let current = try opened()
+        let task = Task { try await self.rotate(current) }
+        renewal = task
+        defer { renewal = nil }
+        try await task.value
+    }
+
+    private func rotate(_ current: AuthorizedTransport) async throws {
+        guard let saved = try await store.checkAccount(lease), saved.phase == .active else { throw SessionError.locked }
+        let previous = try credentials(for: saved)
+        let fresh: SessionCredentials
+        do { fresh = try await remote.resume(previous) }
+        catch {
+            if error as? SessionError == .unauthorized { try await deny(current.binding) }
+            throw sanitized(error)
+        }
+        guard saved.space.owner == .account(fresh.account) else {
+            try await deny(current.binding)
+            throw SessionError.unauthorized
+        }
+        guard !fresh.access.isEmpty, !fresh.refresh.isEmpty else { throw SessionError.unavailable }
+        let data = try JSONEncoder().encode(StoredSession(id: saved.id, credentials: fresh))
+        try await store.rotateAccount(lease, current.binding, instance: saved.id) { [vault] in
+            do { try vault.save(data) } catch { throw SessionError.storage }
+        }
+        guard phase == .ready, active?.binding === current.binding else { throw SessionError.locked }
+        let issue = try current.permit.renew(until: fresh.expiresAt)
+        active = AuthorizedTransport(remote: remote, binding: current.binding, access: fresh.access,
+                                     permit: current.permit, issue: issue)
+        renewals += 1
     }
 
     private func lifecycle(_ active: AuthorizedTransport) -> SyncLifecycle {
@@ -283,7 +342,7 @@ package actor SessionCoordinator {
     }
 
     package func command<T: Sendable>(_ body: @Sendable (borrowing StoreCommand) throws -> T) async throws -> T {
-        try await store.sessionCommand(authorized().binding, body)
+        try await store.sessionCommand(opened().binding, body)
     }
 
     package func sync(stamp: @escaping @Sendable () -> TrainingWrite) async throws {
@@ -291,7 +350,7 @@ package actor SessionCoordinator {
     }
 
     package func syncReporting(stamp: @escaping @Sendable () -> TrainingWrite) async throws -> [Membership] {
-        let session = try authorized()
+        let session = try await authorized()
         do { return try await lifecycle(session).syncReporting(stamp: stamp) }
         catch {
             if error as? SessionError == .unauthorized { try await deny(session.binding) }
@@ -303,11 +362,11 @@ package actor SessionCoordinator {
     /// is checked before dispatch and again on the reply, so a reply that
     /// outlives its session cannot be reported as current.
     package func account(_ request: AccountRequest) async throws -> AccountReply {
-        let session = try authorized()
+        let session = try await authorized()
         let reply: AccountReply
         do { reply = try await remote.account(request, for: session.binding, access: session.access) }
         catch {
-            let failure = session.permit.failure(error)
+            let failure = session.failure(error)
             if failure as? SessionError == .unauthorized { try? await deny(session.binding) }
             throw failure
         }
@@ -317,11 +376,11 @@ package actor SessionCoordinator {
 
     /// See SessionTransport.scoped. The reply belongs to this exact grant.
     package func scoped(_ request: ScopedRequest) async throws -> Data {
-        let session = try authorized()
+        let session = try await authorized()
         let reply: Data
         do { reply = try await remote.scoped(request, for: session.binding, access: session.access) }
         catch {
-            let failure = session.permit.failure(error)
+            let failure = session.failure(error)
             if failure as? SessionError == .unauthorized { try? await deny(session.binding) }
             throw failure
         }
@@ -331,7 +390,7 @@ package actor SessionCoordinator {
 
     /// The changed scope must open a fresh coordinator and validate again.
     package func switchTo(_ id: String) async throws -> ShownSpace {
-        let session = try authorized()
+        let session = try await authorized()
         do { return try await lifecycle(session).switchTo(id) }
         catch {
             if error as? SessionError == .unauthorized { try await deny(session.binding) }
@@ -340,6 +399,8 @@ package actor SessionCoordinator {
     }
 
     package func signOut(discardUnsent: Bool = false) async throws {
+        // Sign out with the tokens a running renewal leaves behind.
+        if let renewal { _ = try? await renewal.value }
         guard !busy, let current = active else { throw SessionError.locked }
         busy = true
         defer { busy = false }

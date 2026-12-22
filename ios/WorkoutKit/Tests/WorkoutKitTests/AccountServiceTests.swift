@@ -306,19 +306,21 @@ final class AccountServiceTests: XCTestCase {
         let remote = server()
         let account = service(try WorkoutStore(url: dir.appending(path: "w.sqlite")), remote, folder: dir)
         _ = await account.start(online: true)
-        _ = try await signIn(account, "a@example.invalid")
+        let scope = try await signIn(account, "a@example.invalid").trainingScope
         let resumed = resumes(remote)
         remote.expireRecords(true)
         let stopped = await account.sync(online: true)
-        XCTAssertEqual(stopped.phase, .locked(.unavailable))
+        XCTAssertEqual(stopped.activity, .failed(.unavailable))
+        XCTAssertEqual(stopped.trainingScope, scope, "training stays open")
         XCTAssertEqual(resumes(remote), resumed + 1)
         // The next trigger tries once more, then recovers when the server does.
         let again = await account.sync(online: true)
-        XCTAssertEqual(again.phase, .locked(.unavailable))
+        XCTAssertEqual(again.activity, .failed(.unavailable))
         XCTAssertEqual(resumes(remote), resumed + 2)
         remote.expireRecords(false)
         let recovered = await account.sync(online: true)
-        XCTAssertNotNil(recovered.trainingScope)
+        XCTAssertEqual(recovered.trainingScope, scope)
+        XCTAssertEqual(recovered.activity, .idle)
     }
 
     /// A switch already renews the session for the new grant.
@@ -333,7 +335,8 @@ final class AccountServiceTests: XCTestCase {
         let placeholder = try XCTUnwrap(ready.context?.scope)
         remote.expireRecords(true)
         let stopped = try await account.request(.switchSpace("space-a"), from: placeholder, online: true)
-        XCTAssertEqual(stopped.phase, .locked(.unavailable))
+        XCTAssertEqual(stopped.phase, .ready)
+        XCTAssertNil(stopped.trainingScope, "nothing has loaded yet")
         XCTAssertEqual(resumes(remote), 1)
         remote.expireRecords(false)
         let recovered = await account.sync(online: true)
@@ -366,22 +369,61 @@ final class AccountServiceTests: XCTestCase {
         XCTAssertEqual(shown.owner, .anonymous)
     }
 
-    func testAccountExpiryRefreshesAndRetiresTheOldToken() async throws {
+    /// A set logged after the access token ran out, first offline then online.
+    func testAccountExpiryKeepsTrainingOpenAndRenewsInPlace() async throws {
+        let dir = try folder()
+        let remote = server { $0.sessionLifetime = 10_000 }
+        let store = try WorkoutStore(url: dir.appending(path: "w.sqlite"))
+        let account = service(store, remote, folder: dir)
+        _ = await account.start(online: true)
+        let scopeResult = try await signIn(account, "a@example.invalid").trainingScope
+        let scope = try XCTUnwrap(scopeResult)
+        let resumed = resumes(remote)
+        func edit(_ name: String, at: Int64) async throws {
+            _ = try await account.perform(in: scope) {
+                try $0.put(.programs, payload: #"{"id":"program-a","name":"\#(name)","weeks":4,"isTemplate":false,"updatedAt":\#(at)}"#)
+            }
+        }
+        clock.withLock { $0 += 20_000 }
+        remote.setOnline(false)
+        try await edit("Offline", at: 21_000)
+        let offline = await account.sync(online: false)
+        XCTAssertEqual(offline.trainingScope, scope)
+        let unreachable = await account.sync(online: true)
+        XCTAssertEqual(unreachable.trainingScope, scope)
+        XCTAssertEqual(unreachable.activity, .offline)
+        XCTAssertEqual(unreachable.pending, 1)
+        remote.setOnline(true)
+        let renewed = await account.sync(online: true)
+        XCTAssertEqual(renewed.trainingScope, scope, "the same grant, so nothing on screen closes")
+        XCTAssertEqual(renewed.pending, 0)
+        XCTAssertEqual(renewed.activity, .idle)
+        let before = resumes(remote)
+        XCTAssertGreaterThan(before, resumed)
+        clock.withLock { $0 += 20_000 }
+        try await edit("Online", at: 41_000)
+        let again = await account.sync(online: true)
+        XCTAssertEqual(again.trainingScope, scope)
+        XCTAssertEqual(again.pending, 0)
+        XCTAssertEqual(resumes(remote), before + 1)
+        // A relaunch is different: it stays closed until validated online.
+        let relaunched = service(try WorkoutStore(url: dir.appending(path: "w.sqlite")), remote, folder: dir)
+        let closed = await relaunched.start(online: false)
+        XCTAssertEqual(closed.phase, .locked(.offline))
+    }
+
+    func testAccountRevokedWhileExpiredLocksAtTheNextRenewal() async throws {
         let dir = try folder()
         let remote = server { $0.sessionLifetime = 10_000 }
         let account = service(try WorkoutStore(url: dir.appending(path: "w.sqlite")), remote, folder: dir)
         _ = await account.start(online: true)
-        let oldResult = try await signIn(account, "a@example.invalid").trainingScope
-        let old = try XCTUnwrap(oldResult)
+        let scopeResult = try await signIn(account, "a@example.invalid").trainingScope
+        let scope = try XCTUnwrap(scopeResult)
         clock.withLock { $0 += 20_000 }
-        await fails(.expired) { _ = try await self.has(account, old, program: "program-a") }
-        let refreshed = await account.sync(online: true)
-        let next = try XCTUnwrap(refreshed.trainingScope)
-        XCTAssertNotEqual(next, old)
-        XCTAssertEqual(next.shown, old.shown, "same space and generation, new grant")
-        await fails(.scopeChanged) { _ = try await self.has(account, old, program: "program-a") }
-        let present = try await has(account, next, program: "program-a")
-        XCTAssertTrue(present)
+        remote.revokeSessions()
+        let locked = await account.sync(online: true)
+        XCTAssertEqual(locked.phase, .locked(.signInAgain))
+        await fails(.scopeChanged) { _ = try await self.has(account, scope, program: "program-a") }
     }
 
     func testAccountNewAccountOnboardingChoosesTypeThenOwnSpace() async throws {

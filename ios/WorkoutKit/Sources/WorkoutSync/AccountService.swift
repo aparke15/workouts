@@ -312,9 +312,11 @@ public actor AccountService {
         syncing = true
         if activity != .loading { activity = .syncing }
         let list: [Membership]
+        let renewals = await session.renewals
         do {
             list = try await session.syncReporting(stamp: stamp)
         } catch {
+            if await session.renewals != renewals { refreshed = true }
             syncing = false
             guard context?.scope == scope else { return publish() }
             return await syncFailed(error, session: session, scope: scope, refreshed: refreshed)
@@ -365,14 +367,18 @@ public actor AccountService {
                 lock(failure)
                 return publish()
             case .expired:
-                // Refresh once, then finish the run under the new grant. A
-                // second expiry closes the grant until the next trigger.
+                // Renew once, then finish the run. If the server still calls
+                // the session expired, wait for the next trigger. Training
+                // stays open throughout.
                 guard !refreshed else {
-                    lock(SessionError.unavailable)
-                    return publish()
+                    activity = activity == .loading ? .loading : .failed(.unavailable)
+                    break
                 }
-                let reopened = await reopen(online: true)
-                guard reopened.phase == .ready, !syncing else { return reopened }
+                do { try await session.renew() } catch {
+                    guard context?.scope == scope else { return publish() }
+                    return await syncFailed(error, session: session, scope: scope, refreshed: true)
+                }
+                guard context?.scope == scope, !syncing else { return publish() }
                 return await sync(online: true, refreshed: true)
             case .scopeChanged:
                 return await reopen(online: true)
