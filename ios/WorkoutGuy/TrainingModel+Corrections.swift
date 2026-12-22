@@ -91,9 +91,11 @@ extension TrainingModel {
         let again: () -> Void = { [weak self] in self?.correct(action, inline: inline, done: done) }
         Task {
             do {
-                let committed = try await pending.value
+                let updated = try await pending.value
+                committed(to: store)
+                guard self.store === store else { return }
                 if let log = loggedPerformance { finishRecordNotice(for: log) }
-                applyCorrectionSnapshot(committed)
+                applyCorrectionSnapshot(updated)
                 editor = nil
                 correction = nil
                 historyEditor = nil
@@ -105,6 +107,8 @@ extension TrainingModel {
                 saving = false
                 done?()
                 persistExpiry()
+            } catch _ where self.store !== store {
+                // The space changed while this was saving. The screen is already another scope's.
             } catch StoreError.wrongSpace {
                 invalidateShownSpace()
             } catch let request as DurationCorrection {

@@ -17,6 +17,7 @@ struct AssignProgramView: View {
     @State private var mode = AssignMode.next
     @State private var result: AssignResult?
     @State private var sending = false
+    @State private var unconfirmed = false
     @State private var loaded = false
 
     private struct Choice: Identifiable {
@@ -70,6 +71,11 @@ struct AssignProgramView: View {
                     }
                 }
                 if let result { outcome(result) }
+                if unconfirmed {
+                    Text("Couldn’t confirm that. Send again to check. Nobody gets a second copy.")
+                        .foregroundStyle(theme.bad)
+                        .accessibilityIdentifier("assign.unconfirmed")
+                }
             }
             .disabled(sending)
             .navigationTitle("Assign")
@@ -138,6 +144,7 @@ struct AssignProgramView: View {
         Task {
             result = await model.assign(program, to: order, name: name, keepWeights: keepWeights, mode: mode)
             if let result { chosen = Set(result.retryClients) }
+            unconfirmed = result == nil
             sending = false
         }
     }

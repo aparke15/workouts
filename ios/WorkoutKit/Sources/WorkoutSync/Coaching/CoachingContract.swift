@@ -176,6 +176,7 @@ public enum CoachingError: Error, Equatable, Sendable {
             case .offline: return CoachingError.offline
             case .unauthorized, .expired, .locked, .pendingSignOut: return CoachingError.locked
             case .scopeChanged, .staleAttempt: return CoachingError.stale
+            case .denied: return CoachingError.denied
             default: return CoachingError.unavailable
             }
         }

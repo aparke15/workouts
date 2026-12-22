@@ -109,19 +109,21 @@ struct ProgramLineupView: View {
                         .accessibilityIdentifier("program.edit.selected")
                     }
                     Button("Program results") { report = true }
-                    if selected.status == .ended {
+                    if selected.status == .ended, model.canEditPrograms {
                         Button("Start next program") { planning = true }
                     }
                 }
-                Section {
-                    ForEach([CopyKind.duplicate, .template], id: \.rawValue) { kind in
-                        Button(kind.rawValue) {
-                            copyName = selected.name + (kind == .duplicate ? " copy" : "")
-                            copyKind = kind
+                if model.canEditPrograms {
+                    Section {
+                        ForEach([CopyKind.duplicate, .template], id: \.rawValue) { kind in
+                            Button(kind.rawValue) {
+                                copyName = selected.name + (kind == .duplicate ? " copy" : "")
+                                copyKind = kind
+                            }
+                            .accessibilityHint(kind == .duplicate
+                                ? "Name an independent inactive program"
+                                : "Keep this structure for future programs")
                         }
-                        .accessibilityHint(kind == .duplicate
-                            ? "Name an independent inactive program"
-                            : "Keep this structure for future programs")
                     }
                 }
                 Button("All programs") { selection = nil }
@@ -142,11 +144,13 @@ struct ProgramLineupView: View {
                 }
             }
         } else {
-            Button { creating = true } label: {
-                WorkoutActionLabel(title: "New program", icon: "plus")
+            if model.canEditPrograms {
+                Button { creating = true } label: {
+                    WorkoutActionLabel(title: "New program", icon: "plus")
+                }
+                .buttonStyle(WorkoutButtonStyle(variant: .primary))
+                .listRowBackground(Color.clear)
             }
-            .buttonStyle(WorkoutButtonStyle(variant: .primary))
-            .listRowBackground(Color.clear)
             RecentlyDeleted(lineup: lineup)
             if !filters.isEmpty {
                 Picker("Filter by tag", selection: $tag) {

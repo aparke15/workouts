@@ -82,6 +82,12 @@ package struct SyncLifecycle: Sendable {
         return rows
     }
 
+    /// The server refused a request this run was allowed to make when it began.
+    /// Throws if the account has lost the space since; returns if it hasn't.
+    func recheckMembership(_ pass: ReplicationPass, _ writer: isolated WorkoutStore) async throws {
+        _ = try await memberships(writer, pass)
+    }
+
     private static func membershipReply(_ receive: ReceiveReply) async throws -> [Membership] {
         guard case .membership(let rows) = try await receive() else { throw ReplicationError.invalidResponse }
         var ids = Set<[UInt8]>()

@@ -31,7 +31,8 @@ public struct AssignResult: Sendable, Equatable {
     public var ok: [String] = []
     /// Clients who did not. Nothing of a failed copy shows: its program record goes last.
     public var failed: [Failure] = []
-    /// Each assignment creates a fresh copy. Retry only failed recipients, in the original order.
+    /// Retry only failed recipients, in the original order. A failure can hide a
+    /// copy that landed, so a retry sends the same copy again, not a second one.
     public var retryClients: [String] { failed.map(\.space) }
     /// Clients who got it as current because there was nothing to queue it after.
     public var promoted: [String] = []
@@ -72,6 +73,21 @@ public actor CoachingCoordinator {
     private var shares: CoachingShares?
     private var transitioning = false
 
+    private struct UnsettledKey: Hashable {
+        let client: String
+        let program: RecordKey
+        let name: String
+        let keepWeights: Bool
+    }
+    private struct Unsettled {
+        let source: AssignmentSource
+        let copy: AssignmentCopy
+    }
+    /// Copies sent without a confirmed answer, by client. Kept in memory
+    /// across grants of one account so a retry reuses their IDs.
+    private var unsettled = [UnsettledKey: Unsettled]()
+    private var unsettledAccount: String?
+
     public init(authority: any CoachingAuthority, calendar: Calendar, ids: any IDSource,
                 now: @escaping @Sendable () -> Int64) {
         self.authority = authority
@@ -98,6 +114,10 @@ public actor CoachingCoordinator {
         guard grant.isValid else { throw CoachingError.locked }
         guard !transitioning else { throw CoachingError.stale }
         if let old = current, !old.same(grant) { invalidate() }
+        if unsettledAccount != grant.account {
+            unsettled = [:]
+            unsettledAccount = grant.account
+        }
         current = grant
         return Ticket(grant: grant, epoch: epoch)
     }
@@ -309,11 +329,15 @@ public actor CoachingCoordinator {
         let source = try await command(t) { try $0.assignmentSource(program, in: space) }
         let server = try await transport(t)
         let reader = TrainerReader(transport: server, rules: rules)
-        let ids = self.ids
         let now = self.now
         let gate: @Sendable () async throws -> Void = { [weak self] in
             guard let self else { throw CoachingError.stale }
             try await self.verify(t)
+        }
+        let prepare: @Sendable (String, Bool) async throws -> (AssignmentCopy, Bool) = { [weak self] client, replacing in
+            guard let self else { throw CoachingError.stale }
+            let key = UnsettledKey(client: client, program: program, name: name, keepWeights: keepWeights)
+            return try await self.copy(source, for: key, replacing: replacing, t)
         }
         var result = AssignResult()
         for start in stride(from: 0, to: clients.count, by: Self.assignAtOnce) {
@@ -322,9 +346,8 @@ public actor CoachingCoordinator {
                 for client in chunk {
                     group.addTask {
                         do {
-                            let promoted = try await Self.assignOne(source, to: client, name: name, keepWeights: keepWeights,
-                                                                    mode: mode, server: server, reader: reader,
-                                                                    ids: ids, now: now, gate: gate)
+                            let promoted = try await Self.assignOne(to: client, mode: mode, server: server, reader: reader,
+                                                                    now: now, prepare: prepare, gate: gate)
                             await onDone(client, nil)
                             return (client, .success(promoted))
                         } catch {
@@ -342,6 +365,7 @@ public actor CoachingCoordinator {
                 switch outcome {
                 case .success(let promoted):
                     result.ok.append(client)
+                    unsettled[UnsettledKey(client: client, program: program, name: name, keepWeights: keepWeights)] = nil
                     if promoted { result.promoted.append(client) }
                 case .failure(let error):
                     result.failed.append(.init(space: client, error: error))
@@ -353,23 +377,58 @@ public actor CoachingCoordinator {
         result.ok.sort { order[$0]! < order[$1]! }
         result.promoted.sort { order[$0]! < order[$1]! }
         result.failed.sort { order[$0.space]! < order[$1.space]! }
-        try check(t)
+        // A grant that changed on the way cannot take back copies that landed.
+        // Say who has one, or the trainer would send everyone another.
+        do { try check(t) } catch {
+            guard !result.ok.isEmpty else { throw error }
+        }
         return result
     }
 
-    private static func assignOne(_ source: AssignmentSource, to client: String, name: String, keepWeights: Bool,
-                                  mode: AssignMode, server: any CoachingTransport, reader: TrainerReader,
-                                  ids: any IDSource, now: @Sendable () -> Int64,
+    /// The copy to send, and whether an earlier try may already have landed.
+    private func copy(_ source: AssignmentSource, for key: UnsettledKey, replacing: Bool,
+                      _ t: Ticket) throws -> (AssignmentCopy, Bool) {
+        try check(t)
+        if !replacing, let saved = unsettled[key], saved.source == source { return (saved.copy, true) }
+        let copy = try ProgramAssignment.copy(source, name: key.name, keepWeights: key.keepWeights, at: now(), ids: ids)
+        unsettled[key] = Unsettled(source: source, copy: copy)
+        return (copy, false)
+    }
+
+    private static func assignOne(to client: String, mode: AssignMode, server: any CoachingTransport,
+                                  reader: TrainerReader, now: @Sendable () -> Int64,
+                                  prepare: @Sendable (String, Bool) async throws -> (AssignmentCopy, Bool),
                                   gate: @Sendable () async throws -> Void) async throws -> Bool {
-        let copy = try ProgramAssignment.copy(source, name: name, keepWeights: keepWeights, at: now(), ids: ids)
+        let first = try await prepare(client, false)
+        var copy = first.0
+        let again = first.1
         var theirs: (programs: [RecordValue], states: [RecordValue]) = ([], [])
-        if mode != .inactive {
+        if again || mode != .inactive {
             try await gate()
             theirs = try await reader.programs(client)
         }
+        var landed = false
+        if again, let row = theirs.programs.first(where: { $0.id == copy.program.id }) {
+            if row.has("deletedAt") {
+                // It arrived and was deleted since. Sending it now is a new copy.
+                copy = try await prepare(client, true).0
+            } else {
+                landed = true
+                let status = theirs.states.last {
+                    $0["programId"].key == copy.program.id && !$0.has("deletedAt")
+                }?["status"].text
+                switch mode {
+                case .inactive: return false
+                case .activate: if status == ProgramStatus.active.rawValue { return false }
+                case .next:
+                    if status == ProgramStatus.active.rawValue { return true }
+                    if status == ProgramStatus.next.rawValue { return false }
+                }
+            }
+        }
         let plan = try ProgramAssignment.plan(copy, theirPrograms: theirs.programs, theirStates: theirs.states,
                                               mode: mode, at: now())
-        for batch in plan.batches {
+        for batch in landed ? plan.stateBatches : plan.batches {
             // Never send a later batch for a grant that has gone.
             try await gate()
             let verdicts = try await server.push(space: client, rows: batch)

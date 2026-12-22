@@ -53,6 +53,12 @@ final class TrainingModel {
     private(set) var accountOwned = false
     /// After each committed edit while signed in (web runner: sync 2 s after an edit).
     @ObservationIgnored var onAccountEdit: (() -> Void)?
+    /// Every committed edit reports here, so none waits for the periodic sync.
+    func committed(to store: TrainingStore) {
+        if !store.isLocal { onAccountEdit?() }
+    }
+    /// False while a client's space is shown: only their trainer makes programs.
+    var canEditPrograms = true
     var snapshot: TrainingSnapshot? {
         willSet { copyNotice = nil; recoveryNotice = nil }
     }
@@ -292,6 +298,10 @@ extension TrainingModel {
     func save(logging: Bool = false, change: PauseChange? = nil, edit: Edit? = nil, draft: DraftRoute? = nil,
               _ mutation: Mutation? = nil) {
         guard let store, let space, !saving, mutation != nil || draft != nil || alerts.observed != nil else { return }
+        if !canEditPrograms, draft?.makesProgram == true {
+            draftProblem = "Only your trainer can add programs here."
+            return
+        }
         saving = true
         retry = nil
         #if DEBUG
@@ -400,7 +410,7 @@ extension TrainingModel {
                 // A delivery may have arrived after the transaction captured
                 // its inputs. Drain it even when the result is a paused rest.
                 saving = false
-                if !store.isLocal { onAccountEdit?() }
+                self.committed(to: store)
                 persistExpiry()
             } catch StoreError.wrongSpace {
                 guard self.store === store else { return }

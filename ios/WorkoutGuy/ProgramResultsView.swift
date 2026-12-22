@@ -35,13 +35,14 @@ private func weightUnit(_ exercise: RecordValue, sides: RecordValue) -> String {
 }
 
 struct ProgramResultsView: View {
+    @Environment(TrainingModel.self) private var model
     let entry: ProgramEntry
     let lineup: ProgramLineup
     let back, start: () -> Void
 
     var body: some View {
         Button("Back to program", action: back)
-        if entry.status == .ended { Button("Start next program", action: start) }
+        if entry.status == .ended, model.canEditPrograms { Button("Start next program", action: start) }
         ProgramReview(read: { [entry, lineup] in try $0.programResults(entry.id, reviewing: lineup) }) { report in
             ThemedSection("Program results") {
                 if let ended = entry.endedAt {

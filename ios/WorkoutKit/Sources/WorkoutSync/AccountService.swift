@@ -285,11 +285,19 @@ public actor AccountService {
     /// come here. A locked session retries validation when online; a pending
     /// sign-out retries the server step; a ready one runs one sync.
     public func sync(online: Bool) async -> AccountSnapshot {
+        await sync(online: online, refreshed: false)
+    }
+
+    /// `refreshed`: this trigger already renewed the session, so a server
+    /// that still calls it expired must not cause another renewal.
+    private func sync(online: Bool, refreshed: Bool) async -> AccountSnapshot {
+        var refreshed = refreshed
         guard environment.isConfigured else { return publish() }
         switch phase {
         case .locked(let reason) where online && reason != .signInAgain && reason != .storage:
             let reopened = await reopen(online: true)
             guard reopened.phase == .ready else { return reopened }
+            refreshed = true
         case .signingOut where online:
             return await reopen(online: true)
         case .ready: break
@@ -309,7 +317,7 @@ public actor AccountService {
         } catch {
             syncing = false
             guard context?.scope == scope else { return publish() }
-            return await syncFailed(error, session: session, scope: scope)
+            return await syncFailed(error, session: session, scope: scope, refreshed: refreshed)
         }
         syncing = false
         guard context?.scope == scope else { return publish() }
@@ -347,7 +355,8 @@ public actor AccountService {
                                  accountType: previous.accountType, accountTypeKnown: previous.accountTypeKnown)
     }
 
-    private func syncFailed(_ error: Error, session: SessionCoordinator, scope: ScopeToken) async -> AccountSnapshot {
+    private func syncFailed(_ error: Error, session: SessionCoordinator, scope: ScopeToken,
+                            refreshed: Bool) async -> AccountSnapshot {
         if error is GoalConflict {
             activity = .failed(.goalReview)
         } else if let failure = error as? SessionError {
@@ -356,10 +365,15 @@ public actor AccountService {
                 lock(failure)
                 return publish()
             case .expired:
-                // Refresh once, then finish the run under the new grant.
+                // Refresh once, then finish the run under the new grant. A
+                // second expiry closes the grant until the next trigger.
+                guard !refreshed else {
+                    lock(SessionError.unavailable)
+                    return publish()
+                }
                 let reopened = await reopen(online: true)
                 guard reopened.phase == .ready, !syncing else { return reopened }
-                return await sync(online: true)
+                return await sync(online: true, refreshed: true)
             case .scopeChanged:
                 return await reopen(online: true)
             case .offline: activity = activity == .loading ? .loading : .offline

@@ -265,6 +265,55 @@ final class AccountServiceTests: XCTestCase {
         await fails(.unsentChanges) { _ = try await account.signOut(discardUnsent: false, online: true) }
     }
 
+    /// The server refuses the whole push for one row. Only that row stays behind.
+    func testAccountClientsRefusedProgramNeitherSignsOutNorBlocksOtherEdits() async throws {
+        let dir = try folder()
+        let remote = server()
+        let account = service(try WorkoutStore(url: dir.appending(path: "w.sqlite")), remote, folder: dir)
+        _ = await account.start(online: true)
+        let scopeResult = try await signIn(account, "client@example.invalid").trainingScope
+        let scope = try XCTUnwrap(scopeResult)
+        _ = try await account.perform(in: scope) { tx in
+            _ = try tx.put(.programs, payload: #"{"id":"mine","name":"Mine","weeks":1,"isTemplate":false,"updatedAt":2000}"#)
+            _ = try tx.put(.programs, payload: #"{"id":"program-coach","name":"Longer","weeks":5,"isTemplate":false,"updatedAt":2000}"#)
+            _ = try tx.put(.workouts, payload: #"{"id":"w1","programId":"program-coach","dayId":"program-coach-day","week":1,"startedAt":2000,"endedAt":3000,"activeMs":1000,"updatedAt":3000}"#)
+        }
+        for _ in 0..<2 {
+            let synced = await account.sync(online: true)
+            XCTAssertEqual(synced.phase, .ready)
+            XCTAssertEqual(synced.trainingScope, scope, "the same grant stays open")
+            XCTAssertEqual(synced.pending, 0, "the other edits went up")
+            XCTAssertEqual(synced.refused, 1)
+        }
+        let rows = try await account.perform(in: scope) { tx in
+            (try tx.record(.programs, id: "mine")?.refused, try tx.record(.programs, id: "program-coach")?.refused,
+             try tx.record(.workouts, id: "w1")?.refused)
+        }
+        XCTAssertNotNil(rows.0)
+        XCTAssertNil(rows.1)
+        XCTAssertNil(rows.2)
+        XCTAssertFalse(remote.events.contains("resume"))
+    }
+
+    func testAccountRefreshesOnceWhenTheServerKeepsCallingTheSessionExpired() async throws {
+        let dir = try folder()
+        let remote = server()
+        let account = service(try WorkoutStore(url: dir.appending(path: "w.sqlite")), remote, folder: dir)
+        _ = await account.start(online: true)
+        _ = try await signIn(account, "a@example.invalid")
+        remote.expireRecords(true)
+        let stopped = await account.sync(online: true)
+        XCTAssertEqual(stopped.phase, .locked(.unavailable))
+        XCTAssertEqual(remote.events.filter { $0 == "resume" }.count, 1)
+        // The next trigger tries once more, then recovers when the server does.
+        let again = await account.sync(online: true)
+        XCTAssertEqual(again.phase, .locked(.unavailable))
+        XCTAssertEqual(remote.events.filter { $0 == "resume" }.count, 2)
+        remote.expireRecords(false)
+        let recovered = await account.sync(online: true)
+        XCTAssertNotNil(recovered.trainingScope)
+    }
+
     func testAccountPendingSignOutFinishesOnReconnect() async throws {
         let dir = try folder()
         let remote = server()

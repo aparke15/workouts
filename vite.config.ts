@@ -233,6 +233,7 @@ export default defineConfig(({ mode }) => ({
       'scripts/**/*.test.ts',
       // These comparisons run offline without Xcode. The history replay also
       // checks Swift output when EXERCISE_PROGRESS_REPLAY_DIR is supplied.
+      'ios/scripts/account-sync.test.ts',
       'ios/scripts/builtin-templates.test.ts',
       'ios/scripts/exercise-progress.test.ts',
       'ios/scripts/themes.test.ts',

@@ -65,6 +65,8 @@ final class AppTheme {
     private(set) var loadFailed = false
     /// The change to retry after a failed write.
     var failure: ThemeChange?
+    /// The scope that failure belongs to. Another scope never retries it.
+    @ObservationIgnored private weak var failedStore: TrainingStore?
     /// Another change arrived first (for example a restore).
     var changedElsewhere = false
     /// The store refused the change (unreadable colors or no custom theme).
@@ -118,6 +120,7 @@ final class AppTheme {
 
     func load(_ model: TrainingModel, afterConflict: Bool = false) async {
         guard let store = model.store, let space = model.space else { return }
+        if failure != nil, failedStore !== store { failure = nil }
         do {
             let review = try await store.command(in: space) { try $0.themeSettings() }
             guard !Task.isCancelled, model.store === store, model.space == space, !saving || afterConflict else { return }
@@ -173,17 +176,21 @@ final class AppTheme {
                     // review so the next program action is not seen as stale.
                     return (written, try tx.trainingSnapshot(draft: draft))
                 }
+                model.committed(to: store)
                 guard model.store === store, model.space == space else { return }
                 apply(written)
                 if !model.saving { model.snapshot = snapshot }
                 if let announce { UIAccessibility.post(notification: .announcement, argument: announce) }
                 done?()
+            } catch _ where model.store !== store {
+                // Never offer this change again to whoever is shown now.
             } catch ThemeSettingsError.stale {
                 changedElsewhere = true
                 await load(model, afterConflict: true)
             } catch ThemeSettingsError.invalid {
                 refused = true
             } catch {
+                failedStore = store
                 failure = change
             }
         }

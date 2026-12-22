@@ -12,7 +12,7 @@ public enum AssignMode: String, Sendable, CaseIterable {
 }
 
 /// A trainer's program as read from the trainer's own shown space. Live rows only.
-public struct AssignmentSource: Sendable {
+public struct AssignmentSource: Sendable, Equatable {
     public let program: RecordValue
     public let days: [RecordValue]
     public let exercises: [RecordValue]
@@ -66,9 +66,13 @@ public struct AssignmentPlan: Sendable {
     public var rows: [AssignmentRow] { copy.rows + states.map { AssignmentRow(.programStates, $0) } }
 
     /// Batches under push_records' 500 rows (ASSIGN_BATCH).
-    public var batches: [[AssignmentRow]] {
-        let all = rows
-        return stride(from: 0, to: all.count, by: ProgramAssignment.batch).map {
+    public var batches: [[AssignmentRow]] { Self.split(rows) }
+
+    /// Only the program states, for a copy the client already has.
+    public var stateBatches: [[AssignmentRow]] { Self.split(states.map { AssignmentRow(.programStates, $0) }) }
+
+    private static func split(_ all: [AssignmentRow]) -> [[AssignmentRow]] {
+        stride(from: 0, to: all.count, by: ProgramAssignment.batch).map {
             Array(all[$0..<min($0 + ProgramAssignment.batch, all.count)])
         }
     }

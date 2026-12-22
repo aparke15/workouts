@@ -113,7 +113,8 @@ operation (S4).
   onboarding screen. Trainer dashboards belong to #122.
 - **Sync triggers** match web `runner.ts`: launch, foreground, reconnect
   (NWPathMonitor), every five minutes while active, and two seconds after
-  a committed edit. All service calls run on one queue, so sign-in, sync,
+  any committed edit, including set corrections, skips, timers, units and
+  themes. All service calls run on one queue, so sign-in, sync,
   switch and sign-out never interleave. A snapshot is applied only if its
   revision is newer. Training leaves the old scope in the same main-actor
   turn, before any row of the next scope is read.
@@ -122,7 +123,14 @@ operation (S4).
   counts for the shown space and account rows only. Refused rows stay on
   the phone and aren't resent until they change. A restored-goal conflict
   shows "Restored goals need a decision" and sends nothing (#109, #111).
-- **Expiry** refreshes once and retires the old refresh token.
+- **Refused edits.** A permission error (42501, HTTP 403) never ends the
+  session. The phone checks its membership again, marks only the row the
+  server won't take as refused and sends the rest. A client isn't offered
+  new programs, copies or "Start next program".
+- **Expiry** refreshes at most once per trigger and retires the old refresh
+  token. If the server still calls the new session expired, the account
+  closes until the next trigger. Until that refresh, expiry also closes
+  training that is on screen (see "Work needed" below).
   Revocation locks the store and keeps unsent edits for the same owner.
   Another account cannot take them over (`otherAccount`).
 - **Sign-out** syncs first. Unsent or refused edits, or an active
@@ -148,6 +156,30 @@ PostgREST: `my_spaces`, `push_records`, `push_account_records`,
 `records` and `account_records`. A space call always takes its space from
 the pinned binding, never from the payload. Revisions must be exact
 integer tokens. Departures throw `unavailable`.
+
+Work needed before opening the gate:
+
+1. **Expiry during a workout.** An expired access token closes the open
+   workout and drops the set being logged. Offline, it stays closed until a
+   connection returns. This follows the S5 rule that a verified session works
+   offline only until expiry. Decide whether a running app may keep local
+   access past expiry, then refresh ahead of time without changing the grant.
+2. **Data already on the phone.** Any local row, even a unit or theme
+   setting, blocks sign-in. The message says to erase workouts first, but the
+   app has no erase action. Allow installs that hold only settings, and add
+   either adoption or erase plus import.
+3. **Ways out of a closed account.** Two states have none: the server
+   account was deleted and made again under the same email (`otherAccount`),
+   and a pending sign-out whose Keychain item is gone. Add a confirmed
+   "Remove this account's data from this iPhone" on the locked screen
+   (`SyncLifecycle.forget`).
+4. **Programs in an account.** Editing, deleting and skipping are local-only
+   in the store and fail while signed in, and a failed delete clears the
+   screen. Support them by role, or hide them.
+5. **CAPTCHA setting.** A missing `WorkoutSyncCaptcha` key means "not
+   required". Require the key so a build can't omit it by accident.
+6. **Coaching.** `SessionCoachingAuthority`, its transport,
+   `SessionCoordinator.depart` and a coaching entry point do not exist yet.
 
 Evidence still needed before opening the gate:
 

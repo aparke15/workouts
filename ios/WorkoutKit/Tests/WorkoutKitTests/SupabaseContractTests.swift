@@ -134,7 +134,7 @@ final class SupabaseContractTests: XCTestCase {
                     XCTAssertEqual(try RecordValue(json: data), try value(XCTUnwrap(exchange["normalized"], step)), step)
                 } else {
                     // A non-member's push: PostgREST answers 42501 with 403.
-                    await fails(.unauthorized) { try await adapter.lifecycle(.records(set, logical), space: shown, access: access) }
+                    await fails(.denied) { try await adapter.lifecycle(.records(set, logical), space: shown, access: access) }
                 }
             }
             XCTAssertEqual(script.remaining, 0, step)
@@ -214,7 +214,8 @@ final class SupabaseContractTests: XCTestCase {
         }
         XCTAssertEqual(T.failure(status: 401, body: ["code": "PGRST301"], false), .expired)
         XCTAssertEqual(T.failure(status: 401, body: ["code": "PGRST303"], false), .expired)
-        XCTAssertEqual(T.failure(status: 403, body: ["code": "42501"], false), .unauthorized)
+        XCTAssertEqual(T.failure(status: 403, body: ["code": "42501"], false), .denied)
+        XCTAssertEqual(T.failure(status: 401, body: ["code": "42501"], false), .unauthorized)
         XCTAssertEqual(T.failure(status: 400, body: ["code": "22023"], false), .unavailable)
         XCTAssertEqual(T.failure(status: 400, body: ["code": "54000"], false), .unavailable)
     }

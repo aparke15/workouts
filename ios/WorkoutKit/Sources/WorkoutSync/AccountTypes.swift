@@ -190,6 +190,7 @@ public enum AccountError: Error, Equatable, Sendable {
             case .pendingSignOut: AccountError.pendingSignOut
             case .scopeChanged: AccountError.scopeChanged
             case .refused: AccountError.refused
+            case .denied: AccountError.denied
             }
         }
         if let error = error as? LifecycleError {

@@ -3,6 +3,7 @@ import WorkoutDomain
 import WorkoutStore
 
 struct NewProgramView: View {
+    @Environment(TrainingModel.self) private var model
     let lineup: ProgramLineup
     @State private var creating = false
     @State private var inputs = ProgramCreation.Inputs()
@@ -21,9 +22,11 @@ struct NewProgramView: View {
                     }
                 } else {
                     OneOffButton()
-                    Button("New Program", systemImage: "plus") { creating = true }
-                        .buttonStyle(WorkoutButtonStyle(variant: .secondary))
-                        .accessibilityIdentifier("workout.newProgram")
+                    if model.canEditPrograms {
+                        Button("New Program", systemImage: "plus") { creating = true }
+                            .buttonStyle(WorkoutButtonStyle(variant: .secondary))
+                            .accessibilityIdentifier("workout.newProgram")
+                    }
                     DraftResumeButtons(lineup: lineup)
                         .buttonStyle(WorkoutButtonStyle(variant: .ghost))
                     RecentlyDeleted(lineup: lineup)

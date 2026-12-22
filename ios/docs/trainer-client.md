@@ -171,8 +171,11 @@ adapter. Leave and delete still require a safe server replay contract.
 - **Assigning.** Copies go straight to each client's space, four clients
   at a time, in batches of 400 with the program record last. The grant is
   checked before each batch, so a session that ended mid-assign sends
-  nothing more. Each failure is reported per client. Nothing on the
-  trainer's phone changes.
+  nothing more. Each failure is reported per client, and copies that landed
+  are reported even if the grant changed meanwhile. Nothing on the
+  trainer's phone changes. A copy without a confirmed answer keeps its IDs
+  in memory, so a retry finds it or sends the same one again. That memory
+  ends with the app, a changed source program or another account.
 - **Offline.** Cached spaces still show. Trainer reads return cards
   without summaries. Assigns and share changes fail with a clear message.
   Check-ins and replies save locally and sync when the connection returns.

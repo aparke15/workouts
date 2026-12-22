@@ -9,6 +9,9 @@ package enum SessionError: Error, Equatable {
     case offline, unauthorized, expired, unavailable, storage, locked, pendingSignOut, scopeChanged
     /// A rate limit or provider refusal the person can retry later.
     case refused
+    /// The server knows this session but does not allow the request, for
+    /// example a client pushing a new program. The session stays valid.
+    case denied
 }
 
 package struct SessionCredentials: Codable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {

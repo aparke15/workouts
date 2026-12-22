@@ -176,7 +176,10 @@ package struct SupabaseSessionTransport: SessionTransport {
             return status >= 500 ? .unavailable : .refused
         }
         if code == "PGRST301" || code == "PGRST303" { return .expired }
-        if status == 401 || status == 403 { return .unauthorized }
+        // PostgREST answers a permission error (42501) with 403 for a signed-in
+        // user. Their session is fine, so it must never sign them out.
+        if status == 403 { return .denied }
+        if status == 401 { return .unauthorized }
         return .unavailable
     }
 

@@ -96,6 +96,16 @@ final class AccountSyncTests: XCTestCase {
         never("Program A")
     }
 
+    func testClientsAreNotOfferedNewPrograms() {
+        launch()
+        signIn("client@example.invalid")
+        tap("tab.workout")
+        see("Coach plan", timeout: 12)
+        tap("Programs")
+        see("Coach plan")
+        XCTAssertFalse(app.buttons["New program"].exists)
+    }
+
     func testNewAccountChoosesATypeThenOpensItsOwnPrograms() {
         launch()
         signIn("new@example.invalid")

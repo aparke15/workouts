@@ -76,6 +76,7 @@ public final class SyntheticCoachingServer: Sendable {
         var online = true
         var holds = [String: SyntheticHold]()
         var nextPushFailure: String?
+        var nextLostReply: String?
         var requests = [String]()
         var wrongCodes = [String: Int]()
     }
@@ -135,6 +136,11 @@ public final class SyntheticCoachingServer: Sendable {
     /// Fail one assignment before it can write, regardless of the order of concurrent pushes.
     public func failNextPush(in space: String) {
         world.withLock { $0.nextPushFailure = space }
+    }
+
+    /// Apply the next assignment push to this space, then lose the reply.
+    public func loseNextPushReply(in space: String) {
+        world.withLock { $0.nextLostReply = space }
     }
 
     /// The next call of `operation` is applied, then its reply waits for `release`.
@@ -376,6 +382,12 @@ public final class SyntheticCoachingServer: Sendable {
             var reply = [RecordValue]()
             let role = set == .space ? w.spaces[id].flatMap { Self.role($0, account) } : nil
             let personal = w.spaces[id]?.personal ?? false
+            // push_records refuses the whole push when a client sends a new program.
+            if role == .client, rows.contains(where: { row in
+                guard row["kind"].text == RecordKind.programs.rawValue, let key = row["id"].key,
+                      key != SlotID.oneOffs else { return false }
+                return w.rows[id]?[Self.key(.programs, key)] == nil
+            }) { throw SessionError.denied }
             for row in rows {
                 guard let kind = row["kind"].text.flatMap(RecordKind.init(rawValue:)), kind.set == set else {
                     throw ReplicationError.invalidResponse
@@ -504,7 +516,14 @@ public struct SyntheticCoachingTransport: CoachingTransport {
     }
 
     public func push(space: String, rows: [AssignmentRow]) async throws -> [PushVerdict] {
-        try await run("push") { [server, account] w in try server.push(space, rows, as: account, &w) }
+        let (verdicts, lost) = try await run("push") { [server, account] w in
+            let verdicts = try server.push(space, rows, as: account, &w)
+            let lost = w.nextLostReply == space
+            if lost { w.nextLostReply = nil }
+            return (verdicts, lost)
+        }
+        if lost { throw CoachingError.offline }
+        return verdicts
     }
 
     public func setBodyShare(space: String, on: Bool) async throws {

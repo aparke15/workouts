@@ -46,6 +46,8 @@ public final class SyntheticAccountServer: Sendable {
         var seeded: [String] = []
         var challenge: String?
         var spacePullsBeforeDrop: Int?
+        /// Optional so files written before it existed still load.
+        var expireRecords: Bool?
         var events: [String] = []
     }
 
@@ -101,6 +103,9 @@ public final class SyntheticAccountServer: Sendable {
             current.access = [:]
         }
     }
+
+    /// Answer every record request as expired, however fresh the session is.
+    public func expireRecords(_ on: Bool) { mutate { $0.expireRecords = on } }
 
     /// A trainer removes this account from a space, as remove_client would.
     public func removeMembership(_ email: String, space: String) {
@@ -277,8 +282,16 @@ extension SyntheticAccountServer: SessionTransport {
                 if let space, current.memberships[account]?.contains(where: { $0.id == space }) != true {
                     throw SessionError.unavailable
                 }
+                if current.expireRecords == true { throw SessionError.expired }
                 let ownerKey = set == .account ? account : ""
                 if let pushed = call["rows"].elements {
+                    // push_records refuses the whole push when a client sends a new program.
+                    let client = current.memberships[account]?.contains { $0.id == space && $0.role == "client" } == true
+                    if client, pushed.contains(where: { row in
+                        row["kind"].text == RecordKind.programs.rawValue && row["id"].text != "one-offs"
+                            && !current.rows.contains { $0.space == space && $0.kind == RecordKind.programs.rawValue
+                                && $0.id == row["id"].text }
+                    }) { throw SessionError.denied }
                     // As push_records: accepted rows return nothing, a newer
                     // stored row returns as the winner, a refusal has no revision.
                     return pushed.compactMap { row -> RecordValue? in

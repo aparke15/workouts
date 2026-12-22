@@ -249,7 +249,7 @@ final class AccountModel {
     }
 
     func signOut(discardUnsent: Bool = false) {
-        run(user: true) { service, online in try await service.signOut(discardUnsent: discardUnsent, online: online) }
+        run(user: true, signingOut: true) { service, online in try await service.signOut(discardUnsent: discardUnsent, online: online) }
     }
 
     /// The seam for feature views: authorized scoped work under the scope
@@ -261,7 +261,7 @@ final class AccountModel {
 
     // MARK: queue
 
-    private func run(user: Bool = false,
+    private func run(user: Bool = false, signingOut: Bool = false,
                      _ operation: @escaping @MainActor (AccountService, Bool) async throws -> AccountSnapshot) {
         let previous = queue
         queue = Task { [weak self] in
@@ -273,7 +273,7 @@ final class AccountModel {
                 await self.apply(next)
             } catch {
                 await self.apply(await service.snapshot())
-                self.report(error)
+                self.report(error, signingOut: signingOut)
             }
             if user { self.working = false }
         }
@@ -289,6 +289,7 @@ final class AccountModel {
     /// Training shows exactly the scope the latest snapshot allows.
     private func settleTraining(reload: Bool) async {
         guard let training, let service else { return }
+        training.canEditPrograms = snapshot.context?.canEditPrograms ?? true
         switch snapshot.phase {
         case .unavailable, .signedOut:
             if training.accountScope != nil || training.store?.isLocal == false { training.leaveScope() }
@@ -316,10 +317,11 @@ final class AccountModel {
         }
     }
 
-    private func report(_ error: Error) {
+    /// Only a sign-out may offer to discard. The same failures refuse a space switch.
+    private func report(_ error: Error, signingOut: Bool = false) {
         if error is CancellationError { return }
         let failure = error as? AccountError
-        if failure == .unsentChanges || failure == .activeWorkout {
+        if signingOut, failure == .unsentChanges || failure == .activeWorkout {
             let count = snapshot.pending + snapshot.refused
             problem = AccountProblem(
                 title: "Sign out?",

@@ -435,6 +435,71 @@ final class CoachingJourneyTests: XCTestCase {
         }
     }
 
+    /// The server kept the copy but the answer never arrived.
+    func testARetryAfterALostReplySendsNoSecondCopy() async throws {
+        let server = CoachingFixtures.server()
+        let (_, trainer) = try await start(.trainer, server)
+        let riley = "space-riley"
+        for mode in AssignMode.allCases {
+            let before = server.rows(riley, .programs).count
+            server.loseNextPushReply(in: riley)
+            let first = try await trainer.assign("p-avery", to: [riley], name: "Lost", keepWeights: true, mode: mode)
+            XCTAssertEqual(first.failed.map(\.error), [.offline])
+            let landed = server.rows(riley, .programs)
+            let states = server.rows(riley, .programStates)
+            XCTAssertEqual(landed.count, before + 1)
+            let retry = try await trainer.assign("p-avery", to: [riley], name: "Lost", keepWeights: true, mode: mode)
+            XCTAssertEqual(retry.ok, [riley])
+            XCTAssertEqual(server.rows(riley, .programs), landed)
+            XCTAssertEqual(server.rows(riley, .programStates), states)
+            // Confirmed now, so sending it once more on purpose is a new copy.
+            let another = try await trainer.assign("p-avery", to: [riley], name: "Lost", keepWeights: true, mode: mode)
+            XCTAssertEqual(another.ok, [riley])
+            XCTAssertEqual(server.rows(riley, .programs).count, before + 2)
+        }
+    }
+
+    func testAChangedModeAfterALostReplyMovesTheCopyThatLanded() async throws {
+        let server = CoachingFixtures.server()
+        let (_, trainer) = try await start(.trainer, server)
+        let riley = "space-riley"
+        server.loseNextPushReply(in: riley)
+        _ = try await trainer.assign("p-avery", to: [riley], name: "Moved", keepWeights: true, mode: .next)
+        let landed = server.rows(riley, .programs)
+        let copy = try XCTUnwrap(landed.first { $0["name"] == "Moved" })
+        let retry = try await trainer.assign("p-avery", to: [riley], name: "Moved", keepWeights: true, mode: .activate)
+        XCTAssertEqual(retry.ok, [riley])
+        XCTAssertEqual(server.rows(riley, .programs), landed)
+        XCTAssertEqual(server.rows(riley, .programStates).first { $0["programId"] == copy["id"] }?["status"], "active")
+    }
+
+    /// One copy lands, then the grant changes while the other client's
+    /// programs are still being read.
+    func testAGrantChangeReportsTheCopiesThatLanded() async throws {
+        let server = CoachingFixtures.server()
+        let (_, trainer) = try await start(.trainer, server)
+        let clients = ["space-sam", "space-riley"]
+        let before = clients.map { server.rows($0, .programs).count }
+        let hold = server.hold("spaceRecords")
+        let (done, landed) = AsyncStream<String>.makeStream()
+        let running = Task {
+            try await trainer.assign("p-avery", to: clients, name: "Block", keepWeights: true, mode: .next,
+                                     onDone: { client, _ in landed.yield(client) })
+        }
+        await hold.arrived.wait()
+        var iterator = done.makeAsyncIterator()
+        let next = await iterator.next()
+        let arrived = try XCTUnwrap(next)
+        await trainer.invalidate()
+        hold.release.open()
+        let first = try await running.value
+        XCTAssertEqual(first.ok, [arrived])
+        XCTAssertEqual(first.failed.map(\.error), [.stale])
+        let retry = try await trainer.assign("p-avery", to: first.retryClients, name: "Block", keepWeights: true, mode: .next)
+        XCTAssertEqual(retry.ok, first.retryClients)
+        XCTAssertEqual(clients.map { server.rows($0, .programs).count }, before.map { $0 + 1 })
+    }
+
     // MARK: Staleness and delayed replies
 
     func testADelayedOverviewIsDroppedAfterInvalidation() async throws {

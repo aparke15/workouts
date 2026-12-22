@@ -13,7 +13,7 @@ extension TrainingModel {
                           reviewing review: AccountPreferences) async throws -> AccountPreferences {
         guard let store, let space, !saving else { throw StoreError.wrongSpace }
         saving = true
-        defer { saving = false }
+        defer { if self.store === store { saving = false } }
         let stamp = TrainingWrite(at: Self.now, ids: RandomIDs())
         let draft = snapshot?.draft?.program.id
         #if DEBUG
@@ -26,6 +26,8 @@ extension TrainingModel {
             #endif
             return (try tx.accountPreferences(), try tx.trainingSnapshot(draft: draft))
         }
+        committed(to: store)
+        guard self.store === store else { throw StoreError.wrongSpace }
         snapshot = next
         historyRevision += 1
         return preferences
