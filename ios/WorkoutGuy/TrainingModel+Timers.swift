@@ -13,7 +13,9 @@ extension TrainingModel {
         let fault = debug.timerFault(action, reviewing: review)
         #endif
         Task {
-            defer { saving = false }
+            // The next scope owns the flag once this one has been left.
+            var left = false
+            defer { if !left { saving = false } }
             do {
                 #if DEBUG
                 try await fault.beforeChange(store, in: space, reviewing: review, stamp)
@@ -36,6 +38,8 @@ extension TrainingModel {
                     #endif
                     return (library, nil, false)
                 }
+                if action != nil, !result.recovered { committed(to: store) }
+                guard self.store === store else { left = true; return }
                 if let fresh = result.snapshot { snapshot = fresh }
                 if result.library?.editor != nil { timerScreenID = UUID() }
                 timerLibrary = result.library
@@ -50,6 +54,9 @@ extension TrainingModel {
                 } else if case .undoDelete = action {
                     timerNotice = "Timer restored"
                 }
+            } catch _ where self.store !== store {
+                // The space changed while this was saving. The screen is already another scope's.
+                left = true
             } catch StoreError.sqlite, is CocoaError {
                 retry = { [weak self] in
                     self?.timers(action, reviewing: review, at: stamp.at, close: close)

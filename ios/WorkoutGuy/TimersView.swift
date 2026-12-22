@@ -140,7 +140,7 @@ private struct TimerForm: View {
                 .disabled(!canSave)
                 .buttonStyle(CreationButtonStyle())
             }.padding(.horizontal)
-            Form {
+            ThemedForm {
                 if initial.isCopy {
                     Text("The saved timer changed or was deleted. Save this draft as a separate copy or go back to discard it.")
                 }
@@ -155,10 +155,11 @@ private struct TimerForm: View {
                 .buttonStyle(WorkoutButtonStyle(variant: .primary))
                 .disabled(current == nil)
                 TextField("Timer name", text: $name)
-                if name.utf16.count > Limits.name { Text("Use up to \(Limits.name) characters.").foregroundStyle(.red) }
+                if name.utf16.count > Limits.name { Text("Use up to \(Limits.name) characters.").foregroundStyle(.themeBad) }
                 IntervalEditor(draft: $draft)
                 if let id = initial.id {
                     Button("Delete timer", role: .destructive) { deleting = true }
+                        .buttonStyle(WorkoutButtonStyle(variant: .danger))
                         .alert("Delete \(initial.name)?", isPresented: $deleting) {
                             Button("Delete", role: .destructive) { model.timers(.delete(id), reviewing: library) }
                             Button("Cancel", role: .cancel) {}

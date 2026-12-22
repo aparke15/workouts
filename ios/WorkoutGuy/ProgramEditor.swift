@@ -88,7 +88,7 @@ struct ProgramEditor: View {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Cancel", systemImage: "xmark") { model.editor = nil }
-                            .labelStyle(.iconOnly).tint(.primary).disabled(model.saving)
+                            .labelStyle(.iconOnly).disabled(model.saving)
                     }
                     ToolbarItem(placement: .keyboard) { DismissKeyboard() }
                 }
@@ -98,7 +98,7 @@ struct ProgramEditor: View {
     }
 
     private var form: some View {
-        Form {
+        ThemedForm {
             switch editor {
             case .editProgram, .correction:
                 EmptyView()
@@ -121,7 +121,7 @@ struct ProgramEditor: View {
                     model.save { tx, stamp in try tx.addDay(program: id, name: title, stamp) }
                 }.disabled(!name.validName)
             case .oneOff:
-                Section("One-off workout") {
+                ThemedSection("One-off workout") {
                     TextField("Workout name (optional)", text: $name)
                     Button("Start blank workout") { startOneOff() }
                         .disabled(name.trimmed.utf16.count > Limits.name)
@@ -130,7 +130,7 @@ struct ProgramEditor: View {
                     TemplateBrowserButton(lineup: lineup, oneOff: true)
                 }
                 if let past = model.snapshot?.pastOneOffs, !past.isEmpty {
-                    Section("Start like an earlier workout") {
+                    ThemedSection("Start like an earlier workout") {
                         ForEach(past, id: \.self) { item in
                             Button {
                                 startOneOff(from: item["dayId"].key)
@@ -138,7 +138,7 @@ struct ProgramEditor: View {
                                 VStack(alignment: .leading) {
                                     Text(item["name"].text ?? "")
                                     Text(item["exercises"].elements?.compactMap(\.text).joined(separator: ", ") ?? "")
-                                        .font(.subheadline).foregroundStyle(.secondary)
+                                        .font(.subheadline).foregroundStyle(.themeDim)
                                 }
                             }
                             .disabled(name.trimmed.utf16.count > Limits.name)
@@ -146,7 +146,7 @@ struct ProgramEditor: View {
                     }
                 }
             case .workoutNote(let target, let exercise, let current):
-                Section(exercise["name"].text ?? "") {
+                ThemedSection(exercise["name"].text ?? "") {
                     TextField("Workout note", text: $note, axis: .vertical)
                         .lineLimit(3...8)
                         .onChange(of: exercise.id, initial: true) { note = current }
@@ -159,7 +159,7 @@ struct ProgramEditor: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Last note · Week \(earlier.week)" + (earlier.programName.map { " · \($0)" } ?? ""))
                                 .font(.subheadline.bold())
-                            Text(earlier.text).font(.subheadline).foregroundStyle(.secondary)
+                            Text(earlier.text).font(.subheadline).foregroundStyle(.themeDim)
                         }
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("note.earlier")
@@ -256,7 +256,7 @@ struct ProgramEditor: View {
                     .lineLimit(2...6)
                 if note.trimmed.utf16.count > Limits.exerciseNote {
                     Text("Shorten notes to \(Limits.exerciseNote) characters or fewer to save.")
-                        .font(.footnote).foregroundStyle(.red)
+                        .font(.footnote).foregroundStyle(.themeBad)
                 }
                 // Never over notes already written. A name the library knows by an alias counts too.
                 if metric != .interval, note.trimmed.isEmpty, let entry = match.entry, !entry.cues.isEmpty {
@@ -319,7 +319,7 @@ struct ProgramEditor: View {
                             Text(!timed && history.metric == "weight_reps"
                                 ? "Shared history · Reps from the heaviest sets"
                                 : "Shared history · Includes other ways of logging this exercise")
-                                .font(.footnote).foregroundStyle(.secondary)
+                                .font(.footnote).foregroundStyle(.themeDim)
                         }
                         let fills = timed ? history?.timeSuggestions : history?.suggestions
                         if let last = fills?.last {
@@ -334,7 +334,7 @@ struct ProgramEditor: View {
                         }
                     }
                     Text("Generated · \(plans[index][timed ? "goalTime" : "goalReps"].formatted) \(goalUnits)")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(.themeDim)
                 }
                 Toggle("Apply to future weeks", isOn: $future)
                 Button("Save goal") {
@@ -373,7 +373,7 @@ struct ProgramEditor: View {
                 switch editor {
                 case .programs, .swap:
                     Button("Cancel", systemImage: "xmark") { model.editor = nil }
-                        .labelStyle(.iconOnly).tint(.primary).disabled(model.saving)
+                        .labelStyle(.iconOnly).disabled(model.saving)
                 default:
                     Button("Cancel") { model.editor = nil }.disabled(model.saving)
                 }

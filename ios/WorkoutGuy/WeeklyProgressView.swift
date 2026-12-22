@@ -19,7 +19,7 @@ struct ProgressOverview: View {
             HStack {
                 Label(summary.streak == 0 ? "No streak yet" :
                         "\(summary.streak) week\(summary.streak == 1 ? "" : "s") in a row", systemImage: "flame.fill")
-                    .font(.headline).foregroundStyle(summary.streak == 0 ? theme.dim : theme.hit)
+                    .font(.headline).foregroundStyle(summary.streak == 0 ? theme.dim : theme.hitText)
                     .accessibilityIdentifier("weekly.streak")
                 Spacer()
                 Button("Exercise history", systemImage: "clock.arrow.circlepath", action: showHistory)
@@ -177,6 +177,14 @@ private struct WeeklyProgressView: View {
                             .fill(index == i ? theme.hit : theme.dim)
                             .frame(width: w, height: max(h, index == i ? 3 : 0))
                             .offset(x: width * (CGFloat(i) + 0.5) - w / 2)
+                        if index == i {
+                            // The chosen week is marked by shape as well. A custom accent
+                            // can equal the color of the other bars, and a week with no
+                            // training has almost no bar to color.
+                            Capsule().fill(theme.ink)
+                                .frame(width: w + 4, height: 3)
+                                .offset(x: width * (CGFloat(i) + 0.5) - (w + 4) / 2, y: 5)
+                        }
                     }
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height, alignment: .bottomLeading)

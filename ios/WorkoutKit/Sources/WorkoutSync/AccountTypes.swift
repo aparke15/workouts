@@ -1,0 +1,247 @@
+import Foundation
+import WorkoutDomain
+import WorkoutStore
+
+/// Chosen once per account, as on web (ChooseAccount.tsx).
+public typealias AccountType = WorkoutDomain.AccountType
+
+/// The account's role in one space, from the authoritative membership list.
+public enum AccountRole: String, Sendable, Equatable {
+    case personal, trainer, client
+
+    init(_ role: SpaceRole) {
+        switch role {
+        case .personal: self = .personal
+        case .trainer: self = .trainer
+        case .client: self = .client
+        }
+    }
+}
+
+public struct AccountSpace: Sendable, Equatable, Identifiable {
+    public let id: String
+    public let role: AccountRole
+
+    public init(id: String, role: AccountRole) {
+        self.id = id
+        self.role = role
+    }
+}
+
+/// Names one validated grant: the account, the exact shown space and its
+/// generation, and the service epoch that issued it. Any session change
+/// (sign-in, refresh after expiry, switch, removal, sign-out) issues a new
+/// epoch, so an older token fails closed even when every identifier is equal.
+/// It carries no credential and cannot be minted outside WorkoutSync.
+public struct ScopeToken: Sendable, Equatable {
+    let epoch: UInt64
+    public let account: String
+    public let shown: ShownSpace
+
+    /// The account namespace with no shown space yet. Training stays closed.
+    public var hasSpace: Bool { shown.id != ShownSpace.local.id }
+}
+
+/// What a feature view may know about the current session. Credential free.
+public struct AccountContext: Sendable, Equatable {
+    public let scope: ScopeToken
+    /// The role in the shown space. Nil until the first authoritative
+    /// membership reply of this grant, or when no space is shown.
+    public let role: AccountRole?
+    public let spaces: [AccountSpace]
+    /// Nil until known. The onboarding screen asks when the server has none.
+    public let accountType: AccountType?
+    public let accountTypeKnown: Bool
+
+    public var account: String { scope.account }
+    public var space: String? { scope.hasSpace ? scope.shown.id : nil }
+    public var generation: Int64 { scope.shown.generation }
+    /// Clients log against a trainer's plan and cannot change structure (web useCanEdit).
+    public var canEditPrograms: Bool { role != .client }
+}
+
+public struct AccountSnapshot: Sendable, Equatable {
+    public enum Phase: Sendable, Equatable {
+        /// No provider in this build. Local training only.
+        case unavailable
+        /// Provider available, this iPhone holds only anonymous data.
+        case signedOut
+        /// Account data stays on this iPhone but is closed until validated.
+        case locked(Lock)
+        case ready
+        /// Sign-out was committed locally and waits for the server or cleanup.
+        case signingOut
+    }
+
+    public enum Lock: Sendable, Equatable {
+        /// Validation in progress.
+        case checking
+        /// A restart offline. Nothing is shown until the owner is checked online.
+        case offline
+        /// The server refused this session. Sign in again as the same owner.
+        case signInAgain
+        /// The session cannot be read from Keychain on this device.
+        case storage
+        /// This build cannot open the account (no provider) or validation failed.
+        case unavailable
+    }
+
+    public enum Activity: Sendable, Equatable {
+        case idle, syncing, offline
+        /// First load of the shown space, hidden and locked until settled (S3).
+        case loading
+        case failed(SyncProblem)
+    }
+
+    public enum SyncProblem: Sendable, Equatable {
+        case unavailable
+        /// Restored goals disagree with the server (#109, #111). Nothing was pushed.
+        case goalReview
+        /// Finish or discard the workout in progress, then sync again.
+        case activeWorkout
+        case scopeChanged
+    }
+
+    public let revision: UInt64
+    public let phase: Phase
+    public let context: AccountContext?
+    public let activity: Activity
+    public let pending: Int
+    public let refused: Int
+    public let lastSyncedAt: Int64?
+    /// The email attempt or Google attempt waiting for its next step.
+    public let attempt: SignInAttempt?
+    /// Only a false answer for an anonymous installation that already has
+    /// local rows. Sign-in never adopts them.
+    public let localDataBlocksSignIn: Bool
+    public let captchaRequired: Bool
+    public let googleAvailable: Bool
+
+    public static let initial = AccountSnapshot(
+        revision: 0, phase: .unavailable, context: nil, activity: .idle, pending: 0, refused: 0,
+        lastSyncedAt: nil, attempt: nil, localDataBlocksSignIn: false, captchaRequired: false, googleAvailable: false)
+
+    /// Training may open only on a ready grant with a shown space.
+    public var trainingScope: ScopeToken? {
+        guard phase == .ready, let scope = context?.scope, scope.hasSpace, activity != .loading else { return nil }
+        return scope
+    }
+}
+
+public struct SignInAttempt: Sendable, Equatable {
+    public enum Kind: Sendable, Equatable { case email, google }
+    public let id: UUID
+    public let kind: Kind
+}
+
+/// A Google attempt for the app to present. The URL holds only the PKCE
+/// challenge and the callback, never the verifier.
+public struct GoogleRequest: Sendable, Equatable {
+    public let attempt: UUID
+    public let url: URL
+    public let callbackScheme: String
+}
+
+/// Opaque feature work for #122. See ios/docs/auth-sync.md.
+public struct ScopedRequest: Sendable, Equatable {
+    public let operation: String
+    public let body: Data
+
+    public init(operation: String, body: Data = Data("{}".utf8)) {
+        self.operation = operation
+        self.body = body
+    }
+}
+
+/// Session-level requests a feature may make. Departures (leave, delete)
+/// stay gated until a server contract supports exact replay.
+public enum SessionTransition: Sendable, Equatable {
+    case refresh
+    case switchSpace(String)
+}
+
+/// User-facing failures. Provider text, codes, callback URLs and credentials
+/// never reach this type.
+public enum AccountError: Error, Equatable, Sendable {
+    case notConfigured, invalidEmail, invalidCode, captchaRequired, staleAttempt, cancelled
+    case busy, offline, signInAgain, expired, unavailable, storage, refused
+    case locked, pendingSignOut, scopeChanged, otherAccount
+    /// This iPhone has anonymous rows. Export a backup; sign-in never moves them.
+    case localDataPresent
+    case unsentChanges, activeWorkout, pendingDecision, denied, loading
+
+    /// Package errors become AccountError. Anything else passes through.
+    static func from(_ error: Error, signingIn: Bool = false) -> Error {
+        if error is CancellationError { return error }
+        if let error = error as? AccountError { return error }
+        if let error = error as? SessionError {
+            return switch error {
+            case .invalidEmail: AccountError.invalidEmail
+            case .invalidCode: AccountError.invalidCode
+            case .captchaRequired: AccountError.captchaRequired
+            case .staleAttempt: AccountError.staleAttempt
+            case .busy: AccountError.busy
+            case .offline: AccountError.offline
+            case .unauthorized: AccountError.signInAgain
+            case .expired: AccountError.expired
+            case .unavailable: AccountError.unavailable
+            case .storage: AccountError.storage
+            case .locked: AccountError.locked
+            case .pendingSignOut: AccountError.pendingSignOut
+            case .scopeChanged: AccountError.scopeChanged
+            case .refused: AccountError.refused
+            case .denied: AccountError.denied
+            }
+        }
+        if let error = error as? LifecycleError {
+            return switch error {
+            case .pendingDecision: AccountError.pendingDecision
+            case .unsentChanges: AccountError.unsentChanges
+            case .activeWorkout: AccountError.activeWorkout
+            case .denied: AccountError.denied
+            case .incompatibleRestore: AccountError.localDataPresent
+            }
+        }
+        if let error = error as? ReplicationError {
+            return switch error {
+            case .busy: AccountError.busy
+            case .invalidated: signingIn ? AccountError.otherAccount : AccountError.scopeChanged
+            case .loading: AccountError.loading
+            case .activeWorkoutConflict: AccountError.activeWorkout
+            case .invalidScope, .staleCursor, .invalidResponse: AccountError.unavailable
+            }
+        }
+        if let error = error as? StoreError, error == .wrongSpace { return AccountError.scopeChanged }
+        // Feature errors thrown by a command body (schedule, input, goal
+        // review, corrections) keep their type for the caller's own handling.
+        return error
+    }
+}
+
+/// Parse the provider's redirect without logging it. PKCE only: a code in
+/// the query, or an error. Fragment tokens (implicit flow) are rejected.
+public enum GoogleCallback: Sendable, Equatable {
+    case code(String)
+    case cancelled
+    case failed
+
+    public static func parse(_ url: URL, scheme: String) -> GoogleCallback? {
+        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              parts.scheme?.lowercased() == scheme.lowercased(), parts.host == "auth-callback"
+        else { return nil }
+        if let fragment = parts.fragment, !fragment.isEmpty { return .failed }
+        let items = parts.queryItems ?? []
+        let errors = items.filter { $0.name == "error" }
+        if let error = errors.first {
+            return errors.count == 1 && error.value == "access_denied" ? .cancelled : .failed
+        }
+        let codes = items.filter { $0.name == "code" }
+        guard codes.count == 1, let code = codes[0].value, (8...512).contains(code.utf8.count),
+              code.utf8.allSatisfy({ byte in
+                  (48...57).contains(byte) || (65...90).contains(byte) || (97...122).contains(byte)
+                      || byte == 45 || byte == 46 || byte == 95
+              })
+        else { return .failed }
+        return .code(code)
+    }
+}

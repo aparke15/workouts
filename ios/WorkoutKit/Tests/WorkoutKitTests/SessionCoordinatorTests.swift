@@ -57,6 +57,12 @@ private final class SyntheticAuth: SessionTransport {
         var accepted = true
         var signOutIDs = [UUID]()
         var access: String?
+        /// Refuse any refresh token but the last one issued.
+        var singleUse = false
+        var refresh: String?
+        var signedOut: String?
+        /// Holds a renewal's reply after the server has used the old token.
+        var delivery: SuspendedReply?
     }
     let state = OSAllocatedUnfairLock(initialState: State())
     let vault = SyntheticVault()
@@ -75,6 +81,12 @@ private final class SyntheticAuth: SessionTransport {
         return reply
     }
 
+    func pauseDelivery() -> SuspendedReply {
+        let reply = SuspendedReply()
+        state.withLock { $0.delivery = reply }
+        return reply
+    }
+
     private func reply(_ event: Event) async throws {
         let (pause, fault) = state.withLock { current -> (SuspendedReply?, SessionError?) in
             current.events.append(event)
@@ -89,10 +101,11 @@ private final class SyntheticAuth: SessionTransport {
     }
 
     private func issue() -> SessionCredentials {
-        let access = UUID().uuidString
+        let access = UUID().uuidString, refresh = UUID().uuidString
         return state.withLock {
             $0.access = access
-            return SessionCredentials(account: $0.owner, access: access, refresh: UUID().uuidString, expiresAt: $0.expires)
+            $0.refresh = refresh
+            return SessionCredentials(account: $0.owner, access: access, refresh: refresh, expiresAt: $0.expires)
         }
     }
 
@@ -122,12 +135,22 @@ private final class SyntheticAuth: SessionTransport {
         XCTAssertFalse(saved.refresh.isEmpty)
         XCTAssertTrue(String(reflecting: saved) == "[private session]")
         try await reply(.resume)
-        return issue()
+        guard state.withLock({ !$0.singleUse || $0.refresh == saved.refresh }) else { throw SessionError.unauthorized }
+        let fresh = issue()
+        let delivery = state.withLock { current in
+            defer { current.delivery = nil }
+            return current.delivery
+        }
+        await delivery?.hold()
+        return fresh
     }
 
     func signOut(_ saved: SessionCredentials, instance: UUID) async throws {
         XCTAssertTrue(saved.account == "sam")
-        state.withLock { $0.signOutIDs.append(instance) }
+        state.withLock {
+            $0.signOutIDs.append(instance)
+            $0.signedOut = saved.refresh
+        }
         try await reply(.signOut)
     }
 
@@ -340,12 +363,19 @@ extension WorkoutStoreTests {
         await push.wait()
         remote.time.withLock { $0 = 200 }
         push.resume()
-        await fails(ReplicationError.invalidated) { try await round.value }
-        await fails(SessionError.expired) { _ = try await next.hasSetting() }
+        await fails(SessionError.expired) { try await round.value }
+        // Only requests stop. This app was validated, so its rows stay open.
+        let afterExpiry = try await next.hasSetting()
+        XCTAssertTrue(afterExpiry)
         remote.time.withLock { $0 = 199 }
-        await fails(SessionError.expired) { _ = try await next.hasSetting() }
+        remote.state.withLock { $0.fault = (.resume, .offline) }
+        await fails(SessionError.offline) { try await next.sync { stamp() } }
+        let whileOffline = try await next.hasSetting()
+        XCTAssertTrue(whileOffline)
         remote.state.withLock { $0.expires = 300 }
+        let used = remote.vault.load()
         try await next.resume(online: true)
+        XCTAssertTrue(remote.vault.load() != nil && remote.vault.load() != used)
         try await trace("expired reply", remote, store, rows: 1, pending: 1)
         let pending = try await next.command { try $0.record(.accountSettings, id: "settings")?.pending != nil }
         XCTAssertTrue(pending)
@@ -353,6 +383,214 @@ extension WorkoutStoreTests {
         let settled = try await next.command { try $0.record(.accountSettings, id: "settings")?.pending == nil }
         XCTAssertTrue(settled)
         try await trace("refresh and retry", remote, store, rows: 1, pending: 0)
+    }
+
+    /// A signed-in coordinator with one local edit and an expired access token.
+    /// Refresh tokens are single use, as on the server.
+    private func expired(_ store: WorkoutStore, _ remote: SyntheticAuth) async throws -> SessionCoordinator {
+        remote.state.withLock { $0.singleUse = true }
+        let client = try await remote.open(store)
+        try await client.login()
+        try await client.writeSetting()
+        remote.time.withLock { $0 = 200 }
+        remote.state.withLock { $0.expires = 300 }
+        return client
+    }
+
+    private func renewals(_ remote: SyntheticAuth) -> Int { remote.events.filter { $0 == .resume }.count }
+
+    func testSessionRenewalIsSharedAndOutlivesACancelledCaller() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        let remote = SyntheticAuth()
+        let client = try await expired(store, remote)
+        let reply = remote.pause(.resume)
+        let cancelled = Task { try await client.renew() }
+        await reply.wait()
+        let round = Task { try await client.sync { stamp() } }
+        cancelled.cancel()
+        // Local work carries on while the request is out.
+        try await client.writeSetting()
+        reply.resume()
+        try await round.value
+        XCTAssertEqual(renewals(remote), 1)
+        let settled = try await client.command { try $0.record(.accountSettings, id: "settings")?.pending == nil }
+        XCTAssertTrue(settled)
+    }
+
+    func testSessionSignOutUsesTheTokenARunningRenewalLeaves() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        let remote = SyntheticAuth()
+        let client = try await expired(store, remote)
+        let reply = remote.pauseDelivery()
+        let renewal = Task { try await client.renew() }
+        await reply.wait()
+        let signOut = Task { try await client.signOut(discardUnsent: true) }
+        reply.resume()
+        try await signOut.value
+        _ = try? await renewal.value
+        XCTAssertTrue(remote.state.withLock { $0.signedOut != nil && $0.signedOut == $0.refresh })
+        XCTAssertNil(remote.vault.load())
+        let shown = try await store.shownSpace()
+        XCTAssertEqual(shown.owner, .anonymous)
+    }
+
+    /// The switch began before expiry. The renewal began before the switch
+    /// committed, so its token belongs to the session, not to the old grant.
+    func testSessionSwitchDuringARenewalKeepsTheNewToken() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        let remote = SyntheticAuth()
+        remote.state.withLock { $0.singleUse = true }
+        let client = try await remote.open(store)
+        try await client.login()
+        let membership = remote.pause(.membership)
+        let move = Task { try await client.switchTo("personal") }
+        await membership.wait()
+        remote.time.withLock { $0 = 200 }
+        remote.state.withLock { $0.expires = 300 }
+        let reply = remote.pauseDelivery()
+        let renewal = Task { try await client.renew() }
+        await reply.wait()
+        membership.resume()
+        _ = try await move.value
+        reply.resume()
+        await fails(ReplicationError.invalidated) { try await renewal.value }
+        let next = try await remote.open(store)
+        try await next.resume(online: true)
+        let shown = try await next.command { try $0.syncBacklog().shown }
+        XCTAssertEqual(shown.id, "personal")
+    }
+
+    /// The same race through the service, which opens the next coordinator itself.
+    func testSessionServiceSwitchWaitsForARunningRenewal() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        let remote = SyntheticAuth()
+        remote.state.withLock { $0.singleUse = true }
+        let service = AccountService(store: store, environment: AccountEnvironment(
+            remote: remote, vault: remote.vault, captchaRequired: false, google: nil,
+            now: { [time = remote.time] in time.withLock { $0 } }), stamp: { stamp() })
+        _ = await service.start(online: true)
+        let sent = try await service.sendCode(to: email, captcha: nil)
+        let attempt = try XCTUnwrap(sent.attempt)
+        let ready = try await service.verify(attempt.id, code: "000000", captcha: nil)
+        let scope = try XCTUnwrap(ready.context?.scope)
+        let membership = remote.pause(.membership)
+        let move = Task { try await service.request(.switchSpace("personal"), from: scope, online: true) }
+        await membership.wait()
+        remote.time.withLock { $0 = 200 }
+        remote.state.withLock { $0.expires = 300 }
+        let reply = remote.pauseDelivery()
+        let feature = Task { try await service.scoped(ScopedRequest(operation: "test", body: Data()), in: scope) }
+        await reply.wait()
+        membership.resume()
+        while try await store.shownSpace().id != "personal" { await Task.yield() }
+        reply.resume()
+        let moved = try await move.value
+        XCTAssertEqual(moved.phase, .ready)
+        XCTAssertEqual(moved.trainingScope?.shown.id, "personal")
+        do { _ = try await feature.value; XCTFail("unexpected success") } catch {}
+    }
+
+    func testSessionLateRenewalCannotHarmASuccessor() async throws {
+        // The successor renewed first, whether or not the server allows reuse.
+        for singleUse in [true, false] {
+            let store = try WorkoutStore(url: temporaryStoreURL())
+            let remote = SyntheticAuth()
+            let first = try await expired(store, remote)
+            remote.state.withLock { $0.singleUse = singleUse }
+            let reply = singleUse ? remote.pause(.resume) : remote.pauseDelivery()
+            let renewal = Task { try await first.renew() }
+            await reply.wait()
+            let next = try await remote.open(store)
+            try await next.resume(online: true)
+            let saved = remote.vault.load()
+            reply.resume()
+            await fails(ReplicationError.invalidated) { try await renewal.value }
+            XCTAssertTrue(remote.vault.load() == saved)
+            let visible = try await next.hasSetting()
+            XCTAssertTrue(visible)
+        }
+        // The successor has not renewed yet and needs the token that arrived.
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        let remote = SyntheticAuth()
+        let first = try await expired(store, remote)
+        let reply = remote.pauseDelivery()
+        let renewal = Task { try await first.renew() }
+        await reply.wait()
+        let next = try await remote.open(store)
+        reply.resume()
+        await fails(ReplicationError.invalidated) { try await renewal.value }
+        await fails(ReplicationError.invalidated) { _ = try await first.hasSetting() }
+        try await next.resume(online: true)
+        let visible = try await next.hasSetting()
+        XCTAssertTrue(visible)
+    }
+
+    func testSessionRevokedDuringARenewalStaysClosed() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        let remote = SyntheticAuth()
+        let client = try await expired(store, remote)
+        let lost = try await client.authorizationLossHandler()
+        let reply = remote.pauseDelivery()
+        let renewal = Task { try await client.renew() }
+        await reply.wait()
+        try await lost()
+        reply.resume()
+        await fails(ReplicationError.invalidated) { try await renewal.value }
+        XCTAssertNil(remote.vault.load())
+        await fails(SessionError.locked) { _ = try await client.hasSetting() }
+        // The same owner signs in again and finds the edit.
+        try await client.login()
+        let kept = try await client.hasSetting()
+        XCTAssertTrue(kept)
+    }
+
+    /// The Keychain can refuse a write, for example while the phone is
+    /// locked. The server has retired the old token by then.
+    func testSessionFailedSaveKeepsTheRenewedToken() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        let remote = SyntheticAuth()
+        let client = try await expired(store, remote)
+        remote.vault.state.withLock { $0.failSave = true }
+        await fails(SessionError.storage) { try await client.sync { stamp() } }
+        let open = try await client.hasSetting()
+        XCTAssertTrue(open)
+        remote.vault.state.withLock { $0.failSave = false }
+        try await client.sync { stamp() }
+        XCTAssertEqual(renewals(remote), 1)
+        let next = try await remote.open(store)
+        try await next.resume(online: true)
+        // Unsaved again, then too old to use: it still renews and signs out.
+        remote.time.withLock { $0 = 300 }
+        remote.state.withLock { $0.expires = 400 }
+        remote.vault.state.withLock { $0.failSave = true }
+        await fails(SessionError.storage) { try await next.renew() }
+        remote.time.withLock { $0 = 400 }
+        remote.state.withLock { $0.expires = 500 }
+        await fails(SessionError.storage) { try await next.renew() }
+        try await next.signOut(discardUnsent: true)
+        XCTAssertTrue(remote.state.withLock { $0.signedOut != nil && $0.signedOut == $0.refresh })
+    }
+
+    func testSessionLateRefusalOfAReplacedTokenKeepsTheGrant() async throws {
+        for refusal in [SessionError.unauthorized, .expired] {
+            let store = try WorkoutStore(url: temporaryStoreURL())
+            let remote = SyntheticAuth()
+            remote.state.withLock { $0.singleUse = true }
+            let client = try await remote.open(store)
+            try await client.login()
+            try await client.writeSetting()
+            remote.state.withLock { $0.fault = (.records, refusal) }
+            let reply = remote.pause(.records)
+            let round = Task { try await client.sync { stamp() } }
+            await reply.wait()
+            try await client.renew()
+            reply.resume()
+            await fails(SessionError.expired) { try await round.value }
+            let visible = try await client.hasSetting()
+            XCTAssertTrue(visible)
+            try await client.sync { stamp() }
+            XCTAssertEqual(renewals(remote), 1)
+        }
     }
 
     func testSessionPendingSignOutLostAckRetryAndCleanupAfterCrash() async throws {

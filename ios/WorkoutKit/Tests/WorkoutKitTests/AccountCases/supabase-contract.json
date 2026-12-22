@@ -1,0 +1,756 @@
+{
+  "source": "ios/scripts/account-sync.test.ts",
+  "schema": "supabase/schema.sql",
+  "exchanges": [
+    {
+      "step": "account type before choosing",
+      "user": "a",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/my_account_type",
+        "body": {}
+      },
+      "status": 200,
+      "response": null
+    },
+    {
+      "step": "choose individual",
+      "user": "a",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/set_account_type",
+        "body": {
+          "p_type": "individual"
+        }
+      },
+      "status": 200,
+      "response": "individual"
+    },
+    {
+      "step": "first choice wins",
+      "user": "a",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/set_account_type",
+        "body": {
+          "p_type": "trainer"
+        }
+      },
+      "status": 200,
+      "response": "individual"
+    },
+    {
+      "step": "create personal space",
+      "user": "a",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/create_space",
+        "body": {
+          "p_name": "my programs",
+          "p_personal": true
+        }
+      },
+      "status": 200,
+      "response": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "name": "my programs",
+          "invite_code": null,
+          "invite_expires_at": null,
+          "personal": true,
+          "trainer_email": "00000000-0000-4000-8000-000000000002@example.test",
+          "role": "trainer",
+          "members": 1
+        }
+      ]
+    },
+    {
+      "step": "personal space is made once",
+      "user": "a",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/create_space",
+        "body": {
+          "p_name": "my programs",
+          "p_personal": true
+        }
+      },
+      "status": 200,
+      "response": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "name": "my programs",
+          "invite_code": null,
+          "invite_expires_at": null,
+          "personal": true,
+          "trainer_email": "00000000-0000-4000-8000-000000000002@example.test",
+          "role": "trainer",
+          "members": 1
+        }
+      ]
+    },
+    {
+      "step": "membership",
+      "user": "a",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/my_spaces",
+        "body": {}
+      },
+      "status": 200,
+      "response": [
+        {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "name": "my programs",
+          "invite_code": null,
+          "invite_expires_at": null,
+          "personal": true,
+          "trainer_email": "00000000-0000-4000-8000-000000000002@example.test",
+          "role": "trainer",
+          "members": 1
+        }
+      ]
+    },
+    {
+      "step": "push accepted",
+      "user": "a",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/push_records",
+        "body": {
+          "p_space": "00000000-0000-4000-8000-000000000001",
+          "p_rows": [
+            {
+              "kind": "programs",
+              "id": "p1",
+              "data": {
+                "id": "p1",
+                "name": "Program A",
+                "weeks": 4,
+                "isTemplate": false,
+                "updatedAt": 1000
+              },
+              "updated_at": 1000
+            }
+          ]
+        }
+      },
+      "status": 200,
+      "response": [],
+      "logical": {
+        "rpc": "push_records",
+        "rows": [
+          {
+            "kind": "programs",
+            "id": "p1",
+            "data": {
+              "id": "p1",
+              "name": "Program A",
+              "weeks": 4,
+              "isTemplate": false,
+              "updatedAt": 1000
+            },
+            "updated_at": 1000
+          }
+        ]
+      },
+      "normalized": []
+    },
+    {
+      "step": "pull from zero",
+      "user": "a",
+      "request": {
+        "method": "GET",
+        "path": "rest/v1/records",
+        "query": [
+          [
+            "select",
+            "kind,id,data,updated_at,rev"
+          ],
+          [
+            "space_id",
+            "eq.00000000-0000-4000-8000-000000000001"
+          ],
+          [
+            "kind",
+            "in.(programs,days)"
+          ],
+          [
+            "rev",
+            "gt.0"
+          ],
+          [
+            "order",
+            "rev.asc"
+          ],
+          [
+            "limit",
+            "1000"
+          ]
+        ]
+      },
+      "status": 200,
+      "response": [
+        {
+          "kind": "programs",
+          "id": "p1",
+          "data": {
+            "id": "p1",
+            "name": "Program A",
+            "weeks": 4,
+            "updatedAt": 1000,
+            "isTemplate": false
+          },
+          "updated_at": 1000,
+          "rev": 1
+        }
+      ],
+      "logical": {
+        "table": "records",
+        "after": 0,
+        "limit": 1000,
+        "kinds": [
+          "programs",
+          "days"
+        ]
+      },
+      "normalized": [
+        {
+          "kind": "programs",
+          "id": "p1",
+          "data": {
+            "id": "p1",
+            "name": "Program A",
+            "weeks": 4,
+            "updatedAt": 1000,
+            "isTemplate": false
+          },
+          "updated_at": 1000,
+          "rev": 1
+        }
+      ]
+    },
+    {
+      "step": "pull past head",
+      "user": "a",
+      "request": {
+        "method": "GET",
+        "path": "rest/v1/records",
+        "query": [
+          [
+            "select",
+            "kind,id,data,updated_at,rev"
+          ],
+          [
+            "space_id",
+            "eq.00000000-0000-4000-8000-000000000001"
+          ],
+          [
+            "kind",
+            "in.(programs,days)"
+          ],
+          [
+            "rev",
+            "gt.1"
+          ],
+          [
+            "order",
+            "rev.asc"
+          ],
+          [
+            "limit",
+            "1000"
+          ]
+        ]
+      },
+      "status": 200,
+      "response": [],
+      "logical": {
+        "table": "records",
+        "after": 1,
+        "limit": 1000,
+        "kinds": [
+          "programs",
+          "days"
+        ]
+      },
+      "normalized": []
+    },
+    {
+      "step": "older push returns winner",
+      "user": "a",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/push_records",
+        "body": {
+          "p_space": "00000000-0000-4000-8000-000000000001",
+          "p_rows": [
+            {
+              "kind": "programs",
+              "id": "p1",
+              "data": {
+                "id": "p1",
+                "name": "Older",
+                "weeks": 4,
+                "isTemplate": false,
+                "updatedAt": 500
+              },
+              "updated_at": 500
+            }
+          ]
+        }
+      },
+      "status": 200,
+      "response": [
+        {
+          "kind": "programs",
+          "id": "p1",
+          "data": {
+            "id": "p1",
+            "name": "Program A",
+            "weeks": 4,
+            "updatedAt": 1000,
+            "isTemplate": false
+          },
+          "updated_at": 1000,
+          "rev": 1,
+          "refused": null
+        }
+      ],
+      "logical": {
+        "rpc": "push_records",
+        "rows": [
+          {
+            "kind": "programs",
+            "id": "p1",
+            "data": {
+              "id": "p1",
+              "name": "Older",
+              "weeks": 4,
+              "isTemplate": false,
+              "updatedAt": 500
+            },
+            "updated_at": 500
+          }
+        ]
+      },
+      "normalized": [
+        {
+          "kind": "programs",
+          "id": "p1",
+          "data": {
+            "id": "p1",
+            "name": "Program A",
+            "weeks": 4,
+            "updatedAt": 1000,
+            "isTemplate": false
+          },
+          "updated_at": 1000,
+          "rev": 1
+        }
+      ]
+    },
+    {
+      "step": "mismatched id is refused",
+      "user": "a",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/push_records",
+        "body": {
+          "p_space": "00000000-0000-4000-8000-000000000001",
+          "p_rows": [
+            {
+              "kind": "programs",
+              "id": "p2",
+              "data": {
+                "id": "other",
+                "name": "X",
+                "weeks": 4,
+                "isTemplate": false,
+                "updatedAt": 1100
+              },
+              "updated_at": 1100
+            }
+          ]
+        }
+      },
+      "status": 200,
+      "response": [
+        {
+          "kind": "programs",
+          "id": "p2",
+          "data": {
+            "id": "other",
+            "name": "X",
+            "weeks": 4,
+            "updatedAt": 1100,
+            "isTemplate": false
+          },
+          "updated_at": 1100,
+          "rev": null,
+          "refused": "invalid"
+        }
+      ],
+      "logical": {
+        "rpc": "push_records",
+        "rows": [
+          {
+            "kind": "programs",
+            "id": "p2",
+            "data": {
+              "id": "other",
+              "name": "X",
+              "weeks": 4,
+              "isTemplate": false,
+              "updatedAt": 1100
+            },
+            "updated_at": 1100
+          }
+        ]
+      },
+      "normalized": [
+        {
+          "kind": "programs",
+          "id": "p2",
+          "data": {
+            "id": "other",
+            "name": "X",
+            "weeks": 4,
+            "updatedAt": 1100,
+            "isTemplate": false
+          },
+          "updated_at": 1100,
+          "rev": 0,
+          "refused": "invalid"
+        }
+      ]
+    },
+    {
+      "step": "other identity push",
+      "user": "b",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/push_records",
+        "body": {
+          "p_space": "00000000-0000-4000-8000-000000000001",
+          "p_rows": [
+            {
+              "kind": "programs",
+              "id": "p9",
+              "data": {
+                "id": "p9",
+                "name": "Intruder",
+                "weeks": 4,
+                "isTemplate": false,
+                "updatedAt": 2000
+              },
+              "updated_at": 2000
+            }
+          ]
+        }
+      },
+      "status": 403,
+      "response": {
+        "code": "42501"
+      },
+      "logical": {
+        "rpc": "push_records",
+        "rows": [
+          {
+            "kind": "programs",
+            "id": "p9",
+            "data": {
+              "id": "p9",
+              "name": "Intruder",
+              "weeks": 4,
+              "isTemplate": false,
+              "updatedAt": 2000
+            },
+            "updated_at": 2000
+          }
+        ]
+      }
+    },
+    {
+      "step": "other identity pull",
+      "user": "b",
+      "request": {
+        "method": "GET",
+        "path": "rest/v1/records",
+        "query": [
+          [
+            "select",
+            "kind,id,data,updated_at,rev"
+          ],
+          [
+            "space_id",
+            "eq.00000000-0000-4000-8000-000000000001"
+          ],
+          [
+            "kind",
+            "in.(programs)"
+          ],
+          [
+            "rev",
+            "gt.0"
+          ],
+          [
+            "order",
+            "rev.asc"
+          ],
+          [
+            "limit",
+            "1000"
+          ]
+        ]
+      },
+      "status": 200,
+      "response": [],
+      "logical": {
+        "table": "records",
+        "after": 0,
+        "limit": 1000,
+        "kinds": [
+          "programs"
+        ]
+      },
+      "normalized": []
+    },
+    {
+      "step": "other identity membership",
+      "user": "b",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/my_spaces",
+        "body": {}
+      },
+      "status": 200,
+      "response": []
+    },
+    {
+      "step": "account push",
+      "user": "a",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/push_account_records",
+        "body": {
+          "p_rows": [
+            {
+              "kind": "accountSettings",
+              "id": "settings",
+              "data": {
+                "id": "settings",
+                "unit": "kg",
+                "updatedAt": 1000
+              },
+              "updated_at": 1000
+            }
+          ]
+        }
+      },
+      "status": 200,
+      "response": [],
+      "logical": {
+        "rpc": "push_account_records",
+        "rows": [
+          {
+            "kind": "accountSettings",
+            "id": "settings",
+            "data": {
+              "id": "settings",
+              "unit": "kg",
+              "updatedAt": 1000
+            },
+            "updated_at": 1000
+          }
+        ]
+      },
+      "normalized": []
+    },
+    {
+      "step": "account pull as a",
+      "user": "a",
+      "request": {
+        "method": "GET",
+        "path": "rest/v1/account_records",
+        "query": [
+          [
+            "select",
+            "kind,id,data,updated_at,rev"
+          ],
+          [
+            "kind",
+            "in.(accountSettings)"
+          ],
+          [
+            "rev",
+            "gt.0"
+          ],
+          [
+            "order",
+            "rev.asc"
+          ],
+          [
+            "limit",
+            "1000"
+          ]
+        ]
+      },
+      "status": 200,
+      "response": [
+        {
+          "kind": "accountSettings",
+          "id": "settings",
+          "data": {
+            "id": "settings",
+            "unit": "kg",
+            "updatedAt": 1000
+          },
+          "updated_at": 1000,
+          "rev": 3
+        }
+      ],
+      "logical": {
+        "table": "account_records",
+        "after": 0,
+        "limit": 1000,
+        "kinds": [
+          "accountSettings"
+        ]
+      },
+      "normalized": [
+        {
+          "kind": "accountSettings",
+          "id": "settings",
+          "data": {
+            "id": "settings",
+            "unit": "kg",
+            "updatedAt": 1000
+          },
+          "updated_at": 1000,
+          "rev": 3
+        }
+      ]
+    },
+    {
+      "step": "account pull as b",
+      "user": "b",
+      "request": {
+        "method": "GET",
+        "path": "rest/v1/account_records",
+        "query": [
+          [
+            "select",
+            "kind,id,data,updated_at,rev"
+          ],
+          [
+            "kind",
+            "in.(accountSettings)"
+          ],
+          [
+            "rev",
+            "gt.0"
+          ],
+          [
+            "order",
+            "rev.asc"
+          ],
+          [
+            "limit",
+            "1000"
+          ]
+        ]
+      },
+      "status": 200,
+      "response": [],
+      "logical": {
+        "table": "account_records",
+        "after": 0,
+        "limit": 1000,
+        "kinds": [
+          "accountSettings"
+        ]
+      },
+      "normalized": []
+    },
+    {
+      "step": "client membership",
+      "user": "client",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/my_spaces",
+        "body": {}
+      },
+      "status": 200,
+      "response": [
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "name": "test space",
+          "invite_code": null,
+          "invite_expires_at": null,
+          "personal": false,
+          "trainer_email": "00000000-0000-4000-8000-000000000004@example.test",
+          "role": "client",
+          "members": 2
+        }
+      ]
+    },
+    {
+      "step": "client cannot add a program",
+      "user": "client",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/push_records",
+        "body": {
+          "p_space": "00000000-0000-4000-8000-000000000003",
+          "p_rows": [
+            {
+              "kind": "programs",
+              "id": "c1",
+              "data": {
+                "id": "c1",
+                "name": "Client",
+                "weeks": 4,
+                "isTemplate": false,
+                "updatedAt": 1200
+              },
+              "updated_at": 1200
+            }
+          ]
+        }
+      },
+      "status": 403,
+      "response": {
+        "code": "42501"
+      },
+      "logical": {
+        "rpc": "push_records",
+        "rows": [
+          {
+            "kind": "programs",
+            "id": "c1",
+            "data": {
+              "id": "c1",
+              "name": "Client",
+              "weeks": 4,
+              "isTemplate": false,
+              "updatedAt": 1200
+            },
+            "updated_at": 1200
+          }
+        ]
+      }
+    },
+    {
+      "step": "client after removal",
+      "user": "client",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/my_spaces",
+        "body": {}
+      },
+      "status": 200,
+      "response": []
+    }
+  ]
+}

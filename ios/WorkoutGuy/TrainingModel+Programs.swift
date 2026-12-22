@@ -30,6 +30,13 @@ extension TrainingModel {
             return false
         }
 
+        var makesProgram: Bool {
+            switch self {
+            case .begin, .next, .copy: true
+            case .resume, .leave, .recovery: false
+            }
+        }
+
         var isCopy: Bool {
             if case .copy = self { return true }
             if case .next = self { return true }
@@ -48,13 +55,21 @@ extension TrainingModel {
         retry = nil
         let stamp = TrainingWrite(at: Self.now, ids: RandomIDs())
         Task {
-            defer { saving = false }
+            // The next scope owns the flag once this one has been left.
+            var left = false
+            defer { if !left { saving = false } }
             do {
-                snapshot = try await store.command(in: space) { tx in
+                let updated = try await store.command(in: space) { tx in
                     try tx.changeWorkoutSkip(action, reviewing: review, stamp)
                 }
+                committed(to: store)
+                guard self.store === store else { left = true; return }
+                snapshot = updated
                 createdInactive = nil
                 historyRevision += 1
+            } catch _ where self.store !== store {
+                // The space changed while this was saving. The screen is already another scope's.
+                left = true
             } catch let problem as PhoneBackupError {
                 draftProblem = "Nothing changed. " + BackupFiles.message(problem)
             } catch StoreError.sqlite, is CocoaError {

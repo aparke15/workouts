@@ -3,6 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import WorkoutDomain
 import WorkoutStore
+import WorkoutSync
 
 struct SetsCSVExport: Transferable {
     let data: Data
@@ -13,10 +14,11 @@ struct SetsCSVExport: Transferable {
     }
 }
 
-/// The Account tab: storage, file tools and the account's personal
-/// preferences (web AccountSettingsCard, without sign-in).
+/// The Account tab: sign-in and sync (#120), storage, file tools and the
+/// account's personal preferences (web AccountSettingsCard).
 struct AccountView: View {
     @Environment(TrainingModel.self) private var model
+    @Environment(AccountModel.self) private var account
     @Environment(\.workoutTheme) private var theme
     @Environment(\.timeZone) private var zone
     @Environment(\.dynamicTypeSize) private var size
@@ -39,12 +41,20 @@ struct AccountView: View {
 
     var body: some View {
         ScrollView {
+            if account.snapshot.phase != .unavailable {
+                AccountSyncCard().padding(.horizontal).padding(.bottom, 12)
+            }
             WorkoutCard {
                 VStack(alignment: .leading, spacing: 8) {
                     Label("On this iPhone", systemImage: "iphone").font(.title3.bold())
                         .accessibilityAddTraits(.isHeader)
-                    Text("Your workouts are stored locally. Sync is off.")
+                    Text(model.store?.isLocal == false
+                         ? "Signed in. Backups, program files and CSV export cover workouts made while signed out."
+                         : account.snapshot.phase == .unavailable
+                            ? "Your workouts are stored locally. Sync is off."
+                            : "Your workouts are stored locally until you sign in.")
                         .foregroundStyle(theme.dim)
+                        .fixedSize(horizontal: false, vertical: true)
                     Button("Backups", systemImage: "externaldrive") { showBackups = true }
                         .buttonStyle(WorkoutButtonStyle(variant: .primary))
                         .accessibilityHint("Export or restore a backup using Files")
@@ -173,8 +183,8 @@ struct AccountView: View {
     }
 
     @ViewBuilder private func emojiField(_ trimmed: String) -> some View {
-        TextField("Or type an emoji", text: $ownEmoji, prompt: Text("Or type an emoji").foregroundColor(theme.dim))
-            .textFieldStyle(.roundedBorder)
+        TextField("Or type an emoji", text: $ownEmoji, prompt: Text("Or type an emoji").foregroundColor(theme.systemPrompt))
+            .textFieldStyle(.roundedBorder).workoutSystemSurface()
             .frame(minHeight: 44)
             .submitLabel(.done)
             .onSubmit { useOwnEmoji(trimmed) }

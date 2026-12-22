@@ -55,8 +55,14 @@ struct IntervalRunner: View {
                     }
                 }
                 .padding(24).frame(maxWidth: .infinity)
-                .background(work && !p.finished ? Color.accentColor.opacity(0.16) : Color.secondary.opacity(0.10),
-                            in: RoundedRectangle(cornerRadius: 24))
+                // A work phase is marked by its name and a heavier accent border.
+                // A color wash would cost the text its contrast.
+                .background(.themePanel, in: RoundedRectangle(cornerRadius: 24))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 24)
+                        .strokeBorder(work && !p.finished ? AnyShapeStyle(.themeHit) : AnyShapeStyle(.themeLine),
+                                      lineWidth: work && !p.finished ? 3 : 1)
+                }
                 if timer.phases.contains(where: { $0.kind == "amrap" }) {
                     Text("\(run.rounds) rounds").font(.title2.bold())
                     if !p.finished {
@@ -64,16 +70,16 @@ struct IntervalRunner: View {
                             Button { send(.control(.subtractRound)) } label: { Image(systemName: "minus") }
                                 .accessibilityLabel("One round less").disabled(run.rounds == 0)
                             Button("+1 round") { send(.control(.addRound)) }
-                                .buttonStyle(.borderedProminent).disabled(run.rounds == Limits.value)
+                                .buttonStyle(WorkoutButtonStyle(variant: .primary)).disabled(run.rounds == Limits.value)
                         }
                     }
                 }
                 if p.finished {
                     if !standalone {
-                        Text("Review the result and tap Log set to save it.").foregroundStyle(.secondary)
+                        Text("Review the result and tap Log set to save it.").foregroundStyle(.themeDim)
                     }
                     if run.stopped {
-                        Button(standalone ? "Done" : "Use result") { send(.useResult) }.buttonStyle(.borderedProminent)
+                        Button(standalone ? "Done" : "Use result") { send(.useResult) }.buttonStyle(WorkoutButtonStyle(variant: .primary))
                     } else if let firstFinish, !model.saving {
                         Button("Retry timer finish") { commit(.observeFinish, firstFinish) }
                     } else {
@@ -81,6 +87,7 @@ struct IntervalRunner: View {
                     }
                     if !standalone {
                         Button("Discard timer result", role: .destructive) { send(.cancel) }
+                            .buttonStyle(WorkoutButtonStyle(variant: .danger))
                     } else if !run.stopped {
                         Button("Close timer", role: .cancel) { send(.cancel) }
                     }
@@ -89,14 +96,15 @@ struct IntervalRunner: View {
                         HStack {
                             Button(run.paused ? "Resume timer" : "Pause timer") {
                                 send(.control(run.paused ? .resume : .pause))
-                            }.buttonStyle(.borderedProminent)
+                            }.buttonStyle(WorkoutButtonStyle(variant: .primary))
                             Button("Skip phase") { send(.control(.skip(index: p.index))) }
                         }
                         Button("End timer", role: .destructive) { confirmEnd = true }
+                            .buttonStyle(WorkoutButtonStyle(variant: .danger))
                     }
                 }
             }
-            .padding().buttonStyle(.bordered).controlSize(.large)
+            .padding().buttonStyle(WorkoutButtonStyle(variant: .secondary))
         }
         .alert("End this timer early?", isPresented: $confirmEnd) {
             Button("End early", role: .destructive) { send(.control(.end)) }

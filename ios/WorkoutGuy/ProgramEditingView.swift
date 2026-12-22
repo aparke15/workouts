@@ -96,14 +96,14 @@ private struct ProgramEditForm: View {
                     }
                 }
             }.listRowBackground(theme.panel)
-            Section("Weeks") { ProgramLengthControls(edit: $edit) }
+            ThemedSection("Weeks") { ProgramLengthControls(edit: $edit) }
                 .listRowBackground(theme.panel)
             dayList
-            Section("Tags") {
+            ThemedSection("Tags") {
                 if !edit.tags.isEmpty { savedTags }
                 tagEntry.id("edit.tag")
             }.listRowBackground(theme.panel)
-            Section("Program notes") {
+            ThemedSection("Program notes") {
                 ProgramNotesField(label: "Program notes", id: "edit.notes", notes: $edit.notes, focus: $focus)
             }.listRowBackground(theme.panel)
             EditorHistoryButton()
@@ -137,7 +137,7 @@ private struct ProgramEditForm: View {
                 .labelStyle(.iconOnly)
                 .accessibilityIdentifier("edit.save")
             }
-            ToolbarItem(placement: .keyboard) { Button("Done") { focus = nil } }
+            ToolbarItem(placement: .keyboard) { Button("Done") { focus = nil }.workoutSystemSurface() }
         }
         .alert("Discard unsaved edits?", isPresented: $discarding) {
             Button("Keep editing", role: .cancel) {}
@@ -284,7 +284,7 @@ private struct ProgramEditForm: View {
         }.listRowBackground(theme.panel)
         let removed = edit.days.filter { $0.removed && !$0.isNew }
         if !removed.isEmpty {
-            Section("Removed days") {
+            ThemedSection("Removed days") {
                 ForEach(removed) { day in
                     Button("Restore \(day.name)", systemImage: "arrow.uturn.backward") {
                         if let i = edit.days.firstIndex(where: { $0.id == day.id }) { edit.days[i].removed = false }

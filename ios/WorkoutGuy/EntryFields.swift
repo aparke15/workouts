@@ -25,5 +25,7 @@ extension RecordValue {
 struct DismissKeyboard: View {
     var body: some View {
         Button("Done") { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
+            // The keyboard's bar is the system's grey, not the theme's page.
+            .workoutSystemSurface()
     }
 }

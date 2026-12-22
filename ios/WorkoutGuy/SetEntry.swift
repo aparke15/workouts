@@ -100,7 +100,7 @@ struct SetEntry<Details: View>: View {
                         }
                         if let type {
                             Text(type == "failure" ? "To failure" : SetChoice.named(type).hint)
-                                .font(.footnote).foregroundStyle(.secondary)
+                                .font(.footnote).foregroundStyle(.themeDim)
                         }
                         if let note = model.snapshot?.workoutNotes[exercise.id] {
                             Label(note, systemImage: "note.text")

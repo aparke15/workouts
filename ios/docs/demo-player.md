@@ -26,6 +26,10 @@ one-sided exercise nearest in the side view. Lighting approximates the web studi
 diffuse and specular shading. Materials and edge smoothing can differ from
 Three.js.
 
+The muscle atlas paints with the chosen theme's raised, accent, line, panel
+and faint colors, as on the web, and is repainted only when one of them
+changes. Playback keeps its position across a theme change.
+
 Version 3 tracks add *fixtures*: benches, stations, balls, bands and ropes
 drawn from five shared shapes in `DemoFixtures.swift`. Each end is fixed, held
 by a joint or on its own path. A tube with extra knots bends as one mesh.

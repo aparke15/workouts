@@ -65,9 +65,10 @@ struct BodyEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     DatePicker("Date", selection: $date, in: ...max(today, date), displayedComponents: .date)
+                        .workoutDateTint()
                         .accessibilityIdentifier("body.date")
                     HStack {
                         dayButton(-1)
@@ -75,7 +76,7 @@ struct BodyEditor: View {
                         dayButton(1)
                     }
                 } footer: {
-                    Text("Changing the day loads that day’s entry and replaces unsaved values.")
+                    Text("Changing the day loads that day’s entry and replaces unsaved values.").foregroundStyle(.themeDim)
                 }.disabled(saving)
                 Section {
                     if entry == nil { BodyUnitPicker(unit: $inputUnit, label: "Weight unit") }
@@ -86,6 +87,7 @@ struct BodyEditor: View {
                 } footer: {
                     Text(entry == nil ? "Enter weight, body fat, or both." :
                          "Saving replaces this day’s entry. Clear a field to remove that value.")
+                        .foregroundStyle(.themeDim)
                 }.disabled(saving)
             }
             .scrollDismissesKeyboard(.interactively)
@@ -101,7 +103,7 @@ struct BodyEditor: View {
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
-                    Button("Done") { focused = false }
+                    Button("Done") { focused = false }.workoutSystemSurface()
                 }
             }
             .safeAreaInset(edge: .bottom) {
@@ -122,7 +124,7 @@ struct BodyEditor: View {
                             }
                         }
                     }
-                    .padding().background(.regularMaterial)
+                    .padding().background(.themePanel)
                     .onAppear { UIAccessibility.post(notification: .announcement, argument: failure) }
                 }
             }

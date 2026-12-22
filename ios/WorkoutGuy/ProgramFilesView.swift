@@ -73,7 +73,7 @@ struct ProgramFilesView: View {
                         .background(theme.base)
                     }
                 } else {
-                    Form {
+                    ThemedForm {
                         if let entries {
                             library(entries)
                         } else if operation == nil {
@@ -91,7 +91,7 @@ struct ProgramFilesView: View {
                         Button("Cancel") { operation.cancel() }
                     } else if review != nil {
                         Button("Cancel", systemImage: "xmark") { review = nil }
-                            .labelStyle(.iconOnly).tint(.primary)
+                            .labelStyle(.iconOnly).tint(theme.ink)
                     } else {
                         Button("Done") { dismiss() }
                     }
@@ -99,7 +99,7 @@ struct ProgramFilesView: View {
             }
             .safeAreaInset(edge: .bottom) {
                 if operation != nil {
-                    ProgressView("Working…").padding().frame(maxWidth: .infinity).background(.bar)
+                    ProgressView("Working…").padding().frame(maxWidth: .infinity).background(.themeBase)
                 } else if let review {
                     Button(review.disposition.action) { confirm(review) }
                         .buttonStyle(WorkoutButtonStyle(variant: .primary))
@@ -137,11 +137,11 @@ struct ProgramFilesView: View {
         Section {
             Button("Import from Files", systemImage: "square.and.arrow.down", action: chooseFile)
         } footer: {
-            Text("Choose one liftlog v1 program in JSON format or a training spreadsheet (.xlsx), up to 64 MiB. Each import adds a separate copy with its own history.")
+            Text("Choose one liftlog v1 program in JSON format or a training spreadsheet (.xlsx), up to 64 MiB. Each import adds a separate copy with its own history.").foregroundStyle(.themeDim)
         }
         Section {
             if entries.isEmpty {
-                Text("No programs yet").foregroundStyle(.secondary)
+                Text("No programs yet").foregroundStyle(.themeDim)
             }
             ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                 Button {
@@ -151,7 +151,7 @@ struct ProgramFilesView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(verbatim: entry.name).font(.headline)
                             Text(verbatim: detail(entry, number: index + 1))
-                                .font(.subheadline).foregroundStyle(.secondary)
+                                .font(.subheadline).foregroundStyle(.themeDim)
                         }
                         Spacer()
                         Image(systemName: "square.and.arrow.up").accessibilityHidden(true)
@@ -164,9 +164,9 @@ struct ProgramFilesView: View {
                 .accessibilityIdentifier("program.export.\(index)")
             }
         } header: {
-            Text("Export to Files · \(entries.count)")
+            Text("Export to Files · \(entries.count)").foregroundStyle(.themeDim)
         } footer: {
-            Text("Each file includes training history, notes and replies. Save it somewhere private. Account records and active selection stay on this iPhone.")
+            Text("Each file includes training history, notes and replies. Save it somewhere private. Account records and active selection stay on this iPhone.").foregroundStyle(.themeDim)
         }
     }
 

@@ -23,14 +23,14 @@ struct ProgramRecoveryNotice: View {
                     guard notice.id == model.recoveryNotice?.id else { return }
                     model.save(draft: .recovery(.undo(deletion), title: notice.title, reviewing: lineup))
                 } label: {
-                    Text("Undo").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                    Text("Undo").fontWeight(.semibold).underline().frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                 }
                 .fixedSize()
                 .accessibilityHint("Restore \(notice.title)")
             }
         }
         .padding(.horizontal)
-        .background(.thinMaterial)
+        .background(.themeRaised)
     }
 }
 
@@ -81,7 +81,7 @@ struct RecentlyDeleted: View {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(name).font(.headline)
                                 Text("\(type.capitalized) · Deleted \(date)")
-                                    .font(.subheadline).foregroundStyle(.secondary)
+                                    .font(.subheadline).foregroundStyle(.themeDim)
                                 Text("Restore")
                             }
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)

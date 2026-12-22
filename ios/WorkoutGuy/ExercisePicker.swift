@@ -11,7 +11,7 @@ struct LibraryHelp: View {
     let match: LibraryMatch
     /// Offered while nothing is typed, such as exercises similar to the one being swapped.
     var similar: [LibraryEntry] = []
-    var headingStyle = AnyShapeStyle(.secondary)
+    var headingStyle = AnyShapeStyle(.themeDim)
     @Binding var showCues: Bool
     let pick: (LibraryEntry) -> Void
 
@@ -24,7 +24,7 @@ struct LibraryHelp: View {
         if let entry = match.entry {
             VStack(alignment: .leading, spacing: 8) {
                 if match.exact, !entry.summary.isEmpty {
-                    Text(entry.summary).font(.subheadline).foregroundStyle(.secondary)
+                    Text(entry.summary).font(.subheadline).foregroundStyle(.themeDim)
                         .accessibilityLabel("Works \(entry.summary)")
                 }
                 let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading))
@@ -100,7 +100,7 @@ struct CoachingCues: View {
                     Text("Coaching cues")
                     Spacer()
                     Image(systemName: expanded ? "chevron.down" : "chevron.right")
-                        .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                        .font(.footnote.weight(.semibold)).foregroundStyle(.themeDim)
                         .accessibilityHidden(true)
                 }
                 .frame(minHeight: 44)
@@ -112,12 +112,12 @@ struct CoachingCues: View {
             if expanded {
                 ForEach(lines, id: \.self) { line in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text("•").foregroundStyle(.secondary).accessibilityHidden(true)
+                        Text("•").foregroundStyle(.themeDim).accessibilityHidden(true)
                         Text(line).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 Text("General guidance for \(exercise). Your own notes come first.")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.themeDim)
             }
         }
     }
@@ -132,7 +132,7 @@ struct ExerciseGuidanceRow: View {
         switch ExerciseLibrary.builtIn.guidance(for: exercise) {
         case .notes(let text):
             VStack(alignment: .leading, spacing: 4) {
-                Text("Exercise notes").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                Text("Exercise notes").font(.footnote.weight(.semibold)).foregroundStyle(.themeDim)
                     .accessibilityAddTraits(.isHeader)
                 Text(text).fixedSize(horizontal: false, vertical: true)
             }

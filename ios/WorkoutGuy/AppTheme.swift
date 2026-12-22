@@ -7,11 +7,11 @@ import WorkoutStore
 // last theme before the database opens, like the web's localStorage copy.
 
 extension WorkoutTheme {
-    init(_ tokens: ThemeTokens) {
-        func color(_ value: Int) -> Color {
-            Color(.sRGB, red: Double(value >> 16 & 255) / 255,
-                  green: Double(value >> 8 & 255) / 255, blue: Double(value & 255) / 255)
-        }
+    /// The tokens the phone paints (ThemePresentation): the web's, with the
+    /// pairs the web never checks made readable.
+    init(_ shown: ThemePresentation) {
+        let tokens = shown.tokens
+        let color = WorkoutTheme.rgb
         self.init(base: color(tokens.base), panel: color(tokens.panel), raised: color(tokens.raised),
                   pressed: color(tokens.pressed), line: color(tokens.line),
                   ink: color(tokens.ink), dim: color(tokens.dim), faint: color(tokens.faint),
@@ -19,6 +19,7 @@ extension WorkoutTheme {
                   hit: color(tokens.hit), onHit: color(tokens.onHit), miss: color(tokens.miss),
                   bad: color(tokens.bad), badLine: color(tokens.badLine), badPressed: color(tokens.badPressed),
                   scrim: color(tokens.scrim).opacity(tokens.scrimOpacity))
+        self = painted(shown)
     }
 
     /// Midnight and Paper keep their exact existing values.
@@ -26,7 +27,7 @@ extension WorkoutTheme {
         switch theme.id {
         case "midnight": self = .midnight
         case "paper": self = .paper
-        default: self.init(theme.tokens)
+        default: self.init(theme.presentation)
         }
     }
 }
@@ -42,6 +43,18 @@ enum ThemeDebug {
         return false
         #endif
     }()
+
+    /// UI tests read the painted colors through an accessibility value
+    /// (ThemeChrome.swift). Off unless a test launch asks for it.
+    static let probing: Bool = {
+        #if DEBUG
+        let process = ProcessInfo.processInfo
+        return UUID(uuidString: process.environment["WORKOUT_TEST_ID"] ?? "") != nil
+            && process.arguments.contains("-themeProbe")
+        #else
+        return false
+        #endif
+    }()
 }
 
 @MainActor @Observable
@@ -52,6 +65,8 @@ final class AppTheme {
     private(set) var loadFailed = false
     /// The change to retry after a failed write.
     var failure: ThemeChange?
+    /// The scope that failure belongs to. Another scope never retries it.
+    @ObservationIgnored private weak var failedStore: TrainingStore?
     /// Another change arrived first (for example a restore).
     var changedElsewhere = false
     /// The store refused the change (unreadable colors or no custom theme).
@@ -105,6 +120,7 @@ final class AppTheme {
 
     func load(_ model: TrainingModel, afterConflict: Bool = false) async {
         guard let store = model.store, let space = model.space else { return }
+        if failure != nil, failedStore !== store { failure = nil }
         do {
             let review = try await store.command(in: space) { try $0.themeSettings() }
             guard !Task.isCancelled, model.store === store, model.space == space, !saving || afterConflict else { return }
@@ -160,17 +176,21 @@ final class AppTheme {
                     // review so the next program action is not seen as stale.
                     return (written, try tx.trainingSnapshot(draft: draft))
                 }
+                model.committed(to: store)
                 guard model.store === store, model.space == space else { return }
                 apply(written)
                 if !model.saving { model.snapshot = snapshot }
                 if let announce { UIAccessibility.post(notification: .announcement, argument: announce) }
                 done?()
+            } catch _ where model.store !== store {
+                // Never offer this change again to whoever is shown now.
             } catch ThemeSettingsError.stale {
                 changedElsewhere = true
                 await load(model, afterConflict: true)
             } catch ThemeSettingsError.invalid {
                 refused = true
             } catch {
+                failedStore = store
                 failure = change
             }
         }
@@ -198,10 +218,12 @@ struct AppThemeModifier: ViewModifier {
 
     @ViewBuilder private func themed(_ content: Content) -> some View {
         if ThemeDebug.pinnedAppearance {
-            content
+            content.workoutChrome(window: true)
         } else {
             let shown = theme.shown
             content
+                .themeProbe("theme.probe.app")
+                .workoutChrome(window: true)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background { (shown?.theme.base ?? .clear).ignoresSafeArea() }
                 .environment(\.workoutThemeOverride, shown?.theme)

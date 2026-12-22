@@ -31,7 +31,7 @@ struct IntervalEntry: View {
                 Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
                 Text(plan.summary(for: exercise))
                 if let note = model.snapshot?.workoutNotes[exercise.id] { Label(note, systemImage: "note.text") }
-                if let notes = exercise["notes"].text { Text(notes).foregroundStyle(.secondary) }
+                if let notes = exercise["notes"].text { Text(notes).foregroundStyle(.themeDim) }
             }
             Picker("Get ready", selection: Binding(get: { delay ?? countdown }, set: { delay = $0 })) {
                 Text("Off").tag(0)
@@ -44,6 +44,7 @@ struct IntervalEntry: View {
                     try tx.interval(.start(actual, countdown: selected), target: target, plan: id, at: stamp.at)
                 }
             }
+            .buttonStyle(WorkoutButtonStyle(variant: .secondary))
             .accessibilityHint("Starts this set’s timer and dismisses any workout rest.")
             .disabled(actual == nil || model.blockingRepeatTap)
             switch timer.resultKind {
@@ -58,7 +59,7 @@ struct IntervalEntry: View {
                 input("Seconds", key: "actualTime", $seconds, step: 5)
             }
             if actual == nil {
-                Text("Enter a number from 0 to 100000 before starting or logging.").foregroundStyle(.red)
+                Text("Enter a number from 0 to 100000 before starting or logging.").foregroundStyle(.themeBad)
             }
             HStack {
                 Button("Log set") {
@@ -67,13 +68,13 @@ struct IntervalEntry: View {
                     model.save(logging: true) { tx, stamp in
                         try tx.logSet(target: target, plan: id, interval: actual, stamp)
                     }
-                }.buttonStyle(.borderedProminent).disabled(actual == nil)
+                }.buttonStyle(WorkoutButtonStyle(variant: .primary, expand: false)).disabled(actual == nil)
                 Spacer()
                 Button("Skip set") {
                     let id = plan.id
                     model.save(logging: true) { tx, stamp in try tx.skipSet(target: target, plan: id, stamp) }
-                }.buttonStyle(.bordered)
-            }.controlSize(.large).disabled(model.blockingRepeatTap)
+                }.buttonStyle(WorkoutButtonStyle(variant: .secondary, expand: false))
+            }.disabled(model.blockingRepeatTap)
         }
     }
 

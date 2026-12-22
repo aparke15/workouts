@@ -1,0 +1,175 @@
+import XCTest
+
+/// The coaching screens over the DEBUG synthetic server (#122).
+/// No network, accounts or personal data.
+@MainActor
+final class CoachingTests: XCTestCase {
+    private func launch(_ scenario: String, large: Bool = false, failRiley: Bool = false) throws -> XCUIApplication {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
+        app.launchEnvironment["TZ"] = "America/New_York"
+        app.launchEnvironment["WORKOUT_TEST_ZONE"] = "America/New_York"
+        app.launchArguments = ["-checkOfflineLaunch", "-coachingScenario", scenario,
+                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        if large {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
+        }
+        if failRiley { app.launchArguments.append("-coachingFailRileyOnce") }
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Coaching \(scenario)"].waitForExistence(timeout: 10),
+                      "The offline coaching scenario \(scenario) failed to open")
+        return app
+    }
+
+    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
+        app.descendants(matching: .any)[id]
+    }
+
+    private func reveal(_ app: XCUIApplication, _ target: XCUIElement) {
+        for _ in 0..<8 where !target.isHittable { app.swipeUp(velocity: .slow) }
+    }
+
+    private func screenText(_ app: XCUIApplication) -> String {
+        app.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: "\n")
+    }
+
+    func testTrainerOverviewShowsSharedContentOnly() throws {
+        let app = try launch("trainer")
+        let sam = element(app, "client.space-sam")
+        XCTAssertTrue(sam.waitForExistence(timeout: 10))
+        XCTAssertTrue(element(app, "client.space-riley").exists)
+        XCTAssertTrue(element(app, "client.space-sam.checkin").exists)
+        let code = element(app, "invite.code")
+        reveal(app, code)
+        XCTAssertEqual(code.label, "invite code j o r d a n 0 0 i n v i t e 0 1")
+        let text = screenText(app)
+        XCTAssertFalse(text.contains("Private: not shared"))
+        XCTAssertFalse(text.contains("riley@client.test"))
+        XCTAssertTrue(text.contains("1 note to answer"))
+    }
+
+    func testOnlyTheFailedRecipientStaysSelectedForAssignmentRetry() throws {
+        let app = try launch("trainer", failRiley: true)
+        let assign = app.buttons["clients.assign"]
+        XCTAssertTrue(assign.waitForExistence(timeout: 10))
+        assign.tap()
+        let sam = app.switches["assign.client.space-sam"].firstMatch
+        let riley = app.switches["assign.client.space-riley"].firstMatch
+        for client in [sam, riley] {
+            XCTAssertTrue(client.waitForExistence(timeout: 10))
+            reveal(app, client)
+            XCTAssertTrue(client.isHittable)
+            // SwiftUI exposes the whole row as a switch. Tap the control at its trailing edge.
+            client.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+            XCTAssertEqual(client.value as? String, "1")
+        }
+        let send = app.buttons["assign.send"]
+        XCTAssertTrue(send.isEnabled)
+        send.tap()
+        let close = app.buttons["assign.close"]
+        XCTAssertTrue(close.wait(for: \.label, toEqual: "Done", timeout: 10))
+        XCTAssertEqual(sam.value as? String, "0", "Sam has a copy already")
+        XCTAssertEqual(riley.value as? String, "1", "Only Riley should be retried")
+        XCTAssertTrue(send.isEnabled)
+        send.tap()
+        let empty = expectation(for: NSPredicate(format: "value == %@", "0"), evaluatedWith: riley)
+        wait(for: [empty], timeout: 10)
+        XCTAssertEqual(sam.value as? String, "0")
+        XCTAssertFalse(send.isEnabled)
+    }
+
+    func testClientChecksInAndSeesItSaved() throws {
+        let app = try launch("client")
+        let open = element(app, "checkin.open")
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
+        XCTAssertEqual(open.label, "Edit check-in")
+        open.tap()
+        let five = app.buttons["checkin.sleep.5"]
+        XCTAssertTrue(five.waitForExistence(timeout: 5))
+        XCTAssertEqual(five.label, "sleep 5 of 5")
+        five.tap()
+        XCTAssertTrue(five.isSelected)
+        app.buttons["checkin.save"].tap()
+        let summary = element(app, "checkin.summary")
+        XCTAssertTrue(summary.waitForExistence(timeout: 10))
+        XCTAssertTrue(summary.label.contains("sleep 5"), summary.label)
+    }
+
+    func testReplyTravelsFromTrainerToClient() throws {
+        let app = try launch("trainerInClient")
+        let field = app.textViews["note.reply.field"].exists ? app.textViews["note.reply.field"]
+                                                             : app.textFields["note.reply.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        reveal(app, field)
+        field.tap()
+        field.typeText("Drop the weight 5% next time")
+        app.buttons["note.reply.send"].tap()
+        XCTAssertTrue(app.staticTexts["waiting for your reply"].waitForNonExistence(timeout: 10))
+        app.buttons["coaching.host.actAs"].tap()
+        app.buttons["client"].tap()
+        XCTAssertTrue(app.navigationBars["Coaching client"].waitForExistence(timeout: 10))
+        let reply = element(app, "note.reply.text")
+        XCTAssertTrue(reply.waitForExistence(timeout: 10))
+        XCTAssertTrue(reply.label.contains("Drop the weight 5% next time"), reply.label)
+    }
+
+    func testLeavingAsksFirstWithTheWebWording() throws {
+        let app = try launch("client")
+        let leave = app.buttons["coaching.leave"]
+        XCTAssertTrue(leave.waitForExistence(timeout: 10))
+        reveal(app, leave)
+        leave.tap()
+        XCTAssertTrue(app.buttons["coaching.depart.confirm"].waitForExistence(timeout: 5))
+        let cancel = app.buttons["Cancel"].firstMatch
+        if cancel.exists && cancel.isHittable {
+            cancel.tap()
+        } else {
+            // A popover-style confirmation uses a tap outside to cancel.
+            app.navigationBars.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+        XCTAssertTrue(app.buttons["coaching.depart.confirm"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(element(app, "coaching.shown").label.contains("avery@trainer.test"))
+    }
+
+    func testRevokingAShareShowsTheServersAnswer() throws {
+        let app = try launch("client")
+        let body = app.switches["sharing.body"]
+        XCTAssertTrue(body.waitForExistence(timeout: 10))
+        reveal(app, body)
+        XCTAssertEqual(body.value as? String, "shared")
+        body.tap()
+        let notice = element(app, "coaching.notice")
+        XCTAssertTrue(notice.waitForExistence(timeout: 10))
+        XCTAssertTrue(notice.label.contains("stopped sharing your body weight with avery@trainer.test"), notice.label)
+        // The toggle shows the server's answer once it arrives.
+        let revoked = expectation(for: NSPredicate(format: "value == %@", "not shared"), evaluatedWith: body)
+        wait(for: [revoked], timeout: 10)
+    }
+
+    func testOfflineTrainerSeesCardsWithoutTraining() throws {
+        let app = try launch("offline")
+        XCTAssertTrue(element(app, "client.space-sam").waitForExistence(timeout: 10))
+        XCTAssertTrue(screenText(app).contains("Couldn’t load Sam’s training."))
+    }
+
+    func testLargeTextKeepsControlsReachable() throws {
+        let app = try launch("client", large: true)
+        for id in ["checkin.open", "sharing.checkIns", "coaching.leave"] {
+            let target = element(app, id)
+            XCTAssertTrue(target.waitForExistence(timeout: 10), id)
+            reveal(app, target)
+            XCTAssertTrue(target.isHittable, id)
+            XCTAssertGreaterThanOrEqual(target.frame.height, 44, id)
+        }
+    }
+
+    func testGateWithoutAScenarioIsNotTheDebugHost() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
+        app.launchArguments = ["-checkOfflineLaunch"]
+        app.launch()
+        XCTAssertTrue(app.descendants(matching: .any)["home.title"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.navigationBars["Coaching trainer"].exists)
+    }
+}

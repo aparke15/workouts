@@ -100,6 +100,10 @@ captures use a separate review gallery. Only synthetic entries belong in it.
 Open Account to [review an Excel program, export logged sets as CSV or
 set units and calendar marks](docs/files-settings.md). Choose [Theme](docs/themes.md)
 to try a preset, follow the system appearance or save custom colors.
+Every screen paints with the chosen theme, system controls included
+([how, and where three colors fall short](docs/ui-polish.md)).
+Signing in and sync are optional and off in Release builds. Debug builds
+can try them against a synthetic provider ([accounts and sync](docs/auth-sync.md)).
 The [offline training guide](docs/offline-training.md) explains how to reproduce
 the web and iPhone comparisons for these screens, history and corrections.
 
@@ -1143,8 +1147,12 @@ large text and external file providers still need hands-on checks.
 ## S5 native account sessions (#120)
 
 [SessionCoordinator](WorkoutKit/Sources/WorkoutSync/SessionCoordinator.swift)
-is a package-only actor. The app has no sign-in entry point. No provider,
-callback URL, production service or account is configured. The injected
+is a package-only actor. The app reaches it only through the public
+`AccountService` seam described in [docs/auth-sync.md](docs/auth-sync.md),
+which also covers the sign-in, onboarding and sync shell, the live gate
+and the synthetic Debug provider. Release builds have no provider:
+`LiveSync.isEnabled` is false and no callback URL, production service or
+account is configured. The injected
 [transport](WorkoutKit/Sources/WorkoutSync/SessionTransport.swift) handles
 synthetic identity checks and supplies the S4 adapter for a pinned binding.
 Only the adapter sees the access credential. Neither files nor SQLite
@@ -1158,8 +1166,10 @@ contain credentials, codes, callback state or CAPTCHA values.
   the exact stored owner online and check current S4 membership before
   granting reads or edits. A restart offline keeps the data locked.
   This is stricter than web's cached offline identity. An already verified
-  session can work offline until expiry. Time is injected in milliseconds.
-  Expiry blocks dispatch and late replies. Refresh requires validation again.
+  session keeps local access while the app stays open, even past expiry.
+  Time is injected in milliseconds. Expiry blocks dispatch and late record
+  replies. A renewal keeps the grant and its scope, and every sync checks
+  membership again before it moves a record. Revocation closes the grant.
 - A first login proposes an account destination in memory. SQLite stays
   anonymous during membership discovery. The writer checks for local
   records and active workouts again at dispatch and commit, including work
@@ -1252,7 +1262,9 @@ The web SQL tests run against disposable PGlite. Real email delivery,
 CAPTCHA, Google redirect validation, provider token rotation, remote
 sign-out semantics, two-identity authorization and sharing revocation,
 and hosted web/iPhone convergence still require an isolated service.
-No live account UI or cross-process coordination ships in this slice.
+No live provider or cross-process coordination ships in this slice. The
+account UI runs only against the Debug synthetic provider until the
+evidence in [docs/auth-sync.md](docs/auth-sync.md#the-live-gate) exists.
 
 ## Offline program lineup (#121)
 

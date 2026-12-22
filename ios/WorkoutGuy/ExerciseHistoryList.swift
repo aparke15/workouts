@@ -173,7 +173,7 @@ private struct ExerciseHistoryRow: View {
                         Text(HistoryText.latest(latest, unit: history.unit)).font(.subheadline)
                     }
                     if let best = HistoryText.highlight(history) {
-                        Text(best).font(.subheadline.bold()).foregroundStyle(theme.hit)
+                        Text(best).font(.subheadline.bold()).foregroundStyle(theme.hitText)
                     }
                     if history.mixed {
                         Text("Shared history · Latest metric · \(HistoryText.metric(history.metric))")

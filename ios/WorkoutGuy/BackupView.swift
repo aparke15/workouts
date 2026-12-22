@@ -3,6 +3,7 @@ import WorkoutDomain
 import WorkoutStore
 
 struct BackupView: View {
+    @Environment(\.dynamicTypeSize) private var size
     @Environment(TrainingModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var status: (pending: Int, refused: Int)?
@@ -48,11 +49,15 @@ struct BackupView: View {
                         confirm(review, resolution: decision)
                     }
                 } else {
-                    Form {
+                    Group {
                         if let review {
-                            reviewSections(review)
+                            ThemedForm { reviewSections(review) }
                         } else {
-                            backupSections
+                            ScrollView {
+                                VStack(alignment: .leading, spacing: 16) { backupSections }
+                                    .padding()
+                            }
+                            .workoutListSurface()
                         }
                     }
                     .disabled(operation != nil)
@@ -61,19 +66,26 @@ struct BackupView: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if review == nil {
+                    ToolbarItem(placement: .principal) {
+                        Text(title).font(.headline).foregroundStyle(.themeInk).dynamicTypeSize(size)
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                }
                 ToolbarItem(placement: .cancellationAction) {
                     if operation != nil {
                         Button("Cancel") { operation?.cancel() }
                     } else if review != nil && restored == nil {
                         Button("Cancel") { clearReview() }
                     } else {
-                        Button("Done") { dismiss() }
+                        Button("Done", systemImage: "checkmark") { dismiss() }
+                            .labelStyle(.iconOnly)
                     }
                 }
             }
             .safeAreaInset(edge: .bottom) {
                 if operation != nil {
-                    ProgressView("Working…").padding().frame(maxWidth: .infinity).background(.bar)
+                    ProgressView("Working…").padding().frame(maxWidth: .infinity).background(.themeBase)
                 } else if let review, restored == nil, conflict == nil {
                     restoreButton(review)
                 }
@@ -113,40 +125,45 @@ struct BackupView: View {
     }
 
     @ViewBuilder private var backupSections: some View {
-        Section {
-            Label("Personal space on this iPhone", systemImage: "iphone")
-            if let status {
-                LabeledContent("Pending records", value: status.pending.formatted())
-                LabeledContent("Refused records", value: status.refused.formatted())
-            } else {
-                Button("Check availability") { Task { await loadStatus() } }
+        WorkoutCard {
+            VStack(alignment: .leading, spacing: 12) {
+                Label("Personal space on this iPhone", systemImage: "iphone")
+                if let status {
+                    LabeledContent("Pending records", value: status.pending.formatted())
+                    LabeledContent("Refused records", value: status.refused.formatted())
+                } else {
+                    Button("Check availability") { Task { await loadStatus() } }
+                }
+                Text("Sync is off. A backup includes your programs, training history and account records. The live stopwatch stays on this iPhone.")
+                    .font(.footnote).foregroundStyle(.themeDim)
             }
-        } footer: {
-            Text("Sync is off. A backup includes your programs, training history and account records. The live stopwatch stays on this iPhone.")
         }
-        Section {
+        VStack(spacing: 12) {
             Button("Export to Files", systemImage: "square.and.arrow.up", action: export)
             Button("Restore from Files", systemImage: "square.and.arrow.down", action: chooseFile)
-        } footer: {
-            Text("Backups contain personal data. Save a copy somewhere private before restoring. Choose On My iPhone for offline access.")
         }
+        .buttonStyle(WorkoutButtonStyle(variant: .secondary))
         .disabled(status == nil)
-        Section {
-            Button("Program files", systemImage: "doc", action: { programs = true })
-                .accessibilityIdentifier("backup.programFiles")
-        } footer: {
-            Text("Import or export a single program with its training history.")
-        }
-        .disabled(status == nil)
-        Section("Accepted backups") {
-            Text("Personal phone backups in JSON format, version 1. Maximum file size 64 MiB.")
-            limits
+        Text("Backups contain personal data. Save a copy somewhere private before restoring. Choose On My iPhone for offline access.")
+            .font(.footnote).foregroundStyle(.themeDim)
+        Button("Program files", systemImage: "doc", action: { programs = true })
+            .buttonStyle(WorkoutButtonStyle(variant: .secondary))
+            .accessibilityIdentifier("backup.programFiles")
+            .disabled(status == nil)
+        Text("Import or export a single program with its training history.")
+            .font(.footnote).foregroundStyle(.themeDim)
+        WorkoutCard {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Accepted backups").font(.headline).accessibilityAddTraits(.isHeader)
+                Text("Personal phone backups in JSON format, version 1. Maximum file size 64 MiB.")
+                limits
+            }
         }
     }
 
     private var limits: some View {
         Text("Up to 100,000 space records of 100,000 bytes each and 20,000 account records of 10,000 bytes each. Updates over one hour ahead are skipped.")
-            .font(.footnote).foregroundStyle(.secondary)
+            .font(.footnote).foregroundStyle(.themeDim)
     }
 
     @ViewBuilder private func reviewSections(_ review: Review) -> some View {
@@ -158,7 +175,7 @@ struct BackupView: View {
                 Text("Keep the original until you’ve checked your programs and history.")
             }
         } else {
-            Section("File details") {
+            ThemedSection("File details") {
                 LabeledContent("Source", value: "Personal phone backup")
                 LabeledContent("Exported", value: BackupFiles.formattedDate(preview.exportedAt))
                 LabeledContent("Destination", value: "This iPhone · signed out")
@@ -171,13 +188,13 @@ struct BackupView: View {
                     accountOption(false, review: review)
                     accountOption(true, review: review)
                 } header: {
-                    Text("Account records · \(preview.availableAccountRows)")
+                    Text("Account records · \(preview.availableAccountRows)").foregroundStyle(.themeDim)
                 } footer: {
-                    Text("These can include body measurements, timers, check-ins and settings. Choose whether to merge them.")
+                    Text("These can include body measurements, timers, check-ins and settings. Choose whether to merge them.").foregroundStyle(.themeDim)
                 }
             }
         }
-        Section(restored == nil ? "Proposed changes" : "Merge results") {
+        ThemedSection(restored == nil ? "Proposed changes" : "Merge results") {
             Text("Programs and training").font(.headline)
             Text(BackupRules.describeCounts(preview.spaceCounts)).accessibilityIdentifier("backup.space")
             if preview.includeAccount {
@@ -202,7 +219,7 @@ struct BackupView: View {
                     .accessibilityIdentifier("backup.owner")
                     .disabled(review.needsChoice)
             } footer: {
-                Text("A file can’t verify its owner. Only restore your own records.")
+                Text("A file can’t verify its owner. Only restore your own records.").foregroundStyle(.themeDim)
             }
         }
     }
@@ -229,9 +246,9 @@ struct BackupView: View {
         let title = review.needsChoice ? "Choose account records" :
             preview.changes == 0 ? "Nothing to restore" : "Restore records"
         return Button(title) { confirming = true }
-            .buttonStyle(.borderedProminent).controlSize(.large)
+            .buttonStyle(WorkoutButtonStyle(variant: .primary))
             .disabled(review.needsChoice || !ownerConfirmed || preview.changes == 0)
-            .padding().frame(maxWidth: .infinity).background(.bar)
+            .padding().frame(maxWidth: .infinity).background(.themeBase)
             .alert("Restore to this iPhone?", isPresented: $confirming) {
                 Button("Cancel", role: .cancel) {}
                 Button("Restore", role: .destructive) { confirm(review) }

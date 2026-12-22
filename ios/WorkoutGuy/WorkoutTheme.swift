@@ -1,4 +1,5 @@
 import SwiftUI
+import WorkoutDomain
 
 // Semantic pairs from src/index.css (@theme and paper). Resolve inside the
 // current presentation so sheets and previews can choose their own appearance.
@@ -6,6 +7,24 @@ struct WorkoutTheme {
     let base, panel, raised, pressed, line: Color
     let ink, dim, faint, onInk, inkPressed: Color
     let hit, onHit, miss, bad, badLine, badPressed, scrim: Color
+    /// Colors worked out for the phone (ThemePresentation). Without them the token is used.
+    var roles: Roles? = nil
+
+    struct Roles {
+        let hitText, missText, switchOn, filled, systemTint, systemPrompt: Color
+    }
+
+    /// The accent and the warning color as normal-sized text. `hit` and `miss`
+    /// are for fills, icons, chart marks and large labels.
+    var hitText: Color { roles?.hitText ?? hit }
+    var missText: Color { roles?.missText ?? miss }
+    /// The on color of a switch, which keeps its white knob visible.
+    var switchOn: Color { roles?.switchOn ?? hit }
+    /// A fill the system draws white text on, such as a chosen calendar day.
+    var filled: Color { roles?.filled ?? dim }
+    /// The tint of alerts and menus, which the system draws on its own greys.
+    var systemTint: Color { roles?.systemTint ?? ink }
+    var systemPrompt: Color { roles?.systemPrompt ?? dim }
 
     static let midnight = WorkoutTheme(
         base: rgb(0x000000), panel: rgb(0x171717), raised: rgb(0x262626),
@@ -14,7 +33,7 @@ struct WorkoutTheme {
         onInk: rgb(0x000000), inkPressed: rgb(0xd4d4d4),
         hit: rgb(0xa3e635), onHit: rgb(0x000000), miss: rgb(0xfbbf24),
         bad: rgb(0xf87171), badLine: rgb(0x7f1d1d), badPressed: rgb(0x450a0a),
-        scrim: .black.opacity(0.7))
+        scrim: .black.opacity(0.7)).painted(ResolvedTheme(.midnight).presentation)
 
     static let paper = WorkoutTheme(
         base: rgb(0xffffff), panel: rgb(0xf4f4f5), raised: rgb(0xe9e9ec),
@@ -23,11 +42,20 @@ struct WorkoutTheme {
         onInk: rgb(0xffffff), inkPressed: rgb(0x3f3f46),
         hit: rgb(0x15803d), onHit: rgb(0xffffff), miss: rgb(0xb45309),
         bad: rgb(0xb91c1c), badLine: rgb(0xfca5a5), badPressed: rgb(0xfee2e2),
-        scrim: .black.opacity(0.4))
+        scrim: .black.opacity(0.4)).painted(ResolvedTheme(.paper).presentation)
 
-    private static func rgb(_ value: Int) -> Color {
-        Color(.sRGB, red: Double(value >> 16) / 255,
+    static func rgb(_ value: Int) -> Color {
+        Color(.sRGB, red: Double((value >> 16) & 255) / 255,
               green: Double((value >> 8) & 255) / 255, blue: Double(value & 255) / 255)
+    }
+
+    /// The same tokens with the worked-out colors added.
+    func painted(_ shown: ThemePresentation) -> WorkoutTheme {
+        var theme = self
+        theme.roles = Roles(hitText: Self.rgb(shown.hitText), missText: Self.rgb(shown.missText),
+                            switchOn: Self.rgb(shown.switchOn), filled: Self.rgb(shown.filled),
+                            systemTint: Self.rgb(shown.systemTint), systemPrompt: Self.rgb(shown.systemPrompt))
+        return theme
     }
 }
 

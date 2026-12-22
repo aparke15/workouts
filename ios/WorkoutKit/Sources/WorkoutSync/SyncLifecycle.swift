@@ -3,7 +3,7 @@ import WorkoutStore
 
 package enum SpaceRole: Sendable { case personal, trainer, client }
 
-package struct Membership: Sendable {
+package struct Membership: Sendable, Equatable {
     package let id: String
     package let role: SpaceRole
     package init(_ id: String, _ role: SpaceRole) { self.id = id; self.role = role }
@@ -82,6 +82,12 @@ package struct SyncLifecycle: Sendable {
         return rows
     }
 
+    /// The server refused a request this run was allowed to make when it began.
+    /// Throws if the account has lost the space since; returns if it hasn't.
+    func recheckMembership(_ pass: ReplicationPass, _ writer: isolated WorkoutStore) async throws {
+        _ = try await memberships(writer, pass)
+    }
+
     private static func membershipReply(_ receive: ReceiveReply) async throws -> [Membership] {
         guard case .membership(let rows) = try await receive() else { throw ReplicationError.invalidResponse }
         var ids = Set<[UInt8]>()
@@ -134,11 +140,18 @@ package struct SyncLifecycle: Sendable {
     /// Bind before discovery. Hold one lease through account sync,
     /// first-load settlement and every ordinary space round.
     package func sync(stamp: @escaping @Sendable () -> TrainingWrite) async throws {
+        _ = try await syncReporting(stamp: stamp)
+    }
+
+    /// The same run, returning the authoritative membership list it read
+    /// under this grant. Callers must not reuse it after the grant changes.
+    package func syncReporting(stamp: @escaping @Sendable () -> TrainingWrite) async throws -> [Membership] {
         try await finishRemoval()
-        try await store.withSyncRun(binding) { writer, pass in
+        return try await store.withSyncRun(binding) { writer, pass in
             let list = try await memberships(writer, pass)
             let role = list.first { $0.id.utf8.elementsEqual(pass.space.id.utf8) }?.role
             try await Replicator(store: store, lifecycle: self).syncBound(writer, pass, client: role == .client, stamp: stamp)
+            return list
         }
     }
 

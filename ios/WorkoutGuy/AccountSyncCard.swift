@@ -1,0 +1,157 @@
+import SwiftUI
+import WorkoutSync
+
+/// The Account tab's sync card (web AccountCard and SyncBadge). Hidden in
+/// builds without a provider, where the "On this iPhone" card says sync is off.
+struct AccountSyncCard: View {
+    @Environment(AccountModel.self) private var account
+    @Environment(\.workoutTheme) private var theme
+    @State private var signingIn = false
+    @State private var confirmSignOut = false
+
+    var body: some View {
+        WorkoutCard {
+            VStack(alignment: .leading, spacing: 8) {
+                Label("Account", systemImage: "person.crop.circle").font(.title3.bold())
+                    .accessibilityAddTraits(.isHeader)
+                switch account.snapshot.phase {
+                case .signedOut:
+                    Text("Sign in to keep your programs and workouts in sync across devices.")
+                        .foregroundStyle(theme.dim).fixedSize(horizontal: false, vertical: true)
+                    Button("Sign in", systemImage: "person.badge.key") { signingIn = true }
+                        .buttonStyle(WorkoutButtonStyle(variant: .primary))
+                        .accessibilityIdentifier("account.signIn")
+                case .ready:
+                    ready
+                case .locked:
+                    Text("Account workouts on this iPhone are closed until your sign-in is confirmed.")
+                        .foregroundStyle(theme.dim).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("account.lockedNote")
+                case .signingOut:
+                    Text("Finishing sign-out when you’re connected.").foregroundStyle(theme.dim)
+                        .accessibilityIdentifier("account.signingOutNote")
+                case .unavailable:
+                    EmptyView()
+                }
+            }
+            .disabled(account.working)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("account.syncCard")
+        .sheet(isPresented: $signingIn) {
+            AccountSignInView().workoutSheet().modifier(AccountProblemAlert(active: true))
+        }
+        .modifier(AccountProblemAlert(active: !signingIn))
+        .confirmationDialog("Sign out?", isPresented: $confirmSignOut, titleVisibility: .visible) {
+            Button("Sign out", role: .destructive) { account.signOut() }
+                .accessibilityIdentifier("account.confirmSignOut")
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Changes are sent first. Your account workouts leave this iPhone; they stay in your account.")
+        }
+    }
+
+    @ViewBuilder private var ready: some View {
+        let snapshot = account.snapshot
+        SyncStatusRow()
+        if let context = snapshot.context {
+            if let role = context.role {
+                LabeledContent("Space", value: Self.spaceName(role))
+                    .accessibilityIdentifier("account.space")
+            }
+            if context.role == .client {
+                Text("Your trainer manages the program. You log workouts and notes.")
+                    .font(.footnote).foregroundStyle(theme.dim)
+            }
+        }
+        if snapshot.refused > 0 {
+            Text(snapshot.refused == 1
+                 ? "1 change was refused by the server. It stays on this iPhone and isn’t sent again until it changes."
+                 : "\(snapshot.refused) changes were refused by the server. They stay on this iPhone and aren’t sent again until they change.")
+                .font(.footnote).foregroundStyle(theme.bad)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("account.refused")
+        }
+        if case .failed(let problem) = snapshot.activity {
+            Text(Self.problemText(problem))
+            .font(.footnote).foregroundStyle(theme.dim)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("account.syncProblem")
+        }
+        Button("Sync now", systemImage: "arrow.triangle.2.circlepath") { account.sync() }
+            .buttonStyle(WorkoutButtonStyle(variant: .secondary))
+            .disabled(snapshot.activity == .syncing)
+            .accessibilityIdentifier("account.syncNow")
+        Button("Sign out", systemImage: "rectangle.portrait.and.arrow.right") { confirmSignOut = true }
+            .buttonStyle(WorkoutButtonStyle(variant: .danger))
+            .accessibilityIdentifier("account.signOut")
+    }
+}
+
+extension AccountSyncCard {
+    static func spaceName(_ role: AccountRole) -> String {
+        switch role {
+        case .personal: "My programs"
+        case .trainer: "Client space (trainer)"
+        case .client: "Training with your trainer"
+        }
+    }
+
+    static func problemText(_ problem: AccountSnapshot.SyncProblem) -> String {
+        switch problem {
+        case .goalReview: "Restored goals need a decision before anything syncs. Nothing was sent."
+        case .activeWorkout: "Finish or discard the workout in progress, then sync again."
+        case .scopeChanged: "Your spaces changed. Sync again to see the latest."
+        case .unavailable: "Sync didn’t finish. Your changes are still on this iPhone."
+        }
+    }
+}
+
+/// Web SyncBadge wording: synced, saving…, syncing, offline, sync error.
+struct SyncStatusRow: View {
+    @Environment(AccountModel.self) private var account
+    @Environment(\.workoutTheme) private var theme
+
+    static func label(_ snapshot: AccountSnapshot, online: Bool) -> String {
+        if !online { return "offline" }
+        switch snapshot.activity {
+        case .syncing: return "syncing"
+        case .offline: return "offline"
+        case .loading: return "loading"
+        case .failed: return "sync error"
+        case .idle:
+            if snapshot.refused > 0 && snapshot.pending == 0 { return "not all synced" }
+            return snapshot.pending > 0 ? "saving…" : "synced"
+        }
+    }
+
+    /// A shape for each state. A custom accent can equal the error color or
+    /// the secondary text color, so the mark never rests on color alone.
+    static func symbol(_ label: String) -> String {
+        switch label {
+        case "synced": "checkmark.circle.fill"
+        case "sync error": "exclamationmark.triangle.fill"
+        case "offline": "wifi.slash"
+        case "not all synced": "exclamationmark.circle"
+        default: "arrow.triangle.2.circlepath"
+        }
+    }
+
+    var body: some View {
+        let label = Self.label(account.snapshot, online: account.online)
+        HStack(spacing: 8) {
+            Image(systemName: Self.symbol(label))
+                .foregroundStyle(label == "synced" ? theme.hit : label == "sync error" ? theme.bad : theme.dim)
+                .accessibilityHidden(true)
+            Text(label.prefix(1).uppercased() + label.dropFirst())
+            if account.snapshot.pending > 0 {
+                Text("· \(account.snapshot.pending) waiting").foregroundStyle(theme.dim)
+            }
+        }
+        .font(.subheadline.weight(.semibold))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Sync: \(label)")
+        .accessibilityValue(account.snapshot.pending > 0 ? "\(account.snapshot.pending) changes waiting" : "")
+        .accessibilityIdentifier("account.syncStatus")
+    }
+}

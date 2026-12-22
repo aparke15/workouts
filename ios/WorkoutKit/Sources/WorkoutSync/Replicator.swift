@@ -27,6 +27,8 @@ package struct Replicator: Sendable {
     private let dispatch: @Sendable (
         Data, ReplicationPass, isolated WorkoutStore, FirstLoad?
     ) async throws -> Data
+    /// Confirms the space is still this account's after a refused push.
+    private let recheck: @Sendable (ReplicationPass, isolated WorkoutStore) async throws -> Void
     private static let pushLimit = 400, pullLimit = 1_000
 
     package init(store: WorkoutStore, transport: any SyncTransport) {
@@ -35,6 +37,7 @@ package struct Replicator: Sendable {
             try writer.replicationCommand(pass, loading: loading) { _ in }
             return try await transport.send(bytes, in: pass.space, set: pass.set)
         }
+        self.recheck = { _, _ in }
     }
 
     init(store: WorkoutStore, lifecycle: SyncLifecycle) {
@@ -44,6 +47,7 @@ package struct Replicator: Sendable {
             guard case .records(let data) = response else { throw ReplicationError.invalidResponse }
             return data
         }
+        self.recheck = { pass, writer in try await lifecycle.recheckMembership(pass, writer) }
     }
 
     func syncBound(_ writer: isolated WorkoutStore, _ pass: ReplicationPass, client: Bool,
@@ -145,8 +149,12 @@ package struct Replicator: Sendable {
     private func push(_ kind: RecordKind, _ pass: ReplicationPass, _ writer: isolated WorkoutStore,
                       _ result: inout Replicated) async throws {
         let keys = try writer.replicationCommand(pass) { try $0.pendingKeys(kind) }
-        for start in stride(from: 0, to: keys.count, by: Self.pushLimit) {
-            let batch = keys[start..<min(start + Self.pushLimit, keys.count)]
+        var batches = stride(from: 0, to: keys.count, by: Self.pushLimit).map {
+            Array(keys[$0..<min($0 + Self.pushLimit, keys.count)])
+        }
+        batches.reverse()
+        var rechecked = false
+        while let batch = batches.popLast() {
             let (sent, cursor) = try writer.replicationCommand(pass) { tx in
                 let rows = try batch.compactMap { id -> Sent? in
                     guard let row = try tx.record(kind, key: id), let pending = row.pending else { return nil }
@@ -159,7 +167,24 @@ package struct Replicator: Sendable {
             }
             guard !sent.isEmpty else { continue }
             let request: RecordValue = ["rpc": .string(pass.set.rpc), "rows": .array(sent.map { $0.request(kind) })]
-            let reply = try await send(request, pass, writer, limit: sent.count)
+            let reply: [RecordValue]
+            do {
+                reply = try await send(request, pass, writer, limit: sent.count)
+            } catch SessionError.denied {
+                // The server refuses the whole push when this role may not
+                // write one of its rows. Find that row and keep it on this
+                // phone as refused, so everything else still goes up.
+                if !rechecked { try await recheck(pass, writer) }
+                rechecked = true
+                if sent.count > 1 {
+                    let ids = sent.map { $0.data.id }
+                    batches.append(Array(ids[(ids.count / 2)...]))
+                    batches.append(Array(ids[..<(ids.count / 2)]))
+                    continue
+                }
+                reply = [["kind": .string(kind.rawValue), "id": sent[0].data["id"], "rev": 0,
+                          "refused": "not allowed for this role"]]
+            }
             let decisions = try PushReply(reply, kind: kind, sent: sent)
             let changes = try writer.replicationCommand(pass) { tx in
                 guard try tx.cursor(pass.set) == cursor else { throw ReplicationError.staleCursor }

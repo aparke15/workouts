@@ -19,8 +19,7 @@ struct ThemeSettingsLink: View {
             .accessibilityHint("Choose the app’s colors or make your own")
             .accessibilityIdentifier("account.theme")
             .sheet(isPresented: $open) {
-                ThemeSettingsView()
-                    .presentationBackground(theme.base)
+                ThemeSettingsView().workoutSheet()
             }
     }
 }
@@ -112,9 +111,13 @@ struct ThemeSettingsView: View {
         .navigationTitle("Theme")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text("Theme").font(.headline).foregroundStyle(.themeInk).dynamicTypeSize(size)
+                    .accessibilityAddTraits(.isHeader)
+            }
             ToolbarItem(placement: .confirmationAction) {
                 Button("Done", systemImage: "checkmark") { dismiss() }
-                    .labelStyle(.iconOnly).tint(.primary)
+                    .labelStyle(.iconOnly).tint(theme.ink)
                     .disabled(appTheme.saving).accessibilityIdentifier("theme.done")
             }
         }
@@ -289,7 +292,7 @@ private enum ThemeOption: Identifiable {
     @ViewBuilder func swatch(large: Bool) -> some View {
         switch self {
         case .system: SystemSwatch(large: large)
-        case .custom(let theme): ThemeSwatch(tokens: theme.tokens, large: large)
+        case .custom(let theme): ThemeSwatch(tokens: theme.presentation.tokens, large: large)
         case .builtIn(let theme): ThemeSwatch(tokens: theme.tokens, large: large)
         }
     }
@@ -401,8 +404,14 @@ struct CustomThemeEditor: View {
                         ThemeColorField(title: "Accent", key: "accent", value: $draft.accent, unfinished: $unfinished, focus: $focus)
                     }
                 }
-                ThemePreview(tokens: draft.tokens)
-                Text(check.summary + (ThemePreview.adjustsInk(draft.tokens) ? " The preview uses higher-contrast text." : ""))
+                // Colors that pass are previewed exactly as screens paint them
+                // (ThemePresentation). Colors that fail cannot be saved, and
+                // their preview only keeps its own text readable.
+                let painted = draft.presentation
+                ThemePreview(tokens: check.ok ? painted.tokens : draft.tokens)
+                Text(check.summary + (check.ok
+                    ? (painted.adjusted ? " Some shades are adjusted on screen so text stays readable." : "")
+                    : (ThemePreview.adjustsInk(draft.tokens) ? " The preview uses higher-contrast text." : "")))
                     .font(check.ok ? .subheadline : .subheadline.bold())
                     .foregroundStyle(check.ok ? theme.dim : theme.bad)
                     .fixedSize(horizontal: false, vertical: true)

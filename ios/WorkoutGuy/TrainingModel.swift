@@ -1,6 +1,7 @@
 import SwiftUI
 import WorkoutDomain
 import WorkoutStore
+import WorkoutSync
 
 struct RandomIDs: IDSource {
     func nextID() -> String { UUID().uuidString.lowercased() }
@@ -40,8 +41,24 @@ final class TrainingModel {
         save()
     }
 
-    private(set) var store: WorkoutStore?
+    private(set) var store: TrainingStore?
     private(set) var space: ShownSpace?
+    /// The one SQLite writer for this installation, shared with AccountService.
+    private(set) var writer: WorkoutStore?
+    /// Set while signed in: training opens only through this grant.
+    @ObservationIgnored private var account: (service: AccountService, scope: ScopeToken)?
+    var accountScope: ScopeToken? { account?.scope }
+    /// The store holds account data and no grant is open. AccountModel shows
+    /// the account gate instead of "Couldn't open workouts".
+    private(set) var accountOwned = false
+    /// After each committed edit while signed in (web runner: sync 2 s after an edit).
+    @ObservationIgnored var onAccountEdit: (() -> Void)?
+    /// Every committed edit reports here, so none waits for the periodic sync.
+    func committed(to store: TrainingStore) {
+        if !store.isLocal { onAccountEdit?() }
+    }
+    /// False while a client's space is shown: only their trainer makes programs.
+    var canEditPrograms = true
     var snapshot: TrainingSnapshot? {
         willSet { copyNotice = nil; recoveryNotice = nil }
     }
@@ -93,11 +110,11 @@ final class TrainingModel {
 
     #if DEBUG
     let debug = TrainingDebug()
-    static var testing: Bool { TrainingDebug.testing }
+    nonisolated static var testing: Bool { TrainingDebug.testing }
     var testHistoryZone = TrainingDebug.initialHistoryZone
     #endif
 
-    static var now: Int64 {
+    nonisolated static var now: Int64 {
         #if DEBUG
         if let at = TrainingDebug.now { return at }
         #endif
@@ -117,33 +134,51 @@ final class TrainingModel {
         openFailed = true
     }
 
+    /// Opens the single writer once. Later opens reuse it, so AccountService
+    /// and training never hold two connections to one file.
+    func openWriter() async throws -> WorkoutStore {
+        if let writer { return writer }
+        var folder = URL.applicationSupportDirectory
+        #if DEBUG
+        TrainingDebug.scope(&folder)
+        #endif
+        let directory = folder
+        let opened = try await Task.detached {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            return try WorkoutStore(url: directory.appending(path: "workouts.sqlite"))
+        }.value
+        if let writer { return writer }
+        writer = opened
+        return opened
+    }
+
     func open() async {
         guard snapshot == nil else { return }
         openFailed = false
+        if let account {
+            await enterAccount(account.service, scope: account.scope)
+            return
+        }
         do {
-            var folder = URL.applicationSupportDirectory
-            #if DEBUG
-            TrainingDebug.scope(&folder)
-            #endif
-            let directory = folder
-            let writer = try await Task.detached {
-                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-                return try WorkoutStore(url: directory.appending(path: "workouts.sqlite"))
-            }.value
+            let writer = try await openWriter()
             // A return to the local space can have a newer generation.
-            // This offline app cannot authorize access to an account.
+            // Account data opens only through AccountService (enterAccount).
             let shown = try await writer.shownSpace()
             guard shown.owner == .anonymous, shown.id == ShownSpace.local.id else {
-                throw StoreError.wrongSpace
+                accountOwned = true
+                alerts.leaveSpace()
+                return
             }
+            accountOwned = false
             let loaded = try await writer.command(in: shown) { tx in
                 let snapshot = try tx.trainingSnapshot()
                 return (snapshot, try snapshot.session == nil ? tx.resumedTimers() : nil)
             }
+            guard self.account == nil, snapshot == nil else { return }
             snapshot = loaded.0
             timerLibrary = loaded.1
             space = shown
-            store = writer
+            store = TrainingStore(local: writer)
             #if DEBUG
             try await debug.afterOpen(snapshot, writer: writer, shown: shown)
             #endif
@@ -157,10 +192,79 @@ final class TrainingModel {
     }
 }
 
+// MARK: account scope (#120)
+
 extension TrainingModel {
+    /// Shows the scope's space. Nothing from a previous owner or space stays
+    /// on screen: leaveScope runs first whenever the grant differs.
+    func enterAccount(_ service: AccountService, scope: ScopeToken) async {
+        // From the local scope, another account or another space.
+        if account?.scope != scope { leaveScope() }
+        account = (service, scope)
+        accountOwned = true
+        guard snapshot == nil else { return }
+        openFailed = false
+        let route = TrainingStore(account: service, scope: scope)
+        do {
+            let loaded = try await route.command(in: scope.shown) { tx in
+                let snapshot = try tx.trainingSnapshot()
+                return (snapshot, try snapshot.session == nil ? tx.resumedTimers() : nil)
+            }
+            // A newer grant or sign-out arrived while reading.
+            guard account?.scope == scope, snapshot == nil else { return }
+            snapshot = loaded.0
+            timerLibrary = loaded.1
+            space = scope.shown
+            store = route
+            alerts.update(snapshot?.session?.rest, pausedAt: snapshot?.session?.pausedAt)
+        } catch {
+            guard account?.scope == scope else { return }
+            openFailed = true
+        }
+    }
+
+    /// Drops everything read under the current scope, local or account.
+    /// Called before any grant change is shown.
+    func leaveScope() {
+        account = nil
+        retry = nil
+        showFailure = false
+        timerLibrary = nil
+        timerEditor = nil
+        showProgramFiles = false
+        draftProblem = nil
+        createdInactive = nil
+        openCues = []
+        invalidateShownSpace()
+        openFailed = false
+        historyRevision += 1
+        alerts.leaveSpace()
+    }
+
+    /// After a sync brings new rows for the shown scope. Skipped while an
+    /// edit or sheet is open; the next trigger reloads.
+    func reloadAccount(_ scope: ScopeToken) async {
+        guard let store, store.scope == scope, let space, !saving, editor == nil, historyEditor == nil,
+              correction == nil, timerEditor == nil else { return }
+        do {
+            let latest = try await store.command(in: space) { try $0.trainingSnapshot() }
+            guard self.store === store, !saving, snapshot?.draft == nil else { return }
+            snapshot = latest
+            historyRevision += 1
+            alerts.update(latest.session?.rest, pausedAt: latest.session?.pausedAt)
+        } catch StoreError.wrongSpace {
+            guard self.store === store else { return }
+            invalidateShownSpace()
+        } catch {}
+    }
+}
+
+extension TrainingModel {
+    /// Backups, program files and CSV stay local-only (ADR 0010): the raw
+    /// writer is handed out only while the local scope is shown.
     func backupDestination() throws -> (WorkoutStore, ShownSpace) {
-        guard let store, let space, !saving else { throw StoreError.wrongSpace }
-        return (store, space)
+        guard let store, store.isLocal, let writer, let space, !saving else { throw StoreError.wrongSpace }
+        return (writer, space)
     }
 
     // A change of generation needs a fresh preview. Never carry a preview
@@ -172,6 +276,7 @@ extension TrainingModel {
             throw PhoneBackupError.unsupportedDestination
         }
         let latest = try await store.command(in: shown) { try $0.trainingSnapshot() }
+        guard self.store?.isLocal == true else { throw StoreError.wrongSpace }
         space = shown
         snapshot = latest
         historyRevision += 1
@@ -193,6 +298,10 @@ extension TrainingModel {
     func save(logging: Bool = false, change: PauseChange? = nil, edit: Edit? = nil, draft: DraftRoute? = nil,
               _ mutation: Mutation? = nil) {
         guard let store, let space, !saving, mutation != nil || draft != nil || alerts.observed != nil else { return }
+        if !canEditPrograms, draft?.makesProgram == true {
+            draftProblem = "Only your trainer can add programs here."
+            return
+        }
         saving = true
         retry = nil
         #if DEBUG
@@ -235,6 +344,10 @@ extension TrainingModel {
         Task {
             do {
                 let committed = try await pending.value
+                self.committed(to: store)
+                // The grant or shown space changed while this was saving:
+                // leaveScope already cleared the screen and the flag.
+                guard self.store === store else { return }
                 // The next button may appear under the same finger before
                 // the second tap arrives. Keep this gate outside SetEntry's
                 // plan identity and leave numeric entry and retry available.
@@ -299,6 +412,8 @@ extension TrainingModel {
                 // its inputs. Drain it even when the result is a paused rest.
                 saving = false
                 persistExpiry()
+            } catch _ where self.store !== store {
+                // The space changed while this was saving. The screen is already another scope's.
             } catch StoreError.wrongSpace {
                 invalidateShownSpace()
             } catch let error where error is ProgramScheduleError || error is WorkoutInputError || error is PlateSettingsError {

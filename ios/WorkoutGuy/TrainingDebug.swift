@@ -8,7 +8,7 @@ import WorkoutStore
 @MainActor
 final class TrainingDebug {
     private var testCenter: TestRestNotifications?
-    static var testing: Bool {
+    nonisolated static var testing: Bool {
         UUID(uuidString: ProcessInfo.processInfo.environment["WORKOUT_TEST_ID"] ?? "") != nil
     }
     static var initialHistoryZone: TimeZone? {
@@ -45,7 +45,7 @@ final class TrainingDebug {
     private var stalePreference = ProcessInfo.processInfo.arguments.contains("-stalePreference")
 
     /// Stale preference tests commit a competing row in the disposable UI test store.
-    func preferenceFault(_ store: WorkoutStore, in space: ShownSpace, at time: Int64) async throws -> WriteFault {
+    func preferenceFault(_ store: TrainingStore, in space: ShownSpace, at time: Int64) async throws -> WriteFault {
         guard Self.testing else { return WriteFault(inject: false) }
         if stalePreference {
             stalePreference = false
@@ -96,7 +96,7 @@ final class TrainingDebug {
         return checkingLaunch
     }
 
-    static var now: Int64? {
+    nonisolated static var now: Int64? {
         testing ? Int64(ProcessInfo.processInfo.environment["WORKOUT_TEST_NOW"] ?? "") : nil
     }
 
@@ -220,7 +220,7 @@ final class TrainingDebug {
         let write: WriteFault
 
         @MainActor
-        func beforeChange(_ store: WorkoutStore, in space: ShownSpace, reviewing review: TimerLibrary?,
+        func beforeChange(_ store: TrainingStore, in space: ShownSpace, reviewing review: TimerLibrary?,
                           _ stamp: TrainingWrite) async throws {
             if let concurrent, let review {
                 _ = try await store.command(in: space) { tx in

@@ -49,6 +49,8 @@ struct WorkoutTabs: View {
     private var pages: some View {
         // Use the system tab containers to retain scroll and editor state.
         // Hiding a List with opacity still exposes its UIKit cells to VoiceOver.
+        // TabView hosts each page on its own system background. Keep the
+        // chosen base behind the page's text, even for custom palettes.
         TabView(selection: $tab) {
             VStack(spacing: 0) {
                 if let notice = model.recoveryNotice {
@@ -61,6 +63,7 @@ struct WorkoutTabs: View {
                 }
             }
             .scrollContentBackground(.hidden)
+            .background(theme.base)
             .tag(WorkoutTab.workout)
             .toolbar(.hidden, for: .tabBar)
             ForEach([WorkoutTab.progress, .calendar], id: \.self) { page in
@@ -70,10 +73,13 @@ struct WorkoutTabs: View {
                         if let zone { value = zone }
                     }
                     #endif
+                    .background(theme.base)
                     .tag(page)
                     .toolbar(.hidden, for: .tabBar)
             }
-            AccountView(showBackups: $showBackups).tag(WorkoutTab.account)
+            AccountView(showBackups: $showBackups)
+                .background(theme.base)
+                .tag(WorkoutTab.account)
                 .toolbar(.hidden, for: .tabBar)
         }
     }
