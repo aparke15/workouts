@@ -1,6 +1,6 @@
 {
-  "review": "User approved all 16 iOS 27.3 images on 2026-12-22 in #202. The earlier iOS 26.3.1 set was also approved; see previous.",
-  "capturedAtCommit": "3bae2dc30b8507deb24f03daa7c67bfae1bd7113",
+  "review": "User approved all 16 themed iOS 27.3 images on 2026-12-22 in #208.",
+  "capturedAtCommit": "6160ef588fb311597360f8c44ecfab15e8b10a49",
   "toolchain": {
     "macOS": "27.3 (26C62)",
     "Xcode": "27.3 (27C47)",
@@ -11,7 +11,7 @@
   },
   "simulator": {
     "architecture": "arm64",
-    "deviceId": "637F1194-F250-486F-9D6B-E101D230E7A2",
+    "deviceId": "7D98AF5E-367E-45BA-B1A2-C9AC74020EA2",
     "deviceName": "Guide",
     "modelName": "iPhone 14",
     "osBuildNumber": "24C64",
@@ -29,7 +29,7 @@
     ]
   },
   "guide": {
-    "logSHA256": "20f4e7d62012859cc109c88dcd94cf269c86038be18c7db8031c6431f264437d",
+    "logSHA256": "0517ccb0b1750a049cb48ed64917e0126bbb3ae48dce9db6a388c6f4f0df8a2d",
     "repeat": "The two before passes matched byte for byte, as did the two after passes.",
     "positioning": "The disposable overlay re-applies the end position when the audit resizes the sheet.",
     "overlay": "ios/VisualTests/guide.py",
@@ -44,110 +44,128 @@
       "end"
     ],
     "capture": "First pass PNG attachments unchanged. Hashes cover original file bytes and decoded 8-bit RGB row-major bytes.",
-    "audit": "Unfiltered performAccessibilityAudit on the candidate at both positions for all eight configurations passed."
+    "audit": "Unfiltered performAccessibilityAudit on the candidate at both positions for all eight configurations passed.",
+    "homeIndicator": "Each capture presses Home, reactivates the app and requires the whole frame to match across consecutive foreground visits."
   },
   "differences": {
-    "playButton": "The four guide-long-*-default-* images gain the Play demo button from #201, which shifts the content around it.",
-    "system": "All 16 images have the iOS 27.3 status bar and text and icon edges.",
-    "headerSliver": "All eight default-size images show a sliver of about 30 by 24 pixels at the top right, where the two sheets overlap. The light ones also change slightly along the right edge. The earlier app commit 4870eb8 does not show it on iOS 27.3. The probable source is the session header restyled in ad50719, behind the sheets. That commit was not captured on its own.",
-    "control": "One pass of app commit 4870eb8 on the same iOS 27.3 toolchain. Its eight large-text images match this set exactly.",
+    "text": "Theme painting changes the main text from white to #fafafa in dark and from black to #18181b in light, with matching antialiased edges.",
+    "sheetBehind": "The strip of the sheet behind changes from #141415 to black in dark and from #d5d5d9 to #e0e0e0 in light, with its antialiased edges.",
+    "homeIndicator": "All 16 images now show the home indicator, at y 2493 to 2507. The earlier set did not.",
+    "headerSliver": "The sliver at the top right of the eight default-size images, recorded with the earlier set, is still there. It stands out more in dark because the strip around it is now black.",
+    "playButton": "No change. The earlier set already had the Play demo button.",
+    "layout": "No text moved, wrapped differently or disappeared. Every changed pixel falls under text, sheetBehind or homeIndicator.",
     "changedPixels": {
-      "guide-long-dark-default-end.png": 209210,
-      "guide-long-dark-default-top.png": 191905,
-      "guide-long-dark-large-end.png": 21136,
-      "guide-long-dark-large-top.png": 23422,
-      "guide-long-light-default-end.png": 209536,
-      "guide-long-light-default-top.png": 191983,
-      "guide-long-light-large-end.png": 21339,
-      "guide-long-light-large-top.png": 23443,
-      "guide-typical-dark-default-end.png": 15048,
-      "guide-typical-dark-default-top.png": 16008,
-      "guide-typical-dark-large-end.png": 20247,
-      "guide-typical-dark-large-top.png": 25693,
-      "guide-typical-light-default-end.png": 15358,
-      "guide-typical-light-default-top.png": 16069,
-      "guide-typical-light-large-end.png": 20455,
-      "guide-typical-light-large-top.png": 25714
+      "guide-long-dark-default-end.png": 146206,
+      "guide-long-dark-default-top.png": 237133,
+      "guide-long-dark-large-end.png": 182945,
+      "guide-long-dark-large-top.png": 313114,
+      "guide-long-light-default-end.png": 151038,
+      "guide-long-light-default-top.png": 245181,
+      "guide-long-light-large-end.png": 186132,
+      "guide-long-light-large-top.png": 318921,
+      "guide-typical-dark-default-end.png": 138719,
+      "guide-typical-dark-default-top.png": 193531,
+      "guide-typical-dark-large-end.png": 170457,
+      "guide-typical-dark-large-top.png": 281068,
+      "guide-typical-light-default-end.png": 142933,
+      "guide-typical-light-default-top.png": 199919,
+      "guide-typical-light-large-end.png": 173689,
+      "guide-typical-light-large-top.png": 286196
     }
   },
   "previous": {
-    "review": "User approved all 16 iPhone after images following independent review of #193.",
-    "evidenceCommit": "aff42ac41575e0c98c2887552c97778a151e4ab6",
-    "capturedAtCommit": "4870eb8cbb120817fc936fe46a11ba87a9704ec0",
-    "referencesCommit": "63bb71c58b61e1aac440bddbaae306df4b4b9619",
+    "review": "User approved all 16 iOS 27.3 images on 2026-12-22 in #202.",
+    "capturedAtCommit": "3bae2dc30b8507deb24f03daa7c67bfae1bd7113",
+    "referencesCommit": "e50906665cd95fa2902e8b9fb8d423b6e2ca941c",
+    "approvalCommit": "e750d87495e620aa9f01d8316d87102e65508c42",
     "toolchain": {
-      "Xcode": "26.3 (17C529)",
-      "Swift": "6.2.4",
-      "SDK": "iphonesimulator26.2",
+      "macOS": "27.3 (26C62)",
+      "Xcode": "27.3 (27C47)",
+      "Swift": "6.4.4",
+      "SDK": "iphonesimulator27.3 (24C60)",
       "signing": false,
       "configuration": "Debug"
     },
-    "runtime": "iOS 26.3.1 (23D8133)"
+    "runtime": "iOS 27.3 (24C64)",
+    "previous": {
+      "review": "User approved all 16 iPhone after images following independent review of #193.",
+      "evidenceCommit": "aff42ac41575e0c98c2887552c97778a151e4ab6",
+      "capturedAtCommit": "4870eb8cbb120817fc936fe46a11ba87a9704ec0",
+      "referencesCommit": "63bb71c58b61e1aac440bddbaae306df4b4b9619",
+      "toolchain": {
+        "Xcode": "26.3 (17C529)",
+        "Swift": "6.2.4",
+        "SDK": "iphonesimulator26.2",
+        "signing": false,
+        "configuration": "Debug"
+      },
+      "runtime": "iOS 26.3.1 (23D8133)"
+    }
   },
   "images": {
     "guide-long-dark-default-end.png": {
-      "pngSHA256": "f57c1b3ebfac62f01922c817285dd9787ab037852fb39a7f9d84e39442f25d34",
-      "rgb8SHA256": "17720debcb694ccafa8bc07308c94fdb4b1756178ba1a170daba5295312574c4"
+      "pngSHA256": "6e144d3291ec090d28c4a835ba497838ee94c91305dbb540c5d53ca3df093b50",
+      "rgb8SHA256": "6fff71dde88f25d6624083302a4adf95d92ccb3a8bd20c1afc1697d6ab0150e7"
     },
     "guide-long-dark-default-top.png": {
-      "pngSHA256": "f69a31fefd5597b99017627a93e01b159b74eb185cd0db8052be2728d80f3453",
-      "rgb8SHA256": "dea5d19e2989bbe7bdc6ef30e9c0a613c4ea56a25d2e733b6c606971f6470863"
+      "pngSHA256": "0203ba2c8bbe908cf216bcb363c03b1f3f72585f1853bcfa7d0a14823a861847",
+      "rgb8SHA256": "f364fa1280142adea705d4b42bdadd638ac6eb8e3e92cb561d9d938f5cd5b582"
     },
     "guide-long-dark-large-end.png": {
-      "pngSHA256": "9770f7c0d6759caa6195951234ba26901fba0b46003e365f59df51c992af5fcd",
-      "rgb8SHA256": "a2e505ded2ca0f8bd4e1d32a5e837de48637ae5516801f26f8f8a0169ca687fb"
+      "pngSHA256": "c0e81ff5162fe852a2c7d7a36d8586ca13595d55c27be060173d578110a94ae1",
+      "rgb8SHA256": "035aa2a3c1aa8523e5ff8839059397527fca9031753a6889b47da35b45efcf6e"
     },
     "guide-long-dark-large-top.png": {
-      "pngSHA256": "10cc6c96356a00cd290af647a0124cdfd62c7de0b332fce79a9895346eec5a67",
-      "rgb8SHA256": "14e611d4da062fe2b04ceeef32d663af1af61274d4060919cc4cf49fa1263592"
+      "pngSHA256": "fe2b38dc3e212ab37fb8190242267aa22658767bd51ef489766b0a2a281b951b",
+      "rgb8SHA256": "6e177a8c853db16082e4e0b60d0f08576f32d07e94b88aac5ab207e73fbce9b7"
     },
     "guide-long-light-default-end.png": {
-      "pngSHA256": "4f0a67bf772341f740d839bf39ebfbd0aa44ce31ab4d24dc8d565ce03739c74a",
-      "rgb8SHA256": "6a36beca81f2da003f9097bc2c952844a3591febbad0463786d7207369e652d1"
+      "pngSHA256": "430a47bcbc047ea2e0c5646339bab0bbed81be9eb90c1d59f2abe24423032465",
+      "rgb8SHA256": "b7ad89302b52a1eb6966b8d706c5983e55ccbe7c77e49ef53d8e44248987730d"
     },
     "guide-long-light-default-top.png": {
-      "pngSHA256": "4f73429b293a731e3bc754cfd66d2814b472827e0c296ec700ec528eb0b6ad58",
-      "rgb8SHA256": "b7582fd919aa275155f529e626c73035542c939aced4e6be1abfde563415cb8c"
+      "pngSHA256": "6b1774fb74dad82fc080766823e3b6567b8ff03e328f068dcfa7eea793c53533",
+      "rgb8SHA256": "413442e31847633af9d07d664bf3cb7d32e57807bd53f0857f594cbb45d14c62"
     },
     "guide-long-light-large-end.png": {
-      "pngSHA256": "0e39cf96c6bf7b1ede802f323bbfc7150ca0c22c19f57c89dbbdbc2e264b5bea",
-      "rgb8SHA256": "15e9792dc93ebcae75e0bbb0217ee52aaf92442b3dfda1f2d2c085f6c6c5d631"
+      "pngSHA256": "77884df4b2741e999e44d2a4b7ff4ec0a3cf20fcc51ed02ba697eafaf2f78e52",
+      "rgb8SHA256": "b102104c159559ac5dd97bc096a62f31b1f3a25091fa799b6e840d2b4560f4c6"
     },
     "guide-long-light-large-top.png": {
-      "pngSHA256": "8e0b55f64427dc8db35eab40a91a21ff100aade6260ced3b6aaa6d9df8b605a5",
-      "rgb8SHA256": "6ec4e72afd535a538fe5661e7d6b06e941082501febf4afc30142b9fe475d187"
+      "pngSHA256": "f2f01131e9bd17837e145f636bf5ec6603b7092a4650869494daba3d0a0e91fe",
+      "rgb8SHA256": "ce0e4cb7ab975746966cdee34a124c8c6c59eaa97f7f51586aab2e7885cf0e6f"
     },
     "guide-typical-dark-default-end.png": {
-      "pngSHA256": "1703c7711afae4623d71f3bd70cc5abf4f6b7f1775c407d815a25eec4d011d70",
-      "rgb8SHA256": "145a4fa1ad5d08affd8e9043493df5f6830c01b7abdec8039fee3327c74e8316"
+      "pngSHA256": "92536188aab15e2cb9c8df63df953eea99274651b25119f713940b56166e877c",
+      "rgb8SHA256": "b4ce2ffdb3ce8d357afb39d2b12fc41663c0cfa41e45787f2f083c3ad203f7cc"
     },
     "guide-typical-dark-default-top.png": {
-      "pngSHA256": "b7d0c2d929173ee0acdec036491fd5e0c62056a690de2750bbebe5dc8d4e6d1c",
-      "rgb8SHA256": "3925856b14ebd39518af03126523abbad45245c6aab256ba9310e1f2685494dc"
+      "pngSHA256": "d4b0c91c0574b7d31f5e8de620d83ab13fc75d41a81d27891a779878147f0960",
+      "rgb8SHA256": "cc74cca7636ba76b017a1cfd8bb078afc4ecf51f1c290ed100b0b74c2d06f693"
     },
     "guide-typical-dark-large-end.png": {
-      "pngSHA256": "2702cd3d5dde9464faf886fb2b62c725c78aa87d586447c23de06353004c7ee5",
-      "rgb8SHA256": "18d96c7b8110d5766628c5812d64abf8957df881fcca3fcbf2fb2908aa95258e"
+      "pngSHA256": "da983ad55840ba2b8f617231eb4400528eebec56391576925d2cdf0fbeaab549",
+      "rgb8SHA256": "eb9e420d72e49d12841f037d19720de5246e1ec8c2449fed93cdce40dfd29723"
     },
     "guide-typical-dark-large-top.png": {
-      "pngSHA256": "030bc2dec67bbaba6a823e07505a6e3aeb5cd088d9decc1ddf885aa4628464a2",
-      "rgb8SHA256": "d3534c38f9adc655d4457bbccf523c4e48f5cc932f379c56dc72dfe79c2ca8bc"
+      "pngSHA256": "32047d6caecacc5ca8e183a9572db4805a9c55fba7a246f9adb0658c94d72f4e",
+      "rgb8SHA256": "1388318f818dfd15104a2a26b6e182d0bde93b0f7919deea648837b015b47d7b"
     },
     "guide-typical-light-default-end.png": {
-      "pngSHA256": "dda095c1a818a8d3aa059167d4a4f4c21e19710025a00cc8a4a7547a4ff08715",
-      "rgb8SHA256": "31a6b5fe85ab2e850efcc5ed401875592207c3554ce6672805ca65730686399f"
+      "pngSHA256": "76fc1e4c3cddc347beed6b6783358a92d6558d479b59279fd34d69f355e5be3b",
+      "rgb8SHA256": "3bc6a3a8477cb0a968da6292482c6faca2a99963ac4ff92db87edae66515bb0b"
     },
     "guide-typical-light-default-top.png": {
-      "pngSHA256": "687c1d82d18c74e4ab79611b3df25531d037dd060e702f3fcaa9ceda33a0cf13",
-      "rgb8SHA256": "e1d10e8266c21582bdd2f68e9ef4a1f162512890a576a4753cd6357887ae3658"
+      "pngSHA256": "25b0f426cef1abdad0202792b8aa501bbee232c2ea049afeaf33b35870b9705f",
+      "rgb8SHA256": "e4ed64e796e49ea0e75abf0965926425213c8dee1c7e6e99bc1a40dad0de227e"
     },
     "guide-typical-light-large-end.png": {
-      "pngSHA256": "90b5c812787ac1a1017765c41cce8321b6807ac0a7f40e0f44ea7e1499ea8b08",
-      "rgb8SHA256": "a76487eb237cc48ae12e371aab8aec1f8cdafacba2b9f58ff472f6ae8cbab1d3"
+      "pngSHA256": "b906205c03e3c7052892018f7045b46926aa15e5e7b7c2d73ce2b0d55a0ec3f9",
+      "rgb8SHA256": "ebc8e810f925a0f03b47ba7026cb2cacbd58f9653c017af236b4f951c9accc65"
     },
     "guide-typical-light-large-top.png": {
-      "pngSHA256": "e3c1f615c98bbb3ac97cfe56c797391af4f47249c1c38ed0a7e7c192b911b466",
-      "rgb8SHA256": "efb095bca68c330f385b952b8305fdf44553e86991360630b20a641ab319d09a"
+      "pngSHA256": "603c5df81f71832fb820fc4b98763478208795dafd706acd2c998ab43887474a",
+      "rgb8SHA256": "39c82b6c78ad899c1bdc57dc0ed8401748b3136ed21301f8adf91a3e4477e65b"
     }
   }
 }

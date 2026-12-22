@@ -87,20 +87,33 @@ final class GuideVisualTests: XCTestCase {
             try app.performAccessibilityAudit()
             return
         }
-        var previous = XCUIScreen.main.screenshot()
-        for _ in 0..<8 {
-            let frame = XCUIScreen.main.screenshot()
-            if frame.pngRepresentation == previous.pngRepresentation {
-                let image = try XCTUnwrap(frame.image.cgImage)
+        // On iOS 27 the home indicator can change on the first activation.
+        // Require the entire frame to match across consecutive foreground visits.
+        let screen = XCUIScreen.main
+        var previous: Data?
+        for _ in 0..<4 {
+            XCUIDevice.shared.press(.home)
+            app.activate()
+            XCTAssertTrue(app.wait(for: .runningForeground, timeout: 5))
+            var shot = screen.screenshot()
+            // Running foreground can precede the end of the system transition.
+            for _ in 0..<10 {
+                let next = screen.screenshot()
+                if next.pngRepresentation == shot.pngRepresentation { break }
+                shot = next
+            }
+            let data = shot.pngRepresentation
+            if data == previous, screen.screenshot().pngRepresentation == data {
+                let image = try XCTUnwrap(shot.image.cgImage)
                 XCTAssertEqual(image.width, 1170)
                 XCTAssertEqual(image.height, 2532)
-                let attachment = XCTAttachment(data: frame.pngRepresentation, uniformTypeIdentifier: "public.png")
+                let attachment = XCTAttachment(data: data, uniformTypeIdentifier: "public.png")
                 attachment.name = name
                 attachment.lifetime = .keepAlways
                 activity.add(attachment)
                 return
             }
-            previous = frame
+            previous = data
         }
         XCTFail("Unstable frame for \(name)")
     }
