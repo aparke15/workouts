@@ -10,7 +10,7 @@ import { parseSharedEntry, type SharedEntry } from '../domain/library';
 import { syncConfigured } from './config';
 import { CLIENT_WRITABLE, pendingCount, spaceRecordSet, syncSpace } from './engine';
 import { refusedRecords, withFirstPage } from './replicator';
-import { assignToSpaces, type AssignResult } from './assign';
+import { assignToSpaces, type AssignResult, type UnconfirmedCopies } from './assign';
 import { accountPendingCount, syncAccount } from './account';
 import * as backup from './backup';
 import type { Backup } from '../domain/backup';
@@ -487,6 +487,9 @@ export async function clientOverview(now = Date.now(), progress?: OverviewProgre
 
 export type { AssignMode, AssignResult };
 
+/** Kept until the page reloads, so a retry after closing the sheet doesn't make a second copy either. */
+const unconfirmedCopies: UnconfirmedCopies = new Map();
+
 /**
  * A trainer gives clients a copy of a program on this phone: built fresh (new ids, as of week 1,
  * no logs, no tags) and sent straight to each client's space (sync/assign.ts). Nothing on this
@@ -497,7 +500,8 @@ export type { AssignMode, AssignResult };
  *             queued there). A client with none of that type gets it as current instead.
  *   inactive  it waits under inactive until someone starts it.
  * Throws only when nothing can be tried (offline, not your clients, no program); a client that
- * fails is in `failed` and the rest still get theirs. `onDone` hears about each client as it finishes.
+ * fails is in `failed` and the rest still get theirs. Trying a failed one again sends the same copy,
+ * so it never ends up with two. `onDone` hears about each client as it finishes.
  */
 export async function assignProgram(
   programId: ID,
@@ -511,7 +515,7 @@ export async function assignProgram(
   if (spaceIds.length === 0 || spaceIds.some((id) => !allowed.has(id))) throw new Error('pick one of your clients');
   const src = await loadProgram(programId);
   if (!src) throw new Error('program not found');
-  return assignToSpaces(src, spaceIds, { ...opts, mode: opts.mode ?? 'inactive', now: Date.now, newId }, { remote: sb.supabaseRemote, programsOf: clientPrograms }, onDone);
+  return assignToSpaces(src, spaceIds, { ...opts, mode: opts.mode ?? 'inactive', now: Date.now, newId, unconfirmed: unconfirmedCopies }, { remote: sb.supabaseRemote, programsOf: clientPrograms }, onDone);
 }
 
 // ---------- shared exercise library ----------

@@ -4,10 +4,10 @@ import { db, newId, RECORD_KINDS, type RecordKind } from '../db/db';
 import { loadProgram, type FullProgram } from '../db/repo';
 import { createFromTemplate } from '../db/templates';
 import { TEST_TEMPLATE } from '../db/testFixtures';
-import { entriesOf } from '../domain/programState';
+import { entriesOf, resolved, type AssignMode } from '../domain/programState';
 import type { Program, ProgramState } from '../domain/types';
-import { assignToSpaces, type AssignServer } from './assign';
-import type { Remote } from './replicator';
+import { assignToSpaces, type AssignServer, type UnconfirmedCopies } from './assign';
+import type { PushRow, Remote, RemoteRow } from './replicator';
 import { TestServer } from './testRemote';
 import { START_TIMEOUT_MS } from './testServer';
 
@@ -41,7 +41,7 @@ async function trainerWith(n: number) {
   return { trainer, spaces, server: { remote, programsOf } satisfies AssignServer };
 }
 
-const opts = { name: 'for you', keepWeights: false, mode: 'activate' as const, now: Date.now, newId };
+const opts = { name: 'for you', keepWeights: false, mode: 'activate' as AssignMode, now: Date.now, newId, unconfirmed: new Map() as UnconfirmedCopies };
 
 describe('assigning to several clients', () => {
   it.each([false, true])('displaces the phone-selected state without taking another program’s key (duplicates %s)', async (duplicates) => {
@@ -121,5 +121,115 @@ describe('assigning to several clients', () => {
     await assignToSpaces(src, [t.spaces[0]!], opts, t.server);
     const r = await assignToSpaces(src, t.spaces, { ...opts, name: 'next block', mode: 'next' }, t.server);
     expect(r.promoted).toEqual([t.spaces[1]]);
+  });
+});
+
+describe('retrying an assignment whose answer was lost', () => {
+  type Push = Remote<RecordKind>['push'];
+  /** One client, whose first push goes through `first` instead. */
+  async function clientWith(first: (push: Push, rows: PushRow<RecordKind>[]) => Promise<RemoteRow<RecordKind>[]>) {
+    const t = await trainerWith(1);
+    const space = t.spaces[0]!;
+    const remote = t.server.remote(space);
+    let pushes = 0;
+    const flaky: AssignServer = {
+      ...t.server,
+      remote: () => ({ ...remote, push: (rows) => (pushes++ === 0 ? first(remote.push, rows) : remote.push(rows)) }),
+    };
+    const o = { ...opts, unconfirmed: new Map() as UnconfirmedCopies };
+    return {
+      space,
+      remote,
+      assign: (more: Partial<typeof opts> = {}, from = src) => assignToSpaces(from, [space], { ...o, ...more }, flaky),
+      /** Straight to the server, with nothing lost. */
+      assignOther: (name: string) => assignToSpaces(src, [space], { ...opts, name }, t.server),
+      programs: async () => resolved(await t.server.programsOf(space)).map((e) => [e.program.name, e.status]),
+      entries: () => t.server.programsOf(space),
+    };
+  }
+  const lostReply = async (push: Push, rows: PushRow<RecordKind>[]) => {
+    await push(rows);
+    throw new TypeError('Failed to fetch');
+  };
+
+  it.each([
+    ['activate', 'active', false],
+    ['next', 'active', true],
+    ['inactive', 'inactive', false],
+  ] as const)('leaves one copy (%s, a client with no programs)', async (mode, status, promoted) => {
+    const c = await clientWith(lostReply);
+    expect((await c.assign({ mode })).failed).toEqual([{ space: c.space, error: "couldn't reach the server" }]);
+    expect(await c.assign({ mode })).toEqual({ ok: [c.space], failed: [], promoted: promoted ? [c.space] : [] });
+    expect(await c.programs()).toEqual([['for you', status]]);
+  });
+
+  it.each([
+    ['activate', 'inactive', 'active'],
+    ['next', 'active', 'next'],
+    ['inactive', 'active', 'inactive'],
+  ] as const)('leaves one copy beside their current program (%s)', async (mode, current, status) => {
+    const c = await clientWith(lostReply);
+    await c.assignOther('block 1');
+    await c.assign({ mode });
+    expect(await c.assign({ mode })).toEqual({ ok: [c.space], failed: [], promoted: [] });
+    expect((await c.programs()).sort()).toEqual([['block 1', current], ['for you', status]]);
+  });
+
+  it('finishes a copy whose program was saved but not its state', async () => {
+    const c = await clientWith(async (push, rows) => {
+      await push(rows.filter((r) => r.kind !== 'programStates'));
+      throw new TypeError('Failed to fetch');
+    });
+    await c.assign();
+    expect(await c.programs()).toEqual([['for you', 'inactive']]);
+    expect((await c.assign()).ok).toEqual([c.space]);
+    expect(await c.programs()).toEqual([['for you', 'active']]);
+  });
+
+  it('follows a different choice of what to do with it', async () => {
+    const c = await clientWith(lostReply);
+    await c.assign({ mode: 'inactive' });
+    expect((await c.assign({ mode: 'activate' })).ok).toEqual([c.space]);
+    expect(await c.programs()).toEqual([['for you', 'active']]);
+  });
+
+  it('keeps a change made to the copy in between', async () => {
+    const c = await clientWith(lostReply);
+    await c.assign();
+    const { program } = (await c.entries())[0]!;
+    const longer = { ...program, weeks: program.weeks + 1, updatedAt: program.updatedAt + 1 };
+    await c.remote.push([{ kind: 'programs', id: longer.id, data: longer, updated_at: longer.updatedAt }]);
+    await c.assign();
+    expect((await c.entries()).map((e) => e.program)).toEqual([longer]);
+  });
+
+  it('sends a new copy when the first was deleted in between', async () => {
+    const c = await clientWith(lostReply);
+    await c.assign();
+    const { program } = (await c.entries())[0]!;
+    const at = program.updatedAt + 1;
+    await c.remote.push([{ kind: 'programs', id: program.id, data: { ...program, deletedAt: at, updatedAt: at }, updated_at: at }]);
+    expect((await c.assign()).ok).toEqual([c.space]);
+    expect((await c.entries()).map((e) => [e.program.id === program.id, e.status])).toEqual([[false, 'active']]);
+  });
+
+  it("isn't put off by the trainer's phone syncing, but sends an edited program as a new copy", async () => {
+    const c = await clientWith(lostReply);
+    await c.assign();
+    const synced = { ...src, program: Object.fromEntries(Object.entries({ ...src.program, dirty: undefined }).reverse()) as unknown as Program };
+    expect((await c.assign({}, synced)).ok).toEqual([c.space]);
+    expect(await c.programs()).toHaveLength(1);
+
+    const d = await clientWith(lostReply);
+    await d.assign();
+    await d.assign({}, { ...src, program: { ...src.program, weeks: src.program.weeks + 1 } });
+    expect(await d.programs()).toHaveLength(2);
+  });
+
+  it('still gives another copy when the first one was confirmed', async () => {
+    const c = await clientWith((push, rows) => push(rows));
+    await c.assign();
+    await c.assign();
+    expect((await c.programs()).map(([, status]) => status).sort()).toEqual(['active', 'inactive']);
   });
 });
