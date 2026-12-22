@@ -87,6 +87,6 @@ Check the web and native text, muscles and controls together. The pixel
 diff compares only native images. After checking repeatability, `guide.sh`
 compares the candidate against the 16 images in
 `ios/VisualTests/GuideReferences`. Its `manifest.json` records their review
-status. The current set has the theme colors and the home indicator and is
-awaiting the repo owner's approval. A changed image fails the check. Review
+status. The current set has the theme colors and the home indicator and
+was approved in #208. A changed image fails the check. Review
 the gallery and obtain approval before replacing any reference.
