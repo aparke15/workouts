@@ -1,5 +1,5 @@
 {
-  "review": "This iOS 27.3 set awaits the user's approval. The earlier iOS 26.3.1 set was approved; see previous.",
+  "review": "User approved all 16 iOS 27.3 images on 2026-12-22 in #202. The earlier iOS 26.3.1 set was also approved; see previous.",
   "capturedAtCommit": "3bae2dc30b8507deb24f03daa7c67bfae1bd7113",
   "toolchain": {
     "macOS": "27.3 (26C62)",
