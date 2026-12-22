@@ -106,6 +106,54 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertFalse(app.buttons["New program"].exists)
     }
 
+    /// Eight-second access tokens. Typed values live only in the open logger,
+    /// so they are lost if training closes and reopens, however briefly.
+    func testWorkoutStaysOpenAndSavesASetAfterTheTokenExpires() {
+        launch(["-syntheticShortSession"])
+        signIn("a@example.invalid")
+        tap("tab.workout")
+        see("Program A", timeout: 12)
+        tap("Start A")
+        let weight = app.textFields["actual.weight"], reps = app.textFields["actual.reps"]
+        type("42.5", into: "actual.weight")
+        tap("Done")
+        type("8", into: "actual.reps")
+        tap("Done")
+        // Starting the workout syncs after two seconds and may renew then.
+        XCTAssertFalse(weight.waitForNonExistence(timeout: 11), "the workout stays on screen past expiry")
+        XCTAssertEqual(weight.value as? String, "42.5")
+        XCTAssertEqual(reps.value as? String, "8")
+        logSet()
+        XCTAssertTrue(app.buttons["Undo last set"].waitForExistence(timeout: 5))
+        // The next set is typed before the sync that the first one starts,
+        // and is still there after it and after another expiry.
+        type("9", into: "actual.reps")
+        tap("Done")
+        XCTAssertFalse(reps.waitForNonExistence(timeout: 11), "the workout stays on screen while syncing")
+        XCTAssertEqual(reps.value as? String, "9")
+        XCTAssertTrue(app.buttons["Undo last set"].exists)
+        // A foreground sync renews again.
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertTrue(reps.waitForExistence(timeout: 8))
+        XCTAssertFalse(reps.waitForNonExistence(timeout: 3))
+        XCTAssertEqual(reps.value as? String, "9")
+        logSet()
+        tap("Finish workout")
+        tap("tab.account")
+        let status = app.descendants(matching: .any)["account.syncStatus"].firstMatch
+        XCTAssertTrue(status.waitForExistence(timeout: 6))
+        // Shown only when nothing is waiting or refused.
+        XCTAssertTrue(status.wait(for: \.label, toEqual: "Sync: synced", timeout: 12),
+                      "\(status.label) \(String(describing: status.value))")
+    }
+
+    private func logSet(line: UInt = #line) {
+        let log = app.buttons["workout.log"]
+        if !log.isHittable { app.swipeUp(velocity: .slow) }
+        tap("workout.log", line: line)
+    }
+
     func testNewAccountChoosesATypeThenOpensItsOwnPrograms() {
         launch()
         signIn("new@example.invalid")
