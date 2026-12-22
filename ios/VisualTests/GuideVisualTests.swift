@@ -24,6 +24,9 @@ final class GuideVisualTests: XCTestCase {
                         app.launchEnvironment["WORKOUT_TEST_NOW"] = "1800000000000"
                         app.launchEnvironment["TZ"] = "America/New_York"
                         app.launchEnvironment["GUIDE_MODE"] = mode
+                        // A row cut to a sliver by the header fails the contrast
+                        // audit. Audit the end from the first row that fits whole.
+                        if audit { app.launchEnvironment["GUIDE_AUDIT_TOP"] = size == "large" ? "cues" : "steps" }
                         app.launchArguments = ["-checkOfflineLaunch", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
                         if size == "large" {
                             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"]
@@ -64,6 +67,13 @@ final class GuideVisualTests: XCTestCase {
                         XCTAssertTrue(app.buttons["Save exercise"].isHittable)
                         #else
                         XCTAssertTrue(app.staticTexts["guide.notice"].isHittable)
+                        if audit {
+                            let list = app.collectionViews.containing(.staticText, identifier: "guide.notice").firstMatch
+                            let top = list.frame.minY
+                            let rows = list.cells.allElementsBoundByIndex.map(\.frame)
+                            XCTAssertTrue(rows.contains { abs($0.minY - top) < 0.5 })
+                            XCTAssertFalse(rows.contains { $0.minY < top - 0.5 && $0.maxY > top + 0.5 })
+                        }
                         #endif
                         try record(prefix + "-end", app, activity, audit)
                     }

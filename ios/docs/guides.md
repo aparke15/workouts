@@ -51,8 +51,10 @@ Use Xcode 26.3 (17C529), simulator SDK 26.2, runtime 26.3.1 (23D8133),
 Python with tarfile data filters and Pillow. The script creates a disposable
 portrait iPhone 14, pins status, time, locale and appearance, and uses
 UUID-scoped synthetic workouts. It runs each version twice, collects the
-original PNG attachments, audits the candidate at both scroll positions
-and checks repeatability. It prints the results directory. Review
+original PNG attachments, audits the candidate at the top and the end
+and checks repeatability. The end audit starts at a whole row, a little past
+the captured position, because the contrast check fails on text that the
+header cuts to a sliver. It prints the results directory. Review
 audit.xcresult and verify VoiceOver focus returns to the invoking control
 after Done. Recheck the [controls](controls.md) and [navigation](navigation.md)
 references unchanged.

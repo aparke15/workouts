@@ -39,7 +39,7 @@ private struct DemoLoader: View {
     var body: some View {
         if let renderer {
             DemoControls(renderer: renderer, label: label, variant: entry.variant,
-                         playback: DemoPlayback(track: renderer.scene.track, reduced: reduced)) {
+                         playback: DemoPlayback(track: renderer.scene.track, preview: entry.preview, reduced: reduced)) {
                 if self.renderer === renderer {
                     self.renderer = nil
                     failed = true
@@ -93,7 +93,7 @@ private struct DemoControls: View {
     @State private var dragX = 0.0
 
     private var caption: String {
-        ([variant.map { "Shown with " + $0 } ?? "Illustrated demo"] + renderer.scene.track.muscles)
+        ([variant.map { "Shown with " + $0 } ?? "Illustrated demo"] + renderer.scene.track.shownMuscles)
             .joined(separator: " · ")
     }
 
@@ -101,7 +101,7 @@ private struct DemoControls: View {
         VStack(alignment: .leading, spacing: 10) {
             GeometryReader { proxy in
                 if let atlas {
-                    DemoSurface(renderer: renderer, atlas: atlas, light: scheme == .light,
+                    DemoSurface(renderer: renderer, atlas: atlas, palette: DemoAtlas.Palette(theme), light: scheme == .light,
                                 progress: Float(playback.progress), yaw: Float(playback.yaw), failed: failed)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(label)
@@ -120,10 +120,14 @@ private struct DemoControls: View {
             }
             .aspectRatio(1, contentMode: .fit)
             .onScrollVisibilityChange(threshold: 0.01) { visible = $0 }
-            .task(id: scheme) {
+            // Repaint the figure when the theme's colors change, including a
+            // change between two themes of the same appearance. The previous
+            // atlas stays on screen until the new one is ready, and playback
+            // is not touched.
+            .task(id: DemoAtlas.Palette(theme)) {
                 do {
-                    atlas = try DemoAtlas.texture(device: renderer.device, muscles: renderer.scene.track.muscles,
-                                                  light: scheme == .light)
+                    atlas = try DemoAtlas.texture(device: renderer.device, scene: renderer.scene,
+                                                  palette: DemoAtlas.Palette(theme))
                 } catch { failed() }
             }
 

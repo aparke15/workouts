@@ -1,10 +1,12 @@
-"""Pack only the rig.json GLBs and zlib motion tracks. No dependencies or network."""
+"""Pack the rig.json GLBs, zlib motion tracks and drawn muscle outlines. Needs Node, but no network."""
 import argparse
 import hashlib
 import json
+import math
 import plistlib
 from pathlib import Path
 import struct
+import subprocess
 import zlib
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -16,6 +18,21 @@ def original(name, size):
     data = (ROOT / 'public/exercise-media' / name).read_bytes()
     assert len(data) == size and hashlib.sha256(data).hexdigest()[:16] == name.split('.')[1], name
     return data
+
+
+def outlines():
+    # Share the web's fitted drawing instead of repeating its projection in Swift.
+    code = '''
+      import { readFileSync } from 'node:fs';
+      import { exerciseContours } from './src/ui/exerciseContours.ts';
+      const charts = JSON.parse(readFileSync('src/data/howtos/charts.json', 'utf8'));
+      console.log(JSON.stringify(exerciseContours().map(({ id, muscle, chart, points }) =>
+        ({ muscle: id === 'shin' ? 'tibialis anterior' : muscle, ...charts[chart], points: points.flat() }))));
+    '''
+    run = subprocess.run(['node', '--input-type=module', '-e', code], cwd=ROOT, check=True, capture_output=True)
+    return plistlib.dumps([dict(muscle=c['muscle'], row=c['row'], stroke=c['stroke'],
+                                points=struct.pack(f"<{len(c['points'])}f", *c['points']))
+                           for c in json.loads(run.stdout)], fmt=plistlib.FMT_BINARY)
 
 
 def model(blob, actor=False):
@@ -34,6 +51,18 @@ def model(blob, actor=False):
         offset = view.get('byteOffset', 0) + acc.get('byteOffset', 0)
         return [struct.unpack_from(fmt, data, offset+j*stride) for j in range(acc['count'])]
 
+    def deltas(i):
+        # Morph targets are sparse, with no base accessor to start from.
+        acc = doc['accessors'][i]
+        sparse = acc['sparse']
+        assert (acc['componentType'], acc['type'], 'bufferView' in acc) == (5126, 'VEC3', False)
+        assert sparse['indices']['componentType'] == 5123
+
+        def read(part, fmt):
+            offset = doc['bufferViews'][part['bufferView']].get('byteOffset', 0) + part.get('byteOffset', 0)
+            return [struct.unpack_from(fmt, data, offset + j*struct.calcsize(fmt)) for j in range(sparse['count'])]
+        return {j: v for (j,), v in zip(read(sparse['indices'], '<H'), read(sparse['values'], '<3f'), strict=True)}
+
     meshes = []
     for mesh in doc['meshes']:
         primitive, = mesh['primitives']
@@ -51,11 +80,29 @@ def model(blob, actor=False):
             channels = values(attr['COLOR_0'], 'VEC4', 5121)
             uv, weights = [(0, 0)] * len(pos), [(0, 0, 0, 0)] * len(pos)
         # Same packed 24-byte vertex as DemoShaders. Keep the quantized values.
-        vertices = b''.join(struct.pack('<4h4b2h8B', *p, 0, *n, 0, *t, *c, *w)
-                            for p, n, t, c, w in zip(pos, normal, uv, channels, weights, strict=True))
+        records = [(*p, 0, *n, 0, *t, *c, *w)
+                   for p, n, t, c, w in zip(pos, normal, uv, channels, weights, strict=True)]
+        vertices = b''.join(struct.pack('<4h4b2h8B', *v) for v in records)
         indices = values(primitive['indices'], 'SCALAR', 5123)
         assert len(indices) % 3 == 0 and all(i < len(pos) for i, in indices)
-        meshes.append(dict(vertices=vertices, indices=b''.join(struct.pack('<H', i) for i, in indices)))
+        item = dict(vertices=vertices, indices=b''.join(struct.pack('<H', i) for i, in indices))
+        if actor:
+            # Replacement vertices for a flat hand, each after its index. Round
+            # back to the quantized grid as three.js does when it applies them.
+            assert mesh['extras']['targetNames'] == ['openLeft', 'openRight']
+            for name, target in zip(('openLeft', 'openRight'), primitive['targets'], strict=True):
+                move, turn = deltas(target['POSITION']), deltas(target['NORMAL'])
+                assert move.keys() == turn.keys()
+                patch = b''
+                for i in sorted(move):
+                    v = list(records[i])
+                    v[:3] = [math.floor(a + 32767*d + 0.5) for a, d in zip(v[:3], move[i])]
+                    v[4:7] = [max(-127, min(127, math.floor(a + 127*d + 0.5))) for a, d in zip(v[4:7], turn[i])]
+                    patch += struct.pack('<I4h4b2h8B', i, *v)
+                item[name] = patch
+        else:
+            assert 'targets' not in primitive
+        meshes.append(item)
 
     if actor:
         skin, = doc['skins']
@@ -110,9 +157,10 @@ def pack():
         motion = original(entry['track'], entry['trackBytes'])
         raw = motion[2:-4]  # NSData's zlib decoder takes raw DEFLATE.
         assert zlib.decompress(raw, -15) == zlib.decompress(motion)
-        assert json.loads(zlib.decompress(motion))['version'] == 2
-        demos[key] = dict(track=store(raw), props=entry['props'], variant=entry.get('variant'))
-    data = dict(actor=actor, hardware=hardware, demos=demos)
+        assert json.loads(zlib.decompress(motion))['version'] in (2, 3)
+        demos[key] = dict(track=store(raw), props=entry['props'], variant=entry.get('variant'),
+                          preview=entry.get('preview'))
+    data = dict(actor=actor, hardware=hardware, contours=store(outlines()), demos=demos)
     return {'demo-index.json': (json.dumps(data, sort_keys=True, indent=2)+'\n').encode(),
             'demo-media.bin': archive}
 
