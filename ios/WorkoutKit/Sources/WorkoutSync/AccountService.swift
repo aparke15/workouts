@@ -450,7 +450,7 @@ public actor AccountService {
         // The old grant ends here, before any read of the new space.
         let reopened = await reopen(online: true)
         guard reopened.phase == .ready else { return reopened }
-        return await sync(online: true)
+        return await sync(online: true, refreshed: true)
     }
 
     public func chooseAccountType(_ type: AccountType, from scope: ScopeToken) async throws -> AccountSnapshot {
