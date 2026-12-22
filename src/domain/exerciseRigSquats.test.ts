@@ -144,7 +144,8 @@ test('jump squats leave the floor in free fall and land in a squat', () => {
 });
 
 test('dumbbell thrusters press overhead only once the legs have driven up', () => {
-  const frames = poses(motion('dumbbell thrusters'));
+  const track = motion('dumbbell thrusters');
+  const frames = poses(track);
   const height = (p: Record<string, Vector3>) => p.hand1!.y - p.arm1!.y;
   const standing = frames[0]!.pelvis!.y;
   const bottom = Math.min(...frames.map((p) => p.pelvis!.y));
@@ -155,4 +156,11 @@ test('dumbbell thrusters press overhead only once the legs have driven up', () =
   const top = frames.reduce((a, b) => (height(b) > height(a) ? b : a));
   expect(height(top)).toBeGreaterThan(0.57);
   expect(Math.abs(top.hand1!.z - top.arm1!.z)).toBeLessThan(0.05);
+  // Let the shoulders rise with the press, without a last-second twist at the elbow.
+  for (const side of [-1, 1]) {
+    const shoulder = (p: Record<string, Vector3>) => p['arm' + side]!.y - p['scapula' + side]!.y;
+    expect(shoulder(top) - shoulder(frames[0]!)).toBeGreaterThan(0.02);
+    const turns = track.rotations['forearm' + side]!.map(q => new Quaternion().fromArray(q).normalize());
+    for (const [i, q] of turns.entries()) expect(q.angleTo(turns.at(i - 1)!)).toBeLessThan(22 * Math.PI / 180);
+  }
 });

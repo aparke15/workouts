@@ -340,7 +340,7 @@ export default function ExerciseAnimation({ entry }: { entry: LibraryEntry | Sha
           playsInline
           preload="none"
           crossOrigin="anonymous"
-          loop={!reducedMotion}
+          loop={!reducedMotion && clip.loop !== false}
           aria-label={clipLabel(entry.name, clip)}
           onError={() => {
             if (activeKeyRef.current === clipKey) {

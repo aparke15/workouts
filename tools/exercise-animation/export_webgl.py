@@ -1,7 +1,9 @@
 """Generate self-contained KHR_mesh_quantization GLBs and zlib JSON motion tracks."""
 
+import argparse
 import hashlib
 import json
+import re
 import struct
 import time
 import zlib
@@ -20,6 +22,9 @@ import pulls_props
 import cables_props
 import conditioning_props
 import rig
+from skin import Skin
+from variations import Movement, catalog
+from variations.fixtures import append_rotation, encode_parts
 from exercises import (bench_press, bicep_curl, bulgarian_split_squat, dead_bug, goblet_squat,
                        kettlebell_swing, lat_pulldown, plank, push_up, romanian_deadlift)
 from exercises.squats_batch import SQUATS
@@ -35,6 +40,11 @@ from exercises import (cable_crunch, face_pull, lateral_raise, overhead_tricep_e
                        rear_delt_fly, seated_cable_row, tricep_pushdown)
 from exercises import (jumping_jacks, high_knees, jump_rope, treadmill, stationary_bike,
                        rowing_machine, stair_climber, elliptical)
+from exercises import (barbell_shrug, behind_the_back_barbell_shrug, dead_hang, dumbbell_reverse_curl,
+                       dumbbell_shrug, kettlebell_shrug, reverse_curl, scapular_pull_ups)
+from exercises import (barbell_curl, barbell_front_raise, bodyweight_lateral_raise,
+                       close_grip_barbell_curl, dumbbell_front_raise, seated_dumbbell_curl,
+                       seated_dumbbell_lateral_raise, single_arm_hammer_curl)
 
 ROOT = Path(__file__).resolve().parents[2]
 MEDIA = ROOT / "public/exercise-media"
@@ -55,7 +65,29 @@ EXERCISES += [seated_cable_row, face_pull, tricep_pushdown, cable_crunch,
               lateral_raise, rear_delt_fly, overhead_tricep_extension]
 EXERCISES += [jumping_jacks, high_knees, jump_rope, treadmill, stationary_bike,
               rowing_machine, stair_climber, elliptical]
-PROPS = (equipment.PROPS | hips_props.PROPS | leg_machines_props.PROPS
+EXERCISES += [dumbbell_shrug, barbell_shrug, kettlebell_shrug, behind_the_back_barbell_shrug,
+              scapular_pull_ups, dead_hang, reverse_curl, dumbbell_reverse_curl]
+EXERCISES += [barbell_curl, close_grip_barbell_curl, seated_dumbbell_curl, single_arm_hammer_curl,
+              bodyweight_lateral_raise, seated_dumbbell_lateral_raise, dumbbell_front_raise, barbell_front_raise]
+# Degrees above horizontal. See over the bar and pads on reclined exercises
+# and over the lifting arm on raises. Each orbit stays level during playback.
+ELEVATIONS = {
+    bench_press: 31, dumbbell_bench_press: 31, chest_fly: 31, incline_dumbbell_press: 19, skull_crusher: 20,
+    dead_bug: 29, hollow_body_hold: 21, crunches: 23, russian_twists: 18,
+    leg_extension: 21, adduction_machine: 26, abduction_machine: 26,
+    bodyweight_lateral_raise: 22, seated_dumbbell_lateral_raise: 22, lateral_raise: 22,
+    dumbbell_front_raise: 17, barbell_front_raise: 17,
+    barbell_row: 20, dumbbell_row: 24, rear_delt_fly: 27,
+}
+# Keep both elbows inside the uprights throughout the default view. The
+# wider overhand grip needs more space at the top of the pull than a chin-up.
+AZIMUTHS = {
+    pull_up: 164, pull_up_negatives: 164, chin_up: 158, scapular_pull_ups: 150,
+    dead_hang: 30, hanging_leg_raise: 28,
+}
+PROPS = ({"dumbbell": lambda: equipment.free_weight("dumbbell", web=True),
+          "barbell": lambda: equipment.free_weight("barbell", web=True)}
+         | equipment.PROPS | hips_props.PROPS | leg_machines_props.PROPS
          | presses_props.PROPS | {"pull-up-bar": pulls_props.pull_up_bar} | cables_props.PROPS)
 
 
@@ -107,7 +139,39 @@ class Glb:
         self.accessors.append(accessor)
         return len(self.accessors) - 1
 
-    def build(self, name, vertices, indices, bones=None):
+    def sparse_view(self, array):
+        # Sparse morph data is tightly packed with no vertex or index target.
+        index = len(self.views)
+        self.views.append(dict(buffer=0, byteOffset=len(self.binary), byteLength=array.nbytes))
+        self.binary.extend(array.tobytes())
+        self.binary.extend(bytes(-len(self.binary) % 4))
+        return index
+
+    def hand_targets(self, vertices, changes):
+        """Store only changed vertices. Neither hand needs a duplicate mesh."""
+        mesh = self.doc["meshes"][0]
+        mesh["extras"] = {"targetNames": ["openLeft", "openRight"]}
+        targets = mesh["primitives"][0]["targets"] = []
+        for side in (-1, 1):
+            changed = changes[side]
+            ids = [i for i, v in enumerate(vertices) if v in changed]
+            assert 250 < len(ids) < 1000
+            locations = self.sparse_view(np.array(ids, dtype="<u2"))
+            target = {}
+            for k, label, factor in [(0, "POSITION", 32767), (1, "NORMAL", 127)]:
+                delta = np.array([[b - a for a, b in zip(vertices[i][k], changed[vertices[i]][k])]
+                                  for i in ids], dtype="<f4") / factor
+                target[label] = len(self.accessors)
+                replacements = dict(count=len(ids), indices=dict(bufferView=locations, componentType=5123),
+                                    values=dict(bufferView=self.sparse_view(delta)))
+                accessor = dict(count=len(vertices), componentType=5126, type="VEC3", sparse=replacements)
+                if k == 0:
+                    accessor.update(min=delta.min(axis=0).clip(max=0).tolist(),
+                                    max=delta.max(axis=0).clip(min=0).tolist())
+                self.accessors.append(accessor)
+            targets.append(target)
+
+    def build(self, name, vertices, indices, bones=None, hands=None):
         assert len(vertices) < 65536
         print(name, len(indices) // 3, "triangles,", len(vertices), "vertices")
         pos, normal, uv, joints, weights, color = zip(*vertices)
@@ -139,6 +203,8 @@ class Glb:
         self.nodes.append(node)
         self.doc["meshes"] = [dict(primitives=[dict(attributes=attrs,
                                                     indices=self.buffer(indices, "<u2", "SCALAR"))])]
+        if hands:
+            self.hand_targets(vertices, hands)
         return self.finish()
 
     def finish(self):
@@ -154,7 +220,7 @@ def quantize(values, factor):
     return tuple(round(v * factor) for v in values)
 
 
-def mesh(objects, bones=None, origin=ZERO):
+def mesh(objects, bones=None, opened=None, changes=None):
     vertices, indices = {}, []
     graph = bpy.context.evaluated_depsgraph_get()
     for obj in objects:
@@ -162,6 +228,12 @@ def mesh(objects, bones=None, origin=ZERO):
         evaluated = obj.evaluated_get(graph)
         data = obj.data if body else evaluated.to_mesh()
         transform = evaluated.matrix_world
+        other = opened.get(obj) if opened else None
+        if other:
+            alternate = other.evaluated_get(graph)
+            target = alternate.to_mesh()
+            assert len(data.loops) == len(target.loops) and obj.parent_bone == other.parent_bone
+            rotate = UP @ alternate.matrix_world.to_3x3().inverted().transposed()
         normal_matrix = UP @ transform.to_3x3().inverted().transposed()
         metal = obj.active_material.name.startswith("Brushed")
         color = (210, 210, 210, 255) if metal else (65, 65, 65, 255)
@@ -173,7 +245,7 @@ def mesh(objects, bones=None, origin=ZERO):
             corners = []
             for i in loops:
                 v = data.vertices[data.loops[i].vertex_index]
-                pos = quantize(UP @ (transform @ v.co - origin), 32767 / 2)
+                pos = quantize(UP @ (transform @ v.co), 32767 / 2)
                 normal = v.normal if body else data.corner_normals[i].vector
                 normal = quantize((normal_matrix @ normal).normalized(), 127)
                 uv = (0, 0)
@@ -197,6 +269,22 @@ def mesh(objects, bones=None, origin=ZERO):
                     weights[weights.index(max(weights))] += 255 - sum(weights)
                 joints = tuple(j if w else 0 for j, w in zip(joints, weights))
                 key = (pos, normal, uv, joints, tuple(weights), color)
+                if other:
+                    # Both versions of each finger have identical ring topology.
+                    # The cap triangulation varies. Match by vertex, before sorting.
+                    point = alternate.matrix_world @ target.vertices[v.index].co
+                    turned = rotate @ target.vertices[v.index].normal
+                    changes[int(obj.parent_bone[4:])][key] = (quantize(UP @ point, 32767 / 2),
+                                                              quantize(turned.normalized(), 127))
+                elif body and changes and v.co.z < 0.874 and bones[joints[0]].name.startswith("hand"):
+                    # Flatten the palm at the base of the extended fingers. The
+                    # inverse transpose of the shear keeps its shading continuous.
+                    u = min(1, (0.874 - v.co.z) / 0.076)
+                    point = v.co - Vector((0, 0.039 * u * u * (3 - 2 * u), 0))
+                    turned = v.normal.copy()
+                    turned.z -= turned.y * 0.039 * 6 * u * (1 - u) / 0.076
+                    changes[1 if v.co.x > 0 else -1][key] = (quantize(UP @ point, 32767 / 2),
+                                                             quantize(UP @ turned.normalized(), 127))
                 corners.append(key)
             # Blender may vary the face order on generated primitives. Preserve winding.
             a, b, c = corners
@@ -206,6 +294,8 @@ def mesh(objects, bones=None, origin=ZERO):
         indices.extend(vertices.setdefault(k, len(vertices)) for face in faces for k in face)
         if not body:
             evaluated.to_mesh_clear()
+        if other:
+            alternate.to_mesh_clear()
     return list(vertices), indices
 
 
@@ -230,43 +320,77 @@ def quaternion(matrix):
     return [round(v, 6) for v in (q.x, q.y, q.z, q.w)]
 
 
-def track(skeleton, body, exercise, props, rigid):
+def track(skeleton, surface, exercise, props, rigid, opened=None):
     """Sample the keyed motion, place the props and frame the whole movement."""
     bones = skeleton.data.bones
-    attachments = exercise.animate(skeleton)
-    loop = getattr(exercise, "LOOP", True)
+    frames = []
+    fixtures = []
+    swivels = {}
+    open_hands = ()
+    if isinstance(exercise, Movement):
+        frames = list(exercise.poses(skeleton))
+        attachments = frames[0].attachments
+        open_hands = frames[0].open_hands
+        if open_hands:
+            assert set(open_hands) <= {-1, 1} and opened
+            assert all(f.open_hands == open_hands for f in frames)
+            rigid = {**rigid, **{f'hand{s}': opened[f'hand{s}'] for s in open_hands}}
+        for index in frames[0].swivels:
+            swivels[index] = []
+        loop = exercise.loop
+        name, active = exercise.name, exercise.muscles
+        count = len(frames)
+        elevation, azimuth, side = exercise.elevation, exercise.azimuth, exercise.side
+    else:
+        attachments = exercise.animate(skeleton)
+        loop = getattr(exercise, "LOOP", True)
+        name, active, count = exercise.NAME, exercise.ACTIVE, exercise.FRAMES
+        elevation, azimuth = ELEVATIONS.get(exercise), AZIMUTHS.get(exercise)
+        side = getattr(exercise, "WORKING_SIDE", None)
     rotations = {b.name: [] for b in bones}
     root = []
     clouds = []
     skin = []
     lowest = []
-    for frame in range(1, exercise.FRAMES + 1):
-        bpy.context.scene.frame_set(frame)
+    if frames:
+        fixtures, bounds = encode_parts(frames, UP)
+        clouds.extend(bounds)
+    for frame in range(1, count + 1):
+        if frames:
+            pose = frames[frame - 1].pose
+            transforms = {}
+            for joint, delta in pose.delta.items():
+                world = delta.to_4x4()
+                world.translation = pose.head(joint) - delta @ pose.rest(joint)
+                transforms[joint] = world
+            root.append(quantize(UP @ (pose.root - pose.rest("pelvis")), 10000))
+        else:
+            bpy.context.scene.frame_set(frame)
+            transforms = {b.name: b.matrix @ b.bone.matrix_local.inverted() for b in skeleton.pose.bones}
         for bone in skeleton.pose.bones:
-            basis = UP @ bone.bone.matrix_local.to_3x3()
-            matrix = basis @ bone.matrix_basis.to_3x3() @ basis.transposed()
-            q = matrix.to_quaternion()
-            q = quantize((q.x, q.y, q.z, q.w), 32767)
-            samples = rotations[bone.name]
-            # Keep neighbouring samples in one hemisphere for linear readers.
-            if samples and sum(a * b for a, b in zip(samples[-1], q)) < 0:
-                q = tuple(-v for v in q)
-            samples.append(q)
-            if not bone.parent:
-                root.append(quantize(basis @ bone.location, 10000))
-        graph = bpy.context.evaluated_depsgraph_get()
-        evaluated = body.evaluated_get(graph)
-        data = evaluated.to_mesh()
-        coords = np.empty(len(data.vertices) * 3)
-        data.vertices.foreach_get("co", coords)
-        evaluated.to_mesh_clear()
-        posed = {b.name: gltf(b.matrix @ b.bone.matrix_local.inverted()) for b in skeleton.pose.bones}
-        clouds.append(coords.reshape(-1, 3) @ np.array(UP).T)
+            if frames:
+                parent = pose.delta[bone.parent.name] if bone.parent else Matrix.Identity(3)
+                matrix = UP @ parent.transposed() @ pose.delta[bone.name] @ UP.transposed()
+            else:
+                basis = UP @ bone.bone.matrix_local.to_3x3()
+                matrix = basis @ bone.matrix_basis.to_3x3() @ basis.transposed()
+                if not bone.parent:
+                    root.append(quantize(basis @ bone.location, 10000))
+            append_rotation(rotations[bone.name], matrix)
+        posed = {name: gltf(matrix) for name, matrix in transforms.items()}
+        clouds.append(surface.transformed(transforms) @ np.array(UP).T)
         skin.append(clouds[-1][:, 1].min())
         lowest.append(clouds[-1][clouds[-1][:, 1].argmin()])
-        for name, points in rigid.items():
-            clouds.append(apply(posed[name], points))
-        for prop, joint, placement in attachments:
+        for joint, points in rigid.items():
+            clouds.append(apply(posed[joint], points))
+        for index, (prop, joint, placement) in enumerate(attachments):
+            if index in swivels:
+                current = frames[frame - 1]
+                item, mount, sample = current.attachments[index]
+                assert index in current.swivels and (item, mount) == (prop, joint)
+                assert (sample.translation - placement.translation).length < 0.0001
+                placement = sample
+                append_rotation(swivels[index], gltf(sample))
             world = gltf(placement)
             if joint:
                 world = posed[joint] @ world
@@ -274,15 +398,22 @@ def track(skeleton, body, exercise, props, rigid):
     points = np.concatenate(clouds)
     low, high = points.min(axis=0), points.max(axis=0)
     center = (low + high) / 2
-    radius = np.hypot(points[:, 0] - center[0], points[:, 2] - center[2]).max()
-    pitch = np.arctan2(0.61, 4)  # the viewer's fixed camera elevation
+    radial = np.hypot(points[:, 0] - center[0], points[:, 2] - center[2])
+    radius = radial.max()
+    pitch = np.arctan2(0.61, 4)  # keep the default orbit safe for older viewers
     half = max(1.1, 1.03 * max(radius, (high[1] - low[1]) / 2 * np.cos(pitch) + radius * np.sin(pitch)))
-    print(exercise.NAME, "floor clearance", round(float(low[1]), 4),
+    if elevation:
+        # A point's maximum vertical displacement over a complete orbit.
+        # Use its own radius so a wide bar does not shrink the whole figure.
+        pitch = np.deg2rad(elevation)
+        extent = abs(points[:, 1] - center[1]) * np.cos(pitch) + radial * np.sin(pitch)
+        half = max(half, 1.03 * extent.max())
+    print(name, "floor clearance", round(float(low[1]), 4),
           "skin", round(float(min(skin)), 4), "at sample", int(np.argmin(skin)),
           np.round(lowest[int(np.argmin(skin))], 3).tolist(),
           "view", [round(float(v), 3) for v in (*center, half)])
     placed = []
-    for prop, joint, placement in attachments:
+    for index, (prop, joint, placement) in enumerate(attachments):
         matrix = gltf(placement)
         offset = matrix.translation - (UP @ bones[joint].head_local if joint else ZERO)
         entry = dict(prop=prop)
@@ -291,12 +422,28 @@ def track(skeleton, body, exercise, props, rigid):
         entry["offset"] = [round(v, 5) + 0 for v in offset]
         if matrix.to_quaternion().angle > 1e-6:
             entry["rotation"] = quaternion(matrix)
+        if index in swivels:
+            entry["swivel"] = swivels[index]
         placed.append(entry)
-    motion = dict(version=2, durationMs=(exercise.FRAMES - (0 if loop else 1)) * 50)
+    motion = dict(version=3 if fixtures or swivels else 2, durationMs=(count - (0 if loop else 1)) * 50)
+    if open_hands:
+        motion["openHands"] = list(open_hands)
+    if fixtures:
+        motion["fixtures"] = fixtures
     if not loop:
         motion["loop"] = False
+    if side:
+        motion["workingSide"] = side
+    if isinstance(exercise, Movement) and exercise.bilateral:
+        motion["bilateral"] = exercise.bilateral
+    if isinstance(exercise, Movement) and exercise.focus:
+        motion["focus"] = exercise.focus
+    if elevation:
+        motion["elevation"] = elevation
+    if azimuth:
+        motion["azimuth"] = azimuth
     motion.update(view=[round(float(v), 3) for v in (*center, half)],
-                  muscles=sorted(exercise.ACTIVE), attachments=placed, root=root,
+                  muscles=sorted(active), attachments=placed, root=root,
                   rotations={k: v for k, v in rotations.items() if any(q != (0, 0, 0, 32767) for q in v)})
     used = list(dict.fromkeys(prop for prop, _, _ in attachments))
     return zlib.compress(encode(motion), 9), used
@@ -316,36 +463,49 @@ def rest_points(objects):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--only", nargs="+", help="Update selected catalog keys in the existing manifest")
+    parser.add_argument("--family", nargs="+", help="Update the variations in these motion modules")
+    args = parser.parse_args()
+    choices = {exercise.NAME: exercise for exercise in EXERCISES}
+    variations = catalog()
+    assert not choices.keys() & variations.keys()
+    choices.update(variations)
+    if args.family:
+        selected = {key: move for key, move in variations.items()
+                    if move.sample.__module__.split(".")[-1] in args.family}
+    elif args.only:
+        selected = {key: choices[key] for key in args.only}
+    else:
+        selected = choices
+    assert selected, "No exercises selected"
+    slugs = {key: re.sub("[^a-z0-9]+", "-", key).strip("-") for key in choices}
+    assert len(set(slugs.values())) == len(slugs)
     start = time.perf_counter()
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    body = figure.mannequin(bpy.data.materials.new("Body"), triangles=7600)
+    body = figure.mannequin(bpy.data.materials.new("Body"), triangles=figure.WEB_TRIANGLES)
     skeleton = rig.bind(body)
+    surface = Skin(skeleton)
     bpy.context.view_layer.update()
     print("Shared body and rig setup seconds", round(time.perf_counter() - start, 4))
     props = {}
-    rigid = None
-    # The hands and shoes come from the first grip pass, the original props from both.
-    for name, barbell in (("dumbbell", False), ("barbell", True)):
-        equipment.equip(skeleton, barbell=barbell, web=True)
-        bpy.context.view_layer.update()
-        objects = [o for o in bpy.context.scene.objects if o.parent == skeleton]
-        held = [o for o in objects if o.parent_bone.startswith("foot")
-                or o.active_material.name.startswith("Hands")]
-        if rigid is None:
-            # Look the bones up after equipping. Blender may reallocate them.
-            bones = skeleton.data.bones
-            data = Glb().build("Athlete", *mesh([body, *held], bones), bones)
-            mannequin, mannequin_bytes = save("mannequin", "glb", data)
-            rigid = rest_points(held)
-        parts = [o for o in objects if o not in held and o.parent_bone == "hand1"]
-        center = equipment.handle(skeleton, 1)
-        if barbell:
-            center.x = 0
-        vertices, indices = mesh(parts, origin=center)
-        file, size = save(name, "glb", Glb().build(name, vertices, indices))
-        props[name] = dict(file=file, bytes=size, points=local(vertices))
-        for obj in objects:
-            bpy.data.objects.remove(obj, do_unlink=True)
+    equipment.equip(skeleton, web=True)
+    bpy.context.view_layer.update()
+    held = [o for o in bpy.context.scene.objects if o.parent == skeleton]
+    bones = skeleton.data.bones
+    for side in (-1, 1):
+        equipment.grip(skeleton, side, body.active_material, web=True, opened=True)
+    bpy.context.view_layer.update()
+    spread = [o for o in bpy.context.scene.objects if o.parent == skeleton and o not in held]
+    fingers = [o for o in held if o.parent_bone.startswith("hand")]
+    changes = {-1: {}, 1: {}}
+    body_vertices, body_indices = mesh([body, *held], bones, dict(zip(fingers, spread, strict=True)), changes)
+    data = Glb().build("Athlete", body_vertices, body_indices, bones, changes)
+    mannequin, mannequin_bytes = save("mannequin", "glb", data)
+    rigid = rest_points(held)
+    opened = rest_points(spread)
+    for obj in [*held, *spread]:
+        bpy.data.objects.remove(obj, do_unlink=True)
     for name, build in PROPS.items():
         parts = build()
         bpy.context.view_layer.update()
@@ -361,25 +521,38 @@ def main():
         points = conditioning_props.assemble(glb, build)
         file, size = save(name, "glb", glb.finish())
         props[name] = dict(file=file, bytes=size, points=points)
+    manifest = ROOT / "src/data/howtos/rig.json"
     demos = {}
-    for exercise in EXERCISES:
+    if args.only or args.family:
+        previous = json.loads(manifest.read_text(encoding="utf-8"))
+        if previous["mannequin"] != mannequin:
+            # A rig with the same rest mesh plus optional hand shapes preserves
+            # every existing closed-grip track, including its camera bounds.
+            rest = Glb().build("Athlete", body_vertices, body_indices, bones)
+            assert (MEDIA / previous["mannequin"]).read_bytes() == rest, "Rig changed, run the full export"
+        demos.update(previous["demos"])
+    for name, exercise in selected.items():
         tick = time.perf_counter()
-        name = exercise.NAME
-        data, used = track(skeleton, body, exercise, props, rigid)
-        motion, track_bytes = save(name.replace(" ", "-"), "track", data)
+        print("Sampling", name, flush=True)
+        data, used = track(skeleton, surface, exercise, props, rigid, opened)
+        motion, track_bytes = save(slugs[name], "track", data)
         print(name, "track seconds", round(time.perf_counter() - tick, 4))
-        demo = dict(variant=exercise.VARIANT) if getattr(exercise, "VARIANT", None) else {}
+        variant = exercise.variant if isinstance(exercise, Movement) else getattr(exercise, "VARIANT", None)
+        demo = dict(variant=variant) if variant else {}
         demos[name] = dict(demo, props=used, track=motion, trackBytes=track_bytes)
         skeleton.animation_data_clear()
         for bone in skeleton.pose.bones:
             bone.matrix_basis = Matrix.Identity(4)
         bpy.context.view_layer.update()
     used = {prop for demo in demos.values() for prop in demo["props"]}
-    manifest = ROOT / "src/data/howtos/rig.json"
     assets = dict(mannequin=mannequin, mannequinBytes=mannequin_bytes,
                   props={k: dict(file=v["file"], bytes=v["bytes"]) for k, v in props.items() if k in used},
                   demos=demos)
-    manifest.write_text(json.dumps(assets, indent=2) + "\n", encoding="utf-8", newline="\n")
+    # The app may be running while a batch is being authored. Readers see
+    # either complete manifest even if a watcher briefly holds the old file.
+    pending = manifest.with_suffix(".json.part")
+    pending.write_text(json.dumps(assets, indent=2) + "\n", encoding="utf-8", newline="\n")
+    pending.replace(manifest)
     print("Total seconds including geometry", round(time.perf_counter() - start, 3))
 
 

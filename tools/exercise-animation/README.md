@@ -1,58 +1,124 @@
 # Exercise animation authoring
 
-For the 64 interactive demos, start with the [shared WebGL rig](#shared-rig-webgl-prototype).
-The offline renderer below produces the dumbbell curl and barbell Romanian deadlift MP4 studies.
-The app build and test commands do not invoke Blender or Python.
+All 742 built-in exercises have a written guide, an interactive demo on
+the [shared WebGL rig](#shared-webgl-rig) and a silent MP4 fallback. The
+581 loops wrap continuously. The other 161 play through the setup and
+stop in the held position. The normal app build and tests need neither
+Blender nor Python.
 
-## Reproduce the MP4 studies
+## Render from the interactive demo
 
-Run from this directory on Linux with Node 26 (native TypeScript stripping), uv,
-and FFmpeg with libx264 and ffprobe on PATH. The reference run used Node 26.15.0
-and CPython 3.13.18. Blender runs through the bpy wheel, without a GUI.
+Use Node 26, uv, CPython 3.13 and FFmpeg with libx264 and ffprobe on PATH.
+Blender runs headlessly through the pinned bpy wheel. From this directory in
+a POSIX shell, including Git Bash on Windows, run the following. The reference
+run used Node 26.15.0 and Python 3.13.18.
 
 ```sh
 uv venv --python 3.13.18 .venv
-uv pip install --python .venv/bin/python -r requirements.txt
-out="${HOME}/exercise-demo/v4"
-mkdir -p "$out/curl" "$out/rdl"
-node export-body-paths.mjs > "$out/curl/body.json"
-cp "$out/curl/body.json" "$out/rdl/body.json"
-.venv/bin/python render.py "$out/curl" > "$out/curl/render.log"
-.venv/bin/python reviews.py "$out/curl"
-sh encode.sh "$out/curl" ../bicep-curl
-.venv/bin/python render.py "$out/rdl" --rdl > "$out/rdl/render.log"
-.venv/bin/python reviews.py "$out/rdl" --rdl
-sh encode.sh "$out/rdl" ../romanian-deadlift
+uv pip install -r requirements.txt
+python=.venv/bin/python
+if [ -f .venv/Scripts/python.exe ]; then python=.venv/Scripts/python.exe; fi
+pnpm exec playwright install chromium
+exercise="banded push-up"
+out=out/pushup-review
+"$python" export_webgl.py --only "$exercise"
+node render-clips.mjs "$out" --stills "$exercise"
+node render-clips.mjs "$out" "$exercise"
+node register-clips.mjs "$out"
+"$python" check-clips.py "$exercise"
 ```
 
-Use a fresh output directory for each study. The export overwrites matching filenames.
-For a pose check, append frame numbers such as `1 19 37` to the render command.
-Each run also renders a side view at peak contraction. Review assembly and encoding
-require all 72 frames. The render log includes elapsed seconds before resizing and encoding.
+Use a fresh output directory for each batch. The registration step picks up
+every MP4 in it. Check the stills before encoding. For a difficult contact,
+use `--stills --phases=0,0.35,0.5,0.75,1 --view=85,17` to sample specific
+parts of the movement from a different azimuth and elevation in degrees.
+The review angle has no effect on the shipped clip.
 
-## Editing
+The renderer bundles `video-stage.mjs` with Vite in memory and runs it in
+headless Chromium. It loads the same rig, motion, skin shader and equipment
+as the app. It fits one camera to the entire movement, adds a small muscle
+view where the movement hides a target, and sends 960 px frames to FFmpeg.
+The result is a silent 480 × 480 H.264 video at 20 fps.
 
-- The Node exporter reads the application artwork. The atlas consumes its absolute
-  quadratic paths, mirrors paired trunk shapes and wraps the limbs in local coordinates.
-  It samples at 3× and downsizes with Lanczos. Coordinate landmarks live in `atlas.py`.
-- `figure.py` defines profiles in metres with Z up and the chest facing negative Y.
-  Voxel remeshing joins the forms. Connectivity and manifold checks run before UV assignment.
-  `rig.py` binds the rest mesh with smooth transitions and dual-quaternion deformation.
-- `equipment.py` attaches each grip to its hand bone. The level bar follows the right hand.
-  The trainers attach to the feet. An open palm would need a separate hand model.
-- `exercises/bicep_curl.py` sets the working muscle and keys a full cycle with a
-  duplicate closing key at frame 73. Only frames 1 through 72 are encoded.
-- `exercises/romanian_deadlift.py` solves the leg chain from planted ankles and rotates
-  the trunk about the hips. The symmetric ascent reuses the descent in reverse order.
-- `materials.py` controls the matte shading, rim and floor. `render.py` sets the camera
-  and renders 960 px stills. `reviews.py` downsamples to 480 px, assembles the five-pose
-  sheet and compares against sibling studies when available (`v3/019.png` for curls,
-  `map/frames/romanian-deadlift/037.png` for deadlifts). The GIF is for review only.
+- `export_webgl.py --only` takes one or more canonical names. Use
+  `--family pushups planks` to update every movement in those modules or
+  omit the selector to rebuild the entire rig and catalog.
+- `render-clips.mjs` accepts names, `--missing` for demos without an MP4,
+  or `--all` for the whole catalog. If an encode is interrupted, the renderer
+  retries that clip once from frame one. Only a successful encode replaces
+  the MP4. Use `--resume` to skip completed filenames when continuing a
+  stopped batch with unchanged inputs.
+- `register-clips.mjs` checks the video stream, size, duration and frame
+  count against its track. It writes content-addressed files and replaces
+  the manifest after the batch passes.
+- Run `check-clips.py` without names to compare the two sets of keys and
+  decode every registered frame. It checks the stream format, timing,
+  framing, motion and muscle visibility, including neutral cardio demos.
 
-Before reusing the rig, check the atlas from the intended camera angle and inspect
-joint folds and equipment clearance throughout the new motion.
+### Blender renders
 
-## Shared-rig WebGL prototype
+The first 40 videos were rendered in Blender. For those authoring modules
+the original offline render path is also available after the setup above.
+
+```sh
+exercise="dumbbell shrug"
+slug=$(printf '%s' "$exercise" | tr ' ' '-')
+out=out/clips
+dir="$out/$slug"
+mkdir -p "$dir"
+node export-body-paths.mjs "$dir/body.json"
+"$python" render.py "$dir" --exercise "$exercise" > "$dir/render.log"
+"$python" reviews.py "$dir"
+sh encode.sh "$dir" "../$slug"
+node register-clips.mjs "$out"
+```
+
+Use a fresh folder for each exercise. `render.py --help` lists the camera
+setups. For a pose check, append frame numbers such as `1 19 37` to the
+render command. Run a complete render before review and encoding. Check the
+five-pose sheet, side view, highlight, grip and joint folds before registering.
+The GIF is for review only. `register-clips.mjs` checks every MP4 in the batch
+against its exported track with ffprobe, writes hashed assets and updates
+`src/data/howtos/animations.json`. A clip can be registered on its own by
+using a batch directory containing just that MP4.
+
+The renderer keys poses at 20 fps. A 72-sample loop has a duplicate closing
+key at frame 73 that stays out of the video. A setup into a hold has a terminal
+sample at the end of the last video frame. For example, the 91-sample dead
+hang plays 90 frames and stops. `render.json` supplies the frame count to
+review and encoding. MP4 variant, duration and loop policy must match 3D.
+
+## Editing the figure and materials
+
+- `src/ui/exerciseContours.ts` fits the quadratic control points in
+  `src/ui/bodyPaths.ts` to angles and heights on the trunk, arm and leg.
+  The upper traps join the front collar and back over each shoulder.
+  `src/data/howtos/charts.json` holds the chart rows, bounds in mm and
+  stroke widths shared by Blender and the viewer. `export-body-paths.mjs`
+  emits the fitted contours for `atlas.py`. Re-export them after editing
+  either the body map or the fit.
+- `figure.py` works in metres with Z up and the chest facing negative Y.
+  It joins the sculpted profiles, mirrors the surface, welds the centre
+  and assigns the UVs. `rig.py` assigns skin weights. `skin.py` poses
+  vertices for contact checks, framing and offline rendering using the
+  same two-joint blend and soft 60 mm bulge limit as `exerciseSkinning.ts`.
+- The palm continues the forearm surface through the wrist. `equipment.py`
+  attaches the curled fingers, thumbs and shoes to the skeleton. Free weights
+  and floor equipment use the exercise's rest-frame placements in both
+  renderers. A single hand carries a rigid bar through the two grips.
+- `materials.py` and the live shader soften the drawing as the surface turns
+  away from the camera. At a sharp bend the last triangle can still face
+  the camera. The viewer draws just the skin into a single-channel buffer
+  at the canvas resolution. It keeps the outermost pixel neutral wherever
+  a neighbouring pixel falls outside the body. Both passes use the same
+  vertex shader and joint transforms.
+- `render.py` defines the cameras, floor contacts and 960 px renders.
+  `reviews.py` downsamples to 480 px and flags any frame with
+  less than 10 px of clearance around the figure or equipment. Only the
+  pulldown cable may exit the top of the shot. The plank video includes a
+  front view of the abs because the floor hides them throughout the hold.
+
+## Shared WebGL rig
 
 The WebGL export uses the same pinned Python environment as the offline renderer.
 With the virtual environment active, run `python export_webgl.py` in this directory.
@@ -79,14 +145,24 @@ Positions use signed normalized shorts at two metres per unit, decoded in
 the inverse bind matrices or prop node scale. Normals and weights occupy
 one byte per component. The UV atlas uses signed normalized shorts with
 0.5 subtracted from U to allow rear seam wrapping. The viewer restores this
-offset and paints muscle paths at runtime. The web atlas compresses the lower
-trunk contours above the leg chart boundary.
+offset and paints muscle paths at runtime. Keep the chart joins in neutral
+skin. The mesh test checks that every stroke fits and that both limbs can
+use the same UV tile.
 
 ### Authoring a movement
 
+The 662 additions in `variations/` share movement families. Each sampler
+returns a `Frame` for a normalized phase, including the pose, active hand
+shapes, attached props and any equipment built from primitives. Register
+the canonical guide name with `add()` and import the family in
+`variations.catalog()`. The default highlight uses the entry's drawable
+primary muscles. An explicit selection must belong to that entry. See
+`variations/dogs.py` for a transition with planted palms and
+`variations/presses.py` for shared equipment and grips.
+
 Each module in `exercises/` sets `NAME` (the library key), optional
-`VARIANT`, `FRAMES`, `ACTIVE` muscles and optional `LOOP = False`, and its
-`animate(rig)` keys the pose and returns the attachments as
+`VARIANT`, `FRAMES`, `ACTIVE` muscles and optional `LOOP = False` or
+`WORKING_SIDE = 1` / `-1`. Its `animate(rig)` keys the pose and returns the attachments as
 `(prop, joint or None, placement)`. `pose.py` holds the shared toolkit:
 world-space rotations about joints, pelvis placement by hip midpoint,
 two-bone IK with pole vectors (`reach`, `leg`), hand orientation by
@@ -98,6 +174,19 @@ each track. Solve contacts (floor, bench, toes) from geometry rather than
 nudging per frame, and fix joint deformation in `rig.py` rather than
 around it in one movement.
 
+`grips.py` shares grip placement, fixed-elbow arcs for curls and triceps
+extensions, bench seating, shrugs, front raises and hanging positions. Set
+shoulder blade elevation before solving for either hand. Use `WORKING_SIDE` only for a movement
+that keeps the same working side throughout. The viewer uses the sign
+of the rest-pose X coordinate even if a hand crosses the centre line.
+
+For a fixed higher view, set the exercise's angle in `export_webgl.ELEVATIONS`.
+The exporter checks every sampled point through a full turn at that angle
+and the standard angle. Use `export_webgl.AZIMUTHS` when a post or pad
+blocks the default three-quarter view. Check the whole rep, including the
+transition through the widest elbow position. Muscle view always returns
+to the standard height.
+
 Squats, lunges and step-ups share `squats_pose.py`. It balances the lifter
 and load over the feet and rolls each shoe over its forefoot. Run
 `python squats_check.py` to check foot slip, floor and equipment contact,
@@ -106,7 +195,7 @@ a nonzero status if any measurement exceeds its limit.
 
 Run `node tools/exercise-animation/check-leg-machines.mjs` from the repo root
 for the seated machines. The [leg machines](leg-machines.md),
-[presses](notes/presses.md), [cables](cables.md) and
+[presses](notes/presses.md), [grips](notes/grips.md), [cables](cables.md) and
 [conditioning](CONDITIONING.md) notes cover equipment and contact checks.
 After exporting, run `pnpm howto-status` and the rig tests to verify coverage,
 content hashes and cache budgets. Compare decompressed rotations when moving
@@ -133,7 +222,7 @@ The 5° to 13.5° hip pivot is an illustration choice for this demo. Keep
 the back straight and the hip midpoint fixed. Check the rear contours in
 spine space so leaning or bending the elbows alone cannot pass the test.
 
-## Motion track format v2 (`.track`)
+## Motion track format (`.track`)
 
 Inflate the zlib-wrapped DEFLATE stream and decode one UTF-8 JSON object.
 Coordinates use the right-handed glTF frame with +Y up and the mannequin
@@ -141,14 +230,27 @@ facing +Z. Joint rest axes match the model axes.
 
 | Field | JSON type | Meaning |
 | --- | --- | --- |
-| `version` | integer | `2` (readers keep supporting `1` for one release). |
+| `version` | integer | `2` for skeletal tracks with fixed attachments, `3` for articulated fixtures or swivelling props. The viewer also reads `1`. |
 | `durationMs` | positive integer | Samples are 50 ms apart: `N * 50` for looping tracks, `(N - 1) * 50` when `loop` is `false`. If an MP4 exists for the same key, its duration must match. |
 | `loop` | boolean (optional) | Defaults to `true`. `false` plays once and holds the last sample (e.g. `plank`). |
 | `view` | 4-number array | `[x, y, z, half]`: orbit centre in metres and half-size of the square orthographic frustum, computed over all sampled poses with props. |
+| `elevation` | number (optional) | Degrees above horizontal during the exercise. The standard camera rises 0.61 m over a horizontal distance of 4 m. |
+| `azimuth` | number (optional) | Degrees from the front for the three-quarter preset. Defaults to 45° or 135° depending on the target and equipment. |
 | `muscles` | sorted array of strings | Highlight drawable regions from the canonical entry. Use `[]` only if it has no drawable regions, including supporting muscles. The atlas stays neutral and the caption says “drag to rotate”. |
+| `workingSide` | `-1` or `1` (optional) | Sign of the working side in model X. Highlights and side camera follow it. Omit for bilateral and alternating work. |
+| `bilateral` | array of strings (optional) | Subset of muscles to light on both sides of a single-side movement. |
+| `focus` | string (optional) | A more specific surface within a catalog region, currently `tibialis anterior` for toe raises. |
+| `openHands` | array of sides (optional) | Apply the shared GLB's open finger shape once when loading the demo. |
+| `fixtures` | array of objects (optional) | Tubes, boxes, balls, domes and rings. Endpoints may be fixed, joint-local or sampled. See `variations/fixtures.py` and `src/ui/exerciseFixtures.ts`. |
 | `attachments` | array of objects | Each `{"prop": string, "joint"?: string, "offset": [x, y, z], "rotation"?: [x, y, z, w]}` places a prop from `rig.json`'s shared `props` table. With `joint`, `offset`/`rotation` are joint-local and follow the bone; without `joint`, it is a static scene prop in model space. Omit `rotation` when identity. |
 | `root` | non-empty array of integer triples | Each `[x, y, z]` is an offset from the pelvis rest position in 0.1 mm units. Multiply by 0.0001 to get metres. |
 | `rotations` | object keyed by joint name | Each value is an array of integer quaternions `[x, y, z, w]` in parent-local space, scaled by 32767 and kept in one hemisphere from sample to sample. Normalize each quaternion before sampling. |
+
+Version 3 attachments can include `swivel`, one quaternion per sample, to
+rotate a weight in a fixed grip. Independent fixture paths store integer
+millimetres. A tube with intermediate `via` anchors follows a continuous
+curve. Each ring of its mesh follows the previous tangent so horizontal
+sections of a resistance band keep their thickness.
 
 Use exact rig joint names in both `attachments` and `rotations`. The current
 rig has `pelvis`, `spine`, `head` and the paired `scapula`, `arm`, `forearm`, `hand`,
@@ -161,8 +263,8 @@ Upper-back vertices blend spine and scapula, then the cap blends scapula and arm
 
 The manifest (`src/data/howtos/rig.json`) lists every prop once under `props`
 with its on-disk bytes, and each demo names the `props` it needs, its optional
-equipment `variant`, `track` and `trackBytes`. A demo with no props (`push-up`,
-`dead bug`, `plank`) shows the body alone over the floor contact patch.
+equipment `variant`, `track` and `trackBytes`. A demo with an empty `props`
+list may still have equipment described by `fixtures` in its track.
 
 Let `N = root.length`. Each included rotation channel has exactly `N` samples.
 Interpolate translation linearly and rotations with shortest-arc SLERP.
@@ -171,7 +273,7 @@ closing sample; `loop: false` tracks clamp at `N - 1`.
 
 For moving equipment, see [conditioning authoring notes](CONDITIONING.md).
 Independent parts use a single standard glTF animation inside their prop
-GLB. Sample it at the same normalized phase as the v2 track, including on
+GLB. Sample it at the same normalized phase as the motion track, including on
 seek. Exactly 100% is phase zero for a loop and the final pose for a hold.
 
 Bump `version` for any format change. Readers must support the previous
@@ -181,13 +283,30 @@ prop) and reject unknown versions.
 ## Verification
 
 Run `pnpm howto-status` from the project root for text, 3D and MP4 coverage.
-Use `pnpm howto-status --all` to include every text-only canonical key.
+Use `pnpm howto-status --all` to include every canonical key.
 
-Run `pnpm test` for asset hashes, budgets and track
-checks. Run `pnpm exec playwright test e2e/howto.spec.ts` for offline replay,
-context recovery and screenshots under `test-results`. Both themes show
+Run `pnpm test` for asset hashes, budgets, movement checks and coverage of the
+shipped mesh by the muscle contours. The tests measure the upper traps on both
+shoulders from front and back and check that adjacent strokes stay separate.
+Squat checks measure the distance between the shaft and each shoulder and
+hand. The chest must stay facing out when the arms cross. For the fixed
+bar, the projected elbows have to stay between the uprights.
+Run `pnpm exec playwright test e2e/howto.spec.ts` for offline replay,
+context recovery and the full catalog sweep. Local runs save player
+screenshots under `test-results`. CI keeps the same canvas checks and
+skips saving the extra player screenshots. Both themes show
 peak curl flexion and the deepest hinge at 50% of the cycle from the front,
 three-quarter, side and back views; every other demo is shot at its key
-pose (the backswing, one dead bug extension, the held plank). Browser tests use mobile Chromium
-emulation. Check scrolling, sustained playback and context recovery on
-physical iOS devices before rollout.
+pose (the backswing, one dead bug extension, the held plank). The shrug and
+unilateral hammer curl also have pixel checks for their working muscles.
+Every exercise checks for strong outlines touching the silhouette in the
+three-quarter view. The shrug, seated dumbbell press, unweighted lateral
+raise, front squat, thrusters and seated cable row repeat the check from
+all four angles. The thruster test also resizes the paused viewer.
+Check the standing muscle view for each targeted exercise. It freezes the
+motion and hides the equipment and cable lines. Its presets use the target
+muscles independently of the exercise camera. The **both** preset puts the
+front and back side by side in the same WebGL context. Dismissing the view
+restores the original pose and camera. The browser tests use
+mobile Chromium emulation. Check scrolling, sustained playback and context
+recovery on physical iOS and Android devices before rollout.

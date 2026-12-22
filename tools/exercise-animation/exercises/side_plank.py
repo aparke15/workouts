@@ -28,7 +28,7 @@ def lying(angle):
     return align((0, 0, 1), (0, -1, 0), (0, -math.cos(a), math.sin(a)), (1, 0, 0))
 
 
-def animate(rig):
+def support(rig):
     rest = Pose(rig)
     upper = rest.length("arm1", "forearm1") * 0.999
     lower = rest.length("forearm1", "hand1")
@@ -72,6 +72,11 @@ def animate(rig):
         return pose
 
     down = solve(lambda a: lowest(placed(a), ("pelvis", f"thigh{LOW}")) + 0.002, straight - 18, straight - 0.5)
+    return placed, down, straight, elbow, wrist
+
+
+def animate(rig):
+    placed, down, straight, elbow, wrist = support(rig)
     for frame in range(1, FRAMES + 2):
         pose = placed(lerp(down, straight, ease((frame - 3) / SETUP)))
         # Forearm flat and pointing ahead of the chest, thumb up, elbow under the shoulder.

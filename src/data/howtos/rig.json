@@ -1,13 +1,13 @@
 {
-  "mannequin": "mannequin.2b97a750f7b7e72d.glb",
-  "mannequinBytes": 190572,
+  "mannequin": "mannequin.fff9ce231d99c601.glb",
+  "mannequinBytes": 221064,
   "props": {
     "dumbbell": {
-      "file": "dumbbell.2e9d895aacc7db02.glb",
+      "file": "dumbbell.b25100017faa21fc.glb",
       "bytes": 26604
     },
     "barbell": {
-      "file": "barbell.7c40514583f519fb.glb",
+      "file": "barbell.712ae78fa9d5fea6.glb",
       "bytes": 33104
     },
     "bench": {
@@ -153,7 +153,7 @@
       "props": [
         "dumbbell"
       ],
-      "track": "bicep-curl.337e2ed5f1c27511.track",
+      "track": "bicep-curl.84bf93d66b810c37.track",
       "trackBytes": 1382
     },
     "romanian deadlift": {
@@ -161,15 +161,15 @@
       "props": [
         "barbell"
       ],
-      "track": "romanian-deadlift.15e4c8b9733402f0.track",
-      "trackBytes": 1738
+      "track": "romanian-deadlift.15fe06db767f23ae.track",
+      "trackBytes": 1739
     },
     "goblet squat": {
       "variant": "dumbbell",
       "props": [
         "dumbbell"
       ],
-      "track": "goblet-squat.6f2c9d3803929c8d.track",
+      "track": "goblet-squat.bb9881516d803e74.track",
       "trackBytes": 4584
     },
     "bench press": {
@@ -177,12 +177,12 @@
         "bench",
         "barbell"
       ],
-      "track": "bench-press.f130981c3f58a91c.track",
-      "trackBytes": 3546
+      "track": "bench-press.ab07a8c36cb61907.track",
+      "trackBytes": 3556
     },
     "push-up": {
       "props": [],
-      "track": "push-up.16e25bbc97a4532c.track",
+      "track": "push-up.963b8df9aa855422.track",
       "trackBytes": 4347
     },
     "bulgarian split squat": {
@@ -191,16 +191,16 @@
         "bench",
         "dumbbell"
       ],
-      "track": "bulgarian-split-squat.73460c88891ac3f0.track",
-      "trackBytes": 5477
+      "track": "bulgarian-split-squat.13d4a671cb1b796d.track",
+      "trackBytes": 5498
     },
     "lat pulldown": {
       "props": [
         "pulldown-seat",
         "lat-bar"
       ],
-      "track": "lat-pulldown.73cfede0306ff4cc.track",
-      "trackBytes": 6137
+      "track": "lat-pulldown.ce24fed44a02851f.track",
+      "trackBytes": 6150
     },
     "kettlebell swing": {
       "props": [
@@ -211,44 +211,44 @@
     },
     "dead bug": {
       "props": [],
-      "track": "dead-bug.8663649aff00f4c2.track",
-      "trackBytes": 2389
+      "track": "dead-bug.f62fc614538ee45d.track",
+      "trackBytes": 2763
     },
     "plank": {
       "props": [],
-      "track": "plank.be8480135b2c5425.track",
-      "trackBytes": 2805
+      "track": "plank.950252f533cf9ce3.track",
+      "trackBytes": 1737
     },
     "back squat": {
       "props": [
         "barbell"
       ],
-      "track": "back-squat.03e1f00bb309e2c0.track",
-      "trackBytes": 4541
+      "track": "back-squat.5168c97eef2222aa.track",
+      "trackBytes": 4537
     },
     "front squat": {
       "variant": "arms crossed",
       "props": [
         "barbell"
       ],
-      "track": "front-squat.28099cef6101cfd3.track",
-      "trackBytes": 9209
+      "track": "front-squat.b2cb07224c1fe76a.track",
+      "trackBytes": 9492
     },
     "dumbbell back squat": {
       "variant": "dumbbells at sides",
       "props": [
         "dumbbell"
       ],
-      "track": "dumbbell-back-squat.4e3ba415d12defd8.track",
-      "trackBytes": 7230
+      "track": "dumbbell-back-squat.6084cc784cb10d34.track",
+      "trackBytes": 7229
     },
     "walking lunge": {
       "variant": "dumbbells",
       "props": [
         "dumbbell"
       ],
-      "track": "walking-lunge.a262f82b1d05d9d8.track",
-      "trackBytes": 9363
+      "track": "walking-lunge.6df8420814b093ee.track",
+      "trackBytes": 9362
     },
     "step-up": {
       "variant": "dumbbells",
@@ -256,31 +256,31 @@
         "bench",
         "dumbbell"
       ],
-      "track": "step-up.9c64015527c27b8b.track",
-      "trackBytes": 7345
+      "track": "step-up.3d511010ccb58f34.track",
+      "trackBytes": 7364
     },
     "bodyweight squats": {
       "props": [],
-      "track": "bodyweight-squats.39989e256694aa62.track",
-      "trackBytes": 5125
+      "track": "bodyweight-squats.fa5f88ff7b33575a.track",
+      "trackBytes": 5173
     },
     "jump squats": {
       "props": [],
-      "track": "jump-squats.ac672ecfa763d674.track",
-      "trackBytes": 3822
+      "track": "jump-squats.2ac34de0a0521170.track",
+      "trackBytes": 3942
     },
     "dumbbell thrusters": {
       "props": [
         "dumbbell"
       ],
-      "track": "dumbbell-thrusters.437f9957b1adabd1.track",
-      "trackBytes": 4894
+      "track": "dumbbell-thrusters.117d4afa7caac92d.track",
+      "trackBytes": 5266
     },
     "deadlift": {
       "props": [
         "barbell"
       ],
-      "track": "deadlift.d387ead8146e42ec.track",
+      "track": "deadlift.ca17e30e68b98f78.track",
       "trackBytes": 4838
     },
     "hip thrust": {
@@ -290,14 +290,14 @@
         "barbell",
         "foam-roller"
       ],
-      "track": "hip-thrust.b6188ef8b29259b4.track",
-      "trackBytes": 7078
+      "track": "hip-thrust.a398dcfd20f97975.track",
+      "trackBytes": 7131
     },
     "glute bridge": {
       "variant": "bodyweight",
       "props": [],
-      "track": "glute-bridge.e19ac22f66d15eff.track",
-      "trackBytes": 6333
+      "track": "glute-bridge.5671c65608911e3a.track",
+      "trackBytes": 6771
     },
     "glute hyperextension": {
       "variant": "45\u00b0 bench",
@@ -305,7 +305,7 @@
         "extension-bench",
         "foam-roller"
       ],
-      "track": "glute-hyperextension.d57b4af545979def.track",
+      "track": "glute-hyperextension.0f71320bf51482f3.track",
       "trackBytes": 2078
     },
     "calf raise": {
@@ -314,8 +314,8 @@
         "calf-block",
         "dumbbell"
       ],
-      "track": "calf-raise.a0372480fb305e23.track",
-      "trackBytes": 1832
+      "track": "calf-raise.0c002dd77a3c4723.track",
+      "trackBytes": 1830
     },
     "leg press": {
       "variant": "45\u00b0 sled",
@@ -336,8 +336,8 @@
         "leg-link",
         "knee-arm"
       ],
-      "track": "leg-extension.2a9d7d88072e10b0.track",
-      "trackBytes": 984
+      "track": "leg-extension.cc18d1d03e91ae68.track",
+      "trackBytes": 991
     },
     "leg curl": {
       "variant": "seated machine",
@@ -348,8 +348,8 @@
         "leg-link",
         "knee-arm"
       ],
-      "track": "leg-curl.51ea747293cc949f.track",
-      "trackBytes": 1046
+      "track": "leg-curl.d2886609fa8eb2e6.track",
+      "trackBytes": 1045
     },
     "abduction machine": {
       "props": [
@@ -359,8 +359,8 @@
         "leg-link",
         "hip-pad"
       ],
-      "track": "abduction-machine.2e330bef7b5f4314.track",
-      "trackBytes": 1619
+      "track": "abduction-machine.da211f8a1c08dc66.track",
+      "trackBytes": 1627
     },
     "adduction machine": {
       "props": [
@@ -370,16 +370,16 @@
         "leg-link",
         "hip-pad"
       ],
-      "track": "adduction-machine.08a52fe2742694b0.track",
-      "trackBytes": 1630
+      "track": "adduction-machine.2d1148dd3313e2b6.track",
+      "trackBytes": 1638
     },
     "dumbbell bench press": {
       "props": [
         "bench",
         "dumbbell"
       ],
-      "track": "dumbbell-bench-press.c5423671917a189d.track",
-      "trackBytes": 3531
+      "track": "dumbbell-bench-press.43cac15c0543df70.track",
+      "trackBytes": 3539
     },
     "incline dumbbell press": {
       "props": [
@@ -387,8 +387,8 @@
         "backrest",
         "dumbbell"
       ],
-      "track": "incline-dumbbell-press.22bae32ee423d8e8.track",
-      "trackBytes": 3555
+      "track": "incline-dumbbell-press.3e4bf37c6a3693c7.track",
+      "trackBytes": 3602
     },
     "chest fly": {
       "variant": "dumbbells",
@@ -396,23 +396,23 @@
         "bench",
         "dumbbell"
       ],
-      "track": "chest-fly.8cb4f1b9c962b7e5.track",
-      "trackBytes": 3077
+      "track": "chest-fly.f69d4b10c88a0c69.track",
+      "trackBytes": 3090
     },
     "dip": {
       "props": [
         "dip-bar"
       ],
-      "track": "dip.3a9a9f9c1ba188e5.track",
-      "trackBytes": 4971
+      "track": "dip.2810fe49285738e3.track",
+      "trackBytes": 4970
     },
     "overhead press": {
       "variant": "barbell",
       "props": [
         "barbell"
       ],
-      "track": "overhead-press.3e25ce756771d79b.track",
-      "trackBytes": 4575
+      "track": "overhead-press.46c85dd1654b6f0a.track",
+      "trackBytes": 4169
     },
     "dumbbell shoulder press": {
       "variant": "upright bench",
@@ -421,8 +421,8 @@
         "backrest",
         "dumbbell"
       ],
-      "track": "dumbbell-shoulder-press.5ddf0b15fbb7989e.track",
-      "trackBytes": 3636
+      "track": "dumbbell-shoulder-press.ea99893d289179f3.track",
+      "trackBytes": 3361
     },
     "skull crusher": {
       "variant": "barbell",
@@ -430,46 +430,46 @@
         "bench",
         "barbell"
       ],
-      "track": "skull-crusher.de476bb5a016d308.track",
-      "trackBytes": 1672
+      "track": "skull-crusher.d9b8139cbfb4553c.track",
+      "trackBytes": 1680
     },
     "pull-up": {
       "variant": "an overhand grip",
       "props": [
         "pull-up-bar"
       ],
-      "track": "pull-up.f97504aeb6bbd800.track",
-      "trackBytes": 6180
+      "track": "pull-up.86f87a9acaf9e37f.track",
+      "trackBytes": 6507
     },
     "chin-up": {
       "variant": "an underhand grip",
       "props": [
         "pull-up-bar"
       ],
-      "track": "chin-up.43d29df1eceeba09.track",
-      "trackBytes": 5650
+      "track": "chin-up.7c717daedcc9dd5b.track",
+      "trackBytes": 5877
     },
     "pull-up negatives": {
       "variant": "an overhand grip",
       "props": [
         "pull-up-bar"
       ],
-      "track": "pull-up-negatives.a25eee6c56a98251.track",
-      "trackBytes": 7243
+      "track": "pull-up-negatives.d46864866846e907.track",
+      "trackBytes": 7264
     },
     "hanging leg raise": {
       "props": [
         "pull-up-bar"
       ],
-      "track": "hanging-leg-raise.ad80fb7df6aed039.track",
-      "trackBytes": 2433
+      "track": "hanging-leg-raise.3b3b3388ff35012f.track",
+      "trackBytes": 2788
     },
     "barbell row": {
       "props": [
         "barbell"
       ],
-      "track": "barbell-row.3f868298ad53af1d.track",
-      "trackBytes": 4237
+      "track": "barbell-row.f675c591ae544321.track",
+      "trackBytes": 4246
     },
     "dumbbell row": {
       "variant": "bench support",
@@ -477,56 +477,56 @@
         "bench",
         "dumbbell"
       ],
-      "track": "dumbbell-row.a5c43a658ffe4afc.track",
-      "trackBytes": 4375
+      "track": "dumbbell-row.c45c73370c3f9621.track",
+      "trackBytes": 4403
     },
     "hammer curl": {
       "variant": "dumbbells",
       "props": [
         "dumbbell"
       ],
-      "track": "hammer-curl.f58e4e07b218fe4c.track",
-      "trackBytes": 3062
+      "track": "hammer-curl.f0b7f0e54792dd1c.track",
+      "trackBytes": 3064
     },
     "side plank": {
       "variant": "feet stacked",
       "props": [],
-      "track": "side-plank.818b99f1b29c4262.track",
-      "trackBytes": 3708
+      "track": "side-plank.cbb047c297d782bd.track",
+      "trackBytes": 3709
     },
     "hollow body hold": {
       "variant": "arms overhead",
       "props": [],
-      "track": "hollow-body-hold.8e0d95a720abeb13.track",
-      "trackBytes": 2717
+      "track": "hollow-body-hold.1788ae1369a8ca4e.track",
+      "trackBytes": 2796
     },
     "crunches": {
       "variant": "arms crossed",
       "props": [],
-      "track": "crunches.fe6e6531e2fb27b7.track",
-      "trackBytes": 3015
+      "track": "crunches.5ff8d4855faed811.track",
+      "trackBytes": 2952
     },
     "russian twists": {
       "variant": "heels down",
       "props": [],
-      "track": "russian-twists.e12ab8c638be8f7e.track",
-      "trackBytes": 2984
+      "track": "russian-twists.5fe7a3177b1084e5.track",
+      "trackBytes": 2992
     },
     "mountain climbers": {
       "props": [],
-      "track": "mountain-climbers.2d7f3a78a6e44404.track",
-      "trackBytes": 2073
+      "track": "mountain-climbers.4293ac16d06e65e6.track",
+      "trackBytes": 2072
     },
     "high-plank shoulder taps": {
       "props": [],
-      "track": "high-plank-shoulder-taps.a9a931db4b9de492.track",
-      "trackBytes": 5408
+      "track": "high-plank-shoulder-taps.94f564f1845f8cf4.track",
+      "trackBytes": 5400
     },
     "burpees": {
       "variant": "no push-up",
       "props": [],
-      "track": "burpees.a734cb7ba3dd91e7.track",
-      "trackBytes": 6853
+      "track": "burpees.8a025f91158481fe.track",
+      "trackBytes": 7107
     },
     "seated cable row": {
       "variant": "straight bar",
@@ -546,7 +546,7 @@
         "cable-pulley",
         "rope-grip"
       ],
-      "track": "face-pull.14a75053cb09a75b.track",
+      "track": "face-pull.a5a63a584e172baa.track",
       "trackBytes": 4297
     },
     "tricep pushdown": {
@@ -556,8 +556,8 @@
         "cable-pulley",
         "cable-bar"
       ],
-      "track": "tricep-pushdown.381b9276930123c2.track",
-      "trackBytes": 1638
+      "track": "tricep-pushdown.a89600135ce6e573.track",
+      "trackBytes": 1637
     },
     "cable crunch": {
       "props": [
@@ -565,42 +565,42 @@
         "cable-pulley",
         "rope-grip"
       ],
-      "track": "cable-crunch.d2ffd6e5e79270ae.track",
-      "trackBytes": 4199
+      "track": "cable-crunch.af70c62e5709d898.track",
+      "trackBytes": 4197
     },
     "lateral raise": {
       "variant": "dumbbells",
       "props": [
         "dumbbell"
       ],
-      "track": "lateral-raise.863a43353ba7d0fd.track",
-      "trackBytes": 1059
+      "track": "lateral-raise.833421bf81d233b5.track",
+      "trackBytes": 1478
     },
     "rear delt fly": {
       "variant": "dumbbells",
       "props": [
         "dumbbell"
       ],
-      "track": "rear-delt-fly.b1d90be4b4309b66.track",
-      "trackBytes": 1676
+      "track": "rear-delt-fly.73f331440b1e25a4.track",
+      "trackBytes": 1815
     },
     "overhead tricep extension": {
       "variant": "dumbbell",
       "props": [
         "dumbbell"
       ],
-      "track": "overhead-tricep-extension.16c20944ed421b99.track",
-      "trackBytes": 3671
+      "track": "overhead-tricep-extension.763caefb4c29f988.track",
+      "trackBytes": 2659
     },
     "jumping jacks": {
       "props": [],
-      "track": "jumping-jacks.8c3c367347a7bf01.track",
+      "track": "jumping-jacks.24a121db5e1fcb24.track",
       "trackBytes": 1573
     },
     "high knees": {
       "props": [],
-      "track": "high-knees.404a80480793f819.track",
-      "trackBytes": 1648
+      "track": "high-knees.2ded1ef35c292758.track",
+      "trackBytes": 1647
     },
     "jump rope": {
       "variant": "two-foot bounce",
@@ -624,7 +624,7 @@
         "cycle-frame",
         "cycle-pedal"
       ],
-      "track": "stationary-bike.84824086b6bb57bc.track",
+      "track": "stationary-bike.b4e897429012b3e0.track",
       "trackBytes": 1614
     },
     "rowing machine": {
@@ -633,7 +633,7 @@
         "sliding-seat",
         "row-grip"
       ],
-      "track": "rowing-machine.f6e6831442f12e2a.track",
+      "track": "rowing-machine.a7cdc818b86b95ae.track",
       "trackBytes": 4006
     },
     "stair climber": {
@@ -652,6 +652,4097 @@
       ],
       "track": "elliptical.ee37151f950985c1.track",
       "trackBytes": 3577
+    },
+    "dumbbell shrug": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "dumbbell-shrug.0e000fce97a20429.track",
+      "trackBytes": 1897
+    },
+    "barbell shrug": {
+      "props": [
+        "barbell"
+      ],
+      "track": "barbell-shrug.0408c988c8b5fbf7.track",
+      "trackBytes": 2373
+    },
+    "kettlebell shrug": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "kettlebell-shrug.03369640917db011.track",
+      "trackBytes": 1869
+    },
+    "behind the back barbell shrug": {
+      "props": [
+        "barbell"
+      ],
+      "track": "behind-the-back-barbell-shrug.3dd56a7aac9c353e.track",
+      "trackBytes": 2372
+    },
+    "scapular pull ups": {
+      "props": [
+        "pull-up-bar"
+      ],
+      "track": "scapular-pull-ups.8b246b606b8e5cac.track",
+      "trackBytes": 3332
+    },
+    "dead hang": {
+      "props": [
+        "pull-up-bar",
+        "bench"
+      ],
+      "track": "dead-hang.e1303fbbad455be7.track",
+      "trackBytes": 3521
+    },
+    "reverse curl": {
+      "variant": "barbell",
+      "props": [
+        "barbell"
+      ],
+      "track": "reverse-curl.15ef3da46bd378c2.track",
+      "trackBytes": 1430
+    },
+    "dumbbell reverse curl": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "dumbbell-reverse-curl.84b8ce9f0e8a1cf2.track",
+      "trackBytes": 1451
+    },
+    "barbell curl": {
+      "props": [
+        "barbell"
+      ],
+      "track": "barbell-curl.354d59657bbddb1b.track",
+      "trackBytes": 1323
+    },
+    "close-grip barbell curl": {
+      "props": [
+        "barbell"
+      ],
+      "track": "close-grip-barbell-curl.ce68beac7dcc2424.track",
+      "trackBytes": 1357
+    },
+    "seated dumbbell curl": {
+      "props": [
+        "bench",
+        "dumbbell"
+      ],
+      "track": "seated-dumbbell-curl.ddcc1f69ef04e89f.track",
+      "trackBytes": 1504
+    },
+    "single-arm hammer curl": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "single-arm-hammer-curl.81b6373dcc4e7ffd.track",
+      "trackBytes": 1103
+    },
+    "bodyweight lateral raise": {
+      "props": [],
+      "track": "bodyweight-lateral-raise.f643062167062f8f.track",
+      "trackBytes": 1434
+    },
+    "seated dumbbell lateral raise": {
+      "props": [
+        "bench",
+        "dumbbell"
+      ],
+      "track": "seated-dumbbell-lateral-raise.733dfa8991297b26.track",
+      "trackBytes": 1502
+    },
+    "dumbbell front raise": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "dumbbell-front-raise.c41f13756b8667e6.track",
+      "trackBytes": 1359
+    },
+    "barbell front raise": {
+      "props": [
+        "barbell"
+      ],
+      "track": "barbell-front-raise.019048b1f6a809af.track",
+      "trackBytes": 1414
+    },
+    "strict curl": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "strict-curl.8b383d82258eb548.track",
+      "trackBytes": 1462
+    },
+    "spider curl": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "spider-curl.b6408abf8e12275e.track",
+      "trackBytes": 1616
+    },
+    "incline dumbbell curl": {
+      "props": [
+        "adjustable-bench",
+        "backrest",
+        "dumbbell"
+      ],
+      "track": "incline-dumbbell-curl.151dc002a9597119.track",
+      "trackBytes": 1495
+    },
+    "dumbbell preacher curl": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "dumbbell-preacher-curl.76b3794193e36f75.track",
+      "trackBytes": 1755
+    },
+    "zottman curl": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "zottman-curl.f14caf7c5d7fc27d.track",
+      "trackBytes": 2171
+    },
+    "incline hammer curl": {
+      "props": [
+        "adjustable-bench",
+        "backrest",
+        "dumbbell"
+      ],
+      "track": "incline-hammer-curl.edd92c2bfa98175a.track",
+      "trackBytes": 1757
+    },
+    "cross body hammer curl": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "cross-body-hammer-curl.a7d19d20c68dd27b.track",
+      "trackBytes": 1779
+    },
+    "concentration curl": {
+      "props": [
+        "bench",
+        "dumbbell"
+      ],
+      "track": "concentration-curl.4b5f93e804b76b41.track",
+      "trackBytes": 1344
+    },
+    "one arm dumbbell preacher curl": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "one-arm-dumbbell-preacher-curl.227e1686848c383d.track",
+      "trackBytes": 1456
+    },
+    "preacher hammer curl": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "preacher-hammer-curl.19da10db887cffa6.track",
+      "trackBytes": 1859
+    },
+    "preacher curl": {
+      "variant": "straight bar",
+      "props": [
+        "barbell"
+      ],
+      "track": "preacher-curl.869a2fe9443259d9.track",
+      "trackBytes": 1756
+    },
+    "barbell preacher curl": {
+      "props": [
+        "barbell"
+      ],
+      "track": "barbell-preacher-curl.acba05eec13dbf6f.track",
+      "trackBytes": 1870
+    },
+    "cheat curl": {
+      "props": [
+        "barbell"
+      ],
+      "track": "cheat-curl.578f77dda1d331e7.track",
+      "trackBytes": 3439
+    },
+    "drag curl": {
+      "props": [
+        "barbell"
+      ],
+      "track": "drag-curl.cda340e675f407f1.track",
+      "trackBytes": 2294
+    },
+    "ez-bar curl": {
+      "props": [],
+      "track": "ez-bar-curl.320369ef17a510e7.track",
+      "trackBytes": 5062
+    },
+    "ez-bar reverse curl": {
+      "props": [],
+      "track": "ez-bar-reverse-curl.a238f2fe88847e5f.track",
+      "trackBytes": 5140
+    },
+    "close-grip ez-bar curl": {
+      "props": [],
+      "track": "close-grip-ez-bar-curl.810ccb7e44b836f0.track",
+      "trackBytes": 5037
+    },
+    "ez bar spider curl": {
+      "props": [],
+      "track": "ez-bar-spider-curl.d5e074fddf85e974.track",
+      "trackBytes": 5320
+    },
+    "cable curl": {
+      "variant": "straight bar",
+      "props": [],
+      "track": "cable-curl.00dc38606a134d94.track",
+      "trackBytes": 2976
+    },
+    "cable hammer curl": {
+      "props": [],
+      "track": "cable-hammer-curl.9e5f00d1e8383127.track",
+      "trackBytes": 2492
+    },
+    "double kettlebell bicep curl": {
+      "props": [],
+      "track": "double-kettlebell-bicep-curl.87fb00f56b7e6ca5.track",
+      "trackBytes": 5360
+    },
+    "one arm kettlebell bicep curl": {
+      "props": [],
+      "track": "one-arm-kettlebell-bicep-curl.41eb1bebf2093b93.track",
+      "trackBytes": 3392
+    },
+    "kettlebell curl": {
+      "variant": "both hands on the horns",
+      "props": [],
+      "track": "kettlebell-curl.e2f4e3a4e558cacf.track",
+      "trackBytes": 2802
+    },
+    "kettlebell hammer curl": {
+      "props": [],
+      "track": "kettlebell-hammer-curl.84aded8ecce123be.track",
+      "trackBytes": 5638
+    },
+    "kettlebell concentration curl": {
+      "props": [
+        "bench"
+      ],
+      "track": "kettlebell-concentration-curl.78d6c25ee1724a53.track",
+      "trackBytes": 3719
+    },
+    "kettlebell curl iso hold": {
+      "props": [],
+      "track": "kettlebell-curl-iso-hold.ed7bc63ec094b7f3.track",
+      "trackBytes": 3686
+    },
+    "machine bicep curl": {
+      "props": [],
+      "track": "machine-bicep-curl.fff3c37ccbf46724.track",
+      "trackBytes": 2770
+    },
+    "machine preacher curl": {
+      "props": [],
+      "track": "machine-preacher-curl.45c296178ade0896.track",
+      "trackBytes": 2930
+    },
+    "machine triceps extension": {
+      "props": [],
+      "track": "machine-triceps-extension.68ca10422fd07a2f.track",
+      "trackBytes": 2761
+    },
+    "barbell wrist curl": {
+      "props": [
+        "bench",
+        "barbell"
+      ],
+      "track": "barbell-wrist-curl.4645b3181b18cd4e.track",
+      "trackBytes": 1378
+    },
+    "bilateral dumbbell wrist curl": {
+      "props": [
+        "bench",
+        "dumbbell"
+      ],
+      "track": "bilateral-dumbbell-wrist-curl.c89e680f3fe5a950.track",
+      "trackBytes": 1371
+    },
+    "dumbbell wrist curl": {
+      "props": [
+        "bench",
+        "dumbbell"
+      ],
+      "track": "dumbbell-wrist-curl.430804f8ad77c406.track",
+      "trackBytes": 1371
+    },
+    "dumbbell reverse wrist curl": {
+      "props": [
+        "bench",
+        "dumbbell"
+      ],
+      "track": "dumbbell-reverse-wrist-curl.0479413d896cf267.track",
+      "trackBytes": 1472
+    },
+    "ez-bar wrist curl": {
+      "props": [
+        "bench"
+      ],
+      "track": "ez-bar-wrist-curl.c8369cdcb178270a.track",
+      "trackBytes": 4000
+    },
+    "kettlebell wrist curl": {
+      "props": [
+        "bench"
+      ],
+      "track": "kettlebell-wrist-curl.4b372bc6bef5a50a.track",
+      "trackBytes": 2847
+    },
+    "kettlebell reverse wrist curl": {
+      "props": [
+        "bench"
+      ],
+      "track": "kettlebell-reverse-wrist-curl.73df0e30f364229e.track",
+      "trackBytes": 2920
+    },
+    "cable wrist curl": {
+      "props": [
+        "bench"
+      ],
+      "track": "cable-wrist-curl.d491c5897a20bd83.track",
+      "trackBytes": 2551
+    },
+    "wrist roller": {
+      "props": [],
+      "track": "wrist-roller.189dc8109d76e296.track",
+      "trackBytes": 2400
+    },
+    "dumbbell tricep kickback": {
+      "props": [
+        "bench",
+        "dumbbell"
+      ],
+      "track": "dumbbell-tricep-kickback.cca3dcd9d1a8fd03.track",
+      "trackBytes": 1382
+    },
+    "tricep kick-back": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "tricep-kick-back.c6da1a647b26ee81.track",
+      "trackBytes": 1343
+    },
+    "one-arm kettlebell tricep kickback": {
+      "props": [
+        "bench"
+      ],
+      "track": "one-arm-kettlebell-tricep-kickback.3d5a137abd6d2fb3.track",
+      "trackBytes": 3801
+    },
+    "cable tricep kickback": {
+      "props": [],
+      "track": "cable-tricep-kickback.efdf5538e379007e.track",
+      "trackBytes": 1818
+    },
+    "dumbbell tricep extension": {
+      "variant": "standing",
+      "props": [
+        "dumbbell"
+      ],
+      "track": "dumbbell-tricep-extension.f0d0c02d89d66d34.track",
+      "trackBytes": 1511
+    },
+    "seated dumbbell tricep extension": {
+      "props": [
+        "adjustable-bench",
+        "backrest",
+        "dumbbell"
+      ],
+      "track": "seated-dumbbell-tricep-extension.6599208fea539c4b.track",
+      "trackBytes": 1776
+    },
+    "single-arm dumbbell overhead tricep extension": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "single-arm-dumbbell-overhead-tricep-extension.e0b54e41293c2d63.track",
+      "trackBytes": 1184
+    },
+    "kettlebell overhead tricep extension": {
+      "props": [],
+      "track": "kettlebell-overhead-tricep-extension.b33c4c87f934c32e.track",
+      "trackBytes": 2710
+    },
+    "barbell overhead extension": {
+      "variant": "standing",
+      "props": [
+        "barbell"
+      ],
+      "track": "barbell-overhead-extension.178b2a711f6cea2f.track",
+      "trackBytes": 1487
+    },
+    "ez-bar overhead tricep extension": {
+      "props": [],
+      "track": "ez-bar-overhead-tricep-extension.6ed345f20f782437.track",
+      "trackBytes": 4932
+    },
+    "ez-bar lying triceps extension": {
+      "props": [
+        "bench"
+      ],
+      "track": "ez-bar-lying-triceps-extension.6f0ec154015d66ed.track",
+      "trackBytes": 5242
+    },
+    "close-grip bench press": {
+      "props": [
+        "bench",
+        "barbell"
+      ],
+      "track": "close-grip-bench-press.d6cc6e509b26c3eb.track",
+      "trackBytes": 3786
+    },
+    "wide-grip bench press": {
+      "props": [
+        "bench",
+        "barbell"
+      ],
+      "track": "wide-grip-bench-press.35222283a51886fb.track",
+      "trackBytes": 3678
+    },
+    "close-grip incline bench press": {
+      "props": [
+        "adjustable-bench",
+        "backrest",
+        "barbell"
+      ],
+      "track": "close-grip-incline-bench-press.c3b038fcbf771181.track",
+      "trackBytes": 3888
+    },
+    "close-grip ez-bar bench press": {
+      "props": [
+        "bench"
+      ],
+      "track": "close-grip-ez-bar-bench-press.da5535e9381e0cae.track",
+      "trackBytes": 7353
+    },
+    "ez-bar bench press": {
+      "props": [
+        "bench"
+      ],
+      "track": "ez-bar-bench-press.8e2a3535d83001f9.track",
+      "trackBytes": 7352
+    },
+    "decline barbell bench press": {
+      "props": [
+        "barbell"
+      ],
+      "track": "decline-barbell-bench-press.e0fa90adac947e30.track",
+      "trackBytes": 3950
+    },
+    "decline ez-bar bench press": {
+      "props": [],
+      "track": "decline-ez-bar-bench-press.bc11f08082ea037a.track",
+      "trackBytes": 7521
+    },
+    "incline barbell bench press": {
+      "props": [
+        "adjustable-bench",
+        "backrest",
+        "barbell"
+      ],
+      "track": "incline-barbell-bench-press.a701028e6b0bdae9.track",
+      "trackBytes": 3827
+    },
+    "incline ez-bar bench press": {
+      "props": [
+        "adjustable-bench",
+        "backrest"
+      ],
+      "track": "incline-ez-bar-bench-press.d48df801c782b9fd.track",
+      "trackBytes": 7560
+    },
+    "floor ez-bar press": {
+      "props": [],
+      "track": "floor-ez-bar-press.24e9e8c70334c013.track",
+      "trackBytes": 7248
+    },
+    "floor press": {
+      "props": [
+        "barbell"
+      ],
+      "track": "floor-press.fa3a92f4cd0a438f.track",
+      "trackBytes": 3736
+    },
+    "paused bench press": {
+      "props": [
+        "bench",
+        "barbell"
+      ],
+      "track": "paused-bench-press.d7a8cd39aead7e9b.track",
+      "trackBytes": 3885
+    },
+    "paused incline bench press": {
+      "props": [
+        "adjustable-bench",
+        "backrest",
+        "barbell"
+      ],
+      "track": "paused-incline-bench-press.f03c7839ba6fa36c.track",
+      "trackBytes": 4016
+    },
+    "spoto press": {
+      "props": [
+        "bench",
+        "barbell"
+      ],
+      "track": "spoto-press.6d5ff39ca9447697.track",
+      "trackBytes": 3905
+    },
+    "smith machine bench press": {
+      "props": [
+        "bench",
+        "barbell"
+      ],
+      "track": "smith-machine-bench-press.9e4de1c608d3331b.track",
+      "trackBytes": 4669
+    },
+    "smith machine incline bench press": {
+      "props": [
+        "adjustable-bench",
+        "backrest",
+        "barbell"
+      ],
+      "track": "smith-machine-incline-bench-press.c72cfde104d3eb7f.track",
+      "trackBytes": 4765
+    },
+    "smith machine decline bench press": {
+      "props": [
+        "barbell"
+      ],
+      "track": "smith-machine-decline-bench-press.9527b1442e939495.track",
+      "trackBytes": 4818
+    },
+    "close-grip dumbbell bench press": {
+      "props": [
+        "bench",
+        "dumbbell"
+      ],
+      "track": "close-grip-dumbbell-bench-press.ab128e24c080c95a.track",
+      "trackBytes": 3859
+    },
+    "decline bench press": {
+      "variant": "dumbbells",
+      "props": [
+        "dumbbell"
+      ],
+      "track": "decline-bench-press.d70f0c50a581c360.track",
+      "trackBytes": 3961
+    },
+    "single arm dumbbell bench press": {
+      "props": [
+        "bench",
+        "dumbbell"
+      ],
+      "track": "single-arm-dumbbell-bench-press.b4361a88e8ea0083.track",
+      "trackBytes": 2778
+    },
+    "dumbbell floor press": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "dumbbell-floor-press.8bfba748bd404f54.track",
+      "trackBytes": 3714
+    },
+    "kettlebell floor press": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "kettlebell-floor-press.0a01f28b28000bda.track",
+      "trackBytes": 3650
+    },
+    "kettlebell close-grip floor press": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "kettlebell-close-grip-floor-press.889ee56b82b75eae.track",
+      "trackBytes": 3743
+    },
+    "one arm kettlebell floor press": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "one-arm-kettlebell-floor-press.7fc78f8e90a6363f.track",
+      "trackBytes": 2695
+    },
+    "one arm kettlebell floor glute bridge press": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "one-arm-kettlebell-floor-glute-bridge-press.c8e1dc7b04a8eb33.track",
+      "trackBytes": 6058
+    },
+    "dumbbell fly": {
+      "props": [
+        "bench",
+        "dumbbell"
+      ],
+      "track": "dumbbell-fly.a6fae9f05ab1cbcb.track",
+      "trackBytes": 3056
+    },
+    "decline dumbbell fly": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "decline-dumbbell-fly.aedd091c1f301ccf.track",
+      "trackBytes": 3296
+    },
+    "incline dumbbell fly": {
+      "props": [
+        "adjustable-bench",
+        "backrest",
+        "dumbbell"
+      ],
+      "track": "incline-dumbbell-fly.61606be586c69306.track",
+      "trackBytes": 3070
+    },
+    "barbell pullover": {
+      "props": [
+        "bench",
+        "barbell"
+      ],
+      "track": "barbell-pullover.86fc758cade6d1ac.track",
+      "trackBytes": 1812
+    },
+    "bent arm barbell pullover": {
+      "props": [
+        "bench",
+        "barbell"
+      ],
+      "track": "bent-arm-barbell-pullover.0b106556c65aaff4.track",
+      "trackBytes": 1831
+    },
+    "bent-arm ez-bar pullover": {
+      "props": [
+        "bench"
+      ],
+      "track": "bent-arm-ez-bar-pullover.0bad419023fb15c0.track",
+      "trackBytes": 5830
+    },
+    "dumbbell pullover": {
+      "props": [
+        "bench",
+        "dumbbell"
+      ],
+      "track": "dumbbell-pullover.ba7267664fe6cb05.track",
+      "trackBytes": 1818
+    },
+    "ez bar pullover": {
+      "props": [
+        "bench"
+      ],
+      "track": "ez-bar-pullover.5bc8eba43f00d046.track",
+      "trackBytes": 5817
+    },
+    "kettlebell pullover": {
+      "props": [
+        "bench"
+      ],
+      "track": "kettlebell-pullover.8390a62bc1d18a7a.track",
+      "trackBytes": 3232
+    },
+    "floor kettlebell pullover": {
+      "props": [],
+      "track": "floor-kettlebell-pullover.d7eb98fa4b9ca59f.track",
+      "trackBytes": 3269
+    },
+    "plate pullover": {
+      "props": [
+        "bench"
+      ],
+      "track": "plate-pullover.d1c124e69cf0d8b2.track",
+      "trackBytes": 3107
+    },
+    "svend press": {
+      "variant": "plates",
+      "props": [],
+      "track": "svend-press.131e62b1930ae942.track",
+      "trackBytes": 4309
+    },
+    "dumbbell svend press": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "dumbbell-svend-press.a54549ea3ce759bc.track",
+      "trackBytes": 3460
+    },
+    "single dumbbell svend press": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "single-dumbbell-svend-press.71ff101e36c2022c.track",
+      "trackBytes": 3497
+    },
+    "kettlebell svend press": {
+      "props": [],
+      "track": "kettlebell-svend-press.032d553c994c86fe.track",
+      "trackBytes": 4276
+    },
+    "cable fly": {
+      "props": [],
+      "track": "cable-fly.e5b478fe47562774.track",
+      "trackBytes": 3371
+    },
+    "cable chest press": {
+      "props": [],
+      "track": "cable-chest-press.1ed290bc6c26d136.track",
+      "trackBytes": 5574
+    },
+    "machine chest press": {
+      "props": [],
+      "track": "machine-chest-press.b04f4d4b89169f8c.track",
+      "trackBytes": 4895
+    },
+    "chest press": {
+      "variant": "machine \u00b7 neutral grip",
+      "props": [],
+      "track": "chest-press.cc2e6ee8f6fe00e0.track",
+      "trackBytes": 5266
+    },
+    "pec deck": {
+      "props": [],
+      "track": "pec-deck.787f7f39a663c943.track",
+      "trackBytes": 3960
+    },
+    "seated barbell overhead press": {
+      "props": [
+        "adjustable-bench",
+        "backrest",
+        "barbell"
+      ],
+      "track": "seated-barbell-overhead-press.d7fbc7c74ee21c23.track",
+      "trackBytes": 4950
+    },
+    "paused overhead press": {
+      "props": [
+        "barbell"
+      ],
+      "track": "paused-overhead-press.1d4c98da8ad05db0.track",
+      "trackBytes": 4728
+    },
+    "behind the neck press": {
+      "props": [
+        "barbell"
+      ],
+      "track": "behind-the-neck-press.2aee0a2e66eb51b9.track",
+      "trackBytes": 4798
+    },
+    "push press": {
+      "props": [
+        "barbell"
+      ],
+      "track": "push-press.23c79872512fa1e9.track",
+      "trackBytes": 4815
+    },
+    "shoulder press": {
+      "variant": "standing dumbbells",
+      "props": [
+        "dumbbell"
+      ],
+      "track": "shoulder-press.5431c8c917daf8f6.track",
+      "trackBytes": 4282
+    },
+    "seated dumbbell shoulder press": {
+      "props": [
+        "adjustable-bench",
+        "backrest",
+        "dumbbell"
+      ],
+      "track": "seated-dumbbell-shoulder-press.beb03cd5121b5ce1.track",
+      "trackBytes": 4386
+    },
+    "one arm dumbbell shoulder press": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "one-arm-dumbbell-shoulder-press.dc38e9bbaa657210.track",
+      "trackBytes": 3095
+    },
+    "dumbbell push press": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "dumbbell-push-press.8ee0eff02e4149af.track",
+      "trackBytes": 4413
+    },
+    "one-arm dumbbell push press": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "one-arm-dumbbell-push-press.9651bd45f48b5bca.track",
+      "trackBytes": 3794
+    },
+    "banded overhead press": {
+      "props": [],
+      "track": "banded-overhead-press.6f974be8d57164f7.track",
+      "trackBytes": 5608
+    },
+    "double kettlebell overhead press": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "double-kettlebell-overhead-press.5b920357331fca3d.track",
+      "trackBytes": 4323
+    },
+    "one arm kettlebell shoulder press": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "one-arm-kettlebell-shoulder-press.fb1eae8dedcab6d7.track",
+      "trackBytes": 3154
+    },
+    "one arm kettlebell push press": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "one-arm-kettlebell-push-press.c26e76f54418ce40.track",
+      "trackBytes": 3799
+    },
+    "double kettlebell push press": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "double-kettlebell-push-press.57f89ad0f3df2506.track",
+      "trackBytes": 4411
+    },
+    "one-arm kettlebell bottoms-up press": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "one-arm-kettlebell-bottoms-up-press.e4a44c885deb1bcc.track",
+      "trackBytes": 3133
+    },
+    "machine shoulder press": {
+      "props": [
+        "adjustable-bench",
+        "backrest"
+      ],
+      "track": "machine-shoulder-press.e5ace4e1913121b7.track",
+      "trackBytes": 7191
+    },
+    "single-arm machine shoulder press": {
+      "props": [
+        "adjustable-bench",
+        "backrest"
+      ],
+      "track": "single-arm-machine-shoulder-press.3b7d2de041b47af6.track",
+      "trackBytes": 4964
+    },
+    "smith machine shoulder press": {
+      "props": [
+        "adjustable-bench",
+        "backrest",
+        "barbell"
+      ],
+      "track": "smith-machine-shoulder-press.fdcd60526019e1f6.track",
+      "trackBytes": 5327
+    },
+    "seated smith machine shoulder press": {
+      "props": [
+        "adjustable-bench",
+        "backrest",
+        "barbell"
+      ],
+      "track": "seated-smith-machine-shoulder-press.4680d7d8cc0f6320.track",
+      "trackBytes": 5711
+    },
+    "arnold press": {
+      "variant": "seated",
+      "props": [
+        "adjustable-bench",
+        "backrest",
+        "dumbbell"
+      ],
+      "track": "arnold-press.3ced2f69f872bf10.track",
+      "trackBytes": 4471
+    },
+    "dumbbell curl and press": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "dumbbell-curl-and-press.7899c5b4d3858015.track",
+      "trackBytes": 4350
+    },
+    "kettlebell overhead hold": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "kettlebell-overhead-hold.788f707162f74231.track",
+      "trackBytes": 2361
+    },
+    "kettlebell rack hold": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "kettlebell-rack-hold.64d4d0b48372209b.track",
+      "trackBytes": 1639
+    },
+    "kettlebell bottoms-up hold": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "kettlebell-bottoms-up-hold.2546d0c3e34e9166.track",
+      "trackBytes": 1632
+    },
+    "plate pinch": {
+      "props": [],
+      "track": "plate-pinch.2631d8a56bb5a491.track",
+      "trackBytes": 3057
+    },
+    "landmine press": {
+      "props": [],
+      "track": "landmine-press.13b5b2f2dbbb3217.track",
+      "trackBytes": 5379
+    },
+    "one-arm landmine press": {
+      "props": [],
+      "track": "one-arm-landmine-press.00585deca29719a4.track",
+      "trackBytes": 4495
+    },
+    "landmine single-arm overhead hold": {
+      "props": [],
+      "track": "landmine-single-arm-overhead-hold.082c31ade148caf4.track",
+      "trackBytes": 3325
+    },
+    "barbell upright row": {
+      "props": [
+        "barbell"
+      ],
+      "track": "barbell-upright-row.d213a585703edca6.track",
+      "trackBytes": 4155
+    },
+    "ez-bar upright row": {
+      "props": [],
+      "track": "ez-bar-upright-row.2087cf7cf76ac0e5.track",
+      "trackBytes": 7743
+    },
+    "cable upright row": {
+      "props": [],
+      "track": "cable-upright-row.fb083d52107c9564.track",
+      "trackBytes": 5697
+    },
+    "dumbbell upright row": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "dumbbell-upright-row.6904d207ac1a1299.track",
+      "trackBytes": 4149
+    },
+    "smith machine upright row": {
+      "props": [
+        "barbell"
+      ],
+      "track": "smith-machine-upright-row.74878e5a99cc437f.track",
+      "trackBytes": 5097
+    },
+    "chest supported dumbbell shrug": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "chest-supported-dumbbell-shrug.3381c953270c0cb4.track",
+      "trackBytes": 2276
+    },
+    "ez-bar shrug": {
+      "props": [],
+      "track": "ez-bar-shrug.6d5e8c66da05c189.track",
+      "trackBytes": 4645
+    },
+    "smith machine shrug": {
+      "props": [
+        "barbell"
+      ],
+      "track": "smith-machine-shrug.2ecd2a0baac06bc5.track",
+      "trackBytes": 3206
+    },
+    "plate-loaded shrug": {
+      "props": [],
+      "track": "plate-loaded-shrug.972718a43ee5a7fa.track",
+      "trackBytes": 3206
+    },
+    "ez-bar front raise": {
+      "props": [],
+      "track": "ez-bar-front-raise.58e2ae61b6455346.track",
+      "trackBytes": 5500
+    },
+    "cable front raise": {
+      "variant": "straight bar",
+      "props": [],
+      "track": "cable-front-raise.d02c0a162397f941.track",
+      "trackBytes": 3394
+    },
+    "straight-bar cable front raise": {
+      "props": [],
+      "track": "straight-bar-cable-front-raise.63673e380c5cff22.track",
+      "trackBytes": 3547
+    },
+    "plate-loaded lateral raise": {
+      "props": [
+        "adjustable-bench",
+        "backrest"
+      ],
+      "track": "plate-loaded-lateral-raise.4715952a34e0d8c0.track",
+      "trackBytes": 4963
+    },
+    "single-arm plate-loaded lateral raise": {
+      "props": [
+        "adjustable-bench",
+        "backrest"
+      ],
+      "track": "single-arm-plate-loaded-lateral-raise.8ebd5e6f66be8edd.track",
+      "trackBytes": 3422
+    },
+    "band shoulder external rotation": {
+      "props": [],
+      "track": "band-shoulder-external-rotation.f5e6b5188310ee74.track",
+      "trackBytes": 1899
+    },
+    "cable external rotation": {
+      "props": [],
+      "track": "cable-external-rotation.4022ba99aff087b1.track",
+      "trackBytes": 2490
+    },
+    "band pull apart": {
+      "props": [],
+      "track": "band-pull-apart.2f1e47eb7fd299d9.track",
+      "trackBytes": 1884
+    },
+    "banded pallof press": {
+      "props": [],
+      "track": "banded-pallof-press.a7c28b3b7081b7ef.track",
+      "trackBytes": 4168
+    },
+    "cable pallof press": {
+      "props": [],
+      "track": "cable-pallof-press.3c1365308570237e.track",
+      "trackBytes": 4505
+    },
+    "walking": {
+      "props": [],
+      "track": "walking.abecbe45fad3a9e4.track",
+      "trackBytes": 6051
+    },
+    "heel-to-toe walk": {
+      "props": [],
+      "track": "heel-to-toe-walk.c6ac3c295c03bfb7.track",
+      "trackBytes": 6246
+    },
+    "dumbbell farmer's walk": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "dumbbell-farmer-s-walk.de9d6c1c9d89f904.track",
+      "trackBytes": 4433
+    },
+    "kettlebell farmer's walk": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "kettlebell-farmer-s-walk.cd9a88f8a9be305f.track",
+      "trackBytes": 4436
+    },
+    "suitcase carry": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "suitcase-carry.fa768078f52aa3c5.track",
+      "trackBytes": 4999
+    },
+    "dumbbell overhead carry": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "dumbbell-overhead-carry.78ecd2a83b813256.track",
+      "trackBytes": 7831
+    },
+    "double dumbbell overhead carry": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "double-dumbbell-overhead-carry.ed53f59916ca4005.track",
+      "trackBytes": 5877
+    },
+    "kettlebell overhead carry": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "kettlebell-overhead-carry.7dc49dbf32bcf60c.track",
+      "trackBytes": 8051
+    },
+    "double kettlebell overhead carry": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "double-kettlebell-overhead-carry.22d147f70826d918.track",
+      "trackBytes": 5930
+    },
+    "sandbag carry": {
+      "props": [],
+      "track": "sandbag-carry.2e2af02c2d01a5c1.track",
+      "trackBytes": 5449
+    },
+    "tandem stance": {
+      "props": [],
+      "track": "tandem-stance.a6cb6bcd5109c2db.track",
+      "trackBytes": 3173
+    },
+    "balance dome stand": {
+      "props": [],
+      "track": "balance-dome-stand.143218719593a775.track",
+      "trackBytes": 4497
+    },
+    "balance dome single-leg stand": {
+      "props": [],
+      "track": "balance-dome-single-leg-stand.f3969b0b3437ee12.track",
+      "trackBytes": 4246
+    },
+    "supported single-leg stand": {
+      "props": [],
+      "track": "supported-single-leg-stand.dddf9f2de07c3594.track",
+      "trackBytes": 5360
+    },
+    "front-to-back leg swing": {
+      "props": [],
+      "track": "front-to-back-leg-swing.df24ac2e6eef5f1b.track",
+      "trackBytes": 913
+    },
+    "lateral leg swing": {
+      "props": [],
+      "track": "lateral-leg-swing.57dd00f5a656bd93.track",
+      "trackBytes": 961
+    },
+    "halo": {
+      "variant": "dumbbell",
+      "props": [],
+      "track": "halo.f21633dd80ad4610.track",
+      "trackBytes": 6425
+    },
+    "kettlebell halo": {
+      "props": [],
+      "track": "kettlebell-halo.3470b4d472265c38.track",
+      "trackBytes": 6966
+    },
+    "treadmill running": {
+      "props": [
+        "running-deck"
+      ],
+      "track": "treadmill-running.cb5c88678baef65b.track",
+      "trackBytes": 1508
+    },
+    "elliptical trainer": {
+      "props": [
+        "cross-trainer",
+        "glide-plate"
+      ],
+      "track": "elliptical-trainer.a8760446245e11ef.track",
+      "trackBytes": 3608
+    },
+    "incline treadmill walk": {
+      "props": [
+        "running-deck"
+      ],
+      "track": "incline-treadmill-walk.119fcfe9f1d4b286.track",
+      "trackBytes": 2727
+    },
+    "air bike": {
+      "props": [
+        "cycle-pedal"
+      ],
+      "track": "air-bike.b9125953861f059a.track",
+      "trackBytes": 3973
+    },
+    "knee drive": {
+      "props": [],
+      "track": "knee-drive.935a4b38fcc89732.track",
+      "trackBytes": 2449
+    },
+    "weighted jumping jacks": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "weighted-jumping-jacks.d489fd130ef25c8d.track",
+      "trackBytes": 2175
+    },
+    "seal jacks": {
+      "props": [],
+      "track": "seal-jacks.64419fd2358c8ee5.track",
+      "trackBytes": 1482
+    },
+    "butt kickers": {
+      "props": [],
+      "track": "butt-kickers.804fb87f054a8a70.track",
+      "trackBytes": 1750
+    },
+    "heel flicks": {
+      "props": [],
+      "track": "heel-flicks.bda45f279c6ee064.track",
+      "trackBytes": 1607
+    },
+    "skierg": {
+      "props": [],
+      "track": "skierg.e74a403c88a391f3.track",
+      "trackBytes": 5031
+    },
+    "battle ropes": {
+      "props": [],
+      "track": "battle-ropes.b9f01282b4e9669b.track",
+      "trackBytes": 3931
+    },
+    "battle rope double slam": {
+      "props": [],
+      "track": "battle-rope-double-slam.f19943570ee33610.track",
+      "trackBytes": 7442
+    },
+    "pause squat": {
+      "props": [
+        "barbell"
+      ],
+      "track": "pause-squat.221246cc5743c48a.track",
+      "trackBytes": 4443
+    },
+    "barbell isometric squat hold": {
+      "props": [
+        "barbell"
+      ],
+      "track": "barbell-isometric-squat-hold.703738dd6f2f5d29.track",
+      "trackBytes": 3416
+    },
+    "sumo squat": {
+      "props": [
+        "barbell"
+      ],
+      "track": "sumo-squat.aab8232428ff8466.track",
+      "trackBytes": 4682
+    },
+    "heel-elevated squat": {
+      "props": [
+        "barbell"
+      ],
+      "track": "heel-elevated-squat.86937a07eb16044b.track",
+      "trackBytes": 4751
+    },
+    "barbell box squat": {
+      "props": [
+        "barbell"
+      ],
+      "track": "barbell-box-squat.dee752f71131623f.track",
+      "trackBytes": 4530
+    },
+    "box squat": {
+      "props": [],
+      "track": "box-squat.65fbdc8b8774a045.track",
+      "trackBytes": 6851
+    },
+    "squat pulse": {
+      "props": [],
+      "track": "squat-pulse.2e59d655d633b4d9.track",
+      "trackBytes": 5978
+    },
+    "deep squat hold": {
+      "props": [],
+      "track": "deep-squat-hold.ae4d1f91e6455348.track",
+      "trackBytes": 3408
+    },
+    "squat hold": {
+      "props": [],
+      "track": "squat-hold.69d54b080c9823b6.track",
+      "trackBytes": 5174
+    },
+    "balance dome squat": {
+      "props": [],
+      "track": "balance-dome-squat.16661668044a3b43.track",
+      "trackBytes": 7218
+    },
+    "balance dome squat hold": {
+      "props": [],
+      "track": "balance-dome-squat-hold.c9493d10c7538f05.track",
+      "trackBytes": 5222
+    },
+    "banded squat": {
+      "props": [],
+      "track": "banded-squat.ba75e52cd3230043.track",
+      "trackBytes": 4808
+    },
+    "wall sit": {
+      "props": [],
+      "track": "wall-sit.053e7d73b253a0b3.track",
+      "trackBytes": 2645
+    },
+    "stability ball wall squat": {
+      "props": [],
+      "track": "stability-ball-wall-squat.df00e2ebf85febca.track",
+      "trackBytes": 6221
+    },
+    "smith machine squat": {
+      "props": [
+        "barbell"
+      ],
+      "track": "smith-machine-squat.f2d4c50d2a71264a.track",
+      "trackBytes": 5522
+    },
+    "smith machine front squat": {
+      "props": [
+        "barbell"
+      ],
+      "track": "smith-machine-front-squat.3b795510e031be51.track",
+      "trackBytes": 10741
+    },
+    "dumbbell front squat": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "dumbbell-front-squat.9d29210cf60c2ef8.track",
+      "trackBytes": 4668
+    },
+    "dumbbell sumo squat": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "dumbbell-sumo-squat.b77a53b2066b0c82.track",
+      "trackBytes": 5628
+    },
+    "dumbbell somersault squat": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "dumbbell-somersault-squat.e8f94d83f87eca39.track",
+      "trackBytes": 5648
+    },
+    "deficit squat": {
+      "variant": "dumbbell between the legs",
+      "props": [
+        "dumbbell"
+      ],
+      "track": "deficit-squat.2a816dbcdc2222df.track",
+      "trackBytes": 5810
+    },
+    "kettlebell squat": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "kettlebell-squat.b270f520781b3800.track",
+      "trackBytes": 4686
+    },
+    "one arm kettlebell front squat": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "one-arm-kettlebell-front-squat.47f290f30ed79c8d.track",
+      "trackBytes": 7151
+    },
+    "zercher squat": {
+      "props": [
+        "barbell"
+      ],
+      "track": "zercher-squat.d4d725e2b6479adf.track",
+      "trackBytes": 4682
+    },
+    "barbell zercher squat hold": {
+      "props": [
+        "barbell"
+      ],
+      "track": "barbell-zercher-squat-hold.2fc2aee17093c7ea.track",
+      "trackBytes": 3418
+    },
+    "barbell zercher hold": {
+      "props": [
+        "barbell"
+      ],
+      "track": "barbell-zercher-hold.d68f2aa4f9ea5307.track",
+      "trackBytes": 3363
+    },
+    "overhead squat": {
+      "props": [
+        "barbell"
+      ],
+      "track": "overhead-squat.6755b0bfa9ba1725.track",
+      "trackBytes": 7330
+    },
+    "trx squat": {
+      "props": [],
+      "track": "trx-squat.44a261209953ab9c.track",
+      "trackBytes": 10330
+    },
+    "chair pose": {
+      "props": [],
+      "track": "chair-pose.7625ee6d7e40d4b1.track",
+      "trackBytes": 3858
+    },
+    "lunge": {
+      "props": [],
+      "track": "lunge.7fe86029a797457d.track",
+      "trackBytes": 4225
+    },
+    "barbell lunge": {
+      "props": [
+        "barbell"
+      ],
+      "track": "barbell-lunge.95112c23357041ec.track",
+      "trackBytes": 4127
+    },
+    "dumbbell lunge": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "dumbbell-lunge.c40f941e79e40607.track",
+      "trackBytes": 4650
+    },
+    "kettlebell goblet lunge": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "kettlebell-goblet-lunge.3bf9b43db267c66f.track",
+      "trackBytes": 3974
+    },
+    "kettlebell rotational lunge": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "kettlebell-rotational-lunge.c3362f4830ddd828.track",
+      "trackBytes": 4240
+    },
+    "bodyweight reverse lunge": {
+      "props": [],
+      "track": "bodyweight-reverse-lunge.0e03348e08b6a110.track",
+      "trackBytes": 3562
+    },
+    "step-back lunge": {
+      "variant": "bodyweight",
+      "props": [],
+      "track": "step-back-lunge.a42984712294ae1c.track",
+      "trackBytes": 4365
+    },
+    "reverse lunge": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "reverse-lunge.32b24c93a08d2019.track",
+      "trackBytes": 4555
+    },
+    "barbell reverse lunge": {
+      "props": [
+        "barbell"
+      ],
+      "track": "barbell-reverse-lunge.5fd4defc8955e952.track",
+      "trackBytes": 4192
+    },
+    "smith machine reverse lunge": {
+      "props": [
+        "barbell"
+      ],
+      "track": "smith-machine-reverse-lunge.7ec323371f8509ee.track",
+      "trackBytes": 5072
+    },
+    "kettlebell reverse lunge": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "kettlebell-reverse-lunge.47ce611fb5da2cb2.track",
+      "trackBytes": 4763
+    },
+    "kettlebell lunge press": {
+      "variant": "double kettlebell",
+      "props": [
+        "kettlebell"
+      ],
+      "track": "kettlebell-lunge-press.576535ab1617842a.track",
+      "trackBytes": 8971
+    },
+    "kettlebell offset reverse lunge and press": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "kettlebell-offset-reverse-lunge-and-press.a5a2c09d7c5510d4.track",
+      "trackBytes": 8701
+    },
+    "curtsey lunges": {
+      "variant": "dumbbells",
+      "props": [
+        "dumbbell"
+      ],
+      "track": "curtsey-lunges.f6d47f0bac33f5cf.track",
+      "trackBytes": 4848
+    },
+    "split squat": {
+      "props": [],
+      "track": "split-squat.1e2b84cacefd83dc.track",
+      "trackBytes": 4972
+    },
+    "isometric split squat": {
+      "props": [],
+      "track": "isometric-split-squat.e113c27f8a0588aa.track",
+      "trackBytes": 3767
+    },
+    "dumbbell split squat": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "dumbbell-split-squat.684ebdc6ef70d040.track",
+      "trackBytes": 6086
+    },
+    "smith machine split squat": {
+      "props": [
+        "barbell"
+      ],
+      "track": "smith-machine-split-squat.51adbccf4c9fed9d.track",
+      "trackBytes": 6627
+    },
+    "barbell bulgarian split squat": {
+      "props": [
+        "bench",
+        "barbell"
+      ],
+      "track": "barbell-bulgarian-split-squat.c28bef8e1391929d.track",
+      "trackBytes": 5457
+    },
+    "kettlebell bulgarian split squat": {
+      "props": [
+        "bench",
+        "kettlebell"
+      ],
+      "track": "kettlebell-bulgarian-split-squat.c4ae457e7ada4e10.track",
+      "trackBytes": 6237
+    },
+    "smith machine bulgarian split squat": {
+      "props": [
+        "bench",
+        "barbell"
+      ],
+      "track": "smith-machine-bulgarian-split-squat.b412919b1a44840b.track",
+      "trackBytes": 6585
+    },
+    "trx lunge": {
+      "props": [],
+      "track": "trx-lunge.c149aa2434632496.track",
+      "trackBytes": 6358
+    },
+    "single leg squat": {
+      "props": [],
+      "track": "single-leg-squat.95bf983f834453f5.track",
+      "trackBytes": 6656
+    },
+    "single-leg box squat": {
+      "props": [],
+      "track": "single-leg-box-squat.a8e97cc3b9d6be8b.track",
+      "trackBytes": 6688
+    },
+    "pistol squat": {
+      "props": [],
+      "track": "pistol-squat.9652c5bb0782ce2d.track",
+      "trackBytes": 6706
+    },
+    "dumbbell pistol squat": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "dumbbell-pistol-squat.9f62a5cfa8e9c4b3.track",
+      "trackBytes": 4897
+    },
+    "kettlebell pistol squat": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "kettlebell-pistol-squat.3839ebf5da903b58.track",
+      "trackBytes": 4912
+    },
+    "trx pistol squat": {
+      "props": [],
+      "track": "trx-pistol-squat.389be93afbb41825.track",
+      "trackBytes": 13168
+    },
+    "shrimp squat": {
+      "props": [],
+      "track": "shrimp-squat.db8b7ca59c3fd523.track",
+      "trackBytes": 9409
+    },
+    "sissy squat": {
+      "props": [],
+      "track": "sissy-squat.081ab1cbd4e3f973.track",
+      "trackBytes": 6394
+    },
+    "cossack squat": {
+      "props": [],
+      "track": "cossack-squat.47d1771644d99ad6.track",
+      "trackBytes": 5637
+    },
+    "side lunge": {
+      "props": [],
+      "track": "side-lunge.4d8a6dc9ac920f5b.track",
+      "trackBytes": 3506
+    },
+    "squat to lateral leg lift": {
+      "props": [],
+      "track": "squat-to-lateral-leg-lift.348b399a89c6faba.track",
+      "trackBytes": 5338
+    },
+    "balance dome step-up": {
+      "props": [],
+      "track": "balance-dome-step-up.c7bf57035f1887d1.track",
+      "trackBytes": 4947
+    },
+    "step-up to balance": {
+      "props": [],
+      "track": "step-up-to-balance.978edb7745a44155.track",
+      "trackBytes": 5331
+    },
+    "dumbbell step-up to balance": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "dumbbell-step-up-to-balance.a3cae4f8a6f68ec8.track",
+      "trackBytes": 5203
+    },
+    "kettlebell step-up to balance": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "kettlebell-step-up-to-balance.e939203329071c42.track",
+      "trackBytes": 5207
+    },
+    "step up lunges": {
+      "variant": "bodyweight",
+      "props": [],
+      "track": "step-up-lunges.b7db58ebf34239f6.track",
+      "trackBytes": 11279
+    },
+    "banded lateral walk": {
+      "props": [],
+      "track": "banded-lateral-walk.4141a0a0ae53b53f.track",
+      "trackBytes": 3116
+    },
+    "banded sumo walk": {
+      "props": [],
+      "track": "banded-sumo-walk.e7bd0bec86021fa3.track",
+      "trackBytes": 5170
+    },
+    "broad jump": {
+      "props": [],
+      "track": "broad-jump.282be260e14ad88d.track",
+      "trackBytes": 3393
+    },
+    "burpee broad jump": {
+      "props": [],
+      "track": "burpee-broad-jump.82f5af7e70d8ad73.track",
+      "trackBytes": 7380
+    },
+    "box jump": {
+      "props": [],
+      "track": "box-jump.fe4018280a6c1f0d.track",
+      "trackBytes": 6120
+    },
+    "star jump": {
+      "props": [],
+      "track": "star-jump.a6ba92d86e656671.track",
+      "trackBytes": 3357
+    },
+    "tuck jump": {
+      "props": [],
+      "track": "tuck-jump.26cdbb03f39dbc49.track",
+      "trackBytes": 3436
+    },
+    "squat jumps 180": {
+      "props": [],
+      "track": "squat-jumps-180.af971c84ce40d522.track",
+      "trackBytes": 4022
+    },
+    "jump lunges": {
+      "props": [],
+      "track": "jump-lunges.ef5b1ce2d931c0e1.track",
+      "trackBytes": 2827
+    },
+    "plyo lunge": {
+      "props": [],
+      "track": "plyo-lunge.7be6e72921f16d92.track",
+      "trackBytes": 3070
+    },
+    "compass jump": {
+      "props": [],
+      "track": "compass-jump.37183b7313873938.track",
+      "trackBytes": 2806
+    },
+    "skaters": {
+      "props": [],
+      "track": "skaters.a29850db96df7d1b.track",
+      "trackBytes": 3045
+    },
+    "bounds": {
+      "props": [],
+      "track": "bounds.f78f6d4994dfc21d.track",
+      "trackBytes": 2202
+    },
+    "sled push": {
+      "props": [],
+      "track": "sled-push.9dc2636e37e788e7.track",
+      "trackBytes": 14154
+    },
+    "sled row": {
+      "props": [],
+      "track": "sled-row.024a6754047ecce3.track",
+      "trackBytes": 9231
+    },
+    "pause deadlift": {
+      "props": [
+        "barbell"
+      ],
+      "track": "pause-deadlift.0ba32446d1ccbc0c.track",
+      "trackBytes": 7309
+    },
+    "deficit deadlift": {
+      "props": [
+        "barbell"
+      ],
+      "track": "deficit-deadlift.916b3238d747fdb2.track",
+      "trackBytes": 7284
+    },
+    "sumo deadlift": {
+      "props": [
+        "barbell"
+      ],
+      "track": "sumo-deadlift.1de4a5b0300ecc82.track",
+      "trackBytes": 6746
+    },
+    "stiff leg deadlift": {
+      "props": [
+        "barbell"
+      ],
+      "track": "stiff-leg-deadlift.89eb5bf07ff70e81.track",
+      "trackBytes": 6791
+    },
+    "rack pull": {
+      "props": [
+        "barbell"
+      ],
+      "track": "rack-pull.cd82b77fb2ac7537.track",
+      "trackBytes": 6409
+    },
+    "dumbbell deadlift": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "dumbbell-deadlift.28dd93d48e138448.track",
+      "trackBytes": 6438
+    },
+    "hex bar deadlift": {
+      "props": [],
+      "track": "hex-bar-deadlift.560cecaa7c4d2024.track",
+      "trackBytes": 11344
+    },
+    "kettlebell deadlift": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "kettlebell-deadlift.6b0db705a317b055.track",
+      "trackBytes": 6521
+    },
+    "kettlebell sumo deadlift": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "kettlebell-sumo-deadlift.11af804c0d07d12a.track",
+      "trackBytes": 6629
+    },
+    "kettlebell sumo high pull": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "kettlebell-sumo-high-pull.ff20d20dee5550ba.track",
+      "trackBytes": 5058
+    },
+    "bodyweight good morning": {
+      "props": [],
+      "track": "bodyweight-good-morning.ef94168c1e5e13ed.track",
+      "trackBytes": 3783
+    },
+    "good morning": {
+      "props": [
+        "barbell"
+      ],
+      "track": "good-morning.880792c984cacb47.track",
+      "trackBytes": 3827
+    },
+    "banded good morning": {
+      "props": [],
+      "track": "banded-good-morning.543a61f9f063e5a4.track",
+      "trackBytes": 3933
+    },
+    "smith machine good morning": {
+      "props": [
+        "barbell"
+      ],
+      "track": "smith-machine-good-morning.2a28ff7e7f533e8b.track",
+      "trackBytes": 4721
+    },
+    "banded romanian deadlift": {
+      "props": [],
+      "track": "banded-romanian-deadlift.681ff5d9883e753f.track",
+      "trackBytes": 6283
+    },
+    "ez-bar romanian deadlift": {
+      "props": [],
+      "track": "ez-bar-romanian-deadlift.dd54eb18ca899c35.track",
+      "trackBytes": 10063
+    },
+    "smith machine romanian deadlift": {
+      "props": [
+        "barbell"
+      ],
+      "track": "smith-machine-romanian-deadlift.e5e2692c92ec2f44.track",
+      "trackBytes": 7293
+    },
+    "double dumbbell kickstand deadlift": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "double-dumbbell-kickstand-deadlift.b7b1b1309507d56b.track",
+      "trackBytes": 7552
+    },
+    "dumbbell kickstand deadlift": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "dumbbell-kickstand-deadlift.8ba23b2634db79fb.track",
+      "trackBytes": 7748
+    },
+    "kettlebell kickstand deadlift": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "kettlebell-kickstand-deadlift.9b848a85d5b46c5d.track",
+      "trackBytes": 8405
+    },
+    "single leg rdl hold": {
+      "props": [],
+      "track": "single-leg-rdl-hold.f0db889dc619505e.track",
+      "trackBytes": 5535
+    },
+    "single leg romanian deadlift": {
+      "variant": "two dumbbells",
+      "props": [
+        "dumbbell"
+      ],
+      "track": "single-leg-romanian-deadlift.79d2a04b45bca962.track",
+      "trackBytes": 7113
+    },
+    "kettlebell single leg deadlift": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "kettlebell-single-leg-deadlift.4718727ea7284cea.track",
+      "trackBytes": 7560
+    },
+    "one-arm single-leg dumbbell romanian deadlift": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "one-arm-single-leg-dumbbell-romanian-deadlift.21f4b1fffb58aac3.track",
+      "trackBytes": 7886
+    },
+    "one-arm single-leg kettlebell romanian deadlift": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "one-arm-single-leg-kettlebell-romanian-deadlift.04b6cdc741caa37b.track",
+      "trackBytes": 7784
+    },
+    "band pull-through": {
+      "props": [],
+      "track": "band-pull-through.a77d6ef6c7482f5c.track",
+      "trackBytes": 5353
+    },
+    "cable pull-through": {
+      "props": [],
+      "track": "cable-pull-through.15cc1d835db2ea68.track",
+      "trackBytes": 5723
+    },
+    "one arm kettlebell swing": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "one-arm-kettlebell-swing.bc288a495e115ccc.track",
+      "trackBytes": 4555
+    },
+    "one-arm dumbbell swing": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "one-arm-dumbbell-swing.31d104814b1f7331.track",
+      "trackBytes": 4391
+    },
+    "dumbbell windmill": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "dumbbell-windmill.cda398cd6901164b.track",
+      "trackBytes": 10454
+    },
+    "kettlebell windmills": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "kettlebell-windmills.99fb2ff4e11bb2f3.track",
+      "trackBytes": 10631
+    },
+    "clean": {
+      "props": [
+        "barbell"
+      ],
+      "track": "clean.e45239e6d43fe946.track",
+      "trackBytes": 7831
+    },
+    "hang clean": {
+      "props": [
+        "barbell"
+      ],
+      "track": "hang-clean.dc1e7730906b14a8.track",
+      "trackBytes": 7600
+    },
+    "hang power clean": {
+      "props": [
+        "barbell"
+      ],
+      "track": "hang-power-clean.183a5a94b7e33043.track",
+      "trackBytes": 6878
+    },
+    "clean and jerk": {
+      "props": [
+        "barbell"
+      ],
+      "track": "clean-and-jerk.54ca9952d1930739.track",
+      "trackBytes": 13022
+    },
+    "push jerk": {
+      "props": [
+        "barbell"
+      ],
+      "track": "push-jerk.95e3737d5e7503d8.track",
+      "trackBytes": 5072
+    },
+    "split jerk": {
+      "props": [
+        "barbell"
+      ],
+      "track": "split-jerk.0f595b994f8c5748.track",
+      "trackBytes": 7561
+    },
+    "snatch": {
+      "props": [
+        "barbell"
+      ],
+      "track": "snatch.83fef9e1a2e4da53.track",
+      "trackBytes": 8002
+    },
+    "hang snatch": {
+      "props": [
+        "barbell"
+      ],
+      "track": "hang-snatch.afcd6e2a3f30fc07.track",
+      "trackBytes": 7951
+    },
+    "muscle snatch": {
+      "props": [
+        "barbell"
+      ],
+      "track": "muscle-snatch.8c0f116f93e61843.track",
+      "trackBytes": 4404
+    },
+    "double kettlebell jerk": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "double-kettlebell-jerk.d164d2be52fa7ab9.track",
+      "trackBytes": 6582
+    },
+    "double kettlebell split jerk": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "double-kettlebell-split-jerk.d749b7745ce45325.track",
+      "trackBytes": 10639
+    },
+    "double kettlebell clean": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "double-kettlebell-clean.f724af3d1e745888.track",
+      "trackBytes": 6536
+    },
+    "double kettlebell clean and press": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "double-kettlebell-clean-and-press.3a88a9ea23e14a66.track",
+      "trackBytes": 8586
+    },
+    "double kettlebell dead clean": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "double-kettlebell-dead-clean.7f68478b35acec87.track",
+      "trackBytes": 5953
+    },
+    "double kettlebell swing snatch": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "double-kettlebell-swing-snatch.38006cd6dad5be82.track",
+      "trackBytes": 8184
+    },
+    "double kettlebell dead split snatch": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "double-kettlebell-dead-split-snatch.66bbda2890b16e47.track",
+      "trackBytes": 8671
+    },
+    "kettlebell swing clean": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "kettlebell-swing-clean.f38ff31c10f118df.track",
+      "trackBytes": 6946
+    },
+    "single arm clean and press": {
+      "variant": "kettlebell",
+      "props": [
+        "kettlebell"
+      ],
+      "track": "single-arm-clean-and-press.cfcdedb6fc4268b6.track",
+      "trackBytes": 6766
+    },
+    "dumbbell clean and press": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "dumbbell-clean-and-press.9533428932fe37cf.track",
+      "trackBytes": 8124
+    },
+    "dumbbell snatch": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "dumbbell-snatch.a1f0e898d3c39e3f.track",
+      "trackBytes": 4510
+    },
+    "wide-stance leg press": {
+      "props": [
+        "leg-seat",
+        "seat-pad",
+        "press-frame"
+      ],
+      "track": "wide-stance-leg-press.cef372f69f77791e.track",
+      "trackBytes": 5572
+    },
+    "close-stance leg press": {
+      "props": [
+        "leg-seat",
+        "seat-pad",
+        "press-frame"
+      ],
+      "track": "close-stance-leg-press.da6e2a7c59201f78.track",
+      "trackBytes": 5392
+    },
+    "high-foot leg press": {
+      "props": [
+        "leg-seat",
+        "seat-pad",
+        "press-frame"
+      ],
+      "track": "high-foot-leg-press.338c20052b2f6ed1.track",
+      "trackBytes": 5453
+    },
+    "single leg press": {
+      "props": [
+        "leg-seat",
+        "seat-pad",
+        "press-frame"
+      ],
+      "track": "single-leg-press.2581e9648a42668a.track",
+      "trackBytes": 4631
+    },
+    "horizontal leg press": {
+      "props": [
+        "leg-seat",
+        "seat-pad"
+      ],
+      "track": "horizontal-leg-press.7d16a0b7c85b5be2.track",
+      "trackBytes": 5609
+    },
+    "seated leg curl": {
+      "props": [
+        "leg-seat",
+        "seat-pad",
+        "leg-base",
+        "leg-link",
+        "knee-arm"
+      ],
+      "track": "seated-leg-curl.020b98497804ffd1.track",
+      "trackBytes": 1053
+    },
+    "single leg extension": {
+      "props": [
+        "leg-seat",
+        "seat-pad",
+        "leg-base",
+        "leg-link",
+        "knee-arm"
+      ],
+      "track": "single-leg-extension.dc7860ed9e1d83ae.track",
+      "trackBytes": 1024
+    },
+    "lying leg curl": {
+      "props": [],
+      "track": "lying-leg-curl.d81fcf6232604658.track",
+      "trackBytes": 2261
+    },
+    "single leg lying leg curl": {
+      "props": [],
+      "track": "single-leg-lying-leg-curl.8bde647258c60682.track",
+      "trackBytes": 2396
+    },
+    "back extension": {
+      "props": [
+        "extension-bench",
+        "foam-roller"
+      ],
+      "track": "back-extension.2c30e2e1bdd13291.track",
+      "trackBytes": 2207
+    },
+    "hyperextension bench hold": {
+      "props": [
+        "extension-bench",
+        "foam-roller"
+      ],
+      "track": "hyperextension-bench-hold.83b20ba9c43245fe.track",
+      "trackBytes": 1506
+    },
+    "machine back extension": {
+      "props": [],
+      "track": "machine-back-extension.a2b3e8213b3b04e6.track",
+      "trackBytes": 7569
+    },
+    "nordic hamstring curl": {
+      "props": [],
+      "track": "nordic-hamstring-curl.78f4d757d5df1fea.track",
+      "trackBytes": 5387
+    },
+    "reverse nordic curl": {
+      "props": [],
+      "track": "reverse-nordic-curl.c5df98b8b79080c2.track",
+      "trackBytes": 1752
+    },
+    "barbell calf raise": {
+      "props": [
+        "calf-block",
+        "barbell"
+      ],
+      "track": "barbell-calf-raise.61dc09100ff426a9.track",
+      "trackBytes": 1833
+    },
+    "bodyweight calf raise": {
+      "props": [
+        "calf-block"
+      ],
+      "track": "bodyweight-calf-raise.ca20fd3e794a435e.track",
+      "trackBytes": 1783
+    },
+    "calf raise hold": {
+      "props": [
+        "calf-block"
+      ],
+      "track": "calf-raise-hold.f6cb03c4542e0820.track",
+      "trackBytes": 1391
+    },
+    "single leg calf raise": {
+      "props": [
+        "calf-block"
+      ],
+      "track": "single-leg-calf-raise.a48bbf134c808848.track",
+      "trackBytes": 3203
+    },
+    "smith machine calf raise": {
+      "props": [
+        "calf-block",
+        "barbell"
+      ],
+      "track": "smith-machine-calf-raise.d4d46b6a027487ef.track",
+      "trackBytes": 3284
+    },
+    "standing calf raise": {
+      "props": [
+        "calf-block"
+      ],
+      "track": "standing-calf-raise.c67330c4e6492f1f.track",
+      "trackBytes": 6184
+    },
+    "donkey calf raise": {
+      "props": [
+        "calf-block"
+      ],
+      "track": "donkey-calf-raise.fd69fd477e025265.track",
+      "trackBytes": 5194
+    },
+    "plate-loaded donkey calf raise": {
+      "props": [
+        "calf-block"
+      ],
+      "track": "plate-loaded-donkey-calf-raise.993c322f753b0a75.track",
+      "trackBytes": 6202
+    },
+    "hack squat": {
+      "props": [],
+      "track": "hack-squat.97dc4581da3388bf.track",
+      "trackBytes": 10874
+    },
+    "hack squat calf raise": {
+      "props": [
+        "calf-block"
+      ],
+      "track": "hack-squat-calf-raise.3867afc90d9229f9.track",
+      "trackBytes": 8083
+    },
+    "seated calf raise": {
+      "props": [
+        "calf-block"
+      ],
+      "track": "seated-calf-raise.e19a8a232218738f.track",
+      "trackBytes": 4784
+    },
+    "kettlebell tibialis raise": {
+      "props": [],
+      "track": "kettlebell-tibialis-raise.8f182c4017125f7a.track",
+      "trackBytes": 3166
+    },
+    "standing hip abduction": {
+      "props": [],
+      "track": "standing-hip-abduction.d73022190bd74666.track",
+      "trackBytes": 1289
+    },
+    "banded standing hip abduction": {
+      "props": [],
+      "track": "banded-standing-hip-abduction.9d3d90d6563d6ed9.track",
+      "trackBytes": 2525
+    },
+    "banded standing hip adduction": {
+      "props": [],
+      "track": "banded-standing-hip-adduction.a7cb1140bed67c15.track",
+      "trackBytes": 2456
+    },
+    "standing leg lift": {
+      "variant": "forward with ankle cuff",
+      "props": [],
+      "track": "standing-leg-lift.c9cbf744cae8ca2d.track",
+      "trackBytes": 2901
+    },
+    "banded standing leg curl": {
+      "props": [],
+      "track": "banded-standing-leg-curl.cd4410603db9be36.track",
+      "trackBytes": 2555
+    },
+    "cable glute kickback": {
+      "props": [],
+      "track": "cable-glute-kickback.cecbcf567d20307f.track",
+      "trackBytes": 2515
+    },
+    "banded terminal knee extension": {
+      "props": [],
+      "track": "banded-terminal-knee-extension.7fbb0cea624b69ab.track",
+      "trackBytes": 4432
+    },
+    "banded seated hip abduction": {
+      "props": [
+        "bench"
+      ],
+      "track": "banded-seated-hip-abduction.9ea0bde389fb7f5e.track",
+      "trackBytes": 2740
+    },
+    "glute bridge hold": {
+      "props": [],
+      "track": "glute-bridge-hold.f8c05e360808eecf.track",
+      "trackBytes": 5475
+    },
+    "single leg glute bridge": {
+      "props": [],
+      "track": "single-leg-glute-bridge.8d5e7a486c2e1d6e.track",
+      "trackBytes": 7177
+    },
+    "single-leg glute bridge hold": {
+      "props": [],
+      "track": "single-leg-glute-bridge-hold.04bfe8bf35356940.track",
+      "trackBytes": 5191
+    },
+    "balance dome glute bridge": {
+      "props": [],
+      "track": "balance-dome-glute-bridge.4610af1886181125.track",
+      "trackBytes": 7891
+    },
+    "banded glute bridge": {
+      "props": [],
+      "track": "banded-glute-bridge.962b3f5f2a88da1c.track",
+      "trackBytes": 8085
+    },
+    "glute bridge march": {
+      "props": [],
+      "track": "glute-bridge-march.a142e1e89ce54be8.track",
+      "trackBytes": 7122
+    },
+    "stability ball hip bridge": {
+      "props": [],
+      "track": "stability-ball-hip-bridge.04353ee7c3c65b9a.track",
+      "trackBytes": 7776
+    },
+    "stability ball leg curl": {
+      "props": [],
+      "track": "stability-ball-leg-curl.b305d3889dbd71f5.track",
+      "trackBytes": 8549
+    },
+    "trx hamstring curl": {
+      "props": [],
+      "track": "trx-hamstring-curl.cf517ae34a8adcdd.track",
+      "trackBytes": 10108
+    },
+    "banded hip thrust": {
+      "props": [
+        "bench"
+      ],
+      "track": "banded-hip-thrust.72b252dc7b4c3053.track",
+      "trackBytes": 7317
+    },
+    "dumbbell hip thrust": {
+      "props": [
+        "bench",
+        "dumbbell"
+      ],
+      "track": "dumbbell-hip-thrust.c77dcd9aaf7c9b9a.track",
+      "trackBytes": 7515
+    },
+    "kettlebell hip thrust": {
+      "props": [
+        "bench",
+        "kettlebell"
+      ],
+      "track": "kettlebell-hip-thrust.65a9af4715253ac4.track",
+      "trackBytes": 7688
+    },
+    "plate-loaded glute drive": {
+      "props": [],
+      "track": "plate-loaded-glute-drive.ca37bee58f275383.track",
+      "trackBytes": 9980
+    },
+    "single-leg hip thrust": {
+      "props": [
+        "bench"
+      ],
+      "track": "single-leg-hip-thrust.bd7e9d8fb0aab190.track",
+      "trackBytes": 6545
+    },
+    "single-leg hip thrust hold": {
+      "props": [
+        "bench"
+      ],
+      "track": "single-leg-hip-thrust-hold.3e849d1039f26c0d.track",
+      "trackBytes": 4727
+    },
+    "smith machine hip thrust": {
+      "props": [
+        "bench",
+        "barbell",
+        "foam-roller"
+      ],
+      "track": "smith-machine-hip-thrust.0268118fb5b7a707.track",
+      "trackBytes": 8502
+    },
+    "banded kneeling hip thrust": {
+      "props": [],
+      "track": "banded-kneeling-hip-thrust.daec419c1272b39a.track",
+      "trackBytes": 3922
+    },
+    "clamshells": {
+      "props": [],
+      "track": "clamshells.fbc531f865b79ac5.track",
+      "trackBytes": 2090
+    },
+    "clamshell hold": {
+      "props": [],
+      "track": "clamshell-hold.815108687ee993fc.track",
+      "trackBytes": 1628
+    },
+    "banded clamshell": {
+      "props": [],
+      "track": "banded-clamshell.aed9d272214414da.track",
+      "trackBytes": 4429
+    },
+    "side-lying hip abduction": {
+      "props": [],
+      "track": "side-lying-hip-abduction.883da28e66a81645.track",
+      "trackBytes": 2579
+    },
+    "side-lying hip abduction hold": {
+      "props": [],
+      "track": "side-lying-hip-abduction-hold.be356fb92ffad152.track",
+      "trackBytes": 1972
+    },
+    "side lying hip adduction": {
+      "props": [],
+      "track": "side-lying-hip-adduction.d979ca2ea25ee863.track",
+      "trackBytes": 2436
+    },
+    "side-lying hip adduction hold": {
+      "props": [],
+      "track": "side-lying-hip-adduction-hold.ef5b710a25403b6c.track",
+      "trackBytes": 1876
+    },
+    "side-lying lateral raise": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "side-lying-lateral-raise.7b9bcbb3d766cd3d.track",
+      "trackBytes": 2036
+    },
+    "donkey kick": {
+      "props": [],
+      "track": "donkey-kick.f55f5a00c8e15544.track",
+      "trackBytes": 5135
+    },
+    "glute kickback": {
+      "props": [],
+      "track": "glute-kickback.70952de85dc56932.track",
+      "trackBytes": 2291
+    },
+    "glute kickback hold": {
+      "props": [],
+      "track": "glute-kickback-hold.a0239fa263f0acab.track",
+      "trackBytes": 1776
+    },
+    "fire hydrant": {
+      "props": [],
+      "track": "fire-hydrant.a5cd0f65e798049d.track",
+      "trackBytes": 1768
+    },
+    "banded fire hydrant": {
+      "props": [],
+      "track": "banded-fire-hydrant.460ae8c68a37d8ed.track",
+      "trackBytes": 3512
+    },
+    "bird-dog": {
+      "props": [],
+      "track": "bird-dog.922a681ced6e20e7.track",
+      "trackBytes": 6081
+    },
+    "bird dog hold": {
+      "props": [],
+      "track": "bird-dog-hold.f253131516019fa1.track",
+      "trackBytes": 3389
+    },
+    "cat-cow": {
+      "props": [],
+      "track": "cat-cow.e2272fd058d8d7f7.track",
+      "trackBytes": 7869
+    },
+    "cat stretch": {
+      "props": [],
+      "track": "cat-stretch.b3b9b6c17c311fc1.track",
+      "trackBytes": 4086
+    },
+    "bear crawl": {
+      "props": [],
+      "track": "bear-crawl.7aba1f22917a8e90.track",
+      "trackBytes": 11187
+    },
+    "bear plank hold": {
+      "props": [],
+      "track": "bear-plank-hold.c8832d21a32312eb.track",
+      "trackBytes": 4683
+    },
+    "archer push ups": {
+      "props": [],
+      "track": "archer-push-ups.8186e32916d20c3c.track",
+      "trackBytes": 8815
+    },
+    "balance dome push-up": {
+      "props": [],
+      "track": "balance-dome-push-up.a47453a75d73097b.track",
+      "trackBytes": 4506
+    },
+    "balance dome plank": {
+      "props": [],
+      "track": "balance-dome-plank.90bde903985341d4.track",
+      "trackBytes": 3191
+    },
+    "banded push-up": {
+      "props": [],
+      "track": "banded-push-up.ab66494e9e894f6c.track",
+      "trackBytes": 4545
+    },
+    "close grip push ups": {
+      "props": [],
+      "track": "close-grip-push-ups.e65c79492cd42844.track",
+      "trackBytes": 4438
+    },
+    "decline push-up": {
+      "props": [
+        "bench"
+      ],
+      "track": "decline-push-up.1dfd0a25d653d706.track",
+      "trackBytes": 4513
+    },
+    "deficit push ups": {
+      "props": [],
+      "track": "deficit-push-ups.369b2fc65bfb4b01.track",
+      "trackBytes": 4590
+    },
+    "diamond push ups": {
+      "props": [],
+      "track": "diamond-push-ups.7071772c2edeb035.track",
+      "trackBytes": 4412
+    },
+    "incline plank hold": {
+      "props": [
+        "bench"
+      ],
+      "track": "incline-plank-hold.fdc63c98eccb5882.track",
+      "trackBytes": 3187
+    },
+    "incline push-up": {
+      "props": [
+        "bench"
+      ],
+      "track": "incline-push-up.13fe8a57b9575796.track",
+      "trackBytes": 4528
+    },
+    "knee push ups": {
+      "props": [],
+      "track": "knee-push-ups.82c6437a068987a6.track",
+      "trackBytes": 4556
+    },
+    "pseudo planche push ups": {
+      "props": [],
+      "track": "pseudo-planche-push-ups.e74e3a909031e035.track",
+      "trackBytes": 4399
+    },
+    "ring push-up": {
+      "props": [],
+      "track": "ring-push-up.a65a5e75eaee795c.track",
+      "trackBytes": 4646
+    },
+    "ring plank": {
+      "props": [],
+      "track": "ring-plank.580f99d922b8ba46.track",
+      "trackBytes": 3321
+    },
+    "stability ball push-up": {
+      "props": [],
+      "track": "stability-ball-push-up.bc407e3208a60b5f.track",
+      "trackBytes": 4589
+    },
+    "stability ball push-up (hands on ball)": {
+      "props": [],
+      "track": "stability-ball-push-up-hands-on-ball.e16aa23a2bad5560.track",
+      "trackBytes": 6584
+    },
+    "wide grip push ups": {
+      "props": [],
+      "track": "wide-grip-push-ups.e5243ba3a3ecc875.track",
+      "trackBytes": 4346
+    },
+    "wall push ups": {
+      "props": [],
+      "track": "wall-push-ups.ac938c13e1a10de7.track",
+      "trackBytes": 4558
+    },
+    "plyo push-up": {
+      "props": [],
+      "track": "plyo-push-up.6e6098382718a014.track",
+      "trackBytes": 3045
+    },
+    "clap push-ups": {
+      "props": [],
+      "track": "clap-push-ups.7ac889cddb966e9d.track",
+      "trackBytes": 3148
+    },
+    "spiderman push-up": {
+      "props": [],
+      "track": "spiderman-push-up.164426d8c73bf73b.track",
+      "trackBytes": 9514
+    },
+    "pushup walk": {
+      "props": [],
+      "track": "pushup-walk.85fd0c91a43bf420.track",
+      "trackBytes": 8872
+    },
+    "high plank": {
+      "props": [],
+      "track": "high-plank.b87077cdacf24830.track",
+      "trackBytes": 3269
+    },
+    "single-arm plank": {
+      "props": [],
+      "track": "single-arm-plank.bc6341144b44c6b6.track",
+      "trackBytes": 2177
+    },
+    "plank jack": {
+      "props": [],
+      "track": "plank-jack.38bdd215ccbe5a06.track",
+      "trackBytes": 1852
+    },
+    "plank knee tuck": {
+      "props": [],
+      "track": "plank-knee-tuck.0f8b6fcabd0dc820.track",
+      "trackBytes": 4952
+    },
+    "twisted mountain climbers": {
+      "props": [],
+      "track": "twisted-mountain-climbers.a34176ca9d271911.track",
+      "trackBytes": 4586
+    },
+    "pilates leg pull front": {
+      "props": [],
+      "track": "pilates-leg-pull-front.1ecbd2ebd34f43c9.track",
+      "trackBytes": 4448
+    },
+    "plank row": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "plank-row.03284d299b838116.track",
+      "trackBytes": 3744
+    },
+    "renegade row": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "renegade-row.bed3ef561b35771c.track",
+      "trackBytes": 3019
+    },
+    "bench decline plank hold": {
+      "props": [
+        "bench"
+      ],
+      "track": "bench-decline-plank-hold.0e7fe5c34fd1d7dc.track",
+      "trackBytes": 3485
+    },
+    "trx plank": {
+      "props": [],
+      "track": "trx-plank.e4cecac25c6ca5ba.track",
+      "trackBytes": 4852
+    },
+    "leg pull apart": {
+      "props": [
+        "bench"
+      ],
+      "track": "leg-pull-apart.d41aeb1b7d7fc2c4.track",
+      "trackBytes": 2474
+    },
+    "ab wheel rollout": {
+      "props": [],
+      "track": "ab-wheel-rollout.cd579355a4096e2c.track",
+      "trackBytes": 7101
+    },
+    "barbell ab rollout": {
+      "props": [
+        "barbell"
+      ],
+      "track": "barbell-ab-rollout.b5ad25b7529a0540.track",
+      "trackBytes": 5495
+    },
+    "military plank": {
+      "props": [],
+      "track": "military-plank.07b48844efcfe2a7.track",
+      "trackBytes": 8129
+    },
+    "ball pike": {
+      "props": [],
+      "track": "ball-pike.b43a52b4b6fc94e5.track",
+      "trackBytes": 5877
+    },
+    "stability ball knee tuck": {
+      "props": [],
+      "track": "stability-ball-knee-tuck.d7580021c752b6b1.track",
+      "trackBytes": 5735
+    },
+    "pike push ups": {
+      "props": [],
+      "track": "pike-push-ups.bb50449d3c512a38.track",
+      "trackBytes": 6905
+    },
+    "bodyweight overhead press": {
+      "props": [],
+      "track": "bodyweight-overhead-press.069fbc5704a04ff2.track",
+      "trackBytes": 6858
+    },
+    "handstand hold": {
+      "props": [],
+      "track": "handstand-hold.6ecf17b1d9a60775.track",
+      "trackBytes": 5614
+    },
+    "handstand push ups": {
+      "props": [],
+      "track": "handstand-push-ups.9ac2b9a8afda3e3e.track",
+      "trackBytes": 5679
+    },
+    "planche": {
+      "props": [],
+      "track": "planche.6afc73c938775939.track",
+      "trackBytes": 2977
+    },
+    "planche lean": {
+      "props": [],
+      "track": "planche-lean.434b193777f13d75.track",
+      "trackBytes": 2927
+    },
+    "pause pull-up": {
+      "props": [
+        "pull-up-bar"
+      ],
+      "track": "pause-pull-up.93ca11fb76a6ed56.track",
+      "trackBytes": 5643
+    },
+    "flexed arm hang": {
+      "props": [
+        "pull-up-bar"
+      ],
+      "track": "flexed-arm-hang.1a358be8da7e603f.track",
+      "trackBytes": 5837
+    },
+    "weighted pull-up": {
+      "props": [
+        "pull-up-bar"
+      ],
+      "track": "weighted-pull-up.5a55ef4f4a0da070.track",
+      "trackBytes": 9545
+    },
+    "assisted pull ups": {
+      "props": [
+        "pull-up-bar"
+      ],
+      "track": "assisted-pull-ups.cdbea6e49948b9dc.track",
+      "trackBytes": 7969
+    },
+    "band assisted pull ups": {
+      "props": [
+        "pull-up-bar"
+      ],
+      "track": "band-assisted-pull-ups.8b38665b1883ac3e.track",
+      "trackBytes": 6926
+    },
+    "wide grip pull ups": {
+      "props": [
+        "pull-up-bar"
+      ],
+      "track": "wide-grip-pull-ups.1176bce520688908.track",
+      "trackBytes": 5658
+    },
+    "close-grip pull-ups": {
+      "props": [
+        "pull-up-bar"
+      ],
+      "track": "close-grip-pull-ups.2a0668c5da8b1872.track",
+      "trackBytes": 5679
+    },
+    "neutral grip pull ups": {
+      "props": [],
+      "track": "neutral-grip-pull-ups.88c606e45a230493.track",
+      "trackBytes": 5828
+    },
+    "behind-the-neck pull-up": {
+      "props": [
+        "pull-up-bar"
+      ],
+      "track": "behind-the-neck-pull-up.66bf6c1923c806f3.track",
+      "trackBytes": 5657
+    },
+    "commando pull-up": {
+      "props": [],
+      "track": "commando-pull-up.c7a22c67f432f421.track",
+      "trackBytes": 10175
+    },
+    "archer pull ups": {
+      "props": [
+        "pull-up-bar"
+      ],
+      "track": "archer-pull-ups.a4ecb3476058668a.track",
+      "trackBytes": 8446
+    },
+    "hanging knee raise": {
+      "props": [],
+      "track": "hanging-knee-raise.a8c385a1e791aa9d.track",
+      "trackBytes": 5383
+    },
+    "hanging tuck hold": {
+      "props": [],
+      "track": "hanging-tuck-hold.56bdb3f4f553cc80.track",
+      "trackBytes": 5403
+    },
+    "hanging l-sit": {
+      "props": [],
+      "track": "hanging-l-sit.a59dc7e55292a285.track",
+      "trackBytes": 5849
+    },
+    "hanging pike": {
+      "props": [],
+      "track": "hanging-pike.99a64230f894a356.track",
+      "trackBytes": 6280
+    },
+    "toes to bar": {
+      "props": [],
+      "track": "toes-to-bar.678a8eacf985bb5e.track",
+      "trackBytes": 6527
+    },
+    "front lever": {
+      "props": [],
+      "track": "front-lever.9a76be48782aa6b6.track",
+      "trackBytes": 5900
+    },
+    "back lever": {
+      "props": [],
+      "track": "back-lever.55254e04de0f4e7d.track",
+      "trackBytes": 6682
+    },
+    "ring dead hang": {
+      "props": [],
+      "track": "ring-dead-hang.7f5c05dad08afdb0.track",
+      "trackBytes": 4028
+    },
+    "chest dips": {
+      "props": [],
+      "track": "chest-dips.b10b7b7acb545a23.track",
+      "trackBytes": 5796
+    },
+    "tricep dip": {
+      "props": [],
+      "track": "tricep-dip.389f2d6eb297561d.track",
+      "trackBytes": 5754
+    },
+    "triceps dip hold on dip bars": {
+      "props": [],
+      "track": "triceps-dip-hold-on-dip-bars.1dc47e7c79c40f43.track",
+      "trackBytes": 5245
+    },
+    "machine assisted dips": {
+      "props": [],
+      "track": "machine-assisted-dips.f6c900609c362238.track",
+      "trackBytes": 6883
+    },
+    "weighted dips": {
+      "props": [],
+      "track": "weighted-dips.f43f0668af920946.track",
+      "trackBytes": 8906
+    },
+    "ring dips": {
+      "props": [],
+      "track": "ring-dips.f4c61cba0ae93d73.track",
+      "trackBytes": 7291
+    },
+    "ring support hold": {
+      "props": [],
+      "track": "ring-support-hold.cdb198fccbb34a5d.track",
+      "trackBytes": 5046
+    },
+    "ring l-sit": {
+      "props": [],
+      "track": "ring-l-sit.499b9f12d441082f.track",
+      "trackBytes": 5171
+    },
+    "l sit": {
+      "props": [],
+      "track": "l-sit.2d9ec8739efffb22.track",
+      "trackBytes": 4226
+    },
+    "straight bar dips": {
+      "props": [],
+      "track": "straight-bar-dips.4d8ad81f018e48b7.track",
+      "trackBytes": 5734
+    },
+    "muscle ups": {
+      "props": [
+        "pull-up-bar"
+      ],
+      "track": "muscle-ups.8057559aa21f24a8.track",
+      "trackBytes": 7936
+    },
+    "ring muscle-up": {
+      "props": [],
+      "track": "ring-muscle-up.fb96d6bec3069986.track",
+      "trackBytes": 10332
+    },
+    "human flag": {
+      "props": [],
+      "track": "human-flag.3f8ef4ddafd39efe.track",
+      "trackBytes": 6572
+    },
+    "rope climb": {
+      "props": [],
+      "track": "rope-climb.c40d528efc08202a.track",
+      "trackBytes": 14616
+    },
+    "captain's chair knee raise": {
+      "props": [],
+      "track": "captain-s-chair-knee-raise.60b4648cc26e31d3.track",
+      "trackBytes": 2840
+    },
+    "captain's chair leg raise": {
+      "props": [],
+      "track": "captain-s-chair-leg-raise.732cc34b9f477a7f.track",
+      "trackBytes": 2307
+    },
+    "seated dip machine": {
+      "props": [],
+      "track": "seated-dip-machine.433bba52b12dd7ef.track",
+      "trackBytes": 6523
+    },
+    "plate-loaded seated dip machine": {
+      "props": [],
+      "track": "plate-loaded-seated-dip-machine.b5cda77b7936c5bb.track",
+      "trackBytes": 7975
+    },
+    "bench dips": {
+      "props": [
+        "bench"
+      ],
+      "track": "bench-dips.ac116bc7a10d459d.track",
+      "trackBytes": 7154
+    },
+    "triceps dip hold on bench": {
+      "props": [
+        "bench"
+      ],
+      "track": "triceps-dip-hold-on-bench.d62e60448454df88.track",
+      "trackBytes": 6967
+    },
+    "bent-over barbell row": {
+      "props": [
+        "barbell"
+      ],
+      "track": "bent-over-barbell-row.54ef6c0e976244f3.track",
+      "trackBytes": 4506
+    },
+    "bent-over ez-bar row": {
+      "props": [],
+      "track": "bent-over-ez-bar-row.a924aa3d4ad23770.track",
+      "trackBytes": 8102
+    },
+    "reverse grip bent over row": {
+      "props": [
+        "barbell"
+      ],
+      "track": "reverse-grip-bent-over-row.9164ade26695231f.track",
+      "trackBytes": 4285
+    },
+    "ez bar reverse grip row": {
+      "props": [],
+      "track": "ez-bar-reverse-grip-row.7646112f950205a0.track",
+      "trackBytes": 7820
+    },
+    "smith machine bent over row": {
+      "props": [
+        "barbell"
+      ],
+      "track": "smith-machine-bent-over-row.575f9fcd35b3d5e9.track",
+      "trackBytes": 5369
+    },
+    "smith machine reverse grip bent over row": {
+      "props": [
+        "barbell"
+      ],
+      "track": "smith-machine-reverse-grip-bent-over-row.e73fa17b902c2fef.track",
+      "trackBytes": 5162
+    },
+    "pendlay row": {
+      "props": [
+        "barbell"
+      ],
+      "track": "pendlay-row.a26c756bf39e5b2e.track",
+      "trackBytes": 3728
+    },
+    "barbell rear delt row": {
+      "props": [
+        "barbell"
+      ],
+      "track": "barbell-rear-delt-row.46c189ceb1ef61b0.track",
+      "trackBytes": 4431
+    },
+    "bent-over dumbbell row": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "bent-over-dumbbell-row.456453ed86f0c230.track",
+      "trackBytes": 3223
+    },
+    "double kettlebell row": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "double-kettlebell-row.3e2d26904b86a785.track",
+      "trackBytes": 4281
+    },
+    "double kettlebell rear delt row": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "double-kettlebell-rear-delt-row.e2c1c727802ef5b0.track",
+      "trackBytes": 4157
+    },
+    "one arm kettlebell row": {
+      "props": [
+        "bench",
+        "kettlebell"
+      ],
+      "track": "one-arm-kettlebell-row.61f299ae23a81631.track",
+      "trackBytes": 3074
+    },
+    "dumbbell face pull": {
+      "variant": "bent over",
+      "props": [
+        "dumbbell"
+      ],
+      "track": "dumbbell-face-pull.59fdacf3832451dc.track",
+      "trackBytes": 3241
+    },
+    "t-bar row": {
+      "props": [],
+      "track": "t-bar-row.84e77e6ca8e874e5.track",
+      "trackBytes": 7617
+    },
+    "bench pull": {
+      "props": [
+        "barbell"
+      ],
+      "track": "bench-pull.0395833fce769a73.track",
+      "trackBytes": 4224
+    },
+    "chest-supported smith machine row": {
+      "props": [
+        "barbell"
+      ],
+      "track": "chest-supported-smith-machine-row.9e5daceef8429235.track",
+      "trackBytes": 5418
+    },
+    "chest-supported dumbbell row": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "chest-supported-dumbbell-row.6e8e000c4cbae79f.track",
+      "trackBytes": 3457
+    },
+    "single-arm chest-supported dumbbell row": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "single-arm-chest-supported-dumbbell-row.20bf726984bf684b.track",
+      "trackBytes": 2671
+    },
+    "chest-supported kettlebell row": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "chest-supported-kettlebell-row.8cfee5f99e5aabc3.track",
+      "trackBytes": 4504
+    },
+    "dumbbell bench pull": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "dumbbell-bench-pull.eecb49c7da694238.track",
+      "trackBytes": 3469
+    },
+    "chest-supported machine row": {
+      "props": [],
+      "track": "chest-supported-machine-row.6c5452b4d0248feb.track",
+      "trackBytes": 6581
+    },
+    "single-arm dumbbell row": {
+      "props": [
+        "bench",
+        "dumbbell"
+      ],
+      "track": "single-arm-dumbbell-row.a44ec5f4371d0b7e.track",
+      "trackBytes": 2453
+    },
+    "banded standing row": {
+      "props": [],
+      "track": "banded-standing-row.2c9c68081620eef7.track",
+      "trackBytes": 4659
+    },
+    "kneeling cable row": {
+      "props": [],
+      "track": "kneeling-cable-row.2c3e6193c023dfec.track",
+      "trackBytes": 5196
+    },
+    "one-arm seated cable row": {
+      "props": [
+        "row-platform",
+        "bench"
+      ],
+      "track": "one-arm-seated-cable-row.31a4334d3442c72d.track",
+      "trackBytes": 6213
+    },
+    "wide grip seated cable row": {
+      "props": [
+        "row-platform",
+        "bench"
+      ],
+      "track": "wide-grip-seated-cable-row.a0c54123c28dc9b0.track",
+      "trackBytes": 5988
+    },
+    "cable bent-over row": {
+      "props": [],
+      "track": "cable-bent-over-row.51faed135c91f47e.track",
+      "trackBytes": 5969
+    },
+    "close grip lat pulldown": {
+      "props": [
+        "pulldown-seat"
+      ],
+      "track": "close-grip-lat-pulldown.397f44763ad7fe20.track",
+      "trackBytes": 8006
+    },
+    "v-bar lat pulldown": {
+      "props": [
+        "pulldown-seat"
+      ],
+      "track": "v-bar-lat-pulldown.5c7228ce0042a2d7.track",
+      "trackBytes": 7711
+    },
+    "reverse grip lat pulldown": {
+      "props": [
+        "pulldown-seat"
+      ],
+      "track": "reverse-grip-lat-pulldown.ea2228e5c31e93f8.track",
+      "trackBytes": 7819
+    },
+    "one-arm lat pulldown": {
+      "props": [
+        "pulldown-seat"
+      ],
+      "track": "one-arm-lat-pulldown.1c29598cb62522c2.track",
+      "trackBytes": 8453
+    },
+    "behind-the-neck lat pulldown": {
+      "props": [
+        "pulldown-seat"
+      ],
+      "track": "behind-the-neck-lat-pulldown.712bcaa8a1373dfa.track",
+      "trackBytes": 7724
+    },
+    "straight-arm pulldown": {
+      "props": [],
+      "track": "straight-arm-pulldown.5d500f6331e14cfd.track",
+      "trackBytes": 3304
+    },
+    "single arm tricep pushdown": {
+      "props": [],
+      "track": "single-arm-tricep-pushdown.fee58e1439f0d0a7.track",
+      "trackBytes": 2807
+    },
+    "v-bar tricep pushdown": {
+      "props": [],
+      "track": "v-bar-tricep-pushdown.d000af2b98ef5456.track",
+      "trackBytes": 4028
+    },
+    "inverted row": {
+      "props": [],
+      "track": "inverted-row.be53b06c77427ebf.track",
+      "trackBytes": 6110
+    },
+    "ring row": {
+      "props": [],
+      "track": "ring-row.c4f5bf5e72f27317.track",
+      "trackBytes": 7015
+    },
+    "rings inverted row": {
+      "props": [],
+      "track": "rings-inverted-row.aaac550e2a89acbd.track",
+      "trackBytes": 6990
+    },
+    "ring face pull": {
+      "props": [],
+      "track": "ring-face-pull.2d3c22aaf0955a4b.track",
+      "trackBytes": 7228
+    },
+    "trx row": {
+      "props": [],
+      "track": "trx-row.19648269de689357.track",
+      "trackBytes": 7550
+    },
+    "trx face pull": {
+      "props": [],
+      "track": "trx-face-pull.b2415d4641e9d530.track",
+      "trackBytes": 8891
+    },
+    "trx bicep curl": {
+      "props": [],
+      "track": "trx-bicep-curl.930ede4364ae206b.track",
+      "trackBytes": 6742
+    },
+    "trx chest press": {
+      "props": [],
+      "track": "trx-chest-press.a0a017744d8aac72.track",
+      "trackBytes": 7280
+    },
+    "trx triceps extension": {
+      "props": [],
+      "track": "trx-triceps-extension.f5857929631a7888.track",
+      "trackBytes": 6656
+    },
+    "trx y-fly": {
+      "props": [],
+      "track": "trx-y-fly.d18d0c891f5570fe.track",
+      "trackBytes": 8386
+    },
+    "side plank dips": {
+      "props": [],
+      "track": "side-plank-dips.624e6c8187b5f41f.track",
+      "trackBytes": 5919
+    },
+    "side plank with leg lift": {
+      "props": [],
+      "track": "side-plank-with-leg-lift.ee94d04e7d859cea.track",
+      "trackBytes": 1085
+    },
+    "side plank leg lift hold": {
+      "props": [],
+      "track": "side-plank-leg-lift-hold.b6566a2d8dbd49ef.track",
+      "trackBytes": 4858
+    },
+    "copenhagen plank raises": {
+      "props": [
+        "bench"
+      ],
+      "track": "copenhagen-plank-raises.46180e6158668902.track",
+      "trackBytes": 7128
+    },
+    "bent-knee copenhagen raises": {
+      "props": [
+        "bench"
+      ],
+      "track": "bent-knee-copenhagen-raises.ee728ea9c50bb404.track",
+      "trackBytes": 7762
+    },
+    "copenhagen plank": {
+      "props": [
+        "bench"
+      ],
+      "track": "copenhagen-plank.50cfc390108e5a37.track",
+      "trackBytes": 6733
+    },
+    "trx side plank": {
+      "props": [],
+      "track": "trx-side-plank.a6e2ce620fc82086.track",
+      "trackBytes": 8118
+    },
+    "reverse plank": {
+      "props": [],
+      "track": "reverse-plank.6db2e4a1b84766b4.track",
+      "trackBytes": 5793
+    },
+    "reverse plank dips": {
+      "props": [],
+      "track": "reverse-plank-dips.b347f791d4e95047.track",
+      "trackBytes": 5743
+    },
+    "pilates leg pull back": {
+      "props": [],
+      "track": "pilates-leg-pull-back.2f7c8bd0423b0029.track",
+      "trackBytes": 2378
+    },
+    "reverse tabletop hold": {
+      "props": [],
+      "track": "reverse-tabletop-hold.4f71a27b88ca199f.track",
+      "trackBytes": 6731
+    },
+    "reverse tabletop hip pulses": {
+      "props": [],
+      "track": "reverse-tabletop-hip-pulses.0548728fe3ed5602.track",
+      "trackBytes": 10595
+    },
+    "crab dips": {
+      "props": [],
+      "track": "crab-dips.c0818a45e461cd01.track",
+      "trackBytes": 7544
+    },
+    "crab crawl": {
+      "props": [],
+      "track": "crab-crawl.7a4d461546fb98d3.track",
+      "trackBytes": 8663
+    },
+    "thoracic bridge": {
+      "props": [],
+      "track": "thoracic-bridge.89b307f1243c093e.track",
+      "trackBytes": 9341
+    },
+    "lying leg raise": {
+      "props": [],
+      "track": "lying-leg-raise.c45dd4f01105d3dd.track",
+      "trackBytes": 1555
+    },
+    "leg raise": {
+      "variant": "flat bench",
+      "props": [
+        "bench"
+      ],
+      "track": "leg-raise.dd120f16dfb7587e.track",
+      "trackBytes": 1571
+    },
+    "flutter kicks": {
+      "props": [],
+      "track": "flutter-kicks.20f1de02ec22ee8e.track",
+      "trackBytes": 844
+    },
+    "scissor kicks": {
+      "props": [],
+      "track": "scissor-kicks.71bc8df8d070a910.track",
+      "trackBytes": 1492
+    },
+    "six inch hold": {
+      "props": [],
+      "track": "six-inch-hold.ace88ecf5ae771fe.track",
+      "trackBytes": 1082
+    },
+    "reverse crunches": {
+      "props": [],
+      "track": "reverse-crunches.e051eccff4207e4f.track",
+      "trackBytes": 2372
+    },
+    "supine windshield wipers": {
+      "props": [],
+      "track": "supine-windshield-wipers.4db27c5edb65b8b0.track",
+      "trackBytes": 5374
+    },
+    "bench hollow hold": {
+      "props": [
+        "bench"
+      ],
+      "track": "bench-hollow-hold.5040ba15c478937e.track",
+      "trackBytes": 3273
+    },
+    "dead bug hold": {
+      "props": [],
+      "track": "dead-bug-hold.5c1659e27c439c00.track",
+      "trackBytes": 2317
+    },
+    "sit-ups": {
+      "props": [],
+      "track": "sit-ups.ea7539d118197278.track",
+      "trackBytes": 7606
+    },
+    "straightup situp": {
+      "props": [],
+      "track": "straightup-situp.dc1a89905a890232.track",
+      "trackBytes": 9153
+    },
+    "bicycle crunch": {
+      "props": [],
+      "track": "bicycle-crunch.43e53fcc65899827.track",
+      "trackBytes": 4223
+    },
+    "cross-body crunch": {
+      "props": [],
+      "track": "cross-body-crunch.a262c6f7ee262bb0.track",
+      "trackBytes": 5403
+    },
+    "heel touches": {
+      "props": [],
+      "track": "heel-touches.b07283906038296b.track",
+      "trackBytes": 5261
+    },
+    "decline crunch": {
+      "props": [],
+      "track": "decline-crunch.a16da0b2d5994ff0.track",
+      "trackBytes": 4394
+    },
+    "weighted wall crunch": {
+      "props": [],
+      "track": "weighted-wall-crunch.104dcb2b4f32d993.track",
+      "trackBytes": 5711
+    },
+    "cocoons": {
+      "props": [],
+      "track": "cocoons.a15d8b44709de73b.track",
+      "trackBytes": 8687
+    },
+    "jackknife sit-up": {
+      "props": [],
+      "track": "jackknife-sit-up.24c35524d01d9201.track",
+      "trackBytes": 3911
+    },
+    "v ups": {
+      "props": [],
+      "track": "v-ups.ae42faabc9d44a4f.track",
+      "trackBytes": 3950
+    },
+    "boat pose": {
+      "props": [],
+      "track": "boat-pose.52423782c858b3ef.track",
+      "trackBytes": 6692
+    },
+    "v-sit": {
+      "props": [],
+      "track": "v-sit.fa0e39550a0b139c.track",
+      "trackBytes": 7255
+    },
+    "bench leg pull-in": {
+      "props": [
+        "bench"
+      ],
+      "track": "bench-leg-pull-in.7324c1a024c460c0.track",
+      "trackBytes": 7549
+    },
+    "kettlebell russian twist": {
+      "props": [],
+      "track": "kettlebell-russian-twist.4c0157c1e258b9ae.track",
+      "trackBytes": 9500
+    },
+    "kettlebell skull crusher": {
+      "props": [
+        "bench"
+      ],
+      "track": "kettlebell-skull-crusher.c48f213726ff6b6b.track",
+      "trackBytes": 2975
+    },
+    "dragon flag": {
+      "props": [
+        "bench"
+      ],
+      "track": "dragon-flag.d806c94d344602a5.track",
+      "trackBytes": 5840
+    },
+    "balance dome crunch": {
+      "props": [],
+      "track": "balance-dome-crunch.a1275d72e135d576.track",
+      "trackBytes": 6389
+    },
+    "machine seated crunch": {
+      "props": [],
+      "track": "machine-seated-crunch.45d7421caf43eb29.track",
+      "trackBytes": 3885
+    },
+    "dumbbell side bend": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "dumbbell-side-bend.b7611743f67f3e78.track",
+      "trackBytes": 4942
+    },
+    "standing oblique crunch": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "standing-oblique-crunch.4586e9f5ed4b0a9c.track",
+      "trackBytes": 2623
+    },
+    "standing side bend": {
+      "props": [],
+      "track": "standing-side-bend.aa54d67390942a02.track",
+      "trackBytes": 2185
+    },
+    "standing side bend flow": {
+      "props": [],
+      "track": "standing-side-bend-flow.9a12f83b27195b82.track",
+      "trackBytes": 1078
+    },
+    "torso twists": {
+      "props": [],
+      "track": "torso-twists.bbb274d7b80c0cd5.track",
+      "trackBytes": 1366
+    },
+    "jefferson curl": {
+      "props": [
+        "dumbbell"
+      ],
+      "track": "jefferson-curl.643aae22af24e24b.track",
+      "trackBytes": 9254
+    },
+    "pilates roll down": {
+      "props": [],
+      "track": "pilates-roll-down.b8bd4f6ca3b3d18e.track",
+      "trackBytes": 6094
+    },
+    "wall ball": {
+      "props": [],
+      "track": "wall-ball.3d511e03654a2b79.track",
+      "trackBytes": 7086
+    },
+    "situp and throw": {
+      "props": [],
+      "track": "situp-and-throw.438776a354395e6a.track",
+      "trackBytes": 7580
+    },
+    "medicine ball side throw": {
+      "props": [],
+      "track": "medicine-ball-side-throw.ad22f31c0953ce63.track",
+      "trackBytes": 9572
+    },
+    "medicine ball slam": {
+      "props": [],
+      "track": "medicine-ball-slam.e8685dacb1c63ddd.track",
+      "trackBytes": 7540
+    },
+    "kettlebell turkish get ups": {
+      "props": [
+        "kettlebell"
+      ],
+      "track": "kettlebell-turkish-get-ups.a6ee9bc160743e3a.track",
+      "trackBytes": 13010
+    },
+    "chin tuck hold": {
+      "props": [],
+      "track": "chin-tuck-hold.93ea1629eba53e6a.track",
+      "trackBytes": 3301
+    },
+    "isometric neck lateral flexion": {
+      "props": [],
+      "track": "isometric-neck-lateral-flexion.31d12255e95d8c5c.track",
+      "trackBytes": 2031
+    },
+    "neck side stretch": {
+      "props": [],
+      "track": "neck-side-stretch.0cb1cb6ed10eb4c0.track",
+      "trackBytes": 1142
+    },
+    "mountain pose": {
+      "props": [],
+      "track": "mountain-pose.6628d54e3210794e.track",
+      "trackBytes": 2920
+    },
+    "cross-body shoulder stretch": {
+      "props": [],
+      "track": "cross-body-shoulder-stretch.00cdc84b5413b68c.track",
+      "trackBytes": 3264
+    },
+    "overhead triceps stretch": {
+      "props": [],
+      "track": "overhead-triceps-stretch.1c99b523f194ef34.track",
+      "trackBytes": 2873
+    },
+    "doorway chest stretch": {
+      "props": [],
+      "track": "doorway-chest-stretch.f5016dc9cef5d777.track",
+      "trackBytes": 5194
+    },
+    "banded chest stretch": {
+      "props": [],
+      "track": "banded-chest-stretch.bf7a7bf0dcc271de.track",
+      "trackBytes": 5422
+    },
+    "banded lat stretch": {
+      "props": [],
+      "track": "banded-lat-stretch.9ba2d6f5d78bcd10.track",
+      "trackBytes": 6704
+    },
+    "banded rear delt stretch": {
+      "props": [],
+      "track": "banded-rear-delt-stretch.2a8cca2b21af36f9.track",
+      "trackBytes": 5624
+    },
+    "banded triceps stretch": {
+      "props": [],
+      "track": "banded-triceps-stretch.d8b74205dd065717.track",
+      "trackBytes": 4971
+    },
+    "banded shoulder stretch": {
+      "props": [],
+      "track": "banded-shoulder-stretch.3ddf25a489635e69.track",
+      "trackBytes": 3115
+    },
+    "bench chest stretch": {
+      "props": [
+        "bench"
+      ],
+      "track": "bench-chest-stretch.b01690684ac91dc2.track",
+      "trackBytes": 5006
+    },
+    "standing adductor stretch": {
+      "props": [],
+      "track": "standing-adductor-stretch.291299edfe0122be.track",
+      "trackBytes": 5722
+    },
+    "standing calf stretch": {
+      "props": [],
+      "track": "standing-calf-stretch.97b1835c7721d3b9.track",
+      "trackBytes": 5828
+    },
+    "banded ankle stretch": {
+      "props": [],
+      "track": "banded-ankle-stretch.5884f30decef659b.track",
+      "trackBytes": 6453
+    },
+    "bench ankle stretch": {
+      "props": [
+        "bench"
+      ],
+      "track": "bench-ankle-stretch.0c81edf3010d2f9d.track",
+      "trackBytes": 6845
+    },
+    "bench calf stretch": {
+      "props": [
+        "calf-block"
+      ],
+      "track": "bench-calf-stretch.4641c29230e73c4e.track",
+      "trackBytes": 2382
+    },
+    "bench hamstring stretch": {
+      "props": [
+        "bench"
+      ],
+      "track": "bench-hamstring-stretch.fc7823bcc3e3ffcb.track",
+      "trackBytes": 5470
+    },
+    "bench adductor stretch": {
+      "props": [
+        "bench"
+      ],
+      "track": "bench-adductor-stretch.023955e68b991ba2.track",
+      "trackBytes": 5505
+    },
+    "bench bulgarian split stretch": {
+      "props": [
+        "bench"
+      ],
+      "track": "bench-bulgarian-split-stretch.34511956596ec630.track",
+      "trackBytes": 5444
+    },
+    "tree pose": {
+      "props": [],
+      "track": "tree-pose.d031596742be2d64.track",
+      "trackBytes": 4956
+    },
+    "warrior iii": {
+      "props": [],
+      "track": "warrior-iii.6973330b44782ed1.track",
+      "trackBytes": 6422
+    },
+    "dancer pose": {
+      "props": [],
+      "track": "dancer-pose.daf8c879016f57fc.track",
+      "trackBytes": 6541
+    },
+    "standing quad stretch": {
+      "props": [],
+      "track": "standing-quad-stretch.6038cbeb4a4044c8.track",
+      "trackBytes": 2717
+    },
+    "half moon pose": {
+      "props": [],
+      "track": "half-moon-pose.24ec653d6110ab73.track",
+      "trackBytes": 7555
+    },
+    "standing forward fold": {
+      "props": [],
+      "track": "standing-forward-fold.ebff11b4304d8e15.track",
+      "trackBytes": 4731
+    },
+    "standing forward fold to half lift": {
+      "props": [],
+      "track": "standing-forward-fold-to-half-lift.e32b96801ad50c90.track",
+      "trackBytes": 8322
+    },
+    "wide-legged forward fold": {
+      "props": [],
+      "track": "wide-legged-forward-fold.bde4915f75998e94.track",
+      "trackBytes": 5052
+    },
+    "pyramid pose": {
+      "props": [],
+      "track": "pyramid-pose.808cad355e14ea0a.track",
+      "trackBytes": 5504
+    },
+    "standing split": {
+      "props": [],
+      "track": "standing-split.b9bce48de6ed269c.track",
+      "trackBytes": 6528
+    },
+    "warrior i": {
+      "props": [],
+      "track": "warrior-i.f2a8633b40295006.track",
+      "trackBytes": 6503
+    },
+    "crescent lunge": {
+      "props": [],
+      "track": "crescent-lunge.4824ba6f42ee281c.track",
+      "trackBytes": 6282
+    },
+    "revolved crescent lunge": {
+      "props": [],
+      "track": "revolved-crescent-lunge.59d057dc104789fc.track",
+      "trackBytes": 3892
+    },
+    "warrior ii": {
+      "props": [],
+      "track": "warrior-ii.f7af46a40f8bc32b.track",
+      "trackBytes": 4548
+    },
+    "triangle pose": {
+      "props": [],
+      "track": "triangle-pose.c394fffe48e422c3.track",
+      "trackBytes": 5909
+    },
+    "extended side angle pose": {
+      "props": [],
+      "track": "extended-side-angle-pose.bfc2a49ed938a3a7.track",
+      "trackBytes": 6433
+    },
+    "garland pose": {
+      "props": [],
+      "track": "garland-pose.ddae9274f3b48b12.track",
+      "trackBytes": 3976
+    },
+    "revolved chair pose": {
+      "props": [],
+      "track": "revolved-chair-pose.644269a6cc6276c2.track",
+      "trackBytes": 3838
+    },
+    "half-kneeling hip flexor rock": {
+      "props": [],
+      "track": "half-kneeling-hip-flexor-rock.068fe74a2d56c72c.track",
+      "trackBytes": 4200
+    },
+    "kneeling hip flexor stretch": {
+      "props": [],
+      "track": "kneeling-hip-flexor-stretch.307306843e8a5f95.track",
+      "trackBytes": 3237
+    },
+    "low lunge": {
+      "props": [],
+      "track": "low-lunge.6dbf540554b525af.track",
+      "trackBytes": 7001
+    },
+    "bench couch stretch": {
+      "props": [
+        "bench"
+      ],
+      "track": "bench-couch-stretch.d93c783dac647cec.track",
+      "trackBytes": 5621
+    },
+    "low lunge to half split": {
+      "props": [],
+      "track": "low-lunge-to-half-split.af3f69f807b142f8.track",
+      "trackBytes": 11668
+    },
+    "lizard stretch": {
+      "props": [],
+      "track": "lizard-stretch.a06b2c23e47b1d55.track",
+      "trackBytes": 6925
+    },
+    "world's greatest stretch": {
+      "props": [],
+      "track": "world-s-greatest-stretch.c5fb8a492db5d880.track",
+      "trackBytes": 13976
+    },
+    "bench figure-4 glute stretch": {
+      "props": [
+        "bench"
+      ],
+      "track": "bench-figure-4-glute-stretch.b8a60bbf9fa70137.track",
+      "trackBytes": 5314
+    },
+    "eagle pose": {
+      "props": [],
+      "track": "eagle-pose.0b13ce68eb25bce0.track",
+      "trackBytes": 8852
+    },
+    "hero pose": {
+      "props": [],
+      "track": "hero-pose.87031ea255224efc.track",
+      "trackBytes": 4728
+    },
+    "camel pose": {
+      "props": [],
+      "track": "camel-pose.772512d661492770.track",
+      "trackBytes": 4891
+    },
+    "child's pose": {
+      "props": [],
+      "track": "child-s-pose.47275e0f7c01101a.track",
+      "trackBytes": 5652
+    },
+    "bench child's pose": {
+      "props": [
+        "bench"
+      ],
+      "track": "bench-child-s-pose.c6e40a742d8e1315.track",
+      "trackBytes": 5520
+    },
+    "bench lat stretch": {
+      "props": [
+        "bench"
+      ],
+      "track": "bench-lat-stretch.00fe521407bb7164.track",
+      "trackBytes": 4750
+    },
+    "puppy pose": {
+      "props": [],
+      "track": "puppy-pose.67818ac563bd9d7c.track",
+      "trackBytes": 5825
+    },
+    "kneeling wrist stretch": {
+      "props": [],
+      "track": "kneeling-wrist-stretch.8d17961bc1ceddfd.track",
+      "trackBytes": 4447
+    },
+    "thread the needle": {
+      "props": [],
+      "track": "thread-the-needle.a88a5716c8a1489d.track",
+      "trackBytes": 5939
+    },
+    "thread the needle flow": {
+      "props": [],
+      "track": "thread-the-needle-flow.1787da14863daf7c.track",
+      "trackBytes": 12708
+    },
+    "frog stretch": {
+      "props": [],
+      "track": "frog-stretch.e63ffbf0a833cb2c.track",
+      "trackBytes": 5446
+    },
+    "pigeon stretch": {
+      "props": [],
+      "track": "pigeon-stretch.b88e0edd366af690.track",
+      "trackBytes": 5960
+    },
+    "pilates kneeling side kick": {
+      "props": [],
+      "track": "pilates-kneeling-side-kick.4b20424effbaf5cf.track",
+      "trackBytes": 2508
+    },
+    "pilates side bend": {
+      "props": [],
+      "track": "pilates-side-bend.c1fc5e8ca1ff2c7a.track",
+      "trackBytes": 9971
+    },
+    "sphinx pose": {
+      "props": [],
+      "track": "sphinx-pose.4312b1d419db2c5b.track",
+      "trackBytes": 3602
+    },
+    "cobra stretch": {
+      "props": [],
+      "track": "cobra-stretch.62852bb3138fa86e.track",
+      "trackBytes": 4565
+    },
+    "upward-facing dog": {
+      "props": [],
+      "track": "upward-facing-dog.14def551c5cca79e.track",
+      "trackBytes": 5928
+    },
+    "superman": {
+      "props": [],
+      "track": "superman.d068991b6778a8c3.track",
+      "trackBytes": 6115
+    },
+    "locust pose": {
+      "props": [],
+      "track": "locust-pose.5d5ffaf3c06a7b61.track",
+      "trackBytes": 4425
+    },
+    "bow pose": {
+      "props": [],
+      "track": "bow-pose.cc1019b6621f964d.track",
+      "trackBytes": 6381
+    },
+    "lying quad stretch": {
+      "props": [],
+      "track": "lying-quad-stretch.31146156dbf56eb7.track",
+      "trackBytes": 2929
+    },
+    "downward-facing dog": {
+      "props": [],
+      "track": "downward-facing-dog.c7b8bf83fc054d97.track",
+      "trackBytes": 5911
+    },
+    "dolphin pose": {
+      "props": [],
+      "track": "dolphin-pose.e1fc965b8ccf02be.track",
+      "trackBytes": 5166
+    },
+    "downward dog pedal": {
+      "props": [],
+      "track": "downward-dog-pedal.5678a50e89f43187.track",
+      "trackBytes": 4909
+    },
+    "downward dog to plank": {
+      "props": [],
+      "track": "downward-dog-to-plank.21772dc3fa66faef.track",
+      "trackBytes": 7987
+    },
+    "three-legged downward dog": {
+      "props": [],
+      "track": "three-legged-downward-dog.a5345fbeee2ed594.track",
+      "trackBytes": 1682
+    },
+    "downward dog knee tuck": {
+      "props": [],
+      "track": "downward-dog-knee-tuck.8c112ad0d7072311.track",
+      "trackBytes": 8164
+    },
+    "downward dog to knee drive": {
+      "props": [],
+      "track": "downward-dog-to-knee-drive.eed4f12bf25f04c3.track",
+      "trackBytes": 8114
+    },
+    "downward dog to upward dog": {
+      "props": [],
+      "track": "downward-dog-to-upward-dog.fd92152eb5142372.track",
+      "trackBytes": 7358
+    },
+    "downward dog to low lunge": {
+      "props": [],
+      "track": "downward-dog-to-low-lunge.f6390c686072096b.track",
+      "trackBytes": 9839
+    },
+    "inchworm": {
+      "props": [],
+      "track": "inchworm.c7f0e7b8c4f172db.track",
+      "trackBytes": 14307
+    },
+    "crow pose": {
+      "props": [],
+      "track": "crow-pose.2ff4a38db7f6db6e.track",
+      "trackBytes": 8100
+    },
+    "90/90 switch": {
+      "props": [],
+      "track": "90-90-switch.71d420918bf36ca4.track",
+      "trackBytes": 8618
+    },
+    "90/90 hold": {
+      "props": [],
+      "track": "90-90-hold.4967bf85012917ab.track",
+      "trackBytes": 6076
+    },
+    "lean-back 90/90 hold": {
+      "props": [],
+      "track": "lean-back-90-90-hold.5a922c41d4f40f84.track",
+      "trackBytes": 5858
+    },
+    "butterfly stretch": {
+      "props": [],
+      "track": "butterfly-stretch.e70cefef48b49b09.track",
+      "trackBytes": 5164
+    },
+    "reclined butterfly": {
+      "props": [],
+      "track": "reclined-butterfly.b356e1e7937b2b2f.track",
+      "trackBytes": 3668
+    },
+    "easy pose": {
+      "props": [],
+      "track": "easy-pose.150d438f2fc8e885.track",
+      "trackBytes": 6072
+    },
+    "cow face pose": {
+      "props": [],
+      "track": "cow-face-pose.3aeabed5ff11fe84.track",
+      "trackBytes": 3551
+    },
+    "seated forward fold": {
+      "props": [],
+      "track": "seated-forward-fold.e5ce5ac20559fc49.track",
+      "trackBytes": 5645
+    },
+    "head-to-knee pose": {
+      "props": [],
+      "track": "head-to-knee-pose.334ab260974b7c2b.track",
+      "trackBytes": 8269
+    },
+    "seated straddle stretch": {
+      "props": [],
+      "track": "seated-straddle-stretch.d515845b66204654.track",
+      "trackBytes": 7395
+    },
+    "seated spinal twist": {
+      "props": [],
+      "track": "seated-spinal-twist.4dfac8dde3fd0741.track",
+      "trackBytes": 5019
+    },
+    "pilates spine stretch forward": {
+      "props": [],
+      "track": "pilates-spine-stretch-forward.e0bec0988f91ec84.track",
+      "trackBytes": 5777
+    },
+    "pilates spine twist": {
+      "props": [],
+      "track": "pilates-spine-twist.cb39dfda2466da73.track",
+      "trackBytes": 1198
+    },
+    "pilates saw": {
+      "props": [],
+      "track": "pilates-saw.2fd2840a2616571e.track",
+      "trackBytes": 6134
+    },
+    "banded calf stretch": {
+      "props": [],
+      "track": "banded-calf-stretch.fa0c989c83144a82.track",
+      "trackBytes": 5265
+    },
+    "banded hamstring stretch": {
+      "props": [],
+      "track": "banded-hamstring-stretch.2183d046b785734c.track",
+      "trackBytes": 4687
+    },
+    "banded adductor stretch": {
+      "props": [],
+      "track": "banded-adductor-stretch.7893c3c7329f7a6b.track",
+      "trackBytes": 2767
+    },
+    "banded it-band stretch": {
+      "props": [],
+      "track": "banded-it-band-stretch.42748ec2c4500d01.track",
+      "trackBytes": 2897
+    },
+    "banded figure-4 stretch": {
+      "props": [],
+      "track": "banded-figure-4-stretch.11def7e88512a786.track",
+      "trackBytes": 5974
+    },
+    "knee-to-chest stretch": {
+      "props": [],
+      "track": "knee-to-chest-stretch.57356f74d6a2b28a.track",
+      "trackBytes": 4596
+    },
+    "happy baby pose": {
+      "props": [],
+      "track": "happy-baby-pose.b936d2cd1bc7203a.track",
+      "trackBytes": 6197
+    },
+    "supine spinal twist": {
+      "props": [],
+      "track": "supine-spinal-twist.19ab131c87210f61.track",
+      "trackBytes": 5870
+    },
+    "fish pose": {
+      "props": [],
+      "track": "fish-pose.90406d8e5c1c3424.track",
+      "trackBytes": 4713
+    },
+    "wall hamstring stretch": {
+      "props": [],
+      "track": "wall-hamstring-stretch.c9a274fab20b5b3f.track",
+      "trackBytes": 2211
+    },
+    "legs-up-the-wall pose": {
+      "props": [],
+      "track": "legs-up-the-wall-pose.3cdd57735bb669e3.track",
+      "trackBytes": 12445
+    },
+    "plow pose": {
+      "props": [],
+      "track": "plow-pose.09768344ac4604dd.track",
+      "trackBytes": 8419
+    },
+    "pilates roll over": {
+      "props": [],
+      "track": "pilates-roll-over.88221dfbcc677de9.track",
+      "trackBytes": 9255
+    },
+    "supported shoulderstand": {
+      "props": [],
+      "track": "supported-shoulderstand.21b448039126b18e.track",
+      "trackBytes": 10148
     }
   }
 }

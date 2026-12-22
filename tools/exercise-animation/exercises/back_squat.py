@@ -9,20 +9,21 @@ NAME = "back squat"
 FRAMES = 72
 ACTIVE = {"quads", "glutes"}
 
-BAR = Vector((0, 0.122, 1.5))  # rest-pose trunk frame, resting on the traps
+BAR = Vector((0, 0.1176, 1.5))  # rest-pose trunk frame, resting on the traps
 GRIP = 0.4
 LOAD = 60  # kg
 BOTTOM = 0.465  # hip joints level with the knees
 
 
-def animate(rig):
-    def arms(pose):
-        trunk = pose.delta["spine"]
-        for side in SIDES:
-            pose.hold(side, trunk_point(pose, BAR + Vector((side * GRIP, 0, 0))),
-                      trunk @ Vector((0, 0.15, 1)), trunk @ Vector((0, -1, 0.15)),
-                      trunk @ Vector((side * 0.35, 0.7, -1)))
+def arms(pose):
+    trunk = pose.delta["spine"]
+    for side in SIDES:
+        pose.hold(side, trunk_point(pose, BAR + Vector((side * GRIP, 0, 0))),
+                  trunk @ Vector((0, 0.15, 1)), trunk @ Vector((0, -1, 0.15)),
+                  trunk @ Vector((side * 0.35, 0.7, -1)))
 
+
+def animate(rig):
     attachments = None
     for frame in range(1, FRAMES + 2):
         depth = rep((frame - 1) / FRAMES, start=0.05, bottom=0.46, rise=0.53, end=0.93)

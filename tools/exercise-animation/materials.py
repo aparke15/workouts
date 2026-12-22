@@ -30,11 +30,14 @@ def matte(name, color, texture=None, rim=0.16):
         return mapping.outputs[0]
 
     light = ramp(dot((0.46, -0.65, 0.60)), -1, 1, 0.53, 1.05)
-    edge = ramp(dot(geometry["Incoming"]), 0.02, 0.47, rim, 0)
+    facing = dot(geometry["Incoming"])
+    edge = ramp(facing, 0.02, 0.47, rim, 0)
     if texture:
         image = node("TexImage")
         image.image = bpy.data.images.load(str(texture))
-        color = image.outputs[0]
+        # As in the viewer, fade ink on a grazing surface into the base skin.
+        base = (0.0185, 0.0185, 0.02315, 1)  # atlas #25252a, scene linear
+        color = node("MixRGB", _0=ramp(facing, 0.12, 0.38, 0, 1), _1=base, _2=image.outputs[0]).outputs[0]
     shaded = node("MixRGB", _0=1, _1=color, _2=light)
     shaded.blend_type = "MULTIPLY"
     mixed = node("MixRGB", _0=edge, _1=shaded.outputs[0], _2=(0.42, 0.44, 0.49, 1))
@@ -42,8 +45,8 @@ def matte(name, color, texture=None, rim=0.16):
     return material
 
 
-def studio():
-    # Two elliptical falloffs in world space keep the background flat and noise-free.
+def studio(supports):
+    """Soft floor contact under shoes, equipment or a grounded upper body."""
     floor = bpy.data.materials.new("Floor")
     floor.use_nodes = True
     tree = floor.node_tree
@@ -59,18 +62,21 @@ def studio():
         return node
 
     position = shader("NewGeometry").outputs["Position"]
-    scaled = shader("VectorMath", position, (8, 4, 1))
-    scaled.operation = "MULTIPLY"
-    shadows = []
-    for side in (-1, 1):
-        distance = shader("VectorMath", scaled.outputs[0], (side * 1.1, -0.2, 0))
+    strength = None
+    for x, y, width, length in supports:
+        scaled = shader("VectorMath", position, (1 / width, 1 / length, 1))
+        scaled.operation = "MULTIPLY"
+        distance = shader("VectorMath", scaled.outputs[0], (x / width, y / length, 0))
         distance.operation = "DISTANCE"
         fade = shader("MapRange", distance.outputs["Value"], 0.15, 1.25, 0.18, 1)
         fade.interpolation_type = "SMOOTHSTEP"
-        shadows.append(fade.outputs[0])
-    strength = shader("Math", *shadows)
-    strength.operation = "MINIMUM"
-    emission = shader("Emission", (0.006995, 0.006995, 0.00857, 1), strength.outputs[0])
+        if strength is None:
+            strength = fade.outputs[0]
+        else:
+            merged = shader("Math", strength, fade.outputs[0])
+            merged.operation = "MINIMUM"
+            strength = merged.outputs[0]
+    emission = shader("Emission", (0.006995, 0.006995, 0.00857, 1), strength)
     shader("OutputMaterial", emission.outputs[0])
     bpy.ops.mesh.primitive_plane_add(size=200, location=(0, 0, -0.0001))
     bpy.context.object.data.materials.append(floor)
