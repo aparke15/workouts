@@ -2,7 +2,7 @@
 import { test, expect, vi } from 'vitest';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { strFromU8, unzlibSync } from 'fflate';
-import { Vector3, type BufferAttribute, type CylinderGeometry, type Object3D, type SkinnedMesh, type Mesh } from 'three';
+import { Vector3, type CylinderGeometry, type InterleavedBufferAttribute, type Object3D, type SkinnedMesh, type Mesh } from 'three';
 import { loadDemo } from '../../src/ui/exerciseViewer';
 import catalog from '../../src/data/howtos/rig.json';
 
@@ -21,8 +21,10 @@ test('sample every shipped rig and its equipment for iPhone comparison', async (
     const demo = await loadDemo(bytes(catalog.mannequin), bytes(item.track), props);
     const athlete = demo.model.getObjectByName('Athlete') as SkinnedMesh;
     const { openHands = [] } = JSON.parse(strFromU8(unzlibSync(new Uint8Array(bytes(item.track)))));
-    const { position, normal } = athlete.geometry.attributes as Record<string, BufferAttribute>;
-    hands[openHands.join()] ??= [position!, normal!].map(a => [...a.array]);
+    const { position, normal } = athlete.geometry.attributes as Record<string, InterleavedBufferAttribute>;
+    // Both are padded to four lanes in the file. Keep the raw integers of each vector.
+    hands[openHands.join()] ??= [position!, normal!].map(({ array, count, offset, data }) =>
+      Array.from({ length: count * 3 }, (_, i) => array[offset + Math.floor(i / 3) * data.stride + i % 3]));
     const equipment: Object3D[] = [];
     const wires: Object3D[] = [];
     const solids: Object3D[] = [];
