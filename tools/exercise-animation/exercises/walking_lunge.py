@@ -11,6 +11,7 @@ NAME = "walking lunge"
 VARIANT = "dumbbells"
 FRAMES = 121  # 6 s
 LOOP = False
+PREVIEW = 0.28  # the bottom of the first lunge
 ACTIVE = {"quads", "glutes"}
 
 LEFT, RIGHT = 1, -1

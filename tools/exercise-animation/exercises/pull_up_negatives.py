@@ -6,6 +6,7 @@ from pulls import pull, station
 NAME = "pull-up negatives"
 VARIANT = "an overhand grip"
 LOOP = False
+PREVIEW = 0.4  # halfway down, before the empty hang at the end
 FRAMES = 101
 ACTIVE = {"lats"}
 

@@ -23,10 +23,11 @@ def animate(rig):
         phase = (frame - 1) / FRAMES
         depth = ease((phase - 0.02) / 0.36) if phase < 0.4 else 1 - ease((phase - 0.41) / 0.19)
         # The press starts as the hips finish extending and ends just after them.
-        press = ease((phase - 0.53) / 0.16) if phase < 0.73 else 1 - ease((phase - 0.76) / 0.2)
+        press = ease((phase - 0.53) / 0.19) if phase < 0.74 else 1 - ease((phase - 0.76) / 0.2)
         held = {}
 
         def arms(pose):
+            pose.elevate(11 * press)
             frame_of = pose.delta["spine"]
             for side in SIDES:
                 offset = mix(RACK, OVERHEAD, press)

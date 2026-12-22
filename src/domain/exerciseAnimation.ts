@@ -18,6 +18,10 @@ export interface ExerciseClip {
   variant?: string;
   bytes: number;
   durationMs: number;
+  /** Setup into a hold. Leave the last frame on screen until replayed. */
+  loop?: false;
+  /** Where a movement that plays once shows its key pose, from 0 to 1. Defaults to the last frame. */
+  preview?: number;
 }
 
 export interface AnimationManifest {
@@ -30,17 +34,24 @@ const CONTROL_CHAR = /[\x00-\x1f\x7f]/;
 /** Validates a single clip entry from animations.json; rejects unsafe paths or out-of-range metadata. */
 export function parseExerciseClip(raw: unknown): ExerciseClip | undefined {
   if (!isObj(raw)) return undefined;
-  const { file, variant, bytes, durationMs } = raw;
+  const { file, variant, bytes, durationMs, loop, preview } = raw;
   if (typeof file !== 'string' || !SAFE_CLIP_FILE.test(file)) return undefined;
   if (typeof bytes !== 'number' || !Number.isInteger(bytes) || bytes < 1 || bytes > MAX_CLIP_BYTES) return undefined;
   if (typeof durationMs !== 'number' || !Number.isInteger(durationMs) || durationMs < 100 || durationMs > MAX_CLIP_DURATION_MS) return undefined;
+  if (loop !== undefined && loop !== false) return undefined;
+  const clip: ExerciseClip = { file, bytes, durationMs };
+  if (loop === false) clip.loop = false;
+  if (preview !== undefined) {
+    if (loop !== false || typeof preview !== 'number' || !(preview > 0 && preview < 1)) return undefined;
+    clip.preview = preview;
+  }
   if (variant !== undefined) {
     if (typeof variant !== 'string') return undefined;
     const trimmed = variant.trim();
     if (trimmed.length === 0 || trimmed.length > 40 || CONTROL_CHAR.test(trimmed)) return undefined;
-    return { file, variant: trimmed, bytes, durationMs };
+    clip.variant = trimmed;
   }
-  return { file, bytes, durationMs };
+  return clip;
 }
 
 /** Validates an animation manifest and returns a null-prototype map of canonical key → clip. */
@@ -71,6 +82,13 @@ export function demoForName<T>(name: string, demos: Record<string, T>) {
   const demo = demoForEntry(entry, demos);
   return demo ? { entry, demo } : undefined;
 }
+
+/**
+ * Position (0 to 1) of the still pose shown under reduced motion: a quarter into a loop,
+ * the end of a hold, or the key pose of a jump or carry that finishes standing.
+ */
+export const stillPosition = ({ loop, preview }: { loop?: boolean; preview?: number }): number =>
+  loop === false ? preview ?? 1 : 0.25;
 
 export const clipForEntry = demoForEntry<ExerciseClip>;
 

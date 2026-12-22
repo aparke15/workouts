@@ -66,20 +66,28 @@ export function Header({ title, sub, back, onBack, right, below }: { title: stri
 }
 
 /**
- * One level only: sheets never open other sheets. Rendered on the body, not where it's used: an
- * ancestor with a backdrop filter (the sticky header) would otherwise trap the fixed overlay
- * inside itself. It stops short of the notch or Dynamic Island.
+ * Render on the body so a backdrop filter on an ancestor such as the sticky header
+ * cannot trap the fixed overlay. It stops short of the notch or Dynamic Island.
  */
 export function BottomSheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
+  const sheet = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      // A how-to can cover a partially filled exercise form. Only the last
+      // portal in paint order should handle this keypress.
+      const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
+      if (dialogs[dialogs.length - 1] !== sheet.current) return;
+      e.preventDefault();
+      onClose();
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
   if (!open) return null;
   return createPortal(
-    <div className="fixed inset-0 z-50 flex flex-col justify-end" role="dialog" aria-modal="true" aria-label={title}>
+    <div ref={sheet} className="fixed inset-0 z-50 flex flex-col justify-end" role="dialog" aria-modal="true" aria-label={title}>
       <button type="button" aria-label="close" className="absolute inset-0 bg-scrim" onClick={onClose} />
       <div className="sheet-max pb-safe relative overflow-y-auto overscroll-contain rounded-t-3xl border-t border-line bg-panel px-4 pt-3">
         <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-line" />

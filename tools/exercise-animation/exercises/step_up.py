@@ -11,6 +11,7 @@ FRAMES = 84  # 4.2 s, slower on the way down
 ACTIVE = {"quads", "glutes"}
 
 LEAD, TRAIL = -1, 1
+WORKING_SIDE = LEAD
 TRACK = 0.1
 TOP = 0.44  # bench pad, a little below the knee
 LEAD_Y = 0.056  # flat ankle that centres the sole on the pad, with the bench at the origin

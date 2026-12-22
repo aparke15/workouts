@@ -4,15 +4,16 @@ import math
 
 from mathutils import Matrix, Vector
 
-from pose import Pose, REST_PALM, lerp, rotation
+from pose import Pose, REACH_LIMIT, REST_PALM, lerp, rotation
 from pulls_props import BAR, ORIGIN
 
 
-def grasp(pose, side, target, hand, elbow):
+def grasp(pose, side, target, hand, elbow, limit=REACH_LIMIT, pronated=False, forearm_roll=None, **kwargs):
     """Use the actual flat handle axis of the fist, including the rest wrist offset."""
     bone = pose.bones[f"hand{side}"]
     direction = hand @ (bone.tail_local - bone.head_local)
-    pose.hold(side, target, direction, hand @ REST_PALM, elbow)
+    pose.hold(side, target, direction, hand @ REST_PALM, elbow, limit=limit,
+              pronated=pronated, forearm_roll=forearm_roll, **kwargs)
 
 
 def neutral_dumbbell(pose, side, upper, lower):
@@ -27,9 +28,9 @@ def neutral_dumbbell(pose, side, upper, lower):
     return "dumbbell", joint, Matrix.Translation(pose.grip(side))
 
 
-def reach(pose):
+def reach(pose, limit=REACH_LIMIT):
     """Nearly straight, keeping a definite direction at the elbow (Pose.reach)."""
-    return 0.997 * (pose.length("arm1", "forearm1") + pose.length("forearm1", "hand1"))
+    return limit * (pose.length("arm1", "forearm1") + pose.length("forearm1", "hand1"))
 
 
 def station():
@@ -44,7 +45,7 @@ def hang(rig, lift=0, underhand=False, curl=0, down=0.65):
     # The shoulder blades lower first. Anchor the new arm pivot to the same
     # world-space reach so the body rises while the grips stay on the rail.
     for side in (-1, 1):
-        lower = rotation("Y", side * lerp(-3, 7, down))
+        lower = rotation("Y", side * lerp(-14 if underhand else -3, 7, down))
         retract = rotation("Z", side * (16 if underhand else 12) * lift)
         pose.bend(f"scapula{side}", retract @ lower)
     # The fingers wrap the same rail for the entire rep. Solve the full hang
@@ -69,8 +70,9 @@ def hang(rig, lift=0, underhand=False, curl=0, down=0.65):
     roll = -17 * lift - 4 * arc
     hand = rotation("X", roll) @ hand
     for side in (-1, 1):
-        # Elbows stay closer to the ribs in the supinated, shoulder-width pull.
-        pole = ((side * 0.13, -1, -0.45 - lift) if underhand else
+        # Start the underhand pull with the shoulders free to rise.
+        # Draw the elbows in toward the ribs as they bend.
+        pole = ((side * lerp(1.2, 0.13, lift), -1, -0.45 - lift) if underhand else
                 (side * (0.92 - 0.24 * lift), -0.58, -0.2 - lift))
         grasp(pose, side, (side * width, 0, BAR), hand, pole)
     return pose

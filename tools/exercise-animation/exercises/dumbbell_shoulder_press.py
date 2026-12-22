@@ -21,8 +21,9 @@ TOP = 0.215
 def animate(rig):
     attachments = None
     for frame in range(1, FRAMES + 2):
-        depth = rep((frame - 1) / FRAMES, start=0.04, bottom=0.46, rise=0.53, end=0.91)
+        depth = rep((frame - 1) / FRAMES, start=0.02, bottom=0.48, rise=0.52, end=0.98)
         pose = seated(rig, UPRIGHT)
+        pose.elevate(11 * (1 - depth))
         shoulder = pose.head("arm1")
         forward, dip = math.radians(SCAPULAR), math.radians(DIP)
         down = Vector((math.cos(forward) * math.cos(dip), -math.sin(forward) * math.cos(dip), -math.sin(dip)))
