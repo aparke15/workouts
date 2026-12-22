@@ -1,0 +1,5 @@
+{
+  "trunk": { "row": 0, "top": 1690, "bottom": 980, "stroke": 0.0043 },
+  "arm":   { "row": 1, "top": 1590, "bottom": 845, "stroke": 0.0072 },
+  "leg":   { "row": 2, "top": 1060, "bottom": 50, "stroke": 0.0054 }
+}

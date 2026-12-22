@@ -14,8 +14,10 @@ export function cableLines(model: Object3D) {
   const rope = new MeshStandardMaterial({ color: 0x535862 });
   const up = new Vector3(0, 1, 0);
   const delta = new Vector3();
+  const lines: Mesh[] = [];
   function segment(radius: number, material = steel) {
     const line = new Mesh(geometry, material);
+    lines.push(line);
     model.add(line);
     return (a: Vector3, b: Vector3) => {
       delta.subVectors(b, a);
@@ -31,6 +33,7 @@ export function cableLines(model: Object3D) {
   const left = new Vector3(), right = new Vector3();
 
   return {
+    lines,
     update() {
       // The viewer keeps the model at identity. Read the posed sockets after
       // interpolation, including between the 20 Hz samples.

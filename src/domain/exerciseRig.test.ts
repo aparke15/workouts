@@ -8,7 +8,8 @@ import { expect, test } from 'vitest';
 import manifest from '../data/howtos/rig.json';
 import clips from '../data/howtos/animations.json';
 import { SHAPES } from '../ui/bodyPaths';
-import { BUILT_IN, CURATED, findInLibrary, groupsOf, libraryKey } from './library';
+import type { Fixture } from '../ui/exerciseFixtures';
+import { BUILT_IN, findInLibrary, groupsOf, libraryKey } from './library';
 
 interface Demo { variant?: string; props: string[]; track: string; trackBytes: number }
 interface Motion {
@@ -16,15 +17,22 @@ interface Motion {
   durationMs: number;
   loop?: boolean;
   view: number[];
+  elevation?: number;
+  azimuth?: number;
   muscles: string[];
-  attachments: { prop: string; joint?: string; offset: number[]; rotation?: number[] }[];
+  workingSide?: -1 | 1;
+  openHands?: (-1 | 1)[];
+  focus?: string;
+  bilateral?: string[];
+  attachments: { prop: string; joint?: string; offset: number[]; rotation?: number[]; swivel?: number[][] }[];
+  fixtures?: Fixture[];
   root: number[][];
   rotations: Record<string, number[][]>;
 }
 const mediaDir = new URL('../../public/exercise-media/', import.meta.url);
 const catalog = new Map(BUILT_IN.map((entry) => [libraryKey(entry.name), entry]));
 const rig = manifest as { mannequin: string; mannequinBytes: number; props: Record<string, { file: string; bytes: number }>; demos: Record<string, Demo> };
-const videos = clips.clips as Record<string, { variant?: string; durationMs: number }>;
+const videos = clips.clips as Record<string, { variant?: string; durationMs: number; loop?: false }>;
 const CACHE_CEILING = 12 * 1024 * 1024;
 
 function media(file: string) {
@@ -62,6 +70,27 @@ function motion(demo: Demo): Motion {
 const { doc: body } = glb(rig.mannequin);
 const joints: string[] = body.skins[0].joints.map((index: number) => body.nodes[index].name);
 const drawn = new Set<string>(SHAPES.map((shape) => shape.muscle));
+
+test('each muscle on the body map is highlighted by at least one demo', () => {
+  const highlighted = new Set(Object.values(rig.demos).flatMap(demo => motion(demo).muscles));
+  expect(highlighted).toEqual(drawn);
+});
+
+test('single-side demonstrations highlight the loaded side of the rest mesh', () => {
+  for (const key of ['single-arm hammer curl', 'dumbbell row'] as const) {
+    const track = motion(rig.demos[key]!);
+    expect(track.workingSide).toBe(1);
+    expect(track.attachments.find(p => p.prop === 'dumbbell')?.joint).toBe('hand' + track.workingSide);
+  }
+  for (const key of ['step-up', 'bulgarian split squat']) expect(motion(rig.demos[key]!).workingSide).toBe(-1);
+  for (const key of ['hammer curl', 'dumbbell shrug', 'barbell row']) expect(motion(rig.demos[key]!).workingSide).toBeUndefined();
+});
+
+test('toe raises use the anterior shin and heel raises use the calf contours', () => {
+  expect(motion(rig.demos['kettlebell tibialis raise']!).focus).toBe('tibialis anterior');
+  expect(motion(rig.demos['seated calf raise']!).focus).toBeUndefined();
+  expect(motion(rig.demos['standing calf raise']!).muscles).toEqual(['calves']);
+});
 
 test('conditioning shows only drawable catalog regions, including supporting muscles', () => {
   for (const name of ['jumping jacks', 'high knees', 'treadmill', 'stationary bike', 'elliptical']) {
@@ -189,9 +218,10 @@ test('lat pulldown leans from seated hips and draws both shoulder blades down an
   }
 });
 
-test('every curated exercise has a 3D demo under its canonical key', () => {
-  const missing = CURATED.map(({ name }) => libraryKey(name)).filter((key) => !Object.hasOwn(rig.demos, key));
-  expect(missing).toEqual([]);
+test('every built-in has its own 3D track under its canonical key', () => {
+  expect(Object.keys(rig.demos).sort()).toEqual([...catalog.keys()].sort());
+  const tracks = Object.values(rig.demos).map(({ track }) => track.split('.')[1]);
+  expect(new Set(tracks).size).toBe(catalog.size);
 });
 
 test('demo keys are canonical built-ins, every prop is used and the catalog fits the cache', () => {
@@ -224,7 +254,22 @@ for (const [name, demo] of Object.entries(rig.demos)) {
     expect(data.length).toBe(demo.trackBytes);
     expect(data.length).toBeLessThanOrEqual(15_000);
     const track = motion(demo);
-    expect(track.version).toBe(2);
+    expect(track.version).toBe(track.fixtures || track.attachments.some(p => p.swivel) ? 3 : 2);
+    if (track.workingSide !== undefined) expect([-1, 1]).toContain(track.workingSide);
+    if (track.openHands) {
+      expect(track.openHands.length).toBeGreaterThan(0);
+      expect(new Set(track.openHands).size).toBe(track.openHands.length);
+      for (const side of track.openHands) expect([-1, 1]).toContain(side);
+    }
+    if (track.focus) {
+      expect(track.focus).toBe('tibialis anterior');
+      expect(track.muscles).toEqual(['calves']);
+    }
+    if (track.bilateral) {
+      expect(track.workingSide).toBeDefined();
+      expect(track.muscles).toEqual(expect.arrayContaining(track.bilateral));
+      expect(track.bilateral.length).toBeLessThan(track.muscles.length);
+    }
     const samples = track.root.length;
     expect(samples).toBeGreaterThanOrEqual(2);
     const loop = track.loop !== false;
@@ -232,10 +277,10 @@ for (const [name, demo] of Object.entries(rig.demos)) {
     expect(track.durationMs).toBe((loop ? samples : samples - 1) * 50);
     // A clip and a track for the same key show the same movement and equipment.
     const clip = videos[name];
-    if (clip) {
-      expect(track.durationMs).toBe(clip.durationMs);
-      expect(demo.variant).toBe(clip.variant);
-    }
+    expect.assert(clip, 'Missing video for ' + name);
+    expect(track.durationMs).toBe(clip.durationMs);
+    expect(demo.variant).toBe(clip.variant);
+    expect(loop).toBe(clip.loop !== false);
     // Highlights come from the how-to's own muscles and are drawn on the body map.
     if (entry.muscles.flatMap(groupsOf).some((muscle) => drawn.has(muscle))) expect(track.muscles.length).toBeGreaterThan(0);
     else expect(track.muscles).toEqual([]);
@@ -246,18 +291,59 @@ for (const [name, demo] of Object.entries(rig.demos)) {
     }
     expect(track.view).toHaveLength(4);
     expect(track.view[3]).toBeGreaterThanOrEqual(1.1);
+    if (track.elevation !== undefined) {
+      expect(track.elevation).toBeGreaterThan(0);
+      expect(track.elevation).toBeLessThan(45);
+    }
+    if (track.azimuth !== undefined) {
+      expect(track.azimuth).toBeGreaterThan(0);
+      expect(track.azimuth).toBeLessThan(180);
+    }
+    function expectSwivel(swivel: number[][]) {
+      expect(swivel).toHaveLength(samples);
+      for (const [i, q] of swivel.entries()) {
+        expect(q).toHaveLength(4);
+        expect(Math.abs(Math.hypot(...q) - 32767)).toBeLessThan(1);
+        if (i) expect(q.reduce((dot, v, j) => dot + v * swivel[i - 1]![j]!, 0)).toBeGreaterThan(0);
+      }
+    }
     const placed = new Set<string>();
-    for (const { prop, joint, offset, rotation } of track.attachments) {
+    for (const { prop, joint, offset, rotation, swivel } of track.attachments) {
       expect(demo.props).toContain(prop);
       placed.add(prop);
       if (joint !== undefined) expect(joints).toContain(joint);
       expect(offset).toHaveLength(3);
+      if (swivel) {
+        expect(joint).toMatch(/^hand-?1$/);
+        expectSwivel(swivel);
+      }
       if (rotation) {
         expect(rotation).toHaveLength(4);
         expect(Math.abs(Math.hypot(...rotation) - 1)).toBeLessThan(1e-5);
       }
     }
     expect([...placed].sort()).toEqual([...demo.props].sort());
+    for (const part of track.fixtures ?? []) {
+      for (const anchor of part.shape === 'tube' ? [part.a, ...(part.via ?? []), part.b] : [part.a]) {
+        if ('path' in anchor) {
+          expect(anchor.path).toHaveLength(samples);
+          expect(anchor.path.every(p => p.length === 3 && p.every(Number.isInteger))).toBe(true);
+        } else {
+          expect(anchor.point).toHaveLength(3);
+          if (anchor.joint) expect(joints).toContain(anchor.joint);
+        }
+      }
+      if (part.shape === 'tube') expect(part.radius).toBeGreaterThan(0);
+      else {
+        expect(part.size).toHaveLength(3);
+        expect(part.size.every(v => v > 0)).toBe(true);
+        if (part.swivel) {
+          expect(part.rotation).toBeUndefined();
+          expectSwivel(part.swivel);
+        }
+        if (part.rotation) expect(Math.abs(Math.hypot(...part.rotation) - 1)).toBeLessThan(1e-5);
+      }
+    }
     expect(track.root.every((p) => p.length === 3 && p.every(Number.isInteger))).toBe(true);
     for (const [joint, values] of Object.entries(track.rotations)) {
       expect(joints).toContain(joint);

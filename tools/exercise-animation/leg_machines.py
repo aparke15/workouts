@@ -42,7 +42,7 @@ def squeeze(frame):
     return rep((frame - 1) / FRAMES, start=0.03, bottom=0.42, rise=0.51, end=0.97)
 
 
-def knee_machine(rig, curl):
+def knee_pose(rig, curl, amount, single=False):
     # Retract the cushion for the backward sweep of the calves.
     pose, parts = seated(rig, short=curl)
     pivot = pose.head("shin1")
@@ -61,17 +61,24 @@ def knee_machine(rig, curl):
     # arm's origin stays on the knee axis as it crosses the entire arc.
     offset = 0.097 if curl else -0.087
     pad_angle = math.degrees(math.asin(offset / LEVER))
+    bend = lerp(8, 112, amount) if curl else lerp(92, 1, amount)
+    swing = rotation("X", bend - 90)
+    for side in (-1, 1):
+        turn = rotation("X", 17) if single and side < 0 else swing
+        pose.delta[f"shin{side}"] = turn @ rotation("X", neutral)
+        pose.delta[f"foot{side}"] = turn
+    lever = transform(swing @ rotation("X", pad_angle), pivot)
+    parts.append(("knee-arm", "shin1", pose.placement("shin1", lever)))
+    return pose, parts
+
+
+def knee_machine(rig, curl):
     for frame in range(1, FRAMES + 2):
-        bend = lerp(8, 112, squeeze(frame)) if curl else lerp(92, 1, squeeze(frame))
-        swing = rotation("X", bend - 90)
-        for side in (-1, 1):
-            pose.delta[f"shin{side}"] = swing @ rotation("X", neutral)
-            pose.delta[f"foot{side}"] = swing
+        pose, parts = knee_pose(rig, curl, squeeze(frame))
         if frame == 1:
-            lever = transform(swing @ rotation("X", pad_angle), pivot)
-            parts.append(("knee-arm", "shin1", pose.placement("shin1", lever)))
+            attachments = parts
         pose.key(frame)
-    return parts
+    return attachments
 
 
 def hip_machine(rig, outward):

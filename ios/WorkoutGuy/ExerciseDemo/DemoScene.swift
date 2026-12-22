@@ -25,8 +25,10 @@ struct DemoCatalog: Decodable, Sendable {
         let variant: String?
         let props: [String]
         let track: Slice
+        /// Where a movement that plays once shows its key pose, from 0 to 1.
+        let preview: Double?
     }
-    let actor: Slice
+    let actor, contours: Slice
     let hardware: [String: Slice]
     let demos: [String: Entry]
 
@@ -49,8 +51,18 @@ struct DemoCatalog: Decodable, Sendable {
             guard let slice = hardware[name] else { throw DemoFailure.unavailable }
             props[name] = try read(slice)
         }
-        return try DemoScene(track: track, actor: read(actor), props: props)
+        let drawing = try PropertyListDecoder().decode([DemoContour].self, from: contours.read(file))
+        return try DemoScene(track: track, actor: read(actor), props: props, contours: drawing)
     }
+}
+
+/// A drawn muscle outline on the trunk, arm or leg chart, from exerciseContours.ts.
+struct DemoContour: Decodable, Sendable {
+    let muscle: String
+    let row: Int
+    let stroke: Double
+    /// Pairs of 32-bit coordinates within the chart.
+    let points: Data
 }
 
 struct DemoTrack: Decodable, Sendable {
@@ -59,19 +71,68 @@ struct DemoTrack: Decodable, Sendable {
         let joint: String?
         let offset: SIMD3<Float>
         let rotation: SIMD4<Float>?
+        /// Turns a handle within a fixed grip.
+        let swivel: [SIMD4<Float>]?
     }
+    enum Side: Int, Decodable, Sendable { case left = -1, right = 1 }
+
     let version, durationMs: Int
     let loop: Bool?
     let view: SIMD4<Float>
+    /// Camera angles in degrees: above horizontal, and from the front in the 3/4 view.
+    let elevation, azimuth: Float?
     let muscles: [String]
+    /// A drawn region within a broader muscle group, shown instead of it.
+    let focus: String?
+    /// Only for one-sided exercises. Some muscles can still work on both sides.
+    let workingSide: Side?
+    let bilateral: [String]?
+    let openHands: [Side]?
+    let fixtures: [DemoFixture]?
     let attachments: [Attachment]
     let root: [SIMD3<Float>]
     let rotations: [String: [SIMD4<Float>]]
+
+    var shownMuscles: [String] { focus.map { [$0] } ?? muscles }
+
+    /// Match views() in exerciseViewer.tsx. Keep the working side nearest the camera.
+    var angles: DemoAngles {
+        func has(_ groups: String...) -> Bool { !Set(groups).isDisjoint(with: shownMuscles) }
+        let fromBehind = has("upper back", "lower back", "traps", "lats", "calves")
+            || attachments.contains { $0.prop == "press-frame" }
+            || (has("hamstrings") && has("glutes"))
+        return DemoAngles(side: Double(workingSide?.rawValue ?? 1),
+                          oblique: Double(azimuth ?? (fromBehind ? 135 : 45)) * .pi / 180,
+                          rise: elevation.map { 4 * tan($0 * .pi / 180) } ?? 0.61)
+    }
+}
+
+struct DemoAngles: Sendable {
+    let side, oblique: Double
+    /// Camera height above the figure's center, from 4 m away.
+    let rise: Float
 }
 
 struct DemoModel: Decodable, Sendable {
     struct Mesh: Decodable, Sendable {
         let vertices, indices: Data
+        /// Replacement vertices for a flat hand, each after its 32-bit index.
+        let openLeft, openRight: Data?
+
+        func vertices(openHands sides: [DemoTrack.Side]) throws -> Data {
+            var result = vertices
+            for side in sides {
+                guard let patch = side == .left ? openLeft : openRight, patch.count % 28 == 0
+                else { throw DemoFailure.unavailable }
+                for start in stride(from: patch.startIndex, to: patch.endIndex, by: 28) {
+                    let index = patch[start..<start+4].reversed().reduce(0) { $0 << 8 | Int($1) }
+                    guard (index + 1) * 24 <= result.count else { throw DemoFailure.unavailable }
+                    let place = result.startIndex + index * 24
+                    result.replaceSubrange(place..<place+24, with: patch[start+4..<start+28])
+                }
+            }
+            return result
+        }
     }
     struct Node: Decodable, Sendable {
         let name: String?
@@ -137,7 +198,9 @@ struct DemoScene: Sendable {
     struct Instance: Sendable {
         let prop: String
         let joint: Int?
-        let offset: simd_float4x4
+        let offset: SIMD3<Float>
+        let rotation: simd_quatf
+        let swivel: [simd_quatf]?
     }
 
     struct Pose {
@@ -145,6 +208,8 @@ struct DemoScene: Sendable {
         let palette: [SIMD4<Float>]
         let parts: [[simd_float4x4]]
         let lines: [Line]
+        let solids: [DemoSolid]
+        let cords: [DemoCord]
     }
 
     struct Line {
@@ -155,28 +220,36 @@ struct DemoScene: Sendable {
     let track: DemoTrack
     let actor: DemoModel
     let props: [String: DemoModel]
+    let contours: [DemoContour]
     let instances: [Instance]
+    private let swivels: [[simd_quatf]?]
     private let samples: [[simd_quatf]?]
     var loops: Bool { track.loop != false }
 
-    init(track: DemoTrack, actor: DemoModel, props: [String: DemoModel]) throws {
-        guard track.version == 2, track.durationMs > 0, track.view.w > 0, !track.root.isEmpty,
+    init(track: DemoTrack, actor: DemoModel, props: [String: DemoModel], contours: [DemoContour]) throws {
+        let joints = actor.nodes.compactMap(\.name)
+        guard [2,3].contains(track.version), track.durationMs > 0, track.view.w > 0, !track.root.isEmpty,
               actor.nodes.count == 17, actor.nodes.first?.name == "pelvis", actor.meshes.count == 1,
               actor.nodes.allSatisfy({ $0.inverse != nil && $0.translation != nil }),
-              Set(track.rotations.keys).isSubset(of: actor.nodes.compactMap(\.name)),
-              track.rotations.values.allSatisfy({ $0.count == track.root.count })
+              Set(track.rotations.keys).isSubset(of: joints),
+              track.rotations.values.allSatisfy({ $0.count == track.root.count }),
+              track.attachments.allSatisfy({ $0.swivel.map { $0.count == track.root.count } ?? true }),
+              track.fixtures?.allSatisfy({ $0.valid(samples: track.root.count, joints: joints) }) ?? true
         else { throw DemoFailure.unavailable }
         self.track = track
         self.actor = actor
         self.props = props
+        self.contours = contours
+        func unit(_ values: [SIMD4<Float>]) -> [simd_quatf] { values.map { simd_quatf(vector: $0).normalized } }
+        swivels = (track.fixtures ?? []).map { $0.swivel.map(unit) }
         samples = actor.nodes.map { node in
-            track.rotations[node.name ?? ""]?.map { simd_quatf(vector: $0).normalized }
+            track.rotations[node.name ?? ""].map(unit)
         }
         instances = try track.attachments.map { item in
             let joint = actor.nodes.firstIndex { $0.name == item.joint }
             guard props[item.prop] != nil, item.joint == nil || joint != nil else { throw DemoFailure.unavailable }
-            return Instance(prop: item.prop, joint: joint,
-                offset: transform(item.offset, simd_quatf(vector: item.rotation ?? SIMD4(0,0,0,1))))
+            return Instance(prop: item.prop, joint: joint, offset: item.offset,
+                            rotation: simd_quatf(vector: item.rotation ?? SIMD4(0,0,0,1)), swivel: item.swivel.map(unit))
         }
     }
 
@@ -206,9 +279,39 @@ struct DemoScene: Sendable {
         }
         let parts = instances.map { item in
             let base = item.joint.map { joints[$0] } ?? matrix_identity_float4x4
-            return props[item.prop]!.transforms(at: phase, attachedTo: base * item.offset)
+            let rotation = item.swivel.map { simd_slerp($0[i], $0[j], t) } ?? item.rotation
+            return props[item.prop]!.transforms(at: phase, attachedTo: base * transform(item.offset, rotation))
         }
-        return Pose(joints: joints, palette: palette, parts: parts, lines: cables(parts))
+        var solids = [DemoSolid]()
+        var cords = [DemoCord]()
+        func place(_ anchor: DemoFixture.Anchor) -> SIMD3<Float> {
+            if let path = anchor.path { return simd_mix(path[i], path[j], SIMD3(repeating: t)) * 0.001 }
+            guard let joint = anchor.joint, let index = actor.nodes.firstIndex(where: { $0.name == joint })
+            else { return anchor.point! }
+            return (joints[index] * SIMD4(anchor.point!, 1)).xyz
+        }
+        for (part, turns) in zip(track.fixtures ?? [], swivels) {
+            let a = place(part.a)
+            var center = a, scale: SIMD3<Float>, rotation: simd_quatf
+            if let end = part.b, let radius = part.radius {
+                let b = place(end)
+                if let via = part.via {
+                    cords.append(DemoCord(finish: part.finish, knots: [a] + via.map(place) + [b], radius: radius))
+                    continue
+                }
+                let length = simd_distance(a, b)
+                center = (a + b) / 2
+                scale = [radius, length, radius]
+                let along = length > 0 ? SIMD3<Double>(b - a) / Double(length) : .zero
+                rotation = simd_quatf(vector: SIMD4<Float>(shortestTurn(from: [0,1,0], to: along).vector))
+            } else {
+                scale = part.size!
+                rotation = turns.map { simd_slerp($0[i], $0[j], t) } ?? simd_quatf(vector: part.rotation ?? SIMD4(0,0,0,1))
+            }
+            solids.append(DemoSolid(shape: part.shape, finish: part.finish,
+                                    model: transform(center, rotation) * simd_float4x4(diagonal: SIMD4(scale, 1))))
+        }
+        return Pose(joints: joints, palette: palette, parts: parts, lines: cables(parts), solids: solids, cords: cords)
     }
 
     // Read sockets after interpolation. Two 38 cm rope strands meet at a

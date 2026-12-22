@@ -1,3 +1,6 @@
-import { BODY, HEAD, SHIN, SHAPES } from '../../src/ui/bodyPaths.ts';
+import { writeFileSync } from 'node:fs';
+import { exerciseContours } from '../../src/ui/exerciseContours.ts';
 
-process.stdout.write(JSON.stringify({ BODY, HEAD, SHIN, SHAPES }));
+const data = JSON.stringify(exerciseContours());
+if (process.argv[2]) writeFileSync(process.argv[2], data);
+else process.stdout.write(data);

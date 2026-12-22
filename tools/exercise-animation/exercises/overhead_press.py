@@ -20,13 +20,14 @@ LEAN = 4  # trunk back of vertical while the bar passes the face
 def animate(rig):
     attachments = None
     for frame in range(1, FRAMES + 2):
-        depth = rep((frame - 1) / FRAMES, start=0.05, bottom=0.46, rise=0.54, end=0.92)
+        depth = rep((frame - 1) / FRAMES, start=0.02, bottom=0.48, rise=0.52, end=0.98)
         # The bar drifts back only once it has cleared the forehead, and the
         # head makes room for it on the way up and the way down.
         clear = ease((depth - 0.1) / 0.5)
         pose = Pose(rig)
         pose.turn(rotation("X", -LEAN * clear))
         pose.bend("head", rotation("X", lerp(3, -13, clear)))
+        pose.elevate(11 * (1 - depth))
         pose.hips((0, -0.015 * clear, 0.918))
         for side in (-1, 1):
             pose.leg(side, (side * STANCE, 0, 0.09), (side * 0.15, -1, 0), rotation("Z", side * 4))

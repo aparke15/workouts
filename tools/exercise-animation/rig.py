@@ -1,11 +1,44 @@
 import bpy
 
-from figure import chart_for
+from figure import chart_for, smoothstep
 
 
-def smoothstep(value):
-    value = min(1, max(0, value))
-    return value * value * (3 - 2 * value)
+def shoulder_blend(point):
+    """Position along head (-1), spine (0), shoulder blade (1), upper arm (2).
+
+    A continuous transition along the chain keeps every vertex on at most
+    two adjacent bones, even where the elevated collar meets the neck.
+    """
+    x, z = abs(point.x), point.z
+    # Keep the blade's full influence high on the back. Below the shoulder
+    # that boundary moves out to the armpit. Otherwise crossing the arms
+    # pulls the lower ribs across the sternum during a front squat.
+    margin = 0.064 * (1 - smoothstep((z - 1.26) / 0.18))
+    if 1.242 < z < 1.59 and x > 0.126:
+        inner = 0.126 + 0.014 * smoothstep((point.y - 0.035) / 0.055)
+        outer = 0.278 + 0.103 * smoothstep((z - 1.287) / 0.246)
+        chest = smoothstep((x - inner - margin) / (outer - inner - margin))
+        cap = smoothstep((x - inner) / (outer - inner))
+        shoulder = chest + (cap - chest) * smoothstep((x - 0.17) / 0.02)
+        # Let the two sides of the armpit follow their own bones once
+        # the surfaces separate.
+        underarm = smoothstep((x - 0.189) / 0.012)
+        arm = underarm + (shoulder - underarm) * smoothstep((z - 1.242) / 0.131)
+        if arm > 0:
+            return 1 + arm
+
+    back = smoothstep((point.y + 0.04) / 0.12) * smoothstep((1.54 - z) / 0.07)
+    across = min(1, max(0, (x - 0.01) / (0.116 + margin - 0.025 * back)))
+    ribs = smoothstep((z - 1.18) / 0.19)
+    side = smoothstep((x - 0.144) / 0.048) * smoothstep((z - 1.18) / 0.08)
+    across *= ribs + (1 - ribs) * side
+    # Taper the collar across the neck and ease into head motion through
+    # the spine, so tucking the chin and shrugging don't fold the nape.
+    neck = smoothstep((1.64 - z) / 0.05)
+    collar = min(1, max(0, (x - 0.024) / 0.102)) * neck
+    blade = across + (collar - across) * smoothstep((z - 1.48) / 0.08)
+    head = smoothstep((z - 1.54) / 0.1) * (1 - smoothstep((x - 0.058) / 0.092) * neck)
+    return blade - head
 
 
 def bind(body):
@@ -50,17 +83,10 @@ def bind(body):
         point = vertex.co
         side = 1 if point.x > 0 else -1
         region = chart_for(point)
-        arm = 0
-        if 1.25 < point.z < 1.59 and abs(point.x) > 0.16:
-            # Blend across the UV boundary. The narrow gap at the armpit
-            # widens into the deltoid cap, with the inner arm free below it.
-            cap = smoothstep((point.z - 1.26) / 0.2)
-            center = 0.19 + 0.05 * cap
-            width = 0.04 + 0.12 * cap
-            arm = smoothstep(0.5 + (abs(point.x) - center) / width)
-        if arm:
+        shoulder = shoulder_blend(point) if 1.18 < point.z < 1.64 else 0
+        if shoulder > 1:
             names = [f"scapula{side}", f"arm{side}"]
-            transitions = [arm]
+            transitions = [shoulder - 1]
         elif region == "arm":
             names = [f"arm{side}", f"forearm{side}", f"hand{side}"]
             transitions = [
@@ -68,21 +94,21 @@ def bind(body):
                 smoothstep((0.932 - point.z) / 0.074),
             ]
         elif region == "leg":
+            # A vertex on the welded midline belongs to neither thigh.
+            # Fade into the pelvis there, and distribute the stretch over
+            # more of the rear hip than the fold at the front of the joint.
+            back = smoothstep((point.y + 0.045) / 0.122)
+            medial = (1 - smoothstep(abs(point.x) / 0.052)) * smoothstep((point.z - 0.716) / 0.107)
+            hip = smoothstep((0.982 + 0.031 * back - point.z) / (0.188 + 0.125 * back))
             names = ["pelvis", f"thigh{side}", f"shin{side}", f"foot{side}"]
             transitions = [
-                smoothstep((0.989 - point.z) / 0.177),
+                hip * (1 - medial),
                 smoothstep((0.59 - point.z) / 0.16),
                 smoothstep((0.14 - point.z) / 0.086),
             ]
-        elif 1.17 < point.z < 1.59 and (point.z <= 1.54 or abs(point.x) > 0.07):
-            # Carry the blade across the back, fading out at the midline,
-            # neck and lower ribs. Keep the sternum still. Meet the cap at
-            # full weight so each vertex needs only one adjacent bone pair.
-            back = smoothstep((point.y + 0.04) / 0.12) * smoothstep((1.54 - point.z) / 0.07)
-            across = min(1, max(0, (abs(point.x) - 0.07 + 0.06 * back) / 0.09))
-            ribs = min(1, (point.z - 1.17) / 0.15)
-            names = ["spine", f"scapula{side}"]
-            transitions = [across * ribs]
+        elif 1.18 < point.z < 1.64:
+            names = ["spine", f"scapula{side}" if shoulder > 0 else "head"]
+            transitions = [abs(shoulder)]
         else:
             names = ["pelvis", "spine", "head"]
             transitions = [

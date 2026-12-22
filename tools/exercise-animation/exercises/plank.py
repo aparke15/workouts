@@ -4,7 +4,9 @@ import math
 
 from mathutils import Vector
 
-from pose import Pose, ease, rotation, solve, toe
+from core_pose import lowest
+from equipment import SHOE_PROFILE, SHOE_YAW
+from pose import Pose, ease, lerp, rotation, solve
 
 NAME = "plank"
 FRAMES = 72
@@ -16,63 +18,53 @@ FOOT = rotation("X", 80)  # shoes tucked on the toes throughout
 TOES = 0.66
 ELBOW = 0.066  # elbow joint height with the forearm flat on the floor
 WRIST = 0.052
-KNEE = 0.07  # knee joint height resting on the floor
 
 
 def animate(rig):
     rest = Pose(rig)
     upper = rest.length("arm1", "forearm1")
     lower = rest.length("forearm1", "hand1")
-    ankle = Vector((toe(1).x, TOES, 0)) - FOOT @ (toe(1) - rest.rest("foot1"))
+    # Anchor the middle of the toe cap horizontally while it rolls between
+    # the two front edges of the sole, on either side of vertical.
+    foot = rest.rest("foot1")
+    sole = [Vector((0, (y - radius) * math.cos(SHOE_YAW), z - foot.z))
+            for z, _, y, _, radius in SHOE_PROFILE[1:3]]
 
-    def straight(incline):
-        # The rigid body pivots about the ankles: where do the shoulders land?
+    def ankle(turn):
+        low, high = (turn @ point for point in sole)
+        return Vector((foot.x, TOES - (low.y + high.y) / 2, -min(low.z, high.z)))
+
+    def straight(angle):
         pose = Pose(rig)
-        pose.turn(rotation("X", 90 - incline))
-        pose.place("shin1", pose.rest("foot1"), ankle)
-        return pose.head("arm1").z - (ELBOW + upper)
+        pose.turn(rotation("X", angle))
+        pose.place("shin1", foot, ankle(FOOT))
+        return pose.head("arm1")
 
-    incline = solve(straight, 0, 30)
-    final = Pose(rig)
-    final.turn(rotation("X", 90 - incline))
-    final.place("shin1", final.rest("foot1"), ankle)
-    shoulders = final.head("arm1")
+    # Start from the held position, where shoulder to ankle is one line.
+    hold = solve(lambda a: straight(a).z - (ELBOW + upper), 60, 90)
+    shoulders = straight(hold)
+    shin = foot - rest.rest("shin1")
 
-    def ankle_for(foot):
-        return Vector((toe(1).x, TOES, 0)) - foot @ (toe(1) - rest.rest("foot1"))
-
-    def kneeling_knee(angle):
-        # Toes stay tucked on the same spot while the knee rests on the floor.
-        foot = rotation("X", angle)
-        ankle = ankle_for(foot)
-        rise = KNEE - ankle.z
-        return Vector((rest.rest("shin1").x, ankle.y - (shin ** 2 - rise ** 2) ** 0.5, KNEE)), foot
-
-    def kneeling(angle):
-        knee, _ = kneeling_knee(angle)
-        return (knee - shoulders).length - reach
-
-    shin = rest.length("shin1", "foot1")
-    # A kneeling plank keeps the shoulder, hip and knee in one line.
-    reach = (rest.rest("shin1") - rest.rest("arm1")).length
-    knee, kneel_foot = kneeling_knee(solve(kneeling, 30, 100))
-    plank_knee = final.head("shin1")
-    drop = math.degrees(math.atan2(-(knee - shoulders).z, (knee - shoulders).y)
-                        - math.atan2(-(plank_knee - shoulders).z, (plank_knee - shoulders).y))
-
-    def posed(t):
-        # Same shoulders throughout; the trunk and knees rise about them.
-        foot = kneel_foot.to_quaternion().slerp(FOOT.to_quaternion(), t).to_matrix()
+    def posed(angle):
+        # Pivot the straight trunk and thighs about the planted elbows.
+        # Solve shoe pitch, then rotate the shin to reach that ankle.
         pose = Pose(rig)
-        pose.turn(rotation("X", 90 - incline + drop * (1 - t)))
-        pose.place("arm1", pose.rest("arm1"), shoulders)
-        target = ankle_for(foot)
+        pose.turn(rotation("X", angle))
+        pose.place("arm1", rest.rest("arm1"), shoulders)
+        knee = pose.head("shin1")
+        pitch = solve(lambda a: (ankle(rotation("X", a)) - knee).length - shin.length, 75, 110, steps=20)
+        turn = rotation("X", pitch)
+        offset = ankle(turn) - knee
+        bend = math.atan2(offset.y, -offset.z) - math.atan2(shin.y, -shin.z)
         for side in (-1, 1):
-            pose.leg(side, Vector((side * target.x, target.y, target.z)), (0, 0.1, -1), foot)
+            pose.delta[f"shin{side}"] = rotation("X", math.degrees(bend))
+            pose.delta[f"foot{side}"] = turn
         return pose
 
-    for frame in range(1, FRAMES + 2):
-        pose = posed(ease((frame - 1) / SETUP))
+    # The first frame rests on the knee surface, not the joint centre.
+    kneel = solve(lambda a: lowest(posed(a), ("thigh1", "shin1")), hold - 12, hold, steps=16)
+    for frame in range(1, FRAMES + 1):
+        pose = posed(lerp(kneel, hold, ease((frame - 1) / SETUP)))
         for side in (-1, 1):
             # Elbows under the shoulders, forearms flat and parallel, fists thumb up.
             elbow = Vector((side * shoulders.x, shoulders.y, ELBOW))

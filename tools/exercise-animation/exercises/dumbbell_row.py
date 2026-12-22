@@ -15,6 +15,7 @@ NAME = "dumbbell row"
 VARIANT = "bench support"
 FRAMES = 72
 ACTIVE = {"upper back", "lats"}
+WORKING_SIDE = 1
 
 PAD = 0.44
 BENCH = (-0.175, -0.235, 0)
