@@ -52,7 +52,10 @@ Python with tarfile data filters and Pillow. The script creates a disposable
 portrait iPhone 14, pins status, time, locale and appearance, and uses
 UUID-scoped synthetic workouts. It runs each version twice, collects the
 original PNG attachments, audits the candidate at the top and the end
-and checks repeatability. The end audit starts at a whole row, a little past
+and checks repeatability. The iOS 27.3 home indicator can change on the
+first activation, so each capture presses Home, reactivates the app and
+requires the whole frame to match across consecutive foreground visits.
+The end audit starts at a whole row, a little past
 the captured position, because the contrast check fails on text that the
 header cuts to a sliver. It prints the results directory. Review
 audit.xcresult and verify VoiceOver focus returns to the invoking control
@@ -84,5 +87,6 @@ Check the web and native text, muscles and controls together. The pixel
 diff compares only native images. After checking repeatability, `guide.sh`
 compares the candidate against the 16 images in
 `ios/VisualTests/GuideReferences`. Its `manifest.json` records their review
-status. A changed image fails the check. Review
+status. The current set has the theme colors and the home indicator and is
+awaiting the repo owner's approval. A changed image fails the check. Review
 the gallery and obtain approval before replacing any reference.
