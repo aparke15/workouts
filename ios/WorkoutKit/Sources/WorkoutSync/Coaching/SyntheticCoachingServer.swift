@@ -75,6 +75,7 @@ public final class SyntheticCoachingServer: Sendable {
         var serial = 0
         var online = true
         var holds = [String: SyntheticHold]()
+        var nextPushFailure: String?
         var requests = [String]()
         var wrongCodes = [String: Int]()
     }
@@ -130,6 +131,11 @@ public final class SyntheticCoachingServer: Sendable {
     }
 
     public func setOnline(_ online: Bool) { world.withLock { $0.online = online } }
+
+    /// Fail one assignment before it can write, regardless of the order of concurrent pushes.
+    public func failNextPush(in space: String) {
+        world.withLock { $0.nextPushFailure = space }
+    }
 
     /// The next call of `operation` is applied, then its reply waits for `release`.
     public func hold(_ operation: String) -> SyntheticHold {
@@ -323,6 +329,10 @@ public final class SyntheticCoachingServer: Sendable {
     /// push_records: members only, by role, newer wins. Returns a verdict per row.
     func push(_ id: String, _ rows: [AssignmentRow], as account: String, _ w: inout World) throws -> [PushVerdict] {
         guard let space = w.spaces[id], let role = Self.role(space, account) else { throw CoachingError.denied }
+        if w.nextPushFailure == id {
+            w.nextPushFailure = nil
+            throw CoachingError.unavailable
+        }
         return rows.map { item in
             guard item.kind.set == .space, item.kind.isValid(item.row) else { return .refused(item.kind) }
             let allowed = role == .client ? item.kind.clientWritable

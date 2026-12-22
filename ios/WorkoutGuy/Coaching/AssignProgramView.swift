@@ -71,11 +71,14 @@ struct AssignProgramView: View {
                 }
                 if let result { outcome(result) }
             }
+            .disabled(sending)
             .navigationTitle("Assign")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(result == nil ? "Cancel" : "Done") { dismiss() }.accessibilityIdentifier("assign.close")
+                    Button(result == nil ? "Cancel" : "Done") { dismiss() }
+                        .disabled(sending)
+                        .accessibilityIdentifier("assign.close")
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Send") { send() }
@@ -129,13 +132,13 @@ struct AssignProgramView: View {
     private func clientName(_ id: String) -> String { clients.first { $0.id == id }?.name ?? "client" }
 
     private func send() {
-        guard let program else { return }
+        guard !sending, let program, !chosen.isEmpty else { return }
         let order = clients.map(\.id).filter(chosen.contains)
         sending = true
         Task {
             result = await model.assign(program, to: order, name: name, keepWeights: keepWeights, mode: mode)
+            if let result { chosen = Set(result.retryClients) }
             sending = false
-            if let result, result.failed.isEmpty { chosen = [] }
         }
     }
 }

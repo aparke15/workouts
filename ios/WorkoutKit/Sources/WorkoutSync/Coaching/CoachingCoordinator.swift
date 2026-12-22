@@ -31,6 +31,8 @@ public struct AssignResult: Sendable, Equatable {
     public var ok: [String] = []
     /// Clients who did not. Nothing of a failed copy shows: its program record goes last.
     public var failed: [Failure] = []
+    /// Each assignment creates a fresh copy. Retry only failed recipients, in the original order.
+    public var retryClients: [String] { failed.map(\.space) }
     /// Clients who got it as current because there was nothing to queue it after.
     public var promoted: [String] = []
 }

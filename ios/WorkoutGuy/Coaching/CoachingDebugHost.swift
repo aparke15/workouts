@@ -86,6 +86,9 @@ struct CoachingDebugHost: View {
         server.setOnline(true)
         do {
             let authority = try await scenario.make(in: directory, server: server)
+            if scenario == .trainer, ProcessInfo.processInfo.arguments.contains("-coachingFailRileyOnce") {
+                server.failNextPush(in: "space-riley")
+            }
             let coordinator = CoachingCoordinator(authority: authority, calendar: Self.calendar,
                                                   ids: SyntheticIDs(prefix: "host-\(scenario.rawValue)"),
                                                   now: { CoachingFixtures.now })

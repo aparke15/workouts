@@ -404,6 +404,37 @@ final class CoachingJourneyTests: XCTestCase {
         XCTAssertTrue(riley.contains { $0["programId"] == "p-riley" && $0["status"] == "inactive" })
     }
 
+    func testPartialAssignmentRetryLeavesTheSuccessfulClientUntouched() async throws {
+        let server = CoachingFixtures.server()
+        let (_, trainer) = try await start(.trainer, server)
+        let sam = "space-sam", riley = "space-riley"
+        for mode in AssignMode.allCases {
+            let originalSam = server.rows(sam, .programs)
+            let originalRiley = server.rows(riley, .programs)
+            let originalStates = server.rows(riley, .programStates)
+            server.failNextPush(in: riley)
+            let first = try await trainer.assign("p-avery", to: [sam, riley], name: "Block",
+                                                 keepWeights: false, mode: mode)
+            XCTAssertEqual(first.ok, [sam])
+            XCTAssertEqual(first.retryClients, [riley])
+            XCTAssertEqual(first.failed.map(\.error), [.unavailable])
+            let programs = server.rows(sam, .programs)
+            let states = server.rows(sam, .programStates)
+            XCTAssertEqual(programs.count, originalSam.count + 1)
+            XCTAssertEqual(server.rows(riley, .programs), originalRiley)
+            XCTAssertEqual(server.rows(riley, .programStates), originalStates)
+
+            let retry = try await trainer.assign("p-avery", to: first.retryClients, name: "Block",
+                                                 keepWeights: false, mode: mode)
+            XCTAssertEqual(retry.ok, [riley])
+            XCTAssertTrue(retry.failed.isEmpty)
+            XCTAssertTrue(retry.retryClients.isEmpty)
+            XCTAssertEqual(server.rows(sam, .programs), programs)
+            XCTAssertEqual(server.rows(sam, .programStates), states)
+            XCTAssertEqual(server.rows(riley, .programs).count, originalRiley.count + 1)
+        }
+    }
+
     // MARK: Staleness and delayed replies
 
     func testADelayedOverviewIsDroppedAfterInvalidation() async throws {

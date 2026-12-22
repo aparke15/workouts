@@ -4,7 +4,7 @@ import XCTest
 /// No network, accounts or personal data.
 @MainActor
 final class CoachingTests: XCTestCase {
-    private func launch(_ scenario: String, large: Bool = false) throws -> XCUIApplication {
+    private func launch(_ scenario: String, large: Bool = false, failRiley: Bool = false) throws -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
@@ -15,6 +15,7 @@ final class CoachingTests: XCTestCase {
         if large {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
         }
+        if failRiley { app.launchArguments.append("-coachingFailRileyOnce") }
         app.launch()
         XCTAssertTrue(app.navigationBars["Coaching \(scenario)"].waitForExistence(timeout: 10),
                       "The offline coaching scenario \(scenario) failed to open")
@@ -46,6 +47,35 @@ final class CoachingTests: XCTestCase {
         XCTAssertFalse(text.contains("Private: not shared"))
         XCTAssertFalse(text.contains("riley@client.test"))
         XCTAssertTrue(text.contains("1 note to answer"))
+    }
+
+    func testOnlyTheFailedRecipientStaysSelectedForAssignmentRetry() throws {
+        let app = try launch("trainer", failRiley: true)
+        let assign = app.buttons["clients.assign"]
+        XCTAssertTrue(assign.waitForExistence(timeout: 10))
+        assign.tap()
+        let sam = app.switches["assign.client.space-sam"].firstMatch
+        let riley = app.switches["assign.client.space-riley"].firstMatch
+        for client in [sam, riley] {
+            XCTAssertTrue(client.waitForExistence(timeout: 10))
+            reveal(app, client)
+            XCTAssertTrue(client.isHittable)
+            client.tap()
+            XCTAssertEqual(client.value as? String, "1")
+        }
+        let send = app.buttons["assign.send"]
+        XCTAssertTrue(send.isEnabled)
+        send.tap()
+        let close = app.buttons["assign.close"]
+        XCTAssertTrue(close.wait(for: \.label, toEqual: "Done", timeout: 10))
+        XCTAssertEqual(sam.value as? String, "0", "Sam has a copy already")
+        XCTAssertEqual(riley.value as? String, "1", "Only Riley should be retried")
+        XCTAssertTrue(send.isEnabled)
+        send.tap()
+        let empty = expectation(for: NSPredicate(format: "value == %@", "0"), evaluatedWith: riley)
+        wait(for: [empty], timeout: 10)
+        XCTAssertEqual(sam.value as? String, "0")
+        XCTAssertFalse(send.isEnabled)
     }
 
     func testClientChecksInAndSeesItSaved() throws {
