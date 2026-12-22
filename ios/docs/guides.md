@@ -47,7 +47,7 @@ The overlay compares the pre-guide editor with coaching cues expanded at
 The old editor has no full guide. Its bottom capture includes the notes and
 save area. Review the native changes in that context.
 
-Use Xcode 26.3 (17C529), simulator SDK 26.2, runtime 26.3.1 (23D8133),
+Use Xcode 27.3 (27C47), simulator SDK 27.3, runtime 27.3 (24C64),
 Python with tarfile data filters and Pillow. The script creates a disposable
 portrait iPhone 14, pins status, time, locale and appearance, and uses
 UUID-scoped synthetic workouts. It runs each version twice, collects the
@@ -82,6 +82,7 @@ python3 ios/VisualTests/gallery.py --guides "$runs/HEAD-1-png" \
 
 Check the web and native text, muscles and controls together. The pixel
 diff compares only native images. After checking repeatability, `guide.sh`
-compares the candidate against the 16 approved images in
-`ios/VisualTests/GuideReferences`. A changed image fails the check. Review
+compares the candidate against the 16 images in
+`ios/VisualTests/GuideReferences`. Its `manifest.json` records their review
+status. A changed image fails the check. Review
 the gallery and obtain approval before replacing any reference.

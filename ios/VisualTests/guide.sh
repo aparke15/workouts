@@ -5,13 +5,13 @@ cd "$(dirname "$0")/../.."
 out=$(mktemp -d)
 echo "Guide results in $out"
 xcodebuild -version | tee "$out/xcode.txt"
-grep -Fxq 'Build version 17C529' "$out/xcode.txt"
-test "$(xcrun --sdk iphonesimulator --show-sdk-version)" = 26.2
+grep -Fxq 'Build version 27C47' "$out/xcode.txt"
+test "$(xcrun --sdk iphonesimulator --show-sdk-version)" = 27.3
 xcrun simctl list runtimes | tee "$out/runtimes.txt"
-grep '23D8133' "$out/runtimes.txt" | grep -q 'SimRuntime.iOS-26-3'
+grep '24C64' "$out/runtimes.txt" | grep -q 'SimRuntime.iOS-27-3'
 git rev-parse HEAD > "$out/candidate.txt"
 udid=$(xcrun simctl create Guide com.apple.CoreSimulator.SimDeviceType.iPhone-14 \
-  com.apple.CoreSimulator.SimRuntime.iOS-26-3)
+  com.apple.CoreSimulator.SimRuntime.iOS-27-3)
 trap 'xcrun simctl delete "$udid"' EXIT
 xcrun simctl bootstatus "$udid" -b
 xcrun simctl status_bar "$udid" override --time 09:41 --batteryState charged --batteryLevel 100 \
