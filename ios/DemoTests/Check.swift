@@ -1,14 +1,24 @@
 import Foundation
 import simd
 
+private struct References: Decodable {
+    let demos: [String: Reference]
+    let hands: [String: [[Int]]]
+}
+
 private struct Reference: Decodable {
     struct Frame: Decodable {
         let progress: Float
         let joints, skin, parts: [[Float]]
         let lines: [[[Float]]]
+        let solids, cords: [[Float]]
     }
     let frames: [Frame]
     let variant: String?
+    let preview: Double?
+    let hands: String
+    let rise: Float
+    let angles: [Double]
     let loop: Bool
     let muscles: [String]
     let view: SIMD4<Float>
@@ -28,16 +38,29 @@ private func matches(_ a: [Float], _ b: [Float]) -> Bool {
         let path = URL(filePath: "ios/WorkoutGuy/ExerciseDemo")
         let archive = path.appending(path: "demo-media.bin")
         let catalog = try JSONDecoder().decode(DemoCatalog.self, from: Data(contentsOf: path.appending(path: "demo-index.json")))
-        let refs = try JSONDecoder().decode([String: Reference].self, from: Data(contentsOf: URL(filePath: CommandLine.arguments[1])))
-        precondition(refs.count == 64 && Set(refs.keys) == Set(catalog.demos.keys))
+        let web = try JSONDecoder().decode(References.self, from: Data(contentsOf: URL(filePath: CommandLine.arguments[1])))
+        let refs = web.demos
+        precondition(refs.count == 742 && Set(refs.keys) == Set(catalog.demos.keys))
         try checkFailure(catalog, archive)
-        var frames = 0, parts = 0, lines = 0
+        var frames = 0, parts = 0, lines = 0, solids = 0, cords = 0
+        var hands = Set<String>()
         for (name, entry) in catalog.demos.sorted(by: { $0.key < $1.key }) {
             let scene = try catalog.load(entry, from: archive)
-            checkPlayback(scene.track)
             let ref = refs[name]!
+            checkPlayback(scene.track, preview: entry.preview)
+            precondition(ref.preview == entry.preview, name)
+            let angles = scene.track.angles
+            precondition(abs(angles.rise - ref.rise) < 0.0001, "Camera mismatch: \(name)")
+            for (angle, expected) in zip(DemoPlayback.Angle.allCases, ref.angles) {
+                precondition(abs(angle.radians(angles) - expected) < 0.0001, "Angle mismatch: \(name)")
+            }
+            let sides = scene.track.openHands ?? []
+            precondition(sides.map { String($0.rawValue) }.joined(separator: ",") == ref.hands)
+            if hands.insert(ref.hands).inserted {
+                checkHands(try scene.actor.meshes[0].vertices(openHands: sides), web.hands[ref.hands]!)
+            }
             precondition(ref.loop == scene.loops && ref.variant == entry.variant && ref.duration == scene.track.durationMs)
-            precondition(ref.view == scene.track.view && ref.muscles == scene.track.muscles)
+            precondition(ref.view == scene.track.view && ref.muscles == scene.track.shownMuscles)
             for frame in ref.frames {
                 let pose = scene.pose(frame.progress)
                 precondition(pose.joints.count == 17 && frame.joints.count == 17)
@@ -70,30 +93,64 @@ private func matches(_ a: [Float], _ b: [Float]) -> Bool {
                     precondition(frame.lines.contains { matches(pair[0], $0[0]) && matches(pair[1], $0[1]) }, at)
                     lines += 1
                 }
+                precondition(pose.solids.count == frame.solids.count && pose.cords.count == frame.cords.count, at)
+                for (solid, expected) in zip(pose.solids, frame.solids) {
+                    precondition(matches(values(solid.model), expected), "Fixture mismatch: \(solid.shape) \(at)")
+                }
+                for (cord, expected) in zip(pose.cords, frame.cords) {
+                    let points = cord.vertices.flatMap { [$0.position.x, $0.position.y, $0.position.z] }
+                    precondition(matches(points, expected), "Cord mismatch: \(at)")
+                }
+                solids += pose.solids.count
+                cords += pose.cords.count
                 frames += 1
             }
         }
-        print("Matched \(refs.count) demos, \(frames) poses, \(frames * 17) joints, \(parts) equipment meshes, \(lines) cable segments")
+        print("Matched \(refs.count) demos, \(frames) poses, \(frames * 17) joints, \(parts) equipment meshes, \(lines) cable segments, "
+            + "\(solids) fixtures, \(cords) cords, \(hands.count) hand shapes")
     }
 
-    private static func checkPlayback(_ track: DemoTrack) {
+    private static func checkHands(_ data: Data, _ expected: [[Int]]) {
+        let count = data.count / 24
+        precondition(expected[0].count == count * 3 && expected[1].count == count * 3)
+        data.withUnsafeBytes { bytes in
+            for i in 0..<count {
+                for lane in 0..<3 {
+                    let position = bytes.loadUnaligned(fromByteOffset: i*24 + lane*2, as: Int16.self)
+                    let normal = bytes.loadUnaligned(fromByteOffset: i*24 + 8 + lane, as: Int8.self)
+                    precondition(abs(Int(position) - expected[0][i*3+lane]) <= 1, "Hand mismatch: vertex \(i)")
+                    precondition(abs(Int(normal) - expected[1][i*3+lane]) <= 1, "Hand normal mismatch: vertex \(i)")
+                }
+            }
+        }
+    }
+
+    private static func checkPlayback(_ track: DemoTrack, preview: Double?) {
         let loops = track.loop != false
-        var state = DemoPlayback(track: track, reduced: true)
-        precondition(!state.playing && !state.needsFrames && state.progress == (loops ? 0.25 : 1))
+        let side = track.angles.side
+        var state = DemoPlayback(track: track, preview: preview, reduced: true)
+        precondition(!state.playing && !state.needsFrames && state.progress == (loops ? 0.25 : preview ?? 1))
         state.orbit(.side, reduced: true)
-        precondition(!state.needsFrames && state.yaw == .pi/2)
+        precondition(!state.needsFrames && state.yaw == side * .pi/2)
         state.toggle()
+        // A movement that plays once starts from its setup, not the key pose.
         precondition(state.playing && state.progress == (loops ? 0.25 : 0))
+        state = DemoPlayback(track: track, preview: preview, reduced: true)
+        state.orbit(.side, reduced: true)
         state.seek(0.5)
         state.tick(2)
         precondition(!state.playing && state.progress == 0.5)
-        state.drag(0.25)
+        // Resume from a chosen position.
+        state.toggle()
+        precondition(state.playing && state.progress == 0.5)
+        state.seek(0.5)
+        state.drag(side * 0.25)
         precondition(state.yaw == 0 && state.angle == nil)
         state.orbit(.back, reduced: false)
         precondition(state.needsFrames)
         state.reduceMotion()
         precondition(!state.needsFrames && abs(state.yaw) == .pi)
-        state = DemoPlayback(track: track, reduced: false)
+        state = DemoPlayback(track: track, preview: preview, reduced: false)
         state.tick(20)
         precondition(state.playing && abs(state.progress - 0.1 / state.duration) < 0.00001)
         state.seek(0.9999)
