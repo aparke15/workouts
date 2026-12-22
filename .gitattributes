@@ -7,3 +7,6 @@ ios/WorkoutKit/Sources/WorkoutDomain/Resources/exercise-guides.json text eol=lf
 ios/WorkoutKit/Tests/WorkoutDomainTests/LibraryCases/library-search.json text eol=lf
 # Deflate-compressed motion tracks may contain no NUL bytes. Keep their content hashes stable.
 public/exercise-media/*.track binary
+# The packed iPhone demos are compared byte for byte (ios/scripts/demo-assets.py).
+ios/WorkoutGuy/ExerciseDemo/demo-index.json text eol=lf
+ios/WorkoutGuy/ExerciseDemo/demo-media.bin binary
