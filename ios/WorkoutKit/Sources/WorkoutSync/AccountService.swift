@@ -53,7 +53,7 @@ public actor AccountService {
     private var pending = 0, refused = 0
     private var lastSyncedAt: Int64?
     private var attempt: SignInAttempt?
-    private var blocked = false
+    private var localTraining = LocalTraining.empty
     private var syncing = false
 
     public init(store: WorkoutStore, environment: AccountEnvironment,
@@ -70,7 +70,7 @@ public actor AccountService {
         return AccountSnapshot(
             revision: revision, phase: phase, context: context, activity: activity,
             pending: pending, refused: refused, lastSyncedAt: lastSyncedAt, attempt: attempt,
-            localDataBlocksSignIn: blocked, captchaRequired: environment.captchaRequired,
+            localTraining: phase == .signedOut ? localTraining : .empty, captchaRequired: environment.captchaRequired,
             googleAvailable: environment.google != nil)
     }
 
@@ -109,7 +109,11 @@ public actor AccountService {
         invalidate()
         phase = .signedOut
         attempt = nil
-        blocked = !((try? await store.canStartAccount()) ?? false)
+        await readLocalTraining()
+    }
+
+    private func readLocalTraining() async {
+        localTraining = (try? await store.localTraining()) ?? .empty
     }
 
     private func lock(_ error: Error) {
@@ -201,14 +205,18 @@ public actor AccountService {
 
     // MARK: sign-in
 
+    /// Call when the sign-in sheet opens. Training may have changed since.
+    public func reviewSignIn() async -> AccountSnapshot {
+        if phase == .signedOut { await readLocalTraining() }
+        return publish()
+    }
+
     private func signInAllowed() async throws -> SessionCoordinator {
         guard environment.isConfigured else { throw AccountError.notConfigured }
         switch phase {
         case .signedOut:
-            guard try await store.canStartAccount() else {
-                blocked = true
-                throw AccountError.localDataPresent
-            }
+            await readLocalTraining()
+            do { try await store.checkFirstSignIn() } catch { throw AccountError.from(error) }
         case .locked: break
         case .ready: throw AccountError.busy
         case .signingOut: throw AccountError.pendingSignOut
@@ -417,8 +425,21 @@ public actor AccountService {
     }
 
     /// Web settles a first space as client, then personal, then none (spaceLifecycle.ts).
+    /// Programs saved before sign-in go to the account's own space instead,
+    /// made now if it has none. Nothing moves unless that switch commits, so
+    /// a failure or a killed app tries again at the next sync.
     /// The account namespace never keeps training rows of its own.
     private func onboard(_ session: SessionCoordinator, scope: ScopeToken, list: [Membership]) async -> AccountSnapshot {
+        do {
+            if try await session.command({ try $0.hasLocalPrograms() }) {
+                return try await openPersonalSpace(from: scope, online: true)
+            }
+        } catch {
+            if context?.scope == scope {
+                activity = AccountError.from(error) as? AccountError == .offline ? .offline : .failed(.unavailable)
+            }
+            return publish()
+        }
         if let pick = list.first(where: { $0.role == .client }) ?? list.first(where: { $0.role == .personal }) {
             return (try? await switchSpace(pick.id, session: session, scope: scope)) ?? publish()
         }

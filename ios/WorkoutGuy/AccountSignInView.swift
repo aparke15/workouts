@@ -1,9 +1,10 @@
 import AuthenticationServices
 import SwiftUI
+import WorkoutStore
 import WorkoutSync
 
-/// Web Welcome: Google, or a code by email. No password. Signing in never
-/// moves workouts already on this iPhone (#120, ADR 0010).
+/// Web Welcome: Google, or a code by email. No password. Signing in
+/// moves workouts already on this iPhone into the account (#204).
 struct AccountSignInView: View {
     @Environment(AccountModel.self) private var account
     @Environment(\.workoutTheme) private var theme
@@ -25,9 +26,15 @@ struct AccountSignInView: View {
                     Text("Sign in or create an account. There’s no password.")
                         .foregroundStyle(theme.dim)
                         .fixedSize(horizontal: false, vertical: true)
-                    if account.snapshot.localDataBlocksSignIn {
-                        blocked
+                    if account.snapshot.localTraining == .activeWorkout {
+                        notice("A workout is in progress", systemImage: "figure.strengthtraining.traditional",
+                               message: AccountModel.message(.activeWorkout), id: "signIn.activeWorkout")
                     } else {
+                        if account.snapshot.localTraining == .moves {
+                            notice("Your workouts move into this account", systemImage: "iphone.and.arrow.forward",
+                                   message: "Programs, history, timers and body weight on this iPhone join what’s already in the account. If you sign out later, they’re removed from this iPhone and stay in the account.",
+                                   id: "signIn.moves")
+                        }
                         if account.snapshot.googleAvailable && !sent { google }
                         emailSteps
                     }
@@ -46,6 +53,7 @@ struct AccountSignInView: View {
                 }
             }
             .disabled(busy)
+            .task { account.reviewSignIn() }
             .onChange(of: account.snapshot.phase) {
                 if account.snapshot.phase != .signedOut { dismiss() }
             }
@@ -54,17 +62,17 @@ struct AccountSignInView: View {
         .accessibilityIdentifier("signIn.sheet")
     }
 
-    private var blocked: some View {
+    private func notice(_ title: String, systemImage: String, message: String, id: String) -> some View {
         WorkoutCard {
             VStack(alignment: .leading, spacing: 8) {
-                Label("Workouts are already on this iPhone", systemImage: "iphone").font(.headline)
+                Label(title, systemImage: systemImage).font(.headline)
                     .accessibilityAddTraits(.isHeader)
-                Text(AccountModel.message(.localDataPresent)).foregroundStyle(theme.dim)
+                Text(message).foregroundStyle(theme.dim)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("signIn.localData")
+        .accessibilityIdentifier(id)
     }
 
     private var google: some View {

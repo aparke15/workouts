@@ -19,7 +19,8 @@ package enum LifecycleRecovery: Sendable {
 }
 
 package enum ScopeChange: Sendable {
-    case switchTo(String)
+    /// `personal`: the membership list says this is the account's own space.
+    case switchTo(String, personal: Bool)
     case lostAccess, retryRemoval
     case forget
     case changeAccount(String)
@@ -208,7 +209,7 @@ extension WorkoutStore {
                     clearAccount = true
                 case .lostAccess, .retryRemoval:
                     try database.execute("DELETE FROM lifecycle_pending")
-                case .switchTo(let id):
+                case .switchTo(let id, _):
                     try checkLifecycleReady()
                     guard pass.run.transition, !id.isEmpty, id != ShownSpace.local.id,
                           !id.utf8.elementsEqual(from.id.utf8) else { throw ReplicationError.invalidScope }
@@ -228,7 +229,10 @@ extension WorkoutStore {
                     """, [.text(owner.namespace), .text(next)])
                 let shown = try shownSpace()
                 let version = try database.integer("SELECT version FROM shown_space")
-                if case .switchTo = change {
+                if case .switchTo(_, let personal) = change {
+                    if from.id == ShownSpace.local.id {
+                        try adoptLocalData(into: shown, personal: personal, version: version)
+                    }
                     let tx = StoreCommand(db: database, space: shown, version: version,
                                           loading: try FirstLoad.read(database, shown), receiving: nil)
                     _ = try tx.prepareFirstLoad()

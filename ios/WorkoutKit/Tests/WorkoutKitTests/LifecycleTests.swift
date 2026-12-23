@@ -383,18 +383,20 @@ extension WorkoutStoreTests {
         let enter = try await reopened.bindSync(account: "lee", in: lee)
         let next = try await Wire(enter, [.list(memberships)]).runner(reopened).switchTo(home.id)
         let signedIn = try await reopened.bindSync(account: "lee", in: next)
-        let peer = Wire(signedIn, [.list(memberships), .pull(.account, 0, []), .pull(.space, 0, []), .pull(.space, 0, [])])
+        // Lee's own space adopts what the phone held before any account.
+        // Sam's rows are gone. The first load comes before the push.
+        let peer = Wire(signedIn, [.list(memberships), .pull(.account, 0, []), .pull(.space, 0, []),
+                                   .push(.space, block("anonymous"), []), .pull(.space, 0, [])])
         try await peer.runner(reopened).sync { stamp() }
         peer.check()
         try await reopened.command(in: next) { tx in
             XCTAssertNil(try tx.record(.programs, id: "private"))
-            XCTAssertNil(try tx.record(.programs, id: "anonymous"))
+            XCTAssertNotNil(try tx.record(.programs, id: "anonymous"))
             XCTAssertNil(try tx.record(.accountSettings, id: "settings"))
         }
         let local = try await Wire(signedIn, []).runner(reopened).forget()
         try await store.command(in: local) { tx in
-            XCTAssertEqual(try tx.pendingKeys(.programs), ["anonymous"])
-            XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM records"), 1)
+            XCTAssertEqual(try tx.db.integer("SELECT count(*) FROM records"), 0)
         }
     }
 

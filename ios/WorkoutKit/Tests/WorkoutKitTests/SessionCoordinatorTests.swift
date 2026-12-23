@@ -319,11 +319,12 @@ extension WorkoutStoreTests {
 
         let anonymous = try WorkoutStore(url: temporaryStoreURL())
         try await anonymous.command(in: .local) { tx in
-            try tx.put(.programs, payload: #"{"id":"local","name":"A","weeks":1,"isTemplate":false,"updatedAt":1}"#)
+            _ = try tx.put(.programs, payload: #"{"id":"local","name":"A","weeks":1,"isTemplate":false,"updatedAt":1}"#)
+            try tx.setActiveSession(Data("{}".utf8))
         }
         let another = SyntheticAuth()
         let denied = try await another.open(anonymous)
-        await fails(LifecycleError.incompatibleRestore) { try await denied.login() }
+        await fails(LifecycleError.activeWorkout) { try await denied.login() }
         XCTAssertNil(another.vault.load())
         let kept = try await anonymous.command(in: .local) { try $0.record(.programs, id: "local") != nil }
         XCTAssertTrue(kept)
@@ -1172,10 +1173,11 @@ extension WorkoutStoreTests {
         await pause.wait()
         let other = try WorkoutStore(url: url)
         try await other.command(in: .local) { tx in
-            try tx.put(.accountSettings, payload: settings)
+            _ = try tx.put(.accountSettings, payload: settings)
+            try tx.setActiveSession(Data("{}".utf8))
         }
         pause.resume()
-        await fails(LifecycleError.incompatibleRestore) { try await login.value }
+        await fails(LifecycleError.activeWorkout) { try await login.value }
         XCTAssertNil(remote.vault.load())
         let kept = try await other.command(in: .local) { try $0.record(.accountSettings, id: "settings")?.pending }
         XCTAssertNotNil(kept)

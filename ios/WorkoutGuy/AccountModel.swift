@@ -177,6 +177,11 @@ final class AccountModel {
         return nil
     }
 
+    /// The sheet says what signing in does with this iPhone's workouts.
+    func reviewSignIn() {
+        run { service, _ in await service.reviewSignIn() }
+    }
+
     func sendCode(to address: String) {
         let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines)
         guard captchaAvailable else { return report(AccountError.captchaRequired) }
@@ -367,7 +372,7 @@ final class AccountModel {
         switch error {
         case .cancelled?: "Sign-in cancelled"
         case .offline?: "You’re offline"
-        case .localDataPresent?, .otherAccount?: "Can’t sign in here yet"
+        case .otherAccount?: "Can’t sign in here yet"
         default: "Couldn’t continue"
         }
     }
@@ -382,8 +387,6 @@ final class AccountModel {
         case .offline?: "Your workouts stay on this iPhone. Try again when you’re connected."
         case .refused?: "Too many attempts. Wait a little and try again."
         case .signInAgain?: "Sign in again to keep syncing. Unsent changes stay on this iPhone."
-        case .localDataPresent?:
-            "This iPhone already has workouts that aren’t in an account. Signing in never moves them. Export a backup, then erase them from this iPhone first."
         case .otherAccount?: "This iPhone holds data for another account. Sign in with that account, or close this and choose Remove account data."
         case .activeWorkout?: "Finish or discard the workout in progress first."
         case .unsentChanges?: "Some changes haven’t synced yet. Sync, then try again."

@@ -80,7 +80,7 @@ final class AccountServiceTests: XCTestCase {
         let account = service(store, remote, folder: dir)
         let start = await account.start(online: true)
         XCTAssertEqual(start.phase, .signedOut)
-        XCTAssertFalse(start.localDataBlocksSignIn)
+        XCTAssertEqual(start.localTraining, .empty)
         await fails(.invalidEmail) { _ = try await account.sendCode(to: "someone@elsewhere.test", captcha: nil) }
         let sent = try await account.sendCode(to: " a@example.invalid ", captcha: nil)
         let attempt = try XCTUnwrap(sent.attempt)
@@ -103,22 +103,216 @@ final class AccountServiceTests: XCTestCase {
         XCTAssertFalse(remote.events.contains { $0.contains("000000") || $0.contains("access-") })
     }
 
-    func testAccountNeverAdoptsLocalRowsAndSendsNothing() async throws {
-        let dir = try folder()
-        let remote = server()
-        let store = try WorkoutStore(url: dir.appending(path: "w.sqlite"))
-        _ = try await store.command(in: .local) {
-            try $0.put(.programs, payload: #"{"id":"mine","name":"Mine","weeks":1,"isTemplate":false,"updatedAt":1}"#)
+    // MARK: data saved before sign-in (#204)
+
+    /// A current program with one logged set, as local training leaves it.
+    private func trainLocally(_ store: WorkoutStore) async throws {
+        try await store.command(in: .local) { tx in
+            try tx.write(.programs, block("mine"))
+            try tx.write(.days, ["id": "mine-day", "programId": "mine", "name": "A", "type": "strength",
+                                 "order": 0, "updatedAt": 10])
+            try tx.write(.setLogs, ["id": "mine-log", "programId": "mine", "setPlanId": "elsewhere",
+                "exerciseId": "mine-row", "week": 1, "done": true, "actualWeight": 20, "date": 10, "updatedAt": 10])
         }
+    }
+
+    private func anonymousRows(_ store: WorkoutStore) async throws -> Int64 {
+        try await store.withWriter { try $0.integer("SELECT count(*) FROM records WHERE owner = 'anonymous'") }
+    }
+
+    private func liveLog(_ account: AccountService, _ scope: ScopeToken) async throws -> Bool {
+        try await account.perform(in: scope) { try $0.record(.setLogs, id: "mine-log")?.deletedAt == nil
+            && $0.record(.setLogs, id: "mine-log") != nil }
+    }
+
+    func testAccountAdoptsLocalProgramsAndLogsOnceBesideTheAccountsOwn() async throws {
+        let dir = try folder(), remote = server()
+        let store = try WorkoutStore(url: dir.appending(path: "w.sqlite"))
+        try await trainLocally(store)
         let account = service(store, remote, folder: dir)
         let start = await account.start(online: true)
-        XCTAssertEqual(start.phase, .signedOut)
-        XCTAssertTrue(start.localDataBlocksSignIn)
-        await fails(.localDataPresent) { _ = try await account.sendCode(to: "a@example.invalid", captcha: nil) }
-        await fails(.localDataPresent) { _ = try await account.beginGoogle() }
+        XCTAssertEqual(start.localTraining, .moves)
+        let ready = try await signIn(account, "a@example.invalid")
+        let scope = try XCTUnwrap(ready.trainingScope)
+        XCTAssertEqual(scope.shown.id, "space-a")
+        XCTAssertEqual(ready.pending, 0)
+        XCTAssertEqual(ready.localTraining, .empty)
+        for id in ["mine", "program-a"] {
+            let present = try await has(account, scope, program: id)
+            XCTAssertTrue(present, id)
+        }
+        let left = try await anonymousRows(store)
+        XCTAssertEqual(left, 0)
+        let (peer, seen) = try await openSpace("a@example.invalid", "space-a", remote)
+        let programs = try await peer.perform(in: seen) { try $0.programLineup().schedule.entries.map(\.name) }
+        XCTAssertEqual(programs.sorted(), ["Program A", "mine"])
+        let logged = try await liveLog(peer, seen)
+        XCTAssertTrue(logged)
+        // Signing out leaves nothing to adopt twice.
+        _ = try await account.signOut(discardUnsent: false, online: true)
+        let after = try await anonymousRows(store)
+        XCTAssertEqual(after, 0)
+        let again = try await signIn(account, "a@example.invalid")
+        let back = try XCTUnwrap(again.trainingScope)
+        let count = try await account.perform(in: back) { try $0.programLineup().schedule.entries.count }
+        XCTAssertEqual(count, 2)
+    }
+
+    /// A new account gets its own space. A client's programs never reach the trainer.
+    func testAccountLocalProgramsOnlyEverEnterThePersonalSpace() async throws {
+        for email in ["new@example.invalid", "client@example.invalid"] {
+            let dir = try folder(), remote = server()
+            let store = try WorkoutStore(url: dir.appending(path: "w.sqlite"))
+            try await trainLocally(store)
+            let account = service(store, remote, folder: dir)
+            _ = await account.start(online: true)
+            let ready = try await signIn(account, email)
+            let scope = try XCTUnwrap(ready.trainingScope)
+            XCTAssertEqual(ready.context?.role, .personal)
+            let logged = try await liveLog(account, scope)
+            XCTAssertTrue(logged)
+            guard email.hasPrefix("client") else { continue }
+            let coached = try await account.request(.switchSpace("space-coach"), from: scope, online: true)
+            let client = try XCTUnwrap(coached.trainingScope)
+            let leaked = try await has(account, client, program: "mine")
+            XCTAssertFalse(leaked)
+        }
+    }
+
+    func testAccountSettingsOnlyInstallSignsInAndAccountSettingsWin() async throws {
+        let remote = server()
+        for (unit, expected) in [("kg", "kg"), ("lb", "kg")] {
+            let dir = try folder()
+            let store = try WorkoutStore(url: dir.appending(path: "w.sqlite"))
+            // The second phone changed its unit later. The account already has one.
+            let at: Int64 = unit == "kg" ? 10 : 500
+            try await store.command(in: .local) {
+                try $0.write(.accountSettings, ["id": "settings", "unit": .string(unit), "updatedAt": .integer(at)])
+            }
+            let account = service(store, remote, folder: dir)
+            let start = await account.start(online: true)
+            XCTAssertEqual(start.localTraining, .empty)
+            let ready = try await signIn(account, "client@example.invalid")
+            let scope = try XCTUnwrap(ready.trainingScope)
+            XCTAssertEqual(scope.shown.id, "space-coach", "settings alone don't change where an account opens")
+            XCTAssertEqual(ready.pending, 0)
+            let kept = try await account.perform(in: scope) { try payload($0, .accountSettings, "settings")["unit"].text }
+            XCTAssertEqual(kept, expected)
+            let left = try await anonymousRows(store)
+            XCTAssertEqual(left, 0)
+        }
+    }
+
+    func testAccountDeletedLocalProgramNeverPicksTheSpace() async throws {
+        for (email, space, moves) in [("client@example.invalid", "space-coach", false),
+                                      ("a@example.invalid", "space-a", true)] {
+            let dir = try folder(), remote = server()
+            let store = try WorkoutStore(url: dir.appending(path: "w.sqlite"))
+            try await store.command(in: .local) { tx in
+                try tx.write(.programs, ["id": "gone", "name": "Gone", "weeks": 1, "isTemplate": false,
+                                         "updatedAt": 20, "deletedAt": 20])
+            }
+            let account = service(store, remote, folder: dir)
+            let start = await account.start(online: true)
+            XCTAssertEqual(start.localTraining, .empty)
+            let ready = try await signIn(account, email)
+            let scope = try XCTUnwrap(ready.trainingScope)
+            XCTAssertEqual(scope.shown.id, space)
+            let moved = try await has(account, scope, program: "gone")
+            XCTAssertEqual(moved, moves)
+            let left = try await anonymousRows(store)
+            XCTAssertEqual(left, moves ? 0 : 1)
+        }
+    }
+
+    func testAccountSignInWaitsForTheActiveWorkoutAndSendsNothing() async throws {
+        let dir = try folder(), remote = server()
+        let store = try WorkoutStore(url: dir.appending(path: "w.sqlite"))
+        try await trainLocally(store)
+        let account = service(store, remote, folder: dir)
+        _ = await account.start(online: true)
+        try await store.command(in: .local) { try $0.setActiveSession(Data("{}".utf8)) }
+        let review = await account.reviewSignIn()
+        XCTAssertEqual(review.localTraining, .activeWorkout)
+        await fails(.activeWorkout) { _ = try await account.sendCode(to: "a@example.invalid", captcha: nil) }
+        await fails(.activeWorkout) { _ = try await account.beginGoogle() }
         XCTAssertEqual(remote.events, [])
-        let kept = try await store.command(in: .local) { try $0.record(.programs, id: "mine") != nil }
-        XCTAssertTrue(kept)
+        try await store.command(in: .local) { try $0.setActiveSession(nil) }
+        let ready = try await signIn(account, "a@example.invalid")
+        XCTAssertNotNil(ready.trainingScope)
+    }
+
+    /// Offline between sign-in and the move, then a killed app, then a
+    /// connection lost during the first load.
+    func testAccountInterruptedAdoptionResumesWithoutLosingRows() async throws {
+        let dir = try folder(), remote = server()
+        let url = dir.appending(path: "w.sqlite")
+        let store = try WorkoutStore(url: url)
+        try await trainLocally(store)
+        let before = try await anonymousRows(store)
+        let first = service(store, remote, folder: dir)
+        _ = await first.start(online: true)
+        let sent = try await first.sendCode(to: "a@example.invalid", captcha: nil)
+        let attempt = try XCTUnwrap(sent.attempt)
+        _ = try await first.verify(attempt.id, code: SyntheticAccountServer.code, captcha: nil)
+        remote.setOnline(false)
+        let stuck = await first.sync(online: true)
+        XCTAssertNil(stuck.trainingScope)
+        let waiting = try await anonymousRows(store)
+        XCTAssertEqual(waiting, before)
+
+        remote.setOnline(true)
+        remote.dropConnection(afterSpacePulls: 0)
+        let relaunched = service(try WorkoutStore(url: url), remote, folder: dir)
+        _ = await relaunched.start(online: true)
+        let partial = await relaunched.sync(online: true)
+        let open = try XCTUnwrap(partial.trainingScope, "moved programs stay usable during the first load")
+        let usable = try await has(relaunched, open, program: "mine")
+        XCTAssertTrue(usable)
+        XCTAssertGreaterThan(partial.pending, 0)
+
+        remote.setOnline(true)
+        let done = await relaunched.sync(online: true)
+        let scope = try XCTUnwrap(done.trainingScope)
+        XCTAssertEqual(done.pending, 0)
+        for id in ["mine", "program-a"] {
+            let present = try await has(relaunched, scope, program: id)
+            XCTAssertTrue(present, id)
+        }
+    }
+
+    /// #109, #111: an older backup restored before sign-in regenerates its
+    /// plans with a new clock. The goal set later on another phone still wins.
+    func testAccountAdoptedBackupKeepsTheNewerGoalFromAnotherPhone() async throws {
+        let remote = server()
+        let (other, theirs) = try await openSpace("a@example.invalid", "space-a", remote)
+        try await other.perform(in: theirs) { tx in
+            try tx.write(.programs, block("p"))
+            try tx.write(.days, day("d", "p"))
+            try tx.write(.exercises, exercise)
+            try tx.write(.setPlans, manual)
+        }
+        await synced(other)
+
+        let dir = try folder()
+        let store = try WorkoutStore(url: dir.appending(path: "w.sqlite"))
+        var old = try XCTUnwrap(manual.fields)
+        old["updatedAt"] = 10
+        old["override"] = ["weight": 60, "reps": 5, "propagate": false]
+        let bytes = try BackupRules.phoneSnapshot([.programs: [block("p")], .days: [day("d", "p")],
+                                                   .exercises: [exercise], .setPlans: [.object(old)]], at: 10).jsonData()
+        let review = try await store.previewPhoneRestore(bytes, in: .local, includeAccount: false, now: 100)
+        _ = try await store.confirmPhoneRestore(review, stamp())
+        let account = service(store, remote, folder: dir)
+        _ = await account.start(online: true)
+        let ready = try await signIn(account, "a@example.invalid")
+        XCTAssertEqual(ready.activity, .idle)
+        let scope = try XCTUnwrap(ready.trainingScope)
+        let mine = try await account.perform(in: scope) { try payload($0, .setPlans, "e:w1:s1")["override"]["weight"].number }
+        XCTAssertEqual(mine, 80)
+        _ = await other.sync(online: true)
+        let kept = try await other.perform(in: theirs) { try payload($0, .setPlans, "e:w1:s1")["override"]["weight"].number }
+        XCTAssertEqual(kept, 80)
     }
 
     func testAccountSignOutThenOtherAccountShowsNoPreviousRows() async throws {
@@ -270,7 +464,7 @@ final class AccountServiceTests: XCTestCase {
         remote.setOnline(false)
         let removed = try await account.removeAccountData(online: false)
         XCTAssertEqual(removed.phase, .signedOut)
-        XCTAssertFalse(removed.localDataBlocksSignIn)
+        XCTAssertEqual(removed.localTraining, .empty)
         XCTAssertFalse(removed.canRemoveAccountData)
         let shown = try await store.shownSpace()
         XCTAssertEqual(shown.owner, .anonymous)

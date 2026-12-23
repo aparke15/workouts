@@ -320,8 +320,8 @@ imports remain separate (B4).
    Space switches and revocation clear the session. Reopening starts with
    no authority. In these tests `awaitingFirstSpace` uses the account's own
    `local` namespace before a first space is shown. It cannot target an
-   existing remote space or anonymous rows. Moving those records into a
-   first sync is outside this slice.
+   existing remote space or anonymous rows. Sign-in moves those records
+   ([auth-sync.md](docs/auth-sync.md)), not a restore.
 2. `previewRoleRestore` parses the whole file and takes a zero-based
    section index and an explicit account choice. It reports file-wide
    parser skips, a summary for each section, the selected source, destination,
@@ -927,7 +927,8 @@ A client omits note replies per the web kind registry. The synthetic
 adapter does not grant row-level permission. A real server must enforce
 membership, role and ownership on every operation. An account with no
 shown space uses its own account namespace with the `local` placeholder.
-It can sync account records only. It never adopts anonymous rows.
+It can sync account records only. The switch from there into the personal
+space adopts anonymous rows ([auth-sync.md](docs/auth-sync.md)).
 
 ### What changes on the phone
 
@@ -1171,9 +1172,10 @@ contain credentials, codes, callback state or CAPTCHA values.
   replies. A renewal keeps the grant and its scope, and every sync checks
   membership again before it moves a record. Revocation closes the grant.
 - A first login proposes an account destination in memory. SQLite stays
-  anonymous during membership discovery. The writer checks for local
-  records and active workouts again at dispatch and commit, including work
-  added by another connection. Cancellation or restart leaves the empty
+  anonymous during membership discovery. The writer checks for an
+  active workout and another account's rows again at dispatch and commit,
+  including work added by another connection. Anonymous rows stay anonymous
+  until the first switch into a space. Cancellation or restart leaves the
   installation eligible for a different account. An established owner
   remains pinned even with zero rows. Fresh authentication for that owner
   retires the previous session before requesting membership.

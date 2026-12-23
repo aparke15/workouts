@@ -74,13 +74,7 @@ extension WorkoutStore {
     }
 
     private func initialDestination(_ owner: ShownSpace.Owner) throws -> ShownSpace {
-        try requireUnmanaged()
-        try checkLifecycleReady()
-        let from = try shownSpace()
-        guard from.owner == .anonymous, from.generation < Int64.max,
-              try database.integer("SELECT count(*) FROM records") == 0,
-              try database.integer("SELECT count(*) FROM active_session") == 0
-        else { throw LifecycleError.incompatibleRestore }
+        let from = try checkFirstSignIn()
         return ShownSpace(owner: owner, id: ShownSpace.local.id, generation: from.generation + 1)
     }
 
