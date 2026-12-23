@@ -172,4 +172,28 @@ final class CoachingTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["home.title"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.navigationBars["Coaching trainer"].exists)
     }
+
+    /// The Account row opens the production model, which has no
+    /// coordinator: the gate shows and the account's local data stays put.
+    func testAccountRowOpensTheGate() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
+        app.launchArguments = ["-checkOfflineLaunch", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        let tab = app.buttons["tab.account"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 8))
+        tab.tap()
+        let row = app.buttons["account.coaching"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        reveal(app, row)
+        XCTAssertTrue(row.isHittable)
+        XCTAssertEqual(row.label, "Open trainers and clients")
+        XCTAssertGreaterThanOrEqual(row.frame.height, 44)
+        row.tap()
+        XCTAssertTrue(element(app, "coaching.gate").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Trainers and clients"].exists)
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["account.backups"].waitForExistence(timeout: 5))
+    }
 }
