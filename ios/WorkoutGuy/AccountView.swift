@@ -33,9 +33,14 @@ struct AccountView: View {
     @State private var exportTask: Task<Void, Never>?
     @ScaledMetric(relativeTo: .title3) private var swatch = 44.0
 
+    private struct PreferenceRetry {
+        let change: PreferenceChange
+        let review: AccountPreferences
+    }
+
     private struct Notice: Identifiable {
         let title, message: String
-        var retry: PreferenceChange?
+        var retry: PreferenceRetry?
         var id: String { title + message }
     }
 
@@ -80,9 +85,9 @@ struct AccountView: View {
         }
         .task(id: model.historyRevision) { await load() }
         .alert(item: $notice) { notice in
-            if let change = notice.retry {
+            if let retry = notice.retry {
                 return Alert(title: Text(notice.title), message: Text(notice.message),
-                             primaryButton: .default(Text("Retry")) { choose(change) },
+                             primaryButton: .default(Text("Retry")) { choose(retry.change, reviewing: retry.review) },
                              secondaryButton: .cancel())
             }
             return Alert(title: Text(notice.title), message: Text(notice.message), dismissButton: .default(Text("OK")))
@@ -112,7 +117,8 @@ struct AccountView: View {
                 if let preferences {
                     units(preferences)
                     marks(preferences)
-                    elsewhere(preferences)
+                    countdown(preferences)
+                    workoutView(preferences)
                 } else if loadFailed {
                     Text("Preferences are unavailable.").foregroundStyle(theme.dim)
                     Button("Try again") { Task { await load() } }
@@ -133,12 +139,9 @@ struct AccountView: View {
             Text("Units").font(.headline).accessibilityAddTraits(.isHeader)
             HStack(spacing: 8) {
                 ForEach(["lb", "kg"], id: \.self) { unit in
-                    let selected = preferences.explicitUnit == unit
-                    Button(unit) { choose(.unit(unit)) }
-                        .buttonStyle(WorkoutButtonStyle(variant: selected ? .primary : .secondary, size: .small))
-                        .accessibilityLabel(unit == "lb" ? "Pounds" : "Kilograms")
-                        .accessibilityAddTraits(selected ? .isSelected : [])
-                        .accessibilityIdentifier("settings.unit.\(unit)")
+                    option(unit, spoken: unit == "lb" ? "Pounds" : "Kilograms",
+                           selected: preferences.explicitUnit == unit,
+                           id: "settings.unit.\(unit)", .unit(unit))
                 }
             }
             Text(preferences.explicitUnit == nil
@@ -204,19 +207,58 @@ struct AccountView: View {
         choose(.mark(.emoji(trimmed)))
     }
 
-    /// Countdown and the workout view stay where they are changed on iPhone.
-    private func elsewhere(_ preferences: AccountPreferences) -> some View {
+    /// Same field and choices as the Timers picker (web CountdownSetting).
+    private func countdown(_ preferences: AccountPreferences) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            LabeledContent("Timer countdown",
-                           value: preferences.countdown == 0 ? "Off" : "\(preferences.countdown) seconds")
-                .accessibilityIdentifier("settings.countdown")
-            Text("Change it in Timers.").font(.footnote).foregroundStyle(theme.dim)
-            LabeledContent("Workout tab", value: preferences.combinedWorkoutView ? "Combined" : "By program")
-                .accessibilityIdentifier("settings.workoutView")
-            Text("With several active programs, change it on the Workout tab.")
+            Text("Get-ready countdown").font(.headline).accessibilityAddTraits(.isHeader)
+            optionRow {
+                ForEach(IntervalTimer.countdownOptions, id: \.self) { seconds in
+                    option(seconds == 0 ? "Off" : "\(seconds)s",
+                           spoken: seconds == 0 ? "Countdown off" : "\(seconds) seconds",
+                           selected: preferences.countdown == seconds,
+                           id: "settings.countdown.\(seconds)", .countdown(seconds))
+                }
+            }
+            Text("Before interval timers and timed sets start. Rest starts straight away.")
                 .font(.footnote).foregroundStyle(theme.dim)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("settings.countdown")
+    }
+
+    /// Same field as the Workout tab picker, which appears with several active programs.
+    private func workoutView(_ preferences: AccountPreferences) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("With several active programs, the Workout tab shows")
+                .font(.headline).accessibilityAddTraits(.isHeader)
+                .fixedSize(horizontal: false, vertical: true)
+            optionRow {
+                ForEach([WorkoutListView.programs, .combined], id: \.self) { view in
+                    let title = view == .programs ? "By program" : "Combined"
+                    option(title, spoken: title, selected: preferences.workoutView == view,
+                           id: "settings.workoutView.\(view.rawValue)", .workoutView(view))
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("settings.workoutView")
+    }
+
+    /// One row of choices, stacked at accessibility sizes so labels never truncate.
+    private func optionRow<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8))
+                                             : AnyLayout(HStackLayout(spacing: 8))
+        return layout { content() }
+    }
+
+    private func option(_ title: String, spoken: String, selected: Bool, id: String,
+                        _ change: PreferenceChange) -> some View {
+        Button(title) { choose(change) }
+            .buttonStyle(WorkoutButtonStyle(variant: selected ? .primary : .secondary, size: .small))
+            .accessibilityLabel(spoken)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityIdentifier(id)
     }
 
     private func load() async {
@@ -228,8 +270,8 @@ struct AccountView: View {
         }
     }
 
-    private func choose(_ change: PreferenceChange) {
-        guard let review = preferences, pending == nil else { return }
+    private func choose(_ change: PreferenceChange, reviewing original: AccountPreferences? = nil) {
+        guard let review = original ?? preferences, pending == nil else { return }
         pending = change
         Task {
             defer { pending = nil }
@@ -242,8 +284,9 @@ struct AccountView: View {
                                 message: "Another change was saved first. Check the current settings and try again.")
             } catch {
                 await load()
-                report(error, title: "Couldn’t save setting", retry: BackupFiles.canRetryRestore(error) ? change : nil,
-                       preference: true)
+                // Reload for display, but compare Retry against the setting originally shown.
+                let retry = BackupFiles.canRetryRestore(error) ? PreferenceRetry(change: change, review: review) : nil
+                report(error, title: "Couldn’t save setting", retry: retry, preference: true)
             }
         }
     }
@@ -252,6 +295,8 @@ struct AccountView: View {
         switch change {
         case .unit(let unit): unit == "lb" ? "Pounds selected" : "Kilograms selected"
         case .mark(let mark): "\(mark.spokenName) selected"
+        case .countdown(let seconds): seconds == 0 ? "Countdown off" : "\(seconds) second countdown selected"
+        case .workoutView(let view): view == .programs ? "By program selected" : "Combined selected"
         }
     }
 
@@ -319,7 +364,7 @@ struct AccountView: View {
         notice = Notice(title: "Sets saved", message: "Keep the file somewhere private.")
     }
 
-    private func report(_ error: Error, title: String, retry: PreferenceChange? = nil, preference: Bool = false) {
+    private func report(_ error: Error, title: String, retry: PreferenceRetry? = nil, preference: Bool = false) {
         guard !(error is CancellationError), (error as? CocoaError)?.code != .userCancelled else { return }
         let message = switch error {
         case StoreError.wrongSpace where preference:

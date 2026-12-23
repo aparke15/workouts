@@ -89,7 +89,7 @@ extension StoreCommand {
             guard session.interval?.run == nil, let timer = IntervalTimer(exercise["timer"]),
                   draft.isValid(for: timer) else { throw WorkoutInputError.staleSet }
             let countdown = try delay ?? countdownSeconds()
-            guard [0, 3, 5, 10].contains(countdown) else { throw WorkoutInputError.staleSet }
+            guard IntervalTimer.countdownOptions.contains(countdown) else { throw WorkoutInputError.staleSet }
             session.interval = try WorkoutInterval(plan: plan, exercise: exercise, countdown: countdown,
                                                    draft: draft, at: now)
             session.rest = nil

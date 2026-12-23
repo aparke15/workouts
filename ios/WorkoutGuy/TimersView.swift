@@ -93,8 +93,9 @@ struct TimersView: View {
                         Picker("Get ready", selection: Binding(get: { library.countdown }, set: { seconds in
                             model.timers(.countdown(seconds), reviewing: library)
                         })) {
-                            Text("Off").tag(0)
-                            ForEach([3, 5, 10], id: \.self) { Text("\($0)s").tag($0) }
+                            ForEach(IntervalTimer.countdownOptions, id: \.self) { seconds in
+                                Text(seconds == 0 ? "Off" : "\(seconds)s").tag(seconds)
+                            }
                         }.pickerStyle(.segmented)
 
                         Text("Applies to timers and timed sets. Rest starts immediately.").font(.footnote).foregroundStyle(theme.dim)

@@ -1,6 +1,6 @@
 """Prepare the file formats and settings overlay, or collect its captures.
 
-    python3 -B ios/VisualTests/files_settings.py REF
+    python3 -B ios/VisualTests/files_settings.py REF [--preferences]
     python3 -B ios/VisualTests/files_settings.py collect EXPORTED_ATTACHMENTS NEW_DIRECTORY
 """
 import json
@@ -13,23 +13,32 @@ from navigation import prepare_navigation
 from prepare import HERE, replace
 
 
-def prepare_files(ref):
+def prepare_files(ref, preferences_only=False):
     dest = prepare_navigation(ref)
     tests = dest / "ios/WorkoutGuyUITests/FilesSettingsVisualTests.swift"
     source = (HERE / tests.name).read_text(encoding="utf8")
-    available = (dest / "ios/WorkoutGuy/AccountView.swift").exists()
-    if "#if FILES_SETTINGS" not in source:
-        raise ValueError("Expected FILES_SETTINGS gates")
-    tests.write_text(source.replace("#if FILES_SETTINGS", "#if true" if available else "#if false"), encoding="utf8")
+    account = dest / "ios/WorkoutGuy/AccountView.swift"
+    available = account.exists()
+    if preferences_only and not available:
+        raise ValueError("Expected the Account preferences screen")
+    read_only = available and "elsewhere(preferences)" in account.read_text(encoding="utf8")
+    for gate, enabled in (("FILES_SETTINGS", available), ("PREFERENCES_ONLY", preferences_only),
+                          ("READ_ONLY_PREFERENCES", read_only)):
+        if "#if " + gate not in source:
+            raise ValueError(f"Expected {gate} gates")
+        source = source.replace(gate, "true" if enabled else "false")
+    tests.write_text(source, encoding="utf8")
     if available:
         # Position the real scroll views at section boundaries. Kinetic
         # swipes leave different rows half under the tab bar at large sizes.
-        account = dest / "ios/WorkoutGuy/AccountView.swift"
         replace(account, "ScrollView {", "ScrollViewReader { reader in ScrollView {")
         replace(account, "preferencesCard.padding(.horizontal)", """
             preferencesCard.padding(.horizontal).id("preferences")
         """)
         replace(account, "units(preferences)", 'units(preferences).id("units")')
+        if preferences_only:
+            first = "elsewhere(preferences)" if read_only else "countdown(preferences)"
+            replace(account, first, first + '.id("choices")')
         replace(account, ".task(id: model.historyRevision)", """
             .onChange(of: preferences, initial: true) {
                 guard preferences != nil else { return }
@@ -38,11 +47,15 @@ def prepare_files(ref):
                     reader.scrollTo("preferences", anchor: .top)
                 case "chosen":
                     reader.scrollTo("units", anchor: .top)
+                case "preferences":
+                    reader.scrollTo("choices", anchor: .top)
                 default: break
                 }
             }
         }
         .task(id: model.historyRevision)""")
+        if preferences_only:
+            return dest
         review = dest / "ios/WorkoutGuy/ProgramFilesView.swift"
         # Fit the workbook details, prioritizing the tab heading on smaller
         # viewports. Follow the section through changes in Dynamic Type.
@@ -85,5 +98,7 @@ if __name__ == "__main__":
         collect(Path(sys.argv[2]), Path(sys.argv[3]))
     elif len(sys.argv) == 2:
         print(prepare_files(sys.argv[1]))
+    elif len(sys.argv) == 3 and sys.argv[2] == "--preferences":
+        print(prepare_files(sys.argv[1], preferences_only=True))
     else:
         raise SystemExit(__doc__)

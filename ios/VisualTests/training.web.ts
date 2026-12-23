@@ -6,7 +6,9 @@ import { join } from 'node:path';
 const out = process.env.TRAINING_WEB_DIR;
 if (!out && !process.env.TRAINING_SMOKE) throw new Error('Set TRAINING_WEB_DIR to a fresh directory');
 const events = ['set', 'history', 'settings', 'notice', 'interval', 'swap'] as const;
-const settings = ['account', 'chosen', 'calendar-emoji', 'calendar-color', 'review'] as const;
+const settings = process.env.TRAINING_PREFERENCES === '1'
+  ? ['preferences'] as const
+  : ['account', 'chosen', 'calendar-emoji', 'calendar-color', 'review'] as const;
 type Mode = 'dark' | 'light';
 
 // The two-tab offline file used by the simulator's ProgramSheet.swift. Exercise the browser's
@@ -79,6 +81,7 @@ async function capture(page: Page, group: string, state: string, mode: Mode) {
       const selector = {
         set: '[aria-label="set 1 logger"]', history: '[aria-label="set 1 logger"]', interval: '[aria-label="set 1 logger"]',
         account: '[aria-label="settings"]', chosen: '[aria-label="calendar mark"]',
+        preferences: 'div:has(> [aria-label="get-ready countdown"])',
         review: 'main section:has([aria-label="add week"])',
       }[state];
       if (selector) {
@@ -188,7 +191,11 @@ for (const mode of ['dark', 'light'] as const) {
         const { addExercise, logSet } = await load('/src/db/repo.ts');
         const { finishWorkout } = await load('/src/db/workout.ts');
         const mark = state === 'calendar-color' ? { kind: 'color', color: 'blue' } : { kind: 'emoji', emoji: '🔥' };
-        await updateAccountSettings(state === 'account' ? { theme } : { theme, unit: 'kg', mark });
+        await updateAccountSettings(state === 'account' || state === 'preferences' ? { theme } : { theme, unit: 'kg', mark });
+        if (state === 'preferences') {
+          go({ name: 'account' });
+          return;
+        }
         if (state === 'review') return;
         const day = await startOneOff({ name: 'One-off workout' });
         const exercise = await addExercise(day, {
@@ -202,7 +209,19 @@ for (const mode of ['dark', 'light'] as const) {
         go({ name: calendar ? 'calendar' : 'account' });
       }, { calendar, theme, state });
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-      if (calendar) {
+      if (state === 'preferences') {
+        const countdown = page.getByRole('radiogroup', { name: 'get-ready countdown' });
+        const workout = page.getByRole('radiogroup', { name: 'workout tab' });
+        await expect(countdown.getByRole('radio', { name: '5s', exact: true })).toBeChecked();
+        await expect(workout.getByRole('radio', { name: 'by program' })).toBeChecked();
+        const ten = countdown.getByRole('radio', { name: '10s' });
+        const combined = workout.getByRole('radio', { name: 'combined' });
+        await ten.click();
+        await expect(ten).toBeChecked();
+        await combined.click();
+        await expect(combined).toBeChecked();
+        await expect(ten).toBeChecked();
+      } else if (calendar) {
         await expect(page.getByText('1 workout this month')).toBeVisible();
         const mark = page.getByRole('img', { name: '1 workout', exact: true });
         if (state === 'calendar-emoji') await expect(mark).toHaveText('🔥');

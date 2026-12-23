@@ -1,8 +1,19 @@
 #!/bin/bash
 # Capture each synthetic state twice, auditing the second candidate render without filters.
-# Before: f935cf9 (Account without preferences, the plain calendar dot). After: HEAD.
+# Use --preferences for the read-only and editable Account controls alone.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+before=f935cf995026a559c33ca9590d2bf8a6e800c9d9
+before_count=8
+after_count=20
+if [[ $# == 1 && $1 == --preferences ]]; then
+    before=8db8e4069fa153f7e56fc23f0ccae715be6e1de2
+    before_count=4
+    after_count=4
+elif [[ $# != 0 ]]; then
+    echo 'Usage: files_settings.sh [--preferences]' >&2
+    exit 2
+fi
 out=$(mktemp -d)
 echo "File formats and settings results in $out"
 xcodebuild -version | tee "$out/xcode.txt"
@@ -20,11 +31,11 @@ xcrun simctl ui "$id" appearance light
 xcrun simctl ui "$id" increase_contrast disabled
 result=0
 for version in before after; do
-    ref=f935cf995026a559c33ca9590d2bf8a6e800c9d9
-    count=8
-    if [[ $version == after ]]; then ref=$(git rev-parse HEAD); count=20; fi
+    ref=$before
+    count=$before_count
+    if [[ $version == after ]]; then ref=$(git rev-parse HEAD); count=$after_count; fi
     echo "$ref" > "$out/$version.head"
-    source_dir=$(python3 -B ios/VisualTests/files_settings.py "$ref")
+    source_dir=$(python3 -B ios/VisualTests/files_settings.py "$ref" "$@")
     for pass in first repeat; do
         method=testScreenshots
         if [[ $version == after && $pass == repeat ]]; then method=testAccessibility; fi

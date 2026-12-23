@@ -9,7 +9,9 @@ final class FilesSettingsVisualTests: XCTestCase {
     func testAccessibility() throws { try matrix(audit: true) }
 
     private var states: [String] {
-        #if FILES_SETTINGS
+        #if PREFERENCES_ONLY
+        ["preferences"]
+        #elseif FILES_SETTINGS
         ["account", "chosen", "calendar-emoji", "calendar-color", "review"]
         #else
         ["account", "calendar"]
@@ -21,15 +23,22 @@ final class FilesSettingsVisualTests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         for mode in ["dark", "light"] {
             for size in ["default", "large"] {
-                // One logged workout per store, so the calendar has a mark to draw.
                 let fixture = ControlsFixture()
                 let app = fixture.app
                 app.launchEnvironment["NAVIGATION_MODE"] = mode
+                #if PREFERENCES_ONLY
+                app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
+                app.launchEnvironment["WORKOUT_TEST_NOW"] = "1800000000000"
+                app.launchEnvironment["TZ"] = "America/New_York"
+                app.launchEnvironment["WORKOUT_TEST_ZONE"] = "America/New_York"
+                #else
+                // One logged workout per store, so the calendar has a mark to draw.
                 fixture.open(.empty, exercise: "Press")
                 for _ in 1...3 { fixture.tap("workout.log") }
                 fixture.tap("Finish workout")
                 XCTAssertTrue(app.buttons["home.backups"].waitForExistence(timeout: 6))
                 app.terminate()
+                #endif
 
                 for state in states {
                     let name = "files-\(state)-\(mode)-\(size)"
@@ -87,6 +96,32 @@ final class FilesSettingsVisualTests: XCTestCase {
             XCTAssertTrue(button(app, "settings.unit.kg").wait(for: \.isSelected, toEqual: true, timeout: 5))
             tap(app, "settings.mark.emoji.1")
             XCTAssertTrue(button(app, "settings.mark.emoji.1").wait(for: \.isSelected, toEqual: true, timeout: 5))
+        case "preferences":
+            tap(app, "tab.account")
+            #if READ_ONLY_PREFERENCES
+            for id in ["settings.countdown", "settings.workoutView"] {
+                let row = app.descendants(matching: .any).matching(identifier: id).firstMatch
+                XCTAssertTrue(row.wait(for: \.isHittable, toEqual: true, timeout: 5), id)
+            }
+            #else
+            let initial = button(app, "settings.countdown.5")
+            XCTAssertTrue(initial.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            XCTAssertTrue(initial.isSelected)
+            XCTAssertTrue(button(app, "settings.workoutView.programs").isSelected)
+            tap(app, "settings.countdown.10")
+            XCTAssertTrue(button(app, "settings.countdown.10").wait(for: \.isSelected, toEqual: true, timeout: 5))
+            tap(app, "settings.workoutView.combined")
+            XCTAssertTrue(button(app, "settings.workoutView.combined")
+                .wait(for: \.isSelected, toEqual: true, timeout: 5))
+            let tab = button(app, "tab.account")
+            for id in ["settings.countdown.0", "settings.countdown.10",
+                       "settings.workoutView.programs", "settings.workoutView.combined"] {
+                let target = button(app, id)
+                XCTAssertTrue(target.isHittable, id)
+                XCTAssertGreaterThanOrEqual(target.frame.minY, app.staticTexts["heading.account"].frame.maxY, id)
+                XCTAssertLessThanOrEqual(target.frame.maxY, tab.frame.minY, id)
+            }
+            #endif
         case "calendar-emoji":
             tap(app, "tab.calendar")
             XCTAssertTrue(app.staticTexts["1 workout this month"].waitForExistence(timeout: 6))

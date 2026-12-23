@@ -138,7 +138,7 @@ extension RecordKind {
                 && r["customTheme"].optional { t in
                     ["base", "ink", "accent"].allSatisfy { t[$0].text?.wholeMatch(of: /#[0-9a-fA-F]{6}/) != nil }
                 }
-                && r["countdown"].optional { [0, 3, 5, 10].contains($0.int ?? -1) }
+                && r["countdown"].optional { IntervalTimer.countdownOptions.contains($0.int ?? -1) }
                 && r["plates"].optional(\.validPlates)
         case .timers: return name && IntervalTimer(r["timer"]) != nil
         case .checkIns:
