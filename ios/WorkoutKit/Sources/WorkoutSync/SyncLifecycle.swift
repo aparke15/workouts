@@ -79,6 +79,7 @@ package struct SyncLifecycle: Sendable {
             throw LifecycleError.denied
         }
         try writer.replicationCommand(pass) { _ in }
+        binding.recordRole(isClient: Self.role(in: pass.space, rows) == .client)
         return rows
     }
 
@@ -86,6 +87,10 @@ package struct SyncLifecycle: Sendable {
     /// Throws if the account has lost the space since; returns if it hasn't.
     func recheckMembership(_ pass: ReplicationPass, _ writer: isolated WorkoutStore) async throws {
         _ = try await memberships(writer, pass)
+    }
+
+    private static func role(in space: ShownSpace, _ list: [Membership]) -> SpaceRole? {
+        list.first { $0.id.utf8.elementsEqual(space.id.utf8) }?.role
     }
 
     private static func membershipReply(_ receive: ReceiveReply) async throws -> [Membership] {
@@ -116,7 +121,9 @@ package struct SyncLifecycle: Sendable {
 
     /// Authenticate membership without exposing records or sending pending
     /// edits. Reopening always passes this check before any offline access.
-    func validateMembership() async throws {
+    /// Returns the role in the shown space, or nil when no space is shown.
+    @discardableResult
+    func validateMembership() async throws -> SpaceRole? {
         // A pre-S5 operation already has its authorization and durable
         // scope. Never require membership in a space we may have just left.
         try await store.withSyncRun(binding, transition: true) { writer, pass in
@@ -132,8 +139,8 @@ package struct SyncLifecycle: Sendable {
             }
             throw SessionError.scopeChanged
         }
-        try await store.withSyncRun(binding) { writer, pass in
-            _ = try await memberships(writer, pass)
+        return try await store.withSyncRun(binding) { writer, pass in
+            Self.role(in: pass.space, try await memberships(writer, pass))
         }
     }
 

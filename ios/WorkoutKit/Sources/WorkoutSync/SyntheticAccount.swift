@@ -12,6 +12,7 @@ import WorkoutStore
 ///
 /// - a@ and b@ have personal spaces with "Program A" and "Program B".
 /// - client@ follows "Coach plan" in a trainer's space.
+/// - coach@ is that trainer, and also has a personal space with "Own plan".
 /// - any other name@ is a new account with no space or account type.
 /// - Google signs in as a separate account with "Program G".
 /// The code is always 000000. CAPTCHA responses start with "synthetic-captcha-".
@@ -179,6 +180,10 @@ public final class SyntheticAccountServer: Sendable {
         case "synthetic-a": space("space-a", "personal", ("program-a", "Program A")); state.accountTypes[account] = "individual"
         case "synthetic-b": space("space-b", "personal", ("program-b", "Program B")); state.accountTypes[account] = "individual"
         case "synthetic-client": space("space-coach", "client", ("program-coach", "Coach plan")); state.accountTypes[account] = "individual"
+        case "synthetic-coach":
+            space("space-own", "personal", ("program-own", "Own plan"))
+            space("space-coach", "trainer", ("program-coach", "Coach plan"))
+            state.accountTypes[account] = "trainer"
         case "synthetic-google": space("space-g", "personal", ("program-g", "Program G")); state.accountTypes[account] = "individual"
         default: state.memberships[account] = state.memberships[account] ?? []
         }

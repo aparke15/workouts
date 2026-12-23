@@ -188,11 +188,12 @@ public actor AccountService {
 
     private func establish(_ session: SessionCoordinator) async throws {
         let backlog = try await session.command { try $0.syncBacklog() }
+        let role = await session.role
         guard case .account(let account) = backlog.shown.owner else { throw SessionError.scopeChanged }
         invalidate()
         phase = .ready
         context = AccountContext(scope: ScopeToken(epoch: epoch, account: account, shown: backlog.shown),
-                                 role: nil, spaces: [], accountType: nil, accountTypeKnown: false)
+                                 role: role.map(AccountRole.init), spaces: [], accountType: nil, accountTypeKnown: false)
         pending = backlog.pending
         refused = backlog.refused
         activity = backlog.availability == .locked ? .loading : .idle

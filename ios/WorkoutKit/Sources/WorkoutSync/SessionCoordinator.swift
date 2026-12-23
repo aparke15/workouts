@@ -40,6 +40,8 @@ package actor SessionCoordinator {
     private var unsaved: SessionCredentials?
     /// Access tokens renewed for the open grant.
     package private(set) var renewals = 0
+    /// The role read when the open grant was validated. Nil without a space.
+    package private(set) var role: SpaceRole?
 
     package init(store: WorkoutStore, remote: any SessionTransport, vault: any SessionVault,
                  captchaRequired: Bool, now: @escaping @Sendable () -> Int64) async throws {
@@ -236,12 +238,13 @@ package actor SessionCoordinator {
         let binding = account.binding
         phase = account.initial ? .signedOut : .locked
         let candidate = AuthorizedTransport(remote: remote, binding: binding, access: credentials.access, permit: permit)
+        var validated: SpaceRole?
         do {
             if let attemptID { try check(attemptID) }
             if account.initial {
                 try await lifecycle(candidate).validateInitialMembership(lease)
             } else {
-                try await lifecycle(candidate).validateMembership()
+                validated = try await lifecycle(candidate).validateMembership()
             }
             if let attemptID { try check(attemptID) }
             try Task.checkCancellation()
@@ -259,6 +262,7 @@ package actor SessionCoordinator {
         }
         unsaved = nil
         active = candidate
+        role = validated
         phase = .ready
     }
 

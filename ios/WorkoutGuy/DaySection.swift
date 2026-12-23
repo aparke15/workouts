@@ -130,7 +130,7 @@ struct DaySection: View {
                         ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
                         : AnyLayout(HStackLayout(spacing: 16))
                     controls {
-                        if current, supported, let metric = exercise.phoneMetric, metric != .interval {
+                        if model.canEditPrograms, current, supported, let metric = exercise.phoneMetric, metric != .interval {
                             let last = SetChoice.named(SetRules.lastSetFor(metric.rawValue, exercise["lastSet"].text))
                             Menu {
                                 ForEach([SetChoice.normal] + SetRules.allowedLastSet(metric.rawValue).compactMap(SetChoice.init(rawValue:)), id: \.self) { option in
@@ -187,7 +187,8 @@ struct DaySection: View {
                     // Week-only or future sets, sides and permanent replacement (WorkoutCorrectionViews.swift).
                     if lineup != nil, supported, week >= program.progress.currentWeek,
                        let metric = exercise.phoneMetric {
-                        let settings = metric == .interval ? "Sets and replacement" : "Sets, sides and replacement"
+                        let settings = !model.canEditPrograms ? "Sets"
+                            : metric == .interval ? "Sets and replacement" : "Sets, sides and replacement"
                         Button {
                             model.editor = .correction(.exercise(program, exercise, week: week))
                         } label: {
@@ -200,7 +201,7 @@ struct DaySection: View {
                         .accessibilityIdentifier("exercise.settings.\(exercise.id.string ?? "")")
                     }
                 }
-                if current, let index = training.exercises.firstIndex(of: exercise), index + 1 < training.exercises.count {
+                if model.canEditPrograms, current, let index = training.exercises.firstIndex(of: exercise), index + 1 < training.exercises.count {
                     let next = training.exercises[index + 1]
                     let linked = Supersets.linked(exercise, next)
                     Button {
@@ -214,7 +215,7 @@ struct DaySection: View {
                     }
                 }
             }
-            if current {
+            if model.canEditPrograms, current {
                 Button {
                     expanded = true
                     model.editor = .exercise(id, day.id)

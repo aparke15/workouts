@@ -2,7 +2,21 @@ import WorkoutDomain
 
 extension StoreCommand {
     public func programEdit(_ id: RecordKey, reviewing review: ProgramLineup) throws -> ProgramEdit {
-        guard space.owner == .anonymous, space.id == ShownSpace.local.id else { throw StoreError.wrongSpace }
+        try checkMayEdit()
+        return try reviewedEdit(id, reviewing: review)
+    }
+
+    /// Web `addCycles`, once. The only change a client may make to a program:
+    /// the server takes a longer length and the copied set counts from them.
+    public func addProgramCycle(_ id: RecordKey, reviewing review: ProgramLineup, _ write: TrainingWrite) throws {
+        var edit = try reviewedEdit(id, reviewing: review)
+        guard edit.maxCycles > 0 else { throw ProgramScheduleError.invalidAction }
+        edit.length = .addCycles(1)
+        try commitEdit(edit, confirmed: false, write)
+    }
+
+    private func reviewedEdit(_ id: RecordKey, reviewing review: ProgramLineup) throws -> ProgramEdit {
+        try checkTrainingSpace()
         try checkSetup(review)
         guard let program = try liveRows(.programs, program: id).first,
               program["isTemplate"] != true, id != SlotID.oneOffs else { throw ProgramScheduleError.invalidAction }
@@ -31,7 +45,12 @@ extension StoreCommand {
     }
 
     public func saveProgramEdit(_ edit: ProgramEdit, confirmed: Bool = false, _ write: TrainingWrite) throws {
-        let current = try programEdit(edit.id, reviewing: edit.review)
+        try checkMayEdit()
+        try commitEdit(edit, confirmed: confirmed, write)
+    }
+
+    private func commitEdit(_ edit: ProgramEdit, confirmed: Bool, _ write: TrainingWrite) throws {
+        let current = try reviewedEdit(edit.id, reviewing: edit.review)
         guard current.original == edit.original, current.days == edit.originalDays else {
             throw ProgramScheduleError.stale
         }

@@ -340,7 +340,7 @@ struct DraftResumeButtons: View {
     let lineup: ProgramLineup
 
     var body: some View {
-        if !lineup.drafts.isEmpty {
+        if model.canEditPrograms, !lineup.drafts.isEmpty {
             let labels = ProgramCreation.titles(lineup.drafts)
             ThemedSection("Not created yet") {
                 ForEach(lineup.drafts, id: \.id) { draft in

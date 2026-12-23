@@ -310,8 +310,12 @@ extension WorkoutStoreTests {
         try await store.command(in: other) { tx in
             _ = try tx.createProgram(name: "Other", weeks: 1, stamp("p"))
             XCTAssertThrowsError(try tx.copyProgram("p", name: "Leak", asTemplate: false, reviewing: fresh, stamp()))
-            XCTAssertThrowsError(try tx.copyProgram("p", name: "Signed in", asTemplate: true, reviewing: tx.programLineup(), stamp()))
             XCTAssertEqual(try tx.programLineup().schedule.entries.count, 1)
+        }
+        // An account's space copies its own programs.
+        try await store.command(in: other) { tx in
+            _ = try tx.copyProgram("p", name: "Signed in", asTemplate: false, reviewing: tx.programLineup(), stamp("signed-in"))
+            XCTAssertEqual(try tx.programLineup().schedule.entries.count, 2)
         }
         let back = try await store.switchShownSpace(owner: .anonymous, id: ShownSpace.local.id)
         try await store.command(in: back) { tx in

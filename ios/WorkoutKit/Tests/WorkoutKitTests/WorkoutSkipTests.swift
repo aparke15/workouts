@@ -314,10 +314,15 @@ extension WorkoutStoreTests {
         let review = try await store.command(in: .local) { try seedSkip($0) }
         let account = try await store.switchShownSpace(owner: home.owner, id: home.id)
         try await store.command(in: account) { tx in
-            let scoped = try seedSkip(tx)
-            XCTAssertThrowsError(try tx.changeWorkoutSkip(skipA, reviewing: scoped, writeAt(150))) {
+            _ = try seedSkip(tx)
+            XCTAssertThrowsError(try tx.changeWorkoutSkip(skipA, reviewing: review, writeAt(150))) {
                 XCTAssertEqual($0 as? StoreError, .wrongSpace)
             }
+        }
+        // An account's space skips from its own review.
+        try await store.command(in: account) { tx in
+            _ = try tx.changeWorkoutSkip(skipA, reviewing: tx.programLineup(), writeAt(160))
+            XCTAssertFalse(try tx.liveRows(.setLogs, program: "p").isEmpty)
         }
         let back = try await store.switchShownSpace(owner: .anonymous, id: ShownSpace.local.id)
         try await store.command(in: back) { tx in

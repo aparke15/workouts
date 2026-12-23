@@ -30,6 +30,7 @@ extension StoreCommand {
     // an old state or change a template. Never trust the editor's ID alone.
     @discardableResult
     public func checkDraft(_ id: RecordKey, reviewing review: ProgramLineup) throws -> RecordValue {
+        try checkMayEdit()
         try checkSetup(review)
         guard let row = review.drafts.first(where: { $0.id == id }),
               try liveRows(.programs, program: id).first == row, !row.has("endedAt")
@@ -42,6 +43,7 @@ extension StoreCommand {
 
     public func beginDraft(name: String, from source: DraftSource, reviewing review: ProgramLineup,
                            _ stamp: TrainingWrite) throws -> RecordKey {
+        try checkMayEdit()
         try checkSetup(review)
         let name = try draftName(name)
         let id: RecordKey
@@ -121,14 +123,13 @@ extension StoreCommand {
         try checkDraftBackup(stamp)
     }
 
-    /// Copy a reviewed lineup entry in the offline personal space. Both
+    /// Copy a reviewed lineup entry within the shown space. Both
     /// destinations start without state. Activation is a separate action.
     public func copyProgram(_ source: RecordKey, name: String, asTemplate: Bool,
                             reviewing review: ProgramLineup, _ stamp: TrainingWrite) throws -> RecordKey {
         try checkSetup(review)
-        guard space.owner == .anonymous, space.id == ShownSpace.local.id else {
-            throw PhoneBackupError.unsupportedDestination
-        }
+        try checkTrainingSpace()
+        try checkMayEdit()
         guard review.schedule.entry(source) != nil, review.schedule == (try programSchedule()) else {
             throw ProgramScheduleError.invalidAction
         }
@@ -141,6 +142,7 @@ extension StoreCommand {
 
     public func beginNextProgram(_ review: NextProgramReview, name: String,
                                  edits: [RecordKey: StartWeightEdit], _ stamp: TrainingWrite) throws -> RecordKey {
+        try checkMayEdit()
         let fresh = try nextProgramReview(after: review.finished, from: review.source, reviewing: review.lineup)
         guard review.items == fresh.items, review.days == fresh.days else { throw ProgramScheduleError.stale }
         guard let title = ProgramCopyName(name) else { throw ProgramScheduleError.invalidAction }

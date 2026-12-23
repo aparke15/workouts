@@ -19,7 +19,7 @@ public struct WorkoutSkipReceipt: Sendable, Identifiable {
 
 extension StoreCommand {
     private func checkSkip(_ review: ProgramLineup) throws {
-        guard space.owner == .anonymous, space.id == ShownSpace.local.id else { throw StoreError.wrongSpace }
+        try checkTrainingSpace()
         try checkSetup(review)
         guard snapshotRevision == version - 1 else { throw ProgramScheduleError.stale }
     }

@@ -368,7 +368,7 @@ struct ExerciseSettingsView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
-                if let metric, metric != .interval {
+                if model.canEditPrograms, let metric, metric != .interval {
                     WorkoutCard {
                         VStack(alignment: .leading, spacing: 12) {
                             Text("Sides").font(.headline)
@@ -394,7 +394,7 @@ struct ExerciseSettingsView: View {
                         .tint(theme.ink)
                     }
                 }
-                if !exercise.has("swapOf"), metric != nil {
+                if model.canEditPrograms, !exercise.has("swapOf"), metric != nil {
                     WorkoutCard {
                         VStack(alignment: .leading, spacing: 12) {
                             Text("Replace permanently").font(.headline)

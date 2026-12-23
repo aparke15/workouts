@@ -114,6 +114,12 @@ extension TrainingModel {
             } catch let request as DurationCorrection {
                 saving = false
                 correction = request
+            } catch is ProgramPermissionError {
+                saving = false
+                editor = nil
+                correction = nil
+                historyEditor = nil
+                corrections.problem = Self.trainerOnly
             } catch let error where error is ProgramScheduleError || error is WorkoutInputError {
                 editor = nil
                 correction = nil

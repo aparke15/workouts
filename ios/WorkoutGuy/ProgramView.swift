@@ -89,7 +89,7 @@ struct ProgramView: View {
             RecentlyDeleted(lineup: lineup)
             if programs.isEmpty {
                 ThemedSection("No current program") {
-                    Button("Choose or create a program") { model.editor = .programs(lineup) }
+                    Button(model.canEditPrograms ? "Choose or create a program" : "Choose a program") { model.editor = .programs(lineup) }
                 }
             }
             if programs.count > 1 {
@@ -226,12 +226,14 @@ struct ProgramView: View {
                 HStack(alignment: .top) {
                     summary(program)
                     Spacer(minLength: 0)
-                    Button { model.editor = .editProgram(id, lineup) } label: {
-                        Image(systemName: "pencil").font(.headline)
+                    if model.canEditPrograms {
+                        Button { model.editor = .editProgram(id, lineup) } label: {
+                            Image(systemName: "pencil").font(.headline)
+                        }
+                        .buttonStyle(WorkoutButtonStyle(variant: .secondary, size: .small, expand: false))
+                        .accessibilityLabel("Edit program, \(name)")
+                        .accessibilityIdentifier("program.edit.\(entry?.type.rawValue ?? "strength")")
                     }
-                    .buttonStyle(WorkoutButtonStyle(variant: .secondary, size: .small, expand: false))
-                    .accessibilityLabel("Edit program, \(name)")
-                    .accessibilityIdentifier("program.edit.\(entry?.type.rawValue ?? "strength")")
                 }
                 ProgramWeekPicker(program: program, week: week, selection: $selection)
                 if program.progress.currentWeek == week {
@@ -241,17 +243,26 @@ struct ProgramView: View {
                             .font(.headline).foregroundStyle(theme.hitText)
                         if length + (program.program["cycleWeeks"].int ?? length) <= Limits.weeks {
                             Button("Add a cycle", systemImage: "repeat") {
-                                model.editor = .editProgram(id, lineup, repeatCycle: true)
+                                if model.canEditPrograms {
+                                    model.editor = .editProgram(id, lineup, repeatCycle: true)
+                                } else {
+                                    let review = lineup
+                                    model.save(edit: .programStructure) { tx, stamp in
+                                        try tx.addProgramCycle(id, reviewing: review, stamp)
+                                    }
+                                }
                             }
                             .buttonStyle(WorkoutButtonStyle(variant: .primary, size: .small))
                             .accessibilityIdentifier("program.cycle.\(entry?.type.rawValue ?? "strength")")
                         }
                     }
-                    Button { model.editor = .day(id) } label: {
-                        WorkoutActionLabel(title: "Add day", icon: "plus")
+                    if model.canEditPrograms {
+                        Button { model.editor = .day(id) } label: {
+                            WorkoutActionLabel(title: "Add day", icon: "plus")
+                        }
+                        .accessibilityLabel(programs.count > 1 ? "Add day to \(name), \(entry?.type.rawValue ?? "")" : "Add day")
+                        .buttonStyle(WorkoutButtonStyle(variant: .secondary, size: .small))
                     }
-                    .accessibilityLabel(programs.count > 1 ? "Add day to \(name), \(entry?.type.rawValue ?? "")" : "Add day")
-                    .buttonStyle(WorkoutButtonStyle(variant: .secondary, size: .small))
                 }
             }
         }

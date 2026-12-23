@@ -20,9 +20,6 @@ extension StoreCommand {
     // Do not limit this to current exercises, visible plans or latest logs.
     // The program_records index lets EXISTS stop at the first trained row.
     func recoveryRows() throws -> ([RecordValue], Set<RecordKey>, [RecordValue]) {
-        guard space.owner == .anonymous, space.id == ShownSpace.local.id else {
-            return (try programRowsForLineup(.programs), [], [])
-        }
         try checkReadable()
         let rows = try db.rows("""
             SELECT p.payload, EXISTS (
@@ -60,7 +57,8 @@ extension StoreCommand {
     /// original ID and the normal lineup rules decide winners on recovery.
     public func recoverProgram(_ action: ProgramRecoveryAction, reviewing review: ProgramLineup,
                                _ stamp: TrainingWrite) throws -> TrainingSnapshot {
-        guard space.owner == .anonymous, space.id == ShownSpace.local.id else { throw StoreError.wrongSpace }
+        try checkTrainingSpace()
+        try checkMayEdit()
         try checkSetup(review)
         guard snapshotRevision == version - 1 else { throw ProgramScheduleError.stale }
         let row: RecordValue
