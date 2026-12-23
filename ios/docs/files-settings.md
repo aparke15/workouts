@@ -1,7 +1,8 @@
 # File formats and account settings · #121
 
-Excel program import, the CSV export of every logged set, default units and
-the calendar mark. They follow the web app (`src/import/xlsx.ts`,
+Account includes Excel program import, CSV export of every logged set,
+default units, the calendar mark, the get-ready countdown and Workout tab
+layout. These follow the web app (`src/import/xlsx.ts`,
 `src/import/sheetProgram.ts`, `src/domain/stats.ts` `setsCsv`,
 `src/ui/components/AccountSettingsCard.tsx`). See [themes](themes.md) for
 appearance settings. These flows work while signed out.
@@ -26,8 +27,11 @@ appearance settings. These flows work while signed out.
      in it once one has been chosen.
    - **Workout days on the calendar**: 14 colour dots, six preset emoji or
      your own single emoji.
-   - Timer countdown and the workout view are shown read-only. Change them
-     in Timers and on the Workout tab, as before.
+   - Choose **Off**, **3s**, **5s** or **10s** for the get-ready countdown
+     before interval timers and timed sets. Timers shares this setting.
+   - Choose **By program** or **Combined** for the Workout tab. You can set
+     this before you have multiple active programs. Once you have two or
+     more, the picker on the Workout tab edits the same choice.
 
    Each choice saves at once. A storage failure offers **Retry**. If
    another change to the same setting landed first, the phone shows the
@@ -81,9 +85,13 @@ appearance settings. These flows work while signed out.
   - Web places this button in Progress. On iPhone it sits with the other
     export options in Account.
 - **Preferences**
-  - Each change rewrites only its own field of the `settings` record. The
-    other fields are kept: plates, countdown, workout view, theme and
-    unknown future fields.
+  - Each change rewrites one field of the `settings` record. The other
+    fields survive, including plates, theme and any unknown future fields.
+    Retry checks the original value even after the screen refreshes.
+  - Account is available while browsing. Opening Timers or logging a
+    workout temporarily hides the tabs. A running timer or timed set keeps
+    its original countdown. Changing the delay for one interval set leaves
+    the saved preference intact.
   - A tombstoned record starts fresh after it has been reviewed.
   - A review binds the space, the connection and the reviewed value of that
     field.
@@ -128,12 +136,20 @@ All data is synthetic.
   - field preservation and stale and invalid changes
   - reopening, other connections and account isolation
   - tombstones and the export scope
+  - countdown and workout view, read back by Timers and the Workout tab,
+    and stale after a change there
 - **UI:** `FilesSettingsTests.swift` in WorkoutGuyUITests covers:
   - spreadsheet review, cancel, import, CSV export and relaunch
   - a damaged sheet
   - retry after a storage failure, then relaunch
   - a stale change
   - your own emoji
+  - countdown and workout view, round trip with Timers, then relaunch
+  - with two active programs, combined chosen on Account changes the
+    Workout tab, the Workout tab picker changes Account back, and
+    combined survives a relaunch
+  - new exercises: kg before any choice, then lb with a 5 lb step, then kg
+    again with 2.5
 - **Visual:** `ios/VisualTests/files_settings.sh` compares f935cf9 (Account
   and calendar) with HEAD.
   - HEAD has five states in dark and light, at default and accessibility
@@ -144,3 +160,27 @@ All data is synthetic.
     - the calendar with a colour dot
     - the spreadsheet review
   - Each state is captured twice and the second pass is audited.
+
+## Countdown and Workout layout comparison
+
+The four new captures compare the read-only fields on `8db8e40` with the
+editable choices. The candidate and web journeys start with five seconds
+and By program, then select ten seconds and Combined. This comparison runs
+separately from the 84 approved offline training references.
+
+Run the native comparison on Gaius with Xcode 27.3 and the iOS 27.3
+simulator. Set `files` to the results directory printed by the first command.
+
+~~~sh
+bash ios/VisualTests/files_settings.sh --preferences
+web=$(mktemp -d)
+TRAINING_PREFERENCES=1 TRAINING_WEB_DIR="$web" pnpm exec playwright test \
+    -c ios/VisualTests/training.config.ts -g 'files preferences'
+python3 -B ios/VisualTests/training_gallery.py review "$files/after-first-png" \
+    "$files/before-first-png" "$web" "$files/preferences.html" \
+    --revision "$(git rev-parse HEAD)" --preferences
+~~~
+
+Check that both choices are visible above the tabs in light and dark
+appearances at both text sizes. Review any changed captures before
+updating the approved references.

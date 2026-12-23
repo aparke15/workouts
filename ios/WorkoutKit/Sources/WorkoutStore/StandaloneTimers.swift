@@ -174,7 +174,7 @@ extension StoreCommand {
         switch action {
         case .run: throw TimerError.invalid
         case .countdown(let seconds):
-            guard [0, 3, 5, 10].contains(seconds) else { throw TimerError.invalid }
+            guard IntervalTimer.countdownOptions.contains(seconds) else { throw TimerError.invalid }
             try saveSettings(["countdown": .integer(Int64(seconds))], replacing: settingsRow(), stamp)
             return try timers(saved: review.saved)
         case .delete(let key):

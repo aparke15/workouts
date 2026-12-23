@@ -34,8 +34,9 @@ struct IntervalEntry: View {
                 if let notes = exercise["notes"].text { Text(notes).foregroundStyle(.themeDim) }
             }
             Picker("Get ready", selection: Binding(get: { delay ?? countdown }, set: { delay = $0 })) {
-                Text("Off").tag(0)
-                ForEach([3, 5, 10], id: \.self) { Text("\($0)s").tag($0) }
+                ForEach(IntervalTimer.countdownOptions, id: \.self) { seconds in
+                    Text(seconds == 0 ? "Off" : "\(seconds)s").tag(seconds)
+                }
             }.accessibilityIdentifier("interval.countdown")
             Button("Start timer", systemImage: "timer") {
                 guard let actual else { return }

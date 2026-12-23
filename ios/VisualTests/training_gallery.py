@@ -70,8 +70,12 @@ GROUPS = [
 ]
 
 
-def matrix():
-    for prefix, section, states in GROUPS:
+def matrix(preferences_only=False):
+    groups = [("files", "Account preferences", [
+        ("preferences", "Countdown and Workout layout",
+         "Account now lets you select the 10-second countdown and Combined view. The previous build only showed the defaults."),
+    ])] if preferences_only else GROUPS
+    for prefix, section, states in groups:
         modes = ("auto",) if prefix == "theme" else ("dark", "light")
         for mode in modes:
             for size in ("default", "large"):
@@ -80,9 +84,9 @@ def matrix():
                     key = f"{prefix}-{state}-{suffix}"
                     # The earlier app has no chooser, corrections or workbook preview.
                     before = None
-                    if prefix == "exercise":
+                    if prefix == "exercise" or preferences_only:
                         before = key
-                    if prefix == "files" and state != "review":
+                    elif prefix == "files" and state != "review":
                         old = "calendar" if state.startswith("calendar") else "account"
                         before = f"files-{old}-{suffix}"
                     yield dict(section=section, key=key, state=state, title=title, detail=detail,
@@ -105,13 +109,14 @@ def check(candidate, references):
     print(f"{len(names)} matching native renders")
 
 
-def review(candidate, before, web, revision, output):
+def review(candidate, before, web, revision, output, preferences_only=False):
     if not re.fullmatch("[0-9a-f]{7,40}", revision):
         raise ValueError("Expected the Git revision under review")
-    names = [row["key"] + ".png" for row, _ in matrix()]
+    comparisons = list(matrix(preferences_only))
+    names = [row["key"] + ".png" for row, _ in comparisons]
     for folder in (candidate, web):
         inventory(folder, names)
-    inventory(before, {name + ".png" for _, name in matrix() if name})
+    inventory(before, {name + ".png" for _, name in comparisons if name})
 
     bank, urls, rows, records = {}, [], [], {}
 
@@ -122,7 +127,7 @@ def review(candidate, before, web, revision, output):
             urls.append("data:image/png;base64," + base64.b64encode(raw).decode())
         return bank[digest], digest
 
-    for row, prior in matrix():
+    for row, prior in comparisons:
         key = row["key"]
         slots, hashes = [], {}
         for role, folder, name in (("before", before, prior), ("after", candidate, key), ("web", web, key)):
@@ -167,8 +172,9 @@ if __name__ == "__main__":
     for arg in ("candidate", "before", "web", "output"):
         build.add_argument(arg, type=Path)
     build.add_argument("--revision", required=True)
+    build.add_argument("--preferences", action="store_true", help="Compare the four Account preference captures only")
     args = parser.parse_args()
     if args.action == "check":
         check(args.candidate, args.references)
     else:
-        review(args.candidate, args.before, args.web, args.revision, args.output)
+        review(args.candidate, args.before, args.web, args.revision, args.output, args.preferences)

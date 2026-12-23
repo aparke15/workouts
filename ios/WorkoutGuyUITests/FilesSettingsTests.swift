@@ -25,12 +25,17 @@ final class FilesSettingsTests: XCTestCase {
 
     /// Scrolls the current screen until the element is on screen.
     @discardableResult
-    private func reveal(_ identifier: String, line: UInt = #line) -> XCUIElement {
+    private func reveal(_ identifier: String, above: Bool = false, line: UInt = #line) -> XCUIElement {
         let target = element(identifier)
-        if !target.settlesOnScreen() {
-            for _ in 0..<6 where !(target.exists && target.isHittable) { app.swipeUp() }
+        if target.settlesOnScreen() { return target }
+        // Returning to a tab can restore a position past the requested control.
+        for scrollBack in [above, !above] {
+            for _ in 0..<6 {
+                if scrollBack { app.swipeDown(velocity: .slow) } else { app.swipeUp(velocity: .slow) }
+                if target.settlesOnScreen() { return target }
+            }
         }
-        XCTAssertTrue(target.waitForExistence(timeout: 5), identifier, line: line)
+        XCTFail("Could not reach \(identifier)", line: line)
         return target
     }
 
@@ -159,6 +164,176 @@ final class FilesSettingsTests: XCTestCase {
         tap("settings.unit.lb")
         XCTAssertTrue(app.buttons["settings.unit.lb"].wait(for: \.isSelected, toEqual: true, timeout: 5))
         XCTAssertTrue(selected("settings.mark.color.blue"))
+    }
+
+    func testCountdownAndWorkoutViewMatchTimersAndPersist() {
+        launch(["-failFirstPreference"])
+        tap("tab.account")
+        reveal("settings.countdown.5")
+        XCTAssertTrue(selected("settings.countdown.5"))
+        tap("settings.countdown.10")
+        let failure = app.alerts["Couldn’t save setting"]
+        XCTAssertTrue(failure.waitForExistence(timeout: 5))
+        XCTAssertTrue(selected("settings.countdown.5"))
+        XCTAssertFalse(app.buttons["settings.countdown.10"].isSelected)
+        failure.buttons["Retry"].tap()
+        XCTAssertTrue(app.buttons["settings.countdown.10"].wait(for: \.isSelected, toEqual: true, timeout: 5))
+        XCTAssertFalse(app.buttons["settings.countdown.5"].isSelected)
+        reveal("settings.workoutView.programs")
+        XCTAssertTrue(selected("settings.workoutView.programs"))
+        tap("settings.workoutView.combined")
+        XCTAssertTrue(app.buttons["settings.workoutView.combined"].wait(for: \.isSelected, toEqual: true, timeout: 5))
+        XCTAssertFalse(app.buttons["settings.workoutView.programs"].isSelected)
+        XCTAssertTrue(selected("settings.countdown.10"))
+
+        // Timers shows the countdown chosen here, and a change there shows here.
+        tap("tab.workout")
+        tap("workout.timers")
+        reveal("10s")
+        XCTAssertTrue(app.buttons["10s"].isSelected)
+        tap("3s")
+        XCTAssertTrue(app.buttons["3s"].wait(for: \.isSelected, toEqual: true, timeout: 5))
+        tap("timers.back")
+        tap("tab.account")
+        reveal("settings.countdown.3")
+        XCTAssertTrue(app.buttons["settings.countdown.3"].wait(for: \.isSelected, toEqual: true, timeout: 5))
+        XCTAssertFalse(app.buttons["settings.countdown.10"].isSelected)
+
+        app.terminate()
+        launch()
+        tap("tab.account")
+        reveal("settings.countdown.3")
+        XCTAssertTrue(selected("settings.countdown.3"))
+        reveal("settings.workoutView.combined")
+        XCTAssertTrue(selected("settings.workoutView.combined"))
+        XCTAssertFalse(app.buttons["settings.workoutView.programs"].isSelected)
+    }
+
+    private func enter(_ field: String, _ text: String, line: UInt = #line) {
+        let input = app.textFields[field].firstMatch
+        XCTAssertTrue(input.waitForExistence(timeout: 5), field, line: line)
+        input.tap()
+        input.typeText(text)
+    }
+
+    private func createLiftDay() {
+        tap("workout.newProgram")
+        enter("Program name", "Base")
+        tap("Next: edit program")
+        tap("Create program")
+        XCTAssertTrue(app.buttons["workout.programs"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+        tap("Add day")
+        enter("Day name", "Lift")
+        tap("Save day")
+        XCTAssertTrue(app.buttons["Add exercise to Lift"].waitForExistence(timeout: 5))
+    }
+
+    /// The Workout tab picker sits above the list, so scroll back up to it.
+    private func workoutPicker(_ title: String, line: UInt = #line) -> XCUIElement {
+        reveal(title, above: true, line: line)
+        let segment = app.buttons[title].firstMatch
+        XCTAssertTrue(segment.isHittable, title, line: line)
+        return segment
+    }
+
+    func testCombinedWorkoutTabFollowsAccountBothWays() {
+        let combinedFooter = "Choose By program to edit days, exercises and goals."
+        let lift = "Start Lift, Strength · Base · Week 1"
+        // By program, the day sits under its program and the row carries no week.
+        let liftByProgram = "Start Lift, Strength · Base"
+        launch()
+        createLiftDay()
+        tap("Add exercise to Lift")
+        enter("Exercise name", "Row")
+        enter("Starting weight", "20")
+        tap("Done")
+        tap("Save exercise")
+        // A cardio program can be active alongside the strength program.
+        tap("workout.programs")
+        tap("New program")
+        tap("program.type")
+        tap("Cardio")
+        enter("Program name", "Runs")
+        tap("Done")
+        tap("Next: edit program")
+        tap("Create program")
+        XCTAssertTrue(app.buttons["workout.programs"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+        tap("Add day to Runs, cardio")
+        enter("Day name", "Circuit")
+        tap("Save day")
+
+        // Two active programs, nothing chosen yet: one section per program.
+        XCTAssertTrue(workoutPicker("By program").isSelected)
+        XCTAssertFalse(app.buttons["Combined"].isSelected)
+        XCTAssertFalse(app.staticTexts[combinedFooter].exists)
+        XCTAssertTrue(reveal(liftByProgram).exists)
+        XCTAssertFalse(app.buttons[lift].exists)
+
+        // Account changes what the Workout tab shows.
+        tap("tab.account")
+        reveal("settings.workoutView.programs")
+        XCTAssertTrue(selected("settings.workoutView.programs"))
+        tap("settings.workoutView.combined")
+        XCTAssertTrue(app.buttons["settings.workoutView.combined"].wait(for: \.isSelected, toEqual: true, timeout: 5))
+        tap("tab.workout")
+        XCTAssertTrue(workoutPicker("Combined").wait(for: \.isSelected, toEqual: true, timeout: 5))
+        XCTAssertFalse(app.buttons["By program"].isSelected)
+        let row = reveal(lift)
+        XCTAssertEqual(row.value as? String, "Up next")
+        reveal(combinedFooter, above: true)
+
+        // The Workout tab picker changes the same setting Account shows.
+        workoutPicker("By program").tap()
+        XCTAssertTrue(app.buttons["By program"].wait(for: \.isSelected, toEqual: true, timeout: 5))
+        XCTAssertTrue(app.staticTexts[combinedFooter].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(reveal(liftByProgram).exists)
+        XCTAssertFalse(app.buttons[lift].exists)
+        tap("tab.account")
+        reveal("settings.workoutView.programs")
+        XCTAssertTrue(app.buttons["settings.workoutView.programs"].wait(for: \.isSelected, toEqual: true, timeout: 5))
+        XCTAssertFalse(app.buttons["settings.workoutView.combined"].isSelected)
+
+        // Combined chosen on Account survives a relaunch.
+        tap("settings.workoutView.combined")
+        XCTAssertTrue(app.buttons["settings.workoutView.combined"].wait(for: \.isSelected, toEqual: true, timeout: 5))
+        app.terminate()
+        launch()
+        XCTAssertTrue(workoutPicker("Combined").isSelected)
+        XCTAssertTrue(reveal(lift).exists)
+    }
+
+    /// Add to a program day so Account remains available between exercises.
+    private func addExercise(_ name: String, unit: String, increment: String, line: UInt = #line) {
+        tap("Add exercise to Lift", line: line)
+        enter("Exercise name", name, line: line)
+        enter("Starting weight", "20", line: line)
+        tap("Done", line: line)
+        let step = reveal("exercise.increment", line: line)
+        XCTAssertEqual(step.value as? String, increment, line: line)
+        XCTAssertTrue(app.buttons[unit].waitForExistence(timeout: 5), unit, line: line)
+        XCTAssertTrue(app.buttons[unit].isSelected, unit, line: line)
+        XCTAssertFalse(app.buttons[unit == "kg" ? "lb" : "kg"].isSelected, line: line)
+        tap("Save exercise", line: line)
+        XCTAssertTrue(app.buttons["Save exercise"].waitForNonExistence(timeout: 5), line: line)
+    }
+
+    private func chooseUnit(_ unit: String, line: UInt = #line) {
+        tap("tab.account", line: line)
+        tap("settings.unit.\(unit)", line: line)
+        XCTAssertTrue(app.buttons["settings.unit.\(unit)"].wait(for: \.isSelected, toEqual: true, timeout: 5),
+                      unit, line: line)
+        tap("tab.workout", line: line)
+        app.expandWorkoutDay("Lift", line: line)
+    }
+
+    func testNewExercisesFollowTheChosenUnit() {
+        launch()
+        createLiftDay()
+        addExercise("Row", unit: "kg", increment: "2.5")
+        chooseUnit("lb")
+        addExercise("Overhead press", unit: "lb", increment: "5")
+        chooseUnit("kg")
+        addExercise("Goblet squat", unit: "kg", increment: "2.5")
     }
 
     func testOwnEmojiMarkIsValidatedAndKept() {
