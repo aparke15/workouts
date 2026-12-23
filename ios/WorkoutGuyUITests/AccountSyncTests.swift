@@ -183,6 +183,25 @@ final class AccountSyncTests: XCTestCase {
         never("Program A")
     }
 
+    func testRemovingAClosedAccountAsksThenOpensLocalTraining() {
+        launch()
+        signIn("a@example.invalid")
+        app.terminate()
+        launch(["-syntheticRevoke"])
+        tap("gate.remove")
+        let alert = app.alerts["Remove account data?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 6))
+        alert.buttons["Cancel"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["gate.signInAgain"].exists, "cancelling keeps the account")
+        tap("gate.remove")
+        XCTAssertTrue(alert.waitForExistence(timeout: 6))
+        alert.buttons["Remove account data"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["account.gate"].waitForNonExistence(timeout: 10))
+        never("Program A")
+        tap("tab.account")
+        XCTAssertTrue(app.buttons["account.signIn"].waitForExistence(timeout: 6))
+    }
+
     func testGoogleCancellationStaysSignedOut() {
         launch(["-syntheticGoogleCancel"])
         tap("tab.account")

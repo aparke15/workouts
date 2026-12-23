@@ -12,6 +12,8 @@ struct AccountProblem: Identifiable, Equatable {
     let message: String
     /// Sign-out found unsent or refused edits, or a workout in progress.
     var confirmDiscard = false
+    /// The owner may never get back in. Offer to remove their data here.
+    var confirmRemoval = false
 }
 
 /// The app's account shell over AccountService (ios/docs/auth-sync.md).
@@ -253,6 +255,32 @@ final class AccountModel {
         run(user: true, signingOut: true) { service, online in try await service.signOut(discardUnsent: discardUnsent, online: online) }
     }
 
+    /// Counts what would be lost, then asks. Only a closed account offers this.
+    func reviewRemoval() {
+        run(user: true) { [weak self] service, _ in
+            let losses = try await service.accountLosses()
+            self?.problem = AccountProblem(title: "Remove account data?", message: Self.removalMessage(losses),
+                                           confirmRemoval: true)
+            return await service.snapshot()
+        }
+    }
+
+    func removeAccountData() {
+        run(user: true) { service, online in try await service.removeAccountData(online: online) }
+    }
+
+    static func removalMessage(_ losses: AccountLosses) -> String {
+        var lost = [String]()
+        if losses.changes > 0 {
+            lost.append(losses.changes == 1 ? "1 change that never synced" : "\(losses.changes) changes that never synced")
+        }
+        if losses.activeWorkout { lost.append("the workout in progress") }
+        let first = lost.isEmpty
+            ? "This iPhone has no unsynced changes to lose."
+            : "This permanently deletes \(lost.joined(separator: " and "))."
+        return first + " It removes the account’s workouts from this iPhone and doesn’t delete the account itself."
+    }
+
     /// The seam for feature views: authorized scoped work under the scope
     /// they were given. Throws AccountError.scopeChanged once it is stale.
     func scoped(_ request: ScopedRequest, in scope: ScopeToken) async throws -> Data {
@@ -356,13 +384,14 @@ final class AccountModel {
         case .signInAgain?: "Sign in again to keep syncing. Unsent changes stay on this iPhone."
         case .localDataPresent?:
             "This iPhone already has workouts that aren’t in an account. Signing in never moves them. Export a backup, then erase them from this iPhone first."
-        case .otherAccount?: "This iPhone holds changes for another account. Sign in with that account to send them."
+        case .otherAccount?: "This iPhone holds data for another account. Sign in with that account, or close this and choose Remove account data."
         case .activeWorkout?: "Finish or discard the workout in progress first."
         case .unsentChanges?: "Some changes haven’t synced yet. Sync, then try again."
         case .busy?, .loading?: "Still syncing. Try again in a moment."
         case .scopeChanged?, .denied?: "Your spaces changed. Check the latest and try again."
         case .notConfigured?: "Sync is not set up in this build."
         case .pendingSignOut?: "Sign-out is still finishing. Try again when you’re connected."
+        case .removalUnfinished?: "The account is closed, but this iPhone couldn’t finish removing its data. Try again."
         case .storage?: "This iPhone couldn’t read the saved sign-in. Sign in again."
         default: "Something went wrong. Nothing was changed."
         }

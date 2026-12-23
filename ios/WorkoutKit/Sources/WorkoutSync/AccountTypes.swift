@@ -121,10 +121,29 @@ public struct AccountSnapshot: Sendable, Equatable {
         revision: 0, phase: .unavailable, context: nil, activity: .idle, pending: 0, refused: 0,
         lastSyncedAt: nil, attempt: nil, localDataBlocksSignIn: false, captchaRequired: false, googleAvailable: false)
 
+    /// The owner may never get back in: a refused session, unreadable
+    /// credentials, or a sign-out that can't finish. Offer to remove the
+    /// account's data. A failed connection alone is not a reason.
+    public var canRemoveAccountData: Bool {
+        phase == .locked(.signInAgain) || phase == .locked(.storage) || phase == .signingOut
+    }
+
     /// Training may open only on a ready grant with a shown space.
     public var trainingScope: ScopeToken? {
         guard phase == .ready, let scope = context?.scope, scope.hasSpace, activity != .loading else { return nil }
         return scope
+    }
+}
+
+/// What "Remove account data" would lose for good, for its confirmation.
+public struct AccountLosses: Sendable, Equatable {
+    /// Edits the server never took: unsent or refused.
+    public let changes: Int
+    public let activeWorkout: Bool
+
+    public init(changes: Int, activeWorkout: Bool) {
+        self.changes = changes
+        self.activeWorkout = activeWorkout
     }
 }
 
@@ -169,6 +188,8 @@ public enum AccountError: Error, Equatable, Sendable {
     /// This iPhone has anonymous rows. Export a backup; sign-in never moves them.
     case localDataPresent
     case unsentChanges, activeWorkout, pendingDecision, denied, loading
+    /// The account is closed for good here, but cleanup has to run again.
+    case removalUnfinished
 
     /// Package errors become AccountError. Anything else passes through.
     static func from(_ error: Error, signingIn: Bool = false) -> Error {

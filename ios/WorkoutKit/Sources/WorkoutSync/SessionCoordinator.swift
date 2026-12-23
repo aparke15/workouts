@@ -445,6 +445,31 @@ package actor SessionCoordinator {
         try await finishSignOut(saved)
     }
 
+    package func losses() async throws -> (changes: Int, activeWorkout: Bool) {
+        try await store.accountLosses(lease)
+    }
+
+    /// Explicitly confirmed: remove the account from this device without its
+    /// session, for an owner who can no longer sign in. The decision is
+    /// durable before any request. The server step is best effort, because
+    /// the credentials may be gone and the account may not exist.
+    package func abandon(online: Bool) async throws {
+        await settle()
+        guard try await status() != .ready else { throw SessionError.locked }
+        guard !busy else { throw SessionError.busy }
+        busy = true
+        defer { busy = false }
+        attempt = nil
+        guard let saved = try await store.checkAccount(lease) else { throw SessionError.locked }
+        let previous = saved.phase == .clearing ? nil : unsaved ?? (try? credentials(for: saved))
+        let clearing = try await store.abandonAccount(lease)
+        active?.permit.revoke()
+        active = nil
+        phase = .pendingSignOut
+        if online, let previous { try? await remote.signOut(previous, instance: saved.id) }
+        try await finishSignOut(clearing)
+    }
+
     private func finishSignOut(_ saved: AccountSession) async throws {
         if saved.phase == .signOut {
             let previous = try unsaved ?? credentials(for: saved)
