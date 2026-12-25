@@ -10,6 +10,7 @@ extension XCUIElement {
     }
 }
 
+@MainActor
 extension XCUIApplication {
     func expandWorkoutDay(_ name: String? = nil, file: StaticString = #filePath, line: UInt = #line) {
         let previews = buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'workout.preview.'"))
