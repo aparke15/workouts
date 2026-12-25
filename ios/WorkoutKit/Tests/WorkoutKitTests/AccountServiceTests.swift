@@ -615,6 +615,54 @@ final class AccountServiceTests: XCTestCase {
         }
     }
 
+    /// The sync that follows a delete must not end its Undo. Another phone
+    /// changing the same program does.
+    func testAccountUndoDeleteSurvivesSyncUntilTheProgramChanges() async throws {
+        let remote = server(), id: RecordKey = "program-a"
+        let (account, scope) = try await openSpace("a@example.invalid", "space-a", remote)
+        let (peer, seen) = try await openSpace("a@example.invalid", "space-a", remote)
+        func delete() async throws -> (ProgramDeletion, ProgramLineup) {
+            let stamp = write()
+            let gone = try await account.perform(in: scope) {
+                try $0.recoverProgram(.delete(id, confirmed: true), reviewing: $0.programLineup(), stamp)
+            }
+            return (try XCTUnwrap(gone.deletion), try XCTUnwrap(gone.lineup))
+        }
+
+        // The button still holds the lineup from before the sync.
+        let (first, shown) = try await delete()
+        await synced(account)
+        let offered = try await account.perform(in: scope) { try $0.canUndo(first) }
+        XCTAssertTrue(offered)
+        let undo = write()
+        let restored = try await account.perform(in: scope) {
+            try $0.recoverProgram(.undo(first), reviewing: shown, undo)
+        }
+        XCTAssertNotNil(restored.lineup?.schedule.entry(id))
+        await synced(account)
+        _ = await peer.sync(online: true)
+        let back = try await peer.perform(in: seen) { try $0.programLineup().schedule.entry(id) != nil }
+        XCTAssertTrue(back, "the other phone gets the program back")
+
+        let (second, stale) = try await delete()
+        await synced(account)
+        _ = await peer.sync(online: true)
+        let rename = write()
+        try await peer.perform(in: seen) { tx in
+            let row = try XCTUnwrap(tx.record(.programs, key: id))
+            try tx.revise(.programs, RecordValue(json: Data(row.payload.utf8)), rename) { $0["name"] = "Renamed" }
+        }
+        await synced(peer)
+        _ = await account.sync(online: true)
+        let late = write()
+        try await account.perform(in: scope) { tx in
+            XCTAssertFalse(try tx.canUndo(second))
+            XCTAssertThrowsError(try tx.recoverProgram(.undo(second), reviewing: stale, late)) {
+                XCTAssertEqual($0 as? ProgramScheduleError, .stale)
+            }
+        }
+    }
+
     /// The store refuses structure for a client, whatever a screen offers,
     /// and what a client may do is accepted by the server.
     func testAccountClientsSkipAndRepeatButCannotChangeStructure() async throws {

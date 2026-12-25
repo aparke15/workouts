@@ -135,7 +135,9 @@ operation (S4).
   permanent replacements are hidden from clients. The store refuses them too
   (`ProgramPermissionError`), using the role from the membership list that
   opened the grant. A signed-in "Swap for today" or "Discard workout" has no
-  Undo, because sync recovery rows sit outside its receipt.
+  Undo, because sync recovery rows sit outside its receipt. Undo after
+  deleting a program lasts its full five seconds through a sync, unless that
+  program changed meanwhile.
 - **Expiry** stops requests, not training. An app that was already open
   keeps reading and saving locally, online or offline, until it closes. The
   next sync or account request renews the access token under the same
