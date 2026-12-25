@@ -13,6 +13,8 @@ public final class CoachingGrantToken: Sendable {
 public struct CoachingGrant: Sendable {
     public let account: String
     public let accountType: AccountType?
+    /// False when the type couldn't be read, for example offline.
+    public let accountTypeKnown: Bool
     /// The store's shown space with this account's role in it. Nil while
     /// the account has no space yet.
     public let space: CoachingSpace?
@@ -26,11 +28,12 @@ public struct CoachingGrant: Sendable {
     public let token: CoachingGrantToken
     private let valid: @Sendable () -> Bool
 
-    public init(account: String, accountType: AccountType?, space: CoachingSpace?, shown: String? = nil,
-                generation: Int64, memberships: [CoachingSpace], token: CoachingGrantToken = CoachingGrantToken(),
-                valid: @escaping @Sendable () -> Bool) {
+    public init(account: String, accountType: AccountType?, accountTypeKnown: Bool = true,
+                space: CoachingSpace?, shown: String? = nil, generation: Int64, memberships: [CoachingSpace],
+                token: CoachingGrantToken = CoachingGrantToken(), valid: @escaping @Sendable () -> Bool) {
         self.account = account
         self.accountType = accountType
+        self.accountTypeKnown = accountTypeKnown
         self.space = space
         self.shown = shown ?? space?.id
         self.generation = generation
@@ -54,6 +57,9 @@ public enum CoachingDeparture: String, Sendable, Equatable {
 /// grant and must refuse once it is invalid. No method takes or returns a
 /// token, code, email address or record payload for logging.
 public protocol CoachingAuthority: Sendable {
+    /// Whether `depart` works. A signed-in session has no safe way to repeat
+    /// a leave or delete after a lost reply, so its screens don't offer them.
+    var allowsDepartures: Bool { get }
     /// The current validated grant, or CoachingError.locked when signed out,
     /// locked, offline before validation or awaiting a lifecycle decision.
     func grant() async throws -> CoachingGrant
@@ -140,11 +146,18 @@ public enum CoachingError: Error, Equatable, Sendable {
     /// This role cannot do that here.
     case notAllowed
     case notFound
-    case invalidName
+    case invalidName, longName
     case invalidCode, expiredCode, usedCode, tooManyCodes
+    case tooManyClients
     case refused(RecordKind)
     case unsentChanges(Int)
     case needsConfirmation
+    /// Finish or discard the workout in progress first.
+    case activeWorkout
+    /// Another sync or switch is running.
+    case busy
+    /// Leaving and deleting from a signed-in session.
+    case departuresUnavailable
     case unavailable
 
     public var message: String {
@@ -156,13 +169,18 @@ public enum CoachingError: Error, Equatable, Sendable {
         case .notAllowed: "you can't do that in this space."
         case .notFound: "that's no longer there."
         case .invalidName: "give it a name."
+        case .longName: "that name is too long."
         case .invalidCode: "that invite code doesn't work. check it with your trainer."
         case .expiredCode: "that invite code has expired. ask your trainer for a new one."
         case .usedCode: "that invite code has already been used."
         case .tooManyCodes: "too many wrong codes. try again in an hour."
+        case .tooManyClients: "you have 50 clients, the most an account can have."
         case .refused(let kind): "the server refused \(kind.noun)."
         case .unsentChanges(let n): CoachingCopy.unsent(n)
         case .needsConfirmation: "confirm first."
+        case .activeWorkout: "finish or discard the workout in progress first."
+        case .busy: "still syncing. try again in a moment."
+        case .departuresUnavailable: "that isn't available on iPhone yet. use workout guy on the web."
         case .unavailable: "couldn't reach the server."
         }
     }
@@ -185,7 +203,20 @@ public enum CoachingError: Error, Equatable, Sendable {
             switch lifecycle {
             case .denied: return CoachingError.denied
             case .unsentChanges: return CoachingError.unsentChanges(1)
+            case .activeWorkout: return CoachingError.activeWorkout
             default: return CoachingError.notAllowed
+            }
+        }
+        if let account = error as? AccountError {
+            switch account {
+            case .offline: return CoachingError.offline
+            case .signInAgain, .locked, .pendingSignOut, .notConfigured, .storage: return CoachingError.locked
+            case .scopeChanged, .staleAttempt: return CoachingError.stale
+            case .denied: return CoachingError.denied
+            case .unsentChanges: return CoachingError.unsentChanges(1)
+            case .activeWorkout: return CoachingError.activeWorkout
+            case .busy, .loading: return CoachingError.busy
+            default: return CoachingError.unavailable
             }
         }
         if let store = error as? CoachingStoreError {

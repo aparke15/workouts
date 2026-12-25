@@ -9,8 +9,9 @@ import WorkoutSync
 /// Holds what is on screen only: client cards and shared readings live
 /// here in memory and are never written to the store, logs or exports.
 /// Everything is dropped when the account changes, when the shown space
-/// changes and after a stale reply. Without a coordinator (Release until
-/// #120 supplies a real CoachingAuthority) the feature stays gated.
+/// changes and after a stale reply. Without a coordinator (a build with no
+/// provider, which is every Release build until the live gate opens) or a
+/// signed-in session the feature stays gated.
 @MainActor @Observable
 final class CoachingModel {
     enum CardOrder: String, CaseIterable, Identifiable {
@@ -19,6 +20,18 @@ final class CoachingModel {
         var title: String { self == .attention ? "needs attention" : "name" }
     }
 
+    enum Access {
+        /// This build has no provider.
+        case unsupported
+        case signedOut
+        case ready
+    }
+
+    private(set) var access: Access
+    /// The pushed screen (AccountCoaching), so a lost session can close it.
+    var presented = false
+    /// The first load failed and there is nothing to show.
+    private(set) var loadFailed = false
     private(set) var state: CoachingState?
     private(set) var cards: [ClientCard] = []
     private(set) var loadingCards = false
@@ -31,7 +44,12 @@ final class CoachingModel {
     /// A one-line confirmation, such as "invite code renewed".
     var notice: String?
 
-    @ObservationIgnored private let coordinator: CoachingCoordinator?
+    /// The account's list of spaces changed here. The app then syncs, which
+    /// updates its switcher and settles a space that is gone.
+    @ObservationIgnored var onSpacesChanged: (() -> Void)?
+    @ObservationIgnored private var coordinator: CoachingCoordinator?
+    /// `show` is changing the session itself and refreshes when it is done.
+    @ObservationIgnored private var showing = false
     @ObservationIgnored private let rules: ClientOverviewRules
     /// The coordinator's clock: fixed in DEBUG scenarios so captures are stable.
     @ObservationIgnored let now: @Sendable () -> Int64
@@ -42,14 +60,31 @@ final class CoachingModel {
     init(coordinator: CoachingCoordinator?, calendar: Calendar = .current,
          now: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }) {
         self.coordinator = coordinator
+        access = coordinator == nil ? .unsupported : .ready
         rules = ClientOverviewRules(calendar: calendar)
         self.now = now
     }
 
-    /// Release: gated until #120 provides an authorized session and live checks exist.
-    static func production() -> CoachingModel { CoachingModel(coordinator: nil) }
+    var available: Bool { access == .ready }
+    /// Leaving a trainer and deleting a client's space.
+    var offersDepartures: Bool { coordinator?.allowsDepartures ?? false }
 
-    var available: Bool { coordinator != nil }
+    /// The app follows its account session: a new scope drops everything
+    /// shown, and an ended one closes the screen. `coordinator` is nil until
+    /// the account service exists.
+    func follow(_ coordinator: CoachingCoordinator?, ready: Bool) async {
+        self.coordinator = coordinator
+        access = coordinator == nil ? .unsupported : ready ? .ready : .signedOut
+        if !ready { presented = false }
+        guard !(ready && showing) else { return }
+        clear()
+        state = nil
+        problem = nil
+        notice = nil
+        loadFailed = false
+        await coordinator?.invalidate()
+        if ready && presented { await refresh() }
+    }
 
     /// "today", "3 days ago", "Nov 2, 2026" (web sinceLabel).
     func since(_ day: Int64) -> String { rules.sinceLabel(day, now: now()) }
@@ -78,6 +113,8 @@ final class CoachingModel {
         if account != new.account || state?.shown?.id != new.shown?.id { clear() }
         account = new.account
         state = new
+        loadFailed = false
+        if new.lostShown { onSpacesChanged?() }
     }
 
     private func run<T: Sendable>(_ body: @Sendable (CoachingCoordinator) async throws -> T) async -> T? {
@@ -114,7 +151,10 @@ final class CoachingModel {
     // MARK: Spaces
 
     func refresh() async {
-        guard let fresh = await run({ try await $0.refresh() }) else { return }
+        guard let fresh = await run({ try await $0.refresh() }) else {
+            loadFailed = state == nil
+            return
+        }
         accept(fresh)
         if fresh.shown?.isTrainerSpace == true { await loadThisWeek() }
     }
@@ -126,13 +166,19 @@ final class CoachingModel {
 
     func show(_ space: CoachingSpace) async {
         clear()
-        guard await run({ try await $0.show(space.id) }) != nil else { return }
+        showing = true
+        let moved: Void? = await run({ try await $0.show(space.id) })
+        showing = false
+        // A refused switch dropped the cards above. Read them again.
+        let refused = problem
         await refresh()
+        if moved == nil, problem == nil { problem = refused }
     }
 
     @discardableResult
     func addClient(named name: String) async -> CoachingSpace? {
         guard let space = await run({ try await $0.addClient(named: name) }) else { return nil }
+        onSpacesChanged?()
         await refresh()
         return space
     }
@@ -140,6 +186,7 @@ final class CoachingModel {
     @discardableResult
     func join(code: String) async -> CoachingSpace? {
         guard let space = await run({ try await $0.join(code: code) }) else { return nil }
+        onSpacesChanged?()
         await refresh()
         return space
     }
@@ -153,6 +200,7 @@ final class CoachingModel {
     func removeClient(_ space: CoachingSpace) async {
         guard await run({ try await $0.removeClient(space.id, confirmed: true) }) != nil else { return }
         notice = "\(space.name) can no longer see this space."
+        onSpacesChanged?()
         await refresh()
         await loadOverview()
     }
@@ -228,7 +276,7 @@ final class CoachingModel {
         guard let week = thisWeek?.week else { return false }
         guard await run({ try await $0.saveCheckIn(values, week: week) }) != nil else { return false }
         await loadThisWeek()
-        _ = await run({ try await $0.syncNow() })
+        await sendSaved()
         return true
     }
 
@@ -247,13 +295,28 @@ final class CoachingModel {
 
     // MARK: Notes
 
+    /// Read behind a workout, so a failure shows nothing. The grant can
+    /// change once on the way.
     func thread(exercise: RecordKey, week: Int) async -> NoteThread? {
-        await run({ try await $0.noteThread(exercise: exercise, week: week) })
+        guard let coordinator else { return nil }
+        for _ in 0..<2 {
+            do { return try await coordinator.noteThread(exercise: exercise, week: week) }
+            catch CoachingError.stale { continue }
+            catch { return nil }
+        }
+        return nil
+    }
+
+    /// The edit is already saved on this iPhone. Offline, the next sync sends it.
+    private func sendSaved() async {
+        let before = problem
+        _ = await run({ try await $0.syncNow() })
+        if problem == .offline { problem = before }
     }
 
     func reply(_ text: String, exercise: RecordKey, week: Int) async -> Bool {
         guard await run({ try await $0.saveReply(text, exercise: exercise, week: week) }) != nil else { return false }
-        _ = await run({ try await $0.syncNow() })
+        await sendSaved()
         return true
     }
 

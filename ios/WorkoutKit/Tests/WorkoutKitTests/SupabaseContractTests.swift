@@ -75,7 +75,8 @@ final class SupabaseContractTests: XCTestCase {
             let method = try XCTUnwrap(request["method"] as? String)
             let path = try XCTUnwrap(request["path"] as? String)
             let status = try XCTUnwrap(exchange["status"] as? Int)
-            let response = try json(exchange["response"] ?? NSNull())
+            // PostgREST sends no body with 204.
+            let response = status == 204 ? Data() : try json(exchange["response"] ?? NSNull())
             let access = "synthetic-access-\(user)"
             let query = (request["query"] as? [[String]]) ?? []
             let body: RecordValue? = try request["body"].map { try value($0) }
@@ -99,6 +100,25 @@ final class SupabaseContractTests: XCTestCase {
             let adapter = transport(script)
             let space = (body?["p_space"].text) ?? query.first { $0[0] == "space_id" }.map { String($0[1].dropFirst(3)) }
             let shown = ShownSpace(owner: .account("synthetic-\(user)"), id: space ?? "account-scope")
+
+            if let scoped = exchange["scoped"] as? [String: Any] {
+                // Coaching names its own space, so the binding stays on the shown one.
+                let pinned = SyncBinding(ShownSpace(owner: .account("synthetic-\(user)"), id: "shown-space"))
+                let call = ScopedRequest(operation: try XCTUnwrap(scoped["operation"] as? String, step),
+                                         body: try json(XCTUnwrap(scoped["body"], step)))
+                if let refusal = exchange["refusal"] as? String {
+                    let reply = try await adapter.scoped(call, for: pinned, access: access)
+                    XCTAssertEqual(try RecordValue(json: reply), ["refusal": .string(refusal)], step)
+                } else if status >= 400 {
+                    await fails(.denied) { try await adapter.scoped(call, for: pinned, access: access) }
+                } else {
+                    let reply = try RecordValue(json: await adapter.scoped(call, for: pinned, access: access))
+                    XCTAssertEqual(reply, try value(exchange["normalized"] ?? exchange["response"] ?? NSNull()), step)
+                }
+                XCTAssertEqual(script.remaining, 0, step)
+                XCTAssertEqual(script.requests.count, 1, step)
+                continue
+            }
 
             switch path {
             case "rest/v1/rpc/my_account_type", "rest/v1/rpc/set_account_type", "rest/v1/rpc/create_space":
@@ -143,6 +163,107 @@ final class SupabaseContractTests: XCTestCase {
             XCTAssertEqual(script.remaining, 0, step)
             XCTAssertEqual(script.requests.count, 1, step)
         }
+    }
+
+    /// The typed transport over the adapter, with the recorded replies.
+    func testContractCoachingReadsRecordedReplies() async throws {
+        let url = try XCTUnwrap(Bundle.module.resourceURL).appending(path: "AccountCases/supabase-contract.json")
+        let document = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let exchanges = try XCTUnwrap(document["exchanges"] as? [[String: Any]])
+        let script = Script()
+        let adapter = transport(script)
+        let binding = SyncBinding(ShownSpace(owner: .account("synthetic-a"), id: "shown-space"))
+        let coaching = SessionCoachingTransport(send: { try await adapter.scoped($0, for: binding, access: "t") },
+                                                choose: { $0 })
+        func next(_ step: String) throws {
+            let exchange = try XCTUnwrap(exchanges.first { $0["step"] as? String == "coaching: " + step }, step)
+            script.expect(try XCTUnwrap(exchange["status"] as? Int), try json(exchange["response"] ?? NSNull()))
+        }
+        func refuses(_ expected: CoachingError, line: UInt = #line, _ body: () async throws -> Void) async {
+            do { try await body(); XCTFail("expected \(expected)", line: line) }
+            catch { XCTAssertEqual(CoachingError.from(error) as? CoachingError, expected, "\(error)", line: line) }
+        }
+
+        try next("add a client")
+        let made = try await coaching.createClientSpace(name: "Sam")
+        XCTAssertTrue(made.awaitingClient)
+        XCTAssertEqual(made.name, "Sam")
+        XCTAssertEqual(made.inviteCode, "INVITE")
+        XCTAssertEqual(made.inviteExpiresAt, 946_684_800_000)
+        try next("join")
+        let joined = try await coaching.joinSpace(code: "x")
+        XCTAssertTrue(joined.isTrainerSpace)
+        XCTAssertNil(joined.inviteCode)
+        XCTAssertNil(joined.inviteExpiresAt)
+        for (step, error) in [("wrong code", CoachingError.invalidCode), ("expired code", .expiredCode),
+                              ("used code", .usedCode), ("too many wrong codes", .tooManyCodes)] {
+            try next(step)
+            await refuses(error) { _ = try await coaching.joinSpace(code: "x") }
+        }
+        try next("body shares")
+        try next("check-in shares")
+        let shares = try await coaching.shares()
+        XCTAssertEqual(shares, CoachingShares(body: [made.id], checkIns: [made.id]))
+        try next("shared check-ins")
+        let checkIns = try await coaching.sharedCheckIns(since: "2026-12-06")
+        XCTAssertEqual(checkIns.map(\.space), [made.id])
+        XCTAssertEqual(checkIns.first?.row?["sleep"], 4)
+        try next("shared body weight")
+        let body = try await coaching.sharedBodyEntries(space: made.id)
+        XCTAssertEqual(body.map { $0.data["weight"] }, [80])
+        try next("a client's records")
+        let records = try await coaching.spaceRecords(space: made.id, kinds: [.programs, .programStates], since: nil)
+        XCTAssertEqual(Set(records.map { $0.data.id }), ["copy", "copy-2"])
+        try next("assign, one refused")
+        let verdicts = try await coaching.push(space: made.id, rows: [
+            AssignmentRow(.programs, ["id": "bad", "updatedAt": 3000]), AssignmentRow(.programs, ["id": "copy-2", "updatedAt": 3000]),
+        ])
+        XCTAssertEqual(verdicts, [.refused(.programs), .accepted])
+        try next("a stranger cannot assign")
+        await refuses(.denied) { _ = try await coaching.push(space: made.id, rows: [AssignmentRow(.programs, ["id": "x", "updatedAt": 1])]) }
+        XCTAssertEqual(script.remaining, 0)
+    }
+
+    func testContractCoachingPagesAndValidatesBeforeSending() async throws {
+        let script = Script()
+        let adapter = transport(script)
+        let binding = SyncBinding(ShownSpace(owner: .account("synthetic-a"), id: "shown-space"))
+        let coaching = SessionCoachingTransport(send: { try await adapter.scoped($0, for: binding, access: "t") },
+                                                choose: { $0 })
+        func page(_ revisions: ClosedRange<Int>, _ id: (Int) -> String) throws -> Data {
+            try json(revisions.map { rev -> [String: Any] in
+                ["kind": "programs", "id": id(rev), "data": ["id": id(rev), "name": "\(rev)"], "updated_at": 1, "rev": rev]
+            })
+        }
+        // The first row changed between the pages and comes again.
+        script.expect(200, try page(1...1000) { "p\($0)" })
+        script.expect(200, try page(1001...1001) { _ in "p1" }) { sent in
+            let items = URLComponents(url: sent.url!, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            XCTAssertEqual(items.first { $0.name == "rev" }?.value, "gt.1000")
+        }
+        let rows = try await coaching.spaceRecords(space: "s", kinds: [.programs], since: nil)
+        XCTAssertEqual(rows.count, 1000)
+        XCTAssertEqual(rows.first?.data["name"].text, "1001")
+
+        let sent = script.requests.count
+        for (operation, body) in [("coaching.leave", "{}"), ("coaching.push", #"{"space":"s","rows":[{"kind":"checkIns"}]}"#),
+                                  ("coaching.push", #"{"space":"s","rows":[]}"#), ("coaching.removeClient", "{}"),
+                                  ("coaching.records", #"{"space":"s","after":0,"kinds":["bodyEntries"]}"#),
+                                  ("coaching.setBodyShare", #"{"space":"s","on":"yes"}"#)] {
+            await fails(.unavailable) {
+                try await adapter.scoped(ScopedRequest(operation: operation, body: Data(body.utf8)), for: binding, access: "t")
+            }
+        }
+        XCTAssertEqual(script.requests.count, sent, "nothing else reaches the network")
+        // A reworded refusal is still a refusal, and its text goes nowhere.
+        script.expect(403, try json(["code": "42501", "message": "something new"]))
+        await fails(.denied) {
+            try await adapter.scoped(ScopedRequest(operation: "coaching.join", body: Data(#"{"code":"x"}"#.utf8)), for: binding, access: "t")
+        }
+        XCTAssertEqual(SessionCoachingTransport.milliseconds("2026-12-30T12:00:00.123456+00:00"), 1_798_632_000_123)
+        XCTAssertEqual(SessionCoachingTransport.milliseconds("2026-12-30T12:00:00+00:00"), 1_798_632_000_000)
+        XCTAssertEqual(SessionCoachingTransport.milliseconds("2026-12-30T12:00:00.5Z"), 1_798_632_000_500)
+        XCTAssertNil(SessionCoachingTransport.milliseconds("soon"))
     }
 
     // MARK: binding

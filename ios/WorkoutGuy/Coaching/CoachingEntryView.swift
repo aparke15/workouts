@@ -27,10 +27,17 @@ struct CoachingEntryView: View {
             if !model.available {
                 gate
             } else if let state = model.state {
-                if state.accountType == nil {
+                if state.accountType == nil && state.accountTypeKnown {
                     AccountTypeChooser()
                 } else {
                     content(state)
+                }
+            } else if model.loadFailed {
+                ContentUnavailableView {
+                    Label("Couldn’t load coaching", systemImage: "wifi.exclamationmark")
+                } actions: {
+                    Button("Try again") { Task { await model.refresh() } }
+                        .accessibilityIdentifier("coaching.retry")
                 }
             } else {
                 ProgressView("loading coaching")
@@ -55,9 +62,12 @@ struct CoachingEntryView: View {
 
     private var gate: some View {
         ContentUnavailableView {
-            Label("Coaching isn’t available yet", systemImage: "person.2")
+            Label(model.access == .signedOut ? "Sign in to use coaching" : "Coaching isn’t available yet",
+                  systemImage: "person.2")
         } description: {
-            Text("Trainers and clients will appear here once sign-in is ready on iPhone. Your workouts stay on this iPhone.")
+            Text(model.access == .signedOut
+                 ? "Sign in from the Account tab to share workouts with a trainer or coach your clients."
+                 : "Trainers and clients will appear here once sign-in is ready on iPhone. Your workouts stay on this iPhone.")
         }
         .accessibilityIdentifier("coaching.gate")
     }
@@ -156,17 +166,34 @@ struct TrainerSpaceActions: View {
                 Button("Send now", systemImage: "arrow.up.circle") { Task { await model.syncNow() } }
                     .buttonStyle(WorkoutButtonStyle(variant: .secondary))
                     .accessibilityIdentifier("coaching.sync")
-                Button("Delete \(space.name)’s space", systemImage: "trash", role: .destructive) {
-                    Task {
-                        await model.review(.deleteSpace)
-                        confirming = model.departure != nil
+                if model.offersDepartures {
+                    Button("Delete \(space.name)’s space", systemImage: "trash", role: .destructive) {
+                        Task {
+                            await model.review(.deleteSpace)
+                            confirming = model.departure != nil
+                        }
                     }
+                    .buttonStyle(WorkoutButtonStyle(variant: .danger))
+                    .accessibilityIdentifier("coaching.delete")
+                } else {
+                    DepartureNote(text: "To delete this space, use workout guy on the web.")
                 }
-                .buttonStyle(WorkoutButtonStyle(variant: .danger))
-                .accessibilityIdentifier("coaching.delete")
             }
         }
         .departureConfirmation(isPresented: $confirming)
+    }
+}
+
+/// Shown where leaving and deleting would be, while a signed-in session
+/// can't do them safely (ios/docs/trainer-client.md).
+struct DepartureNote: View {
+    let text: String
+    @Environment(\.workoutTheme) private var theme
+
+    var body: some View {
+        Text(text).font(.footnote).foregroundStyle(theme.dim)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("coaching.departures.web")
     }
 }
 

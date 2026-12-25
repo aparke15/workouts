@@ -41,6 +41,8 @@ public final class SyntheticAccountServer: Sendable {
     /// What my_spaces says about a space beyond this account's role.
     struct Place: Codable, Sendable, Equatable {
         var name: String, trainer: String, members: Int
+        var code: String?
+        var expires: Int64?
     }
 
     struct State: Codable, Sendable {
@@ -57,6 +59,10 @@ public final class SyntheticAccountServer: Sendable {
         /// Optional so files written before it existed still load.
         var expireRecords: Bool?
         var places: [String: Place]?
+        /// Coaching (SyntheticAccountCoaching): what each client shares, and counters.
+        var shares: [String]?
+        var serial: Int?
+        var wrongCodes: [String: Int]?
         var events: [String] = []
     }
 
@@ -68,7 +74,7 @@ public final class SyntheticAccountServer: Sendable {
     let now: @Sendable () -> Int64
     private let file: URL?
     private let state: OSAllocatedUnfairLock<State>
-    private let holds = OSAllocatedUnfairLock<[String: SyntheticHold]>(initialState: [:])
+    let holds = OSAllocatedUnfairLock<[String: SyntheticHold]>(initialState: [:])
 
     /// With a file, state survives relaunch inside a disposable test folder.
     public init(options: Options = Options(), file: URL? = nil, now: @escaping @Sendable () -> Int64) {
@@ -82,7 +88,7 @@ public final class SyntheticAccountServer: Sendable {
         state = OSAllocatedUnfairLock(initialState: initial)
     }
 
-    private func mutate<T>(_ event: String? = nil, _ body: (inout State) throws -> T) rethrows -> T {
+    func mutate<T>(_ event: String? = nil, _ body: (inout State) throws -> T) rethrows -> T {
         let (result, snapshot) = try state.withLockUnchecked { current -> (T, State) in
             if let event { current.events.append(event) }
             let result = try body(&current)
@@ -190,6 +196,8 @@ public final class SyntheticAccountServer: Sendable {
         guard !state.seeded.contains(account) else { return }
         state.seeded.append(account)
         func space(_ id: String, _ role: String, _ program: (String, String)?, _ place: Place? = nil) {
+            // Removed by the trainer before this client ever signed in.
+            if role == "client", let known = state.places?[id], known.members < 2 { return }
             state.memberships[account, default: []].append(Member(id: id, role: role))
             if let place { state.places = (state.places ?? [:]).merging([id: place]) { old, _ in old } }
             guard let program, !state.rows.contains(where: { $0.space == id }) else { return }
@@ -217,7 +225,7 @@ public final class SyntheticAccountServer: Sendable {
             space("space-both", "personal", ("program-both", "Both plan"))
             space("space-pat", "client", ("program-pat", "Pat plan"), blake)
             space("space-lee", "trainer", ("program-lee", "Lee plan"),
-                  Place(name: "Lee", trainer: "both@example.invalid", members: 1))
+                  Place(name: "Lee", trainer: "both@example.invalid", members: 1, code: "lee0invite00code"))
             state.accountTypes[account] = "trainer"
         case "synthetic-google": space("space-g", "personal", ("program-g", "Program G")); state.accountTypes[account] = "individual"
         default: state.memberships[account] = state.memberships[account] ?? []
@@ -233,7 +241,7 @@ public final class SyntheticAccountServer: Sendable {
                                   expiresAt: now() + options.sessionLifetime)
     }
 
-    private func requireOnline(_ state: State) throws {
+    func requireOnline(_ state: State) throws {
         guard state.online else { throw SessionError.offline }
     }
 }
@@ -288,7 +296,7 @@ extension SyntheticAccountServer: SessionTransport {
         }
     }
 
-    private func owner(_ access: String, _ binding: SyncBinding, _ state: State) throws -> String {
+    func owner(_ access: String, _ binding: SyncBinding, _ state: State) throws -> String {
         guard let account = state.access[access], binding.space.owner == .account(account) else {
             throw SessionError.unauthorized
         }
@@ -299,6 +307,31 @@ extension SyntheticAccountServer: SessionTransport {
         _ = try state.withLockUnchecked { try owner(access, binding, $0) }
         return PreparedTransport(binding: binding) { [self] request in
             { try await self.reply(request, binding: binding, access: access) }
+        }
+    }
+
+    /// As push_records: accepted rows return nothing, a newer stored row
+    /// returns as the winner, a refusal has no revision.
+    static func store(_ pushed: [RecordValue], _ set: RecordSet, owner: String, space: String?, _ current: inout State,
+                      refusing: (String) -> String?) -> [RecordValue] {
+        pushed.compactMap { row -> RecordValue? in
+            let kind = row["kind"].text ?? "", id = row["id"].text ?? ""
+            if let reason = refusing(kind) {
+                return ["kind": row["kind"], "id": row["id"], "data": row["data"], "updated_at": row["updated_at"],
+                        "rev": 0, "refused": .string(reason)]
+            }
+            let index = current.rows.firstIndex { $0.set == set.rawValue && $0.owner == owner
+                && $0.space == space && $0.kind == kind && $0.id == id }
+            if let index, let stored = try? RecordValue(json: Data(current.rows[index].data.utf8)),
+               let theirs = stored["updatedAt"].number, let ours = row["updated_at"].number, theirs > ours {
+                return ["kind": row["kind"], "id": row["id"], "data": stored, "updated_at": stored["updatedAt"],
+                        "rev": .integer(current.rows[index].rev), "refused": .null]
+            }
+            current.revision += 1
+            let next = Row(set: set.rawValue, owner: owner, space: space, kind: kind, id: id, rev: current.revision,
+                           data: String(decoding: (try? row["data"].jsonData()) ?? Data(), as: UTF8.self))
+            if let index { current.rows[index] = next } else { current.rows.append(next) }
+            return nil
         }
     }
 
@@ -335,27 +368,8 @@ extension SyntheticAccountServer: SessionTransport {
                             && !current.rows.contains { $0.space == space && $0.kind == RecordKind.programs.rawValue
                                 && $0.id == row["id"].text }
                     }) { throw SessionError.denied }
-                    // As push_records: accepted rows return nothing, a newer
-                    // stored row returns as the winner, a refusal has no revision.
-                    return pushed.compactMap { row -> RecordValue? in
-                        let kind = row["kind"].text ?? "", id = row["id"].text ?? ""
-                        if refuse && kind == RecordKind.accountSettings.rawValue {
-                            return ["kind": row["kind"], "id": row["id"], "data": row["data"], "updated_at": row["updated_at"],
-                                    "rev": 0, "refused": "synthetic refusal"]
-                        }
-                        let index = current.rows.firstIndex { $0.set == set.rawValue && $0.owner == ownerKey
-                            && $0.space == space && $0.kind == kind && $0.id == id }
-                        if let index, let stored = try? RecordValue(json: Data(current.rows[index].data.utf8)),
-                           let theirs = stored["updatedAt"].number, let ours = row["updated_at"].number, theirs > ours {
-                            return ["kind": row["kind"], "id": row["id"], "data": stored, "updated_at": stored["updatedAt"],
-                                    "rev": .integer(current.rows[index].rev), "refused": .null]
-                        }
-                        current.revision += 1
-                        let next = Row(set: set.rawValue, owner: ownerKey, space: space, kind: kind, id: id,
-                                       rev: current.revision,
-                                       data: String(decoding: (try? row["data"].jsonData()) ?? Data(), as: UTF8.self))
-                        if let index { current.rows[index] = next } else { current.rows.append(next) }
-                        return nil
+                    return Self.store(pushed, set, owner: ownerKey, space: space, &current) { kind in
+                        refuse && kind == RecordKind.accountSettings.rawValue ? "synthetic refusal" : nil
                     }
                 }
                 guard case .integer(let after) = call["after"], case .integer(let limit) = call["limit"],

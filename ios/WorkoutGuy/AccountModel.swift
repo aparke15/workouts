@@ -44,6 +44,7 @@ final class AccountModel {
     @ObservationIgnored private var monitor: NWPathMonitor?
     @ObservationIgnored private var captchaCount = 0
     @ObservationIgnored private var configured = false
+    @ObservationIgnored private var coach: CoachingCoordinator?
     #if DEBUG
     @ObservationIgnored private(set) var synthetic: SyntheticAccountServer?
     #endif
@@ -325,6 +326,33 @@ final class AccountModel {
     func scoped(_ request: ScopedRequest, in scope: ScopeToken) async throws -> Data {
         guard let service else { throw AccountError.notConfigured }
         return try await service.scoped(request, in: scope)
+    }
+
+    // MARK: coaching (#122)
+
+    /// The one coaching coordinator over this account's session. Its switches
+    /// and syncs take their turn in the queue below. Nil without a provider.
+    func coaching() -> CoachingCoordinator? {
+        guard configured, let service else { return nil }
+        if let coach { return coach }
+        let authority = SessionCoachingAuthority(service: service) { [weak self] user, step in
+            guard let self else { throw CoachingError.locked }
+            return try await self.inTurn(user, step)
+        }
+        let made = CoachingCoordinator(authority: authority, calendar: .current, ids: RandomIDs(),
+                                       now: { TrainingModel.now })
+        coach = made
+        return made
+    }
+
+    private func inTurn(_ user: Bool, _ step: @escaping CoachingStep) async throws -> AccountSnapshot {
+        let error: Error? = await withCheckedContinuation { reply in
+            run(user: user, finished: { reply.resume(returning: $0) }) { service, online in
+                try await step(service, online)
+            }
+        }
+        if let error { throw error }
+        return snapshot
     }
 
     // MARK: queue
