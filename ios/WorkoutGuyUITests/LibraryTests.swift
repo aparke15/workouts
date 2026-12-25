@@ -25,7 +25,7 @@ final class LibraryTests: XCTestCase {
 
     private func tap(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
         let button = app.buttons[label].firstMatch
-        if !button.exists || !button.isHittable { app.swipeUp() }
+        if !button.settlesOnScreen() { app.swipeUp() }
         XCTAssertTrue(button.exists || button.waitForExistence(timeout: 5), label, file: file, line: line)
         XCTAssertTrue(button.isEnabled || button.wait(for: \.isEnabled, toEqual: true, timeout: 3), label, file: file, line: line)
         button.tap()

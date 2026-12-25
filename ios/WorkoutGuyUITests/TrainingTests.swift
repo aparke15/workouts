@@ -133,9 +133,7 @@ extension TrainingCase {
     }
     fileprivate func tap(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
         let button = app.buttons[label].firstMatch
-        if !button.exists || !button.isHittable {
-            app.swipeUp()
-        }
+        if !button.settlesOnScreen() { app.swipeUp() }
         XCTAssertTrue(button.exists || button.waitForExistence(timeout: 5), label, file: file, line: line)
         XCTAssertTrue(button.isEnabled || button.wait(for: \.isEnabled, toEqual: true, timeout: 3))
         button.tap()
@@ -1206,8 +1204,6 @@ extension TimerTrainingTests {
         enter("Exercise name", "Hold")
         tap("Done")
         tap("exercise.lastSet")
-        // While the menu is still opening, tap() would swipe and close it.
-        XCTAssertTrue(app.buttons["To failure"].firstMatch.wait(for: \.isHittable, toEqual: true, timeout: 5))
         tap("To failure")
         tap("Save exercise")
         tap("workout.log")
@@ -1921,8 +1917,6 @@ extension GymTrainingTests {
         enter("Starting weight", "100")
         tap("Done")
         tap("exercise.lastSet")
-        // While the menu is still opening, tap() would swipe and close it.
-        XCTAssertTrue(app.buttons["AMRAP"].firstMatch.wait(for: \.isHittable, toEqual: true, timeout: 5))
         tap("AMRAP")
         tap("Save exercise")
         see("Set 3 · 100 kg × 12+ · AMRAP")
