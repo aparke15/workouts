@@ -144,7 +144,9 @@ After that it's automatic: sync runs when the app opens, when it comes back to t
 - Undo works across phones: it reverts by writing new versions (and soft deletes) rather than putting old rows back.
 - A client whose phone somehow has program edits (an old build, a bug) drops them and reloads the space, so it can't get stuck.
 
-`src/sync/schema.test.ts` runs the real SQL in PGlite (RLS, roles, invite codes, last-write-wins). The e2e sync test runs a trainer and a client in two browser contexts against `e2e/fake-supabase.ts`, a stand-in server that runs the same schema behind the few auth and REST endpoints the app uses (every code is `123456`). To click through sync locally without a Supabase project, start `node e2e/fake-supabase.ts` and run the dev server with `VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_ANON_KEY=fake`. `e2e/local/` runs against a second build without sync (port 4175, built into `dist-local`).
+`src/sync/schema.test.ts` runs the real SQL in PGlite (RLS, roles, invite codes, last-write-wins). The e2e sync test runs a trainer and a client in two browser contexts against `e2e/fake-supabase.ts`, a stand-in server that runs the same schema behind the few auth and REST endpoints the app uses (every code is `123456`). To click through sync locally without a Supabase project, start `node e2e/fake-supabase.ts` and run the dev server with `VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_ANON_KEY=fake`. `e2e/local/` runs against a second build without sync (built into `dist-local`). Each checkout uses its own ports (see `playwright.config.ts`), so several can run e2e at once.
+
+Locally, `pnpm e2e` runs only the first group of the 3D demo sweep, which otherwise takes over an hour of CPU time. After changing a demo, the viewer or the figure, run `pnpm e2e --grep @3d`. Add `--project=sync` or `--project=local-only` to build and serve only that half.
 
 ## Using it
 - Three tabs: **workout**, **calendar**, **account** (who you're signed in as, which space is showing, sync, sign out).
