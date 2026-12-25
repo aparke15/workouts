@@ -63,15 +63,14 @@ struct GoalReviewForm: View {
                         .accessibilityIdentifier("\(source.id).blocked")
                     blockedHelp(block)
                 } else {
-                    Text("Choose one version for each exercise and week. Your choices change goals only. If a set has two results, the workout shows the newer one.")
                     switch source {
                     case .backup(let includesAccount):
+                        Text("Choose one version for each exercise and week. Your choices change goals only. If a set has two results, the workout shows the newer one.")
                         Text("Keeping this iPhone’s goals saves a new edit. Using the backup replaces the listed goals. Later open weeks may change.")
                         Text("Confirming also restores the other changes in the preview, including any deletions. This can’t be undone.")
                         Text(includesAccount ? "Account records included" : "Account records excluded")
                     case .account:
-                        Text("Keeping this iPhone’s goals saves a new edit. Using your account’s goals replaces the listed goals here. Later open weeks may change.")
-                        Text("Confirming finishes the first sync: your account’s workouts join this iPhone and waiting changes are sent. Logged sets are kept. If you cancel, both versions stay as they are.")
+                        Text("Choose one version for each exercise and week. Logged sets are kept.")
                     }
                 }
             }
@@ -86,6 +85,15 @@ struct GoalReviewForm: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("\(source.id).\(index).header")
                         .accessibilityAddTraits(.isHeader)
+                }
+            }
+            // After the comparison, so it's on screen when the review opens.
+            if case .account = source, conflict.blocked == nil {
+                Section {
+                    Text("Keeping this iPhone’s goals saves a new edit. Using your account’s goals replaces the listed goals here. Later open weeks may change. If a set has two results, the workout shows the newer one.")
+                    Text("Your account’s workouts then join this iPhone and waiting changes are sent. If you cancel, both versions stay as they are.")
+                } header: {
+                    Text("When you confirm").foregroundStyle(.themeDim)
                 }
             }
         }

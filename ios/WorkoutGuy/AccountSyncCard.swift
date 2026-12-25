@@ -117,6 +117,7 @@ extension AccountSyncCard {
 }
 
 /// Web SyncBadge wording: synced, saving…, syncing, offline, sync error.
+/// Restored goals that wait for a choice are not an error.
 struct SyncStatusRow: View {
     @Environment(AccountModel.self) private var account
     @Environment(\.workoutTheme) private var theme
@@ -127,6 +128,7 @@ struct SyncStatusRow: View {
         case .syncing: return "syncing"
         case .offline: return "offline"
         case .loading: return "loading"
+        case .failed(.goalReview): return "review goals"
         case .failed: return "sync error"
         case .idle:
             if snapshot.refused > 0 && snapshot.pending == 0 { return "not all synced" }
@@ -141,7 +143,7 @@ struct SyncStatusRow: View {
         case "synced": "checkmark.circle.fill"
         case "sync error": "exclamationmark.triangle.fill"
         case "offline": "wifi.slash"
-        case "not all synced": "exclamationmark.circle"
+        case "not all synced", "review goals": "exclamationmark.circle"
         default: "arrow.triangle.2.circlepath"
         }
     }

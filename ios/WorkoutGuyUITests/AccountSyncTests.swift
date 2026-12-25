@@ -131,6 +131,8 @@ final class AccountSyncTests: XCTestCase {
 
     func testRestoredGoalsCancelRelaunchRefreshAndFinishSync() {
         signInWithRestoredGoals()
+        XCTAssertTrue(app.buttons["account.reviewGoals"].waitForExistence(timeout: 8))
+        XCTAssertEqual(app.descendants(matching: .any)["account.syncStatus"].firstMatch.label, "Sync: review goals")
         tap("account.reviewGoals")
         let confirm = app.buttons["account.goals.confirm"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 6))

@@ -137,7 +137,8 @@ operation (S4).
   revision is newer. Training leaves the old scope in the same main-actor
   turn, before any row of the next scope is read.
 - **Status** uses web SyncBadge wording: synced, saving…, syncing,
-  offline, sync error, not all synced. It also shows pending and refused
+  offline, sync error, not all synced, plus "review goals" while restored
+  goals wait for a choice. It also shows pending and refused
   counts for the shown space and account rows only. Refused rows stay on
   the phone and aren't resent until they change.
 - **Restored goals** (#109, #111). When a restored backup and the account
