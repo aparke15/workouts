@@ -148,7 +148,8 @@ extension ControlsTests {
         app.launchEnvironment["CONTROLS_SIZE"] = "large"
         fixture.open(.long)
         let progress = app.staticTexts["0 of 3 sets logged"]
-        XCTAssertTrue(progress.isHittable)
+        // Logger elements can appear before the exercise sheet finishes dismissing.
+        XCTAssertTrue(progress.wait(for: \.isHittable, toEqual: true, timeout: 5))
         XCTAssertTrue(app.buttons["Pause workout"].isHittable)
         let title = app.staticTexts["Slow tempo glute bridge with controlled lowering and overhead reach"]
         let range = app.staticTexts["workout.range"]
