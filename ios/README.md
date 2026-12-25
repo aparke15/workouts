@@ -33,6 +33,13 @@ use an iPhone 14 on iOS 27.3 and keep the older references separate.
 at `/tmp/review-2.xcresult`. Use fresh paths. Swift xUnit XML and Xcode
 discovery JSON remain in the printed verification directory.
 
+Runs queue on the Mac in the order they started, focused ones too, so agents
+don't slow each other down or poll for a quiet moment. A waiting run prints
+which one is ahead and needs no attention, so start it in the background.
+Runs that were killed lose their place. It then checks for 15 GB of free
+disk. `VERIFY_NO_QUEUE=1` skips both. Other `xcodebuild` commands, including
+the visual tests, don't queue.
+
 Focused review runs once. Supply either selector or combine them to run
 both platforms. Repeat selectors to include more tests. Each Swift filter must match
 a discovered Module.Class/method name. Use regex syntax supported by
