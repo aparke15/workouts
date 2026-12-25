@@ -459,9 +459,42 @@ function sampleCanvas(canvas: Locator, isolateOutlines = false) {
   }, isolateOutlines);
 }
 
+// Presses a view button (if given) and hashes what the canvas draws next, all inside the page. A
+// Playwright click plus a composited screenshot costs several times the drawing itself in software WebGL.
+function drawnFrame(canvas: Locator, view?: string): Promise<string> {
+  return canvas.evaluate(async (el: HTMLCanvasElement, name) => {
+    if (name) {
+      const buttons = el.closest('[role="dialog"]')!.querySelectorAll('button');
+      const button = Array.from(buttons).find((b) => b.textContent!.trim() === name)!;
+      button.click();
+      await Promise.resolve();
+      if (button.getAttribute('aria-pressed') !== 'true') throw new Error(`${name} did not switch on`);
+    }
+    // The paused renderer discards its drawing buffer after presenting, so ask for a fresh draw and
+    // read it in that same frame (as sampleCanvas does).
+    const root = document.documentElement;
+    root.setAttribute('data-theme', root.dataset.theme!);
+    await Promise.resolve();
+    await new Promise(requestAnimationFrame);
+    const gl = el.getContext('webgl2')!;
+    const pixels = new Uint32Array(el.width * el.height);
+    gl.readPixels(0, 0, el.width, el.height, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(pixels.buffer));
+    let hash = 0x811c9dc5, blank = true;
+    for (const pixel of pixels) {
+      if (pixel !== pixels[0]) blank = false;
+      hash = Math.imul(hash ^ pixel, 0x01000193);
+    }
+    if (blank) throw new Error('The canvas is blank');
+    return `${el.width}x${el.height}:${hash >>> 0}`;
+  }, view);
+}
+
 // One login covers a group, so the sweep grows by whole tests instead of outgrowing one timeout.
-// The ten pilot demos stay in a single session, to keep opening many viewers in a row covered.
+// The ten pilot demos stay in a single session, to keep opening many viewers in a row covered. They
+// also tap each control and compare what the browser composites. The rest press and compare in the page.
 const PILOT = 10;
+// REVIEW_SHOTS=1 saves the full player at every angle and theme (nine PNGs a demo) for a visual review.
+const REVIEW_SHOTS = Boolean(process.env.REVIEW_SHOTS);
 const GROUP = 8;
 const allAngleContours = new Set([
   'dumbbell shrug', 'dumbbell shoulder press', 'bodyweight lateral raise', 'front squat',
@@ -474,6 +507,7 @@ for (let i = PILOT; i < keys.length; i += GROUP) groups.push(keys.slice(i, i + G
 for (const [index, group] of groups.entries()) {
   test(`3D demos render cleanly across angles and live themes, group ${index + 1}: ${group[0]} to ${group.at(-1)}`, { tag: '@3d' }, async ({ page }, info) => {
     test.setTimeout(120_000);
+    const pilot = index === 0;
     let current = 'sign-in';
     const problems: string[] = [];
     page.on('console', (msg) => {
@@ -499,7 +533,7 @@ for (const [index, group] of groups.entries()) {
         await expect.poll(() => canvas.evaluate((el: HTMLCanvasElement) => el.width)).toBeGreaterThan(400);
         const slider = sheet.getByRole('slider', { name: 'demo position' });
         await slider.fill(String(keyPose[exercise] ?? 500));
-        let previous: Buffer | undefined;
+        let previous: string | undefined;
         for (const theme of ['midnight', 'paper']) {
           await page.evaluate((value) => {
             document.documentElement.dataset.theme = value;
@@ -507,15 +541,17 @@ for (const [index, group] of groups.entries()) {
           }, theme);
           for (const angle of ['front', '3/4', 'side', 'back']) {
             const pill = sheet.getByRole('button', { name: angle, exact: true });
-            await pill.click();
-            await expect(pill).toHaveAttribute('aria-pressed', 'true');
-            // Full player screenshots are for local review. CI only needs the canvas for assertions.
-            if (!process.env.CI) {
+            let shot: string;
+            if (pilot) {
+              await pill.click();
+              await expect(pill).toHaveAttribute('aria-pressed', 'true');
+              shot = (await canvas.screenshot()).toString('base64');
+            } else shot = await drawnFrame(canvas, angle);
+            if (REVIEW_SHOTS) {
               const name = [exercise.replace(/[^a-z0-9]+/g, '-').replace(/-$/, ''), theme, angle.replace('/', '-')].join('-');
               await player.screenshot({ path: info.outputPath(name + '.png') });
             }
-            const shot = await canvas.screenshot();
-            expect(shot.equals(previous ?? Buffer.alloc(0)), `${exercise} ${theme} ${angle}`).toBe(false);
+            expect(shot === previous, `${exercise} ${theme} ${angle}`).toBe(false);
             if ((exercise === 'dumbbell shrug' && (angle === 'front' || angle === 'back')) ||
                 (exercise === 'single-arm hammer curl' && angle === 'front')) {
               const [left, right] = (await sampleCanvas(canvas)).highlights;
@@ -548,7 +584,7 @@ for (const [index, group] of groups.entries()) {
           const position = await slider.inputValue();
           await inspect.click();
           await expect(inspect).toHaveAttribute('aria-pressed', 'true');
-          if (!process.env.CI) {
+          if (REVIEW_SHOTS) {
             await player.screenshot({ path: info.outputPath(exercise.replace(/[^a-z0-9]+/g, '-').replace(/-$/, '') + '-muscles.png') });
           }
           const [left, right] = (await sampleCanvas(canvas)).highlights;
@@ -579,7 +615,8 @@ for (const [index, group] of groups.entries()) {
           await expect(paired).toHaveCount(0);
           await expect(slider).toHaveValue(position);
           await expect(sheet.getByRole('button', { name: 'back', exact: true })).toHaveAttribute('aria-pressed', 'true');
-          expect((await canvas.screenshot()).equals(previous!), exercise + ' restored pose').toBe(true);
+          const restored = pilot ? (await canvas.screenshot()).toString('base64') : await drawnFrame(canvas);
+          expect(restored === previous, exercise + ' restored pose').toBe(true);
         }
         if (exercise === 'dumbbell thrusters') {
           // The silhouette buffer must follow the canvas on resize, even while paused.
