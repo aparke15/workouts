@@ -1,5 +1,6 @@
 /// <reference types="vitest/config" />
 import { readFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { resolve } from 'node:path';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -230,5 +231,9 @@ export default defineConfig(({ mode }) => ({
   test: {
     include: ['src/**/*.test.ts'],
     environment: 'node',
+    // Threads share one process, and eight are as fast as a fork per core here: about half the memory
+    // and a third less CPU on a 32-thread desktop, where several agents often run the suite at once.
+    pool: 'threads',
+    maxWorkers: Math.min(8, Math.max(1, availableParallelism() - 1)),
   },
 }));
