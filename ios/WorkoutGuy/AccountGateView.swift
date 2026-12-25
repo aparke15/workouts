@@ -46,6 +46,7 @@ struct AccountGateView: View {
                    message: "This iPhone already closed the account. It finishes signing out on the server when you’re connected.",
                    id: "gate.signingOut", progress: account.working)
             retry
+            remove
         case .unavailable where snapshot.revision == 0, .signedOut where snapshot.revision == 0:
             status("Checking your account", systemImage: "person.badge.clock",
                    message: "Your workouts open once this iPhone confirms who’s signed in.", id: "gate.checking", progress: true)
@@ -73,12 +74,14 @@ struct AccountGateView: View {
             Button("Sign in") { signingIn = true }
                 .buttonStyle(WorkoutButtonStyle(variant: .primary, size: .large))
                 .accessibilityIdentifier("gate.signIn")
+            remove
         case .storage:
             status("Couldn’t read your sign-in", systemImage: "key.slash",
                    message: AccountModel.message(.storage), id: "gate.storage")
             Button("Sign in") { signingIn = true }
                 .buttonStyle(WorkoutButtonStyle(variant: .primary, size: .large))
                 .accessibilityIdentifier("gate.signIn")
+            remove
         case .unavailable:
             status("Account unavailable", systemImage: "exclamationmark.icloud",
                    message: "Account workouts on this iPhone stay closed and unchanged. Try again later.",
@@ -135,6 +138,14 @@ struct AccountGateView: View {
             .accessibilityIdentifier("gate.retry")
     }
 
+    /// For an owner who can't sign in any more. Always asks first.
+    private var remove: some View {
+        Button("Remove account data") { account.reviewRemoval() }
+            .buttonStyle(WorkoutButtonStyle(variant: .danger))
+            .accessibilityHint("Asks before removing this account’s workouts from this iPhone")
+            .accessibilityIdentifier("gate.remove")
+    }
+
     private func status(_ title: String, systemImage: String, message: String, id: String,
                         progress: Bool = false) -> some View {
         WorkoutCard {
@@ -168,6 +179,10 @@ struct AccountProblemAlert: ViewModifier {
                 Button("Sign out and discard", role: .destructive) { account.signOut(discardUnsent: true) }
                     .accessibilityIdentifier("account.discardSignOut")
                 Button("Keep signed in", role: .cancel) {}
+            } else if problem.confirmRemoval {
+                Button("Remove account data", role: .destructive) { account.removeAccountData() }
+                    .accessibilityIdentifier("account.confirmRemoval")
+                Button("Cancel", role: .cancel) {}
             } else {
                 Button("OK", role: .cancel) {}
             }

@@ -249,6 +249,59 @@ final class AccountServiceTests: XCTestCase {
         XCTAssertEqual(synced.pending, 0, "the edit survived the denial and went up after re-authentication")
     }
 
+    func testAccountRemovalOpensAClosedPhoneOffline() async throws {
+        let dir = try folder()
+        let remote = server()
+        let store = try WorkoutStore(url: dir.appending(path: "w.sqlite"))
+        let account = service(store, remote, folder: dir)
+        _ = await account.start(online: true)
+        let scopeResult = try await signIn(account, "a@example.invalid").trainingScope
+        let scope = try XCTUnwrap(scopeResult)
+        await fails(.locked) { _ = try await account.accountLosses() }
+        await fails(.locked) { _ = try await account.removeAccountData(online: true) }
+        _ = try await account.perform(in: scope) {
+            try $0.put(.accountSettings, payload: #"{"id":"settings","unit":"kg","updatedAt":2000}"#)
+        }
+        remote.revokeSessions()
+        let locked = await account.sync(online: true)
+        XCTAssertTrue(locked.canRemoveAccountData)
+        let losses = try await account.accountLosses()
+        XCTAssertEqual(losses, AccountLosses(changes: 1, activeWorkout: false))
+        remote.setOnline(false)
+        let removed = try await account.removeAccountData(online: false)
+        XCTAssertEqual(removed.phase, .signedOut)
+        XCTAssertFalse(removed.localDataBlocksSignIn)
+        XCTAssertFalse(removed.canRemoveAccountData)
+        let shown = try await store.shownSpace()
+        XCTAssertEqual(shown.owner, .anonymous)
+        remote.setOnline(true)
+        let bResult = try await signIn(account, "b@example.invalid").trainingScope
+        let b = try XCTUnwrap(bResult)
+        let leaked = try await has(account, b, program: "program-a")
+        XCTAssertFalse(leaked)
+    }
+
+    func testAccountRemovalIsOfferedForAMissingSessionButNotForAFailedConnection() async throws {
+        let dir = try folder()
+        let remote = server()
+        let url = dir.appending(path: "w.sqlite")
+        let first = service(try WorkoutStore(url: url), remote, folder: dir)
+        _ = await first.start(online: true)
+        _ = try await signIn(first, "a@example.invalid")
+        let second = service(try WorkoutStore(url: url), remote, folder: dir)
+        let offline = await second.start(online: false)
+        XCTAssertEqual(offline.phase, .locked(.offline))
+        XCTAssertFalse(offline.canRemoveAccountData)
+        await fails(.locked) { _ = try await second.removeAccountData(online: false) }
+        try FileManager.default.removeItem(at: dir.appending(path: "synthetic-session"))
+        let third = service(try WorkoutStore(url: url), remote, folder: dir)
+        let locked = await third.start(online: true)
+        XCTAssertEqual(locked.phase, .locked(.storage))
+        XCTAssertTrue(locked.canRemoveAccountData)
+        let removed = try await third.removeAccountData(online: true)
+        XCTAssertEqual(removed.phase, .signedOut)
+    }
+
     func testAccountRefusedEditsAreCountedAndKept() async throws {
         let dir = try folder()
         let remote = server { $0.refuseSettings = true }

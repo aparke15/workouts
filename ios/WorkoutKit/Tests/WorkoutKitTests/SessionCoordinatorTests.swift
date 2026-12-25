@@ -644,6 +644,112 @@ extension WorkoutStoreTests {
         try await trace("cleanup retry and account change", remote, store, rows: 0, pending: 0)
     }
 
+    private func assertRemoved(_ store: WorkoutStore, _ remote: SyntheticAuth, line: UInt = #line) async throws {
+        let shown = try await store.shownSpace()
+        XCTAssertEqual(shown.owner, .anonymous, line: line)
+        XCTAssertNil(remote.vault.load(), line: line)
+        try await store.withWriter { db in
+            XCTAssertEqual(try db.integer("SELECT count(*) FROM records"), 0, line: line)
+            XCTAssertEqual(try db.integer("SELECT count(*) FROM account_session"), 0, line: line)
+            XCTAssertEqual(try db.integer("SELECT count(*) FROM lifecycle_pending"), 0, line: line)
+        }
+    }
+
+    /// The server account was deleted and made again: same email, new owner.
+    func testSessionAbandonLetsAReplacedOwnerSignIn() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        let remote = SyntheticAuth()
+        let client = try await remote.open(store)
+        try await client.login()
+        try await client.writeSetting()
+        await fails(SessionError.locked) { try await client.abandon(online: true) }
+        let open = try await client.hasSetting()
+        XCTAssertTrue(open, "an open session is never abandoned")
+        remote.state.withLock { $0.fault = (.membership, .unauthorized) }
+        await fails(SessionError.unauthorized) { try await client.sync { stamp() } }
+        remote.state.withLock { $0.owner = "other" }
+        await fails(ReplicationError.invalidated) { try await client.login() }
+        let losses = try await client.losses()
+        XCTAssertEqual(losses.changes, 1)
+        XCTAssertFalse(losses.activeWorkout)
+        try await client.abandon(online: false)
+        try await assertRemoved(store, remote)
+        XCTAssertFalse(remote.events.contains(.signOut))
+        try await client.login()
+        let inherited = try await client.hasSetting()
+        XCTAssertFalse(inherited)
+    }
+
+    /// A device restore can lose the Keychain item a pending sign-out needs.
+    func testSessionAbandonFinishesASignOutWithoutItsCredentials() async throws {
+        let url = try temporaryStoreURL()
+        let store = try WorkoutStore(url: url)
+        let remote = SyntheticAuth()
+        let first = try await remote.open(store)
+        try await first.login()
+        remote.state.withLock { $0.fault = (.signOut, .offline) }
+        await fails(SessionError.offline) { try await first.signOut() }
+        try remote.vault.remove()
+        let reopened = try await remote.open(WorkoutStore(url: url))
+        await fails(SessionError.storage) { try await reopened.resume(online: true) }
+        await fails(SessionError.pendingSignOut) { _ = try await reopened.beginGoogle() }
+        try await reopened.abandon(online: false)
+        try await assertRemoved(store, remote)
+        XCTAssertEqual(remote.events.filter { $0 == .signOut }.count, 1)
+    }
+
+    /// Ending the server session is best effort: its failure keeps nothing here.
+    func testSessionAbandonTriesTheServerWhenItStillHasCredentials() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        let remote = SyntheticAuth()
+        let client = try await remote.open(store)
+        try await client.login()
+        remote.state.withLock { $0.fault = (.signOut, .offline) }
+        await fails(SessionError.offline) { try await client.signOut() }
+        remote.state.withLock { $0.fault = (.signOut, .unavailable) }
+        try await client.abandon(online: true)
+        try await assertRemoved(store, remote)
+        XCTAssertEqual(remote.events.filter { $0 == .signOut }.count, 2)
+    }
+
+    func testSessionAbandonInterruptedCleanupFinishesOfflineAfterRelaunch() async throws {
+        let url = try temporaryStoreURL()
+        let store = try WorkoutStore(url: url)
+        let remote = SyntheticAuth()
+        let first = try await remote.open(store)
+        try await first.login()
+        try await first.writeSetting()
+        remote.state.withLock { $0.fault = (.membership, .unauthorized) }
+        await fails(SessionError.unauthorized) { try await first.sync { stamp() } }
+        try await store.withWriter {
+            try $0.execute("""
+                CREATE TEMP TRIGGER fail_wipe BEFORE DELETE ON records BEGIN SELECT RAISE(ABORT, 'test'); END
+                """)
+        }
+        await sqliteFailure { try await first.abandon(online: false) }
+        let phase = try await first.status()
+        XCTAssertEqual(phase, .pendingSignOut)
+        await fails(SessionError.pendingSignOut) { try await first.login() }
+        let relaunched = try await remote.open(WorkoutStore(url: url))
+        await fails(SessionError.locked) { _ = try await relaunched.hasSetting() }
+        try await relaunched.resume(online: false)
+        try await assertRemoved(store, remote)
+    }
+
+    func testSessionAbandonClearsAWaitingDecision() async throws {
+        for action in ["leave", "forget", "removed"] {
+            let url = try pendingStore(action, request: action == "leave" ? UUID().uuidString : "")
+            let store = try WorkoutStore(url: url)
+            let remote = SyntheticAuth()
+            let client = try await remote.open(store)
+            try await client.abandon(online: true)
+            try await assertRemoved(store, remote)
+            XCTAssertTrue(remote.events.isEmpty, "never sends an undecided departure")
+            remote.state.withLock { $0.owner = "lee" }
+            try await client.login()
+        }
+    }
+
     func testSessionVaultFailureAndPendingMarkerRollbackNeverDispatchEarly() async throws {
         let url = try temporaryStoreURL()
         let store = try WorkoutStore(url: url)

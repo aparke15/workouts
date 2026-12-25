@@ -141,6 +141,14 @@ operation (S4).
   workout, need an explicit "Sign out and discard". If the server step
   can't finish, the phone stays closed ("Finishing sign-out") and retries
   on reconnect.
+- **Removal without a session** is for an owner who can't get back in: the
+  server account was deleted, or the Keychain item is gone. "Remove account
+  data" appears when the phone says to sign in again, can't read the saved
+  sign-in, or is finishing a sign-out. It counts what would be lost and
+  asks first. It works offline. The decision is saved as `clearing` before
+  anything is removed, so a killed app finishes it at the next launch. The
+  server sign-out is tried once when credentials remain. It isn't offered
+  for a failed connection alone.
 - Backups, program files and CSV export stay local-only. They use the raw
   writer only while the anonymous local scope is shown (ADR 0010).
 
@@ -167,17 +175,12 @@ Work needed before opening the gate:
    setting, blocks sign-in. The message says to erase workouts first, but the
    app has no erase action. Allow installs that hold only settings, and add
    either adoption or erase plus import.
-2. **Ways out of a closed account.** Two states have none: the server
-   account was deleted and made again under the same email (`otherAccount`),
-   and a pending sign-out whose Keychain item is gone. Add a confirmed
-   "Remove this account's data from this iPhone" on the locked screen
-   (`SyncLifecycle.forget`).
-3. **Programs in an account.** Editing, deleting and skipping are local-only
+2. **Programs in an account.** Editing, deleting and skipping are local-only
    in the store and fail while signed in, and a failed delete clears the
    screen. Support them by role, or hide them.
-4. **CAPTCHA setting.** A missing `WorkoutSyncCaptcha` key means "not
+3. **CAPTCHA setting.** A missing `WorkoutSyncCaptcha` key means "not
    required". Require the key so a build can't omit it by accident.
-5. **Coaching.** `SessionCoachingAuthority`, its transport,
+4. **Coaching.** `SessionCoachingAuthority`, its transport,
    `SessionCoordinator.depart` and a coaching entry point do not exist yet.
 
 Evidence still needed before opening the gate:

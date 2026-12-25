@@ -516,6 +516,41 @@ public actor AccountService {
         return publish()
     }
 
+    // MARK: removal without a session
+
+    private func removable() async throws -> SessionCoordinator {
+        switch phase {
+        case .locked(.signInAgain), .locked(.storage), .signingOut: break
+        default: throw AccountError.locked
+        }
+        do { return try await claim() } catch { throw AccountError.from(error) }
+    }
+
+    /// Counts only. Nothing from the closed account is shown.
+    public func accountLosses() async throws -> AccountLosses {
+        let session = try await removable()
+        do {
+            let losses = try await session.losses()
+            return AccountLosses(changes: losses.changes, activeWorkout: losses.activeWorkout)
+        } catch { throw AccountError.from(error) }
+    }
+
+    /// Call only after the person confirmed `accountLosses`. Works offline.
+    /// If cleanup fails, the account stays closed as a sign-out that
+    /// finishes on relaunch, on the next online trigger, or by asking again.
+    public func removeAccountData(online: Bool) async throws -> AccountSnapshot {
+        let session = try await removable()
+        attempt = nil
+        do { try await session.abandon(online: online) } catch {
+            guard case .pendingSignOut? = try? await session.status() else { throw AccountError.from(error) }
+            invalidate()
+            phase = .signingOut
+            throw AccountError.removalUnfinished
+        }
+        await signedOut()
+        return publish()
+    }
+
     // MARK: feature seam
 
     /// Reads and edits for the shown space under the exact grant. A reply

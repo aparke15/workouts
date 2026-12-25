@@ -241,6 +241,36 @@ extension WorkoutStore {
         }
     }
 
+    /// What removing this installation's account data would lose. Counts
+    /// every owner that isn't anonymous, as completeSignOut does.
+    package func accountLosses(_ lease: AccountLease) throws -> (changes: Int, activeWorkout: Bool) {
+        try gate.locked { state in
+            guard state.coordinator === lease else { throw ReplicationError.invalidated }
+            return (Int(try database.integer("""
+                SELECT count(*) FROM records WHERE owner <> 'anonymous'
+                    AND (pending IS NOT NULL OR refused IS NOT NULL)
+                """)), try database.integer("SELECT count(*) FROM active_session WHERE owner <> 'anonymous'") != 0)
+        }
+    }
+
+    /// Confirmed removal without the owner's session. Commit 'clearing'
+    /// before anything is removed, so a killed app finishes it on relaunch,
+    /// offline too. completeSignOut does the rest.
+    package func abandonAccount(_ lease: AccountLease) throws -> AccountSession {
+        try gate.locked { state in
+            guard state.coordinator === lease else { throw ReplicationError.invalidated }
+            let clearing = try database.transaction(persistRemoval: true) {
+                guard let saved = try accountSession() else { throw ReplicationError.invalidated }
+                try database.execute("UPDATE account_session SET phase = 'clearing'")
+                return AccountSession(id: saved.id, phase: .clearing, space: saved.space)
+            }
+            state.invalidate()
+            state.coordinator = lease
+            restoreSession = nil
+            return clearing
+        }
+    }
+
     /// Persist the acknowledgement before removing credentials. Reopening
     /// 'clearing' retries only local cleanup, even after a failed SQLite wipe.
     package func completeSignOut(_ lease: AccountLease, instance: UUID, remove: @Sendable () throws -> Void) throws {
@@ -254,6 +284,8 @@ extension WorkoutStore {
             try remove()
             let result = try database.transaction {
                 try forgetAccounts()
+                // Only an abandoned account can still have a decision waiting.
+                try database.execute("DELETE FROM lifecycle_pending")
                 try database.execute("DELETE FROM account_session")
                 try database.execute("""
                     UPDATE shown_space SET owner = 'anonymous', space = 'local',
@@ -261,6 +293,7 @@ extension WorkoutStore {
                     """)
                 return try database.integer("SELECT version FROM shown_space")
             }
+            gate.unrecordedRemoval = nil
             state.invalidate()
             state.coordinator = lease
             return result
