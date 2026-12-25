@@ -246,7 +246,8 @@ final class CoachingRuleTests: XCTestCase {
         // No coaching error ever carries a record, address or server text.
         let all: [CoachingError] = [.locked, .stale, .offline, .denied, .notAllowed, .notFound, .invalidName, .invalidCode,
                                     .expiredCode, .usedCode, .tooManyCodes, .refused(.checkIns), .unsentChanges(2),
-                                    .needsConfirmation, .unavailable]
+                                    .needsConfirmation, .unavailable, .longName, .tooManyClients, .activeWorkout, .busy,
+                                    .departuresUnavailable]
         XCTAssertTrue(all.allSatisfy { !$0.message.contains("@") && !$0.message.contains("Felt strong") })
         struct Provider: Error { let text = "relation \"records\" violates row-level security for sam@client.test" }
         XCTAssertEqual(CoachingError.from(Provider()) as? CoachingError, .unavailable)
@@ -261,6 +262,12 @@ final class CoachingRuleTests: XCTestCase {
         XCTAssertTrue(CoachingPolicy.showsTagFilter(in: home))
         XCTAssertTrue(CoachingPolicy.showsTagFilter(in: trainer))
         XCTAssertFalse(CoachingPolicy.showsTagFilter(in: client))
+        XCTAssertFalse(CoachingPolicy.showsNoteThread(in: nil))
+        XCTAssertFalse(CoachingPolicy.showsNoteThread(in: home))
+        XCTAssertTrue(CoachingPolicy.showsNoteThread(in: client))
+        XCTAssertTrue(CoachingPolicy.showsNoteThread(in: trainer))
+        XCTAssertTrue(CoachingPolicy.repliesInstead(in: client))
+        XCTAssertFalse(CoachingPolicy.repliesInstead(in: trainer))
         XCTAssertEqual(CoachingCopy.deleteProgram("Sam strength", in: client),
                        "delete Sam strength? its workouts and logged sets will disappear from the calendar, progress and your overview of this client. to keep them, end the program instead.")
         XCTAssertEqual(CoachingCopy.deleteProgram("Strength block", in: home),

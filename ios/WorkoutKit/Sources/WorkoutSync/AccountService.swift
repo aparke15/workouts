@@ -55,6 +55,10 @@ public actor AccountService {
     private var attempt: SignInAttempt?
     private var localTraining = LocalTraining.empty
     private var syncing = false
+    /// Coaching's view of the open grant. Replaced whenever a grant ends.
+    private var life = CoachingLife()
+    /// A chosen account type never changes, so it is asked for once.
+    private var chosenType: (account: String, type: AccountType)?
 
     public init(store: WorkoutStore, environment: AccountEnvironment,
                 stamp: @escaping @Sendable () -> TrainingWrite) {
@@ -88,6 +92,8 @@ public actor AccountService {
     /// counts, so a badge can never describe the previous account.
     private func invalidate() {
         epoch &+= 1
+        life.end()
+        life = CoachingLife()
         context = nil
         pending = 0
         refused = 0
@@ -621,12 +627,50 @@ public actor AccountService {
     public func scoped(_ request: ScopedRequest, in scope: ScopeToken) async throws -> Data {
         guard let session = current(scope) else { throw AccountError.scopeChanged }
         let reply: Data
-        do { reply = try await session.scoped(request) }
-        catch {
+        do {
+            // An expired token was refused before the request ran. The second
+            // try renews it first.
+            do { reply = try await session.scoped(request) }
+            catch SessionError.expired { reply = try await session.scoped(request) }
+        } catch {
             if error as? SessionError == .unauthorized, context?.scope == scope { lock(SessionError.unauthorized) }
             throw AccountError.from(error)
         }
         guard current(scope) != nil else { throw AccountError.scopeChanged }
         return reply
+    }
+
+    /// The open grant as coaching sees it (SessionCoachingAuthority). It ends
+    /// with this scope and never becomes valid again. An account type that
+    /// couldn't be read is unknown, which is not the same as not chosen.
+    func coachingGrant() async throws -> (grant: CoachingGrant, scope: ScopeToken) {
+        guard phase == .ready, let session = coordinator, let opened = context, opened.scope.hasSpace
+        else { throw CoachingError.locked }
+        let scope = opened.scope
+        var type = opened.accountType, known = opened.accountTypeKnown
+        if !known, let chosenType, chosenType.account == scope.account {
+            type = chosenType.type
+            known = true
+        }
+        if !known {
+            do {
+                if case .accountType(let stored) = try await session.account(.accountType) {
+                    type = stored
+                    known = true
+                }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                if error as? SessionError == .unauthorized, context?.scope == scope { lock(SessionError.unauthorized) }
+            }
+        }
+        guard phase == .ready, let context, context.scope == scope else { throw CoachingError.stale }
+        if let type { chosenType = (scope.account, type) }
+        let shown = context.shownSpace.map(\.coaching)
+        let spaces = context.spaces.isEmpty ? [shown].compactMap { $0 } : context.spaces.map(\.coaching)
+        let grant = CoachingGrant(account: scope.account, accountType: type, accountTypeKnown: known, space: shown,
+                                  shown: scope.shown.id, generation: scope.shown.generation, memberships: spaces,
+                                  token: life.token, valid: { [life] in life.valid })
+        return (grant, scope)
     }
 }

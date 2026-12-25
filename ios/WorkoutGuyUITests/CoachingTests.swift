@@ -172,4 +172,89 @@ final class CoachingTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["home.title"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.navigationBars["Coaching trainer"].exists)
     }
+
+    /// Coaching over a signed-in synthetic account. both@ has a trainer,
+    /// a client (Lee) and their own programs.
+    func testSignedInCoachingFollowsTheAccount() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
+        app.launchArguments = ["-checkOfflineLaunch", "-syntheticAccount", "-AppleLanguages", "(en)",
+                               "-AppleLocale", "en_US"]
+        app.launch()
+        func tap(_ id: String, line: UInt = #line) {
+            let button = app.buttons[id].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 10), id, line: line)
+            reveal(app, button)
+            XCTAssertTrue(button.wait(for: \.isEnabled, toEqual: true, timeout: 10), id, line: line)
+            button.tap()
+        }
+        func type(_ text: String, into id: String, line: UInt = #line) {
+            let field = app.textFields[id].firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 6), id, line: line)
+            field.tap()
+            field.typeText(text)
+        }
+        tap("tab.account")
+        tap("account.coaching")
+        XCTAssertTrue(element(app, "coaching.gate").waitForExistence(timeout: 5), "signed out")
+        app.navigationBars.buttons.firstMatch.tap()
+        tap("account.signIn")
+        type("both@example.invalid", into: "signIn.email")
+        tap("signIn.send")
+        XCTAssertTrue(app.staticTexts["signIn.sent"].waitForExistence(timeout: 6))
+        type("000000", into: "signIn.code")
+        tap("signIn.verify")
+        XCTAssertTrue(app.otherElements["signIn.sheet"].waitForNonExistence(timeout: 10))
+
+        tap("tab.account")
+        tap("account.coaching")
+        let shown = app.staticTexts["coaching.shown"]
+        XCTAssertTrue(shown.waitForExistence(timeout: 12))
+        XCTAssertEqual(shown.label, "training with pat@example.invalid")
+        // Leaving has no safe replay yet, so the screen points to the web.
+        let web = element(app, "coaching.departures.web")
+        reveal(app, web)
+        XCTAssertTrue(web.exists)
+        XCTAssertFalse(app.buttons["coaching.leave"].exists)
+
+        tap("space.space-lee")
+        XCTAssertTrue(shown.wait(for: \.label, toEqual: "Lee (client)", timeout: 12), "the switch stays on this screen")
+        XCTAssertTrue(web.waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["coaching.delete"].exists)
+
+        // Training moved with it.
+        app.navigationBars.buttons.firstMatch.tap()
+        tap("tab.workout")
+        let chip = app.buttons["workout.space"]
+        XCTAssertTrue(chip.waitForExistence(timeout: 10))
+        XCTAssertEqual(chip.label, "Showing Lee (client). Switch")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Lee plan'")).firstMatch
+            .waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Pat plan'")).firstMatch.exists)
+    }
+
+    /// Without a provider, as in Release, the Account row opens the gate and
+    /// this phone's data stays put.
+    func testAccountRowOpensTheGate() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
+        app.launchArguments = ["-checkOfflineLaunch", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        let tab = app.buttons["tab.account"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 8))
+        tab.tap()
+        let row = app.buttons["account.coaching"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        reveal(app, row)
+        XCTAssertTrue(row.isHittable)
+        XCTAssertEqual(row.label, "Open trainers and clients")
+        XCTAssertGreaterThanOrEqual(row.frame.height, 44)
+        row.tap()
+        XCTAssertTrue(element(app, "coaching.gate").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Trainers and clients"].exists)
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["account.backups"].waitForExistence(timeout: 5))
+    }
 }

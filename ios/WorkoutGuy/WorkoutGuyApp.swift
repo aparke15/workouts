@@ -9,6 +9,8 @@ struct WorkoutGuyApp: App {
     @Environment(\.scenePhase) private var phase
     @State private var model = TrainingModel()
     @State private var account = AccountModel()
+    /// One coaching model for the Account entry and the workout's note replies.
+    @State private var coaching = CoachingModel(coordinator: nil, now: { TrainingModel.now })
     @State private var appTheme = AppTheme()
     @State private var clockRevision = 0
     @State private var tab = WorkoutTab.workout
@@ -109,6 +111,7 @@ struct WorkoutGuyApp: App {
                     if showBackups { tab = .workout }
                 }
                 .modifier(AccountSpaces())
+                .modifier(AccountCoaching())
                 .onChange(of: account.switches) {
                     // Stay put if the person has moved on (web Spaces.act).
                     if tab == .account { tab = .workout }
@@ -161,6 +164,7 @@ struct WorkoutGuyApp: App {
             }
             .environment(model)
             .environment(account)
+            .environment(coaching)
             .onChange(of: phase) {
                 if phase == .active { model.activate() }
                 // Web runner: sync on foreground, then every five minutes while open.

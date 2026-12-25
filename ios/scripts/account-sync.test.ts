@@ -27,6 +27,10 @@ interface Exchange {
   normalized?: unknown;
   /** The logical request the native Replicator hands the adapter. */
   logical?: unknown;
+  /** Coaching only: the ScopedRequest that must build this call (SupabaseCoaching.swift). */
+  scoped?: { operation: string; body: unknown };
+  /** Coaching only: the named refusal the adapter answers with in place of the server's text. */
+  refusal?: string;
 }
 
 let server: TestServer;
@@ -62,7 +66,9 @@ async function call(step: string, user: string, request: Exchange['request'], sq
     const code = (error as { code?: string }).code ?? 'unknown';
     // PostgREST answers 42501 with 403 for a signed-in role and 22023/54000 with 400.
     const status = code === '42501' ? 403 : 400;
-    exchanges.push({ step, user, request, status, response: { code }, ...extra });
+    // Coaching tells two refusals apart by their message, so those are recorded in full.
+    const response = extra.scoped ? { code, message: (error as Error).message } : { code };
+    exchanges.push({ step, user, request, status, response, ...extra });
     return undefined;
   }
 }
@@ -163,11 +169,109 @@ it('exercises the native adapter calls against the real schema as two identities
   await asUser(server.pg, users.get('trainer'), (tx) => tx.query('select * from public.remove_client($1)', [coached.id]));
   expect(await spaces('client after removal', 'client')).toEqual([]);
 
+  // ---------- coaching (SupabaseCoaching.swift) ----------
+  users.set('late', await server.newUser('individual'));
+  const coaching = (step: string, user: string, operation: string, body: Record<string, unknown>, fn: string, args: Record<string, unknown>, extra: Partial<Exchange> = {}) =>
+    call(step, user, { method: 'POST', path: `rest/v1/rpc/${fn}`, body: args }, `select * from public.${fn}(${Object.keys(args).map((k, i) => `${k} => $${i + 1}`).join(', ')})`,
+      Object.values(args), { scoped: { operation: `coaching.${operation}`, body }, ...extra });
+  // PostgREST answers a set of scalars with a plain list, and a void function with 204 and no body.
+  const ids = async (step: string, user: string, operation: string, fn: string) => {
+    const rows = await coaching(step, user, operation, {}, fn, {});
+    const list = rows!.map((r) => Object.values(r)[0]);
+    exchanges.at(-1)!.response = list;
+    return list;
+  };
+  const share = async (step: string, user: string, operation: string, fn: string, space: string, on: boolean) => {
+    const rows = await coaching(step, user, operation, { space, on }, fn, { p_space: space, p_on: on });
+    if (rows) Object.assign(exchanges.at(-1)!, { status: 204, response: null });
+    return rows !== undefined;
+  };
+  const status = () => exchanges.at(-1)!.status;
+
+  const created = (await coaching('coaching: add a client', 'trainer', 'createClient', { name: 'Sam' }, 'create_space', { p_name: 'Sam', p_personal: false }))![0]!;
+  const client = created.id as string;
+  expect([created.name, created.role, created.members]).toEqual(['Sam', 'trainer', 1]);
+  expect(await coaching('coaching: an individual cannot add a client', 'client', 'createClient', { name: 'X' }, 'create_space', { p_name: 'X', p_personal: false })).toBeUndefined();
+  expect(status()).toBe(403);
+
+  const join = (step: string, user: string, code: string, extra: Partial<Exchange> = {}) => coaching(step, user, 'join', { code }, 'join_space', { p_code: code }, extra);
+  expect(await join('coaching: wrong code', 'client', '0000000000000000')).toEqual([]);
+  const code = created.invite_code as string;
+  // The recorded code is replaced with a fixed one below, in the request too.
+  await server.pg.query(`update public.spaces set invite_expires_at = now() - interval '1 minute' where id = $1`, [client]);
+  expect(await join('coaching: expired code', 'client', code, { refusal: 'expired' })).toBeUndefined();
+  await server.pg.query(`update public.spaces set invite_expires_at = now() + interval '1 day' where id = $1`, [client]);
+  expect((await join('coaching: join', 'client', code))!.map((s) => [s.id, s.role, s.invite_code])).toEqual([[client, 'client', null]]);
+  expect(await join('coaching: used code', 'late', code, { refusal: 'used' })).toBeUndefined();
+  await server.pg.query('insert into public.join_attempts (user_id) select $1 from generate_series(1, 10)', [users.get('late')]);
+  expect(await join('coaching: too many wrong codes', 'late', '0000000000000000', { refusal: 'limit' })).toBeUndefined();
+  expect((await coaching('coaching: spaces', 'trainer', 'spaces', {}, 'my_spaces', {}))!.map((s) => [s.name, s.members])).toContainEqual(['Sam', 2]);
+
+  const mine = [
+    row('bodyEntries', { id: 'body-1', date: '2026-12-10', unit: 'kg', weight: 80, updatedAt: 2000 } as never),
+    row('checkIns', { id: 'checkin-2026-12-13', weekStart: '2026-12-13', sleep: 4, updatedAt: 2000 } as never),
+  ];
+  await asUser(server.pg, users.get('client'), (tx) => tx.query('select * from public.push_account_records($1::jsonb)', [JSON.stringify(mine)]));
+  const body = (step: string, user: string) => coaching(step, user, 'sharedBodyEntries', { space: client }, 'shared_body_entries', { p_space: client });
+  const checkIns = (step: string, user: string) => coaching(step, user, 'sharedCheckIns', { since: '2026-12-06' }, 'shared_check_ins', { p_since: '2026-12-06' });
+  expect(await body('coaching: body weight before sharing', 'trainer')).toEqual([]);
+  expect(await checkIns('coaching: check-ins before sharing', 'trainer')).toEqual([]);
+  expect(await share('coaching: share body weight', 'client', 'setBodyShare', 'set_body_share', client, true)).toBe(true);
+  expect(await share('coaching: share check-ins', 'client', 'setCheckInShare', 'set_check_in_share', client, true)).toBe(true);
+  expect(await share('coaching: a trainer cannot share for a client', 'trainer', 'setBodyShare', 'set_body_share', client, true)).toBe(false);
+  expect(status()).toBe(403);
+  expect(await ids('coaching: body shares', 'client', 'bodyShares', 'my_body_shares')).toEqual([client]);
+  expect(await ids('coaching: check-in shares', 'client', 'checkInShares', 'my_check_in_shares')).toEqual([client]);
+  expect((await body('coaching: shared body weight', 'trainer'))!.map((r) => r.id)).toEqual(['body-1']);
+  expect((await checkIns('coaching: shared check-ins', 'trainer'))!.map((r) => [r.space_id, r.id])).toEqual([[client, 'checkin-2026-12-13']]);
+  expect(await body('coaching: a client cannot read shares', 'client')).toBeUndefined();
+  expect(status()).toBe(403);
+  expect(await share('coaching: stop sharing check-ins', 'client', 'setCheckInShare', 'set_check_in_share', client, false)).toBe(true);
+  expect(await checkIns('coaching: check-ins after stopping', 'trainer')).toEqual([]);
+
+  const assign = async (step: string, user: string, rows: unknown[]) => {
+    const got = await coaching(step, user, 'push', { space: client, rows }, 'push_records', { p_space: client, p_rows: JSON.stringify(rows) });
+    const last = exchanges.at(-1)!;
+    last.request.body = { p_space: client, p_rows: rows };
+    if (got) last.normalized = toRemote(got);
+    return got;
+  };
+  expect(await assign('coaching: assign', 'trainer', [row('programs', program('copy', 'Copy', 3000))])).toEqual([]);
+  const partly = await assign('coaching: assign, one refused', 'trainer', [
+    { kind: 'programs', id: 'bad', data: program('other', 'X', 3000), updated_at: 3000 },
+    row('programs', program('copy-2', 'Copy 2', 3000)),
+  ]);
+  expect(partly!.map((r) => [r.id, r.refused])).toEqual([['bad', 'invalid']]);
+  expect(await assign('coaching: a stranger cannot assign', 'b', [row('programs', program('copy', 'Copy', 4000))])).toBeUndefined();
+  expect(status()).toBe(403);
+  const read = async (step: string, user: string, since?: number) => {
+    const kinds = ['programs', 'programStates'];
+    const query = pullQuery(0, kinds, client);
+    if (since !== undefined) query.splice(4, 0, ['updated_at', `gt.${since}`]);
+    const got = await call(step, user, { method: 'GET', path: 'rest/v1/records', query },
+      'select kind, id, data, updated_at, rev from public.records where space_id = $1 and kind = any($2) and updated_at > $3 order by rev limit 1000',
+      [client, kinds, since ?? -1], { scoped: { operation: 'coaching.records', body: { space: client, kinds, after: 0, ...(since === undefined ? {} : { since }) } } });
+    exchanges.at(-1)!.normalized = toRemote(got!);
+    return got;
+  };
+  expect((await read("coaching: a client's records", 'trainer'))!.map((r) => r.id).sort()).toEqual(['copy', 'copy-2']);
+  expect(await read("coaching: a client's recent records", 'trainer', 3000)).toEqual([]);
+  expect(await read('coaching: a stranger reads nothing', 'b')).toEqual([]);
+
+  expect(await coaching('coaching: a client cannot renew the code', 'client', 'newInviteCode', { space: client }, 'new_invite_code', { p_space: client })).toBeUndefined();
+  expect(status()).toBe(403);
+  const renewed = (await coaching('coaching: new code', 'trainer', 'newInviteCode', { space: client }, 'new_invite_code', { p_space: client }))![0]!;
+  expect(renewed.invite_code).not.toBe(code);
+  const removed = (await coaching('coaching: remove the client', 'trainer', 'removeClient', { space: client }, 'remove_client', { p_space: client }))![0]!;
+  expect(removed.members).toBe(1);
+  expect(await body('coaching: body weight after removal', 'trainer')).toEqual([]);
+  expect(await ids('coaching: shares after removal', 'client', 'bodyShares', 'my_body_shares')).toEqual([]);
+
   // Stable names for random identifiers, in order of first appearance.
   const names = new Map<string, string>();
   const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
   const stable = (v: unknown, key?: string): unknown => {
-    if (key === 'invite_code' && typeof v === 'string') return 'INVITE';
+    if ((key === 'invite_code' || ((key === 'code' || key === 'p_code') && v === code)) && typeof v === 'string') return 'INVITE';
     if (key === 'invite_expires_at' && typeof v === 'string') return '2000-01-01T00:00:00.000Z';
     if (typeof v === 'string') return v.replace(uuid, (m) => {
       if (!names.has(m)) names.set(m, `00000000-0000-4000-8000-${String(names.size + 1).padStart(12, '0')}`);

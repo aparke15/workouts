@@ -34,6 +34,7 @@ public actor SyntheticCoachingAuthority: CoachingAuthority {
     public nonisolated let server: SyntheticCoachingServer
     public nonisolated let account: String
     public nonisolated let store: WorkoutStore
+    public nonisolated let allowsDepartures = true
     private let now: @Sendable () -> Int64
     private var binding: SyncBinding?
     private var validity = SyntheticValidity()

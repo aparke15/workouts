@@ -132,7 +132,7 @@ operation (S4).
   first, then the personal space. Otherwise the account picks a type once
   ("For myself" or "I'm a trainer"). An individual then gets
   `create_space('my programs', true)`. A trainer opens it from the
-  onboarding screen. Trainer dashboards belong to #122.
+  onboarding screen. The trainer's screens are in [trainer-client.md](trainer-client.md).
 - **Switching spaces** (#122) matches web's SpaceChip and SpacesSheet. The
   Workout tab names the shown space, and the Account card has the same
   Switch button. The list groups "Yours", "Clients" and "Your trainer". A
@@ -211,7 +211,10 @@ PostgREST: `my_spaces`, `push_records`, `push_account_records`,
 `my_account_type`, `set_account_type`, `create_space`, and GET on
 `records` and `account_records`. A space call always takes its space from
 the pinned binding, never from the payload. Revisions must be exact
-integer tokens. Departures throw `unavailable`.
+integer tokens. Departures throw `unavailable`. Coaching adds the calls
+listed in [trainer-client.md](trainer-client.md#through-the-signed-in-session).
+Those name a client's or trainer's space in the payload, and the server
+decides whether the account may use it.
 
 Work needed before opening the gate:
 
@@ -220,8 +223,11 @@ Work needed before opening the gate:
    decision", and the app has no way to make it (#109, #111).
 2. **CAPTCHA setting.** A missing `WorkoutSyncCaptcha` key means "not
    required". Require the key so a build can't omit it by accident.
-3. **Coaching.** `SessionCoachingAuthority`, its transport,
-   `SessionCoordinator.depart` and a coaching entry point do not exist yet.
+3. **Leaving and deleting.** Coaching runs through the session, but a
+   signed-in person can't leave a trainer or delete a client's space on
+   iPhone until the server contract in
+   [trainer-client.md](trainer-client.md#leaving-and-deleting-when-signed-in)
+   exists.
 
 Evidence still needed before opening the gate:
 

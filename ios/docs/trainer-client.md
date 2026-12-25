@@ -2,14 +2,21 @@
 
 Native coaching: invitations, the clients overview, switching spaces,
 assigning programs, note replies, weekly check-ins, sharing, leaving and
-deleting. The rules, the store commands, the coordinator and the screens
-are done. In Release the screens stay behind a gate until #120 supplies
-an authorized session. DEBUG builds run every journey against an offline
-synthetic server.
+deleting. The screens run over the signed-in account session, and have only
+been tested against synthetic servers. Release builds have no provider until
+[the live gate](auth-sync.md#the-live-gate) opens, so they show an
+explanation instead. Leaving a trainer and deleting a client's space work
+only in the offline host below. A signed-in session doesn't offer them (see
+[Leaving and deleting](#leaving-and-deleting-when-signed-in)).
 
 ## Try it (DEBUG, offline)
 
-Set `WORKOUT_TEST_ID` to a fresh UUID and launch a Debug build with
+**Signed in.** Launch with `-checkOfflineLaunch -syntheticAccount` and a
+fresh `WORKOUT_TEST_ID`. Sign in as `both@example.invalid` (code 000000),
+then open Account, "Trainers and clients". `pat@` is their trainer. The
+other identities are listed in `SyntheticAccountServer`.
+
+**Fixed scenarios.** Set `WORKOUT_TEST_ID` to a fresh UUID and launch a Debug build with
 `-checkOfflineLaunch -coachingScenario <name>`. The test route requires
 both the isolated test ID and the offline network guard. It uses the app
 theme and replaces the training root before its account tasks can start.
@@ -41,28 +48,35 @@ and addresses are made up (`*.test`).
 - Store: `WorkoutStore/Coaching/CoachingCommands.swift` adds check-ins,
   note replies, the assignment source and the unsent count. Every command
   needs an account owner and the grant's shown space.
-- Sync: `WorkoutSync/Coaching/`. `CoachingContract` defines the interface
-  #120 implements. `TrainerReader` is a port of `trainerView.ts`.
-  `CoachingCoordinator` runs the journeys. The synthetic server and
-  authority are `#if DEBUG`.
+- Sync: `WorkoutSync/Coaching/`. `CoachingContract` defines
+  `CoachingAuthority` and `CoachingTransport`. `SessionCoachingAuthority`
+  and `SessionCoachingTransport` implement them over `AccountService`, and
+  `SupabaseCoaching` maps each call to the web's RPC. `TrainerReader` is a
+  port of `trainerView.ts`. `CoachingCoordinator` runs the journeys.
+  `SyntheticAccountCoaching` (the signed-in synthetic server) and
+  `SyntheticCoaching` (the offline host) are `#if DEBUG`.
 - App: `WorkoutGuy/Coaching/` holds `CoachingModel`, `CoachingEntryView`,
   `ClientsOverviewView`, `CoachingSpacesView`, `AssignProgramView`,
-  `ClientSharingView`, `CheckInSheet`, `NoteReplyView` and
-  `CoachingDebugHost` (DEBUG).
+  `ClientSharingView`, `CheckInSheet`, `NoteReplyView`,
+  `CoachingAccountCard` (the Account card and the root modifier),
+  `WorkoutNoteReply` and `CoachingDebugHost` (DEBUG).
 - Tests: `WorkoutKitTests/Coaching/CoachingRuleTests.swift` (rules),
   `CoachingJourneyTests.swift` (two identities over real SQLite stores),
+  `SessionCoachingTests.swift` (the same through signed-in accounts),
+  `SupabaseContractTests.swift` (replies recorded from `schema.sql`),
   `WorkoutGuyUITests/CoachingTests.swift`, and
   `scripts/coaching/coaching.test.ts`. The last one is the web pair: it
   runs the same fixtures through `src/domain` and checks that the Swift
   expectations match.
 
-## The contract for #120
+## The contract
 
 `CoachingCoordinator(authority:calendar:ids:now:)` depends only on
 `CoachingAuthority`. That interface carries no credentials:
 
 ```swift
 public protocol CoachingAuthority: Sendable {
+    var allowsDepartures: Bool { get }
     func grant() async throws -> CoachingGrant            // CoachingError.locked when signed out or undecided
     func transport(for grant: CoachingGrant) async throws -> any CoachingTransport
     func command<T: Sendable>(_ grant: CoachingGrant,
@@ -83,32 +97,41 @@ transition flag, `isValid` and the token after every suspension. A stale
 reply throws `CoachingError.stale`. No card, share or result from an
 older grant reaches the screen.
 
-The production adapter must live in `WorkoutSync`, because
-`SessionCoordinator` is `package`. Add it as a new file,
-`SessionCoordinator+Coaching.swift`, owned by #120:
+### Through the signed-in session
 
-- `grant()`: read `status()`. Require `.signedIn`, a verified membership
-  for the bound space and the account type from `my_account_type`. Mint a
-  `CoachingGrantToken` per binding. Base `valid` on the binding, as
-  `SyncBinding.valid()` does.
-- `command`: `SessionCoordinator.command`. It must refuse a grant whose
-  token is not the current one.
-- `show`: `SessionCoordinator.switchTo`.
-- `depart`: **missing today.** Add
-  `SessionCoordinator.depart(_ action: Departure)`, which calls
-  `lifecycle(authorized()).depart(_:)` and then rebinds, as
-  `SyntheticCoachingAuthority.depart` does.
-- `sync`: `SessionCoordinator.sync(stamp:)`.
-- `transport(for:)` returns a `CoachingTransport` over the
-  `AuthorizedTransport` RPCs used by `src/sync/supabase.ts`. Those are
-  `my_spaces`, `set_account_type`, `create_space`, `join_space`,
-  `new_invite_code`, `remove_client`, `shared_body_entries`,
-  `shared_check_ins`, `my_body_shares`/`my_check_in_shares`,
-  `set_body_share`, `set_check_in_share` and `push_records`. It also
-  reads `records` by space and kind. Map the provider's errors to
-  `CoachingError` (`CoachingError.from` handles `SessionError`,
-  `ReplicationError` and `LifecycleError`). Never pass provider text
-  through.
+`SessionCoachingAuthority` holds no credentials. It resolves each grant to
+the exact `ScopeToken` it was made for, and `AccountService` refuses any
+other.
+
+- `grant()` is `AccountService.coachingGrant()`. The grant's `valid` ends
+  with the scope: at a switch, a lock, sign-out, removal or a new session.
+  An account type that can't be read is `accountTypeKnown == false`, so
+  nobody is asked to choose again while offline.
+- `command` is `AccountService.perform`, and `sync` and `show` are
+  `request(.refresh)` and `request(.switchSpace)`. The app passes its own
+  queue, so a coaching switch never overlaps another one and training
+  leaves the old space first.
+- `transport(for:)` sends a named `ScopedRequest` for each call.
+  `SessionCoordinator.scoped` checks the binding before and after it. An
+  expired access token is renewed once.
+- `depart` throws `departuresUnavailable` and sends nothing.
+
+| Operation | Call |
+| --- | --- |
+| `coaching.spaces` | `my_spaces` |
+| `coaching.createClient` | `create_space` (never personal) |
+| `coaching.join` | `join_space` |
+| `coaching.newInviteCode`, `coaching.removeClient` | `new_invite_code`, `remove_client` |
+| `coaching.records` | GET `records` by space and kind, 1,000 at a time |
+| `coaching.push` | `push_records` into a client's space |
+| `coaching.sharedBodyEntries`, `coaching.sharedCheckIns` | `shared_body_entries`, `shared_check_ins` |
+| `coaching.bodyShares`, `coaching.checkInShares` | `my_body_shares`, `my_check_in_shares` |
+| `coaching.setBodyShare`, `coaching.setCheckInShare` | `set_body_share`, `set_check_in_share` |
+
+`join_space` refuses an expired and a used code with the same SQLSTATE, so
+the adapter reads its message to choose between two of our own. If the
+server rewords it, the person sees a plain refusal. No provider text goes
+any further.
 
 ## Switching spaces when signed in
 
@@ -119,33 +142,34 @@ real `SyncLifecycle`. `AccountSpacesView` lists the account's spaces, and
 (package and UI) cover every direction for one person, and a client with
 their trainer.
 
-## Remaining account integration (#120)
+## In the app
 
-The offline host runs independently of any signed-in session. Follow the
-[live sync gates](auth-sync.md#the-live-gate) before enabling an account
-adapter. Leave and delete still require a safe server replay contract.
+- The last card on the Account tab, "Trainers and clients"
+  (`account.coaching`), opens `CoachingEntryView`. The app root pushes it,
+  because a switch rebuilds the Account tab underneath.
+- `AccountCoaching` follows the session. A new scope drops everything the
+  screen held, and an ended session closes it. There is one `CoachingModel`.
+- `WorkoutNoteReply` shows the reply under the active exercise in a
+  client's or trainer's space, and nothing in a personal one.
+- Adding, joining or removing asks the account to sync, so the space
+  switcher has the new list.
 
-1. Entry point, in `AccountView` (or the signed-in account section from
-   #120). Add a row that pushes the composable screen:
+## Leaving and deleting when signed in
 
-   ```swift
-   NavigationLink("Trainers and clients") {
-       CoachingEntryView().environment(coaching) // coaching: CoachingModel
-   }
-   .accessibilityIdentifier("account.coaching")
-   ```
+`leave_space` and `delete_space` answer nothing that ties a reply to one
+request. If the reply is lost, the phone can't tell whether the server did
+it. Repeating the call later could act on a space the person has since
+rejoined. Before `allowsDepartures` can be true, a server contract has to
+settle:
 
-   `coaching` is `CoachingModel.production()`, which shows the gate,
-   until #120 can build
-   `CoachingModel(coordinator: CoachingCoordinator(authority: SessionCoachingAuthority(…), calendar: .current, ids: …, now: …))`.
-   Make one model per signed-in account. Replace it at account change and
-   sign-out. The model also drops another account's state by itself.
-2. Where the workout shows an exercise note for a
-   client space, present
-   `NoteReplyView(exercise:exerciseName:week:)` in the same environment.
-3. When #120 switches space, departs, signs out or receives
-   an authorization-loss callback outside these screens, call
-   `await coordinator.invalidate()`, then `model.refresh()`.
+1. An operation ID the phone saves before sending. Sending it again
+   returns the first answer and does nothing more.
+2. A definite accepted or refused answer for that exact operation, still
+   available after a lost reply, a relaunch or a new sign-in as the same
+   account. It also has to say how long answers are kept.
+3. The operation names the account, the space and the membership it was
+   reviewed for. A replay never acts on a later membership or another space.
+4. What unsent changes from either person become once the space is gone.
 
 ## Behavior and limits
 
@@ -199,8 +223,9 @@ adapter. Leave and delete still require a safe server replay contract.
 
 ### Not implemented yet
 
-- The live adapter (`SessionCoachingAuthority`, the RPC transport) and
-  `SessionCoordinator.depart`. These are #120's. Production stays gated.
+- Leaving and deleting through a signed-in session, which need the contract
+  above.
+- Any run against a hosted service: two real identities and a web peer.
 - Deleting the whole account from coaching (`Departure.deleteAccount`) is
   left to #120's account screen.
 - The "stalled" flag: `clients.ts` takes a phase 21 detector, but
@@ -244,11 +269,12 @@ Desktop (any OS, Node from `.nvmrc`):
 ```sh
 pnpm install --frozen-lockfile
 pnpm exec vitest run scripts/coaching
+pnpm exec vitest run --dir ios ios/scripts/account-sync.test.ts
 ```
 
 Gaius (Xcode):
 
 ```sh
-ios/scripts/verify.sh --filter 'CoachingRuleTests|CoachingJourneyTests'
+ios/scripts/verify.sh --filter 'CoachingRuleTests|CoachingJourneyTests|SessionCoachingTests|testContract'
 ios/scripts/verify.sh -only-testing:WorkoutGuyUITests/CoachingTests
 ```

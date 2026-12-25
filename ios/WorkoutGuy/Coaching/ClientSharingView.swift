@@ -28,15 +28,19 @@ struct ClientSharingView: View {
                        checkIns: true)
                     .accessibilityIdentifier("sharing.checkIns")
                 Divider()
-                Button("Leave \(space.counterpart)", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
-                    Task {
-                        await model.review(.leave)
-                        confirmingLeave = model.departure != nil
+                if model.offersDepartures {
+                    Button("Leave \(space.counterpart)", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                        Task {
+                            await model.review(.leave)
+                            confirmingLeave = model.departure != nil
+                        }
                     }
+                    .buttonStyle(WorkoutButtonStyle(variant: .danger))
+                    .disabled(model.busy)
+                    .accessibilityIdentifier("coaching.leave")
+                } else {
+                    DepartureNote(text: "To leave this trainer, use workout guy on the web.")
                 }
-                .buttonStyle(WorkoutButtonStyle(variant: .danger))
-                .disabled(model.busy)
-                .accessibilityIdentifier("coaching.leave")
             }
         }
         .departureConfirmation(isPresented: $confirmingLeave)

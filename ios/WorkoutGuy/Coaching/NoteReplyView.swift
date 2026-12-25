@@ -3,12 +3,17 @@ import WorkoutDomain
 
 /// One exercise's note for one week, with the trainer's reply (web
 /// ExerciseNote). Clients read the reply; trainers in a client's space
-/// write it. Present it from the workout's exercise notes once #120 wires
-/// the shell (ios/docs/trainer-client.md).
+/// write it. The workout shows it through WorkoutNoteReply with
+/// `showsNote: false`, because the set entry already shows the note.
 struct NoteReplyView: View {
     let exercise: RecordKey
     let exerciseName: String
     let week: Int
+    var showsNote = true
+    /// The workout's space. Nil uses the coaching screen's.
+    var space: CoachingSpace?
+    /// When this phone last synced, so a reply that arrived shows.
+    var syncedAt: Int64?
     @Environment(CoachingModel.self) private var model
     @Environment(\.workoutTheme) private var theme
     @State private var thread: NoteThread?
@@ -16,24 +21,37 @@ struct NoteReplyView: View {
     @State private var saving = false
 
     private var replies: Bool {
-        model.state?.shown.map(CoachingPolicy.repliesInstead(in:)) ?? false
+        (space ?? model.state?.shown).map(CoachingPolicy.repliesInstead(in:)) ?? false
+    }
+
+    private struct Version: Equatable {
+        let epoch: Int?
+        let syncedAt: Int64?
     }
 
     var body: some View {
         WorkoutCard {
             VStack(alignment: .leading, spacing: 8) {
                 Text("\(exerciseName) · week \(week)").font(.headline).accessibilityAddTraits(.isHeader)
-                if let note = thread?.noteText {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(replies ? "their note" : "your note").font(.footnote.bold()).foregroundStyle(theme.dim)
-                        Text(note).fixedSize(horizontal: false, vertical: true)
+                if showsNote {
+                    if let note = thread?.noteText {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(replies ? "their note" : "your note").font(.footnote.bold()).foregroundStyle(theme.dim)
+                            Text(note).fixedSize(horizontal: false, vertical: true)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("note.text")
+                    } else {
+                        Text("No note this week.").foregroundStyle(theme.dim)
                     }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("note.text")
-                } else {
-                    Text("No note this week.").foregroundStyle(theme.dim)
+                } else if let thread, !thread.visible {
+                    // As on web, nothing to reply to until the client writes.
+                    Text(replies ? "No note from your client this week." : "Add a workout note and your trainer can reply.")
+                        .foregroundStyle(theme.dim)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("note.empty")
                 }
-                if replies {
+                if replies && (showsNote || thread?.visible == true) {
                     TextField("Reply", text: $draft, axis: .vertical)
                         .lineLimit(2...6)
                         .padding(10)
@@ -58,21 +76,32 @@ struct NoteReplyView: View {
                     }
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("note.reply.text")
+                } else if !replies, !showsNote, thread?.note != nil {
+                    Text("No reply yet.").foregroundStyle(theme.dim)
+                        .accessibilityIdentifier("note.reply.none")
                 }
             }
         }
-        .task(id: model.state?.epoch) { await load() }
+        .task(id: Version(epoch: model.state?.epoch, syncedAt: syncedAt)) { await load() }
     }
 
     private func load() async {
-        thread = await model.thread(exercise: exercise, week: week)
-        draft = thread?.replyText ?? ""
+        let latest = await model.thread(exercise: exercise, week: week)
+        guard !Task.isCancelled else { return }
+        // A sync must not replace a reply being typed.
+        if draft == (thread?.replyText ?? "") { draft = latest?.replyText ?? "" }
+        thread = latest
     }
 
     private func send() {
         saving = true
         Task {
-            if await model.reply(draft, exercise: exercise, week: week) { await load() }
+            let sent = draft
+            if await model.reply(sent, exercise: exercise, week: week) {
+                await load()
+                // The stored reply is trimmed.
+                if draft == sent { draft = thread?.replyText ?? "" }
+            }
             saving = false
         }
     }
