@@ -100,9 +100,27 @@ operation (S4).
   mint `synthetic-captcha-N`. Google uses `WebAuthenticationSession` with
   an ephemeral browser session and S256 PKCE. A callback is accepted only
   for the pending attempt and only once. Fragment tokens are rejected.
-- **Local data is never adopted.** Sign-in is refused before any request
-  if the anonymous store has records, a pending lifecycle row or an active
-  workout. The sheet says to export a backup.
+- **Data already on the phone moves into the account** (#204, web
+  `spaceLifecycle.settle`). The sign-in sheet says so first. An active
+  workout refuses sign-in before any request, because training closes until
+  the account is checked.
+  - Programs, history and deleted programs go only to the account's own
+    space, made if it has none. They never go to a trainer or a client, so
+    someone with local programs opens their own space first.
+  - The move commits together with the switch into that space. Until then
+    every row is still anonymous, so a failure, a killed app or a sign-out
+    leaves it as it was and the next sync tries again.
+  - The first load is staged (ADR 0006): the account's rows merge before
+    anything is pushed, and moved programs stay usable meanwhile. For the
+    same record, the later edit wins, as on the server. Goal baselines from
+    a restored backup move too, so an older restored goal can't replace a
+    newer one from another phone. Restores from before those baselines
+    existed have no such protection (#109, #111).
+  - Timers and body weight join the account in whichever space opens first.
+    An account that already has settings keeps them. Otherwise the phone's
+    settings become the account's.
+  - A deleted program alone doesn't choose the space. If a client's space
+    opens, it stays on the phone.
 - **First load**: until S3 settles, the account's space stays hidden and
   locked (`activity == .loading`). An interrupted load stays hidden and
   resumes on the next trigger.
@@ -182,10 +200,9 @@ integer tokens. Departures throw `unavailable`.
 
 Work needed before opening the gate:
 
-1. **Data already on the phone.** Any local row, even a unit or theme
-   setting, blocks sign-in. The message says to erase workouts first, but the
-   app has no erase action. Allow installs that hold only settings, and add
-   either adoption or erase plus import.
+1. **Restored goal decisions.** Moving a restored backup into an account
+   that has the same programs can pause sync with "Restored goals need a
+   decision", and the app has no way to make it (#109, #111).
 2. **CAPTCHA setting.** A missing `WorkoutSyncCaptcha` key means "not
    required". Require the key so a build can't omit it by accident.
 3. **Coaching.** `SessionCoachingAuthority`, its transport,
@@ -246,6 +263,7 @@ text size and at `UICTContentSizeCategoryAccessibilityM`. Use a fresh
 | --- | --- | --- |
 | Signed out card | Account tab | `account.syncCard` |
 | Sign-in sheet | `account.signIn` | `signIn.sheet` |
+| Local programs notice | Create a program, then `account.signIn` | `signIn.moves` |
 | Code sent | Enter `a@example.invalid`, `signIn.send` | `signIn.sent` |
 | CAPTCHA build | Add `-syntheticCaptcha` | `signIn.send` |
 | Choose account type | Sign in as `new@example.invalid` | `onboarding.heading` |

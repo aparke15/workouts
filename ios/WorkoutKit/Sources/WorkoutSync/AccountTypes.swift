@@ -111,15 +111,14 @@ public struct AccountSnapshot: Sendable, Equatable {
     public let lastSyncedAt: Int64?
     /// The email attempt or Google attempt waiting for its next step.
     public let attempt: SignInAttempt?
-    /// Only a false answer for an anonymous installation that already has
-    /// local rows. Sign-in never adopts them.
-    public let localDataBlocksSignIn: Bool
+    /// What a first sign-in finds on this iPhone. `empty` unless signed out.
+    public let localTraining: LocalTraining
     public let captchaRequired: Bool
     public let googleAvailable: Bool
 
     public static let initial = AccountSnapshot(
         revision: 0, phase: .unavailable, context: nil, activity: .idle, pending: 0, refused: 0,
-        lastSyncedAt: nil, attempt: nil, localDataBlocksSignIn: false, captchaRequired: false, googleAvailable: false)
+        lastSyncedAt: nil, attempt: nil, localTraining: .empty, captchaRequired: false, googleAvailable: false)
 
     /// The owner may never get back in: a refused session, unreadable
     /// credentials, or a sign-out that can't finish. Offer to remove the
@@ -185,8 +184,6 @@ public enum AccountError: Error, Equatable, Sendable {
     case notConfigured, invalidEmail, invalidCode, captchaRequired, staleAttempt, cancelled
     case busy, offline, signInAgain, expired, unavailable, storage, refused
     case locked, pendingSignOut, scopeChanged, otherAccount
-    /// This iPhone has anonymous rows. Export a backup; sign-in never moves them.
-    case localDataPresent
     case unsentChanges, activeWorkout, pendingDecision, denied, loading
     /// The account is closed for good here, but cleanup has to run again.
     case removalUnfinished
@@ -220,7 +217,7 @@ public enum AccountError: Error, Equatable, Sendable {
             case .unsentChanges: AccountError.unsentChanges
             case .activeWorkout: AccountError.activeWorkout
             case .denied: AccountError.denied
-            case .incompatibleRestore: AccountError.localDataPresent
+            case .incompatibleRestore: AccountError.unavailable
             }
         }
         if let error = error as? ReplicationError {

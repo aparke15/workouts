@@ -27,20 +27,3 @@ extension StoreCommand {
         return SyncBacklog(pending: Int(pending), refused: Int(refused), availability: spaceAvailability, shown: space)
     }
 }
-
-extension WorkoutStore {
-    /// Whether a first sign-in could adopt this installation. Answers the
-    /// same question prepareAccount and confirmMembership ask again under
-    /// the gate, so the UI can refuse before any code or callback leaves the
-    /// device. A false answer never offers to move or delete local rows.
-    package func canStartAccount() throws -> Bool {
-        let shown = try shownSpace()
-        guard shown.owner == .anonymous else { return false }
-        guard try database.integer("SELECT count(*) FROM account_session") == 0,
-              try database.integer("SELECT count(*) FROM lifecycle_pending") == 0,
-              try database.integer("SELECT count(*) FROM records") == 0,
-              try database.integer("SELECT count(*) FROM active_session") == 0
-        else { return false }
-        return gate.unrecordedRemoval != shown
-    }
-}

@@ -82,6 +82,25 @@ final class AccountSyncTests: XCTestCase {
         never("Program A")
     }
 
+    func testProgramsSavedBeforeSignInMoveIntoTheAccount() {
+        launch()
+        tap("tab.workout")
+        tap("workout.newProgram")
+        type("Strength", into: "Program name")
+        tap("Next: edit program")
+        tap("Create program")
+        see("Strength")
+        tap("tab.account")
+        tap("account.signIn")
+        XCTAssertTrue(app.descendants(matching: .any)["signIn.moves"].waitForExistence(timeout: 6))
+        tap("signIn.close")
+        signIn("a@example.invalid")
+        tap("tab.workout")
+        tap("Programs")
+        see("Strength", timeout: 12)
+        see("Program A")
+    }
+
     func testSwitchingAccountsNeverShowsThePreviousAccount() {
         launch()
         signIn("a@example.invalid")

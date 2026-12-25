@@ -69,8 +69,8 @@ public actor WorkoutStore {
                 guard try database.integer("""
                     SELECT count(*) FROM shown_space WHERE owner = ? AND space = ? AND generation = ?
                     """, current.bindings + [.integer(current.generation)]) == 1 else { throw StoreError.wrongSpace }
-                // No pre-sign-in transfer of an anonymous program until
-                // regenerated backup goals have a cross-client rule.
+                // Only a signed-in switch adopts anonymous rows (adoptLocalData).
+                // This unmanaged path has no membership to check them against.
                 if current.owner == .anonymous, try database.integer("""
                     SELECT count(*) FROM records WHERE owner = ? AND space = ?
                     """, current.bindings) != 0 { throw LifecycleError.incompatibleRestore }

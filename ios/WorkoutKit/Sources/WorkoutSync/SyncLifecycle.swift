@@ -165,8 +165,8 @@ package struct SyncLifecycle: Sendable {
     package func switchTo(_ id: String) async throws -> ShownSpace {
         try await store.withSyncRun(binding, transition: true) { writer, pass in
             let list = try await memberships(writer, pass)
-            guard list.contains(where: { $0.id.utf8.elementsEqual(id.utf8) }) else { throw LifecycleError.denied }
-            return try writer.changeScope(.switchTo(id), pass)
+            guard let space = list.first(where: { $0.id.utf8.elementsEqual(id.utf8) }) else { throw LifecycleError.denied }
+            return try writer.changeScope(.switchTo(id, personal: space.role == .personal), pass)
         }
     }
 
