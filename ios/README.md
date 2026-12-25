@@ -8,7 +8,7 @@ need for the simulator is full Xcode with the runtime and device below.
 ## Verify from the repository root
 
 On Gaius the active developer directory is `/Applications/Xcode.app/Contents/Developer`.
-The baseline is Xcode 26.3 (17C529), Swift 6.2.4, iOS Simulator SDK 26.2
+The baseline is Xcode 27.3 (27C47), iOS Simulator SDK 27.3
 and an iPhone 17 running iOS 26.3.1 (23D8133). CoreSimulator groups this
 runtime under iOS 26.3.
 
@@ -26,7 +26,7 @@ journeys share helpers and have four classes so long tests can overlap.
 `SIMULATOR_UDID` selects the build device and the device type and runtime
 for the disposable test devices. The selected device is never erased.
 By default select the only available iPhone 17 on iOS 26.3.x.
-For Xcode 27.3 on Gaius, set `SIMULATOR_UDID` to the iPhone 17 on iOS 27.3
+To test on iOS 27.3, set `SIMULATOR_UDID` to the iPhone 17 on iOS 27.3
 from `xcrun simctl list devices available`. The [visual tests](docs/offline-training.md)
 use an iPhone 14 on iOS 27.3 and keep the older references separate.
 `RESULT_BUNDLE=/tmp/review.xcresult` puts the two Xcode results there and
