@@ -52,6 +52,21 @@ for (const action of ['deleteShown', 'leave', 'forget'] as const) {
   });
 }
 
+tabs('a set logged in the other tab while a client leaves is refused, not lost', async ({ page, other }) => {
+  await page.evaluate(() => window.s4.holdLeave());
+  expect(await other.evaluate(() => window.s4.log('late'))).toBe('SpaceLoadingError');
+  await page.evaluate(() => window.s4.resume());
+  expect(await other.evaluate(() => window.s4.state())).toEqual(cleared);
+});
+
+tabs('a set logged in the other tab just before a client leaves stops the leave', async ({ page, other }) => {
+  await page.evaluate(() => window.s4.load('B', 'client'));
+  expect(await other.evaluate(() => window.s4.log('early'))).toBe('early');
+  expect(await page.evaluate(() => window.s4.clear('leave').catch((e: Error) => e.message))).toMatch(/haven't synced yet/);
+  expect(await page.evaluate(() => window.s4.state())).toMatchObject({ shown: 'B', loading: null, programs: ['shared'] });
+  expect(await page.evaluate(() => window.s4.logs())).toEqual(['early']);
+});
+
 tabs('control: B generates and sends its own missing plan after loading', async ({ page, other }) => {
   await other.evaluate(() => window.s4.start('B', 'trainer', 'structure'));
   await expect.poll(() => page.evaluate(() => window.s4.state())).toEqual({

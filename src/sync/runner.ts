@@ -322,12 +322,17 @@ async function changeMembership(id: ID, role: SpaceRole, act: (target: SpaceTarg
   const current = await spaceIdentity();
   if (current.id !== id || current.role !== role || current.personal || getSyncStatus().space?.id !== id) throw new SpaceChanged();
   if (offline()) throw new Error('you need to be online for that');
-  // A client sends outstanding logs before leaving.
+  // A client sends outstanding logs before leaving; `leave` refuses if there are more by then.
   if (role === 'client') await syncNow();
   await betweenRuns(async () => {
     if (offline()) throw new Error('you need to be online for that');
     if (getSyncStatus().space?.id !== id) throw new SpaceChanged();
     await act({ id, token: current.token });
+  }).catch((e: unknown) => {
+    // The server may have done it even so (the answer was lost): the sync settles which, sends
+    // what a leave was refused for, and ends the hold a failed one leaves on the space.
+    if (!(e instanceof SpaceChanged)) void syncNow();
+    throw e;
   });
   await syncNow();
 }

@@ -176,6 +176,20 @@ describe('space lifecycle', () => {
     expect((await server.spaces(client).mySpaces()).map((s) => s.id)).not.toContain(space);
   });
 
+  it("won't leave with changes that haven't synced: the client stays in the space and they still go up", async () => {
+    const { space, inviteCode } = await server.newSpace();
+    const client = await server.newClient(inviteCode);
+    const p = phone(client);
+    await p.sync();
+    await db.setLogs.add({ id: 'l1', programId: 'p1', exerciseId: 'e1', setPlanId: 's1', week: 1, date: 1, actualReps: 5, done: true, createdAt: 1, updatedAt: 1 });
+    await expect(p.leave()).rejects.toThrow(/haven't synced yet/);
+    expect((await server.spaces(client).mySpaces()).map((s) => s.id)).toContain(space);
+    await p.sync();
+    expect((await server.remote(client, space).pull(0, 10, ['setLogs'])).map((r) => r.id)).toEqual(['l1']);
+    await p.leave();
+    expect(await p.shown()).toBeUndefined();
+  });
+
   it("removed: the client's phone drops the space on its next refresh", async () => {
     const { space, trainer, inviteCode } = await server.newSpace();
     await server.ownerWrite(space, { kind: 'programs', id: 'p1', data: { id: 'p1', name: 'block', weeks: 4, notes: '', isTemplate: false, createdAt: 1, updatedAt: 1 }, updated_at: 1 });

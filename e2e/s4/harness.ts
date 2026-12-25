@@ -16,8 +16,10 @@ const removed: string[] = [];
 async function remove(id: string) {
   removed.push(id);
 }
+let leaving: Promise<void> | undefined;
 const server: SpaceServer = {
-  deleteSpace: remove, leaveSpace: remove,
+  deleteSpace: remove,
+  async leaveSpace(id) { await leaving; await remove(id); },
   async mySpaces() { return [A, B].filter(s => !removed.includes(s.id)); },
   async createSpace() { throw Error('unexpected create'); },
   async joinSpace() { throw Error('unexpected join'); },
@@ -87,8 +89,8 @@ async function state() {
     plans: await db.setPlans.toCollection().primaryKeys(), staged: await db.staged.count(), sent: [...sent],
   };
 }
-async function load(space: 'A' | 'B') {
-  await life.switchTo(space === 'A' ? A : B);
+async function load(space: 'A' | 'B', role: SpaceInfo['role'] = 'trainer') {
+  await life.switchTo(space === 'A' ? A : { ...B, role });
   await run(space, async after => space === 'B' && !after ? shared : []);
 }
 let plan: ReturnType<typeof previewRestore>;
@@ -121,6 +123,18 @@ async function holdPush() {
   }, 'B');
   await Promise.race([ready, pending.then(() => { throw Error('push never reached'); })]);
 }
+/** As a client in B with nothing waiting, asks to leave; the server doesn't answer until resume. */
+async function holdLeave() {
+  await life.switchTo({ ...B, role: 'client' });
+  await run('B', async after => after ? [] : shared);
+  leaving = new Promise<void>(r => { release = r; });
+  pending = life.leave();
+  while (!(await db.loadingNow())) await new Promise(r => setTimeout(r, 5));
+}
+/** Logs a set to the shown space; the error's name if it's refused. */
+async function log(id: string) {
+  return db.setLogs.put({ ...base, id, programId: 'shared', exerciseId: 'lift', setPlanId: 'lift:w1:s1', week: 1, date: 1, done: true }).catch((e: Error) => e.name);
+}
 let undoRestore: Undo;
 async function restoreExisting() {
   await load('A');
@@ -136,7 +150,8 @@ const harness = {
   restoreExisting,
   async undo() { await undoRestore().catch(ignoreStale); },
   async restoredName() { return (await db.programs.get('secret'))?.name; },
-  holdPush,
+  holdPush, holdLeave, log,
+  async logs() { return db.setLogs.toCollection().primaryKeys(); },
   async edit() { await db.programs.put(program('pending')); },
   async pendingRow() { return db.recordTable('programs').get('pending'); },
   state, start, resume, load, preview, confirm,

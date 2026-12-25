@@ -1,4 +1,4 @@
-import { RESTORED_GOAL, ACCOUNT_KINDS, ACTIVE_PROGRAM, RECORD_KINDS, SHOWN_SPACE, SPACE_LOADING, SpaceChanged, getSetting, newId, savedSpace, spaceIdentity, setSetting, type LiftDB, type Loading } from '../db/db';
+import { RESTORED_GOAL, ACCOUNT_KINDS, ACTIVE_PROGRAM, RECORD_KINDS, SHOWN_SPACE, SPACE_LOADING, SpaceChanged, SpaceLoadingError, getSetting, newId, savedSpace, spaceIdentity, setSetting, type LiftDB, type Loading } from '../db/db';
 import { BACKUP_PREFIX } from '../db/backup';
 import { dropLegacySample } from '../db/legacy';
 import { SESSION_KEY, saveSession, storedSession } from '../db/workout';
@@ -38,6 +38,8 @@ export const SETTINGS = {
 } as const;
 
 export type SettingsScope = keyof typeof SETTINGS;
+
+const UNSYNCED = "this phone has changes that haven't synced yet. try again when you're online.";
 
 const matches = (key: string, pattern: string) => (/[:.]$/.test(pattern) ? key.startsWith(pattern) : key === pattern);
 
@@ -130,7 +132,12 @@ export interface SpaceLifecycle {
   createClientSpace(name: string): Promise<SpaceInfo>;
   /** Joins a trainer with the code they sent (not shown yet). */
   joinTrainer(code: string): Promise<SpaceInfo>;
-  /** Client: leaves the shown space. The phone then shows none until the next refresh. */
+  /**
+   * Client: leaves the shown space. The phone then shows none until the next refresh. Its changes
+   * must already be up (else it throws, still in the space), and nothing can be logged while the
+   * server is asked. If that fails, the space stays loading (SPACE_LOADING): the server may have
+   * let the client go all the same, so only the next sync can say whether logging is safe again.
+   */
   leave(expected?: SpaceTarget): Promise<void>;
   /** Trainer: deletes the shown client space. The phone then shows none until the next refresh. */
   deleteShown(expected?: SpaceTarget): Promise<void>;
@@ -176,13 +183,14 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList =
     }
   }
 
-  async function updateShown(expected: SpaceTarget | undefined, role: SpaceRole, request: (id: ID) => Promise<SpaceInfo | void>) {
+  async function updateShown(expected: SpaceTarget | undefined, role: SpaceRole, request: (id: ID) => Promise<SpaceInfo | void>, before?: (target: SpaceTarget) => Promise<void>) {
     // Validate in one read immediately before dispatch. Never retarget the request
     // to a different space if another tab has changed what this phone shows.
     const current = await spaceIdentity(d);
     if (!current.id || current.personal || current.role !== role) throw new SpaceChanged();
     const target = expected ?? { id: current.id, token: current.token };
     if (current.id !== target.id || current.token !== target.token) throw new SpaceChanged();
+    await before?.(target);
     const updated = await request(target.id);
     await change(target.token, async () => {
       if (updated) {
@@ -192,6 +200,26 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList =
       await goneFrom(target.id);
       return undefined;
     });
+  }
+
+  /**
+   * Before a client leaves: checks nothing waits to go up, and marks the space loading in the same
+   * transaction, so no tab can log to it from then on. Checking when the space is cleared would be
+   * too late: the server has let the client go by then, and refuses whatever was logged meanwhile.
+   * The mark is an ordinary first load's, so if the leave fails or the app closes halfway, the
+   * next sync ends it (still in the space) or clears the space (no longer in it).
+   */
+  async function closeForLeaving(target: SpaceTarget): Promise<void> {
+    await d.syncWrite(async () => {
+      if ((await spaceIdentity(d)).token !== target.token) throw new SpaceChanged();
+      const loading = await d.loadingNow();
+      // Programs of the phone's own stay writable during a load (Loading.local), and it can't be
+      // swapped for a plain mark without losing track of them.
+      if (loading?.local) throw new SpaceLoadingError();
+      if ((await pendingCount(d)) > 0) throw new Error(UNSYNCED);
+      if (!loading) await d.settings.put({ key: SPACE_LOADING, value: JSON.stringify({ space: target.id } satisfies Loading) });
+    });
+    await d.readLoading();
   }
 
   /** A workout in progress not tagged with a space (started with none shown) belongs to `space`. */
@@ -324,7 +352,7 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList =
       await change(from.token, async () => {
         if (from.id) await tagWorkout(from.id);
         if ((await pendingCount(d)) > 0 || (!from.id && (await d.programs.count()) > 0)) {
-          throw new Error("this phone has changes that haven't synced yet. try again when you're online.");
+          throw new Error(UNSYNCED);
         }
         await resetSpace(d, space.id);
         return space;
@@ -335,7 +363,7 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList =
     createClientSpace: (name) => server.createSpace(name.trim()),
     joinTrainer: (code) => server.joinSpace(code),
 
-    leave: (expected) => updateShown(expected, 'client', (id) => server.leaveSpace(id)),
+    leave: (expected) => updateShown(expected, 'client', (id) => server.leaveSpace(id), closeForLeaving),
     deleteShown: (expected) => updateShown(expected, 'trainer', (id) => server.deleteSpace(id)),
     removeClient: (expected) => updateShown(expected, 'trainer', (id) => server.removeClient(id)),
     newInviteCode: (expected) => updateShown(expected, 'trainer', (id) => server.newInviteCode(id)),
