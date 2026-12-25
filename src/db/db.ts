@@ -46,6 +46,9 @@ export const restoredGoalKey = (id: string) => RESTORED_GOAL + id;
  * say it's loading, and nothing can write it: pages go straight into its tables, and the settling
  * ends it as above.
  *
+ * A client leaving its space marks it the same way, without `local`, so nothing can be logged that
+ * the server would no longer take (spaceLifecycle.ts, leave).
+ *
  * `made`: programs made here meanwhile. `arrived`: programs that rows have been staged for; a
  * program can't be made with one of their ids.
  */
