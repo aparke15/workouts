@@ -130,8 +130,10 @@ final class AccountSyncTests: XCTestCase {
         }
     }
 
+    /// XCTest can freeze for 60 seconds between steps (#215), so the notice is
+    /// held. ProgramLineupTests checks that it leaves after five seconds.
     func testDeletingAProgramWhileSignedInKeepsTrainingOpen() {
-        launch()
+        launch(["-holdRecoveryNotice"])
         signIn("a@example.invalid")
         tap("tab.workout")
         see("Program A", timeout: 12)

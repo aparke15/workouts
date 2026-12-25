@@ -403,10 +403,15 @@ extension TrainingModel {
                     let notice = RecoveryNotice(title: title, deletion: committed.deletion)
                     recoveryNotice = notice
                     UIAccessibility.post(notification: .announcement, argument: notice.text)
+                    #if DEBUG
+                    let offer = debug.recoveryOffer
+                    #else
+                    let offer = Duration.seconds(5)
+                    #endif
                     // A retry keeps the original receipt once Undo has
                     // been tapped, even if the offer expires meanwhile.
                     Task { [weak self] in
-                        try? await Task.sleep(for: .seconds(5))
+                        try? await Task.sleep(for: offer)
                         if self?.recoveryNotice?.id == notice.id { self?.recoveryNotice = nil }
                     }
                 }
