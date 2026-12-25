@@ -438,6 +438,8 @@ extension TrainingTests {
     private func openSwap() {
         tap("workout.swap")
         enter("Replacement name", "Pulldown")
+        // Suggestions push the weight field under the keyboard. iOS 26.3 taps it there.
+        tap("Done")
         enter("swap.weight", "15")
         tap("Done")
         tap("Save swap")
@@ -1204,6 +1206,8 @@ extension TimerTrainingTests {
         enter("Exercise name", "Hold")
         tap("Done")
         tap("exercise.lastSet")
+        // While the menu is still opening, tap() would swipe and close it.
+        XCTAssertTrue(app.buttons["To failure"].firstMatch.wait(for: \.isHittable, toEqual: true, timeout: 5))
         tap("To failure")
         tap("Save exercise")
         tap("workout.log")
@@ -1917,6 +1921,8 @@ extension GymTrainingTests {
         enter("Starting weight", "100")
         tap("Done")
         tap("exercise.lastSet")
+        // While the menu is still opening, tap() would swipe and close it.
+        XCTAssertTrue(app.buttons["AMRAP"].firstMatch.wait(for: \.isHittable, toEqual: true, timeout: 5))
         tap("AMRAP")
         tap("Save exercise")
         see("Set 3 · 100 kg × 12+ · AMRAP")
