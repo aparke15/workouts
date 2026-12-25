@@ -1,7 +1,8 @@
 import { RECORD_KINDS, SPACE_LOADING, SpaceChanged, spaceIdentity, TABLES, getSetting, stagesPages, type LiftDB, type Loading, type RecordKind } from '../db/db';
 import { GoalsChanged, reconcileRestoredGoals, verifyResolution, type GoalResolution } from '../db/restoredGoals';
 import { CLIENT_WRITABLE, programOf } from '../domain/kinds';
-import type { ID } from '../domain/types';
+import { isNewDeviceCopy } from '../domain/deviceCopy';
+import type { ID, Program } from '../domain/types';
 import { isValidRecord } from '../domain/validate';
 import { REFUSED_PREFIX, mergeAll, pendingIn, replicate, type Change, type RecordSet, type Remote } from './replicator';
 
@@ -29,6 +30,7 @@ export const spaceRecordSet = (space: ID): RecordSet<RecordKind> => ({
   cursorKey: cursorKey(space),
   refusedKey: refusedKey(space),
   isValid: isValidRecord,
+  last: (kind, row) => kind === 'programs' && isNewDeviceCopy(row as Program),
   stage: (d, rows) => d.stage(rows),
 });
 

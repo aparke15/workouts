@@ -1,6 +1,7 @@
+import { isCopiedId, originOf } from './ids';
 import { isOneOffs } from './oneOff';
 import { countsAsWork } from './setTypes';
-import { liveTraining } from './training';
+import { countedOnce, liveTraining } from './training';
 import type { Day, Exercise, Program, SetLog, Workout } from './types';
 
 /*
@@ -50,18 +51,24 @@ export interface Done {
 /**
  * Finished workouts in this space, by local calendar day. Sets logged without starting a workout
  * (or in one that's still going on someone's phone) count too, once per program day and week,
- * so a client who logs that way still shows up on their trainer's calendar.
+ * so a client who logs that way still shows up on their trainer's calendar. Training kept both in a
+ * program and in a device copy of it shows once.
  */
 export function trainingByDay(input: TrainingInput): Map<string, Done[]> {
   const { days, programs, exercises } = input;
-  const { workouts, logs } = liveTraining(programs, input.workouts, input.logs);
+  const training = liveTraining(programs, input.workouts, input.logs);
+  const workouts = countedOnce(training.workouts);
+  const logs = countedOnce(training.logs);
   const dayNames = new Map(days.map((d) => [d.id, d.name]));
   const programNames = new Map(programs.map((p) => [p.id, p.name]));
   const dayOf = new Map(exercises.map((e) => [e.id, e.dayId]));
   const out = new Map<string, Done[]>();
   const add = (k: string, d: Done) => out.set(k, [...(out.get(k) ?? []), d]);
   const finished = [...workouts].sort((a, b) => a.endedAt - b.endedAt);
-  const covered = new Set(finished.map((w) => `${w.programId}|${w.dayId}|${w.week}`));
+  const covered = new Set(training.workouts.map((w) => `${w.programId}|${w.dayId}|${w.week}`));
+  // The same day of training, finished on one side of a device copy and only logged on the other.
+  const twin = (t: number, x: { programId: string; week: number }, dayId: string, copied: boolean) => `${copied}|${dayKey(t)}|${originOf(x.programId)}|${originOf(dayId)}|${x.week}`;
+  const twins = new Set(finished.map((w) => twin(w.endedAt, w, w.dayId, isCopiedId(w.id))));
   for (const w of finished) {
     add(dayKey(w.endedAt), {
       id: w.id,
@@ -81,7 +88,7 @@ export function trainingByDay(input: TrainingInput): Map<string, Done[]> {
     // A warm-up isn't training: a day with only warm-ups logged isn't a training day.
     if (!l.done || !countsAsWork(l.type)) continue;
     const dayId = dayOf.get(l.exerciseId);
-    if (!dayId || covered.has(`${l.programId}|${dayId}|${l.week}`)) continue;
+    if (!dayId || covered.has(`${l.programId}|${dayId}|${l.week}`) || twins.has(twin(l.date, l, dayId, !isCopiedId(l.id)))) continue;
     const k = dayKey(l.date);
     const g = `${k}|${l.programId}|${dayId}|${l.week}`;
     const cur = loose.get(g);
