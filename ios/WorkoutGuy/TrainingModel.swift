@@ -247,9 +247,21 @@ extension TrainingModel {
         guard let store, store.scope == scope, let space, !saving, editor == nil, historyEditor == nil,
               correction == nil, timerEditor == nil else { return }
         do {
-            let latest = try await store.command(in: space) { try $0.trainingSnapshot() }
+            let offered = recoveryNotice, deletion = offered?.deletion
+            let (latest, current) = try await store.command(in: space) { tx in
+                var current = true
+                if let deletion { current = try tx.canUndo(deletion) }
+                return (try tx.trainingSnapshot(), current)
+            }
             guard self.store === store, !saving, snapshot?.draft == nil else { return }
+            // Setting the snapshot clears both notices. The sync that follows
+            // an edit must not cut them short. Drop Undo only if its program
+            // changed, and don't bring back a notice that expired meanwhile.
+            let copied = copyNotice
+            let kept = current && recoveryNotice?.id == offered?.id ? offered : nil
             snapshot = latest
+            copyNotice = copied
+            recoveryNotice = kept
             historyRevision += 1
             alerts.update(latest.session?.rest, pausedAt: latest.session?.pausedAt)
         } catch StoreError.wrongSpace {

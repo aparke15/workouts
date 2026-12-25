@@ -37,10 +37,10 @@ The phone can correct training offline. The reference behavior comes from
      with nothing logged and history stays with the original.
 6. **Calendar → Edit workout → Delete workout** now offers Undo too.
 7. After a correction, **Undo** appears at the bottom for five seconds.
-   Undo restores exactly the rows the change wrote, only while nothing in that
-   program has changed since, including a log from another phone for the same
-   set or a regenerated goal. Otherwise it says nothing changed. A relaunch keeps the change and
-   drops the offer.
+   It restores the rows the correction changed. If a new log or a regenerated
+   goal has changed the program in the meantime, Undo leaves the new data
+   intact and asks you to review the latest results. Relaunching keeps the
+   saved change and closes the offer.
 
 Writing the workout note shows **Last note · Week N** (with the program when
 it came from another one). Adding an exercise lists **Done before** names
@@ -104,8 +104,9 @@ the draft and leaves Save up to the user.
 
 - The web can remove a specific logged set (archiving its plan). The phone
   only removes open sets, so a correction never hides training.
-- The web undoes by replaying row images in the same session. The phone
-  offers Undo for five seconds and refuses it once any affected row changed.
+- The web replays saved rows in the same session. The phone offers Undo
+  for five seconds and checks the whole program, including deleted rows.
+  Even a change to a different set in that program blocks Undo.
 
 ## Checks
 

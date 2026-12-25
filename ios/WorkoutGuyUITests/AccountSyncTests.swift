@@ -235,7 +235,7 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["gate.signInAgain"].exists, "cancelling keeps the account")
         tap("gate.remove")
         XCTAssertTrue(alert.waitForExistence(timeout: 6))
-        alert.buttons["Remove account data"].tap()
+        alert.buttons["Remove account data"].firstMatch.tap()
         XCTAssertTrue(app.descendants(matching: .any)["account.gate"].waitForNonExistence(timeout: 10))
         never("Program A")
         tap("tab.account")
