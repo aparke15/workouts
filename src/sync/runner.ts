@@ -531,12 +531,21 @@ export async function refreshLibrary(force = false): Promise<void> {
   if (!syncConfigured() || offline() || !(await sb.currentUser())) return;
   const outbox = await readOutbox();
   const keep = [];
+  let unreachable = false;
   for (const c of outbox) {
+    // Each could take as long to fail again, with the other tabs waiting.
+    if (unreachable) {
+      keep.push(c);
+      continue;
+    }
     try {
       await sb.librarySubmit(c);
     } catch (e) {
-      if (!(e instanceof sb.LibraryError) || (e.code !== '22023' && e.code !== '54000')) keep.push(c);
-      else console.warn('library suggestion refused', c.name, e.message);
+      if (!(e instanceof sb.LibraryError) || (e.code !== '22023' && e.code !== '54000')) {
+        keep.push(c);
+        // An answer from the server has a code; none came.
+        unreachable = !(e instanceof sb.LibraryError) || !e.code;
+      } else console.warn('library suggestion refused', c.name, e.message);
     }
   }
   if (outbox.length) await writeOutbox(keep);
