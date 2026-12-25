@@ -230,5 +230,8 @@ export default defineConfig(({ mode }) => ({
   test: {
     include: ['src/**/*.test.ts'],
     environment: 'node',
+    // Some tests take 1 to 3 s alone. With several agents or builds running, that passes the default 5 s
+    // and fails a healthy suite.
+    testTimeout: 20_000,
   },
 }));
