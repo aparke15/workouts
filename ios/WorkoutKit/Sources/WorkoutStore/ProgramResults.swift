@@ -37,7 +37,7 @@ public struct NextProgramReview: Sendable {
 extension StoreCommand {
     private func checkReport(_ id: RecordKey, _ review: ProgramLineup) throws -> ProgramEntry {
         try checkSetup(review)
-        guard space.owner == .anonymous, space.id == ShownSpace.local.id else { throw StoreError.wrongSpace }
+        try checkTrainingSpace()
         guard let entry = review.schedule.entry(id), try programSchedule() == review.schedule
         else { throw ProgramScheduleError.stale }
         return entry

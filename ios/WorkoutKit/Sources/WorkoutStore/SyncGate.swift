@@ -78,6 +78,13 @@ final class SyncGate: Sendable {
 package final class SyncBinding: Sendable {
     package let space: ShownSpace
     let valid: @Sendable () -> Bool
+    private let client = OSAllocatedUnfairLock(initialState: false)
+
+    /// From the latest membership list read under this binding. A signed-in
+    /// store never opens before one, so false means the account may edit.
+    package var isClient: Bool { client.withLock { $0 } }
+    package func recordRole(isClient: Bool) { client.withLock { $0 = isClient } }
+
     init(_ space: ShownSpace, valid: @escaping @Sendable () -> Bool = { true }) {
         self.space = space
         self.valid = valid

@@ -515,6 +515,237 @@ final class AccountServiceTests: XCTestCase {
         await fails(.scopeChanged) { _ = try await self.has(account, scope, program: "program-coach") }
     }
 
+    // MARK: programs in an account (#206)
+
+    private func write() -> TrainingWrite {
+        TrainingWrite(at: clock.withLock { $0 += 10; return $0 }, ids: ids)
+    }
+
+    /// Signed in with the given space on screen.
+    private func openSpace(_ email: String, _ space: String, _ remote: SyntheticAccountServer) async throws
+        -> (AccountService, ScopeToken) {
+        let dir = try folder()
+        let account = service(try WorkoutStore(url: dir.appending(path: "w.sqlite")), remote, folder: dir)
+        _ = await account.start(online: true)
+        var ready = try await signIn(account, email)
+        if ready.trainingScope?.shown.id != space {
+            let from = try XCTUnwrap(ready.trainingScope)
+            ready = try await account.request(.switchSpace(space), from: from, online: true)
+        }
+        let scope = try XCTUnwrap(ready.trainingScope)
+        XCTAssertEqual(scope.shown.id, space)
+        return (account, scope)
+    }
+
+    private func synced(_ account: AccountService, line: UInt = #line) async {
+        let after = await account.sync(online: true)
+        XCTAssertEqual(after.activity, .idle, line: line)
+        XCTAssertEqual(after.pending, 0, line: line)
+        XCTAssertEqual(after.refused, 0, line: line)
+    }
+
+    /// Every program action, in a personal space and as a client's trainer.
+    /// A second phone signed in to the space then sees each change.
+    func testAccountOwnersAndTrainersChangeProgramsAndPeersSeeIt() async throws {
+        for (email, space, name) in [("a@example.invalid", "space-a", "program-a"),
+                                     ("coach@example.invalid", "space-coach", "program-coach")] {
+            let remote = server(), id = RecordKey(name), day = RecordKey(name + "-day")
+            let (account, scope) = try await openSpace(email, space, remote)
+            let (peer, seen) = try await openSpace(email, space, remote)
+            let cycle = write(), edit = write(), copy = write(), skip = write(), log = write(), delete = write()
+            try await account.perform(in: scope) { try $0.addProgramCycle(id, reviewing: $0.programLineup(), cycle) }
+            try await account.perform(in: scope) { tx in
+                var value = try tx.programEdit(id, reviewing: tx.programLineup())
+                XCTAssertEqual(value.initialWeeks, 8)
+                value.name = "Edited"
+                value.addDay()
+                value.days[1].name = "B"
+                try tx.saveProgramEdit(value, edit)
+            }
+            _ = try await account.perform(in: scope) {
+                try $0.copyProgram(id, name: "Copied", asTemplate: false, reviewing: $0.programLineup(), copy)
+            }
+            _ = try await account.perform(in: scope) {
+                try $0.changeWorkoutSkip(.skip(program: id, day: day, week: 1), reviewing: $0.programLineup(), skip)
+            }
+            let planned = try await account.perform(in: scope) {
+                try $0.programResults(id, reviewing: $0.programLineup()).planned
+            }
+            XCTAssertGreaterThan(planned, 0)
+            await synced(account)
+            _ = await peer.sync(online: true)
+            let names = try await peer.perform(in: seen) { tx in
+                try tx.programLineup().schedule.entries.map(\.name)
+            }
+            XCTAssertEqual(Set(names), ["Edited", "Copied"])
+            let arrived = try await peer.perform(in: seen) { tx in
+                (try tx.trainingProgram(id).progress.days.count, try tx.liveRows(.setLogs, program: id).isEmpty)
+            }
+            XCTAssertEqual(arrived.0, 2)
+            XCTAssertFalse(arrived.1)
+
+            // Training asks first, and stays restorable on every phone.
+            try await account.perform(in: scope) { tx in
+                try tx.write(.setLogs, ["id": "trained", "programId": .stringUnits(id), "setPlanId": "elsewhere",
+                    "exerciseId": .string(name + "-row"), "week": 2, "done": true, "actualWeight": 20,
+                    "date": .integer(log.at), "updatedAt": .integer(log.at)])
+            }
+            try await account.perform(in: scope) { tx in
+                XCTAssertThrowsError(try tx.recoverProgram(.delete(id, confirmed: false),
+                                                           reviewing: tx.programLineup(), delete)) {
+                    XCTAssertEqual($0 as? ProgramScheduleError, .needsConfirmation)
+                }
+            }
+            _ = try await account.perform(in: scope) {
+                try $0.recoverProgram(.delete(id, confirmed: true), reviewing: $0.programLineup(), delete)
+            }
+            await synced(account)
+            _ = await peer.sync(online: true)
+            let restore = write()
+            _ = try await peer.perform(in: seen) { tx in
+                let lineup = try tx.programLineup()
+                XCTAssertNil(lineup.schedule.entry(id))
+                XCTAssertEqual(lineup.recentlyDeleted(at: restore.at).map(\.id), [id])
+                return try tx.recoverProgram(.restore(id), reviewing: lineup, restore)
+            }
+            await synced(peer)
+            _ = await account.sync(online: true)
+            let back = try await account.perform(in: scope) { try $0.programLineup().schedule.entry(id)?.name }
+            XCTAssertEqual(back, "Edited")
+        }
+    }
+
+    /// The sync that follows a delete must not end its Undo. Another phone
+    /// changing the same program does.
+    func testAccountUndoDeleteSurvivesSyncUntilTheProgramChanges() async throws {
+        let remote = server(), id: RecordKey = "program-a"
+        let (account, scope) = try await openSpace("a@example.invalid", "space-a", remote)
+        let (peer, seen) = try await openSpace("a@example.invalid", "space-a", remote)
+        func delete() async throws -> (ProgramDeletion, ProgramLineup) {
+            let stamp = write()
+            let gone = try await account.perform(in: scope) {
+                try $0.recoverProgram(.delete(id, confirmed: true), reviewing: $0.programLineup(), stamp)
+            }
+            return (try XCTUnwrap(gone.deletion), try XCTUnwrap(gone.lineup))
+        }
+
+        // The button still holds the lineup from before the sync.
+        let (first, shown) = try await delete()
+        await synced(account)
+        let offered = try await account.perform(in: scope) { try $0.canUndo(first) }
+        XCTAssertTrue(offered)
+        let undo = write()
+        let restored = try await account.perform(in: scope) {
+            try $0.recoverProgram(.undo(first), reviewing: shown, undo)
+        }
+        XCTAssertNotNil(restored.lineup?.schedule.entry(id))
+        await synced(account)
+        _ = await peer.sync(online: true)
+        let back = try await peer.perform(in: seen) { try $0.programLineup().schedule.entry(id) != nil }
+        XCTAssertTrue(back, "the other phone gets the program back")
+
+        let (second, stale) = try await delete()
+        await synced(account)
+        _ = await peer.sync(online: true)
+        let rename = write()
+        try await peer.perform(in: seen) { tx in
+            let row = try XCTUnwrap(tx.record(.programs, key: id))
+            try tx.revise(.programs, RecordValue(json: Data(row.payload.utf8)), rename) { $0["name"] = "Renamed" }
+        }
+        await synced(peer)
+        _ = await account.sync(online: true)
+        let late = write()
+        try await account.perform(in: scope) { tx in
+            XCTAssertFalse(try tx.canUndo(second))
+            XCTAssertThrowsError(try tx.recoverProgram(.undo(second), reviewing: stale, late)) {
+                XCTAssertEqual($0 as? ProgramScheduleError, .stale)
+            }
+        }
+    }
+
+    /// The store refuses structure for a client, whatever a screen offers,
+    /// and what a client may do is accepted by the server.
+    func testAccountClientsSkipAndRepeatButCannotChangeStructure() async throws {
+        let remote = server(), id: RecordKey = "program-coach", day: RecordKey = "program-coach-day"
+        let (account, scope) = try await openSpace("client@example.invalid", "space-coach", remote)
+        let refused: [@Sendable (borrowing StoreCommand, TrainingWrite) throws -> Void] = [
+            { _ = try $0.programEdit(id, reviewing: $0.programLineup()); _ = $1 },
+            { _ = try $0.copyProgram(id, name: "Copy", asTemplate: true, reviewing: $0.programLineup(), $1) },
+            { _ = try $0.beginDraft(name: "Mine", from: .builtIn, reviewing: $0.programLineup(), $1) },
+            { _ = try $0.recoverProgram(.delete(id, confirmed: true), reviewing: $0.programLineup(), $1) },
+            { _ = try $0.addDay(program: id, name: "B", $1) },
+            { try $0.changeProgram(id, action: .changeType(.cardio), reviewing: $0.programLineup(), confirmed: true, $1) },
+        ]
+        for (index, action) in refused.enumerated() {
+            let stamp = write()
+            do {
+                try await account.perform(in: scope) { try action($0, stamp) }
+                XCTFail("action \(index) was allowed")
+            } catch { XCTAssertEqual(error as? ProgramPermissionError, .trainerOnly, "action \(index)") }
+        }
+        let untouched = await account.syncIfPending(online: true)
+        XCTAssertEqual(untouched.pending, 0)
+
+        let cycle = write(), skip = write()
+        try await account.perform(in: scope) { try $0.addProgramCycle(id, reviewing: $0.programLineup(), cycle) }
+        _ = try await account.perform(in: scope) {
+            try $0.changeWorkoutSkip(.skip(program: id, day: day, week: 1), reviewing: $0.programLineup(), skip)
+        }
+        let weeks = try await account.perform(in: scope) {
+            try $0.programResults(id, reviewing: $0.programLineup()).weeks
+        }
+        XCTAssertEqual(weeks, 8)
+        await synced(account)
+
+        let (trainer, seen) = try await openSpace("coach@example.invalid", "space-coach", remote)
+        let arrived = try await trainer.perform(in: seen) { tx in
+            (try tx.trainingProgram(id).progress.weeks, try tx.liveRows(.setLogs, program: id).isEmpty)
+        }
+        XCTAssertEqual(arrived.0, 8)
+        XCTAssertFalse(arrived.1)
+    }
+
+    func testAccountRoleIsKnownAsSoonAsTrainingOpens() async throws {
+        let dir = try folder()
+        let remote = server()
+        let first = service(try WorkoutStore(url: dir.appending(path: "w.sqlite")), remote, folder: dir)
+        _ = await first.start(online: true)
+        _ = try await signIn(first, "client@example.invalid")
+        let relaunched = service(try WorkoutStore(url: dir.appending(path: "w.sqlite")), remote, folder: dir)
+        // Validated, but before any sync of this grant.
+        let opened = await relaunched.start(online: true)
+        XCTAssertEqual(opened.phase, .ready)
+        XCTAssertEqual(opened.context?.role, .client)
+        XCTAssertEqual(opened.context?.canEditPrograms, false)
+    }
+
+    /// A signed-in swap or discard works. It offers no Undo.
+    func testAccountSwapsForTodayAndDiscardsAWorkout() async throws {
+        let remote = server(), id: RecordKey = "program-a", day: RecordKey = "program-a-day"
+        let (account, scope) = try await openSpace("a@example.invalid", "space-a", remote)
+        let cycle = write(), start = write(), swap = write(), discard = write()
+        try await account.perform(in: scope) { try $0.addProgramCycle(id, reviewing: $0.programLineup(), cycle) }
+        try await account.perform(in: scope) { try $0.startWorkout(program: id, day: day, week: 1, start) }
+        let swapped = try await account.perform(in: scope) { tx in
+            let target = try XCTUnwrap(tx.trainingSnapshot().target)
+            return try tx.correct(.swapToday(target, exercise: "program-a-row", name: "Pulldown", startWeight: 30), swap) == nil
+        }
+        XCTAssertTrue(swapped)
+        let live = try await account.perform(in: scope) { try $0.liveRows(.exercises, program: id).map { $0["name"].text } }
+        XCTAssertEqual(Set(live), ["Row", "Pulldown"])
+        let discarded = try await account.perform(in: scope) { tx in
+            let target = try XCTUnwrap(tx.trainingSnapshot().target)
+            return try tx.correct(.discardWorkout(target), discard) == nil
+        }
+        XCTAssertTrue(discarded)
+        let after = try await account.perform(in: scope) { tx in
+            (try tx.session() == nil, try tx.liveRows(.exercises, program: id).map { $0["name"].text })
+        }
+        XCTAssertTrue(after.0)
+        XCTAssertEqual(after.1, ["Row"])
+        await synced(account)
+    }
+
     func testAccountConflictingPeerEditsSettleByRecordTime() async throws {
         let dir = try folder()
         let remote = server()

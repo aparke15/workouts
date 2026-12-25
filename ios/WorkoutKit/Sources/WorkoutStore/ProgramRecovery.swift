@@ -4,7 +4,6 @@ import WorkoutDomain
 public struct ProgramDeletion: Sendable {
     fileprivate let source: UUID
     fileprivate let space: ShownSpace
-    fileprivate let revision: Int64
     fileprivate let row: RecordValue
     public var id: RecordKey { row.id }
 }
@@ -20,9 +19,6 @@ extension StoreCommand {
     // Do not limit this to current exercises, visible plans or latest logs.
     // The program_records index lets EXISTS stop at the first trained row.
     func recoveryRows() throws -> ([RecordValue], Set<RecordKey>, [RecordValue]) {
-        guard space.owner == .anonymous, space.id == ShownSpace.local.id else {
-            return (try programRowsForLineup(.programs), [], [])
-        }
         try checkReadable()
         let rows = try db.rows("""
             SELECT p.payload, EXISTS (
@@ -56,12 +52,26 @@ extension StoreCommand {
         return (live, trained, deleted)
     }
 
+    /// Undo depends only on the deleted program's own row. A sync or another
+    /// edit can publish a new revision while the offer is still on screen.
+    public func canUndo(_ deletion: ProgramDeletion) throws -> Bool {
+        guard deletion.source == db.connectionID, deletion.space == space,
+              let current = try record(.programs, key: deletion.id) else { return false }
+        return try RecordValue(json: Data(current.payload.utf8)) == deletion.row
+    }
+
     /// Only the program changes. Its durable state still belongs to its
     /// original ID and the normal lineup rules decide winners on recovery.
     public func recoverProgram(_ action: ProgramRecoveryAction, reviewing review: ProgramLineup,
                                _ stamp: TrainingWrite) throws -> TrainingSnapshot {
-        guard space.owner == .anonymous, space.id == ShownSpace.local.id else { throw StoreError.wrongSpace }
-        try checkSetup(review)
+        try checkTrainingSpace()
+        try checkMayEdit()
+        if case .undo = action {
+            // The reviewed lineup may predate a sync (see canUndo).
+            try checkSetup(programLineup())
+        } else {
+            try checkSetup(review)
+        }
         guard snapshotRevision == version - 1 else { throw ProgramScheduleError.stale }
         let row: RecordValue
         let deleting: Bool
@@ -78,8 +88,7 @@ extension StoreCommand {
             row = recent
             deleting = false
         case .undo(let receipt):
-            guard receipt.source == db.connectionID, receipt.space == space, receipt.revision == snapshotRevision
-            else { throw ProgramScheduleError.stale }
+            guard try canUndo(receipt) else { throw ProgramScheduleError.stale }
             row = receipt.row
             deleting = false
         }
@@ -95,7 +104,7 @@ extension StoreCommand {
         try checkDraftBackup(stamp)
         var result = try trainingSnapshot()
         if deleting {
-            result.deletion = ProgramDeletion(source: db.connectionID, space: space, revision: snapshotRevision, row: updated)
+            result.deletion = ProgramDeletion(source: db.connectionID, space: space, row: updated)
         }
         return result
     }

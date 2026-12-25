@@ -45,8 +45,8 @@ public struct ScopeToken: Sendable, Equatable {
 /// What a feature view may know about the current session. Credential free.
 public struct AccountContext: Sendable, Equatable {
     public let scope: ScopeToken
-    /// The role in the shown space. Nil until the first authoritative
-    /// membership reply of this grant, or when no space is shown.
+    /// The role in the shown space, from the membership list that opened
+    /// this grant or a later one. Nil when no space is shown.
     public let role: AccountRole?
     public let spaces: [AccountSpace]
     /// Nil until known. The onboarding screen asks when the server has none.

@@ -510,7 +510,7 @@ private struct SwapCard: View {
         .buttonStyle(WorkoutButtonStyle(variant: .secondary, size: .medium, expand: true))
         .accessibilityLabel("Swap to \(entry.name)")
         .accessibilityValue("Last weight · \(load)")
-        .accessibilityHint("Swaps today's open sets immediately. You can undo this change.")
+        .accessibilityHint("Swaps today's open sets immediately. You can give them back until you log one.")
         .accessibilityIdentifier("swap.now.\(entry.id)")
     }
 }

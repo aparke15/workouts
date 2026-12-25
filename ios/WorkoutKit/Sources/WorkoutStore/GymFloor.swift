@@ -140,6 +140,7 @@ extension StoreCommand {
     public func editLoad(_ target: WorkoutTarget, exercise: RecordValue, unit: String, bar: String?,
                          startWeight: Double?, _ stamp: TrainingWrite) throws {
         let session = try gymSession(target)
+        try checkMayEdit(RecordKey(session.programId))
         let day = try session.day(in: workoutProgram(session))
         guard exercise.phoneMetric == .weighted, let plan = day.next, plan["exerciseId"].key == exercise.id,
               day.exercises.contains(exercise), var progression = exercise["progression"].fields

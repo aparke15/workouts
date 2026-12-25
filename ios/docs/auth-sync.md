@@ -127,6 +127,17 @@ operation (S4).
   session. The phone checks its membership again, marks only the row the
   server won't take as refused and sends the rest. A client isn't offered
   new programs, copies or "Start next program".
+- **Programs by role** match web `useCanEdit` and `push_records`. In a
+  personal space, or a client's space opened by their trainer, everything
+  works. A client logs, skips, swaps for today, adds sets, sets goals,
+  chooses the current program, sees results and repeats a cycle. Editing,
+  copying, deleting, restoring, days, sides, supersets, last-set types and
+  permanent replacements are hidden from clients. The store refuses them too
+  (`ProgramPermissionError`), using the role from the membership list that
+  opened the grant. A signed-in "Swap for today" or "Discard workout" has no
+  Undo, because sync recovery rows sit outside its receipt. Undo after
+  deleting a program lasts its full five seconds through a sync, unless that
+  program changed meanwhile.
 - **Expiry** stops requests, not training. An app that was already open
   keeps reading and saving locally, online or offline, until it closes. The
   next sync or account request renews the access token under the same
@@ -175,12 +186,9 @@ Work needed before opening the gate:
    setting, blocks sign-in. The message says to erase workouts first, but the
    app has no erase action. Allow installs that hold only settings, and add
    either adoption or erase plus import.
-2. **Programs in an account.** Editing, deleting and skipping are local-only
-   in the store and fail while signed in, and a failed delete clears the
-   screen. Support them by role, or hide them.
-3. **CAPTCHA setting.** A missing `WorkoutSyncCaptcha` key means "not
+2. **CAPTCHA setting.** A missing `WorkoutSyncCaptcha` key means "not
    required". Require the key so a build can't omit it by accident.
-4. **Coaching.** `SessionCoachingAuthority`, its transport,
+3. **Coaching.** `SessionCoachingAuthority`, its transport,
    `SessionCoordinator.depart` and a coaching entry point do not exist yet.
 
 Evidence still needed before opening the gate:
@@ -219,6 +227,7 @@ accounts:
 | `a@example.invalid` | personal | Program A |
 | `b@example.invalid` | personal | Program B |
 | `client@example.invalid` | client | Coach plan |
+| `coach@example.invalid` | personal, and trainer of the client's space | Own plan, Coach plan |
 | Continue with Google (synthetic) | personal | Program G |
 
 Any other name is a new account with no type and no space. Combine these

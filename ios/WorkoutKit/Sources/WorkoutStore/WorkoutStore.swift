@@ -129,7 +129,8 @@ public actor WorkoutStore {
             guard version < Int64.max else { throw StoreError.unusable }
             let before = database.changes
             let loading = try FirstLoad.read(database, space)
-            let result = try body(StoreCommand(db: database, space: space, version: version + 1, loading: loading, receiving: nil))
+            let result = try body(StoreCommand(db: database, space: space, version: version + 1, loading: loading, receiving: nil,
+                                               client: binding?.isClient == true))
             guard binding?.valid() != false else { throw ReplicationError.invalidated }
             if database.changes != before {
                 try database.execute("UPDATE shown_space SET version = version + 1")
@@ -150,14 +151,18 @@ public struct StoreCommand: ~Copyable {
     let version: Int64
     let loading: FirstLoad?
     let receiving: FirstLoad?
+    /// The grant is for a trainer's space this account follows.
+    let client: Bool
     private let initialChanges: Int64
 
-    init(db: Database, space: ShownSpace, version: Int64, loading: FirstLoad?, receiving: FirstLoad?) {
+    init(db: Database, space: ShownSpace, version: Int64, loading: FirstLoad?, receiving: FirstLoad?,
+         client: Bool = false) {
         self.db = db
         self.space = space
         self.version = version
         self.loading = loading
         self.receiving = receiving
+        self.client = client
         initialChanges = db.changes
     }
 

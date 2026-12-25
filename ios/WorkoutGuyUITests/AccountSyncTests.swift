@@ -104,6 +104,27 @@ final class AccountSyncTests: XCTestCase {
         tap("Programs")
         see("Coach plan")
         XCTAssertFalse(app.buttons["New program"].exists)
+        tap("Current strength program, Coach plan")
+        XCTAssertTrue(app.buttons["Program results"].waitForExistence(timeout: 6))
+        for action in ["program.edit.selected", "Duplicate", "Delete program"] {
+            XCTAssertFalse(app.buttons[action].exists, action)
+        }
+    }
+
+    func testDeletingAProgramWhileSignedInKeepsTrainingOpen() {
+        launch()
+        signIn("a@example.invalid")
+        tap("tab.workout")
+        see("Program A", timeout: 12)
+        tap("Programs")
+        tap("Current strength program, Program A")
+        let delete = app.buttons["Delete program"]
+        for _ in 0..<4 where !delete.exists || !delete.isHittable { app.swipeUp() }
+        tap("Delete program")
+        see("Program A deleted.")
+        XCTAssertTrue(app.buttons["workout.oneOff"].waitForExistence(timeout: 6))
+        tap("Undo")
+        see("Program A restored.")
     }
 
     /// Eight-second access tokens. Typed values live only in the open logger,

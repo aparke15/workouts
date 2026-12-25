@@ -247,9 +247,21 @@ extension TrainingModel {
         guard let store, store.scope == scope, let space, !saving, editor == nil, historyEditor == nil,
               correction == nil, timerEditor == nil else { return }
         do {
-            let latest = try await store.command(in: space) { try $0.trainingSnapshot() }
+            let offered = recoveryNotice, deletion = offered?.deletion
+            let (latest, current) = try await store.command(in: space) { tx in
+                var current = true
+                if let deletion { current = try tx.canUndo(deletion) }
+                return (try tx.trainingSnapshot(), current)
+            }
             guard self.store === store, !saving, snapshot?.draft == nil else { return }
+            // Setting the snapshot clears both notices. The sync that follows
+            // an edit must not cut them short. Drop Undo only if its program
+            // changed, and don't bring back a notice that expired meanwhile.
+            let copied = copyNotice
+            let kept = current && recoveryNotice?.id == offered?.id ? offered : nil
             snapshot = latest
+            copyNotice = copied
+            recoveryNotice = kept
             historyRevision += 1
             alerts.update(latest.session?.rest, pausedAt: latest.session?.pausedAt)
         } catch StoreError.wrongSpace {
@@ -299,7 +311,7 @@ extension TrainingModel {
               _ mutation: Mutation? = nil) {
         guard let store, let space, !saving, mutation != nil || draft != nil || alerts.observed != nil else { return }
         if !canEditPrograms, draft?.makesProgram == true {
-            draftProblem = "Only your trainer can add programs here."
+            draftProblem = Self.trainerOnly
             return
         }
         saving = true
@@ -416,6 +428,10 @@ extension TrainingModel {
                 // The space changed while this was saving. The screen is already another scope's.
             } catch StoreError.wrongSpace {
                 invalidateShownSpace()
+            } catch is ProgramPermissionError {
+                saving = false
+                editor = nil
+                draftProblem = Self.trainerOnly
             } catch let error where error is ProgramScheduleError || error is WorkoutInputError || error is PlateSettingsError {
                 editor = nil
                 historyEditor = nil
@@ -447,6 +463,8 @@ extension TrainingModel {
             }
         }
     }
+
+    static let trainerOnly = "Nothing changed. Only your trainer can change programs here."
 
     static func backupEditMessage(_ problem: PhoneBackupError) -> String {
         if case .rowsWouldBeSkipped(let skipped) = problem, (skipped["future"].int ?? 0) > 0 {

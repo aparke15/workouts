@@ -285,7 +285,7 @@ struct WorkoutView: View {
             Button("Add exercise for today") { model.editor = .workoutExercise(target) }
                 .disabled(session.pausedAt != nil || !day.supportsPhoneLogging)
             if day.supportsPhoneLogging, let next = day.next, let ex = day.exercises.first(where: { $0["id"] == next["exerciseId"] }) {
-                if ex.phoneMetric == .weighted {
+                if ex.phoneMetric == .weighted, model.canEditPrograms || program.program.id == SlotID.oneOffs {
                     Button("Edit bar and weight") { model.editor = .load(target, ex) }
                         .disabled(session.pausedAt != nil)
                 }
@@ -300,7 +300,7 @@ struct WorkoutView: View {
                     Button("Add set · \(day.title(ex))") { model.correct(.addWorkoutSet(target, exercise: ex)) }
                         .disabled(session.pausedAt != nil || ex.setCount(week: session.week) >= Limits.sets)
                 }
-                if session.interval == nil, !ex.has("swapOf"), program.program.id != SlotID.oneOffs {
+                if model.canEditPrograms, session.interval == nil, !ex.has("swapOf"), program.program.id != SlotID.oneOffs {
                     Button("Replace \(day.title(ex)) permanently") {
                         model.editor = .correction(.replaceInWorkout(target, program, ex))
                     }

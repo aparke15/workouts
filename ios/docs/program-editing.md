@@ -49,7 +49,10 @@
 - The store rechecks the local space, connection, revision, session and
   reviewed rows. It protects imported history, advances changed versions
   past restored timestamps, and checks that the new backup can round-trip.
-  Signed-in editing and trainer permissions remain outside this offline path.
+- Signed in, the same commands work in a personal space and for a trainer in
+  a client's space, and sync like any other edit. The store refuses
+  structure changes from a client (`ProgramPermissionError`). A client can
+  only repeat a cycle, as on web.
 
 ## Focused checks
 

@@ -100,7 +100,7 @@ struct ProgramLineupView: View {
             } else {
                 actions(selected)
                 Section {
-                    if selected.status != .ended {
+                    if selected.status != .ended, model.canEditPrograms {
                         NavigationLink {
                             ProgramEditingView(id: selected.id, lineup: lineup)
                         } label: {
@@ -127,21 +127,7 @@ struct ProgramLineupView: View {
                     }
                 }
                 Button("All programs") { selection = nil }
-                Section {
-                    Button("Delete program", role: .destructive) {
-                        if lineup.hasTraining(selected.id) { deleting = true }
-                        else { remove(selected, confirmed: false) }
-                    }
-                    .buttonStyle(WorkoutButtonStyle(variant: .danger))
-                    .accessibilityHint("Delete \(title(selected)), \(selected.type.rawValue)")
-                    .alert("Delete \(title(selected))?", isPresented: $deleting) {
-                        Button("Delete", role: .destructive) { remove(selected, confirmed: true) }
-                        Button("Cancel", role: .cancel) {}
-                    } message: {
-                        let advice = selected.status == .active ? " To keep them visible, end the program instead." : ""
-                        Text("\(selected.type.rawValue.capitalized) · \(selected.status.label)\nWorkouts and logged sets will disappear from the calendar and progress.\(advice) You can restore this program from Recently deleted for 30 days.")
-                    }
-                }
+                if model.canEditPrograms { deletion(selected) }
             }
         } else {
             if model.canEditPrograms {
@@ -199,6 +185,24 @@ struct ProgramLineupView: View {
                         Text(status.label).foregroundStyle(theme.dim)
                     }
                 }
+            }
+        }
+    }
+
+    private func deletion(_ entry: ProgramEntry) -> some View {
+        Section {
+            Button("Delete program", role: .destructive) {
+                if lineup.hasTraining(entry.id) { deleting = true }
+                else { remove(entry, confirmed: false) }
+            }
+            .buttonStyle(WorkoutButtonStyle(variant: .danger))
+            .accessibilityHint("Delete \(title(entry)), \(entry.type.rawValue)")
+            .alert("Delete \(title(entry))?", isPresented: $deleting) {
+                Button("Delete", role: .destructive) { remove(entry, confirmed: true) }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                let advice = entry.status == .active ? " To keep them visible, end the program instead." : ""
+                Text("\(entry.type.rawValue.capitalized) · \(entry.status.label)\nWorkouts and logged sets will disappear from the calendar and progress.\(advice) You can restore this program from Recently deleted for 30 days.")
             }
         }
     }

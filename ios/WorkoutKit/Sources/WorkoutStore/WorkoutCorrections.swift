@@ -145,11 +145,13 @@ extension StoreCommand {
             try target.checkAppend(planned, in: day)
             let kind: CorrectionReceipt.Kind
             if case .swapToday = action {
-                // A signed-in swap also owns sync recovery rows outside the program image.
-                guard space.owner == .anonymous else { throw CorrectionError.unavailable }
                 try quickSwap(target, exercise: exercise, name: name, startWeight: startWeight, stamp)
+                // A signed-in swap also owns sync recovery rows outside the
+                // program image, so it has no Undo. Giving the sets back does.
+                guard space.owner == .anonymous else { return nil }
                 kind = .swappedToday
             } else {
+                try checkMayEdit(program)
                 try swap(target, exercise: exercise, name: name, startWeight: startWeight, stamp)
                 kind = .replaced
             }
@@ -165,7 +167,11 @@ extension StoreCommand {
                 try finishWorkout(stamp, correcting: request, activeMs: activeMs)
             }
         case .discardWorkout(let target):
-            guard space.owner == .anonymous else { throw CorrectionError.unavailable }
+            // As above: discarding gives swaps back through those rows.
+            guard space.owner == .anonymous else {
+                try discardWorkout(target, stamp)
+                return nil
+            }
             return try closingWorkout(.workoutDiscarded) {
                 try discardWorkout(target, stamp)
             }
@@ -181,10 +187,12 @@ extension StoreCommand {
             try changeSetCount(program: program, exercise: exercise, week: week, delta: delta, scope: scope, stamp)
             return try receipt(.setsChanged, subject: exercise["name"].text ?? "", program: program, before: before)
         case let .perSide(program, exercise, weight, amount):
+            try checkMayEdit(program)
             let before = try programImage(program)
             try setPerSide(program: program, exercise: exercise, weight: weight, amount: amount, stamp)
             return try receipt(.perSide, subject: exercise["name"].text ?? "", program: program, before: before)
         case let .replace(program, exercise, name, startWeight):
+            try checkMayEdit(program)
             let before = try programImage(program)
             try replaceExercise(program: program, exercise: exercise, name: name, startWeight: startWeight, stamp)
             return try receipt(.replaced, subject: exercise["name"].text ?? "", program: program, before: before)

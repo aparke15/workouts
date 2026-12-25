@@ -105,7 +105,8 @@ extension StoreCommand {
 
     @discardableResult
     public func addDay(program id: RecordKey, name: String, _ stamp: TrainingWrite) throws -> RecordKey {
-        try insertDay(in: editable(id), name: name, type: nil, notes: nil, stamp)
+        try checkMayEdit(id)
+        return try insertDay(in: editable(id), name: name, type: nil, notes: nil, stamp)
     }
 
     func insertDay(in program: TrainingProgram, name: String, type: RecordValue?, notes: RecordValue?,
@@ -124,6 +125,7 @@ extension StoreCommand {
     @discardableResult
     public func addExercise(program id: RecordKey, day: RecordKey, input: RecordValue,
                             _ stamp: TrainingWrite) throws -> RecordKey {
+        try checkMayEdit(id)
         let full = try editable(id)
         let progress = full.progress
         let result = try insertExercise(progress, program: id, day: day, input: input,
@@ -162,6 +164,7 @@ extension StoreCommand {
 
     public func planLastSet(program id: RecordKey, exercise: RecordValue, type: SetChoice,
                             _ stamp: TrainingWrite) throws {
+        try checkMayEdit(id)
         let full = try editable(id)
         guard full.progress.exercises.contains(exercise), let metric = exercise.phoneMetric,
               metric != .interval, type == .normal || SetRules.allowedLastSet(metric.rawValue).contains(type.rawValue)
@@ -175,6 +178,7 @@ extension StoreCommand {
 
     public func linkToNext(program id: RecordKey, day: RecordKey, week: Int, exercise: RecordKey,
                            next: RecordKey, link: Bool, _ stamp: TrainingWrite) throws {
+        try checkMayEdit(id)
         let full = try editable(id)
         guard week == full.progress.currentWeek else { throw StoreError.invalidRecord }
         try linkToNext(in: full.day(day, week: week), exercise: exercise, next: next, link: link,

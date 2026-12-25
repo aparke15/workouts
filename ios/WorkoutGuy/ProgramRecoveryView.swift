@@ -42,7 +42,7 @@ struct RecentlyDeleted: View {
 
     var body: some View {
         let rows = lineup.recentlyDeleted(at: model.recoveryClock)
-        if !rows.isEmpty {
+        if model.canEditPrograms, !rows.isEmpty {
             Section {
                 Button {
                     expanded.toggle()

@@ -133,6 +133,7 @@ extension StoreCommand {
     public func changeProgram(_ id: RecordKey, action: ProgramAction, reviewing review: ProgramLineup,
                               confirmed: Bool = false, _ stamp: TrainingWrite) throws -> RecordKey? {
         try checkLineup(review)
+        if case .changeType = action { try checkMayEdit() }
         let schedule = try programSchedule()
         guard schedule == review.schedule else { throw ProgramScheduleError.stale }
         let change = try schedule.transition(action, for: id)
