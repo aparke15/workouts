@@ -231,9 +231,8 @@ export default defineConfig(({ mode }) => ({
   test: {
     include: ['src/**/*.test.ts'],
     environment: 'node',
-    // Threads share one process, and eight are as fast as a fork per core here: about half the memory
-    // and a third less CPU on a 32-thread desktop, where several agents often run the suite at once.
-    pool: 'threads',
+    // A process per core takes about 9 GB on a 32-thread desktop, where several agents often run the
+    // suite at once. Eight take half that. Keep processes: threads ignore changes to process.env.TZ.
     maxWorkers: Math.min(8, Math.max(1, availableParallelism() - 1)),
   },
 }));
