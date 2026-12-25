@@ -95,7 +95,8 @@ public struct AccountSnapshot: Sendable, Equatable {
 
     public enum SyncProblem: Sendable, Equatable {
         case unavailable
-        /// Restored goals disagree with the server (#109, #111). Nothing was pushed.
+        /// Restored goals disagree with the server (#109, #111). No workout was pushed.
+        /// See `AccountSnapshot.goalReview`.
         case goalReview
         /// Finish or discard the workout in progress, then sync again.
         case activeWorkout
@@ -109,6 +110,9 @@ public struct AccountSnapshot: Sendable, Equatable {
     public let pending: Int
     public let refused: Int
     public let lastSyncedAt: Int64?
+    /// Restored goals that wait for a decision before the first load can
+    /// settle. Kept while offline. Its choices go to `resolveGoals`.
+    public let goalReview: GoalConflict?
     /// The email attempt or Google attempt waiting for its next step.
     public let attempt: SignInAttempt?
     /// What a first sign-in finds on this iPhone. `empty` unless signed out.
@@ -118,7 +122,8 @@ public struct AccountSnapshot: Sendable, Equatable {
 
     public static let initial = AccountSnapshot(
         revision: 0, phase: .unavailable, context: nil, activity: .idle, pending: 0, refused: 0,
-        lastSyncedAt: nil, attempt: nil, localTraining: .empty, captchaRequired: false, googleAvailable: false)
+        lastSyncedAt: nil, goalReview: nil, attempt: nil, localTraining: .empty,
+        captchaRequired: false, googleAvailable: false)
 
     /// The owner may never get back in: a refused session, unreadable
     /// credentials, or a sign-out that can't finish. Offer to remove the

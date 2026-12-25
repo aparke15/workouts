@@ -1093,9 +1093,21 @@ Discovery here is a test-only handoff into an empty synthetic account.
 Quick swap uses a temporary native workout session. The test server
 models owner writes and rejects divergent equal-time payloads outside
 the fixtures. It does not implement SQL hashing, authentication or a
-hosted service. The app remains offline. Signed-in restore and sign-in
-after restore remain disabled. Only the anonymous Files path presents
-the review screen.
+hosted service. Two paths present the review screen: an anonymous Files
+restore, below, and the first sync after signing in with a restored
+backup. Signed-in restore remains disabled.
+
+### Signed-in goal review
+
+A staged `GoalConflict` reaches the app as `AccountSnapshot.goalReview`.
+`AccountService.resolveGoals` returns the choices to the settlement
+transaction above. Both paths share `GoalReviewForm`.
+[auth-sync.md](docs/auth-sync.md#what-the-app-does) has the behavior.
+
+```sh
+swift test --package-path ios/WorkoutKit --filter 'GoalReview|testRestoredGoal'
+ios/scripts/verify.sh -only-testing:WorkoutGuyUITests/AccountSyncTests
+```
 
 ### Offline Files goal review
 

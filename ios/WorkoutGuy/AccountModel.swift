@@ -40,6 +40,7 @@ final class AccountModel {
     @ObservationIgnored private var configured = false
     #if DEBUG
     @ObservationIgnored private(set) var synthetic: SyntheticAccountServer?
+    @ObservationIgnored private var staleGoalReview = false
     #endif
 
     /// Web runner.ts: every five minutes while open, two seconds after an edit.
@@ -83,6 +84,10 @@ final class AccountModel {
                                                 now: { TrainingModel.now })
             if arguments.contains("-syntheticServerOffline") { server.setOnline(false) }
             if arguments.contains("-syntheticRevoke") { server.revokeSessions() }
+            if arguments.contains("-syntheticRestoredGoals"), let programs = try? BackupTestFiles.accountGoals() {
+                try? server.seedPersonalSpace("restored@example.invalid", backup: programs)
+            }
+            staleGoalReview = arguments.contains("-staleGoalReview")
             synthetic = server
             return .synthetic(server, folder: directory)
         }
@@ -142,6 +147,33 @@ final class AccountModel {
 
     func sync() {
         run { service, online in await service.sync(online: online) }
+    }
+
+    /// Save the choices for restored goals and finish the first sync.
+    func resolveGoals(_ resolution: GoalResolution) {
+        guard let scope = snapshot.context?.scope else { return }
+        #if DEBUG
+        if staleGoalReview {
+            staleGoalReview = false
+            synthetic?.peerRename(space: "space-synthetic-restored", program: "p", name: "Renamed elsewhere",
+                                  at: TrainingModel.now)
+        }
+        #endif
+        run(user: true) { service, online in
+            try await service.resolveGoals(resolution, from: scope, online: online)
+        }
+    }
+
+    /// The person asked again whether a held review can be settled.
+    func checkGoals() {
+        run(user: true) { service, online in
+            let next = await service.sync(online: online)
+            switch next.activity {
+            case .offline: throw AccountError.offline
+            case .failed(.unavailable): throw AccountError.unavailable
+            default: return next
+            }
+        }
     }
 
     private func edited() {
@@ -315,7 +347,9 @@ final class AccountModel {
 
     private func apply(_ next: AccountSnapshot) async {
         guard next.revision > snapshot.revision else { return }
+        // Settled goals are on this iPhone even if the push after them failed.
         let synced = next.lastSyncedAt != snapshot.lastSyncedAt
+            || (snapshot.goalReview != nil && next.goalReview == nil)
         snapshot = next
         await settleTraining(reload: synced)
     }
@@ -354,6 +388,15 @@ final class AccountModel {
     /// Only a sign-out may offer to discard. The same failures refuse a space switch.
     private func report(_ error: Error, signingOut: Bool = false) {
         if error is CancellationError { return }
+        if let refusal = error as? GoalReviewError {
+            problem = switch refusal {
+            case .changed:
+                AccountProblem(title: "Goals changed", message: "Goals or workouts changed after you opened this review. Nothing was saved. Compare them and choose again.")
+            case .clock:
+                AccountProblem(title: "Check the clock", message: "Nothing was saved. To keep this iPhone’s goals, try again when the device clock is later than both versions.")
+            }
+            return
+        }
         let failure = error as? AccountError
         if signingOut, failure == .unsentChanges || failure == .activeWorkout {
             let count = snapshot.pending + snapshot.refused

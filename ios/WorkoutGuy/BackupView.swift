@@ -45,7 +45,8 @@ struct BackupView: View {
         NavigationStack {
             Group {
                 if let conflict, let review {
-                    BackupGoalReview(conflict: conflict, preview: review.preview, busy: operation != nil) { decision in
+                    GoalReviewForm(conflict: conflict, source: .backup(includesAccount: review.preview.includeAccount),
+                                   busy: operation != nil) { decision in
                         confirm(review, resolution: decision)
                     }
                 } else {

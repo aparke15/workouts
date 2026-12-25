@@ -2,10 +2,46 @@ import SwiftUI
 import WorkoutDomain
 import WorkoutStore
 
-/// This form lives only for one held preview. Leaving it drops all choices.
-struct BackupGoalReview: View {
+/// Where the other version of the goals comes from.
+enum GoalReviewSource {
+    case backup(includesAccount: Bool)
+    /// `waiting` counts changes on this iPhone that haven't synced.
+    case account(waiting: Int)
+
+    fileprivate var id: String {
+        switch self {
+        case .backup: "backup.goals"
+        case .account: "account.goals"
+        }
+    }
+
+    fileprivate var name: String {
+        switch self {
+        case .backup: "Backup"
+        case .account: "Your account"
+        }
+    }
+
+    fileprivate var choice: String {
+        switch self {
+        case .backup: "Use backup goals"
+        case .account: "Use your account’s goals"
+        }
+    }
+
+    fileprivate var confirmation: String {
+        switch self {
+        case .backup: "Confirm choices and restore"
+        case .account: "Confirm choices and sync"
+        }
+    }
+}
+
+/// Compares goals for one restored backup or one paused first sync.
+/// Choices belong to the exact review shown. A new one starts empty.
+struct GoalReviewForm: View {
     let conflict: GoalConflict
-    let preview: PhoneRestorePreview
+    let source: GoalReviewSource
     let busy: Bool
     let confirm: (GoalResolution) -> Void
 
@@ -20,16 +56,23 @@ struct BackupGoalReview: View {
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityFocused($focused)
                 if let block = conflict.blocked {
-                    Label(block.message, systemImage: "exclamationmark.triangle")
+                    let message = block.message(source)
+                    Label(message, systemImage: "exclamationmark.triangle")
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(block.message)
-                        .accessibilityIdentifier("backup.goals.blocked")
-                    Text("Nothing was restored. Cancel to return to Backups.")
+                        .accessibilityLabel(message)
+                        .accessibilityIdentifier("\(source.id).blocked")
+                    blockedHelp(block)
                 } else {
                     Text("Choose one version for each exercise and week. Your choices change goals only. If a set has two results, the workout shows the newer one.")
-                    Text("Keeping this iPhone’s goals saves a new edit. Using the backup replaces the listed goals. Later open weeks may change.")
-                    Text("Confirming also restores the other changes in the preview, including any deletions. This can’t be undone.")
-                    Text(preview.includeAccount ? "Account records included" : "Account records excluded")
+                    switch source {
+                    case .backup(let includesAccount):
+                        Text("Keeping this iPhone’s goals saves a new edit. Using the backup replaces the listed goals. Later open weeks may change.")
+                        Text("Confirming also restores the other changes in the preview, including any deletions. This can’t be undone.")
+                        Text(includesAccount ? "Account records included" : "Account records excluded")
+                    case .account:
+                        Text("Keeping this iPhone’s goals saves a new edit. Using your account’s goals replaces the listed goals here. Later open weeks may change.")
+                        Text("Confirming finishes the first sync: your account’s workouts join this iPhone and waiting changes are sent. Logged sets are kept. If you cancel, both versions stay as they are.")
+                    }
                 }
             }
             ForEach(conflict.groups.indices, id: \.self) { index in
@@ -41,37 +84,57 @@ struct BackupGoalReview: View {
                     Text("\(group.programName) · \(group.exerciseName) · Week \(group.week)\n\(group.locationText)")
                         .textCase(nil).font(.headline).foregroundStyle(.themeInk)
                         .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("backup.goals.\(index).header")
+                        .accessibilityIdentifier("\(source.id).\(index).header")
                         .accessibilityAddTraits(.isHeader)
                 }
             }
         }
         .disabled(busy)
         .onAppear { focused = true }
+        .onChange(of: conflict) { choices = [:] }
         .safeAreaInset(edge: .bottom) {
             if conflict.blocked == nil && !busy {
                 let decision = conflict.resolution(choices)
                 VStack(spacing: 8) {
                     Text("\(choices.count) of \(conflict.groups.count) chosen")
                         .font(.footnote).foregroundStyle(.themeDim)
-                    Button("Confirm choices and restore") {
+                    Button(source.confirmation) {
                         if let decision { confirm(decision) }
                     }
                     .buttonStyle(WorkoutButtonStyle(variant: .primary))
                     .disabled(decision == nil)
-                    .accessibilityIdentifier("backup.goals.confirm")
+                    .accessibilityIdentifier("\(source.id).confirm")
                 }
                 .padding().frame(maxWidth: .infinity).background(.themeBase)
             }
         }
     }
 
+    @ViewBuilder private func blockedHelp(_ block: GoalConflict.Block) -> some View {
+        switch source {
+        case .backup:
+            Text("Nothing was restored. Cancel to return to Backups.")
+        case .account(let waiting):
+            Text("Nothing was replaced on this iPhone or in your account.")
+            switch block {
+            case .ownership: EmptyView()
+            case .perSide:
+                Text("To continue, make Sides match in the exercise’s settings here or on another device. Then check again.")
+            case .incompatible:
+                Text("If you know what differs, such as a removed day or a different unit, make both versions match here or on another device. Then check again. The app can’t settle every difference yet.")
+            }
+            Text("You can keep training. Changes wait on this iPhone until this is settled. Signing out before then deletes them.")
+            Text(waiting == 1 ? "1 change waiting" : "\(waiting) changes waiting")
+                .accessibilityIdentifier("account.goals.waiting")
+        }
+    }
+
     private func option(_ side: GoalSide, _ group: GoalConflict.Group, _ index: Int) -> some View {
         let local = side == .local
         let selected = choices[index] == side
-        let title = local ? "Keep this iPhone’s goals" : "Use backup goals"
-        let source = local ? "This iPhone" : "Backup"
-        let key = "backup.goals.\(index)." + (local ? "local" : "incoming")
+        let title = local ? "Keep this iPhone’s goals" : source.choice
+        let version = local ? "This iPhone" : source.name
+        let key = "\(source.id).\(index)." + (local ? "local" : "incoming")
         return VStack(alignment: .leading, spacing: 8) {
             if conflict.blocked == nil {
                 Button {
@@ -90,7 +153,7 @@ struct BackupGoalReview: View {
                 .accessibilityAddTraits(selected ? .isSelected : [])
                 .accessibilityIdentifier(key)
             } else {
-                Text(source).font(.headline)
+                Text(version).font(.headline)
             }
             let goals = group.goals(for: side)
             ForEach(goals.indices, id: \.self) { position in
@@ -116,14 +179,18 @@ struct BackupGoalReview: View {
 }
 
 private extension GoalConflict.Block {
-    var message: String {
-        switch self {
-        case .ownership:
+    func message(_ source: GoalReviewSource) -> String {
+        switch (self, source) {
+        case (.ownership, _):
             "Only the program owner can change these goals."
-        case .incompatible:
+        case (.incompatible, .backup):
             "The program, sets or logs no longer match safely. Keep both copies and check the original program and backup."
-        case .perSide:
+        case (.incompatible, .account):
+            "The program, sets or logged results differ too much to settle by choosing goals."
+        case (.perSide, .backup):
             "Per-side settings differ. Check whether weight, reps or time apply to each side or both sides together before restoring."
+        case (.perSide, .account):
+            "Per-side settings differ. This iPhone and your account count weight, reps or time differently, so the goals can’t be compared."
         }
     }
 }

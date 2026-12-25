@@ -8,6 +8,7 @@ struct AccountSyncCard: View {
     @Environment(\.workoutTheme) private var theme
     @State private var signingIn = false
     @State private var confirmSignOut = false
+    @State private var reviewingGoals = false
 
     var body: some View {
         WorkoutCard {
@@ -41,7 +42,10 @@ struct AccountSyncCard: View {
         .sheet(isPresented: $signingIn) {
             AccountSignInView().workoutSheet().modifier(AccountProblemAlert(active: true))
         }
-        .modifier(AccountProblemAlert(active: !signingIn))
+        .sheet(isPresented: $reviewingGoals) {
+            AccountGoalReview().workoutSheet().modifier(AccountProblemAlert(active: true))
+        }
+        .modifier(AccountProblemAlert(active: !signingIn && !reviewingGoals))
         .confirmationDialog("Sign out?", isPresented: $confirmSignOut, titleVisibility: .visible) {
             Button("Sign out", role: .destructive) { account.signOut() }
                 .accessibilityIdentifier("account.confirmSignOut")
@@ -78,6 +82,11 @@ struct AccountSyncCard: View {
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("account.syncProblem")
         }
+        if snapshot.goalReview != nil {
+            Button("Review goals", systemImage: "checklist") { reviewingGoals = true }
+                .buttonStyle(WorkoutButtonStyle(variant: .primary))
+                .accessibilityIdentifier("account.reviewGoals")
+        }
         Button("Sync now", systemImage: "arrow.triangle.2.circlepath") { account.sync() }
             .buttonStyle(WorkoutButtonStyle(variant: .secondary))
             .disabled(snapshot.activity == .syncing)
@@ -99,7 +108,7 @@ extension AccountSyncCard {
 
     static func problemText(_ problem: AccountSnapshot.SyncProblem) -> String {
         switch problem {
-        case .goalReview: "Restored goals need a decision before anything syncs. Nothing was sent."
+        case .goalReview: "Restored goals need a decision before your workouts sync. They’re still on this iPhone."
         case .activeWorkout: "Finish or discard the workout in progress, then sync again."
         case .scopeChanged: "Your spaces changed. Sync again to see the latest."
         case .unavailable: "Sync didn’t finish. Your changes are still on this iPhone."

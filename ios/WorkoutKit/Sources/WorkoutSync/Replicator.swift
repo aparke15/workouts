@@ -51,11 +51,13 @@ package struct Replicator: Sendable {
     }
 
     func syncBound(_ writer: isolated WorkoutStore, _ pass: ReplicationPass, client: Bool,
+                   resolution: GoalResolution? = nil,
                    stamp: @escaping @Sendable () -> TrainingWrite) async throws {
         _ = try await round(RecordSet.account.kinds, pass, writer, pullOnly: false, writable: nil)
         guard pass.space.id != ShownSpace.local.id else { return }
         let writable: Set<RecordKind>? = client ? Set(RecordSet.space.kinds).subtracting([.noteReplies]) : nil
-        try await runSpace(writer, pass.spacePass(), writable: writable, client: client, stamp: stamp)
+        try await runSpace(writer, pass.spacePass(), writable: writable, client: client,
+                           resolution: resolution, stamp: stamp)
     }
 
     package func replicate(

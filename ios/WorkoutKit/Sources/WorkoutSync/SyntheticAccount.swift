@@ -130,6 +130,29 @@ public final class SyntheticAccountServer: Sendable {
         }
     }
 
+    /// Give an account its own space holding the programs of a phone backup,
+    /// as if another device had synced them. Runs once per account.
+    public func seedPersonalSpace(_ email: String, backup: Data) throws {
+        guard let account = Self.account(email: email),
+              let records = try RecordValue(json: backup)["spaces"].elements?.first?["records"]
+        else { throw SessionError.invalidEmail }
+        try mutate { current in
+            guard !current.seeded.contains(account) else { return }
+            current.seeded.append(account)
+            let space = "space-" + account
+            current.memberships[account] = [Member(id: space, role: "personal")]
+            current.accountTypes[account] = "individual"
+            for kind in RecordSet.space.kinds {
+                for data in records[kind.rawValue].elements ?? [] {
+                    current.revision += 1
+                    current.rows.append(Row(set: "space", owner: "", space: space, kind: kind.rawValue,
+                                            id: data.id.string ?? "", rev: current.revision,
+                                            data: String(decoding: try data.jsonData(), as: UTF8.self)))
+                }
+            }
+        }
+    }
+
     /// The redirect a browser would deliver for the pending Google attempt.
     public func googleCallback(approve: Bool) -> URL {
         URL(string: approve ? "\(Self.callbackScheme)://auth-callback?code=\(Self.googleCode)"
