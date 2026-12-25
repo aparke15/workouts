@@ -152,12 +152,15 @@ package struct SyncLifecycle: Sendable {
 
     /// The same run, returning the authoritative membership list it read
     /// under this grant. Callers must not reuse it after the grant changes.
-    package func syncReporting(stamp: @escaping @Sendable () -> TrainingWrite) async throws -> [Membership] {
+    /// `resolution` answers the restored goal review of a staged first load.
+    package func syncReporting(resolution: GoalResolution? = nil,
+                               stamp: @escaping @Sendable () -> TrainingWrite) async throws -> [Membership] {
         try await finishRemoval()
         return try await store.withSyncRun(binding) { writer, pass in
             let list = try await memberships(writer, pass)
             let role = list.first { $0.id.utf8.elementsEqual(pass.space.id.utf8) }?.role
-            try await Replicator(store: store, lifecycle: self).syncBound(writer, pass, client: role == .client, stamp: stamp)
+            try await Replicator(store: store, lifecycle: self).syncBound(writer, pass, client: role == .client,
+                                                                          resolution: resolution, stamp: stamp)
             return list
         }
     }

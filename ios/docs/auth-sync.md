@@ -137,10 +137,33 @@ operation (S4).
   revision is newer. Training leaves the old scope in the same main-actor
   turn, before any row of the next scope is read.
 - **Status** uses web SyncBadge wording: synced, saving…, syncing,
-  offline, sync error, not all synced. It also shows pending and refused
+  offline, sync error, not all synced, plus "review goals" while restored
+  goals wait for a choice. It also shows pending and refused
   counts for the shown space and account rows only. Refused rows stay on
-  the phone and aren't resent until they change. A restored-goal conflict
-  shows "Restored goals need a decision" and sends nothing (#109, #111).
+  the phone and aren't resent until they change.
+- **Restored goals** (#109, #111). When a restored backup and the account
+  have different goals for a trained week, the first load pauses. Account
+  records still sync, but no program or workout is sent. Training stays
+  open. `AccountSnapshot.goalReview` holds the comparison, and "Review goals"
+  on the Account tab opens it.
+  - The person picks this iPhone's or the account's goals for each exercise
+    and week. `AccountService.resolveGoals` passes the choices into the same
+    transaction that settles the first load, then the run pushes as usual.
+    The [S4 rules](../README.md#s4-restored-goals-109-111-120) are unchanged:
+    a choice covers goals only, and logged sets are kept.
+  - Closing the review or the app decides nothing. The next sync compares
+    again. Choices are never saved between openings.
+  - If either side changed meanwhile, the choices are refused, the review
+    refreshes and starts empty. Being offline or needing a token renewal
+    doesn't refuse them.
+  - `resolveGoals` throws only when nothing was saved. If the connection
+    drops after the load settled, the review is gone and the push waits.
+  - A blocked review has no choices. It says what differs, that nothing was
+    replaced, and that signing out deletes unsent changes. Different Sides
+    can be matched in the exercise's settings here or on another device,
+    then "Check again" compares once more. A difference nobody can match,
+    such as two versions of one logged set, has no way out in the app yet
+    except signing out and discarding. See #180.
 - **Refused edits.** A permission error (42501, HTTP 403) never ends the
   session. The phone checks its membership again, marks only the row the
   server won't take as refused and sends the rest. A client isn't offered
@@ -200,9 +223,9 @@ integer tokens. Departures throw `unavailable`.
 
 Work needed before opening the gate:
 
-1. **Restored goal decisions.** Moving a restored backup into an account
-   that has the same programs can pause sync with "Restored goals need a
-   decision", and the app has no way to make it (#109, #111).
+1. **Goals that review can't settle.** A blocked review can still leave
+   discarding as the only way out (#180). A goal regenerated outside a first
+   load can still replace one set by hand on another device (#109, #111).
 2. **CAPTCHA setting.** A missing `WorkoutSyncCaptcha` key means "not
    required". Require the key so a build can't omit it by accident.
 3. **Coaching.** `SessionCoachingAuthority`, its transport,
@@ -235,6 +258,8 @@ Evidence still needed before opening the gate:
 | `-syntheticRevoke` | Revokes every session at launch |
 | `-syntheticShortSession` | Access tokens last eight seconds |
 | `-syntheticRefuseSettings` | The server refuses `accountSettings` pushes |
+| `-syntheticRestoredGoals` | Gives `restored@example.invalid` another version of the `-localGoalFile` backup. `-changedCounting` or `-competingLog` makes its review blocked |
+| `-staleGoalReview` | Another device renames that program just before the first goal choices are confirmed |
 
 Identities are `name@example.invalid` and the code is `000000`. Seeded
 accounts:
@@ -271,6 +296,8 @@ text size and at `UICTContentSizeCategoryAccessibilityM`. Use a fresh
 | Client role | Sign in as `client@example.invalid`, Account tab | `account.space` |
 | Offline relaunch | Sign in, relaunch with `-syntheticServerOffline` | `gate.offline` |
 | Sign in again | Sign in, relaunch with `-syntheticRevoke` | `gate.signInAgain` |
+| Goal review | Restore with `-testBackupFiles -localGoalFile`, relaunch with `-syntheticRestoredGoals`, sign in as `restored@example.invalid`, `account.reviewGoals` | `account.goals.confirm` |
+| Blocked goal review | As above with `-changedCounting` | `account.goals.blocked` |
 | Sign-out confirm | Ready, `account.signOut` | `account.confirmSignOut` |
 
 The synthetic server's clock is `TrainingModel.now`. Pin it with the

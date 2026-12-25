@@ -52,6 +52,9 @@ public actor AccountService {
     private var activity: AccountSnapshot.Activity = .idle
     private var pending = 0, refused = 0
     private var lastSyncedAt: Int64?
+    private var goalReview: GoalConflict?
+    /// Why the last goal choices were not saved.
+    private var goalRefusal: GoalReviewError?
     private var attempt: SignInAttempt?
     private var localTraining = LocalTraining.empty
     private var syncing = false
@@ -69,7 +72,8 @@ public actor AccountService {
         revision &+= 1
         return AccountSnapshot(
             revision: revision, phase: phase, context: context, activity: activity,
-            pending: pending, refused: refused, lastSyncedAt: lastSyncedAt, attempt: attempt,
+            pending: pending, refused: refused, lastSyncedAt: lastSyncedAt,
+            goalReview: goalReview, attempt: attempt,
             localTraining: phase == .signedOut ? localTraining : .empty, captchaRequired: environment.captchaRequired,
             googleAvailable: environment.google != nil)
     }
@@ -92,6 +96,7 @@ public actor AccountService {
         pending = 0
         refused = 0
         lastSyncedAt = nil
+        goalReview = nil
         activity = .idle
     }
 
@@ -304,7 +309,7 @@ public actor AccountService {
 
     /// `refreshed`: this trigger already renewed the session, so a server
     /// that still calls it expired must not cause another renewal.
-    private func sync(online: Bool, refreshed: Bool) async -> AccountSnapshot {
+    private func sync(online: Bool, refreshed: Bool, resolution: GoalResolution? = nil) async -> AccountSnapshot {
         var refreshed = refreshed
         guard environment.isConfigured else { return publish() }
         switch phase {
@@ -328,16 +333,18 @@ public actor AccountService {
         let list: [Membership]
         let renewals = await session.renewals
         do {
-            list = try await session.syncReporting(stamp: stamp)
+            list = try await session.syncReporting(resolution: resolution, stamp: stamp)
         } catch {
             if await session.renewals != renewals { refreshed = true }
             syncing = false
             guard context?.scope == scope else { return publish() }
-            return await syncFailed(error, session: session, scope: scope, refreshed: refreshed)
+            return await syncFailed(error, session: session, scope: scope, refreshed: refreshed,
+                                    resolution: resolution)
         }
         syncing = false
         guard context?.scope == scope else { return publish() }
         lastSyncedAt = environment.now()
+        goalReview = nil
         apply(list, to: scope)
         do {
             let backlog = try await session.command { try $0.syncBacklog() }
@@ -350,6 +357,31 @@ public actor AccountService {
         }
         if !scope.hasSpace { return await onboard(session, scope: scope, list: list) }
         return publish()
+    }
+
+    /// Save the person's choices from `AccountSnapshot.goalReview` and finish
+    /// the first load. The writer rebuilds the comparison and refuses the
+    /// choices if anything changed since. Throws only when nothing was saved.
+    /// The next snapshot then has the current review.
+    public func resolveGoals(_ resolution: GoalResolution, from scope: ScopeToken,
+                             online: Bool) async throws -> AccountSnapshot {
+        guard current(scope) != nil else { throw AccountError.scopeChanged }
+        guard online else { throw AccountError.offline }
+        guard !syncing else { throw AccountError.busy }
+        goalRefusal = nil
+        let result = await sync(online: true, refreshed: false, resolution: resolution)
+        guard result.phase == .ready else { return result }
+        guard result.context?.scope == scope else { throw AccountError.scopeChanged }
+        // The choices are saved once the first load settles, even if the
+        // connection drops before the push that follows.
+        guard result.goalReview != nil else { return result }
+        if let goalRefusal { throw goalRefusal }
+        switch result.activity {
+        case .failed(.goalReview): throw GoalReviewError.changed
+        case .failed(.activeWorkout): throw AccountError.activeWorkout
+        case .offline: throw AccountError.offline
+        default: throw AccountError.unavailable
+        }
     }
 
     /// Runs sync only when something is waiting to go up.
@@ -372,9 +404,14 @@ public actor AccountService {
     }
 
     private func syncFailed(_ error: Error, session: SessionCoordinator, scope: ScopeToken,
-                            refreshed: Bool) async -> AccountSnapshot {
-        if error is GoalConflict {
+                            refreshed: Bool, resolution: GoalResolution? = nil) async -> AccountSnapshot {
+        if let review = error as? GoalConflict {
+            goalReview = review
             activity = .failed(.goalReview)
+        } else if let refusal = error as? GoalReviewError {
+            // Nothing was saved. Compare again without the refused choices.
+            goalRefusal = refusal
+            return await sync(online: true, refreshed: refreshed)
         } else if let failure = error as? SessionError {
             switch failure {
             case .unauthorized:
@@ -390,10 +427,11 @@ public actor AccountService {
                 }
                 do { try await session.renew() } catch {
                     guard context?.scope == scope else { return publish() }
-                    return await syncFailed(error, session: session, scope: scope, refreshed: true)
+                    return await syncFailed(error, session: session, scope: scope, refreshed: true,
+                                            resolution: resolution)
                 }
                 guard context?.scope == scope, !syncing else { return publish() }
-                return await sync(online: true, refreshed: true)
+                return await sync(online: true, refreshed: true, resolution: resolution)
             case .scopeChanged:
                 return await reopen(online: true)
             case .offline: activity = activity == .loading ? .loading : .offline
@@ -420,6 +458,7 @@ public actor AccountService {
             pending = backlog.pending
             refused = backlog.refused
             if backlog.availability == .locked, activity == .idle { activity = .loading }
+            if backlog.availability == .ready { goalReview = nil }
         }
         return publish()
     }
