@@ -374,11 +374,10 @@ final class AccountServiceTests: XCTestCase {
 
     private func goals(_ account: AccountService, _ scope: ScopeToken) async throws -> GoalState {
         try await account.perform(in: scope) { tx in
-            func log(_ id: RecordKey) throws -> Double? {
-                try tx.record(.setLogs, key: id) == nil ? nil : payload(tx, .setLogs, id)["actualWeight"].number
-            }
+            let mine = try tx.record(.setLogs, id: "mine") == nil ? nil : payload(tx, .setLogs, "mine")
+            let theirs = try tx.record(.setLogs, id: "theirs") == nil ? nil : payload(tx, .setLogs, "theirs")
             return try GoalState(first: payload(tx, .setPlans, "e:w1:s1")["override"]["weight"].number,
-                             mine: log("mine"), theirs: log("theirs"))
+                                 mine: mine?["actualWeight"].number, theirs: theirs?["actualWeight"].number)
         }
     }
 
