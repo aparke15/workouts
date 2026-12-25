@@ -16,10 +16,12 @@ runtime under iOS 26.3.
 ios/scripts/verify.sh
 ```
 
-Run once before merging. The default runs two serial passes from a single
-checkout. It builds into empty scratch directories, runs SwiftPM with four
-workers, and reuses the binaries with `--skip-build` and Xcode
-`test-without-building`. Each pass creates and deletes a fresh simulator.
+Run once before merging. The default runs every test once, about 45 minutes
+on Gaius. It builds into empty scratch directories, runs SwiftPM with four
+workers, and creates and deletes a fresh simulator. Add `--passes 2` to
+repeat everything on a second fresh simulator from the same build. Use it
+for changes to shared test helpers, the runner or the Xcode version, and
+before a release. Look for one flaky test by repeating that test alone.
 The UI target distributes classes across up to three workers. Training
 journeys share helpers and have four classes so long tests can overlap.
 
@@ -29,8 +31,8 @@ By default select the only available iPhone 17 on iOS 26.3.x.
 For Xcode 27.3 on Gaius, set `SIMULATOR_UDID` to the iPhone 17 on iOS 27.3
 from `xcrun simctl list devices available`. The [visual tests](docs/offline-training.md)
 use an iPhone 14 on iOS 27.3 and keep the older references separate.
-`RESULT_BUNDLE=/tmp/review.xcresult` puts the two Xcode results there and
-at `/tmp/review-2.xcresult`. Use fresh paths. Swift xUnit XML and Xcode
+`RESULT_BUNDLE=/tmp/review.xcresult` puts the Xcode result there, and a
+second pass at `/tmp/review-2.xcresult`. Use fresh paths. Swift xUnit XML and Xcode
 discovery JSON remain in the printed verification directory.
 
 Focused review runs once. Supply either selector or combine them to run

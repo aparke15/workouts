@@ -1,4 +1,4 @@
-"""Two isolated XCTest passes, or one focused review. See ios/README.md."""
+"""One isolated XCTest pass, full or focused. See ios/README.md."""
 import argparse
 import json
 import os
@@ -137,11 +137,10 @@ def passed_cases(node):
         yield from passed_cases(child)
 
 
-def verify(build, results, filters, only):
+def verify(build, results, filters, only, passes=1):
     focused = bool(filters or only)
     swift = ["swift", "test", "--package-path", "ios/WorkoutKit", "--scratch-path", build / "swift"]
     device = template() if not filters or only else None
-    passes = 1 if focused else 2
     for index in range(1, passes + 1):
         started = time.monotonic()
         print(f"Pass {index} of {passes}")
@@ -186,6 +185,8 @@ def verify(build, results, filters, only):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, epilog="Xcode selector: -only-testing:Target[/Class[/test]]")
     parser.add_argument("--filter", action="append", default=[], help="SwiftPM test regex")
+    parser.add_argument("--passes", type=int, choices=(1, 2), default=1,
+                        help="2 repeats the tests on a fresh simulator, to look for flaky ones")
     args, only = parser.parse_known_args()
     if any(not flag.startswith("-only-testing:") or flag == "-only-testing:" for flag in only):
         parser.error("Expected --filter REGEX or -only-testing:Target[/Class[/test]]")
@@ -194,5 +195,5 @@ if __name__ == "__main__":
     print("Verification results:", results)
     print(output("xcode-select", "-p"), output("xcodebuild", "-version"), output("swift", "--version"), sep="\n")
     with tempfile.TemporaryDirectory(dir=results) as scratch:
-        verify(Path(scratch), results, args.filter, only)
+        verify(Path(scratch), results, args.filter, only, args.passes)
     print(f"Verification wall {time.monotonic() - start:.2f}s")
