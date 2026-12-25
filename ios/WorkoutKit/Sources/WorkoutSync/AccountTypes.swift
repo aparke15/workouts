@@ -21,10 +21,45 @@ public enum AccountRole: String, Sendable, Equatable {
 public struct AccountSpace: Sendable, Equatable, Identifiable {
     public let id: String
     public let role: AccountRole
+    /// The client's name, for a trainer. Empty until the membership list is read.
+    public let name: String
+    public let trainerEmail: String?
+    public let members: Int
 
-    public init(id: String, role: AccountRole) {
+    public init(id: String, role: AccountRole, name: String = "", trainerEmail: String? = nil, members: Int = 1) {
         self.id = id
         self.role = role
+        self.name = name
+        self.trainerEmail = trainerEmail
+        self.members = members
+    }
+
+    init(_ membership: Membership) {
+        self.init(id: membership.id, role: AccountRole(membership.role), name: membership.name,
+                  trainerEmail: membership.trainerEmail, members: membership.members)
+    }
+
+    /// Web spaceLabel, in the app's sentence case.
+    public var title: String {
+        switch role {
+        case .personal: "My programs"
+        case .client: "Training with \(trainerEmail ?? "your trainer")"
+        case .trainer: name.isEmpty ? "Client space" : "\(name) (client)"
+        }
+    }
+}
+
+/// The switcher's groups (web SpacesSheet): yours, clients by name, trainers.
+public struct AccountSpaceGroups: Sendable, Equatable {
+    public let personal: AccountSpace?
+    public let clients: [AccountSpace]
+    public let trainers: [AccountSpace]
+
+    public init(_ spaces: [AccountSpace]) {
+        personal = spaces.first { $0.role == .personal }
+        clients = spaces.filter { $0.role == .trainer }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        trainers = spaces.filter { $0.role == .client }
     }
 }
 
@@ -56,6 +91,11 @@ public struct AccountContext: Sendable, Equatable {
     public var account: String { scope.account }
     public var space: String? { scope.hasSpace ? scope.shown.id : nil }
     public var generation: Int64 { scope.shown.generation }
+    /// The shown space, named once a sync of this grant has read the list.
+    public var shownSpace: AccountSpace? {
+        guard let space else { return nil }
+        return spaces.first { $0.id.utf8.elementsEqual(space.utf8) } ?? role.map { AccountSpace(id: space, role: $0) }
+    }
     /// Clients log against a trainer's plan and cannot change structure (web useCanEdit).
     public var canEditPrograms: Bool { role != .client }
 }

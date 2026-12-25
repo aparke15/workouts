@@ -352,6 +352,15 @@ public actor AccountService {
         return publish()
     }
 
+    /// The shown space is gone, or something else changed the scope. Open
+    /// what is left. With no space shown, the next one opens at once, as web
+    /// settle does. Only once per trigger.
+    private func settle(refreshed: Bool) async -> AccountSnapshot {
+        let reopened = await reopen(online: true)
+        guard !refreshed, phase == .ready, context?.scope.hasSpace == false else { return reopened }
+        return await sync(online: true, refreshed: true)
+    }
+
     /// Runs sync only when something is waiting to go up.
     public func syncIfPending(online: Bool) async -> AccountSnapshot {
         guard phase == .ready, let session = coordinator, let scope = context?.scope else { return publish() }
@@ -367,7 +376,7 @@ public actor AccountService {
         guard let previous = context, previous.scope == scope else { return }
         let role = list.first { $0.id.utf8.elementsEqual(scope.shown.id.utf8) }?.role
         context = AccountContext(scope: scope, role: role.map(AccountRole.init),
-                                 spaces: list.map { AccountSpace(id: $0.id, role: AccountRole($0.role)) },
+                                 spaces: list.map { AccountSpace($0) },
                                  accountType: previous.accountType, accountTypeKnown: previous.accountTypeKnown)
     }
 
@@ -395,20 +404,20 @@ public actor AccountService {
                 guard context?.scope == scope, !syncing else { return publish() }
                 return await sync(online: true, refreshed: true)
             case .scopeChanged:
-                return await reopen(online: true)
+                return await settle(refreshed: refreshed)
             case .offline: activity = activity == .loading ? .loading : .offline
             case .busy: break
             default: activity = .failed(.unavailable)
             }
         } else if let failure = error as? LifecycleError {
             switch failure {
-            case .denied: return await reopen(online: true)
+            case .denied: return await settle(refreshed: refreshed)
             case .activeWorkout: activity = .failed(.activeWorkout)
             default: activity = .failed(.unavailable)
             }
         } else if let failure = error as? ReplicationError {
             switch failure {
-            case .invalidated: return await reopen(online: true)
+            case .invalidated: return await settle(refreshed: refreshed)
             case .busy: break
             case .activeWorkoutConflict: activity = .failed(.activeWorkout)
             default: activity = .failed(.unavailable)
@@ -432,7 +441,7 @@ public actor AccountService {
     private func onboard(_ session: SessionCoordinator, scope: ScopeToken, list: [Membership]) async -> AccountSnapshot {
         do {
             if try await session.command({ try $0.hasLocalPrograms() }) {
-                return try await openPersonalSpace(from: scope, online: true)
+                return try await enterPersonalSpace(from: scope)
             }
         } catch {
             if context?.scope == scope {
@@ -460,7 +469,23 @@ public actor AccountService {
         case .refresh: return await sync(online: online)
         case .switchSpace(let id):
             guard online else { throw AccountError.offline }
-            return try await switchSpace(id, session: session, scope: scope)
+            if scope.shown.id.utf8.elementsEqual(id.utf8) { return publish() }
+            return try await leaving(scope) { try await self.switchSpace(id, session: session, scope: scope) }
+        }
+    }
+
+    /// Web switchSpace: send what is waiting before the shown space goes.
+    /// Whatever can't go up stays, and the switch refuses. If membership
+    /// changed meanwhile, show what the account has now, then report it.
+    private func leaving(_ scope: ScopeToken,
+                         _ change: () async throws -> AccountSnapshot) async throws -> AccountSnapshot {
+        let sent = await syncIfPending(online: true)
+        guard sent.phase == .ready else { return sent }
+        guard current(scope) != nil else { throw AccountError.scopeChanged }
+        do { return try await change() }
+        catch let error as AccountError where error == .denied || error == .scopeChanged {
+            _ = await sync(online: true)
+            throw error
         }
     }
 
@@ -498,8 +523,14 @@ public actor AccountService {
 
     /// The account's own space, made at most once by the server.
     public func openPersonalSpace(from scope: ScopeToken, online: Bool) async throws -> AccountSnapshot {
-        guard let session = current(scope), let previous = context else { throw AccountError.scopeChanged }
+        guard current(scope) != nil else { throw AccountError.scopeChanged }
         guard online else { throw AccountError.offline }
+        guard scope.hasSpace else { return try await enterPersonalSpace(from: scope) }
+        return try await leaving(scope) { try await self.enterPersonalSpace(from: scope) }
+    }
+
+    private func enterPersonalSpace(from scope: ScopeToken) async throws -> AccountSnapshot {
+        guard let session = current(scope), let previous = context else { throw AccountError.scopeChanged }
         if let personal = previous.spaces.first(where: { $0.role == .personal }) {
             return try await switchSpace(personal.id, session: session, scope: scope)
         }

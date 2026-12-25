@@ -6,7 +6,17 @@ package enum SpaceRole: Sendable { case personal, trainer, client }
 package struct Membership: Sendable, Equatable {
     package let id: String
     package let role: SpaceRole
-    package init(_ id: String, _ role: SpaceRole) { self.id = id; self.role = role }
+    /// For labels only. Nothing is decided by them.
+    package let name: String
+    package let trainerEmail: String?
+    package let members: Int
+    package init(_ id: String, _ role: SpaceRole, name: String = "", trainerEmail: String? = nil, members: Int = 1) {
+        self.id = id
+        self.role = role
+        self.name = name
+        self.trainerEmail = trainerEmail
+        self.members = members
+    }
 }
 
 /// These are logical operations for a synthetic adapter, not new RPCs.

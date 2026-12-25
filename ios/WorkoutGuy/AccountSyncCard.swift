@@ -55,9 +55,13 @@ struct AccountSyncCard: View {
         let snapshot = account.snapshot
         SyncStatusRow()
         if let context = snapshot.context {
-            if let role = context.role {
-                LabeledContent("Space", value: Self.spaceName(role))
+            if let shown = context.shownSpace {
+                LabeledContent("Space", value: shown.title)
                     .accessibilityIdentifier("account.space")
+                Button("Switch", systemImage: "arrow.left.arrow.right") { account.choosingSpace = true }
+                    .buttonStyle(WorkoutButtonStyle(variant: .secondary))
+                    .accessibilityHint("Shows your own programs, your clients and your trainer")
+                    .accessibilityIdentifier("account.switchSpace")
             }
             if context.role == .client {
                 Text("Your trainer manages the program. You log workouts and notes.")
@@ -89,14 +93,6 @@ struct AccountSyncCard: View {
 }
 
 extension AccountSyncCard {
-    static func spaceName(_ role: AccountRole) -> String {
-        switch role {
-        case .personal: "My programs"
-        case .trainer: "Client space (trainer)"
-        case .client: "Training with your trainer"
-        }
-    }
-
     static func problemText(_ problem: AccountSnapshot.SyncProblem) -> String {
         switch problem {
         case .goalReview: "Restored goals need a decision before anything syncs. Nothing was sent."
