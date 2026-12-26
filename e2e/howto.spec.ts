@@ -459,6 +459,27 @@ function sampleCanvas(canvas: Locator, isolateOutlines = false) {
   }, isolateOutlines);
 }
 
+// Presses an angle button and returns a digest of the frame it draws, read before the browser
+// composites it. A click and a screenshot wait on several software-rendered frames each, which made
+// them two thirds of the sweep.
+function turnTo(canvas: Locator, pill: Locator | null) {
+  return pill ? pill.evaluate(drawnFrame, true) : canvas.evaluate(drawnFrame, false);
+}
+async function drawnFrame(el: Element, press: boolean) {
+  const canvas = (press ? el.closest('[role=dialog]')!.querySelector('canvas') : el) as HTMLCanvasElement;
+  if (press) (el as HTMLButtonElement).click();
+  else document.documentElement.setAttribute('data-theme', document.documentElement.dataset.theme!); // asks for a redraw
+  // The viewer queues its draw first (from the click, or its theme observer), so this runs after it in the same frame.
+  await Promise.resolve();
+  await new Promise(requestAnimationFrame);
+  const gl = canvas.getContext('webgl2')!;
+  const data = new Uint8Array(canvas.width * canvas.height * 4);
+  gl.readPixels(0, 0, canvas.width, canvas.height, gl.RGBA, gl.UNSIGNED_BYTE, data);
+  if (!data.some(Boolean)) throw new Error('The viewer drew nothing');
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 // One login covers a group, so the sweep grows by whole tests instead of outgrowing one timeout.
 // The ten pilot demos stay in a single session, to keep opening many viewers in a row covered.
 const PILOT = 10;
@@ -474,6 +495,10 @@ for (let i = PILOT; i < keys.length; i += GROUP) groups.push(keys.slice(i, i + G
 for (const [index, group] of groups.entries()) {
   test(`3D demos render cleanly across angles and live themes, group ${index + 1}: ${group[0]} to ${group.at(-1)}`, { tag: '@3d' }, async ({ page }, info) => {
     test.setTimeout(120_000);
+    // The controls are the same for every demo, so the pilot group covers them as a person meets them:
+    // real clicks, and screenshots of what the browser shows. The rest check each demo's drawing.
+    const asShown = index === 0;
+    const screenshot = async (canvas: Locator) => (await canvas.screenshot()).toString('base64');
     let current = 'sign-in';
     const problems: string[] = [];
     page.on('console', (msg) => {
@@ -499,7 +524,7 @@ for (const [index, group] of groups.entries()) {
         await expect.poll(() => canvas.evaluate((el: HTMLCanvasElement) => el.width)).toBeGreaterThan(400);
         const slider = sheet.getByRole('slider', { name: 'demo position' });
         await slider.fill(String(keyPose[exercise] ?? 500));
-        let previous: Buffer | undefined;
+        let previous: string | undefined;
         for (const theme of ['midnight', 'paper']) {
           await page.evaluate((value) => {
             document.documentElement.dataset.theme = value;
@@ -507,15 +532,16 @@ for (const [index, group] of groups.entries()) {
           }, theme);
           for (const angle of ['front', '3/4', 'side', 'back']) {
             const pill = sheet.getByRole('button', { name: angle, exact: true });
-            await pill.click();
+            if (asShown) await pill.click();
+            const drawn = asShown ? '' : await turnTo(canvas, pill);
             await expect(pill).toHaveAttribute('aria-pressed', 'true');
             // Full player screenshots are for local review. CI only needs the canvas for assertions.
             if (!process.env.CI) {
               const name = [exercise.replace(/[^a-z0-9]+/g, '-').replace(/-$/, ''), theme, angle.replace('/', '-')].join('-');
               await player.screenshot({ path: info.outputPath(name + '.png') });
             }
-            const shot = await canvas.screenshot();
-            expect(shot.equals(previous ?? Buffer.alloc(0)), `${exercise} ${theme} ${angle}`).toBe(false);
+            const shot = asShown ? await screenshot(canvas) : drawn;
+            expect(shot === previous, `${exercise} ${theme} ${angle}`).toBe(false);
             if ((exercise === 'dumbbell shrug' && (angle === 'front' || angle === 'back')) ||
                 (exercise === 'single-arm hammer curl' && angle === 'front')) {
               const [left, right] = (await sampleCanvas(canvas)).highlights;
@@ -579,7 +605,8 @@ for (const [index, group] of groups.entries()) {
           await expect(paired).toHaveCount(0);
           await expect(slider).toHaveValue(position);
           await expect(sheet.getByRole('button', { name: 'back', exact: true })).toHaveAttribute('aria-pressed', 'true');
-          expect((await canvas.screenshot()).equals(previous!), exercise + ' restored pose').toBe(true);
+          const restored = asShown ? await screenshot(canvas) : await turnTo(canvas, null);
+          expect(restored === previous, exercise + ' restored pose').toBe(true);
         }
         if (exercise === 'dumbbell thrusters') {
           // The silhouette buffer must follow the canvas on resize, even while paused.
