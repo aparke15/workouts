@@ -39,6 +39,13 @@ public struct AccountSpace: Sendable, Equatable, Identifiable {
                   trainerEmail: membership.trainerEmail, members: membership.members)
     }
 
+    /// The same space for the coaching rules. It has no invite code: only
+    /// coaching's own list reads one.
+    public var coaching: CoachingSpace {
+        CoachingSpace(id: id, name: name, role: role == .client ? .client : .trainer, personal: role == .personal,
+                      trainerEmail: trainerEmail, members: members)
+    }
+
     /// Web spaceLabel, in the app's sentence case.
     public var title: String {
         switch role {

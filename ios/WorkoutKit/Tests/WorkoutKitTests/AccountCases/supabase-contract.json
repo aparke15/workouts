@@ -751,6 +751,993 @@
       },
       "status": 200,
       "response": []
+    },
+    {
+      "step": "coaching: add a client",
+      "user": "trainer",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/create_space",
+        "body": {
+          "p_name": "Sam",
+          "p_personal": false
+        }
+      },
+      "status": 200,
+      "response": [
+        {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "name": "Sam",
+          "invite_code": "INVITE",
+          "invite_expires_at": "2000-01-01T00:00:00.000Z",
+          "personal": false,
+          "trainer_email": "00000000-0000-4000-8000-000000000004@example.test",
+          "role": "trainer",
+          "members": 1
+        }
+      ],
+      "scoped": {
+        "operation": "coaching.createClient",
+        "body": {
+          "name": "Sam"
+        }
+      }
+    },
+    {
+      "step": "coaching: an individual cannot add a client",
+      "user": "client",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/create_space",
+        "body": {
+          "p_name": "X",
+          "p_personal": false
+        }
+      },
+      "status": 403,
+      "response": {
+        "code": "42501",
+        "message": "only trainer accounts can add clients"
+      },
+      "scoped": {
+        "operation": "coaching.createClient",
+        "body": {
+          "name": "X"
+        }
+      }
+    },
+    {
+      "step": "coaching: wrong code",
+      "user": "client",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/join_space",
+        "body": {
+          "p_code": "0000000000000000"
+        }
+      },
+      "status": 200,
+      "response": [],
+      "scoped": {
+        "operation": "coaching.join",
+        "body": {
+          "code": "0000000000000000"
+        }
+      }
+    },
+    {
+      "step": "coaching: expired code",
+      "user": "client",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/join_space",
+        "body": {
+          "p_code": "INVITE"
+        }
+      },
+      "status": 403,
+      "response": {
+        "code": "42501",
+        "message": "that invite code has expired. ask your trainer for a new one."
+      },
+      "scoped": {
+        "operation": "coaching.join",
+        "body": {
+          "code": "INVITE"
+        }
+      },
+      "refusal": "expired"
+    },
+    {
+      "step": "coaching: join",
+      "user": "client",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/join_space",
+        "body": {
+          "p_code": "INVITE"
+        }
+      },
+      "status": 200,
+      "response": [
+        {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "name": "Sam",
+          "invite_code": null,
+          "invite_expires_at": null,
+          "personal": false,
+          "trainer_email": "00000000-0000-4000-8000-000000000004@example.test",
+          "role": "client",
+          "members": 2
+        }
+      ],
+      "scoped": {
+        "operation": "coaching.join",
+        "body": {
+          "code": "INVITE"
+        }
+      }
+    },
+    {
+      "step": "coaching: used code",
+      "user": "late",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/join_space",
+        "body": {
+          "p_code": "INVITE"
+        }
+      },
+      "status": 403,
+      "response": {
+        "code": "42501",
+        "message": "that invite code has already been used"
+      },
+      "scoped": {
+        "operation": "coaching.join",
+        "body": {
+          "code": "INVITE"
+        }
+      },
+      "refusal": "used"
+    },
+    {
+      "step": "coaching: too many wrong codes",
+      "user": "late",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/join_space",
+        "body": {
+          "p_code": "0000000000000000"
+        }
+      },
+      "status": 400,
+      "response": {
+        "code": "54000",
+        "message": "too many wrong codes. try again in an hour."
+      },
+      "scoped": {
+        "operation": "coaching.join",
+        "body": {
+          "code": "0000000000000000"
+        }
+      },
+      "refusal": "limit"
+    },
+    {
+      "step": "coaching: spaces",
+      "user": "trainer",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/my_spaces",
+        "body": {}
+      },
+      "status": 200,
+      "response": [
+        {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "name": "test space",
+          "invite_code": "INVITE",
+          "invite_expires_at": "2000-01-01T00:00:00.000Z",
+          "personal": false,
+          "trainer_email": "00000000-0000-4000-8000-000000000004@example.test",
+          "role": "trainer",
+          "members": 1
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "name": "Sam",
+          "invite_code": "INVITE",
+          "invite_expires_at": "2000-01-01T00:00:00.000Z",
+          "personal": false,
+          "trainer_email": "00000000-0000-4000-8000-000000000004@example.test",
+          "role": "trainer",
+          "members": 2
+        }
+      ],
+      "scoped": {
+        "operation": "coaching.spaces",
+        "body": {}
+      }
+    },
+    {
+      "step": "coaching: body weight before sharing",
+      "user": "trainer",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/shared_body_entries",
+        "body": {
+          "p_space": "00000000-0000-4000-8000-000000000005"
+        }
+      },
+      "status": 200,
+      "response": [],
+      "scoped": {
+        "operation": "coaching.sharedBodyEntries",
+        "body": {
+          "space": "00000000-0000-4000-8000-000000000005"
+        }
+      }
+    },
+    {
+      "step": "coaching: check-ins before sharing",
+      "user": "trainer",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/shared_check_ins",
+        "body": {
+          "p_since": "2026-12-06"
+        }
+      },
+      "status": 200,
+      "response": [],
+      "scoped": {
+        "operation": "coaching.sharedCheckIns",
+        "body": {
+          "since": "2026-12-06"
+        }
+      }
+    },
+    {
+      "step": "coaching: share body weight",
+      "user": "client",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/set_body_share",
+        "body": {
+          "p_space": "00000000-0000-4000-8000-000000000005",
+          "p_on": true
+        }
+      },
+      "status": 204,
+      "response": null,
+      "scoped": {
+        "operation": "coaching.setBodyShare",
+        "body": {
+          "space": "00000000-0000-4000-8000-000000000005",
+          "on": true
+        }
+      }
+    },
+    {
+      "step": "coaching: share check-ins",
+      "user": "client",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/set_check_in_share",
+        "body": {
+          "p_space": "00000000-0000-4000-8000-000000000005",
+          "p_on": true
+        }
+      },
+      "status": 204,
+      "response": null,
+      "scoped": {
+        "operation": "coaching.setCheckInShare",
+        "body": {
+          "space": "00000000-0000-4000-8000-000000000005",
+          "on": true
+        }
+      }
+    },
+    {
+      "step": "coaching: a trainer cannot share for a client",
+      "user": "trainer",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/set_body_share",
+        "body": {
+          "p_space": "00000000-0000-4000-8000-000000000005",
+          "p_on": true
+        }
+      },
+      "status": 403,
+      "response": {
+        "code": "42501",
+        "message": "only a client can share with their trainer"
+      },
+      "scoped": {
+        "operation": "coaching.setBodyShare",
+        "body": {
+          "space": "00000000-0000-4000-8000-000000000005",
+          "on": true
+        }
+      }
+    },
+    {
+      "step": "coaching: body shares",
+      "user": "client",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/my_body_shares",
+        "body": {}
+      },
+      "status": 200,
+      "response": [
+        "00000000-0000-4000-8000-000000000005"
+      ],
+      "scoped": {
+        "operation": "coaching.bodyShares",
+        "body": {}
+      }
+    },
+    {
+      "step": "coaching: check-in shares",
+      "user": "client",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/my_check_in_shares",
+        "body": {}
+      },
+      "status": 200,
+      "response": [
+        "00000000-0000-4000-8000-000000000005"
+      ],
+      "scoped": {
+        "operation": "coaching.checkInShares",
+        "body": {}
+      }
+    },
+    {
+      "step": "coaching: shared body weight",
+      "user": "trainer",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/shared_body_entries",
+        "body": {
+          "p_space": "00000000-0000-4000-8000-000000000005"
+        }
+      },
+      "status": 200,
+      "response": [
+        {
+          "id": "body-1",
+          "data": {
+            "id": "body-1",
+            "date": "2026-12-10",
+            "unit": "kg",
+            "weight": 80,
+            "updatedAt": 2000
+          }
+        }
+      ],
+      "scoped": {
+        "operation": "coaching.sharedBodyEntries",
+        "body": {
+          "space": "00000000-0000-4000-8000-000000000005"
+        }
+      }
+    },
+    {
+      "step": "coaching: shared check-ins",
+      "user": "trainer",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/shared_check_ins",
+        "body": {
+          "p_since": "2026-12-06"
+        }
+      },
+      "status": 200,
+      "response": [
+        {
+          "space_id": "00000000-0000-4000-8000-000000000005",
+          "id": "checkin-2026-12-13",
+          "data": {
+            "id": "checkin-2026-12-13",
+            "sleep": 4,
+            "updatedAt": 2000,
+            "weekStart": "2026-12-13"
+          }
+        }
+      ],
+      "scoped": {
+        "operation": "coaching.sharedCheckIns",
+        "body": {
+          "since": "2026-12-06"
+        }
+      }
+    },
+    {
+      "step": "coaching: a client cannot read shares",
+      "user": "client",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/shared_body_entries",
+        "body": {
+          "p_space": "00000000-0000-4000-8000-000000000005"
+        }
+      },
+      "status": 403,
+      "response": {
+        "code": "42501",
+        "message": "only the trainer can do that"
+      },
+      "scoped": {
+        "operation": "coaching.sharedBodyEntries",
+        "body": {
+          "space": "00000000-0000-4000-8000-000000000005"
+        }
+      }
+    },
+    {
+      "step": "coaching: stop sharing check-ins",
+      "user": "client",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/set_check_in_share",
+        "body": {
+          "p_space": "00000000-0000-4000-8000-000000000005",
+          "p_on": false
+        }
+      },
+      "status": 204,
+      "response": null,
+      "scoped": {
+        "operation": "coaching.setCheckInShare",
+        "body": {
+          "space": "00000000-0000-4000-8000-000000000005",
+          "on": false
+        }
+      }
+    },
+    {
+      "step": "coaching: check-ins after stopping",
+      "user": "trainer",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/shared_check_ins",
+        "body": {
+          "p_since": "2026-12-06"
+        }
+      },
+      "status": 200,
+      "response": [],
+      "scoped": {
+        "operation": "coaching.sharedCheckIns",
+        "body": {
+          "since": "2026-12-06"
+        }
+      }
+    },
+    {
+      "step": "coaching: assign",
+      "user": "trainer",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/push_records",
+        "body": {
+          "p_space": "00000000-0000-4000-8000-000000000005",
+          "p_rows": [
+            {
+              "kind": "programs",
+              "id": "copy",
+              "data": {
+                "id": "copy",
+                "name": "Copy",
+                "weeks": 4,
+                "isTemplate": false,
+                "updatedAt": 3000
+              },
+              "updated_at": 3000
+            }
+          ]
+        }
+      },
+      "status": 200,
+      "response": [],
+      "scoped": {
+        "operation": "coaching.push",
+        "body": {
+          "space": "00000000-0000-4000-8000-000000000005",
+          "rows": [
+            {
+              "kind": "programs",
+              "id": "copy",
+              "data": {
+                "id": "copy",
+                "name": "Copy",
+                "weeks": 4,
+                "isTemplate": false,
+                "updatedAt": 3000
+              },
+              "updated_at": 3000
+            }
+          ]
+        }
+      },
+      "normalized": []
+    },
+    {
+      "step": "coaching: assign, one refused",
+      "user": "trainer",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/push_records",
+        "body": {
+          "p_space": "00000000-0000-4000-8000-000000000005",
+          "p_rows": [
+            {
+              "kind": "programs",
+              "id": "bad",
+              "data": {
+                "id": "other",
+                "name": "X",
+                "weeks": 4,
+                "isTemplate": false,
+                "updatedAt": 3000
+              },
+              "updated_at": 3000
+            },
+            {
+              "kind": "programs",
+              "id": "copy-2",
+              "data": {
+                "id": "copy-2",
+                "name": "Copy 2",
+                "weeks": 4,
+                "isTemplate": false,
+                "updatedAt": 3000
+              },
+              "updated_at": 3000
+            }
+          ]
+        }
+      },
+      "status": 200,
+      "response": [
+        {
+          "kind": "programs",
+          "id": "bad",
+          "data": {
+            "id": "other",
+            "name": "X",
+            "weeks": 4,
+            "updatedAt": 3000,
+            "isTemplate": false
+          },
+          "updated_at": 3000,
+          "rev": null,
+          "refused": "invalid"
+        }
+      ],
+      "scoped": {
+        "operation": "coaching.push",
+        "body": {
+          "space": "00000000-0000-4000-8000-000000000005",
+          "rows": [
+            {
+              "kind": "programs",
+              "id": "bad",
+              "data": {
+                "id": "other",
+                "name": "X",
+                "weeks": 4,
+                "isTemplate": false,
+                "updatedAt": 3000
+              },
+              "updated_at": 3000
+            },
+            {
+              "kind": "programs",
+              "id": "copy-2",
+              "data": {
+                "id": "copy-2",
+                "name": "Copy 2",
+                "weeks": 4,
+                "isTemplate": false,
+                "updatedAt": 3000
+              },
+              "updated_at": 3000
+            }
+          ]
+        }
+      },
+      "normalized": [
+        {
+          "kind": "programs",
+          "id": "bad",
+          "data": {
+            "id": "other",
+            "name": "X",
+            "weeks": 4,
+            "updatedAt": 3000,
+            "isTemplate": false
+          },
+          "updated_at": 3000,
+          "rev": 0,
+          "refused": "invalid"
+        }
+      ]
+    },
+    {
+      "step": "coaching: a stranger cannot assign",
+      "user": "b",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/push_records",
+        "body": {
+          "p_space": "00000000-0000-4000-8000-000000000005",
+          "p_rows": [
+            {
+              "kind": "programs",
+              "id": "copy",
+              "data": {
+                "id": "copy",
+                "name": "Copy",
+                "weeks": 4,
+                "isTemplate": false,
+                "updatedAt": 4000
+              },
+              "updated_at": 4000
+            }
+          ]
+        }
+      },
+      "status": 403,
+      "response": {
+        "code": "42501",
+        "message": "not a member of this space"
+      },
+      "scoped": {
+        "operation": "coaching.push",
+        "body": {
+          "space": "00000000-0000-4000-8000-000000000005",
+          "rows": [
+            {
+              "kind": "programs",
+              "id": "copy",
+              "data": {
+                "id": "copy",
+                "name": "Copy",
+                "weeks": 4,
+                "isTemplate": false,
+                "updatedAt": 4000
+              },
+              "updated_at": 4000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "step": "coaching: a client's records",
+      "user": "trainer",
+      "request": {
+        "method": "GET",
+        "path": "rest/v1/records",
+        "query": [
+          [
+            "select",
+            "kind,id,data,updated_at,rev"
+          ],
+          [
+            "space_id",
+            "eq.00000000-0000-4000-8000-000000000005"
+          ],
+          [
+            "kind",
+            "in.(programs,programStates)"
+          ],
+          [
+            "rev",
+            "gt.0"
+          ],
+          [
+            "order",
+            "rev.asc"
+          ],
+          [
+            "limit",
+            "1000"
+          ]
+        ]
+      },
+      "status": 200,
+      "response": [
+        {
+          "kind": "programs",
+          "id": "copy",
+          "data": {
+            "id": "copy",
+            "name": "Copy",
+            "weeks": 4,
+            "updatedAt": 3000,
+            "isTemplate": false
+          },
+          "updated_at": 3000,
+          "rev": 6
+        },
+        {
+          "kind": "programs",
+          "id": "copy-2",
+          "data": {
+            "id": "copy-2",
+            "name": "Copy 2",
+            "weeks": 4,
+            "updatedAt": 3000,
+            "isTemplate": false
+          },
+          "updated_at": 3000,
+          "rev": 7
+        }
+      ],
+      "scoped": {
+        "operation": "coaching.records",
+        "body": {
+          "space": "00000000-0000-4000-8000-000000000005",
+          "kinds": [
+            "programs",
+            "programStates"
+          ],
+          "after": 0
+        }
+      },
+      "normalized": [
+        {
+          "kind": "programs",
+          "id": "copy",
+          "data": {
+            "id": "copy",
+            "name": "Copy",
+            "weeks": 4,
+            "updatedAt": 3000,
+            "isTemplate": false
+          },
+          "updated_at": 3000,
+          "rev": 6
+        },
+        {
+          "kind": "programs",
+          "id": "copy-2",
+          "data": {
+            "id": "copy-2",
+            "name": "Copy 2",
+            "weeks": 4,
+            "updatedAt": 3000,
+            "isTemplate": false
+          },
+          "updated_at": 3000,
+          "rev": 7
+        }
+      ]
+    },
+    {
+      "step": "coaching: a client's recent records",
+      "user": "trainer",
+      "request": {
+        "method": "GET",
+        "path": "rest/v1/records",
+        "query": [
+          [
+            "select",
+            "kind,id,data,updated_at,rev"
+          ],
+          [
+            "space_id",
+            "eq.00000000-0000-4000-8000-000000000005"
+          ],
+          [
+            "kind",
+            "in.(programs,programStates)"
+          ],
+          [
+            "rev",
+            "gt.0"
+          ],
+          [
+            "updated_at",
+            "gt.3000"
+          ],
+          [
+            "order",
+            "rev.asc"
+          ],
+          [
+            "limit",
+            "1000"
+          ]
+        ]
+      },
+      "status": 200,
+      "response": [],
+      "scoped": {
+        "operation": "coaching.records",
+        "body": {
+          "space": "00000000-0000-4000-8000-000000000005",
+          "kinds": [
+            "programs",
+            "programStates"
+          ],
+          "after": 0,
+          "since": 3000
+        }
+      },
+      "normalized": []
+    },
+    {
+      "step": "coaching: a stranger reads nothing",
+      "user": "b",
+      "request": {
+        "method": "GET",
+        "path": "rest/v1/records",
+        "query": [
+          [
+            "select",
+            "kind,id,data,updated_at,rev"
+          ],
+          [
+            "space_id",
+            "eq.00000000-0000-4000-8000-000000000005"
+          ],
+          [
+            "kind",
+            "in.(programs,programStates)"
+          ],
+          [
+            "rev",
+            "gt.0"
+          ],
+          [
+            "order",
+            "rev.asc"
+          ],
+          [
+            "limit",
+            "1000"
+          ]
+        ]
+      },
+      "status": 200,
+      "response": [],
+      "scoped": {
+        "operation": "coaching.records",
+        "body": {
+          "space": "00000000-0000-4000-8000-000000000005",
+          "kinds": [
+            "programs",
+            "programStates"
+          ],
+          "after": 0
+        }
+      },
+      "normalized": []
+    },
+    {
+      "step": "coaching: a client cannot renew the code",
+      "user": "client",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/new_invite_code",
+        "body": {
+          "p_space": "00000000-0000-4000-8000-000000000005"
+        }
+      },
+      "status": 403,
+      "response": {
+        "code": "42501",
+        "message": "only the trainer can do that"
+      },
+      "scoped": {
+        "operation": "coaching.newInviteCode",
+        "body": {
+          "space": "00000000-0000-4000-8000-000000000005"
+        }
+      }
+    },
+    {
+      "step": "coaching: new code",
+      "user": "trainer",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/new_invite_code",
+        "body": {
+          "p_space": "00000000-0000-4000-8000-000000000005"
+        }
+      },
+      "status": 200,
+      "response": [
+        {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "name": "Sam",
+          "invite_code": "INVITE",
+          "invite_expires_at": "2000-01-01T00:00:00.000Z",
+          "personal": false,
+          "trainer_email": "00000000-0000-4000-8000-000000000004@example.test",
+          "role": "trainer",
+          "members": 2
+        }
+      ],
+      "scoped": {
+        "operation": "coaching.newInviteCode",
+        "body": {
+          "space": "00000000-0000-4000-8000-000000000005"
+        }
+      }
+    },
+    {
+      "step": "coaching: remove the client",
+      "user": "trainer",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/remove_client",
+        "body": {
+          "p_space": "00000000-0000-4000-8000-000000000005"
+        }
+      },
+      "status": 200,
+      "response": [
+        {
+          "id": "00000000-0000-4000-8000-000000000005",
+          "name": "Sam",
+          "invite_code": "INVITE",
+          "invite_expires_at": "2000-01-01T00:00:00.000Z",
+          "personal": false,
+          "trainer_email": "00000000-0000-4000-8000-000000000004@example.test",
+          "role": "trainer",
+          "members": 1
+        }
+      ],
+      "scoped": {
+        "operation": "coaching.removeClient",
+        "body": {
+          "space": "00000000-0000-4000-8000-000000000005"
+        }
+      }
+    },
+    {
+      "step": "coaching: body weight after removal",
+      "user": "trainer",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/shared_body_entries",
+        "body": {
+          "p_space": "00000000-0000-4000-8000-000000000005"
+        }
+      },
+      "status": 200,
+      "response": [],
+      "scoped": {
+        "operation": "coaching.sharedBodyEntries",
+        "body": {
+          "space": "00000000-0000-4000-8000-000000000005"
+        }
+      }
+    },
+    {
+      "step": "coaching: shares after removal",
+      "user": "client",
+      "request": {
+        "method": "POST",
+        "path": "rest/v1/rpc/my_body_shares",
+        "body": {}
+      },
+      "status": 200,
+      "response": [],
+      "scoped": {
+        "operation": "coaching.bodyShares",
+        "body": {}
+      }
     }
   ]
 }
