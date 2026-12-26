@@ -385,6 +385,30 @@ final class AccountSyncTests: XCTestCase {
         never("Program A")
     }
 
+    func testExpiredSessionRelaunchOfflineOffersRetryAndKeepsTrainingClosed() {
+        let issued = Int64(Date.now.timeIntervalSince1970 * 1000)
+        app.launchEnvironment["WORKOUT_TEST_NOW"] = String(issued)
+        launch(["-syntheticShortSession"])
+        signIn("a@example.invalid")
+        tap("tab.workout")
+        see("Program A", timeout: 12)
+        app.terminate()
+
+        // Move the fixture clock past the eight-second session without sleeping.
+        app.launchEnvironment["WORKOUT_TEST_NOW"] = String(issued + 60_000)
+        launch(["-syntheticServerOffline"])
+        let gate = app.descendants(matching: .any)["gate.offline"]
+        XCTAssertTrue(gate.waitForExistence(timeout: 10))
+        let retry = app.buttons["gate.retry"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 5))
+        XCTAssertTrue(retry.isHittable)
+        never("Program A")
+        tap("gate.retry")
+        XCTAssertTrue(gate.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["tab.workout"].exists)
+        never("Program A")
+    }
+
     func testRevokedSessionAsksToSignInAgainAndShowsNothing() {
         launch()
         signIn("a@example.invalid")

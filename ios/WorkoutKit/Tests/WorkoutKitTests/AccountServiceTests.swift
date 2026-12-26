@@ -636,6 +636,38 @@ final class AccountServiceTests: XCTestCase {
         XCTAssertTrue(present)
     }
 
+    func testAccountExpiredOfflineRelaunchRecoversWhenTheProviderReturns() async throws {
+        let dir = try folder()
+        let remote = server { $0.sessionLifetime = 8_000 }
+        let url = dir.appending(path: "w.sqlite")
+        let first = service(try WorkoutStore(url: url), remote, folder: dir)
+        _ = await first.start(online: true)
+        let signedIn = try await signIn(first, "a@example.invalid")
+        let original = try XCTUnwrap(signedIn.trainingScope)
+        let saved = try await has(first, original, program: "program-a")
+        XCTAssertTrue(saved)
+
+        clock.withLock { $0 += 60_000 }
+        remote.setOnline(false)
+        let relaunched = service(try WorkoutStore(url: url), remote, folder: dir)
+        // The path monitor may still report connectivity when the provider is unreachable.
+        let locked = await relaunched.start(online: true)
+        XCTAssertEqual(locked.phase, .locked(.offline))
+        XCTAssertNil(locked.context)
+        XCTAssertNil(locked.trainingScope)
+        let retry = await relaunched.sync(online: false)
+        XCTAssertEqual(retry.phase, .locked(.offline))
+        XCTAssertNil(retry.trainingScope)
+
+        remote.setOnline(true)
+        let recovered = await relaunched.sync(online: true)
+        let restored = try XCTUnwrap(recovered.trainingScope)
+        XCTAssertEqual(recovered.context?.account, "synthetic-a")
+        XCTAssertEqual(restored.shown.id, original.shown.id)
+        let present = try await has(relaunched, restored, program: "program-a")
+        XCTAssertTrue(present)
+    }
+
     func testAccountRevocationLocksButKeepsUnsentEditsForTheSameOwner() async throws {
         let dir = try folder()
         let remote = server()
