@@ -65,6 +65,34 @@ For changes outside `ios/` and `fixtures/`, skip Gaius when the desktop
 checks also confirm that generated parity and replication inputs are
 unchanged. Run native verification if either input changes.
 
+### Comparing the two simulator runtimes
+
+The [GitHub workflow](../../.github/workflows/test.yml) runs on Linux.
+It exercises the web app and shared fixtures. Record the native result
+against the proposed merge tree separately. For the iOS 26 and 27
+regression check in [#216](https://github.com/aparke15/workouts/issues/216),
+use the same checkout and Xcode for both runs.
+
+```sh
+git rev-parse HEAD 'HEAD^{tree}'
+xcodebuild -version
+xcrun simctl list devices available
+# Set IOS26 and IOS27 to the corresponding iPhone 17 UDIDs from that list.
+SIMULATOR_UDID="${IOS26:?choose the iOS 26.3 device}" ios/scripts/verify.sh --passes 2
+SIMULATOR_UDID="${IOS27:?choose the iOS 27.3 device}" ios/scripts/verify.sh --passes 2
+```
+
+Compare the test identifiers across the passes. Record any failure,
+the first failing interaction, and whether a replay on a fresh simulator
+reproduced it. A focused replay helps diagnose a problem. The full runs
+on the repaired source establish the result for the merge.
+
+For changes to backup and import, the [recovery rehearsal](../../docs/specs/iphone-cutover.md)
+uses temporary stores to check the web and Swift exports in both directions.
+It runs separately from the simulator journeys.
+
+### Network guard
+
 The guarded UI tests check the visible `home.title` heading and launch with
 `-checkOfflineLaunch`. In Debug this installs a URLProtocol before the first
 scene and fails on HTTP(S) loads routed through it. The test checks that the
