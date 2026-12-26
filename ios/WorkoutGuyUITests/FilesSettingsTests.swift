@@ -123,8 +123,12 @@ final class FilesSettingsTests: XCTestCase {
         XCTAssertFalse(selected("settings.unit.kg"))
         failure.buttons["Retry"].tap()
         XCTAssertTrue(app.buttons["settings.unit.kg"].wait(for: \.isSelected, toEqual: true, timeout: 5))
+        // A fast swipe can leave only the edge of blue below the header
+        // and scroll the accent swatch out of the lazy grid.
+        if !app.buttons["settings.mark.color.blue"].settlesOnScreen() { app.swipeUp(velocity: .slow) }
         tap("settings.mark.color.blue")
         XCTAssertTrue(app.buttons["settings.mark.color.blue"].wait(for: \.isSelected, toEqual: true, timeout: 5))
+        XCTAssertTrue(app.buttons["settings.mark.color.accent"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["settings.mark.color.accent"].isSelected)
 
         app.terminate()
