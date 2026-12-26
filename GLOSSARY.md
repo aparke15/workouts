@@ -130,6 +130,10 @@ _Avoid_: clone, duplicate (that's one use of a copy)
 Every record of an exported program, history included (logs, notes, replies, swapped-out and deleted exercises), added as a new program under new ids. Not a copy: nothing is reset to week 1 or left behind.
 _Avoid_: restore (that's a backup), copy
 
+**Device copy**:
+A phone's own version of a program, kept as a new program beside the server's when a first load can't settle the two ("keep both copies"). A program import of the phone's records, history included, named "… (device copy 2026-12-25)". It has no program state, so the server's current program stays. Its records' ids say what they were copied from (`devcopy-…`), so training in both programs counts once in the calendar, progress and client overviews.
+_Avoid_: backup, duplicate
+
 ### Logging sets
 
 **Superset**:

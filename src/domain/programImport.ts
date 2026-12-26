@@ -61,12 +61,12 @@ const isLive = (r: BaseRecord) => r.deletedAt === undefined || r.deletedAt === n
  * data has two rows in one slot (a removed one), the live one takes the slot and the other gets a
  * fresh id, its logs following it. Never a draft.
  */
-export function remapForImport(data: ProgramExport, opts: { newId: () => ID; now: number }): ImportRecords {
+export function remapForImport(data: ProgramExport, opts: { newId: (old: ID) => ID; now: number }): ImportRecords {
   const t = opts.now;
   const ids = new Map<ID, ID>();
   const map = (old: ID): ID => {
     let n = ids.get(old);
-    if (!n) ids.set(old, (n = opts.newId()));
+    if (!n) ids.set(old, (n = opts.newId(old)));
     return n;
   };
   const programId = map(data.program.id);
@@ -84,7 +84,7 @@ export function remapForImport(data: ProgramExport, opts: { newId: () => ID; now
     const taken = new Set<ID>();
     for (const r of [...fileRows(k)].sort((x, y) => Number(!isLive(x)) - Number(!isLive(y)))) {
       const slot = slotId(withRefs(k, r));
-      ids.set(r.id, taken.has(slot) ? opts.newId() : slot);
+      ids.set(r.id, taken.has(slot) ? opts.newId(r.id) : slot);
       taken.add(slot);
     }
   }
