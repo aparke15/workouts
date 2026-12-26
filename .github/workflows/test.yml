@@ -1,7 +1,7 @@
 name: test
 
 # The whole suite (typecheck, unit tests, e2e) on every pull request into main. Only the 3D demo sweep
-# goes by path: it is about 42 runner-minutes for 742 demos, and nothing outside its inputs can change
+# goes by path: it is about 35 runner-minutes for 742 demos, and nothing outside its inputs can change
 # how they render. Other pull requests run its first group (ten demos). A manual run always sweeps all.
 on:
   pull_request:
@@ -54,7 +54,7 @@ jobs:
             ^(public/exercise-media/|src/data/|src/[^/]+\.css$
             |src/ui/(exercise[^/]*|bodyPaths|howto|theme)\.tsx?$
             |src/domain/(exerciseAnimation|howto)\.ts$
-            |e2e/(howto\.spec|helpers|fixtures|fake-supabase)\.ts$
+            |e2e/(howto\.spec|helpers|fixtures|fake-supabase|serve|site)\.ts$
             |(playwright|vite)\.config\.ts$|package\.json$|pnpm-lock\.yaml$|\.nvmrc$|index\.html$
             |\.github/workflows/test\.yml$)
         run: |
@@ -65,9 +65,14 @@ jobs:
             {"name":"shard 3/4","id":"3","args":"--shard=3/4 --grep-invert @3d"},
             {"name":"shard 4/4","id":"4","args":"--shard=4/4 --grep-invert @3d"}]'
           sweep='[
-            {"name":"3D 1/3","id":"3d-1","args":"--shard=1/3 --grep @3d --workers=1"},
-            {"name":"3D 2/3","id":"3d-2","args":"--shard=2/3 --grep @3d --workers=1"},
-            {"name":"3D 3/3","id":"3d-3","args":"--shard=3/3 --grep @3d --workers=1"}]'
+            {"name":"3D 1/8","id":"3d-1","args":"--shard=1/8 --grep @3d --workers=1"},
+            {"name":"3D 2/8","id":"3d-2","args":"--shard=2/8 --grep @3d --workers=1"},
+            {"name":"3D 3/8","id":"3d-3","args":"--shard=3/8 --grep @3d --workers=1"},
+            {"name":"3D 4/8","id":"3d-4","args":"--shard=4/8 --grep @3d --workers=1"},
+            {"name":"3D 5/8","id":"3d-5","args":"--shard=5/8 --grep @3d --workers=1"},
+            {"name":"3D 6/8","id":"3d-6","args":"--shard=6/8 --grep @3d --workers=1"},
+            {"name":"3D 7/8","id":"3d-7","args":"--shard=7/8 --grep @3d --workers=1"},
+            {"name":"3D 8/8","id":"3d-8","args":"--shard=8/8 --grep @3d --workers=1"}]'
           sample='[{"name":"3D sample","id":"3d-sample","args":"--grep \"group 1:.*@3d\" --workers=1"}]'
           # The folded pattern has a space at each line break.
           pattern="${SWEEP_INPUTS// /}"
@@ -84,11 +89,12 @@ jobs:
           fi
           echo "shards=$(jq -cn --argjson a "$shards" --argjson b "$sweep" '$a + $b')" >> "$GITHUB_OUTPUT"
 
-  # The browser tests split across runners, each with its own builds and fake Supabase. The rest of
-  # the suite runs in four shards. The 3D demo sweep (tagged @3d in e2e/howto.spec.ts) is a quarter
-  # of the suite and CPU-bound, so two at once on one runner each take ~1.6x as long: it gets three
-  # runners of its own, one test at a time, when the plan job asks for it. Each job uploads a blob
-  # report; the e2e job below merges them into one.
+  # The browser tests split across runners, each with its own builds and fake Supabase. The 3D demo
+  # sweep (tagged @3d in e2e/howto.spec.ts) opens every built-in exercise and is most of the suite's
+  # time. It's CPU-bound, so two at once on one runner each take ~1.6x as long: when the plan job asks
+  # for the full sweep, it gets eight runners of its own, one test at a time, enough to finish
+  # alongside the four shards that run the rest. Each job uploads a blob report; the e2e job below
+  # merges them into one.
   e2e-shard:
     name: e2e ${{ matrix.name }}
     needs: plan
@@ -163,7 +169,7 @@ jobs:
         with:
           pattern: blob-report-*
           path: all-blob-reports
-      # Blobs are named after their shard number ("shard 1/4" and "3D 1/3" both end in -1.zip), so
+      # Blobs are named after their shard number ("shard 1/4" and "3D 1/8" both end in -1.zip), so
       # prefix each with its artifact's name to be sure none overwrites another.
       - run: |
           for dir in all-blob-reports/*/; do
