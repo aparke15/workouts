@@ -234,5 +234,8 @@ export default defineConfig(({ mode }) => ({
     // A process per core takes about 9 GB on a 32-thread desktop, where several agents often run the
     // suite at once. Eight take half that. Keep processes: threads ignore changes to process.env.TZ.
     maxWorkers: Math.min(8, Math.max(1, availableParallelism() - 1)),
+    // Some tests take 1 to 3 s alone. With several agents or builds running, that passes the default 5 s
+    // and fails a healthy suite.
+    testTimeout: 20_000,
   },
 }));
