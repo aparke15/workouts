@@ -90,6 +90,22 @@ final class TrainingDebug {
     let recoveryOffer: Duration = testing && ProcessInfo.processInfo.arguments.contains("-holdRecoveryNotice")
         ? .seconds(600) : .seconds(5)
 
+    /// Deliver one synthetic edit result after another account has opened.
+    /// The switch runs outside the transaction and only under the offline test provider.
+    enum LateReply: String { case setting, timer, skip, theme, correction, body }
+    var switchAccount: (@MainActor () async -> Void)?
+    private var lateReply: LateReply? = {
+        let args = ProcessInfo.processInfo.arguments
+        guard let flag = args.firstIndex(of: "-lateReply"), args.indices.contains(flag + 1) else { return nil }
+        return LateReply(rawValue: args[flag + 1])
+    }()
+
+    func afterReply(_ edit: LateReply) async {
+        guard Self.testing, lateReply == edit, let switchAccount else { return }
+        lateReply = nil
+        await switchAccount()
+    }
+
     func bodyFault() -> WriteFault {
         defer { failBody = false }
         return WriteFault(inject: Self.testing && failBody)

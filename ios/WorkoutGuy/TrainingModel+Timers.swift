@@ -38,6 +38,9 @@ extension TrainingModel {
                     #endif
                     return (library, nil, false)
                 }
+                #if DEBUG
+                if case .countdown = action { await debug.afterReply(.timer) }
+                #endif
                 guard self.store === store else { left = true; return }
                 if let action, !result.recovered {
                     switch action {

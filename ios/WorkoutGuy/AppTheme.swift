@@ -182,16 +182,22 @@ final class AppTheme {
                 if !model.saving { model.snapshot = snapshot }
                 if let announce { UIAccessibility.post(notification: .announcement, argument: announce) }
                 done?()
-            } catch _ where model.store !== store {
-                // Never offer this change again to whoever is shown now.
-            } catch ThemeSettingsError.stale {
-                changedElsewhere = true
-                await load(model, afterConflict: true)
-            } catch ThemeSettingsError.invalid {
-                refused = true
             } catch {
-                failedStore = store
-                failure = change
+                #if DEBUG
+                await model.debug.afterReply(.theme)
+                #endif
+                // Never offer this change again to whoever is shown now.
+                guard model.store === store else { return }
+                switch error {
+                case ThemeSettingsError.stale:
+                    changedElsewhere = true
+                    await load(model, afterConflict: true)
+                case ThemeSettingsError.invalid:
+                    refused = true
+                default:
+                    failedStore = store
+                    failure = change
+                }
             }
         }
     }

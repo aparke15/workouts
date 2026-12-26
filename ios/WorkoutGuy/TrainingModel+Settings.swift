@@ -28,6 +28,9 @@ extension TrainingModel {
             #endif
             return (try tx.accountPreferences(), try tx.trainingSnapshot(draft: draft))
         }
+        #if DEBUG
+        await debug.afterReply(.setting)
+        #endif
         committed(to: store)
         guard self.store === store else { throw StoreError.wrongSpace }
         snapshot = next
