@@ -280,6 +280,7 @@ Evidence still needed before opening the gate:
 | `-syntheticRevoke` | Revokes every session at launch |
 | `-syntheticShortSession` | Access tokens last eight seconds |
 | `-syntheticRefuseSettings` | The server refuses `accountSettings` pushes |
+| `-lateReply <edit>` | In the offline synthetic fixture, open account B after the store reply for A but before the screen handles it. Choose `setting`, `timer`, `skip`, `correction`, `body`, or `theme` with `-failFirstTheme`. |
 | `-holdRecoveryNotice` | The program Undo notice stays ten minutes, not five seconds. Needs `WORKOUT_TEST_ID` |
 | `-syntheticRestoredGoals` | Gives `restored@example.invalid` another version of the `-localGoalFile` backup. `-changedCounting` or `-competingLog` makes its review blocked |
 | `-staleGoalReview` | Another device renames that program just before the first goal choices are confirmed |

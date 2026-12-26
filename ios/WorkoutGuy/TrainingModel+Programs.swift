@@ -62,6 +62,9 @@ extension TrainingModel {
                 let updated = try await store.command(in: space) { tx in
                     try tx.changeWorkoutSkip(action, reviewing: review, stamp)
                 }
+                #if DEBUG
+                await debug.afterReply(.skip)
+                #endif
                 committed(to: store)
                 guard self.store === store else { left = true; return }
                 snapshot = updated

@@ -67,6 +67,21 @@ final class AccountModel {
         service = AccountService(store: writer, environment: environment,
                                  stamp: { TrainingWrite(at: TrainingModel.now, ids: RandomIDs()) })
         configured = environment.isConfigured
+        #if DEBUG
+        if synthetic != nil, TrainingDebug.testing {
+            training.debug.switchAccount = { [weak self] in
+                guard let self, self.synthetic != nil else { return }
+                // Only the offline UI fixtures use this queue. Finish each step
+                // before returning the held reply to the view model.
+                self.signOut(discardUnsent: true)
+                await self.queue?.value
+                self.sendCode(to: "b@example.invalid")
+                await self.queue?.value
+                self.verify(SyntheticAccountServer.code)
+                await self.queue?.value
+            }
+        }
+        #endif
         if configured { watchNetwork() }
         run { service, online in await service.start(online: online) }
     }

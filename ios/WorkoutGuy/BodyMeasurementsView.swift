@@ -33,6 +33,9 @@ extension TrainingModel {
             #endif
             return (updated, try tx.trainingSnapshot())
         }
+        #if DEBUG
+        await debug.afterReply(.body)
+        #endif
         guard self.store === store, self.space == space, canOpenBodyJournal else { throw StoreError.wrongSpace }
         snapshot = fresh
         committed(to: store)

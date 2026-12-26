@@ -432,3 +432,113 @@ final class AccountSyncTests: XCTestCase {
         see("Program A", timeout: 12)
     }
 }
+
+// An edit has returned from SQLite but its view has not handled the result.
+// The Debug-only fixture opens B in that interval. B must be able to keep
+// using the screen without an alert, a retry or the old account's data.
+extension AccountSyncTests {
+    private func signInForLateReply(_ edit: String, _ flags: [String] = []) {
+        launch(["-lateReply", edit] + flags)
+        signIn("a@example.invalid")
+        tap("tab.workout")
+        see("Program A", timeout: 12)
+    }
+
+    private func showsOnlyB(_ leftovers: [String] = [], line: UInt = #line) {
+        let tab = app.buttons["tab.workout"].firstMatch
+        XCTAssertTrue(tab.waitForExistence(timeout: 20), "tab.workout", line: line)
+        tab.tap()
+        see("Program B", timeout: 12, line: line)
+        never("Program A", line: line)
+        for text in leftovers { never(text, line: line) }
+    }
+
+    private func revealEdit(_ id: String, line: UInt = #line) -> XCUIElement {
+        let button = app.buttons[id].firstMatch
+        for _ in 0..<6 where !button.settlesOnScreen() {
+            if button.exists, let frame = try? button.snapshot().frame,
+               !frame.isEmpty, frame.midY < app.frame.midY {
+                app.swipeDown(velocity: .slow)
+            } else {
+                app.swipeUp(velocity: .slow)
+            }
+        }
+        XCTAssertTrue(button.settlesOnScreen(), id, line: line)
+        XCTAssertTrue(button.isEnabled || button.wait(for: \.isEnabled, toEqual: true, timeout: 6), id, line: line)
+        return button
+    }
+
+    func testLateSettingReplyFromThePreviousAccountChangesNothing() {
+        signInForLateReply("setting")
+        tap("tab.account")
+        revealEdit("settings.unit.kg").tap()
+        showsOnlyB()
+        tap("tab.account")
+        XCTAssertFalse(revealEdit("settings.unit.kg").isSelected)
+        XCTAssertFalse(app.alerts["Couldn’t save setting"].exists)
+    }
+
+    func testLateTimerReplyFromThePreviousAccountChangesNothing() {
+        signInForLateReply("timer")
+        revealEdit("workout.timers").tap()
+        XCTAssertTrue(revealEdit("5s").isSelected)
+        revealEdit("3s").tap()
+        showsOnlyB()
+        XCTAssertFalse(app.buttons["timers.back"].exists)
+        revealEdit("workout.timers").tap()
+        XCTAssertTrue(revealEdit("5s").isSelected)
+    }
+
+    func testLateSkipReplyFromThePreviousAccountChangesNothing() {
+        signInForLateReply("skip")
+        revealEdit("workout.skip.day").tap()
+        showsOnlyB(["skipped"])
+        XCTAssertTrue(app.buttons["Start A"].exists)
+    }
+
+    func testLateCorrectionReplyFromThePreviousAccountChangesNothing() {
+        signInForLateReply("correction")
+        tap("Start A")
+        revealEdit("workout.log").tap()
+        see("1 of 2 sets logged")
+        let order = revealEdit("workout.order")
+        if order.value as? String == "Collapsed" { order.tap() }
+        let correct = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "workout.correct.")).firstMatch
+        XCTAssertTrue(correct.waitForExistence(timeout: 6))
+        revealEdit(correct.identifier).tap()
+        type("22.5", into: "correction.weight")
+        tap("Done")
+        revealEdit("correction.save").tap()
+        showsOnlyB(["set corrected", "sets logged"])
+        XCTAssertFalse(app.buttons["correction.undo"].exists)
+    }
+
+    func testLateBodyReplyFromThePreviousAccountChangesNothing() {
+        signInForLateReply("body")
+        tap("tab.progress")
+        tap("muscles.history")
+        revealEdit("body.log").tap()
+        type("80", into: "body.weight")
+        tap("body.save")
+        showsOnlyB()
+        tap("tab.progress")
+        tap("muscles.history")
+        XCTAssertTrue(app.staticTexts["body.empty"].waitForExistence(timeout: 8))
+    }
+
+    func testLateThemeFailureFromThePreviousAccountShowsNothing() {
+        signInForLateReply("theme", ["-failFirstTheme"])
+        tap("tab.account")
+        revealEdit("account.theme").tap()
+        revealEdit("theme.option.plum").tap()
+        showsOnlyB()
+        tap("tab.account")
+        revealEdit("account.theme").tap()
+        XCTAssertTrue(app.buttons["theme.done"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.alerts["Couldn’t save theme"].waitForExistence(timeout: 2))
+        let plum = revealEdit("theme.option.plum")
+        XCTAssertFalse(plum.isSelected)
+        plum.tap()
+        XCTAssertTrue(plum.wait(for: \.isSelected, toEqual: true, timeout: 6))
+    }
+}
