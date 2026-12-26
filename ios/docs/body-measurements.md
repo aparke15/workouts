@@ -19,13 +19,20 @@ change compares the latest average with the last average at least 30 days
 earlier. The native and web calculations use local midnight with half a
 day of tolerance across daylight saving changes.
 
-The app only opens its anonymous local owner. Body entries belong to that
-owner’s account record set. They stay outside space history and program
+The standard app still opens only its anonymous local owner. Body entries
+belong to that owner’s account record set, outside space history and program
 exports. Full backups contain these private values, including deletion
 records. Protect those files. Restore includes them only with account data
 selected. Backgrounding hides the native measurement views. This does not
-prevent screenshots. There is no sign-in, sharing, network transport,
-HealthKit integration or circumference tracking in this slice.
+prevent screenshots.
+
+With the synthetic account provider, personal and client roles can edit the
+signed-in owner’s journal. A trainer viewing a client sees no personal
+journal. A separate read-only client view would need explicit sharing.
+Changing grants clears tab state. A sync refresh can keep an unexpired Undo
+only for the exact deletion on the same connection and in the same space.
+Live sign-in stays disabled. HealthKit and circumference tracking are outside
+this feature.
 
 ## Focused checks
 

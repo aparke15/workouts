@@ -213,6 +213,56 @@ final class AccountSyncTests: XCTestCase {
         never("Program A")
     }
 
+    func testPrivateMeasurementsFollowTheSignedInOwner() {
+        launch()
+        signIn("a@example.invalid")
+        tap("tab.workout")
+        see("Program A", timeout: 12)
+        tap("tab.progress")
+        tap("muscles.history")
+        let log = app.buttons["body.log"]
+        XCTAssertTrue(log.waitForExistence(timeout: 8))
+        for _ in 0..<6 where !log.isHittable {
+            if log.frame.midY < app.frame.midY { app.swipeDown(velocity: .slow) }
+            else { app.swipeUp(velocity: .slow) }
+        }
+        tap("body.log")
+        type("81", into: "body.weight")
+        tap("body.save")
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "body.entry.")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 6))
+        XCTAssertTrue(row.label.contains("81"))
+        tap("tab.account")
+        tap("account.syncNow")
+        let status = app.descendants(matching: .any)["account.syncStatus"].firstMatch
+        XCTAssertTrue(status.wait(for: \.label, toEqual: "Sync: synced", timeout: 12))
+        tap("account.signOut")
+        tap("account.confirmSignOut")
+        signIn("b@example.invalid")
+        tap("tab.workout")
+        see("Program B", timeout: 12)
+        tap("tab.progress")
+        tap("muscles.history")
+        XCTAssertTrue(app.staticTexts["body.empty"].waitForExistence(timeout: 8))
+        XCTAssertFalse(row.exists)
+    }
+
+    func testSettingChangeIsSentShortlyAfterTheEdit() {
+        // The synthetic server refuses settings. This notice before the
+        // periodic sync shows that an edit actually scheduled a push.
+        launch(["-syntheticRefuseSettings"])
+        signIn("a@example.invalid")
+        tap("tab.workout")
+        see("Program A", timeout: 12)
+        tap("tab.account")
+        let refused = app.staticTexts["account.refused"]
+        XCTAssertFalse(refused.exists)
+        let unit = app.buttons["settings.unit.kg"]
+        for _ in 0..<6 where !unit.isHittable { app.swipeUp(velocity: .slow) }
+        tap("settings.unit.kg")
+        XCTAssertTrue(refused.waitForExistence(timeout: 10))
+    }
+
     func testClientsAreNotOfferedNewPrograms() {
         launch()
         signIn("client@example.invalid")

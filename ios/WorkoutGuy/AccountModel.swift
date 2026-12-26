@@ -433,6 +433,7 @@ final class AccountModel {
     private func settleTraining(reload: Bool) async {
         guard let training, let service else { return }
         training.canEditPrograms = snapshot.context?.canEditPrograms ?? true
+        training.ownerJournalScope = snapshot.ownerJournalScope
         switch snapshot.phase {
         case .unavailable, .signedOut:
             if training.accountScope != nil || training.store?.isLocal == false { training.leaveScope() }

@@ -87,6 +87,7 @@ struct WorkoutGuyApp: App {
                             } else {
                                 WorkoutTabs(tab: $tab, showBackups: $showBackups, lineup: lineup,
                                             programs: snapshot.currentPrograms)
+                                    .id(model.scopeRevision)
                             }
                         }
                     } else if model.openFailed {

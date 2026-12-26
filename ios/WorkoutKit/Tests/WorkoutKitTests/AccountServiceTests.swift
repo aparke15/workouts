@@ -813,6 +813,75 @@ final class AccountServiceTests: XCTestCase {
         XCTAssertEqual(recovered.trainingScope?.shown.id, "space-a")
     }
 
+    func testAccountBodyAndTimerEditsSyncAsPrivateAccountRecords() async throws {
+        let remote = server()
+        let dir = try folder()
+        let phone = service(try WorkoutStore(url: dir.appending(path: "w.sqlite")), remote, folder: dir)
+        _ = await phone.start(online: true)
+        let ready = try await signIn(phone, "a@example.invalid")
+        let a = try XCTUnwrap(ready.ownerJournalScope)
+        let days = BodyDay(zone: try XCTUnwrap(TimeZone(identifier: "UTC")))
+        let bodyWrite = write()
+        let journal = try await phone.perform(in: a) { tx in
+            try tx.changeBody(.save(day: "1970-01-01", weight: 80, bodyFat: 19, unit: "kg"),
+                              reviewing: tx.bodyJournal(), days: days, bodyWrite)
+        }
+        let timerWrite = write()
+        _ = try await phone.perform(in: a) { tx in
+            var draft = TimerDraft(.tabata)
+            draft.name = "Bike"
+            return try tx.changeTimer(.save(draft), reviewing: tx.timerLibrary(), timerWrite)
+        }
+        let waiting = await phone.syncIfPending(online: false)
+        XCTAssertEqual(waiting.pending, 2)
+        let synced = await phone.syncIfPending(online: true)
+        XCTAssertEqual(synced.pending, 0)
+        XCTAssertEqual(synced.refused, 0)
+
+        func contents(_ account: AccountService, _ scope: ScopeToken) async throws
+            -> (weights: [Double], fat: [Double], timers: [String]) {
+            try await account.perform(in: scope) { tx in
+                let entries = try tx.bodyJournal().entries
+                return (entries.compactMap { $0["weight"].number }, entries.compactMap { $0["bodyFat"].number },
+                        try tx.timerLibrary().saved.map(\.name))
+            }
+        }
+        let otherDir = try folder()
+        let second = service(try WorkoutStore(url: otherDir.appending(path: "w.sqlite")), remote, folder: otherDir)
+        _ = await second.start(online: true)
+        let restoredAccount = try await signIn(second, "a@example.invalid")
+        let restored = try await contents(second, XCTUnwrap(restoredAccount.ownerJournalScope))
+        XCTAssertEqual(restored.weights, [80])
+        XCTAssertEqual(restored.fat, [19])
+        XCTAssertEqual(restored.timers, ["Bike"])
+
+        let closed = try await phone.signOut(discardUnsent: false, online: true)
+        XCTAssertNil(closed.ownerJournalScope)
+        let next = try await signIn(phone, "b@example.invalid")
+        let b = try XCTUnwrap(next.ownerJournalScope)
+        await fails(.scopeChanged) { _ = try await phone.perform(in: a) { try $0.bodyJournal() } }
+        let deletion = write()
+        await fails(.scopeChanged) {
+            _ = try await phone.perform(in: b) { tx in
+                try tx.changeBody(.delete("w-1970-01-01"), reviewing: journal, days: days, deletion)
+            }
+        }
+        let fresh = try await contents(phone, b)
+        XCTAssertTrue(fresh.weights.isEmpty && fresh.fat.isEmpty && fresh.timers.isEmpty)
+    }
+
+    func testAccountJournalStaysOutOfTheTrainersClientView() async throws {
+        let (coach, clientView) = try await openSpace("coach@example.invalid", "space-coach", server())
+        let client = await coach.snapshot()
+        XCTAssertEqual(client.context?.role, .trainer)
+        XCTAssertEqual(client.trainingScope, clientView)
+        XCTAssertNil(client.ownerJournalScope)
+        let own = try await coach.request(.switchSpace("space-own"), from: clientView, online: true)
+        XCTAssertEqual(own.context?.role, .personal)
+        XCTAssertNotNil(own.ownerJournalScope)
+        XCTAssertEqual(own.ownerJournalScope, own.trainingScope)
+    }
+
     func testAccountPendingSignOutFinishesOnReconnect() async throws {
         let dir = try folder()
         let remote = server()
@@ -921,6 +990,7 @@ final class AccountServiceTests: XCTestCase {
         let client = try await signIn(account, "client@example.invalid")
         let scope = try XCTUnwrap(client.trainingScope)
         XCTAssertEqual(client.context?.role, .client)
+        XCTAssertEqual(client.ownerJournalScope, scope)
         XCTAssertEqual(client.context?.canEditPrograms, false)
         let present = try await has(account, scope, program: "program-coach")
         XCTAssertTrue(present)
@@ -928,6 +998,7 @@ final class AccountServiceTests: XCTestCase {
         let removed = await account.sync(online: true)
         XCTAssertEqual(removed.phase, .ready)
         XCTAssertNil(removed.trainingScope, "no space left to show")
+        XCTAssertNil(removed.ownerJournalScope)
         XCTAssertNil(removed.context?.space)
         await fails(.scopeChanged) { _ = try await self.has(account, scope, program: "program-coach") }
     }
