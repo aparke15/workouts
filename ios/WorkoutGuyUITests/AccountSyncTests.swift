@@ -101,6 +101,104 @@ final class AccountSyncTests: XCTestCase {
         see("Program A")
     }
 
+    /// Restore a backup while signed out, with set 1 at 60 kg and set 2
+    /// logged. The account has 80 kg there and set 3 logged (#109, #111).
+    private func signInWithRestoredGoals(_ flags: [String] = []) {
+        launch(["-testBackupFiles", "-localGoalFile"])
+        tap("home.backups")
+        tap("Restore from Files")
+        let owner = app.switches["backup.owner"].firstMatch
+        for _ in 0..<3 where !owner.exists || !owner.isHittable
+            || owner.frame.maxY > app.buttons["Restore records"].frame.minY - 16 { app.swipeUp() }
+        owner.switches.firstMatch.tap()
+        tap("Restore records")
+        app.alerts["Restore to this iPhone?"].buttons["Restore"].tap()
+        XCTAssertTrue(app.staticTexts["backup.restored"].waitForExistence(timeout: 6))
+        tap("Done")
+        app.terminate()
+        launch(["-syntheticRestoredGoals"] + flags)
+        signIn("restored@example.invalid")
+        tap("tab.account")
+    }
+
+    private func checkRestoredGoal(weight: Int, merged: Bool) {
+        tap("tab.workout")
+        app.expandWorkoutDay("Monday")
+        XCTAssertTrue(app.staticTexts["Set 1 · \(weight) kg × 8 · Manual"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.staticTexts["Set 2 · 40 kg × 8"].exists, "logged on this iPhone")
+        XCTAssertEqual(app.staticTexts["Set 3 · 40 kg × 8"].exists, !merged, "logged in the account")
+    }
+
+    func testRestoredGoalsCancelRelaunchRefreshAndFinishSync() {
+        signInWithRestoredGoals()
+        XCTAssertTrue(app.buttons["account.reviewGoals"].waitForExistence(timeout: 8))
+        XCTAssertEqual(app.descendants(matching: .any)["account.syncStatus"].firstMatch.label, "Sync: review goals")
+        tap("account.reviewGoals")
+        let confirm = app.buttons["account.goals.confirm"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 6))
+        XCTAssertFalse(confirm.isEnabled)
+        for (side, weight) in [("local", "60 kg"), ("incoming", "80 kg")] {
+            _ = goalRow(side, above: confirm)
+            let detail = app.descendants(matching: .any)["account.goals.0.\(side).set.1"].firstMatch
+            XCTAssertTrue(detail.waitForExistence(timeout: 4))
+            XCTAssertTrue(detail.label.contains(weight), detail.label)
+        }
+        chooseAccountGoals(confirm)
+        XCTAssertTrue(confirm.isEnabled)
+        tap("account.goals.close")
+        checkRestoredGoal(weight: 60, merged: false)
+        app.terminate()
+
+        // The first confirmation meets a change from another device.
+        launch(["-syntheticRestoredGoals", "-staleGoalReview"])
+        tap("tab.account")
+        tap("account.reviewGoals")
+        XCTAssertTrue(confirm.waitForExistence(timeout: 6))
+        XCTAssertFalse(confirm.isEnabled, "choices are not kept after closing")
+        chooseAccountGoals(confirm)
+        confirm.tap()
+        let alert = app.alerts["Goals changed"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 10))
+        alert.buttons["OK"].tap()
+        XCTAssertTrue(confirm.waitForExistence(timeout: 6))
+        XCTAssertFalse(confirm.isEnabled, "the refreshed review needs a new choice")
+        chooseAccountGoals(confirm)
+        confirm.tap()
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 10))
+        let status = app.descendants(matching: .any)["account.syncStatus"].firstMatch
+        XCTAssertTrue(status.wait(for: \.label, toEqual: "Sync: synced", timeout: 12), status.label)
+        XCTAssertFalse(app.buttons["account.reviewGoals"].exists)
+        checkRestoredGoal(weight: 80, merged: true)
+    }
+
+    private func goalRow(_ side: String, above confirm: XCUIElement) -> XCUIElement {
+        let row = app.buttons["account.goals.0.\(side)"].firstMatch
+        for _ in 0..<3 where !row.exists || !row.isHittable || row.frame.maxY > confirm.frame.minY - 35 { app.swipeUp() }
+        XCTAssertTrue(row.exists, side)
+        return row
+    }
+
+    private func chooseAccountGoals(_ confirm: XCUIElement) { goalRow("incoming", above: confirm).tap() }
+
+    func testBlockedRestoredGoalsExplainWhatToDoAndKeepTraining() {
+        signInWithRestoredGoals(["-changedCounting"])
+        tap("account.reviewGoals")
+        let message = app.descendants(matching: .any)["account.goals.blocked"].firstMatch
+        XCTAssertTrue(message.waitForExistence(timeout: 6))
+        XCTAssertTrue(message.label.contains("Per-side settings differ"), message.label)
+        see("make Sides match")
+        never("Keep both copies")
+        XCTAssertFalse(app.buttons["account.goals.confirm"].exists)
+        XCTAssertFalse(app.buttons["account.goals.0.local"].exists)
+        tap("account.goals.checkAgain")
+        XCTAssertTrue(app.buttons["account.goals.checkAgain"].waitForExistence(timeout: 8))
+        XCTAssertTrue(message.exists)
+        tap("account.goals.close")
+        checkRestoredGoal(weight: 60, merged: false)
+        tap("tab.account")
+        XCTAssertTrue(app.buttons["account.reviewGoals"].waitForExistence(timeout: 6))
+    }
+
     func testSwitchingAccountsNeverShowsThePreviousAccount() {
         launch()
         signIn("a@example.invalid")
