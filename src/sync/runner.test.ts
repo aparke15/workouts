@@ -7,7 +7,7 @@ import { logSet } from '../db/repo';
 import Dexie from 'dexie';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { RECORD_KINDS, SHOWN_SPACE, SPACE_LOADING, db, setSetting, spaceIdentity, withoutSyncMark, type Staged } from '../db/db';
-import type { Program } from '../domain/types';
+import type { Program, SetLog } from '../domain/types';
 import { cursorKey, pendingCount } from './engine';
 import { confirmGoals, clientOverview, deleteClientSpace, leaveTrainer, newInviteCode, removeClient, switchSpace, syncNow } from './runner';
 import { clearSpace, spaceLifecycle, storedSpace } from './spaceLifecycle';
@@ -39,6 +39,8 @@ vi.mock('./supabase', () => ({
   },
   accountRemote: { push: vi.fn(async () => []), pull: vi.fn(async () => []) },
   supabaseRemote: vi.fn(() => ({ push: async () => [], pull: async () => [] })),
+  myBodyShares: vi.fn(async () => []),
+  myCheckInShares: vi.fn(async () => []),
   libraryList: vi.fn(async () => []),
   supabaseTrainer: { spaceRecords: vi.fn(async () => []), sharedCheckIns: vi.fn(async () => []), sharedBodyEntries: vi.fn(async () => []) },
 }));
@@ -251,6 +253,83 @@ describe('the shown space, when the list has news of it', () => {
     list.answer([client('ann')]);
     await overview;
     expect(await shown()).toBe('bob');
+  });
+});
+
+describe('leaving a trainer', () => {
+  const trainers: SpaceInfo = { ...client('T'), role: 'client' };
+  // Made anew each time: a write marks the object it's given as unsynced.
+  const log = (id = 'l'): SetLog => ({ id, createdAt: 1, updatedAt: 1, programId: 'p', exerciseId: 'e', setPlanId: 's', week: 1, date: 1, actualReps: 5, done: true });
+  const pushed: string[] = [];
+
+  beforeEach(async () => {
+    pushed.length = 0;
+    vi.stubGlobal('navigator', { onLine: true });
+    vi.mocked(sb.supabaseRemote).mockReturnValue({ push: async (rows) => (pushed.push(...rows.map((r) => r.id)), []), pull: async () => [] });
+    vi.mocked(sb.supabaseSpaces.mySpaces).mockResolvedValue([trainers]);
+    await setSetting(SHOWN_SPACE, JSON.stringify(trainers));
+    setSyncStatus({ space: trainers });
+    await syncNow();
+    return async () => {
+      await syncNow();
+      vi.mocked(sb.supabaseRemote).mockImplementation(() => ({ push: async () => [], pull: async () => [] }));
+      vi.mocked(sb.supabaseSpaces.mySpaces).mockResolvedValue([]);
+      vi.mocked(sb.supabaseSpaces.leaveSpace).mockImplementation(async () => {});
+    };
+  });
+
+  it('is refused if a set was logged after the sync before it; the set then goes up', async () => {
+    // The library comes last in a sync, after it last checked that nothing waits to go up.
+    await db.settings.delete('library.fetchedAt');
+    vi.mocked(sb.libraryList).mockImplementationOnce(async () => (await db.setLogs.put(log()), []));
+    await expect(leaveTrainer('T')).rejects.toThrow(/haven't synced yet/);
+    expect(sb.supabaseSpaces.leaveSpace).not.toHaveBeenCalled();
+    await syncNow();
+    expect(await db.setLogs.get('l')).toMatchObject({ actualReps: 5 });
+    expect(pushed).toEqual(['l']);
+    // Trying again works.
+    vi.mocked(sb.supabaseSpaces.leaveSpace).mockImplementationOnce(async () => void vi.mocked(sb.supabaseSpaces.mySpaces).mockResolvedValue([]));
+    await leaveTrainer('T');
+    expect(await storedSpace(db)).toBeUndefined();
+  });
+
+  it("takes no set logged while the server is being asked: it couldn't be sent any more", async () => {
+    let logged: unknown;
+    vi.mocked(sb.supabaseSpaces.leaveSpace).mockImplementationOnce(async () => {
+      logged = await db.setLogs.put(log()).catch((e: unknown) => e);
+      vi.mocked(sb.supabaseSpaces.mySpaces).mockResolvedValue([]);
+    });
+    await leaveTrainer('T');
+    expect(logged).toMatchObject({ name: 'SpaceLoadingError' });
+    expect(await storedSpace(db)).toBeUndefined();
+    expect(await db.loadingNow()).toBeUndefined();
+  });
+
+  it('that fails leaves the space as it was, and sets can be logged again', async () => {
+    await db.syncWrite(async () => void (await db.setLogs.put(log('old'))));
+    vi.mocked(sb.supabaseSpaces.leaveSpace).mockRejectedValueOnce(new Error('Failed to fetch'));
+    await expect(leaveTrainer('T')).rejects.toThrow(/Failed to fetch/);
+    await syncNow();
+    expect((await storedSpace(db))?.id).toBe('T');
+    expect(await db.setLogs.get('old')).toBeDefined();
+    await db.setLogs.put(log());
+    await syncNow();
+    expect(pushed).toEqual(['l']);
+  });
+
+  it('whose answer is lost takes no sets until a sync finds out it went through', async () => {
+    let logged: unknown;
+    vi.mocked(sb.supabaseSpaces.mySpaces).mockImplementation(async () => {
+      if (vi.mocked(sb.supabaseSpaces.leaveSpace).mock.calls.length === 0) return [trainers];
+      logged ??= await db.setLogs.put(log()).catch((e: unknown) => e);
+      return [];
+    });
+    vi.mocked(sb.supabaseSpaces.leaveSpace).mockRejectedValueOnce(new Error('Failed to fetch'));
+    await expect(leaveTrainer('T')).rejects.toThrow(/Failed to fetch/);
+    await syncNow();
+    expect(logged).toMatchObject({ name: 'SpaceLoadingError' });
+    expect(await storedSpace(db)).toBeUndefined();
+    expect(await db.loadingNow()).toBeUndefined();
   });
 });
 
