@@ -18,7 +18,7 @@ final class WorkoutSkipTests: XCTestCase {
     private func tap(_ identifier: String, line: UInt = #line) {
         let button = app.buttons[identifier].firstMatch
         for _ in 0..<3 {
-            if button.exists || button.waitForExistence(timeout: 1), button.isHittable { break }
+            if button.settlesOnScreen() { break }
             app.swipeUp()
         }
         XCTAssertTrue(button.isHittable || button.wait(for: \.isHittable, toEqual: true, timeout: 4), identifier, line: line)
