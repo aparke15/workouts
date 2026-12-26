@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { availableParallelism } from 'node:os';
 import { defineConfig } from '@playwright/test';
 
 // Each checkout gets its own four ports (e2e/serve.ts), worked out from its path, so worktrees can
@@ -10,9 +11,19 @@ const APP = `http://localhost:${PORT}`;
 // A second build without sync (everything stays on the phone), for e2e/local/.
 const LOCAL_ONLY = `http://localhost:${PORT + 1}`;
 
+// Not CI: agents set CI=true on the desktop for fresh servers, and shouldn't get CI's workload with it.
+const GITHUB = Boolean(process.env['GITHUB_ACTIONS']);
+// The 3D demo sweep takes over half an hour of CPU time in software WebGL. Off GitHub, run only its
+// first group unless the command names the sweep (--grep @3d) or E2E_3D=1 is set.
+const sweep = GITHUB || Boolean(process.env['E2E_3D']) || process.argv.slice(2).some((arg) => /@3d|3D demos/.test(arg));
+
 export default defineConfig({
   testDir: './e2e',
   timeout: 45_000,
+  grepInvert: sweep ? undefined : /group (?!1:)\d+:.*@3d/,
+  // Half the cores (Playwright's default) is 16 browsers on a 32-thread desktop: about 9 GB, and slow
+  // enough to time tests out while other agents work.
+  workers: GITHUB ? undefined : Math.min(6, Math.max(1, Math.floor(availableParallelism() / 2))),
   // Syncing a whole program to the fake server can take more than the default 5s on a busy machine.
   expect: { timeout: 10_000 },
   use: {

@@ -146,6 +146,8 @@ After that it's automatic: sync runs when the app opens, when it comes back to t
 
 `src/sync/schema.test.ts` runs the real SQL in PGlite (RLS, roles, invite codes, last-write-wins). The e2e sync test runs a trainer and a client in two browser contexts against `e2e/fake-supabase.ts`, a stand-in server that runs the same schema behind the few auth and REST endpoints the app uses (every code is `123456`). To click through sync locally without a Supabase project, start `node e2e/fake-supabase.ts` and run the dev server with `VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_ANON_KEY=fake`. `e2e/local/` runs against a second build without sync (built into `dist-local`). Each checkout runs the browser tests on its own ports (`playwright.config.ts`), so worktrees can run them at the same time, and `e2e/site.ts` rebuilds only when the app has changed.
 
+Locally, `pnpm e2e` runs only the first group of the 3D demo sweep, which otherwise takes over half an hour of CPU time. After changing a demo, the viewer or the figure, run `pnpm e2e --grep @3d`.
+
 ## Using it
 - Three tabs: **workout**, **calendar**, **account** (who you're signed in as, which space is showing, sync, sign out).
 - **workout** has **current program**, which folds open to one week's workouts (‹ and › step through the weeks, tapping the week lists them all with done ones checked, and **this week** goes back) with the next workout marked **up next**, then **queued**, **inactive** and **past programs**, each folding open to its workouts, **report** and **options** (make current, queue, edit, duplicate, save as template, assign, export, delete). Tap a workout to look it over, then **start workout**, **skip workout**, or **choose another workout**.
