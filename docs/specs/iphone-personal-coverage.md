@@ -307,6 +307,13 @@ the saved result and closes the offer.
 
 ## #121 personal journeys
 
+### Sign-out, account ownership and offline startup
+
+- [x] #238 The [web sign-out test](../../e2e/switch.spec.ts) delays a client page across a sign-out in another tab. Native has one app process. [ReplicationTests.swift](../../ios/WorkoutKit/Tests/WorkoutKitTests/ReplicationTests.swift) rejects late pages after a space change or revocation. In [AccountServiceTests.swift](../../ios/WorkoutKit/Tests/WorkoutKitTests/AccountServiceTests.swift), `testAccountSignOutThenOtherAccountShowsNoPreviousRows` checks that the next account opens without the old records.
+- [x] #240 The [browser](../../e2e/body.spec.ts) sets aside unsent private records for the original user when a session ends elsewhere. The iPhone locks that user's database. `testAccountRevocationLocksButKeepsUnsentEditsForTheSameOwner` refuses a different user, then syncs a pending edit after the original user returns. `testAccountAdoptsLocalProgramsAndLogsOnceBesideTheAccountsOwn` covers adoption of local training before the first sign-in. The browser's local owner and recovery keys do not belong in a backup.
+- [x] #241 The [web startup checks](../../e2e/refused.spec.ts) cover an expired session offline and a delayed refusal. On iPhone, `testAccountExpiryKeepsTrainingOpenAndRenewsInPlace` covers an open session. After relaunch, `testAccountOfflineRelaunchStaysClosedUntilValidated` keeps account training closed and recovers the same program when the provider returns.
+- [ ] Before enabling live sign-in under #120, repeat sign-out with a delayed page, a revoked session with an unsent edit and an expired offline relaunch using disposable accounts on two devices. Verify the original account can recover its edits and that no other account can read or upload them.
+
 ### Web changes through 39c0d4f
 
 - [x] #209 Training assignments survive a partial failure or a lost response. In [CoachingJourneyTests.swift](../../ios/WorkoutKit/Tests/WorkoutKitTests/Coaching/CoachingJourneyTests.swift), `testPartialAssignmentRetryLeavesTheSuccessfulClientUntouched` and `testARetryAfterALostReplySendsNoSecondCopy` exercise the native retry path. Verify with separate hosted test identities under #122.
