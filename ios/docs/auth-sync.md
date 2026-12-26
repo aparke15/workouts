@@ -235,6 +235,7 @@ Evidence still needed before opening the gate:
 | `-syntheticRevoke` | Revokes every session at launch |
 | `-syntheticShortSession` | Access tokens last eight seconds |
 | `-syntheticRefuseSettings` | The server refuses `accountSettings` pushes |
+| `-holdRecoveryNotice` | The program Undo notice stays ten minutes, not five seconds. Needs `WORKOUT_TEST_ID` |
 
 Identities are `name@example.invalid` and the code is `000000`. Seeded
 accounts:
