@@ -114,8 +114,12 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # playwright.config.ts uses the default project, Chromium. Headless runs use its headless shell,
-      # so the full browser (the larger download) stays out.
-      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      # so the full browser (the larger download) stays out. No --with-deps: the runner already has
+      # every library Chromium loads, and all it adds is nine font packages over apt. That is 22 MB
+      # from a mirror that now and then takes over a minute (3% of installs in December took over
+      # 45 s, the worst 272 s), and the run waits for its slowest job. If a browser ever fails to
+      # start for a missing library, put it back.
+      - run: pnpm exec playwright install --only-shell chromium
       # Starts e2e/fake-supabase.ts and a production build itself (CI=true: never reuses a server).
       - run: pnpm e2e --shard=${{ matrix.shard }}/4 --grep-invert @3d --reporter=blob,dot
       - if: ${{ !cancelled() }}
@@ -146,7 +150,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      - run: pnpm exec playwright install --only-shell chromium
       - run: pnpm e2e ${{ matrix.args }} --reporter=blob,dot
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
@@ -169,7 +173,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      - run: pnpm exec playwright install --only-shell chromium
       - run: pnpm e2e:tabs
       - if: failure()
         uses: actions/upload-artifact@v4
