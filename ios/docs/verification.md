@@ -1,0 +1,76 @@
+# Build and verify on Gaius
+
+[Back to the iPhone guide](../README.md)
+
+## Verify from the repository root
+
+On Gaius the active developer directory is `/Applications/Xcode.app/Contents/Developer`.
+The baseline is Xcode 27.3 (27C47), iOS Simulator SDK 27.3
+and an iPhone 17 running iOS 26.3.1 (23D8133). CoreSimulator groups this
+runtime under iOS 26.3.
+
+```sh
+ios/scripts/verify.sh
+```
+
+Run once before merging. The default runs every test once, about 45 minutes
+on Gaius. It builds into empty scratch directories, runs SwiftPM with four
+workers, and creates and deletes a fresh simulator. Add `--passes 2` to
+repeat everything on a second fresh simulator from the same build. Use it
+for changes to shared test helpers, the runner or the Xcode version, and
+before a release. Look for one flaky test by repeating that test alone.
+The UI target distributes classes across up to three workers. Training
+journeys share helpers and have four classes so long tests can overlap.
+
+`SIMULATOR_UDID` selects the build device and the device type and runtime
+for the disposable test devices. The selected device is never erased.
+By default select the only available iPhone 17 on iOS 26.3.x.
+To test on iOS 27.3, set `SIMULATOR_UDID` to the iPhone 17 on iOS 27.3
+from `xcrun simctl list devices available`. The [visual tests](offline-training.md)
+use an iPhone 14 on iOS 27.3 and keep the older references separate.
+`RESULT_BUNDLE=/tmp/review.xcresult` puts the Xcode result there, and a
+second pass at `/tmp/review-2.xcresult`. Use fresh paths. Swift xUnit XML and Xcode
+discovery JSON remain in the printed verification directory.
+
+Runs queue on the Mac in the order they started, focused ones too, so agents
+don't slow each other down or poll for a quiet moment. A waiting run prints
+which one is ahead and needs no attention, so start it in the background.
+Runs that were killed lose their place. It then checks for 15 GB of free
+disk. `VERIFY_NO_QUEUE=1` skips both. Other `xcodebuild` commands, including
+the visual tests, don't queue.
+
+Focused review runs once. Supply either selector or combine them to run
+both platforms. Repeat selectors to include more tests. Each Swift filter must match
+a discovered Module.Class/method name. Use regex syntax supported by
+both Python and SwiftPM.
+
+```sh
+ios/scripts/verify.sh --filter 'testReplayV2|testKillBeforeCommit'
+ios/scripts/verify.sh -only-testing:WorkoutGuyUITests/GymTrainingTests/testGymFloorKilogramExerciseOverride
+```
+
+Each full pass checks the current Swift and Xcode discoveries against the
+actual results. The original 390 host tests, 386 simulator units and 68 UI
+journeys are minimum counts. Of those original units, 32 pure cases run on
+the host alone. The full inventory grows as tests are added.
+See [verify.py](../scripts/verify.py) for the selection. Keep rule, JSON,
+clock and formatting tests on the host. Keep bundle loading, simulator
+Keychain and SQLite integration on iOS too, including tests that reach
+SQLite through helpers. Three process-kill tests and a temporary Keychain
+test require macOS. The runner fails on missing results or duplicate IDs.
+When moving tests, compare identities and review exclusions and minimum
+counts. New methods run on the simulator by default.
+
+For changes outside `ios/` and `fixtures/`, skip Gaius when the desktop
+checks also confirm that generated parity and replication inputs are
+unchanged. Run native verification if either input changes.
+
+The guarded UI tests check the visible `home.title` heading and launch with
+`-checkOfflineLaunch`. In Debug this installs a URLProtocol before the first
+scene and fails on HTTP(S) loads routed through it. The test checks that the
+guard is active on launch and relaunch. It stays installed throughout training.
+The simulator stays online.
+Custom networking stacks, background sessions and physical airplane mode
+are outside this check.
+The script prints the bundle path before Xcode starts. Retain failed bundles only
+when they contain synthetic data.

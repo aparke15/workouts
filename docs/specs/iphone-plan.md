@@ -6,7 +6,7 @@ Draft for [epic #115](https://github.com/aparke15/workouts/issues/115) against b
 
 Track [sign-out, account ownership and offline startup](iphone-personal-coverage.md#sign-out-account-ownership-and-offline-startup) through #249. The offline client has program and workout templates (#162), week selection (#164), whole and partial workout skipping with Undo (#165, #166) and exercise demos. Verify the live peer path under #120, including a revoked session with unsent personal and client workouts, an expired session on relaunch, blocked goal recovery and the effect of device copies on shared history.
 
-As each screen changes, extract feature views and move debug fault injection out of TrainingModel. Use [ADR 0010](../adr/0010-native-record-models.md) for record and presentation boundaries. Move verification logs into area guides linked by a short iOS README. Check these items against the [December audit](../audits/2026-12-17-iphone-refactor.md) before beta. Live sign-in, mixed-client convergence, coaching, signing and device recovery still require separate evidence.
+The [feature split](https://github.com/aparke15/workouts/pull/187) moved test faults into [TrainingDebug](../../ios/WorkoutGuy/TrainingDebug.swift). Use [ADR 0010](../adr/0010-native-record-models.md) for record and presentation boundaries. The [iPhone guide](../../ios/README.md) links the verification notes by area. Recheck the [December audit](../audits/2026-12-17-iphone-refactor.md) before beta. Live sign-in, mixed-client convergence, coaching, signing and [device recovery](iphone-cutover.md) still require separate evidence.
 
 ## Parallel implementation and visual review
 

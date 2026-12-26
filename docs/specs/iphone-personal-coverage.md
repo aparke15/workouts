@@ -24,7 +24,7 @@ review under #123.
 
 ## Set types update
 
-[Set types and the last set](../../ios/README.md#set-types-and-the-last-set-121)
+[Set types and the last set](../../ios/docs/programs.md#set-types-and-the-last-set-121)
 covers the offline picker, the normal override, planned and appended drops,
 logged warm-ups, rest, corrections and one-step undo. A finished normal log
 wins over the plan. Skips carry no type. Weighted sessions now appear in
@@ -41,7 +41,7 @@ can already treat that week as past.
 
 ## Program recovery update
 
-[Personal program recovery](../../ios/README.md#delete-and-restore-a-program-121)
+[Personal program recovery](../../ios/docs/programs.md#delete-and-restore-a-program-121)
 changes only the anonymous program row. The existing calendar, history and
 lineup reads hide deleted training and recover it with the same IDs.
 Undo lasts five seconds. A trained program stays recoverable for 30 days
@@ -53,7 +53,7 @@ for the five matching checkpoints on synchronized clocks.
 
 ## Program results and next draft update
 
-The [offline results flow](../../ios/README.md#program-results-and-next-draft-121)
+The [offline results flow](../../ios/docs/programs.md#program-results-and-next-draft-121)
 shows mixed-metric goal counts and top-set changes for current, queued,
 inactive and ended programs. From an ended program, repeat it or choose a
 saved template, review the proposed weights and continue in the draft editor.
@@ -78,7 +78,7 @@ Manual goals and logs remain with the source. Activation is a separate choice.
 
 ## Personal program copies update
 
-The [offline copy actions](../../ios/README.md#personal-program-copies-121)
+The [offline copy actions](../../ios/docs/programs.md#personal-program-copies-121)
 cover **Duplicate** and **Save as template** for a trained program.
 Duplicates start inactive. The template picker can create a new draft from
 a saved result after relaunch. The original keeps its workouts and logs.
@@ -95,7 +95,7 @@ a saved result after relaunch. The original keeps its workouts and logs.
 
 ## New program update
 
-The native [draft editor](../../ios/README.md#draft-programs-121) covers the
+The native [draft editor](../../ios/docs/programs.md#draft-programs-121) covers the
 offline `new-program` journey. Start from scratch or copy a built-in or
 saved template. Rename, resize and edit days before creation. Leave and
 continue a saved draft after relaunch, discard with confirmation, or
@@ -118,7 +118,7 @@ current program and its queued successor.
 
 ## Plates and warm-ups update
 
-[Native loading and ramp instructions](../../ios/README.md#plates-and-warm-ups-121)
+[Native loading and ramp instructions](../../ios/docs/equipment-and-timers.md#plates-and-warm-ups-121)
 cover the first four gym-floor journeys. Account settings save both units
 explicitly. Weighted exercises support automatic and explicit bars. The
 logger follows weight changes and offers nearest loads and a temporary
@@ -138,7 +138,7 @@ exercise load fields and Files round trips with synthetic data.
 
 ## Standalone timer update
 
-[Standalone timers](../../ios/README.md#standalone-timers-121) support
+[Standalone timers](../../ios/docs/equipment-and-timers.md#standalone-timers-121) support
 quick starts, trial runs, named saves, list, edit, confirmed delete,
 undo, rerun and a shared countdown setting outside workouts. The run
 reopens from an owner-specific local checkpoint. Only saved templates
@@ -161,7 +161,7 @@ and settings travel in Files backups.
 
 ## In-workout interval update
 
-[Timer exercises](../../ios/README.md#in-workout-intervals-121) run offline
+[Timer exercises](../../ios/docs/equipment-and-timers.md#in-workout-intervals-121) run offline
 on mixed days and one-offs. Finishing a timer fills a draft only after
 confirmation. Logging or skipping is separate.
 
@@ -184,7 +184,7 @@ confirmation. Logging or skipping is separate.
 
 ## Timed set update
 
-[Timed sets](../../ios/README.md#timed-sets-121) cover offline time goals
+[Timed sets](../../ios/docs/equipment-and-timers.md#timed-sets-121) cover offline time goals
 and actuals in seconds. The set stopwatch fills the field on stop. Only
 explicit logging or skipping commits. The workout clock and rest remain
 independent.
@@ -213,7 +213,7 @@ independent.
 
 ## Reps-only logging update
 
-[Native #121 coverage and replay instructions](../../ios/README.md#reps-only-workouts-121)
+[Native #121 coverage and replay instructions](../../ios/docs/equipment-and-timers.md#reps-only-workouts-121)
 supplement the original inventory below. The offline phone can create and
 log reps-only and mixed days, activate an imported mixed program, repeat a
 one-off, swap and give back sets, propagate and reset reps goals, and show
@@ -352,7 +352,7 @@ The web tests provide reference behavior for these iPhone checks.
 - [ ] #120 Live peer verification remains open. [SQLite tests](../../ios/WorkoutKit/Tests/WorkoutKitTests/WorkoutSkipTests.swift) use synthetic peer logs and check stale actions, duplicate skips, preserved actuals, pending versions and rollback. The [web comparison](../../ios/scripts/skip-workout.test.ts) checks 13 observations against the same rules as [the web journey](../../e2e/skip-workout.spec.ts). This independent replay runs separately from the v2 parity manifest.
 - [ ] Phase 40 (#136, #137, #149, #150, #152, #153) — The [offline player](../../ios/docs/demo-player.md) bundles all 64 demos. Compare the shared rig, equipment and cables with the web renderer. Verify fallback and app updates on device.
 
-**Lineup update after the static audit.** The [offline program lineup](../../ios/README.md#offline-program-lineup-121)
+**Lineup update after the static audit.** The [offline program lineup](../../ios/docs/programs.md#offline-program-lineup-121)
 now has its own SQLite replay of all 16 `program-states` actions. It checks the final records and pending marks separately from the general parity registry. The original counts above describe the audit, before this addition.
 
 | Web journey | Package evidence | UI evidence | Still needed |
@@ -362,7 +362,7 @@ now has its own SQLite replay of all 16 `program-states` actions. It checks the 
 | `per-side` | Replay `per-side-sets`, `CorrectionRuleTests.testPerSideChoiceKeepsOnlyMeaningfulSides`, `WorkoutStoreTests.testCorrectionStoresAnExplicitPerSideChoice` | `WorkoutCorrectionTests.testWeekSetsSidesAndPermanentReplacement` | Check the spoken units in the editor, logger and mixed-history comparisons on a phone. |
 | `set-types` | Domain replay and [SQLite tests](../../ios/WorkoutKit/Tests/WorkoutKitTests/SetTypeTests.swift) cover reports, progression, recommendations, rest and JSON replay. See `WorkoutStoreTests.testCorrectionEditsAndClearsACompletedSetOutsideAWorkout` and `WorkoutStoreTests.testCorrectionProtectsAcceptedIntervalOnAnotherSetAcrossReopen` | `testSetTypesWarmupAMRAPDropRetryAndRelaunch`, `testSetTypesRepsAndTimeChoicesPreserveTypedValues`, `WorkoutCorrectionTests.testCorrectIntervalInWorkoutThenFromProgressAfterRelaunch` | Check a corrected set type in Progress and a CSV export on a phone. Timed intervals have no set type. |
 | `notes` | Store `WorkoutEditTests.testLastOpenSetsChainRollbackRetryCancellationAndStaleActions` edits a workout note. `WorkoutStoreTests.testCorrectionFindsTheEarlierNote` checks the previous note. | `testSwapGiveBackRetryAndDiscard` saves, displays and discards a note | Check reopen, edit, clear and exercise/week isolation on a phone. Keep exercise cues, client workout notes and coach replies distinct. Verify permissions and sync with #122. |
-| `library`, `howto`, `gym-floor` | Rule `ExerciseLibraryTests.testBundledCatalogIsTheWebCatalog`, `testKeysAndExactNamesMatchWeb`, `testSearchMatchesWeb`, `testSwapSuggestionsMatchWeb`, `testCuesAsNotesMatchWeb`, `testNameFieldKeepsFreeTextAndOffersProperNames`, `testGuidancePrefersTheExercisesOwnNotes` against web answers from `pnpm ios:library`. History suggestions use `CorrectionRuleTests.testDoneBeforeSearchesNewestFirst`, `CorrectionRuleTests.testHistoryFillsLastAndBestWithConventions` and `CorrectionRuleTests.testOneTapSwapUsesOnlyCompatibleLastWorkWeight` | `LibraryTests.testSuggestionsCuesCustomNamesAndCancel`, `testSwapSuggestionsCancelCustomNameAndOfflineCues`, `WorkoutCorrectionTests.testOneTapSwapCarriesLastWeightThenUndoes`. [GuideTests](../../ios/WorkoutGuyUITests/GuideTests.swift) covers the logger draft, cancelling external search and playback from Progress. | Check the [offline library](../../ios/README.md#offline-exercise-library-121), past names, swap suggestions, Undo and the [guide sheet](../../ios/docs/guides.md) with VoiceOver and large text on a phone. Shared submissions, approval and results by role remain under #122. |
+| `library`, `howto`, `gym-floor` | Rule `ExerciseLibraryTests.testBundledCatalogIsTheWebCatalog`, `testKeysAndExactNamesMatchWeb`, `testSearchMatchesWeb`, `testSwapSuggestionsMatchWeb`, `testCuesAsNotesMatchWeb`, `testNameFieldKeepsFreeTextAndOffersProperNames`, `testGuidancePrefersTheExercisesOwnNotes` against web answers from `pnpm ios:library`. History suggestions use `CorrectionRuleTests.testDoneBeforeSearchesNewestFirst`, `CorrectionRuleTests.testHistoryFillsLastAndBestWithConventions` and `CorrectionRuleTests.testOneTapSwapUsesOnlyCompatibleLastWorkWeight` | `LibraryTests.testSuggestionsCuesCustomNamesAndCancel`, `testSwapSuggestionsCancelCustomNameAndOfflineCues`, `WorkoutCorrectionTests.testOneTapSwapCarriesLastWeightThenUndoes`. [GuideTests](../../ios/WorkoutGuyUITests/GuideTests.swift) covers the logger draft, cancelling external search and playback from Progress. | Check the [offline library](../../ios/docs/training.md#offline-exercise-library-121), past names, swap suggestions, Undo and the [guide sheet](../../ios/docs/guides.md) with VoiceOver and large text on a phone. Shared submissions, approval and results by role remain under #122. |
 | `history`, `log-workout`, `timers` | `ExerciseProgressTests` and the [web replay](../../ios/scripts/exercise-progress.test.ts) cover session grouping, converted loads, volume, estimated 1RM, rounds, holds and records. SQLite `ExerciseRecordTests.swift` checks local days, competing logs and undo. | [ExerciseProgressUITests](../../ios/WorkoutGuyUITests/ExerciseProgressTests.swift) covers [history](../../ios/docs/exercise-history.md) search, filtering, chart navigation, live records and retained drafts alongside the existing timed and reps-only journeys. | Check VoiceOver, live announcements and chart scrubbing on a phone. File export is tracked separately. |
 | `body-map`, `local/new-week` | `MuscleTests` replays web winners, all 19 groups, half-sets, bands, unclassified names and local days. `testMuscleMapReopenAndDeletedProgram` uses SQLite. | `MuscleMapTests` exercises both figures, mirrored taps, rows, chips, history, week navigation and day rollover while open. [Pinned captures and audits](../../ios/docs/muscle-map.md) include both appearances and large text. | Check VoiceOver and real midnight on a phone. The offline map uses the built-in library. Shared classifications remain separate. |
 | Weekly Progress · #194 | Web week buckets, streak, DST, rounding and SQLite reopen in `WeeklyProgressTests` and `testWeeklyProgressArchivedExerciseAndDeletedProgramAcrossReopen` | [Weekly evidence and reproduction](../../ios/docs/weekly-progress.md) covers the selectable twelve weeks, current totals, unequal duration bars, empty state, 16 approved images and unfiltered audits. | Check VoiceOver and rollover on a phone. |

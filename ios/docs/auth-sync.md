@@ -168,7 +168,7 @@ operation (S4).
   - The person picks this iPhone's or the account's goals for each exercise
     and week. `AccountService.resolveGoals` passes the choices into the same
     transaction that settles the first load, then the run pushes as usual.
-    The [S4 rules](../README.md#s4-restored-goals-109-111-120) are unchanged:
+    The [S4 rules](account-recovery.md#s4-restored-goals-109-111-120) are unchanged:
     a choice covers goals only, and logged sets are kept.
   - Closing the review or the app decides nothing. The next sync compares
     again. Choices are never saved between openings.
