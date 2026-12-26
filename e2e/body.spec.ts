@@ -1,6 +1,6 @@
 import { expect, stubGoogle, test } from './fixtures';
 import type { Page } from '@playwright/test';
-import { signIn, uniqueEmail } from './helpers';
+import { createFromTemplate, signIn, startWorkout, uniqueEmail } from './helpers';
 
 /** Signs an existing account in on another phone (no account type to pick this time). */
 async function signInAgain(page: Page, email: string) {
@@ -172,4 +172,38 @@ test("a session that ends without a sign-out leaves nothing to the next account,
   await expect.poll(() => sent.join()).toContain('181.5');
   await page.getByRole('button', { name: 'progress', exact: true }).click();
   await expect(page.getByRole('region', { name: 'body weight' })).toContainText('181.5');
+});
+
+test("a workout that couldn't be sent before another account signed in here goes up when its own is back", async ({ page }) => {
+  test.setTimeout(60_000);
+  const first = uniqueEmail('first');
+  await signIn(page, first);
+  await createFromTemplate(page);
+  await expect(page.getByText('on week 1 of 6')).toBeVisible();
+  await page.getByRole('button', { name: 'account', exact: true }).click();
+  await page.getByRole('button', { name: 'sync now' }).click();
+  await expect(page.getByText(/last synced today .* · nothing waiting/)).toBeVisible();
+  await page.route('**/rest/v1/rpc/push_records', (route) => route.abort());
+  await page.getByRole('button', { name: 'workout', exact: true }).click();
+  await startWorkout(page, 'strength a');
+  await page.getByRole('button', { name: /dumbbell back squat/ }).click();
+  await page.getByRole('button', { name: '✓ set complete' }).click();
+  await expect(page.getByRole('timer', { name: 'rest timer' })).toBeVisible();
+  await page.getByRole('button', { name: 'back', exact: true }).click();
+  await page.getByRole('button', { name: 'end workout' }).click();
+  await expect(page.getByLabel('1 workout', { exact: true })).toBeVisible();
+  await page.evaluate(() => localStorage.removeItem(Object.keys(localStorage).find((k) => k.endsWith('-auth-token'))!));
+  await page.unroute('**/rest/v1/rpc/push_records');
+
+  await signIn(page, uniqueEmail('second'));
+  await expect(page.getByText('no programs yet')).toBeVisible();
+  await page.getByRole('button', { name: 'account', exact: true }).click();
+  await page.getByRole('button', { name: 'sign out' }).click();
+  await expect(page.getByRole('button', { name: 'email me a code' })).toBeVisible();
+
+  await signInAgain(page, first);
+  await expect(page.getByText('on week 1 of 6')).toBeVisible();
+  await expect(page.getByLabel('1 workout', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'progress', exact: true }).click();
+  await expect(page.getByRole('button', { name: /dumbbell back squat.*1 session/ })).toBeVisible();
 });
