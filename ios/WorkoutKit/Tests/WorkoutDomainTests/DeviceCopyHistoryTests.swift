@@ -3,6 +3,20 @@ import XCTest
 @testable import WorkoutDomain
 
 final class DeviceCopyHistoryTests: XCTestCase {
+    func testOnlyCompletePrefixesLinkRecordsAndOriginsKeepTheirUTF16Identity() {
+        for id: RecordKey in ["plain", "devcopy-token", "devcopy--a", "x-devcopy-token-a"] {
+            XCTAssertEqual(DeviceCopy(id).origin, id)
+            XCTAssertEqual(DeviceCopy(id).depth, 0)
+        }
+        let nested = DeviceCopy("devcopy-x-devcopy-y-a-b")
+        XCTAssertEqual(nested.origin, "a-b")
+        XCTAssertEqual(nested.depth, 2)
+        let rows: [RecordValue] = [
+            ["id": "devcopy-a-\u{e9}"], ["id": "e\u{301}"], ["id": "devcopy-b-e\u{301}"]
+        ]
+        XCTAssertEqual(DeviceCopy.countedOnce(rows), [rows[0], rows[1]])
+    }
+
     func testKeptProgramsMatchWebProgressAndCalendar() throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "device-copy", withExtension: "json"))
         let input = try RecordValue(json: Data(contentsOf: url))
