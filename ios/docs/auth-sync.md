@@ -182,7 +182,8 @@ operation (S4).
     can be matched in the exercise's settings here or on another device,
     then "Check again" compares once more. A difference nobody can match,
     such as two versions of one logged set, has no way out in the app yet
-    except signing out and discarding. See #180.
+    except signing out and discarding. Web now offers to keep both copies
+    (#223). Native recovery must also preserve both before live use.
 - **Refused edits.** A permission error (42501, HTTP 403) never ends the
   session. The phone checks its membership again, marks only the row the
   server won't take as refused and sends the rest. A client isn't offered
@@ -248,9 +249,10 @@ decides whether the account may use it.
 
 Work needed before opening the gate:
 
-1. **Goals that review can't settle.** A blocked review can still leave
-   discarding as the only way out (#180). A goal regenerated outside a first
-   load can still replace one set by hand on another device (#109, #111).
+1. **Goals that review can't settle.** The iPhone can read existing device
+   copies. It still needs a way to keep both programs from a blocked
+   review (#223). A goal regenerated outside a first load can still
+   replace one set by hand on another device (#109, #111).
 2. **Leaving and deleting.** Coaching runs through the session, but a
    signed-in person can't leave a trainer or delete a client's space on
    iPhone until the server contract in
@@ -265,8 +267,9 @@ Evidence still needed before opening the gate:
    exchange on a device.
 3. Refresh-token rotation and reuse detection, and global logout
    semantics, including an ambiguous or lost logout reply.
-4. Protected Keychain on a signed physical device. Unsigned hosts return
-   −34018 (README S5).
+4. Protected Keychain on a signed physical device. See the
+   [S5 Keychain results](account-recovery.md#s5-native-account-sessions-120)
+   for the unsigned host limitation.
 5. Two-identity revocation, `remove_client` while the phone is offline,
    and web/iPhone convergence on the hosted service.
 6. A server contract for exact replay of leave and delete before
