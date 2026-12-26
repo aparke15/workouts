@@ -298,7 +298,6 @@ for (const [name, demo] of Object.entries(rig.demos)) {
     const samples = track.root.length;
     expect(samples).toBeGreaterThanOrEqual(2);
     const loop = track.loop !== false;
-    if (!loop) expect(track.loop).toBe(false);
     expect(track.durationMs).toBe((loop ? samples : samples - 1) * 50);
     // A clip and a track for the same key show the same movement and equipment.
     const clip = videos[name];
