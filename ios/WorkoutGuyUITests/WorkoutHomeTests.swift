@@ -6,7 +6,16 @@ extension XCUIElement {
     /// two seconds to finish. Swiping sooner can scroll the control away or
     /// close its menu.
     func settlesOnScreen() -> Bool {
-        (exists && isHittable) || wait(for: \.isHittable, toEqual: true, timeout: 2)
+        let screen = XCUIApplication().frame, deadline = Date.now.addingTimeInterval(2)
+        repeat {
+            // iOS 26.3 can fail the test when asked whether a lazy row below
+            // the screen is hittable. A snapshot throws instead of failing.
+            if exists, let frame = try? snapshot().frame, !frame.isEmpty, screen.intersects(frame), isHittable {
+                return true
+            }
+            RunLoop.current.run(until: .now.addingTimeInterval(0.1))
+        } while Date.now < deadline
+        return false
     }
 }
 
