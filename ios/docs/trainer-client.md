@@ -110,6 +110,15 @@ The production adapter must live in `WorkoutSync`, because
   `ReplicationError` and `LifecycleError`). Never pass provider text
   through.
 
+## Switching spaces when signed in
+
+This works without the coaching screens, through `AccountService` and the
+real `SyncLifecycle`. `AccountSpacesView` lists the account's spaces, and
+`AccountModel.switchSpace` changes the shown one. See
+[What the app does](auth-sync.md#what-the-app-does). `SpaceSwitchingTests`
+(package and UI) cover every direction for one person, and a client with
+their trainer.
+
 ## Remaining account integration (#120)
 
 The offline host runs independently of any signed-in session. Follow the

@@ -277,12 +277,15 @@ package struct SupabaseSessionTransport: SessionTransport {
         guard let rows = reply.elements else { throw SessionError.unavailable }
         return try rows.map { row -> Membership in
             guard let id = row["id"].text, !id.isEmpty else { throw SessionError.unavailable }
-            if row["personal"] == true { return Membership(id, .personal) }
+            let role: SpaceRole
             switch row["role"].text {
-            case "trainer"?: return Membership(id, .trainer)
-            case "client"?: return Membership(id, .client)
+            case _ where row["personal"] == true: role = .personal
+            case "trainer"?: role = .trainer
+            case "client"?: role = .client
             default: throw SessionError.unavailable
             }
+            return Membership(id, role, name: row["name"].text ?? "", trainerEmail: row["trainer_email"].text,
+                              members: row["members"].int ?? 1)
         }
     }
 

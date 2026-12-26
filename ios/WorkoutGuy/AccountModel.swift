@@ -26,6 +26,12 @@ final class AccountModel {
     /// A person-started step is running (sign-in, switch, sign-out).
     private(set) var working = false
     var problem: AccountProblem?
+    /// The switcher sheet, presented once by the app root (AccountSpacesView).
+    var choosingSpace = false
+    /// A refused switch, or a space this account lost. Shown by the same root.
+    var spaceProblem: AccountProblem?
+    /// Completed switches. The app then opens Workout, as web opens Today.
+    private(set) var switches = 0
     private(set) var online = true
     /// Email typed for the current email attempt, for "check … for a code".
     private(set) var email = ""
@@ -251,9 +257,37 @@ final class AccountModel {
         }
     }
 
-    /// For feature views (#122): a switch requested under the scope they read.
-    func request(_ transition: SessionTransition, from scope: ScopeToken) {
-        run(user: true) { service, online in try await service.request(transition, from: scope, online: online) }
+    /// Show another space, requested under the scope the switcher read. Nil
+    /// opens the account's own programs, made now if it has none (web
+    /// openMyPrograms).
+    func switchSpace(to space: AccountSpace?, from scope: ScopeToken) {
+        run(user: true, finished: { [weak self] in self?.switched(to: space, $0) }) { service, online in
+            guard let space else { return try await service.openPersonalSpace(from: scope, online: online) }
+            return try await service.request(.switchSpace(space.id), from: scope, online: online)
+        }
+    }
+
+    private func switched(to space: AccountSpace?, _ error: Error?) {
+        if let error {
+            guard !(error is CancellationError) else { return }
+            let failure = error as? AccountError
+            spaceProblem = AccountProblem(title: failure == .offline ? Self.title(failure) : "Couldn’t switch",
+                                          message: failure == .unsentChanges && snapshot.pending == 0 && snapshot.refused > 0
+                                              ? Self.refusedBeforeSwitch(snapshot.refused) : Self.message(failure))
+            return
+        }
+        choosingSpace = false
+        // A sign-in that ended on the way shows its own screen instead.
+        guard let shown = snapshot.context?.shownSpace,
+              space.map({ $0.id.utf8.elementsEqual(shown.id.utf8) }) ?? (shown.role == .personal) else { return }
+        switches += 1
+        UIAccessibility.post(notification: .announcement, argument: "Switched to \(shown.title)")
+    }
+
+    static func refusedBeforeSwitch(_ count: Int) -> String {
+        count == 1
+            ? "The server refused 1 change, so it’s only on this iPhone. Switching would lose it. Edit it so it can sync, then try again."
+            : "The server refused \(count) changes, so they’re only on this iPhone. Switching would lose them. Edit them so they can sync, then try again."
     }
 
     func signOut(discardUnsent: Bool = false) {
@@ -295,7 +329,7 @@ final class AccountModel {
 
     // MARK: queue
 
-    private func run(user: Bool = false, signingOut: Bool = false,
+    private func run(user: Bool = false, signingOut: Bool = false, finished: (@MainActor (Error?) -> Void)? = nil,
                      _ operation: @escaping @MainActor (AccountService, Bool) async throws -> AccountSnapshot) {
         let previous = queue
         queue = Task { [weak self] in
@@ -305,9 +339,10 @@ final class AccountModel {
             do {
                 let next = try await operation(service, self.online)
                 await self.apply(next)
+                finished?(nil)
             } catch {
                 await self.apply(await service.snapshot())
-                self.report(error, signingOut: signingOut)
+                if let finished { finished(error) } else { self.report(error, signingOut: signingOut) }
             }
             if user { self.working = false }
         }
@@ -316,8 +351,20 @@ final class AccountModel {
     private func apply(_ next: AccountSnapshot) async {
         guard next.revision > snapshot.revision else { return }
         let synced = next.lastSyncedAt != snapshot.lastSyncedAt
+        if !working, let lost = Self.lostSpace(snapshot, next) {
+            spaceProblem = AccountProblem(title: "Space no longer available",
+                                          message: "You no longer have access to “\(lost.title)”. Its workouts were removed from this iPhone.")
+        }
         snapshot = next
         await settleTraining(reload: synced)
+    }
+
+    /// Only a removal changes the space of a signed-in account by itself.
+    private static func lostSpace(_ old: AccountSnapshot, _ new: AccountSnapshot) -> AccountSpace? {
+        guard old.phase == .ready, new.phase == .ready, let before = old.context, let after = new.context,
+              before.account == after.account, let lost = before.shownSpace,
+              !lost.id.utf8.elementsEqual((after.space ?? "").utf8) else { return nil }
+        return lost
     }
 
     /// Training shows exactly the scope the latest snapshot allows.

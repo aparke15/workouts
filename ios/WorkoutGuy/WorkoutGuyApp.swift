@@ -57,6 +57,7 @@ struct WorkoutGuyApp: App {
                             }
                         }
                         .padding()
+                        if browsing, tab == .workout { AccountSpaceChip() }
                     }
                     if account.gatesTraining(model) {
                         AccountGateView()
@@ -106,6 +107,11 @@ struct WorkoutGuyApp: App {
                 .onChange(of: model.historyRevision) {
                     // A committed file restore can replace the entire lineup.
                     if showBackups { tab = .workout }
+                }
+                .modifier(AccountSpaces())
+                .onChange(of: account.switches) {
+                    // Stay put if the person has moved on (web Spaces.act).
+                    if tab == .account { tab = .workout }
                 }
                 .sheet(isPresented: $showBackups) { BackupView() }
                 // The first import can replace NewProgramView. Keep its
