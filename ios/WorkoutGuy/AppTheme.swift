@@ -65,8 +65,8 @@ final class AppTheme {
     private(set) var loadFailed = false
     /// The change to retry after a failed write.
     var failure: ThemeChange?
-    /// The scope that failure belongs to. Another scope never retries it.
-    @ObservationIgnored private weak var failedStore: TrainingStore?
+    /// A settings review, including any pending retry, belongs to one grant.
+    @ObservationIgnored private weak var reviewStore: TrainingStore?
     /// Another change arrived first (for example a restore).
     var changedElsewhere = false
     /// The store refused the change (unreadable colors or no custom theme).
@@ -120,13 +120,25 @@ final class AppTheme {
 
     func load(_ model: TrainingModel, afterConflict: Bool = false) async {
         guard let store = model.store, let space = model.space else { return }
-        if failure != nil, failedStore !== store { failure = nil }
+        if reviewStore !== store {
+            review = nil
+            failure = nil
+            refused = false
+            changedElsewhere = false
+        }
+        // A delayed save blocks stale reads of that same grant. A new grant
+        // still needs its own review before the next theme can be saved.
+        func canApply() -> Bool {
+            !Task.isCancelled && model.store === store && model.space == space
+                && (!saving || reviewStore !== store || afterConflict)
+        }
         do {
             let review = try await store.command(in: space) { try $0.themeSettings() }
-            guard !Task.isCancelled, model.store === store, model.space == space, !saving || afterConflict else { return }
+            guard canApply() else { return }
+            reviewStore = store
             apply(review)
         } catch {
-            guard !Task.isCancelled, model.store === store, model.space == space, !saving || afterConflict else { return }
+            guard canApply() else { return }
             self.review = nil
             loadFailed = true
         }
@@ -145,7 +157,8 @@ final class AppTheme {
     /// Saves at once so the app behind the sheet shows the result.
     func change(_ change: ThemeChange, model: TrainingModel, announce: String? = nil,
                 done: (@MainActor () -> Void)? = nil) {
-        guard let store = model.store, let space = model.space, let review, !saving, !model.saving else { return }
+        guard let store = model.store, let space = model.space, reviewStore === store,
+              let review, !saving, !model.saving else { return }
         saving = true
         failure = nil
         let stamp = TrainingWrite(at: TrainingModel.now, ids: RandomIDs())
@@ -195,7 +208,6 @@ final class AppTheme {
                 case ThemeSettingsError.invalid:
                     refused = true
                 default:
-                    failedStore = store
                     failure = change
                 }
             }
