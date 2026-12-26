@@ -30,7 +30,8 @@ whenever no grant is open.
 let context = account.snapshot.context      // AccountContext?
 context?.account                            // account ID (no email, no token)
 context?.role                               // .personal, .trainer, .client, or nil before membership
-context?.spaces                             // [AccountSpace] from the latest membership reply
+context?.spaces                             // [AccountSpace] from the latest membership reply, with names for labels
+context?.shownSpace         // the shown AccountSpace. `title` is web's spaceLabel in sentence case
 context?.space                              // shown space ID, nil for the account namespace
 context?.generation                         // ShownSpace generation
 context?.canEditPrograms                    // false for clients (web useCanEdit)
@@ -69,9 +70,12 @@ let reply = try await account.scoped(ScopedRequest(operation: "trainer.checkIns"
 **Session transitions** are requested under the scope the view read:
 
 ```swift
-account.request(.switchSpace(clientSpaceID), from: scope)  // S4 switch, refused with unsent edits or an active workout
-account.request(.refresh, from: scope)                     // one sync
+account.switchSpace(to: space, from: scope)  // S4 switch. nil opens the account's own programs
+account.sync()                               // one sync
 ```
+
+A switch reaches `AccountService.request(_:from:online:)`, which refuses an
+older scope.
 
 **Invalidation.** Keep the `ScopeToken` you read with and compare it with
 `account.snapshot.context?.scope` before showing a result. A view that
@@ -128,7 +132,18 @@ operation (S4).
   first, then the personal space. Otherwise the account picks a type once
   ("For myself" or "I'm a trainer"). An individual then gets
   `create_space('my programs', true)`. A trainer opens it from the
-  onboarding screen. Trainer dashboards belong to #122.
+  onboarding screen. The trainer's screens are in [trainer-client.md](trainer-client.md).
+- **Switching spaces** (#122) matches web's SpaceChip and SpacesSheet. The
+  Workout tab names the shown space, and the Account card has the same
+  Switch button. The list groups "Yours", "Clients" and "Your trainer". A
+  switch first sends what is waiting, then removes the old space's rows and
+  loads the new space. It is refused, and the shown space stays, when the
+  phone is offline, a change couldn't be sent, the server refused a change,
+  a workout is in progress, or the space is no longer the account's.
+  Afterwards the Workout tab opens, as web opens Today.
+- **Losing a space** (removed by the trainer, or deleted) removes its rows,
+  including unsent ones, at the next sync. The app names the lost space and
+  opens the next one in onboarding order at once.
 - **Sync triggers** match web `runner.ts`: launch, foreground, reconnect
   (NWPathMonitor), every five minutes while active, and two seconds after
   any committed edit, including set corrections, skips, timers, units and
@@ -137,10 +152,33 @@ operation (S4).
   revision is newer. Training leaves the old scope in the same main-actor
   turn, before any row of the next scope is read.
 - **Status** uses web SyncBadge wording: synced, saving…, syncing,
-  offline, sync error, not all synced. It also shows pending and refused
+  offline, sync error, not all synced, plus "review goals" while restored
+  goals wait for a choice. It also shows pending and refused
   counts for the shown space and account rows only. Refused rows stay on
-  the phone and aren't resent until they change. A restored-goal conflict
-  shows "Restored goals need a decision" and sends nothing (#109, #111).
+  the phone and aren't resent until they change.
+- **Restored goals** (#109, #111). When a restored backup and the account
+  have different goals for a trained week, the first load pauses. Account
+  records still sync, but no program or workout is sent. Training stays
+  open. `AccountSnapshot.goalReview` holds the comparison, and "Review goals"
+  on the Account tab opens it.
+  - The person picks this iPhone's or the account's goals for each exercise
+    and week. `AccountService.resolveGoals` passes the choices into the same
+    transaction that settles the first load, then the run pushes as usual.
+    The [S4 rules](../README.md#s4-restored-goals-109-111-120) are unchanged:
+    a choice covers goals only, and logged sets are kept.
+  - Closing the review or the app decides nothing. The next sync compares
+    again. Choices are never saved between openings.
+  - If either side changed meanwhile, the choices are refused, the review
+    refreshes and starts empty. Being offline or needing a token renewal
+    doesn't refuse them.
+  - `resolveGoals` throws only when nothing was saved. If the connection
+    drops after the load settled, the review is gone and the push waits.
+  - A blocked review has no choices. It says what differs, that nothing was
+    replaced, and that signing out deletes unsent changes. Different Sides
+    can be matched in the exercise's settings here or on another device,
+    then "Check again" compares once more. A difference nobody can match,
+    such as two versions of one logged set, has no way out in the app yet
+    except signing out and discarding. See #180.
 - **Refused edits.** A permission error (42501, HTTP 403) never ends the
   session. The phone checks its membership again, marks only the row the
   server won't take as refused and sends the rest. A client isn't offered
@@ -196,17 +234,23 @@ PostgREST: `my_spaces`, `push_records`, `push_account_records`,
 `my_account_type`, `set_account_type`, `create_space`, and GET on
 `records` and `account_records`. A space call always takes its space from
 the pinned binding, never from the payload. Revisions must be exact
-integer tokens. Departures throw `unavailable`.
+integer tokens. Departures throw `unavailable`. Coaching adds the calls
+listed in [trainer-client.md](trainer-client.md#through-the-signed-in-session).
+Those name a client's or trainer's space in the payload, and the server
+decides whether the account may use it.
 
 Work needed before opening the gate:
 
-1. **Restored goal decisions.** Moving a restored backup into an account
-   that has the same programs can pause sync with "Restored goals need a
-   decision", and the app has no way to make it (#109, #111).
+1. **Goals that review can't settle.** A blocked review can still leave
+   discarding as the only way out (#180). A goal regenerated outside a first
+   load can still replace one set by hand on another device (#109, #111).
 2. **CAPTCHA setting.** A missing `WorkoutSyncCaptcha` key means "not
    required". Require the key so a build can't omit it by accident.
-3. **Coaching.** `SessionCoachingAuthority`, its transport,
-   `SessionCoordinator.depart` and a coaching entry point do not exist yet.
+3. **Leaving and deleting.** Coaching runs through the session, but a
+   signed-in person can't leave a trainer or delete a client's space on
+   iPhone until the server contract in
+   [trainer-client.md](trainer-client.md#leaving-and-deleting-when-signed-in)
+   exists.
 
 Evidence still needed before opening the gate:
 
@@ -235,6 +279,9 @@ Evidence still needed before opening the gate:
 | `-syntheticRevoke` | Revokes every session at launch |
 | `-syntheticShortSession` | Access tokens last eight seconds |
 | `-syntheticRefuseSettings` | The server refuses `accountSettings` pushes |
+| `-holdRecoveryNotice` | The program Undo notice stays ten minutes, not five seconds. Needs `WORKOUT_TEST_ID` |
+| `-syntheticRestoredGoals` | Gives `restored@example.invalid` another version of the `-localGoalFile` backup. `-changedCounting` or `-competingLog` makes its review blocked |
+| `-staleGoalReview` | Another device renames that program just before the first goal choices are confirmed |
 
 Identities are `name@example.invalid` and the code is `000000`. Seeded
 accounts:
@@ -245,6 +292,8 @@ accounts:
 | `b@example.invalid` | personal | Program B |
 | `client@example.invalid` | client | Coach plan |
 | `coach@example.invalid` | personal, and trainer of the client's space | Own plan, Coach plan |
+| `both@example.invalid` | personal, client of `pat@`, and trainer of Lee (not joined) | Both plan, Pat plan, Lee plan |
+| `pat@example.invalid` | personal, and trainer of `both@` | Pat’s own plan, Pat plan |
 | Continue with Google (synthetic) | personal | Program G |
 
 Any other name is a new account with no type and no space. Combine these
@@ -269,8 +318,11 @@ text size and at `UICTContentSizeCategoryAccessibilityM`. Use a fresh
 | Choose account type | Sign in as `new@example.invalid` | `onboarding.heading` |
 | Ready, synced | Sign in as `a@example.invalid`, Account tab | `account.syncStatus` |
 | Client role | Sign in as `client@example.invalid`, Account tab | `account.space` |
+| Switcher | Sign in as `both@example.invalid`, Workout tab, `workout.space` | `spaces.row.space-both` |
 | Offline relaunch | Sign in, relaunch with `-syntheticServerOffline` | `gate.offline` |
 | Sign in again | Sign in, relaunch with `-syntheticRevoke` | `gate.signInAgain` |
+| Goal review | Restore with `-testBackupFiles -localGoalFile`, relaunch with `-syntheticRestoredGoals`, sign in as `restored@example.invalid`, `account.reviewGoals` | `account.goals.confirm` |
+| Blocked goal review | As above with `-changedCounting` | `account.goals.blocked` |
 | Sign-out confirm | Ready, `account.signOut` | `account.confirmSignOut` |
 
 The synthetic server's clock is `TrainingModel.now`. Pin it with the
@@ -298,7 +350,7 @@ after `remove_client`.
 Native, on Gaius:
 
 ```sh
-swift test --package-path ios/WorkoutKit --filter 'testAccount|testContract|testLiveSync|testGoogleCallback|testSession'
-ios/scripts/verify.sh -only-testing:WorkoutGuyUITests/AccountSyncTests
+swift test --package-path ios/WorkoutKit --filter 'testAccount|testContract|testLiveSync|testGoogleCallback|testSession|testSwitchSpaces'
+ios/scripts/verify.sh -only-testing:WorkoutGuyUITests/AccountSyncTests -only-testing:WorkoutGuyUITests/SpaceSwitchingTests
 ios/scripts/verify.sh
 ```

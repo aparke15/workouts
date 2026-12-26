@@ -8,6 +8,7 @@ struct AccountSyncCard: View {
     @Environment(\.workoutTheme) private var theme
     @State private var signingIn = false
     @State private var confirmSignOut = false
+    @State private var reviewingGoals = false
 
     var body: some View {
         WorkoutCard {
@@ -41,7 +42,10 @@ struct AccountSyncCard: View {
         .sheet(isPresented: $signingIn) {
             AccountSignInView().workoutSheet().modifier(AccountProblemAlert(active: true))
         }
-        .modifier(AccountProblemAlert(active: !signingIn))
+        .sheet(isPresented: $reviewingGoals) {
+            AccountGoalReview().workoutSheet().modifier(AccountProblemAlert(active: true))
+        }
+        .modifier(AccountProblemAlert(active: !signingIn && !reviewingGoals))
         .confirmationDialog("Sign out?", isPresented: $confirmSignOut, titleVisibility: .visible) {
             Button("Sign out", role: .destructive) { account.signOut() }
                 .accessibilityIdentifier("account.confirmSignOut")
@@ -55,9 +59,13 @@ struct AccountSyncCard: View {
         let snapshot = account.snapshot
         SyncStatusRow()
         if let context = snapshot.context {
-            if let role = context.role {
-                LabeledContent("Space", value: Self.spaceName(role))
+            if let shown = context.shownSpace {
+                LabeledContent("Space", value: shown.title)
                     .accessibilityIdentifier("account.space")
+                Button("Switch", systemImage: "arrow.left.arrow.right") { account.choosingSpace = true }
+                    .buttonStyle(WorkoutButtonStyle(variant: .secondary))
+                    .accessibilityHint("Shows your own programs, your clients and your trainer")
+                    .accessibilityIdentifier("account.switchSpace")
             }
             if context.role == .client {
                 Text("Your trainer manages the program. You log workouts and notes.")
@@ -78,6 +86,11 @@ struct AccountSyncCard: View {
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("account.syncProblem")
         }
+        if snapshot.goalReview != nil {
+            Button("Review goals", systemImage: "checklist") { reviewingGoals = true }
+                .buttonStyle(WorkoutButtonStyle(variant: .primary))
+                .accessibilityIdentifier("account.reviewGoals")
+        }
         Button("Sync now", systemImage: "arrow.triangle.2.circlepath") { account.sync() }
             .buttonStyle(WorkoutButtonStyle(variant: .secondary))
             .disabled(snapshot.activity == .syncing)
@@ -89,17 +102,9 @@ struct AccountSyncCard: View {
 }
 
 extension AccountSyncCard {
-    static func spaceName(_ role: AccountRole) -> String {
-        switch role {
-        case .personal: "My programs"
-        case .trainer: "Client space (trainer)"
-        case .client: "Training with your trainer"
-        }
-    }
-
     static func problemText(_ problem: AccountSnapshot.SyncProblem) -> String {
         switch problem {
-        case .goalReview: "Restored goals need a decision before anything syncs. Nothing was sent."
+        case .goalReview: "Restored goals need a decision before your workouts sync. They’re still on this iPhone."
         case .activeWorkout: "Finish or discard the workout in progress, then sync again."
         case .scopeChanged: "Your spaces changed. Sync again to see the latest."
         case .unavailable: "Sync didn’t finish. Your changes are still on this iPhone."
@@ -108,6 +113,7 @@ extension AccountSyncCard {
 }
 
 /// Web SyncBadge wording: synced, saving…, syncing, offline, sync error.
+/// Restored goals that wait for a choice are not an error.
 struct SyncStatusRow: View {
     @Environment(AccountModel.self) private var account
     @Environment(\.workoutTheme) private var theme
@@ -118,6 +124,7 @@ struct SyncStatusRow: View {
         case .syncing: return "syncing"
         case .offline: return "offline"
         case .loading: return "loading"
+        case .failed(.goalReview): return "review goals"
         case .failed: return "sync error"
         case .idle:
             if snapshot.refused > 0 && snapshot.pending == 0 { return "not all synced" }
@@ -132,7 +139,7 @@ struct SyncStatusRow: View {
         case "synced": "checkmark.circle.fill"
         case "sync error": "exclamationmark.triangle.fill"
         case "offline": "wifi.slash"
-        case "not all synced": "exclamationmark.circle"
+        case "not all synced", "review goals": "exclamationmark.circle"
         default: "arrow.triangle.2.circlepath"
         }
     }

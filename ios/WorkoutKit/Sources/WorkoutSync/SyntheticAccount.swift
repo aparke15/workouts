@@ -13,6 +13,8 @@ import WorkoutStore
 /// - a@ and b@ have personal spaces with "Program A" and "Program B".
 /// - client@ follows "Coach plan" in a trainer's space.
 /// - coach@ is that trainer, and also has a personal space with "Own plan".
+/// - both@ has all three roles: "Both plan" of their own, "Pat plan" from
+///   their trainer pat@, and "Lee plan" for a client who hasn't joined yet.
 /// - any other name@ is a new account with no space or account type.
 /// - Google signs in as a separate account with "Program G".
 /// The code is always 000000. CAPTCHA responses start with "synthetic-captcha-".
@@ -36,6 +38,13 @@ public final class SyntheticAccountServer: Sendable {
         var id: String, role: String
     }
 
+    /// What my_spaces says about a space beyond this account's role.
+    struct Place: Codable, Sendable, Equatable {
+        var name: String, trainer: String, members: Int
+        var code: String?
+        var expires: Int64?
+    }
+
     struct State: Codable, Sendable {
         var online = true
         var revision: Int64 = 0
@@ -49,6 +58,11 @@ public final class SyntheticAccountServer: Sendable {
         var spacePullsBeforeDrop: Int?
         /// Optional so files written before it existed still load.
         var expireRecords: Bool?
+        var places: [String: Place]?
+        /// Coaching (SyntheticAccountCoaching): what each client shares, and counters.
+        var shares: [String]?
+        var serial: Int?
+        var wrongCodes: [String: Int]?
         var events: [String] = []
     }
 
@@ -60,6 +74,7 @@ public final class SyntheticAccountServer: Sendable {
     let now: @Sendable () -> Int64
     private let file: URL?
     private let state: OSAllocatedUnfairLock<State>
+    let holds = OSAllocatedUnfairLock<[String: SyntheticHold]>(initialState: [:])
 
     /// With a file, state survives relaunch inside a disposable test folder.
     public init(options: Options = Options(), file: URL? = nil, now: @escaping @Sendable () -> Int64) {
@@ -73,7 +88,7 @@ public final class SyntheticAccountServer: Sendable {
         state = OSAllocatedUnfairLock(initialState: initial)
     }
 
-    private func mutate<T>(_ event: String? = nil, _ body: (inout State) throws -> T) rethrows -> T {
+    func mutate<T>(_ event: String? = nil, _ body: (inout State) throws -> T) rethrows -> T {
         let (result, snapshot) = try state.withLockUnchecked { current -> (T, State) in
             if let event { current.events.append(event) }
             let result = try body(&current)
@@ -111,8 +126,21 @@ public final class SyntheticAccountServer: Sendable {
     /// A trainer removes this account from a space, as remove_client would.
     public func removeMembership(_ email: String, space: String) {
         let account = Self.account(email: email)
-        mutate("remove") { $0.memberships[account ?? ""]?.removeAll { $0.id == space } }
+        mutate("remove") {
+            $0.memberships[account ?? ""]?.removeAll { $0.id == space }
+            $0.places?[space]?.members = 1
+        }
     }
+
+    /// Apply the next space pull, then keep its reply until `release` opens.
+    func holdNextPull() -> SyntheticHold {
+        let hold = SyntheticHold()
+        holds.withLock { $0["pull"] = hold }
+        return hold
+    }
+
+    /// The records the server holds for one space, whoever sent them.
+    func rows(in space: String) -> [Row] { state.withLock { $0.rows.filter { $0.set == "space" && $0.space == space } } }
 
     /// A web peer renames a program with a newer clock.
     public func peerRename(space: String, program: String, name: String, at: Int64) {
@@ -127,6 +155,29 @@ public final class SyntheticAccountServer: Sendable {
             current.revision += 1
             current.rows[index].rev = current.revision
             current.rows[index].data = String(decoding: (try? value.jsonData()) ?? Data(), as: UTF8.self)
+        }
+    }
+
+    /// Give an account its own space holding the programs of a phone backup,
+    /// as if another device had synced them. Runs once per account.
+    public func seedPersonalSpace(_ email: String, backup: Data) throws {
+        guard let account = Self.account(email: email),
+              let records = try RecordValue(json: backup)["spaces"].elements?.first?["records"]
+        else { throw SessionError.invalidEmail }
+        try mutate { current in
+            guard !current.seeded.contains(account) else { return }
+            current.seeded.append(account)
+            let space = "space-" + account
+            current.memberships[account] = [Member(id: space, role: "personal")]
+            current.accountTypes[account] = "individual"
+            for kind in RecordSet.space.kinds {
+                for data in records[kind.rawValue].elements ?? [] {
+                    current.revision += 1
+                    current.rows.append(Row(set: "space", owner: "", space: space, kind: kind.rawValue,
+                                            id: data.id.string ?? "", rev: current.revision,
+                                            data: String(decoding: try data.jsonData(), as: UTF8.self)))
+                }
+            }
         }
     }
 
@@ -167,8 +218,11 @@ public final class SyntheticAccountServer: Sendable {
     private static func seed(_ account: String, _ state: inout State) {
         guard !state.seeded.contains(account) else { return }
         state.seeded.append(account)
-        func space(_ id: String, _ role: String, _ program: (String, String)?) {
+        func space(_ id: String, _ role: String, _ program: (String, String)?, _ place: Place? = nil) {
+            // Removed by the trainer before this client ever signed in.
+            if role == "client", let known = state.places?[id], known.members < 2 { return }
             state.memberships[account, default: []].append(Member(id: id, role: role))
+            if let place { state.places = (state.places ?? [:]).merging([id: place]) { old, _ in old } }
             guard let program, !state.rows.contains(where: { $0.space == id }) else { return }
             for (kind, data) in Self.program(program.0, program.1) {
                 state.revision += 1
@@ -176,13 +230,25 @@ public final class SyntheticAccountServer: Sendable {
                                       rev: state.revision, data: String(decoding: (try? data.jsonData()) ?? Data(), as: UTF8.self)))
             }
         }
+        let casey = Place(name: "Casey", trainer: "coach@example.invalid", members: 2)
+        let blake = Place(name: "Blake", trainer: "pat@example.invalid", members: 2)
         switch account {
         case "synthetic-a": space("space-a", "personal", ("program-a", "Program A")); state.accountTypes[account] = "individual"
         case "synthetic-b": space("space-b", "personal", ("program-b", "Program B")); state.accountTypes[account] = "individual"
-        case "synthetic-client": space("space-coach", "client", ("program-coach", "Coach plan")); state.accountTypes[account] = "individual"
+        case "synthetic-client": space("space-coach", "client", ("program-coach", "Coach plan"), casey); state.accountTypes[account] = "individual"
         case "synthetic-coach":
             space("space-own", "personal", ("program-own", "Own plan"))
-            space("space-coach", "trainer", ("program-coach", "Coach plan"))
+            space("space-coach", "trainer", ("program-coach", "Coach plan"), casey)
+            state.accountTypes[account] = "trainer"
+        case "synthetic-pat":
+            space("space-pat-own", "personal", ("program-pat-own", "Pat’s own plan"))
+            space("space-pat", "trainer", ("program-pat", "Pat plan"), blake)
+            state.accountTypes[account] = "trainer"
+        case "synthetic-both":
+            space("space-both", "personal", ("program-both", "Both plan"))
+            space("space-pat", "client", ("program-pat", "Pat plan"), blake)
+            space("space-lee", "trainer", ("program-lee", "Lee plan"),
+                  Place(name: "Lee", trainer: "both@example.invalid", members: 1, code: "lee0invite00code"))
             state.accountTypes[account] = "trainer"
         case "synthetic-google": space("space-g", "personal", ("program-g", "Program G")); state.accountTypes[account] = "individual"
         default: state.memberships[account] = state.memberships[account] ?? []
@@ -198,7 +264,7 @@ public final class SyntheticAccountServer: Sendable {
                                   expiresAt: now() + options.sessionLifetime)
     }
 
-    private func requireOnline(_ state: State) throws {
+    func requireOnline(_ state: State) throws {
         guard state.online else { throw SessionError.offline }
     }
 }
@@ -253,7 +319,7 @@ extension SyntheticAccountServer: SessionTransport {
         }
     }
 
-    private func owner(_ access: String, _ binding: SyncBinding, _ state: State) throws -> String {
+    func owner(_ access: String, _ binding: SyncBinding, _ state: State) throws -> String {
         guard let account = state.access[access], binding.space.owner == .account(account) else {
             throw SessionError.unauthorized
         }
@@ -267,6 +333,31 @@ extension SyntheticAccountServer: SessionTransport {
         }
     }
 
+    /// As push_records: accepted rows return nothing, a newer stored row
+    /// returns as the winner, a refusal has no revision.
+    static func store(_ pushed: [RecordValue], _ set: RecordSet, owner: String, space: String?, _ current: inout State,
+                      refusing: (String) -> String?) -> [RecordValue] {
+        pushed.compactMap { row -> RecordValue? in
+            let kind = row["kind"].text ?? "", id = row["id"].text ?? ""
+            if let reason = refusing(kind) {
+                return ["kind": row["kind"], "id": row["id"], "data": row["data"], "updated_at": row["updated_at"],
+                        "rev": 0, "refused": .string(reason)]
+            }
+            let index = current.rows.firstIndex { $0.set == set.rawValue && $0.owner == owner
+                && $0.space == space && $0.kind == kind && $0.id == id }
+            if let index, let stored = try? RecordValue(json: Data(current.rows[index].data.utf8)),
+               let theirs = stored["updatedAt"].number, let ours = row["updated_at"].number, theirs > ours {
+                return ["kind": row["kind"], "id": row["id"], "data": stored, "updated_at": stored["updatedAt"],
+                        "rev": .integer(current.rows[index].rev), "refused": .null]
+            }
+            current.revision += 1
+            let next = Row(set: set.rawValue, owner: owner, space: space, kind: kind, id: id, rev: current.revision,
+                           data: String(decoding: (try? row["data"].jsonData()) ?? Data(), as: UTF8.self))
+            if let index { current.rows[index] = next } else { current.rows.append(next) }
+            return nil
+        }
+    }
+
     private func reply(_ request: LifecycleRequest, binding: SyncBinding, access: String) async throws -> LifecycleResponse {
         switch request {
         case .membership:
@@ -274,7 +365,10 @@ extension SyntheticAccountServer: SessionTransport {
                 try requireOnline(current)
                 let account = try owner(access, binding, current)
                 return .membership((current.memberships[account] ?? []).map {
-                    Membership($0.id, $0.role == "personal" ? .personal : $0.role == "trainer" ? .trainer : .client)
+                    let place = current.places?[$0.id]
+                    return Membership($0.id, $0.role == "personal" ? .personal : $0.role == "trainer" ? .trainer : .client,
+                                      name: place?.name ?? "my programs", trainerEmail: place?.trainer,
+                                      members: place?.members ?? 1)
                 })
             }
         case .records(let set, let data):
@@ -297,27 +391,8 @@ extension SyntheticAccountServer: SessionTransport {
                             && !current.rows.contains { $0.space == space && $0.kind == RecordKind.programs.rawValue
                                 && $0.id == row["id"].text }
                     }) { throw SessionError.denied }
-                    // As push_records: accepted rows return nothing, a newer
-                    // stored row returns as the winner, a refusal has no revision.
-                    return pushed.compactMap { row -> RecordValue? in
-                        let kind = row["kind"].text ?? "", id = row["id"].text ?? ""
-                        if refuse && kind == RecordKind.accountSettings.rawValue {
-                            return ["kind": row["kind"], "id": row["id"], "data": row["data"], "updated_at": row["updated_at"],
-                                    "rev": 0, "refused": "synthetic refusal"]
-                        }
-                        let index = current.rows.firstIndex { $0.set == set.rawValue && $0.owner == ownerKey
-                            && $0.space == space && $0.kind == kind && $0.id == id }
-                        if let index, let stored = try? RecordValue(json: Data(current.rows[index].data.utf8)),
-                           let theirs = stored["updatedAt"].number, let ours = row["updated_at"].number, theirs > ours {
-                            return ["kind": row["kind"], "id": row["id"], "data": stored, "updated_at": stored["updatedAt"],
-                                    "rev": .integer(current.rows[index].rev), "refused": .null]
-                        }
-                        current.revision += 1
-                        let next = Row(set: set.rawValue, owner: ownerKey, space: space, kind: kind, id: id,
-                                       rev: current.revision,
-                                       data: String(decoding: (try? row["data"].jsonData()) ?? Data(), as: UTF8.self))
-                        if let index { current.rows[index] = next } else { current.rows.append(next) }
-                        return nil
+                    return Self.store(pushed, set, owner: ownerKey, space: space, &current) { kind in
+                        refuse && kind == RecordKind.accountSettings.rawValue ? "synthetic refusal" : nil
                     }
                 }
                 guard case .integer(let after) = call["after"], case .integer(let limit) = call["limit"],
@@ -340,6 +415,10 @@ extension SyntheticAccountServer: SessionTransport {
                         return ["kind": .string(row.kind), "id": .string(row.id), "data": data,
                                 "updated_at": data["updatedAt"], "rev": .integer(row.rev)]
                     }
+            }
+            if set == .space, call["rpc"].text == nil, let hold = holds.withLock({ $0.removeValue(forKey: "pull") }) {
+                hold.arrived.open()
+                await hold.release.wait()
             }
             return .records(try RecordValue.array(rows).jsonData())
         case .depart:

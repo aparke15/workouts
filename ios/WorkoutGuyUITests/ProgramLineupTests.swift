@@ -17,7 +17,7 @@ final class ProgramLineupTests: XCTestCase {
 
     private func tap(_ name: String, line: UInt = #line) {
         let button = app.buttons[name].firstMatch
-        if !(button.exists || button.waitForExistence(timeout: 2)) || !button.isHittable { app.swipeUp() }
+        if !button.settlesOnScreen() { app.swipeUp() }
         XCTAssertTrue(button.exists || button.waitForExistence(timeout: 5), name, line: line)
         XCTAssertTrue(button.isEnabled || button.wait(for: \.isEnabled, toEqual: true, timeout: 4), name, line: line)
         button.tap()

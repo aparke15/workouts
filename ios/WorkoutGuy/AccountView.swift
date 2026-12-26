@@ -76,6 +76,7 @@ struct AccountView: View {
             }.padding(.horizontal).padding(.vertical, 12)
             preferencesCard.padding(.horizontal)
             exportCard.padding()
+            CoachingAccountCard().padding([.horizontal, .bottom])
         }
         .task(id: model.historyRevision) { await load() }
         .alert(item: $notice) { notice in

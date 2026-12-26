@@ -8,7 +8,7 @@ need for the simulator is full Xcode with the runtime and device below.
 ## Verify from the repository root
 
 On Gaius the active developer directory is `/Applications/Xcode.app/Contents/Developer`.
-The baseline is Xcode 26.3 (17C529), Swift 6.2.4, iOS Simulator SDK 26.2
+The baseline is Xcode 27.3 (27C47), iOS Simulator SDK 27.3
 and an iPhone 17 running iOS 26.3.1 (23D8133). CoreSimulator groups this
 runtime under iOS 26.3.
 
@@ -28,7 +28,7 @@ journeys share helpers and have four classes so long tests can overlap.
 `SIMULATOR_UDID` selects the build device and the device type and runtime
 for the disposable test devices. The selected device is never erased.
 By default select the only available iPhone 17 on iOS 26.3.x.
-For Xcode 27.3 on Gaius, set `SIMULATOR_UDID` to the iPhone 17 on iOS 27.3
+To test on iOS 27.3, set `SIMULATOR_UDID` to the iPhone 17 on iOS 27.3
 from `xcrun simctl list devices available`. The [visual tests](docs/offline-training.md)
 use an iPhone 14 on iOS 27.3 and keep the older references separate.
 `RESULT_BUNDLE=/tmp/review.xcresult` puts the Xcode result there, and a
@@ -1102,9 +1102,21 @@ Discovery here is a test-only handoff into an empty synthetic account.
 Quick swap uses a temporary native workout session. The test server
 models owner writes and rejects divergent equal-time payloads outside
 the fixtures. It does not implement SQL hashing, authentication or a
-hosted service. The app remains offline. Signed-in restore and sign-in
-after restore remain disabled. Only the anonymous Files path presents
-the review screen.
+hosted service. Two paths present the review screen: an anonymous Files
+restore, below, and the first sync after signing in with a restored
+backup. Signed-in restore remains disabled.
+
+### Signed-in goal review
+
+A staged `GoalConflict` reaches the app as `AccountSnapshot.goalReview`.
+`AccountService.resolveGoals` returns the choices to the settlement
+transaction above. Both paths share `GoalReviewForm`.
+[auth-sync.md](docs/auth-sync.md#what-the-app-does) has the behavior.
+
+```sh
+swift test --package-path ios/WorkoutKit --filter 'GoalReview|testRestoredGoal'
+ios/scripts/verify.sh -only-testing:WorkoutGuyUITests/AccountSyncTests
+```
 
 ### Offline Files goal review
 

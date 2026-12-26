@@ -6,7 +6,17 @@ package enum SpaceRole: Sendable { case personal, trainer, client }
 package struct Membership: Sendable, Equatable {
     package let id: String
     package let role: SpaceRole
-    package init(_ id: String, _ role: SpaceRole) { self.id = id; self.role = role }
+    /// For labels only. Nothing is decided by them.
+    package let name: String
+    package let trainerEmail: String?
+    package let members: Int
+    package init(_ id: String, _ role: SpaceRole, name: String = "", trainerEmail: String? = nil, members: Int = 1) {
+        self.id = id
+        self.role = role
+        self.name = name
+        self.trainerEmail = trainerEmail
+        self.members = members
+    }
 }
 
 /// These are logical operations for a synthetic adapter, not new RPCs.
@@ -152,12 +162,15 @@ package struct SyncLifecycle: Sendable {
 
     /// The same run, returning the authoritative membership list it read
     /// under this grant. Callers must not reuse it after the grant changes.
-    package func syncReporting(stamp: @escaping @Sendable () -> TrainingWrite) async throws -> [Membership] {
+    /// `resolution` answers the restored goal review of a staged first load.
+    package func syncReporting(resolution: GoalResolution? = nil,
+                               stamp: @escaping @Sendable () -> TrainingWrite) async throws -> [Membership] {
         try await finishRemoval()
         return try await store.withSyncRun(binding) { writer, pass in
             let list = try await memberships(writer, pass)
             let role = list.first { $0.id.utf8.elementsEqual(pass.space.id.utf8) }?.role
-            try await Replicator(store: store, lifecycle: self).syncBound(writer, pass, client: role == .client, stamp: stamp)
+            try await Replicator(store: store, lifecycle: self).syncBound(writer, pass, client: role == .client,
+                                                                          resolution: resolution, stamp: stamp)
             return list
         }
     }
