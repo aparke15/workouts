@@ -54,7 +54,7 @@ jobs:
             ^(public/exercise-media/|src/data/|src/[^/]+\.css$
             |src/ui/(exercise[^/]*|bodyPaths|howto|theme)\.tsx?$
             |src/domain/(exerciseAnimation|howto)\.ts$
-            |e2e/(howto\.spec|helpers|fixtures|fake-supabase)\.ts$
+            |e2e/(howto\.spec|helpers|fixtures|fake-supabase|serve|site)\.ts$
             |(playwright|vite)\.config\.ts$|package\.json$|pnpm-lock\.yaml$|\.nvmrc$|index\.html$
             |\.github/workflows/test\.yml$)
         run: |
