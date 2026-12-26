@@ -143,14 +143,14 @@ export async function applyRestore(
         }
       }
       const records = preview.select?.section?.records;
-      keep = await resolveTraining(db, changed, {
+      ({ keep } = await resolveTraining(db, changed, {
         // Compare full slot structure, but only logs that can enter this merge.
         // Undo may have tombstoned a log more recently than the file's copy.
         records: () => records ? { ...records, setLogs: selectedLogs }
           : { setPlans: plan.put.filter(p => p.kind === 'setPlans').map(p => p.row) },
         revision: [preview.select?.section, preview.select?.account, plan.put],
         writable: !!records && !preview.select?.asClient,
-      }, resolution);
+      }, resolution));
     }
     let put = 0;
     const programs = new Set<ID>();

@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import { GoalConflict } from '../../db/restoredGoals';
 import { GoalReview } from './GoalReview';
 
-function render(blocked?: string) {
+function render(blocked?: string, source: 'backup' | 'server' = 'backup', copies: string[] = []) {
   const local = { id: 'p', programId: 'a', exerciseId: 'b', week: 3, setNumber: 2, createdAt: 1, updatedAt: 2,
     goalWeight: 40, goalReps: 8, override: { weight: 60, propagate: true } };
   const incoming = { ...local, override: undefined, goalWeight: 0, goalTime: 30 };
@@ -13,8 +13,8 @@ function render(blocked?: string) {
   const review = new GoalConflict(['day 1 (Monday) · exercise 1', 'day 2 (Thursday) · exercise 2'].map((location, i) => ({
     ...group, location, sets: [...group.sets], localSide: i ? { weight: true, amount: true } : {},
     incomingSide: i ? { weight: true, amount: true } : {},
-  })), blocked);
-  return renderToStaticMarkup(createElement(GoalReview, { review, source: 'backup', busy: false, onCancel() {}, onConfirm() {} }));
+  })), blocked, copies);
+  return renderToStaticMarkup(createElement(GoalReview, { review, source, busy: false, onCancel() {}, onConfirm() {} }));
 }
 
 it('shows effective and generated values without preselecting a side', () => {
@@ -35,4 +35,23 @@ it('shows effective and generated values without preselecting a side', () => {
 it('offers no confirmation for an ambiguous history', () => {
   expect(render('cannot match')).toContain('cannot match');
   expect(render('cannot match')).not.toContain('confirm choices');
+});
+
+it('offers to keep both copies of a blocked first load, by name', () => {
+  const html = render('cannot match', 'server', ['block (device copy 2026-12-25)']);
+  expect(html).toMatch(/<button[^>]*>keep both copies and sync/);
+  expect(html).toContain('saved as “block (device copy 2026-12-25)”');
+  expect(html).not.toContain('confirm choices');
+  expect(html).not.toContain('your choice changes goals only');
+  // Both versions show, with nothing to pick.
+  expect(html).toContain('60 kg');
+  expect(html).not.toContain('type="radio"');
+});
+
+it('mentions no copy where there is none to make', () => {
+  const client = render('only the program owner can change these goals.', 'server');
+  expect(client).toContain('export it');
+  const file = render('cannot match');
+  expect(file).toContain('nothing from the file was restored');
+  for (const html of [client, file, render(undefined, 'server')]) expect(html).not.toMatch(/keep both|device copy/);
 });

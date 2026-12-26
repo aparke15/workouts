@@ -1,4 +1,4 @@
-import { GoalConflict, type GoalSide } from '../db/restoredGoals';
+import { GoalConflict, type GoalChoice } from '../db/restoredGoals';
 import { acrossTabs } from './acrossTabs';
 import { liveQuery } from 'dexie';
 import { db, SpaceChanged, spaceIdentity, getSetting, newId, setSetting } from '../db/db';
@@ -81,9 +81,9 @@ export function accountGuard(account: string | undefined) {
   };
 }
 
-interface Confirmation { review: SyncReview; sides: GoalSide[] }
+interface Confirmation { review: SyncReview; sides: GoalChoice }
 
-export function confirmGoals(review: SyncReview, sides: GoalSide[]) {
+export function confirmGoals(review: SyncReview, sides: GoalChoice) {
   return betweenRuns(async () => {
     if (review.session !== listed.session()) throw new AccountChanged();
     if (review.destination !== (await spaceIdentity()).token) throw new SpaceChanged();

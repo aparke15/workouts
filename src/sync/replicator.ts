@@ -60,6 +60,8 @@ export interface RecordSet<K extends SyncKind> {
   refusedKey: string;
   /** Whether a record from the server is sane enough to store (see validate.ts). */
   isValid(kind: K, data: unknown): boolean;
+  /** Records that go up only after everything else waiting. */
+  last?(kind: K, row: BaseRecord): boolean;
   /**
    * Keeps a page from the server aside instead of merging it (a staged pull, see
    * ReplicateOptions.staged), in the transaction that saves the cursor past it.
@@ -175,11 +177,12 @@ async function dropUnwritable<K extends SyncKind>(d: LiftDB, set: RecordSet<K>, 
 }
 
 async function push<K extends SyncKind>(d: LiftDB, set: RecordSet<K>, remote: Remote<K>, out: Replicated<K>): Promise<void> {
-  for (const kind of set.kinds) {
+  const order = (set.last ? [false, true] : [false]).flatMap((last) => set.kinds.map((kind) => ({ kind, last })));
+  for (const { kind, last } of order) {
     const table = d.recordTable(kind);
     const keys = await table.where('dirty').equals(1).primaryKeys();
     for (let i = 0; i < keys.length; i += PUSH_BATCH) {
-      const rows = (await table.bulkGet(keys.slice(i, i + PUSH_BATCH))).filter((r): r is Row => r !== undefined && r.dirty === 1);
+      const rows = (await table.bulkGet(keys.slice(i, i + PUSH_BATCH))).filter((r): r is Row => r !== undefined && r.dirty === 1 && (set.last?.(kind, r) ?? false) === last);
       if (!rows.length) continue;
       await set.checkDestination?.();
       const back = (await remote.push(rows.map((r) => ({ kind, id: r.id, data: withoutSyncMark(r), updated_at: r.updatedAt })))).filter((l) => l.kind === kind);
