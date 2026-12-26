@@ -246,6 +246,31 @@ test('demo keys are canonical built-ins, every prop is used and the catalog fits
   expect(shared + BUILT_IN.length * largest).toBeLessThanOrEqual(CACHE_CEILING);
 });
 
+// The tracks hold about a million numbers between them, and an expect() costs far more than the
+// arithmetic it checks. These return what is wrong with a channel, if anything, so each channel
+// needs a single expect().
+const unitLength = (q: number[]) => Math.abs(Math.hypot(...q) - 32767) < 1;
+/** Neighbouring samples share a hemisphere, so readers can blend them linearly. */
+const sameHemisphere = (p: number[], q: number[]) => q.reduce((dot, v, i) => dot + v * p[i]!, 0) > 0;
+function channelFault(values: number[][], samples: number): string | undefined {
+  if (values.length !== samples) return `${values.length} samples instead of ${samples}`;
+  for (const [i, q] of values.entries()) {
+    if (q.length !== 4) return `sample ${i} has ${q.length} components`;
+    if (!unitLength(q)) return `sample ${i} is not a unit quaternion: ${q}`;
+    if (i && !sameHemisphere(values[i - 1]!, q)) return `samples ${i - 1} and ${i} are in opposite hemispheres`;
+  }
+}
+
+test('a broken rotation channel is reported', () => {
+  const q = [0, 0, 0, 32767], flipped = [0, 0, 0, -32767];
+  expect(channelFault([q, q], 2)).toBeUndefined();
+  expect(channelFault([q], 2)).toBe('1 samples instead of 2');
+  expect(channelFault([q, [0, 0, 32767]], 2)).toBe('sample 1 has 3 components');
+  expect(channelFault([q, [0, 0, 0, 32760]], 2)).toContain('sample 1 is not a unit quaternion');
+  expect(channelFault([q, [0, 0, 0, NaN]], 2)).toContain('sample 1 is not a unit quaternion');
+  expect(channelFault([q, flipped], 2)).toBe('samples 0 and 1 are in opposite hemispheres');
+});
+
 for (const [name, demo] of Object.entries(rig.demos)) {
   test(name + ' track matches the rig and how-to', () => {
     const entry = catalog.get(name);
@@ -299,14 +324,6 @@ for (const [name, demo] of Object.entries(rig.demos)) {
       expect(track.azimuth).toBeGreaterThan(0);
       expect(track.azimuth).toBeLessThan(180);
     }
-    function expectSwivel(swivel: number[][]) {
-      expect(swivel).toHaveLength(samples);
-      for (const [i, q] of swivel.entries()) {
-        expect(q).toHaveLength(4);
-        expect(Math.abs(Math.hypot(...q) - 32767)).toBeLessThan(1);
-        if (i) expect(q.reduce((dot, v, j) => dot + v * swivel[i - 1]![j]!, 0)).toBeGreaterThan(0);
-      }
-    }
     const placed = new Set<string>();
     for (const { prop, joint, offset, rotation, swivel } of track.attachments) {
       expect(demo.props).toContain(prop);
@@ -315,7 +332,7 @@ for (const [name, demo] of Object.entries(rig.demos)) {
       expect(offset).toHaveLength(3);
       if (swivel) {
         expect(joint).toMatch(/^hand-?1$/);
-        expectSwivel(swivel);
+        expect(channelFault(swivel, samples), prop + ' swivel').toBeUndefined();
       }
       if (rotation) {
         expect(rotation).toHaveLength(4);
@@ -339,7 +356,7 @@ for (const [name, demo] of Object.entries(rig.demos)) {
         expect(part.size.every(v => v > 0)).toBe(true);
         if (part.swivel) {
           expect(part.rotation).toBeUndefined();
-          expectSwivel(part.swivel);
+          expect(channelFault(part.swivel, samples), 'fixture swivel').toBeUndefined();
         }
         if (part.rotation) expect(Math.abs(Math.hypot(...part.rotation) - 1)).toBeLessThan(1e-5);
       }
@@ -347,12 +364,7 @@ for (const [name, demo] of Object.entries(rig.demos)) {
     expect(track.root.every((p) => p.length === 3 && p.every(Number.isInteger))).toBe(true);
     for (const [joint, values] of Object.entries(track.rotations)) {
       expect(joints).toContain(joint);
-      expect(values).toHaveLength(samples);
-      for (const q of values) expect(Math.abs(Math.hypot(...q) - 32767)).toBeLessThan(1);
-      // Neighbouring samples share a hemisphere, so readers can blend them linearly.
-      for (let i = 1; i < samples; i++) {
-        expect(values[i]!.reduce((dot, v, j) => dot + v * values[i - 1]![j]!, 0)).toBeGreaterThan(0);
-      }
+      expect(channelFault(values, samples), joint).toBeUndefined();
     }
   });
 }

@@ -200,4 +200,7 @@ createServer((req, res) => {
     const err = e as { message?: string; code?: string };
     send(res, 400, { message: err.message ?? String(e), code: err.code ?? 'P0001', details: null, hint: null });
   });
-}).listen(PORT, () => console.log(`fake supabase on http://localhost:${PORT}`));
+}).listen(PORT, () => {
+  console.log(`fake supabase on http://localhost:${PORT}`);
+  process.send?.('ready');
+});

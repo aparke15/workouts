@@ -4,7 +4,7 @@ Draft for [epic #115](https://github.com/aparke15/workouts/issues/115) against b
 
 ### Baseline refresh and remaining acceptance work
 
-Track web changes through de6ab03 in [personal coverage](iphone-personal-coverage.md#web-additions-through-de6ab03). Under #121 add program and workout templates (#162), single-row week selection (#164) and the Phase 40 demo catalog. Whole and partial workout skipping with Undo (#165, #166) have offline replay and UI coverage. Verify the live peer path under #120.
+Track web changes through 39c0d4f in [personal coverage](iphone-personal-coverage.md#web-changes-through-39c0d4f). The offline client has program and workout templates (#162), week selection (#164), whole and partial workout skipping with Undo (#165, #166) and exercise demos. Verify the live peer path under #120, including blocked goal recovery and the effect of device copies on shared history.
 
 As each screen changes, extract feature views and move debug fault injection out of TrainingModel. Use [ADR 0010](../adr/0010-native-record-models.md) for record and presentation boundaries. Move verification logs into area guides linked by a short iOS README. Check these items against the [December audit](../audits/2026-12-17-iphone-refactor.md) before beta. Live sign-in, mixed-client convergence, coaching, signing and device recovery still require separate evidence.
 
@@ -45,7 +45,7 @@ The longest dependency chain runs through replication and coaching. While Xcode 
 
 ## Design and contracts
 
-- [ADR 0007](../adr/0007-native-iphone-client.md) defines SwiftUI and package boundaries.
+- [ADR 0011](../adr/0011-native-iphone-client.md) defines SwiftUI and package boundaries.
 - [ADR 0008](../adr/0008-native-local-store.md) defines local commits and migration recovery.
 - [ADR 0009](../adr/0009-web-native-compatibility.md) defines mixed-client compatibility.
 - [Workout acceptance](iphone-workout.md) maps web journeys to native outcomes.

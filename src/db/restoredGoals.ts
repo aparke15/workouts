@@ -2,6 +2,7 @@ import { isExerciseInWeek, setCountForWeek } from '../domain/goals';
 import { perSideOf, type PerSide } from '../domain/perSide';
 import type { KindRows } from '../domain/backup';
 import { sortedExercisesFor } from '../domain/progress';
+import { deviceVersions, keepDeviceVersions, type DeviceVersion } from './deviceCopy';
 import { loadProgram, type FullProgram } from './repo';
 import type { BaseRecord, Day, Exercise, Program, SetLog, SetPlan, Unit } from '../domain/types';
 import { RESTORED_GOAL, restoredGoalKey, spaceIdentity, type LiftDB, type RecordKind, type Staged } from './db';
@@ -85,6 +86,8 @@ async function frozenPlans(d: LiftDB, plans: SetPlan[]) {
 }
 
 export type GoalSide = 'local' | 'incoming';
+/** A side for each group, or 'copy': keep both versions of every program in a blocked review (see GoalConflict.copies). */
+export type GoalChoice = GoalSide[] | 'copy';
 export interface GoalGroup {
   program: string;
   exercise: string;
@@ -97,20 +100,26 @@ export interface GoalGroup {
   sets: { local: SetPlan; incoming: SetPlan }[];
 }
 
+const CHANGED = 'goals or training changed. review again before continuing.';
+
 export class GoalConflict extends Error {
-  constructor(readonly groups: GoalGroup[], readonly blocked?: string) {
-    super('restored goal conflict. review the goals before continuing.');
+  /**
+   * `blocked`: why picking sides can't settle it. `copies`: what "keep both copies" would save this
+   * phone's version of each program as; without any, it isn't offered.
+   */
+  constructor(readonly groups: GoalGroup[], readonly blocked?: string, readonly copies: readonly string[] = [], stale = false) {
+    super(stale ? CHANGED : 'restored goal conflict. review the goals before continuing.');
   }
 }
 
 export interface GoalResolution {
   review: GoalConflict;
-  sides: GoalSide[];
+  sides: GoalChoice;
 }
 
 export class GoalsChanged extends Error {
   constructor() {
-    super('goals or training changed. review again before continuing.');
+    super(CHANGED);
   }
 }
 
@@ -122,6 +131,8 @@ interface Source {
   records: () => KindRows<RecordKind>;
   revision: unknown;
   writable: boolean;
+  /** This phone's version of the programs under review, where both versions can be kept. */
+  versions?: (programs: Iterable<string>) => Promise<DeviceVersion[]>;
 }
 
 export async function resolveTraining(d: LiftDB, changed: SetPlan[], source: Source, resolution?: GoalResolution) {
@@ -129,7 +140,7 @@ export async function resolveTraining(d: LiftDB, changed: SetPlan[], source: Sou
   const keep = new Map<string, SetPlan>();
   if (!frozen.length) {
     if (resolution) throw new GoalsChanged();
-    return keep;
+    return { keep, versions: [] };
   }
 
   const identity = await spaceIdentity(d);
@@ -141,8 +152,9 @@ export async function resolveTraining(d: LiftDB, changed: SetPlan[], source: Sou
   const incomingLogs = (records.setLogs ?? []) as SetLog[];
   const structure = [];
   const incoming = new Map(plans.map(p => [p.id, p]));
-  let blocked = !source.writable || identity.role === 'client' ? 'only the program owner can change these goals.' : undefined;
-  const unsafe = 'these records no longer match safely. keep both copies and check the original program and backup before retrying.';
+  const owner = source.writable && identity.role !== 'client';
+  let blocked = owner ? undefined : 'only the program owner can change these goals.';
+  const unsafe = 'these records no longer match safely, so picking goals could mix two histories.';
   if (incoming.size !== plans.length || new Set(incomingLogs.map(l => l.id)).size !== incomingLogs.length) blocked = unsafe;
   for (const local of frozen) {
     const key = weekKey(local);
@@ -166,7 +178,7 @@ export async function resolveTraining(d: LiftDB, changed: SetPlan[], source: Sou
       const localSide = ex && ex.deletedAt == null ? perSideOf(ex) : {};
       const incomingSide = other && other.deletedAt == null ? perSideOf(other) : {};
       if (!!localSide.weight !== !!incomingSide.weight || !!localSide.amount !== !!incomingSide.amount) {
-        blocked ??= 'the per-side settings differ. check how weight, reps and time are counted before restoring.';
+        blocked ??= 'the per-side settings differ, so the same numbers mean different weights, reps or times.';
       }
       const full = programs.get(local.programId);
       const dayIndex = full?.days.slice().sort((a, b) => a.order - b.order).findIndex(d => d.id === day?.id) ?? -1;
@@ -221,13 +233,19 @@ export async function resolveTraining(d: LiftDB, changed: SetPlan[], source: Sou
 
   const list = [...groups.values()];
   for (const group of list) group.sets.sort((a, b) => a.local.setNumber - b.local.setNumber);
-  const revision = JSON.stringify([identity.token, await d.loadingNow(), [...await savedGoals(d)], localPlans, logs, structure, source.revision, list]);
-  if (!resolution || blocked) {
-    const review = new GoalConflict(list, blocked);
+  // Someone who can't add programs here can't be offered a copy.
+  const versions = blocked && owner ? await source.versions?.(list.map(g => g.sets[0]!.local.programId)) ?? [] : [];
+  const revision = JSON.stringify([identity.token, await d.loadingNow(), [...await savedGoals(d)], localPlans, logs, structure, source.revision, list,
+    versions, versions.length ? await d.programStates.toArray() : []]);
+  const current = resolution && revisions.get(resolution.review) === revision;
+  const copy = resolution?.sides === 'copy';
+  if (copy && current && versions.length) return { keep, versions };
+  if (!resolution || blocked || copy) {
+    const review = new GoalConflict(list, blocked, versions.map(v => v.copyName), copy);
     revisions.set(review, revision);
     throw review;
   }
-  if (resolution.review.blocked || revisions.get(resolution.review) !== revision ||
+  if (resolution.review.blocked || !current ||
       JSON.stringify(resolution.review.groups) !== JSON.stringify(list) || resolution.sides.length !== list.length) throw new GoalsChanged();
   for (const [i, group] of list.entries()) {
     const side = resolution.sides[i];
@@ -239,13 +257,13 @@ export async function resolveTraining(d: LiftDB, changed: SetPlan[], source: Sou
       keep.set(local.id, { ...local, updatedAt });
     }
   }
-  return keep;
+  return { keep, versions: [] };
 }
 
 // Regeneration must not undo a decision, e.g. if the incoming structure
 // would remove a set. Throw inside the same transaction to retain both sides.
 export async function verifyResolution(d: LiftDB, resolution?: GoalResolution) {
-  if (!resolution) return;
+  if (!resolution || resolution.sides === 'copy') return;
   for (const [i, group] of resolution.review.groups.entries()) {
     for (const pair of group.sets) {
       const wanted = pair[resolution.sides[i]!];
@@ -271,14 +289,16 @@ export async function reconcileRestoredGoals(d: LiftDB, staged: Staged[], cursor
     if (row.updated_at !== row.data.updatedAt) throw new Error('inconsistent goal revision during restore');
     changed.push(local);
   }
-  const keep = await resolveTraining(d, changed, {
+  const { keep, versions } = await resolveTraining(d, changed, {
     records() {
       const records: KindRows<RecordKind> = {};
       for (const row of staged) (records[row.kind] ??= []).push(row.data);
       return records;
     },
     revision: [cursor, staged], writable,
+    versions: programs => deviceVersions(d, programs, staged),
   }, resolution);
+  if (versions.length) await keepDeviceVersions(d, versions, staged);
   // The surrounding syncWrite normally installs clean rows. A deliberate
   // local choice must instead go through the next ordinary push.
   for (const row of keep.values()) await d.recordTable('setPlans').put({ ...row, dirty: 1 });
