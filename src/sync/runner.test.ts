@@ -10,7 +10,7 @@ import { queueContribution, readOutbox } from '../db/library';
 import { RECORD_KINDS, SHOWN_SPACE, SPACE_LOADING, db, setSetting, spaceIdentity, withoutSyncMark, type Staged } from '../db/db';
 import type { BodyEntry, Program, SetLog } from '../domain/types';
 import { cursorKey, pendingCount } from './engine';
-import { confirmGoals, clientOverview, deleteClientSpace, leaveTrainer, newInviteCode, removeClient, signOut, switchSpace, syncNow } from './runner';
+import { confirmGoals, clientOverview, deleteClientSpace, leaveTrainer, makeBackup, newInviteCode, removeClient, signOut, switchSpace, syncNow } from './runner';
 import { clearSpace, spaceLifecycle, storedSpace } from './spaceLifecycle';
 import { getSyncStatus, setSyncStatus, type SpaceInfo } from './status';
 import * as sb from './supabase';
@@ -32,6 +32,7 @@ vi.mock('./supabase', () => ({
   librarySubmit: vi.fn(async () => {}),
   LibraryError: class extends Error {},
   storedUserId: vi.fn(),
+  storedUser: vi.fn(),
   mySpaces: vi.fn(),
   supabaseSpaces: {
     deleteSpace: vi.fn(async () => {}),
@@ -55,6 +56,7 @@ const names = () => (getSyncStatus().spaces ?? []).map((s) => s.name);
 const signedIn = (id?: string) => {
   vi.mocked(sb.currentUser).mockResolvedValue(id ? { id } : null);
   vi.mocked(sb.storedUserId).mockReturnValue(id);
+  vi.mocked(sb.storedUser).mockReturnValue(id ? { id } : null);
 };
 
 /** The next list of spaces, answered when the test says. */
@@ -126,6 +128,44 @@ it('repairs malformed space JSON during sync and retains the new generation on r
   await syncNow();
   expect(getSyncStatus().phase).toBe('idle');
   expect((await db.settings.get(SHOWN_SPACE))!.value).toBe(saved);
+});
+
+describe('an expired session', () => {
+  const home = { ...client('home'), personal: true };
+  beforeEach(async () => {
+    await setSetting(SHOWN_SPACE, JSON.stringify(home));
+    setSyncStatus({ phase: 'starting', space: undefined });
+  });
+
+  it("isn't renewed offline: what's on the phone shows at once, and can be backed up", async () => {
+    vi.stubGlobal('navigator', { onLine: false });
+    // What supabase-js does: retries for many seconds before it gives up.
+    vi.mocked(sb.currentUser).mockReturnValue(new Promise(() => {}));
+    await syncNow();
+    expect(getSyncStatus()).toMatchObject({ phase: 'offline', accountId: 'a', space: home });
+    expect((await makeBackup()).source).toBe('phone');
+    expect(sb.currentUser).not.toHaveBeenCalled();
+  });
+
+  it("shows what's on the phone while it's being renewed, and still does if that fails", async () => {
+    let fail = (_: Error) => {};
+    vi.mocked(sb.currentUser).mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    const sync = syncNow();
+    await vi.waitFor(() => expect(getSyncStatus()).toMatchObject({ phase: 'syncing', space: home }));
+    fail(new Error('Failed to fetch'));
+    await sync;
+    expect(getSyncStatus()).toMatchObject({ phase: 'error', message: "couldn't reach the server. it will try again.", accountId: 'a', space: home });
+    expect(sb.supabaseSpaces.mySpaces).not.toHaveBeenCalled();
+  });
+
+  it('is signed out if the server refuses to renew it', async () => {
+    vi.mocked(sb.currentUser).mockImplementationOnce(async () => {
+      vi.mocked(sb.storedUser).mockReturnValue(null); // supabase-js forgets it
+      throw new Error('Invalid Refresh Token');
+    });
+    await syncNow();
+    expect(getSyncStatus().phase).toBe('signed-out');
+  });
 });
 
 describe("another account signing in after a session that ended without a sign-out here", () => {
