@@ -184,6 +184,14 @@ public struct AccountSnapshot: Sendable, Equatable {
         guard phase == .ready, let scope = context?.scope, scope.hasSpace, activity != .loading else { return nil }
         return scope
     }
+
+    /// Progress shows the signed-in person's own journal while training.
+    /// A trainer viewing someone else's space can only use the separate,
+    /// read-only sharing API. Unknown membership must not reveal a journal.
+    public var ownerJournalScope: ScopeToken? {
+        guard context?.role == .personal || context?.role == .client else { return nil }
+        return trainingScope
+    }
 }
 
 /// What "Remove account data" would lose for good, for its confirmation.

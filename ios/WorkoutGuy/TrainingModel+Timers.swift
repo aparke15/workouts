@@ -38,8 +38,13 @@ extension TrainingModel {
                     #endif
                     return (library, nil, false)
                 }
-                if action != nil, !result.recovered { committed(to: store) }
                 guard self.store === store else { left = true; return }
+                if let action, !result.recovered {
+                    switch action {
+                    case .save, .delete, .undoDelete, .countdown: committed(to: store)
+                    case .start, .run: break // A running timer stays on this phone.
+                    }
+                }
                 if let fresh = result.snapshot { snapshot = fresh }
                 if result.library?.editor != nil { timerScreenID = UUID() }
                 timerLibrary = result.library

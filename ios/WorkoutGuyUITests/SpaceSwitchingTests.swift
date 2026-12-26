@@ -79,4 +79,28 @@ final class SpaceSwitchingTests: XCTestCase {
         tap("spaces.row.space-own")
         shows("My programs", "Own plan", not: ["Coach plan"])
     }
+
+    func testTrainerJournalIsAbsentWhileViewingAClient() {
+        open("coach@example.invalid")
+        shows("My programs", "Own plan", not: ["Coach plan"])
+        tap("tab.progress")
+        tap("muscles.history")
+        XCTAssertTrue(app.buttons["body.log"].waitForExistence(timeout: 6))
+        tap("tab.workout")
+        tap("workout.space")
+        tap("spaces.row.space-coach")
+        shows("Casey (client)", "Coach plan", not: ["Own plan"])
+        tap("tab.progress")
+        tap("muscles.history")
+        XCTAssertTrue(app.staticTexts["progress.empty"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["body.log"].exists)
+        XCTAssertFalse(app.staticTexts["body.heading"].exists)
+        tap("tab.workout")
+        tap("workout.space")
+        tap("spaces.row.space-own")
+        shows("My programs", "Own plan", not: ["Coach plan"])
+        tap("tab.progress")
+        tap("muscles.history")
+        XCTAssertTrue(app.buttons["body.log"].waitForExistence(timeout: 6))
+    }
 }

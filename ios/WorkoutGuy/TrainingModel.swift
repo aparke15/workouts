@@ -48,6 +48,9 @@ final class TrainingModel {
     /// Set while signed in: training opens only through this grant.
     @ObservationIgnored private var account: (service: AccountService, scope: ScopeToken)?
     var accountScope: ScopeToken? { account?.scope }
+    var ownerJournalScope: ScopeToken?
+    /// Recreate tab-local state even if SwiftUI coalesces a grant change into one render.
+    private(set) var scopeRevision = 0
     /// The store holds account data and no grant is open. AccountModel shows
     /// the account gate instead of "Couldn't open workouts".
     private(set) var accountOwned = false
@@ -55,7 +58,7 @@ final class TrainingModel {
     @ObservationIgnored var onAccountEdit: (() -> Void)?
     /// Every committed edit reports here, so none waits for the periodic sync.
     func committed(to store: TrainingStore) {
-        if !store.isLocal { onAccountEdit?() }
+        if self.store === store, !store.isLocal { onAccountEdit?() }
     }
     /// False while a client's space is shown: only their trainer makes programs.
     var canEditPrograms = true
@@ -226,6 +229,7 @@ extension TrainingModel {
     /// Drops everything read under the current scope, local or account.
     /// Called before any grant change is shown.
     func leaveScope() {
+        scopeRevision += 1
         account = nil
         retry = nil
         showFailure = false

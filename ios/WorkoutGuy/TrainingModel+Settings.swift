@@ -4,7 +4,9 @@ import WorkoutStore
 extension TrainingModel {
     func accountPreferences() async throws -> AccountPreferences {
         guard let store, let space else { throw StoreError.wrongSpace }
-        return try await store.command(in: space) { tx in try tx.accountPreferences() }
+        let result = try await store.command(in: space) { tx in try tx.accountPreferences() }
+        guard self.store === store, self.space == space else { throw StoreError.wrongSpace }
+        return result
     }
 
     /// Saves one account setting in its own transaction and refreshes the

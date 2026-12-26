@@ -9,6 +9,37 @@ private let today = "2027-01-15"
 private let saveBody = BodyAction.save(day: today, weight: 75, bodyFat: 19, unit: "kg")
 
 extension WorkoutStoreTests {
+    func testBodyAcknowledgementPreservesOnlyTheExactDeletionForUndo() async throws {
+        let url = try temporaryStoreURL()
+        let store = try WorkoutStore(url: url)
+        let id: RecordKey = "w-2027-01-15"
+        _ = try await store.command(in: .local) { tx in
+            try tx.changeBody(saveBody, reviewing: tx.bodyJournal(), days: days, stamp("", time))
+        }
+        let receipt = try await store.command(in: .local) { tx in
+            try tx.changeBody(.delete(id), reviewing: tx.bodyJournal(), days: days, stamp("", time + 1))
+        }
+        let other = try WorkoutStore(url: url)
+        try await other.command(in: .local) { tx in
+            XCTAssertNil(try tx.bodyJournal(carryingUndoFrom: receipt).deletedDay)
+        }
+        let refreshed = try await store.command(in: .local) { tx in
+            try tx.bodyJournal(carryingUndoFrom: receipt)
+        }
+        XCTAssertEqual(refreshed.deletedDay, today)
+        _ = try await store.command(in: .local) { tx in
+            try tx.changeBody(.undo, reviewing: refreshed, days: days, stamp("", time + 2))
+        }
+        _ = try await other.command(in: .local) { tx in
+            try tx.changeBody(.delete(id), reviewing: tx.bodyJournal(), days: days, stamp("", time + 3))
+        }
+        try await store.command(in: .local) { tx in
+            let current = try tx.bodyJournal(carryingUndoFrom: receipt)
+            XCTAssertNil(current.deletedDay)
+            XCTAssertThrowsError(try tx.changeBody(.undo, reviewing: current, days: days, stamp("", time + 4)))
+        }
+    }
+
     func testBodyRollbackReopenReplacementAndUndo() async throws {
         let url = try temporaryStoreURL()
         let store = try WorkoutStore(url: url)
