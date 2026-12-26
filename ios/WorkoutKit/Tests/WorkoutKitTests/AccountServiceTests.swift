@@ -698,6 +698,104 @@ final class AccountServiceTests: XCTestCase {
         XCTAssertEqual(synced.pending, 0, "the edit survived the denial and went up after re-authentication")
     }
 
+    /// A different person cannot claim a locked phone. Even a trainer with
+    /// access to the very same space must never send the client's pending rows.
+    private func reclaim(_ account: AccountService, as owner: String, refusing other: String) async throws {
+        let request = try await account.sendCode(to: other, captcha: nil)
+        let attempt = try XCTUnwrap(request.attempt)
+        await fails(.otherAccount) {
+            _ = try await account.verify(attempt.id, code: SyntheticAccountServer.code, captcha: nil)
+        }
+        let locked = await account.sync(online: true)
+        XCTAssertNil(locked.context)
+        XCTAssertNil(locked.trainingScope)
+        let retry = try await account.sendCode(to: owner, captcha: nil)
+        let original = try XCTUnwrap(retry.attempt)
+        let reopened = try await account.verify(original.id, code: SyntheticAccountServer.code, captcha: nil)
+        XCTAssertEqual(reopened.phase, .ready)
+    }
+
+    func testAccountUnsentWorkoutSurvivesRevocationAnotherLoginAndFailedRetry() async throws {
+        for (owner, other, space, name) in [
+            ("a@example.invalid", "b@example.invalid", "space-a", "program-a"),
+            ("client@example.invalid", "coach@example.invalid", "space-coach", "program-coach")
+        ] {
+            let remote = server(), id = RecordKey(name)
+            let (account, scope) = try await openSpace(owner, space, remote)
+            let cycle = write()
+            try await account.perform(in: scope) {
+                try $0.addProgramCycle(id, reviewing: $0.programLineup(), cycle)
+            }
+            await synced(account)
+            let start = write(), first = write(), second = write(), finish = write()
+            let original = try await account.perform(in: scope) { tx in
+                try tx.startWorkout(program: id, day: RecordKey(name + "-day"), week: 1, start)
+                try tx.logSet(plan: RecordKey(name + "-row:w1:s1"), weight: 22, reps: 10, first)
+                try tx.logSet(plan: RecordKey(name + "-row:w1:s2"), weight: 22, reps: 9, second)
+                _ = try tx.finishWorkout(finish)
+                return try tx.liveRows(.setLogs, program: id) + tx.liveRows(.workouts, program: id)
+            }
+            XCTAssertEqual(original.count, 3)
+            remote.revokeSessions()
+            let locked = await account.sync(online: true)
+            XCTAssertEqual(locked.phase, .locked(.signInAgain))
+            await fails(.scopeChanged) { _ = try await self.has(account, scope, program: name) }
+            let sent = remote.events.filter { $0 == "push" }.count
+            try await reclaim(account, as: owner, refusing: other)
+            XCTAssertEqual(remote.events.filter { $0 == "push" }.count, sent)
+            remote.setOnline(false)
+            let interrupted = await account.sync(online: true)
+            XCTAssertEqual(interrupted.activity, .offline)
+            XCTAssertGreaterThanOrEqual(interrupted.pending, original.count)
+            XCTAssertFalse(remote.rows(in: space).contains { $0.kind == "setLogs" || $0.kind == "workouts" })
+
+            remote.setOnline(true)
+            await synced(account)
+            let (peer, seen) = try await openSpace(owner, space, remote)
+            let recovered = try await peer.perform(in: seen) { tx in
+                try tx.liveRows(.setLogs, program: id) + tx.liveRows(.workouts, program: id)
+            }
+            XCTAssertEqual(recovered, original)
+            for outside in ["space-b", "space-own"] {
+                XCTAssertFalse(remote.rows(in: outside).contains { $0.kind == "setLogs" || $0.kind == "workouts" })
+            }
+        }
+    }
+
+    func testAccountRevocationBeforeSpaceSelectionLeavesLocalTrainingForItsFirstOwner() async throws {
+        let dir = try folder(), remote = server(), file = dir.appending(path: "w.sqlite")
+        let store = try WorkoutStore(url: file)
+        try await trainLocally(store)
+        let count = try await anonymousRows(store)
+        XCTAssertGreaterThan(count, 0)
+        let first = service(store, remote, folder: dir)
+        _ = await first.start(online: true)
+        let request = try await first.sendCode(to: "a@example.invalid", captcha: nil)
+        let original = try XCTUnwrap(request.attempt)
+        let waiting = try await first.verify(original.id, code: SyntheticAccountServer.code, captcha: nil)
+        XCTAssertEqual(waiting.context?.account, "synthetic-a")
+        XCTAssertNil(waiting.trainingScope)
+        remote.revokeSessions()
+        let relaunched = service(try WorkoutStore(url: file), remote, folder: dir)
+        let locked = await relaunched.start(online: true)
+        XCTAssertEqual(locked.phase, .locked(.signInAgain))
+        try await reclaim(relaunched, as: "a@example.invalid", refusing: "b@example.invalid")
+        let stillLocal = try await anonymousRows(store)
+        XCTAssertEqual(stillLocal, count)
+        let finished = await relaunched.sync(online: true)
+        XCTAssertEqual(finished.trainingScope?.shown.id, "space-a")
+        let remaining = try await anonymousRows(store)
+        XCTAssertEqual(remaining, 0)
+        let (peer, seen) = try await openSpace("a@example.invalid", "space-a", remote)
+        let recovered = try await liveLog(peer, seen)
+        XCTAssertTrue(recovered)
+        let (other, theirs) = try await openSpace("b@example.invalid", "space-b", remote)
+        let wrongLog = try await liveLog(other, theirs)
+        let wrongProgram = try await has(other, theirs, program: "mine")
+        XCTAssertFalse(wrongLog)
+        XCTAssertFalse(wrongProgram)
+    }
+
     func testAccountRemovalOpensAClosedPhoneOffline() async throws {
         let dir = try folder()
         let remote = server()
