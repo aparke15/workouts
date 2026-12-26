@@ -125,28 +125,40 @@ export async function signOut(): Promise<void> {
   fail(error);
 }
 
-/** Reads the stored session (works offline). */
-export async function currentUser(): Promise<{ id: ID; email?: string } | null> {
+export interface User {
+  id: ID;
+  email?: string;
+}
+
+/** Who is signed in. An expired session is renewed first: that needs the server, and takes many seconds to fail without it. */
+export async function currentUser(): Promise<User | null> {
   const { data, error } = await must().auth.getSession();
   fail(error);
   const u = data.session?.user;
   return u ? { id: u.id, email: u.email } : null;
 }
 
-/**
- * Who the stored session is for, without asking the server: `currentUser` renews an expired one
- * first, which offline takes many seconds of retries. Throws where that can't be told.
- */
-export function storedUserId(): ID | undefined {
+/** Who the stored session is for, expired or not, without asking the server. An unreadable one is nobody's, as to supabase-js. */
+export function storedUser(): User | null {
   const url = import.meta.env.VITE_SUPABASE_URL?.trim();
   if (!url) throw new SyncError('sync is not set up in this build');
   const raw = store().getItem(sessionKey(url));
-  return raw ? (JSON.parse(raw) as { user?: { id?: ID } }).user?.id : undefined;
+  try {
+    const u = raw ? (JSON.parse(raw) as { user?: Partial<User> } | null)?.user : undefined;
+    return u?.id ? { id: u.id, email: u.email } : null;
+  } catch {
+    return null;
+  }
 }
 
-/** Hears of sign-ins and sign-outs, this tab's and others', with who is signed in now. */
+export const storedUserId = (): ID | undefined => storedUser()?.id;
+
+/**
+ * Hears of sign-ins and sign-outs, this tab's and others', with who is signed in now. On start,
+ * supabase-js says nobody is when it couldn't renew an expired session, though it's still stored.
+ */
 export function onAuthChange(fn: (user: ID | undefined) => void): () => void {
-  const { data } = must().auth.onAuthStateChange((_event, session) => fn(session?.user.id));
+  const { data } = must().auth.onAuthStateChange((event, session) => fn(session?.user.id ?? (event === 'INITIAL_SESSION' ? storedUserId() : undefined)));
   return () => data.subscription.unsubscribe();
 }
 

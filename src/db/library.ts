@@ -10,7 +10,7 @@ import { db, getSetting, setSetting } from './db';
  */
 
 const SHARED = 'library.shared';
-const OUTBOX = 'library.outbox';
+export const OUTBOX = 'library.outbox';
 export const LIBRARY_FETCHED = 'library.fetchedAt';
 const MAX_OUTBOX = 50;
 

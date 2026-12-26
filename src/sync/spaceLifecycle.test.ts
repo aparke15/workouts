@@ -245,9 +245,10 @@ describe('space lifecycle', () => {
   });
 
   it('knows what every setting the phone writes goes with', async () => {
-    const { p } = await trainerWithTwoSpaces();
+    const { p, trainer } = await trainerWithTwoSpaces();
     const full = await db.programs.toCollection().first();
     await startWorkout(full!.id, 'd', 1);
+    await p.claim(trainer);
     await p.learnAccountType();
     await setSetting('library.shared', '[]');
     await setSetting('library.outbox', '[]');
@@ -267,6 +268,7 @@ describe('space lifecycle', () => {
     expect(settingScope('sync.refused.account:u')).toBe('account');
     expect(settingScope(LAST_SYNCED)).toBe('account');
     expect(settingScope(LAST_EXPORT)).toBe('phone');
+    expect(settingScope('account.kept:u')).toBe('phone');
   });
 });
 

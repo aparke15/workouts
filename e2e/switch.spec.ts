@@ -161,8 +161,9 @@ test("offline, the switch is refused: the space shown stays, since the other cou
 });
 
 /** A trainer with a client, who has joined and is shown the trainer's program, "ann block". */
-async function trainerWithClient(browser: Browser): Promise<{ trainer: Page; client: Page }> {
+async function trainerWithClient(browser: Browser, { locks = true } = {}): Promise<{ trainer: Page; client: Page }> {
   const [tc, cc] = [await browser.newContext(), await browser.newContext()];
+  if (!locks) await cc.addInitScript(() => Object.defineProperty(navigator, 'locks', { value: undefined }));
   await stubGoogle(tc);
   await stubGoogle(cc);
   const trainer = await tc.newPage();
@@ -190,6 +191,57 @@ async function trainerWithClient(browser: Browser): Promise<{ trainer: Page; cli
   await synced(client);
   return { trainer, client };
 }
+
+test("a client's late page cannot follow a sign-out into the next account", async ({ browser }) => {
+  // Without Web Locks the second tab can finish signing out while a records
+  // request is still in flight. Hold the actual response, not the request.
+  const { trainer, client } = await trainerWithClient(browser, { locks: false });
+  const other = await client.context().newPage();
+  await other.goto('/#/sync');
+  await expect(other.getByRole('button', { name: 'sign out' })).toBeEnabled();
+  await expect(other.getByText('nothing waiting')).toBeVisible();
+  const marker = 'private program from the previous account';
+  const sent = trainer.waitForResponse(r => r.url().endsWith('/rpc/push_records') && !!r.request().postData()?.includes(marker));
+  await renameProgram(trainer, marker);
+  await sent;
+  await synced(trainer);
+
+  let deliver: (() => Promise<void>) | undefined;
+  await client.route('**/rest/v1/records?*', async route => {
+    const response = await route.fetch();
+    if (!deliver && (await response.text()).includes(marker)) {
+      deliver = () => route.fulfill({ response });
+    } else {
+      await route.fulfill({ response });
+    }
+  });
+  await syncSoon(client);
+  await expect.poll(() => !!deliver).toBe(true);
+  await other.getByRole('button', { name: 'sign out' }).click();
+  await expect(other.getByRole('button', { name: 'email me a code' })).toBeVisible();
+  expect(await onPhone(other, 'ann block')).toBe(false);
+  expect(await onPhone(other, marker)).toBe(false);
+
+  const received = client.waitForResponse(async r => r.url().includes('/rest/v1/records?') && (await r.text()).includes(marker));
+  await deliver!();
+  await received;
+  await expect(client.getByRole('button', { name: 'email me a code' })).toBeVisible();
+  expect(await onPhone(client, marker)).toBe(false);
+
+  const pushes: string[] = [];
+  client.context().on('request', request => {
+    if (request.url().endsWith('/rpc/push_records')) pushes.push(request.postData() ?? '');
+  });
+  await signIn(other, uniqueEmail('next'));
+  // A new individual account has no personal space until its first program.
+  // Exercise an actual push so an empty request list cannot pass the check.
+  await createFromTemplate(other);
+  await expect(other.getByText('on week 1 of 6')).toBeVisible();
+  await synced(other);
+  expect(pushes.length).toBeGreaterThan(0);
+  expect(await onPhone(other, marker)).toBe(false);
+  expect(pushes.join('')).not.toContain(marker);
+});
 
 test("a space the account was removed from is never stored, though its first page was already on the way", async ({ browser }) => {
   const { trainer, client } = await trainerWithClient(browser);
