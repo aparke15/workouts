@@ -143,10 +143,9 @@ test("a restore isn't stuck behind another tab whose sync the server never answe
   await stuck.getByRole('button', { name: 'edit program' }).click();
   await stuck.getByLabel('name').fill('renamed there');
   await stuck.getByLabel('name').blur();
-  // At once: 2 s after the edit, either tab would send it. The sync from when this tab opened may
-  // have taken the edit with it: then it is stuck already, and the button is off until it gives up.
+  // At once: 2 s after the edit, either tab would send it.
   await stuck.goto('/#/sync');
-  await stuck.getByRole('button', { name: 'sync now' }).click({ timeout: 2_000 }).catch(() => undefined);
+  await stuck.getByRole('button', { name: 'sync now' }).click();
   await expect.poll(() => late !== undefined).toBe(true);
 
   await pick(page, file);
