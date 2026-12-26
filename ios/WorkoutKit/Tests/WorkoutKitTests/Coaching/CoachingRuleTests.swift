@@ -195,6 +195,32 @@ final class CoachingRuleTests: XCTestCase {
         XCTAssertThrowsError(try ProgramAssignment.copy(source, name: "  ", keepWeights: true, at: now, ids: Counter()))
     }
 
+    // The web trainer overview and assignToSpaces consume the same fixture
+    // in scripts/ios-library/assignment-order.test.ts. The key "b" belongs
+    // to the ended program. A higher deleted key must never win.
+    func testAssignmentAndOverviewUseTheSameLiveStateKeysInBothOrders() throws {
+        let url = try XCTUnwrap(Bundle.module.resourceURL).appending(path: "AccountCases/assignment-order.json")
+        let input = try RecordValue(json: Data(contentsOf: url))
+        let at = Int64(try XCTUnwrap(input["at"].int))
+        let programs = try XCTUnwrap(input["programs"].elements)
+        let states = try XCTUnwrap(input["states"].elements)
+        let name = try XCTUnwrap(input["active"].text)
+        let copy = AssignmentCopy(program: input["copy"], days: [], exercises: [], setPlans: [])
+        XCTAssertTrue(programs.allSatisfy { RecordKind.programs.isValid($0) })
+        XCTAssertTrue(states.allSatisfy { RecordKind.programStates.isValid($0) })
+        for order in [states, Array(states.reversed())] {
+            let overview = rules.summarize(ClientRecords(programs: programs, states: order), now: at)
+            XCTAssertEqual(overview.active, [ClientSummary.Active(name: name, type: .strength)])
+            for mode in AssignMode.allCases {
+                let plan = try ProgramAssignment.plan(copy, theirPrograms: programs, theirStates: order,
+                                                      mode: mode, at: at)
+                XCTAssertFalse(plan.promoted)
+                XCTAssertEqual(plan.states, try XCTUnwrap(input[mode.rawValue].elements), mode.rawValue)
+                XCTAssertFalse(plan.states.contains { $0.id == "b" })
+            }
+        }
+    }
+
     func testAssignmentModesMatchAssignTransition() throws {
         let copy = try ProgramAssignment.copy(averySource(), name: "Block", keepWeights: true, at: now, ids: Counter())
         let sam = records("space-sam")
