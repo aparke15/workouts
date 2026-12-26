@@ -88,6 +88,39 @@ extension WorkoutStoreTests {
         XCTAssertEqual(result.pushed, 2)
     }
 
+    func testReplicationDeviceCopyRechecksAnEditDuringUpload() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL(), initialSpace: room)
+        let edited: JSON = ["id": "devcopy-x-p", "name": "Changed", "createdAt": 3,
+                            "updatedAt": 4, "weeks": 1, "isTemplate": false]
+        try await store.command(in: room) { tx in
+            try tx.write(.programs, ["id": "devcopy-x-p", "name": "Initial", "createdAt": 3,
+                                     "updatedAt": 3, "weeks": 1, "isTemplate": false])
+            try tx.write(.days, ["id": "d", "programId": "devcopy-x-p", "name": "Day",
+                                 "updatedAt": 3, "order": 0, "type": "strength"])
+        }
+        let probe = Probe { call, _ in
+            if call.has("rows") {
+                XCTAssertEqual(call["rows"].elements?.first?["kind"], "days")
+                try await store.command(in: room) { tx in
+                    try tx.write(.programs, edited)
+                    try tx.write(.programs, ["id": "devcopy-y-p", "name": "Another", "createdAt": 5,
+                                             "updatedAt": 5, "weeks": 1, "isTemplate": false])
+                }
+            }
+            return []
+        }
+        let result = try await Replicator(store: store, transport: probe).replicate(.space, in: room)
+        XCTAssertEqual(result.pushed, 1)
+        try await store.command(in: room) { tx in
+            XCTAssertEqual(try tx.pendingKeys(.programs), [edited.id, "devcopy-y-p"])
+        }
+        let retry = Probe { _, _ in [] }
+        _ = try await Replicator(store: store, transport: retry).replicate(.space, in: room)
+        let sent = await retry.requests
+        XCTAssertEqual(sent.compactMap { $0["rows"].elements?.first?.id }, [edited.id, "devcopy-y-p"])
+        XCTAssertEqual(sent.first?["rows"].elements?.first?["data"], edited)
+    }
+
     func testReplicationPullFailureRollsBackPageAndCursorAcrossReopen() async throws {
         let url = try temporaryStoreURL()
         let catchUp = SyncCursor.CatchUp(until: 8, known: [.days])

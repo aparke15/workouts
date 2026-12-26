@@ -118,8 +118,17 @@ package struct Replicator: Sendable {
                 }
             }
             // Edits may arrive for a later kind while an earlier push is suspended.
+            var copies = [RecordKey]()
             for kind in kinds where writable?.contains(kind) != false {
-                try await push(kind, pass, writer, &result)
+                let keys = try writer.replicationCommand(pass) { try $0.pendingKeys(kind) }
+                if kind == .programs { copies = keys.filter(\.isDeviceCopy) }
+                try await push(kind, keys: keys, pass, writer, &result)
+            }
+            // Match web's isNewDeviceCopy. Publish a new program only after
+            // its contents, so a peer cannot plan from a partial upload.
+            // Copies added during the round must wait for their own turn.
+            if !copies.isEmpty {
+                try await push(.programs, keys: copies, pass, writer, &result, publishingCopies: true)
             }
         }
         try await pull(kinds, pass, writer, &result, settlement: settlement)
@@ -146,9 +155,9 @@ package struct Replicator: Sendable {
         }
     }
 
-    private func push(_ kind: RecordKind, _ pass: ReplicationPass, _ writer: isolated WorkoutStore,
-                      _ result: inout Replicated) async throws {
-        let keys = try writer.replicationCommand(pass) { try $0.pendingKeys(kind) }
+    private func push(_ kind: RecordKind, keys: [RecordKey], _ pass: ReplicationPass,
+                      _ writer: isolated WorkoutStore, _ result: inout Replicated,
+                      publishingCopies: Bool = false) async throws {
         var batches = stride(from: 0, to: keys.count, by: Self.pushLimit).map {
             Array(keys[$0..<min($0 + Self.pushLimit, keys.count)])
         }
@@ -160,6 +169,10 @@ package struct Replicator: Sendable {
                     guard let row = try tx.record(kind, key: id), let pending = row.pending else { return nil }
                     let data = try RecordValue(json: Data(row.payload.utf8))
                     guard data.id == id else { throw StoreError.invalidRecord }
+                    if kind == .programs {
+                        let newCopy = id.isDeviceCopy && data.has("createdAt") && data["createdAt"] == data["updatedAt"]
+                        guard newCopy == publishingCopies else { return nil }
+                    }
                     if kind == .setLogs, try tx.waitingForReturnedPlan(data) { return nil }
                     return Sent(data: data, pending: pending)
                 }

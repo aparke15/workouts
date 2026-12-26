@@ -1,3 +1,7 @@
+extension RecordKey {
+    package var isDeviceCopy: Bool { DeviceCopy(self).depth > 0 }
+}
+
 /// Web ids.ts and training.ts. A kept program is independent, but the workout
 /// and log IDs it inherited point back to the same training. Only aggregate
 /// reads collapse these rows. Editing and exporting still use their real IDs.
