@@ -147,7 +147,11 @@ operation (S4).
 - **Sync triggers** match web `runner.ts`: launch, foreground, reconnect
   (NWPathMonitor), every five minutes while active, and two seconds after
   any committed edit, including set corrections, skips, timers, units and
-  themes. All service calls run on one queue, so sign-in, sync,
+  themes. The first foreground sync starts once the app is active and
+  account startup has joined the queue, in either order. A cold launch
+  must pick up a peer edit and offer any pending goal review without a
+  tap or another foreground transition.
+  All service calls run on one queue, so sign-in, sync,
   switch and sign-out never interleave. A snapshot is applied only if its
   revision is newer. Training leaves the old scope in the same main-actor
   turn, before any row of the next scope is read.

@@ -310,6 +310,20 @@ final class AccountSyncTests: XCTestCase {
         never("Program A")
     }
 
+    func testColdLaunchPullsPeerEditWithoutAnotherForegroundOrTap() {
+        launch()
+        signIn("a@example.invalid")
+        tap("tab.workout")
+        see("Program A", timeout: 12)
+        app.terminate()
+
+        // Only the synthetic server has the new name. Showing the cached
+        // program or tapping Sync now would hide a missed launch sync.
+        launch(["-syntheticPeerRename"])
+        see("Winter training", timeout: 8)
+        never("Program A")
+    }
+
     func testOfflineRelaunchStaysClosedUntilConnected() {
         launch()
         signIn("a@example.invalid")

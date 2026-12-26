@@ -43,7 +43,7 @@ final class AccountModel {
     @ObservationIgnored private var periodic: Task<Void, Never>?
     @ObservationIgnored private var monitor: NWPathMonitor?
     @ObservationIgnored private var captchaCount = 0
-    @ObservationIgnored private var configured = false
+    private(set) var configured = false
     @ObservationIgnored private var coach: CoachingCoordinator?
     #if DEBUG
     @ObservationIgnored private(set) var synthetic: SyntheticAccountServer?
@@ -66,9 +66,10 @@ final class AccountModel {
         let environment = makeEnvironment()
         service = AccountService(store: writer, environment: environment,
                                  stamp: { TrainingWrite(at: TrainingModel.now, ids: RandomIDs()) })
+        run { service, online in await service.start(online: online) }
+        // Let the scene trigger the first sync only after start is in the queue.
         configured = environment.isConfigured
         if configured { watchNetwork() }
-        run { service, online in await service.start(online: online) }
     }
 
     private func makeEnvironment() -> AccountEnvironment {
@@ -91,6 +92,9 @@ final class AccountModel {
                                                 now: { TrainingModel.now })
             if arguments.contains("-syntheticServerOffline") { server.setOnline(false) }
             if arguments.contains("-syntheticRevoke") { server.revokeSessions() }
+            if arguments.contains("-syntheticPeerRename") {
+                server.peerRename(space: "space-a", program: "program-a", name: "Winter training", at: TrainingModel.now)
+            }
             if arguments.contains("-syntheticRestoredGoals"), let programs = try? BackupTestFiles.accountGoals() {
                 try? server.seedPersonalSpace("restored@example.invalid", backup: programs)
             }
