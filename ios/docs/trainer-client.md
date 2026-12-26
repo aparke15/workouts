@@ -153,6 +153,15 @@ their trainer.
   client's or trainer's space, and nothing in a personal one.
 - Adding, joining or removing asks the account to sync, so the space
   switcher has the new list.
+- A trainer can filter and edit tags in their personal library. When
+  viewing a client, Programs hides the tag filter, row tags, spoken tag
+  values and the tag editor. The confirmation for deleting a trained
+  program names the client overview as well as Calendar and Progress.
+  The five-second Undo and 30-day recovery rules stay the same.
+  [SpaceSwitchingTests](../WorkoutGuyUITests/SpaceSwitchingTests.swift)
+  uses `librarycoach@example.invalid` to check both spaces and cancel
+  the deletion. This fixture includes a tagged older program in each
+  space so an empty list cannot pass the filter check.
 
 ## Leaving and deleting when signed in
 
@@ -232,11 +241,6 @@ settle:
   `trainerView.ts` never passes one. Here the case and its text exist
   (`flags(_:now:lastWeek:stalled:)`), and the overview does not raise it,
   matching web.
-- Library behavior by role. The web differs in two places, and both rules
-  are here and tested: `CoachingPolicy.showsTagFilter(in:)` (no tag
-  filter in a client's space) and `CoachingCopy.deleteProgram(_:in:)`.
-  Wiring them into `ProgramLineupView` and the program sheet is part of
-  the shell hookup, so those existing files are left alone.
 - Two-tab web runs and a real peer. The paired check is the vitest above,
   run on the same fixture records. Live two-device runs need a disposable
   test project.

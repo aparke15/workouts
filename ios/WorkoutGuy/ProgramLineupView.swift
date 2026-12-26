@@ -1,6 +1,7 @@
 import SwiftUI
 import WorkoutDomain
 import WorkoutStore
+import WorkoutSync
 
 private extension ProgramStatus {
     var label: String {
@@ -37,6 +38,7 @@ struct ProgramTitles {
 
 struct ProgramLineupView: View {
     @Environment(TrainingModel.self) private var model
+    @Environment(AccountModel.self) private var account
     let lineup: ProgramLineup
     @Environment(\.workoutTheme) private var theme
     @State private var selection: ProgramEntry?
@@ -53,6 +55,8 @@ struct ProgramLineupView: View {
     private enum CopyKind: String { case duplicate = "Duplicate", template = "Save as template" }
 
     private var schedule: ProgramSchedule { lineup.schedule }
+    private var space: CoachingSpace? { account.snapshot.context?.shownSpace?.coaching }
+    private var showsTags: Bool { CoachingPolicy.showsTagFilter(in: space) }
 
     private var filters: [RecordKey] {
         Set(schedule.entries.filter { $0.status != .active }.flatMap(\.tags))
@@ -138,7 +142,7 @@ struct ProgramLineupView: View {
                 .listRowBackground(Color.clear)
             }
             RecentlyDeleted(lineup: lineup)
-            if !filters.isEmpty {
+            if showsTags && !filters.isEmpty {
                 Picker("Filter by tag", selection: $tag) {
                     Text("All tags").tag(RecordKey?.none)
                     ForEach(filters, id: \.self) { key in
@@ -154,7 +158,7 @@ struct ProgramLineupView: View {
             }
             ForEach([ProgramStatus.active, .next, .inactive, .ended], id: \.self) { status in
                 let entries = status == .active ? schedule.current : schedule.entries.filter { entry in
-                    entry.status == status && (tag.map { entry.tags.contains($0) } ?? true)
+                    entry.status == status && (!showsTags || (tag.map { entry.tags.contains($0) } ?? true))
                 }
                 if !entries.isEmpty {
                     Section {
@@ -165,7 +169,7 @@ struct ProgramLineupView: View {
                                         Text(title(entry)).font(.headline).foregroundStyle(theme.ink)
                                             .fixedSize(horizontal: false, vertical: true)
                                         Text(entry.type.rawValue.capitalized).foregroundStyle(theme.dim)
-                                        if !entry.tags.isEmpty {
+                                        if showsTags && !entry.tags.isEmpty {
                                             Text(entry.tags.compactMap(\.string).joined(separator: " · "))
                                                 .font(.subheadline).foregroundStyle(theme.dim)
                                                 .fixedSize(horizontal: false, vertical: true)
@@ -179,7 +183,7 @@ struct ProgramLineupView: View {
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("\(status.label) \(entry.type.rawValue) program, \(title(entry))")
-                            .accessibilityValue(entry.tags.compactMap(\.string).joined(separator: ", "))
+                            .accessibilityValue(showsTags ? entry.tags.compactMap(\.string).joined(separator: ", ") : "")
                         }
                     } header: {
                         Text(status.label).foregroundStyle(theme.dim)
@@ -202,7 +206,8 @@ struct ProgramLineupView: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 let advice = entry.status == .active ? " To keep them visible, end the program instead." : ""
-                Text("\(entry.type.rawValue.capitalized) · \(entry.status.label)\nWorkouts and logged sets will disappear from the calendar and progress.\(advice) You can restore this program from Recently deleted for 30 days.")
+                let locations = CoachingCopy.programDeletionLocations(in: space)
+                Text("\(entry.type.rawValue.capitalized) · \(entry.status.label)\nWorkouts and logged sets will disappear from \(locations).\(advice) You can restore this program from Recently deleted for 30 days.")
             }
         }
     }
