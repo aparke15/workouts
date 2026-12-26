@@ -1,7 +1,8 @@
 name: test
 
-# The whole suite (typecheck, unit tests, e2e) on every pull request into main. It takes a few
-# minutes, so nothing is skipped by path.
+# The whole suite (typecheck, unit tests, e2e) on every pull request into main. Only the 3D demo sweep
+# goes by path: it is about 35 runner-minutes for 742 demos, and nothing outside its inputs can change
+# how they render. Other pull requests run its first group (ten demos). A manual run always sweeps all.
 on:
   pull_request:
     branches: [main]
@@ -33,32 +34,77 @@ jobs:
       # Includes the sync tests, which run supabase/schema.sql in PGlite (docs/adr/0001).
       - run: pnpm test
 
+  # Picks the e2e shards. HEAD is the pull request's merge commit, so its first parent is the base.
+  # If this job fails, e2e-shard is skipped and the required e2e job fails.
+  plan:
+    name: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      shards: ${{ steps.pick.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          # What the demos are drawn from, how they are drawn, and what runs the sweep.
+          SWEEP_INPUTS: >-
+            ^(public/exercise-media/|src/data/|src/[^/]+\.css$
+            |src/ui/(exercise[^/]*|bodyPaths|howto|theme)\.tsx?$
+            |src/domain/(exerciseAnimation|howto)\.ts$
+            |e2e/(howto\.spec|helpers|fixtures|fake-supabase)\.ts$
+            |(playwright|vite)\.config\.ts$|package\.json$|pnpm-lock\.yaml$|\.nvmrc$|index\.html$
+            |\.github/workflows/test\.yml$)
+        run: |
+          set -euo pipefail
+          shards='[
+            {"name":"shard 1/4","id":"1","args":"--shard=1/4 --grep-invert @3d"},
+            {"name":"shard 2/4","id":"2","args":"--shard=2/4 --grep-invert @3d"},
+            {"name":"shard 3/4","id":"3","args":"--shard=3/4 --grep-invert @3d"},
+            {"name":"shard 4/4","id":"4","args":"--shard=4/4 --grep-invert @3d"}]'
+          sweep='[
+            {"name":"3D 1/8","id":"3d-1","args":"--shard=1/8 --grep @3d --workers=1"},
+            {"name":"3D 2/8","id":"3d-2","args":"--shard=2/8 --grep @3d --workers=1"},
+            {"name":"3D 3/8","id":"3d-3","args":"--shard=3/8 --grep @3d --workers=1"},
+            {"name":"3D 4/8","id":"3d-4","args":"--shard=4/8 --grep @3d --workers=1"},
+            {"name":"3D 5/8","id":"3d-5","args":"--shard=5/8 --grep @3d --workers=1"},
+            {"name":"3D 6/8","id":"3d-6","args":"--shard=6/8 --grep @3d --workers=1"},
+            {"name":"3D 7/8","id":"3d-7","args":"--shard=7/8 --grep @3d --workers=1"},
+            {"name":"3D 8/8","id":"3d-8","args":"--shard=8/8 --grep @3d --workers=1"}]'
+          sample='[{"name":"3D sample","id":"3d-sample","args":"--grep \"group 1:.*@3d\" --workers=1"}]'
+          # The folded pattern has a space at each line break.
+          pattern="${SWEEP_INPUTS// /}"
+          if [ "$EVENT" != pull_request ]; then
+            echo "Full 3D sweep: not a pull request"
+          else
+            changed="$(git diff --name-only --no-renames HEAD^1 HEAD)"
+            if hits="$(grep -E "$pattern" <<<"$changed")"; then
+              echo "Full 3D sweep, for:"; echo "$hits"
+            else
+              echo "3D sample only: no sweep input changed"
+              sweep="$sample"
+            fi
+          fi
+          echo "shards=$(jq -cn --argjson a "$shards" --argjson b "$sweep" '$a + $b')" >> "$GITHUB_OUTPUT"
+
   # The browser tests split across runners, each with its own builds and fake Supabase. The 3D demo
   # sweep (tagged @3d in e2e/howto.spec.ts) opens every built-in exercise and is most of the suite's
-  # time. It's CPU-bound, so two at once on one runner each take ~1.6x as long: it gets eight runners
-  # of its own, one test at a time, enough to finish alongside the four shards that run the rest.
-  # Each job uploads a blob report; the e2e job below merges them into one.
+  # time. It's CPU-bound, so two at once on one runner each take ~1.6x as long: when the plan job asks
+  # for the full sweep, it gets eight runners of its own, one test at a time, enough to finish
+  # alongside the four shards that run the rest. Each job uploads a blob report; the e2e job below
+  # merges them into one.
   e2e-shard:
     name: e2e ${{ matrix.name }}
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       # Let every shard finish, so the merged report shows all failures.
       fail-fast: false
       matrix:
-        include:
-          - { name: shard 1/4, id: 1, args: --shard=1/4 --grep-invert @3d }
-          - { name: shard 2/4, id: 2, args: --shard=2/4 --grep-invert @3d }
-          - { name: shard 3/4, id: 3, args: --shard=3/4 --grep-invert @3d }
-          - { name: shard 4/4, id: 4, args: --shard=4/4 --grep-invert @3d }
-          - { name: 3D 1/8, id: 3d-1, args: --shard=1/8 --grep @3d --workers=1 }
-          - { name: 3D 2/8, id: 3d-2, args: --shard=2/8 --grep @3d --workers=1 }
-          - { name: 3D 3/8, id: 3d-3, args: --shard=3/8 --grep @3d --workers=1 }
-          - { name: 3D 4/8, id: 3d-4, args: --shard=4/8 --grep @3d --workers=1 }
-          - { name: 3D 5/8, id: 3d-5, args: --shard=5/8 --grep @3d --workers=1 }
-          - { name: 3D 6/8, id: 3d-6, args: --shard=6/8 --grep @3d --workers=1 }
-          - { name: 3D 7/8, id: 3d-7, args: --shard=7/8 --grep @3d --workers=1 }
-          - { name: 3D 8/8, id: 3d-8, args: --shard=8/8 --grep @3d --workers=1 }
+        include: ${{ fromJSON(needs.plan.outputs.shards) }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
