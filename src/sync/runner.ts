@@ -14,7 +14,7 @@ import { assignToSpaces, type AssignResult, type UnconfirmedCopies } from './ass
 import { accountPendingCount, syncAccount } from './account';
 import * as backup from './backup';
 import type { Backup } from '../domain/backup';
-import { spaceLifecycle, type SpaceTarget } from './spaceLifecycle';
+import { sendKept, spaceLifecycle, type SpaceTarget } from './spaceLifecycle';
 import { AccountChanged, spaceList } from './spaceList';
 import { trainerView, type ClientOverview } from './trainerView';
 import * as sb from './supabase';
@@ -141,6 +141,8 @@ async function run(confirmation?: Confirmation): Promise<void> {
     // only if the server says the space is still the account's; else it's never stored.
     const early = known && !confirmation ? await withFirstPage(db, spaceRecordSet(known.id), sb.supabaseRemote(known.id)) : undefined;
     const [{ space, spaces, destination }] = await together(life.refresh(), syncAccount(db, sb.accountRemote, user.id, checkAccount));
+    // Before the shown space is pulled, so what was set aside for it comes back with it.
+    await sendKept(db, user.id, spaces, sb.supabaseRemote, checkAccount);
     if (spaces.some((s) => s.role === 'client')) {
       const [bodyShares, checkInShares] = await Promise.all([sb.myBodyShares(), sb.myCheckInShares()]);
       setSyncStatus({ bodyShares, checkInShares });
@@ -332,9 +334,10 @@ export async function signOut(): Promise<void> {
 /** Deletes the account on the server, then empties this phone. */
 export async function deleteAccount(): Promise<void> {
   await betweenRuns(async () => {
+    const { accountId } = getSyncStatus();
     await sb.deleteAccount();
     await sb.forgetSession();
-    await life.forget();
+    await life.forget(accountId);
   });
   await syncNow();
 }
