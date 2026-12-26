@@ -314,6 +314,8 @@ the saved result and closes the offer.
 - [x] #241 The [web startup checks](../../e2e/refused.spec.ts) cover an expired session offline and a delayed refusal. On iPhone, `testAccountExpiryKeepsTrainingOpenAndRenewsInPlace` covers an open session. After relaunch, `testAccountOfflineRelaunchStaysClosedUntilValidated` keeps account training closed and recovers the same program when the provider returns.
 - [ ] Before enabling live sign-in under #120, repeat sign-out with a delayed page, a revoked session with an unsent edit and an expired offline relaunch using disposable accounts on two devices. Verify the original account can recover its edits and that no other account can read or upload them.
 
+For #244, the [web recovery cases](../../src/sync/spaceLifecycle.test.ts) cover training set aside for the original user and a late acknowledgement arriving after a newer edit. Web can open a second account while keeping those records locally. The iPhone refuses the second account until the owner returns or explicitly removes the local data. Test recovery for both personal and shared spaces, including work logged before the first space loads. Browser-specific recovery keys must stay out of sync and exported files.
+
 ### Web changes through 39c0d4f
 
 - [x] #209 Training assignments survive a partial failure or a lost response. In [CoachingJourneyTests.swift](../../ios/WorkoutKit/Tests/WorkoutKitTests/Coaching/CoachingJourneyTests.swift), `testPartialAssignmentRetryLeavesTheSuccessfulClientUntouched` and `testARetryAfterALostReplySendsNoSecondCopy` exercise the native retry path. Verify with separate hosted test identities under #122.

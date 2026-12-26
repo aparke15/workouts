@@ -6722,8 +6722,8 @@
     }
   ],
   "source": {
-    "commit": "84f89b238c4ee4367bb654c0976e52293a249fae",
-    "tree": "4a449a672c2395b24beb67ef6f5314733b6ed50a"
+    "commit": "49b647e3bc967f7a641763d082e30d4f8d2b92b3",
+    "tree": "6d7c37c62908fbbd21d86c131873c3901c5d8388"
   },
   "title": "B4: a liftlog v1 program export holds the program with its history; importing it twice makes two independent copies with every id remapped and slot ids rebuilt",
   "zone": "Asia/Tokyo"
