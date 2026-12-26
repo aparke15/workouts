@@ -1,9 +1,9 @@
 import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ACTIVE_PROGRAM, LiftDB, SPACE_LOADING, SpaceLoadingError, db, getSetting, setSetting, withoutSyncMark, type RecordKind } from '../db/db';
+import { ACTIVE_PROGRAM, LiftDB, RESTORED_GOAL, SHOWN_SPACE, SPACE_LOADING, SpaceLoadingError, db, getSetting, setSetting, withoutSyncMark, type RecordKind } from '../db/db';
 import { exportProgram } from '../db/io';
-import { regenerate } from '../db/repo';
+import { logSet, regenerate } from '../db/repo';
 import { LAST_EXPORT, lastExportAt, setLastExportAt } from '../db/backup';
 import { createFromTemplate } from '../db/templates';
 import { TEST_TEMPLATE } from '../db/testFixtures';
@@ -13,8 +13,8 @@ import { syncAccount } from './account';
 import { pendingCount, spaceRecordSet, syncSpace, type SyncResult } from './engine';
 import { phoneSnapshot } from './backup';
 import { withFirstPage, type Remote } from './replicator';
-import { settingScope, spaceLifecycle, storedSpace, type SpaceLifecycle } from './spaceLifecycle';
-import { spaceList } from './spaceList';
+import { sendKept, settingScope, spaceLifecycle, storedSpace, type SpaceLifecycle } from './spaceLifecycle';
+import { AccountChanged, spaceList } from './spaceList';
 import { LAST_SYNCED, type SpaceInfo } from './status';
 import { TestServer, pageStored } from './testRemote';
 import { START_TIMEOUT_MS } from './testServer';
@@ -269,6 +269,184 @@ describe('space lifecycle', () => {
     expect(settingScope(LAST_SYNCED)).toBe('account');
     expect(settingScope(LAST_EXPORT)).toBe('phone');
     expect(settingScope('account.kept:u')).toBe('phone');
+  });
+});
+
+describe("changes that hadn't synced when another account signs in", () => {
+  /** This phone as `user` signs in on it: what a sync run does. `offline` spaces can't be sent to. */
+  async function signIn(user: ID, offline: ID[] = []) {
+    const p = phone(user);
+    await p.claim(user);
+    const { spaces } = await p.refresh();
+    const remote = (space: ID): Remote<RecordKind> =>
+      offline.includes(space) ? { push: () => Promise.reject(new TypeError('Failed to fetch')), pull: () => Promise.reject(new TypeError('Failed to fetch')) } : server.remote(user, space);
+    await sendKept(db, user, spaces, remote, () => {});
+    await p.sync();
+    return p;
+  }
+  /** Logs the shown program's first set at `reps`, unsent. */
+  async function log(reps: number) {
+    const plan = (await db.setPlans.filter((s) => s.setNumber === 1 && s.week === 1).first())!;
+    await logSet(plan.id, { weight: 65, reps });
+  }
+  /** Reps of every set the server has for a space. */
+  const logged = async (user: ID, space: ID) =>
+    (await server.remote(user, space).pull(0, 1000, ['setLogs'])).map((r) => (r.data as { actualReps?: number }).actualReps);
+  const kept = async () => (await settingKeys()).filter((k) => k.startsWith('account.kept:'));
+
+  it('a set goes to its own space once its account is back, though the other signed out and another space shows', async () => {
+    const { trainer, client } = await trainerWithTwoSpaces();
+    await signIn(trainer); // the client's space shows
+    await log(9);
+    const other = await server.newUser('individual');
+    const o = await signIn(other);
+    expect(await o.shown()).toBeUndefined();
+    for (const t of [db.programs, db.setLogs, db.setPlans]) expect(await t.count()).toBe(0);
+    expect(await logged(trainer, client.id)).toEqual([]);
+    await o.forget();
+    const p = await signIn(trainer);
+    expect((await p.shown())?.personal).toBe(true);
+    expect(await logged(trainer, client.id)).toEqual([9]);
+    expect(await kept()).toEqual([]);
+  });
+
+  it("a trainer's edits aren't dropped by their client signing in on the same phone", async () => {
+    const { trainer, client } = await trainerWithTwoSpaces();
+    await signIn(trainer);
+    const program = (await db.programs.toCollection().first())!;
+    await db.programs.put({ ...program, name: 'renamed', updatedAt: Date.now() + 1 });
+    const alex = await server.newUser('individual');
+    const c = await signIn(alex);
+    await c.switchTo(await c.joinTrainer(client.inviteCode!));
+    await c.sync();
+    expect(await programNames()).toEqual(['program in alex']);
+    await signIn(trainer);
+    const names = (await server.remote(trainer, client.id).pull(0, 1000, ['programs'])).map((r) => (r.data as Program).name);
+    expect(names).toEqual(['renamed']);
+  });
+
+  it('a set that still cannot be sent waits for the next sync, with any logged since', async () => {
+    const { trainer, client } = await trainerWithTwoSpaces();
+    await signIn(trainer);
+    await log(9);
+    const other = await server.newUser('individual');
+    await signIn(other);
+    const p = await signIn(trainer, [client.id]);
+    expect(await kept()).toEqual([`account.kept:${trainer}`]);
+    // Back in that space, the same set is corrected; then the other account signs in again.
+    await p.switchTo(client);
+    await p.sync();
+    await log(11);
+    await signIn(other);
+    await signIn(trainer);
+    expect((await logged(trainer, client.id)).sort()).toEqual([11, 9].sort());
+    expect(await kept()).toEqual([]);
+  });
+
+  it.each([false, true])('a late recovery receipt keeps a newer set (original owner back: %s)', async (back) => {
+    const { trainer, client } = await trainerWithTwoSpaces();
+    await signIn(trainer);
+    await log(9);
+    const other = await server.newUser('individual');
+    await signIn(other);
+    const p = await signIn(trainer, [client.id]);
+    await p.switchTo(client);
+    await p.sync();
+    expect(await logged(trainer, client.id)).toEqual([]);
+    const next = await db.setPlans.filter(s => s.week === 1 && s.setNumber === 2).first();
+    expect(next).toBeDefined();
+
+    // No browser lock. The first send succeeds but its reply is delayed.
+    // A second tab logs another set and the phone changes accounts again.
+    let active = trainer;
+    let changed = false;
+    const held = (space: ID): Remote<RecordKind> => {
+      const transport = server.remote(trainer, space);
+      return {
+        pull: (...args) => transport.pull(...args),
+        async push(batch) {
+          const reply = await transport.push(batch);
+          await logSet(next!.id, { weight: 65, reps: 11 });
+          await signIn(other);
+          active = other;
+          // Both transitions can finish before this tab notices either one.
+          if (back) {
+            await phone(trainer).claim(trainer);
+            active = trainer;
+          }
+          changed = true;
+          return reply;
+        },
+      };
+    };
+    try {
+      await sendKept(db, trainer, [client], held, () => {
+        if (active !== trainer) throw new AccountChanged();
+      });
+    } catch (e) {
+      if (!(e instanceof AccountChanged)) throw e;
+    }
+    expect(changed).toBe(true);
+    expect(await db.setLogs.count()).toBe(0);
+    expect(await logged(trainer, client.id)).toEqual([9]);
+    await signIn(trainer);
+    expect((await logged(trainer, client.id)).sort((a, b) => a! - b!)).toEqual([9, 11]);
+    expect(await kept()).toEqual([]);
+  });
+
+  it("programs that weren't in a space yet, and their restored goals, come back to their own account", async () => {
+    const maker = await server.newUser('individual');
+    const p = phone(maker);
+    await p.claim(maker);
+    await createFromTemplate(TEST_TEMPLATE, 'mine');
+    const plan = (await db.setPlans.toCollection().first())!;
+    await setSetting(RESTORED_GOAL + plan.id, '{}');
+    const count = await db.setPlans.count();
+    const other = await server.newUser('individual');
+    const o = await signIn(other);
+    expect(await o.shown()).toBeUndefined();
+    expect(await programNames()).toEqual([]);
+    expect(await getSetting(RESTORED_GOAL + plan.id)).toBeUndefined();
+    await phone(maker).claim(maker);
+    expect(await programNames()).toEqual(['mine']);
+    expect(await db.setPlans.where('dirty').equals(1).count()).toBe(count);
+    expect(await getSetting(RESTORED_GOAL + plan.id)).toBe('{}');
+    await db.settings.delete(RESTORED_GOAL + plan.id);
+    const back = await signIn(maker);
+    const home = (await back.shown())!;
+    expect(home.personal).toBe(true);
+    expect(await server.remote(maker, home.id).pull(0, 1000, ['programs'])).toHaveLength(1);
+  });
+
+  it("goes if its account is no longer in the space, and with an account that's deleted", async () => {
+    const { trainer, p: before, client } = await trainerWithTwoSpaces();
+    await signIn(trainer);
+    await log(9);
+    const other = await server.newUser('individual');
+    await signIn(other);
+    await server.spaces(trainer).deleteSpace(client.id);
+    const p = await signIn(trainer);
+    expect(await kept()).toEqual([]);
+    await p.sync();
+    await log(10);
+    await signIn(other);
+    expect(await kept()).toEqual([`account.kept:${trainer}`]);
+    await before.forget(other);
+    expect(await kept()).toEqual([`account.kept:${trainer}`]);
+    await before.forget(trainer);
+    expect(await kept()).toEqual([]);
+  });
+
+  it("leaves records alone when their space can't be told", async () => {
+    const { trainer } = await trainerWithTwoSpaces();
+    await signIn(trainer);
+    await log(9);
+    await setSetting(SHOWN_SPACE, '{');
+    const other = await server.newUser('individual');
+    await phone(other).claim(other);
+    expect(await db.setLogs.count()).toBe(1);
+    expect(await getSetting(SHOWN_SPACE)).toBe('{');
+    await expect(phone(other).refresh()).rejects.toThrow("can't identify the space");
   });
 });
 

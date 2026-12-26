@@ -142,7 +142,7 @@ export async function refusedRecords(d: LiftDB): Promise<RefusedRecord[]> {
   return out;
 }
 
-const PUSH_BATCH = 400;
+export const PUSH_BATCH = 400;
 const PULL_BATCH = 1000;
 
 type Row = BaseRecord & SyncMark;
