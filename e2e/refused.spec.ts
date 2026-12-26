@@ -1,5 +1,6 @@
 import { expect, test } from './fixtures';
-import { signIn, uniqueEmail } from './helpers';
+import type { Route } from '@playwright/test';
+import { expireSession, signIn, uniqueEmail } from './helpers';
 
 test("a record the server refuses is named on the account screen, and the rest still syncs", async ({ page }) => {
   await signIn(page, uniqueEmail('refused'));
@@ -47,4 +48,35 @@ test('the last sync still shows after a relaunch offline', async ({ page, contex
   await page.reload();
   await expect(page.getByText(/^offline\. /)).toBeVisible();
   await expect(storage).toContainText(/last synced today \d+:\d\d [ap]m · nothing waiting · backed up never/);
+});
+
+// Renewing the session is retried for many seconds before it fails: the app mustn't wait for that to show.
+test('opened with an expired session and no connection, the app shows at once', async ({ page, context }) => {
+  await signIn(page, uniqueEmail('expired'));
+  await page.getByRole('button', { name: 'account', exact: true }).click();
+  await expect(page.getByLabel('storage')).toContainText(/last synced today/);
+  await context.setOffline(true);
+  await expireSession(page);
+  await page.reload();
+  await expect(page.getByText(/^offline\. /)).toBeVisible({ timeout: 3000 });
+
+  // Back online, the session is renewed and it syncs.
+  await context.setOffline(false);
+  await page.getByRole('button', { name: 'sync now' }).click();
+  await expect(page.getByText(/^offline\. /)).toHaveCount(0);
+  await expect(page.getByLabel('storage')).toContainText(/last synced today/);
+});
+
+test('opened with an expired session the server is slow to renew, the app shows meanwhile; one it refuses is signed out', async ({ page }) => {
+  await signIn(page, uniqueEmail('expired'));
+  await page.getByRole('button', { name: 'account', exact: true }).click();
+  await expect(page.getByLabel('storage')).toContainText(/last synced today/);
+  await expireSession(page);
+  const held: Route[] = [];
+  await page.route('**/auth/v1/token?grant_type=refresh_token', (route) => void held.push(route));
+  await page.reload();
+  await expect(page.getByLabel('storage')).toBeVisible({ timeout: 3000 });
+  await expect.poll(() => held.length).toBe(1);
+  await held[0]!.fulfill({ status: 400, json: { code: 'refresh_token_not_found', message: 'Invalid Refresh Token: Refresh Token Not Found' } });
+  await expect(page.getByRole('button', { name: 'email me a code' })).toBeVisible();
 });

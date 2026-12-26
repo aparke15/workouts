@@ -139,3 +139,37 @@ test('a client shares body weight with their trainer only when they turn it on',
   await trainer.reload();
   await expect(trainer.getByRole('region', { name: 'body weight' })).toContainText("doesn't share");
 });
+
+test("a session that ends without a sign-out leaves nothing to the next account, and an unsent weigh-in waits for its own", async ({ page }) => {
+  test.setTimeout(60_000);
+  const first = uniqueEmail('first');
+  await signIn(page, first);
+  // A weigh-in that can't be sent, then the session goes, as when it's signed out on another device.
+  await page.route('**/rest/v1/rpc/push_account_records', (route) => route.abort());
+  await page.getByRole('button', { name: '+ log weight' }).click();
+  const sheet = page.getByRole('dialog', { name: 'log weight' });
+  await sheet.getByRole('textbox', { name: 'weight' }).fill('181.5');
+  await sheet.getByRole('button', { name: 'save' }).click();
+  await expect(sheet).toHaveCount(0);
+  await page.evaluate(() => localStorage.removeItem(Object.keys(localStorage).find((k) => k.endsWith('-auth-token'))!));
+  await page.unroute('**/rest/v1/rpc/push_account_records');
+
+  // The next account picks its own type (signIn), and sees and sends nothing of the first's.
+  const sent: string[] = [];
+  page.on('request', (r) => void (r.url().endsWith('/push_account_records') && sent.push(r.postData() ?? '')));
+  await signIn(page, uniqueEmail('second'), 'trainer');
+  await page.getByRole('button', { name: 'progress', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'progress' })).toBeVisible();
+  await expect(page.getByText('181.5')).toHaveCount(0);
+  await page.getByRole('button', { name: 'account', exact: true }).click();
+  await page.getByRole('button', { name: 'sync now' }).click();
+  await expect(page.getByText(/last synced today .* · nothing waiting/)).toBeVisible();
+  expect(sent.join()).not.toContain('181.5');
+  await page.getByRole('button', { name: 'sign out' }).click();
+  await expect(page.getByRole('button', { name: 'email me a code' })).toBeVisible();
+
+  await signInAgain(page, first);
+  await expect.poll(() => sent.join()).toContain('181.5');
+  await page.getByRole('button', { name: 'progress', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'body weight' })).toContainText('181.5');
+});

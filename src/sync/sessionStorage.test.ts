@@ -58,8 +58,32 @@ describe('who is signed in, read offline', () => {
     expect(sb.storedUserId()).toBe('ann');
   });
 
+  it('is nobody when the session kept is unreadable, as supabase-js takes it', async () => {
+    const local = storage(true);
+    const { sb } = await load(local);
+    local.setItem(KEY, '{');
+    expect(sb.storedUserId()).toBeUndefined();
+    expect(await sb.currentUser()).toBeNull();
+  });
+
   it('is nobody when no session is kept', async () => {
     const { sb } = await load(storage(false));
     expect(sb.storedUserId()).toBeUndefined();
   });
+});
+
+it("an expired session that can't be renewed on start is still whoever's it is, not signed out", async () => {
+  vi.useFakeTimers();
+  try {
+    const local = storage(true);
+    local.setItem(KEY, JSON.stringify({ ...(JSON.parse(session('ann')) as object), expires_at: 1 }));
+    const { sb } = await load(local);
+    const heard: (string | undefined)[] = [];
+    const stop = sb.onAuthChange((id) => void heard.push(id));
+    await vi.advanceTimersByTimeAsync(60_000); // supabase-js's retries
+    stop();
+    expect(heard).toEqual(['ann']);
+  } finally {
+    vi.useRealTimers();
+  }
 });
