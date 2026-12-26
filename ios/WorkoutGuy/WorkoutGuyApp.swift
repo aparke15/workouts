@@ -157,7 +157,6 @@ struct WorkoutGuyApp: App {
                 .task {
                     await model.open()
                     await account.start(model)
-                    account.activate(phase == .active)
                 }
                 // Read the bundled exercise library off the main thread before a name is typed.
                 .task { await Task.detached(priority: .utility) { _ = ExerciseLibrary.builtIn }.value }
@@ -168,8 +167,11 @@ struct WorkoutGuyApp: App {
             .environment(coaching)
             .onChange(of: phase) {
                 if phase == .active { model.activate() }
-                // Web runner: sync on foreground, then every five minutes while open.
-                account.activate(phase == .active)
+            }
+            // The scene can become active while the store is opening. Observe both
+            // inputs here instead of using the launch task's captured scene phase.
+            .onChange(of: account.configured && phase == .active, initial: true) { _, active in
+                account.activate(active)
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
                 clockRevision += 1
