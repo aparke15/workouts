@@ -114,7 +114,7 @@ export interface RefusedRecord extends Refused {
   data?: BaseRecord;
 }
 
-async function readRefused(d: LiftDB, key: string): Promise<Refused[]> {
+export async function readRefused(d: LiftDB, key: string): Promise<Refused[]> {
   const raw = await getSetting(key, d);
   return raw ? (JSON.parse(raw) as Refused[]) : [];
 }
