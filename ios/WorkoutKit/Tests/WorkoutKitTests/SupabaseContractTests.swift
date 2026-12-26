@@ -120,8 +120,11 @@ final class SupabaseContractTests: XCTestCase {
                 let rows = try XCTUnwrap(exchange["response"] as? [[String: Any]])
                 let expected = try rows.map { row -> Membership in
                     let id = try XCTUnwrap(row["id"] as? String)
-                    if row["personal"] as? Bool == true { return Membership(id, .personal) }
-                    return Membership(id, row["role"] as? String == "client" ? .client : .trainer)
+                    let role: SpaceRole = row["personal"] as? Bool == true ? .personal
+                        : row["role"] as? String == "client" ? .client : .trainer
+                    return Membership(id, role, name: try XCTUnwrap(row["name"] as? String),
+                                      trainerEmail: row["trainer_email"] as? String,
+                                      members: try XCTUnwrap(row["members"] as? Int))
                 }
                 guard case .membership(let got) = reply else { return XCTFail(step) }
                 XCTAssertEqual(got, expected, step)

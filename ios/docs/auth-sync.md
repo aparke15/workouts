@@ -30,7 +30,8 @@ whenever no grant is open.
 let context = account.snapshot.context      // AccountContext?
 context?.account                            // account ID (no email, no token)
 context?.role                               // .personal, .trainer, .client, or nil before membership
-context?.spaces                             // [AccountSpace] from the latest membership reply
+context?.spaces                             // [AccountSpace] from the latest membership reply, with names for labels
+context?.shownSpace         // the shown AccountSpace. `title` is web's spaceLabel in sentence case
 context?.space                              // shown space ID, nil for the account namespace
 context?.generation                         // ShownSpace generation
 context?.canEditPrograms                    // false for clients (web useCanEdit)
@@ -69,9 +70,12 @@ let reply = try await account.scoped(ScopedRequest(operation: "trainer.checkIns"
 **Session transitions** are requested under the scope the view read:
 
 ```swift
-account.request(.switchSpace(clientSpaceID), from: scope)  // S4 switch, refused with unsent edits or an active workout
-account.request(.refresh, from: scope)                     // one sync
+account.switchSpace(to: space, from: scope)  // S4 switch. nil opens the account's own programs
+account.sync()                               // one sync
 ```
+
+A switch reaches `AccountService.request(_:from:online:)`, which refuses an
+older scope.
 
 **Invalidation.** Keep the `ScopeToken` you read with and compare it with
 `account.snapshot.context?.scope` before showing a result. A view that
@@ -129,6 +133,17 @@ operation (S4).
   ("For myself" or "I'm a trainer"). An individual then gets
   `create_space('my programs', true)`. A trainer opens it from the
   onboarding screen. Trainer dashboards belong to #122.
+- **Switching spaces** (#122) matches web's SpaceChip and SpacesSheet. The
+  Workout tab names the shown space, and the Account card has the same
+  Switch button. The list groups "Yours", "Clients" and "Your trainer". A
+  switch first sends what is waiting, then removes the old space's rows and
+  loads the new space. It is refused, and the shown space stays, when the
+  phone is offline, a change couldn't be sent, the server refused a change,
+  a workout is in progress, or the space is no longer the account's.
+  Afterwards the Workout tab opens, as web opens Today.
+- **Losing a space** (removed by the trainer, or deleted) removes its rows,
+  including unsent ones, at the next sync. The app names the lost space and
+  opens the next one in onboarding order at once.
 - **Sync triggers** match web `runner.ts`: launch, foreground, reconnect
   (NWPathMonitor), every five minutes while active, and two seconds after
   any committed edit, including set corrections, skips, timers, units and
@@ -245,6 +260,8 @@ accounts:
 | `b@example.invalid` | personal | Program B |
 | `client@example.invalid` | client | Coach plan |
 | `coach@example.invalid` | personal, and trainer of the client's space | Own plan, Coach plan |
+| `both@example.invalid` | personal, client of `pat@`, and trainer of Lee (not joined) | Both plan, Pat plan, Lee plan |
+| `pat@example.invalid` | personal, and trainer of `both@` | Pat’s own plan, Pat plan |
 | Continue with Google (synthetic) | personal | Program G |
 
 Any other name is a new account with no type and no space. Combine these
@@ -269,6 +286,7 @@ text size and at `UICTContentSizeCategoryAccessibilityM`. Use a fresh
 | Choose account type | Sign in as `new@example.invalid` | `onboarding.heading` |
 | Ready, synced | Sign in as `a@example.invalid`, Account tab | `account.syncStatus` |
 | Client role | Sign in as `client@example.invalid`, Account tab | `account.space` |
+| Switcher | Sign in as `both@example.invalid`, Workout tab, `workout.space` | `spaces.row.space-both` |
 | Offline relaunch | Sign in, relaunch with `-syntheticServerOffline` | `gate.offline` |
 | Sign in again | Sign in, relaunch with `-syntheticRevoke` | `gate.signInAgain` |
 | Sign-out confirm | Ready, `account.signOut` | `account.confirmSignOut` |
@@ -298,7 +316,7 @@ after `remove_client`.
 Native, on Gaius:
 
 ```sh
-swift test --package-path ios/WorkoutKit --filter 'testAccount|testContract|testLiveSync|testGoogleCallback|testSession'
-ios/scripts/verify.sh -only-testing:WorkoutGuyUITests/AccountSyncTests
+swift test --package-path ios/WorkoutKit --filter 'testAccount|testContract|testLiveSync|testGoogleCallback|testSession|testSwitchSpaces'
+ios/scripts/verify.sh -only-testing:WorkoutGuyUITests/AccountSyncTests -only-testing:WorkoutGuyUITests/SpaceSwitchingTests
 ios/scripts/verify.sh
 ```
