@@ -93,9 +93,9 @@ def matrix(preferences_only=False):
                                mode=mode, size=size, num=index), before
 
 
-def check(candidate, references):
+def check(candidate, references, preferences_only=False):
     """Fail on missing, extra or changed renders. Never write to the reference directory."""
-    names = [row["key"] + ".png" for row, _ in matrix()]
+    names = [row["key"] + ".png" for row, _ in matrix(preferences_only)]
     inventory(candidate, names)
     inventory(references, names)
     failures = []
@@ -167,7 +167,8 @@ if __name__ == "__main__":
     sub = parser.add_subparsers(dest="action", required=True)
     gate = sub.add_parser("check")
     gate.add_argument("candidate", type=Path)
-    gate.add_argument("--references", type=Path, default=HERE / "TrainingReferences")
+    gate.add_argument("--references", type=Path)
+    gate.add_argument("--preferences", action="store_true", help="Check the four Account preferences only")
     build = sub.add_parser("review")
     for arg in ("candidate", "before", "web", "output"):
         build.add_argument(arg, type=Path)
@@ -175,6 +176,9 @@ if __name__ == "__main__":
     build.add_argument("--preferences", action="store_true", help="Compare the four Account preference captures only")
     args = parser.parse_args()
     if args.action == "check":
-        check(args.candidate, args.references)
+        folder = HERE / "TrainingReferences"
+        if args.preferences:
+            folder = folder / "preferences"
+        check(args.candidate, args.references or folder, args.preferences)
     else:
         review(args.candidate, args.before, args.web, args.revision, args.output, args.preferences)

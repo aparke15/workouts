@@ -184,3 +184,12 @@ python3 -B ios/VisualTests/training_gallery.py review "$files/after-first-png" \
 Check that both choices are visible above the tabs in light and dark
 appearances at both text sizes. Review any changed captures before
 updating the approved references.
+
+After approval, compare a fresh run to the four separate references
+in `ios/VisualTests/TrainingReferences/preferences/`. The check fails
+for a missing, additional or changed image. It never updates a reference.
+Keep running the original 84-image check separately.
+
+~~~sh
+python3 -B ios/VisualTests/training_gallery.py check "$files/after-first-png" --preferences
+~~~
