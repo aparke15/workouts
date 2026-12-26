@@ -10,6 +10,8 @@ import tempfile
 import time
 import xml.etree.ElementTree as ET
 
+from turn import take_turn
+
 # Exclude only reviewed pure cases that actually passed on this host.
 # Keep resource bundles, Keychain and whole integration suites (some use SQLite indirectly).
 PURE_METHODS = {"WorkoutKitTests/WorkoutStoreTests/" + name for name in (
@@ -190,6 +192,7 @@ if __name__ == "__main__":
     args, only = parser.parse_known_args()
     if any(not flag.startswith("-only-testing:") or flag == "-only-testing:" for flag in only):
         parser.error("Expected --filter REGEX or -only-testing:Target[/Class[/test]]")
+    take_turn()
     start = time.monotonic()
     results = Path(tempfile.mkdtemp(prefix="WorkoutGuy-"))
     print("Verification results:", results)
