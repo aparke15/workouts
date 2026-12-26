@@ -65,6 +65,11 @@ extension PhoneBackupTests {
             XCTAssertEqual(try JSON(json: bytes), step["result"])
             if pass == 2 { try saveForReplay(bytes, name: "backup-phone-v1") }
         }
+        #if os(macOS)
+        if let directory = ProcessInfo.processInfo.environment["WORKOUT_CUTOVER_DIR"] {
+            try await rehearseCutover(URL(fileURLWithPath: directory))
+        }
+        #endif
     }
 
     func testWebMergeCheckpointAndRepeat() async throws {
