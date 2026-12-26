@@ -4,6 +4,17 @@
 - Node version comes from `.nvmrc`; run `nvm use` first.
 - `local-assets/` holds personal data (gitignored). Never commit it; tests use synthetic fixtures only.
 
+## Compute
+
+Several agents share the desktop, and all iPhone work shares one Mac (Gaius).
+
+- While working, run only the tests your change can affect (`pnpm test src/sync`, `pnpm e2e e2e/sync.spec.ts`). Run a whole suite once, on the final commit.
+- When reviewing, read the CI result for that commit instead of running the same suites again. Run what CI doesn't cover, or what you need to prove a finding.
+- Leave the 3D demo sweep (`@3d` in `e2e/howto.spec.ts`) to CI unless you changed a demo, the viewer or the figure. It takes over an hour of CPU time.
+- A timeout during a full run usually means the machine is busy. Rerun that file alone before changing the test or its timeout.
+- Push when the work is ready, not after every commit: each push to a pull request restarts all of CI.
+- Use Gaius only for what needs macOS (Swift, Xcode, simulators), and skip it when nothing under `ios/` or `fixtures/` changed.
+
 ## Agent skills
 
 ### Issue tracker
