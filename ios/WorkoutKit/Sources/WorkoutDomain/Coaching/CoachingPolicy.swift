@@ -134,9 +134,12 @@ public enum CoachingCopy {
 
     /// Deleting a program with training (web ProgramSheet). In a client's
     /// space the trainer's overview loses it too.
+    public static func programDeletionLocations(in space: CoachingSpace?) -> String {
+        space?.isClientSpace == true ? "the calendar, progress and your overview of this client" : "the calendar and progress"
+    }
+
     public static func deleteProgram(_ name: String, in space: CoachingSpace?) -> String {
-        let place = space?.isClientSpace == true ? "the calendar, progress and your overview of this client"
-                                                 : "the calendar and progress"
+        let place = programDeletionLocations(in: space)
         return "delete \(name)? its workouts and logged sets will disappear from \(place). to keep them, end the program instead."
     }
 
