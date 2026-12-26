@@ -101,7 +101,8 @@ final class SpaceSwitchingTests: XCTestCase {
 
         tap("Current strength program, Robin plan")
         let delete = app.buttons["Delete program"]
-        for _ in 0..<4 where !delete.isHittable { app.swipeUp(velocity: .slow) }
+        for _ in 0..<4 where !delete.settlesOnScreen() { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(delete.settlesOnScreen())
         tap("Delete program")
         let alert = app.alerts["Delete Robin plan?"]
         XCTAssertTrue(alert.waitForExistence(timeout: 6))
@@ -110,12 +111,13 @@ final class SpaceSwitchingTests: XCTestCase {
         alert.buttons["Cancel"].tap()
         XCTAssertTrue(alert.waitForNonExistence(timeout: 6))
         let edit = app.buttons["program.edit.selected"]
-        for _ in 0..<4 where !edit.isHittable { app.swipeDown(velocity: .slow) }
+        for _ in 0..<4 where !edit.settlesOnScreen() { app.swipeDown(velocity: .slow) }
+        XCTAssertTrue(edit.settlesOnScreen())
         tap("program.edit.selected")
         XCTAssertTrue(app.textFields["edit.name"].waitForExistence(timeout: 6))
         let notes = app.descendants(matching: .any)["edit.notes"].firstMatch
-        for _ in 0..<5 where !notes.isHittable { app.swipeUp(velocity: .slow) }
-        XCTAssertTrue(notes.isHittable)
+        for _ in 0..<5 where !notes.settlesOnScreen() { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(notes.settlesOnScreen())
         XCTAssertFalse(app.textFields["edit.tag"].exists)
     }
 

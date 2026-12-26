@@ -222,10 +222,11 @@ final class AccountSyncTests: XCTestCase {
         tap("muscles.history")
         let log = app.buttons["body.log"]
         XCTAssertTrue(log.waitForExistence(timeout: 8))
-        for _ in 0..<6 where !log.isHittable {
-            if log.frame.midY < app.frame.midY { app.swipeDown(velocity: .slow) }
+        for _ in 0..<6 where !log.settlesOnScreen() {
+            if let frame = try? log.snapshot().frame, !frame.isEmpty, frame.midY < app.frame.midY { app.swipeDown(velocity: .slow) }
             else { app.swipeUp(velocity: .slow) }
         }
+        XCTAssertTrue(log.settlesOnScreen())
         tap("body.log")
         type("81", into: "body.weight")
         tap("body.save")
@@ -258,7 +259,8 @@ final class AccountSyncTests: XCTestCase {
         let refused = app.staticTexts["account.refused"]
         XCTAssertFalse(refused.exists)
         let unit = app.buttons["settings.unit.kg"]
-        for _ in 0..<6 where !unit.isHittable { app.swipeUp(velocity: .slow) }
+        for _ in 0..<6 where !unit.settlesOnScreen() { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(unit.settlesOnScreen())
         tap("settings.unit.kg")
         XCTAssertTrue(refused.waitForExistence(timeout: 10))
     }
