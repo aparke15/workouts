@@ -42,11 +42,32 @@ function sessionStorage(): SessionStorage {
 let storage: SessionStorage | undefined;
 const store = () => (storage ??= sessionStorage());
 
+/**
+ * How long a request may take, answer and all. A sync, a restore or a membership change holds the
+ * lock every tab waits for (acrossTabs.ts), so a request that's never answered would stop them all.
+ * Long enough for a full page or push on a poor connection.
+ */
+const ANSWER_LIMIT_MS = 30_000;
+const TOO_LONG = 'the network took too long to answer';
+
+/**
+ * fetch, given up on after ANSWER_LIMIT_MS; an answer that comes later is never seen. The server
+ * may still have done what was asked, so what's sent this way must be safe to send again. A
+ * request with a signal of its own has no limit but that. An AbortError because supabase-js tries
+ * a read that fails in any other way three more times.
+ */
+const limitedFetch: typeof fetch = (input, init) => {
+  if (init?.signal) return fetch(input, init);
+  const limit = new AbortController();
+  setTimeout(() => limit.abort(new DOMException(TOO_LONG, 'AbortError')), ANSWER_LIMIT_MS);
+  return fetch(input, { ...init, signal: limit.signal });
+};
+
 export function supabase(): SupabaseClient | null {
   if (client === undefined) {
     const url = import.meta.env.VITE_SUPABASE_URL?.trim();
     const key = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim();
-    client = url && key ? createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce', storageKey: sessionKey(url), storage: store() } }) : null;
+    client = url && key ? createClient(url, key, { global: { fetch: limitedFetch }, auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce', storageKey: sessionKey(url), storage: store() } }) : null;
   }
   return client;
 }
@@ -60,7 +81,7 @@ function must(): SupabaseClient {
 class SyncError extends Error {}
 
 function fail(e: { message: string } | null): asserts e is null {
-  if (e) throw new SyncError(e.message);
+  if (e) throw new SyncError(e.message.replace(/^AbortError: /, ''));
 }
 
 // ---------- auth: a typed code, not a link ----------
@@ -147,7 +168,11 @@ export async function setAccountType(type: AccountType): Promise<AccountType | n
 // ---------- spaces ----------
 
 export async function createSpace(name: string, personal = false): Promise<SpaceInfo> {
-  const { data, error } = await must().rpc('create_space', { p_name: name, p_personal: personal }).single<SpaceRow>();
+  let call = must().rpc('create_space', { p_name: name, p_personal: personal });
+  // No limit on adding a client (a signal that never fires): it's made without the lock, and one
+  // given up on may have been added, so trying again would add a second.
+  if (!personal) call = call.abortSignal(new AbortController().signal);
+  const { data, error } = await call.single<SpaceRow>();
   fail(error);
   return toSpace(data);
 }
