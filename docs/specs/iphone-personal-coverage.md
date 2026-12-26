@@ -307,6 +307,13 @@ the saved result and closes the offer.
 
 ## #121 personal journeys
 
+### Web changes through 39c0d4f
+
+- [x] #209 Training assignments survive a partial failure or a lost response. In [CoachingJourneyTests.swift](../../ios/WorkoutKit/Tests/WorkoutKitTests/Coaching/CoachingJourneyTests.swift), `testPartialAssignmentRetryLeavesTheSuccessfulClientUntouched` and `testARetryAfterALostReplySendsNoSecondCopy` exercise the native retry path. Verify with separate hosted test identities under #122.
+- [ ] #223 For a first load that cannot reconcile goals, the [web recovery flow](../../e2e/keep-both-copies.spec.ts) preserves a separate program. Check both copies, interrupted uploads and convergence with a web peer under #120. Also check that Progress and Calendar count shared training once when both programs arrive through a backup.
+- [ ] #218 Web refuses a trainer departure when an edit is waiting. The iPhone keeps signed-in departure disabled pending a server acknowledgement contract. Test a log made during departure and a lost reply under [trainer and client coverage](../../ios/docs/trainer-client.md) for #122.
+- [ ] #219 The browser lock is web-specific. The [native transport](../../ios/WorkoutKit/Sources/WorkoutSync/LiveSync.swift) has a 30-second request timeout. Exercise a stalled connection, retry and a late reply under #120 before enabling live sync.
+
 ### Web changes through 91e7f4a
 
 - [x] #175 Web Locks coordinate browser tabs. They do not apply to the single-process iPhone app. The native equivalent serializes access to the same store across handles. Cross-process access remains outside this scope.
