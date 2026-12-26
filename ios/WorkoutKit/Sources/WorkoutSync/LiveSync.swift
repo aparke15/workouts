@@ -1,3 +1,4 @@
+import CoreFoundation
 import Foundation
 import WorkoutDomain
 import WorkoutStore
@@ -22,13 +23,17 @@ public struct LiveSyncConfiguration: Sendable, Equatable {
         guard let text = info["WorkoutSyncURL"] as? String, let url = URL(string: text),
               url.scheme == "https", url.host?.isEmpty == false,
               let key = info["WorkoutSyncAnonKey"] as? String, !key.isEmpty,
+              // Info.plist integers 0 and 1 can also bridge to Swift Bool.
+              // Require an explicit Boolean from the target's configuration.
+              let captcha = info["WorkoutSyncCaptcha"] as? NSNumber,
+              CFGetTypeID(captcha) == CFBooleanGetTypeID(),
               let scheme = info["WorkoutSyncCallbackScheme"] as? String,
               scheme.range(of: #"^[a-z][a-z0-9+.-]*$"#, options: .regularExpression) != nil
         else { return nil }
         self.url = url
         anonKey = key
         callbackScheme = scheme
-        captchaRequired = info["WorkoutSyncCaptcha"] as? Bool ?? false
+        captchaRequired = captcha.boolValue
         google = info["WorkoutSyncGoogle"] as? Bool ?? false
     }
 }

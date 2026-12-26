@@ -226,6 +226,9 @@ argument. Opening it also needs these Info.plist keys from build settings
 that are not in this repository: `WorkoutSyncURL` (https),
 `WorkoutSyncAnonKey`, `WorkoutSyncCallbackScheme`, `WorkoutSyncCaptcha`
 and `WorkoutSyncGoogle`. A URL type for the callback scheme is needed too.
+Set `WorkoutSyncCaptcha` to a Boolean that matches the test service. A
+missing key, a number or a string leaves the configuration unavailable.
+Neither value opens the live gate.
 
 The adapter uses only calls the web client already makes. GoTrue:
 `/auth/v1/otp`, `/auth/v1/verify`, `/auth/v1/token?grant_type=pkce|refresh_token`,
@@ -244,9 +247,7 @@ Work needed before opening the gate:
 1. **Goals that review can't settle.** A blocked review can still leave
    discarding as the only way out (#180). A goal regenerated outside a first
    load can still replace one set by hand on another device (#109, #111).
-2. **CAPTCHA setting.** A missing `WorkoutSyncCaptcha` key means "not
-   required". Require the key so a build can't omit it by accident.
-3. **Leaving and deleting.** Coaching runs through the session, but a
+2. **Leaving and deleting.** Coaching runs through the session, but a
    signed-in person can't leave a trainer or delete a client's space on
    iPhone until the server contract in
    [trainer-client.md](trainer-client.md#leaving-and-deleting-when-signed-in)
