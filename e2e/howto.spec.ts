@@ -483,6 +483,8 @@ async function drawnFrame(el: Element, press: boolean) {
 // One login covers a group, so the sweep grows by whole tests instead of outgrowing one timeout.
 // The ten pilot demos stay in a single session, to keep opening many viewers in a row covered.
 const PILOT = 10;
+// REVIEW_SHOTS=1 saves the full player at every angle and theme (nine PNGs a demo) for a visual review.
+const REVIEW_SHOTS = Boolean(process.env.REVIEW_SHOTS);
 const GROUP = 8;
 const allAngleContours = new Set([
   'dumbbell shrug', 'dumbbell shoulder press', 'bodyweight lateral raise', 'front squat',
@@ -535,8 +537,7 @@ for (const [index, group] of groups.entries()) {
             if (asShown) await pill.click();
             const drawn = asShown ? '' : await turnTo(canvas, pill);
             await expect(pill).toHaveAttribute('aria-pressed', 'true');
-            // Full player screenshots are for local review. CI only needs the canvas for assertions.
-            if (!process.env.CI) {
+            if (REVIEW_SHOTS) {
               const name = [exercise.replace(/[^a-z0-9]+/g, '-').replace(/-$/, ''), theme, angle.replace('/', '-')].join('-');
               await player.screenshot({ path: info.outputPath(name + '.png') });
             }
@@ -574,7 +575,7 @@ for (const [index, group] of groups.entries()) {
           const position = await slider.inputValue();
           await inspect.click();
           await expect(inspect).toHaveAttribute('aria-pressed', 'true');
-          if (!process.env.CI) {
+          if (REVIEW_SHOTS) {
             await player.screenshot({ path: info.outputPath(exercise.replace(/[^a-z0-9]+/g, '-').replace(/-$/, '') + '-muscles.png') });
           }
           const [left, right] = (await sampleCanvas(canvas)).highlights;
