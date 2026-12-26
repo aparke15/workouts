@@ -13,6 +13,7 @@ import WorkoutStore
 /// - a@ and b@ have personal spaces with "Program A" and "Program B".
 /// - client@ follows "Coach plan" in a trainer's space.
 /// - coach@ is that trainer, and also has a personal space with "Own plan".
+/// - librarycoach@ has tagged programs at home and a legacy tag in a client's library.
 /// - both@ has all three roles: "Both plan" of their own, "Pat plan" from
 ///   their trainer pat@, and "Lee plan" for a client who hasn't joined yet.
 /// - any other name@ is a new account with no space or account type.
@@ -218,13 +219,14 @@ public final class SyntheticAccountServer: Sendable {
     private static func seed(_ account: String, _ state: inout State) {
         guard !state.seeded.contains(account) else { return }
         state.seeded.append(account)
-        func space(_ id: String, _ role: String, _ program: (String, String)?, _ place: Place? = nil) {
+        func space(_ id: String, _ role: String, _ program: (String, String)?, _ place: Place? = nil,
+                   extra: [(RecordKind, RecordValue)] = []) {
             // Removed by the trainer before this client ever signed in.
             if role == "client", let known = state.places?[id], known.members < 2 { return }
             state.memberships[account, default: []].append(Member(id: id, role: role))
             if let place { state.places = (state.places ?? [:]).merging([id: place]) { old, _ in old } }
             guard let program, !state.rows.contains(where: { $0.space == id }) else { return }
-            for (kind, data) in Self.program(program.0, program.1) {
+            for (kind, data) in Self.program(program.0, program.1) + extra {
                 state.revision += 1
                 state.rows.append(Row(set: "space", owner: "", space: id, kind: kind.rawValue, id: data.id.string ?? "",
                                       rev: state.revision, data: String(decoding: (try? data.jsonData()) ?? Data(), as: UTF8.self)))
@@ -239,6 +241,19 @@ public final class SyntheticAccountServer: Sendable {
         case "synthetic-coach":
             space("space-own", "personal", ("program-own", "Own plan"))
             space("space-coach", "trainer", ("program-coach", "Coach plan"), casey)
+            state.accountTypes[account] = "trainer"
+        case "synthetic-librarycoach":
+            space("library-home", "personal", ("home", "Home plan"), extra: [
+                (.programs, ["id": "block", "name": "Home block", "weeks": 4, "isTemplate": false,
+                             "tags": .array(["strength"]), "updatedAt": 10])
+            ])
+            let member = Place(name: "Robin", trainer: "librarycoach@example.invalid", members: 2)
+            space("library-client", "trainer", ("shared", "Robin plan"), member, extra: [
+                (.programs, ["id": "old", "name": "Robin block", "weeks": 4, "isTemplate": false,
+                             "tags": .array(["legacy"]), "updatedAt": 10]),
+                (.workouts, ["id": "session", "programId": "shared", "dayId": "shared-day", "week": 1,
+                             "startedAt": 2000, "endedAt": 3000, "activeMs": 1000, "updatedAt": 3000])
+            ])
             state.accountTypes[account] = "trainer"
         case "synthetic-pat":
             space("space-pat-own", "personal", ("program-pat-own", "Pat’s own plan"))
