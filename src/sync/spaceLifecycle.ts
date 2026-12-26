@@ -233,8 +233,14 @@ export async function sendKept(d: LiftDB, user: ID, spaces: readonly SpaceInfo[]
     }
     await d.syncWrite(async () => {
       const kept = await readKept(d, user);
-      if (!kept?.spaces) return;
-      delete kept.spaces[id];
+      checkAccount();
+      if (!kept?.spaces?.[id]) return;
+      // Another tab can set more aside while a push is in flight, even a
+      // correction to the same set. Retire only the versions we handled.
+      const handled = new Set(rows.map(row => JSON.stringify(row)));
+      const pending = kept.spaces[id].filter(row => !handled.has(JSON.stringify(row)));
+      if (pending.length) kept.spaces[id] = pending;
+      else delete kept.spaces[id];
       await writeKept(d, user, kept);
     });
   }

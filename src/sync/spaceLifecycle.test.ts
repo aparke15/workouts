@@ -14,7 +14,7 @@ import { pendingCount, spaceRecordSet, syncSpace, type SyncResult } from './engi
 import { phoneSnapshot } from './backup';
 import { withFirstPage, type Remote } from './replicator';
 import { sendKept, settingScope, spaceLifecycle, storedSpace, type SpaceLifecycle } from './spaceLifecycle';
-import { spaceList } from './spaceList';
+import { AccountChanged, spaceList } from './spaceList';
 import { LAST_SYNCED, type SpaceInfo } from './status';
 import { TestServer, pageStored } from './testRemote';
 import { START_TIMEOUT_MS } from './testServer';
@@ -340,6 +340,57 @@ describe("changes that hadn't synced when another account signs in", () => {
     await signIn(other);
     await signIn(trainer);
     expect((await logged(trainer, client.id)).sort()).toEqual([11, 9].sort());
+    expect(await kept()).toEqual([]);
+  });
+
+  it.each([false, true])('a late recovery receipt keeps a newer set (original owner back: %s)', async (back) => {
+    const { trainer, client } = await trainerWithTwoSpaces();
+    await signIn(trainer);
+    await log(9);
+    const other = await server.newUser('individual');
+    await signIn(other);
+    const p = await signIn(trainer, [client.id]);
+    await p.switchTo(client);
+    await p.sync();
+    expect(await logged(trainer, client.id)).toEqual([]);
+    const next = await db.setPlans.filter(s => s.week === 1 && s.setNumber === 2).first();
+    expect(next).toBeDefined();
+
+    // No browser lock. The first send succeeds but its reply is delayed.
+    // A second tab logs another set and the phone changes accounts again.
+    let active = trainer;
+    let changed = false;
+    const held = (space: ID): Remote<RecordKind> => {
+      const transport = server.remote(trainer, space);
+      return {
+        pull: (...args) => transport.pull(...args),
+        async push(batch) {
+          const reply = await transport.push(batch);
+          await logSet(next!.id, { weight: 65, reps: 11 });
+          await signIn(other);
+          active = other;
+          // Both transitions can finish before this tab notices either one.
+          if (back) {
+            await phone(trainer).claim(trainer);
+            active = trainer;
+          }
+          changed = true;
+          return reply;
+        },
+      };
+    };
+    try {
+      await sendKept(db, trainer, [client], held, () => {
+        if (active !== trainer) throw new AccountChanged();
+      });
+    } catch (e) {
+      if (!(e instanceof AccountChanged)) throw e;
+    }
+    expect(changed).toBe(true);
+    expect(await db.setLogs.count()).toBe(0);
+    expect(await logged(trainer, client.id)).toEqual([9]);
+    await signIn(trainer);
+    expect((await logged(trainer, client.id)).sort((a, b) => a! - b!)).toEqual([9, 11]);
     expect(await kept()).toEqual([]);
   });
 
