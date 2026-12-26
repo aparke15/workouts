@@ -133,9 +133,7 @@ extension TrainingCase {
     }
     fileprivate func tap(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
         let button = app.buttons[label].firstMatch
-        if !button.exists || !button.isHittable {
-            app.swipeUp()
-        }
+        if !button.settlesOnScreen() { app.swipeUp() }
         XCTAssertTrue(button.exists || button.waitForExistence(timeout: 5), label, file: file, line: line)
         XCTAssertTrue(button.isEnabled || button.wait(for: \.isEnabled, toEqual: true, timeout: 3))
         button.tap()
@@ -438,6 +436,8 @@ extension TrainingTests {
     private func openSwap() {
         tap("workout.swap")
         enter("Replacement name", "Pulldown")
+        // Suggestions push the weight field under the keyboard. iOS 26.3 taps it there.
+        tap("Done")
         enter("swap.weight", "15")
         tap("Done")
         tap("Save swap")

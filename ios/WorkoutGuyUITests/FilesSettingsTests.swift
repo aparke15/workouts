@@ -27,8 +27,8 @@ final class FilesSettingsTests: XCTestCase {
     @discardableResult
     private func reveal(_ identifier: String, line: UInt = #line) -> XCUIElement {
         let target = element(identifier)
-        for _ in 0..<6 where !(target.exists && target.isHittable) {
-            app.swipeUp()
+        if !target.settlesOnScreen() {
+            for _ in 0..<6 where !(target.exists && target.isHittable) { app.swipeUp() }
         }
         XCTAssertTrue(target.waitForExistence(timeout: 5), identifier, line: line)
         return target
