@@ -1,10 +1,12 @@
-import { RESTORED_GOAL, ACCOUNT_KINDS, ACTIVE_PROGRAM, RECORD_KINDS, SHOWN_SPACE, SPACE_LOADING, SpaceChanged, SpaceLoadingError, getSetting, newId, savedSpace, spaceIdentity, setSetting, type LiftDB, type Loading } from '../db/db';
+import { RESTORED_GOAL, ACCOUNT_KINDS, ACTIVE_PROGRAM, RECORD_KINDS, SHOWN_SPACE, SPACE_LOADING, SpaceChanged, SpaceLoadingError, getSetting, newId, savedSpace, spaceIdentity, setSetting, withoutSyncMark, type AccountKind, type LiftDB, type Loading } from '../db/db';
 import { BACKUP_PREFIX } from '../db/backup';
 import { dropLegacySample } from '../db/legacy';
 import { SESSION_KEY, saveSession, storedSession } from '../db/workout';
-import type { ID } from '../domain/types';
+import type { BaseRecord, ID } from '../domain/types';
+import { OUTBOX } from '../db/library';
+import { ACCOUNT_CURSOR, accountRecordSet } from './account';
 import { markAllDirty, pendingCount } from './engine';
-import { REFUSED_PREFIX } from './replicator';
+import { REFUSED_PREFIX, readRefused } from './replicator';
 import { spaceList, type SpaceList } from './spaceList';
 import type { SpaceServer } from './spaceServer';
 import { LAST_SYNCED, setSyncStatus, type AccountType, type SpaceInfo, type SpaceRole } from './status';
@@ -18,6 +20,12 @@ import { LAST_SYNCED, setSyncStatus, type AccountType, type SpaceInfo, type Spac
  * It doesn't sync: the runner (runner.ts) syncs around these steps.
  */
 
+/** Whose account records this phone holds (a user id). Unset before the first sign-in and after a sign-out. */
+const ACCOUNT_OWNER = 'account.owner';
+
+/** What an account hadn't synced when another one signed in here (Kept, as JSON), by user id. */
+const KEPT = 'account.kept:';
+
 /** Each setting on this phone, by what it goes with. A key is matched exactly or by a prefix ending in `:` or `.`. */
 export const SETTINGS = {
   /**
@@ -26,15 +34,16 @@ export const SETTINGS = {
    */
   space: [SHOWN_SPACE, RESTORED_GOAL, 'sync.cursor:', `${REFUSED_PREFIX}:`, ACTIVE_PROGRAM, SPACE_LOADING],
   /** The signed-in account, whichever space shows. They go when the phone forgets everything. */
-  account: ['account.type', 'sync.account:', `${REFUSED_PREFIX}.account:`, 'library.', LAST_SYNCED],
+  account: ['account.type', ACCOUNT_OWNER, ACCOUNT_CURSOR, `${REFUSED_PREFIX}.account:`, 'library.', LAST_SYNCED],
   /**
    * This phone. The workout in progress (SESSION_KEY) is tagged with its space: it's kept
    * through a switch and goes when that space is left, removed or deleted. `seeded` marks a
    * phone set up before accounts (legacy.ts). `backup.` is when this phone last saved a backup
    * and how long the nudge is snoozed (db/backup.ts): about this phone's storage, so it stays
-   * through a sign-out. The rest go when the phone forgets everything.
+   * through a sign-out, and so does KEPT, which is another account's. The rest go when the phone
+   * forgets everything.
    */
-  phone: [SESSION_KEY, 'seeded', BACKUP_PREFIX],
+  phone: [SESSION_KEY, 'seeded', BACKUP_PREFIX, KEPT],
 } as const;
 
 export type SettingsScope = keyof typeof SETTINGS;
@@ -83,6 +92,69 @@ export async function clearAccount(d: LiftDB): Promise<void> {
   });
 }
 
+/** An account's own changes that the server doesn't have. */
+interface Kept {
+  /** Records not yet pushed, or refused. */
+  rows: { kind: AccountKind; data: BaseRecord }[];
+  /** Exercise suggestions not yet sent (db/library.ts). */
+  outbox?: string;
+}
+
+/** Whose account records are here. A phone from before ACCOUNT_OWNER tells by whose were last pulled. */
+async function accountOwner(d: LiftDB, user: ID): Promise<ID | undefined> {
+  const owner = await getSetting(ACCOUNT_OWNER, d);
+  if (owner) return owner;
+  const pulled = (await d.settings.where('key').startsWith(ACCOUNT_CURSOR).primaryKeys()).map((k) => k.slice(ACCOUNT_CURSOR.length));
+  return pulled.includes(user) ? user : pulled[0];
+}
+
+/** Sets aside what `owner` hasn't synced, for when they sign in here again. Nothing else reads it. */
+async function setAside(d: LiftDB, owner: ID): Promise<void> {
+  const refused = await readRefused(d, accountRecordSet(owner).refusedKey);
+  const rows: Kept['rows'] = [];
+  for (const kind of ACCOUNT_KINDS) {
+    const ids = new Set(refused.filter((r) => r.kind === kind).map((r) => r.id));
+    for (const row of await d.recordTable(kind).toArray()) if (row.dirty === 1 || ids.has(row.id)) rows.push({ kind, data: withoutSyncMark(row) });
+  }
+  const outbox = await getSetting(OUTBOX, d);
+  if (rows.length || outbox) await setSetting(KEPT + owner, JSON.stringify({ rows, outbox } satisfies Kept), d);
+}
+
+/** Puts back what was set aside for `user`, to go up with the next sync. */
+async function giveBack(d: LiftDB, user: ID): Promise<void> {
+  const raw = await getSetting(KEPT + user, d);
+  if (!raw) return;
+  const { rows, outbox } = JSON.parse(raw) as Kept;
+  for (const { kind, data } of rows) {
+    const here = await d.recordTable(kind).get(data.id);
+    if (!here || here.updatedAt < data.updatedAt) await d.recordTable(kind).put({ ...data, dirty: 1 });
+  }
+  if (outbox) {
+    const queued = JSON.parse((await getSetting(OUTBOX, d)) ?? '[]') as unknown[];
+    await setSetting(OUTBOX, JSON.stringify([...(JSON.parse(outbox) as unknown[]), ...queued]), d);
+  }
+  await d.settings.delete(KEPT + user);
+}
+
+/**
+ * Makes this phone's account records `user`'s, before any of them show or sync. A session can end
+ * without a sign-out here (signed out on another device, say), which leaves the last account's
+ * behind: those go, and what it hadn't synced is set aside for it. Records made before anyone
+ * signed in become `user`'s.
+ */
+export async function claimAccount(d: LiftDB, user: ID): Promise<void> {
+  if ((await getSetting(ACCOUNT_OWNER, d)) === user) return;
+  await d.syncWrite(async () => {
+    const owner = await accountOwner(d, user);
+    if (owner !== undefined && owner !== user) {
+      await setAside(d, owner);
+      await clearAccount(d);
+    }
+    await giveBack(d, user);
+    await setSetting(ACCOUNT_OWNER, user, d);
+  });
+}
+
 export async function storedSpace(d: LiftDB): Promise<SpaceInfo | undefined> {
   const s = await savedSpace(d);
   if (!s) return undefined;
@@ -101,6 +173,8 @@ export interface SpaceLifecycle {
   shown(): Promise<SpaceInfo | undefined>;
   /** The shown space, if it's a client space and this account has `role` in it; else throws. */
   shownAs(role: SpaceRole): Promise<SpaceInfo>;
+  /** Makes this phone's account records `user`'s, setting aside another account's (see claimAccount). */
+  claim(user: ID): Promise<void>;
   /** The account type kept on this phone; undefined until it's known. */
   accountType(): Promise<AccountType | undefined>;
   /** Fetches the account type if it isn't known yet. It never changes once chosen, so it's then kept. */
@@ -145,7 +219,7 @@ export interface SpaceLifecycle {
   removeClient(expected?: SpaceTarget): Promise<void>;
   /** Trainer: a new invite code for the shown space. */
   newInviteCode(expected?: SpaceTarget): Promise<void>;
-  /** Empties this phone: every record and every setting. */
+  /** Empties this phone: every record and every setting but its own backup times and other accounts' KEPT. */
   forget(): Promise<void>;
 }
 
@@ -293,6 +367,8 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList =
       return s;
     },
 
+    claim: (user) => claimAccount(d, user),
+
     async accountType() {
       const t = await getSetting('account.type', d);
       return t === 'trainer' || t === 'individual' ? t : undefined;
@@ -373,7 +449,7 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList =
       await d.syncWrite(async () => {
         await resetSpace(d);
         await clearAccount(d);
-        const keep = (await d.settings.toArray()).filter((s) => s.key.startsWith(BACKUP_PREFIX));
+        const keep = (await d.settings.toArray()).filter((s) => s.key.startsWith(BACKUP_PREFIX) || s.key.startsWith(KEPT));
         await d.settings.clear();
         await d.settings.bulkPut(keep);
       });

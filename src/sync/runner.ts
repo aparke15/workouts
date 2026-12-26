@@ -106,6 +106,7 @@ async function run(confirmation?: Confirmation): Promise<void> {
   const session = listed.session();
   const checkAccount = accountGuard(user.id);
   if (confirmation && (confirmation.review.account !== user.id || confirmation.review.session !== session)) throw new AccountChanged();
+  await life.claim(user.id);
   const { known, origin } = await db.transaction('r', db.settings, async () => ({
     known: await life.shown(), origin: await spaceIdentity(),
   }));
@@ -126,7 +127,7 @@ async function run(confirmation?: Confirmation): Promise<void> {
     // space is showing) and the shown space's first page are asked for at once. The page is used
     // only if the server says the space is still the account's; else it's never stored.
     const early = known && !confirmation ? await withFirstPage(db, spaceRecordSet(known.id), sb.supabaseRemote(known.id)) : undefined;
-    const [{ space, spaces, destination }] = await together(life.refresh(), syncAccount(db, sb.accountRemote, user.id));
+    const [{ space, spaces, destination }] = await together(life.refresh(), syncAccount(db, sb.accountRemote, user.id, checkAccount));
     if (spaces.some((s) => s.role === 'client')) {
       const [bodyShares, checkInShares] = await Promise.all([sb.myBodyShares(), sb.myCheckInShares()]);
       setSyncStatus({ bodyShares, checkInShares });
