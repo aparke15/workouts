@@ -122,9 +122,8 @@ public struct RepsHistory: Identifiable, Sendable {
         let latest = Dictionary(training.map { ($0["setPlanId"], $0) }, uniquingKeysWith: { a, b in
             (a["updatedAt"].number ?? 0, a.id) > (b["updatedAt"].number ?? 0, b.id) ? a : b
         })
-        return training.filter {
-            $0["done"] == true && latest[$0["setPlanId"]]?.id == $0.id
-        }
+        let winners = training.filter { latest[$0["setPlanId"]]?.id == $0.id }
+        return DeviceCopy.countedOnce(winners).filter { $0["done"] == true }
     }
 
     package static func histories(live: [RecordKey: RecordValue], exercises: [RecordValue], winners: [RecordValue]) -> [Self] {

@@ -19,7 +19,6 @@ extension LocalDates {
         let dayOf = lookup(exercises, "dayId")
         var order = [String]()
         var result = [String: [RecordValue]]()
-        var covered = Set<RecordKey>()
         // Date applies TimeClip only at conversion. Group ordering and the
         // earliest log in each group still use the original number.
         func dateKeyForTraining(_ milliseconds: Double) -> String {
@@ -38,13 +37,29 @@ extension LocalDates {
         func slot(_ row: RecordValue, _ day: RecordKey) -> RecordKey {
             (row["programId"].key ?? "") + "|" + day + RecordKey("|\(row["week"].int ?? 0)")
         }
-        let finished = workouts.filter(counts).sorted { ($0["endedAt"].number ?? 0) < ($1["endedAt"].number ?? 0) }
+        // A finished slot covers all its own logs, even if the other copy
+        // won. A loose set on the other side only overlaps on that local day.
+        struct FinishedDay: Hashable {
+            let date: String
+            let program, day: RecordKey
+            let week: Int
+            let copied: Bool
+        }
+        func finishedDay(_ row: RecordValue, _ day: RecordKey, _ date: String, copied: Bool) -> FinishedDay {
+            FinishedDay(date: date, program: DeviceCopy(row["programId"].key ?? "").origin,
+                        day: DeviceCopy(day).origin, week: row["week"].int ?? 0, copied: copied)
+        }
+        let visible = workouts.filter(counts)
+        let covered = Set(visible.map { slot($0, $0["dayId"].key ?? "") })
+        var finishedDays = Set<FinishedDay>()
+        let finished = DeviceCopy.countedOnce(visible).sorted { ($0["endedAt"].number ?? 0) < ($1["endedAt"].number ?? 0) }
         for w in finished {
             guard let end = w["endedAt"].number, let day = w["dayId"].key else { continue }
-            covered.insert(slot(w, day))
+            let key = dateKeyForTraining(end)
+            finishedDays.insert(finishedDay(w, day, key, copied: DeviceCopy(w.id).depth > 0))
             var d = w.selecting(["id", "programId", "dayId", "week", "activeMs"])
             d["workoutId"] = w["id"]
-            add(dateKeyForTraining(end), d)
+            add(key, d)
         }
 
         struct Loose {
@@ -55,11 +70,12 @@ extension LocalDates {
         }
         var loose = [RecordKey: Loose]()
         var keys = [RecordKey]()
-        for log in logs where counts(log) && log["done"] == true && log["type"] != "warmup" {
+        for log in DeviceCopy.countedOnce(logs.filter(counts)) where log["done"] == true && log["type"] != "warmup" {
             guard let day = dayOf[log["exerciseId"].key ?? ""]?.key, !day.units.isEmpty,
                 !covered.contains(slot(log, day)), let at = log["date"].number, let plan = log["setPlanId"].key
             else { continue }
             let key = dateKeyForTraining(at)
+            if finishedDays.contains(finishedDay(log, day, key, copied: DeviceCopy(log.id).depth == 0)) { continue }
             let id = RecordKey(key) + "|" + slot(log, day)
             if let old = loose[id]?.at {
                 loose[id]?.at = min(old, at)
