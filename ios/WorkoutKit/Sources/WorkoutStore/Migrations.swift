@@ -365,11 +365,11 @@ extension Database {
         }
     }
 
-    func migrate(url: URL, initialSpace: ShownSpace) throws {
+    func migrate(initialSpace: ShownSpace) throws {
         try transaction {
             let version = try schemaVersion()
             if version > 0, version < Self.migrations.count {
-                try keepRecoveryCopy(of: url, version: version)
+                try keepRecoveryCopy(version: version)
             }
             for index in version..<Self.migrations.count {
                 try Self.migrations[index](self, initialSpace)
@@ -385,24 +385,38 @@ extension Database {
         }
     }
 
-    /// BEGIN IMMEDIATE serializes attempts. Even a failed upgrade may be followed
-    /// by more writes from the old app before the next attempt.
-    private func keepRecoveryCopy(of url: URL, version: Int) throws {
-        let recovery = url.appendingPathExtension("v\(version).recovery")
-        let temporary = recovery.appendingPathExtension("partial")
+    private func recoveryURL(version: Int) -> URL {
+        url.appendingPathExtension("v\(version).recovery")
+    }
 
-        // A killed backup may leave SQLite sidecars. Unlink only these names:
-        // never follow a symlink or recursively remove a directory.
-        func removeTemporaryFiles() throws {
-            for suffix in ["", "-journal", "-wal", "-shm"] {
-                if unlink(temporary.path + suffix) != 0, errno != ENOENT {
-                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-                }
+    // A killed backup may leave SQLite sidecars. Unlink only these names:
+    // never follow a symlink or recursively remove a directory.
+    private func unlinkRecoveryFiles(at copy: URL) throws {
+        for suffix in ["", "-journal", "-wal", "-shm"] {
+            if unlink(copy.path + suffix) != 0, errno != ENOENT {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
             }
         }
+    }
 
-        try removeTemporaryFiles()
-        defer { try? removeTemporaryFiles() }
+    /// Every version since v2 can hold account rows. Include the current
+    /// version in case a newer build attempted an upgrade and rolled back.
+    /// The writer holds BEGIN IMMEDIATE until the removal marker is cleared.
+    func discardAccountRecoveryCopies() throws {
+        for version in 2...Self.migrations.count {
+            let copy = recoveryURL(version: version)
+            try unlinkRecoveryFiles(at: copy)
+            try unlinkRecoveryFiles(at: copy.appendingPathExtension("partial"))
+        }
+    }
+
+    /// BEGIN IMMEDIATE serializes attempts. Even a failed upgrade may be followed
+    /// by more writes from the old app before the next attempt.
+    private func keepRecoveryCopy(version: Int) throws {
+        let recovery = recoveryURL(version: version)
+        let temporary = recovery.appendingPathExtension("partial")
+        try unlinkRecoveryFiles(at: temporary)
+        defer { try? unlinkRecoveryFiles(at: temporary) }
         try Database(url: url, readOnly: true).backup(to: temporary)
         // A same-directory rename publishes the complete standalone file atomically.
         guard rename(temporary.path, recovery.path) == 0 else {
