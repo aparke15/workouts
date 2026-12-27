@@ -8,6 +8,8 @@ public struct CoachingState: Sendable, Equatable {
     /// Compared to drop another account's content; never shown.
     public let account: String
     public let accountType: AccountType?
+    /// False when the type couldn't be read, so nobody is asked to choose again.
+    public let accountTypeKnown: Bool
     public let shown: CoachingSpace?
     public let spaces: [CoachingSpace]
     /// For a shown trainer's space: whether this client shares body weight / check-ins.
@@ -96,6 +98,8 @@ public actor CoachingCoordinator {
         self.now = now
     }
 
+    /// Whether leaving and deleting can be offered at all.
+    public nonisolated var allowsDepartures: Bool { authority.allowsDepartures }
     public nonisolated var calendar: CoachingCalendar { rules.dates }
 
     /// Drop everything this coordinator knows. Every result in flight is then stale.
@@ -172,7 +176,8 @@ public actor CoachingCoordinator {
         // Gone from the freshest list: the client was removed, or the space deleted.
         let lost = t.grant.shown.map { id in !list.contains { $0.id.utf8.elementsEqual(id.utf8) } } ?? false
         let client = shown.flatMap { $0.isTrainerSpace ? $0.id : nil }
-        return CoachingState(account: t.grant.account, accountType: t.grant.accountType, shown: shown, spaces: list,
+        return CoachingState(account: t.grant.account, accountType: t.grant.accountType,
+                             accountTypeKnown: t.grant.accountTypeKnown, shown: shown, spaces: list,
                              bodyShared: client.flatMap { id in shares.map { $0.body.contains(id) } },
                              checkInsShared: client.flatMap { id in shares.map { $0.checkIns.contains(id) } },
                              lostShown: lost, epoch: t.epoch)
@@ -206,6 +211,7 @@ public actor CoachingCoordinator {
         let t = try await begin()
         guard t.grant.accountType == .trainer else { throw CoachingError.notAllowed }
         guard let title = ProgramCopyName(name) else { throw CoachingError.invalidName }
+        guard title.trimmed.unicodeScalars.count <= 80 else { throw CoachingError.longName }
         let server = try await transport(t)
         let space = try await call(t) { try await server.createClientSpace(name: title.trimmed) }
         guard space.isClientSpace else { throw CoachingError.denied }
@@ -503,6 +509,7 @@ public actor CoachingCoordinator {
 
     /// The confirmation for leaving (client) or deleting (trainer) the shown space.
     public func review(_ action: CoachingDeparture) async throws -> DepartureReview {
+        guard allowsDepartures else { throw CoachingError.departuresUnavailable }
         let t = try await begin()
         let space = try member(try shown(t).id, t)
         switch action {
@@ -518,6 +525,7 @@ public actor CoachingCoordinator {
     /// Only the exact reviewed grant, space and generation can depart, after
     /// explicit confirmation. Unsent edits must be synced first or explicitly dropped.
     public func depart(_ review: DepartureReview, confirmed: Bool, dropUnsent: Bool = false) async throws {
+        guard allowsDepartures else { throw CoachingError.departuresUnavailable }
         guard confirmed else { throw CoachingError.needsConfirmation }
         let t = try await begin()
         guard review.epoch == t.epoch, review.token == ObjectIdentifier(t.grant.token),

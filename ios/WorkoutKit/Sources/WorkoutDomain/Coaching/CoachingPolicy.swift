@@ -38,6 +38,14 @@ public enum CoachingPolicy {
     /// The person training writes workout notes: a client, or anyone in their own programs.
     public static func writesNotes(in space: CoachingSpace) -> Bool { !space.isClientSpace }
 
+    /// The workout shows an exercise's note thread only between a trainer and
+    /// a client: the trainer replies in the client's space, and the client
+    /// reads replies in the trainer's. Never in a personal or local space.
+    public static func showsNoteThread(in space: CoachingSpace?) -> Bool {
+        guard let space else { return false }
+        return space.isClientSpace || space.isTrainerSpace
+    }
+
     /// Only a client can share with or leave a trainer.
     public static func mayShare(in space: CoachingSpace) -> Bool { space.isTrainerSpace }
 

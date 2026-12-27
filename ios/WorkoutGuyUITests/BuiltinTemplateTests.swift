@@ -205,6 +205,9 @@ extension BuiltinTemplateTests {
         tap("Done")
         tap("templates.gear")
         tap("Dumbbells")
+        // The row can rest behind the Next bar, which would take the tap.
+        let builtIn = app.buttons["templates.pick.dumbbell-full-body-3"], next = app.buttons["templates.next"]
+        for _ in 0..<4 where !builtIn.exists || builtIn.frame.maxY > next.frame.minY { app.swipeUp(velocity: .slow) }
         tap("templates.pick.dumbbell-full-body-3")
         XCTAssertEqual(name.value as? String, "Summer Camp")
         tap("templates.saved.74")

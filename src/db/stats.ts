@@ -1,6 +1,6 @@
 import { goalResult, effectiveGoal, type GoalResult } from '../domain/goals';
 import { historyKey } from '../domain/library';
-import { liveTraining } from '../domain/training';
+import { countedOnce, liveTraining } from '../domain/training';
 import { countsAsWork, judgedAgainstGoal } from '../domain/setTypes';
 import { buildHistories, convert, newRecords, recordsOf, type NewRecord, type StatsInput } from '../domain/stats';
 import type { Exercise, ID } from '../domain/types';
@@ -10,7 +10,7 @@ import { db, now } from './db';
 
 const live = <T extends { deletedAt?: number }>(rows: T[]) => rows.filter((r) => r.deletedAt === undefined);
 
-/** Everything the progress screens need, from this space's live records: a deleted program's training is left out (see liveTraining). */
+/** Everything the progress screens need, from this space's live records: a deleted program's training is left out (see liveTraining), and training kept in a device copy too counts once. */
 export async function loadStatsInput(): Promise<StatsInput> {
   const [programs, days, exercises, logs, workouts] = await Promise.all([
     db.programs.toArray(),
@@ -20,7 +20,7 @@ export async function loadStatsInput(): Promise<StatsInput> {
     db.workouts.toArray(),
   ]);
   const training = liveTraining(programs, workouts, logs);
-  return { programs: live(programs), days: live(days), exercises, logs: latestPerPlan(training.logs), workouts: training.workouts };
+  return { programs: live(programs), days: live(days), exercises, logs: countedOnce(latestPerPlan(training.logs)), workouts: countedOnce(training.workouts) };
 }
 
 /** What logging a set came to: the records it beat, and how it compared with its goal. */
@@ -61,7 +61,7 @@ async function recordsBefore(ex: Exercise, at: number): Promise<(a: Actuals) => 
     db.programs.bulkGet(programIds),
     db.setLogs.where('exerciseId').anyOf(exercises.map((e) => e.id)).toArray(),
   ]);
-  const earlier = latestPerPlan(live(logs)).filter((l) => l.date < today);
+  const earlier = countedOnce(latestPerPlan(live(logs))).filter((l) => l.date < today);
   const h = buildHistories({ programs: live(programs.filter((p) => p !== undefined)), days: [], exercises, logs: earlier, workouts: [] }).get(key);
   const before = h ? recordsOf(h) : {};
   const unit = h?.unit ?? ex.progression.unit;

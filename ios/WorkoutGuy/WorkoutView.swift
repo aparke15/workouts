@@ -79,6 +79,7 @@ struct WorkoutView: View {
                                         open: open, unlogged: open == sets.count)
                         .disabled(session.pausedAt != nil)
                 }
+                WorkoutNoteReply(exercise: exercise.id, name: day.title(exercise), week: session.week)
                 if let rest = session.rest { RestControls(rest: rest) }
             } else if day.plans.isEmpty {
                 Button("Add exercise for today", systemImage: "plus") { model.editor = .workoutExercise(target) }

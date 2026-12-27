@@ -35,6 +35,24 @@ class VerificationTests(unittest.TestCase):
         self.assertEqual(verify.selection(all_tests, all_tests, []), keep)
         self.assertEqual(verify.selection(all_tests, keep, []), all_tests)
 
+    def passes(self, *extra):
+        with TemporaryDirectory() as folder, patch.object(verify, "run") as run, patch.object(
+                verify, "host_tests", return_value={"host"}), patch.object(
+                verify, "template", return_value=("id", "type", "runtime")), patch.object(
+                verify, "discover", return_value={"WorkoutGuyUITests/A/b"}), patch.object(
+                verify, "selection", return_value={"WorkoutGuyUITests/A/b"}), patch.object(
+                verify, "check"), patch.object(verify, "passed_cases", return_value=[]), patch.object(
+                verify, "output", return_value='{"testNodes": []}'), patch.object(verify.subprocess, "run"):
+            build = Path(folder)
+            (build / "xcode/Build/Products").mkdir(parents=True)
+            (build / "xcode/Build/Products/App.xctestrun").touch()
+            verify.verify(build, build, [], ["-only-testing:WorkoutGuyUITests"], *extra)
+            return [call.args[0] for call in run.call_args_list].count("Simulator tests")
+
+    def test_a_second_pass_only_on_request(self):
+        self.assertEqual(self.passes(), 1)
+        self.assertEqual(self.passes(2), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

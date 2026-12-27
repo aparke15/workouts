@@ -128,13 +128,15 @@ package struct SupabaseSessionTransport: SessionTransport {
         return request
     }
 
-    private enum Surface { case auth, rest }
+    enum Surface { case auth, rest }
 
     private func exchange(_ request: URLRequest, _ surface: Surface) async throws -> RecordValue {
         try await fetch(request, surface).value
     }
 
-    private func fetch(_ request: URLRequest, _ surface: Surface) async throws -> (value: RecordValue, data: Data) {
+    /// `refusal` may turn an expected refusal into a reply of its own.
+    func fetch(_ request: URLRequest, _ surface: Surface,
+               refusal: (RecordValue) -> RecordValue? = { _ in nil }) async throws -> (value: RecordValue, data: Data) {
         let result: (Data, HTTPURLResponse)
         do { result = try await http.send(request) }
         catch is CancellationError { throw CancellationError() }
@@ -152,6 +154,7 @@ package struct SupabaseSessionTransport: SessionTransport {
         var value: RecordValue? = RecordValue.null
         if !data.isEmpty { value = try? RecordValue(json: data) }
         guard (200..<300).contains(response.statusCode) else {
+            if let known = refusal(value ?? .null) { return (known, Data()) }
             throw Self.failure(status: response.statusCode, body: value ?? .null, surface == .auth)
         }
         guard let value else { throw SessionError.unavailable }
@@ -277,12 +280,15 @@ package struct SupabaseSessionTransport: SessionTransport {
         guard let rows = reply.elements else { throw SessionError.unavailable }
         return try rows.map { row -> Membership in
             guard let id = row["id"].text, !id.isEmpty else { throw SessionError.unavailable }
-            if row["personal"] == true { return Membership(id, .personal) }
+            let role: SpaceRole
             switch row["role"].text {
-            case "trainer"?: return Membership(id, .trainer)
-            case "client"?: return Membership(id, .client)
+            case _ where row["personal"] == true: role = .personal
+            case "trainer"?: role = .trainer
+            case "client"?: role = .client
             default: throw SessionError.unavailable
             }
+            return Membership(id, role, name: row["name"].text ?? "", trainerEmail: row["trainer_email"].text,
+                              members: row["members"].int ?? 1)
         }
     }
 
