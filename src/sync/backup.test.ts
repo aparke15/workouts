@@ -14,7 +14,7 @@ import { CLIENT_WRITABLE, pendingCount, syncSpace } from './engine';
 import { refusedRecords } from './replicator';
 import { clearSpace, spaceLifecycle, storedSpace } from './spaceLifecycle';
 import type { SpaceInfo } from './status';
-import { TestServer } from './testRemote';
+import { SteeredRemote, TestServer } from './testRemote';
 import { START_TIMEOUT_MS } from './testServer';
 
 /*
@@ -112,6 +112,43 @@ describe('a backup from the server', () => {
     expect(section(b, t.alex.id).records.setLogs?.length).toBe(2500);
     expect(seen.some((p) => p.records > 2000 && p.space === 2)).toBe(true);
     expect(seen.at(-1)).toMatchObject({ space: 4, spaces: 3 });
+  });
+
+  it('holds a row once, as it was last read, when it changes on the server between two pages', async () => {
+    const t = await trainer();
+    // Alex's space isn't the shown one, so nothing from this phone is laid over it.
+    expect((await storedSpace(db))?.id).toBe(t.sam.id);
+    const alex = new SteeredRemote(server.remote(t.user, t.alex.id));
+    let gone: ID | undefined;
+    alex.onPull = async (page) => {
+      if (gone) return;
+      const program = page.find((r) => r.kind === 'programs')!;
+      const day = page.find((r) => r.kind === 'days')!;
+      gone = day.id;
+      // Alex's phone changes two rows already read: each gets a newer rev, so it's read again.
+      const at = Date.now() + 1000;
+      await server.remote(t.user, t.alex.id).push([
+        { kind: 'programs', id: program.id, data: { ...program.data, name: 'renamed meanwhile', updatedAt: at } as BaseRecord, updated_at: at },
+        { kind: 'days', id: day.id, data: { ...day.data, deletedAt: at, updatedAt: at }, updated_at: at },
+      ]);
+    };
+    const file = await serverSnapshot(db, {
+      spaces: await server.spaces(t.user).mySpaces(),
+      shown: await storedSpace(db),
+      remote: (s) => (s === t.alex.id ? alex : server.remote(t.user, s)),
+      account: server.accountRemote(t.user),
+    });
+    expect(alex.pulled.filter((r) => r.id === t.untouched || r.id === gone)).toHaveLength(4);
+    const rows = section(file, t.alex.id).records;
+    expect(rows.programs).toEqual([expect.objectContaining({ id: t.untouched, name: 'renamed meanwhile' })]);
+    expect(rows.days).toHaveLength(TEST_TEMPLATE.days.length);
+
+    // The file goes back in, on an empty phone.
+    await db.delete();
+    await db.open();
+    await restoreInto(file, file.spaces.findIndex((s) => s.id === t.alex.id));
+    expect((await db.programs.get(t.untouched))?.name).toBe('renamed meanwhile');
+    expect((await db.days.get(gone!))?.deletedAt).toBeGreaterThan(0);
   });
 
   it("lays this phone's unpushed changes over the shown space when they're as new", async () => {
