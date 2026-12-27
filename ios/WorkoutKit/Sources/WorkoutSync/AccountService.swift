@@ -50,6 +50,9 @@ public actor AccountService {
     private var phase: AccountSnapshot.Phase = .unavailable
     private var context: AccountContext?
     private var activity: AccountSnapshot.Activity = .idle
+    // Network failures and retries cannot release a first-load lock. Only
+    // the store for this grant knows when training may open.
+    private var waitingForSpace = false
     private var pending = 0, refused = 0
     private var lastSyncedAt: Int64?
     private var goalReview: GoalConflict?
@@ -75,7 +78,7 @@ public actor AccountService {
     private func publish() -> AccountSnapshot {
         revision &+= 1
         return AccountSnapshot(
-            revision: revision, phase: phase, context: context, activity: activity,
+            revision: revision, phase: phase, context: context, activity: waitingForSpace ? .loading : activity,
             pending: pending, refused: refused, lastSyncedAt: lastSyncedAt,
             goalReview: goalReview, attempt: attempt,
             localTraining: phase == .signedOut ? localTraining : .empty, captchaRequired: environment.captchaRequired,
@@ -99,6 +102,7 @@ public actor AccountService {
         life.end()
         life = CoachingLife()
         context = nil
+        waitingForSpace = false
         pending = 0
         refused = 0
         lastSyncedAt = nil
@@ -209,9 +213,14 @@ public actor AccountService {
         phase = .ready
         context = AccountContext(scope: ScopeToken(epoch: epoch, account: account, shown: backlog.shown),
                                  role: role.map(AccountRole.init), spaces: [], accountType: nil, accountTypeKnown: false)
+        apply(backlog)
+    }
+
+    private func apply(_ backlog: SyncBacklog) {
         pending = backlog.pending
         refused = backlog.refused
-        activity = backlog.availability == .locked ? .loading : .idle
+        waitingForSpace = backlog.availability == .locked
+        if backlog.availability == .ready { goalReview = nil }
     }
 
     // MARK: sign-in
@@ -330,12 +339,12 @@ public actor AccountService {
         }
         guard let session = coordinator, let scope = context?.scope else { return publish() }
         guard online else {
-            if activity != .loading { activity = .offline }
+            activity = .offline
             return publish()
         }
         guard !syncing else { return publish() }
         syncing = true
-        if activity != .loading { activity = .syncing }
+        activity = .syncing
         let list: [Membership]
         let renewals = await session.renewals
         do {
@@ -355,10 +364,10 @@ public actor AccountService {
         do {
             let backlog = try await session.command { try $0.syncBacklog() }
             guard context?.scope == scope else { return publish() }
-            pending = backlog.pending
-            refused = backlog.refused
-            activity = backlog.availability == .locked ? .loading : .idle
+            apply(backlog)
+            activity = .idle
         } catch {
+            guard context?.scope == scope else { return publish() }
             activity = .failed(.unavailable)
         }
         if !scope.hasSpace { return await onboard(session, scope: scope, list: list) }
@@ -405,8 +414,7 @@ public actor AccountService {
         guard let backlog = try? await session.command({ try $0.syncBacklog() }), context?.scope == scope else {
             return publish()
         }
-        pending = backlog.pending
-        refused = backlog.refused
+        apply(backlog)
         return backlog.pending > 0 ? await sync(online: online) : publish()
     }
 
@@ -437,7 +445,7 @@ public actor AccountService {
                 // the session expired, wait for the next trigger. Training
                 // stays open throughout.
                 guard !refreshed else {
-                    activity = activity == .loading ? .loading : .failed(.unavailable)
+                    activity = .failed(.unavailable)
                     break
                 }
                 do { try await session.renew() } catch {
@@ -449,7 +457,7 @@ public actor AccountService {
                 return await sync(online: true, refreshed: true, resolution: resolution)
             case .scopeChanged:
                 return await settle(refreshed: refreshed)
-            case .offline: activity = activity == .loading ? .loading : .offline
+            case .offline: activity = .offline
             case .busy: break
             default: activity = .failed(.unavailable)
             }
@@ -470,10 +478,7 @@ public actor AccountService {
             activity = .failed(.unavailable)
         }
         if let backlog = try? await session.command({ try $0.syncBacklog() }), context?.scope == scope {
-            pending = backlog.pending
-            refused = backlog.refused
-            if backlog.availability == .locked, activity == .idle { activity = .loading }
-            if backlog.availability == .ready { goalReview = nil }
+            apply(backlog)
         }
         return publish()
     }

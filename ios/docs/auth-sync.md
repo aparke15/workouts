@@ -125,9 +125,12 @@ operation (S4).
     settings become the account's.
   - A deleted program alone doesn't choose the space. If a client's space
     opens, it stays on the phone.
-- **First load**: until S3 settles, the account's space stays hidden and
-  locked (`activity == .loading`). An interrupted load stays hidden and
-  resumes on the next trigger.
+- **First load** keeps the empty destination hidden until SQLite confirms
+  the download has settled. A failed page, even an HTTP 500, leaves
+  `activity == .loading` and both `trainingScope` and `ownerJournalScope`
+  unavailable. Try again resumes at the saved cursor. A later error in an
+  already loaded space leaves training open. Programs brought over from
+  this phone stay usable while the other programs are staged.
 - **Onboarding** matches web `spaceLifecycle`. A client space opens
   first, then the personal space. Otherwise the account picks a type once
   ("For myself" or "I'm a trainer"). An individual then gets
@@ -221,6 +224,11 @@ operation (S4).
   anything is removed, so a killed app finishes it at the next launch. The
   server sign-out is tried once when credentials remain. It isn't offered
   for a failed connection alone.
+- **On-device cleanup** includes this database's internal upgrade copies
+  on sign-out and account removal. It keeps the current anonymous rows and
+  exported files. If cleanup fails, the durable
+  decision stays in place and the next launch retries local cleanup.
+  See [upgrade file handling](store-and-parity.md).
 - Backups, program files and CSV export stay local-only. They use the raw
   writer only while the anonymous local scope is shown (ADR 0010).
 
