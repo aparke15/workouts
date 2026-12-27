@@ -1120,8 +1120,8 @@
   },
   "setup": [],
   "source": {
-    "commit": "a5d9b469c0a398075a29e73ca0268e28821590ee",
-    "tree": "040a0123fcb25d3847a3e0e78acb61de91b8b109"
+    "commit": "5ff026743c443e224a9d69437cfc23f143596a30",
+    "tree": "94e27e92782dd505593302376511f71398c94e93"
   },
   "title": "Per-side exercises: guessed from the name or chosen; weights logged per hand and reps per side; whether plates show",
   "zone": "UTC"
