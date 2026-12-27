@@ -25,22 +25,44 @@
       2532
     ]
   },
+  "bodyUpdate": {
+    "approval": {
+      "date": "2026-12-27",
+      "scope": "Eight iOS 27.3 body measurement images with the updated Progress heading",
+      "gallerySha256": "2beeabed7f706912e01cf5fc2f4786c14ee99a4c50b81383cde9d3a0b0392d21"
+    },
+    "evidenceCommit": "23cb670b8836928b54b13f352843e9e5d41b59e2",
+    "reviewedCommit": "91f971b160ea0f25f389e64272fbd90a14914892",
+    "verifiedCommit": "6e1f85cf2eee9c184908ace3fc4614b3eaefb356",
+    "captureDirectory": "ios/VisualTests/RuntimeCompareEvidence/planning/body",
+    "comparison": "The approved planning captures and the independent verification captures matched byte for byte on iPhone 14 with iOS 27.3 (24C64) and Xcode 27.3 (27C47).",
+    "replacedImages": [
+      "body/body-empty-dark-default.png",
+      "body/body-empty-dark-large.png",
+      "body/body-empty-light-default.png",
+      "body/body-empty-light-large.png",
+      "body/body-populated-dark-default.png",
+      "body/body-populated-dark-large.png",
+      "body/body-populated-light-default.png",
+      "body/body-populated-light-large.png"
+    ]
+  },
   "images": {
     "body/body-empty-dark-default.png": {
-      "pngSha256": "bb61e23cbac969e3edb6eb28d50231c2719a613ed24b4bfc61119f7ecf09ee0a",
-      "rgbSha256": "77ff86d531a0ff4e0bbed149b06221c430db473467be4a61ae0a1508282a59ef"
+      "pngSha256": "ef3105acc0048fb32749783443be25cedcb6e812c118b09f4f52d6c0a6ebbfec",
+      "rgbSha256": "ece77b85e994761f6d0077369c2d3b3cd4aa8773ed137ac67db2ebe4f5e58422"
     },
     "body/body-empty-dark-large.png": {
-      "pngSha256": "a1180dcd4819da707e89ca1d558ebfd16cbfcaf32bdcc22aece1d18222dc6325",
-      "rgbSha256": "39d2557a601f74eefbd2d55c8efce3d599f76ae22f7100a08ac2d460a2f78ef3"
+      "pngSha256": "d6662217e62bb61267459ad3742c7e61eeae3f484610d178aecffd0d781f00c9",
+      "rgbSha256": "541ee7d7ebbc3ce782c26bad0f30f293356cf82de54e682d417c7c5aa93dc41f"
     },
     "body/body-populated-dark-default.png": {
-      "pngSha256": "94ad1f61c020a3bce42e04e4cb1c0dc1e24922ffbfc8b60b9c225758c9c7cd62",
-      "rgbSha256": "c87eb7f9678bbf859a7c57ff9da7c1bb72b98a2c45d49cc1187f96a725bcfadc"
+      "pngSha256": "e72357ae46726626c0308b97e68af8952699f5c8e1844077611e491220852c0f",
+      "rgbSha256": "d6a2e99188331decaf5b820edcec4512f75e361b0d2161c97a849a77daaad112"
     },
     "body/body-populated-dark-large.png": {
-      "pngSha256": "c0ea4547e6942c1cd209cdb051ddba50c36e4c1c29eb3c7c16345d20ad6df9fa",
-      "rgbSha256": "66ee1b3333b0e4e5db36e1bd2d3c6ed9c0dbd09f51156d21916a866c5a7355f5"
+      "pngSha256": "6ba903cb36770d15e6f7aa7940d0b1d234d9c03097ab24f4b628a7ebc1b693e2",
+      "rgbSha256": "ac23658f3783a28aba1901d843d9082336ff3f76108ac70e8fccb6160560cce3"
     },
     "weekly/weekly-duration-dark-default.png": {
       "pngSha256": "afacfa1d7acf48f6b20053ae893d303efbd4cd7a497f1e952c9a5e3ccf8f4f36",
@@ -75,20 +97,20 @@
       "rgbSha256": "be55e4f977cf23ac279e3643317597e8cd02685a55c52cc49f7454cd2a57de1f"
     },
     "body/body-empty-light-default.png": {
-      "pngSha256": "7145ba4bfc7e8b394b5d7e400b2067cf4e39d01ca362fdfc2cb2a9b999c49c6c",
-      "rgbSha256": "cf310fbea64c99be0f30e6e969ab95c0c5cd34438c9769156c37b72e4c5c52a0"
+      "pngSha256": "037e2c032912abb8459988e3947f53aa1d6ea16009fe2a0e0ba476569a7d69df",
+      "rgbSha256": "4b4798414ae7163cd7bfa3b501f4dbd9ee051b3814d1187b64eccd1bab737ef8"
     },
     "body/body-empty-light-large.png": {
-      "pngSha256": "266e80542ede0fc8013d766ed56f94e033db95b54bb368e891d914dfb563386a",
-      "rgbSha256": "15d9893202c7818a2aeb9c2e2163592a4d95ed1ca1cd005050bb35f7412f8f09"
+      "pngSha256": "0fb88711c20c12e6245eb71851e256372f31cc07f8bff090193535ddb15a8816",
+      "rgbSha256": "348d9c47dce857ffe48c70c46a929092259a5d20c6e59c07d2ad86f5c682179d"
     },
     "body/body-populated-light-default.png": {
-      "pngSha256": "610fba97fb2fcb2f70b09c2ddaf15e9abf6d4519925162990d10a7479c5fd505",
-      "rgbSha256": "6267e77da2d7415f7cade24ad6f1e89444b59a85c0b2d61c7ecf507e05718f67"
+      "pngSha256": "fcd07a5d092f77598cd929aad6d1c3c9a85d6ff861715de966540632f4fffc55",
+      "rgbSha256": "ead01c4d1e2ff696015947fff9643e0f01224c84233b144e3e5d98d722919094"
     },
     "body/body-populated-light-large.png": {
-      "pngSha256": "7081328d4cb68fef7a7922776a889bdc94d31149084d792957eef6ae76f9d380",
-      "rgbSha256": "4d42a97c6c04836acac12bd66f6bb35c1c8500aeba3e6810e9227c6343b9811e"
+      "pngSha256": "0d5317ca326f9404b264e68413b474ddf54a8da63f9ccc5d401634ba7b013c80",
+      "rgbSha256": "dc36f44c2958b89aeaff239c643e050a6f20751e461a9f472ddf26017226e6c0"
     },
     "weekly/weekly-duration-light-default.png": {
       "pngSha256": "318692bce1c7a2c23083a214bff468c25b159314a23e479c97529185684996b2",

@@ -51,6 +51,28 @@
     "increaseContrast": false,
     "statusBar": "09:41, charged 100%, active Wi-Fi 3 bars and cellular 4 bars"
   },
+  "themeUpdate": {
+    "approval": {
+      "date": "2026-12-27",
+      "scope": "Eight iOS 27.3 Theme images covering Midnight, Paper, System and Account with custom colors",
+      "gallerySha256": "2beeabed7f706912e01cf5fc2f4786c14ee99a4c50b81383cde9d3a0b0392d21"
+    },
+    "evidenceCommit": "23cb670b8836928b54b13f352843e9e5d41b59e2",
+    "reviewedCommit": "91f971b160ea0f25f389e64272fbd90a14914892",
+    "verifiedCommit": "6e1f85cf2eee9c184908ace3fc4614b3eaefb356",
+    "captureDirectory": "ios/VisualTests/RuntimeCompareEvidence/planning/theme",
+    "comparison": "The approved planning captures and the independent verification captures matched byte for byte on iPhone 14 with iOS 27.3 (24C64) and Xcode 27.3 (27C47).",
+    "replacedImages": [
+      "theme-account-default.png",
+      "theme-account-large.png",
+      "theme-light-default.png",
+      "theme-light-large.png",
+      "theme-list-default.png",
+      "theme-list-large.png",
+      "theme-system-default.png",
+      "theme-system-large.png"
+    ]
+  },
   "images": {
     "correction-history-dark-default.png": {
       "pngSha256": "fe10232faaa3d02d5fb1db38487c3f8f1fe516d67addcdcc2a705a74ad0eb732",
@@ -341,12 +363,12 @@
       "rgbSha256": "b5aae9a5f1b70720adab783d600338f3899ed650d047c340b5af2a6b0af8af5c"
     },
     "theme-account-default.png": {
-      "pngSha256": "c7d08965d974d724e509e6ec19b096ef87a6488f474b9df6118d81b4cbffc391",
-      "rgbSha256": "7aee8aa146821b53ef82ca0f30801d11db776bf3307e7de48c571e25635cae0f"
+      "pngSha256": "f73af2f59ba2e31260a5cb3c9beeac8325ec1c49d3f8189faa53d80fdb9d7b02",
+      "rgbSha256": "87c277ad52ed86cb664ed6b8d975a1bb7be92fc494b5ceb0444efa2562123597"
     },
     "theme-account-large.png": {
-      "pngSha256": "afa1839e9a8a46e8987c72fe8ca91dd125cc5d153642452c0b822cf54a7bf224",
-      "rgbSha256": "dca869b30c69f78019e284c6428c9fab2f3e978630407876dd876f522a9d6cda"
+      "pngSha256": "6cf085c4efd267b925f8b1e4f16823c80c6ba815c50529398d6be63989736b27",
+      "rgbSha256": "c5ca517ce8c9ae9ccecac840ce07c20411f378991ac28ddf2219056d09187290"
     },
     "theme-editor-default.png": {
       "pngSha256": "7db63f1826c7863b142873eef5214daf3219919def91b1c0d8d867ba932933b8",
@@ -357,28 +379,28 @@
       "rgbSha256": "48d64cc134221d01db7e7b02921ddabcd31ba51064e42c6e323954e8fa4efd65"
     },
     "theme-light-default.png": {
-      "pngSha256": "4b6bc068bf21e0f2e81a417d03b788c81d1cd59912b941936f61d985a8ff6bfe",
-      "rgbSha256": "122c99f00cce3c02be8b2eb36b544d6e70a6b7cbc9c5ab3ef708b53ddef5dd75"
+      "pngSha256": "6abc155af463ced177aa1dfa66a68aa30550b5e39b3b27caf3569d09444757bb",
+      "rgbSha256": "084e471653256b349a376e65542da8710b9efc1adc577498c35f15107e2b9c8e"
     },
     "theme-light-large.png": {
-      "pngSha256": "d9ad50f61abb8e561b6a574ff2eec258d3803cacfb628bab506c4c79d1c3e319",
-      "rgbSha256": "c2947c7eeaf07af370d5f8687854ea8748e66979c7e7bf5dd19ef75584c52cd6"
+      "pngSha256": "d921748851ef21377d3dc7a33559b3645b85b489d193da0d0cc2a70d753d777f",
+      "rgbSha256": "00c025036f9247beb5ed4e67e64e04dac26361bc8b1ae8e114f3bdf04e7308a2"
     },
     "theme-list-default.png": {
-      "pngSha256": "ceff795a0d1439572525b724edc3c2e00328419b60a73ad8c3ce3011a49c768c",
-      "rgbSha256": "8de7b10353507c75f3dba689ca0c6971c65f3baff30b21ffce91cedce0971075"
+      "pngSha256": "e5e74514fa592f7384f9c5191175b7c7da83721b76777be0e07f667eb9a11a8f",
+      "rgbSha256": "e30e042196209f48ac1c428d174fcb788a27f5f73f3ac63a9169bfeb9864e4d9"
     },
     "theme-list-large.png": {
-      "pngSha256": "c99847639de61ef3e8482271126c48ea843b17ecee47c192a685bc2b4f5c2905",
-      "rgbSha256": "9a2f3725c31537296a1412cf9c422a7b68fa1c7153ba04297030ba650599da1b"
+      "pngSha256": "4b2a16b396db8c71efc3a87f05b84dc0f10c9f6437dc415e5f23370aacf9b6d7",
+      "rgbSha256": "c4f8b7bec30a4654fdd60de106b14a0b6aa45861076600f078293afc25b2e2a1"
     },
     "theme-system-default.png": {
-      "pngSha256": "88da70b7b16dbc465b0b4ec3f6f797110a1e0bd8252145db7ea532e6770c21bc",
-      "rgbSha256": "1dcd6408dd0a5defb20796acdc0665a1da56337aa23d6adff42dbfd78a472424"
+      "pngSha256": "fb239fdeda249bab31e77af9ced487e8f196f532b138c64675ec0ec3a57994f7",
+      "rgbSha256": "af4c97bb8eaddd19dccf11d032470c1c34a82880c2fa824bc7c4dd0db227d6ec"
     },
     "theme-system-large.png": {
-      "pngSha256": "d461b6bc5717d156ba2f23b3c4543d7f99a892d02038f7e2b53b1db61305d8bb",
-      "rgbSha256": "12d7f0a50e53370b95c7adda0ab609b6473848693beb8a27ac8e403b357ba452"
+      "pngSha256": "8813cc33384a5c57b6a55b8effd105710bc228dcab30457ecde43758977abbd3",
+      "rgbSha256": "77934ee1255f0d0d79ca20ba3881a9d8d9b7dfc59dbc44e305633adce9d81a32"
     },
     "theme-warning-default.png": {
       "pngSha256": "55c3676981ccf9f001401e941d8c656ec9b9f53269d614fa78f9dfc72eb3e513",
