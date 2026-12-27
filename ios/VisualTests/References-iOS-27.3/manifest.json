@@ -1,0 +1,148 @@
+{
+  "evidenceCommit": "81cc9f82f68f2e6d8225a869a5d92647fa2827fd",
+  "verifiedAtCommit": "3c6fb7d471057e61ada4918bcca70e13c5d91b0e",
+  "toolchain": {
+    "macOS": "27.3 (26C62)",
+    "Xcode": "27.3 (27C47)",
+    "Swift": "6.4.4",
+    "SDK": "iphonesimulator27.3 (24C60)",
+    "signing": false,
+    "configuration": "Debug"
+  },
+  "simulator": {
+    "device": "iPhone 14",
+    "runtime": "iOS 27.3 (24C64)",
+    "deviceType": "com.apple.CoreSimulator.SimDeviceType.iPhone-14",
+    "deviceId": "697D0865-B58E-4490-9515-DCC5E0D12A7F",
+    "orientation": "portrait",
+    "points": [
+      390,
+      844
+    ],
+    "scale": 3,
+    "pixels": [
+      1170,
+      2532
+    ]
+  },
+  "bodyUpdate": {
+    "approval": {
+      "date": "2026-12-27",
+      "scope": "Eight iOS 27.3 body measurement images with the updated Progress heading",
+      "gallerySha256": "2beeabed7f706912e01cf5fc2f4786c14ee99a4c50b81383cde9d3a0b0392d21"
+    },
+    "evidenceCommit": "23cb670b8836928b54b13f352843e9e5d41b59e2",
+    "reviewedCommit": "91f971b160ea0f25f389e64272fbd90a14914892",
+    "verifiedCommit": "6e1f85cf2eee9c184908ace3fc4614b3eaefb356",
+    "captureDirectory": "ios/VisualTests/RuntimeCompareEvidence/planning/body",
+    "comparison": "The approved planning captures and the independent verification captures matched byte for byte on iPhone 14 with iOS 27.3 (24C64) and Xcode 27.3 (27C47).",
+    "replacedImages": [
+      "body/body-empty-dark-default.png",
+      "body/body-empty-dark-large.png",
+      "body/body-empty-light-default.png",
+      "body/body-empty-light-large.png",
+      "body/body-populated-dark-default.png",
+      "body/body-populated-dark-large.png",
+      "body/body-populated-light-default.png",
+      "body/body-populated-light-large.png"
+    ]
+  },
+  "images": {
+    "body/body-empty-dark-default.png": {
+      "pngSha256": "ef3105acc0048fb32749783443be25cedcb6e812c118b09f4f52d6c0a6ebbfec",
+      "rgbSha256": "ece77b85e994761f6d0077369c2d3b3cd4aa8773ed137ac67db2ebe4f5e58422"
+    },
+    "body/body-empty-dark-large.png": {
+      "pngSha256": "d6662217e62bb61267459ad3742c7e61eeae3f484610d178aecffd0d781f00c9",
+      "rgbSha256": "541ee7d7ebbc3ce782c26bad0f30f293356cf82de54e682d417c7c5aa93dc41f"
+    },
+    "body/body-populated-dark-default.png": {
+      "pngSha256": "e72357ae46726626c0308b97e68af8952699f5c8e1844077611e491220852c0f",
+      "rgbSha256": "d6a2e99188331decaf5b820edcec4512f75e361b0d2161c97a849a77daaad112"
+    },
+    "body/body-populated-dark-large.png": {
+      "pngSha256": "6ba903cb36770d15e6f7aa7940d0b1d234d9c03097ab24f4b628a7ebc1b693e2",
+      "rgbSha256": "ac23658f3783a28aba1901d843d9082336ff3f76108ac70e8fccb6160560cce3"
+    },
+    "weekly/weekly-duration-dark-default.png": {
+      "pngSha256": "afacfa1d7acf48f6b20053ae893d303efbd4cd7a497f1e952c9a5e3ccf8f4f36",
+      "rgbSha256": "d809d54339242c1f61a4f0adbfb6e88131398c67e36dbde2c8c46cae8b5ccc05"
+    },
+    "weekly/weekly-duration-dark-large.png": {
+      "pngSha256": "29b2a8c583af96ccf3ef6d21ce3992745d6614dde5978f1734ab1d1f687734c7",
+      "rgbSha256": "2ba5b338d392da67249da0c5a5a66b7351289ac4609b3c3822fc05f99fb209f0"
+    },
+    "weekly/weekly-progress-dark-default.png": {
+      "pngSha256": "11312d5258634eef12d73d49310a7b161f84f38df974d2f00a1309ba6cdcd4d1",
+      "rgbSha256": "9e372003a173f1723181765251ce72fba770fc725a9ddb2499f0e9ada3143854"
+    },
+    "weekly/weekly-progress-dark-large.png": {
+      "pngSha256": "217ad27e0f0e3d69fc16faa8aee7047a6a0666547f0ee48f9f8ec9cbadd6642e",
+      "rgbSha256": "3a63b36a143f27ce69352e701df64c6a5bb5d175fe9e4d05415c36061bb73f55"
+    },
+    "weekly/weekly-selected-dark-default.png": {
+      "pngSha256": "39f6a9fa65c6f8ca408411798400c18a12faa3ef49ade86bea740100f9b72cf7",
+      "rgbSha256": "03c1e3242cf6e5dafaec91d9133973712f261b13f4ed3bd2ea49912434c19fd4"
+    },
+    "weekly/weekly-selected-dark-large.png": {
+      "pngSha256": "d3324f11b65e5207db5187ec910c56ce0f8c7b390a630177f640dbb9b18aef21",
+      "rgbSha256": "8994b453ae5fe49fd552c218107eb1ddd430935f2254d75df04bd9ce7424f6d2"
+    },
+    "weekly/weekly-squat-dark-default.png": {
+      "pngSha256": "807fa2e78a0d4a16a6458f07cb016b7d6a8b6fab9fe9e2b092fe0f59b3c95124",
+      "rgbSha256": "b3b69280e753aaf818332ed99d9680243fbad1ab54bb0cf7edd4d5e763cec8d7"
+    },
+    "weekly/weekly-squat-dark-large.png": {
+      "pngSha256": "4079c2db7c4a8d9321e760969bd96113f9131c9c2c0f5dab671ef5b0c922221e",
+      "rgbSha256": "be55e4f977cf23ac279e3643317597e8cd02685a55c52cc49f7454cd2a57de1f"
+    },
+    "body/body-empty-light-default.png": {
+      "pngSha256": "037e2c032912abb8459988e3947f53aa1d6ea16009fe2a0e0ba476569a7d69df",
+      "rgbSha256": "4b4798414ae7163cd7bfa3b501f4dbd9ee051b3814d1187b64eccd1bab737ef8"
+    },
+    "body/body-empty-light-large.png": {
+      "pngSha256": "0fb88711c20c12e6245eb71851e256372f31cc07f8bff090193535ddb15a8816",
+      "rgbSha256": "348d9c47dce857ffe48c70c46a929092259a5d20c6e59c07d2ad86f5c682179d"
+    },
+    "body/body-populated-light-default.png": {
+      "pngSha256": "fcd07a5d092f77598cd929aad6d1c3c9a85d6ff861715de966540632f4fffc55",
+      "rgbSha256": "ead01c4d1e2ff696015947fff9643e0f01224c84233b144e3e5d98d722919094"
+    },
+    "body/body-populated-light-large.png": {
+      "pngSha256": "0d5317ca326f9404b264e68413b474ddf54a8da63f9ccc5d401634ba7b013c80",
+      "rgbSha256": "dc36f44c2958b89aeaff239c643e050a6f20751e461a9f472ddf26017226e6c0"
+    },
+    "weekly/weekly-duration-light-default.png": {
+      "pngSha256": "318692bce1c7a2c23083a214bff468c25b159314a23e479c97529185684996b2",
+      "rgbSha256": "52580691a1d85f8af88dd26f0e6b212d2656f229fc26cb3ae6fd70c27a2b7d33"
+    },
+    "weekly/weekly-duration-light-large.png": {
+      "pngSha256": "e08528a78c4a26dc69d12a1c07a1c53ac53fafb528307db0599318920757d81b",
+      "rgbSha256": "828a5d448ffdb9688cb8bafc739551157cc25d80b6ec47afd8713a493044ec26"
+    },
+    "weekly/weekly-progress-light-default.png": {
+      "pngSha256": "a73334c68fb7fa319039124617d6a85a8881f3b392669d6035f16e3bccbfc710",
+      "rgbSha256": "4d9f408f670f667543d0cf53ebd48fe2df059f420dd1effb81d8272c07837d1c"
+    },
+    "weekly/weekly-progress-light-large.png": {
+      "pngSha256": "7b72869a6aca729abda8cf95e576b72c8a2ca66d4b3b105ec0c58c21e8274968",
+      "rgbSha256": "67ad750a9eba7b3106e578fab5bbba598276cf3d32f249eed23d9e32d3e3ebf9"
+    },
+    "weekly/weekly-selected-light-default.png": {
+      "pngSha256": "42afc24ff8420eae45c7a8d5aef1c4155ab233f2f7fa92807c86941e0e6e8227",
+      "rgbSha256": "8d9f982d4cd71c5cd2085dc131064a5b3b01afb5bf5cdd031ea18fd38f4fd47d"
+    },
+    "weekly/weekly-selected-light-large.png": {
+      "pngSha256": "5d3490399f78ebd787cbaa69b5e9ac34caf2e321d505564f105c98ce5917d41a",
+      "rgbSha256": "91094cda097b4055a72abf696295747783515c677384fd0fff015a5bedc96fde"
+    },
+    "weekly/weekly-squat-light-default.png": {
+      "pngSha256": "a96ad91892d7581e334c6bd54fd4e033679678c98322eb15ddd578bfcaa5b516",
+      "rgbSha256": "9b8009966c1a0afd75c0fd0176ee65d66c7fbf600288f447365a6352fdff6da6"
+    },
+    "weekly/weekly-squat-light-large.png": {
+      "pngSha256": "2e1d0c4d27266760b70bcc43ed07c92ad9da08d5177cb5d4307021226d3190c0",
+      "rgbSha256": "942cab37a577053d908a4e3297dee67e17b04001f598b1f6d4f62f75366fb4b1"
+    }
+  }
+}

@@ -1,0 +1,1498 @@
+{
+  "version": 1,
+  "source": "b8ae2e6b2a55ef7921d081eaba47063f80431a9c",
+  "serverTime": 1736035200080,
+  "name": "registry",
+  "account": "user-1",
+  "space": "space-1",
+  "registry": {
+    "account": [
+      "bodyEntries",
+      "accountSettings",
+      "timers",
+      "checkIns"
+    ],
+    "space": [
+      "programs",
+      "days",
+      "exercises",
+      "setPlans",
+      "setLogs",
+      "exerciseNotes",
+      "noteReplies",
+      "workouts",
+      "programStates"
+    ]
+  },
+  "steps": [
+    {
+      "label": "Push account records and ignore the jsonb echo with reordered timer keys",
+      "set": "account",
+      "writes": [
+        {
+          "kind": "checkIns",
+          "data": {
+            "id": "checkin-2025-01-05",
+            "createdAt": 1736035199980,
+            "updatedAt": 1736035200010,
+            "weekStart": "2025-01-05",
+            "energy": 3
+          }
+        },
+        {
+          "kind": "timers",
+          "data": {
+            "id": "timer",
+            "createdAt": 1736035199980,
+            "updatedAt": 1736035199990,
+            "name": "Intervals",
+            "timer": {
+              "blocks": [
+                {
+                  "time": 45,
+                  "kind": "work"
+                },
+                {
+                  "time": 15,
+                  "kind": "rest"
+                }
+              ],
+              "repeat": 1,
+              "restBetween": 0
+            }
+          }
+        },
+        {
+          "kind": "accountSettings",
+          "data": {
+            "id": "settings",
+            "createdAt": 1736035199980,
+            "updatedAt": 1736035199990,
+            "unit": "kg"
+          }
+        },
+        {
+          "kind": "bodyEntries",
+          "data": {
+            "id": "w-2025-01-04",
+            "createdAt": 1736035199980,
+            "updatedAt": 1736035199990,
+            "date": "2025-01-04",
+            "unit": "kg",
+            "weight": 75.25
+          }
+        },
+        {
+          "kind": "programStates",
+          "data": {
+            "id": "p",
+            "createdAt": 1736035199980,
+            "updatedAt": 1736035199990,
+            "programId": "p",
+            "status": "active"
+          }
+        },
+        {
+          "kind": "workouts",
+          "data": {
+            "id": "w",
+            "createdAt": 1736035199980,
+            "updatedAt": 1736035200010,
+            "programId": "p",
+            "dayId": "d",
+            "week": 1,
+            "startedAt": 1736035199980,
+            "endedAt": 1736035200010,
+            "activeMs": 30
+          }
+        },
+        {
+          "kind": "noteReplies",
+          "data": {
+            "id": "e:w1:reply",
+            "createdAt": 1736035199980,
+            "updatedAt": 1736035199990,
+            "programId": "p",
+            "exerciseId": "e",
+            "week": 1,
+            "text": "B"
+          }
+        },
+        {
+          "kind": "exerciseNotes",
+          "data": {
+            "id": "e:w1:note",
+            "createdAt": 1736035199980,
+            "updatedAt": 1736035199990,
+            "programId": "p",
+            "exerciseId": "e",
+            "week": 1,
+            "text": "A"
+          }
+        },
+        {
+          "kind": "setLogs",
+          "data": {
+            "id": "log",
+            "createdAt": 1736035199980,
+            "updatedAt": 1736035199990,
+            "programId": "p",
+            "exerciseId": "e",
+            "week": 1,
+            "setPlanId": "e:w1:s1",
+            "date": 1736035199980,
+            "actualWeight": 12.5,
+            "actualReps": 8,
+            "done": true
+          }
+        },
+        {
+          "kind": "setPlans",
+          "data": {
+            "id": "e:w1:s1",
+            "createdAt": 1736035199980,
+            "updatedAt": 1736035199990,
+            "programId": "p",
+            "exerciseId": "e",
+            "week": 1,
+            "setNumber": 1,
+            "goalWeight": 12.5,
+            "goalReps": 8
+          }
+        },
+        {
+          "kind": "exercises",
+          "data": {
+            "id": "e",
+            "createdAt": 1736035199980,
+            "updatedAt": 1736035199990,
+            "programId": "p",
+            "dayId": "d",
+            "name": "Row",
+            "order": 0,
+            "metric": "weight_reps",
+            "repRange": "8",
+            "defaultSets": 1,
+            "progression": {
+              "type": "none",
+              "increment": 0,
+              "unit": "kg"
+            },
+            "restSeconds": 60,
+            "weekSetCounts": {},
+            "activeFromWeek": 1
+          }
+        },
+        {
+          "kind": "days",
+          "data": {
+            "id": "d",
+            "createdAt": 1736035199980,
+            "updatedAt": 1736035199990,
+            "programId": "p",
+            "name": "Day",
+            "order": 0,
+            "type": "strength"
+          }
+        },
+        {
+          "kind": "programs",
+          "data": {
+            "id": "p",
+            "createdAt": 1736035199980,
+            "updatedAt": 1736035199990,
+            "name": "Block",
+            "weeks": 4,
+            "notes": "",
+            "isTemplate": false
+          }
+        }
+      ],
+      "exchanges": [
+        {
+          "request": {
+            "rpc": "push_account_records",
+            "rows": [
+              {
+                "kind": "bodyEntries",
+                "id": "w-2025-01-04",
+                "data": {
+                  "id": "w-2025-01-04",
+                  "createdAt": 1736035199980,
+                  "updatedAt": 1736035199990,
+                  "date": "2025-01-04",
+                  "unit": "kg",
+                  "weight": 75.25
+                },
+                "updated_at": 1736035199990
+              }
+            ]
+          },
+          "response": []
+        },
+        {
+          "request": {
+            "rpc": "push_account_records",
+            "rows": [
+              {
+                "kind": "accountSettings",
+                "id": "settings",
+                "data": {
+                  "id": "settings",
+                  "createdAt": 1736035199980,
+                  "updatedAt": 1736035199990,
+                  "unit": "kg"
+                },
+                "updated_at": 1736035199990
+              }
+            ]
+          },
+          "response": []
+        },
+        {
+          "request": {
+            "rpc": "push_account_records",
+            "rows": [
+              {
+                "kind": "timers",
+                "id": "timer",
+                "data": {
+                  "id": "timer",
+                  "createdAt": 1736035199980,
+                  "updatedAt": 1736035199990,
+                  "name": "Intervals",
+                  "timer": {
+                    "blocks": [
+                      {
+                        "time": 45,
+                        "kind": "work"
+                      },
+                      {
+                        "time": 15,
+                        "kind": "rest"
+                      }
+                    ],
+                    "repeat": 1,
+                    "restBetween": 0
+                  }
+                },
+                "updated_at": 1736035199990
+              }
+            ]
+          },
+          "response": []
+        },
+        {
+          "request": {
+            "rpc": "push_account_records",
+            "rows": [
+              {
+                "kind": "checkIns",
+                "id": "checkin-2025-01-05",
+                "data": {
+                  "id": "checkin-2025-01-05",
+                  "createdAt": 1736035199980,
+                  "updatedAt": 1736035200010,
+                  "weekStart": "2025-01-05",
+                  "energy": 3
+                },
+                "updated_at": 1736035200010
+              }
+            ]
+          },
+          "response": []
+        },
+        {
+          "request": {
+            "table": "account_records",
+            "after": 0,
+            "limit": 1000,
+            "kinds": [
+              "bodyEntries",
+              "accountSettings",
+              "timers",
+              "checkIns"
+            ]
+          },
+          "response": [
+            {
+              "kind": "bodyEntries",
+              "id": "w-2025-01-04",
+              "data": {
+                "id": "w-2025-01-04",
+                "date": "2025-01-04",
+                "unit": "kg",
+                "weight": 75.25,
+                "createdAt": 1736035199980,
+                "updatedAt": 1736035199990
+              },
+              "updated_at": 1736035199990,
+              "rev": 1
+            },
+            {
+              "kind": "accountSettings",
+              "id": "settings",
+              "data": {
+                "id": "settings",
+                "unit": "kg",
+                "createdAt": 1736035199980,
+                "updatedAt": 1736035199990
+              },
+              "updated_at": 1736035199990,
+              "rev": 2
+            },
+            {
+              "kind": "timers",
+              "id": "timer",
+              "data": {
+                "id": "timer",
+                "name": "Intervals",
+                "timer": {
+                  "blocks": [
+                    {
+                      "kind": "work",
+                      "time": 45
+                    },
+                    {
+                      "kind": "rest",
+                      "time": 15
+                    }
+                  ],
+                  "repeat": 1,
+                  "restBetween": 0
+                },
+                "createdAt": 1736035199980,
+                "updatedAt": 1736035199990
+              },
+              "updated_at": 1736035199990,
+              "rev": 3
+            },
+            {
+              "kind": "checkIns",
+              "id": "checkin-2025-01-05",
+              "data": {
+                "id": "checkin-2025-01-05",
+                "energy": 3,
+                "createdAt": 1736035199980,
+                "updatedAt": 1736035200010,
+                "weekStart": "2025-01-05"
+              },
+              "updated_at": 1736035200010,
+              "rev": 4
+            }
+          ]
+        },
+        {
+          "request": {
+            "table": "account_records",
+            "after": 4,
+            "limit": 1000,
+            "kinds": [
+              "bodyEntries",
+              "accountSettings",
+              "timers",
+              "checkIns"
+            ]
+          },
+          "response": []
+        }
+      ],
+      "expected": {
+        "result": {
+          "pushed": 4,
+          "pulled": 0,
+          "refused": 0,
+          "changed": []
+        },
+        "rows": [
+          {
+            "kind": "programs",
+            "data": {
+              "id": "p",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "name": "Block",
+              "weeks": 4,
+              "notes": "",
+              "isTemplate": false
+            },
+            "dirty": true
+          },
+          {
+            "kind": "days",
+            "data": {
+              "id": "d",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "programId": "p",
+              "name": "Day",
+              "order": 0,
+              "type": "strength"
+            },
+            "dirty": true
+          },
+          {
+            "kind": "exercises",
+            "data": {
+              "id": "e",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "programId": "p",
+              "dayId": "d",
+              "name": "Row",
+              "order": 0,
+              "metric": "weight_reps",
+              "repRange": "8",
+              "defaultSets": 1,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "kg"
+              },
+              "restSeconds": 60,
+              "weekSetCounts": {},
+              "activeFromWeek": 1
+            },
+            "dirty": true
+          },
+          {
+            "kind": "setPlans",
+            "data": {
+              "id": "e:w1:s1",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "programId": "p",
+              "exerciseId": "e",
+              "week": 1,
+              "setNumber": 1,
+              "goalWeight": 12.5,
+              "goalReps": 8
+            },
+            "dirty": true
+          },
+          {
+            "kind": "setLogs",
+            "data": {
+              "id": "log",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "programId": "p",
+              "exerciseId": "e",
+              "week": 1,
+              "setPlanId": "e:w1:s1",
+              "date": 1736035199980,
+              "actualWeight": 12.5,
+              "actualReps": 8,
+              "done": true
+            },
+            "dirty": true
+          },
+          {
+            "kind": "exerciseNotes",
+            "data": {
+              "id": "e:w1:note",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "programId": "p",
+              "exerciseId": "e",
+              "week": 1,
+              "text": "A"
+            },
+            "dirty": true
+          },
+          {
+            "kind": "noteReplies",
+            "data": {
+              "id": "e:w1:reply",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "programId": "p",
+              "exerciseId": "e",
+              "week": 1,
+              "text": "B"
+            },
+            "dirty": true
+          },
+          {
+            "kind": "workouts",
+            "data": {
+              "id": "w",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035200010,
+              "programId": "p",
+              "dayId": "d",
+              "week": 1,
+              "startedAt": 1736035199980,
+              "endedAt": 1736035200010,
+              "activeMs": 30
+            },
+            "dirty": true
+          },
+          {
+            "kind": "programStates",
+            "data": {
+              "id": "p",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "programId": "p",
+              "status": "active"
+            },
+            "dirty": true
+          },
+          {
+            "kind": "bodyEntries",
+            "data": {
+              "id": "w-2025-01-04",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "date": "2025-01-04",
+              "unit": "kg",
+              "weight": 75.25
+            },
+            "dirty": false
+          },
+          {
+            "kind": "accountSettings",
+            "data": {
+              "id": "settings",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "unit": "kg"
+            },
+            "dirty": false
+          },
+          {
+            "kind": "timers",
+            "data": {
+              "id": "timer",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "name": "Intervals",
+              "timer": {
+                "blocks": [
+                  {
+                    "time": 45,
+                    "kind": "work"
+                  },
+                  {
+                    "time": 15,
+                    "kind": "rest"
+                  }
+                ],
+                "repeat": 1,
+                "restBetween": 0
+              }
+            },
+            "dirty": false
+          },
+          {
+            "kind": "checkIns",
+            "data": {
+              "id": "checkin-2025-01-05",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035200010,
+              "weekStart": "2025-01-05",
+              "energy": 3
+            },
+            "dirty": false
+          }
+        ],
+        "settings": {
+          "sync.account:user-1": {
+            "rev": 4,
+            "kinds": [
+              "bodyEntries",
+              "accountSettings",
+              "timers",
+              "checkIns"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "label": "Push the remaining space records in registry order",
+      "set": "space",
+      "exchanges": [
+        {
+          "request": {
+            "rpc": "push_records",
+            "rows": [
+              {
+                "kind": "programs",
+                "id": "p",
+                "data": {
+                  "id": "p",
+                  "createdAt": 1736035199980,
+                  "updatedAt": 1736035199990,
+                  "name": "Block",
+                  "weeks": 4,
+                  "notes": "",
+                  "isTemplate": false
+                },
+                "updated_at": 1736035199990
+              }
+            ]
+          },
+          "response": []
+        },
+        {
+          "request": {
+            "rpc": "push_records",
+            "rows": [
+              {
+                "kind": "days",
+                "id": "d",
+                "data": {
+                  "id": "d",
+                  "createdAt": 1736035199980,
+                  "updatedAt": 1736035199990,
+                  "programId": "p",
+                  "name": "Day",
+                  "order": 0,
+                  "type": "strength"
+                },
+                "updated_at": 1736035199990
+              }
+            ]
+          },
+          "response": []
+        },
+        {
+          "request": {
+            "rpc": "push_records",
+            "rows": [
+              {
+                "kind": "exercises",
+                "id": "e",
+                "data": {
+                  "id": "e",
+                  "createdAt": 1736035199980,
+                  "updatedAt": 1736035199990,
+                  "programId": "p",
+                  "dayId": "d",
+                  "name": "Row",
+                  "order": 0,
+                  "metric": "weight_reps",
+                  "repRange": "8",
+                  "defaultSets": 1,
+                  "progression": {
+                    "type": "none",
+                    "increment": 0,
+                    "unit": "kg"
+                  },
+                  "restSeconds": 60,
+                  "weekSetCounts": {},
+                  "activeFromWeek": 1
+                },
+                "updated_at": 1736035199990
+              }
+            ]
+          },
+          "response": []
+        },
+        {
+          "request": {
+            "rpc": "push_records",
+            "rows": [
+              {
+                "kind": "setPlans",
+                "id": "e:w1:s1",
+                "data": {
+                  "id": "e:w1:s1",
+                  "createdAt": 1736035199980,
+                  "updatedAt": 1736035199990,
+                  "programId": "p",
+                  "exerciseId": "e",
+                  "week": 1,
+                  "setNumber": 1,
+                  "goalWeight": 12.5,
+                  "goalReps": 8
+                },
+                "updated_at": 1736035199990
+              }
+            ]
+          },
+          "response": []
+        },
+        {
+          "request": {
+            "rpc": "push_records",
+            "rows": [
+              {
+                "kind": "setLogs",
+                "id": "log",
+                "data": {
+                  "id": "log",
+                  "createdAt": 1736035199980,
+                  "updatedAt": 1736035199990,
+                  "programId": "p",
+                  "exerciseId": "e",
+                  "week": 1,
+                  "setPlanId": "e:w1:s1",
+                  "date": 1736035199980,
+                  "actualWeight": 12.5,
+                  "actualReps": 8,
+                  "done": true
+                },
+                "updated_at": 1736035199990
+              }
+            ]
+          },
+          "response": []
+        },
+        {
+          "request": {
+            "rpc": "push_records",
+            "rows": [
+              {
+                "kind": "exerciseNotes",
+                "id": "e:w1:note",
+                "data": {
+                  "id": "e:w1:note",
+                  "createdAt": 1736035199980,
+                  "updatedAt": 1736035199990,
+                  "programId": "p",
+                  "exerciseId": "e",
+                  "week": 1,
+                  "text": "A"
+                },
+                "updated_at": 1736035199990
+              }
+            ]
+          },
+          "response": []
+        },
+        {
+          "request": {
+            "rpc": "push_records",
+            "rows": [
+              {
+                "kind": "noteReplies",
+                "id": "e:w1:reply",
+                "data": {
+                  "id": "e:w1:reply",
+                  "createdAt": 1736035199980,
+                  "updatedAt": 1736035199990,
+                  "programId": "p",
+                  "exerciseId": "e",
+                  "week": 1,
+                  "text": "B"
+                },
+                "updated_at": 1736035199990
+              }
+            ]
+          },
+          "response": []
+        },
+        {
+          "request": {
+            "rpc": "push_records",
+            "rows": [
+              {
+                "kind": "workouts",
+                "id": "w",
+                "data": {
+                  "id": "w",
+                  "createdAt": 1736035199980,
+                  "updatedAt": 1736035200010,
+                  "programId": "p",
+                  "dayId": "d",
+                  "week": 1,
+                  "startedAt": 1736035199980,
+                  "endedAt": 1736035200010,
+                  "activeMs": 30
+                },
+                "updated_at": 1736035200010
+              }
+            ]
+          },
+          "response": []
+        },
+        {
+          "request": {
+            "rpc": "push_records",
+            "rows": [
+              {
+                "kind": "programStates",
+                "id": "p",
+                "data": {
+                  "id": "p",
+                  "createdAt": 1736035199980,
+                  "updatedAt": 1736035199990,
+                  "programId": "p",
+                  "status": "active"
+                },
+                "updated_at": 1736035199990
+              }
+            ]
+          },
+          "response": []
+        },
+        {
+          "request": {
+            "table": "records",
+            "after": 0,
+            "limit": 1000,
+            "kinds": [
+              "programs",
+              "days",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ]
+          },
+          "response": [
+            {
+              "kind": "programs",
+              "id": "p",
+              "data": {
+                "id": "p",
+                "name": "Block",
+                "notes": "",
+                "weeks": 4,
+                "createdAt": 1736035199980,
+                "updatedAt": 1736035199990,
+                "isTemplate": false
+              },
+              "updated_at": 1736035199990,
+              "rev": 5
+            },
+            {
+              "kind": "days",
+              "id": "d",
+              "data": {
+                "id": "d",
+                "name": "Day",
+                "type": "strength",
+                "order": 0,
+                "createdAt": 1736035199980,
+                "programId": "p",
+                "updatedAt": 1736035199990
+              },
+              "updated_at": 1736035199990,
+              "rev": 6
+            },
+            {
+              "kind": "exercises",
+              "id": "e",
+              "data": {
+                "id": "e",
+                "name": "Row",
+                "dayId": "d",
+                "order": 0,
+                "metric": "weight_reps",
+                "repRange": "8",
+                "createdAt": 1736035199980,
+                "programId": "p",
+                "updatedAt": 1736035199990,
+                "defaultSets": 1,
+                "progression": {
+                  "type": "none",
+                  "unit": "kg",
+                  "increment": 0
+                },
+                "restSeconds": 60,
+                "weekSetCounts": {},
+                "activeFromWeek": 1
+              },
+              "updated_at": 1736035199990,
+              "rev": 7
+            },
+            {
+              "kind": "setPlans",
+              "id": "e:w1:s1",
+              "data": {
+                "id": "e:w1:s1",
+                "week": 1,
+                "goalReps": 8,
+                "createdAt": 1736035199980,
+                "programId": "p",
+                "setNumber": 1,
+                "updatedAt": 1736035199990,
+                "exerciseId": "e",
+                "goalWeight": 12.5
+              },
+              "updated_at": 1736035199990,
+              "rev": 8
+            },
+            {
+              "kind": "setLogs",
+              "id": "log",
+              "data": {
+                "id": "log",
+                "date": 1736035199980,
+                "done": true,
+                "week": 1,
+                "createdAt": 1736035199980,
+                "programId": "p",
+                "setPlanId": "e:w1:s1",
+                "updatedAt": 1736035199990,
+                "actualReps": 8,
+                "exerciseId": "e",
+                "actualWeight": 12.5
+              },
+              "updated_at": 1736035199990,
+              "rev": 9
+            },
+            {
+              "kind": "exerciseNotes",
+              "id": "e:w1:note",
+              "data": {
+                "id": "e:w1:note",
+                "text": "A",
+                "week": 1,
+                "createdAt": 1736035199980,
+                "programId": "p",
+                "updatedAt": 1736035199990,
+                "exerciseId": "e"
+              },
+              "updated_at": 1736035199990,
+              "rev": 10
+            },
+            {
+              "kind": "noteReplies",
+              "id": "e:w1:reply",
+              "data": {
+                "id": "e:w1:reply",
+                "text": "B",
+                "week": 1,
+                "createdAt": 1736035199980,
+                "programId": "p",
+                "updatedAt": 1736035199990,
+                "exerciseId": "e"
+              },
+              "updated_at": 1736035199990,
+              "rev": 11
+            },
+            {
+              "kind": "workouts",
+              "id": "w",
+              "data": {
+                "id": "w",
+                "week": 1,
+                "dayId": "d",
+                "endedAt": 1736035200010,
+                "activeMs": 30,
+                "createdAt": 1736035199980,
+                "programId": "p",
+                "startedAt": 1736035199980,
+                "updatedAt": 1736035200010
+              },
+              "updated_at": 1736035200010,
+              "rev": 12
+            },
+            {
+              "kind": "programStates",
+              "id": "p",
+              "data": {
+                "id": "p",
+                "status": "active",
+                "createdAt": 1736035199980,
+                "programId": "p",
+                "updatedAt": 1736035199990
+              },
+              "updated_at": 1736035199990,
+              "rev": 13
+            }
+          ]
+        },
+        {
+          "request": {
+            "table": "records",
+            "after": 13,
+            "limit": 1000,
+            "kinds": [
+              "programs",
+              "days",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ]
+          },
+          "response": []
+        }
+      ],
+      "expected": {
+        "result": {
+          "pushed": 9,
+          "pulled": 0,
+          "refused": 0,
+          "changed": []
+        },
+        "rows": [
+          {
+            "kind": "programs",
+            "data": {
+              "id": "p",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "name": "Block",
+              "weeks": 4,
+              "notes": "",
+              "isTemplate": false
+            },
+            "dirty": false
+          },
+          {
+            "kind": "days",
+            "data": {
+              "id": "d",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "programId": "p",
+              "name": "Day",
+              "order": 0,
+              "type": "strength"
+            },
+            "dirty": false
+          },
+          {
+            "kind": "exercises",
+            "data": {
+              "id": "e",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "programId": "p",
+              "dayId": "d",
+              "name": "Row",
+              "order": 0,
+              "metric": "weight_reps",
+              "repRange": "8",
+              "defaultSets": 1,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "kg"
+              },
+              "restSeconds": 60,
+              "weekSetCounts": {},
+              "activeFromWeek": 1
+            },
+            "dirty": false
+          },
+          {
+            "kind": "setPlans",
+            "data": {
+              "id": "e:w1:s1",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "programId": "p",
+              "exerciseId": "e",
+              "week": 1,
+              "setNumber": 1,
+              "goalWeight": 12.5,
+              "goalReps": 8
+            },
+            "dirty": false
+          },
+          {
+            "kind": "setLogs",
+            "data": {
+              "id": "log",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "programId": "p",
+              "exerciseId": "e",
+              "week": 1,
+              "setPlanId": "e:w1:s1",
+              "date": 1736035199980,
+              "actualWeight": 12.5,
+              "actualReps": 8,
+              "done": true
+            },
+            "dirty": false
+          },
+          {
+            "kind": "exerciseNotes",
+            "data": {
+              "id": "e:w1:note",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "programId": "p",
+              "exerciseId": "e",
+              "week": 1,
+              "text": "A"
+            },
+            "dirty": false
+          },
+          {
+            "kind": "noteReplies",
+            "data": {
+              "id": "e:w1:reply",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "programId": "p",
+              "exerciseId": "e",
+              "week": 1,
+              "text": "B"
+            },
+            "dirty": false
+          },
+          {
+            "kind": "workouts",
+            "data": {
+              "id": "w",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035200010,
+              "programId": "p",
+              "dayId": "d",
+              "week": 1,
+              "startedAt": 1736035199980,
+              "endedAt": 1736035200010,
+              "activeMs": 30
+            },
+            "dirty": false
+          },
+          {
+            "kind": "programStates",
+            "data": {
+              "id": "p",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "programId": "p",
+              "status": "active"
+            },
+            "dirty": false
+          },
+          {
+            "kind": "bodyEntries",
+            "data": {
+              "id": "w-2025-01-04",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "date": "2025-01-04",
+              "unit": "kg",
+              "weight": 75.25
+            },
+            "dirty": false
+          },
+          {
+            "kind": "accountSettings",
+            "data": {
+              "id": "settings",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "unit": "kg"
+            },
+            "dirty": false
+          },
+          {
+            "kind": "timers",
+            "data": {
+              "id": "timer",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "name": "Intervals",
+              "timer": {
+                "blocks": [
+                  {
+                    "time": 45,
+                    "kind": "work"
+                  },
+                  {
+                    "time": 15,
+                    "kind": "rest"
+                  }
+                ],
+                "repeat": 1,
+                "restBetween": 0
+              }
+            },
+            "dirty": false
+          },
+          {
+            "kind": "checkIns",
+            "data": {
+              "id": "checkin-2025-01-05",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035200010,
+              "weekStart": "2025-01-05",
+              "energy": 3
+            },
+            "dirty": false
+          }
+        ],
+        "settings": {
+          "sync.account:user-1": {
+            "rev": 4,
+            "kinds": [
+              "bodyEntries",
+              "accountSettings",
+              "timers",
+              "checkIns"
+            ]
+          },
+          "sync.cursor:space-1": {
+            "rev": 13,
+            "kinds": [
+              "programs",
+              "days",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "label": "Resume the account cursor independently",
+      "set": "account",
+      "exchanges": [
+        {
+          "request": {
+            "table": "account_records",
+            "after": 4,
+            "limit": 1000,
+            "kinds": [
+              "bodyEntries",
+              "accountSettings",
+              "timers",
+              "checkIns"
+            ]
+          },
+          "response": []
+        }
+      ],
+      "expected": {
+        "result": {
+          "pushed": 0,
+          "pulled": 0,
+          "refused": 0,
+          "changed": []
+        },
+        "rows": [
+          {
+            "kind": "programs",
+            "data": {
+              "id": "p",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "name": "Block",
+              "weeks": 4,
+              "notes": "",
+              "isTemplate": false
+            },
+            "dirty": false
+          },
+          {
+            "kind": "days",
+            "data": {
+              "id": "d",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "programId": "p",
+              "name": "Day",
+              "order": 0,
+              "type": "strength"
+            },
+            "dirty": false
+          },
+          {
+            "kind": "exercises",
+            "data": {
+              "id": "e",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "programId": "p",
+              "dayId": "d",
+              "name": "Row",
+              "order": 0,
+              "metric": "weight_reps",
+              "repRange": "8",
+              "defaultSets": 1,
+              "progression": {
+                "type": "none",
+                "increment": 0,
+                "unit": "kg"
+              },
+              "restSeconds": 60,
+              "weekSetCounts": {},
+              "activeFromWeek": 1
+            },
+            "dirty": false
+          },
+          {
+            "kind": "setPlans",
+            "data": {
+              "id": "e:w1:s1",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "programId": "p",
+              "exerciseId": "e",
+              "week": 1,
+              "setNumber": 1,
+              "goalWeight": 12.5,
+              "goalReps": 8
+            },
+            "dirty": false
+          },
+          {
+            "kind": "setLogs",
+            "data": {
+              "id": "log",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "programId": "p",
+              "exerciseId": "e",
+              "week": 1,
+              "setPlanId": "e:w1:s1",
+              "date": 1736035199980,
+              "actualWeight": 12.5,
+              "actualReps": 8,
+              "done": true
+            },
+            "dirty": false
+          },
+          {
+            "kind": "exerciseNotes",
+            "data": {
+              "id": "e:w1:note",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "programId": "p",
+              "exerciseId": "e",
+              "week": 1,
+              "text": "A"
+            },
+            "dirty": false
+          },
+          {
+            "kind": "noteReplies",
+            "data": {
+              "id": "e:w1:reply",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "programId": "p",
+              "exerciseId": "e",
+              "week": 1,
+              "text": "B"
+            },
+            "dirty": false
+          },
+          {
+            "kind": "workouts",
+            "data": {
+              "id": "w",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035200010,
+              "programId": "p",
+              "dayId": "d",
+              "week": 1,
+              "startedAt": 1736035199980,
+              "endedAt": 1736035200010,
+              "activeMs": 30
+            },
+            "dirty": false
+          },
+          {
+            "kind": "programStates",
+            "data": {
+              "id": "p",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "programId": "p",
+              "status": "active"
+            },
+            "dirty": false
+          },
+          {
+            "kind": "bodyEntries",
+            "data": {
+              "id": "w-2025-01-04",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "date": "2025-01-04",
+              "unit": "kg",
+              "weight": 75.25
+            },
+            "dirty": false
+          },
+          {
+            "kind": "accountSettings",
+            "data": {
+              "id": "settings",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "unit": "kg"
+            },
+            "dirty": false
+          },
+          {
+            "kind": "timers",
+            "data": {
+              "id": "timer",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "name": "Intervals",
+              "timer": {
+                "blocks": [
+                  {
+                    "time": 45,
+                    "kind": "work"
+                  },
+                  {
+                    "time": 15,
+                    "kind": "rest"
+                  }
+                ],
+                "repeat": 1,
+                "restBetween": 0
+              }
+            },
+            "dirty": false
+          },
+          {
+            "kind": "checkIns",
+            "data": {
+              "id": "checkin-2025-01-05",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035200010,
+              "weekStart": "2025-01-05",
+              "energy": 3
+            },
+            "dirty": false
+          }
+        ],
+        "settings": {
+          "sync.account:user-1": {
+            "rev": 4,
+            "kinds": [
+              "bodyEntries",
+              "accountSettings",
+              "timers",
+              "checkIns"
+            ]
+          },
+          "sync.cursor:space-1": {
+            "rev": 13,
+            "kinds": [
+              "programs",
+              "days",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

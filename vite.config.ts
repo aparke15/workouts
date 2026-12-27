@@ -229,7 +229,18 @@ export default defineConfig(({ mode }) => ({
     }),
   ],
   test: {
-    include: ['src/**/*.test.ts'],
+    include: [
+      'src/**/*.test.ts',
+      'scripts/**/*.test.ts',
+      // These comparisons run offline without Xcode. The history replay also
+      // checks Swift output when EXERCISE_PROGRESS_REPLAY_DIR is supplied.
+      'ios/scripts/account-sync.test.ts',
+      'ios/scripts/builtin-templates.test.ts',
+      'ios/scripts/exercise-progress.test.ts',
+      'ios/scripts/themes.test.ts',
+      'ios/scripts/theme-presentation.test.ts',
+      'ios/scripts/workout-corrections.test.ts',
+    ],
     environment: 'node',
     // A process per core takes about 9 GB on a 32-thread desktop, where several agents often run the
     // suite at once. Eight take half that. Keep processes: threads ignore changes to process.env.TZ.

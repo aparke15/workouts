@@ -1,0 +1,323 @@
+{
+  "version": 1,
+  "source": "cc6355520740b5c6baed4d71209ba025197dce05",
+  "cases": {
+    "discovery": {
+      "operations": [
+        "restore",
+        "discover",
+        "logSet",
+        "logSet",
+        "logSet",
+        "finishDiscovery",
+        "stage",
+        "settle",
+        "retry",
+        "freshPeer"
+      ],
+      "draws": 4,
+      "expected": [
+        "settled",
+        "retry",
+        "peer"
+      ],
+      "backupRows": [
+        15
+      ],
+      "incomingRows": 15,
+      "plans": 12,
+      "logs": {
+        "settled": 3
+      }
+    },
+    "staged": {
+      "operations": [
+        "restore",
+        "discover",
+        "finishDiscovery",
+        "stage",
+        "logSet",
+        "logSet",
+        "logSet",
+        "settle",
+        "retry",
+        "freshPeer"
+      ],
+      "draws": 4,
+      "expected": [
+        "settled",
+        "retry",
+        "peer"
+      ],
+      "backupRows": [
+        15
+      ],
+      "incomingRows": 15,
+      "plans": 12,
+      "logs": {
+        "settled": 3
+      }
+    },
+    "clear": {
+      "operations": [
+        "restore",
+        "discover",
+        "finishDiscovery",
+        "stage",
+        "clearGoalOverride",
+        "settle",
+        "retry",
+        "freshPeer"
+      ],
+      "draws": 1,
+      "expected": [
+        "settled",
+        "retry",
+        "peer"
+      ],
+      "backupRows": [
+        15
+      ],
+      "incomingRows": 15,
+      "plans": 12,
+      "logs": {
+        "settled": 0
+      }
+    },
+    "progression": {
+      "operations": [
+        "restore",
+        "discover",
+        "finishDiscovery",
+        "stage",
+        "logSet",
+        "logSet",
+        "logSet",
+        "logSet",
+        "settle",
+        "retry",
+        "freshPeer"
+      ],
+      "draws": 5,
+      "expected": [
+        "settled",
+        "retry",
+        "peer"
+      ],
+      "backupRows": [
+        15
+      ],
+      "incomingRows": 15,
+      "plans": 12,
+      "logs": {
+        "settled": 4
+      }
+    },
+    "swap": {
+      "operations": [
+        "restore",
+        "discover",
+        "finishDiscovery",
+        "stage",
+        "quickSwap",
+        "logSet",
+        "logSet",
+        "logSet",
+        "settle",
+        "retry",
+        "freshPeer"
+      ],
+      "draws": 5,
+      "expected": [
+        "settled",
+        "retry",
+        "peer"
+      ],
+      "backupRows": [
+        15
+      ],
+      "incomingRows": 15,
+      "plans": 15,
+      "logs": {
+        "settled": 3
+      }
+    },
+    "reswap": {
+      "operations": [
+        "restore",
+        "discover",
+        "finishDiscovery",
+        "stage",
+        "quickSwap",
+        "logSet",
+        "logSet",
+        "logSet",
+        "settle",
+        "retry",
+        "freshPeer"
+      ],
+      "draws": 4,
+      "expected": [
+        "settled",
+        "retry",
+        "peer"
+      ],
+      "backupRows": [
+        19
+      ],
+      "incomingRows": 19,
+      "plans": 15,
+      "logs": {
+        "settled": 3
+      }
+    },
+    "trained siblings sync": {
+      "operations": [
+        "restore",
+        "discover",
+        "finishDiscovery",
+        "stage",
+        "logSet",
+        "logSet",
+        "logSet",
+        "settle",
+        "retry",
+        "freshPeer"
+      ],
+      "draws": 4,
+      "expected": [
+        "settled",
+        "retry",
+        "peer"
+      ],
+      "backupRows": [
+        15
+      ],
+      "incomingRows": 16,
+      "plans": 12,
+      "logs": {
+        "settled": 4
+      }
+    },
+    "trained siblings conflict": {
+      "operations": [
+        "restore",
+        "discover",
+        "finishDiscovery",
+        "stage",
+        "logSet",
+        "logSet",
+        "logSet",
+        "logSet",
+        "settle"
+      ],
+      "draws": 5,
+      "expected": [
+        "conflict"
+      ],
+      "backupRows": [
+        15
+      ],
+      "incomingRows": 16,
+      "plans": 12,
+      "logs": {
+        "conflict": 4
+      }
+    },
+    "trained siblings stale": {
+      "operations": [
+        "restore",
+        "preview",
+        "logSet",
+        "logSet",
+        "logSet",
+        "applyPreview",
+        "preview",
+        "applyPreview",
+        "restore"
+      ],
+      "draws": 3,
+      "expected": [
+        "preview",
+        "previewChanged",
+        "repreview",
+        "applied",
+        "reapplied"
+      ],
+      "backupRows": [
+        15,
+        16
+      ],
+      "incomingRows": 0,
+      "plans": 12,
+      "logs": {
+        "previewChanged": 3,
+        "applied": 4,
+        "reapplied": 4
+      }
+    },
+    "second stale": {
+      "operations": [
+        "restore",
+        "logSet",
+        "logSet",
+        "logSet",
+        "preview",
+        "setGoalOverride",
+        "applyPreview",
+        "preview"
+      ],
+      "draws": 3,
+      "expected": [
+        "preview",
+        "previewChanged",
+        "repreview"
+      ],
+      "backupRows": [
+        15,
+        15
+      ],
+      "incomingRows": 0,
+      "plans": 12,
+      "logs": {
+        "previewChanged": 3
+      }
+    },
+    "frozen": {
+      "operations": [
+        "restore",
+        "discover",
+        "finishDiscovery",
+        "stage",
+        "logSet",
+        "logSet",
+        "logSet",
+        "logSet",
+        "settle",
+        "reopen",
+        "setGoalOverride",
+        "settle",
+        "retry",
+        "freshPeer"
+      ],
+      "draws": 5,
+      "expected": [
+        "conflict",
+        "reopened",
+        "settled",
+        "retry",
+        "peer"
+      ],
+      "backupRows": [
+        15
+      ],
+      "incomingRows": 15,
+      "plans": 12,
+      "logs": {
+        "conflict": 4,
+        "reopened": 4,
+        "settled": 4
+      }
+    }
+  }
+}

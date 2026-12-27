@@ -1,0 +1,375 @@
+# Accounts and sync on iPhone (#120)
+
+Signing in is optional, and anonymous training, backups and program files
+work as before. Release builds have no provider: `LiveSync.isEnabled` is
+`false`, so `AccountEnvironment.live` throws and the app uses
+`AccountEnvironment.unconfigured`. Debug builds can use a synthetic provider
+and record server with `-syntheticAccount`. No real identity, endpoint, key
+or callback scheme is in the repository.
+
+## Layers
+
+| Layer | File | Visibility |
+| --- | --- | --- |
+| Session, grant, replication (S1–S5) | `SessionCoordinator`, `SyncLifecycle`, `Replicator` | `package` |
+| App seam | [AccountService.swift](../WorkoutKit/Sources/WorkoutSync/AccountService.swift), [AccountTypes.swift](../WorkoutKit/Sources/WorkoutSync/AccountTypes.swift) | `public` |
+| Supabase adapter (gated) | [LiveSync.swift](../WorkoutKit/Sources/WorkoutSync/LiveSync.swift) | `package` struct, `public` gate |
+| Synthetic provider (Debug only) | [SyntheticAccount.swift](../WorkoutKit/Sources/WorkoutSync/SyntheticAccount.swift) | `#if DEBUG` |
+| App shell | `AccountModel`, `TrainingStore`, `AccountSignInView`, `AccountGateView`, `AccountSyncCard` | app target |
+
+Access tokens, refresh tokens, codes, CAPTCHA responses, PKCE verifiers
+and callback URLs stay inside WorkoutSync. The app receives only
+`AccountSnapshot` values and opaque `ScopeToken`s.
+
+## The seam for feature views
+
+`AccountSnapshot.context` describes the current validated grant. It is nil
+whenever no grant is open.
+
+```swift
+let context = account.snapshot.context      // AccountContext?
+context?.account                            // account ID (no email, no token)
+context?.role                               // .personal, .trainer, .client, or nil before membership
+context?.spaces                             // [AccountSpace] from the latest membership reply, with names for labels
+context?.shownSpace         // the shown AccountSpace. `title` is web's spaceLabel in sentence case
+context?.space                              // shown space ID, nil for the account namespace
+context?.generation                         // ShownSpace generation
+context?.canEditPrograms                    // false for clients (web useCanEdit)
+account.snapshot.trainingScope              // ScopeToken? set only when training may open
+```
+
+A `ScopeToken` names one grant: an internal epoch, plus the account and
+the exact `ShownSpace` (owner, ID and generation). Any sign-in, sign-out,
+refresh that changes the grant, space switch, revocation or relaunch
+issues a new epoch. Every earlier token is then stale.
+
+**Reads and edits** in the shown space go through the token. If the grant
+changed while the work was waiting, the reply is withheld and the call
+throws `AccountError.scopeChanged`.
+
+```swift
+guard let scope = account.snapshot.trainingScope else { return }
+let review = try await service.perform(in: scope) { tx in try tx.trainingSnapshot() }
+```
+
+TrainingModel does this through `TrainingStore`. That class maps every
+`AccountError` to `StoreError.wrongSpace`, so existing call sites keep their
+handling. Errors thrown by the command body, such as `ProgramScheduleError`,
+`DurationCorrection` or `GoalConflict`, keep their type.
+
+**Scoped server work** (coaching, #122) is an operation name plus a JSON
+body. The adapter maps each name to an existing server call and refuses
+names it doesn't know. Until #122 adds verified mappings, the default
+throws `unavailable`. Item 7 owns these names and their mappings. This
+seam never builds a URL from feature input.
+
+```swift
+let reply = try await account.scoped(ScopedRequest(operation: "trainer.checkIns", body: body), in: scope)
+```
+
+**Session transitions** are requested under the scope the view read:
+
+```swift
+account.switchSpace(to: space, from: scope)  // S4 switch. nil opens the account's own programs
+account.sync()                               // one sync
+```
+
+A switch reaches `AccountService.request(_:from:online:)`, which refuses an
+older scope.
+
+**Invalidation.** Keep the `ScopeToken` you read with and compare it with
+`account.snapshot.context?.scope` before showing a result. A view that
+caches rows must drop them when the scope changes:
+
+```swift
+.task(id: account.snapshot.context?.scope) { rows = []; await load() }
+```
+
+`AccountService.isCurrent(_:)` gives the same answer inside async work.
+Leave, delete-space and delete-account are not transitions here. They stay
+gated until a server contract supports exact replay of the original
+operation (S4).
+
+## What the app does
+
+- **Launch**: `AccountService.start` never reads account rows. An
+  anonymous store stays on the local path. An account-owned store shows
+  `AccountGateView` ("Checking your account") until the owner is
+  validated online and S4 membership is confirmed. An offline relaunch
+  stays closed, which is stricter than web.
+- **Sign-in** follows web Welcome: Google, or a 6–10 digit email code.
+  Each step takes a fresh CAPTCHA response when one is required. The
+  native Turnstile widget doesn't exist yet, so a live build that requires
+  CAPTCHA disables sign-in instead of sending without it. Synthetic builds
+  mint `synthetic-captcha-N`. Google uses `WebAuthenticationSession` with
+  an ephemeral browser session and S256 PKCE. A callback is accepted only
+  for the pending attempt and only once. Fragment tokens are rejected.
+- **Data already on the phone moves into the account** (#204, web
+  `spaceLifecycle.settle`). The sign-in sheet says so first. An active
+  workout refuses sign-in before any request, because training closes until
+  the account is checked.
+  - Programs, history and deleted programs go only to the account's own
+    space, made if it has none. They never go to a trainer or a client, so
+    someone with local programs opens their own space first.
+  - The move commits together with the switch into that space. Until then
+    every row is still anonymous, so a failure, a killed app or a sign-out
+    leaves it as it was and the next sync tries again.
+  - The first load is staged (ADR 0006): the account's rows merge before
+    anything is pushed, and moved programs stay usable meanwhile. For the
+    same record, the later edit wins, as on the server. Goal baselines from
+    a restored backup move too, so an older restored goal can't replace a
+    newer one from another phone. Restores from before those baselines
+    existed have no such protection (#109, #111).
+  - Timers and body weight join the account in whichever space opens first.
+    An account that already has settings keeps them. Otherwise the phone's
+    settings become the account's.
+  - A deleted program alone doesn't choose the space. If a client's space
+    opens, it stays on the phone.
+- **First load**: until S3 settles, the account's space stays hidden and
+  locked (`activity == .loading`). An interrupted load stays hidden and
+  resumes on the next trigger.
+- **Onboarding** matches web `spaceLifecycle`. A client space opens
+  first, then the personal space. Otherwise the account picks a type once
+  ("For myself" or "I'm a trainer"). An individual then gets
+  `create_space('my programs', true)`. A trainer opens it from the
+  onboarding screen. The trainer's screens are in [trainer-client.md](trainer-client.md).
+- **Switching spaces** (#122) matches web's SpaceChip and SpacesSheet. The
+  Workout tab names the shown space, and the Account card has the same
+  Switch button. The list groups "Yours", "Clients" and "Your trainer". A
+  switch first sends what is waiting, then removes the old space's rows and
+  loads the new space. It is refused, and the shown space stays, when the
+  phone is offline, a change couldn't be sent, the server refused a change,
+  a workout is in progress, or the space is no longer the account's.
+  Afterwards the Workout tab opens, as web opens Today.
+- **Losing a space** (removed by the trainer, or deleted) removes its rows,
+  including unsent ones, at the next sync. The app names the lost space and
+  opens the next one in onboarding order at once.
+- **Sync triggers** match web `runner.ts`: launch, foreground, reconnect
+  (NWPathMonitor), every five minutes while active, and two seconds after
+  any committed edit, including set corrections, skips, timers, units and
+  themes. The first foreground sync starts once the app is active and
+  account startup has joined the queue, in either order. A cold launch
+  must pick up a peer edit and offer any pending goal review without a
+  tap or another foreground transition.
+  All service calls run on one queue, so sign-in, sync,
+  switch and sign-out never interleave. A snapshot is applied only if its
+  revision is newer. Training leaves the old scope in the same main-actor
+  turn, before any row of the next scope is read.
+- **Status** uses web SyncBadge wording: synced, saving…, syncing,
+  offline, sync error, not all synced, plus "review goals" while restored
+  goals wait for a choice. It also shows pending and refused
+  counts for the shown space and account rows only. Refused rows stay on
+  the phone and aren't resent until they change.
+- **Restored goals** (#109, #111). When a restored backup and the account
+  have different goals for a trained week, the first load pauses. Account
+  records still sync, but no program or workout is sent. Training stays
+  open. `AccountSnapshot.goalReview` holds the comparison, and "Review goals"
+  on the Account tab opens it.
+  - The person picks this iPhone's or the account's goals for each exercise
+    and week. `AccountService.resolveGoals` passes the choices into the same
+    transaction that settles the first load, then the run pushes as usual.
+    The [S4 rules](account-recovery.md#s4-restored-goals-109-111-120) are unchanged:
+    a choice covers goals only, and logged sets are kept.
+  - Closing the review or the app decides nothing. The next sync compares
+    again. Choices are never saved between openings.
+  - If either side changed meanwhile, the choices are refused, the review
+    refreshes and starts empty. Being offline or needing a token renewal
+    doesn't refuse them.
+  - `resolveGoals` throws only when nothing was saved. If the connection
+    drops after the load settled, the review is gone and the push waits.
+  - A blocked review has no choices. It says what differs, that nothing was
+    replaced, and that signing out deletes unsent changes. Different Sides
+    can be matched in the exercise's settings here or on another device,
+    then "Check again" compares once more. A difference nobody can match,
+    such as two versions of one logged set, has no way out in the app yet
+    except signing out and discarding. Web now offers to keep both copies
+    (#223). Native recovery must also preserve both before live use.
+- **Refused edits.** A permission error (42501, HTTP 403) never ends the
+  session. The phone checks its membership again, marks only the row the
+  server won't take as refused and sends the rest. A client isn't offered
+  new programs, copies or "Start next program".
+- **Programs by role** match web `useCanEdit` and `push_records`. In a
+  personal space, or a client's space opened by their trainer, everything
+  works. A client logs, skips, swaps for today, adds sets, sets goals,
+  chooses the current program, sees results and repeats a cycle. Editing,
+  copying, deleting, restoring, days, sides, supersets, last-set types and
+  permanent replacements are hidden from clients. The store refuses them too
+  (`ProgramPermissionError`), using the role from the membership list that
+  opened the grant. A signed-in "Swap for today" or "Discard workout" has no
+  Undo, because sync recovery rows sit outside its receipt. Undo after
+  deleting a program lasts its full five seconds through a sync, unless that
+  program changed meanwhile.
+- **Expiry** stops requests, not training. An app that was already open
+  keeps reading and saving locally, online or offline, until it closes. The
+  next sync or account request renews the access token under the same
+  `ScopeToken`, so nothing on screen closes, and every sync checks
+  membership before moving a record. Each trigger renews at most once. If
+  the server refuses the renewal, the account locks. A relaunch still needs
+  a connection. Refresh tokens are single use, so a renewed token is kept
+  even if the space changes or the Keychain refuses the write meanwhile.
+  Revocation locks the store and keeps unsent edits for the same owner.
+  Another account cannot take them over (`otherAccount`).
+- **Sign-out** syncs first. Unsent or refused edits, or an active
+  workout, need an explicit "Sign out and discard". If the server step
+  can't finish, the phone stays closed ("Finishing sign-out") and retries
+  on reconnect.
+- **Removal without a session** is for an owner who can't get back in: the
+  server account was deleted, or the Keychain item is gone. "Remove account
+  data" appears when the phone says to sign in again, can't read the saved
+  sign-in, or is finishing a sign-out. It counts what would be lost and
+  asks first. It works offline. The decision is saved as `clearing` before
+  anything is removed, so a killed app finishes it at the next launch. The
+  server sign-out is tried once when credentials remain. It isn't offered
+  for a failed connection alone.
+- Backups, program files and CSV export stay local-only. They use the raw
+  writer only while the anonymous local scope is shown (ADR 0010).
+
+## The live gate
+
+`LiveSync.isEnabled` is a reviewed one-line change, never a launch
+argument. Opening it also needs these Info.plist keys from build settings
+that are not in this repository: `WorkoutSyncURL` (https),
+`WorkoutSyncAnonKey`, `WorkoutSyncCallbackScheme`, `WorkoutSyncCaptcha`
+and `WorkoutSyncGoogle`. A URL type for the callback scheme is needed too.
+Set `WorkoutSyncCaptcha` to a Boolean that matches the test service. A
+missing key, a number or a string leaves the configuration unavailable.
+Neither value opens the live gate.
+
+The adapter uses only calls the web client already makes. GoTrue:
+`/auth/v1/otp`, `/auth/v1/verify`, `/auth/v1/token?grant_type=pkce|refresh_token`,
+`/auth/v1/logout?scope=global` and `/auth/v1/authorize?provider=google`.
+PostgREST: `my_spaces`, `push_records`, `push_account_records`,
+`my_account_type`, `set_account_type`, `create_space`, and GET on
+`records` and `account_records`. A space call always takes its space from
+the pinned binding, never from the payload. Revisions must be exact
+integer tokens. Departures throw `unavailable`. Coaching adds the calls
+listed in [trainer-client.md](trainer-client.md#through-the-signed-in-session).
+Those name a client's or trainer's space in the payload, and the server
+decides whether the account may use it.
+
+Work needed before opening the gate:
+
+1. **Goals that review can't settle.** The iPhone can read existing device
+   copies. It still needs a way to keep both programs from a blocked
+   review (#223). A goal regenerated outside a first load can still
+   replace one set by hand on another device (#109, #111).
+2. **Leaving and deleting.** Coaching runs through the session, but a
+   signed-in person can't leave a trainer or delete a client's space on
+   iPhone until the server contract in
+   [trainer-client.md](trainer-client.md#leaving-and-deleting-when-signed-in)
+   exists.
+
+Evidence still needed before opening the gate:
+
+1. An isolated Supabase project: email delivery, code expiry and reuse,
+   and CAPTCHA (Turnstile) single use with a native widget.
+2. Google redirect validation for the app's callback scheme, and PKCE
+   exchange on a device.
+3. Refresh-token rotation and reuse detection, and global logout
+   semantics, including an ambiguous or lost logout reply.
+4. Protected Keychain on a signed physical device. See the
+   [S5 Keychain results](account-recovery.md#s5-native-account-sessions-120)
+   for the unsigned host limitation.
+5. Two-identity revocation, `remove_client` while the phone is offline,
+   and web/iPhone convergence on the hosted service.
+6. A server contract for exact replay of leave and delete before
+   departures are enabled.
+
+## Synthetic runs (Debug only)
+
+| Launch argument | Effect |
+| --- | --- |
+| `-syntheticAccount` | Synthetic provider and record server. State lives in the scoped test folder |
+| `-syntheticCaptcha` | Requires a CAPTCHA response for each step |
+| `-syntheticNoGoogle` | Hides Google |
+| `-syntheticGoogleCancel` | The simulated browser returns `error=access_denied` |
+| `-syntheticServerOffline` | The server refuses every request as offline (persists for the folder) |
+| `-syntheticRevoke` | Revokes every session at launch |
+| `-syntheticPeerRename` | Renames Program A to Winter training on the synthetic server at launch. The first foreground sync must bring the new name to the phone. |
+| `-syntheticShortSession` | Access tokens last eight seconds |
+| `-syntheticRefuseSettings` | The server refuses `accountSettings` pushes |
+| `-lateReply <edit>` | In the offline synthetic fixture, open account B after the store reply for A but before the screen handles it. Choose `setting`, `timer`, `skip`, `correction`, `body`, or `theme` with `-failFirstTheme`. |
+| `-holdRecoveryNotice` | The program Undo notice stays ten minutes, not five seconds. Needs `WORKOUT_TEST_ID` |
+| `-syntheticRestoredGoals` | Gives `restored@example.invalid` another version of the `-localGoalFile` backup. `-changedCounting` or `-competingLog` makes its review blocked |
+| `-staleGoalReview` | Another device renames that program just before the first goal choices are confirmed |
+
+Identities are `name@example.invalid` and the code is `000000`. Seeded
+accounts:
+
+| Email | Space | Program |
+| --- | --- | --- |
+| `a@example.invalid` | personal | Program A |
+| `b@example.invalid` | personal | Program B |
+| `client@example.invalid` | client | Coach plan |
+| `coach@example.invalid` | personal, and trainer of the client's space | Own plan, Coach plan |
+| `both@example.invalid` | personal, client of `pat@`, and trainer of Lee (not joined) | Both plan, Pat plan, Lee plan |
+| `pat@example.invalid` | personal, and trainer of `both@` | Pat’s own plan, Pat plan |
+| Continue with Google (synthetic) | personal | Program G |
+
+Any other name is a new account with no type and no space. Combine these
+arguments with `WORKOUT_TEST_ID` and `-checkOfflineLaunch`, as in
+[AccountSyncTests](../WorkoutGuyUITests/AccountSyncTests.swift).
+
+For the cold-launch check, sign in as `a@example.invalid`, open Workout
+and confirm that Program A appears. Relaunch with the same test folder and
+`-syntheticPeerRename`. Wait for Winter training without tapping Sync or
+leaving the app. `testColdLaunchPullsPeerEditWithoutAnotherForegroundOrTap`
+checks the result of the first sync without assuming which becomes ready
+first, the scene or the store. `testRestoredGoalsCancelRelaunchRefreshAndFinishSync`
+also checks that a cancelled review returns on its own after relaunch.
+
+## Visual fixtures for Gaius (not promoted)
+
+Capture these later on Gaius. Add no reference PNGs until they are
+reviewed. Use an iPhone 17 on iOS 26.3.x, light and dark, at the default
+text size and at `UICTContentSizeCategoryAccessibilityM`. Use a fresh
+`WORKOUT_TEST_ID` per state with
+`-checkOfflineLaunch -syntheticAccount -AppleLanguages (en) -AppleLocale en_US`.
+
+| State | Steps | Identifier to wait for |
+| --- | --- | --- |
+| Signed out card | Account tab | `account.syncCard` |
+| Sign-in sheet | `account.signIn` | `signIn.sheet` |
+| Local programs notice | Create a program, then `account.signIn` | `signIn.moves` |
+| Code sent | Enter `a@example.invalid`, `signIn.send` | `signIn.sent` |
+| CAPTCHA build | Add `-syntheticCaptcha` | `signIn.send` |
+| Choose account type | Sign in as `new@example.invalid` | `onboarding.heading` |
+| Ready, synced | Sign in as `a@example.invalid`, Account tab | `account.syncStatus` |
+| Client role | Sign in as `client@example.invalid`, Account tab | `account.space` |
+| Switcher | Sign in as `both@example.invalid`, Workout tab, `workout.space` | `spaces.row.space-both` |
+| Offline relaunch | Sign in, relaunch with `-syntheticServerOffline` | `gate.offline` |
+| Expired session at offline launch | Sign in with `-syntheticShortSession`, advance the fixture clock one minute, relaunch with `-syntheticServerOffline` | `gate.offline` with a usable `gate.retry`. Account training stays closed until validation succeeds. |
+| Sign in again | Sign in, relaunch with `-syntheticRevoke` | `gate.signInAgain` |
+| Goal review | Restore with `-testBackupFiles -localGoalFile`, relaunch with `-syntheticRestoredGoals`, sign in as `restored@example.invalid`, `account.reviewGoals` | `account.goals.confirm` |
+| Blocked goal review | As above with `-changedCounting` | `account.goals.blocked` |
+| Sign-out confirm | Ready, `account.signOut` | `account.confirmSignOut` |
+
+The synthetic server's clock is `TrainingModel.now`. Pin it with the
+existing debug clock to get a deterministic "last synced" state.
+
+## Verification
+
+Desktop, from the repository root, with no credentials or network:
+
+```sh
+nvm use
+pnpm install --frozen-lockfile
+pnpm exec vitest run --dir ios ios/scripts/account-sync.test.ts
+ACCOUNT_CASES=write pnpm exec vitest run --dir ios ios/scripts/account-sync.test.ts   # regenerate the transcript
+```
+
+[account-sync.test.ts](../scripts/account-sync.test.ts) runs the adapter's
+PostgREST calls as synthetic users against `supabase/schema.sql` in PGlite.
+It records [supabase-contract.json](../WorkoutKit/Tests/WorkoutKitTests/AccountCases/supabase-contract.json):
+the account type set once, the personal space made once, accepted pushes,
+older and refused rows, pulls, non-member 403, RLS isolation of another
+identity, account records, a client's refused program, and membership
+after `remove_client`.
+
+Native, on Gaius:
+
+```sh
+swift test --package-path ios/WorkoutKit --filter 'testAccount|testContract|testLiveSync|testGoogleCallback|testSession|testSwitchSpaces'
+ios/scripts/verify.sh -only-testing:WorkoutGuyUITests/AccountSyncTests -only-testing:WorkoutGuyUITests/SpaceSwitchingTests
+ios/scripts/verify.sh
+```

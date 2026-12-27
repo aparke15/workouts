@@ -1,0 +1,487 @@
+{
+  "version": 1,
+  "source": "b8ae2e6b2a55ef7921d081eaba47063f80431a9c",
+  "serverTime": 1736035200080,
+  "name": "account-catch-up",
+  "account": "user-1",
+  "space": "space-1",
+  "registry": {
+    "account": [
+      "bodyEntries",
+      "accountSettings",
+      "timers",
+      "checkIns"
+    ],
+    "space": [
+      "programs",
+      "days",
+      "exercises",
+      "setPlans",
+      "setLogs",
+      "exerciseNotes",
+      "noteReplies",
+      "workouts",
+      "programStates"
+    ]
+  },
+  "steps": [
+    {
+      "label": "Pull timers without account settings",
+      "set": "account",
+      "omitKind": "accountSettings",
+      "writes": [
+        {
+          "kind": "timers",
+          "data": {
+            "id": "timer",
+            "createdAt": 1736035199980,
+            "updatedAt": 1736035199990,
+            "name": "Intervals",
+            "timer": {
+              "blocks": [
+                {
+                  "time": 15,
+                  "kind": "rest"
+                },
+                {
+                  "time": 45,
+                  "kind": "work"
+                }
+              ],
+              "repeat": 1,
+              "restBetween": 0
+            }
+          },
+          "clean": true
+        }
+      ],
+      "exchanges": [
+        {
+          "request": {
+            "table": "account_records",
+            "after": 0,
+            "limit": 1000,
+            "kinds": [
+              "bodyEntries",
+              "timers",
+              "checkIns"
+            ]
+          },
+          "response": [
+            {
+              "kind": "timers",
+              "id": "timer",
+              "data": {
+                "id": "timer",
+                "name": "Intervals",
+                "timer": {
+                  "blocks": [
+                    {
+                      "kind": "work",
+                      "time": 45
+                    },
+                    {
+                      "kind": "rest",
+                      "time": 15
+                    }
+                  ],
+                  "repeat": 1,
+                  "restBetween": 0
+                },
+                "createdAt": 1736035199980,
+                "updatedAt": 1736035199990
+              },
+              "updated_at": 1736035199990,
+              "rev": 2
+            }
+          ]
+        },
+        {
+          "request": {
+            "table": "account_records",
+            "after": 2,
+            "limit": 1000,
+            "kinds": [
+              "bodyEntries",
+              "timers",
+              "checkIns"
+            ]
+          },
+          "response": []
+        }
+      ],
+      "expected": {
+        "result": {
+          "pushed": 0,
+          "pulled": 1,
+          "refused": 0,
+          "changed": [
+            {
+              "kind": "timers",
+              "data": {
+                "id": "timer",
+                "name": "Intervals",
+                "timer": {
+                  "blocks": [
+                    {
+                      "kind": "work",
+                      "time": 45
+                    },
+                    {
+                      "kind": "rest",
+                      "time": 15
+                    }
+                  ],
+                  "repeat": 1,
+                  "restBetween": 0
+                },
+                "createdAt": 1736035199980,
+                "updatedAt": 1736035199990
+              }
+            }
+          ]
+        },
+        "rows": [
+          {
+            "kind": "timers",
+            "data": {
+              "id": "timer",
+              "name": "Intervals",
+              "timer": {
+                "blocks": [
+                  {
+                    "kind": "work",
+                    "time": 45
+                  },
+                  {
+                    "kind": "rest",
+                    "time": 15
+                  }
+                ],
+                "repeat": 1,
+                "restBetween": 0
+              },
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990
+            },
+            "dirty": false
+          }
+        ],
+        "settings": {
+          "sync.account:user-1": {
+            "rev": 2,
+            "kinds": [
+              "bodyEntries",
+              "timers",
+              "checkIns"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "label": "Backfill settings and keep a different clean timer",
+      "set": "account",
+      "writes": [
+        {
+          "kind": "timers",
+          "data": {
+            "id": "timer",
+            "createdAt": 1736035199980,
+            "updatedAt": 1736035199990,
+            "name": "Intervals",
+            "timer": {
+              "blocks": [
+                {
+                  "time": 15,
+                  "kind": "rest"
+                },
+                {
+                  "time": 45,
+                  "kind": "work"
+                }
+              ],
+              "repeat": 1,
+              "restBetween": 0
+            }
+          },
+          "clean": true
+        }
+      ],
+      "exchanges": [
+        {
+          "request": {
+            "table": "account_records",
+            "after": 0,
+            "limit": 1000,
+            "kinds": [
+              "bodyEntries",
+              "accountSettings",
+              "timers",
+              "checkIns"
+            ]
+          },
+          "response": [
+            {
+              "kind": "accountSettings",
+              "id": "settings",
+              "data": {
+                "id": "settings",
+                "unit": "kg",
+                "createdAt": 1736035199980,
+                "updatedAt": 1736035199990
+              },
+              "updated_at": 1736035199990,
+              "rev": 1
+            },
+            {
+              "kind": "timers",
+              "id": "timer",
+              "data": {
+                "id": "timer",
+                "name": "Intervals",
+                "timer": {
+                  "blocks": [
+                    {
+                      "kind": "work",
+                      "time": 45
+                    },
+                    {
+                      "kind": "rest",
+                      "time": 15
+                    }
+                  ],
+                  "repeat": 1,
+                  "restBetween": 0
+                },
+                "createdAt": 1736035199980,
+                "updatedAt": 1736035199990
+              },
+              "updated_at": 1736035199990,
+              "rev": 2
+            }
+          ]
+        },
+        {
+          "request": {
+            "table": "account_records",
+            "after": 2,
+            "limit": 1000,
+            "kinds": [
+              "bodyEntries",
+              "accountSettings",
+              "timers",
+              "checkIns"
+            ]
+          },
+          "response": []
+        }
+      ],
+      "expected": {
+        "result": {
+          "pushed": 0,
+          "pulled": 1,
+          "refused": 0,
+          "changed": [
+            {
+              "kind": "accountSettings",
+              "data": {
+                "id": "settings",
+                "unit": "kg",
+                "createdAt": 1736035199980,
+                "updatedAt": 1736035199990
+              }
+            }
+          ]
+        },
+        "rows": [
+          {
+            "kind": "accountSettings",
+            "data": {
+              "id": "settings",
+              "unit": "kg",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990
+            },
+            "dirty": false
+          },
+          {
+            "kind": "timers",
+            "data": {
+              "id": "timer",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "name": "Intervals",
+              "timer": {
+                "blocks": [
+                  {
+                    "time": 15,
+                    "kind": "rest"
+                  },
+                  {
+                    "time": 45,
+                    "kind": "work"
+                  }
+                ],
+                "repeat": 1,
+                "restBetween": 0
+              }
+            },
+            "dirty": false
+          }
+        ],
+        "settings": {
+          "sync.account:user-1": {
+            "rev": 2,
+            "kinds": [
+              "bodyEntries",
+              "accountSettings",
+              "timers",
+              "checkIns"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "label": "A later timer revision is applied",
+      "set": "account",
+      "exchanges": [
+        {
+          "request": {
+            "table": "account_records",
+            "after": 2,
+            "limit": 1000,
+            "kinds": [
+              "bodyEntries",
+              "accountSettings",
+              "timers",
+              "checkIns"
+            ]
+          },
+          "response": [
+            {
+              "kind": "timers",
+              "id": "timer",
+              "data": {
+                "id": "timer",
+                "name": "Intervals",
+                "timer": {
+                  "blocks": [
+                    {
+                      "kind": "work",
+                      "time": 45
+                    },
+                    {
+                      "kind": "rest",
+                      "time": 15
+                    }
+                  ],
+                  "repeat": 1,
+                  "restBetween": 0
+                },
+                "createdAt": 1736035199980,
+                "updatedAt": 1736035200010
+              },
+              "updated_at": 1736035200010,
+              "rev": 3
+            }
+          ]
+        },
+        {
+          "request": {
+            "table": "account_records",
+            "after": 3,
+            "limit": 1000,
+            "kinds": [
+              "bodyEntries",
+              "accountSettings",
+              "timers",
+              "checkIns"
+            ]
+          },
+          "response": []
+        }
+      ],
+      "expected": {
+        "result": {
+          "pushed": 0,
+          "pulled": 1,
+          "refused": 0,
+          "changed": [
+            {
+              "kind": "timers",
+              "data": {
+                "id": "timer",
+                "name": "Intervals",
+                "timer": {
+                  "blocks": [
+                    {
+                      "kind": "work",
+                      "time": 45
+                    },
+                    {
+                      "kind": "rest",
+                      "time": 15
+                    }
+                  ],
+                  "repeat": 1,
+                  "restBetween": 0
+                },
+                "createdAt": 1736035199980,
+                "updatedAt": 1736035200010
+              }
+            }
+          ]
+        },
+        "rows": [
+          {
+            "kind": "accountSettings",
+            "data": {
+              "id": "settings",
+              "unit": "kg",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990
+            },
+            "dirty": false
+          },
+          {
+            "kind": "timers",
+            "data": {
+              "id": "timer",
+              "name": "Intervals",
+              "timer": {
+                "blocks": [
+                  {
+                    "kind": "work",
+                    "time": 45
+                  },
+                  {
+                    "kind": "rest",
+                    "time": 15
+                  }
+                ],
+                "repeat": 1,
+                "restBetween": 0
+              },
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035200010
+            },
+            "dirty": false
+          }
+        ],
+        "settings": {
+          "sync.account:user-1": {
+            "rev": 3,
+            "kinds": [
+              "bodyEntries",
+              "accountSettings",
+              "timers",
+              "checkIns"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

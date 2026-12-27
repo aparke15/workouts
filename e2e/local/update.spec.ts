@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { createFromTemplate, startWorkout } from '../helpers';
 import rig from '../../src/data/howtos/rig.json' with { type: 'json' };
 
 /*
@@ -31,8 +32,7 @@ test.beforeEach(async () => {
   for (const f of ['index.html', 'sw.js', ...readdirSync(join(v2, 'assets')).map((a) => `assets/${a}`)]) {
     if (/\.(js|html)$/.test(f)) writeFileSync(join(v2, f), readFileSync(join(v2, f), 'utf8').replaceAll(old, 'index-version2.js'));
   }
-  // index.html changed, so its revision in the service worker does too.
-  writeFileSync(join(v2, 'sw.js'), readFileSync(join(v2, 'sw.js'), 'utf8').replace(/url:"index\.html",revision:"[^"]+"/, 'url:"index.html",revision:"version2"'));
+  updateRevision(v2);
   [site, late] = [v1, false];
 
   server = createServer((req, res) => {
@@ -50,6 +50,12 @@ test.beforeEach(async () => {
   await new Promise<void>((done) => server.listen(0, done));
   url = `http://localhost:${(server.address() as AddressInfo).port}/`;
 });
+
+// index.html changed, so its revision in the service worker does too.
+function updateRevision(dir: string) {
+  const worker = join(dir, 'sw.js');
+  writeFileSync(worker, readFileSync(worker, 'utf8').replace(/url:"index\.html",revision:"[^"]+"/, 'url:"index.html",revision:"version2"'));
+}
 
 test.afterEach(() => {
   server.closeAllConnections();
@@ -92,6 +98,46 @@ test('an update with a file that has not arrived yet waits; once it has, reload 
   await again.getByRole('button', { name: 'reload' }).click();
   await expect.poll(() => running(again).catch(() => '')).toContain('version2');
   await started(again);
+});
+
+test('a saved demo plays offline across an update with unchanged web code', async ({ page, context }) => {
+  // To compare two real builds, point E2E_UPDATE_FROM at the older build without sync.
+  // Otherwise exercise the same offline activation with an HTML-only update.
+  site = process.env['E2E_UPDATE_FROM'] || 'dist-local';
+  await install(page);
+  await createFromTemplate(page);
+  await startWorkout(page, 'strength a');
+  await page.getByRole('button', { name: /romanian deadlift/ }).click();
+
+  const guide = page.getByRole('region', { name: 'how to' });
+  const play = async () => {
+    await guide.getByRole('button', { name: 'how to' }).click();
+    await guide.getByRole('button', { name: /play demo · barbell/ }).click();
+    await expect(guide.getByRole('img', { name: 'romanian deadlift (barbell) demo' })).toBeVisible();
+    await expect(guide.getByRole('button', { name: 'pause demo' })).toBeVisible();
+    await expect(guide).toContainText('saved offline');
+  };
+  await play();
+  await context.setOffline(true);
+  await page.reload();
+  await play();
+
+  // Force a real worker activation even when the two builds are byte-identical.
+  const next = join(root, 'v1');
+  const html = join(next, 'index.html');
+  writeFileSync(html, readFileSync(html, 'utf8').replace('<head>', '<head><meta name="demo-update">'));
+  updateRevision(next);
+  site = next;
+  await context.setOffline(false);
+  expect(await checkForUpdate(page)).toBe(true);
+  const reload = page.getByRole('button', { name: 'reload' });
+  await expect(reload).toBeVisible();
+  await context.setOffline(true);
+  await reload.click();
+  await expect(page.locator('meta[name="demo-update"]')).toHaveCount(1);
+  await play();
+  await page.reload();
+  await play();
 });
 
 test('only activation retires obsolete 3D demos, even when reloading offline', async ({ page, context }) => {

@@ -1,0 +1,171 @@
+{
+  "review": "User approved all 16 themed iOS 27.3 images on 2026-12-22 in #208.",
+  "capturedAtCommit": "6160ef588fb311597360f8c44ecfab15e8b10a49",
+  "toolchain": {
+    "macOS": "27.3 (26C62)",
+    "Xcode": "27.3 (27C47)",
+    "Swift": "6.4.4",
+    "SDK": "iphonesimulator27.3 (24C60)",
+    "signing": false,
+    "configuration": "Debug"
+  },
+  "simulator": {
+    "architecture": "arm64",
+    "deviceId": "7D98AF5E-367E-45BA-B1A2-C9AC74020EA2",
+    "deviceName": "Guide",
+    "modelName": "iPhone 14",
+    "osBuildNumber": "24C64",
+    "osVersion": "27.3",
+    "platform": "iOS Simulator",
+    "orientation": "portrait",
+    "points": [
+      390,
+      844
+    ],
+    "scale": 3,
+    "pixels": [
+      1170,
+      2532
+    ]
+  },
+  "guide": {
+    "logSHA256": "0517ccb0b1750a049cb48ed64917e0126bbb3ae48dce9db6a388c6f4f0df8a2d",
+    "repeat": "The two before passes matched byte for byte, as did the two after passes.",
+    "positioning": "The disposable overlay re-applies the end position when the audit resizes the sheet.",
+    "overlay": "ios/VisualTests/guide.py",
+    "animations": false,
+    "scrollIndicators": "Requested hidden at the overlay root",
+    "typical": "goblet squat",
+    "long": "single-arm plate-loaded lateral raise",
+    "before": "Exercise editor with coaching cues expanded",
+    "after": "Guide sheet, playback unstarted",
+    "positions": [
+      "top",
+      "end"
+    ],
+    "capture": "First pass PNG attachments unchanged. Hashes cover original file bytes and decoded 8-bit RGB row-major bytes.",
+    "audit": "Unfiltered performAccessibilityAudit on the candidate at both positions for all eight configurations passed.",
+    "homeIndicator": "Each capture presses Home, reactivates the app and requires the whole frame to match across consecutive foreground visits."
+  },
+  "differences": {
+    "text": "Theme painting changes the main text from white to #fafafa in dark and from black to #18181b in light, with matching antialiased edges.",
+    "sheetBehind": "The strip of the sheet behind changes from #141415 to black in dark and from #d5d5d9 to #e0e0e0 in light, with its antialiased edges.",
+    "homeIndicator": "All 16 images now show the home indicator, at y 2493 to 2507. The earlier set did not.",
+    "headerSliver": "The sliver at the top right of the eight default-size images, recorded with the earlier set, is still there. It stands out more in dark because the strip around it is now black.",
+    "playButton": "No change. The earlier set already had the Play demo button.",
+    "layout": "No text moved, wrapped differently or disappeared. Every changed pixel falls under text, sheetBehind or homeIndicator.",
+    "changedPixels": {
+      "guide-long-dark-default-end.png": 146206,
+      "guide-long-dark-default-top.png": 237133,
+      "guide-long-dark-large-end.png": 182945,
+      "guide-long-dark-large-top.png": 313114,
+      "guide-long-light-default-end.png": 151038,
+      "guide-long-light-default-top.png": 245181,
+      "guide-long-light-large-end.png": 186132,
+      "guide-long-light-large-top.png": 318921,
+      "guide-typical-dark-default-end.png": 138719,
+      "guide-typical-dark-default-top.png": 193531,
+      "guide-typical-dark-large-end.png": 170457,
+      "guide-typical-dark-large-top.png": 281068,
+      "guide-typical-light-default-end.png": 142933,
+      "guide-typical-light-default-top.png": 199919,
+      "guide-typical-light-large-end.png": 173689,
+      "guide-typical-light-large-top.png": 286196
+    }
+  },
+  "previous": {
+    "review": "User approved all 16 iOS 27.3 images on 2026-12-22 in #202.",
+    "capturedAtCommit": "3bae2dc30b8507deb24f03daa7c67bfae1bd7113",
+    "referencesCommit": "e50906665cd95fa2902e8b9fb8d423b6e2ca941c",
+    "approvalCommit": "e750d87495e620aa9f01d8316d87102e65508c42",
+    "toolchain": {
+      "macOS": "27.3 (26C62)",
+      "Xcode": "27.3 (27C47)",
+      "Swift": "6.4.4",
+      "SDK": "iphonesimulator27.3 (24C60)",
+      "signing": false,
+      "configuration": "Debug"
+    },
+    "runtime": "iOS 27.3 (24C64)",
+    "previous": {
+      "review": "User approved all 16 iPhone after images following independent review of #193.",
+      "evidenceCommit": "aff42ac41575e0c98c2887552c97778a151e4ab6",
+      "capturedAtCommit": "4870eb8cbb120817fc936fe46a11ba87a9704ec0",
+      "referencesCommit": "63bb71c58b61e1aac440bddbaae306df4b4b9619",
+      "toolchain": {
+        "Xcode": "26.3 (17C529)",
+        "Swift": "6.2.4",
+        "SDK": "iphonesimulator26.2",
+        "signing": false,
+        "configuration": "Debug"
+      },
+      "runtime": "iOS 26.3.1 (23D8133)"
+    }
+  },
+  "images": {
+    "guide-long-dark-default-end.png": {
+      "pngSHA256": "6e144d3291ec090d28c4a835ba497838ee94c91305dbb540c5d53ca3df093b50",
+      "rgb8SHA256": "6fff71dde88f25d6624083302a4adf95d92ccb3a8bd20c1afc1697d6ab0150e7"
+    },
+    "guide-long-dark-default-top.png": {
+      "pngSHA256": "0203ba2c8bbe908cf216bcb363c03b1f3f72585f1853bcfa7d0a14823a861847",
+      "rgb8SHA256": "f364fa1280142adea705d4b42bdadd638ac6eb8e3e92cb561d9d938f5cd5b582"
+    },
+    "guide-long-dark-large-end.png": {
+      "pngSHA256": "c0e81ff5162fe852a2c7d7a36d8586ca13595d55c27be060173d578110a94ae1",
+      "rgb8SHA256": "035aa2a3c1aa8523e5ff8839059397527fca9031753a6889b47da35b45efcf6e"
+    },
+    "guide-long-dark-large-top.png": {
+      "pngSHA256": "fe2b38dc3e212ab37fb8190242267aa22658767bd51ef489766b0a2a281b951b",
+      "rgb8SHA256": "6e177a8c853db16082e4e0b60d0f08576f32d07e94b88aac5ab207e73fbce9b7"
+    },
+    "guide-long-light-default-end.png": {
+      "pngSHA256": "430a47bcbc047ea2e0c5646339bab0bbed81be9eb90c1d59f2abe24423032465",
+      "rgb8SHA256": "b7ad89302b52a1eb6966b8d706c5983e55ccbe7c77e49ef53d8e44248987730d"
+    },
+    "guide-long-light-default-top.png": {
+      "pngSHA256": "6b1774fb74dad82fc080766823e3b6567b8ff03e328f068dcfa7eea793c53533",
+      "rgb8SHA256": "413442e31847633af9d07d664bf3cb7d32e57807bd53f0857f594cbb45d14c62"
+    },
+    "guide-long-light-large-end.png": {
+      "pngSHA256": "77884df4b2741e999e44d2a4b7ff4ec0a3cf20fcc51ed02ba697eafaf2f78e52",
+      "rgb8SHA256": "b102104c159559ac5dd97bc096a62f31b1f3a25091fa799b6e840d2b4560f4c6"
+    },
+    "guide-long-light-large-top.png": {
+      "pngSHA256": "f2f01131e9bd17837e145f636bf5ec6603b7092a4650869494daba3d0a0e91fe",
+      "rgb8SHA256": "ce0e4cb7ab975746966cdee34a124c8c6c59eaa97f7f51586aab2e7885cf0e6f"
+    },
+    "guide-typical-dark-default-end.png": {
+      "pngSHA256": "92536188aab15e2cb9c8df63df953eea99274651b25119f713940b56166e877c",
+      "rgb8SHA256": "b4ce2ffdb3ce8d357afb39d2b12fc41663c0cfa41e45787f2f083c3ad203f7cc"
+    },
+    "guide-typical-dark-default-top.png": {
+      "pngSHA256": "d4b0c91c0574b7d31f5e8de620d83ab13fc75d41a81d27891a779878147f0960",
+      "rgb8SHA256": "cc74cca7636ba76b017a1cfd8bb078afc4ecf51f1c290ed100b0b74c2d06f693"
+    },
+    "guide-typical-dark-large-end.png": {
+      "pngSHA256": "da983ad55840ba2b8f617231eb4400528eebec56391576925d2cdf0fbeaab549",
+      "rgb8SHA256": "eb9e420d72e49d12841f037d19720de5246e1ec8c2449fed93cdce40dfd29723"
+    },
+    "guide-typical-dark-large-top.png": {
+      "pngSHA256": "32047d6caecacc5ca8e183a9572db4805a9c55fba7a246f9adb0658c94d72f4e",
+      "rgb8SHA256": "1388318f818dfd15104a2a26b6e182d0bde93b0f7919deea648837b015b47d7b"
+    },
+    "guide-typical-light-default-end.png": {
+      "pngSHA256": "76fc1e4c3cddc347beed6b6783358a92d6558d479b59279fd34d69f355e5be3b",
+      "rgb8SHA256": "3bc6a3a8477cb0a968da6292482c6faca2a99963ac4ff92db87edae66515bb0b"
+    },
+    "guide-typical-light-default-top.png": {
+      "pngSHA256": "25b0f426cef1abdad0202792b8aa501bbee232c2ea049afeaf33b35870b9705f",
+      "rgb8SHA256": "e4ed64e796e49ea0e75abf0965926425213c8dee1c7e6e99bc1a40dad0de227e"
+    },
+    "guide-typical-light-large-end.png": {
+      "pngSHA256": "b906205c03e3c7052892018f7045b46926aa15e5e7b7c2d73ce2b0d55a0ec3f9",
+      "rgb8SHA256": "ebc8e810f925a0f03b47ba7026cb2cacbd58f9653c017af236b4f951c9accc65"
+    },
+    "guide-typical-light-large-top.png": {
+      "pngSHA256": "603c5df81f71832fb820fc4b98763478208795dafd706acd2c998ab43887474a",
+      "rgb8SHA256": "39c82b6c78ad899c1bdc57dc0ed8401748b3136ed21301f8adf91a3e4477e65b"
+    }
+  }
+}

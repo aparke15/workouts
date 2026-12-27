@@ -1,0 +1,616 @@
+import XCTest
+
+/// #120 account shell against the Debug-only synthetic provider and record
+/// server (WorkoutSync/SyntheticAccount.swift). Identities are on
+/// example.invalid, the code is 000000, and -checkOfflineLaunch still blocks
+/// every real network request. Release builds contain none of this.
+@MainActor
+final class AccountSyncTests: XCTestCase {
+    private let app = XCUIApplication()
+    private let scope = UUID().uuidString
+
+    private func launch(_ flags: [String] = []) {
+        continueAfterFailure = false
+        app.launchEnvironment["WORKOUT_TEST_ID"] = scope
+        app.launchArguments = ["-checkOfflineLaunch", "-syntheticAccount", "-AppleLanguages", "(en)",
+                               "-AppleLocale", "en_US"] + flags
+        app.launch()
+        let header = app.staticTexts["home.title"]
+        XCTAssertTrue(header.waitForExistence(timeout: 10))
+        XCTAssertEqual(header.value as? String, "Network guard active")
+    }
+
+    private func tap(_ id: String, line: UInt = #line) {
+        let button = app.buttons[id].firstMatch
+        XCTAssertTrue(button.exists || button.waitForExistence(timeout: 8), id, line: line)
+        XCTAssertTrue(button.isEnabled || button.wait(for: \.isEnabled, toEqual: true, timeout: 6), id, line: line)
+        button.tap()
+    }
+
+    private func type(_ text: String, into id: String, line: UInt = #line) {
+        let field = app.textFields[id].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 6), id, line: line)
+        field.tap()
+        field.typeText(text)
+    }
+
+    private func see(_ label: String, timeout: TimeInterval = 8, line: UInt = #line) {
+        let match = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", label)).firstMatch
+        XCTAssertTrue(match.waitForExistence(timeout: timeout), label, line: line)
+    }
+
+    private func never(_ label: String, line: UInt = #line) {
+        let match = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", label)).firstMatch
+        XCTAssertFalse(match.exists, label, line: line)
+    }
+
+    private func signIn(_ email: String) {
+        tap("tab.account")
+        tap("account.signIn")
+        type(email, into: "signIn.email")
+        tap("signIn.send")
+        XCTAssertTrue(app.staticTexts["signIn.sent"].waitForExistence(timeout: 6))
+        type("000000", into: "signIn.code")
+        tap("signIn.verify")
+        XCTAssertTrue(app.otherElements["signIn.sheet"].waitForNonExistence(timeout: 10))
+    }
+
+    func testSyntheticAccountRequiresOfflineGuard() {
+        // Always isolate storage, even when deliberately omitting the guard.
+        app.launchEnvironment["WORKOUT_TEST_ID"] = UUID().uuidString
+        app.launchArguments = ["-syntheticAccount", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launch()
+        tap("tab.account")
+        see("Your workouts are stored locally. Sync is off.")
+        XCTAssertFalse(app.buttons["account.signIn"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["account.syncCard"].exists)
+    }
+
+    func testEmailSignInShowsOnlyTheAccountThenSignOutReturnsToAnEmptyLocalSpace() {
+        launch()
+        never("Program A")
+        signIn("a@example.invalid")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4),
+                      "The sign-in keyboard must leave with the sheet")
+        tap("tab.workout")
+        see("Program A", timeout: 12)
+        tap("tab.account")
+        XCTAssertTrue(app.descendants(matching: .any)["account.syncStatus"].waitForExistence(timeout: 6))
+        XCTAssertEqual(app.descendants(matching: .any)["account.space"].label.contains("My programs"), true)
+        tap("account.signOut")
+        tap("account.confirmSignOut")
+        XCTAssertTrue(app.buttons["account.signIn"].waitForExistence(timeout: 10))
+        tap("tab.workout")
+        never("Program A")
+    }
+
+    func testProgramsSavedBeforeSignInMoveIntoTheAccount() {
+        launch()
+        tap("tab.workout")
+        tap("workout.newProgram")
+        type("Strength", into: "Program name")
+        tap("Next: edit program")
+        tap("Create program")
+        see("Strength")
+        tap("tab.account")
+        tap("account.signIn")
+        XCTAssertTrue(app.descendants(matching: .any)["signIn.moves"].waitForExistence(timeout: 6))
+        tap("signIn.close")
+        signIn("a@example.invalid")
+        tap("tab.workout")
+        tap("Programs")
+        see("Strength", timeout: 12)
+        see("Program A")
+    }
+
+    /// Restore a backup while signed out, with set 1 at 60 kg and set 2
+    /// logged. The account has 80 kg there and set 3 logged (#109, #111).
+    private func signInWithRestoredGoals(_ flags: [String] = []) {
+        launch(["-testBackupFiles", "-localGoalFile"])
+        tap("home.backups")
+        tap("Restore from Files")
+        let owner = app.switches["backup.owner"].firstMatch
+        for _ in 0..<3 where !owner.exists || !owner.isHittable
+            || owner.frame.maxY > app.buttons["Restore records"].frame.minY - 16 { app.swipeUp() }
+        owner.switches.firstMatch.tap()
+        tap("Restore records")
+        app.alerts["Restore to this iPhone?"].buttons["Restore"].tap()
+        XCTAssertTrue(app.staticTexts["backup.restored"].waitForExistence(timeout: 6))
+        tap("Done")
+        app.terminate()
+        launch(["-syntheticRestoredGoals"] + flags)
+        signIn("restored@example.invalid")
+        tap("tab.account")
+    }
+
+    private func checkRestoredGoal(weight: Int, merged: Bool) {
+        tap("tab.workout")
+        app.expandWorkoutDay("Monday")
+        XCTAssertTrue(app.staticTexts["Set 1 · \(weight) kg × 8 · Manual"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.staticTexts["Set 2 · 40 kg × 8"].exists, "logged on this iPhone")
+        XCTAssertEqual(app.staticTexts["Set 3 · 40 kg × 8"].exists, !merged, "logged in the account")
+    }
+
+    func testRestoredGoalsCancelRelaunchRefreshAndFinishSync() {
+        signInWithRestoredGoals()
+        XCTAssertTrue(app.buttons["account.reviewGoals"].waitForExistence(timeout: 8))
+        XCTAssertEqual(app.descendants(matching: .any)["account.syncStatus"].firstMatch.label, "Sync: review goals")
+        tap("account.reviewGoals")
+        let confirm = app.buttons["account.goals.confirm"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 6))
+        XCTAssertFalse(confirm.isEnabled)
+        for (side, weight) in [("local", "60 kg"), ("incoming", "80 kg")] {
+            _ = goalRow(side, above: confirm)
+            let detail = app.descendants(matching: .any)["account.goals.0.\(side).set.1"].firstMatch
+            XCTAssertTrue(detail.waitForExistence(timeout: 4))
+            XCTAssertTrue(detail.label.contains(weight), detail.label)
+        }
+        chooseAccountGoals(confirm)
+        XCTAssertTrue(confirm.isEnabled)
+        tap("account.goals.close")
+        checkRestoredGoal(weight: 60, merged: false)
+        app.terminate()
+
+        // The first confirmation meets a change from another device.
+        launch(["-syntheticRestoredGoals", "-staleGoalReview"])
+        tap("tab.account")
+        tap("account.reviewGoals")
+        XCTAssertTrue(confirm.waitForExistence(timeout: 6))
+        XCTAssertFalse(confirm.isEnabled, "choices are not kept after closing")
+        chooseAccountGoals(confirm)
+        confirm.tap()
+        let alert = app.alerts["Goals changed"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 10))
+        alert.buttons["OK"].tap()
+        XCTAssertTrue(confirm.waitForExistence(timeout: 6))
+        XCTAssertFalse(confirm.isEnabled, "the refreshed review needs a new choice")
+        chooseAccountGoals(confirm)
+        confirm.tap()
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 10))
+        let status = app.descendants(matching: .any)["account.syncStatus"].firstMatch
+        XCTAssertTrue(status.wait(for: \.label, toEqual: "Sync: synced", timeout: 12), status.label)
+        XCTAssertFalse(app.buttons["account.reviewGoals"].exists)
+        checkRestoredGoal(weight: 80, merged: true)
+    }
+
+    private func goalRow(_ side: String, above confirm: XCUIElement) -> XCUIElement {
+        let row = app.buttons["account.goals.0.\(side)"].firstMatch
+        for _ in 0..<3 where !row.exists || !row.isHittable || row.frame.maxY > confirm.frame.minY - 35 {
+            // A keyboard can lift the fixed footer into the path of an app-wide swipe.
+            let local = app.buttons["account.goals.0.local"].firstMatch
+            if local.settlesOnScreen() { local.swipeUp(velocity: .slow) }
+            else { app.swipeUp() }
+        }
+        XCTAssertTrue(row.exists, side)
+        XCTAssertTrue(row.isHittable, side)
+        XCTAssertLessThanOrEqual(row.frame.maxY, confirm.frame.minY - 35, side)
+        return row
+    }
+
+    private func chooseAccountGoals(_ confirm: XCUIElement) { goalRow("incoming", above: confirm).tap() }
+
+    func testBlockedRestoredGoalsExplainWhatToDoAndKeepTraining() {
+        signInWithRestoredGoals(["-changedCounting"])
+        tap("account.reviewGoals")
+        let message = app.descendants(matching: .any)["account.goals.blocked"].firstMatch
+        XCTAssertTrue(message.waitForExistence(timeout: 6))
+        XCTAssertTrue(message.label.contains("Per-side settings differ"), message.label)
+        see("make Sides match")
+        never("Keep both copies")
+        XCTAssertFalse(app.buttons["account.goals.confirm"].exists)
+        XCTAssertFalse(app.buttons["account.goals.0.local"].exists)
+        tap("account.goals.checkAgain")
+        XCTAssertTrue(app.buttons["account.goals.checkAgain"].waitForExistence(timeout: 8))
+        XCTAssertTrue(message.exists)
+        tap("account.goals.close")
+        checkRestoredGoal(weight: 60, merged: false)
+        tap("tab.account")
+        XCTAssertTrue(app.buttons["account.reviewGoals"].waitForExistence(timeout: 6))
+    }
+
+    func testSwitchingAccountsNeverShowsThePreviousAccount() {
+        launch()
+        signIn("a@example.invalid")
+        tap("tab.workout")
+        see("Program A", timeout: 12)
+        tap("tab.account")
+        tap("account.signOut")
+        tap("account.confirmSignOut")
+        signIn("b@example.invalid")
+        tap("tab.workout")
+        see("Program B", timeout: 12)
+        never("Program A")
+    }
+
+    func testPrivateMeasurementsFollowTheSignedInOwner() {
+        launch()
+        signIn("a@example.invalid")
+        tap("tab.workout")
+        see("Program A", timeout: 12)
+        tap("tab.progress")
+        tap("muscles.history")
+        let log = app.buttons["body.log"]
+        XCTAssertTrue(log.waitForExistence(timeout: 8))
+        for _ in 0..<6 where !log.settlesOnScreen() {
+            if let frame = try? log.snapshot().frame, !frame.isEmpty, frame.midY < app.frame.midY { app.swipeDown(velocity: .slow) }
+            else { app.swipeUp(velocity: .slow) }
+        }
+        XCTAssertTrue(log.settlesOnScreen())
+        tap("body.log")
+        type("81", into: "body.weight")
+        tap("body.save")
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "body.entry.")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 6))
+        XCTAssertTrue(row.label.contains("81"))
+        tap("tab.account")
+        tap("account.syncNow")
+        let status = app.descendants(matching: .any)["account.syncStatus"].firstMatch
+        XCTAssertTrue(status.wait(for: \.label, toEqual: "Sync: synced", timeout: 12))
+        tap("account.signOut")
+        tap("account.confirmSignOut")
+        signIn("b@example.invalid")
+        tap("tab.workout")
+        see("Program B", timeout: 12)
+        tap("tab.progress")
+        tap("muscles.history")
+        XCTAssertTrue(app.staticTexts["body.empty"].waitForExistence(timeout: 8))
+        XCTAssertFalse(row.exists)
+    }
+
+    func testSettingChangeIsSentShortlyAfterTheEdit() {
+        // The synthetic server refuses settings. This notice before the
+        // periodic sync shows that an edit actually scheduled a push.
+        launch(["-syntheticRefuseSettings"])
+        signIn("a@example.invalid")
+        tap("tab.workout")
+        see("Program A", timeout: 12)
+        tap("tab.account")
+        let refused = app.staticTexts["account.refused"]
+        XCTAssertFalse(refused.exists)
+        let id = "settings.unit.kg"
+        let unit = app.buttons[id]
+        for _ in 0..<6 where !unit.settlesOnScreen() { editSurface(for: id).swipeUp(velocity: .slow) }
+        XCTAssertTrue(unit.settlesOnScreen())
+        tap(id)
+        XCTAssertTrue(refused.waitForExistence(timeout: 10))
+    }
+
+    func testClientsAreNotOfferedNewPrograms() {
+        launch()
+        signIn("client@example.invalid")
+        tap("tab.workout")
+        see("Coach plan", timeout: 12)
+        tap("Programs")
+        see("Coach plan")
+        XCTAssertFalse(app.buttons["New program"].exists)
+        tap("Current strength program, Coach plan")
+        XCTAssertTrue(app.buttons["Program results"].waitForExistence(timeout: 6))
+        for action in ["program.edit.selected", "Duplicate", "Delete program"] {
+            XCTAssertFalse(app.buttons[action].exists, action)
+        }
+    }
+
+    /// XCTest can freeze for 60 seconds between steps (#215), so the notice is
+    /// held. ProgramLineupTests checks that it leaves after five seconds.
+    func testDeletingAProgramWhileSignedInKeepsTrainingOpen() {
+        launch(["-holdRecoveryNotice"])
+        signIn("a@example.invalid")
+        tap("tab.workout")
+        see("Program A", timeout: 12)
+        tap("Programs")
+        tap("Current strength program, Program A")
+        let delete = app.buttons["Delete program"]
+        for _ in 0..<4 where !delete.exists || !delete.isHittable { app.swipeUp() }
+        tap("Delete program")
+        see("Program A deleted.")
+        XCTAssertTrue(app.buttons["workout.oneOff"].waitForExistence(timeout: 6))
+        tap("Undo")
+        see("Program A restored.")
+    }
+
+    /// Eight-second access tokens. Typed values live only in the open logger,
+    /// so they are lost if training closes and reopens, however briefly.
+    func testWorkoutStaysOpenAndSavesASetAfterTheTokenExpires() {
+        launch(["-syntheticShortSession"])
+        signIn("a@example.invalid")
+        tap("tab.workout")
+        see("Program A", timeout: 12)
+        tap("Start A")
+        let weight = app.textFields["actual.weight"], reps = app.textFields["actual.reps"]
+        type("42.5", into: "actual.weight")
+        tap("Done")
+        type("8", into: "actual.reps")
+        tap("Done")
+        // Starting the workout syncs after two seconds and may renew then.
+        XCTAssertFalse(weight.waitForNonExistence(timeout: 11), "the workout stays on screen past expiry")
+        XCTAssertEqual(weight.value as? String, "42.5")
+        XCTAssertEqual(reps.value as? String, "8")
+        logSet()
+        XCTAssertTrue(app.buttons["Undo last set"].waitForExistence(timeout: 5))
+        // The next set is typed before the sync that the first one starts,
+        // and is still there after it and after another expiry.
+        type("9", into: "actual.reps")
+        tap("Done")
+        XCTAssertFalse(reps.waitForNonExistence(timeout: 11), "the workout stays on screen while syncing")
+        XCTAssertEqual(reps.value as? String, "9")
+        XCTAssertTrue(app.buttons["Undo last set"].exists)
+        // A foreground sync renews again.
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertTrue(reps.waitForExistence(timeout: 8))
+        XCTAssertFalse(reps.waitForNonExistence(timeout: 3))
+        XCTAssertEqual(reps.value as? String, "9")
+        logSet()
+        tap("Finish workout")
+        tap("tab.account")
+        let status = app.descendants(matching: .any)["account.syncStatus"].firstMatch
+        XCTAssertTrue(status.waitForExistence(timeout: 6))
+        // Shown only when nothing is waiting or refused.
+        XCTAssertTrue(status.wait(for: \.label, toEqual: "Sync: synced", timeout: 12),
+                      "\(status.label) \(String(describing: status.value))")
+    }
+
+    private func logSet(line: UInt = #line) {
+        let log = app.buttons["workout.log"]
+        if !log.isHittable { app.swipeUp(velocity: .slow) }
+        tap("workout.log", line: line)
+    }
+
+    func testNewAccountChoosesATypeThenOpensItsOwnPrograms() {
+        launch()
+        signIn("new@example.invalid")
+        XCTAssertTrue(app.staticTexts["onboarding.heading"].waitForExistence(timeout: 10))
+        tap("onboarding.type.individual")
+        XCTAssertTrue(app.descendants(matching: .any)["account.gate"].waitForNonExistence(timeout: 12))
+        never("Program A")
+    }
+
+    func testColdLaunchPullsPeerEditWithoutAnotherForegroundOrTap() {
+        launch()
+        signIn("a@example.invalid")
+        tap("tab.workout")
+        see("Program A", timeout: 12)
+        app.terminate()
+
+        // Only the synthetic server has the new name. Showing the cached
+        // program or tapping Sync now would hide a missed launch sync.
+        launch(["-syntheticPeerRename"])
+        see("Winter training", timeout: 8)
+        never("Program A")
+    }
+
+    func testOfflineRelaunchStaysClosedUntilConnected() {
+        launch()
+        signIn("a@example.invalid")
+        tap("tab.workout")
+        see("Program A", timeout: 12)
+        app.terminate()
+        launch(["-syntheticServerOffline"])
+        XCTAssertTrue(app.descendants(matching: .any)["gate.offline"].waitForExistence(timeout: 10))
+        never("Program A")
+    }
+
+    func testExpiredSessionRelaunchOfflineOffersRetryAndKeepsTrainingClosed() {
+        let issued = Int64(Date.now.timeIntervalSince1970 * 1000)
+        app.launchEnvironment["WORKOUT_TEST_NOW"] = String(issued)
+        launch(["-syntheticShortSession"])
+        signIn("a@example.invalid")
+        tap("tab.workout")
+        see("Program A", timeout: 12)
+        app.terminate()
+
+        // Move the fixture clock past the eight-second session without sleeping.
+        app.launchEnvironment["WORKOUT_TEST_NOW"] = String(issued + 60_000)
+        launch(["-syntheticServerOffline"])
+        let gate = app.descendants(matching: .any)["gate.offline"]
+        XCTAssertTrue(gate.waitForExistence(timeout: 10))
+        let retry = app.buttons["gate.retry"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 5))
+        XCTAssertTrue(retry.isHittable)
+        never("Program A")
+        tap("gate.retry")
+        XCTAssertTrue(gate.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["tab.workout"].exists)
+        never("Program A")
+    }
+
+    func testRevokedSessionAsksToSignInAgainAndShowsNothing() {
+        launch()
+        signIn("a@example.invalid")
+        app.terminate()
+        launch(["-syntheticRevoke"])
+        XCTAssertTrue(app.descendants(matching: .any)["gate.signInAgain"].waitForExistence(timeout: 10))
+        never("Program A")
+    }
+
+    func testRemovingAClosedAccountAsksThenOpensLocalTraining() {
+        launch()
+        signIn("a@example.invalid")
+        app.terminate()
+        launch(["-syntheticRevoke"])
+        tap("gate.remove")
+        let alert = app.alerts["Remove account data?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 6))
+        alert.buttons["Cancel"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["gate.signInAgain"].exists, "cancelling keeps the account")
+        tap("gate.remove")
+        XCTAssertTrue(alert.waitForExistence(timeout: 6))
+        alert.buttons["Remove account data"].firstMatch.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["account.gate"].waitForNonExistence(timeout: 10))
+        never("Program A")
+        tap("tab.account")
+        XCTAssertTrue(app.buttons["account.signIn"].waitForExistence(timeout: 6))
+    }
+
+    func testGoogleCancellationStaysSignedOut() {
+        launch(["-syntheticGoogleCancel"])
+        tap("tab.account")
+        tap("account.signIn")
+        tap("signIn.google")
+        XCTAssertTrue(app.alerts["Sign-in cancelled"].waitForExistence(timeout: 6))
+        app.alerts.buttons["OK"].tap()
+        XCTAssertTrue(app.buttons["signIn.send"].exists)
+    }
+
+    func testGoogleApprovalOpensTheAccount() {
+        launch()
+        tap("tab.account")
+        tap("account.signIn")
+        tap("signIn.google")
+        XCTAssertTrue(app.otherElements["signIn.sheet"].waitForNonExistence(timeout: 10))
+        tap("tab.workout")
+        see("Program G", timeout: 12)
+    }
+
+    func testWrongCodeKeepsTheAttempt() {
+        launch()
+        tap("tab.account")
+        tap("account.signIn")
+        type("a@example.invalid", into: "signIn.email")
+        tap("signIn.send")
+        type("123456", into: "signIn.code")
+        tap("signIn.verify")
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 6))
+        app.alerts.buttons["OK"].tap()
+        XCTAssertTrue(app.staticTexts["signIn.sent"].exists, "the same attempt stays open")
+
+        // This is the one path that should return keyboard focus to Email.
+        tap("signIn.differentEmail")
+        let email = app.textFields["signIn.email"]
+        XCTAssertTrue(email.wait(for: \.isEnabled, toEqual: true, timeout: 6))
+        XCTAssertTrue(app.textFields["signIn.code"].waitForNonExistence(timeout: 6))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 4))
+        email.typeText("7")
+        XCTAssertTrue((email.value as? String)?.contains("7") == true)
+        tap("signIn.close")
+        XCTAssertTrue(app.otherElements["signIn.sheet"].waitForNonExistence(timeout: 6))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4))
+    }
+
+    func testCaptchaBuildsUseAFreshSyntheticTokenPerStep() {
+        launch(["-syntheticCaptcha"])
+        signIn("a@example.invalid")
+        tap("tab.workout")
+        see("Program A", timeout: 12)
+    }
+}
+
+// An edit has returned from SQLite but its view has not handled the result.
+// The Debug-only fixture opens B in that interval. B must be able to keep
+// using the screen without an alert, a retry or the old account's data.
+extension AccountSyncTests {
+    private func signInForLateReply(_ edit: String, _ flags: [String] = []) {
+        launch(["-lateReply", edit] + flags)
+        signIn("a@example.invalid")
+        tap("tab.workout")
+        see("Program A", timeout: 12)
+    }
+
+    private func showsOnlyB(_ leftovers: [String] = [], line: UInt = #line) {
+        let tab = app.buttons["tab.workout"].firstMatch
+        XCTAssertTrue(tab.waitForExistence(timeout: 20), "tab.workout", line: line)
+        tab.tap()
+        see("Program B", timeout: 12, line: line)
+        never("Program A", line: line)
+        for text in leftovers { never(text, line: line) }
+    }
+
+    // After sign-in, the keyboard can lift the tab bar under an app-wide swipe.
+    // Start inside the button's scroll view when it has one.
+    private func editSurface(for id: String) -> XCUIElement {
+        let form = app.scrollViews.containing(.button, identifier: id).firstMatch
+        return form.exists ? form : app
+    }
+
+    private func revealEdit(_ id: String, line: UInt = #line) -> XCUIElement {
+        let button = app.buttons[id].firstMatch
+        for _ in 0..<6 where !button.settlesOnScreen() {
+            let surface = editSurface(for: id)
+            if button.exists, let frame = try? button.snapshot().frame,
+               !frame.isEmpty, frame.midY < app.frame.midY {
+                surface.swipeDown(velocity: .slow)
+            } else {
+                surface.swipeUp(velocity: .slow)
+            }
+        }
+        XCTAssertTrue(button.settlesOnScreen(), id, line: line)
+        XCTAssertTrue(button.isEnabled || button.wait(for: \.isEnabled, toEqual: true, timeout: 6), id, line: line)
+        return button
+    }
+
+    func testLateSettingReplyFromThePreviousAccountChangesNothing() {
+        signInForLateReply("setting")
+        tap("tab.account")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4),
+                      "The dismissed sign-in sheet must not cover preferences")
+        revealEdit("settings.unit.kg").tap()
+        showsOnlyB()
+        tap("tab.account")
+        XCTAssertFalse(revealEdit("settings.unit.kg").isSelected)
+        XCTAssertFalse(app.alerts["Couldn’t save setting"].exists)
+    }
+
+    func testLateTimerReplyFromThePreviousAccountChangesNothing() {
+        signInForLateReply("timer")
+        revealEdit("workout.timers").tap()
+        XCTAssertTrue(revealEdit("5s").isSelected)
+        revealEdit("3s").tap()
+        showsOnlyB()
+        XCTAssertFalse(app.buttons["timers.back"].exists)
+        revealEdit("workout.timers").tap()
+        XCTAssertTrue(revealEdit("5s").isSelected)
+    }
+
+    func testLateSkipReplyFromThePreviousAccountChangesNothing() {
+        signInForLateReply("skip")
+        revealEdit("workout.skip.day").tap()
+        showsOnlyB(["skipped"])
+        XCTAssertTrue(app.buttons["Start A"].exists)
+    }
+
+    func testLateCorrectionReplyFromThePreviousAccountChangesNothing() {
+        signInForLateReply("correction")
+        tap("Start A")
+        revealEdit("workout.log").tap()
+        see("1 of 2 sets logged")
+        let order = revealEdit("workout.order")
+        if order.value as? String == "Collapsed" { order.tap() }
+        let correct = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "workout.correct.")).firstMatch
+        XCTAssertTrue(correct.waitForExistence(timeout: 6))
+        revealEdit(correct.identifier).tap()
+        type("22.5", into: "correction.weight")
+        tap("Done")
+        revealEdit("correction.save").tap()
+        showsOnlyB(["set corrected", "sets logged"])
+        XCTAssertFalse(app.buttons["correction.undo"].exists)
+    }
+
+    func testLateBodyReplyFromThePreviousAccountChangesNothing() {
+        signInForLateReply("body")
+        tap("tab.progress")
+        tap("muscles.history")
+        revealEdit("body.log").tap()
+        type("80", into: "body.weight")
+        tap("body.save")
+        showsOnlyB()
+        tap("tab.progress")
+        tap("muscles.history")
+        XCTAssertTrue(app.staticTexts["body.empty"].waitForExistence(timeout: 8))
+    }
+
+    func testLateThemeFailureFromThePreviousAccountShowsNothing() {
+        signInForLateReply("theme", ["-failFirstTheme"])
+        tap("tab.account")
+        revealEdit("account.theme").tap()
+        revealEdit("theme.option.plum").tap()
+        showsOnlyB()
+        tap("tab.account")
+        revealEdit("account.theme").tap()
+        XCTAssertTrue(app.buttons["theme.done"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.alerts["Couldn’t save theme"].waitForExistence(timeout: 2))
+        let plum = revealEdit("theme.option.plum")
+        XCTAssertFalse(plum.isSelected)
+        plum.tap()
+        XCTAssertTrue(plum.wait(for: \.isSelected, toEqual: true, timeout: 6))
+    }
+}

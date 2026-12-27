@@ -1,0 +1,624 @@
+{
+  "version": 1,
+  "source": "b8ae2e6b2a55ef7921d081eaba47063f80431a9c",
+  "serverTime": 1736035200080,
+  "name": "space-catch-up",
+  "account": "user-1",
+  "space": "space-1",
+  "registry": {
+    "account": [
+      "bodyEntries",
+      "accountSettings",
+      "timers",
+      "checkIns"
+    ],
+    "space": [
+      "programs",
+      "days",
+      "exercises",
+      "setPlans",
+      "setLogs",
+      "exerciseNotes",
+      "noteReplies",
+      "workouts",
+      "programStates"
+    ]
+  },
+  "steps": [
+    {
+      "label": "An older app pulls past days",
+      "set": "space",
+      "omitKind": "days",
+      "exchanges": [
+        {
+          "request": {
+            "table": "records",
+            "after": 0,
+            "limit": 1000,
+            "kinds": [
+              "programs",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ]
+          },
+          "response": [
+            {
+              "kind": "programs",
+              "id": "p",
+              "data": {
+                "id": "p",
+                "name": "Original",
+                "notes": "",
+                "weeks": 4,
+                "createdAt": 1736035199980,
+                "updatedAt": 1736035199990,
+                "isTemplate": false
+              },
+              "updated_at": 1736035199990,
+              "rev": 1
+            },
+            {
+              "kind": "programs",
+              "id": "q",
+              "data": {
+                "id": "q",
+                "name": "Known",
+                "notes": "",
+                "weeks": 4,
+                "createdAt": 1736035199980,
+                "updatedAt": 1736035199990,
+                "isTemplate": false
+              },
+              "updated_at": 1736035199990,
+              "rev": 3
+            }
+          ]
+        },
+        {
+          "request": {
+            "table": "records",
+            "after": 3,
+            "limit": 1000,
+            "kinds": [
+              "programs",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ]
+          },
+          "response": []
+        }
+      ],
+      "expected": {
+        "result": {
+          "pushed": 0,
+          "pulled": 2,
+          "refused": 0,
+          "changed": [
+            {
+              "kind": "programs",
+              "data": {
+                "id": "p",
+                "name": "Original",
+                "notes": "",
+                "weeks": 4,
+                "createdAt": 1736035199980,
+                "updatedAt": 1736035199990,
+                "isTemplate": false
+              }
+            },
+            {
+              "kind": "programs",
+              "data": {
+                "id": "q",
+                "name": "Known",
+                "notes": "",
+                "weeks": 4,
+                "createdAt": 1736035199980,
+                "updatedAt": 1736035199990,
+                "isTemplate": false
+              }
+            }
+          ]
+        },
+        "rows": [
+          {
+            "kind": "programs",
+            "data": {
+              "id": "p",
+              "name": "Original",
+              "notes": "",
+              "weeks": 4,
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "isTemplate": false
+            },
+            "dirty": false
+          },
+          {
+            "kind": "programs",
+            "data": {
+              "id": "q",
+              "name": "Known",
+              "notes": "",
+              "weeks": 4,
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "isTemplate": false
+            },
+            "dirty": false
+          }
+        ],
+        "settings": {
+          "sync.cursor:space-1": {
+            "rev": 3,
+            "kinds": [
+              "programs",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "label": "Restart at zero, store the missing day and lose the next page",
+      "set": "space",
+      "writes": [
+        {
+          "kind": "programs",
+          "data": {
+            "id": "p",
+            "createdAt": 1736035199980,
+            "updatedAt": 1736035199990,
+            "name": "Keep before interruption",
+            "weeks": 4,
+            "notes": "",
+            "isTemplate": false
+          },
+          "clean": true
+        },
+        {
+          "kind": "programs",
+          "data": {
+            "id": "q",
+            "createdAt": 1736035199980,
+            "updatedAt": 1736035199990,
+            "name": "Keep on resume",
+            "weeks": 4,
+            "notes": "",
+            "isTemplate": false
+          },
+          "clean": true
+        }
+      ],
+      "exchanges": [
+        {
+          "request": {
+            "table": "records",
+            "after": 0,
+            "limit": 1000,
+            "kinds": [
+              "programs",
+              "days",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ]
+          },
+          "response": [
+            {
+              "kind": "programs",
+              "id": "p",
+              "data": {
+                "id": "p",
+                "name": "Original",
+                "notes": "",
+                "weeks": 4,
+                "createdAt": 1736035199980,
+                "updatedAt": 1736035199990,
+                "isTemplate": false
+              },
+              "updated_at": 1736035199990,
+              "rev": 1
+            },
+            {
+              "kind": "days",
+              "id": "d",
+              "data": {
+                "id": "d",
+                "name": "Missed",
+                "type": "strength",
+                "order": 0,
+                "createdAt": 1736035199980,
+                "programId": "p",
+                "updatedAt": 1736035199990
+              },
+              "updated_at": 1736035199990,
+              "rev": 2
+            }
+          ]
+        },
+        {
+          "request": {
+            "table": "records",
+            "after": 2,
+            "limit": 1000,
+            "kinds": [
+              "programs",
+              "days",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ]
+          },
+          "response": "offline"
+        }
+      ],
+      "expected": {
+        "result": "offline",
+        "rows": [
+          {
+            "kind": "programs",
+            "data": {
+              "id": "p",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "name": "Keep before interruption",
+              "weeks": 4,
+              "notes": "",
+              "isTemplate": false
+            },
+            "dirty": false
+          },
+          {
+            "kind": "programs",
+            "data": {
+              "id": "q",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "name": "Keep on resume",
+              "weeks": 4,
+              "notes": "",
+              "isTemplate": false
+            },
+            "dirty": false
+          },
+          {
+            "kind": "days",
+            "data": {
+              "id": "d",
+              "name": "Missed",
+              "type": "strength",
+              "order": 0,
+              "createdAt": 1736035199980,
+              "programId": "p",
+              "updatedAt": 1736035199990
+            },
+            "dirty": false
+          }
+        ],
+        "settings": {
+          "sync.cursor:space-1": {
+            "rev": 2,
+            "kinds": [
+              "programs",
+              "days",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ],
+            "catchUp": {
+              "until": 3,
+              "known": [
+                "programs",
+                "exercises",
+                "setPlans",
+                "setLogs",
+                "exerciseNotes",
+                "noteReplies",
+                "workouts",
+                "programStates"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "label": "Skip known kinds through the old revision and apply later rows",
+      "set": "space",
+      "exchanges": [
+        {
+          "request": {
+            "table": "records",
+            "after": 2,
+            "limit": 1000,
+            "kinds": [
+              "programs",
+              "days",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ]
+          },
+          "response": [
+            {
+              "kind": "programs",
+              "id": "q",
+              "data": {
+                "id": "q",
+                "name": "Known",
+                "notes": "",
+                "weeks": 4,
+                "createdAt": 1736035199980,
+                "updatedAt": 1736035199990,
+                "isTemplate": false
+              },
+              "updated_at": 1736035199990,
+              "rev": 3
+            },
+            {
+              "kind": "programs",
+              "id": "r",
+              "data": {
+                "id": "r",
+                "name": "After the old cursor",
+                "notes": "",
+                "weeks": 4,
+                "createdAt": 1736035199980,
+                "updatedAt": 1736035200010,
+                "isTemplate": false
+              },
+              "updated_at": 1736035200010,
+              "rev": 4
+            }
+          ]
+        },
+        {
+          "request": {
+            "table": "records",
+            "after": 4,
+            "limit": 1000,
+            "kinds": [
+              "programs",
+              "days",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ]
+          },
+          "response": []
+        }
+      ],
+      "expected": {
+        "result": {
+          "pushed": 0,
+          "pulled": 1,
+          "refused": 0,
+          "changed": [
+            {
+              "kind": "programs",
+              "data": {
+                "id": "r",
+                "name": "After the old cursor",
+                "notes": "",
+                "weeks": 4,
+                "createdAt": 1736035199980,
+                "updatedAt": 1736035200010,
+                "isTemplate": false
+              }
+            }
+          ]
+        },
+        "rows": [
+          {
+            "kind": "programs",
+            "data": {
+              "id": "p",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "name": "Keep before interruption",
+              "weeks": 4,
+              "notes": "",
+              "isTemplate": false
+            },
+            "dirty": false
+          },
+          {
+            "kind": "programs",
+            "data": {
+              "id": "q",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "name": "Keep on resume",
+              "weeks": 4,
+              "notes": "",
+              "isTemplate": false
+            },
+            "dirty": false
+          },
+          {
+            "kind": "programs",
+            "data": {
+              "id": "r",
+              "name": "After the old cursor",
+              "notes": "",
+              "weeks": 4,
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035200010,
+              "isTemplate": false
+            },
+            "dirty": false
+          },
+          {
+            "kind": "days",
+            "data": {
+              "id": "d",
+              "name": "Missed",
+              "type": "strength",
+              "order": 0,
+              "createdAt": 1736035199980,
+              "programId": "p",
+              "updatedAt": 1736035199990
+            },
+            "dirty": false
+          }
+        ],
+        "settings": {
+          "sync.cursor:space-1": {
+            "rev": 4,
+            "kinds": [
+              "programs",
+              "days",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "label": "Continue from the new cursor",
+      "set": "space",
+      "exchanges": [
+        {
+          "request": {
+            "table": "records",
+            "after": 4,
+            "limit": 1000,
+            "kinds": [
+              "programs",
+              "days",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ]
+          },
+          "response": []
+        }
+      ],
+      "expected": {
+        "result": {
+          "pushed": 0,
+          "pulled": 0,
+          "refused": 0,
+          "changed": []
+        },
+        "rows": [
+          {
+            "kind": "programs",
+            "data": {
+              "id": "p",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "name": "Keep before interruption",
+              "weeks": 4,
+              "notes": "",
+              "isTemplate": false
+            },
+            "dirty": false
+          },
+          {
+            "kind": "programs",
+            "data": {
+              "id": "q",
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035199990,
+              "name": "Keep on resume",
+              "weeks": 4,
+              "notes": "",
+              "isTemplate": false
+            },
+            "dirty": false
+          },
+          {
+            "kind": "programs",
+            "data": {
+              "id": "r",
+              "name": "After the old cursor",
+              "notes": "",
+              "weeks": 4,
+              "createdAt": 1736035199980,
+              "updatedAt": 1736035200010,
+              "isTemplate": false
+            },
+            "dirty": false
+          },
+          {
+            "kind": "days",
+            "data": {
+              "id": "d",
+              "name": "Missed",
+              "type": "strength",
+              "order": 0,
+              "createdAt": 1736035199980,
+              "programId": "p",
+              "updatedAt": 1736035199990
+            },
+            "dirty": false
+          }
+        ],
+        "settings": {
+          "sync.cursor:space-1": {
+            "rev": 4,
+            "kinds": [
+              "programs",
+              "days",
+              "exercises",
+              "setPlans",
+              "setLogs",
+              "exerciseNotes",
+              "noteReplies",
+              "workouts",
+              "programStates"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

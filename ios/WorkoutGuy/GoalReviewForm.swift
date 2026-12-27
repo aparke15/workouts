@@ -1,0 +1,228 @@
+import SwiftUI
+import WorkoutDomain
+import WorkoutStore
+
+/// Where the other version of the goals comes from.
+enum GoalReviewSource {
+    case backup(includesAccount: Bool)
+    /// `waiting` counts changes on this iPhone that haven't synced.
+    case account(waiting: Int)
+
+    fileprivate var id: String {
+        switch self {
+        case .backup: "backup.goals"
+        case .account: "account.goals"
+        }
+    }
+
+    fileprivate var name: String {
+        switch self {
+        case .backup: "Backup"
+        case .account: "Your account"
+        }
+    }
+
+    fileprivate var choice: String {
+        switch self {
+        case .backup: "Use backup goals"
+        case .account: "Use your account’s goals"
+        }
+    }
+
+    fileprivate var confirmation: String {
+        switch self {
+        case .backup: "Confirm choices and restore"
+        case .account: "Confirm choices and sync"
+        }
+    }
+}
+
+/// Compares goals for one restored backup or one paused first sync.
+/// Choices belong to the exact review shown. A new one starts empty.
+struct GoalReviewForm: View {
+    let conflict: GoalConflict
+    let source: GoalReviewSource
+    let busy: Bool
+    let confirm: (GoalResolution) -> Void
+
+    @State private var choices: [Int: GoalSide] = [:]
+    @AccessibilityFocusState private var focused: Bool
+
+    var body: some View {
+        ThemedForm {
+            Section {
+                Text("Goals differ for a week you trained.")
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused($focused)
+                if let block = conflict.blocked {
+                    let message = block.message(source)
+                    Label(message, systemImage: "exclamationmark.triangle")
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(message)
+                        .accessibilityIdentifier("\(source.id).blocked")
+                    blockedHelp(block)
+                } else {
+                    switch source {
+                    case .backup(let includesAccount):
+                        Text("Choose one version for each exercise and week. Your choices change goals only. If a set has two results, the workout shows the newer one.")
+                        Text("Keeping this iPhone’s goals saves a new edit. Using the backup replaces the listed goals. Later open weeks may change.")
+                        Text("Confirming also restores the other changes in the preview, including any deletions. This can’t be undone.")
+                        Text(includesAccount ? "Account records included" : "Account records excluded")
+                    case .account:
+                        Text("Choose one version for each exercise and week. Logged sets are kept.")
+                    }
+                }
+            }
+            ForEach(conflict.groups.indices, id: \.self) { index in
+                let group = conflict.groups[index]
+                Section {
+                    option(.local, group, index)
+                    option(.incoming, group, index)
+                } header: {
+                    Text("\(group.programName) · \(group.exerciseName) · Week \(group.week)\n\(group.locationText)")
+                        .textCase(nil).font(.headline).foregroundStyle(.themeInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("\(source.id).\(index).header")
+                        .accessibilityAddTraits(.isHeader)
+                }
+            }
+            // After the comparison, so it's on screen when the review opens.
+            if case .account = source, conflict.blocked == nil {
+                Section {
+                    Text("Keeping this iPhone’s goals saves a new edit. Using your account’s goals replaces the listed goals here. Later open weeks may change. If a set has two results, the workout shows the newer one.")
+                    Text("Your account’s workouts then join this iPhone and waiting changes are sent. If you cancel, both versions stay as they are.")
+                } header: {
+                    Text("When you confirm").foregroundStyle(.themeDim)
+                }
+            }
+        }
+        .disabled(busy)
+        .onAppear { focused = true }
+        .onChange(of: conflict) { choices = [:] }
+        .safeAreaInset(edge: .bottom) {
+            if conflict.blocked == nil && !busy {
+                let decision = conflict.resolution(choices)
+                VStack(spacing: 8) {
+                    Text("\(choices.count) of \(conflict.groups.count) chosen")
+                        .font(.footnote).foregroundStyle(.themeDim)
+                    Button(source.confirmation) {
+                        if let decision { confirm(decision) }
+                    }
+                    .buttonStyle(WorkoutButtonStyle(variant: .primary))
+                    .disabled(decision == nil)
+                    .accessibilityIdentifier("\(source.id).confirm")
+                }
+                .padding().frame(maxWidth: .infinity).background(.themeBase)
+            }
+        }
+    }
+
+    @ViewBuilder private func blockedHelp(_ block: GoalConflict.Block) -> some View {
+        switch source {
+        case .backup:
+            Text("Nothing was restored. Cancel to return to Backups.")
+        case .account(let waiting):
+            Text("Nothing was replaced on this iPhone or in your account.")
+            switch block {
+            case .ownership: EmptyView()
+            case .perSide:
+                Text("To continue, make Sides match in the exercise’s settings here or on another device. Then check again.")
+            case .incompatible:
+                Text("If you know what differs, such as a removed day or a different unit, make both versions match here or on another device. Then check again. The app can’t settle every difference yet.")
+            }
+            Text("You can keep training. Changes wait on this iPhone until this is settled. Signing out before then deletes them.")
+            Text(waiting == 1 ? "1 change waiting" : "\(waiting) changes waiting")
+                .accessibilityIdentifier("account.goals.waiting")
+        }
+    }
+
+    private func option(_ side: GoalSide, _ group: GoalConflict.Group, _ index: Int) -> some View {
+        let local = side == .local
+        let selected = choices[index] == side
+        let title = local ? "Keep this iPhone’s goals" : source.choice
+        let version = local ? "This iPhone" : source.name
+        let key = "\(source.id).\(index)." + (local ? "local" : "incoming")
+        return VStack(alignment: .leading, spacing: 8) {
+            if conflict.blocked == nil {
+                Button {
+                    choices[index] = side
+                } label: {
+                    HStack {
+                        Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                            .accessibilityHidden(true)
+                        Text(title).font(.headline)
+                        Spacer()
+                    }
+                    .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("\(title), \(group.programName), \(group.exerciseName), week \(group.week), \(group.locationText)")
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityIdentifier(key)
+            } else {
+                Text(version).font(.headline)
+            }
+            let goals = group.goals(for: side)
+            ForEach(goals.indices, id: \.self) { position in
+                let goal = goals[position]
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Set \(goal.number) · \(goal.effective.display(goal))")
+                        .font(.body.weight(.medium))
+                    if let manual = goal.manual {
+                        Text("Manual · \(manual.display(goal))")
+                        Text(goal.continues ? "Continues into later weeks" : "This week only")
+                        Text("Generated base · \(goal.generated.display(goal))")
+                    } else {
+                        Text("Generated")
+                    }
+                }
+                .font(.subheadline)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("\(key).set.\(goal.number)")
+            }
+        }
+    }
+}
+
+private extension GoalConflict.Block {
+    func message(_ source: GoalReviewSource) -> String {
+        switch (self, source) {
+        case (.ownership, _):
+            "Only the program owner can change these goals."
+        case (.incompatible, .backup):
+            "The program, sets or logs no longer match safely. Keep both copies and check the original program and backup."
+        case (.incompatible, .account):
+            "The program, sets or logged results differ too much to settle by choosing goals."
+        case (.perSide, .backup):
+            "Per-side settings differ. Check whether weight, reps or time apply to each side or both sides together before restoring."
+        case (.perSide, .account):
+            "Per-side settings differ. This iPhone and your account count weight, reps or time differently, so the goals can’t be compared."
+        }
+    }
+}
+
+private extension GoalConflict.Group {
+    var locationText: String {
+        guard let location else { return "Position unavailable" }
+        return "Day \(location.dayNumber) (\(location.dayName)) · Exercise \(location.exerciseNumber)"
+    }
+}
+
+private extension GoalConflict.Values {
+    func display(_ goal: GoalConflict.SetGoal) -> String {
+        // Keep zeroes and full precision so distinct choices stay distinguishable.
+        func amount(_ value: Double) -> String {
+            if let integer = Int(exactly: value) { return String(integer) }
+            return WeightEntry.format(value)
+        }
+        var parts = [String]()
+        let weightSide = goal.perSide.weight ? " / side" : ""
+        let amountSide = goal.perSide.amount ? " / side" : ""
+        if let weight { parts.append("\(amount(weight)) \(goal.unit ?? "unknown unit")\(weightSide)") }
+        if let reps { parts.append("\(amount(reps)) \(reps == 1 ? "rep" : "reps")\(amountSide)") }
+        if let time { parts.append("\(amount(time)) sec\(amountSide)") }
+        return parts.isEmpty ? "No goal" : parts.joined(separator: " · ")
+    }
+}

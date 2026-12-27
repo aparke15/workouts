@@ -10,5 +10,16 @@ blob-report
 .env*.local
 dist-local
 
+# SwiftPM and Xcode
+/ios/**/.build/
+/ios/**/.swiftpm/
+/ios/**/xcuserdata/
+/ios/build/
+DerivedData/
+*.xcresult
+
 # Exercise animation review renders and screenshots
 tools/exercise-animation/out
+
+# Python bytecode from ios/scripts
+__pycache__/
