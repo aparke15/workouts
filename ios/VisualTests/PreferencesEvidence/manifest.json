@@ -1,0 +1,164 @@
+{
+  "purpose": "Synthetic visual evidence for Account preferences",
+  "capturedAtUTC": "2026-12-27T10:16:46+00:00",
+  "command": "bash ios/VisualTests/files_settings.sh --preferences",
+  "sourceCommit": "612c4ed76113a1b5654d0410394b14c740c08229",
+  "sourceTree": "cb37df0b5c226f12b597cb0e5f9bcea322f799ed",
+  "baselineCommit": "8db8e4069fa153f7e56fc23f0ccae715be6e1de2",
+  "baselineTree": "7c1428bbfa2738db83aed4b2e651f7162d8f39e6",
+  "toolchain": {
+    "macOS": "27.3 (26C62)",
+    "Xcode": "27.3 (27C47)",
+    "SDK": "iphonesimulator27.3 (24C60)",
+    "configuration": "Debug",
+    "signing": false
+  },
+  "simulator": {
+    "device": "iPhone 14",
+    "runtime": "iOS 27.3 (24C64)",
+    "deviceId": "9F8A2577-9CF9-4142-9511-D3D0BE1D09DB",
+    "deviceType": "com.apple.CoreSimulator.SimDeviceType.iPhone-14",
+    "orientation": "portrait",
+    "points": [
+      390,
+      844
+    ],
+    "scale": 3,
+    "pixels": [
+      1170,
+      2532
+    ]
+  },
+  "configuration": {
+    "synthetic": true,
+    "networkGuard": true,
+    "locale": "en_US",
+    "language": "en",
+    "zone": "America/New_York",
+    "clockMillis": 1800000000000,
+    "appearance": [
+      "dark",
+      "light"
+    ],
+    "increaseContrast": false,
+    "contentSize": {
+      "default": "UICTContentSizeCategoryL",
+      "large": "UICTContentSizeCategoryAccessibilityM"
+    },
+    "statusBar": "09:41, charged 100%, Wi-Fi 3 bars, cellular 4 bars"
+  },
+  "states": {
+    "before": {
+      "editable": false,
+      "countdownSeconds": 5,
+      "workoutView": "By program"
+    },
+    "after": {
+      "editable": true,
+      "countdownSeconds": 10,
+      "workoutView": "Combined",
+      "hittableAboveTabs": true,
+      "belowHeading": true
+    }
+  },
+  "repeat": {
+    "capturesPerState": 2,
+    "storedCapture": "first",
+    "byteIdenticalPairs": 8,
+    "pairsCompared": 8,
+    "passes": {
+      "before-first": {
+        "test": "WorkoutGuyUITests/FilesSettingsVisualTests/testScreenshots",
+        "result": "Passed",
+        "seconds": 100.646,
+        "images": 4,
+        "accessibilityAudit": false
+      },
+      "before-repeat": {
+        "test": "WorkoutGuyUITests/FilesSettingsVisualTests/testScreenshots",
+        "result": "Passed",
+        "seconds": 53.466,
+        "images": 4,
+        "accessibilityAudit": false
+      },
+      "after-first": {
+        "test": "WorkoutGuyUITests/FilesSettingsVisualTests/testScreenshots",
+        "result": "Passed",
+        "seconds": 99.807,
+        "images": 4,
+        "accessibilityAudit": false
+      },
+      "after-repeat": {
+        "test": "WorkoutGuyUITests/FilesSettingsVisualTests/testAccessibility",
+        "result": "Passed",
+        "seconds": 72.568,
+        "images": 4,
+        "accessibilityAudit": true
+      }
+    }
+  },
+  "accessibility": {
+    "pass": "after-repeat",
+    "method": "XCUIApplication.performAccessibilityAudit()",
+    "filtered": false,
+    "result": "Passed",
+    "states": [
+      "files-preferences-dark-default",
+      "files-preferences-dark-large",
+      "files-preferences-light-default",
+      "files-preferences-light-large"
+    ],
+    "failures": 0,
+    "baselineAudited": false
+  },
+  "images": {
+    "before/files-preferences-dark-default.png": {
+      "sha256": "bfe2959cf69613f84de5253cecccd85f5c5f14bcf073f17f691b353d65739c9f",
+      "firstSha256": "bfe2959cf69613f84de5253cecccd85f5c5f14bcf073f17f691b353d65739c9f",
+      "repeatSha256": "bfe2959cf69613f84de5253cecccd85f5c5f14bcf073f17f691b353d65739c9f",
+      "rgbSha256": "baba51bd5116560d94146bfec5ddcff13077b81656062f28bffc8315775564f3"
+    },
+    "before/files-preferences-dark-large.png": {
+      "sha256": "d1b871854c19bd3303e3d967e283f146f350a384bf66524d50335bb4fc61f324",
+      "firstSha256": "d1b871854c19bd3303e3d967e283f146f350a384bf66524d50335bb4fc61f324",
+      "repeatSha256": "d1b871854c19bd3303e3d967e283f146f350a384bf66524d50335bb4fc61f324",
+      "rgbSha256": "1ebf83adfc23b74877333af0ec0dc132ce4c894d16a598b9305b83f64d05c881"
+    },
+    "before/files-preferences-light-default.png": {
+      "sha256": "753382df8422aa1abf2ce5d1b6d16db0675d30787a94fae0e5512c57f973440d",
+      "firstSha256": "753382df8422aa1abf2ce5d1b6d16db0675d30787a94fae0e5512c57f973440d",
+      "repeatSha256": "753382df8422aa1abf2ce5d1b6d16db0675d30787a94fae0e5512c57f973440d",
+      "rgbSha256": "b7ecb91850a1d44a50d4221b7f44547d5a8586f159874c79dfb218e71a56dfa7"
+    },
+    "before/files-preferences-light-large.png": {
+      "sha256": "89ba98c32d84b9f0e6a5e11c95b79932f6df7916db9adec9a695a248cf3b3e78",
+      "firstSha256": "89ba98c32d84b9f0e6a5e11c95b79932f6df7916db9adec9a695a248cf3b3e78",
+      "repeatSha256": "89ba98c32d84b9f0e6a5e11c95b79932f6df7916db9adec9a695a248cf3b3e78",
+      "rgbSha256": "bea9de0249c6292e61c9b79ea2b43b9befaa5cd521665ccd719a7b060aaf656b"
+    },
+    "after/files-preferences-dark-default.png": {
+      "sha256": "1cb11c7f461c1cbe1bc5dba3e4200572b3812399891edc2bff1f379f1a5b3d1d",
+      "firstSha256": "1cb11c7f461c1cbe1bc5dba3e4200572b3812399891edc2bff1f379f1a5b3d1d",
+      "repeatSha256": "1cb11c7f461c1cbe1bc5dba3e4200572b3812399891edc2bff1f379f1a5b3d1d",
+      "rgbSha256": "a80aa7ee4b4e06f29967b610ac582c9e9f2a1717a8f2d7098842348ad34a61dc"
+    },
+    "after/files-preferences-dark-large.png": {
+      "sha256": "60539301725958bb76c67a4af526e7dd1666985b29f7fd76652306171b15e57a",
+      "firstSha256": "60539301725958bb76c67a4af526e7dd1666985b29f7fd76652306171b15e57a",
+      "repeatSha256": "60539301725958bb76c67a4af526e7dd1666985b29f7fd76652306171b15e57a",
+      "rgbSha256": "8d67a8b05aebcb0855a3418e4e0b70719735d33a1b85f656480f46ca6747ecf6"
+    },
+    "after/files-preferences-light-default.png": {
+      "sha256": "0e30ccc38f68c0a52930655149527f0f1c7fe48d65fef3d5b10c5d6dc39c1c97",
+      "firstSha256": "0e30ccc38f68c0a52930655149527f0f1c7fe48d65fef3d5b10c5d6dc39c1c97",
+      "repeatSha256": "0e30ccc38f68c0a52930655149527f0f1c7fe48d65fef3d5b10c5d6dc39c1c97",
+      "rgbSha256": "4696a8de2ab0f74d2586aab662b27d4ee41bb783f63636d292a64a83027aa053"
+    },
+    "after/files-preferences-light-large.png": {
+      "sha256": "31ec5bd8ced84a84de934a7214ceeeae9c5d8b74294953cc0002f01370a52d5d",
+      "firstSha256": "31ec5bd8ced84a84de934a7214ceeeae9c5d8b74294953cc0002f01370a52d5d",
+      "repeatSha256": "31ec5bd8ced84a84de934a7214ceeeae9c5d8b74294953cc0002f01370a52d5d",
+      "rgbSha256": "95181185c6f676c6a0935ee0ad34fc87b019e41e47a0649d7ecafac078a6a65b"
+    }
+  }
+}
