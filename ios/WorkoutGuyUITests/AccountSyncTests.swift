@@ -70,6 +70,8 @@ final class AccountSyncTests: XCTestCase {
         launch()
         never("Program A")
         signIn("a@example.invalid")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4),
+                      "The sign-in keyboard must leave with the sheet")
         tap("tab.workout")
         see("Program A", timeout: 12)
         tap("tab.account")
@@ -471,6 +473,18 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 6))
         app.alerts.buttons["OK"].tap()
         XCTAssertTrue(app.staticTexts["signIn.sent"].exists, "the same attempt stays open")
+
+        // This is the one path that should return keyboard focus to Email.
+        tap("signIn.differentEmail")
+        let email = app.textFields["signIn.email"]
+        XCTAssertTrue(email.wait(for: \.isEnabled, toEqual: true, timeout: 6))
+        XCTAssertTrue(app.textFields["signIn.code"].waitForNonExistence(timeout: 6))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 4))
+        email.typeText("7")
+        XCTAssertTrue((email.value as? String)?.contains("7") == true)
+        tap("signIn.close")
+        XCTAssertTrue(app.otherElements["signIn.sheet"].waitForNonExistence(timeout: 6))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4))
     }
 
     func testCaptchaBuildsUseAFreshSyntheticTokenPerStep() {
@@ -527,6 +541,8 @@ extension AccountSyncTests {
     func testLateSettingReplyFromThePreviousAccountChangesNothing() {
         signInForLateReply("setting")
         tap("tab.account")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4),
+                      "The dismissed sign-in sheet must not cover preferences")
         revealEdit("settings.unit.kg").tap()
         showsOnlyB()
         tap("tab.account")
