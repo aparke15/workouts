@@ -600,6 +600,36 @@ describe('a space loading', () => {
     }
   });
 
+  it('a screen opened while a new phone waits for its list of spaces leaves it saying loading until a space is entered', async () => {
+    const { trainer } = await trainerWithTwoSpaces();
+    await db.delete();
+    await db.open();
+    // A screen reads the loading state again as it opens (useLoading in ui/hooks.ts): here, while the list is on its way.
+    const spaces = server.spaces(trainer);
+    const slow = { ...spaces, mySpaces: async () => (await db.readLoading(), spaces.mySpaces()) };
+    const seen: unknown[] = [];
+    const stop = db.onLoadingChange(() => seen.push(db.loading));
+    const { space } = await spaceLifecycle(db, slow, spaceList(async () => trainer)).refresh();
+    stop();
+    // Never undefined in between: with the list known and no load under way, the workout tab says "no programs yet".
+    expect(seen).toEqual([{ space: '' }, { space: space!.id }]);
+  });
+
+  it("a screen opened as a switch starts doesn't show the space being cleared: it says loading from the start", async () => {
+    const { p, personal } = await trainerWithTwoSpaces();
+    const seen: unknown[] = [];
+    const reads: Promise<void>[] = [];
+    // The screen's read is asked for before the switch writes anything, and answered meanwhile.
+    const stop = db.onLoadingChange(() => {
+      seen.push(db.loading);
+      reads.push(db.readLoading());
+    });
+    await p.switchTo(personal);
+    stop();
+    await Promise.all(reads);
+    expect(seen).toEqual([{ space: personal.id }]);
+  });
+
   it('an account with no space says loading only the first time it looks: later refreshes leave the screen as it is', async () => {
     const user = await server.newUser('individual');
     const life = spaceLifecycle(db, server.spaces(user), spaceList(async () => user));

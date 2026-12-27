@@ -118,6 +118,8 @@ export class LiftDB extends Dexie {
    */
   private shownLoading: Loading | undefined;
   private loadingListeners = new Set<() => void>();
+  /** What holdLoading has screens show until it's let go, oldest first. */
+  private loadingHolds = new Set<Loading>();
 
   private setLoading(next: Loading | undefined): void {
     if (JSON.stringify(next) === JSON.stringify(this.shownLoading)) return;
@@ -274,24 +276,29 @@ export class LiftDB extends Dexie {
     return () => this.loadingListeners.delete(l);
   }
 
-  /** Reads SPACE_LOADING again for screens. Call after anything that may have changed it. */
+  /**
+   * Reads SPACE_LOADING again for screens. Call after anything that may have changed it. With no
+   * load set, screens go on showing what holdLoading asked for, if it hasn't been let go.
+   */
   async readLoading(): Promise<void> {
-    this.setLoading(await this.loadingNow());
+    const stored = await this.loadingNow();
+    this.setLoading(stored ?? [...this.loadingHolds].at(-1));
   }
 
-  /** Screens show the space as loading from now, ahead of a write that sets SPACE_LOADING, until the next readLoading. */
-  holdLoading(space: string): void {
-    this.setLoading({ space });
-  }
-
-  /** The shown space `space` is being pulled from nothing; `local`: the programs already here, if any (see Loading). */
-  async startLoading(space: string, local?: string[]): Promise<void> {
-    if (!local) this.holdLoading(space);
-    try {
-      await this.syncWrite(() => this.settings.put({ key: SPACE_LOADING, value: JSON.stringify({ space, ...(local ? { local } : {}) } satisfies Loading) }));
-    } finally {
+  /**
+   * Screens show the space as loading from now, ahead of a write that sets SPACE_LOADING, until
+   * the function this returns is called: it lets go and reads the setting again. Call it whether
+   * or not the write went through. A readLoading meanwhile doesn't end it: any screen reads as it
+   * opens (useLoading in ui/hooks.ts), and the setting may not be written for as long as a request takes.
+   */
+  holdLoading(space: string): () => Promise<void> {
+    const hold: Loading = { space };
+    this.loadingHolds.add(hold);
+    this.setLoading(hold);
+    return async () => {
+      this.loadingHolds.delete(hold);
       await this.readLoading();
-    }
+    };
   }
 
   /** Keeps a first load's page aside (see Loading). Call inside syncWrite. */
