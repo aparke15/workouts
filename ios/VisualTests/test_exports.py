@@ -34,6 +34,8 @@ class ScreenshotExports(unittest.TestCase):
                 prepare_files("HEAD", preferences_only=True)
             account = (app / "AccountView.swift").read_text(encoding="utf8")
             self.assertIn('countdown(preferences).id("choices")', account)
+            self.assertIn(".onScrollGeometryChange(for: CGSize.self) { $0.contentSize }", account)
+            self.assertIn('reader.scrollTo("preferences", anchor: .bottom)', account)
             self.assertIn('reader.scrollTo("choices", anchor: .top)', account)
             tests = (root / "ios/WorkoutGuyUITests/FilesSettingsVisualTests.swift").read_text(encoding="utf8")
             self.assertIn('#if true\n        ["preferences"]', tests)
