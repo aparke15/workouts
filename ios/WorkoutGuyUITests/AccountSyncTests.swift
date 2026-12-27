@@ -173,8 +173,15 @@ final class AccountSyncTests: XCTestCase {
 
     private func goalRow(_ side: String, above confirm: XCUIElement) -> XCUIElement {
         let row = app.buttons["account.goals.0.\(side)"].firstMatch
-        for _ in 0..<3 where !row.exists || !row.isHittable || row.frame.maxY > confirm.frame.minY - 35 { app.swipeUp() }
+        for _ in 0..<3 where !row.exists || !row.isHittable || row.frame.maxY > confirm.frame.minY - 35 {
+            // A keyboard can lift the fixed footer into the path of an app-wide swipe.
+            let local = app.buttons["account.goals.0.local"].firstMatch
+            if local.settlesOnScreen() { local.swipeUp(velocity: .slow) }
+            else { app.swipeUp() }
+        }
         XCTAssertTrue(row.exists, side)
+        XCTAssertTrue(row.isHittable, side)
+        XCTAssertLessThanOrEqual(row.frame.maxY, confirm.frame.minY - 35, side)
         return row
     }
 
