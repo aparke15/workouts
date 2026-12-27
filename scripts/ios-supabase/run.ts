@@ -1,0 +1,100 @@
+import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+import { check, compare, signIn, withPeers } from './browser.ts';
+import { runPhone } from './phone.ts';
+import { expirySeconds, inbox, withStack } from './stack.ts';
+
+const synthetic = () => randomUUID() + '@example.invalid';
+
+async function run() {
+  check(process.platform === 'darwin' && process.arch === 'arm64',
+    'Run the native Supabase and Swift test on an Apple silicon Mac');
+  await withStack(async (stack, scratch) => {
+    const read = inbox(stack.mail);
+    const owner = synthetic();
+    const other = synthetic();
+    const expired = synthetic();
+    await withPeers(stack, async (web, trainer) => {
+      console.log('Testing isolated browser sign-in, wrong answers and single-use codes');
+      // Age a third code during the Swift build. Never change the host clock.
+      await trainer.evaluate(address => window.workoutPeer.send(address), expired);
+      const oldCode = await read(expired);
+      const expires = Date.now() + (expirySeconds + 2) * 1000;
+      const spent = await signIn(web, owner, read);
+      await trainer.evaluate(([address, code]) => window.workoutPeer.rejectCode(address, code), [owner, spent] as const);
+      const personal = await web.evaluate(() => window.workoutPeer.seed());
+      const initial = await compare(web, personal);
+      console.log('Browser seed, tombstone and private settings matched PostgREST', initial);
+      await signIn(trainer, other, read);
+      const client = await trainer.evaluate(id => window.workoutPeer.newTrainer(id), personal);
+      console.log('Trainer isolation passed. Starting Swift against the same local database');
+      let last = initial;
+      await runPhone(stack, scratch, owner, other, {
+        code: () => read(owner),
+        edit: async () => {
+          await web.evaluate(() => window.workoutPeer.edit());
+          console.log('Resumed a partially downloaded program. Competing web edits committed');
+        },
+        compare: async data => {
+          last = await compare(web, personal, JSON.parse(data));
+          check(last.spaceCursor > initial.spaceCursor && last.accountCursor > initial.accountCursor, 'Cursors stalled');
+          console.log('Swift, browser and server matched after competing edits and refresh', last);
+        },
+        logout: async () => {
+          // Phone has two new unsent edits. Invalidate its refresh grant from web.
+          await web.evaluate(() => window.workoutPeer.signOut());
+        },
+        other: () => read(other),
+        reclaim: () => read(owner),
+        recovered: async data => {
+          // Respect the one-second OTP resend window in the isolated config.
+          await delay(1_100);
+          await signIn(web, owner, read);
+          const current = await compare(web, personal, JSON.parse(data), true);
+          check(current.spaceCursor > last.spaceCursor && current.accountCursor > last.accountCursor, 'Recovery stalled');
+          const stable = await compare(web, personal, JSON.parse(data), true);
+          check(stable.spaceCursor === current.spaceCursor && stable.accountCursor === current.accountCursor,
+            'Re-reading the accepted edits created new versions');
+          console.log('Unsent edits returned to their original owner after remote sign-out', stable);
+        },
+        join: async () => {
+          const joined = await web.evaluate(invite => window.workoutPeer.join(invite), client.invite);
+          check(joined === client.id, 'Unexpected client space');
+          const count = () => trainer.evaluate(id => window.workoutPeer.shared(id), joined);
+          check(await count() === 0, 'Body entries were shared by default');
+          await web.evaluate(id => window.workoutPeer.share(id, true), joined);
+          check(await count() === 1, 'Explicit share missing');
+          await web.evaluate(id => window.workoutPeer.share(id, false), joined);
+          check(await count() === 0, 'Body entries still shared');
+          console.log('Joined as client. Direct and role-restricted writes refused. Sharing off, on and off passed');
+        },
+        revoke: async () => {
+          await trainer.evaluate(id => window.workoutPeer.revoke(id), client.id);
+          const visible = await web.evaluate(id => window.workoutPeer.programs(id), client.id);
+          const assigned = await trainer.evaluate(id => window.workoutPeer.programs(id), client.id);
+          check(!visible.length && assigned.length === 1 && assigned[0] === 'assigned', 'Unexpected revoked space contents');
+          check(await trainer.evaluate(id => window.workoutPeer.shared(id), client.id) === 0, 'Revoked membership still shares');
+        },
+        complete: async () => {
+          await web.evaluate(() => window.workoutPeer.checkLogout());
+          console.log('Offline revocation and recovery after a lost global sign-out reply passed');
+        },
+      });
+      await trainer.evaluate(() => window.workoutPeer.signOut());
+      await delay(Math.max(0, expires - Date.now()));
+      await trainer.evaluate(([address, code]) => window.workoutPeer.rejectCode(address, code), [expired, oldCode] as const);
+      console.log('Expired email code refused');
+    });
+  });
+  console.log('Isolated Supabase integration passed');
+}
+
+try {
+  await run();
+} catch (error) {
+  // Do not print exceptions from Playwright, Supabase or a child process:
+  // these may contain credentials or request data.
+  const safe = error instanceof Error && /^(Run the native|Local Supabase |Use Supabase CLI |Set WORKOUT_|Check cleanup |Isolated test failed at |Swift did not execute|No verification arrived|Local mail |Expected a local|Missing local client)/.test(error.message);
+  console.error(safe ? error.message : 'Isolated integration failed. See the last completed stage above.');
+  process.exitCode = 1;
+}

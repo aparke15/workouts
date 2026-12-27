@@ -18,7 +18,8 @@
     "parity:check": "vitest run scripts/parity",
     "replication:fixtures": "vitest run --config scripts/replication/vitest.write.config.ts",
     "replication:check": "vitest run scripts/replication",
-    "ios:library": "vitest run --config scripts/ios-library/vitest.write.config.ts"
+    "ios:library": "vitest run --config scripts/ios-library/vitest.write.config.ts",
+    "ios:supabase": "node scripts/ios-supabase/run.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",
