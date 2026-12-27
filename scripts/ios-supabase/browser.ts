@@ -2,10 +2,10 @@ import { isDeepStrictEqual } from 'node:util';
 import { resolve } from 'node:path';
 import { chromium, type Browser, type Page } from '@playwright/test';
 import { build } from 'vite';
-import { localOrigin, repo, type LocalStack } from './stack.ts';
+import { localOrigin, repo, TestFailure, type LocalStack } from './stack.ts';
 
 export function check(ok: unknown, reason: string): asserts ok {
-  if (!ok) throw new Error(reason); // No raw rows, credentials or browser messages in output.
+  if (!ok) throw new TestFailure(reason); // No raw rows, credentials or browser messages in output.
 }
 
 export async function webBundle({ api, publicKey }: Pick<LocalStack, 'api' | 'publicKey'>) {
@@ -22,7 +22,7 @@ export async function webBundle({ api, publicKey }: Pick<LocalStack, 'api' | 'pu
     },
   });
   const output = Array.isArray(result) ? result[0] : result;
-  if (!output || !('output' in output)) throw new Error('Missing test bundle');
+  if (!output || !('output' in output)) throw new TestFailure('Missing test bundle');
   const chunks = output.output.filter(chunk => chunk.type === 'chunk');
   check(chunks.length === 1, 'Expected one browser test bundle');
   return chunks[0]!.code;
@@ -70,14 +70,22 @@ export async function compare(owner: Page, space: string, phone?: unknown, recov
   const { web, server, pending, refused } = await owner.evaluate(id => window.workoutPeer.snapshot(id), space);
   check(!pending && !refused, 'Web queue did not settle');
   check(isDeepStrictEqual(web, server), 'Web and server differ');
-  check(web.programs.length === 3 && web.programs[2]?.id === 'second' && web.programs[1]?.deletedAt === 10,
+  const { programs, setLogs, workouts } = web.tables;
+  const second = programs.at(-1);
+  check(programs.length === (recovered ? 4 : 3) && second?.id === 'second' && programs[1]?.deletedAt === 10,
     'Unexpected row or tombstone count');
   if (phone !== undefined) {
     check(isDeepStrictEqual(phone, server), 'Swift and server differ');
-    check(web.programs[0]?.name === (recovered ? 'Owner recovered' : 'Phone plan')
-      && web.programs[0]?.updatedAt === (recovered ? 50 : 30), 'Phone winner missing');
-    check(web.programs[2]?.name === 'Later web edit' && web.programs[2]?.updatedAt === 40, 'Web winner missing');
+    check(programs[0]?.name === (recovered ? 'Owner recovered' : 'Phone plan')
+      && programs[0]?.updatedAt === (recovered ? 50 : 30), 'Phone winner missing');
+    check(second.name === 'Later web edit' && second.updatedAt === 40, 'Web winner missing');
     check(web.settings.length === 1 && web.settings[0]?.countdown === (recovered ? 3 : 10), 'Private preference missing');
+    if (recovered) {
+      check(setLogs.length === 2 && setLogs[0]?.actualReps === 11 && setLogs[1]?.actualReps === 9
+        && setLogs.every(log => log.done && !log.deletedAt && log.programId === 'one-offs'), 'Missing offline sets');
+      check(workouts.length === 1 && workouts[0]?.dayId === 'local-day' && workouts[0].endedAt,
+        'The finished workout did not survive recovery');
+    }
   }
   return { spaceCursor: web.spaceCursor, accountCursor: web.accountCursor };
 }

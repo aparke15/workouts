@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
+import { isDeepStrictEqual } from 'node:util';
 import { check, compare, signIn, withPeers } from './browser.ts';
 import { runPhone } from './phone.ts';
-import { expirySeconds, inbox, withStack } from './stack.ts';
+import { expirySeconds, inbox, TestFailure, withStack } from './stack.ts';
 
 const synthetic = () => randomUUID() + '@example.invalid';
 
@@ -29,6 +30,9 @@ async function run() {
       const client = await trainer.evaluate(id => window.workoutPeer.newTrainer(id), personal);
       console.log('Trainer isolation passed. Starting Swift against the same local database');
       let last = initial;
+      let second = '';
+      const logs = () => web.evaluate(id => window.workoutPeer.logRevisions(id), personal);
+      let delivered: Awaited<ReturnType<typeof logs>> = [];
       await runPhone(stack, scratch, owner, other, {
         code: () => read(owner),
         edit: async () => {
@@ -41,7 +45,7 @@ async function run() {
           console.log('Swift, browser and server matched after competing edits and refresh', last);
         },
         logout: async () => {
-          // Phone has two new unsent edits. Invalidate its refresh grant from web.
+          // The phone has an unsent workout and edits. End its session from web.
           await web.evaluate(() => window.workoutPeer.signOut());
           // The phone can reach owner recovery within one second of its first
           // sign-in. Wait out the local OTP resend window before it tries again.
@@ -49,10 +53,17 @@ async function run() {
         },
         other: () => read(other),
         reclaim: () => read(owner),
-        recovered: async data => {
+        delivered: async () => {
           // Respect the one-second OTP resend window in the isolated config.
           await delay(1_100);
           await signIn(web, owner, read);
+          // The server committed both sets, but Swift lost its reply. Check
+          // the actual per-row revisions now, before allowing a retry.
+          delivered = await logs();
+          check(delivered.length === 2 && delivered.every(row => row.rev > 0), 'Missing committed sets');
+        },
+        recovered: async data => {
+          check(isDeepStrictEqual(delivered, await logs()), 'Retry changed an accepted set');
           const current = await compare(web, personal, JSON.parse(data), true);
           check(current.spaceCursor > last.spaceCursor && current.accountCursor > last.accountCursor, 'Recovery stalled');
           const stable = await compare(web, personal, JSON.parse(data), true);
@@ -81,6 +92,14 @@ async function run() {
         complete: async () => {
           await web.evaluate(() => window.workoutPeer.checkLogout());
           console.log('Offline revocation and recovery after a lost global sign-out reply passed');
+          second = await trainer.evaluate(() => window.workoutPeer.seedSecondAccount());
+        },
+        adopt: () => read(other),
+        adopted: async () => {
+          await trainer.evaluate(id => window.workoutPeer.checkSecondAccount(id), second);
+          const assigned = await trainer.evaluate(id => window.workoutPeer.programs(id), client.id);
+          check(assigned.length === 1 && assigned[0] === 'assigned', 'Local training leaked to the trainer space');
+          console.log('A different account adopted only its own local training after an interrupted first download');
         },
       });
       await trainer.evaluate(() => window.workoutPeer.signOut());
@@ -97,7 +116,6 @@ try {
 } catch (error) {
   // Do not print exceptions from Playwright, Supabase or a child process:
   // these may contain credentials or request data.
-  const safe = error instanceof Error && /^(Run the native|Local Supabase |Use Supabase CLI |Set WORKOUT_|Check cleanup |Isolated test failed at |Swift did not execute|No verification arrived|Local mail |Expected a local|Missing local client)/.test(error.message);
-  console.error(safe ? error.message : 'Isolated integration failed. See the last completed stage above.');
+  console.error(error instanceof TestFailure ? error.message : 'Isolated integration failed. See the last completed stage above.');
   process.exitCode = 1;
 }

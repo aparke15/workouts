@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { promisify, stripVTControlCharacters } from 'node:util';
 import { check } from './browser.ts';
-import { localOrigin, repo, type LocalStack } from './stack.ts';
+import { localOrigin, repo, TestFailure, type LocalStack } from './stack.ts';
 
 type Steps = Record<string, (body: string) => Promise<string | void>>;
 
@@ -35,8 +35,8 @@ export async function runPhone(stack: LocalStack, scratch: string, owner: string
       const result = await step[1](input);
       next++;
       response.writeHead(200, { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain' }).end(result ?? 'ok');
-    } catch {
-      failure = step[0];
+    } catch (error) {
+      failure = step[0] + (error instanceof TestFailure ? ' (' + error.message + ')' : '');
       response.writeHead(500).end();
     } finally {
       active = false;
@@ -65,7 +65,7 @@ export async function runPhone(stack: LocalStack, scratch: string, owner: string
       const { stdout, stderr } = error as { stdout?: string; stderr?: string };
       const locations = stripVTControlCharacters(stdout + '\n' + stderr).match(/[\w+-]+\.swift:\d+(?::\d+)?: error:/g);
       const stage = failure ? 'web step ' + failure : 'Swift before ' + (sequence[next]?.[0] ?? 'completion');
-      throw new Error('Isolated test failed at ' + stage + ' ' + [...new Set(locations)].slice(0, 12).join(' '));
+      throw new TestFailure('Isolated test failed at ' + stage + ' ' + [...new Set(locations)].slice(0, 12).join(' '));
     }
     check(!failure && next === sequence.length, 'Swift did not execute every expected checkpoint');
   } finally {

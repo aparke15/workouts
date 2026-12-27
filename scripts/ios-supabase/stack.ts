@@ -10,13 +10,16 @@ export const repo = resolve(import.meta.dirname, '../..');
 export const cliVersion = '3.8.0';
 export const expirySeconds = 30;
 
+// Only throw this for runner diagnostics that contain no request or session data.
+export class TestFailure extends Error {}
+
 // No project ref, server URL or key is an input. The only supported
 // destination is a new CLI stack with a private home and captured mail.
 export interface LocalStack { api: string; mail: string; publicKey: string }
 
 export function localOrigin(raw: string | undefined): string {
   const match = /^http:\/\/(?:127\.0\.0\.1|localhost):([1-9][0-9]{0,4})\/?$/.exec(raw ?? '');
-  if (!match || Number(match[1]) < 1024 || Number(match[1]) > 65535) throw new Error('Expected a local service');
+  if (!match || Number(match[1]) < 1024 || Number(match[1]) > 65535) throw new TestFailure('Expected a local service');
   return 'http://127.0.0.1:' + match[1];
 }
 
@@ -30,7 +33,7 @@ export function localConnection(output: string): LocalStack {
   const api = localOrigin(values.get('API_URL'));
   const mail = localOrigin(values.get('MAILPIT_URL') ?? values.get('INBUCKET_URL'));
   const publicKey = values.get('ANON_KEY') ?? values.get('PUBLISHABLE_KEY');
-  if (!publicKey || publicKey.startsWith('sb_secret_') || api === mail) throw new Error('Missing local client configuration');
+  if (!publicKey || publicKey.startsWith('sb_secret_') || api === mail) throw new TestFailure('Missing local client configuration');
   return { api, mail, publicKey };
 }
 
@@ -60,7 +63,7 @@ export function cliEnvironment(home: string): NodeJS.ProcessEnv {
 
 export async function withStack(run: (stack: LocalStack, scratch: string) => Promise<void>) {
   const cli = process.env.WORKOUT_SUPABASE_CLI || 'supabase';
-  if (cli !== 'supabase' && !isAbsolute(cli)) throw new Error('Set WORKOUT_SUPABASE_CLI to an absolute executable path');
+  if (cli !== 'supabase' && !isAbsolute(cli)) throw new TestFailure('Set WORKOUT_SUPABASE_CLI to an absolute executable path');
   const scratch = await mkdtemp(join(tmpdir(), 'workout-isolated-'));
   const name = 'wg-' + randomUUID();
   const env = cliEnvironment(scratch);
@@ -74,12 +77,12 @@ export async function withStack(run: (stack: LocalStack, scratch: string) => Pro
     } catch (error) {
       // CLI stdout and stderr can both contain database credentials.
       const code = (error as NodeJS.ErrnoException).code;
-      throw new Error(`Local Supabase ${step} failed (${code ?? 'no exit status'})`);
+      throw new TestFailure(`Local Supabase ${step} failed (${code ?? 'no exit status'})`);
     }
   }
   let started = false;
   try {
-    if ((await command('version', '--version')).trim() !== cliVersion) throw new Error('Use Supabase CLI ' + cliVersion);
+    if ((await command('version', '--version')).trim() !== cliVersion) throw new TestFailure('Use Supabase CLI ' + cliVersion);
     if (process.env.WORKOUT_SUPABASE_CACHE) {
       // Only the CLI's verified download cache may be shared between runs.
       const cache = await realpath(process.env.WORKOUT_SUPABASE_CACHE);
@@ -105,7 +108,7 @@ export async function withStack(run: (stack: LocalStack, scratch: string) => Pro
         console.log('Removed the isolated stack');
       } catch {
         // Keep the private home so this particular stack can be stopped safely.
-        throw new Error(`Check cleanup for ${name} in ${scratch} (SUPABASE_HOME=${env.SUPABASE_HOME})`);
+        throw new TestFailure(`Check cleanup for ${name} in ${scratch} (SUPABASE_HOME=${env.SUPABASE_HOME})`);
       }
     }
     await rm(scratch, { recursive: true, force: true });
@@ -118,7 +121,7 @@ export function inbox(mail: string) {
   const seen = new Set<string>();
   async function read(path: string) {
     const response = await fetch(base + path, { redirect: 'error', signal: AbortSignal.timeout(5_000) });
-    if (!response.ok) throw new Error('Local mail lookup failed');
+    if (!response.ok) throw new TestFailure('Local mail lookup failed');
     return response.json();
   }
   return async (email: string) => {
@@ -129,12 +132,12 @@ export function inbox(mail: string) {
         if (seen.has(ID) || !To.some(to => to.Address === email)) continue;
         const { Text, HTML } = await read('message/' + encodeURIComponent(ID)) as { Text: string; HTML: string };
         const code = /Workout code\s+(\d{6})\b/.exec(Text || HTML)?.[1];
-        if (!code) throw new Error('Local mail did not match the verification template');
+        if (!code) throw new TestFailure('Local mail did not match the verification template');
         seen.add(ID);
         return code;
       }
       await delay(200);
     }
-    throw new Error('No verification arrived in the isolated mailbox');
+    throw new TestFailure('No verification arrived in the isolated mailbox');
   };
 }

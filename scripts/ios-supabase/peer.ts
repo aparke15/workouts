@@ -1,6 +1,7 @@
 // Bundled only in memory by the isolated test. Use the normal browser
 // repositories, Supabase adapter and sync runner, including IndexedDB.
-import { db, getSetting, withoutSyncMark } from '../../src/db/db';
+import { db, getSetting, RECORD_KINDS, withoutSyncMark } from '../../src/db/db';
+import type { RecordKind, RowOf } from '../../src/domain/kinds';
 import type { BodyEntry, Program } from '../../src/domain/types';
 import { accountCursorKey } from '../../src/sync/account';
 import { cursorKey } from '../../src/sync/engine';
@@ -24,13 +25,17 @@ async function cursor(key: string) {
   return value.rev as number;
 }
 
+type Tables = { [K in RecordKind]: RowOf<K>[] };
+
 async function personalRows(space: string) {
-  const programs = await sb.supabaseRemote(space).pull(0, 100, ['programs']);
+  const records = await sb.supabaseRemote(space).pull(0, 100, RECORD_KINDS);
   const settings = await sb.accountRemote.pull(0, 100, ['accountSettings']);
   return {
-    programs: programs.map(row => row.data).sort((a, b) => a.id.localeCompare(b.id)),
+    // IndexedDB and Swift both use UTF-16 key order within a table.
+    tables: Object.fromEntries(RECORD_KINDS.map(kind => [kind, records.filter(row => row.kind === kind)
+      .map(row => row.data).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)])) as Tables,
     settings: settings.map(row => row.data),
-    spaceCursor: programs.at(-1)?.rev, accountCursor: settings.at(-1)?.rev,
+    spaceCursor: records.at(-1)?.rev, accountCursor: settings.at(-1)?.rev,
   };
 }
 
@@ -68,7 +73,9 @@ const peer = {
     const owner = sb.storedUserId();
     if (!owner || getSyncStatus().space?.id !== space) throw new Error('Scope changed');
     const web = {
-      programs: (await db.programs.toArray()).map(row => withoutSyncMark(row)),
+      tables: Object.fromEntries(await Promise.all(RECORD_KINDS.map(async kind => [
+        kind, (await db[kind].toArray()).map(row => withoutSyncMark(row)),
+      ]))) as Tables,
       settings: (await db.accountSettings.toArray()).map(row => withoutSyncMark(row)),
       spaceCursor: await cursor(cursorKey(space)), accountCursor: await cursor(accountCursorKey(owner)),
     };
@@ -76,7 +83,7 @@ const peer = {
   },
   async newTrainer(personal: string) {
     const other = await personalRows(personal);
-    if (other.programs.length || other.settings.length) throw new Error('Cross-account records');
+    if (Object.values(other.tables).some(rows => rows.length) || other.settings.length) throw new Error('Cross-account records');
     await sb.setAccountType('trainer');
     const space = await sb.createSpace('Practice', false);
     const plan = program('assigned');
@@ -111,6 +118,26 @@ const peer = {
   },
   async programs(space: string) {
     return (await sb.supabaseRemote(space).pull(0, 100, ['programs'])).map(row => row.id);
+  },
+  async logRevisions(space: string) {
+    const logs = await sb.supabaseRemote(space).pull(0, 100, ['setLogs']);
+    return logs.map(({ id, rev }) => ({ id, rev }));
+  },
+  async seedSecondAccount() {
+    const space = await sb.createSpace('Trainer personal', true);
+    const remote = sb.supabaseRemote(space.id);
+    await remote.push(['remote-a', 'remote-b'].map(id => ({
+      kind: 'programs' as const, id, data: program(id), updated_at: 10,
+    })));
+    return space.id;
+  },
+  async checkSecondAccount(space: string) {
+    const { tables, settings } = await personalRows(space);
+    if (tables.programs.map(p => p.id).join(',') !== 'local-only,remote-a,remote-b'
+      || tables.days.length !== 1 || tables.days[0]?.id !== 'local-day-two'
+      || tables.workouts.length || tables.setLogs.length || settings.length) {
+      throw new Error('Unexpected second account records');
+    }
   },
   async checkLogout() {
     // A global sign-out must also invalidate this browser's refresh grant.

@@ -55,6 +55,7 @@ final class IsolatedSupabaseTests: XCTestCase {
         let base: URL
         let network = URLSessionExchange()
         private(set) var cursors: [Int64] = []
+        private(set) var logPushes = 0
         private(set) var signOutReplyDropped = false
 
         init(base: URL) { self.base = base }
@@ -85,6 +86,11 @@ final class IsolatedSupabaseTests: XCTestCase {
                     XCTAssertEqual(try RecordValue(json: result.0).elements?.count, 1)
                     throw URLError(.networkConnectionLost)
                 }
+                if url.path == "/rest/v1/rpc/push_records", let body = request.httpBody,
+                   try RecordValue(json: body)["p_rows"].elements?.first?["kind"] == "setLogs" {
+                    logPushes += 1
+                    if logPushes == 1 { throw URLError(.networkConnectionLost) }
+                }
                 if url.path == "/auth/v1/logout", !signOutReplyDropped {
                     signOutReplyDropped = true
                     throw URLError(.networkConnectionLost)
@@ -95,7 +101,8 @@ final class IsolatedSupabaseTests: XCTestCase {
     }
 
     private func confirm(_ phone: AccountService, _ driver: Driver, at stage: String) async throws {
-        let sent = try await phone.sendCode(to: stage == "other" ? driver.other : driver.owner, captcha: nil)
+        let address = ["other", "adopt"].contains(stage) ? driver.other : driver.owner
+        let sent = try await phone.sendCode(to: address, captcha: nil)
         let attempt = try XCTUnwrap(sent.attempt)
         let code = try await driver.step(stage)
         if stage == "code" {
@@ -122,6 +129,20 @@ final class IsolatedSupabaseTests: XCTestCase {
             try tx.changePreference(.countdown(recovery ? 3 : 10), reviewing: preferences,
                                     stamp("setting", recovery ? 50 : 30))
             XCTAssertEqual(try tx.syncBacklog().pending, recovery ? 2 : 3)
+            guard recovery else { return }
+            // Create a real workout through the same commands as the app.
+            // These dependent records must survive losing the session as a group.
+            try tx.startOneOff(name: "Park", stamp("local-day", 1_000))
+            let movement: RecordValue = [
+                "name": "Push-up", "metric": "reps_only", "defaultSets": 2, "repRange": "8-15",
+                "restSeconds": 90, "progression": ["type": "double_progression", "unit": "kg", "increment": 1],
+            ]
+            try tx.addWorkoutExercise(XCTUnwrap(tx.trainingSnapshot().target), input: movement, stamp("push", 2_000))
+            try tx.logSet(plan: "push:w1:s1", reps: 11, stamp("log-1", 5_000))
+            try tx.logSet(plan: "push:w1:s2", reps: 9, stamp("log-2", 95_000))
+            try tx.finishWorkout(stamp("finished", 100_000))
+            XCTAssertEqual(try tx.liveRows(.setLogs, program: "one-offs").count, 2)
+            XCTAssertEqual(try tx.liveRows(.workouts, program: "one-offs").count, 1)
         }
     }
 
@@ -133,10 +154,9 @@ final class IsolatedSupabaseTests: XCTestCase {
         XCTAssertEqual(state.pending, 0)
         XCTAssertEqual(state.refused, 0)
         return try await phone.perform(in: scope) { tx in
-            var rows: [RecordValue] = []
-            for id in ["first", "gone", "second"] {
-                let row = try XCTUnwrap(tx.record(.programs, id: id))
-                rows.append(try RecordValue(json: Data(row.payload.utf8)))
+            var tables = RecordValue.Fields()
+            for kind in RecordKind.allCases where kind.set == .space {
+                tables[RecordKey(kind.rawValue)] = .array(try tx.historyRows(kind))
             }
             let preference = try XCTUnwrap(tx.record(.accountSettings, id: "settings"))
             let space = try XCTUnwrap(tx.cursor(.space))
@@ -144,7 +164,7 @@ final class IsolatedSupabaseTests: XCTestCase {
             XCTAssertNil(space.catchUp)
             XCTAssertNil(account.catchUp)
             let result: RecordValue = [
-                "programs": .array(rows), "settings": .array([try RecordValue(json: Data(preference.payload.utf8))]),
+                "tables": .object(tables), "settings": .array([try RecordValue(json: Data(preference.payload.utf8))]),
                 "spaceCursor": .integer(space.revision), "accountCursor": .integer(account.revision),
             ]
             return try result.jsonData()
@@ -180,6 +200,50 @@ final class IsolatedSupabaseTests: XCTestCase {
         }
     }
 
+    // The same SQLite file is used after logout. Unlike the fresh-install
+    // case, a partial first load must leave the local program editable.
+    private func checkSecondAccount(_ driver: Driver, url: URL, vault: SyntheticMemoryVault) async throws {
+        let http = InterruptedNetwork(base: driver.api)
+        let now: @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1_000) }
+        let remote = SupabaseSessionTransport(base: driver.api, key: driver.key, http: http, now: now)
+        let environment = AccountEnvironment(remote: remote, vault: vault, captchaRequired: false, google: nil, now: now)
+        let store = try WorkoutStore(url: url)
+        try await store.command(in: .local) { tx in
+            XCTAssertNil(try tx.record(.programs, id: "first"))
+            XCTAssertNil(try tx.record(.programs, id: "one-offs"))
+            _ = try tx.createProgram(name: "Offline", weeks: 1, stamp("local-only", 200))
+        }
+        let phone = AccountService(store: store, environment: environment, stamp: { stamp() })
+        let signedOut = await phone.start(online: true)
+        XCTAssertEqual(signedOut.localTraining, .moves)
+        try await confirm(phone, driver, at: "adopt")
+        let partial = await phone.sync(online: true)
+        let local = try XCTUnwrap(partial.trainingScope)
+        XCTAssertGreaterThan(partial.pending, 0)
+        try await phone.perform(in: local) { tx in
+            XCTAssertEqual(tx.spaceAvailability, .localPrograms)
+            XCTAssertNotNil(try tx.record(.programs, id: "local-only"))
+            for id in ["first", "one-offs", "remote-a", "remote-b"] {
+                XCTAssertNil(try tx.record(.programs, id: id))
+            }
+            try tx.addDay(program: "local-only", name: "Day", stamp("local-day-two", 300))
+        }
+        let reopened = AccountService(store: try WorkoutStore(url: url), environment: environment, stamp: { stamp() })
+        _ = await reopened.start(online: true)
+        let settled = await reopened.sync(online: true)
+        XCTAssertEqual(settled.context?.role, .personal)
+        XCTAssertEqual(settled.activity, .idle)
+        XCTAssertEqual(settled.pending, 0)
+        XCTAssertEqual(settled.refused, 0)
+        try await reopened.perform(in: XCTUnwrap(settled.trainingScope)) { tx in
+            XCTAssertEqual(try tx.historyRows(.programs).map(\.id), ["local-only", "remote-a", "remote-b"])
+            XCTAssertNotNil(try tx.record(.days, id: "local-day-two"))
+            XCTAssertNil(try tx.record(.accountSettings, id: "settings"))
+            XCTAssertTrue(try tx.historyRows(.setLogs).isEmpty)
+        }
+        try await driver.step("adopted")
+    }
+
     func testBrowserAndSwiftOnFreshSupabase() async throws {
         let driver = try Driver()
         XCTAssertFalse(LiveSync.isEnabled)
@@ -204,6 +268,11 @@ final class IsolatedSupabaseTests: XCTestCase {
         XCTAssertEqual(interrupted.activity, .loading)
         XCTAssertNil(interrupted.trainingScope)
         XCTAssertNil(interrupted.ownerJournalScope)
+        let hiddenScope = try XCTUnwrap(interrupted.context?.scope)
+        do {
+            _ = try await first.perform(in: hiddenScope) { try $0.record(.programs, id: "first") }
+            XCTFail("The partial download was readable")
+        } catch AccountError.loading {}
         let phone = try open()
         _ = await phone.start(online: true)
         let loaded = await phone.sync(online: true)
@@ -244,7 +313,13 @@ final class IsolatedSupabaseTests: XCTestCase {
         let hidden = await recovery.snapshot()
         XCTAssertNil(hidden.context)
         try await confirm(recovery, driver, at: "reclaim")
+        let delivered = await recovery.sync(online: true)
+        XCTAssertEqual(delivered.activity, .offline)
+        XCTAssertGreaterThanOrEqual(delivered.pending, 2)
+        try await driver.step("delivered")
         let restored = await recovery.sync(online: true)
+        let logPushes = await http.logPushes
+        XCTAssertEqual(logPushes, 2)
         try await driver.step("recovered", snapshot(recovery, restored))
         try await checkRevocation(recovery, driver)
 
@@ -258,6 +333,7 @@ final class IsolatedSupabaseTests: XCTestCase {
         XCTAssertNil(clean.context)
         XCTAssertTrue(try vault.load() == nil)
         try await driver.step("complete")
+        try await checkSecondAccount(driver, url: folder.appending(path: "phone.sqlite"), vault: vault)
     }
 }
 #endif
