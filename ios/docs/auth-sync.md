@@ -168,7 +168,7 @@ operation (S4).
   - The person picks this iPhone's or the account's goals for each exercise
     and week. `AccountService.resolveGoals` passes the choices into the same
     transaction that settles the first load, then the run pushes as usual.
-    The [S4 rules](../README.md#s4-restored-goals-109-111-120) are unchanged:
+    The [S4 rules](account-recovery.md#s4-restored-goals-109-111-120) are unchanged:
     a choice covers goals only, and logged sets are kept.
   - Closing the review or the app decides nothing. The next sync compares
     again. Choices are never saved between openings.
@@ -182,7 +182,8 @@ operation (S4).
     can be matched in the exercise's settings here or on another device,
     then "Check again" compares once more. A difference nobody can match,
     such as two versions of one logged set, has no way out in the app yet
-    except signing out and discarding. See #180.
+    except signing out and discarding. Web now offers to keep both copies
+    (#223). Native recovery must also preserve both before live use.
 - **Refused edits.** A permission error (42501, HTTP 403) never ends the
   session. The phone checks its membership again, marks only the row the
   server won't take as refused and sends the rest. A client isn't offered
@@ -230,6 +231,9 @@ argument. Opening it also needs these Info.plist keys from build settings
 that are not in this repository: `WorkoutSyncURL` (https),
 `WorkoutSyncAnonKey`, `WorkoutSyncCallbackScheme`, `WorkoutSyncCaptcha`
 and `WorkoutSyncGoogle`. A URL type for the callback scheme is needed too.
+Set `WorkoutSyncCaptcha` to a Boolean that matches the test service. A
+missing key, a number or a string leaves the configuration unavailable.
+Neither value opens the live gate.
 
 The adapter uses only calls the web client already makes. GoTrue:
 `/auth/v1/otp`, `/auth/v1/verify`, `/auth/v1/token?grant_type=pkce|refresh_token`,
@@ -245,12 +249,11 @@ decides whether the account may use it.
 
 Work needed before opening the gate:
 
-1. **Goals that review can't settle.** A blocked review can still leave
-   discarding as the only way out (#180). A goal regenerated outside a first
-   load can still replace one set by hand on another device (#109, #111).
-2. **CAPTCHA setting.** A missing `WorkoutSyncCaptcha` key means "not
-   required". Require the key so a build can't omit it by accident.
-3. **Leaving and deleting.** Coaching runs through the session, but a
+1. **Goals that review can't settle.** The iPhone can read existing device
+   copies. It still needs a way to keep both programs from a blocked
+   review (#223). A goal regenerated outside a first load can still
+   replace one set by hand on another device (#109, #111).
+2. **Leaving and deleting.** Coaching runs through the session, but a
    signed-in person can't leave a trainer or delete a client's space on
    iPhone until the server contract in
    [trainer-client.md](trainer-client.md#leaving-and-deleting-when-signed-in)
@@ -264,8 +267,9 @@ Evidence still needed before opening the gate:
    exchange on a device.
 3. Refresh-token rotation and reuse detection, and global logout
    semantics, including an ambiguous or lost logout reply.
-4. Protected Keychain on a signed physical device. Unsigned hosts return
-   −34018 (README S5).
+4. Protected Keychain on a signed physical device. See the
+   [S5 Keychain results](account-recovery.md#s5-native-account-sessions-120)
+   for the unsigned host limitation.
 5. Two-identity revocation, `remove_client` while the phone is offline,
    and web/iPhone convergence on the hosted service.
 6. A server contract for exact replay of leave and delete before
@@ -281,8 +285,10 @@ Evidence still needed before opening the gate:
 | `-syntheticGoogleCancel` | The simulated browser returns `error=access_denied` |
 | `-syntheticServerOffline` | The server refuses every request as offline (persists for the folder) |
 | `-syntheticRevoke` | Revokes every session at launch |
+| `-syntheticPeerRename` | Renames Program A to Winter training on the synthetic server at launch. The first foreground sync must bring the new name to the phone. |
 | `-syntheticShortSession` | Access tokens last eight seconds |
 | `-syntheticRefuseSettings` | The server refuses `accountSettings` pushes |
+| `-lateReply <edit>` | In the offline synthetic fixture, open account B after the store reply for A but before the screen handles it. Choose `setting`, `timer`, `skip`, `correction`, `body`, or `theme` with `-failFirstTheme`. |
 | `-holdRecoveryNotice` | The program Undo notice stays ten minutes, not five seconds. Needs `WORKOUT_TEST_ID` |
 | `-syntheticRestoredGoals` | Gives `restored@example.invalid` another version of the `-localGoalFile` backup. `-changedCounting` or `-competingLog` makes its review blocked |
 | `-staleGoalReview` | Another device renames that program just before the first goal choices are confirmed |
@@ -304,6 +310,14 @@ Any other name is a new account with no type and no space. Combine these
 arguments with `WORKOUT_TEST_ID` and `-checkOfflineLaunch`, as in
 [AccountSyncTests](../WorkoutGuyUITests/AccountSyncTests.swift).
 
+For the cold-launch check, sign in as `a@example.invalid`, open Workout
+and confirm that Program A appears. Relaunch with the same test folder and
+`-syntheticPeerRename`. Wait for Winter training without tapping Sync or
+leaving the app. `testColdLaunchPullsPeerEditWithoutAnotherForegroundOrTap`
+checks the result of the first sync without assuming which becomes ready
+first, the scene or the store. `testRestoredGoalsCancelRelaunchRefreshAndFinishSync`
+also checks that a cancelled review returns on its own after relaunch.
+
 ## Visual fixtures for Gaius (not promoted)
 
 Capture these later on Gaius. Add no reference PNGs until they are
@@ -324,6 +338,7 @@ text size and at `UICTContentSizeCategoryAccessibilityM`. Use a fresh
 | Client role | Sign in as `client@example.invalid`, Account tab | `account.space` |
 | Switcher | Sign in as `both@example.invalid`, Workout tab, `workout.space` | `spaces.row.space-both` |
 | Offline relaunch | Sign in, relaunch with `-syntheticServerOffline` | `gate.offline` |
+| Expired session at offline launch | Sign in with `-syntheticShortSession`, advance the fixture clock one minute, relaunch with `-syntheticServerOffline` | `gate.offline` with a usable `gate.retry`. Account training stays closed until validation succeeds. |
 | Sign in again | Sign in, relaunch with `-syntheticRevoke` | `gate.signInAgain` |
 | Goal review | Restore with `-testBackupFiles -localGoalFile`, relaunch with `-syntheticRestoredGoals`, sign in as `restored@example.invalid`, `account.reviewGoals` | `account.goals.confirm` |
 | Blocked goal review | As above with `-changedCounting` | `account.goals.blocked` |

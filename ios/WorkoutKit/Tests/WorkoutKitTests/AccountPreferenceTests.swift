@@ -82,6 +82,78 @@ extension WorkoutStoreTests {
         }
     }
 
+    func testCountdownAndWorkoutViewShareTheTimersAndWorkoutTabFields() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL())
+        let initial = try await store.command(in: .local) { try $0.accountPreferences() }
+        XCTAssertEqual(IntervalTimer.countdownOptions, [0, 3, 5, 10])
+        XCTAssertEqual(initial.countdown, 5)
+        XCTAssertEqual(initial.workoutView, .programs)
+        try await store.command(in: .local) { tx in
+            try tx.write(.accountSettings, ["id": "settings", "unit": "kg", "future": 1, "createdAt": 1, "updatedAt": 2])
+        }
+        let review = try await store.command(in: .local) { try $0.accountPreferences() }
+        try await store.command(in: .local) { tx in
+            try tx.changePreference(.countdown(10), reviewing: review, stamp("a", 10))
+            try tx.changePreference(.workoutView(.combined), reviewing: review, stamp("b", 20))
+            for invalid in [7, -1, 60] {
+                XCTAssertThrowsError(try tx.changePreference(.countdown(invalid), reviewing: review, stamp())) {
+                    XCTAssertEqual($0 as? PreferenceError, .invalid, "\(invalid)")
+                }
+            }
+            let row = try payload(tx, .accountSettings, "settings")
+            XCTAssertEqual(row["countdown"], 10)
+            XCTAssertEqual(row["workoutView"], "combined")
+            XCTAssertEqual(row["unit"], "kg")
+            XCTAssertEqual(row["future"], 1)
+            XCTAssertEqual(row["createdAt"], 1)
+            XCTAssertEqual(row["updatedAt"], 20)
+            // Timers, timed sets and the Workout tab read the same fields.
+            XCTAssertEqual(try tx.timerLibrary().countdown, 10)
+            XCTAssertEqual(try tx.programLineup().view, .combined)
+            let current = try tx.accountPreferences()
+            XCTAssertEqual(current.countdown, 10)
+            XCTAssertEqual(current.workoutView, .combined)
+            // Off is stored as 0, not as a missing value that means five seconds.
+            try tx.changePreference(.countdown(0), reviewing: current, stamp("c", 30))
+            XCTAssertEqual(try payload(tx, .accountSettings, "settings")["countdown"], 0)
+            XCTAssertEqual(try tx.accountPreferences().countdown, 0)
+            XCTAssertEqual(try tx.timerLibrary().countdown, 0)
+        }
+
+        // A failed write must leave both fields intact. Retry must still compare
+        // the original review if the other screens save new choices in between.
+        let shown = try await store.command(in: .local) { try $0.accountPreferences() }
+        do {
+            try await store.command(in: .local) { tx in
+                try tx.changePreference(.countdown(5), reviewing: shown, stamp("retry", 35))
+                try tx.changePreference(.workoutView(.programs), reviewing: shown, stamp("retry", 36))
+                throw Interrupted.offline
+            }
+            XCTFail("Expected rollback")
+        } catch Interrupted.offline {}
+        try await store.command(in: .local) { tx in
+            XCTAssertEqual(try tx.accountPreferences(), shown)
+            try tx.changeTimer(.countdown(3), reviewing: tx.timerLibrary(), stamp("d", 40))
+        }
+        try await store.command(in: .local) { tx in
+            try tx.setWorkoutListView(.programs, reviewing: tx.programLineup(), stamp("e", 50))
+        }
+        try await store.command(in: .local) { tx in
+            XCTAssertThrowsError(try tx.changePreference(.countdown(5), reviewing: shown, stamp())) {
+                XCTAssertEqual($0 as? PreferenceError, .stale)
+            }
+            XCTAssertThrowsError(try tx.changePreference(.workoutView(.combined), reviewing: shown, stamp())) {
+                XCTAssertEqual($0 as? PreferenceError, .stale)
+            }
+            // A setting the other screens left alone still saves and keeps their changes.
+            try tx.changePreference(.unit("lb"), reviewing: shown, stamp("f", 60))
+            let fresh = try tx.accountPreferences()
+            XCTAssertEqual(fresh.countdown, 3)
+            XCTAssertEqual(fresh.workoutView, .programs)
+            XCTAssertEqual(fresh.explicitUnit, "lb")
+        }
+    }
+
     func testDeletedAccountSettingsStartFreshAfterReview() async throws {
         let store = try WorkoutStore(url: temporaryStoreURL())
         try await store.command(in: .local) { tx in

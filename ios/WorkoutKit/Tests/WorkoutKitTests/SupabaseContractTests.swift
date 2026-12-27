@@ -429,15 +429,32 @@ final class SupabaseContractTests: XCTestCase {
         }
     }
 
-    func testLiveSyncStaysGatedAndReadsNoValuesFromTheRepository() {
+    func testLiveSyncStaysGatedAndReadsNoValuesFromTheRepository() throws {
         XCTAssertFalse(LiveSync.isEnabled)
         XCTAssertNil(LiveSyncConfiguration(info: [:]))
-        let http = ["WorkoutSyncURL": "http://synthetic.invalid", "WorkoutSyncAnonKey": "k", "WorkoutSyncCallbackScheme": "s"]
-        XCTAssertNil(LiveSyncConfiguration(info: http), "https only")
-        let configured = LiveSyncConfiguration(info: ["WorkoutSyncURL": "https://synthetic.invalid", "WorkoutSyncAnonKey": "k",
-                                                      "WorkoutSyncCallbackScheme": "s"])
-        XCTAssertNotNil(configured)
-        XCTAssertThrowsError(try AccountEnvironment.live(configured!, namespace: UUID(), now: { 0 }))
+        var info: [String: Any] = ["WorkoutSyncURL": "https://synthetic.invalid", "WorkoutSyncAnonKey": "k",
+                                   "WorkoutSyncCallbackScheme": "s", "WorkoutSyncCaptcha": false]
+        let configured = try XCTUnwrap(LiveSyncConfiguration(info: info))
+        XCTAssertThrowsError(try AccountEnvironment.live(configured, namespace: UUID(), now: { 0 }))
+        info["WorkoutSyncURL"] = "http://synthetic.invalid"
+        XCTAssertNil(LiveSyncConfiguration(info: info), "https only")
+    }
+
+    func testLiveSyncRequiresAnExplicitCaptchaBoolean() throws {
+        var info: [String: Any] = ["WorkoutSyncURL": "https://synthetic.invalid", "WorkoutSyncAnonKey": "k",
+                                   "WorkoutSyncCallbackScheme": "s"]
+        XCTAssertNil(LiveSyncConfiguration(info: info), "missing CAPTCHA policy")
+        for invalid: Any in ["false", "YES", 0, 1, NSNull()] as [Any] {
+            info["WorkoutSyncCaptcha"] = invalid
+            XCTAssertNil(LiveSyncConfiguration(info: info))
+        }
+        for required in [true, false] {
+            info["WorkoutSyncCaptcha"] = required
+            let data = try PropertyListSerialization.data(fromPropertyList: info, format: .binary, options: 0)
+            let decoded = try PropertyListSerialization.propertyList(from: data, options: [], format: nil)
+            let plist = try XCTUnwrap(decoded as? [String: Any])
+            XCTAssertEqual(try XCTUnwrap(LiveSyncConfiguration(info: plist)).captchaRequired, required)
+        }
     }
 }
 

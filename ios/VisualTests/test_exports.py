@@ -22,6 +22,25 @@ from workout_home import prepare_home
 
 
 class ScreenshotExports(unittest.TestCase):
+    def test_account_preferences(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "ios/WorkoutGuyUITests").mkdir(parents=True)
+            app = root / "ios/WorkoutGuy"
+            app.mkdir()
+            for name in ("WorkoutGuyApp.swift", "AccountView.swift"):
+                copyfile(prepare.HERE.parent / "WorkoutGuy" / name, app / name)
+            with patch.object(navigation, "export_tree", return_value=root):
+                prepare_files("HEAD", preferences_only=True)
+            account = (app / "AccountView.swift").read_text(encoding="utf8")
+            self.assertIn('countdown(preferences).id("choices")', account)
+            self.assertIn(".onScrollGeometryChange(for: CGSize.self) { $0.contentSize }", account)
+            self.assertIn('reader.scrollTo("preferences", anchor: .bottom)', account)
+            self.assertIn('reader.scrollTo("choices", anchor: .top)', account)
+            tests = (root / "ios/WorkoutGuyUITests/FilesSettingsVisualTests.swift").read_text(encoding="utf8")
+            self.assertIn('#if true\n        ["preferences"]', tests)
+            self.assertIn('#if false\n            for id in ["settings.countdown", "settings.workoutView"]', tests)
+
     def test_current_sources(self):
         # Use the working tree so an edit that breaks an older overlay is
         # caught before the commit. Only the disposable copy is patched.
@@ -44,7 +63,12 @@ class ScreenshotExports(unittest.TestCase):
                 for module in (prepare, navigation, guide, theme):
                     stack.enter_context(patch.object(module, "export_tree", return_value=root))
                 self.assertEqual(overlay("HEAD"), root)
-                self.assertTrue(any((root / "ios/WorkoutGuyUITests").glob("*VisualTests.swift")))
+                tests = root / "ios/WorkoutGuyUITests"
+                self.assertTrue(any(tests.glob("*VisualTests.swift")))
+                if (tests / "ControlsFixture.swift").exists():
+                    # Older baselines don't provide the fixture's XCUIElement extension.
+                    sources = [p.read_text(encoding="utf8") for p in tests.glob("*.swift")]
+                    self.assertEqual(sum(s.count("func settlesOnScreen(") for s in sources), 1)
                 if overlay in (prepare_body, prepare_weekly):
                     history = (root / "ios/WorkoutGuy/HistoryView.swift").read_text(encoding="utf8")
                     self.assertIn('reader.scrollTo("body.notice", anchor: .center)', history)

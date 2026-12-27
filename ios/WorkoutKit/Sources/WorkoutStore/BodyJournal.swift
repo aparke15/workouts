@@ -31,6 +31,16 @@ public struct BodyJournal: Sendable {
 extension StoreCommand {
     public func bodyJournal() throws -> BodyJournal { try bodyJournal(deleted: nil) }
 
+    /// A sync acknowledgement can refresh Progress during the five-second
+    /// Undo window. Keep only this connection's own unchanged deletion.
+    public func bodyJournal(carryingUndoFrom previous: BodyJournal?) throws -> BodyJournal {
+        guard let previous, previous.space == space, previous.connection == db.connectionID,
+              let deleted = previous.deleted,
+              let current = try record(.bodyEntries, key: deleted.id),
+              try RecordValue(json: Data(current.payload.utf8)) == deleted else { return try bodyJournal() }
+        return try bodyJournal(deleted: deleted)
+    }
+
     private func bodyJournal(deleted: RecordValue?) throws -> BodyJournal {
         try checkReadable(.account)
         let rows = try db.rows("""

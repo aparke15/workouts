@@ -2,6 +2,9 @@ import Foundation
 
 /// A validated timeline, in seconds. Repeat and round numbers start at one.
 public struct IntervalTimer: Sendable {
+    /// Get-ready choices shared by Account, Timers and the per-set override.
+    public static let countdownOptions = [0, 3, 5, 10]
+
     public struct Phase: Sendable {
         public let kind: String
         public let seconds, block, repetition, repeats: Int

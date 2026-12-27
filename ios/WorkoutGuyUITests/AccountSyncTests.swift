@@ -70,6 +70,8 @@ final class AccountSyncTests: XCTestCase {
         launch()
         never("Program A")
         signIn("a@example.invalid")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4),
+                      "The sign-in keyboard must leave with the sheet")
         tap("tab.workout")
         see("Program A", timeout: 12)
         tap("tab.account")
@@ -220,6 +222,59 @@ final class AccountSyncTests: XCTestCase {
         never("Program A")
     }
 
+    func testPrivateMeasurementsFollowTheSignedInOwner() {
+        launch()
+        signIn("a@example.invalid")
+        tap("tab.workout")
+        see("Program A", timeout: 12)
+        tap("tab.progress")
+        tap("muscles.history")
+        let log = app.buttons["body.log"]
+        XCTAssertTrue(log.waitForExistence(timeout: 8))
+        for _ in 0..<6 where !log.settlesOnScreen() {
+            if let frame = try? log.snapshot().frame, !frame.isEmpty, frame.midY < app.frame.midY { app.swipeDown(velocity: .slow) }
+            else { app.swipeUp(velocity: .slow) }
+        }
+        XCTAssertTrue(log.settlesOnScreen())
+        tap("body.log")
+        type("81", into: "body.weight")
+        tap("body.save")
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "body.entry.")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 6))
+        XCTAssertTrue(row.label.contains("81"))
+        tap("tab.account")
+        tap("account.syncNow")
+        let status = app.descendants(matching: .any)["account.syncStatus"].firstMatch
+        XCTAssertTrue(status.wait(for: \.label, toEqual: "Sync: synced", timeout: 12))
+        tap("account.signOut")
+        tap("account.confirmSignOut")
+        signIn("b@example.invalid")
+        tap("tab.workout")
+        see("Program B", timeout: 12)
+        tap("tab.progress")
+        tap("muscles.history")
+        XCTAssertTrue(app.staticTexts["body.empty"].waitForExistence(timeout: 8))
+        XCTAssertFalse(row.exists)
+    }
+
+    func testSettingChangeIsSentShortlyAfterTheEdit() {
+        // The synthetic server refuses settings. This notice before the
+        // periodic sync shows that an edit actually scheduled a push.
+        launch(["-syntheticRefuseSettings"])
+        signIn("a@example.invalid")
+        tap("tab.workout")
+        see("Program A", timeout: 12)
+        tap("tab.account")
+        let refused = app.staticTexts["account.refused"]
+        XCTAssertFalse(refused.exists)
+        let id = "settings.unit.kg"
+        let unit = app.buttons[id]
+        for _ in 0..<6 where !unit.settlesOnScreen() { editSurface(for: id).swipeUp(velocity: .slow) }
+        XCTAssertTrue(unit.settlesOnScreen())
+        tap(id)
+        XCTAssertTrue(refused.waitForExistence(timeout: 10))
+    }
+
     func testClientsAreNotOfferedNewPrograms() {
         launch()
         signIn("client@example.invalid")
@@ -335,6 +390,30 @@ final class AccountSyncTests: XCTestCase {
         never("Program A")
     }
 
+    func testExpiredSessionRelaunchOfflineOffersRetryAndKeepsTrainingClosed() {
+        let issued = Int64(Date.now.timeIntervalSince1970 * 1000)
+        app.launchEnvironment["WORKOUT_TEST_NOW"] = String(issued)
+        launch(["-syntheticShortSession"])
+        signIn("a@example.invalid")
+        tap("tab.workout")
+        see("Program A", timeout: 12)
+        app.terminate()
+
+        // Move the fixture clock past the eight-second session without sleeping.
+        app.launchEnvironment["WORKOUT_TEST_NOW"] = String(issued + 60_000)
+        launch(["-syntheticServerOffline"])
+        let gate = app.descendants(matching: .any)["gate.offline"]
+        XCTAssertTrue(gate.waitForExistence(timeout: 10))
+        let retry = app.buttons["gate.retry"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 5))
+        XCTAssertTrue(retry.isHittable)
+        never("Program A")
+        tap("gate.retry")
+        XCTAssertTrue(gate.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["tab.workout"].exists)
+        never("Program A")
+    }
+
     func testRevokedSessionAsksToSignInAgainAndShowsNothing() {
         launch()
         signIn("a@example.invalid")
@@ -394,6 +473,18 @@ final class AccountSyncTests: XCTestCase {
         XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 6))
         app.alerts.buttons["OK"].tap()
         XCTAssertTrue(app.staticTexts["signIn.sent"].exists, "the same attempt stays open")
+
+        // This is the one path that should return keyboard focus to Email.
+        tap("signIn.differentEmail")
+        let email = app.textFields["signIn.email"]
+        XCTAssertTrue(email.wait(for: \.isEnabled, toEqual: true, timeout: 6))
+        XCTAssertTrue(app.textFields["signIn.code"].waitForNonExistence(timeout: 6))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 4))
+        email.typeText("7")
+        XCTAssertTrue((email.value as? String)?.contains("7") == true)
+        tap("signIn.close")
+        XCTAssertTrue(app.otherElements["signIn.sheet"].waitForNonExistence(timeout: 6))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4))
     }
 
     func testCaptchaBuildsUseAFreshSyntheticTokenPerStep() {
@@ -401,5 +492,125 @@ final class AccountSyncTests: XCTestCase {
         signIn("a@example.invalid")
         tap("tab.workout")
         see("Program A", timeout: 12)
+    }
+}
+
+// An edit has returned from SQLite but its view has not handled the result.
+// The Debug-only fixture opens B in that interval. B must be able to keep
+// using the screen without an alert, a retry or the old account's data.
+extension AccountSyncTests {
+    private func signInForLateReply(_ edit: String, _ flags: [String] = []) {
+        launch(["-lateReply", edit] + flags)
+        signIn("a@example.invalid")
+        tap("tab.workout")
+        see("Program A", timeout: 12)
+    }
+
+    private func showsOnlyB(_ leftovers: [String] = [], line: UInt = #line) {
+        let tab = app.buttons["tab.workout"].firstMatch
+        XCTAssertTrue(tab.waitForExistence(timeout: 20), "tab.workout", line: line)
+        tab.tap()
+        see("Program B", timeout: 12, line: line)
+        never("Program A", line: line)
+        for text in leftovers { never(text, line: line) }
+    }
+
+    // After sign-in, the keyboard can lift the tab bar under an app-wide swipe.
+    // Start inside the button's scroll view when it has one.
+    private func editSurface(for id: String) -> XCUIElement {
+        let form = app.scrollViews.containing(.button, identifier: id).firstMatch
+        return form.exists ? form : app
+    }
+
+    private func revealEdit(_ id: String, line: UInt = #line) -> XCUIElement {
+        let button = app.buttons[id].firstMatch
+        for _ in 0..<6 where !button.settlesOnScreen() {
+            let surface = editSurface(for: id)
+            if button.exists, let frame = try? button.snapshot().frame,
+               !frame.isEmpty, frame.midY < app.frame.midY {
+                surface.swipeDown(velocity: .slow)
+            } else {
+                surface.swipeUp(velocity: .slow)
+            }
+        }
+        XCTAssertTrue(button.settlesOnScreen(), id, line: line)
+        XCTAssertTrue(button.isEnabled || button.wait(for: \.isEnabled, toEqual: true, timeout: 6), id, line: line)
+        return button
+    }
+
+    func testLateSettingReplyFromThePreviousAccountChangesNothing() {
+        signInForLateReply("setting")
+        tap("tab.account")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 4),
+                      "The dismissed sign-in sheet must not cover preferences")
+        revealEdit("settings.unit.kg").tap()
+        showsOnlyB()
+        tap("tab.account")
+        XCTAssertFalse(revealEdit("settings.unit.kg").isSelected)
+        XCTAssertFalse(app.alerts["Couldn’t save setting"].exists)
+    }
+
+    func testLateTimerReplyFromThePreviousAccountChangesNothing() {
+        signInForLateReply("timer")
+        revealEdit("workout.timers").tap()
+        XCTAssertTrue(revealEdit("5s").isSelected)
+        revealEdit("3s").tap()
+        showsOnlyB()
+        XCTAssertFalse(app.buttons["timers.back"].exists)
+        revealEdit("workout.timers").tap()
+        XCTAssertTrue(revealEdit("5s").isSelected)
+    }
+
+    func testLateSkipReplyFromThePreviousAccountChangesNothing() {
+        signInForLateReply("skip")
+        revealEdit("workout.skip.day").tap()
+        showsOnlyB(["skipped"])
+        XCTAssertTrue(app.buttons["Start A"].exists)
+    }
+
+    func testLateCorrectionReplyFromThePreviousAccountChangesNothing() {
+        signInForLateReply("correction")
+        tap("Start A")
+        revealEdit("workout.log").tap()
+        see("1 of 2 sets logged")
+        let order = revealEdit("workout.order")
+        if order.value as? String == "Collapsed" { order.tap() }
+        let correct = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "workout.correct.")).firstMatch
+        XCTAssertTrue(correct.waitForExistence(timeout: 6))
+        revealEdit(correct.identifier).tap()
+        type("22.5", into: "correction.weight")
+        tap("Done")
+        revealEdit("correction.save").tap()
+        showsOnlyB(["set corrected", "sets logged"])
+        XCTAssertFalse(app.buttons["correction.undo"].exists)
+    }
+
+    func testLateBodyReplyFromThePreviousAccountChangesNothing() {
+        signInForLateReply("body")
+        tap("tab.progress")
+        tap("muscles.history")
+        revealEdit("body.log").tap()
+        type("80", into: "body.weight")
+        tap("body.save")
+        showsOnlyB()
+        tap("tab.progress")
+        tap("muscles.history")
+        XCTAssertTrue(app.staticTexts["body.empty"].waitForExistence(timeout: 8))
+    }
+
+    func testLateThemeFailureFromThePreviousAccountShowsNothing() {
+        signInForLateReply("theme", ["-failFirstTheme"])
+        tap("tab.account")
+        revealEdit("account.theme").tap()
+        revealEdit("theme.option.plum").tap()
+        showsOnlyB()
+        tap("tab.account")
+        revealEdit("account.theme").tap()
+        XCTAssertTrue(app.buttons["theme.done"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.alerts["Couldn’t save theme"].waitForExistence(timeout: 2))
+        let plum = revealEdit("theme.option.plum")
+        XCTAssertFalse(plum.isSelected)
+        plum.tap()
+        XCTAssertTrue(plum.wait(for: \.isSelected, toEqual: true, timeout: 6))
     }
 }

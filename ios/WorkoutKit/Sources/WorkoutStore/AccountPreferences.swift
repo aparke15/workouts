@@ -17,8 +17,11 @@ public struct AccountPreferences: Sendable, Equatable {
     /// Nil until a mark was chosen; the calendar then keeps its plain dot.
     public let storedMark: CalendarMark?
     public var mark: CalendarMark { storedMark ?? .standard }
+    /// Get-ready seconds before interval timers and timed sets: 0, 3, 5 or 10.
     public let countdown: Int
     public let combinedWorkoutView: Bool
+    /// What the Workout tab shows with several active programs.
+    public var workoutView: WorkoutListView { combinedWorkoutView ? .combined : .programs }
     fileprivate let space: ShownSpace
     fileprivate let connection: UUID
     fileprivate let row: RecordValue
@@ -27,11 +30,17 @@ public struct AccountPreferences: Sendable, Equatable {
 public enum PreferenceChange: Sendable, Equatable {
     case unit(String)
     case mark(CalendarMark)
+    /// The Timers picker writes the same field.
+    case countdown(Int)
+    /// The Workout tab picker writes the same field.
+    case workoutView(WorkoutListView)
 
     fileprivate var field: String {
         switch self {
         case .unit: "unit"
         case .mark: "mark"
+        case .countdown: "countdown"
+        case .workoutView: "workoutView"
         }
     }
 
@@ -39,6 +48,8 @@ public enum PreferenceChange: Sendable, Equatable {
         switch self {
         case .unit(let unit): .string(unit)
         case .mark(let mark): mark.value
+        case .countdown(let seconds): .integer(Int64(seconds))
+        case .workoutView(let view): .string(view.rawValue)
         }
     }
 }
@@ -63,6 +74,9 @@ extension StoreCommand {
         switch change {
         case .unit(let unit): guard unit == "lb" || unit == "kg" else { throw PreferenceError.invalid }
         case .mark: guard value.validMark else { throw PreferenceError.invalid }
+        case .countdown(let seconds):
+            guard IntervalTimer.countdownOptions.contains(seconds) else { throw PreferenceError.invalid }
+        case .workoutView: break
         }
         let old = try settingsRow() ?? .null
         let deleted = old.has("deletedAt")

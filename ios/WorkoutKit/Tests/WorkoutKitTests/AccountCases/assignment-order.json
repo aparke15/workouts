@@ -1,0 +1,29 @@
+{
+  "at": 5000,
+  "programs": [
+    { "id": "a", "name": "Past", "weeks": 4, "isTemplate": false, "notes": "", "createdAt": 10, "updatedAt": 10 },
+    { "id": "b", "name": "Current", "weeks": 4, "isTemplate": false, "notes": "", "createdAt": 10, "updatedAt": 10 },
+    { "id": "c", "name": "Queued", "weeks": 4, "isTemplate": false, "notes": "", "createdAt": 10, "updatedAt": 10 }
+  ],
+  "states": [
+    { "id": "b", "programId": "a", "status": "ended", "endedAt": 30, "createdAt": 20, "updatedAt": 30 },
+    { "id": "z", "programId": "b", "status": "active", "createdAt": 31, "updatedAt": 32 },
+    { "id": "y", "programId": "b", "status": "inactive", "createdAt": 33, "updatedAt": 34 },
+    { "id": "zz", "programId": "b", "status": "inactive", "createdAt": 35, "updatedAt": 36, "deletedAt": 36 },
+    { "id": "\ue001", "programId": "c", "status": "next", "after": "b", "createdAt": 37, "updatedAt": 38 },
+    { "id": "\ud83d\ude00", "programId": "c", "status": "inactive", "createdAt": 39, "updatedAt": 40 },
+    { "id": "\ue002", "programId": "c", "status": "active", "createdAt": 41, "updatedAt": 42, "deletedAt": 42 }
+  ],
+  "copy": { "id": "new", "name": "New", "weeks": 4, "isTemplate": false, "notes": "", "createdAt": 5000, "updatedAt": 5000 },
+  "active": "Current",
+  "activate": [
+    { "id": "z", "programId": "b", "status": "inactive", "createdAt": 31, "updatedAt": 5000 },
+    { "id": "\ue001", "programId": "c", "status": "inactive", "createdAt": 37, "updatedAt": 5000 },
+    { "id": "new", "programId": "new", "status": "active", "createdAt": 5000, "updatedAt": 5000 }
+  ],
+  "next": [
+    { "id": "\ue001", "programId": "c", "status": "inactive", "createdAt": 37, "updatedAt": 5000 },
+    { "id": "new", "programId": "new", "status": "next", "after": "b", "createdAt": 5000, "updatedAt": 5000 }
+  ],
+  "inactive": []
+}

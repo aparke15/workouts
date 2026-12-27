@@ -1,6 +1,7 @@
 import SwiftUI
 import WorkoutDomain
 import WorkoutStore
+import WorkoutSync
 
 struct ProgramEditingView: View {
     @Environment(TrainingModel.self) private var model
@@ -43,6 +44,7 @@ struct ProgramEditingView: View {
 
 private struct ProgramEditForm: View {
     @Environment(TrainingModel.self) private var model
+    @Environment(AccountModel.self) private var account
     @Environment(\.dismiss) private var dismiss
     @Environment(\.workoutTheme) private var theme
     @FocusState private var focus: String?
@@ -99,10 +101,12 @@ private struct ProgramEditForm: View {
             ThemedSection("Weeks") { ProgramLengthControls(edit: $edit) }
                 .listRowBackground(theme.panel)
             dayList
-            ThemedSection("Tags") {
-                if !edit.tags.isEmpty { savedTags }
-                tagEntry.id("edit.tag")
-            }.listRowBackground(theme.panel)
+            if CoachingPolicy.showsTagFilter(in: account.snapshot.context?.shownSpace?.coaching) {
+                ThemedSection("Tags") {
+                    if !edit.tags.isEmpty { savedTags }
+                    tagEntry.id("edit.tag")
+                }.listRowBackground(theme.panel)
+            }
             ThemedSection("Program notes") {
                 ProgramNotesField(label: "Program notes", id: "edit.notes", notes: $edit.notes, focus: $focus)
             }.listRowBackground(theme.panel)

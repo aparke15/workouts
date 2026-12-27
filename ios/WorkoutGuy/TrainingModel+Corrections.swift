@@ -92,6 +92,9 @@ extension TrainingModel {
         Task {
             do {
                 let updated = try await pending.value
+                #if DEBUG
+                await debug.afterReply(.correction)
+                #endif
                 committed(to: store)
                 guard self.store === store else { return }
                 if let log = loggedPerformance { finishRecordNotice(for: log) }

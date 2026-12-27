@@ -2,7 +2,7 @@
 import shutil
 import sys
 
-from prepare import HERE, export_tree, replace
+from prepare import HERE, copy_controls_fixture, export_tree, replace
 
 BASE = "97736fd3102afcf42727d980a519ba4b6c0792f9"
 
@@ -13,7 +13,7 @@ def prepare_navigation(ref):
     tests = dest / "ios/WorkoutGuyUITests"
     visual = tests / "NavigationVisualTests.swift"
     shutil.copyfile(HERE / visual.name, visual)
-    shutil.copyfile(HERE.parent / "WorkoutGuyUITests/ControlsFixture.swift", tests / "ControlsFixture.swift")
+    copy_controls_fixture(tests)
     source = visual.read_text(encoding="utf8")
     has_map = (dest / "ios/WorkoutGuy/MuscleMapView.swift").exists()
     source = source.replace("#if MUSCLE_MAP", "#if true" if has_map else "#if false")

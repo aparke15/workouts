@@ -1,0 +1,22 @@
+# Device setup and maintainer decisions
+
+[Back to the iPhone guide](../README.md)
+
+## Maintainer decisions
+
+**iOS 18.0 is pending maintainer decision on #116.** This proposed floor
+covers the SwiftUI and concurrency APIs used here while keeping iPhones
+that cannot move to iOS 26 eligible. Test the oldest supported device
+before confirming the floor.
+
+For device builds, provide an Apple account with access to the signing team,
+the team ID, a unique bundle ID, a development certificate with its private key
+and a provisioning profile covering the test phone. Xcode can manage the
+certificate and profile automatically. Pair and trust the phone, enable
+Developer Mode and select the team in Xcode. Keep credentials out of Git.
+Confirm the distribution method separately before beta.
+
+Set performance budgets on #116 before beta. On the oldest supported and
+a current phone, compare median and worst times for ten cold launches,
+ten space switches with typical and year-long histories, and a 100-set
+offline workout as described in the [iPhone plan](../../docs/specs/iphone-plan.md).

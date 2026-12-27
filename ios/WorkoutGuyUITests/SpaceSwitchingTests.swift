@@ -79,4 +79,69 @@ final class SpaceSwitchingTests: XCTestCase {
         tap("spaces.row.space-own")
         shows("My programs", "Own plan", not: ["Coach plan"])
     }
+
+    func testTrainerLibraryTagsStayHomeAndClientDeletionExplainsTheOverview() {
+        open("librarycoach@example.invalid")
+        shows("My programs", "Home plan", not: ["Robin plan"])
+        tap("workout.programs")
+        XCTAssertTrue(app.buttons["program.filter"].waitForExistence(timeout: 8))
+        let own = app.buttons["Inactive strength program, Home block"]
+        XCTAssertTrue(own.waitForExistence(timeout: 6))
+        XCTAssertEqual(own.value as? String, "strength")
+        tap("Cancel")
+        tap("workout.space")
+        tap("spaces.row.library-client")
+        shows("Robin (client)", "Robin plan", not: ["Home plan"])
+        tap("workout.programs")
+        let old = app.buttons["Inactive strength program, Robin block"]
+        XCTAssertTrue(old.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["program.filter"].exists)
+        XCTAssertFalse((old.value as? String ?? "").contains("legacy"))
+        XCTAssertFalse(text("legacy").exists)
+
+        tap("Current strength program, Robin plan")
+        let delete = app.buttons["Delete program"]
+        for _ in 0..<4 where !delete.settlesOnScreen() { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(delete.settlesOnScreen())
+        tap("Delete program")
+        let alert = app.alerts["Delete Robin plan?"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 6))
+        XCTAssertTrue(alert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@",
+            "calendar, progress and your overview of this client")).firstMatch.exists)
+        alert.buttons["Cancel"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 6))
+        let edit = app.buttons["program.edit.selected"]
+        for _ in 0..<4 where !edit.settlesOnScreen() { app.swipeDown(velocity: .slow) }
+        XCTAssertTrue(edit.settlesOnScreen())
+        tap("program.edit.selected")
+        XCTAssertTrue(app.textFields["edit.name"].waitForExistence(timeout: 6))
+        let notes = app.descendants(matching: .any)["edit.notes"].firstMatch
+        for _ in 0..<5 where !notes.settlesOnScreen() { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(notes.settlesOnScreen())
+        XCTAssertFalse(app.textFields["edit.tag"].exists)
+    }
+
+    func testTrainerJournalIsAbsentWhileViewingAClient() {
+        open("coach@example.invalid")
+        shows("My programs", "Own plan", not: ["Coach plan"])
+        tap("tab.progress")
+        tap("muscles.history")
+        XCTAssertTrue(app.buttons["body.log"].waitForExistence(timeout: 6))
+        tap("tab.workout")
+        tap("workout.space")
+        tap("spaces.row.space-coach")
+        shows("Casey (client)", "Coach plan", not: ["Own plan"])
+        tap("tab.progress")
+        tap("muscles.history")
+        XCTAssertTrue(app.staticTexts["progress.empty"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.buttons["body.log"].exists)
+        XCTAssertFalse(app.staticTexts["body.heading"].exists)
+        tap("tab.workout")
+        tap("workout.space")
+        tap("spaces.row.space-own")
+        shows("My programs", "Own plan", not: ["Coach plan"])
+        tap("tab.progress")
+        tap("muscles.history")
+        XCTAssertTrue(app.buttons["body.log"].waitForExistence(timeout: 6))
+    }
 }

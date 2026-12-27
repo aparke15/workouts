@@ -1,0 +1,64 @@
+{
+  "approval": {
+    "date": "2026-12-27",
+    "scope": "Four Account preference images for the editable countdown and Workout layout",
+    "gallerySha256": "2459a362197836b6707697db1789237e428c61b1556368a2618aedbefe9151db"
+  },
+  "evidenceCommit": "33f849a7b29af12db6f8e3f7356744d5acb9bedc",
+  "reviewedCommit": "612c4ed76113a1b5654d0410394b14c740c08229",
+  "verifiedCommit": "6e1f85cf2eee9c184908ace3fc4614b3eaefb356",
+  "command": "bash ios/VisualTests/files_settings.sh --preferences",
+  "configuration": {
+    "device": "iPhone 14",
+    "orientation": "portrait",
+    "scale": 3,
+    "pixels": [
+      1170,
+      2532
+    ],
+    "runtime": "iOS 27.3 (24C64)",
+    "xcode": "27.3 (27C47)",
+    "synthetic": true,
+    "networkGuard": true,
+    "locale": "en_US",
+    "language": "en",
+    "zone": "America/New_York",
+    "clockMillis": 1800000000000,
+    "appearance": [
+      "dark",
+      "light"
+    ],
+    "increaseContrast": false,
+    "contentSize": {
+      "default": "UICTContentSizeCategoryL",
+      "large": "UICTContentSizeCategoryAccessibilityM"
+    },
+    "statusBar": "09:41, charged 100%, Wi-Fi 3 bars, cellular 4 bars"
+  },
+  "state": {
+    "editable": true,
+    "countdownSeconds": 10,
+    "workoutView": "Combined",
+    "hittableAboveTabs": true,
+    "belowHeading": true
+  },
+  "images": {
+    "files-preferences-dark-default.png": {
+      "sha256": "1cb11c7f461c1cbe1bc5dba3e4200572b3812399891edc2bff1f379f1a5b3d1d",
+      "rgbSha256": "a80aa7ee4b4e06f29967b610ac582c9e9f2a1717a8f2d7098842348ad34a61dc"
+    },
+    "files-preferences-dark-large.png": {
+      "sha256": "60539301725958bb76c67a4af526e7dd1666985b29f7fd76652306171b15e57a",
+      "rgbSha256": "8d67a8b05aebcb0855a3418e4e0b70719735d33a1b85f656480f46ca6747ecf6"
+    },
+    "files-preferences-light-default.png": {
+      "sha256": "0e30ccc38f68c0a52930655149527f0f1c7fe48d65fef3d5b10c5d6dc39c1c97",
+      "rgbSha256": "4696a8de2ab0f74d2586aab662b27d4ee41bb783f63636d292a64a83027aa053"
+    },
+    "files-preferences-light-large.png": {
+      "sha256": "31ec5bd8ced84a84de934a7214ceeeae9c5d8b74294953cc0002f01370a52d5d",
+      "rgbSha256": "95181185c6f676c6a0935ee0ad34fc87b019e41e47a0649d7ecafac078a6a65b"
+    }
+  },
+  "verificationEvidenceCommit": "23cb670b8836928b54b13f352843e9e5d41b59e2"
+}

@@ -69,6 +69,21 @@ final class AccountModel {
         run { service, online in await service.start(online: online) }
         // Let the scene trigger the first sync only after start is in the queue.
         configured = environment.isConfigured
+        #if DEBUG
+        if synthetic != nil, TrainingDebug.testing {
+            training.debug.switchAccount = { [weak self] in
+                guard let self, self.synthetic != nil else { return }
+                // Only the offline UI fixtures use this queue. Finish each step
+                // before returning the held reply to the view model.
+                self.signOut(discardUnsent: true)
+                await self.queue?.value
+                self.sendCode(to: "b@example.invalid")
+                await self.queue?.value
+                self.verify(SyntheticAccountServer.code)
+                await self.queue?.value
+            }
+        }
+        #endif
         if configured { watchNetwork() }
     }
 
@@ -437,6 +452,7 @@ final class AccountModel {
     private func settleTraining(reload: Bool) async {
         guard let training, let service else { return }
         training.canEditPrograms = snapshot.context?.canEditPrograms ?? true
+        training.ownerJournalScope = snapshot.ownerJournalScope
         switch snapshot.phase {
         case .unavailable, .signedOut:
             if training.accountScope != nil || training.store?.isLocal == false { training.leaveScope() }

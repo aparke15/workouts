@@ -107,11 +107,13 @@ struct HistoryView: View {
                         reader.scrollTo("exercise-history", anchor: .top)
                     }
                         .padding(.horizontal)
-                    BodyMeasurementsView {
-                        followHistory = false
-                        reader.scrollTo("body.notice", anchor: .center)
-                    }
+                    if model.canOpenBodyJournal {
+                        BodyMeasurementsView {
+                            followHistory = false
+                            reader.scrollTo("body.notice", anchor: .center)
+                        }
                         .padding().id("body-measurements")
+                    }
                 }
                 Group {
                     if history.exerciseHistories.isEmpty {

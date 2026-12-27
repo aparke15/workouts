@@ -1,25 +1,31 @@
 # Native iPhone migration plan
 
-Draft for [epic #115](https://github.com/aparke15/workouts/issues/115) against b8ae2e6. The first deliverable is a workout that survives termination in airplane mode. Keep the PWA supported throughout. No production schema change, automatic browser extraction, watch app, HealthKit integration or PWA sunset is proposed.
+Plan for [epic #115](https://github.com/aparke15/workouts/issues/115). The [iPhone app](../../ios/README.md) supports offline workouts, including recovery after termination. The PWA stays supported throughout. No production schema change, automatic browser extraction, watch app, HealthKit integration or PWA sunset is proposed.
 
 ### Baseline refresh and remaining acceptance work
 
-Track [sign-out, account ownership and offline startup](iphone-personal-coverage.md#sign-out-account-ownership-and-offline-startup) through #249. The offline client has program and workout templates (#162), week selection (#164), whole and partial workout skipping with Undo (#165, #166) and exercise demos. Verify the live peer path under #120, including a revoked session with unsent personal and client workouts, an expired session on relaunch, blocked goal recovery and the effect of device copies on shared history.
+Track [sign-out, account ownership and startup](iphone-personal-coverage.md#sign-out-account-ownership-and-offline-startup) through #250. The offline client has program and workout templates (#162), week selection (#164), whole and partial workout skipping with Undo (#165, #166) and exercise demos. Under #120, verify the first screen during a slow sign-in and space switch, a revoked session with unsent personal and client workouts, an expired session on relaunch, blocked goal recovery and the effect of device copies on shared history.
 
-As each screen changes, extract feature views and move debug fault injection out of TrainingModel. Use [ADR 0010](../adr/0010-native-record-models.md) for record and presentation boundaries. Move verification logs into area guides linked by a short iOS README. Check these items against the [December audit](../audits/2026-12-17-iphone-refactor.md) before beta. Live sign-in, mixed-client convergence, coaching, signing and device recovery still require separate evidence.
+The [feature split](https://github.com/aparke15/workouts/pull/187) moved test faults into [TrainingDebug](../../ios/WorkoutGuy/TrainingDebug.swift). Use [ADR 0010](../adr/0010-native-record-models.md) for record and presentation boundaries. The [iPhone guide](../../ios/README.md) links the verification notes by area. Recheck the [December audit](../audits/2026-12-17-iphone-refactor.md) before beta. Live sign-in, mixed-client convergence, coaching, signing and [device recovery](iphone-cutover.md) still require separate evidence.
+
+| Decision | Required evidence |
+| --- | --- |
+| Merge code with live sign-in disabled | Review the combined diff against current main. Record the desktop checks and [Gaius results](../../ios/docs/verification.md#comparing-the-two-simulator-runtimes) for the final inputs. Match changed images to approved references and record any remaining differences. Obtain the maintainer's merge decision. |
+| Enable sign-in and shared training | Complete the [account checks](../../ios/docs/auth-sync.md#the-live-gate), including mixed-client recovery, and [coaching checks](../../ios/docs/trainer-client.md#leaving-and-deleting-when-signed-in). Use a disposable service and synthetic identities. |
+| Expand the beta | Complete the [hardware record](iphone-cutover.md#hardware-record-for-the-maintainer), [device decisions](../../ios/docs/device-setup.md) and release review below. |
 
 ## Parallel implementation and visual review
 
 1. Split the app shell, training model, program and workout views by feature. Isolate debug fault injection. Review the move and verify unchanged behavior before changing presentation.
 2. The design lane owns shared SwiftUI components and the app shell. Start with the web default dark palette, type scale, spacing and radii from `src/index.css` and `src/domain/theme.ts`. Prioritize centered full-width and prominent buttons and editable fields with 44 pt minimum targets. Weight and rep fields select once on focus, allow subsequent caret placement and use the appropriate keyboard. Add the set row, card and day header.
 3. The logic lane owns WorkoutKit and new screens for #120, #121 and #122. Use shared components as they land. The coordinator assigns one owner per screen and its tests before either lane edits them. Migrate the 68 existing UI journeys to stable accessibility identifiers alongside each screen, preserving spoken labels and checking user-visible values separately.
-4. Match Today, Progress, Calendar, Timers and Account navigation. Restyle one assigned screen at a time. Keep native sheets, swipe actions and haptics where useful. Track deliberate differences and their approval under #123. Additional theme choices come later.
+4. Keep the [four tabs](../../ios/docs/navigation.md) in sync with the web layout. Workout opens Today and contains Timers. Progress, Calendar and Account have their own tabs. Apply the [selected theme](../../ios/docs/themes.md) to new screens. Track deliberate differences and their approval under #123.
 
 ### Initial cutover and follow-up
 
 The 20 navigation images in #191 establish the initial cutover baseline. After cutover, run another UI pass with feedback from the phone. Revisit the hierarchy of disabled actions, large-text navigation and screen layouts alongside the web app. Keep checking any changed references against the approved baseline.
 
-Track the interactive Progress muscle map and the 64 animated exercise demos as feature work under #121. The navigation baseline shows exercise history in Progress. See [personal coverage](iphone-personal-coverage.md) for the body-map and Phase 40 checks.
+The interactive [muscle map](../../ios/docs/muscle-map.md), [64 offline demos](../../ios/docs/demo-player.md), [weekly trends](../../ios/docs/weekly-progress.md) and [exercise history](../../ios/docs/exercise-history.md) have simulator comparisons. See [personal coverage](iphone-personal-coverage.md) for the remaining physical-device checks.
 
 ### Design review evidence
 
@@ -41,7 +47,7 @@ Track the interactive Progress muscle map and the 64 animated exercise demos as 
 | [#122](https://github.com/aparke15/workouts/issues/122) | Both | #120 | Trainer and client role reversals, revocation and isolation |
 | [#123](https://github.com/aparke15/workouts/issues/123) | Device owner with desktop recovery | #119, #120, #121, #122 | Signed beta, recovery rehearsal and release decision |
 
-The longest dependency chain runs through replication and coaching. While Xcode is pending, start Swift package work and fixture review. After #118 split file transfer, sync and personal features. Subdivide each journey group before assigning implementation. Re-estimate after measuring the first slice.
+The longest dependency chain runs through replication and coaching. Simulator tests exercise those paths with synthetic providers. Mixed-device tests need separate trainer and client identities and a browser peer.
 
 ## Design and contracts
 
@@ -55,7 +61,7 @@ The longest dependency chain runs through replication and coaching. While Xcode 
 
 1. Desktop runs Node 26 with the pinned pnpm version. Reproduce .github/workflows/test.yml with pnpm install --frozen-lockfile, pnpm typecheck, pnpm test and pnpm e2e with Chromium installed. Keep real-schema PGlite and fake-server browser suites separate. Never use local-assets.
 2. Generate fixtures twice from clean state. Each case includes source SHA, registry version, initial rows, UTC instant, local zone, ID sequence, ordered actions, expected rows and diagnostics. Diff canonical JSON by scope, kind and ID. Preserve array order and exact integers. Add fractional weights and clocks crossing midnight. Fail CI on missing kinds, unreviewed drift or a new unmapped journey.
-3. Gaius runs swift test on identical fixtures. Include old-store upgrades and termination at transaction boundaries. Once Xcode is available, record xcodebuild -version and xcrun simctl list devices available. Run xcodebuild test on a named shared scheme and pinned simulator destination from a fresh checkout. Retain failing xcresult bundles with synthetic data only.
+3. On Gaius run [the verifier](../../ios/docs/verification.md) in a clean checkout. Record the Git tree, Xcode build and runtime alongside each test inventory. Include old-store upgrades and termination at transaction boundaries. Retain failing xcresult bundles with synthetic data only.
 4. Pair browser and native against disposable Supabase. Alternate the writer and replay delayed responses. After quiescence compare visible authorized rows and tombstones, pending and refused lists, and per-client cursor progress. Require no unexplained differences. Exercise #104, #107, #109 and #111 before enabling affected flows. Require resolution or a tested exclusion approved on #115.
 5. On the oldest supported phone and a current phone run ten cold launches, ten space switches on typical and year-long histories, and a 100-set offline session. Record median and worst timings, device, OS, dataset and network. Set budgets on #116 before the beta comparison. Require zero dropped or duplicate sets, crashes, cross-account reads or partial restores.
 

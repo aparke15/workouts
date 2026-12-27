@@ -1,14 +1,24 @@
 import SwiftUI
 import WorkoutDomain
 import WorkoutStore
+import WorkoutSync
 
 extension TrainingModel {
+    var canOpenBodyJournal: Bool {
+        guard let store, let space else { return false }
+        if store.isLocal { return space.owner == .anonymous && space.id == ShownSpace.local.id }
+        guard let scope = store.scope else { return false }
+        return ownerJournalScope == scope && scope.shown == space
+    }
+
     func bodyJournal(_ action: BodyAction? = nil, reviewing journal: BodyJournal? = nil,
                      days: BodyDay) async throws -> BodyJournal {
-        guard let store, let space, space.owner == .anonymous, space.id == ShownSpace.local.id else {
-            throw StoreError.wrongSpace
+        guard let store, let space, canOpenBodyJournal else { throw StoreError.wrongSpace }
+        guard let action else {
+            let read = try await store.command(in: space) { try $0.bodyJournal(carryingUndoFrom: journal) }
+            guard self.store === store, self.space == space, canOpenBodyJournal else { throw StoreError.wrongSpace }
+            return read
         }
-        guard let action else { return try await store.command(in: space) { try $0.bodyJournal() } }
         guard let journal, !saving else { throw BodyError.stale }
         saving = true
         defer { if self.store === store { saving = false } }
@@ -23,8 +33,12 @@ extension TrainingModel {
             #endif
             return (updated, try tx.trainingSnapshot())
         }
-        guard self.space == space else { throw StoreError.wrongSpace }
+        #if DEBUG
+        await debug.afterReply(.body)
+        #endif
+        guard self.store === store, self.space == space, canOpenBodyJournal else { throw StoreError.wrongSpace }
         snapshot = fresh
+        committed(to: store)
         return updated
     }
 }
@@ -147,11 +161,11 @@ struct BodyMeasurementsView: View {
 
     private func load() async {
         do {
-            let fresh = try await model.bodyJournal(days: days)
+            let fresh = try await model.bodyJournal(reviewing: undoUntil == nil ? nil : journal, days: days)
             try Task.checkCancellation()
             journal = fresh
             loadFailed = false
-            undoUntil = nil
+            if fresh.deletedDay == nil { undoUntil = nil }
         } catch {
             guard !Task.isCancelled else { return }
             journal = nil
