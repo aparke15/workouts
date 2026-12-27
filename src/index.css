@@ -1,5 +1,10 @@
 @import 'tailwindcss';
 
+/* Native code and decision records can add unused utilities, changing the asset
+ * names that installed web clients use to find downloaded demos offline. */
+@source not '../ios';
+@source not '../docs/adr';
+
 /*
  * Colors are tokens; a theme is a set of values for them (see src/ui/theme.ts). The values here
  * are the default theme, midnight. Components use only these (bg-base, text-on-ink, ...), never
