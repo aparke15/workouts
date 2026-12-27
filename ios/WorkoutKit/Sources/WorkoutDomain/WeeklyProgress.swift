@@ -38,9 +38,9 @@ public struct WeeklyProgress: Sendable {
             guard let ms = value.number, abs(ms) <= 8.64e15 else { return nil }
             return local.progressWeek(at: Date(timeIntervalSince1970: ms.rounded(.towardZero) / 1000))
         }
-        for workout in workouts where !workout.has("deletedAt") {
-            guard let program = workout["programId"].key, live.contains(program),
-                  let key = start(workout["endedAt"]) else { continue }
+        let visible = workouts.filter { !$0.has("deletedAt") && $0["programId"].key.map(live.contains) == true }
+        for workout in DeviceCopy.countedOnce(visible) {
+            guard let key = start(workout["endedAt"]) else { continue }
             weeks[key, default: Week(start: key)].workouts += 1
             weeks[key]?.activeMs += workout["activeMs"].number ?? 0
         }

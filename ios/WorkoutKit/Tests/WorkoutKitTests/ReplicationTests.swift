@@ -45,6 +45,82 @@ private func expectFailure<E: Error & Equatable>(
 }
 
 extension WorkoutStoreTests {
+    func testReplicationInterruptedDeviceCopyPublishesItsProgramLast() async throws {
+        let url = try temporaryStoreURL()
+        let store = try WorkoutStore(url: url, initialSpace: room)
+        let copy: JSON = ["id": "devcopy-x-p", "name": "Device copy", "createdAt": 7,
+                          "updatedAt": 7, "weeks": 1, "isTemplate": false]
+        let edited: JSON = ["id": "devcopy-y-p", "name": "Edited", "createdAt": 7,
+                            "updatedAt": 9, "weeks": 1, "isTemplate": false]
+        try await store.command(in: room) { tx in
+            try tx.write(.programs, copy)
+            try tx.write(.programs, edited)
+            try tx.write(.programs, program("original", 7))
+            try tx.write(.days, ["id": "devcopy-x-d", "programId": copy["id"], "name": "Day",
+                                  "createdAt": 1, "updatedAt": 1, "order": 0, "type": "strength"])
+            try tx.write(.programStates, ["id": copy["id"], "programId": copy["id"],
+                                          "status": "inactive", "createdAt": 7, "updatedAt": 7])
+        }
+        enum Cut: Error { case offline }
+        let interrupted = Probe { call, _ in
+            if call["rows"].elements?.first?["kind"] == "programStates" { throw Cut.offline }
+            return []
+        }
+        do {
+            _ = try await Replicator(store: store, transport: interrupted).replicate(.space, in: room)
+            XCTFail("Expected interruption before program state")
+        } catch Cut.offline {}
+        let first = await interrupted.requests
+        XCTAssertEqual(first.compactMap { $0["rows"].elements?.map(\.id) },
+                       [[edited.id, "original"], ["devcopy-x-d"], [copy.id]])
+        let reopened = try WorkoutStore(url: url, initialSpace: room)
+        try await reopened.command(in: room) { tx in
+            XCTAssertEqual(try tx.pendingKeys(.programs), [copy.id])
+            XCTAssertEqual(try tx.pendingKeys(.programStates), [copy.id])
+            XCTAssertTrue(try tx.pendingKeys(.days).isEmpty)
+        }
+        let retry = Probe { _, _ in [] }
+        let result = try await Replicator(store: reopened, transport: retry).replicate(.space, in: room)
+        let second = await retry.requests
+        let sent = second.compactMap { $0["rows"].elements?.first }
+        XCTAssertEqual(sent.map { $0["kind"] }, ["programStates", "programs"])
+        XCTAssertEqual(sent.last?["data"], copy)
+        XCTAssertEqual(result.pushed, 2)
+    }
+
+    func testReplicationDeviceCopyRechecksAnEditDuringUpload() async throws {
+        let store = try WorkoutStore(url: temporaryStoreURL(), initialSpace: room)
+        let edited: JSON = ["id": "devcopy-x-p", "name": "Changed", "createdAt": 3,
+                            "updatedAt": 4, "weeks": 1, "isTemplate": false]
+        try await store.command(in: room) { tx in
+            try tx.write(.programs, ["id": "devcopy-x-p", "name": "Initial", "createdAt": 3,
+                                     "updatedAt": 3, "weeks": 1, "isTemplate": false])
+            try tx.write(.days, ["id": "d", "programId": "devcopy-x-p", "name": "Day",
+                                 "updatedAt": 3, "order": 0, "type": "strength"])
+        }
+        let probe = Probe { call, _ in
+            if call.has("rows") {
+                XCTAssertEqual(call["rows"].elements?.first?["kind"], "days")
+                try await store.command(in: room) { tx in
+                    try tx.write(.programs, edited)
+                    try tx.write(.programs, ["id": "devcopy-y-p", "name": "Another", "createdAt": 5,
+                                             "updatedAt": 5, "weeks": 1, "isTemplate": false])
+                }
+            }
+            return []
+        }
+        let result = try await Replicator(store: store, transport: probe).replicate(.space, in: room)
+        XCTAssertEqual(result.pushed, 1)
+        try await store.command(in: room) { tx in
+            XCTAssertEqual(try tx.pendingKeys(.programs), [edited.id, "devcopy-y-p"])
+        }
+        let retry = Probe { _, _ in [] }
+        _ = try await Replicator(store: store, transport: retry).replicate(.space, in: room)
+        let sent = await retry.requests
+        XCTAssertEqual(sent.compactMap { $0["rows"].elements?.first?.id }, [edited.id, "devcopy-y-p"])
+        XCTAssertEqual(sent.first?["rows"].elements?.first?["data"], edited)
+    }
+
     func testReplicationPullFailureRollsBackPageAndCursorAcrossReopen() async throws {
         let url = try temporaryStoreURL()
         let catchUp = SyncCursor.CatchUp(until: 8, known: [.days])
