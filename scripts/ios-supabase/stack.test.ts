@@ -48,6 +48,25 @@ it('owns only its named stack and removes the temporary project after a client f
   await expect(stat(path)).rejects.toMatchObject({ code: 'ENOENT' });
 });
 
+it('redacts CLI errors and cleans up even if startup only partially succeeds', async () => {
+  vi.stubEnv('WORKOUT_SUPABASE_CLI', undefined);
+  vi.stubEnv('WORKOUT_SUPABASE_CACHE', undefined);
+  const client = vi.fn();
+  const commands: string[] = [];
+  execute.mockImplementation((_file, args: string[], _options, callback) => {
+    commands.push(args[0]!);
+    if (args[0] === 'start') {
+      const failure = Object.assign(new Error('private CLI message'), {
+        code: 1, stdout: 'private command output', stderr: 'private service settings',
+      });
+      callback(failure);
+    } else callback(null, { stdout: cliVersion });
+  });
+  await expect(withStack(client)).rejects.toThrow(/^Local Supabase start failed \(1\)$/);
+  expect(client).not.toHaveBeenCalled();
+  expect(commands).toEqual(['--version', 'start', 'stack']);
+});
+
 it('uses only a local, high-port HTTP origin, never an external host or URL with credentials', () => {
   expect(localOrigin('http://localhost:12345/')).toBe('http://127.0.0.1:12345');
   expect(localOrigin(api)).toBe(api);

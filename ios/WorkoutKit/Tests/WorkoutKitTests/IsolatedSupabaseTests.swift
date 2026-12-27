@@ -5,6 +5,15 @@ import XCTest
 @testable import WorkoutStore
 @testable import WorkoutSync
 
+// This source is shared between the package and the simulator-only host.
+private func fixtureWrite(_ id: String = "new", _ at: Int64 = 100) -> TrainingWrite {
+    struct FixedID: IDSource {
+        let id: String
+        func nextID() -> String { id }
+    }
+    return TrainingWrite(at: at, ids: FixedID(id: id))
+}
+
 /// Only scripts/ios-supabase/run.ts runs this fixture. It starts an empty
 /// database and two independent browser sessions. The transport below can
 /// drop replies, but never supplies a row, an auth answer or a status code.
@@ -122,25 +131,25 @@ final class IsolatedSupabaseTests: XCTestCase {
                 var edit = try tx.programEdit(RecordKey(id), reviewing: tx.programLineup())
                 XCTAssertEqual(edit.name, recovery ? "Phone plan" : "Web plan")
                 edit.name = recovery ? "Owner recovered" : "Phone plan"
-                try tx.saveProgramEdit(edit, stamp("program", recovery ? 50 : 30))
+                try tx.saveProgramEdit(edit, fixtureWrite("program", recovery ? 50 : 30))
             }
             let preferences = try tx.accountPreferences()
             XCTAssertEqual(preferences.countdown, recovery ? 10 : 5)
             try tx.changePreference(.countdown(recovery ? 3 : 10), reviewing: preferences,
-                                    stamp("setting", recovery ? 50 : 30))
+                                    fixtureWrite("setting", recovery ? 50 : 30))
             XCTAssertEqual(try tx.syncBacklog().pending, recovery ? 2 : 3)
             guard recovery else { return }
             // Create a real workout through the same commands as the app.
             // These dependent records must survive losing the session as a group.
-            try tx.startOneOff(name: "Park", stamp("local-day", 1_000))
+            try tx.startOneOff(name: "Park", fixtureWrite("local-day", 1_000))
             let movement: RecordValue = [
                 "name": "Push-up", "metric": "reps_only", "defaultSets": 2, "repRange": "8-15",
                 "restSeconds": 90, "progression": ["type": "double_progression", "unit": "kg", "increment": 1],
             ]
-            try tx.addWorkoutExercise(XCTUnwrap(tx.trainingSnapshot().target), input: movement, stamp("push", 2_000))
-            try tx.logSet(plan: "push:w1:s1", reps: 11, stamp("log-1", 5_000))
-            try tx.logSet(plan: "push:w1:s2", reps: 9, stamp("log-2", 95_000))
-            try tx.finishWorkout(stamp("finished", 100_000))
+            try tx.addWorkoutExercise(XCTUnwrap(tx.trainingSnapshot().target), input: movement, fixtureWrite("push", 2_000))
+            try tx.logSet(plan: "push:w1:s1", reps: 11, fixtureWrite("log-1", 5_000))
+            try tx.logSet(plan: "push:w1:s2", reps: 9, fixtureWrite("log-2", 95_000))
+            try tx.finishWorkout(fixtureWrite("finished", 100_000))
             XCTAssertEqual(try tx.liveRows(.setLogs, program: "one-offs").count, 2)
             XCTAssertEqual(try tx.liveRows(.workouts, program: "one-offs").count, 1)
         }
@@ -220,9 +229,9 @@ final class IsolatedSupabaseTests: XCTestCase {
         try await store.command(in: anonymous) { tx in
             XCTAssertNil(try tx.record(.programs, id: "first"))
             XCTAssertNil(try tx.record(.programs, id: "one-offs"))
-            _ = try tx.createProgram(name: "Offline", weeks: 1, stamp("local-only", 200))
+            _ = try tx.createProgram(name: "Offline", weeks: 1, fixtureWrite("local-only", 200))
         }
-        let phone = AccountService(store: store, environment: environment, stamp: { stamp() })
+        let phone = AccountService(store: store, environment: environment, stamp: { fixtureWrite() })
         let signedOut = await phone.start(online: true)
         XCTAssertEqual(signedOut.localTraining, .moves)
         try await confirm(phone, driver, at: "adopt")
@@ -235,9 +244,9 @@ final class IsolatedSupabaseTests: XCTestCase {
             for id in ["first", "one-offs", "remote-a", "remote-b"] {
                 XCTAssertNil(try tx.record(.programs, id: id))
             }
-            try tx.addDay(program: "local-only", name: "Day", stamp("local-day-two", 300))
+            try tx.addDay(program: "local-only", name: "Day", fixtureWrite("local-day-two", 300))
         }
-        let reopened = AccountService(store: try WorkoutStore(url: url), environment: environment, stamp: { stamp() })
+        let reopened = AccountService(store: try WorkoutStore(url: url), environment: environment, stamp: { fixtureWrite() })
         _ = await reopened.start(online: true)
         let settled = await reopened.sync(online: true)
         XCTAssertEqual(settled.context?.role, .personal)
@@ -259,9 +268,15 @@ final class IsolatedSupabaseTests: XCTestCase {
         #if targetEnvironment(simulator)
         // Each simulator is newly created for this test. Require the real
         // iOS vault to work, including cleanup during the interrupted logout.
+        guard Bundle.main.bundleIdentifier == "invalid.example.IsolatedSync" else {
+            return XCTFail("Run the simulator test in the isolated app host")
+        }
         let vault = KeychainSessionVault(namespace: UUID())
-        XCTAssertTrue(try vault.load() == nil)
-        addTeardownBlock { try vault.remove() }
+        guard try vault.load() == nil else { return XCTFail("The new namespace was not empty") }
+        addTeardownBlock {
+            try vault.remove()
+            XCTAssertTrue(try vault.load() == nil)
+        }
         #else
         let vault = SyntheticMemoryVault()
         #endif
@@ -274,7 +289,7 @@ final class IsolatedSupabaseTests: XCTestCase {
         addTeardownBlock { try FileManager.default.removeItem(at: folder) }
         func open() throws -> AccountService {
             let store = try WorkoutStore(url: folder.appending(path: "phone.sqlite"))
-            return AccountService(store: store, environment: environment, stamp: { stamp() })
+            return AccountService(store: store, environment: environment, stamp: { fixtureWrite() })
         }
 
         let first = try open()

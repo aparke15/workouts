@@ -63,11 +63,11 @@ export async function runPhone(stack: LocalStack, scratch: string, simulator: st
     }
     const build = join(scratch, 'build');
     const args = simulator ? [
-      'test', '-quiet', '-project', 'ios/WorkoutGuy.xcodeproj', '-scheme', 'WorkoutGuy',
+      'test', '-quiet', '-project', 'ios/IsolatedSync/IsolatedSync.xcodeproj', '-scheme', 'IsolatedSync',
       '-destination', 'platform=iOS Simulator,id=' + simulator, '-configuration', 'Debug',
       '-derivedDataPath', build, '-resultBundlePath', join(scratch, 'Isolated.xcresult'),
-      '-parallel-testing-enabled', 'NO', '-only-testing:WorkoutKitTests/IsolatedSupabaseTests',
-      'CODE_SIGNING_ALLOWED=NO', 'OTHER_SWIFT_FLAGS=$(inherited) -DWORKOUT_ISOLATED_SUPABASE',
+      '-parallel-testing-enabled', 'NO', '-only-testing:IsolatedSyncTests/IsolatedSupabaseTests',
+      'CODE_SIGN_IDENTITY=-', 'DEVELOPMENT_TEAM=',
     ] : [
       'test', '--package-path', 'ios/WorkoutKit', '--scratch-path', build,
       '-Xswiftc', '-DWORKOUT_ISOLATED_SUPABASE', '--filter', 'IsolatedSupabaseTests',
