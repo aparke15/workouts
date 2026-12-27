@@ -34,6 +34,13 @@ struct VerificationSheet: View {
                     } else if status != .finished {
                         widget(attempt)
                     }
+                    Button("Cancel") {
+                        status = .finished
+                        complete(nil)
+                    }
+                    .buttonStyle(WorkoutButtonStyle(variant: .secondary))
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("verification.cancel")
                 }
                 .padding()
                 .frame(maxWidth: 560)
@@ -41,15 +48,6 @@ struct VerificationSheet: View {
             }
             .navigationTitle("Verify it’s you")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        status = .finished
-                        complete(nil)
-                    }
-                    .accessibilityIdentifier("verification.cancel")
-                }
-            }
         }
     }
 
