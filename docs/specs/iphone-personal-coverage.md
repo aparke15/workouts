@@ -316,6 +316,10 @@ the saved result and closes the offer.
 
 For #244, the [web recovery cases](../../src/sync/spaceLifecycle.test.ts) cover training set aside for the original user and a late acknowledgement arriving after a newer edit. Web can open a second account while keeping those records locally. The iPhone refuses the second account until the owner returns or explicitly removes the local data. Test recovery for both personal and shared spaces, including work logged before the first space loads. Browser-specific recovery keys must stay out of sync and exported files.
 
+The [web privacy notice](../../src/legal/privacy.html) updated in #245 describes records kept on a shared device. Review the iPhone's own removal and recovery wording before enabling sign-in. #248 and #246 only changed tests and CI.
+
+For #249, the [web backup test](../../src/sync/backup.test.ts) changes a record and deletes another between pages in a space that is not open. Only the latest versions belong in that section. The iPhone exports a local SQLite snapshot, so there is no paged server export on the phone. [PhoneBackupTests.swift](../../ios/WorkoutKit/Tests/WorkoutDomainTests/PhoneBackupTests.swift) covers exported deletion markers in `testAllKindsAndTombstones`. [RoleRestoreTests.swift](../../ios/WorkoutKit/Tests/WorkoutDomainTests/RoleRestoreTests.swift) exercises section selection in `testRoleServerSelectsOnlyMatchingClientSectionAndOptionalAccount`. Include the web file from this scenario in the cross-device restore rehearsal under #119.
+
 ### Web changes through 39c0d4f
 
 - [x] #209 Training assignments survive a partial failure or a lost response. In [CoachingJourneyTests.swift](../../ios/WorkoutKit/Tests/WorkoutKitTests/Coaching/CoachingJourneyTests.swift), `testPartialAssignmentRetryLeavesTheSuccessfulClientUntouched` and `testARetryAfterALostReplySendsNoSecondCopy` exercise the native retry path. Verify with separate hosted test identities under #122.
