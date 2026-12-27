@@ -34,7 +34,7 @@ async function swiftPeer(port: number) {
 
 it(native ? 'web and Swift sync over loopback and exercise Google sign-in' : 'the web sign-in rehearsal round-trips a program and private settings', async () => {
   const server = fork(new URL('../../e2e/fake-supabase.ts', import.meta.url), [], {
-    execArgv: [], env: { ...process.env, FAKE_SUPABASE_PORT: '0' },
+    execArgv: [], env: { ...process.env, FAKE_SUPABASE_PORT: '0', FAKE_SUPABASE_SIGN_IN_REHEARSAL: '1' },
   });
   try {
     const [port] = await Promise.race([
@@ -52,8 +52,13 @@ it(native ? 'web and Swift sync over loopback and exercise Google sign-in' : 'th
     vi.stubEnv('VITE_SUPABASE_URL', origin);
     vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'fake-anon-key');
 
-    await sb.sendCode(email);
-    await sb.verifyCode(email, '123456');
+    // Require a fresh response on both sides of the email exchange. The
+    // Swift client also tries a response already consumed by this browser.
+    const sent = 'synthetic-captcha-web-send';
+    await expect(sb.sendCode(email)).rejects.toThrow('Fresh verification required');
+    await sb.sendCode(email, sent);
+    await expect(sb.verifyCode(email, '123456', sent)).rejects.toThrow('Fresh verification required');
+    await sb.verifyCode(email, '123456', 'synthetic-captcha-web-verify');
     await sb.setAccountType('individual');
     const space = await sb.createSpace('my programs', true);
     async function sync() {
@@ -82,8 +87,15 @@ it(native ? 'web and Swift sync over loopback and exercise Google sign-in' : 'th
       native ? { ...settings, countdown: 10, updatedAt: 30 } : settings,
     ]);
     await sb.signOut();
-    await sb.sendCode('other@example.invalid');
-    await sb.verifyCode('other@example.invalid', '123456');
+    await expect(sb.verifyCode(email, '123456', 'synthetic-captcha-web-retry'))
+      .rejects.toThrow('Token has expired or is invalid');
+    if (native) {
+      // A wrong email code also consumes its accompanying verification.
+      await expect(sb.sendCode('other@example.invalid', 'synthetic-captcha-phone-wrong'))
+        .rejects.toThrow('Fresh verification required');
+    }
+    await sb.sendCode('other@example.invalid', 'synthetic-captcha-other-send');
+    await sb.verifyCode('other@example.invalid', '123456', 'synthetic-captcha-other-verify');
     expect(await sb.accountRemote.pull(0, 10, ['accountSettings'])).toEqual([]);
     expect(await sb.supabaseRemote(space.id).pull(0, 10, ['programs'])).toEqual([]);
     await sb.signOut();

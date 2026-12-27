@@ -26,7 +26,7 @@ final class MixedClientSignInTests: XCTestCase {
 
     func testSignedInWebPeer() async throws {
         let environment = AccountEnvironment(remote: try transport(), vault: SyntheticMemoryVault(),
-                                             captchaRequired: false, google: nil, now: { 1_000_000 })
+                                             captchaRequired: true, google: nil, now: { 1_000_000 })
         let url = try databaseURL()
         func open() throws -> AccountService {
             let store = try WorkoutStore(url: url)
@@ -36,13 +36,19 @@ final class MixedClientSignInTests: XCTestCase {
         let phone = try open()
         let start = await phone.start(online: true)
         XCTAssertEqual(start.phase, .signedOut)
-        let sent = try await phone.sendCode(to: "web-peer@example.invalid", captcha: nil)
+        let sent = try await phone.sendCode(to: "web-peer@example.invalid", captcha: "synthetic-captcha-phone-send")
         let attempt = try XCTUnwrap(sent.attempt)
+        // Only the server has seen this answer, during the browser sign-in.
+        // A rejection must leave the email attempt available for a fresh check.
         do {
-            _ = try await phone.verify(attempt.id, code: "000000", captcha: nil)
+            _ = try await phone.verify(attempt.id, code: "123456", captcha: "synthetic-captcha-web-send")
+            XCTFail("the server accepted the browser's spent answer")
+        } catch AccountError.captchaRequired {}
+        do {
+            _ = try await phone.verify(attempt.id, code: "000000", captcha: "synthetic-captcha-phone-wrong")
             XCTFail("the server accepted an invalid code")
         } catch AccountError.invalidCode {}
-        _ = try await phone.verify(attempt.id, code: "123456", captcha: nil)
+        _ = try await phone.verify(attempt.id, code: "123456", captcha: "synthetic-captcha-phone-verify")
         let loaded = await phone.sync(online: true)
         let scope = try XCTUnwrap(loaded.trainingScope)
         XCTAssertEqual(loaded.context?.role, .personal)
