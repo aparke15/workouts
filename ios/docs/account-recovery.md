@@ -359,6 +359,12 @@ back to memory. A separate debug-only macOS test directs Security at an
 isolated temporary file keychain, then deletes it. It checks replacement,
 isolation, login, restart, credential rotation and sign-out. Only this test
 uses the deprecated macOS file keychain creation and deletion APIs.
+
+The [app-hosted local Supabase test](isolated-supabase.md#recorded-results)
+passed on iOS 26.3.1 and 27.3 simulators. It used the ordinary iOS vault
+and a fresh namespace in each disposable simulator. The account service
+reopened the saved session, rotated the refresh token and removed it
+after a lost sign-out reply.
 Protected Keychain success on a signed physical device remains unverified.
 
 ```sh
@@ -383,10 +389,12 @@ actions with a forced SQLite rollback, reopen and retry. Further cases
 cover mismatched generations, late acceptance after refusal and retained
 pending and refused edits.
 
-The web SQL tests run against disposable PGlite. Real email delivery,
-CAPTCHA, Google redirect validation, provider token rotation, remote
-sign-out semantics, two-identity authorization and sharing revocation,
-and hosted web/iPhone convergence still require an isolated service.
+The web SQL tests run against disposable PGlite. The separate
+[local Supabase check](isolated-supabase.md) exercises Auth with
+captured mail, refresh rotation, remote sign-out, account recovery,
+two-identity authorization and sharing revocation. Hosted convergence,
+external email delivery, CAPTCHA, Google redirect validation and the
+protected Keychain on a signed device remain open.
 No live provider or cross-process coordination ships in this slice. The
 account UI runs only against the Debug synthetic provider until the
 evidence in [docs/auth-sync.md](auth-sync.md#the-live-gate) exists.

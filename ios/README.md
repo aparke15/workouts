@@ -44,8 +44,9 @@ Use [synthetic fixtures](../fixtures/parity/README.md) for every rehearsal.
 [SQLite and domain parity](docs/store-and-parity.md) explains local writes.
 Read [replication and first load](docs/replication.md) and
 [account recovery and goal review](docs/account-recovery.md) for the sync
-protocol. [Authentication](docs/auth-sync.md#the-live-gate) lists the checks
-needed to enable a live provider.
+protocol. [The isolated Supabase test](docs/isolated-supabase.md) exercises
+both clients against a disposable local database. [Authentication](docs/auth-sync.md#the-live-gate)
+lists the checks needed to enable a live provider.
 
 ## Before wider testing
 

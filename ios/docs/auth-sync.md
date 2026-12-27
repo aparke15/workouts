@@ -268,20 +268,26 @@ Work needed before opening the gate:
    [trainer-client.md](trainer-client.md#leaving-and-deleting-when-signed-in)
    exists.
 
+The [local Supabase runs](isolated-supabase.md#recorded-results) cover
+email codes delivered to Mailpit, refresh rotation, global sign-out after
+a lost reply, a second account on the same installation, revocation and
+comparison of browser and Swift data against PostgREST.
+
 Evidence still needed before opening the gate:
 
-1. Verify email delivery, code expiry and reuse, and single use of each
-   Turnstile response from the iPhone sheet against an isolated Supabase
-   project.
+1. Verify external email delivery, expiry and reuse with disposable
+   inboxes, plus single use of each Turnstile response from the iPhone
+   sheet against an isolated hosted project.
 2. Google redirect validation for the app's callback scheme, and PKCE
    exchange on a device.
-3. Refresh-token rotation and reuse detection, and global logout
-   semantics, including an ambiguous or lost logout reply.
-4. Protected Keychain on a signed physical device. See the
-   [S5 Keychain results](account-recovery.md#s5-native-account-sessions-120)
-   for the unsigned host limitation.
-5. Two-identity revocation, `remove_client` while the phone is offline,
-   and web/iPhone convergence on the hosted service.
+3. Verify refresh-token reuse detection under the hosted project's
+   rotation settings and repeat the lost global logout reply there.
+4. Protected Keychain on a signed physical device. The
+   [S5 Keychain results](account-recovery.md#storage-and-verification-limits)
+   distinguish the app-hosted simulator passes from the unsigned
+   access-denial checks.
+5. Repeat two-identity revocation, `remove_client` while the phone is
+   offline, and web/iPhone convergence on the isolated hosted service.
 6. A server contract for exact replay of leave and delete before
    departures are enabled.
 
@@ -347,9 +353,9 @@ the callback once, and the owner chooses an individual account, creates a
 personal space and signs out. The test reads the redirect from the local
 HTTP response. It never opens a browser or contacts Google.
 
-The Swift test uses an in-memory vault and compiles only for this opt-in
-macOS run. No email is delivered. Hosted identity, CAPTCHA, device callback
-handling, Keychain and revocation still need the checks listed above.
+This Swift test uses an in-memory vault and compiles only for the opt-in
+macOS run. No email is delivered. The separate local Supabase run below
+adds the real Auth server, captured mail and membership revocation.
 
 ### Recovery and sign-in checks for #120
 
@@ -362,7 +368,13 @@ handling, Keychain and revocation still need the checks listed above.
 
 ## Repeating the checks on an isolated service
 
-Use a disposable project with the repository's [schema](../../supabase/schema.sql),
+Start with [the local Supabase test](isolated-supabase.md) on an Apple
+silicon Mac. It exercises the browser and native account code on the
+same disposable PostgreSQL database with real Auth and PostgREST. It
+keeps email inside Mailpit. The host run uses an in-memory vault and
+the simulator run uses the disposable simulator's Keychain.
+
+For hosted testing, use a disposable project with the repository's [schema](../../supabase/schema.sql),
 a fresh browser profile and a separately identified test app with an empty
 store and Keychain. Check that the project, web build, verification host,
 email inboxes and Google redirect all belong to the test environment
