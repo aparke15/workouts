@@ -265,10 +265,11 @@ final class AccountSyncTests: XCTestCase {
         tap("tab.account")
         let refused = app.staticTexts["account.refused"]
         XCTAssertFalse(refused.exists)
-        let unit = app.buttons["settings.unit.kg"]
-        for _ in 0..<6 where !unit.settlesOnScreen() { app.swipeUp(velocity: .slow) }
+        let id = "settings.unit.kg"
+        let unit = app.buttons[id]
+        for _ in 0..<6 where !unit.settlesOnScreen() { editSurface(for: id).swipeUp(velocity: .slow) }
         XCTAssertTrue(unit.settlesOnScreen())
-        tap("settings.unit.kg")
+        tap(id)
         XCTAssertTrue(refused.waitForExistence(timeout: 10))
     }
 
@@ -500,14 +501,22 @@ extension AccountSyncTests {
         for text in leftovers { never(text, line: line) }
     }
 
+    // After sign-in, the keyboard can lift the tab bar under an app-wide swipe.
+    // Start inside the button's scroll view when it has one.
+    private func editSurface(for id: String) -> XCUIElement {
+        let form = app.scrollViews.containing(.button, identifier: id).firstMatch
+        return form.exists ? form : app
+    }
+
     private func revealEdit(_ id: String, line: UInt = #line) -> XCUIElement {
         let button = app.buttons[id].firstMatch
         for _ in 0..<6 where !button.settlesOnScreen() {
+            let surface = editSurface(for: id)
             if button.exists, let frame = try? button.snapshot().frame,
                !frame.isEmpty, frame.midY < app.frame.midY {
-                app.swipeDown(velocity: .slow)
+                surface.swipeDown(velocity: .slow)
             } else {
-                app.swipeUp(velocity: .slow)
+                surface.swipeUp(velocity: .slow)
             }
         }
         XCTAssertTrue(button.settlesOnScreen(), id, line: line)
