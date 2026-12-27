@@ -85,6 +85,11 @@ final class TrainingDebug {
         }
     }
 
+    /// XCTest can freeze for a minute between two steps, longer than the
+    /// program Undo offer lasts. Only a UI test that asks gets the longer offer.
+    let recoveryOffer: Duration = testing && ProcessInfo.processInfo.arguments.contains("-holdRecoveryNotice")
+        ? .seconds(600) : .seconds(5)
+
     func bodyFault() -> WriteFault {
         defer { failBody = false }
         return WriteFault(inject: Self.testing && failBody)
