@@ -226,8 +226,8 @@ operation (S4).
   for a failed connection alone.
 - **On-device cleanup** includes this database's internal upgrade copies
   on sign-out and account removal. It keeps the current anonymous rows and
-  exported files. If cleanup fails, the durable
-  decision stays in place and the next launch retries local cleanup.
+  exported files. If cleanup fails, the durable decision stays in place
+  and the next launch retries local cleanup.
   See [upgrade file handling](store-and-parity.md).
 - Backups, program files and CSV export stay local-only. They use the raw
   writer only while the anonymous local scope is shown (ADR 0010).
@@ -282,6 +282,36 @@ Evidence still needed before opening the gate:
    and web/iPhone convergence on the hosted service.
 6. A server contract for exact replay of leave and delete before
    departures are enabled.
+
+## Local web and iPhone sign-in rehearsal
+
+Run these from the repository root. The first command works on desktop.
+The second uses SwiftPM on macOS to add the iPhone account and SQLite code.
+
+```sh
+pnpm exec vitest run scripts/ios-library/sign-in.test.ts
+WORKOUT_NATIVE_SIGN_IN=1 pnpm exec vitest run scripts/ios-library/sign-in.test.ts
+```
+
+The [test](../../scripts/ios-library/sign-in.test.ts) starts the browser
+test server on a private loopback port with a fresh copy of the SQL schema.
+Web signs in with a synthetic email code and uploads a program and a private
+preference. The desktop check restores both into a fresh IndexedDB.
+The [Swift peer](../WorkoutKit/Tests/WorkoutKitTests/MixedClientSignInTests.swift)
+uses the app's HTTP adapter, rejects a wrong code, signs in, makes two
+offline edits, reopens SQLite and reconnects. Web checks both edits against
+the server, including an older competing rename. In both runs a different
+account must see neither record.
+
+The macOS command also tests a separate synthetic Google account. The
+stand-in verifies the PKCE challenge from the app, the session accepts
+the callback once, and the owner chooses an individual account, creates a
+personal space and signs out. The test reads the redirect from the local
+HTTP response. It never opens a browser or contacts Google.
+
+The Swift test uses an in-memory vault and compiles only for this opt-in
+macOS run. No email is delivered. Hosted identity, CAPTCHA, device callback
+handling, Keychain and revocation still need the checks listed above.
 
 ## Synthetic runs (Debug only)
 
