@@ -1,5 +1,6 @@
 # workouts
 
+- Implement and test every new feature and bug fix in both the web and iPhone apps. If a change applies to only one platform, explain why the other is unaffected.
 - Package manager is **pnpm** (`pnpm install`, `pnpm test`, `pnpm exec …`, `pnpm dlx …`); never npm, npx or yarn, and never commit a `package-lock.json`.
 - Node version comes from `.nvmrc`; run `nvm use` first.
 - `local-assets/` holds personal data (gitignored). Never commit it; tests use synthetic fixtures only.
