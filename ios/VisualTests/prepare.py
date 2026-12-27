@@ -37,11 +37,17 @@ def export_tree(ref, prefix):
     return dest
 
 
+def copy_controls_fixture(tests):
+    # Older baselines lack the settlesOnScreen() helper used by ControlsFixture.
+    for name in ("ControlsFixture.swift", "WorkoutHomeTests.swift"):
+        shutil.copyfile(HERE.parent / "WorkoutGuyUITests" / name, tests / name)
+
+
 def prepare(ref):
     dest = export_tree(ref, "controls")
     tests = dest / "ios/WorkoutGuyUITests"
     shutil.copyfile(HERE / "ControlsVisualTests.swift", tests / "ControlsVisualTests.swift")
-    shutil.copyfile(HERE.parent / "WorkoutGuyUITests/ControlsFixture.swift", tests / "ControlsFixture.swift")
+    copy_controls_fixture(tests)
     app = dest / "ios/WorkoutGuy"
     root = app / "WorkoutGuyApp.swift"
     replace(root, "checkingLaunch = TrainingDebug.checkOfflineLaunch()", """
