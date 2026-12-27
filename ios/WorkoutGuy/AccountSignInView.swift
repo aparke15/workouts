@@ -12,6 +12,7 @@ struct AccountSignInView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var email = ""
     @State private var code = ""
+    @State private var returningToEmail = false
     @FocusState private var focus: Field?
 
     private enum Field { case email, code }
@@ -46,6 +47,7 @@ struct AccountSignInView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") {
+                        focus = nil
                         account.useDifferentEmail()
                         dismiss()
                     }
@@ -57,7 +59,13 @@ struct AccountSignInView: View {
             .onChange(of: account.snapshot.phase) {
                 if account.snapshot.phase != .signedOut { dismiss() }
             }
-            .onChange(of: sent) { focus = sent ? .code : .email }
+            .onChange(of: sent) {
+                // A successful sign-in clears the attempt as the sheet closes.
+                // Only an explicit address change should reopen the keyboard.
+                if sent { focus = .code }
+                else { focus = returningToEmail ? .email : nil }
+                returningToEmail = false
+            }
         }
         .accessibilityIdentifier("signIn.sheet")
     }
@@ -138,11 +146,15 @@ struct AccountSignInView: View {
                     .onChange(of: code) { code = String(code.filter(\.isNumber).prefix(10)) }
                     .accessibilityIdentifier("signIn.code")
             }
-            Button("Sign in") { account.verify(code) }
-                .buttonStyle(WorkoutButtonStyle(variant: .primary, size: .large))
-                .disabled(code.count < 6 || !account.captchaAvailable)
-                .accessibilityIdentifier("signIn.verify")
+            Button("Sign in") {
+                focus = nil
+                account.verify(code)
+            }
+            .buttonStyle(WorkoutButtonStyle(variant: .primary, size: .large))
+            .disabled(code.count < 6 || !account.captchaAvailable)
+            .accessibilityIdentifier("signIn.verify")
             Button("Use a different email") {
+                returningToEmail = true
                 code = ""
                 account.useDifferentEmail()
             }
