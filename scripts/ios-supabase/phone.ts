@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
+import { promisify, stripVTControlCharacters } from 'node:util';
 import { check } from './browser.ts';
 import { localOrigin, repo, type LocalStack } from './stack.ts';
 
@@ -63,7 +63,7 @@ export async function runPhone(stack: LocalStack, scratch: string, owner: string
     } catch (error) {
       // Even XCTest output may contain provider errors. Show source locations only.
       const { stdout, stderr } = error as { stdout?: string; stderr?: string };
-      const locations = (stdout + '\n' + stderr).match(/[\w+-]+\.swift:\d+(?::\d+)?: error:/g);
+      const locations = stripVTControlCharacters(stdout + '\n' + stderr).match(/[\w+-]+\.swift:\d+(?::\d+)?: error:/g);
       const stage = failure ? 'web step ' + failure : 'Swift before ' + (sequence[next]?.[0] ?? 'completion');
       throw new Error('Isolated test failed at ' + stage + ' ' + [...new Set(locations)].slice(0, 12).join(' '));
     }

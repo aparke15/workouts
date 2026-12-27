@@ -23,8 +23,9 @@ export function localOrigin(raw: string | undefined): string {
 export function localConnection(output: string): LocalStack {
   const values = new Map<string, string>();
   for (const line of output.split(/\r?\n/)) {
-    const pair = /^([A-Z_0-9]+)="([^"]*)"$/.exec(line);
-    if (pair) values.set(pair[1]!, pair[2]!);
+    // Native CLI 3.8.0 emits single-quoted values. Never evaluate the shell output.
+    const pair = /^([A-Z_0-9]+)=(['"])([^'"]*)\2$/.exec(line);
+    if (pair) values.set(pair[1]!, pair[3]!);
   }
   const api = localOrigin(values.get('API_URL'));
   const mail = localOrigin(values.get('MAILPIT_URL') ?? values.get('INBUCKET_URL'));

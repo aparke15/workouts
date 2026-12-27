@@ -112,7 +112,7 @@ final class IsolatedSupabaseTests: XCTestCase {
         XCTAssertTrue(offline.trainingScope == scope)
         try await phone.perform(in: scope) { tx in
             for id in recovery ? ["first"] : ["first", "second"] {
-                var edit = try tx.programEdit(id, reviewing: tx.programLineup())
+                var edit = try tx.programEdit(RecordKey(id), reviewing: tx.programLineup())
                 XCTAssertEqual(edit.name, recovery ? "Phone plan" : "Web plan")
                 edit.name = recovery ? "Owner recovered" : "Phone plan"
                 try tx.saveProgramEdit(edit, stamp("program", recovery ? 50 : 30))

@@ -43,6 +43,9 @@ async function run() {
         logout: async () => {
           // Phone has two new unsent edits. Invalidate its refresh grant from web.
           await web.evaluate(() => window.workoutPeer.signOut());
+          // The phone can reach owner recovery within one second of its first
+          // sign-in. Wait out the local OTP resend window before it tries again.
+          await delay(1_100);
         },
         other: () => read(other),
         reclaim: () => read(owner),
