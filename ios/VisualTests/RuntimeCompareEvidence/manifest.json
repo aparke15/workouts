@@ -1,0 +1,2499 @@
+{
+  "purpose": "Synthetic iPhone runtime comparison for visual review. Approved references remain unchanged.",
+  "result": "All four Account preference images matched the recorded evidence. All 12 theme and eight body images matched fresh planning captures byte for byte. The eight theme and eight body differences from older approved references therefore predate this integration and remain available for review.",
+  "review": "The six List, Light and System differences are confined to the Theme title and Done. The two custom Account images show the chosen background and ink. All eight body differences are confined to the Progress title. The body wrappers returned status 1 for the older reference comparisons. Their screenshot runs and unfiltered XCTest audits passed on both versions. All 20 states also matched the previous synthetic captures from 612c4ed.",
+  "candidate": {
+    "commit": "6e1f85cf2eee9c184908ace3fc4614b3eaefb356",
+    "tree": "34ca500972b3b2375a93f5b8a6b91e7d8aa45133"
+  },
+  "planning": {
+    "commit": "91f971b160ea0f25f389e64272fbd90a14914892",
+    "tree": "05badda32cab00b2d3beba348b91c89b4cadd4ea"
+  },
+  "previous": {
+    "commit": "612c4ed76113a1b5654d0410394b14c740c08229",
+    "tree": "cb37df0b5c226f12b597cb0e5f9bcea322f799ed"
+  },
+  "retained": {
+    "imagePairs": 16,
+    "pngCount": 32,
+    "states": [
+      "theme/theme-account-default.png",
+      "theme/theme-account-large.png",
+      "theme/theme-light-default.png",
+      "theme/theme-light-large.png",
+      "theme/theme-list-default.png",
+      "theme/theme-list-large.png",
+      "theme/theme-system-default.png",
+      "theme/theme-system-large.png",
+      "body/body-empty-dark-default.png",
+      "body/body-empty-dark-large.png",
+      "body/body-empty-light-default.png",
+      "body/body-empty-light-large.png",
+      "body/body-populated-dark-default.png",
+      "body/body-populated-dark-large.png",
+      "body/body-populated-light-default.png",
+      "body/body-populated-light-large.png"
+    ],
+    "selection": "Each state that differs from an approved image or between the compared captures includes both original PNGs. Paths are relative to this manifest. Other states include hashes only."
+  },
+  "comparisonMethod": "SHA-256 of the unmodified XCTest PNG and its decoded RGB bytes, in row order. Full-frame comparison without masking or tolerance. Bounds are left, top, right and bottom in pixels. The right and bottom edges are exclusive.",
+  "visualHarness": {
+    "source": {
+      "commit": "6e1f85cf2eee9c184908ace3fc4614b3eaefb356",
+      "tree": "34ca500972b3b2375a93f5b8a6b91e7d8aa45133"
+    },
+    "tools": {
+      "macOS": "27.3 (26C62)",
+      "Xcode": "27.3 (27C47)",
+      "SDK": "iphonesimulator27.3 (24C60)",
+      "configuration": "Debug",
+      "codeSigningAllowed": false
+    },
+    "device": "iPhone 14",
+    "runtime": "iOS 27.3 (24C64)",
+    "orientation": "portrait",
+    "pixels": [
+      1170,
+      2532
+    ],
+    "scale": 3,
+    "environment": {
+      "synthetic": true,
+      "networkGuard": true,
+      "locale": "en_US",
+      "language": "en",
+      "zone": "America/New_York",
+      "clockMillis": 1800000000000,
+      "increaseContrast": false,
+      "contentSize": {
+        "default": "UICTContentSizeCategoryL",
+        "large": "UICTContentSizeCategoryAccessibilityM"
+      },
+      "statusBar": "09:41, charged 100%, Wi-Fi 3 bars, cellular 4 bars"
+    },
+    "systemAppearance": "light",
+    "exports": "Same harness for both source exports. Planning selects the pinned planning commit in place of HEAD. The body runner uses the theme simulator settings and the repository body export, capture, collection and gallery checks.",
+    "bodyRunnerSha256": "f0eb2529b97d1951b074e7e95c883e3aaf831edc8d165f0a15ae2ddff9b6947c",
+    "fileSha256": {
+      "ios/VisualTests/theme.sh": "e18d5627405a8df8446af07f596bf191c03d0fc8147cbf4071c38b2defe5c51a",
+      "ios/VisualTests/theme.py": "38819fc873f6c738f66a292b2599d3dd8c50d2c6d4edccd316ffc521004d6233",
+      "ios/VisualTests/body.py": "2d2706fde9d5ebb31cfa66aab28ddf20383fc425575ccec776e5423fb50f3408",
+      "ios/VisualTests/collect.py": "a9708058df47a1dcc369a8b054502df58beb29acea27a19aa13c644a1a801536",
+      "ios/VisualTests/gallery.py": "e26cea3826f9f1ee574d8f6cad5b69b0071428a2e167db86e11f02592fd353a6",
+      "ios/VisualTests/prepare.py": "dc9ab935c664180aafa18ba04ec3ead4d49fb646ecfdb536f371455945c46712",
+      "ios/VisualTests/navigation.py": "67dd726efe10790ec07de834108333288e220a4e6c5cd806f777df8a4d8f0cc1",
+      "ios/VisualTests/files_settings.sh": "63f55afbf5114d893f542b633b3d9e3065c1a22dbfbb30f59d4e4ecd9ae25d4d",
+      "ios/VisualTests/files_settings.py": "78ad9c3d8856dd8b78953596a56ea3f796b364bb2493ec3b51169be3251444e0",
+      "ios/VisualTests/FilesSettingsVisualTests.swift": "9df87a7e688f4da48efe0caee9e2ad631d16b9bf6c558d2a3fd67c12a5072685",
+      "ios/VisualTests/ThemeVisualTests.swift": "627263cf1e06b94da6fab1187066a4a85b8cec3d5d75a9f5d74942212f9185c0",
+      "ios/VisualTests/BodyVisualTests.swift": "f3b5d943e40585e95f050650fcfd1868cf8c316a5dfe151fc73b0a4867bc5dcc",
+      "ios/VisualTests/body.json": "0d3d2062170653774c278ebbd203c065d3010bb34823a8977a5123e8b2e57259",
+      "ios/WorkoutGuyUITests/ControlsFixture.swift": "2f70d337137384d2e2d31f94b73b3cf49df6654b5d29f0cf560268cde01ee8cd",
+      "ios/WorkoutGuyUITests/WorkoutHomeTests.swift": "466261b0dd413984a159236fed2189a012240abfa2ef8d2f300052894d055cd0",
+      "ios/VisualTests/NavigationVisualTests.swift": "258dcd19c92224a7d3d74f645f97a6041b0dd6a766faf2ab2191a4e683a2387f"
+    }
+  },
+  "accountPreferences": {
+    "evidence": {
+      "commit": "33f849a7b29af12db6f8e3f7356744d5acb9bedc",
+      "tree": "29d8bc88686bd747a4c64f0777573d2f29042276"
+    },
+    "recordedSource": {
+      "commit": "612c4ed76113a1b5654d0410394b14c740c08229",
+      "tree": "cb37df0b5c226f12b597cb0e5f9bcea322f799ed"
+    },
+    "beforeSource": {
+      "commit": "8db8e4069fa153f7e56fc23f0ccae715be6e1de2",
+      "tree": "7c1428bbfa2738db83aed4b2e651f7162d8f39e6"
+    },
+    "imageRootAtEvidenceCommit": "ios/VisualTests/PreferencesEvidence",
+    "comparison": {
+      "before": {
+        "count": 4,
+        "matches": 4,
+        "pixelMatches": 4,
+        "repeatMatches": 4
+      },
+      "after": {
+        "count": 4,
+        "matches": 4,
+        "pixelMatches": 4,
+        "repeatMatches": 4
+      }
+    },
+    "images": {
+      "after/files-preferences-dark-default.png": {
+        "recorded": {
+          "pngSha256": "1cb11c7f461c1cbe1bc5dba3e4200572b3812399891edc2bff1f379f1a5b3d1d",
+          "rgbSha256": "a80aa7ee4b4e06f29967b610ac582c9e9f2a1717a8f2d7098842348ad34a61dc"
+        },
+        "candidate": {
+          "pngSha256": "1cb11c7f461c1cbe1bc5dba3e4200572b3812399891edc2bff1f379f1a5b3d1d",
+          "rgbSha256": "a80aa7ee4b4e06f29967b610ac582c9e9f2a1717a8f2d7098842348ad34a61dc"
+        },
+        "comparison": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        }
+      },
+      "after/files-preferences-dark-large.png": {
+        "recorded": {
+          "pngSha256": "60539301725958bb76c67a4af526e7dd1666985b29f7fd76652306171b15e57a",
+          "rgbSha256": "8d67a8b05aebcb0855a3418e4e0b70719735d33a1b85f656480f46ca6747ecf6"
+        },
+        "candidate": {
+          "pngSha256": "60539301725958bb76c67a4af526e7dd1666985b29f7fd76652306171b15e57a",
+          "rgbSha256": "8d67a8b05aebcb0855a3418e4e0b70719735d33a1b85f656480f46ca6747ecf6"
+        },
+        "comparison": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        }
+      },
+      "after/files-preferences-light-default.png": {
+        "recorded": {
+          "pngSha256": "0e30ccc38f68c0a52930655149527f0f1c7fe48d65fef3d5b10c5d6dc39c1c97",
+          "rgbSha256": "4696a8de2ab0f74d2586aab662b27d4ee41bb783f63636d292a64a83027aa053"
+        },
+        "candidate": {
+          "pngSha256": "0e30ccc38f68c0a52930655149527f0f1c7fe48d65fef3d5b10c5d6dc39c1c97",
+          "rgbSha256": "4696a8de2ab0f74d2586aab662b27d4ee41bb783f63636d292a64a83027aa053"
+        },
+        "comparison": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        }
+      },
+      "after/files-preferences-light-large.png": {
+        "recorded": {
+          "pngSha256": "31ec5bd8ced84a84de934a7214ceeeae9c5d8b74294953cc0002f01370a52d5d",
+          "rgbSha256": "95181185c6f676c6a0935ee0ad34fc87b019e41e47a0649d7ecafac078a6a65b"
+        },
+        "candidate": {
+          "pngSha256": "31ec5bd8ced84a84de934a7214ceeeae9c5d8b74294953cc0002f01370a52d5d",
+          "rgbSha256": "95181185c6f676c6a0935ee0ad34fc87b019e41e47a0649d7ecafac078a6a65b"
+        },
+        "comparison": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        }
+      },
+      "before/files-preferences-dark-default.png": {
+        "recorded": {
+          "pngSha256": "bfe2959cf69613f84de5253cecccd85f5c5f14bcf073f17f691b353d65739c9f",
+          "rgbSha256": "baba51bd5116560d94146bfec5ddcff13077b81656062f28bffc8315775564f3"
+        },
+        "candidate": {
+          "pngSha256": "bfe2959cf69613f84de5253cecccd85f5c5f14bcf073f17f691b353d65739c9f",
+          "rgbSha256": "baba51bd5116560d94146bfec5ddcff13077b81656062f28bffc8315775564f3"
+        },
+        "comparison": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        }
+      },
+      "before/files-preferences-dark-large.png": {
+        "recorded": {
+          "pngSha256": "d1b871854c19bd3303e3d967e283f146f350a384bf66524d50335bb4fc61f324",
+          "rgbSha256": "1ebf83adfc23b74877333af0ec0dc132ce4c894d16a598b9305b83f64d05c881"
+        },
+        "candidate": {
+          "pngSha256": "d1b871854c19bd3303e3d967e283f146f350a384bf66524d50335bb4fc61f324",
+          "rgbSha256": "1ebf83adfc23b74877333af0ec0dc132ce4c894d16a598b9305b83f64d05c881"
+        },
+        "comparison": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        }
+      },
+      "before/files-preferences-light-default.png": {
+        "recorded": {
+          "pngSha256": "753382df8422aa1abf2ce5d1b6d16db0675d30787a94fae0e5512c57f973440d",
+          "rgbSha256": "b7ecb91850a1d44a50d4221b7f44547d5a8586f159874c79dfb218e71a56dfa7"
+        },
+        "candidate": {
+          "pngSha256": "753382df8422aa1abf2ce5d1b6d16db0675d30787a94fae0e5512c57f973440d",
+          "rgbSha256": "b7ecb91850a1d44a50d4221b7f44547d5a8586f159874c79dfb218e71a56dfa7"
+        },
+        "comparison": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        }
+      },
+      "before/files-preferences-light-large.png": {
+        "recorded": {
+          "pngSha256": "89ba98c32d84b9f0e6a5e11c95b79932f6df7916db9adec9a695a248cf3b3e78",
+          "rgbSha256": "bea9de0249c6292e61c9b79ea2b43b9befaa5cd521665ccd719a7b060aaf656b"
+        },
+        "candidate": {
+          "pngSha256": "89ba98c32d84b9f0e6a5e11c95b79932f6df7916db9adec9a695a248cf3b3e78",
+          "rgbSha256": "bea9de0249c6292e61c9b79ea2b43b9befaa5cd521665ccd719a7b060aaf656b"
+        },
+        "comparison": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        }
+      }
+    },
+    "capture": {
+      "sourceCommit": "6e1f85cf2eee9c184908ace3fc4614b3eaefb356",
+      "startedUTC": "2026-12-27T15:28:25+00:00",
+      "stages": {
+        "before-first": {
+          "testID": "WorkoutGuyUITests/FilesSettingsVisualTests/testScreenshots",
+          "result": "Passed",
+          "seconds": 98.23,
+          "contexts": 4,
+          "unfilteredAccessibilityAudits": 0,
+          "runtimeWarnings": {},
+          "animationWaits": 0
+        },
+        "before-repeat": {
+          "testID": "WorkoutGuyUITests/FilesSettingsVisualTests/testScreenshots",
+          "result": "Passed",
+          "seconds": 51.402,
+          "contexts": 4,
+          "unfilteredAccessibilityAudits": 0,
+          "runtimeWarnings": {},
+          "animationWaits": 0
+        },
+        "after-first": {
+          "testID": "WorkoutGuyUITests/FilesSettingsVisualTests/testScreenshots",
+          "result": "Passed",
+          "seconds": 100.052,
+          "contexts": 4,
+          "unfilteredAccessibilityAudits": 0,
+          "runtimeWarnings": {},
+          "animationWaits": 0
+        },
+        "after-repeat": {
+          "testID": "WorkoutGuyUITests/FilesSettingsVisualTests/testAccessibility",
+          "result": "Passed",
+          "seconds": 72.505,
+          "contexts": 4,
+          "unfilteredAccessibilityAudits": 4,
+          "runtimeWarnings": {},
+          "animationWaits": 0
+        }
+      },
+      "allRepeatedPngsByteEqual": true,
+      "allPngsCheckedAgainstXCTestAttachments": true,
+      "unfilteredAccessibilityAudits": 4,
+      "runnerExit": 0
+    }
+  },
+  "theme": {
+    "approvedSource": {
+      "commit": "cb30387997ec497fb6545982933350202bda3555",
+      "tree": "c5c59ebf5d6aafe2855220f77e1ccc4762581591"
+    },
+    "approvedImageRoot": "ios/VisualTests/TrainingReferences",
+    "comparisons": {
+      "approvedVsPlanning": {
+        "pixelMatches": 4,
+        "byteMatches": 4,
+        "changed": [
+          "theme-account-default.png",
+          "theme-account-large.png",
+          "theme-light-default.png",
+          "theme-light-large.png",
+          "theme-list-default.png",
+          "theme-list-large.png",
+          "theme-system-default.png",
+          "theme-system-large.png"
+        ],
+        "rawChanged": [
+          "theme-account-default.png",
+          "theme-account-large.png",
+          "theme-light-default.png",
+          "theme-light-large.png",
+          "theme-list-default.png",
+          "theme-list-large.png",
+          "theme-system-default.png",
+          "theme-system-large.png"
+        ]
+      },
+      "approvedVsCandidate": {
+        "pixelMatches": 4,
+        "byteMatches": 4,
+        "changed": [
+          "theme-account-default.png",
+          "theme-account-large.png",
+          "theme-light-default.png",
+          "theme-light-large.png",
+          "theme-list-default.png",
+          "theme-list-large.png",
+          "theme-system-default.png",
+          "theme-system-large.png"
+        ],
+        "rawChanged": [
+          "theme-account-default.png",
+          "theme-account-large.png",
+          "theme-light-default.png",
+          "theme-light-large.png",
+          "theme-list-default.png",
+          "theme-list-large.png",
+          "theme-system-default.png",
+          "theme-system-large.png"
+        ]
+      },
+      "planningVsCandidate": {
+        "pixelMatches": 12,
+        "byteMatches": 12,
+        "changed": [],
+        "rawChanged": []
+      },
+      "previousVsCandidate": {
+        "pixelMatches": 12,
+        "byteMatches": 12,
+        "changed": [],
+        "rawChanged": []
+      }
+    },
+    "captures": {
+      "planning": {
+        "sourceCommit": "91f971b160ea0f25f389e64272fbd90a14914892",
+        "startedUTC": "2026-12-27T15:42:29+00:00",
+        "stages": {
+          "first": {
+            "testID": "WorkoutGuyUITests/ThemeVisualTests/testScreenshots",
+            "result": "Passed",
+            "seconds": 233.621,
+            "contexts": 12,
+            "unfilteredAccessibilityAudits": 0,
+            "runtimeWarnings": {
+              "Invalid frame dimension (negative or non-finite).": 1
+            },
+            "animationWaits": 0
+          },
+          "repeat": {
+            "testID": "WorkoutGuyUITests/ThemeVisualTests/testAccessibility",
+            "result": "Passed",
+            "seconds": 209.687,
+            "contexts": 12,
+            "unfilteredAccessibilityAudits": 12,
+            "runtimeWarnings": {
+              "Invalid frame dimension (negative or non-finite).": 1
+            },
+            "animationWaits": 0
+          }
+        },
+        "allRepeatedPngsByteEqual": true,
+        "allPngsCheckedAgainstXCTestAttachments": true,
+        "unfilteredAccessibilityAudits": 12,
+        "runnerExit": 0
+      },
+      "candidate": {
+        "sourceCommit": "6e1f85cf2eee9c184908ace3fc4614b3eaefb356",
+        "startedUTC": "2026-12-27T15:34:29+00:00",
+        "stages": {
+          "first": {
+            "testID": "WorkoutGuyUITests/ThemeVisualTests/testScreenshots",
+            "result": "Passed",
+            "seconds": 237.587,
+            "contexts": 12,
+            "unfilteredAccessibilityAudits": 0,
+            "runtimeWarnings": {
+              "Invalid frame dimension (negative or non-finite).": 1
+            },
+            "animationWaits": 0
+          },
+          "repeat": {
+            "testID": "WorkoutGuyUITests/ThemeVisualTests/testAccessibility",
+            "result": "Passed",
+            "seconds": 209.103,
+            "contexts": 12,
+            "unfilteredAccessibilityAudits": 12,
+            "runtimeWarnings": {
+              "Invalid frame dimension (negative or non-finite).": 1
+            },
+            "animationWaits": 0
+          }
+        },
+        "allRepeatedPngsByteEqual": true,
+        "allPngsCheckedAgainstXCTestAttachments": true,
+        "unfilteredAccessibilityAudits": 12,
+        "runnerExit": 0
+      }
+    },
+    "images": {
+      "theme-account-default.png": {
+        "approved": {
+          "pngSha256": "c7d08965d974d724e509e6ec19b096ef87a6488f474b9df6118d81b4cbffc391",
+          "rgbSha256": "7aee8aa146821b53ef82ca0f30801d11db776bf3307e7de48c571e25635cae0f"
+        },
+        "previous": {
+          "pngSha256": "f73af2f59ba2e31260a5cb3c9beeac8325ec1c49d3f8189faa53d80fdb9d7b02",
+          "rgbSha256": "87c277ad52ed86cb664ed6b8d975a1bb7be92fc494b5ceb0444efa2562123597"
+        },
+        "planning": {
+          "file": "planning/theme/theme-account-default.png",
+          "pngSha256": "f73af2f59ba2e31260a5cb3c9beeac8325ec1c49d3f8189faa53d80fdb9d7b02",
+          "rgbSha256": "87c277ad52ed86cb664ed6b8d975a1bb7be92fc494b5ceb0444efa2562123597"
+        },
+        "candidate": {
+          "file": "candidate/theme/theme-account-default.png",
+          "pngSha256": "f73af2f59ba2e31260a5cb3c9beeac8325ec1c49d3f8189faa53d80fdb9d7b02",
+          "rgbSha256": "87c277ad52ed86cb664ed6b8d975a1bb7be92fc494b5ceb0444efa2562123597"
+        },
+        "approvedVsPlanning": {
+          "byteEqual": false,
+          "rgbEqual": false,
+          "changedPixels": 324772,
+          "bounds": [
+            0,
+            205,
+            1170,
+            2237
+          ],
+          "commonColorPairs": [
+            {
+              "from": "#000000",
+              "to": "#0b1220",
+              "count": 318048
+            },
+            {
+              "from": "#ffffff",
+              "to": "#e8eefc",
+              "count": 4314
+            },
+            {
+              "from": "#313846",
+              "to": "#323947",
+              "count": 68
+            },
+            {
+              "from": "#2a303c",
+              "to": "#2b3240",
+              "count": 60
+            }
+          ]
+        },
+        "approvedVsCandidate": {
+          "byteEqual": false,
+          "rgbEqual": false,
+          "changedPixels": 324772,
+          "bounds": [
+            0,
+            205,
+            1170,
+            2237
+          ],
+          "commonColorPairs": [
+            {
+              "from": "#000000",
+              "to": "#0b1220",
+              "count": 318048
+            },
+            {
+              "from": "#ffffff",
+              "to": "#e8eefc",
+              "count": 4314
+            },
+            {
+              "from": "#313846",
+              "to": "#323947",
+              "count": 68
+            },
+            {
+              "from": "#2a303c",
+              "to": "#2b3240",
+              "count": 60
+            }
+          ]
+        },
+        "planningVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        },
+        "previousVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        }
+      },
+      "theme-account-large.png": {
+        "approved": {
+          "pngSha256": "afa1839e9a8a46e8987c72fe8ca91dd125cc5d153642452c0b822cf54a7bf224",
+          "rgbSha256": "dca869b30c69f78019e284c6428c9fab2f3e978630407876dd876f522a9d6cda"
+        },
+        "previous": {
+          "pngSha256": "6cf085c4efd267b925f8b1e4f16823c80c6ba815c50529398d6be63989736b27",
+          "rgbSha256": "c5ca517ce8c9ae9ccecac840ce07c20411f378991ac28ddf2219056d09187290"
+        },
+        "planning": {
+          "file": "planning/theme/theme-account-large.png",
+          "pngSha256": "6cf085c4efd267b925f8b1e4f16823c80c6ba815c50529398d6be63989736b27",
+          "rgbSha256": "c5ca517ce8c9ae9ccecac840ce07c20411f378991ac28ddf2219056d09187290"
+        },
+        "candidate": {
+          "file": "candidate/theme/theme-account-large.png",
+          "pngSha256": "6cf085c4efd267b925f8b1e4f16823c80c6ba815c50529398d6be63989736b27",
+          "rgbSha256": "c5ca517ce8c9ae9ccecac840ce07c20411f378991ac28ddf2219056d09187290"
+        },
+        "approvedVsPlanning": {
+          "byteEqual": false,
+          "rgbEqual": false,
+          "changedPixels": 194056,
+          "bounds": [
+            0,
+            214,
+            1170,
+            2235
+          ],
+          "commonColorPairs": [
+            {
+              "from": "#000000",
+              "to": "#0b1220",
+              "count": 181046
+            },
+            {
+              "from": "#ffffff",
+              "to": "#e8eefc",
+              "count": 10847
+            },
+            {
+              "from": "#6b6f77",
+              "to": "#626876",
+              "count": 59
+            },
+            {
+              "from": "#4c515b",
+              "to": "#464d5b",
+              "count": 56
+            }
+          ]
+        },
+        "approvedVsCandidate": {
+          "byteEqual": false,
+          "rgbEqual": false,
+          "changedPixels": 194056,
+          "bounds": [
+            0,
+            214,
+            1170,
+            2235
+          ],
+          "commonColorPairs": [
+            {
+              "from": "#000000",
+              "to": "#0b1220",
+              "count": 181046
+            },
+            {
+              "from": "#ffffff",
+              "to": "#e8eefc",
+              "count": 10847
+            },
+            {
+              "from": "#6b6f77",
+              "to": "#626876",
+              "count": 59
+            },
+            {
+              "from": "#4c515b",
+              "to": "#464d5b",
+              "count": 56
+            }
+          ]
+        },
+        "planningVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        },
+        "previousVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        }
+      },
+      "theme-editor-default.png": {
+        "approved": {
+          "pngSha256": "7db63f1826c7863b142873eef5214daf3219919def91b1c0d8d867ba932933b8",
+          "rgbSha256": "85f4d05204133e4bab4879b2d1db6ece6254510bd781884bef5ea1eb10502a0a"
+        },
+        "previous": {
+          "pngSha256": "7db63f1826c7863b142873eef5214daf3219919def91b1c0d8d867ba932933b8",
+          "rgbSha256": "85f4d05204133e4bab4879b2d1db6ece6254510bd781884bef5ea1eb10502a0a"
+        },
+        "planning": {
+          "pngSha256": "7db63f1826c7863b142873eef5214daf3219919def91b1c0d8d867ba932933b8",
+          "rgbSha256": "85f4d05204133e4bab4879b2d1db6ece6254510bd781884bef5ea1eb10502a0a"
+        },
+        "candidate": {
+          "pngSha256": "7db63f1826c7863b142873eef5214daf3219919def91b1c0d8d867ba932933b8",
+          "rgbSha256": "85f4d05204133e4bab4879b2d1db6ece6254510bd781884bef5ea1eb10502a0a"
+        },
+        "approvedVsPlanning": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        },
+        "approvedVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        },
+        "planningVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        },
+        "previousVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        }
+      },
+      "theme-editor-large.png": {
+        "approved": {
+          "pngSha256": "5f1ef3d6956bff6edd191eed6b3ad2ede86c23ca7dc8776fe6667dddff33bc43",
+          "rgbSha256": "48d64cc134221d01db7e7b02921ddabcd31ba51064e42c6e323954e8fa4efd65"
+        },
+        "previous": {
+          "pngSha256": "5f1ef3d6956bff6edd191eed6b3ad2ede86c23ca7dc8776fe6667dddff33bc43",
+          "rgbSha256": "48d64cc134221d01db7e7b02921ddabcd31ba51064e42c6e323954e8fa4efd65"
+        },
+        "planning": {
+          "pngSha256": "5f1ef3d6956bff6edd191eed6b3ad2ede86c23ca7dc8776fe6667dddff33bc43",
+          "rgbSha256": "48d64cc134221d01db7e7b02921ddabcd31ba51064e42c6e323954e8fa4efd65"
+        },
+        "candidate": {
+          "pngSha256": "5f1ef3d6956bff6edd191eed6b3ad2ede86c23ca7dc8776fe6667dddff33bc43",
+          "rgbSha256": "48d64cc134221d01db7e7b02921ddabcd31ba51064e42c6e323954e8fa4efd65"
+        },
+        "approvedVsPlanning": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        },
+        "approvedVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        },
+        "planningVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        },
+        "previousVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        }
+      },
+      "theme-light-default.png": {
+        "approved": {
+          "pngSha256": "4b6bc068bf21e0f2e81a417d03b788c81d1cd59912b941936f61d985a8ff6bfe",
+          "rgbSha256": "122c99f00cce3c02be8b2eb36b544d6e70a6b7cbc9c5ab3ef708b53ddef5dd75"
+        },
+        "previous": {
+          "pngSha256": "6abc155af463ced177aa1dfa66a68aa30550b5e39b3b27caf3569d09444757bb",
+          "rgbSha256": "084e471653256b349a376e65542da8710b9efc1adc577498c35f15107e2b9c8e"
+        },
+        "planning": {
+          "file": "planning/theme/theme-light-default.png",
+          "pngSha256": "6abc155af463ced177aa1dfa66a68aa30550b5e39b3b27caf3569d09444757bb",
+          "rgbSha256": "084e471653256b349a376e65542da8710b9efc1adc577498c35f15107e2b9c8e"
+        },
+        "candidate": {
+          "file": "candidate/theme/theme-light-default.png",
+          "pngSha256": "6abc155af463ced177aa1dfa66a68aa30550b5e39b3b27caf3569d09444757bb",
+          "rgbSha256": "084e471653256b349a376e65542da8710b9efc1adc577498c35f15107e2b9c8e"
+        },
+        "approvedVsPlanning": {
+          "byteEqual": false,
+          "rgbEqual": false,
+          "changedPixels": 17148,
+          "bounds": [
+            504,
+            187,
+            1124,
+            323
+          ],
+          "commonColorPairs": [
+            {
+              "from": "#0e0e0e",
+              "to": "#18181b",
+              "count": 4855
+            },
+            {
+              "from": "#0f0f0f",
+              "to": "#18181b",
+              "count": 4225
+            },
+            {
+              "from": "#000000",
+              "to": "#18181b",
+              "count": 1717
+            },
+            {
+              "from": "#101010",
+              "to": "#19191c",
+              "count": 668
+            }
+          ]
+        },
+        "approvedVsCandidate": {
+          "byteEqual": false,
+          "rgbEqual": false,
+          "changedPixels": 17148,
+          "bounds": [
+            504,
+            187,
+            1124,
+            323
+          ],
+          "commonColorPairs": [
+            {
+              "from": "#0e0e0e",
+              "to": "#18181b",
+              "count": 4855
+            },
+            {
+              "from": "#0f0f0f",
+              "to": "#18181b",
+              "count": 4225
+            },
+            {
+              "from": "#000000",
+              "to": "#18181b",
+              "count": 1717
+            },
+            {
+              "from": "#101010",
+              "to": "#19191c",
+              "count": 668
+            }
+          ]
+        },
+        "planningVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        },
+        "previousVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        }
+      },
+      "theme-light-large.png": {
+        "approved": {
+          "pngSha256": "d9ad50f61abb8e561b6a574ff2eec258d3803cacfb628bab506c4c79d1c3e319",
+          "rgbSha256": "c2947c7eeaf07af370d5f8687854ea8748e66979c7e7bf5dd19ef75584c52cd6"
+        },
+        "previous": {
+          "pngSha256": "d921748851ef21377d3dc7a33559b3645b85b489d193da0d0cc2a70d753d777f",
+          "rgbSha256": "00c025036f9247beb5ed4e67e64e04dac26361bc8b1ae8e114f3bdf04e7308a2"
+        },
+        "planning": {
+          "file": "planning/theme/theme-light-large.png",
+          "pngSha256": "d921748851ef21377d3dc7a33559b3645b85b489d193da0d0cc2a70d753d777f",
+          "rgbSha256": "00c025036f9247beb5ed4e67e64e04dac26361bc8b1ae8e114f3bdf04e7308a2"
+        },
+        "candidate": {
+          "file": "candidate/theme/theme-light-large.png",
+          "pngSha256": "d921748851ef21377d3dc7a33559b3645b85b489d193da0d0cc2a70d753d777f",
+          "rgbSha256": "00c025036f9247beb5ed4e67e64e04dac26361bc8b1ae8e114f3bdf04e7308a2"
+        },
+        "approvedVsPlanning": {
+          "byteEqual": false,
+          "rgbEqual": false,
+          "changedPixels": 23039,
+          "bounds": [
+            453,
+            187,
+            1124,
+            323
+          ],
+          "commonColorPairs": [
+            {
+              "from": "#0e0e0e",
+              "to": "#18181b",
+              "count": 4763
+            },
+            {
+              "from": "#0f0f0f",
+              "to": "#18181b",
+              "count": 3980
+            },
+            {
+              "from": "#ffffff",
+              "to": "#18181b",
+              "count": 3705
+            },
+            {
+              "from": "#000000",
+              "to": "#ffffff",
+              "count": 1497
+            }
+          ]
+        },
+        "approvedVsCandidate": {
+          "byteEqual": false,
+          "rgbEqual": false,
+          "changedPixels": 23039,
+          "bounds": [
+            453,
+            187,
+            1124,
+            323
+          ],
+          "commonColorPairs": [
+            {
+              "from": "#0e0e0e",
+              "to": "#18181b",
+              "count": 4763
+            },
+            {
+              "from": "#0f0f0f",
+              "to": "#18181b",
+              "count": 3980
+            },
+            {
+              "from": "#ffffff",
+              "to": "#18181b",
+              "count": 3705
+            },
+            {
+              "from": "#000000",
+              "to": "#ffffff",
+              "count": 1497
+            }
+          ]
+        },
+        "planningVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        },
+        "previousVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        }
+      },
+      "theme-list-default.png": {
+        "approved": {
+          "pngSha256": "ceff795a0d1439572525b724edc3c2e00328419b60a73ad8c3ce3011a49c768c",
+          "rgbSha256": "8de7b10353507c75f3dba689ca0c6971c65f3baff30b21ffce91cedce0971075"
+        },
+        "previous": {
+          "pngSha256": "e5e74514fa592f7384f9c5191175b7c7da83721b76777be0e07f667eb9a11a8f",
+          "rgbSha256": "e30e042196209f48ac1c428d174fcb788a27f5f73f3ac63a9169bfeb9864e4d9"
+        },
+        "planning": {
+          "file": "planning/theme/theme-list-default.png",
+          "pngSha256": "e5e74514fa592f7384f9c5191175b7c7da83721b76777be0e07f667eb9a11a8f",
+          "rgbSha256": "e30e042196209f48ac1c428d174fcb788a27f5f73f3ac63a9169bfeb9864e4d9"
+        },
+        "candidate": {
+          "file": "candidate/theme/theme-list-default.png",
+          "pngSha256": "e5e74514fa592f7384f9c5191175b7c7da83721b76777be0e07f667eb9a11a8f",
+          "rgbSha256": "e30e042196209f48ac1c428d174fcb788a27f5f73f3ac63a9169bfeb9864e4d9"
+        },
+        "approvedVsPlanning": {
+          "byteEqual": false,
+          "rgbEqual": false,
+          "changedPixels": 16281,
+          "bounds": [
+            504,
+            189,
+            1122,
+            321
+          ],
+          "commonColorPairs": [
+            {
+              "from": "#f9f9f9",
+              "to": "#f3f3f3",
+              "count": 10354
+            },
+            {
+              "from": "#ffffff",
+              "to": "#fafafa",
+              "count": 1717
+            },
+            {
+              "from": "#f9f9f9",
+              "to": "#f4f4f4",
+              "count": 837
+            },
+            {
+              "from": "#0e0e0e",
+              "to": "#0c0c0c",
+              "count": 473
+            }
+          ]
+        },
+        "approvedVsCandidate": {
+          "byteEqual": false,
+          "rgbEqual": false,
+          "changedPixels": 16281,
+          "bounds": [
+            504,
+            189,
+            1122,
+            321
+          ],
+          "commonColorPairs": [
+            {
+              "from": "#f9f9f9",
+              "to": "#f3f3f3",
+              "count": 10354
+            },
+            {
+              "from": "#ffffff",
+              "to": "#fafafa",
+              "count": 1717
+            },
+            {
+              "from": "#f9f9f9",
+              "to": "#f4f4f4",
+              "count": 837
+            },
+            {
+              "from": "#0e0e0e",
+              "to": "#0c0c0c",
+              "count": 473
+            }
+          ]
+        },
+        "planningVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        },
+        "previousVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        }
+      },
+      "theme-list-large.png": {
+        "approved": {
+          "pngSha256": "c99847639de61ef3e8482271126c48ea843b17ecee47c192a685bc2b4f5c2905",
+          "rgbSha256": "9a2f3725c31537296a1412cf9c422a7b68fa1c7153ba04297030ba650599da1b"
+        },
+        "previous": {
+          "pngSha256": "4b2a16b396db8c71efc3a87f05b84dc0f10c9f6437dc415e5f23370aacf9b6d7",
+          "rgbSha256": "c4f8b7bec30a4654fdd60de106b14a0b6aa45861076600f078293afc25b2e2a1"
+        },
+        "planning": {
+          "file": "planning/theme/theme-list-large.png",
+          "pngSha256": "4b2a16b396db8c71efc3a87f05b84dc0f10c9f6437dc415e5f23370aacf9b6d7",
+          "rgbSha256": "c4f8b7bec30a4654fdd60de106b14a0b6aa45861076600f078293afc25b2e2a1"
+        },
+        "candidate": {
+          "file": "candidate/theme/theme-list-large.png",
+          "pngSha256": "4b2a16b396db8c71efc3a87f05b84dc0f10c9f6437dc415e5f23370aacf9b6d7",
+          "rgbSha256": "c4f8b7bec30a4654fdd60de106b14a0b6aa45861076600f078293afc25b2e2a1"
+        },
+        "approvedVsPlanning": {
+          "byteEqual": false,
+          "rgbEqual": false,
+          "changedPixels": 22217,
+          "bounds": [
+            453,
+            189,
+            1122,
+            321
+          ],
+          "commonColorPairs": [
+            {
+              "from": "#f9f9f9",
+              "to": "#f3f3f3",
+              "count": 10013
+            },
+            {
+              "from": "#000000",
+              "to": "#fafafa",
+              "count": 3705
+            },
+            {
+              "from": "#ffffff",
+              "to": "#000000",
+              "count": 1497
+            },
+            {
+              "from": "#ffffff",
+              "to": "#fafafa",
+              "count": 958
+            }
+          ]
+        },
+        "approvedVsCandidate": {
+          "byteEqual": false,
+          "rgbEqual": false,
+          "changedPixels": 22217,
+          "bounds": [
+            453,
+            189,
+            1122,
+            321
+          ],
+          "commonColorPairs": [
+            {
+              "from": "#f9f9f9",
+              "to": "#f3f3f3",
+              "count": 10013
+            },
+            {
+              "from": "#000000",
+              "to": "#fafafa",
+              "count": 3705
+            },
+            {
+              "from": "#ffffff",
+              "to": "#000000",
+              "count": 1497
+            },
+            {
+              "from": "#ffffff",
+              "to": "#fafafa",
+              "count": 958
+            }
+          ]
+        },
+        "planningVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        },
+        "previousVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        }
+      },
+      "theme-system-default.png": {
+        "approved": {
+          "pngSha256": "88da70b7b16dbc465b0b4ec3f6f797110a1e0bd8252145db7ea532e6770c21bc",
+          "rgbSha256": "1dcd6408dd0a5defb20796acdc0665a1da56337aa23d6adff42dbfd78a472424"
+        },
+        "previous": {
+          "pngSha256": "fb239fdeda249bab31e77af9ced487e8f196f532b138c64675ec0ec3a57994f7",
+          "rgbSha256": "af4c97bb8eaddd19dccf11d032470c1c34a82880c2fa824bc7c4dd0db227d6ec"
+        },
+        "planning": {
+          "file": "planning/theme/theme-system-default.png",
+          "pngSha256": "fb239fdeda249bab31e77af9ced487e8f196f532b138c64675ec0ec3a57994f7",
+          "rgbSha256": "af4c97bb8eaddd19dccf11d032470c1c34a82880c2fa824bc7c4dd0db227d6ec"
+        },
+        "candidate": {
+          "file": "candidate/theme/theme-system-default.png",
+          "pngSha256": "fb239fdeda249bab31e77af9ced487e8f196f532b138c64675ec0ec3a57994f7",
+          "rgbSha256": "af4c97bb8eaddd19dccf11d032470c1c34a82880c2fa824bc7c4dd0db227d6ec"
+        },
+        "approvedVsPlanning": {
+          "byteEqual": false,
+          "rgbEqual": false,
+          "changedPixels": 17148,
+          "bounds": [
+            504,
+            187,
+            1124,
+            323
+          ],
+          "commonColorPairs": [
+            {
+              "from": "#0e0e0e",
+              "to": "#18181b",
+              "count": 4855
+            },
+            {
+              "from": "#0f0f0f",
+              "to": "#18181b",
+              "count": 4225
+            },
+            {
+              "from": "#000000",
+              "to": "#18181b",
+              "count": 1717
+            },
+            {
+              "from": "#101010",
+              "to": "#19191c",
+              "count": 668
+            }
+          ]
+        },
+        "approvedVsCandidate": {
+          "byteEqual": false,
+          "rgbEqual": false,
+          "changedPixels": 17148,
+          "bounds": [
+            504,
+            187,
+            1124,
+            323
+          ],
+          "commonColorPairs": [
+            {
+              "from": "#0e0e0e",
+              "to": "#18181b",
+              "count": 4855
+            },
+            {
+              "from": "#0f0f0f",
+              "to": "#18181b",
+              "count": 4225
+            },
+            {
+              "from": "#000000",
+              "to": "#18181b",
+              "count": 1717
+            },
+            {
+              "from": "#101010",
+              "to": "#19191c",
+              "count": 668
+            }
+          ]
+        },
+        "planningVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        },
+        "previousVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        }
+      },
+      "theme-system-large.png": {
+        "approved": {
+          "pngSha256": "d461b6bc5717d156ba2f23b3c4543d7f99a892d02038f7e2b53b1db61305d8bb",
+          "rgbSha256": "12d7f0a50e53370b95c7adda0ab609b6473848693beb8a27ac8e403b357ba452"
+        },
+        "previous": {
+          "pngSha256": "8813cc33384a5c57b6a55b8effd105710bc228dcab30457ecde43758977abbd3",
+          "rgbSha256": "77934ee1255f0d0d79ca20ba3881a9d8d9b7dfc59dbc44e305633adce9d81a32"
+        },
+        "planning": {
+          "file": "planning/theme/theme-system-large.png",
+          "pngSha256": "8813cc33384a5c57b6a55b8effd105710bc228dcab30457ecde43758977abbd3",
+          "rgbSha256": "77934ee1255f0d0d79ca20ba3881a9d8d9b7dfc59dbc44e305633adce9d81a32"
+        },
+        "candidate": {
+          "file": "candidate/theme/theme-system-large.png",
+          "pngSha256": "8813cc33384a5c57b6a55b8effd105710bc228dcab30457ecde43758977abbd3",
+          "rgbSha256": "77934ee1255f0d0d79ca20ba3881a9d8d9b7dfc59dbc44e305633adce9d81a32"
+        },
+        "approvedVsPlanning": {
+          "byteEqual": false,
+          "rgbEqual": false,
+          "changedPixels": 23039,
+          "bounds": [
+            453,
+            187,
+            1124,
+            323
+          ],
+          "commonColorPairs": [
+            {
+              "from": "#0e0e0e",
+              "to": "#18181b",
+              "count": 4763
+            },
+            {
+              "from": "#0f0f0f",
+              "to": "#18181b",
+              "count": 3980
+            },
+            {
+              "from": "#ffffff",
+              "to": "#18181b",
+              "count": 3705
+            },
+            {
+              "from": "#000000",
+              "to": "#ffffff",
+              "count": 1497
+            }
+          ]
+        },
+        "approvedVsCandidate": {
+          "byteEqual": false,
+          "rgbEqual": false,
+          "changedPixels": 23039,
+          "bounds": [
+            453,
+            187,
+            1124,
+            323
+          ],
+          "commonColorPairs": [
+            {
+              "from": "#0e0e0e",
+              "to": "#18181b",
+              "count": 4763
+            },
+            {
+              "from": "#0f0f0f",
+              "to": "#18181b",
+              "count": 3980
+            },
+            {
+              "from": "#ffffff",
+              "to": "#18181b",
+              "count": 3705
+            },
+            {
+              "from": "#000000",
+              "to": "#ffffff",
+              "count": 1497
+            }
+          ]
+        },
+        "planningVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        },
+        "previousVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        }
+      },
+      "theme-warning-default.png": {
+        "approved": {
+          "pngSha256": "55c3676981ccf9f001401e941d8c656ec9b9f53269d614fa78f9dfc72eb3e513",
+          "rgbSha256": "9e176bdefd3eecb6f24bcb4be2ca42025390d3b4d895c80812b534cc51fe8289"
+        },
+        "previous": {
+          "pngSha256": "55c3676981ccf9f001401e941d8c656ec9b9f53269d614fa78f9dfc72eb3e513",
+          "rgbSha256": "9e176bdefd3eecb6f24bcb4be2ca42025390d3b4d895c80812b534cc51fe8289"
+        },
+        "planning": {
+          "pngSha256": "55c3676981ccf9f001401e941d8c656ec9b9f53269d614fa78f9dfc72eb3e513",
+          "rgbSha256": "9e176bdefd3eecb6f24bcb4be2ca42025390d3b4d895c80812b534cc51fe8289"
+        },
+        "candidate": {
+          "pngSha256": "55c3676981ccf9f001401e941d8c656ec9b9f53269d614fa78f9dfc72eb3e513",
+          "rgbSha256": "9e176bdefd3eecb6f24bcb4be2ca42025390d3b4d895c80812b534cc51fe8289"
+        },
+        "approvedVsPlanning": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        },
+        "approvedVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        },
+        "planningVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        },
+        "previousVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        }
+      },
+      "theme-warning-large.png": {
+        "approved": {
+          "pngSha256": "f975e0e2971e9389c7a264aabf145c84f23845b0fa582daf1057805443c8b3cb",
+          "rgbSha256": "de260ffd29241f25dd28afa1de8ed4b6792758bcff608e8a7eb3950ba5921e1a"
+        },
+        "previous": {
+          "pngSha256": "f975e0e2971e9389c7a264aabf145c84f23845b0fa582daf1057805443c8b3cb",
+          "rgbSha256": "de260ffd29241f25dd28afa1de8ed4b6792758bcff608e8a7eb3950ba5921e1a"
+        },
+        "planning": {
+          "pngSha256": "f975e0e2971e9389c7a264aabf145c84f23845b0fa582daf1057805443c8b3cb",
+          "rgbSha256": "de260ffd29241f25dd28afa1de8ed4b6792758bcff608e8a7eb3950ba5921e1a"
+        },
+        "candidate": {
+          "pngSha256": "f975e0e2971e9389c7a264aabf145c84f23845b0fa582daf1057805443c8b3cb",
+          "rgbSha256": "de260ffd29241f25dd28afa1de8ed4b6792758bcff608e8a7eb3950ba5921e1a"
+        },
+        "approvedVsPlanning": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        },
+        "approvedVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        },
+        "planningVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        },
+        "previousVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        }
+      }
+    }
+  },
+  "body": {
+    "approvedSource": {
+      "commit": "3c6fb7d471057e61ada4918bcca70e13c5d91b0e",
+      "tree": "f5749d1f841f507ebcc66775863b32ffc09a06c6"
+    },
+    "approvedImageRoot": "ios/VisualTests/References-iOS-27.3/body",
+    "comparisons": {
+      "approvedVsPlanning": {
+        "pixelMatches": 0,
+        "byteMatches": 0,
+        "changed": [
+          "body-empty-dark-default.png",
+          "body-empty-dark-large.png",
+          "body-empty-light-default.png",
+          "body-empty-light-large.png",
+          "body-populated-dark-default.png",
+          "body-populated-dark-large.png",
+          "body-populated-light-default.png",
+          "body-populated-light-large.png"
+        ],
+        "rawChanged": [
+          "body-empty-dark-default.png",
+          "body-empty-dark-large.png",
+          "body-empty-light-default.png",
+          "body-empty-light-large.png",
+          "body-populated-dark-default.png",
+          "body-populated-dark-large.png",
+          "body-populated-light-default.png",
+          "body-populated-light-large.png"
+        ]
+      },
+      "approvedVsCandidate": {
+        "pixelMatches": 0,
+        "byteMatches": 0,
+        "changed": [
+          "body-empty-dark-default.png",
+          "body-empty-dark-large.png",
+          "body-empty-light-default.png",
+          "body-empty-light-large.png",
+          "body-populated-dark-default.png",
+          "body-populated-dark-large.png",
+          "body-populated-light-default.png",
+          "body-populated-light-large.png"
+        ],
+        "rawChanged": [
+          "body-empty-dark-default.png",
+          "body-empty-dark-large.png",
+          "body-empty-light-default.png",
+          "body-empty-light-large.png",
+          "body-populated-dark-default.png",
+          "body-populated-dark-large.png",
+          "body-populated-light-default.png",
+          "body-populated-light-large.png"
+        ]
+      },
+      "planningVsCandidate": {
+        "pixelMatches": 8,
+        "byteMatches": 8,
+        "changed": [],
+        "rawChanged": []
+      },
+      "previousVsCandidate": {
+        "pixelMatches": 8,
+        "byteMatches": 8,
+        "changed": [],
+        "rawChanged": []
+      }
+    },
+    "captures": {
+      "planning": {
+        "sourceCommit": "91f971b160ea0f25f389e64272fbd90a14914892",
+        "startedUTC": "2026-12-27T15:55:34+00:00",
+        "stages": {
+          "HEAD-1": {
+            "testID": "WorkoutGuyUITests/BodyVisualTests/testScreenshots",
+            "result": "Passed",
+            "seconds": 114.806,
+            "contexts": 8,
+            "unfilteredAccessibilityAudits": 0,
+            "runtimeWarnings": {},
+            "animationWaits": 0
+          },
+          "HEAD-2": {
+            "testID": "WorkoutGuyUITests/BodyVisualTests/testScreenshots",
+            "result": "Passed",
+            "seconds": 69.283,
+            "contexts": 8,
+            "unfilteredAccessibilityAudits": 0,
+            "runtimeWarnings": {},
+            "animationWaits": 0
+          },
+          "audit": {
+            "testID": "WorkoutGuyUITests/BodyVisualTests/testAccessibility",
+            "result": "Passed",
+            "seconds": 93.318,
+            "contexts": 8,
+            "unfilteredAccessibilityAudits": 8,
+            "runtimeWarnings": {},
+            "animationWaits": 0
+          }
+        },
+        "allRepeatedPngsByteEqual": true,
+        "allPngsCheckedAgainstXCTestAttachments": true,
+        "unfilteredAccessibilityAudits": 8,
+        "runnerExit": 1,
+        "referenceCheck": "Reference differences require review."
+      },
+      "candidate": {
+        "sourceCommit": "6e1f85cf2eee9c184908ace3fc4614b3eaefb356",
+        "startedUTC": "2026-12-27T15:50:23+00:00",
+        "stages": {
+          "HEAD-1": {
+            "testID": "WorkoutGuyUITests/BodyVisualTests/testScreenshots",
+            "result": "Passed",
+            "seconds": 117.927,
+            "contexts": 8,
+            "unfilteredAccessibilityAudits": 0,
+            "runtimeWarnings": {},
+            "animationWaits": 0
+          },
+          "HEAD-2": {
+            "testID": "WorkoutGuyUITests/BodyVisualTests/testScreenshots",
+            "result": "Passed",
+            "seconds": 67.339,
+            "contexts": 8,
+            "unfilteredAccessibilityAudits": 0,
+            "runtimeWarnings": {},
+            "animationWaits": 0
+          },
+          "audit": {
+            "testID": "WorkoutGuyUITests/BodyVisualTests/testAccessibility",
+            "result": "Passed",
+            "seconds": 93.527,
+            "contexts": 8,
+            "unfilteredAccessibilityAudits": 8,
+            "runtimeWarnings": {},
+            "animationWaits": 0
+          }
+        },
+        "allRepeatedPngsByteEqual": true,
+        "allPngsCheckedAgainstXCTestAttachments": true,
+        "unfilteredAccessibilityAudits": 8,
+        "runnerExit": 1,
+        "referenceCheck": "Reference differences require review."
+      }
+    },
+    "images": {
+      "body-empty-dark-default.png": {
+        "approved": {
+          "pngSha256": "bb61e23cbac969e3edb6eb28d50231c2719a613ed24b4bfc61119f7ecf09ee0a",
+          "rgbSha256": "77ff86d531a0ff4e0bbed149b06221c430db473467be4a61ae0a1508282a59ef"
+        },
+        "previous": {
+          "pngSha256": "ef3105acc0048fb32749783443be25cedcb6e812c118b09f4f52d6c0a6ebbfec",
+          "rgbSha256": "ece77b85e994761f6d0077369c2d3b3cd4aa8773ed137ac67db2ebe4f5e58422"
+        },
+        "planning": {
+          "file": "planning/body/body-empty-dark-default.png",
+          "pngSha256": "ef3105acc0048fb32749783443be25cedcb6e812c118b09f4f52d6c0a6ebbfec",
+          "rgbSha256": "ece77b85e994761f6d0077369c2d3b3cd4aa8773ed137ac67db2ebe4f5e58422"
+        },
+        "candidate": {
+          "file": "candidate/body/body-empty-dark-default.png",
+          "pngSha256": "ef3105acc0048fb32749783443be25cedcb6e812c118b09f4f52d6c0a6ebbfec",
+          "rgbSha256": "ece77b85e994761f6d0077369c2d3b3cd4aa8773ed137ac67db2ebe4f5e58422"
+        },
+        "approvedVsPlanning": {
+          "byteEqual": false,
+          "rgbEqual": false,
+          "changedPixels": 6312,
+          "bounds": [
+            52,
+            205,
+            322,
+            265
+          ],
+          "commonColorPairs": [
+            {
+              "from": "#ffffff",
+              "to": "#fafafa",
+              "count": 4913
+            },
+            {
+              "from": "#292929",
+              "to": "#282828",
+              "count": 72
+            },
+            {
+              "from": "#4b4b4b",
+              "to": "#4a4a4a",
+              "count": 55
+            },
+            {
+              "from": "#3f3f3f",
+              "to": "#3e3e3e",
+              "count": 46
+            }
+          ]
+        },
+        "approvedVsCandidate": {
+          "byteEqual": false,
+          "rgbEqual": false,
+          "changedPixels": 6312,
+          "bounds": [
+            52,
+            205,
+            322,
+            265
+          ],
+          "commonColorPairs": [
+            {
+              "from": "#ffffff",
+              "to": "#fafafa",
+              "count": 4913
+            },
+            {
+              "from": "#292929",
+              "to": "#282828",
+              "count": 72
+            },
+            {
+              "from": "#4b4b4b",
+              "to": "#4a4a4a",
+              "count": 55
+            },
+            {
+              "from": "#3f3f3f",
+              "to": "#3e3e3e",
+              "count": 46
+            }
+          ]
+        },
+        "planningVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        },
+        "previousVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        }
+      },
+      "body-empty-dark-large.png": {
+        "approved": {
+          "pngSha256": "a1180dcd4819da707e89ca1d558ebfd16cbfcaf32bdcc22aece1d18222dc6325",
+          "rgbSha256": "39d2557a601f74eefbd2d55c8efce3d599f76ae22f7100a08ac2d460a2f78ef3"
+        },
+        "previous": {
+          "pngSha256": "d6662217e62bb61267459ad3742c7e61eeae3f484610d178aecffd0d781f00c9",
+          "rgbSha256": "541ee7d7ebbc3ce782c26bad0f30f293356cf82de54e682d417c7c5aa93dc41f"
+        },
+        "planning": {
+          "file": "planning/body/body-empty-dark-large.png",
+          "pngSha256": "d6662217e62bb61267459ad3742c7e61eeae3f484610d178aecffd0d781f00c9",
+          "rgbSha256": "541ee7d7ebbc3ce782c26bad0f30f293356cf82de54e682d417c7c5aa93dc41f"
+        },
+        "candidate": {
+          "file": "candidate/body/body-empty-dark-large.png",
+          "pngSha256": "d6662217e62bb61267459ad3742c7e61eeae3f484610d178aecffd0d781f00c9",
+          "rgbSha256": "541ee7d7ebbc3ce782c26bad0f30f293356cf82de54e682d417c7c5aa93dc41f"
+        },
+        "approvedVsPlanning": {
+          "byteEqual": false,
+          "rgbEqual": false,
+          "changedPixels": 14263,
+          "bounds": [
+            54,
+            214,
+            467,
+            305
+          ],
+          "commonColorPairs": [
+            {
+              "from": "#ffffff",
+              "to": "#fafafa",
+              "count": 12254
+            },
+            {
+              "from": "#444444",
+              "to": "#434343",
+              "count": 116
+            },
+            {
+              "from": "#464646",
+              "to": "#454545",
+              "count": 76
+            },
+            {
+              "from": "#bbbbbb",
+              "to": "#b7b7b7",
+              "count": 60
+            }
+          ]
+        },
+        "approvedVsCandidate": {
+          "byteEqual": false,
+          "rgbEqual": false,
+          "changedPixels": 14263,
+          "bounds": [
+            54,
+            214,
+            467,
+            305
+          ],
+          "commonColorPairs": [
+            {
+              "from": "#ffffff",
+              "to": "#fafafa",
+              "count": 12254
+            },
+            {
+              "from": "#444444",
+              "to": "#434343",
+              "count": 116
+            },
+            {
+              "from": "#464646",
+              "to": "#454545",
+              "count": 76
+            },
+            {
+              "from": "#bbbbbb",
+              "to": "#b7b7b7",
+              "count": 60
+            }
+          ]
+        },
+        "planningVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        },
+        "previousVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        }
+      },
+      "body-empty-light-default.png": {
+        "approved": {
+          "pngSha256": "7145ba4bfc7e8b394b5d7e400b2067cf4e39d01ca362fdfc2cb2a9b999c49c6c",
+          "rgbSha256": "cf310fbea64c99be0f30e6e969ab95c0c5cd34438c9769156c37b72e4c5c52a0"
+        },
+        "previous": {
+          "pngSha256": "037e2c032912abb8459988e3947f53aa1d6ea16009fe2a0e0ba476569a7d69df",
+          "rgbSha256": "4b4798414ae7163cd7bfa3b501f4dbd9ee051b3814d1187b64eccd1bab737ef8"
+        },
+        "planning": {
+          "file": "planning/body/body-empty-light-default.png",
+          "pngSha256": "037e2c032912abb8459988e3947f53aa1d6ea16009fe2a0e0ba476569a7d69df",
+          "rgbSha256": "4b4798414ae7163cd7bfa3b501f4dbd9ee051b3814d1187b64eccd1bab737ef8"
+        },
+        "candidate": {
+          "file": "candidate/body/body-empty-light-default.png",
+          "pngSha256": "037e2c032912abb8459988e3947f53aa1d6ea16009fe2a0e0ba476569a7d69df",
+          "rgbSha256": "4b4798414ae7163cd7bfa3b501f4dbd9ee051b3814d1187b64eccd1bab737ef8"
+        },
+        "approvedVsPlanning": {
+          "byteEqual": false,
+          "rgbEqual": false,
+          "changedPixels": 6448,
+          "bounds": [
+            52,
+            205,
+            322,
+            265
+          ],
+          "commonColorPairs": [
+            {
+              "from": "#000000",
+              "to": "#18181b",
+              "count": 4913
+            },
+            {
+              "from": "#d6d6d6",
+              "to": "#dadada",
+              "count": 72
+            },
+            {
+              "from": "#b4b4b4",
+              "to": "#bbbbbc",
+              "count": 55
+            },
+            {
+              "from": "#c0c0c0",
+              "to": "#c6c6c7",
+              "count": 46
+            }
+          ]
+        },
+        "approvedVsCandidate": {
+          "byteEqual": false,
+          "rgbEqual": false,
+          "changedPixels": 6448,
+          "bounds": [
+            52,
+            205,
+            322,
+            265
+          ],
+          "commonColorPairs": [
+            {
+              "from": "#000000",
+              "to": "#18181b",
+              "count": 4913
+            },
+            {
+              "from": "#d6d6d6",
+              "to": "#dadada",
+              "count": 72
+            },
+            {
+              "from": "#b4b4b4",
+              "to": "#bbbbbc",
+              "count": 55
+            },
+            {
+              "from": "#c0c0c0",
+              "to": "#c6c6c7",
+              "count": 46
+            }
+          ]
+        },
+        "planningVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        },
+        "previousVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        }
+      },
+      "body-empty-light-large.png": {
+        "approved": {
+          "pngSha256": "266e80542ede0fc8013d766ed56f94e033db95b54bb368e891d914dfb563386a",
+          "rgbSha256": "15d9893202c7818a2aeb9c2e2163592a4d95ed1ca1cd005050bb35f7412f8f09"
+        },
+        "previous": {
+          "pngSha256": "0fb88711c20c12e6245eb71851e256372f31cc07f8bff090193535ddb15a8816",
+          "rgbSha256": "348d9c47dce857ffe48c70c46a929092259a5d20c6e59c07d2ad86f5c682179d"
+        },
+        "planning": {
+          "file": "planning/body/body-empty-light-large.png",
+          "pngSha256": "0fb88711c20c12e6245eb71851e256372f31cc07f8bff090193535ddb15a8816",
+          "rgbSha256": "348d9c47dce857ffe48c70c46a929092259a5d20c6e59c07d2ad86f5c682179d"
+        },
+        "candidate": {
+          "file": "candidate/body/body-empty-light-large.png",
+          "pngSha256": "0fb88711c20c12e6245eb71851e256372f31cc07f8bff090193535ddb15a8816",
+          "rgbSha256": "348d9c47dce857ffe48c70c46a929092259a5d20c6e59c07d2ad86f5c682179d"
+        },
+        "approvedVsPlanning": {
+          "byteEqual": false,
+          "rgbEqual": false,
+          "changedPixels": 14545,
+          "bounds": [
+            53,
+            214,
+            467,
+            305
+          ],
+          "commonColorPairs": [
+            {
+              "from": "#000000",
+              "to": "#18181b",
+              "count": 12254
+            },
+            {
+              "from": "#bbbbbb",
+              "to": "#c1c1c2",
+              "count": 116
+            },
+            {
+              "from": "#f9f9f9",
+              "to": "#fafafa",
+              "count": 81
+            },
+            {
+              "from": "#b9b9b9",
+              "to": "#c0c0c0",
+              "count": 76
+            }
+          ]
+        },
+        "approvedVsCandidate": {
+          "byteEqual": false,
+          "rgbEqual": false,
+          "changedPixels": 14545,
+          "bounds": [
+            53,
+            214,
+            467,
+            305
+          ],
+          "commonColorPairs": [
+            {
+              "from": "#000000",
+              "to": "#18181b",
+              "count": 12254
+            },
+            {
+              "from": "#bbbbbb",
+              "to": "#c1c1c2",
+              "count": 116
+            },
+            {
+              "from": "#f9f9f9",
+              "to": "#fafafa",
+              "count": 81
+            },
+            {
+              "from": "#b9b9b9",
+              "to": "#c0c0c0",
+              "count": 76
+            }
+          ]
+        },
+        "planningVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        },
+        "previousVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        }
+      },
+      "body-populated-dark-default.png": {
+        "approved": {
+          "pngSha256": "94ad1f61c020a3bce42e04e4cb1c0dc1e24922ffbfc8b60b9c225758c9c7cd62",
+          "rgbSha256": "c87eb7f9678bbf859a7c57ff9da7c1bb72b98a2c45d49cc1187f96a725bcfadc"
+        },
+        "previous": {
+          "pngSha256": "e72357ae46726626c0308b97e68af8952699f5c8e1844077611e491220852c0f",
+          "rgbSha256": "d6a2e99188331decaf5b820edcec4512f75e361b0d2161c97a849a77daaad112"
+        },
+        "planning": {
+          "file": "planning/body/body-populated-dark-default.png",
+          "pngSha256": "e72357ae46726626c0308b97e68af8952699f5c8e1844077611e491220852c0f",
+          "rgbSha256": "d6a2e99188331decaf5b820edcec4512f75e361b0d2161c97a849a77daaad112"
+        },
+        "candidate": {
+          "file": "candidate/body/body-populated-dark-default.png",
+          "pngSha256": "e72357ae46726626c0308b97e68af8952699f5c8e1844077611e491220852c0f",
+          "rgbSha256": "d6a2e99188331decaf5b820edcec4512f75e361b0d2161c97a849a77daaad112"
+        },
+        "approvedVsPlanning": {
+          "byteEqual": false,
+          "rgbEqual": false,
+          "changedPixels": 6312,
+          "bounds": [
+            52,
+            205,
+            322,
+            265
+          ],
+          "commonColorPairs": [
+            {
+              "from": "#ffffff",
+              "to": "#fafafa",
+              "count": 4913
+            },
+            {
+              "from": "#292929",
+              "to": "#282828",
+              "count": 72
+            },
+            {
+              "from": "#4b4b4b",
+              "to": "#4a4a4a",
+              "count": 55
+            },
+            {
+              "from": "#3f3f3f",
+              "to": "#3e3e3e",
+              "count": 46
+            }
+          ]
+        },
+        "approvedVsCandidate": {
+          "byteEqual": false,
+          "rgbEqual": false,
+          "changedPixels": 6312,
+          "bounds": [
+            52,
+            205,
+            322,
+            265
+          ],
+          "commonColorPairs": [
+            {
+              "from": "#ffffff",
+              "to": "#fafafa",
+              "count": 4913
+            },
+            {
+              "from": "#292929",
+              "to": "#282828",
+              "count": 72
+            },
+            {
+              "from": "#4b4b4b",
+              "to": "#4a4a4a",
+              "count": 55
+            },
+            {
+              "from": "#3f3f3f",
+              "to": "#3e3e3e",
+              "count": 46
+            }
+          ]
+        },
+        "planningVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        },
+        "previousVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        }
+      },
+      "body-populated-dark-large.png": {
+        "approved": {
+          "pngSha256": "c0ea4547e6942c1cd209cdb051ddba50c36e4c1c29eb3c7c16345d20ad6df9fa",
+          "rgbSha256": "66ee1b3333b0e4e5db36e1bd2d3c6ed9c0dbd09f51156d21916a866c5a7355f5"
+        },
+        "previous": {
+          "pngSha256": "6ba903cb36770d15e6f7aa7940d0b1d234d9c03097ab24f4b628a7ebc1b693e2",
+          "rgbSha256": "ac23658f3783a28aba1901d843d9082336ff3f76108ac70e8fccb6160560cce3"
+        },
+        "planning": {
+          "file": "planning/body/body-populated-dark-large.png",
+          "pngSha256": "6ba903cb36770d15e6f7aa7940d0b1d234d9c03097ab24f4b628a7ebc1b693e2",
+          "rgbSha256": "ac23658f3783a28aba1901d843d9082336ff3f76108ac70e8fccb6160560cce3"
+        },
+        "candidate": {
+          "file": "candidate/body/body-populated-dark-large.png",
+          "pngSha256": "6ba903cb36770d15e6f7aa7940d0b1d234d9c03097ab24f4b628a7ebc1b693e2",
+          "rgbSha256": "ac23658f3783a28aba1901d843d9082336ff3f76108ac70e8fccb6160560cce3"
+        },
+        "approvedVsPlanning": {
+          "byteEqual": false,
+          "rgbEqual": false,
+          "changedPixels": 14263,
+          "bounds": [
+            54,
+            214,
+            467,
+            305
+          ],
+          "commonColorPairs": [
+            {
+              "from": "#ffffff",
+              "to": "#fafafa",
+              "count": 12254
+            },
+            {
+              "from": "#444444",
+              "to": "#434343",
+              "count": 116
+            },
+            {
+              "from": "#464646",
+              "to": "#454545",
+              "count": 76
+            },
+            {
+              "from": "#bbbbbb",
+              "to": "#b7b7b7",
+              "count": 60
+            }
+          ]
+        },
+        "approvedVsCandidate": {
+          "byteEqual": false,
+          "rgbEqual": false,
+          "changedPixels": 14263,
+          "bounds": [
+            54,
+            214,
+            467,
+            305
+          ],
+          "commonColorPairs": [
+            {
+              "from": "#ffffff",
+              "to": "#fafafa",
+              "count": 12254
+            },
+            {
+              "from": "#444444",
+              "to": "#434343",
+              "count": 116
+            },
+            {
+              "from": "#464646",
+              "to": "#454545",
+              "count": 76
+            },
+            {
+              "from": "#bbbbbb",
+              "to": "#b7b7b7",
+              "count": 60
+            }
+          ]
+        },
+        "planningVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        },
+        "previousVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        }
+      },
+      "body-populated-light-default.png": {
+        "approved": {
+          "pngSha256": "610fba97fb2fcb2f70b09c2ddaf15e9abf6d4519925162990d10a7479c5fd505",
+          "rgbSha256": "6267e77da2d7415f7cade24ad6f1e89444b59a85c0b2d61c7ecf507e05718f67"
+        },
+        "previous": {
+          "pngSha256": "fcd07a5d092f77598cd929aad6d1c3c9a85d6ff861715de966540632f4fffc55",
+          "rgbSha256": "ead01c4d1e2ff696015947fff9643e0f01224c84233b144e3e5d98d722919094"
+        },
+        "planning": {
+          "file": "planning/body/body-populated-light-default.png",
+          "pngSha256": "fcd07a5d092f77598cd929aad6d1c3c9a85d6ff861715de966540632f4fffc55",
+          "rgbSha256": "ead01c4d1e2ff696015947fff9643e0f01224c84233b144e3e5d98d722919094"
+        },
+        "candidate": {
+          "file": "candidate/body/body-populated-light-default.png",
+          "pngSha256": "fcd07a5d092f77598cd929aad6d1c3c9a85d6ff861715de966540632f4fffc55",
+          "rgbSha256": "ead01c4d1e2ff696015947fff9643e0f01224c84233b144e3e5d98d722919094"
+        },
+        "approvedVsPlanning": {
+          "byteEqual": false,
+          "rgbEqual": false,
+          "changedPixels": 6448,
+          "bounds": [
+            52,
+            205,
+            322,
+            265
+          ],
+          "commonColorPairs": [
+            {
+              "from": "#000000",
+              "to": "#18181b",
+              "count": 4913
+            },
+            {
+              "from": "#d6d6d6",
+              "to": "#dadada",
+              "count": 72
+            },
+            {
+              "from": "#b4b4b4",
+              "to": "#bbbbbc",
+              "count": 55
+            },
+            {
+              "from": "#c0c0c0",
+              "to": "#c6c6c7",
+              "count": 46
+            }
+          ]
+        },
+        "approvedVsCandidate": {
+          "byteEqual": false,
+          "rgbEqual": false,
+          "changedPixels": 6448,
+          "bounds": [
+            52,
+            205,
+            322,
+            265
+          ],
+          "commonColorPairs": [
+            {
+              "from": "#000000",
+              "to": "#18181b",
+              "count": 4913
+            },
+            {
+              "from": "#d6d6d6",
+              "to": "#dadada",
+              "count": 72
+            },
+            {
+              "from": "#b4b4b4",
+              "to": "#bbbbbc",
+              "count": 55
+            },
+            {
+              "from": "#c0c0c0",
+              "to": "#c6c6c7",
+              "count": 46
+            }
+          ]
+        },
+        "planningVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        },
+        "previousVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        }
+      },
+      "body-populated-light-large.png": {
+        "approved": {
+          "pngSha256": "7081328d4cb68fef7a7922776a889bdc94d31149084d792957eef6ae76f9d380",
+          "rgbSha256": "4d42a97c6c04836acac12bd66f6bb35c1c8500aeba3e6810e9227c6343b9811e"
+        },
+        "previous": {
+          "pngSha256": "0d5317ca326f9404b264e68413b474ddf54a8da63f9ccc5d401634ba7b013c80",
+          "rgbSha256": "dc36f44c2958b89aeaff239c643e050a6f20751e461a9f472ddf26017226e6c0"
+        },
+        "planning": {
+          "file": "planning/body/body-populated-light-large.png",
+          "pngSha256": "0d5317ca326f9404b264e68413b474ddf54a8da63f9ccc5d401634ba7b013c80",
+          "rgbSha256": "dc36f44c2958b89aeaff239c643e050a6f20751e461a9f472ddf26017226e6c0"
+        },
+        "candidate": {
+          "file": "candidate/body/body-populated-light-large.png",
+          "pngSha256": "0d5317ca326f9404b264e68413b474ddf54a8da63f9ccc5d401634ba7b013c80",
+          "rgbSha256": "dc36f44c2958b89aeaff239c643e050a6f20751e461a9f472ddf26017226e6c0"
+        },
+        "approvedVsPlanning": {
+          "byteEqual": false,
+          "rgbEqual": false,
+          "changedPixels": 14545,
+          "bounds": [
+            53,
+            214,
+            467,
+            305
+          ],
+          "commonColorPairs": [
+            {
+              "from": "#000000",
+              "to": "#18181b",
+              "count": 12254
+            },
+            {
+              "from": "#bbbbbb",
+              "to": "#c1c1c2",
+              "count": 116
+            },
+            {
+              "from": "#f9f9f9",
+              "to": "#fafafa",
+              "count": 81
+            },
+            {
+              "from": "#b9b9b9",
+              "to": "#c0c0c0",
+              "count": 76
+            }
+          ]
+        },
+        "approvedVsCandidate": {
+          "byteEqual": false,
+          "rgbEqual": false,
+          "changedPixels": 14545,
+          "bounds": [
+            53,
+            214,
+            467,
+            305
+          ],
+          "commonColorPairs": [
+            {
+              "from": "#000000",
+              "to": "#18181b",
+              "count": 12254
+            },
+            {
+              "from": "#bbbbbb",
+              "to": "#c1c1c2",
+              "count": 116
+            },
+            {
+              "from": "#f9f9f9",
+              "to": "#fafafa",
+              "count": 81
+            },
+            {
+              "from": "#b9b9b9",
+              "to": "#c0c0c0",
+              "count": 76
+            }
+          ]
+        },
+        "planningVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        },
+        "previousVsCandidate": {
+          "byteEqual": true,
+          "rgbEqual": true,
+          "changedPixels": 0,
+          "bounds": null
+        }
+      }
+    }
+  },
+  "fullVerification": {
+    "added": {
+      "count": 28,
+      "package": 13,
+      "sha256": "62e70172dc81280d8dd247686aeeed41309858ad872fa10a0f21294907036739",
+      "ui": 15
+    },
+    "algorithm": "SHA-256",
+    "baseline": {
+      "commit": "9374f1144b235c5a54665c87e7832747410d088f",
+      "count": 795,
+      "sameNamesAt": "46be00922b2eea52bd9395d7febe932866c1148f",
+      "sha256": "da3f7de7f3fdfb8c5152daa639f38346ef902e0613dd0372bed9add3423ffe7e"
+    },
+    "identity": "UTF-8 Target/Class/testMethod without parentheses. Sort ascending and separate with LF. No trailing LF.",
+    "invocation": [
+      "ios/scripts/verify.sh",
+      "--passes",
+      "2"
+    ],
+    "order": [
+      "26.3.1",
+      "27.3"
+    ],
+    "passes": [
+      {
+        "additions": 28,
+        "animationWaits": 0,
+        "baselineRetained": 795,
+        "build": "23D8133",
+        "duplicateIDs": 0,
+        "executions": 1431,
+        "expectedFailures": 0,
+        "failed": 0,
+        "hostSeconds": 59.08,
+        "inventory": {
+          "host": {
+            "count": 644,
+            "sha256": "651ce693054f1311486e4125615a7e74dad64746845cc05d1e8bb0e51a4c55c9"
+          },
+          "ui": {
+            "count": 179,
+            "sha256": "7f6fbef70ecca61bd815251793eba6001a6e3f4ca8411569e044f17b3280a38e"
+          },
+          "unit": {
+            "count": 608,
+            "sha256": "8351aee32694bea9e6c62ae52960490fe82e46e390ce7eb45c1f0a023bc25326"
+          }
+        },
+        "ios": "26.3.1",
+        "missing": 0,
+        "nonPasses": 0,
+        "pass": 1,
+        "runtimeWarningCount": 125,
+        "simulatorSeconds": 2920.49,
+        "skipped": 0,
+        "unexpected": 0,
+        "unionSha256": "4fdda56e94822ec8d8e953b691429bcf832ec3aca64ec2e673e4739f7855f4d2",
+        "uniqueMethods": 823,
+        "wallSeconds": 3057.01
+      },
+      {
+        "additions": 28,
+        "animationWaits": 0,
+        "baselineRetained": 795,
+        "build": "23D8133",
+        "duplicateIDs": 0,
+        "executions": 1431,
+        "expectedFailures": 0,
+        "failed": 0,
+        "hostSeconds": 44.87,
+        "inventory": {
+          "host": {
+            "count": 644,
+            "sha256": "651ce693054f1311486e4125615a7e74dad64746845cc05d1e8bb0e51a4c55c9"
+          },
+          "ui": {
+            "count": 179,
+            "sha256": "7f6fbef70ecca61bd815251793eba6001a6e3f4ca8411569e044f17b3280a38e"
+          },
+          "unit": {
+            "count": 608,
+            "sha256": "8351aee32694bea9e6c62ae52960490fe82e46e390ce7eb45c1f0a023bc25326"
+          }
+        },
+        "ios": "26.3.1",
+        "missing": 0,
+        "nonPasses": 0,
+        "pass": 2,
+        "runtimeWarningCount": 125,
+        "simulatorSeconds": 3113.22,
+        "skipped": 0,
+        "unexpected": 0,
+        "unionSha256": "4fdda56e94822ec8d8e953b691429bcf832ec3aca64ec2e673e4739f7855f4d2",
+        "uniqueMethods": 823,
+        "wallSeconds": 3189.89
+      },
+      {
+        "additions": 28,
+        "animationWaits": 0,
+        "baselineRetained": 795,
+        "build": "24C64",
+        "duplicateIDs": 0,
+        "executions": 1431,
+        "expectedFailures": 0,
+        "failed": 0,
+        "hostSeconds": 65.21,
+        "inventory": {
+          "host": {
+            "count": 644,
+            "sha256": "651ce693054f1311486e4125615a7e74dad64746845cc05d1e8bb0e51a4c55c9"
+          },
+          "ui": {
+            "count": 179,
+            "sha256": "7f6fbef70ecca61bd815251793eba6001a6e3f4ca8411569e044f17b3280a38e"
+          },
+          "unit": {
+            "count": 608,
+            "sha256": "8351aee32694bea9e6c62ae52960490fe82e46e390ce7eb45c1f0a023bc25326"
+          }
+        },
+        "ios": "27.3",
+        "missing": 0,
+        "nonPasses": 0,
+        "pass": 1,
+        "runtimeWarningCount": 112,
+        "simulatorSeconds": 2609.41,
+        "skipped": 0,
+        "unexpected": 0,
+        "unionSha256": "4fdda56e94822ec8d8e953b691429bcf832ec3aca64ec2e673e4739f7855f4d2",
+        "uniqueMethods": 823,
+        "wallSeconds": 2765.36
+      },
+      {
+        "additions": 28,
+        "animationWaits": 0,
+        "baselineRetained": 795,
+        "build": "24C64",
+        "duplicateIDs": 0,
+        "executions": 1431,
+        "expectedFailures": 0,
+        "failed": 0,
+        "hostSeconds": 39.24,
+        "inventory": {
+          "host": {
+            "count": 644,
+            "sha256": "651ce693054f1311486e4125615a7e74dad64746845cc05d1e8bb0e51a4c55c9"
+          },
+          "ui": {
+            "count": 179,
+            "sha256": "7f6fbef70ecca61bd815251793eba6001a6e3f4ca8411569e044f17b3280a38e"
+          },
+          "unit": {
+            "count": 608,
+            "sha256": "8351aee32694bea9e6c62ae52960490fe82e46e390ce7eb45c1f0a023bc25326"
+          }
+        },
+        "ios": "27.3",
+        "missing": 0,
+        "nonPasses": 0,
+        "pass": 2,
+        "runtimeWarningCount": 112,
+        "simulatorSeconds": 2812.35,
+        "skipped": 0,
+        "unexpected": 0,
+        "unionSha256": "4fdda56e94822ec8d8e953b691429bcf832ec3aca64ec2e673e4739f7855f4d2",
+        "uniqueMethods": 823,
+        "wallSeconds": 2882.28
+      }
+    ],
+    "simulatorModel": "iPhone 17",
+    "verifiedCommit": "6e1f85cf2eee9c184908ace3fc4614b3eaefb356",
+    "verifiedTree": "34ca500972b3b2375a93f5b8a6b91e7d8aa45133",
+    "xcode": "27.3 (27C47)"
+  }
+}
