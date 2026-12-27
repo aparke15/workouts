@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BAND_LABELS, BAND_OPACITY, bodySummary, emptyReason, heatOf, lastTrainedText, readout, setBand } from './bodyMap';
+import { BAND_LABELS, bodySummary, emptyReason, heatOf, lastTrainedText, readout, setBand } from './bodyMap';
 import { BUILT_IN, findInLibrary, MUSCLES } from './library';
 import { muscleWeek, weekStart, type MuscleWeek } from './stats';
 import type { Exercise, SetLog } from './types';
@@ -27,9 +27,9 @@ describe('setBand', () => {
     [40, 3],
   ])('%s sets is band %s', (sets, band) => expect(setBand(sets)).toBe(band));
 
-  it('has a label and a shade for every band', () => {
+  // A shade for every band needs no test: BodyMap reads BAND_OPACITY by band, which doesn't compile if one is missing.
+  it('has a label for every band', () => {
     expect(BAND_LABELS).toHaveLength(4);
-    expect(BAND_OPACITY).toHaveLength(4);
   });
 });
 

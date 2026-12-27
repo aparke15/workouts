@@ -894,8 +894,8 @@
   },
   "setup": [],
   "source": {
-    "commit": "49b647e3bc967f7a641763d082e30d4f8d2b92b3",
-    "tree": "6d7c37c62908fbbd21d86c131873c3901c5d8388"
+    "commit": "e9598bac8e069d641b8d8fc5059ecafd13991fb0",
+    "tree": "c4055968d49cfa52bf801ccc4d5db1d696d7cb26"
   },
   "title": "One-off workouts: a blank one with a superset, finished; another started from it (heaviest weights, new superset id), ended early",
   "zone": "Asia/Kolkata"
