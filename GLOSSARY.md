@@ -46,7 +46,7 @@ The one space a phone has loaded. Its space records are on the phone; other spac
 _Avoid_: current space, active space (a program is active, not a space)
 
 **Space lifecycle**:
-The module that decides the shown space and what a phone keeps when it changes: entering a space, switching to another, leaving one, being removed from one (or it being deleted), and forgetting everything on sign-out. It owns which settings go with the shown space, the account or the phone.
+The module that decides the shown space and what a phone keeps when it changes: entering a space, switching to another, leaving one, being removed from one (or it being deleted), and forgetting everything on sign-out. It also keeps one account's records from the next when a session ends without a sign-out. It owns which settings go with the shown space, the account or the phone.
 _Avoid_: session (that's the workout in progress), space manager
 
 **Check-in**:

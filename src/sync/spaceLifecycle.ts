@@ -1,11 +1,13 @@
-import { RESTORED_GOAL, ACCOUNT_KINDS, ACTIVE_PROGRAM, RECORD_KINDS, SHOWN_SPACE, SPACE_LOADING, SpaceChanged, SpaceLoadingError, getSetting, newId, savedSpace, spaceIdentity, setSetting, type LiftDB, type Loading } from '../db/db';
+import { RESTORED_GOAL, ACCOUNT_KINDS, ACTIVE_PROGRAM, RECORD_KINDS, SHOWN_SPACE, SPACE_LOADING, SpaceChanged, SpaceLoadingError, getSetting, newId, savedSpace, spaceIdentity, setSetting, withoutSyncMark, type AccountKind, type LiftDB, type Loading, type RecordKind } from '../db/db';
 import { BACKUP_PREFIX } from '../db/backup';
 import { dropLegacySample } from '../db/legacy';
 import { SESSION_KEY, saveSession, storedSession } from '../db/workout';
-import type { ID } from '../domain/types';
-import { markAllDirty, pendingCount } from './engine';
-import { REFUSED_PREFIX } from './replicator';
-import { spaceList, type SpaceList } from './spaceList';
+import type { BaseRecord, ID, Setting } from '../domain/types';
+import { OUTBOX } from '../db/library';
+import { ACCOUNT_CURSOR, accountRecordSet } from './account';
+import { CLIENT_WRITABLE, markAllDirty, pendingCount, spaceRecordSet } from './engine';
+import { PUSH_BATCH, REFUSED_PREFIX, readRefused, type Remote } from './replicator';
+import { AccountChanged, spaceList, type SpaceList } from './spaceList';
 import type { SpaceServer } from './spaceServer';
 import { LAST_SYNCED, setSyncStatus, type AccountType, type SpaceInfo, type SpaceRole } from './status';
 
@@ -18,6 +20,12 @@ import { LAST_SYNCED, setSyncStatus, type AccountType, type SpaceInfo, type Spac
  * It doesn't sync: the runner (runner.ts) syncs around these steps.
  */
 
+/** Whose account records this phone holds (a user id). Unset before the first sign-in and after a sign-out. */
+const ACCOUNT_OWNER = 'account.owner';
+
+/** What an account hadn't synced when another one signed in here (Kept, as JSON), by user id. */
+const KEPT = 'account.kept:';
+
 /** Each setting on this phone, by what it goes with. A key is matched exactly or by a prefix ending in `:` or `.`. */
 export const SETTINGS = {
   /**
@@ -26,15 +34,16 @@ export const SETTINGS = {
    */
   space: [SHOWN_SPACE, RESTORED_GOAL, 'sync.cursor:', `${REFUSED_PREFIX}:`, ACTIVE_PROGRAM, SPACE_LOADING],
   /** The signed-in account, whichever space shows. They go when the phone forgets everything. */
-  account: ['account.type', 'sync.account:', `${REFUSED_PREFIX}.account:`, 'library.', LAST_SYNCED],
+  account: ['account.type', ACCOUNT_OWNER, ACCOUNT_CURSOR, `${REFUSED_PREFIX}.account:`, 'library.', LAST_SYNCED],
   /**
    * This phone. The workout in progress (SESSION_KEY) is tagged with its space: it's kept
    * through a switch and goes when that space is left, removed or deleted. `seeded` marks a
    * phone set up before accounts (legacy.ts). `backup.` is when this phone last saved a backup
    * and how long the nudge is snoozed (db/backup.ts): about this phone's storage, so it stays
-   * through a sign-out. The rest go when the phone forgets everything.
+   * through a sign-out, and so does KEPT, which is another account's. The rest go when the phone
+   * forgets everything.
    */
-  phone: [SESSION_KEY, 'seeded', BACKUP_PREFIX],
+  phone: [SESSION_KEY, 'seeded', BACKUP_PREFIX, KEPT],
 } as const;
 
 export type SettingsScope = keyof typeof SETTINGS;
@@ -64,14 +73,14 @@ async function resetSpace(d: LiftDB, next?: ID) {
 }
 
 export async function clearSpace(d: LiftDB, next?: ID, check?: () => Promise<void>): Promise<void> {
-  if (next) d.holdLoading(next);
+  const done = next ? d.holdLoading(next) : () => d.readLoading();
   try {
     await d.syncWrite(async () => {
       await check?.();
       await resetSpace(d, next);
     });
   } finally {
-    await d.readLoading();
+    await done();
   }
 }
 
@@ -81,6 +90,160 @@ export async function clearAccount(d: LiftDB): Promise<void> {
     for (const k of ACCOUNT_KINDS) await d.recordTable(k).clear();
     await deleteSettings(d, 'account');
   });
+}
+
+/** An account's own changes that the server doesn't have. */
+interface Kept {
+  /** Records not yet pushed, or refused. */
+  rows: { kind: AccountKind; data: BaseRecord }[];
+  /** Exercise suggestions not yet sent (db/library.ts). */
+  outbox?: string;
+  /** Records not yet pushed to a space, by its id. They stay here until they're sent (sendKept). */
+  spaces?: Record<ID, SpaceRow[]>;
+  /** The phone's own programs that weren't in a space yet, with their restored goals (db/restoredGoals.ts). */
+  local?: { rows: SpaceRow[]; goals: Setting[] };
+}
+
+interface SpaceRow {
+  kind: RecordKind;
+  data: BaseRecord;
+}
+
+/** Whose account records are here. A phone from before ACCOUNT_OWNER tells by whose were last pulled. */
+async function accountOwner(d: LiftDB, user: ID): Promise<ID | undefined> {
+  const owner = await getSetting(ACCOUNT_OWNER, d);
+  if (owner) return owner;
+  const pulled = (await d.settings.where('key').startsWith(ACCOUNT_CURSOR).primaryKeys()).map((k) => k.slice(ACCOUNT_CURSOR.length));
+  return pulled.includes(user) ? user : pulled[0];
+}
+
+/** Sets aside what `owner` hasn't synced, for when they sign in here again. Nothing else reads it. */
+async function setAside(d: LiftDB, owner: ID, withoutSpace: boolean): Promise<void> {
+  const refused = await readRefused(d, accountRecordSet(owner).refusedKey);
+  const rows: Kept['rows'] = [];
+  for (const kind of ACCOUNT_KINDS) {
+    const ids = new Set(refused.filter((r) => r.kind === kind).map((r) => r.id));
+    for (const row of await d.recordTable(kind).toArray()) if (row.dirty === 1 || ids.has(row.id)) rows.push({ kind, data: withoutSyncMark(row) });
+  }
+  const outbox = await getSetting(OUTBOX, d);
+  const kept: Kept = { ...(await readKept(d, owner)), rows, outbox };
+
+  if (withoutSpace) return writeKept(d, owner, kept);
+  const shown = await savedSpace(d);
+  // With no space shown, or while its programs are still joining their first one (Loading.local),
+  // everything here is the phone's own.
+  const own = !shown || (await d.loadingNow())?.local !== undefined;
+  const records: SpaceRow[] = [];
+  for (const kind of RECORD_KINDS) {
+    const table = d.recordTable(kind);
+    for (const row of await (own ? table.toArray() : table.where('dirty').equals(1).toArray())) records.push({ kind, data: withoutSyncMark(row) });
+  }
+  if (records.length && own) kept.local = { rows: records, goals: await d.settings.where('key').startsWith(RESTORED_GOAL).toArray() };
+  else if (records.length && shown) {
+    // Some may still wait from an earlier time: the later version of a record counts.
+    const byId = new Map([...(kept.spaces?.[shown.id] ?? []), ...records].map((r) => [`${r.kind}:${r.data.id}`, r]));
+    kept.spaces = { ...kept.spaces, [shown.id]: [...byId.values()] };
+  }
+  await writeKept(d, owner, kept);
+}
+
+async function readKept(d: LiftDB, user: ID): Promise<Kept | undefined> {
+  const raw = await getSetting(KEPT + user, d);
+  return raw ? (JSON.parse(raw) as Kept) : undefined;
+}
+
+async function writeKept(d: LiftDB, user: ID, kept: Kept): Promise<void> {
+  if (kept.rows.length || kept.outbox || kept.local || Object.keys(kept.spaces ?? {}).length) await setSetting(KEPT + user, JSON.stringify(kept), d);
+  else await d.settings.delete(KEPT + user);
+}
+
+/** Puts back what was set aside for `user`, to go up with the next sync. What belongs to a space waits for sendKept. */
+async function giveBack(d: LiftDB, user: ID): Promise<void> {
+  const kept = await readKept(d, user);
+  if (!kept) return;
+  const { rows, outbox, spaces, local } = kept;
+  for (const { kind, data } of [...rows, ...(local?.rows ?? [])]) {
+    const here = await d.recordTable(kind).get(data.id);
+    if (!here || here.updatedAt < data.updatedAt) await d.recordTable(kind).put({ ...data, dirty: 1 });
+  }
+  if (outbox) {
+    const queued = JSON.parse((await getSetting(OUTBOX, d)) ?? '[]') as unknown[];
+    await setSetting(OUTBOX, JSON.stringify([...(JSON.parse(outbox) as unknown[]), ...queued]), d);
+  }
+  await d.settings.bulkPut(local?.goals ?? []);
+  await writeKept(d, user, { rows: [], spaces });
+}
+
+/**
+ * Makes what this phone holds `user`'s, before any of it shows or syncs. A session can end
+ * without a sign-out here (signed out on another device, say), which leaves the last account's
+ * records and shown space behind: those go, and what it hadn't synced is set aside for it.
+ * Records made before anyone signed in become `user`'s. Returns whether another account's went.
+ */
+export async function claimAccount(d: LiftDB, user: ID): Promise<boolean> {
+  if ((await getSetting(ACCOUNT_OWNER, d)) === user) return false;
+  try {
+    return await d.syncWrite(async () => {
+      const owner = await accountOwner(d, user);
+      const another = owner !== undefined && owner !== user;
+      if (another) {
+        // Records of a space that can't be told stay as they are, and sync says so (see `change`).
+        const unknown = (await getSetting(SHOWN_SPACE, d)) !== undefined && !(await savedSpace(d));
+        await setAside(d, owner, unknown);
+        await clearAccount(d);
+        if (!unknown) {
+          await saveSession(undefined, d);
+          await resetSpace(d);
+        }
+      }
+      await giveBack(d, user);
+      await setSetting(ACCOUNT_OWNER, user, d);
+      return another;
+    });
+  } finally {
+    await d.readLoading();
+  }
+}
+
+/**
+ * Sends what was set aside for `user` to the spaces it belongs to, whichever the phone shows: the
+ * usual push, where the newer version of a record wins. What can't be sent now stays for the next
+ * sync. What never can be goes: records of a space `user` is no longer in, or that they may not
+ * write there, or that the server refuses.
+ */
+export async function sendKept(d: LiftDB, user: ID, spaces: readonly SpaceInfo[], remote: (space: ID) => Remote<RecordKind>, checkAccount: () => void): Promise<void> {
+  for (const [id, rows] of Object.entries((await readKept(d, user))?.spaces ?? {})) {
+    const space = spaces.find((s) => s.id === id);
+    if (space) {
+      const { last } = spaceRecordSet(id);
+      const mine = rows.filter((r) => space.role !== 'client' || CLIENT_WRITABLE.includes(r.kind));
+      const later = (r: SpaceRow) => Number(last!(r.kind, r.data));
+      mine.sort((a, b) => later(a) - later(b));
+      try {
+        for (let i = 0; i < mine.length; i += PUSH_BATCH) {
+          checkAccount();
+          const back = await remote(id).push(mine.slice(i, i + PUSH_BATCH).map(({ kind, data }) => ({ kind, id: data.id, data, updated_at: data.updatedAt })));
+          for (const r of back) if (r.refused) console.warn('a record set aside was refused', r.kind, r.refused);
+        }
+      } catch (e) {
+        if (e instanceof AccountChanged) throw e;
+        console.warn("records set aside couldn't be sent", e);
+        continue;
+      }
+    }
+    await d.syncWrite(async () => {
+      const kept = await readKept(d, user);
+      checkAccount();
+      if (!kept?.spaces?.[id]) return;
+      // Another tab can set more aside while a push is in flight, even a
+      // correction to the same set. Retire only the versions we handled.
+      const handled = new Set(rows.map(row => JSON.stringify(row)));
+      const pending = kept.spaces[id].filter(row => !handled.has(JSON.stringify(row)));
+      if (pending.length) kept.spaces[id] = pending;
+      else delete kept.spaces[id];
+      await writeKept(d, user, kept);
+    });
+  }
 }
 
 export async function storedSpace(d: LiftDB): Promise<SpaceInfo | undefined> {
@@ -101,6 +264,8 @@ export interface SpaceLifecycle {
   shown(): Promise<SpaceInfo | undefined>;
   /** The shown space, if it's a client space and this account has `role` in it; else throws. */
   shownAs(role: SpaceRole): Promise<SpaceInfo>;
+  /** Makes what this phone holds `user`'s, setting aside another account's (see claimAccount). */
+  claim(user: ID): Promise<void>;
   /** The account type kept on this phone; undefined until it's known. */
   accountType(): Promise<AccountType | undefined>;
   /** Fetches the account type if it isn't known yet. It never changes once chosen, so it's then kept. */
@@ -145,8 +310,11 @@ export interface SpaceLifecycle {
   removeClient(expected?: SpaceTarget): Promise<void>;
   /** Trainer: a new invite code for the shown space. */
   newInviteCode(expected?: SpaceTarget): Promise<void>;
-  /** Empties this phone: every record and every setting. */
-  forget(): Promise<void>;
+  /**
+   * Empties this phone: every record and every setting but its own backup times and KEPT. With
+   * `deleted`, an account that no longer exists, that account's KEPT goes too.
+   */
+  forget(deleted?: ID): Promise<void>;
 }
 
 export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList = spaceList(async () => undefined)): SpaceLifecycle {
@@ -293,6 +461,10 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList =
       return s;
     },
 
+    async claim(user) {
+      if (await claimAccount(d, user)) looked = false;
+    },
+
     async accountType() {
       const t = await getSetting('account.type', d);
       return t === 'trainer' || t === 'individual' ? t : undefined;
@@ -322,13 +494,14 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList =
       // before that. Not again: an account with no space stays as it is (a program half made, say).
       const before = await spaceIdentity(d);
       const entering = !looked && !d.loading && !(await storedSpace(d)) && (await d.programs.count()) === 0;
-      if (entering) d.holdLoading('');
+      // Held until the space is entered, however long the list takes and whatever screen opens meanwhile.
+      const entered = entering ? d.holdLoading('') : undefined;
       try {
         const { spaces } = await list.ask(() => server.mySpaces());
         looked = true;
         return { ...(await settle(spaces, before.token)), spaces };
       } finally {
-        if (entering) await d.readLoading();
+        await entered?.();
       }
     },
 
@@ -348,15 +521,19 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList =
     async switchTo(space) {
       const from = await spaceIdentity(d);
       if (from.id === space.id) return;
-      d.holdLoading(space.id);
-      await change(from.token, async () => {
-        if (from.id) await tagWorkout(from.id);
-        if ((await pendingCount(d)) > 0 || (!from.id && (await d.programs.count()) > 0)) {
-          throw new Error(UNSYNCED);
-        }
-        await resetSpace(d, space.id);
-        return space;
-      });
+      const switched = d.holdLoading(space.id);
+      try {
+        await change(from.token, async () => {
+          if (from.id) await tagWorkout(from.id);
+          if ((await pendingCount(d)) > 0 || (!from.id && (await d.programs.count()) > 0)) {
+            throw new Error(UNSYNCED);
+          }
+          await resetSpace(d, space.id);
+          return space;
+        });
+      } finally {
+        await switched();
+      }
     },
 
     personalSpace: async (spaces) => spaces.find((s) => s.personal) ?? (await server.createSpace('my programs', true)),
@@ -368,12 +545,12 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList =
     removeClient: (expected) => updateShown(expected, 'trainer', (id) => server.removeClient(id)),
     newInviteCode: (expected) => updateShown(expected, 'trainer', (id) => server.newInviteCode(id)),
 
-    async forget() {
+    async forget(deleted) {
       looked = false;
       await d.syncWrite(async () => {
         await resetSpace(d);
         await clearAccount(d);
-        const keep = (await d.settings.toArray()).filter((s) => s.key.startsWith(BACKUP_PREFIX));
+        const keep = (await d.settings.toArray()).filter((s) => s.key.startsWith(BACKUP_PREFIX) || (s.key.startsWith(KEPT) && s.key !== KEPT + deleted));
         await d.settings.clear();
         await d.settings.bulkPut(keep);
       });

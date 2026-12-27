@@ -10,7 +10,8 @@ import { REFUSED_PREFIX, pendingIn, replicate, type RecordSet, type Remote } fro
  */
 
 /** Kept as it is: renaming it would make phones already in use pull every account record again. */
-export const accountCursorKey = (user: ID) => `sync.account:${user}`;
+export const ACCOUNT_CURSOR = 'sync.account:';
+export const accountCursorKey = (user: ID) => ACCOUNT_CURSOR + user;
 
 const refusedKey = (user: ID) => `${REFUSED_PREFIX}.account:${user}`;
 
@@ -18,7 +19,10 @@ export const accountRecordSet = (user: ID): RecordSet<AccountKind> => ({ kinds: 
 
 export const accountPendingCount = (d: LiftDB): Promise<number> => pendingIn(d, ACCOUNT_KINDS);
 
-/** Pushes this phone's changes, then pulls everything new. Returns how many rows came down. */
-export async function syncAccount(d: LiftDB, remote: Remote<AccountKind>, user: ID): Promise<number> {
-  return (await replicate(d, accountRecordSet(user), remote)).pulled;
+/**
+ * Pushes this phone's changes, then pulls everything new. Returns how many rows came down.
+ * `checkAccount` throws once `user` is no longer the one signed in: requests go out as whoever is.
+ */
+export async function syncAccount(d: LiftDB, remote: Remote<AccountKind>, user: ID, checkAccount?: () => void): Promise<number> {
+  return (await replicate(d, { ...accountRecordSet(user), checkDestination: async () => checkAccount?.() }, remote)).pulled;
 }

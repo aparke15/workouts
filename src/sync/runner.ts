@@ -14,7 +14,7 @@ import { assignToSpaces, type AssignResult, type UnconfirmedCopies } from './ass
 import { accountPendingCount, syncAccount } from './account';
 import * as backup from './backup';
 import type { Backup } from '../domain/backup';
-import { spaceLifecycle, type SpaceTarget } from './spaceLifecycle';
+import { sendKept, spaceLifecycle, type SpaceTarget } from './spaceLifecycle';
 import { AccountChanged, spaceList } from './spaceList';
 import { trainerView, type ClientOverview } from './trainerView';
 import * as sb from './supabase';
@@ -97,7 +97,23 @@ async function run(confirmation?: Confirmation): Promise<void> {
     setSyncStatus({ phase: 'unconfigured', message: 'sync is not set up in this build' });
     return;
   }
-  const user = await sb.currentUser();
+  // Renewing an expired session takes many seconds to fail without a connection. Offline it isn't
+  // tried, and on opening the app what's on the phone shows meanwhile (App.tsx shows nothing till then).
+  let user = sb.storedUser();
+  let unreachable: unknown;
+  if (!offline()) {
+    if (user && getSyncStatus().phase === 'starting') {
+      await show(user);
+      setSyncStatus({ phase: 'syncing', message: 'syncing' });
+    }
+    try {
+      user = await sb.currentUser();
+    } catch (e) {
+      // Still stored: it couldn't be renewed now, and may be later. A session the server refused is gone.
+      user = sb.storedUser();
+      unreachable = e;
+    }
+  }
   listed.signedIn(user?.id);
   if (!user) {
     setSyncStatus({ phase: 'signed-out', message: 'not signed in', email: undefined, accountType: undefined, space: undefined, spaces: undefined, lastSyncedAt: undefined });
@@ -106,10 +122,7 @@ async function run(confirmation?: Confirmation): Promise<void> {
   const session = listed.session();
   const checkAccount = accountGuard(user.id);
   if (confirmation && (confirmation.review.account !== user.id || confirmation.review.session !== session)) throw new AccountChanged();
-  const { known, origin } = await db.transaction('r', db.settings, async () => ({
-    known: await life.shown(), origin: await spaceIdentity(),
-  }));
-  setSyncStatus({ email: user.email, space: known, accountType: await life.accountType(), lastSyncedAt: getSyncStatus().lastSyncedAt ?? (await storedLastSynced()) });
+  const { known, origin } = await show(user);
   if (offline()) {
     setSyncStatus(
       known
@@ -118,6 +131,7 @@ async function run(confirmation?: Confirmation): Promise<void> {
     );
     return;
   }
+  if (unreachable) return failed(unreachable);
   setSyncStatus({ phase: 'syncing', message: 'syncing' });
   let target: Pick<SyncReview, 'destination' | 'space'> | undefined;
   try {
@@ -126,7 +140,9 @@ async function run(confirmation?: Confirmation): Promise<void> {
     // space is showing) and the shown space's first page are asked for at once. The page is used
     // only if the server says the space is still the account's; else it's never stored.
     const early = known && !confirmation ? await withFirstPage(db, spaceRecordSet(known.id), sb.supabaseRemote(known.id)) : undefined;
-    const [{ space, spaces, destination }] = await together(life.refresh(), syncAccount(db, sb.accountRemote, user.id));
+    const [{ space, spaces, destination }] = await together(life.refresh(), syncAccount(db, sb.accountRemote, user.id, checkAccount));
+    // Before the shown space is pulled, so what was set aside for it comes back with it.
+    await sendKept(db, user.id, spaces, sb.supabaseRemote, checkAccount);
     if (spaces.some((s) => s.role === 'client')) {
       const [bodyShares, checkInShares] = await Promise.all([sb.myBodyShares(), sb.myCheckInShares()]);
       setSyncStatus({ bodyShares, checkInShares });
@@ -178,15 +194,31 @@ async function run(confirmation?: Confirmation): Promise<void> {
       again = true;
       return;
     }
-    setSyncStatus({ goalReview: undefined });
-    console.error('sync failed', e);
-    setSyncStatus({ phase: offline() ? 'offline' : 'error', message: describe(e) });
-    // Cut off partway through a first load: the space can't be used until it's done. Coming
-    // back online starts a run anyway; a failure while still online would otherwise wait.
-    if (db.loading && !offline()) {
-      clearTimeout(loadingRetry);
-      loadingRetry = setTimeout(() => void syncNow(), LOADING_RETRY_MS);
-    }
+    failed(e);
+  }
+}
+
+/** Shows what this phone holds for `user`: the space, the account type and when it last synced. */
+async function show(user: sb.User) {
+  listed.signedIn(user.id);
+  await life.claim(user.id);
+  const { known, origin } = await db.transaction('r', db.settings, async () => ({
+    known: await life.shown(), origin: await spaceIdentity(),
+  }));
+  setSyncStatus({ email: user.email, space: known, accountType: await life.accountType(), lastSyncedAt: getSyncStatus().lastSyncedAt ?? (await storedLastSynced()) });
+  return { known, origin };
+}
+
+/** Says why a run failed. What's on the phone stays usable, and a later run tries again. */
+function failed(e: unknown): void {
+  setSyncStatus({ goalReview: undefined });
+  console.error('sync failed', e);
+  setSyncStatus({ phase: offline() ? 'offline' : 'error', message: describe(e) });
+  // Cut off partway through a first load: the space can't be used until it's done. Coming
+  // back online starts a run anyway; a failure while still online would otherwise wait.
+  if (db.loading && !offline()) {
+    clearTimeout(loadingRetry);
+    loadingRetry = setTimeout(() => void syncNow(), LOADING_RETRY_MS);
   }
 }
 
@@ -302,9 +334,10 @@ export async function signOut(): Promise<void> {
 /** Deletes the account on the server, then empties this phone. */
 export async function deleteAccount(): Promise<void> {
   await betweenRuns(async () => {
+    const { accountId } = getSyncStatus();
     await sb.deleteAccount();
     await sb.forgetSession();
-    await life.forget();
+    await life.forget(accountId);
   });
   await syncNow();
 }
@@ -577,10 +610,12 @@ export async function libraryReview(...args: Parameters<typeof sb.libraryReview>
  * If the server can't be reached partway, it falls back to this phone too.
  */
 export async function makeBackup(opts: backup.SnapshotOptions = {}): Promise<Backup> {
-  if (!syncConfigured() || !(await sb.currentUser())) return backup.phoneSnapshot(db);
+  if (!syncConfigured()) return backup.phoneSnapshot(db);
   const shown = await life.shown();
+  // Before asking who is signed in: renewing an expired session takes many seconds to fail offline.
   if (offline()) return backup.phoneSnapshot(db, shown);
   try {
+    if (!(await sb.currentUser())) return backup.phoneSnapshot(db);
     const spaces = await sb.mySpaces();
     return await backup.serverSnapshot(db, { spaces, shown, remote: sb.supabaseRemote, account: sb.accountRemote }, opts);
   } catch (e) {

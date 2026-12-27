@@ -216,12 +216,14 @@ test('a new phone signing in to an account that has programs shows them loading,
   await expect(old.getByText('nothing waiting')).toBeVisible();
   await first.close();
 
-  // A new phone, whose first look at the account's spaces is slow.
+  // A new phone, whose first look at the account's spaces is slow: no answer until the test lets it through.
   const second = await browser.newContext();
   await stubGoogle(second);
   const page = await second.newPage();
+  let answer = () => {};
+  const waiting = new Promise<void>((r) => (answer = r));
   await page.route(/\/rest\/v1\/rpc\/my_spaces/, async (route) => {
-    await new Promise((r) => setTimeout(r, 2000));
+    await waiting;
     await route.continue();
   });
   await page.addInitScript((wrong) => {
@@ -239,7 +241,15 @@ test('a new phone signing in to an account that has programs shows them loading,
   await page.getByRole('button', { name: 'email me a code' }).click();
   await page.getByLabel('code from the email').fill('123456');
   await page.getByRole('button', { name: 'sign in' }).click();
-  await expect(page.getByRole('region', { name: 'loading space' })).toBeVisible();
+  const loading = page.getByRole('region', { name: 'loading space' });
+  await expect(loading).toBeVisible();
+  // A look at another screen and back meanwhile (the same page: only the address after # changes).
+  // Opening a screen used to end the wait early, and "no programs yet" showed when the answer came.
+  await page.goto('/#/sync');
+  await expect(page.getByLabel('storage')).toBeVisible();
+  await page.getByRole('button', { name: 'workout', exact: true }).click();
+  await expect(loading).toBeVisible();
+  answer();
   await expect(page.getByText('on week 1 of 6')).toBeVisible({ timeout: 30_000 });
   expect(await page.evaluate(() => (window as unknown as { shown: string[] }).shown)).toEqual([]);
   await second.close();

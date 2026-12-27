@@ -1,6 +1,6 @@
 import { ACCOUNT_KINDS, RECORD_KINDS, SpaceLoadingError, TABLES, withoutSyncMark, type AccountKind, type LiftDB, type RecordKind } from '../db/db';
 import { PHONE_SPACE, buildBackup, rowCount, clientTraining, overlay, type Backup, type BackupSpaceInfo, type KindRows } from '../domain/backup';
-import type { ID } from '../domain/types';
+import type { BaseRecord, ID } from '../domain/types';
 import { isValidAccountRecord, isValidRecord } from '../domain/validate';
 import { refusedRecords, type Remote, type SyncKind } from './replicator';
 import type { SpaceInfo } from './status';
@@ -50,8 +50,8 @@ function stopIfAborted(signal?: AbortSignal): void {
 
 /** Every row of `kinds` the remote holds, by rev, in pages; rows that fail `isValid` are dropped (as a pull would). */
 async function pullAll<K extends SyncKind>(remote: Remote<K>, kinds: readonly K[], isValid: (k: K, d: unknown) => boolean, onRows: (n: number) => void, signal?: AbortSignal): Promise<KindRows<K>> {
-  const out: KindRows<K> = {};
-  for (const k of kinds) out[k] = [];
+  // By id: a row changed between two pages gets a newer rev and comes again. A file with both is refused on restore.
+  const rows = new Map(kinds.map((k) => [k, new Map<ID, BaseRecord>()]));
   let after = 0;
   for (;;) {
     stopIfAborted(signal);
@@ -60,11 +60,14 @@ async function pullAll<K extends SyncKind>(remote: Remote<K>, kinds: readonly K[
     for (const r of page) {
       after = Math.max(after, r.rev);
       const d = r.data as { id?: unknown } | null;
-      if (!kinds.includes(r.kind) || !d || d.id !== r.id || !isValid(r.kind, d)) continue;
-      out[r.kind]!.push(r.data);
+      const byId = rows.get(r.kind);
+      if (!byId || !d || d.id !== r.id || !isValid(r.kind, d)) continue;
+      byId.set(r.id, r.data);
     }
     onRows(page.length);
   }
+  const out: KindRows<K> = {};
+  for (const [k, byId] of rows) out[k] = [...byId.values()];
   return out;
 }
 

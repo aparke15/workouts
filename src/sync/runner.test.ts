@@ -6,10 +6,11 @@ import { TEST_TEMPLATE } from '../db/testFixtures';
 import { logSet } from '../db/repo';
 import Dexie from 'dexie';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { queueContribution, readOutbox } from '../db/library';
 import { RECORD_KINDS, SHOWN_SPACE, SPACE_LOADING, db, setSetting, spaceIdentity, withoutSyncMark, type Staged } from '../db/db';
-import type { Program, SetLog } from '../domain/types';
+import type { BodyEntry, Program, SetLog } from '../domain/types';
 import { cursorKey, pendingCount } from './engine';
-import { confirmGoals, clientOverview, deleteClientSpace, leaveTrainer, newInviteCode, removeClient, switchSpace, syncNow } from './runner';
+import { confirmGoals, clientOverview, deleteClientSpace, leaveTrainer, makeBackup, newInviteCode, removeClient, signOut, switchSpace, syncNow } from './runner';
 import { clearSpace, spaceLifecycle, storedSpace } from './spaceLifecycle';
 import { getSyncStatus, setSyncStatus, type SpaceInfo } from './status';
 import * as sb from './supabase';
@@ -27,7 +28,11 @@ vi.mock('./engine', async (original) => {
 });
 vi.mock('./supabase', () => ({
   currentUser: vi.fn(),
+  signOut: vi.fn(async () => {}),
+  librarySubmit: vi.fn(async () => {}),
+  LibraryError: class extends Error {},
   storedUserId: vi.fn(),
+  storedUser: vi.fn(),
   mySpaces: vi.fn(),
   supabaseSpaces: {
     deleteSpace: vi.fn(async () => {}),
@@ -51,6 +56,7 @@ const names = () => (getSyncStatus().spaces ?? []).map((s) => s.name);
 const signedIn = (id?: string) => {
   vi.mocked(sb.currentUser).mockResolvedValue(id ? { id } : null);
   vi.mocked(sb.storedUserId).mockReturnValue(id);
+  vi.mocked(sb.storedUser).mockReturnValue(id ? { id } : null);
 };
 
 /** The next list of spaces, answered when the test says. */
@@ -122,6 +128,181 @@ it('repairs malformed space JSON during sync and retains the new generation on r
   await syncNow();
   expect(getSyncStatus().phase).toBe('idle');
   expect((await db.settings.get(SHOWN_SPACE))!.value).toBe(saved);
+});
+
+describe('an expired session', () => {
+  const home = { ...client('home'), personal: true };
+  beforeEach(async () => {
+    await setSetting(SHOWN_SPACE, JSON.stringify(home));
+    setSyncStatus({ phase: 'starting', space: undefined });
+  });
+
+  it("isn't renewed offline: what's on the phone shows at once, and can be backed up", async () => {
+    vi.stubGlobal('navigator', { onLine: false });
+    // What supabase-js does: retries for many seconds before it gives up.
+    vi.mocked(sb.currentUser).mockReturnValue(new Promise(() => {}));
+    await syncNow();
+    expect(getSyncStatus()).toMatchObject({ phase: 'offline', accountId: 'a', space: home });
+    expect((await makeBackup()).source).toBe('phone');
+    expect(sb.currentUser).not.toHaveBeenCalled();
+  });
+
+  it("shows what's on the phone while it's being renewed, and still does if that fails", async () => {
+    let fail = (_: Error) => {};
+    vi.mocked(sb.currentUser).mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    const sync = syncNow();
+    await vi.waitFor(() => expect(getSyncStatus()).toMatchObject({ phase: 'syncing', space: home }));
+    fail(new Error('Failed to fetch'));
+    await sync;
+    expect(getSyncStatus()).toMatchObject({ phase: 'error', message: "couldn't reach the server. it will try again.", accountId: 'a', space: home });
+    expect(sb.supabaseSpaces.mySpaces).not.toHaveBeenCalled();
+  });
+
+  it('is signed out if the server refuses to renew it', async () => {
+    vi.mocked(sb.currentUser).mockImplementationOnce(async () => {
+      vi.mocked(sb.storedUser).mockReturnValue(null); // supabase-js forgets it
+      throw new Error('Invalid Refresh Token');
+    });
+    await syncNow();
+    expect(getSyncStatus().phase).toBe('signed-out');
+  });
+});
+
+describe("another account signing in after a session that ended without a sign-out here", () => {
+  const entry = (id: string, updatedAt = 1): BodyEntry => ({ id, date: '2026-12-01', weight: 180, unit: 'lb', createdAt: 1, updatedAt });
+  const push = vi.mocked(sb.accountRemote.push);
+  const sent = () => push.mock.calls.flatMap(([rows]) => rows.map((r) => r.id));
+  const here = async () => (await db.bodyEntries.toArray()).map((e) => e.id).sort();
+  const signIn = async (id: string) => {
+    signedIn(id);
+    await syncNow();
+  };
+
+  /** Account a has synced 'old', then weighed in as 'new' before its session ended. */
+  async function endedWithUnsent() {
+    await db.bodyEntries.add(entry('old'));
+    await signIn('a');
+    expect(sent()).toEqual(['old']);
+    push.mockClear();
+    signedIn(undefined);
+    await syncNow();
+    expect(getSyncStatus().phase).toBe('signed-out');
+    await db.bodyEntries.add(entry('new'));
+  }
+
+  it("sends and shows it none of the last account's records, and takes its own account type", async () => {
+    await endedWithUnsent();
+    vi.mocked(sb.supabaseSpaces.myAccountType).mockResolvedValueOnce('individual');
+    await signIn('b');
+    expect(getSyncStatus().phase).toBe('no-space');
+    expect(sent()).toEqual([]);
+    expect(await here()).toEqual([]);
+    expect(getSyncStatus()).toMatchObject({ accountType: 'individual', pending: 0 });
+  });
+
+  it("sends the last account's records once it signs in again, even after the other signed out", async () => {
+    await endedWithUnsent();
+    await signIn('b');
+    await db.bodyEntries.add(entry('b'));
+    await syncNow();
+    expect(sent()).toEqual(['b']);
+    vi.mocked(sb.signOut).mockImplementationOnce(async () => signedIn(undefined));
+    await signOut();
+    expect(await here()).toEqual([]);
+    push.mockClear();
+    await signIn('a');
+    expect(sent()).toEqual(['new']);
+    expect(await here()).toEqual(['new']);
+    // Given back once: nothing is left set aside.
+    expect((await db.settings.toCollection().primaryKeys()).filter((k) => k.startsWith('account.kept'))).toEqual([]);
+  });
+
+  it('keeps each account to its own as they take turns', async () => {
+    await endedWithUnsent();
+    await signIn('b');
+    await db.bodyEntries.add(entry('b'));
+    await signIn('a');
+    expect(sent()).toEqual(['new']);
+    push.mockClear();
+    await signIn('b');
+    expect(sent()).toEqual(['b']);
+    expect(await here()).toEqual(['b']);
+  });
+
+  it('sets aside refused records and unsent exercise suggestions too', async () => {
+    push.mockImplementationOnce(async (rows) => rows.map((r) => ({ ...r, rev: 0, refused: 'too large' })));
+    await db.bodyEntries.add(entry('refused'));
+    await signIn('a');
+    vi.stubGlobal('navigator', { onLine: false });
+    await queueContribution({ name: 'sled push', metric: 'time', muscles: ['quads'], equipment: [] });
+    vi.unstubAllGlobals();
+    push.mockClear();
+    await signIn('b');
+    expect(sent()).toEqual([]);
+    expect(sb.librarySubmit).not.toHaveBeenCalled();
+    expect(await readOutbox()).toEqual([]);
+    expect(getSyncStatus().refused).toEqual([]);
+    await signIn('a');
+    expect(sent()).toEqual(['refused']);
+    expect(sb.librarySubmit).toHaveBeenCalledWith(expect.objectContaining({ name: 'sled push' }));
+  });
+
+  it("sends the last account's unsent workouts to its own space when it's back, and never as the other", async () => {
+    const home = { ...client('home'), personal: true };
+    const pushed: [string, string[]][] = [];
+    vi.mocked(sb.supabaseRemote).mockImplementation((space) => ({
+      push: async (rows) => {
+        pushed.push([`${space} as ${sb.storedUserId()}`, rows.map((r) => r.id)]);
+        return [];
+      },
+      pull: async () => [],
+    }));
+    vi.mocked(sb.supabaseSpaces.mySpaces).mockResolvedValue([home]);
+    await signIn('a');
+    await db.programs.put(program);
+    vi.mocked(sb.supabaseSpaces.mySpaces).mockResolvedValue([]);
+    await signIn('b');
+    expect(getSyncStatus()).toMatchObject({ phase: 'no-space', space: undefined, pending: 0 });
+    expect(pushed).toEqual([]);
+    vi.mocked(sb.supabaseSpaces.mySpaces).mockResolvedValue([home]);
+    await signIn('a');
+    expect(pushed).toEqual([['home as a', ['p']]]);
+    vi.mocked(sb.supabaseSpaces.mySpaces).mockResolvedValue([]);
+    vi.mocked(sb.supabaseRemote).mockImplementation(() => ({ push: async () => [], pull: async () => [] }));
+  });
+
+  it("knows whose records they are on a phone from before that was kept", async () => {
+    await endedWithUnsent();
+    await db.settings.delete('account.owner');
+    await signIn('b');
+    expect(sent()).toEqual([]);
+    push.mockClear();
+    await signIn('a');
+    expect(sent()).toEqual(['new']);
+  });
+
+  it('gives records made before anyone signed in to the first account', async () => {
+    await db.bodyEntries.add(entry('mine'));
+    await signIn('b');
+    expect(sent()).toEqual(['mine']);
+    expect(await here()).toEqual(['mine']);
+  });
+
+  it("sends nothing once the account has changed partway through a sync", async () => {
+    await signIn('a');
+    await db.bodyEntries.add(entry('new'));
+    push.mockClear();
+    // Another tab signs in as b while a's sync is under way.
+    vi.mocked(sb.storedUserId).mockReturnValue('b');
+    vi.mocked(sb.currentUser).mockResolvedValueOnce({ id: 'a' }).mockResolvedValue({ id: 'b' });
+    await syncNow();
+    await syncNow();
+    expect(sent()).toEqual([]);
+    expect(await here()).toEqual([]);
+    push.mockClear();
+    await signIn('a');
+    expect(sent()).toEqual(['new']);
+  });
 });
 
 describe('the list of clients', () => {

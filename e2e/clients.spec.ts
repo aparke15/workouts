@@ -1,6 +1,6 @@
 import type { Page, Route } from '@playwright/test';
 import { expect, stubGoogle, test } from './fixtures';
-import { createFromTemplate, signIn, uniqueEmail } from './helpers';
+import { createFromTemplate, expireSession, signIn, uniqueEmail } from './helpers';
 
 /*
  * How the clients overview loads: only the list of clients is asked for before their cards, a card
@@ -358,11 +358,7 @@ test('offline with an expired session, the last known clients are still shown at
   await leave(page);
 
   await context.setOffline(true);
-  await page.evaluate(() => {
-    const key = Object.keys(localStorage).find((k) => k.endsWith('-auth-token'))!;
-    const session = JSON.parse(localStorage.getItem(key)!) as { expires_at: number };
-    localStorage.setItem(key, JSON.stringify({ ...session, expires_at: Math.floor(Date.now() / 1000) - 3600 }));
-  });
+  await expireSession(page);
   await openClients(page);
   // Renewing the session would be retried for many seconds first.
   await expect(page.getByRole('button', { name: /^ann: couldn't load/ })).toBeVisible({ timeout: 3000 });

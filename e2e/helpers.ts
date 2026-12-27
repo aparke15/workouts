@@ -27,7 +27,19 @@ export async function createFromTemplate(page: Page) {
   await page.getByRole('button', { name: /^strength \+ cardio, 5 days/ }).click();
   await page.getByRole('button', { name: 'next: start weights' }).click();
   await page.getByRole('button', { name: /^skip/ }).click();
-  await page.getByRole('region', { name: 'create program' }).getByRole('button', { name: 'create program' }).click();
+  const create = page.getByRole('region', { name: 'create program' });
+  await create.getByRole('button', { name: 'create program' }).click();
+  // The editor stays up until the program is saved, and it has a button for each day too: a caller
+  // that went straight on to startWorkout could tap that one, and never reach the workout.
+  await expect(create).toHaveCount(0);
 }
 
 export const uniqueEmail = (who: string) => `${who}-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.test`;
+
+/** Makes the page's session one that has to be renewed before anything can be asked of the server. */
+export const expireSession = (page: Page) =>
+  page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.endsWith('-auth-token'))!;
+    const session = JSON.parse(localStorage.getItem(key)!) as { expires_at: number };
+    localStorage.setItem(key, JSON.stringify({ ...session, expires_at: Math.floor(Date.now() / 1000) - 3600 }));
+  });

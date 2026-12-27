@@ -46,7 +46,8 @@ async function conflict(page: Page, api: string) {
     const plan = ((await all('setPlans')) as unknown as Row[]).find((p) => p.week === 3)!;
     const exercise = ((await all('exercises')) as unknown as Row[])[0]!;
     const space = JSON.parse(((await all('settings')) as unknown as { key: string; value: string }[]).find((s) => s.key === 'sync.space')!.value) as { id: string };
-    const later = Date.now() - 1000;
+    // After the import, however quickly this follows it: an older change would lose, and nothing would conflict.
+    const later = Math.max(plan.updatedAt, exercise.updatedAt) + 1;
     const { dirty: _d, ...sent } = plan;
     const { dirty: _e, ...ex } = exercise;
     const key = Object.keys(localStorage).find((k) => k.endsWith('-auth-token'))!;
@@ -83,6 +84,7 @@ test('a stuck first load: keep both copies, and sync carries on, here and on ano
   await expect(page.getByRole('status')).toContainText('imported “press block”');
   await page.goto('/#/sync');
   await expect(page.getByText('nothing waiting')).toBeVisible();
+  await expect(page.getByText('up to date')).toBeVisible();
   await conflict(page, api);
   await page.reload();
 

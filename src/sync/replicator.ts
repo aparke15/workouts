@@ -114,7 +114,7 @@ export interface RefusedRecord extends Refused {
   data?: BaseRecord;
 }
 
-async function readRefused(d: LiftDB, key: string): Promise<Refused[]> {
+export async function readRefused(d: LiftDB, key: string): Promise<Refused[]> {
   const raw = await getSetting(key, d);
   return raw ? (JSON.parse(raw) as Refused[]) : [];
 }
@@ -142,7 +142,7 @@ export async function refusedRecords(d: LiftDB): Promise<RefusedRecord[]> {
   return out;
 }
 
-const PUSH_BATCH = 400;
+export const PUSH_BATCH = 400;
 const PULL_BATCH = 1000;
 
 type Row = BaseRecord & SyncMark;
