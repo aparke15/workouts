@@ -17,9 +17,10 @@ or callback scheme is in the repository.
 | Synthetic provider (Debug only) | [SyntheticAccount.swift](../WorkoutKit/Sources/WorkoutSync/SyntheticAccount.swift) | `#if DEBUG` |
 | App shell | `AccountModel`, `TrainingStore`, `AccountSignInView`, `AccountGateView`, `AccountSyncCard` | app target |
 
-Access tokens, refresh tokens, codes, CAPTCHA responses, PKCE verifiers
-and callback URLs stay inside WorkoutSync. The app receives only
-`AccountSnapshot` values and opaque `ScopeToken`s.
+WorkoutSync keeps the access token, refresh token and PKCE verifier.
+The sign-in UI passes an email code, a CAPTCHA response or a Google
+callback URL to the pending action. These values never appear in an
+`AccountSnapshot`, a `ScopeToken` or a user-facing error.
 
 ## The seam for feature views
 
@@ -269,8 +270,9 @@ Work needed before opening the gate:
 
 Evidence still needed before opening the gate:
 
-1. An isolated Supabase project: email delivery, code expiry and reuse,
-   and CAPTCHA (Turnstile) single use with a native widget.
+1. Verify email delivery, code expiry and reuse, and single use of each
+   Turnstile response from the iPhone sheet against an isolated Supabase
+   project.
 2. Google redirect validation for the app's callback scheme, and PKCE
    exchange on a device.
 3. Refresh-token rotation and reuse detection, and global logout
@@ -303,7 +305,8 @@ its own [Turnstile component](../../src/ui/components/Turnstile.tsx).
 
 Only the configured top-level page can send a result to the pending
 action. Its answer goes directly to the matching request. The session
-rejects a second use. Expiry and page errors offer another check.
+rejects a second use. [Widget errors, expiry and timeouts](https://developers.cloudflare.com/turnstile/get-started/client-side-rendering/widget-configurations/)
+offer another check.
 Cancelling keeps the email or code in its field.
 
 Run the local browser test with
@@ -329,10 +332,14 @@ test server on a private loopback port with a fresh copy of the SQL schema.
 Web signs in with a synthetic email code and uploads a program and a private
 preference. The desktop check restores both into a fresh IndexedDB.
 The [Swift peer](../WorkoutKit/Tests/WorkoutKitTests/MixedClientSignInTests.swift)
-uses the app's HTTP adapter, rejects a wrong code, signs in, makes two
-offline edits, reopens SQLite and reconnects. Web checks both edits against
-the server, including an older competing rename. In both runs a different
-account must see neither record.
+uses the app's HTTP adapter. The local server requires a fresh synthetic
+verification for each email request. It rejects a response already used by
+web, a wrong email code and an attempt by web to reuse the response sent
+with that wrong code. The phone can finish the same sign-in with a fresh
+response, make two offline edits, reopen SQLite and reconnect. Web checks
+both edits against the server, including an older competing rename. In both
+runs the last successful code cannot be used again after sign-out, and
+a different account must see neither record.
 
 The macOS command also tests a separate synthetic Google account. The
 stand-in verifies the PKCE challenge from the app, the session accepts
@@ -343,6 +350,38 @@ HTTP response. It never opens a browser or contacts Google.
 The Swift test uses an in-memory vault and compiles only for this opt-in
 macOS run. No email is delivered. Hosted identity, CAPTCHA, device callback
 handling, Keychain and revocation still need the checks listed above.
+
+### Recovery and sign-in checks for #120
+
+| Revision | Synthetic evidence |
+| --- | --- |
+| `8dcc536` → `218430c` | Four regressions failed on the original implementation and passed after the repairs. Run the host command under [Verification](#verification) to check interrupted first load, cleanup after relaunch, sign-out and removal after migration. |
+| `0ed6957` | The macOS command above passed one Vitest case and both Swift cases with Node 26.15.0, Xcode 27.3 and Swift 6.4.4. Use the test server, schema and synthetic rows from the same revision. |
+| `f8e44ac` | The WebKit cancellation, expiry and retry journey passed on iOS 26.3.1 and 27.3. Unfiltered accessibility audits passed on the ready and failure screens at default text size and Accessibility 1. |
+| `b83233e` | Use the commands above for the stricter check of single-use answers and email codes. The desktop run checks the web client. Only the macOS run checks reuse between web and Swift in both directions. |
+
+## Repeating the checks on an isolated service
+
+Use a disposable project with the repository's [schema](../../supabase/schema.sql),
+a fresh browser profile and a separately identified test app with an empty
+store and Keychain. Check that the project, web build, verification host,
+email inboxes and Google redirect all belong to the test environment
+before sending anything. Keep the ordinary build's live gate closed.
+
+| Exercise | What to compare |
+| --- | --- |
+| Email | Cancel the check, retry, send a code, then submit a wrong, expired and valid code in separate attempts. Check that each step needs its own verification and that a used code cannot sign in again. |
+| Google | Cancel the browser, then complete sign-in. Verify the intended app receives the callback once. No stale callback may replace an active account. |
+| First load | Seed enough training data for several pages. Interrupt a later page. A fresh phone must keep a partial program hidden until retry settles. Repeat with existing local programs and check that they remain usable. |
+| Offline edits | Change a program name and countdown on the phone, close it offline, and change the name on web. Check both edit orders with distinct times. Compare the final records by space, kind and ID on web, iPhone and the server, including pending and refused counts. |
+| Account changes | End the session remotely with unsent edits, then reopen offline. Another identity must see none of those edits. Return as the owner and check that each edit syncs once to its own destination. |
+| Sign-out and revocation | Check token rotation, a lost sign-out reply, interrupted local cleanup and removal of a client while offline. Confirm that private data and access to a revoked space stay closed and that a subsequent account receives no old rows. |
+
+For each run record the app and web commits, device and runtime, fixture
+revision, event order, cursors, counts and any differences using synthetic
+labels. Keep tokens, callback URLs, emails, workout notes and measurements
+out of logs. Use the [S1–S5 contract](../../docs/specs/iphone-transfer-sync.md#replication-acceptance-cases)
+for the remaining cases, including refused writes and conflicting goals.
 
 ## Synthetic runs (Debug only)
 
