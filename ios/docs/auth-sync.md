@@ -285,6 +285,7 @@ Evidence still needed before opening the gate:
 | `-syntheticGoogleCancel` | The simulated browser returns `error=access_denied` |
 | `-syntheticServerOffline` | The server refuses every request as offline (persists for the folder) |
 | `-syntheticRevoke` | Revokes every session at launch |
+| `-syntheticPeerRename` | Renames Program A to Winter training on the synthetic server at launch. The first foreground sync must bring the new name to the phone. |
 | `-syntheticShortSession` | Access tokens last eight seconds |
 | `-syntheticRefuseSettings` | The server refuses `accountSettings` pushes |
 | `-lateReply <edit>` | In the offline synthetic fixture, open account B after the store reply for A but before the screen handles it. Choose `setting`, `timer`, `skip`, `correction`, `body`, or `theme` with `-failFirstTheme`. |
@@ -308,6 +309,14 @@ accounts:
 Any other name is a new account with no type and no space. Combine these
 arguments with `WORKOUT_TEST_ID` and `-checkOfflineLaunch`, as in
 [AccountSyncTests](../WorkoutGuyUITests/AccountSyncTests.swift).
+
+For the cold-launch check, sign in as `a@example.invalid`, open Workout
+and confirm that Program A appears. Relaunch with the same test folder and
+`-syntheticPeerRename`. Wait for Winter training without tapping Sync or
+leaving the app. `testColdLaunchPullsPeerEditWithoutAnotherForegroundOrTap`
+checks the result of the first sync without assuming which becomes ready
+first, the scene or the store. `testRestoredGoalsCancelRelaunchRefreshAndFinishSync`
+also checks that a cancelled review returns on its own after relaunch.
 
 ## Visual fixtures for Gaius (not promoted)
 

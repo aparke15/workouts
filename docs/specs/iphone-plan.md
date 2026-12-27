@@ -4,7 +4,7 @@ Plan for [epic #115](https://github.com/aparke15/workouts/issues/115). The [iPho
 
 ### Baseline refresh and remaining acceptance work
 
-Track [sign-out, account ownership and offline startup](iphone-personal-coverage.md#sign-out-account-ownership-and-offline-startup) through #249. The offline client has program and workout templates (#162), week selection (#164), whole and partial workout skipping with Undo (#165, #166) and exercise demos. Verify the live peer path under #120, including a revoked session with unsent personal and client workouts, an expired session on relaunch, blocked goal recovery and the effect of device copies on shared history.
+Track [sign-out, account ownership and startup](iphone-personal-coverage.md#sign-out-account-ownership-and-offline-startup) through #250. The offline client has program and workout templates (#162), week selection (#164), whole and partial workout skipping with Undo (#165, #166) and exercise demos. Under #120, verify the first screen during a slow sign-in and space switch, a revoked session with unsent personal and client workouts, an expired session on relaunch, blocked goal recovery and the effect of device copies on shared history.
 
 The [feature split](https://github.com/aparke15/workouts/pull/187) moved test faults into [TrainingDebug](../../ios/WorkoutGuy/TrainingDebug.swift). Use [ADR 0010](../adr/0010-native-record-models.md) for record and presentation boundaries. The [iPhone guide](../../ios/README.md) links the verification notes by area. Recheck the [December audit](../audits/2026-12-17-iphone-refactor.md) before beta. Live sign-in, mixed-client convergence, coaching, signing and [device recovery](iphone-cutover.md) still require separate evidence.
 
