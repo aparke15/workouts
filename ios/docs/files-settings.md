@@ -185,8 +185,9 @@ Check that both choices are visible above the tabs in light and dark
 appearances at both text sizes. Review any changed captures before
 updating the approved references.
 
-After approval, compare a fresh run to the four separate references
-in `ios/VisualTests/TrainingReferences/preferences/`. The check fails
+Compare a fresh run to the [four approved preferences captures](../VisualTests/TrainingReferences/preferences/manifest.json).
+The iOS 27.3 rerun on `6e1f85c` matched the reviewed images from
+`612c4ed` byte for byte. The check fails
 for a missing, additional or changed image. It never updates a reference.
 Keep running the original 84-image check separately.
 
