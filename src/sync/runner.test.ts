@@ -247,6 +247,30 @@ describe("another account signing in after a session that ended without a sign-o
     expect(sb.librarySubmit).toHaveBeenCalledWith(expect.objectContaining({ name: 'sled push' }));
   });
 
+  it("sends the last account's unsent workouts to its own space when it's back, and never as the other", async () => {
+    const home = { ...client('home'), personal: true };
+    const pushed: [string, string[]][] = [];
+    vi.mocked(sb.supabaseRemote).mockImplementation((space) => ({
+      push: async (rows) => {
+        pushed.push([`${space} as ${sb.storedUserId()}`, rows.map((r) => r.id)]);
+        return [];
+      },
+      pull: async () => [],
+    }));
+    vi.mocked(sb.supabaseSpaces.mySpaces).mockResolvedValue([home]);
+    await signIn('a');
+    await db.programs.put(program);
+    vi.mocked(sb.supabaseSpaces.mySpaces).mockResolvedValue([]);
+    await signIn('b');
+    expect(getSyncStatus()).toMatchObject({ phase: 'no-space', space: undefined, pending: 0 });
+    expect(pushed).toEqual([]);
+    vi.mocked(sb.supabaseSpaces.mySpaces).mockResolvedValue([home]);
+    await signIn('a');
+    expect(pushed).toEqual([['home as a', ['p']]]);
+    vi.mocked(sb.supabaseSpaces.mySpaces).mockResolvedValue([]);
+    vi.mocked(sb.supabaseRemote).mockImplementation(() => ({ push: async () => [], pull: async () => [] }));
+  });
+
   it("knows whose records they are on a phone from before that was kept", async () => {
     await endedWithUnsent();
     await db.settings.delete('account.owner');

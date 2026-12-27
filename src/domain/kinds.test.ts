@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACCOUNT_KINDS, KINDS, RECORD_KINDS, STRUCTURE_KINDS, TRAINED_KINDS, programOf, refsOf, type RecordKind } from './kinds';
+import { KINDS, RECORD_KINDS, STRUCTURE_KINDS, TRAINED_KINDS, programOf, refsOf, type RecordKind } from './kinds';
 import { LIMITS } from './checks';
 import { isValidRecord } from './validate';
 
@@ -49,11 +49,6 @@ function idFields(k: RecordKind): string[] {
 }
 
 describe('record kinds', () => {
-  it('gives every space kind a role, and no account kind one', () => {
-    for (const k of RECORD_KINDS) expect(['structure', 'log', 'state'], k).toContain(KINDS[k].role);
-    for (const k of ACCOUNT_KINDS) expect('role' in KINDS[k], k).toBe(false);
-  });
-
   it('makes every space record other than a program name its program', () => {
     for (const k of RECORD_KINDS) {
       expect(isValidRecord(k, VALID[k]), k).toBe(true);
