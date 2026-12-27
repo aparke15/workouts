@@ -1,11 +1,15 @@
 # The parity fixtures are compared byte for byte (scripts/parity/parity.test.ts).
 fixtures/parity/** text eol=lf
 fixtures/replication/** text eol=lf
-# Generated and compared byte for byte (scripts/ios-library/ios-library.test.ts).
+# Generated catalogs and native test fixtures are compared byte for byte.
+src/data/exercises/*.json text eol=lf
+src/data/howtos/howtos.json text eol=lf
 ios/WorkoutKit/Sources/WorkoutDomain/Resources/exercise-library.json text eol=lf
 ios/WorkoutKit/Sources/WorkoutDomain/Resources/exercise-guides.json text eol=lf
-ios/WorkoutKit/Tests/WorkoutDomainTests/LibraryCases/library-search.json text eol=lf
-ios/WorkoutKit/Tests/WorkoutDomainTests/LibraryCases/device-copy.json text eol=lf
+ios/WorkoutKit/Tests/WorkoutDomainTests/LibraryCases/*.json text eol=lf
+ios/WorkoutKit/Tests/WorkoutKitTests/AccountCases/supabase-contract.json text eol=lf
+ios/WorkoutKit/Tests/WorkoutDomainTests/ThemePaletteTests.swift text eol=lf
+ios/WorkoutKit/Tests/WorkoutDomainTests/ThemePresentationTests.swift text eol=lf
 # Deflate-compressed motion tracks may contain no NUL bytes. Keep their content hashes stable.
 public/exercise-media/*.track binary
 # The packed iPhone demos are compared byte for byte (ios/scripts/demo-assets.py).
