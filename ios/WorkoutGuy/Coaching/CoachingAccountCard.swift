@@ -1,0 +1,61 @@
+import SwiftUI
+import WorkoutSync
+
+/// The Account tab's way into coaching (#122).
+struct CoachingAccountCard: View {
+    @Environment(\.workoutTheme) private var theme
+    @Environment(CoachingModel.self) private var coaching
+
+    private var detail: String {
+        switch coaching.access {
+        case .ready: "Share workouts with a trainer, or coach your clients."
+        case .signedOut: "Sign in to share workouts with a trainer, or coach your clients."
+        case .unsupported: "Needs sign-in, which isn’t on iPhone yet."
+        }
+    }
+
+    var body: some View {
+        WorkoutCard {
+            VStack(alignment: .leading, spacing: 12) {
+                Label("Trainers and clients", systemImage: "person.2").font(.title3.bold())
+                    .accessibilityAddTraits(.isHeader)
+                Text(detail)
+                    .foregroundStyle(theme.dim)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Open", systemImage: "person.2") { coaching.presented = true }
+                    .buttonStyle(WorkoutButtonStyle(variant: .secondary))
+                    .accessibilityLabel("Open trainers and clients")
+                    .accessibilityIdentifier("account.coaching")
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("coaching.card")
+    }
+}
+
+/// Coaching at the app root. The root pushes the screen, because a switch of
+/// space rebuilds the Account tab underneath it. The model follows the
+/// account's session, so nothing read under one scope shows under the next.
+struct AccountCoaching: ViewModifier {
+    @Environment(AccountModel.self) private var account
+    @Environment(CoachingModel.self) private var coaching
+
+    private struct Session: Equatable {
+        let provider: Bool
+        let scope: ScopeToken?
+    }
+
+    func body(content: Content) -> some View {
+        @Bindable var coaching = coaching
+        content
+            .navigationDestination(isPresented: $coaching.presented) {
+                CoachingEntryView()
+                    .navigationTitle("Trainers and clients")
+                    .navigationBarTitleDisplayMode(.inline)
+            }
+            .task(id: Session(provider: account.snapshot.phase != .unavailable, scope: account.snapshot.trainingScope)) {
+                coaching.onSpacesChanged = { [weak account = account] in account?.sync() }
+                await coaching.follow(account.coaching(), ready: account.snapshot.trainingScope != nil)
+            }
+    }
+}

@@ -1009,7 +1009,7 @@ final class AccountServiceTests: XCTestCase {
         _ = await account.start(online: true)
         let scopeResult = try await signIn(account, "a@example.invalid").trainingScope
         let scope = try XCTUnwrap(scopeResult)
-        // The synthetic adapter maps no coaching operations yet (#122).
+        // An adapter refuses every name it doesn't know.
         await fails(.unavailable) { _ = try await account.scoped(ScopedRequest(operation: "clientOverview"), in: scope) }
         _ = try await account.signOut(discardUnsent: false, online: true)
         await fails(.scopeChanged) { _ = try await account.scoped(ScopedRequest(operation: "clientOverview"), in: scope) }
