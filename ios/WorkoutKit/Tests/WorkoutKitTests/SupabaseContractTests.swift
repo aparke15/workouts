@@ -411,6 +411,82 @@ final class SupabaseContractTests: XCTestCase {
         XCTAssertEqual(script.remaining, 0)
     }
 
+    /// Use the real email and PostgREST adapters over an offline HTTP script.
+    /// The first page is on disk when the next GET fails.
+    func testContractFirstLoadHTTP500KeepsTrainingClosedUntilRetry() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        addTeardownBlock { try FileManager.default.removeItem(at: folder) }
+        let store = try WorkoutStore(url: folder.appending(path: "workout.sqlite"))
+        let script = Script()
+        let environment = AccountEnvironment(remote: transport(script), vault: SyntheticMemoryVault(),
+                                             captchaRequired: false, google: nil, now: { 1_000_000 })
+        let account = AccountService(store: store, environment: environment, stamp: { stamp() })
+        let credentials = try json(["access_token": "a", "refresh_token": "r", "expires_in": 3600, "user": ["id": "sam"]])
+        let spaces = Data(#"[{"id":"personal","personal":true}]"#.utf8)
+        let empty = Data("[]".utf8)
+        func expect(_ path: String, _ body: Data, status: Int = 200, after: Int? = nil) {
+            script.expect(status, body) { request in
+                XCTAssertEqual(request.url?.path(), path)
+                if let after {
+                    XCTAssertEqual(request.httpMethod, "GET")
+                    let query = URLComponents(url: try XCTUnwrap(request.url), resolvingAgainstBaseURL: false)?.queryItems
+                    XCTAssertEqual(query?.first { $0.name == "space_id" }?.value, "eq.personal")
+                    XCTAssertEqual(query?.first { $0.name == "rev" }?.value, "gt.\(after)")
+                }
+            }
+        }
+        func beginSync() {
+            expect("/rest/v1/rpc/my_spaces", spaces)
+            expect("/rest/v1/account_records", empty)
+        }
+        _ = await account.start(online: true)
+        expect("/auth/v1/otp", Data("{}".utf8))
+        expect("/auth/v1/verify", credentials)
+        expect("/rest/v1/rpc/my_spaces", spaces)
+        let sent = try await account.sendCode(to: "sam@example.invalid", captcha: nil)
+        let signedIn = try await account.verify(XCTUnwrap(sent.attempt).id, code: "000000", captcha: nil)
+        let namespace = try XCTUnwrap(signedIn.context?.scope)
+
+        expect("/rest/v1/rpc/my_spaces", spaces) // select the space
+        expect("/auth/v1/token", credentials) // reopen with a fresh grant
+        expect("/rest/v1/rpc/my_spaces", spaces)
+        beginSync()
+        expect("/rest/v1/records", try RecordValue.array([arrival(1, .programs, block("p"))]).jsonData(), after: 0)
+        expect("/rest/v1/records", Data(), status: 500, after: 1)
+        let interrupted = try await account.request(.switchSpace("personal"), from: namespace, online: true)
+        XCTAssertEqual(script.remaining, 0)
+        XCTAssertEqual(interrupted.phase, .ready)
+        XCTAssertEqual(interrupted.context?.role, .personal)
+        XCTAssertEqual(interrupted.activity, .loading)
+        XCTAssertNil(interrupted.trainingScope)
+        XCTAssertNil(interrupted.ownerJournalScope)
+        let grant = try XCTUnwrap(interrupted.context?.scope)
+        let availability = try await account.perform(in: grant) { $0.spaceAvailability }
+        XCTAssertEqual(availability, .locked)
+        let offline = await account.sync(online: false)
+        XCTAssertNil(offline.trainingScope)
+        XCTAssertNil(offline.ownerJournalScope)
+
+        beginSync()
+        expect("/rest/v1/records", empty, after: 1) // resume after the saved page
+        expect("/rest/v1/records", empty, after: 1) // ordinary sync round
+        let settled = await account.sync(online: true)
+        XCTAssertEqual(settled.activity, .idle)
+        XCTAssertEqual(settled.trainingScope, grant)
+        XCTAssertEqual(settled.ownerJournalScope, grant)
+        let kept = try await account.perform(in: grant) { try $0.record(.programs, id: "p") != nil }
+        XCTAssertTrue(kept)
+
+        beginSync()
+        expect("/rest/v1/records", Data(), status: 500, after: 1)
+        let later = await account.sync(online: true)
+        XCTAssertEqual(later.activity, .failed(.unavailable))
+        XCTAssertEqual(later.trainingScope, grant, "an already loaded space stays usable")
+        XCTAssertEqual(later.ownerJournalScope, grant)
+        XCTAssertEqual(script.remaining, 0)
+    }
+
     func testContractNetworkFailuresAreOfflineOrUnavailable() async {
         await fails(.offline) { try await self.transport(Failing(.notConnectedToInternet)).sendCode(email: "a@example.invalid", captcha: nil) }
         await fails(.offline) { try await self.transport(Failing(.timedOut)).sendCode(email: "a@example.invalid", captcha: nil) }
