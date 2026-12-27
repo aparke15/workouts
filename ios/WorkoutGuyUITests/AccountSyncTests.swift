@@ -493,6 +493,36 @@ final class AccountSyncTests: XCTestCase {
         tap("tab.workout")
         see("Program A", timeout: 12)
     }
+
+    func testEmailVerificationCancelRetryAndFreshCheckForEachStep() {
+        launch(["-syntheticCaptcha", "-syntheticVerificationPage"])
+        tap("tab.account")
+        tap("account.signIn")
+        type("a@example.invalid", into: "signIn.email")
+        tap("signIn.send")
+        tap("verification.cancel")
+        XCTAssertTrue(app.buttons["verification.cancel"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(app.textFields["signIn.email"].value as? String, "a@example.invalid")
+        XCTAssertFalse(app.staticTexts["signIn.sent"].exists)
+
+        tap("signIn.send")
+        tap("Expire check")
+        XCTAssertTrue(app.staticTexts["verification.failed"].waitForExistence(timeout: 6))
+        XCTAssertFalse(app.staticTexts["signIn.sent"].exists)
+        tap("verification.retry")
+        tap("Complete check")
+        XCTAssertTrue(app.staticTexts["signIn.sent"].waitForExistence(timeout: 6))
+        type("000000", into: "signIn.code")
+        tap("signIn.verify")
+        tap("verification.cancel")
+        XCTAssertTrue(app.buttons["verification.cancel"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(app.textFields["signIn.code"].value as? String, "000000")
+        tap("signIn.verify")
+        tap("Complete check")
+        XCTAssertTrue(app.otherElements["signIn.sheet"].waitForNonExistence(timeout: 10))
+        tap("tab.workout")
+        see("Program A", timeout: 12)
+    }
 }
 
 // An edit has returned from SQLite but its view has not handled the result.

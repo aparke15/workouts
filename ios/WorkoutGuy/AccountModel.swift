@@ -43,6 +43,7 @@ final class AccountModel {
     @ObservationIgnored private var periodic: Task<Void, Never>?
     @ObservationIgnored private var monitor: NWPathMonitor?
     @ObservationIgnored private var captchaCount = 0
+    private(set) var verificationPage: SignInVerification?
     private(set) var configured = false
     @ObservationIgnored private var coach: CoachingCoordinator?
     #if DEBUG
@@ -100,6 +101,9 @@ final class AccountModel {
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             var options = SyntheticAccountServer.Options()
             options.captchaRequired = arguments.contains("-syntheticCaptcha")
+            if options.captchaRequired, arguments.contains("-syntheticVerificationPage") {
+                verificationPage = VerificationFixture.page
+            }
             options.google = !arguments.contains("-syntheticNoGoogle")
             if arguments.contains("-syntheticShortSession") { options.sessionLifetime = 8_000 }
             options.refuseSettings = arguments.contains("-syntheticRefuseSettings")
@@ -122,6 +126,9 @@ final class AccountModel {
               let live = try? AccountEnvironment.live(configuration, namespace: Self.installation(),
                                                       now: { TrainingModel.now })
         else { return .unconfigured }
+        if configuration.captchaRequired {
+            verificationPage = SignInVerification(info: Bundle.main.infoDictionary ?? [:])
+        }
         return live
     }
 
@@ -213,10 +220,9 @@ final class AccountModel {
 
     // MARK: sign-in (web Welcome)
 
-    /// Live CAPTCHA has no native widget yet, so a build that requires it
-    /// fails closed. Synthetic builds mint a fresh token for every step.
+    /// A missing verification page must never silently turn off CAPTCHA.
     var captchaAvailable: Bool {
-        guard snapshot.captchaRequired else { return true }
+        guard snapshot.captchaRequired, verificationPage == nil else { return true }
         #if DEBUG
         return synthetic != nil
         #else
@@ -224,8 +230,9 @@ final class AccountModel {
         #endif
     }
 
-    private func captcha() -> String? {
+    private func captcha(_ response: String?) -> String? {
         guard snapshot.captchaRequired else { return nil }
+        if verificationPage != nil { return response }
         #if DEBUG
         if synthetic != nil {
             captchaCount += 1
@@ -240,18 +247,18 @@ final class AccountModel {
         run { service, _ in await service.reviewSignIn() }
     }
 
-    func sendCode(to address: String) {
+    func sendCode(to address: String, verification: String? = nil) {
         let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard captchaAvailable else { return report(AccountError.captchaRequired) }
-        let token = captcha()
+        let token = captcha(verification)
+        guard !snapshot.captchaRequired || token != nil else { return report(AccountError.captchaRequired) }
         email = trimmed
         run(user: true) { service, _ in try await service.sendCode(to: trimmed, captcha: token) }
     }
 
-    func verify(_ code: String) {
+    func verify(_ code: String, verification: String? = nil) {
         guard let attempt = snapshot.attempt, attempt.kind == .email else { return report(AccountError.staleAttempt) }
-        guard captchaAvailable else { return report(AccountError.captchaRequired) }
-        let token = captcha()
+        let token = captcha(verification)
+        guard !snapshot.captchaRequired || token != nil else { return report(AccountError.captchaRequired) }
         let digits = code.filter(\.isNumber)
         run(user: true) { service, _ in try await service.verify(attempt.id, code: digits, captcha: token) }
         // First load and onboarding follow at once, as on web.

@@ -97,11 +97,10 @@ operation (S4).
   `AccountGateView` ("Checking your account") until the owner is
   validated online and S4 membership is confirmed. An offline relaunch
   stays closed, which is stricter than web.
-- **Sign-in** follows web Welcome: Google, or a 6–10 digit email code.
-  Each step takes a fresh CAPTCHA response when one is required. The
-  native Turnstile widget doesn't exist yet, so a live build that requires
-  CAPTCHA disables sign-in instead of sending without it. Synthetic builds
-  mint `synthetic-captcha-N`. Google uses `WebAuthenticationSession` with
+- **Sign-in** follows web Welcome with Google or a 6–10 digit email code.
+  Sending the code and checking it each take a fresh CAPTCHA response
+  when one is required. Missing verification settings disable email
+  sign-in. Google uses `WebAuthenticationSession` with
   an ephemeral browser session and S256 PKCE. A callback is accepted only
   for the pending attempt and only once. Fragment tokens are rejected.
 - **Data already on the phone moves into the account** (#204, web
@@ -241,7 +240,8 @@ that are not in this repository: `WorkoutSyncURL` (https),
 and `WorkoutSyncGoogle`. A URL type for the callback scheme is needed too.
 Set `WorkoutSyncCaptcha` to a Boolean that matches the test service. A
 missing key, a number or a string leaves the configuration unavailable.
-Neither value opens the live gate.
+Neither value opens the live gate. If CAPTCHA is required, also configure
+the [email verification page](#email-verification-page) for that environment.
 
 The adapter uses only calls the web client already makes. GoTrue:
 `/auth/v1/otp`, `/auth/v1/verify`, `/auth/v1/token?grant_type=pkce|refresh_token`,
@@ -283,6 +283,37 @@ Evidence still needed before opening the gate:
 6. A server contract for exact replay of leave and delete before
    departures are enabled.
 
+## Email verification page
+
+For a disposable environment, set `WorkoutSyncVerificationHost` to the
+lowercase hostname of the trusted web build, without a scheme, port or
+path. Set `WorkoutSyncTurnstileSiteKey` to the public site key used for
+that host. The matching secret stays with the
+[Supabase CAPTCHA provider](https://supabase.com/docs/guides/auth/auth-captcha).
+Do not use a production project or production identifiers for verification.
+
+The [sheet](../WorkoutGuy/VerificationSheet.swift) opens a new nonpersistent
+WebKit view only when the person asks to send or submit an email code.
+It loads the web build's [dedicated page](../../public/iphone-verification/index.html)
+at `https://<host>/iphone-verification/` and passes the public key and
+appearance. This uses [Cloudflare's mobile integration](https://developers.cloudflare.com/turnstile/get-started/mobile-implementation/).
+The page has no app bundle or service worker and receives no account,
+email, code or workout fields. The existing web sign-in form still uses
+its own [Turnstile component](../../src/ui/components/Turnstile.tsx).
+
+Only the configured top-level page can send a result to the pending
+action. Its answer goes directly to the matching request. The session
+rejects a second use. Expiry and page errors offer another check.
+Cancelling keeps the email or code in its field.
+
+Run the local browser test with
+`pnpm exec playwright test e2e/iphone-verification.spec.ts`. On Gaius run
+`ios/scripts/verify.sh --filter testLiveSyncVerification -only-testing:WorkoutGuyUITests/AccountSyncTests/testEmailVerificationCancelRetryAndFreshCheckForEachStep`.
+The browser test substitutes a script for Cloudflare. The simulator loads
+an in-memory HTML fixture in WebKit. Both use synthetic answers. Neither
+proves the disposable host's widget, domain registration or server-side
+validation. Check those with the live gate evidence above.
+
 ## Local web and iPhone sign-in rehearsal
 
 Run these from the repository root. The first command works on desktop.
@@ -319,6 +350,7 @@ handling, Keychain and revocation still need the checks listed above.
 | --- | --- |
 | `-syntheticAccount` | Synthetic provider and record server. State lives in the scoped test folder |
 | `-syntheticCaptcha` | Requires a CAPTCHA response for each step |
+| `-syntheticVerificationPage` | With `-syntheticCaptcha`, test the WebKit sheet offline instead of generating an answer automatically |
 | `-syntheticNoGoogle` | Hides Google |
 | `-syntheticGoogleCancel` | The simulated browser returns `error=access_denied` |
 | `-syntheticServerOffline` | The server refuses every request as offline (persists for the folder) |
