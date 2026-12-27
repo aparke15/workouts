@@ -19,6 +19,10 @@ const sweep = GITHUB || Boolean(process.env['E2E_3D']) || process.argv.slice(2).
 
 export default defineConfig({
   testDir: './e2e',
+  // Every test signs in to an account of its own, so a file's tests can run side by side. A shard is
+  // then a share of the tests, not of the files: by file, whichever shard got clients.spec.ts ran its
+  // 13 tests one after another on one worker and took half as long again as the rest.
+  fullyParallel: true,
   timeout: 45_000,
   grepInvert: sweep ? undefined : /group (?!1:)\d+:.*@3d/,
   // Half the cores (Playwright's default) is 16 browsers on a 32-thread desktop: about 9 GB, and slow

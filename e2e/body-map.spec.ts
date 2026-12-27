@@ -153,18 +153,21 @@ test('a tap inside any muscle picks it, and one just outside picks the small mus
       svg.scrollIntoView({ block: 'center' });
       const box = svg.getBoundingClientRect();
       const el = document.elementFromPoint(box.x + (gx! / 100) * box.width, box.y + (gy! / 200) * box.height);
-      return el?.closest('[data-pick]')?.getAttribute('data-pick') ?? null;
+      // With no muscle there, say what is: it shows in the failure.
+      return el?.closest('[data-pick]')?.getAttribute('data-pick') ?? `no muscle, but ${el ? `<${el.tagName.toLowerCase()} class="${el.getAttribute('class') ?? ''}">` : 'a point off the screen'}`;
     }, [x, y]);
   const shapes = await figures(muscles).locator('[data-shape]').evaluateAll((els) =>
     els.map((e) => ({ id: e.getAttribute('data-shape')!, muscle: e.getAttribute('data-muscle')!, at: e.getAttribute('data-at')!.split(',').map(Number), view: e.closest('svg')!.parentElement!.textContent === 'back' ? 1 : 0 })),
   );
   expect(shapes).toHaveLength(30);
+  // Polled: a single reading of a page that is still settling has come back empty (1 run in 10).
+  const picks = (view: number, x: number, y: number, what: string) => expect.poll(() => at(view, x, y), { message: what, timeout: 5_000 });
   for (const s of shapes) {
-    expect(await at(s.view, s.at[0]!, s.at[1]!), s.id).toBe(s.muscle);
-    expect(await at(s.view, 100 - s.at[0]!, s.at[1]!), `${s.id}, mirrored`).toBe(s.muscle);
+    await picks(s.view, s.at[0]!, s.at[1]!, s.id).toBe(s.muscle);
+    await picks(s.view, 100 - s.at[0]!, s.at[1]!, `${s.id}, mirrored`).toBe(s.muscle);
   }
   // Just inside the leg from the front of the calf, where the body has no muscle.
-  expect(await at(0, 51, 165)).toBe('calves');
+  await picks(0, 51, 165, 'inside the calf').toBe('calves');
 
   // The narrow hamstring beside the adductor, with a real tap.
   await tapShape(page, muscles, 'hamstrings-inner');
