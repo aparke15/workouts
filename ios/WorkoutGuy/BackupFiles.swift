@@ -206,6 +206,13 @@ enum BackupTestFiles {
         return try BackupRules.phoneSnapshot(rows, at: 100).jsonData()
     }
 
+    /// What another device synced for the program in `-localGoalFile`.
+    static func accountGoals() throws -> Data {
+        let flags = ProcessInfo.processInfo.arguments
+        return try goals(incoming: true, competing: flags.contains("-competingLog"), multiple: false,
+                         changedCounting: flags.contains("-changedCounting"))
+    }
+
     private static func goals(incoming: Bool, competing: Bool, multiple: Bool, changedCounting: Bool) throws -> Data {
         var rows: [RecordKind: [RecordValue]] = [
             .programs: [["id": "p", "name": "Strength", "weeks": 1, "isTemplate": false, "createdAt": 1, "updatedAt": 1]],

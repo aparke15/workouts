@@ -378,9 +378,10 @@ package actor SessionCoordinator {
         _ = try await syncReporting(stamp: stamp)
     }
 
-    package func syncReporting(stamp: @escaping @Sendable () -> TrainingWrite) async throws -> [Membership] {
+    package func syncReporting(resolution: GoalResolution? = nil,
+                               stamp: @escaping @Sendable () -> TrainingWrite) async throws -> [Membership] {
         let session = try await authorized()
-        do { return try await lifecycle(session).syncReporting(stamp: stamp) }
+        do { return try await lifecycle(session).syncReporting(resolution: resolution, stamp: stamp) }
         catch {
             if error as? SessionError == .unauthorized { try await deny(session.binding) }
             throw error
