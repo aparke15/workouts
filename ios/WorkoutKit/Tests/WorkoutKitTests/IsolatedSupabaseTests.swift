@@ -1,4 +1,4 @@
-#if os(macOS) && WORKOUT_ISOLATED_SUPABASE
+#if DEBUG && WORKOUT_ISOLATED_SUPABASE && (os(macOS) || targetEnvironment(simulator))
 import Foundation
 import WorkoutDomain
 import XCTest
@@ -202,7 +202,7 @@ final class IsolatedSupabaseTests: XCTestCase {
 
     // The same SQLite file is used after logout. Unlike the fresh-install
     // case, a partial first load must leave the local program editable.
-    private func checkSecondAccount(_ driver: Driver, url: URL, vault: SyntheticMemoryVault) async throws {
+    private func checkSecondAccount(_ driver: Driver, url: URL, vault: any SessionVault) async throws {
         let http = InterruptedNetwork(base: driver.api)
         let now: @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1_000) }
         let remote = SupabaseSessionTransport(base: driver.api, key: driver.key, http: http, now: now)
@@ -256,7 +256,15 @@ final class IsolatedSupabaseTests: XCTestCase {
     func testBrowserAndSwiftOnFreshSupabase() async throws {
         let driver = try Driver()
         XCTAssertFalse(LiveSync.isEnabled)
+        #if targetEnvironment(simulator)
+        // Each simulator is newly created for this test. Require the real
+        // iOS vault to work, including cleanup during the interrupted logout.
+        let vault = KeychainSessionVault(namespace: UUID())
+        XCTAssertTrue(try vault.load() == nil)
+        addTeardownBlock { try vault.remove() }
+        #else
         let vault = SyntheticMemoryVault()
+        #endif
         let http = InterruptedNetwork(base: driver.api)
         let now: @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1_000) }
         let remote = SupabaseSessionTransport(base: driver.api, key: driver.key, http: http, now: now)

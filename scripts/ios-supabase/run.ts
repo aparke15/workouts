@@ -8,6 +8,10 @@ import { expirySeconds, inbox, TestFailure, withStack } from './stack.ts';
 const synthetic = () => randomUUID() + '@example.invalid';
 
 async function run() {
+  // The queue wrapper creates a new simulator and always retires it.
+  const simulator = process.argv[2];
+  check(process.argv.length <= 3 && (!simulator || /^[0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12}$/.test(simulator)),
+    'Expected a temporary simulator identifier from the verification runner');
   check(process.platform === 'darwin' && process.arch === 'arm64',
     'Run the native Supabase and Swift test on an Apple silicon Mac');
   await withStack(async (stack, scratch) => {
@@ -33,7 +37,7 @@ async function run() {
       let second = '';
       const logs = () => web.evaluate(id => window.workoutPeer.logRevisions(id), personal);
       let delivered: Awaited<ReturnType<typeof logs>> = [];
-      await runPhone(stack, scratch, owner, other, {
+      await runPhone(stack, scratch, simulator, owner, other, {
         code: () => read(owner),
         edit: async () => {
           await web.evaluate(() => window.workoutPeer.edit());
