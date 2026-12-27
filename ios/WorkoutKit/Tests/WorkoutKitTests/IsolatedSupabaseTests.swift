@@ -208,7 +208,16 @@ final class IsolatedSupabaseTests: XCTestCase {
         let remote = SupabaseSessionTransport(base: driver.api, key: driver.key, http: http, now: now)
         let environment = AccountEnvironment(remote: remote, vault: vault, captchaRequired: false, google: nil, now: now)
         let store = try WorkoutStore(url: url)
-        try await store.command(in: .local) { tx in
+        // Sign-out returns to the anonymous space at a new generation.
+        let anonymous = try await store.shownSpace()
+        XCTAssertEqual(anonymous.owner, .anonymous)
+        XCTAssertEqual(anonymous.id, ShownSpace.local.id)
+        XCTAssertGreaterThan(anonymous.generation, ShownSpace.local.generation)
+        do {
+            try await store.command(in: .local) { _ in }
+            XCTFail("The old anonymous generation was still accepted")
+        } catch StoreError.wrongSpace {}
+        try await store.command(in: anonymous) { tx in
             XCTAssertNil(try tx.record(.programs, id: "first"))
             XCTAssertNil(try tx.record(.programs, id: "one-offs"))
             _ = try tx.createProgram(name: "Offline", weeks: 1, stamp("local-only", 200))
