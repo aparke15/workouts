@@ -39,6 +39,20 @@ def prepare_files(ref, preferences_only=False):
         if preferences_only:
             first = "elsewhere(preferences)" if read_only else "countdown(preferences)"
             replace(account, first, first + '.id("choices")')
+            # Follow the choices as the accessibility audit reflows Dynamic Type.
+            # At large sizes align the card's bottom just above the fixed tabs.
+            replace(account, ".task(id: model.historyRevision)", """
+            .onScrollGeometryChange(for: CGSize.self) { $0.contentSize } action: { _, _ in
+                guard preferences != nil else { return }
+                if size.isAccessibilitySize {
+                    reader.scrollTo("preferences", anchor: .bottom)
+                } else {
+                    reader.scrollTo("choices", anchor: .top)
+                }
+            }
+        }
+        .task(id: model.historyRevision)""")
+            return dest
         replace(account, ".task(id: model.historyRevision)", """
             .onChange(of: preferences, initial: true) {
                 guard preferences != nil else { return }
@@ -47,15 +61,11 @@ def prepare_files(ref, preferences_only=False):
                     reader.scrollTo("preferences", anchor: .top)
                 case "chosen":
                     reader.scrollTo("units", anchor: .top)
-                case "preferences":
-                    reader.scrollTo("choices", anchor: .top)
                 default: break
                 }
             }
         }
         .task(id: model.historyRevision)""")
-        if preferences_only:
-            return dest
         review = dest / "ios/WorkoutGuy/ProgramFilesView.swift"
         # Fit the workbook details, prioritizing the tab heading on smaller
         # viewports. Follow the section through changes in Dynamic Type.
