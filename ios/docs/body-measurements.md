@@ -82,8 +82,11 @@ continues to use the four approved navigation images and twelve weekly
 references. The body gallery does not update them.
 
 For Xcode 27.3 (27C47) and iOS 27.3 (24C64) on iPhone 14, use the separate
-references approved for #195. Set BODY_PNG and WEEKLY_PNG to the respective
-capture directories. Run both comparisons for each capture pass.
+[iOS 27.3 references](../VisualTests/References-iOS-27.3/manifest.json).
+The December 27 update covers the Progress heading in all eight body
+images. The 16 weekly images retain the approval from #195.
+Set BODY_PNG and WEEKLY_PNG to the respective capture directories.
+Run both comparisons for each capture pass.
 
 ~~~sh
 refs=ios/VisualTests/References-iOS-27.3
