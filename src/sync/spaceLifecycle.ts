@@ -73,14 +73,14 @@ async function resetSpace(d: LiftDB, next?: ID) {
 }
 
 export async function clearSpace(d: LiftDB, next?: ID, check?: () => Promise<void>): Promise<void> {
-  if (next) d.holdLoading(next);
+  const done = next ? d.holdLoading(next) : () => d.readLoading();
   try {
     await d.syncWrite(async () => {
       await check?.();
       await resetSpace(d, next);
     });
   } finally {
-    await d.readLoading();
+    await done();
   }
 }
 
@@ -494,13 +494,14 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList =
       // before that. Not again: an account with no space stays as it is (a program half made, say).
       const before = await spaceIdentity(d);
       const entering = !looked && !d.loading && !(await storedSpace(d)) && (await d.programs.count()) === 0;
-      if (entering) d.holdLoading('');
+      // Held until the space is entered, however long the list takes and whatever screen opens meanwhile.
+      const entered = entering ? d.holdLoading('') : undefined;
       try {
         const { spaces } = await list.ask(() => server.mySpaces());
         looked = true;
         return { ...(await settle(spaces, before.token)), spaces };
       } finally {
-        if (entering) await d.readLoading();
+        await entered?.();
       }
     },
 
@@ -520,15 +521,19 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList =
     async switchTo(space) {
       const from = await spaceIdentity(d);
       if (from.id === space.id) return;
-      d.holdLoading(space.id);
-      await change(from.token, async () => {
-        if (from.id) await tagWorkout(from.id);
-        if ((await pendingCount(d)) > 0 || (!from.id && (await d.programs.count()) > 0)) {
-          throw new Error(UNSYNCED);
-        }
-        await resetSpace(d, space.id);
-        return space;
-      });
+      const switched = d.holdLoading(space.id);
+      try {
+        await change(from.token, async () => {
+          if (from.id) await tagWorkout(from.id);
+          if ((await pendingCount(d)) > 0 || (!from.id && (await d.programs.count()) > 0)) {
+            throw new Error(UNSYNCED);
+          }
+          await resetSpace(d, space.id);
+          return space;
+        });
+      } finally {
+        await switched();
+      }
     },
 
     personalSpace: async (spaces) => spaces.find((s) => s.personal) ?? (await server.createSpace('my programs', true)),
