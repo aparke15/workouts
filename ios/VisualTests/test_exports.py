@@ -61,7 +61,12 @@ class ScreenshotExports(unittest.TestCase):
                 for module in (prepare, navigation, guide, theme):
                     stack.enter_context(patch.object(module, "export_tree", return_value=root))
                 self.assertEqual(overlay("HEAD"), root)
-                self.assertTrue(any((root / "ios/WorkoutGuyUITests").glob("*VisualTests.swift")))
+                tests = root / "ios/WorkoutGuyUITests"
+                self.assertTrue(any(tests.glob("*VisualTests.swift")))
+                if (tests / "ControlsFixture.swift").exists():
+                    # Older baselines don't provide the fixture's XCUIElement extension.
+                    sources = [p.read_text(encoding="utf8") for p in tests.glob("*.swift")]
+                    self.assertEqual(sum(s.count("func settlesOnScreen(") for s in sources), 1)
                 if overlay in (prepare_body, prepare_weekly):
                     history = (root / "ios/WorkoutGuy/HistoryView.swift").read_text(encoding="utf8")
                     self.assertIn('reader.scrollTo("body.notice", anchor: .center)', history)
