@@ -34,6 +34,7 @@
           'error-callback': fail,
           'expired-callback': fail,
           'timeout-callback': fail,
+          'unsupported-callback': fail,
         });
         if (!finished) bridge.postMessage({ state: 'ready' });
       } catch {

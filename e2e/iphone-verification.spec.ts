@@ -1,7 +1,17 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from './fixtures';
 
 const path = '/iphone-verification/';
 const provider = 'https://challenges.cloudflare.com/**';
+
+test('both web builds leave the iPhone verification page out of the offline cache', () => {
+  for (const build of ['dist', 'dist-local']) {
+    const worker = readFileSync(build + '/sw.js', 'utf8');
+    const precache = worker.match(/precacheAndRoute\(\s*(\[[^\]]*\])/)?.[1];
+    expect(precache, build).toContain('index.html');
+    expect(precache, build).not.toContain('iphone-verification/');
+  }
+});
 
 // Exercise the actual hosted files under the build's CSP, without a real
 // widget, site key, platform account or network request to Cloudflare.
@@ -16,12 +26,12 @@ test('opening the iPhone page in a normal browser loads no app or challenge', as
   expect(await page.evaluate(() => navigator.serviceWorker.controller)).toBeNull();
 });
 
-for (const outcome of ['success', 'expiry', 'load failure'] as const) {
+for (const outcome of ['success', 'expired', 'timeout', 'unsupported', 'error', 'load failure'] as const) {
   test(`iPhone verification sends one result to the caller on ${outcome}`, async ({ page }) => {
-    const messages: unknown[] = [];
-    await page.exposeFunction('reportResult', (message: unknown) => messages.push(message));
     await page.addInitScript(`
-      window.webkit = { messageHandlers: { workoutVerification: { postMessage: window.reportResult } } };
+      window.received = [];
+      const workoutVerification = { postMessage: (message) => window.received.push(message) };
+      window.webkit = { messageHandlers: { workoutVerification } };
     `);
     let calls = 0;
     await page.route(provider, (route) => {
@@ -31,7 +41,7 @@ for (const outcome of ['success', 'expiry', 'load failure'] as const) {
         window.turnstile = { render(selector, options) {
           document.querySelector(selector).textContent = [options.sitekey, options.theme, options.size].join(' ');
           window.finish = () => {
-            if (${outcome === 'expiry'}) options['expired-callback']();
+            if (${outcome !== 'success'}) options['${outcome}-callback']('ignore this provider detail');
             options.callback('first');
             options.callback('second');
             options['error-callback']('ignore this provider detail');
@@ -49,7 +59,9 @@ for (const outcome of ['success', 'expiry', 'load failure'] as const) {
       await page.evaluate('window.finish()');
     }
     const expected = outcome === 'load failure' ? [] : [{ state: 'ready' }];
-    await expect.poll(() => messages).toEqual([...expected,
+    // All sends in finish() are synchronous. Inspect the entire sequence
+    // after it returns, including any duplicate or late callbacks.
+    await expect.poll(() => page.evaluate('window.received')).toEqual([...expected,
       outcome === 'success' ? { state: 'verified', token: 'first' } : { state: 'failed' },
     ]);
     expect(calls).toBe(1);
