@@ -30,23 +30,23 @@ extension WorkoutStoreTests {
                 try tx.write(.exercises, exercise)
                 try tx.write(.setPlans, manual)
                 try tx.regenerate("p", at(60))
-                func plan(_ id: RecordKey) throws -> RecordValue {
+                func plan(_ tx: borrowing StoreCommand, _ id: RecordKey) throws -> RecordValue {
                     try XCTUnwrap(tx.historyRows(.setPlans).first { $0.id == id })
                 }
-                XCTAssertNil(try rules.clock(plan("e:w1:s1")), "regeneration must not date an old override")
-                XCTAssertEqual(try rules.clock(plan("e:w3:s1")), optIn ? 0 : nil)
+                XCTAssertNil(try rules.clock(plan(tx, "e:w1:s1")), "regeneration must not date an old override")
+                XCTAssertEqual(try rules.clock(plan(tx, "e:w3:s1")), optIn ? 0 : nil)
                 try tx.setGoal(program: "p", plan: "e:w3:s1", weight: 75, reps: 6, future: false, at(100))
-                XCTAssertEqual(try rules.clock(plan("e:w3:s1")), optIn ? 100 : nil)
+                XCTAssertEqual(try rules.clock(plan(tx, "e:w3:s1")), optIn ? 100 : nil)
                 try tx.setGoal(program: "p", plan: "e:w2:s1", weight: 65, reps: 5, future: true, at(80))
-                XCTAssertEqual(try rules.clock(plan("e:w2:s1")), optIn ? 80 : nil)
-                XCTAssertEqual(try rules.clock(plan("e:w3:s1")), optIn ? 101 : nil)
-                XCTAssertFalse(try plan("e:w3:s1").has("override"))
+                XCTAssertEqual(try rules.clock(plan(tx, "e:w2:s1")), optIn ? 80 : nil)
+                XCTAssertEqual(try rules.clock(plan(tx, "e:w3:s1")), optIn ? 101 : nil)
+                XCTAssertFalse(try plan(tx, "e:w3:s1").has("override"))
                 try tx.clearGoal(program: "p", plan: "e:w2:s1", metric: .weighted, at(120))
                 try tx.regenerate("p", at(999))
-                XCTAssertEqual(try rules.clock(plan("e:w2:s1")), optIn ? 120 : nil)
-                XCTAssertEqual(try rules.clock(plan("e:w3:s1")), optIn ? 101 : nil)
-                XCTAssertNil(try rules.clock(plan("e:w1:s1")))
-                XCTAssertEqual(try rules.clock(plan("e:w1:s2")), optIn ? 0 : nil)
+                XCTAssertEqual(try rules.clock(plan(tx, "e:w2:s1")), optIn ? 120 : nil)
+                XCTAssertEqual(try rules.clock(plan(tx, "e:w3:s1")), optIn ? 101 : nil)
+                XCTAssertNil(try rules.clock(plan(tx, "e:w1:s1")))
+                XCTAssertEqual(try rules.clock(plan(tx, "e:w1:s2")), optIn ? 0 : nil)
             }
         }
     }
