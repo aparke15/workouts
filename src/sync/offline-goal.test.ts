@@ -4,7 +4,7 @@ import { LiftDB, db, RECORD_KINDS, restoredGoalKey, SHOWN_SPACE, withoutSyncMark
 import { createFromTemplate } from '../db/templates';
 import { TEST_TEMPLATE } from '../db/testFixtures';
 import { logSet, regenerate } from '../db/repo';
-import { syncOnce, syncSpace, pendingCount, cursorKey } from './engine';
+import { syncOnce, syncSpace, pendingCount, cursorKey, spaceRecordSet } from './engine';
 import { applyRestore, localLookup, previewRestore } from '../db/backup';
 import { phoneSnapshot } from './backup';
 import { spaceLifecycle } from './spaceLifecycle';
@@ -270,6 +270,26 @@ it('does not install a review reply over an edit made during the request', async
   await expect(resolve(db, remote, review, 'remote')).rejects.toThrow('review changed');
   expect((await plan(db, slot)).override).toEqual(choice(93));
   expect((await db.recordTable('setPlans').get(slot))?.dirty).toBe(1);
+});
+
+it.each(['before', 'during'])('does not confirm over a plan refused %s the decision request', async timing => {
+  const { remote, review, slot } = await disagreement();
+  const key = spaceRecordSet(remote.space).refusedKey;
+  const refuse = () => db.syncWrite(async () => {
+    await db.setPlans.put(review.local);
+    await db.settings.put({ key, value: JSON.stringify([{ kind: 'setPlans', id: slot, reason: 'too large' }]) });
+  });
+  const decide = remote.decide;
+  const sent = vi.spyOn(remote, 'decide').mockImplementationOnce(async (row, choice) => {
+    const result = await decide(row, choice);
+    await refuse();
+    return result;
+  });
+  if (timing === 'before') await refuse();
+  await expect(resolve(db, remote, review, 'remote')).rejects.toThrow('refused');
+  expect(sent).toHaveBeenCalledTimes(timing === 'before' ? 0 : 1);
+  expect(await plan(db, slot)).toEqual(review.local);
+  expect(await db.settings.get(key)).toBeDefined();
 });
 
 it('a plan-only change propagates through later weeks but leaves frozen goals alone', async () => {
@@ -559,6 +579,34 @@ it('a lost acknowledgement after the first review neither repeats the edit nor l
     expect(await pendingCount(d)).toBe(0);
   }
   expect(send).toHaveBeenCalledTimes(1);
+});
+
+it('a lost reply after choosing the other phone must retain both values until the next review', async () => {
+  const { remote, slot, join, tick } = await stagedBackup('offline');
+  const review = await previewTraining(db, remote);
+  const decide = remote.decide;
+  vi.spyOn(remote, 'decide').mockImplementationOnce(async (row, choice) => {
+    await decide(row, choice);
+    throw new Error('reply interrupted');
+  });
+  tick();
+  await expect(finishFirst(db, remote, regenerate, { review, sides: ['incoming'] })).rejects.toThrow('reply interrupted');
+  db.close();
+  await db.open();
+  const retry = await sync(db, remote, regenerate);
+  expect(retry?.local.override).toEqual(choice(60));
+  expect(retry?.remote.override).toEqual(choice(80));
+  expect(await pendingCount(db)).toBeGreaterThan(0);
+  expect(await db.setLogs.count()).toBe(3);
+  await resolve(db, remote, retry!, 'remote', regenerate);
+  expect(await sync(db, remote, regenerate)).toBeUndefined();
+  await join(check);
+  for (const d of [db, check]) {
+    expect((await plan(d, slot)).override).toEqual(choice(80));
+    expect((await plan(d, slot)).goalWeight).toBe(50);
+    expect(await d.setLogs.count()).toBe(3);
+    expect(await pendingCount(d)).toBe(0);
+  }
 });
 
 it('reviews multiple weeks together, preserving the earned goals and the selected manual values', async () => {

@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { SpaceChanged, spaceIdentity, withoutSyncMark, type LiftDB, type RecordKind } from '../../db/db';
 import { isValidRecord } from '../../domain/validate';
 import { changedPrograms, MAX_ROUNDS, pendingCount, spaceRecordSet } from '../engine';
-import { mergeAll, refusedRecords, replicate, type RemoteRow, type Replicated } from '../replicator';
+import { mergeAll, readRefused, refusedRecords, replicate, type RemoteRow, type Replicated } from '../replicator';
 import { combine, ReviewNeeded, sameChoice, version, type Decision, type Plan, type Review } from './choice';
 import type { GoalRemote } from './server';
 
@@ -109,8 +109,13 @@ export async function resolveBatch(d: LiftDB, remote: GoalRemote, choices: (Revi
   }
   const expected = new Map(choices.map(c => [c.local.id, c]));
   if (expected.size !== choices.length || expected.size > 500) throw new Error('invalid goal review');
+  const slots = new Set(expected.keys());
   const recheck = async () => {
     await check(d, space, destination);
+    // A different pass can mark the same payload refused while the
+    // comparison is open or the request is in flight.
+    const refused = await readRefused(d, spaceRecordSet(space).refusedKey);
+    if (refused.some(r => r.kind === 'setPlans' && slots.has(r.id))) throw new Error('review refused plans first');
     const current = await d.setPlans.bulkGet(choices.map(c => c.local.id));
     for (const [index, row] of current.entries()) {
       if (!row || !equal(withoutSyncMark(row) as Plan, choices[index]!.local)) throw new Error('review changed');
