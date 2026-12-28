@@ -681,6 +681,33 @@ it('reviews multiple weeks together, preserving the earned goals and the selecte
   }
 });
 
+it.each(['missing', 'duplicate', 'wrong value', 'wrong slot'])('rejects a %s second review reply before replacing either local goal', async fault => {
+  const { remote, slot, ex, tick } = await stagedBackup('offline');
+  const third = ex + ':w3:s1';
+  await db.setPlans.update(third, { override: choice(65), updatedAt: tick() });
+  const review = await previewTraining(db, remote);
+  const send = remote.decideAll;
+  vi.spyOn(remote, 'decideAll').mockImplementationOnce(async (rows, decisions) => {
+    const response = await send(rows, decisions);
+    expect(response).toHaveLength(2);
+    const first = response[0]!, last = response[1]!;
+    if (fault === 'missing') return [first];
+    if (fault === 'duplicate') return [first, first];
+    const change = fault === 'wrong slot' ? { week: 2 } : { override: choice(95) };
+    return [first, { ...last, data: { ...last.data, ...change } }];
+  });
+  await expect(finishFirst(db, remote, regenerate, { review, sides: ['incoming', 'incoming'] }))
+    .rejects.toThrow('invalid review reply');
+  db.close();
+  await db.open();
+  for (const [id, weight] of [[third, 65], [slot, 60]] as const) {
+    expect(await plan(db, id)).toMatchObject({ override: choice(weight), goalWeight: 50 });
+    expect((await db.recordTable('setPlans').get(id))?.dirty).toBe(1);
+  }
+  expect(await db.setLogs.count()).toBe(3);
+  expect(await sync(db, remote, regenerate)).toBeDefined();
+});
+
 it('rejects the whole decision if another phone changes the last slot while the batch is in flight', async () => {
   const { remote, slot, ex, tick } = await stagedBackup('offline');
   const third = ex + ':w3:s1';
@@ -724,8 +751,11 @@ it.each(['local', 'incoming'] as const)('the full review retains trained sets wh
   }
 });
 
-it.each(['local', 'incoming'] as const)('honors an older trained-week %s choice with a versioned backup', async side => {
-  const { remote, slot, tick, join } = await stagedBackup('offline', false, side === 'local' ? 'incoming' : 'local');
+it.each([
+  { side: 'local', clear: false }, { side: 'incoming', clear: false },
+  { side: 'local', clear: true }, { side: 'incoming', clear: true },
+] as const)('honors an older trained-week $side choice with a versioned backup (clear $clear)', async ({ side, clear }) => {
+  const { remote, slot, tick, join } = await stagedBackup('offline', clear, side === 'local' ? 'incoming' : 'local');
   tick();
   await logSet(slot, { weight: 60, reps: 5 });
   const review = await previewTraining(db, remote);
