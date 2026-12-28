@@ -56,13 +56,15 @@ actor LoadTransport: SyncTransport {
     }
     let steps: [Step]
     let shown: ShownSpace
+    let pullVersion: Int64?
     let before: @Sendable (Int, RecordValue) async throws -> Void
     var index = 0
 
-    init(_ steps: [Step], in shown: ShownSpace = home,
+    init(_ steps: [Step], in shown: ShownSpace = home, pullVersion: Int64? = nil,
          before: @escaping @Sendable (Int, RecordValue) async throws -> Void = { _, _ in }) {
         self.steps = steps
         self.shown = shown
+        self.pullVersion = pullVersion
         self.before = before
     }
 
@@ -75,8 +77,12 @@ actor LoadTransport: SyncTransport {
         index += 1
         switch steps[n] {
         case .pull(let after, _), .offline(let after):
-            XCTAssertEqual(call, ["table": "records", "after": .integer(Int64(after)), "limit": 1000,
-                                  "kinds": .strings(RecordSet.space.kinds.map(\.rawValue))])
+            var expected: RecordValue.Fields = [
+                "table": "records", "after": .integer(Int64(after)), "limit": 1000,
+                "kinds": .strings(RecordSet.space.kinds.map(\.rawValue)),
+            ]
+            if let pullVersion { expected["version"] = .integer(pullVersion) }
+            XCTAssertEqual(call, .object(expected))
         case .push(let kind, let ids, _):
             XCTAssertEqual(call["rpc"], "push_records")
             let rows = try XCTUnwrap(call["rows"].elements)

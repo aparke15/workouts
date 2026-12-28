@@ -60,7 +60,9 @@ extension WorkoutStoreTests {
             try tx.write(.setPlans, local)
             try tx.setCursor(.space, revision: 3, knownKinds: RecordSet.space.kinds)
         }
-        let server = LoadTransport([.pull(3, [arrival(4, .programs, block("new")), arrival(5, .setPlans, incoming)])])
+        let server = LoadTransport([
+            .pull(3, [arrival(4, .programs, block("new")), arrival(5, .setPlans, incoming)])
+        ], pullVersion: 2)
         let client = Replicator(store: store, transport: server, manualGoals: rules)
         do {
             _ = try await client.replicate(.space, in: home, pullOnly: true)
