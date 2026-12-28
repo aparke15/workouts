@@ -49,10 +49,14 @@ struct WorkoutGuyApp: App {
                             Spacer()
                             if model.saving { ProgressView() }
                             if account.snapshot.phase == .ready, model.store?.isLocal == false {
-                                Button { tab = .account } label: { SyncStatusRow() }
-                                    .buttonStyle(.plain)
-                                    .frame(minHeight: 44)
-                                    .accessibilityHint("Opens Account")
+                                Button { tab = .account } label: {
+                                    SyncStatusRow()
+                                        .frame(minWidth: 44, minHeight: 44)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityHint("Opens Account")
+                                .accessibilityIdentifier("account.openSync")
                             }
                             if browsing, tab == .workout, let lineup = model.snapshot?.lineup {
                                 WorkoutTools(lineup: lineup, showBackups: $showBackups)

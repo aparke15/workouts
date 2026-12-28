@@ -1,7 +1,7 @@
 import SwiftUI
 import WorkoutStore
 
-/// The decision a paused first sync waits for (#109, #111). Closing it
+/// The decision a paused sync waits for (#109, #111). Closing it
 /// changes nothing. It closes itself once the goals are settled.
 struct AccountGoalReview: View {
     @Environment(AccountModel.self) private var account

@@ -190,6 +190,47 @@ final class AccountSyncTests: XCTestCase {
         see("Set 1 · 60 kg")
     }
 
+    func testSyncStatusOpensOrdinaryReviewAtLargeTextSize() {
+        let flags = ["-syntheticRestoredGoals", "-syntheticManualGoals"]
+        launch(flags)
+        signIn("restored@example.invalid")
+        tap("tab.workout")
+        let badge = app.buttons["account.openSync"].firstMatch
+        XCTAssertTrue(badge.wait(for: \.label, toEqual: "Sync: synced", timeout: 10))
+        XCTAssertGreaterThanOrEqual(badge.frame.height, 44 - 0.001)
+        XCTAssertGreaterThanOrEqual(badge.frame.width, 44 - 0.001)
+        app.terminate()
+
+        launch(flags + ["-peerChangesGoal", "-UIPreferredContentSizeCategoryName",
+                        "UICTContentSizeCategoryAccessibilityM"])
+        XCTAssertTrue(badge.wait(for: \.label, toEqual: "Sync: review goals", timeout: 10))
+        XCTAssertGreaterThanOrEqual(badge.frame.height, 44 - 0.001)
+        XCTAssertTrue(badge.isHittable)
+        badge.tap()
+        XCTAssertTrue(app.buttons["tab.account"].wait(for: \.isSelected, toEqual: true, timeout: 5))
+        let review = app.buttons["account.reviewGoals"]
+        XCTAssertTrue(review.waitForExistence(timeout: 6))
+        for _ in 0..<3 where !review.settlesOnScreen() { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(review.settlesOnScreen())
+        review.tap()
+        let confirm = app.buttons["account.goals.confirm"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 6))
+        XCTAssertFalse(confirm.isEnabled)
+        XCTAssertGreaterThanOrEqual(confirm.frame.height, 44 - 0.001)
+        for (side, weight) in [("local", "80 kg"), ("incoming", "60 kg")] {
+            let choice = goalRow(side, above: confirm)
+            XCTAssertGreaterThanOrEqual(choice.frame.height, 44 - 0.001)
+            let amount = app.descendants(matching: .any)["account.goals.0.\(side).set.1"].firstMatch
+            XCTAssertTrue(amount.waitForExistence(timeout: 5))
+            XCTAssertTrue(amount.label.contains(weight), amount.label)
+        }
+        chooseAccountGoals(confirm)
+        XCTAssertTrue(confirm.isEnabled)
+        tap("account.goals.close")
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 6))
+        XCTAssertTrue(review.waitForExistence(timeout: 6))
+    }
+
     func testRestoredGoalsCancelRelaunchRefreshAndFinishSync() {
         signInWithRestoredGoals()
         XCTAssertTrue(app.buttons["account.reviewGoals"].waitForExistence(timeout: 8))

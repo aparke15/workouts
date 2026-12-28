@@ -52,6 +52,8 @@ struct GoalReviewForm: View {
         Group {
             if case .account(let waiting) = source, let block = conflict.blocked {
                 blockedAccount(block, waiting: waiting)
+            } else if conflict.isOrdinary {
+                ordinaryComparison
             } else {
                 comparison
             }
@@ -59,6 +61,36 @@ struct GoalReviewForm: View {
         .disabled(busy)
         .onAppear { focused = true }
         .onChange(of: conflict) { choices = [:] }
+    }
+
+    // Ordinary sync pauses on one set. Let the explanation and both values
+    // reflow together when text grows, clear of the fixed confirmation area.
+    private var ordinaryComparison: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("We can’t tell which goal was changed last.")
+                        .font(.headline)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityFocused($focused)
+                    Text(conflict.trainerGoalOnly
+                         ? "Only your trainer can change this goal. Use their current goal here or cancel to check with them."
+                         : "Choose which goal to use for this set. Your logged sets still determine automatic progression.")
+                    ForEach(conflict.groups.indices, id: \.self) { index in
+                        goalCard(index)
+                    }
+                    Text(conflict.trainerGoalOnly
+                         ? "Your trainer’s goal replaces this goal on your iPhone. Sync resumes. Cancel keeps both versions."
+                         : "Confirming saves the chosen goal as a new edit and resumes sync. Cancel keeps both versions.")
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .padding()
+                .frame(maxWidth: 560, alignment: .leading)
+                .frame(maxWidth: .infinity)
+            }
+            confirmation
+        }
+        .background(.themeBase)
     }
 
     private var comparison: some View {
@@ -85,13 +117,7 @@ struct GoalReviewForm: View {
                         Text("Confirming also restores the other changes in the preview, including any deletions. This can’t be undone.")
                         Text(includesAccount ? "Account records included" : "Account records excluded")
                     case .account:
-                        if conflict.trainerGoalOnly {
-                            Text("Only your trainer can change this goal. Use their current goal here or cancel to check with them.")
-                        } else if conflict.isOrdinary {
-                            Text("Choose a goal for this set. Your logged sets stay the same.")
-                        } else {
-                            Text("Choose one version for each exercise and week. Logged sets are kept.")
-                        }
+                        Text("Choose one version for each exercise and week. Logged sets are kept.")
                     }
                 }
             }
@@ -111,34 +137,30 @@ struct GoalReviewForm: View {
             // After the comparison, so it's on screen when the review opens.
             if case .account = source, conflict.blocked == nil {
                 Section {
-                    if conflict.isOrdinary {
-                        Text(conflict.trainerGoalOnly
-                             ? "Your trainer’s goal replaces this goal on your iPhone. Sync resumes. Cancel keeps both versions."
-                             : "Confirming saves the chosen goal as a new edit and resumes sync. Cancel keeps both versions.")
-                    } else {
-                        Text("Keeping this iPhone’s goals saves a new edit. Using your account’s goals replaces the listed goals here. Later open weeks may change. If a set has two results, the workout shows the newer one.")
-                        Text("Your account’s workouts then join this iPhone and waiting changes are sent. If you cancel, both versions stay as they are.")
-                    }
+                    Text("Keeping this iPhone’s goals saves a new edit. Using your account’s goals replaces the listed goals here. Later open weeks may change. If a set has two results, the workout shows the newer one.")
+                    Text("Your account’s workouts then join this iPhone and waiting changes are sent. If you cancel, both versions stay as they are.")
                 } header: {
                     Text("When you confirm").foregroundStyle(.themeDim)
                 }
             }
         }
-        .safeAreaInset(edge: .bottom) {
-            if conflict.blocked == nil && !busy {
-                let decision = conflict.resolution(choices)
-                VStack(spacing: 8) {
-                    Text("\(choices.count) of \(conflict.groups.count) chosen")
-                        .font(.footnote).foregroundStyle(.themeDim)
-                    Button(source.confirmation) {
-                        if let decision { confirm(decision) }
-                    }
-                    .buttonStyle(WorkoutButtonStyle(variant: .primary))
-                    .disabled(decision == nil)
-                    .accessibilityIdentifier("\(source.id).confirm")
+        .safeAreaInset(edge: .bottom) { confirmation }
+    }
+
+    @ViewBuilder private var confirmation: some View {
+        if conflict.blocked == nil && !busy {
+            let decision = conflict.resolution(choices)
+            VStack(spacing: 8) {
+                Text("\(choices.count) of \(conflict.groups.count) chosen")
+                    .font(.footnote).foregroundStyle(.themeDim)
+                Button(source.confirmation) {
+                    if let decision { confirm(decision) }
                 }
-                .padding().frame(maxWidth: .infinity).background(.themeBase)
+                .buttonStyle(WorkoutButtonStyle(variant: .primary, readableWhenDisabled: true))
+                .disabled(decision == nil)
+                .accessibilityIdentifier("\(source.id).confirm")
             }
+            .padding().frame(maxWidth: .infinity).background(.themeBase)
         }
     }
 
@@ -194,11 +216,11 @@ struct GoalReviewForm: View {
                 // Keep the first comparison in the same layout as the copy
                 // decision when Dynamic Type changes. Defer longer reviews.
                 if !conflict.groups.isEmpty {
-                    blockedComparison(0)
+                    goalCard(0)
                     if conflict.groups.count > 1 {
                         LazyVStack(alignment: .leading, spacing: 12) {
                             ForEach(conflict.groups.indices.dropFirst(), id: \.self) { index in
-                                blockedComparison(index)
+                                goalCard(index)
                             }
                         }
                     }
@@ -211,12 +233,13 @@ struct GoalReviewForm: View {
         .background(.themeBase)
     }
 
-    private func blockedComparison(_ index: Int) -> some View {
+    private func goalCard(_ index: Int) -> some View {
         let group = conflict.groups[index]
         return WorkoutCard {
             VStack(alignment: .leading, spacing: 12) {
                 heading(group, index)
                 option(.local, group, index)
+                if conflict.isOrdinary { Divider() }
                 option(.incoming, group, index)
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -238,6 +261,8 @@ struct GoalReviewForm: View {
                         Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                             .accessibilityHidden(true)
                         Text(title).font(.headline)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
                         Spacer()
                     }
                     .frame(minHeight: 44).contentShape(Rectangle())
