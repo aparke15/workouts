@@ -1,12 +1,12 @@
 // #111 ordinary-sync experiment. Keep the shipping first-load workflow separate.
-import { SpaceChanged, spaceIdentity, withoutSyncMark, type LiftDB, type RecordKind } from '../../db/db';
+import { getSetting, SpaceChanged, spaceIdentity, withoutSyncMark, type LiftDB, type RecordKind } from '../../db/db';
 import { isValidRecord } from '../../domain/validate';
-import { changedPrograms, MAX_ROUNDS, pendingCount, spaceRecordSet } from '../engine';
+import { changedPrograms, cursorKey, MAX_ROUNDS, pendingCount, spaceRecordSet, type SpaceSyncOptions } from '../engine';
 import { mergeAll, readRefused, replicate, same as equal, type RemoteRow, type Replicated } from '../replicator';
 import { combine, ReviewNeeded, sameChoice, version, type Decision, type Plan, type Review } from './choice';
 import { ReviewChanged, type GoalRemote } from './protocol';
 
-type Settle = (program: string) => Promise<void>;
+export type Settle = NonNullable<SpaceSyncOptions['settle']>;
 
 // Preflight only, before reconcileRestoredGoals or any upload. The complete
 // trained-week/structure review must still run before a first load can finish.
@@ -75,20 +75,37 @@ export async function sync(d: LiftDB, remote: GoalRemote, settle?: Settle, pullO
   const checkDestination = () => check(d, remote, destination);
   await remote.compatible();
   await checkDestination();
+  // A page and its cursor commit together. A later page can still be
+  // interrupted or need review. Remember unfinished work under the same
+  // space-scoped prefix until the follow-up transaction commits.
+  const unfinished = cursorKey(space) + ':goals';
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const pages: Replicated<RecordKind> = { changed: [], pushed: 0, refused: 0, pulled: 0 };
     try {
+      const prior = settle ? Number(await getSetting(unfinished, d) ?? 0) : 0;
+      let received = prior;
       const sent = await replicate(d, {
         ...spaceRecordSet(space), checkDestination,
-        stage: (store, rows) => apply(store, space, rows, pages),
+        async stage(store, rows) {
+          await apply(store, space, rows, pages);
+          if (settle && rows.length) {
+            received += rows.length;
+            await store.settings.put({ key: unfinished, value: String(received) });
+          }
+        },
       }, remote, { staged: true, pullOnly, writable });
       if (sent.refused) throw new Error('records refused');
       const updates = [...sent.changed, ...pages.changed];
       const programs = changedPrograms(updates);
       for (const { kind, data } of updates) if (kind === 'setPlans') programs.add((data as Plan).programId);
-      if (settle && programs.size) await d.asSyncRun(async () => {
+      if (settle && (received || programs.size)) await d.asSyncRun(async () => {
         await checkDestination();
-        for (const program of programs) await settle(program);
+        // Just like a resumed first load, earlier pages may have affected
+        // any program. Do this once after the whole pull succeeds.
+        if (prior) for (const id of await d.programs.toCollection().primaryKeys()) programs.add(id);
+        await settle({ changedPrograms: programs, pulled: received, pushed: sent.pushed, refused: sent.refused });
+        await d.settings.delete(unfinished);
+        remote.checkAccount();
       });
       if (pullOnly || !await pendingCount(d)) return;
     } catch (error) {
@@ -148,6 +165,6 @@ export async function resolveBatch(d: LiftDB, remote: GoalRemote, choices: (Revi
   });
   if (settle) await d.asSyncRun(async () => {
     await check(d, remote, destination, slots);
-    for (const id of new Set(choices.map(c => c.local.programId))) await settle(id);
+    await settle({ changedPrograms: new Set(choices.map(c => c.local.programId)), pushed: choices.length, pulled: 0, refused: 0 });
   });
 }

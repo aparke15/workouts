@@ -7,7 +7,7 @@ import type { SetLog } from '../../domain/types';
 import { cursorKey, spaceRecordSet, syncOnce } from '../engine';
 import { mergeAll, refusedRecords, same } from '../replicator';
 import { combine, explicit, sameChoice, withChoice, type Decision, type Plan, type Review } from './choice';
-import { resolveBatch, stagedReviews, sync } from './replica';
+import { resolveBatch, stagedReviews, sync, type Settle } from './replica';
 import type { GoalRemote } from './protocol';
 
 // Like the shipped trained-week review, re-read on restart. Tests use tiny
@@ -27,7 +27,7 @@ async function refresh(d: LiftDB, remote: GoalRemote, destination: string) {
   await remote.compatible();
   const checkDestination = () => guardLoad(d, remote, destination);
   await checkDestination();
-  await syncOnce(d, remote, remote.space, { pullOnly: true, staged: true, checkDestination });
+  return syncOnce(d, remote, remote.space, { pullOnly: true, staged: true, checkDestination });
 }
 
 async function inspect(d: LiftDB, remote: GoalRemote) {
@@ -73,7 +73,7 @@ export async function previewFirst(d: LiftDB, remote: GoalRemote) {
 }
 
 export async function confirmFirst(d: LiftDB, remote: GoalRemote, shown: Review, side: Decision['side'],
-                                   settle: (program: string) => Promise<void>) {
+                                   settle: Settle) {
   if (shown.account !== remote.account || shown.space !== remote.space) throw new SpaceChanged();
   const first = single.get(shown);
   if (!first || (side !== 'local' && side !== 'remote')) throw new Error('review changed');
@@ -115,13 +115,13 @@ export async function previewTraining(d: LiftDB, remote: GoalRemote) {
   return compare(d, remote, token);
 }
 
-export async function finishFirst(d: LiftDB, remote: GoalRemote, settle: (program: string) => Promise<void>,
+export async function finishFirst(d: LiftDB, remote: GoalRemote, settle: Settle,
                                   resolution?: GoalResolution, extraCheck?: () => Promise<void>) {
   const { token } = await spaceIdentity(d);
   const identity = resolution && receipts.get(resolution.review);
   if (resolution && (!identity || identity.account !== remote.account || identity.space !== remote.space ||
       identity.token !== token)) throw new SpaceChanged();
-  await refresh(d, remote, token);
+  const pulled = await refresh(d, remote, token);
   const ready = await d.transaction('rw', [...TABLES], async () => {
     await guardLoad(d, remote, token);
     if ((await refusedRecords(d)).length) throw new Error('review refused records first');
@@ -171,7 +171,7 @@ export async function finishFirst(d: LiftDB, remote: GoalRemote, settle: (progra
       await d.staged.clear();
     });
     await d.asSyncRun(async () => {
-      for (const id of await d.programs.toCollection().primaryKeys()) await settle(id);
+      await settle({ ...pulled, pulled: rows.length, changedPrograms: new Set(await d.programs.toCollection().primaryKeys()) });
     });
     await verifyResolution(d, resolution, pending);
     const decisions: (Review & Decision)[] = [];

@@ -8,7 +8,7 @@ import { same } from '../replicator';
 import { withChoice, type Review } from './choice';
 import { finishFirst } from './first-load';
 import { ReviewChanged, type Context, type GoalRemote } from './protocol';
-import { check, resolveBatch, sync } from './replica';
+import { check, resolveBatch, sync, type Settle } from './replica';
 
 // A comparison is a view, never authorization. Keep a separate immutable
 // receipt and re-read the store inside both the send and reply transactions.
@@ -75,7 +75,7 @@ async function present(d: LiftDB, remote: GoalRemote, pair: Review, stale: boole
   throw conflict;
 }
 
-async function answer(d: LiftDB, remote: GoalRemote, resolution: GoalResolution, settle: (id: string) => Promise<void>) {
+async function answer(d: LiftDB, remote: GoalRemote, resolution: GoalResolution, settle: Settle) {
   const { review, sides } = resolution;
   const ticket = receipts.get(review);
   if (!ticket || d !== ticket.db || sides === 'copy' || sides.length !== 1 ||
@@ -99,7 +99,7 @@ async function answer(d: LiftDB, remote: GoalRemote, resolution: GoalResolution,
     });
     await d.asSyncRun(async () => {
       await check(d, remote, pair.destination);
-      await settle(pair.local.programId);
+      await settle({ changedPrograms: new Set([pair.local.programId]), pulled: 1, refused: 0, pushed: 0 });
     });
   } else {
     await resolveBatch(d, remote, [{ ...pair, binding: context.binding, side: sides[0] === 'local' ? 'local' : 'remote' }],
@@ -119,9 +119,9 @@ export async function syncGoals(d: LiftDB, remote: GoalRemote, options: SpaceSyn
     const shown = await spaceIdentity(d);
     if (shown.id !== space || shown.token !== destination) throw new SpaceChanged();
   };
-  const settle = async (id: string) => {
+  const settle: Settle = async result => {
     await checkScope();
-    await options.settle?.({ changedPrograms: new Set([id]), pulled: 0, refused: 0, pushed: 0 });
+    await options.settle?.(result);
   };
   await remote.compatible();
   await checkScope();

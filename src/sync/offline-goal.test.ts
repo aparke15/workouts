@@ -1,9 +1,9 @@
 import 'fake-indexeddb/auto';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
-import { LiftDB, db, RECORD_KINDS, restoredGoalKey, SHOWN_SPACE, withoutSyncMark } from '../db/db';
+import { ACTIVE_PROGRAM, LiftDB, db, RECORD_KINDS, restoredGoalKey, SHOWN_SPACE, withoutSyncMark } from '../db/db';
 import { createFromTemplate } from '../db/templates';
 import { TEST_TEMPLATE } from '../db/testFixtures';
-import { logSet, regenerate } from '../db/repo';
+import { getActiveProgramId, logSet, migrateActiveSetting, regenerate } from '../db/repo';
 import { CLIENT_WRITABLE, syncOnce, syncSpace, pendingCount, cursorKey, spaceRecordSet } from './engine';
 import { applyRestore, localLookup, previewRestore } from '../db/backup';
 import { phoneSnapshot } from './backup';
@@ -11,7 +11,7 @@ import { claimAccount, sendKept, spaceLifecycle } from './spaceLifecycle';
 import { TestServer } from './testRemote';
 import { START_TIMEOUT_MS, asUser } from './testServer';
 import { edit, explicit, type Plan } from './goal-draft/choice';
-import { resolve, stagedReviews, sync } from './goal-draft/replica';
+import { resolve, stagedReviews, sync, type Settle } from './goal-draft/replica';
 import { confirmFirst, previewFirst, previewTraining, finishFirst } from './goal-draft/first-load';
 import { activate, updatedClient } from './goal-draft/server';
 import { GoalConflict, type GoalResolution } from '../db/restoredGoals';
@@ -34,6 +34,9 @@ async function resetPhones() {
 }
 afterEach(resetPhones);
 
+const settlePrograms: Settle = async result => {
+  for (const id of result.changedPrograms) await regenerate(id);
+};
 const plan = async (d: LiftDB, id: string) => withoutSyncMark((await d.setPlans.get(id))!) as Plan;
 const push = (data: Plan): PushRow<'setPlans'> => ({ kind: 'setPlans', id: data.id, data, updated_at: data.updatedAt });
 const choice = (weight: number) => ({ weight, reps: 5, propagate: false });
@@ -82,7 +85,7 @@ async function fixture(legacy = false) {
     await db.setPlans.toCollection().modify(p => { (p as Plan).overrideAt = 0; });
     await edit(slot, choice(60));
   }
-  expect(await sync(db, remote, regenerate)).toBeUndefined();
+  expect(await sync(db, remote, settlePrograms)).toBeUndefined();
   const join = async (d: LiftDB) => {
     await d.open();
     await spaceLifecycle(d, spaces).switchTo(personal);
@@ -114,7 +117,7 @@ it.each([
   }
   const earned = progress ? 50 : 45;
   expect(await plan(db, slot)).toMatchObject({ goalWeight: earned, override: { weight: 60 } });
-  expect(await sync(db, remote, regenerate)).toBeUndefined();
+  expect(await sync(db, remote, settlePrograms)).toBeUndefined();
   expect(await sync(peer, remote)).toBeUndefined();
   expect(await sync(check, remote)).toBeUndefined();
   for (const d of [db, peer, check]) {
@@ -143,7 +146,7 @@ async function disagreement(pullOnly = false, clear = false) {
   expect(local.updatedAt).toBeGreaterThan(incoming.updatedAt);
   expect(local.goalWeight).toBe(50);
   const before = await db.settings.get(cursorKey(remote.space));
-  const review = await sync(db, remote, regenerate, pullOnly);
+  const review = await sync(db, remote, settlePrograms, pullOnly);
   if (!review) throw new Error('missing review');
   expect(review.local).toEqual(local);
   expect(review.remote).toEqual(incoming);
@@ -160,14 +163,14 @@ it.each([
   const { slot, review, remote, join } = await disagreement(pull, clear);
   db.close();
   await db.open();
-  const repeated = await sync(db, remote, regenerate, pull);
+  const repeated = await sync(db, remote, settlePrograms, pull);
   expect(repeated).toEqual(review);
-  await resolve(db, remote, review, side, regenerate);
+  await resolve(db, remote, review, side, settlePrograms);
   const settled = await plan(db, slot);
   expect(settled.override).toEqual(review[side].override);
   expect(settled.overrideAt).toBeGreaterThan(review.remote.overrideAt!);
   expect(settled.goalWeight).toBe(50);
-  expect(await sync(db, remote, regenerate)).toBeUndefined();
+  expect(await sync(db, remote, settlePrograms)).toBeUndefined();
   expect(await sync(peer, remote)).toBeUndefined();
   await join(check);
   for (const d of [db, peer, check]) {
@@ -177,7 +180,43 @@ it.each([
 });
 
 const ordinary = (remote: GoalRemote, resolution?: GoalResolution) => syncGoals(db, remote, {
-  resolution, settle: async result => { for (const id of result.changedPrograms) await regenerate(id); },
+  resolution, settle: settlePrograms,
+});
+
+it.each([false, true])('migrates a local active program and settles a downloaded goal after upgrade (interruption = %s)', async interrupted => {
+  const { remote, slot, tick } = await fixture();
+  const program = (await plan(db, slot)).programId;
+  await db.settings.put({ key: ACTIVE_PROGRAM, value: program });
+  await peer.setPlans.put(explicit(await plan(peer, slot), choice(80), tick()));
+  await sync(peer, remote);
+  const settled: string[] = [];
+  const run = (target: GoalRemote) => syncGoals(db, target, { settle: async result => {
+    for (const id of result.changedPrograms) {
+      settled.push(id);
+      await regenerate(id);
+    }
+    if (result.pulled) await migrateActiveSetting();
+  } });
+  if (interrupted) {
+    let first = true;
+    await expect(run({ ...remote, pull: (...args) => {
+      if (!first) return Promise.reject(new Error('interrupted after the first page'));
+      first = false;
+      return remote.pull(...args);
+    } })).rejects.toThrow('interrupted after the first page');
+    expect((await plan(db, slot)).override).toEqual(choice(80));
+    expect(settled).toEqual([]);
+    db.close();
+    await db.open();
+  }
+  await run(remote);
+  expect(settled).toContain(program);
+  expect(await db.settings.get(ACTIVE_PROGRAM)).toBeUndefined();
+  expect(await getActiveProgramId()).toBe(program);
+  expect(await pendingCount(db)).toBe(0);
+  settled.length = 0;
+  await run(remote);
+  expect(settled).toEqual([]);
 });
 
 async function conflict(remote: GoalRemote, resolution?: GoalResolution) {
@@ -465,7 +504,7 @@ it('also holds an unversioned server choice instead of dating it from its row', 
   expect(review.local.override).toBeUndefined();
   expect(review.remote.override).toEqual(choice(60));
   expect(review.remote.overrideAt).toBeUndefined();
-  await resolve(db, remote, review, 'local', regenerate);
+  await resolve(db, remote, review, 'local', settlePrograms);
   const result = await plan(db, slot);
   expect(result.override).toBeUndefined();
   expect(result.overrideAt).toBeGreaterThan(review.local.overrideAt!);
@@ -482,7 +521,7 @@ it('keeps the local edit dirty when a push reply arrives after a later edit', as
     await edit(slot, choice(92));
     return response;
   });
-  expect(await sync(db, remote, regenerate)).toBeUndefined();
+  expect(await sync(db, remote, settlePrograms)).toBeUndefined();
   expect(send.mock.calls.filter(([rows]) => rows.some(row => row.id === slot))).toHaveLength(2);
   expect(await sync(peer, remote)).toBeUndefined();
   expect((await plan(peer, slot)).override).toEqual(choice(92));
@@ -537,7 +576,7 @@ it('retains a refused plan and the original cursor when a refusal arrives during
     await db.settings.put({ key: refusedKey, value: JSON.stringify([{ kind: 'setPlans', id: slot, reason: 'invalid' }]) });
     return page;
   });
-  await expect(sync(db, remote, regenerate, true)).rejects.toThrow('refused');
+  await expect(sync(db, remote, settlePrograms, true)).rejects.toThrow('refused');
   expect(await plan(db, slot)).toEqual(here);
   expect(await db.settings.get(cursorKey)).toEqual(before);
   expect(await db.settings.get(refusedKey)).toBeDefined();
@@ -550,13 +589,13 @@ it('a plan-only change propagates through later weeks but leaves frozen goals al
   const third = ex + ':w3:s1';
   tick();
   await logSet(frozen, { weight: 45, reps: 5 });
-  await sync(db, remote, regenerate);
+  await sync(db, remote, settlePrograms);
   const before = await plan(db, frozen);
   const value = { ...choice(72), propagate: true };
   const at = tick();
   await peer.setPlans.put(explicit(await plan(peer, second), value, at));
   expect(await sync(peer, remote)).toBeUndefined();
-  expect(await sync(db, remote, regenerate)).toBeUndefined();
+  expect(await sync(db, remote, settlePrograms)).toBeUndefined();
   expect(await plan(db, frozen)).toEqual(before);
   expect((await plan(db, second)).overrideAt).toBe(at);
   expect((await plan(db, third)).goalWeight).toBe(72);
@@ -747,7 +786,7 @@ it.each([
   expect(review.remote.override).toEqual(clear ? undefined : choice(80));
   expect(send).not.toHaveBeenCalled();
   tick();
-  expect(await confirmFirst(db, remote, review, side, regenerate)).toBeUndefined();
+  expect(await confirmFirst(db, remote, review, side, settlePrograms)).toBeUndefined();
   expect(await db.loadingNow()).toBeUndefined();
   expect(await db.staged.count()).toBe(0);
   expect(await sync(peer, remote)).toBeUndefined();
@@ -767,15 +806,15 @@ it('rolls the first-load decision back if regeneration fails and lets the owner 
   const decision = vi.spyOn(remote, 'decide');
   const review = await previewFirst(db, remote);
   tick();
-  await expect(confirmFirst(db, remote, review, 'local', async program => {
-    await regenerate(program);
+  await expect(confirmFirst(db, remote, review, 'local', async result => {
+    await settlePrograms(result);
     throw new Error('interrupted');
   })).rejects.toThrow('interrupted');
   expect(await stagedReviews(db, remote)).toEqual([review]);
   expect((await plan(db, slot)).override).toEqual(choice(60));
   expect(send).not.toHaveBeenCalled();
   expect(decision).not.toHaveBeenCalled();
-  expect(await confirmFirst(db, remote, review, 'local', regenerate)).toBeUndefined();
+  expect(await confirmFirst(db, remote, review, 'local', settlePrograms)).toBeUndefined();
   expect(decision).toHaveBeenCalledTimes(1);
 });
 
@@ -784,15 +823,15 @@ it('keeps both alternatives through a lost connection before first-load confirma
   const review = await previewFirst(db, remote);
   vi.spyOn(remote, 'decide').mockRejectedValueOnce(new Error('offline'));
   tick();
-  await expect(confirmFirst(db, remote, review, 'remote', regenerate)).rejects.toThrow('offline');
+  await expect(confirmFirst(db, remote, review, 'remote', settlePrograms)).rejects.toThrow('offline');
   expect(send).not.toHaveBeenCalled();
   db.close();
   await db.open();
-  const again = await sync(db, remote, regenerate);
+  const again = await sync(db, remote, settlePrograms);
   expect(again?.local.override).toEqual(choice(60));
   expect(again?.remote.override).toEqual(choice(80));
-  await resolve(db, remote, again!, 'remote', regenerate);
-  expect(await sync(db, remote, regenerate)).toBeUndefined();
+  await resolve(db, remote, again!, 'remote', settlePrograms);
+  expect(await sync(db, remote, settlePrograms)).toBeUndefined();
   expect((await plan(db, slot)).override).toEqual(choice(80));
   expect((await plan(db, slot)).goalWeight).toBe(50);
 });
@@ -809,7 +848,7 @@ it.each(['local', 'remote', 'identity'])('refuses a stale first-load comparison 
     send.mockClear();
   }
   const current = change === 'identity' ? { ...remote, account: 'other' } : remote;
-  await expect(confirmFirst(db, current, review, 'local', regenerate)).rejects.toThrow();
+  await expect(confirmFirst(db, current, review, 'local', settlePrograms)).rejects.toThrow();
   expect(await db.loadingNow()).toBeDefined();
   expect((await plan(db, slot)).override).toEqual(change === 'local' ? choice(72) : choice(60));
   expect(((await db.staged.get(['setPlans', slot]))?.data as Plan).override).toEqual(change === 'remote' ? choice(85) : choice(80));
@@ -841,13 +880,13 @@ it('a lost acknowledgement after the first review neither repeats the edit nor l
     throw new Error('reply interrupted');
   });
   tick();
-  await expect(confirmFirst(db, remote, review, 'local', regenerate)).rejects.toThrow('reply interrupted');
+  await expect(confirmFirst(db, remote, review, 'local', settlePrograms)).rejects.toThrow('reply interrupted');
   const accepted = (await remote.pull(0, 100, ['setPlans'])).find(p => p.id === slot)!.data as Plan;
   expect(accepted.override).toEqual(choice(60));
   expect(accepted.overrideAt).toBeGreaterThan(review.remote.overrideAt!);
   db.close();
   await db.open();
-  expect(await sync(db, remote, regenerate)).toBeUndefined();
+  expect(await sync(db, remote, settlePrograms)).toBeUndefined();
   expect(await sync(peer, remote)).toBeUndefined();
   await join(check);
   for (const d of [db, peer, check]) {
@@ -867,16 +906,16 @@ it('a lost reply after choosing the other phone must retain both values until th
     throw new Error('reply interrupted');
   });
   tick();
-  await expect(finishFirst(db, remote, regenerate, { review, sides: ['incoming'] })).rejects.toThrow('reply interrupted');
+  await expect(finishFirst(db, remote, settlePrograms, { review, sides: ['incoming'] })).rejects.toThrow('reply interrupted');
   db.close();
   await db.open();
-  const retry = await sync(db, remote, regenerate);
+  const retry = await sync(db, remote, settlePrograms);
   expect(retry?.local.override).toEqual(choice(60));
   expect(retry?.remote.override).toEqual(choice(80));
   expect(await pendingCount(db)).toBeGreaterThan(0);
   expect(await db.setLogs.count()).toBe(3);
-  await resolve(db, remote, retry!, 'remote', regenerate);
-  expect(await sync(db, remote, regenerate)).toBeUndefined();
+  await resolve(db, remote, retry!, 'remote', settlePrograms);
+  expect(await sync(db, remote, settlePrograms)).toBeUndefined();
   await join(check);
   for (const d of [db, check]) {
     expect((await plan(d, slot)).override).toEqual(choice(80));
@@ -895,11 +934,11 @@ it('reviews multiple weeks together, preserving the earned goals and the selecte
   expect(review.groups.map(g => g.week).sort()).toEqual([3, 4]);
   expect(review.groups.every(g => g.manualOnly)).toBe(true);
   const send = vi.spyOn(remote, 'decideAll');
-  await expect(finishFirst(db, remote, regenerate, { review, sides: ['local'] })).rejects.toThrow();
+  await expect(finishFirst(db, remote, settlePrograms, { review, sides: ['local'] })).rejects.toThrow();
   expect(send).not.toHaveBeenCalled();
   expect(await db.loadingNow()).toBeDefined();
   const sides = review.groups.map(g => g.week === 3 ? 'local' as const : 'incoming' as const);
-  expect(await finishFirst(db, remote, regenerate, { review, sides })).toBeUndefined();
+  expect(await finishFirst(db, remote, settlePrograms, { review, sides })).toBeUndefined();
   expect(send).toHaveBeenCalledTimes(1);
   expect(send.mock.calls[0]![1]).toHaveLength(2);
   expect(await sync(peer, remote)).toBeUndefined();
@@ -927,7 +966,7 @@ it.each(['missing', 'duplicate', 'wrong value', 'wrong slot'])('rejects a %s sec
     const change = fault === 'wrong slot' ? { week: 2 } : { override: choice(95) };
     return [first, { ...last, data: { ...last.data, ...change } }];
   });
-  await expect(finishFirst(db, remote, regenerate, { review, sides: ['incoming', 'incoming'] }))
+  await expect(finishFirst(db, remote, settlePrograms, { review, sides: ['incoming', 'incoming'] }))
     .rejects.toThrow('invalid review reply');
   db.close();
   await db.open();
@@ -936,7 +975,7 @@ it.each(['missing', 'duplicate', 'wrong value', 'wrong slot'])('rejects a %s sec
     expect((await db.recordTable('setPlans').get(id))?.dirty).toBe(1);
   }
   expect(await db.setLogs.count()).toBe(3);
-  expect(await sync(db, remote, regenerate)).toBeDefined();
+  expect(await sync(db, remote, settlePrograms)).toBeDefined();
 });
 
 it('rejects the whole decision if another phone changes the last slot while the batch is in flight', async () => {
@@ -951,7 +990,7 @@ it('rejects the whole decision if another phone changes the last slot while the 
     expect(await sync(peer, remote)).toBeUndefined();
     return send(rows, decisions);
   });
-  await expect(finishFirst(db, remote, regenerate, { review, sides: ['local', 'local'] }))
+  await expect(finishFirst(db, remote, settlePrograms, { review, sides: ['local', 'local'] }))
     .rejects.toThrow('review changed');
   const stored = await remote.pull(0, 100, ['setPlans']);
   expect(stored.find(r => r.id === third)?.data).toEqual(before);
@@ -961,7 +1000,7 @@ it('rejects the whole decision if another phone changes the last slot while the 
   expect((await plan(db, third)).override).toEqual(choice(65));
   expect((await plan(db, slot)).override).toEqual(choice(60));
   expect(await pendingCount(db)).toBeGreaterThan(0);
-  expect(await sync(db, remote, regenerate)).toBeDefined();
+  expect(await sync(db, remote, settlePrograms)).toBeDefined();
 });
 
 it.each(['local', 'incoming'] as const)('the full review retains trained sets when choosing %s', async side => {
@@ -973,7 +1012,7 @@ it.each(['local', 'incoming'] as const)('the full review retains trained sets wh
   expect(review.groups).toHaveLength(1);
   expect(review.groups[0]!.manualOnly).toBeUndefined();
   tick();
-  expect(await finishFirst(db, remote, regenerate, { review, sides: [side] })).toBeUndefined();
+  expect(await finishFirst(db, remote, settlePrograms, { review, sides: [side] })).toBeUndefined();
   expect(await sync(peer, remote)).toBeUndefined();
   for (const phone of [db, peer]) {
     expect((await plan(phone, slot)).override).toEqual(choice(side === 'local' ? 60 : 80));
@@ -995,7 +1034,7 @@ it.each([
   expect(review.groups[0]!.manualOnly).toBeUndefined();
   const previous = Math.max((await plan(peer, slot)).overrideAt!, (await plan(db, slot)).overrideAt!);
   tick();
-  expect(await finishFirst(db, remote, regenerate, { review, sides: [side] })).toBeUndefined();
+  expect(await finishFirst(db, remote, settlePrograms, { review, sides: [side] })).toBeUndefined();
   await join(check);
   for (const phone of [db, check]) {
     const wanted = review.groups[0]!.sets[0]![side];
@@ -1016,8 +1055,8 @@ it('rolls the whole load back if settling a trained goal rewrites the reviewed t
   const review = await previewTraining(db, remote);
   const confirm = vi.spyOn(remote, 'decide');
   tick();
-  await expect(finishFirst(db, remote, async program => {
-    await regenerate(program);
+  await expect(finishFirst(db, remote, async result => {
+    await settlePrograms(result);
     await db.setPlans.update(slot, { goalWeight: 101 });
   }, { review, sides: ['incoming'] })).rejects.toThrow('goals or training changed');
   expect(confirm).not.toHaveBeenCalled();
@@ -1048,9 +1087,9 @@ it('an incompatible legacy comparison can keep the whole program and never write
   expect(review.blocked).toBeTruthy();
   expect(review.copies).toHaveLength(1);
   const single = vi.spyOn(remote, 'decide'), batch = vi.spyOn(remote, 'decideAll');
-  await expect(finishFirst(db, remote, regenerate, { review, sides: ['local'] })).rejects.toThrow();
+  await expect(finishFirst(db, remote, settlePrograms, { review, sides: ['local'] })).rejects.toThrow();
   expect(await db.loadingNow()).toBeDefined();
-  expect(await finishFirst(db, remote, regenerate, { review, sides: 'copy' })).toBeUndefined();
+  expect(await finishFirst(db, remote, settlePrograms, { review, sides: 'copy' })).toBeUndefined();
   expect(single).not.toHaveBeenCalled();
   expect(batch).not.toHaveBeenCalled();
   await join(check);
