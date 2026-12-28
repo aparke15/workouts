@@ -43,7 +43,7 @@ Do not change the service configuration, apply SQL migrations, seed
 workouts, disturb existing accounts or run the failure scenarios below
 against this project.
 
-### Public check on 2026-12-28
+### Read-only results on 2026-12-28
 
 The deployed app matched the expected Supabase URL, publishable key,
 Google client ID and public Turnstile key. Auth settings returned
@@ -65,6 +65,26 @@ the test invoked the native Cancel handler programmatically. On iOS 27
 the widget responded before cancellation and the test discarded the
 response immediately. No sign-in requests were sent or accounts opened.
 Both simulators and their temporary builds were removed.
+
+A project-scoped Management API check at `8004a7c` confirmed healthy
+Auth, PostgreSQL and PostgREST services. All six catalog checks passed
+and the API exposed both record reads and all 15 expected RPC routes.
+The configured email templates included codes for both signup and
+returning users. Their length fits both clients. The Google web client,
+web destination, Turnstile provider and refresh rotation checks passed.
+
+No iPhone callback scheme was supplied to the command. A separate
+read-only check of the redirect list confirmed it contained no native
+`<scheme>://auth-callback` entry. Before testing Google, register a
+matching scheme in the test target and add that exact redirect to the
+project with the owner's approval. No settings or app records changed.
+
+For the subsequent hands-on check, a disposable iOS 27.3 simulator
+launched a temporary Debug email tester based on `8004a7c`. It uses
+the verified preview page for both email steps and attempts to close
+only the test session after a successful exchange. The tester is outside
+the shipped app. Reaching its empty form confirms launch only. Email
+delivery, code acceptance and session cleanup require the tester's result.
 
 ## Disposable project for isolated exercises
 
