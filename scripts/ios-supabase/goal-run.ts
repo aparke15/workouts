@@ -59,6 +59,8 @@ async function run() {
           await goals.legacy();
         },
         cleared: async () => {
+          await delay(1_100);
+          await goals.switchAccounts(first => signIn(web, first ? owner : other, read));
           final = await goals.reviewClear();
           check(final.manual > committed.manual, 'Explicit clear did not advance');
         },

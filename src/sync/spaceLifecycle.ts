@@ -6,7 +6,7 @@ import type { BaseRecord, ID, Setting } from '../domain/types';
 import { OUTBOX } from '../db/library';
 import { ACCOUNT_CURSOR, accountRecordSet } from './account';
 import { CLIENT_WRITABLE, markAllDirty, pendingCount, spaceRecordSet } from './engine';
-import { PUSH_BATCH, REFUSED_PREFIX, readRefused, type Remote } from './replicator';
+import { PUSH_BATCH, REFUSED_PREFIX, readRefused, same, type Remote } from './replicator';
 import { AccountChanged, spaceList, type SpaceList } from './spaceList';
 import type { SpaceServer } from './spaceServer';
 import { LAST_SYNCED, setSyncStatus, type AccountType, type SpaceInfo, type SpaceRole } from './status';
@@ -107,7 +107,11 @@ interface Kept {
 interface SpaceRow {
   kind: RecordKind;
   data: BaseRecord;
+  /** Optional local context, never sent as part of a record. */
+  source?: unknown;
 }
+
+export type CaptureGoalSource = (db: LiftDB, row: BaseRecord) => Promise<unknown>;
 
 /** Whose account records are here. A phone from before ACCOUNT_OWNER tells by whose were last pulled. */
 async function accountOwner(d: LiftDB, user: ID): Promise<ID | undefined> {
@@ -118,7 +122,7 @@ async function accountOwner(d: LiftDB, user: ID): Promise<ID | undefined> {
 }
 
 /** Sets aside what `owner` hasn't synced, for when they sign in here again. Nothing else reads it. */
-async function setAside(d: LiftDB, owner: ID, withoutSpace: boolean): Promise<void> {
+async function setAside(d: LiftDB, owner: ID, withoutSpace: boolean, capture?: CaptureGoalSource): Promise<void> {
   const refused = await readRefused(d, accountRecordSet(owner).refusedKey);
   const rows: Kept['rows'] = [];
   for (const kind of ACCOUNT_KINDS) {
@@ -140,6 +144,9 @@ async function setAside(d: LiftDB, owner: ID, withoutSpace: boolean): Promise<vo
   }
   if (records.length && own) kept.local = { rows: records, goals: await d.settings.where('key').startsWith(RESTORED_GOAL).toArray() };
   else if (records.length && shown) {
+    if (capture) for (const record of records) {
+      if (record.kind === 'setPlans' && record.data.deletedAt == null) record.source = await capture(d, record.data);
+    }
     // Some may still wait from an earlier time: the later version of a record counts.
     const byId = new Map([...(kept.spaces?.[shown.id] ?? []), ...records].map((r) => [`${r.kind}:${r.data.id}`, r]));
     kept.spaces = { ...kept.spaces, [shown.id]: [...byId.values()] };
@@ -180,7 +187,7 @@ async function giveBack(d: LiftDB, user: ID): Promise<void> {
  * records and shown space behind: those go, and what it hadn't synced is set aside for it.
  * Records made before anyone signed in become `user`'s. Returns whether another account's went.
  */
-export async function claimAccount(d: LiftDB, user: ID): Promise<boolean> {
+export async function claimAccount(d: LiftDB, user: ID, capture?: CaptureGoalSource): Promise<boolean> {
   if ((await getSetting(ACCOUNT_OWNER, d)) === user) return false;
   try {
     return await d.syncWrite(async () => {
@@ -189,7 +196,7 @@ export async function claimAccount(d: LiftDB, user: ID): Promise<boolean> {
       if (another) {
         // Records of a space that can't be told stay as they are, and sync says so (see `change`).
         const unknown = (await getSetting(SHOWN_SPACE, d)) !== undefined && !(await savedSpace(d));
-        await setAside(d, owner, unknown);
+        await setAside(d, owner, unknown, capture);
         await clearAccount(d);
         if (!unknown) {
           await saveSession(undefined, d);
@@ -211,7 +218,8 @@ export async function claimAccount(d: LiftDB, user: ID): Promise<boolean> {
  * sync. What never can be goes: records of a space `user` is no longer in, or that they may not
  * write there, or that the server refuses.
  */
-export async function sendKept(d: LiftDB, user: ID, spaces: readonly SpaceInfo[], remote: (space: ID) => Remote<RecordKind>, checkAccount: () => void): Promise<void> {
+export async function sendKept(d: LiftDB, user: ID, spaces: readonly SpaceInfo[], remote: (space: ID) => Remote<RecordKind>,
+  checkAccount: () => void, onFailure?: (space: ID, error: unknown) => boolean): Promise<void> {
   for (const [id, rows] of Object.entries((await readKept(d, user))?.spaces ?? {})) {
     const space = spaces.find((s) => s.id === id);
     if (space) {
@@ -227,6 +235,9 @@ export async function sendKept(d: LiftDB, user: ID, spaces: readonly SpaceInfo[]
         }
       } catch (e) {
         if (e instanceof AccountChanged) throw e;
+        // A comparison can contain personal records. Keep them queued for
+        // the owner, and let the protocol handle it without logging the pair.
+        if (onFailure?.(id, e)) continue;
         console.warn("records set aside couldn't be sent", e);
         continue;
       }
@@ -244,6 +255,35 @@ export async function sendKept(d: LiftDB, user: ID, spaces: readonly SpaceInfo[]
       await writeKept(d, user, kept);
     });
   }
+}
+
+/** Reattach just the disputed row after its original space has loaded.
+ * This and retiring the saved copy must commit together. Never replace a
+ * newer edit, a refused row or a pending record from a different owner. */
+export async function recoverKeptPlan(d: LiftDB, user: ID, id: ID, destination: string,
+  local: BaseRecord, downloaded: BaseRecord, checkAccount: () => void, verify: (source: unknown) => Promise<void>) {
+  await d.syncWrite(async () => {
+    checkAccount();
+    if (await getSetting(ACCOUNT_OWNER, d) !== user) throw new AccountChanged();
+    const shown = await spaceIdentity(d);
+    if (shown.id !== id || shown.token !== destination || await d.loadingNow()) throw new SpaceChanged();
+    const kept = await readKept(d, user);
+    const rows = kept?.spaces?.[id];
+    const index = rows?.findIndex(row => row.kind === 'setPlans' && same(row.data, local)) ?? -1;
+    const table = d.recordTable('setPlans');
+    const current = await table.get(local.id);
+    const refused = await readRefused(d, spaceRecordSet(id).refusedKey);
+    if (!kept?.spaces || !rows || index < 0 || !current || current.dirty === 1 ||
+        !same(withoutSyncMark(current), downloaded) || refused.some(r => r.kind === 'setPlans' && r.id === local.id)) {
+      throw new Error('the saved goal changed. sync again to review it.');
+    }
+    await verify(rows[index]!.source);
+    await table.put({ ...local, dirty: 1 });
+    rows.splice(index, 1);
+    if (!rows.length) delete kept.spaces[id];
+    await writeKept(d, user, kept);
+    checkAccount();
+  });
 }
 
 export async function storedSpace(d: LiftDB): Promise<SpaceInfo | undefined> {
@@ -265,7 +305,7 @@ export interface SpaceLifecycle {
   /** The shown space, if it's a client space and this account has `role` in it; else throws. */
   shownAs(role: SpaceRole): Promise<SpaceInfo>;
   /** Makes what this phone holds `user`'s, setting aside another account's (see claimAccount). */
-  claim(user: ID): Promise<void>;
+  claim(user: ID, capture?: CaptureGoalSource): Promise<void>;
   /** The account type kept on this phone; undefined until it's known. */
   accountType(): Promise<AccountType | undefined>;
   /** Fetches the account type if it isn't known yet. It never changes once chosen, so it's then kept. */
@@ -461,8 +501,8 @@ export function spaceLifecycle(d: LiftDB, server: SpaceServer, list: SpaceList =
       return s;
     },
 
-    async claim(user) {
-      if (await claimAccount(d, user)) looked = false;
+    async claim(user, capture) {
+      if (await claimAccount(d, user, capture)) looked = false;
     },
 
     async accountType() {

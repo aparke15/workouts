@@ -3,7 +3,8 @@
 import { supabase } from '../supabase';
 import type { SpaceProtocol } from '../spaceProtocol';
 import { goalRemote, requireCompatible, type Call } from './protocol';
-import { syncGoals } from './ordinary';
+import { goalSpaces } from './account';
+export { captureGoalSource } from './account';
 
 export async function spaceProtocol(account: string, checkAccount: () => void): Promise<SpaceProtocol> {
   const client = supabase();
@@ -18,5 +19,5 @@ export async function spaceProtocol(account: string, checkAccount: () => void): 
   };
   const remote = (id: string) => goalRemote(account, id, call, checkAccount);
   await requireCompatible(call);
-  return { remote, sync: (d, id, options) => syncGoals(d, remote(id), options) };
+  return goalSpaces(remote);
 }

@@ -40,6 +40,7 @@ try {
     await web.evaluate(({ space, slot }) => window.goalPeer.paused(space, slot), { space: goals.space, slot: goals.slot });
     check(requests.length === 1 && requests[0] === '/rest/v1/rpc/goal_protocol', 'Read or write before compatibility');
     await web.unroute(endpoint);
+    await goals.switchAccounts(owner => signIn(web, owner ? 'owner@example.invalid' : 'other@example.invalid', code));
     await goals.reviewClear();
     await goals.compare(null);
     await goals.keepBoth(page => signIn(page, 'owner@example.invalid', code));

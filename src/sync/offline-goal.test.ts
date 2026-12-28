@@ -7,7 +7,7 @@ import { logSet, regenerate } from '../db/repo';
 import { CLIENT_WRITABLE, syncOnce, syncSpace, pendingCount, cursorKey, spaceRecordSet } from './engine';
 import { applyRestore, localLookup, previewRestore } from '../db/backup';
 import { phoneSnapshot } from './backup';
-import { spaceLifecycle } from './spaceLifecycle';
+import { claimAccount, sendKept, spaceLifecycle } from './spaceLifecycle';
 import { TestServer } from './testRemote';
 import { START_TIMEOUT_MS, asUser } from './testServer';
 import { edit, explicit, type Plan } from './goal-draft/choice';
@@ -16,6 +16,7 @@ import { confirmFirst, previewFirst, previewTraining, finishFirst } from './goal
 import { activate, updatedClient } from './goal-draft/server';
 import { GoalConflict, type GoalResolution } from '../db/restoredGoals';
 import { syncGoals } from './goal-draft/ordinary';
+import { captureGoalSource, goalSpaces } from './goal-draft/account';
 import { requireCompatible, UpdateRequired, type GoalRemote } from './goal-draft/protocol';
 import type { PushRow } from './replicator';
 
@@ -302,6 +303,60 @@ it.each([false, true])('only lets a current client adopt the trainer choice (rev
     expect(await pendingCount(check)).toBe(0);
   }
   expect(await coach.context(slot)).toEqual(before);
+});
+
+it.each(['same', 'different unit', 'different set count', 'unknown'] as const)('recovers a disputed queued goal in its own account (%s)', async mode => {
+  const { remote, space, user, slot, tick, spaces } = await fixture();
+  await claimAccount(db, user);
+  const saved = { ...await plan(db, slot), override: choice(70), updatedAt: tick() };
+  delete saved.overrideAt;
+  await db.setPlans.put({ ...saved });
+  await peer.setPlans.put(explicit(await plan(peer, slot), choice(80), tick()));
+  await sync(peer, remote);
+  const other = await server.newUser('individual');
+  expect(await claimAccount(db, other, mode === 'unknown' ? undefined : captureGoalSource)).toBe(true);
+  if (mode === 'different unit') {
+    await peer.exercises.update(saved.exerciseId, { 'progression.unit': 'kg', updatedAt: tick() });
+    await sync(peer, remote);
+  }
+  if (mode === 'different set count') {
+    await peer.exercises.update(saved.exerciseId, exercise => {
+      exercise.weekSetCounts[4] = 12;
+      exercise.updatedAt = tick();
+    });
+    await sync(peer, remote);
+  }
+  expect(await db.setPlans.count()).toBe(0);
+  expect(await db.settings.get('account.kept:' + user)).toBeDefined();
+  await sendKept(db, other, [], () => { throw new Error('wrong account'); }, () => {});
+  expect(await db.settings.get('account.kept:' + user)).toBeDefined();
+  await claimAccount(db, user);
+  const life = spaceLifecycle(db, spaces);
+  const run = async (resolution?: GoalResolution) => {
+    const { spaces: memberships, destination } = await life.refresh();
+    const protocol = goalSpaces(id => updatedClient(server, user, id));
+    await sendKept(db, user, memberships, protocol.remote, () => {}, protocol.onKeptFailure);
+    await protocol.sync(db, space, { destination, resolution });
+  };
+  const warning = vi.spyOn(console, 'warn');
+  const review = await run().catch(error => error as GoalConflict);
+  if (!(review instanceof GoalConflict)) throw new Error('expected review after sign-in');
+  expect(review.ordinary).toBe('owner');
+  expect(review.groups[0]?.sets[0]).toMatchObject({ local: saved, incoming: { override: choice(80) } });
+  expect(warning).not.toHaveBeenCalled();
+  if (mode !== 'same') {
+    expect(review.blocked).toContain('unit could not be verified');
+    expect(await db.settings.get('account.kept:' + user)).toBeDefined();
+    expect((await plan(db, slot)).override).toEqual(choice(80));
+    expect((await remote.context(slot)).plan.override).toEqual(choice(80));
+    return;
+  }
+  expect(await db.settings.get('account.kept:' + user)).toBeUndefined();
+  expect(await pendingCount(db)).toBe(1);
+  expect((await remote.context(slot)).plan.override).toEqual(choice(80));
+  await run({ review, sides: ['local'] });
+  expect((await remote.context(slot)).plan.override).toEqual(choice(70));
+  expect(await pendingCount(db)).toBe(0);
 });
 
 it('waits for both releases and resumes an old device with its original cursor, choice and training', async () => {

@@ -105,6 +105,21 @@ const peer = {
     await db.setPlans.put(plan);
     check(await unsyncedCount() > 0);
   },
+  async endSession() {
+    // Session expiry leaves this browser's data on disk. End only this
+    // browser's Auth session so the iPhone can carry on using its own.
+    check(!(await sb.supabase()!.auth.signOut({ scope: 'local' })).error);
+    check(!sb.storedUserId());
+  },
+  async checkOtherAccount() {
+    await sb.setAccountType('individual');
+    const space = (await sb.createSpace('Separate training', true)).id;
+    await sync();
+    check(!await unsyncedCount() && !(await refusedRecords(db)).length);
+    for (const kind of RECORD_KINDS) check(await db.recordTable(kind).count() === 0);
+    check(!await db.accountSettings.count() && !getSyncStatus().goalReview);
+    check((await (await remote(space)).pull(0, 100, RECORD_KINDS)).length === 0);
+  },
   async paused(space: string, slot: string) {
     const pending = await db.setPlans.get(slot);
     const cursor = await getSetting(cursorKey(space));

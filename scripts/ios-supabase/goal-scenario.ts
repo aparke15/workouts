@@ -23,6 +23,15 @@ export async function prepareGoals(web: Page, other: Page, stack: LocalStack) {
     return current;
   }
 
+  async function switchAccounts(signIn: (owner: boolean) => Promise<unknown>) {
+    await web.evaluate(() => window.goalPeer.endSession());
+    await signIn(false);
+    await web.evaluate(() => window.goalPeer.checkOtherAccount());
+    await web.evaluate(() => window.goalPeer.endSession());
+    await signIn(true);
+    console.log('The second account opened with no training, settings or pending review from the first account');
+  }
+
   async function reviewClear() {
     const inspect = async () => {
       await web.evaluate(key => window.goalPeer.review(key), slot);
@@ -75,7 +84,7 @@ export async function prepareGoals(web: Page, other: Page, stack: LocalStack) {
     }
   }
 
-  return { space, slot, initial, compare, reviewClear, keepBoth,
+  return { space, slot, initial, compare, switchAccounts, reviewClear, keepBoth,
     change: (weight: number) => web.evaluate(([key, amount]) => window.goalPeer.change(key, amount), [slot, weight] as const),
     legacy: () => web.evaluate(key => window.goalPeer.legacy(key), slot),
   };

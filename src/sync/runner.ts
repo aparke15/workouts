@@ -9,7 +9,7 @@ import { LIBRARY_FETCHED, readOutbox, storeShared, writeOutbox } from '../db/lib
 import { parseSharedEntry, type SharedEntry } from '../domain/library';
 import { syncConfigured } from './config';
 import { CLIENT_WRITABLE, pendingCount, spaceRecordSet, syncSpace, type SpaceSyncOptions } from './engine';
-import { spaceProtocol } from './spaceProtocol';
+import { captureGoalSource, spaceProtocol } from './spaceProtocol';
 import { refusedRecords, withFirstPage } from './replicator';
 import { assignToSpaces, type AssignResult, type UnconfirmedCopies } from './assign';
 import { accountPendingCount, syncAccount } from './account';
@@ -144,7 +144,7 @@ async function run(confirmation?: Confirmation): Promise<void> {
     const early = known && !confirmation && !protocol.sync ? await withFirstPage(db, spaceRecordSet(known.id), protocol.remote(known.id)) : undefined;
     const [{ space, spaces, destination }] = await together(life.refresh(), syncAccount(db, sb.accountRemote, user.id, checkAccount));
     // Before the shown space is pulled, so what was set aside for it comes back with it.
-    await sendKept(db, user.id, spaces, protocol.remote, checkAccount);
+    await sendKept(db, user.id, spaces, protocol.remote, checkAccount, protocol.onKeptFailure);
     if (spaces.some((s) => s.role === 'client')) {
       const [bodyShares, checkInShares] = await Promise.all([sb.myBodyShares(), sb.myCheckInShares()]);
       setSyncStatus({ bodyShares, checkInShares });
@@ -205,7 +205,7 @@ async function run(confirmation?: Confirmation): Promise<void> {
 /** Shows what this phone holds for `user`: the space, the account type and when it last synced. */
 async function show(user: sb.User) {
   listed.signedIn(user.id);
-  await life.claim(user.id);
+  await life.claim(user.id, captureGoalSource);
   const { known, origin } = await db.transaction('r', db.settings, async () => ({
     known: await life.shown(), origin: await spaceIdentity(),
   }));
