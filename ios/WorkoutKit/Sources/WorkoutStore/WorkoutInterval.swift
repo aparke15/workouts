@@ -23,6 +23,13 @@ public struct WorkoutInterval: Codable, Equatable, Sendable {
         return (try? RecordValue(json: planData)) == plan && (try? RecordValue(json: exerciseData)) == exercise
     }
 
+    func copied(using mapping: CopyMapping) throws -> Self {
+        var copy = self
+        copy.planData = try mapping.rewrite(RecordValue(json: planData), .setPlans).jsonData()
+        copy.exerciseData = try mapping.rewrite(RecordValue(json: exerciseData), .exercises).jsonData()
+        return copy
+    }
+
     /// Undo restores rows with newer timestamps. Keep an unlogged result
     /// only when the original prescription is otherwise identical. Never
     /// restart a clock or bind the result to a replacement exercise.

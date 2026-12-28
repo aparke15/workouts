@@ -164,6 +164,14 @@ public struct GoalConflict: Error, Equatable {
     public enum Block: Sendable { case ownership, incompatible, perSide }
     public let groups: [Group]
     public let blocked: Block?
+    public fileprivate(set) var copyNames: [String] = []
+
+    /// This is only offered for an owner's blocked first sync. File restores
+    /// and reviews that can be settled by choosing goals never offer a copy.
+    public func keepBothCopies() -> GoalResolution? {
+        guard blocked != nil, !copyNames.isEmpty else { return nil }
+        return GoalResolution(copying: self)
+    }
 
     /// Build an opaque decision only for this complete, unblocked review.
     /// Confirmation reconstructs the comparison in the restore transaction.
@@ -184,10 +192,18 @@ public struct GoalConflict: Error, Equatable {
 public struct GoalResolution: Sendable {
     let review: GoalConflict
     let sides: [GoalSide]
+    fileprivate let copying: Bool
 
     package init(review: GoalConflict, sides: [GoalSide]) {
         self.review = review
         self.sides = sides
+        copying = false
+    }
+
+    fileprivate init(copying review: GoalConflict) {
+        self.review = review
+        sides = []
+        copying = true
     }
 }
 
@@ -200,6 +216,7 @@ extension StoreCommand {
     // Called before any incoming logs or structure are visible in records.
     func decideGoals(records: RecordValue, plans: [RecordValue], logs: [RecordValue],
                      saved: [RecordKey: RecordValue], source: UUID, writable: Bool,
+                     mayCopy: Bool = false,
                      resolution: GoalResolution?, stamp: () -> TrainingWrite) throws -> GoalDecisions {
         var decisions = GoalDecisions()
         let selection = try goalSelection(saved, logs: logs)
@@ -233,8 +250,18 @@ extension StoreCommand {
             if resolution != nil { throw GoalReviewError.changed }
             return decisions
         }
-        let review = try reviewTraining(frozen, records, logs, source, writable, progress: progress)
-        guard let resolution, review.blocked == nil else { throw review }
+        var review = try reviewTraining(frozen, records, logs, source, writable, progress: progress)
+        if review.blocked != nil, writable, mayCopy, receiving?.staged == true {
+            let write = stamp()
+            let versions = try deviceVersions(for: Set(frozen.compactMap { $0.local["programId"].key }),
+                                              staged: records, at: write.at)
+            review.copyNames = versions.map { String(decoding: $0.name.units, as: UTF16.self) }
+            if let resolution, resolution.copying, !versions.isEmpty, resolution.review == review {
+                try keepDeviceVersions(versions, staged: records, write: write)
+                return decisions
+            }
+        }
+        guard let resolution, !resolution.copying, review.blocked == nil else { throw review }
         guard resolution.review == review, resolution.sides.count == review.groups.count
         else { throw GoalReviewError.changed }
         for (group, side) in zip(review.groups, resolution.sides) {
@@ -264,7 +291,7 @@ extension StoreCommand {
         }
     }
 
-    package func reconcileStagedGoals(writable: Bool, resolution: GoalResolution?,
+    package func reconcileStagedGoals(writable: Bool, mayCopy: Bool = false, resolution: GoalResolution?,
                                       stamp: () -> TrainingWrite) throws -> Set<RecordKey> {
         guard let source = receiving?.id else { throw ReplicationError.loading }
         let saved = try savedGoals()
@@ -274,15 +301,11 @@ extension StoreCommand {
         }
         var rows = [RecordKey: [RecordValue]]()
         try mergeStaged { kind, data in
-            switch kind {
-            case .programs, .days, .exercises, .setPlans, .setLogs:
-                rows[RecordKey(kind.rawValue), default: []].append(data)
-            default: break
-            }
+            rows[RecordKey(kind.rawValue), default: []].append(data)
         }
         let decisions = try decideGoals(records: .object(rows.mapValues(RecordValue.array)),
                                         plans: rows["setPlans"] ?? [], logs: rows["setLogs"] ?? [],
-                                        saved: saved, source: source, writable: writable,
+                                        saved: saved, source: source, writable: writable, mayCopy: mayCopy,
                                         resolution: resolution, stamp: stamp)
         try db.execute("DELETE FROM restored_goals WHERE owner = ? AND space = ?", space.bindings)
         return decisions.incoming

@@ -463,6 +463,7 @@ extension WorkoutStoreTests {
                 let before = try await run.snapshot()
                 let first = try await run.conflict(run.secondFile())
                 XCTAssertNil(first.blocked)
+                XCTAssertNil(first.keepBothCopies())
                 XCTAssertEqual(first.groups.map(\.week), [4])
                 XCTAssertEqual(first.groups[0].sets.map { $0.local["setNumber"] }, [1, 2, 3])
                 run.store = try WorkoutStore(url: run.url)
@@ -576,6 +577,53 @@ extension WorkoutStoreTests {
         XCTAssertNotNil(compatible.resolution([0: .local]))
         let result = try await run.snapshot()
         for key in ["plans", "logs", "markers", "pending", "loading"] { XCTAssertEqual(result[key], original[key]) }
+    }
+
+    func testRestoredGoalCopyRequiresEveryPermissionAndCommitsAtomically() async throws {
+        let run = try await trainedWeek(file: false)
+        try await run.store.command(in: run.space) { tx in
+            try tx.db.execute("DELETE FROM staged WHERE kind = 'days'")
+        }
+        let before = try await run.snapshot()
+        let blocked = try await run.conflict(nil)
+        XCTAssertEqual(blocked.blocked, .incompatible)
+        let keep = try XCTUnwrap(blocked.keepBothCopies())
+        let write = TrainingWrite(at: decisionTime, ids: try Draws((0..<200).map { .string("id\($0)") }))
+        for permissions in [Set<RecordKind>([.setLogs]), Set(RecordSet.space.kinds).subtracting([.noteReplies])] {
+            do {
+                try await run.sync(write, resolution: keep, writable: permissions)
+                XCTFail("partial write access")
+            } catch let change as GoalConflict {
+                XCTAssertNil(change.keepBothCopies())
+                XCTAssertTrue(change.copyNames.isEmpty)
+            }
+        }
+        do {
+            try await run.sync(stamp("unused", decisionTime + 86_400_000), resolution: keep)
+            XCTFail("the displayed name has changed")
+        } catch let later as GoalConflict { XCTAssertNotEqual(later.copyNames, blocked.copyNames) }
+        try await run.store.withWriter { db in
+            try db.execute("""
+                CREATE TEMP TRIGGER fail_copy BEFORE DELETE ON loading
+                BEGIN SELECT RAISE(ABORT, 'after copy'); END
+                """)
+        }
+        do {
+            try await run.sync(write, resolution: keep)
+            XCTFail("commit failure")
+        } catch StoreError.sqlite(_, _, let message) { XCTAssertTrue(message.contains("after copy")) }
+        try await run.store.withWriter { try $0.execute("DROP TRIGGER fail_copy") }
+        let rolledBack = try await run.snapshot()
+        XCTAssertEqual(before, rolledBack)
+        let pushes = await run.server.pushes
+        XCTAssertEqual(pushes, 0)
+        try await run.sync(write, resolution: keep)
+        let done = try await run.snapshot()
+        let logs = try XCTUnwrap(done["logs"].elements)
+        XCTAssertTrue(logs.contains { $0.id.isDeviceCopy && $0["actualWeight"] == 50 })
+        XCTAssertFalse(logs.contains { $0.id == "local-log" })
+        let fresh = try await run.store.command(in: run.space) { try $0.historyRows(.programs) }
+        XCTAssertEqual(fresh.filter { $0.id.isDeviceCopy }.count, 1)
     }
 
     func testRestoredGoalStaleAndIncompatibleReviewNeverAuthorizesMerge() async throws {
